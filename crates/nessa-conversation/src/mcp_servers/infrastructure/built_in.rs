@@ -4,7 +4,7 @@
 //!
 //! ```text
 //! Relay::serve ──hello admitted──▶ serve(server, owner, token)
-//!   initialize ──▶ its protocol version and its tools capability
+//!   initialize ──▶ answered_protocol_version(asked) and its tools capability
 //!   tools/list ──▶ BuiltInServer::tools
 //!   tools/call ──▶ BuiltInServer::call(session, call, tool, arguments, stop) ──▶ its result
 //!     written ──▶ its delivered hook (a cancelled call's is dropped uncalled)
@@ -21,7 +21,9 @@ use super::grants::ConversationGrants;
 use crate::mcp_servers::application::{BuiltInAnswer, BuiltInServer};
 use nessa_sdk::{
     domain::agent_execution::sessions::SessionId,
-    infrastructure::mcp::{handle_skill_method, insert_server_skills_capabilities},
+    infrastructure::mcp::{
+        answered_protocol_version, handle_skill_method, insert_server_skills_capabilities,
+    },
 };
 use serde_json::{json, Map, Value};
 use std::{collections::HashMap, io, sync::Arc};
@@ -34,9 +36,6 @@ use tokio::{
 pub const MAX_BUILT_IN_LINE_BYTES: usize = 64 * 1024;
 /// Most tool calls one connection runs at once.
 pub const MAX_BUILT_IN_CALLS: usize = 8;
-/// The MCP versions served, newest first: an `initialize` asking another is
-/// answered with the newest.
-const PROTOCOL_VERSIONS: [&str; 4] = ["2026-07-28", "2025-06-18", "2025-03-26", "2024-11-05"];
 
 /// Serve `server` to the stand-in of SDK session `session`'s open, whose
 /// grant `token` names, until the stand-in goes or the grant is revoked.
@@ -130,11 +129,8 @@ fn handle(
         // A response to something this server never asks: ignored.
         None => return None,
         Some("initialize") => {
-            let asked = params.get("protocolVersion").and_then(Value::as_str);
-            let version = PROTOCOL_VERSIONS
-                .into_iter()
-                .find(|version| Some(*version) == asked)
-                .unwrap_or(PROTOCOL_VERSIONS[0]);
+            let version =
+                answered_protocol_version(params.get("protocolVersion").and_then(Value::as_str));
             let mut capabilities = Map::new();
             capabilities.insert("tools".to_owned(), json!({"listChanged": false}));
             if server.skills().is_some_and(|catalog| !catalog.is_empty()) {

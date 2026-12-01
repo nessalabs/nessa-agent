@@ -115,9 +115,9 @@ export function NewProjectIssueSource({
       onKeyDown={onKeyDown}
     >
       <label>
-        Issues from
+        Tasks from
         <select
-          aria-label="Issues from"
+          aria-label="Tasks from"
           data-new-channel-issues=""
           value={repository ? github(repository) : nessaChoice}
           disabled={disabled}
@@ -185,16 +185,16 @@ export function IssueSourceSetting({ channelId }: { channelId: string }) {
   return (
     <div
       role="group"
-      aria-label="Issues"
+      aria-label="Tasks"
       aria-busy={busy || undefined}
       data-channel-issues={channelId}
       data-issue-source={seen ? (chosen ? "github" : "nessa") : "unknown"}
     >
       <ItemRow
-        label="Issues"
+        label="Tasks"
         detail={
           unread && !seen
-            ? "Where its issues come from could not be read."
+            ? "Where its tasks come from could not be read."
             : fixed
               ? "Nessa keeps them. This gateway can’t mirror a repository."
               : sourceDetail(repositories, chosen)
@@ -202,7 +202,7 @@ export function IssueSourceSetting({ channelId }: { channelId: string }) {
         unavailable={busy || !seen || fixed}
         control={
           <Choice
-            label="Issues from"
+            label="Tasks from"
             value={seen ? (chosen ? github(chosen) : nessaChoice) : undefined}
             options={sourceOptions(repositories, chosen)}
             onChange={change}

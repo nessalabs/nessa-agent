@@ -852,6 +852,8 @@ fn grant_rows(
             created_at_ms: snapshot.created_at_ms(),
             updated_at_ms: snapshot.updated_at_ms(),
             running: false,
+            running_since_ms: None,
+            plan: None,
             archived: false,
             channel_id: None,
             ask: None,
@@ -983,6 +985,8 @@ fn summary_of(entry: &RetainedCatalogueEntry) -> Option<ConversationSummary> {
             .map(|summary| summary.updated_at_ms())
             .unwrap_or_else(|| metadata.created_at_ms()),
         running: false,
+        running_since_ms: None,
+        plan: None,
         archived: is_archived,
         channel_id: None,
         ask: None,
@@ -1203,6 +1207,8 @@ mod tests {
             created_at_ms: 1,
             updated_at_ms: 1,
             running: false,
+            running_since_ms: None,
+            plan: None,
             archived: false,
             channel_id: None,
             ask: None,
@@ -1312,6 +1318,8 @@ mod tests {
                     archived: false,
                     channel_id: None,
                     ask: None,
+                    running_since_ms: None,
+                    plan: None,
                 }],
             })
         }
@@ -1785,6 +1793,8 @@ mod tests {
             created_at_ms: 1,
             updated_at_ms: 1,
             running: false,
+            running_since_ms: None,
+            plan: None,
             archived: false,
             channel_id: None,
             ask: None,
@@ -1911,6 +1921,8 @@ mod tests {
             archived,
             channel_id: None,
             ask: None,
+            running_since_ms: None,
+            plan: None,
         };
         let peers = || {
             vec![

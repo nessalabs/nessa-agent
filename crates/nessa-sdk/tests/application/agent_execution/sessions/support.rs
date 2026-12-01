@@ -104,6 +104,7 @@ pub(super) fn snapshot(invocations: Vec<InvocationRecord>) -> SessionSnapshot {
         lease: None,
         artifacts: Vec::new(),
         handoffs: Vec::new(),
+        unreleased: Vec::new(),
         notes: Vec::new(),
     }
 }
@@ -157,6 +158,7 @@ pub(super) fn steered_log(
             stage,
             cause,
             actor,
+            at_ms: None,
         }
     };
     let actor = || Some(ActionContext::new("user", "test", "invoke").unwrap());

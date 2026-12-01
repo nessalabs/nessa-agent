@@ -1378,3 +1378,30 @@ test("a write step saves text under the session's folder and refuses a path that
     }),
   )
 })
+
+test("a plan step sends the plan's statuses as one ACP plan update", async () => {
+  const sent = []
+  const [step] = parseScenario({
+    turns: [{ steps: [{ do: "plan", steps: ["completed", "in_progress", "pending"] }] }],
+  }).turns[0].steps
+  const outcome = await runSteps([step], {
+    agent: "claude",
+    sessionId: "s",
+    saved: new Map(),
+    update: (frame) => sent.push(frame),
+    cancelled: () => false,
+    messageId: () => "m",
+  })
+  assert.equal(outcome.stopReason, "end_turn")
+  assert.deepEqual(
+    sent.map((frame) => [
+      frame.sessionUpdate,
+      frame.entries.map((entry) => entry.status),
+    ]),
+    [["plan", ["completed", "in_progress", "pending"]]],
+  )
+  assert.throws(
+    () => parseScenario({ turns: [{ steps: [{ do: "plan", steps: ["done"] }] }] }),
+    /a plan's steps/,
+  )
+})

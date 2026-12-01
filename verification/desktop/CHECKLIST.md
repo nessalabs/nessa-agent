@@ -1208,30 +1208,44 @@ in its sandbox". Every row of the bridge's design table is a jsdom test
   `activity`, `decided`. Rule:
   [issue-decision-answer](../../docs/state/services/desktop/workspace/issue-decision-answer.md).
 
-## Issues: the Agents place
+## Issues: project tabs
 
-- [ ] **Shift-Command-A in the Issues layout goes to its Agents place.** The
-  workspace overview stays closed. _Check:_ `issues-agents.mjs` `agents`,
-  `conversation-stress.mjs` step `issueAgents`.
-- [ ] **One row per project coordinator, in reading order.** Waiting on you,
-  working, finished and not opened, then the rest; a coordinator not yet begun
-  says "Starts with your first message." The list is 300px wide. _Check:_
-  `issues-agents.mjs` `agents`, `agents-place.test.ts`.
-- [ ] **Choosing a row opens its coordinator's chat beside the list and stays
-  in the place.** Exactly one row is current, the one whose chat has focus;
-  j/k and Enter do the same from the keyboard. _Check:_ `issues-agents.mjs`
-  `choose`, `keys`.
-- [ ] **A coordinator is never started twice.** Choosing a row not yet begun
-  twice opens one first message, and after writing there the project has one
-  chat. _Check:_ `issues-agents.mjs` `start`, stress step `issueAgents`.
-- [ ] **Under 760px the list gives way to the chat.** Any chat opening,
-  a new one with ⌘N or a terminal with ⌘J included, shows the panes; Back returns to the list, and
-  so does closing the chat (⌘W on the last pane, which leaves a fresh draft);
-  a chosen chat that is still open is shown when the window narrows. _Check:_
-  `issues-agents.mjs` `agents-narrow`; the terminal, stress step
-  `issueAgents`.
-- [ ] **10,000 sessions draw one row per project.** _Check:_
-  `issues-agents.mjs` `agents-virtual`, `agents-rows.test.ts`.
+- [ ] **A project opens on its lead.** A single click on a project row shows
+  the project page with its lead tab in front; a double click brings the lead
+  tab front with the caret in its composer. The sidebar has Tasks, Needs you
+  when something waits, and Projects with a New project + on hover; no Agents
+  row. _Check:_ `issues-board.mjs` `project`, `conversation-stress.mjs` step
+  `projectTabs`.
+- [ ] **The + menu opens Tasks, a new chat or a browser as tabs.** Each is
+  its own tab; closing the front tab shows its neighbour. _Check:_ stress
+  step `projectTabs`.
+- [ ] **⌘-click opens a task behind.** On a list row, a sub-task row, a board
+  card or "part of #N", the task gets a tab and the front tab stays; clicking
+  that tab shows the task's page, and Back goes to the Tasks tab. _Check:_
+  stress step `projectTabs`.
+- [ ] **Each project keeps its front tab.** Switching to another project and
+  back shows the tab that was in front. _Check:_ stress step `projectTabs`.
+- [ ] **A board column holds its cards; a click opens one.** A column whose
+  cards fit ends at or below its last card; a plain click on a card opens the
+  task's page. _Check:_ `issues-board.mjs` `board`, `board-open`, stress step
+  `projectTabs`.
+- [ ] **⌘N makes a task in the Issues layout.** It opens New task (in a
+  project, on its Tasks tab), never a new chat. _Check:_ stress step
+  `projectTabs`.
+- [ ] **A lead reads as its thread's name.** The card and the owner row name
+  the lead's thread, never the "You lead issue #N" brief; an unled task says
+  "No one is on this yet." with Hand to an agent. _Check:_ `issues-board.mjs`
+  `page`, stress step `projectTabs`.
+
+- [ ] **The content sits in one rounded sheet.** In the Issues layout the
+  sidebar and the tab strip stand on the window's frame with no rule under
+  either; the content (a tab's body, Tasks, a task page) is one inset sheet
+  with rounded corners and a single hairline rim. _Check:_ stress step
+  `projectTabs`.
+- [ ] **A working lead counts up; a helper shows its plan.** While the lead
+  runs, its owner row shows how long the turn has run ("3m 16s") and drops it
+  when the turn ends; a helper whose agent posted a plan shows a step bar and
+  "done/total". _Check:_ stress step `turnProgress`.
 
 ## Settings
 
@@ -1381,6 +1395,12 @@ phone's scanner is not this screen.
   Nessa credential. _Check:_ `conversation-stress.mjs` (`github`, default and
   raised count), `crates/nessa-mcp/src/main.rs`'s command environment test, and
   `crates/nessa-gateway/tests/github/mod.rs`'s read/disconnect tests.
+- [ ] **A shell call reads as why it ran.** Nessa's shell tool requires a
+  short `reason` with every command and refuses a call without one. The
+  chat's tool row shows that reason in place of the tool's name, and the
+  command stays under Input; a call saved without one keeps the tool's name.
+  _Check:_ `conversation-stress.mjs` (`github`, the shell turn),
+  `gateway-steps.test.ts`, `crates/nessa-mcp/tests/stdio.rs`.
 
 ### MCP servers: the gateway's MCP servers
 
@@ -1657,6 +1677,25 @@ _ADR 238 › Decision_, last paragraph ("Motion animates transform and opacity o
   with the system's reduced motion on. The reduced-motion landing recorder
   retains every frame through the expected committed order, within the existing
   3 s settlement budget; intermediate geometry and final residue still fail.
+- [ ] **A motion change starts no motion**: switching Settings › Appearance ›
+  Motion between Reduced, Full and System replays no entrance on anything
+  already shown (CODING_STANDARDS.md › Covers). _Check:_ `covers.mjs --only
+  motion-switch`; the stress check's `seeThrough` step.
+
+## Covers
+
+_CODING_STANDARDS.md › Covers; `src/desktop/ui/cover.ts`._
+
+- [ ] **A cover is opaque from its first frame**: Settings, the Agents overview,
+  the New channel flow, an item's full view and the connecting splash never
+  fade or slide themselves in over what they hide. _Check:_ `covers.mjs --only
+  settings-open,motion-switch` samples the cover's drawn opacity every frame;
+  `styles.test.ts` refuses an animation or a faded opacity on a cover's root.
+- [ ] **What a cover hides moves with it**: with the Agents overview or the New
+  channel flow up, ⌘B folds and unfolds the sidebar and every moving part of
+  the covered session list and panes starts inside the cover on every frame.
+  _Check:_ `covers.mjs --only overview-fold,new-channel`; the stress check's
+  `seeThrough` step; `nessa/one-surface` refuses hiding a region by hand.
 
 ## Themes, zoom and sizes
 
@@ -1979,13 +2018,18 @@ says why where the conversations would be.
   the same checks measure its height and bottom against the viewport (within
   1 px), keeping the tray at its foot without scanning test utilities into the
   production CSS (#929).
-- [ ] **A channel's Where it runs offers Create a box… once Boat is signed
-  in, and it leads to Settings › Gateways.** _Check:_
-  `conversation-stress.mjs` (`boatSignIn`) signs in to Boat, opens the main
-  channel's sheet, picks Cloud box and waits for the Box row; pressing Create
-  a box… must close the sheet and leave Settings open with its Gateways tab
-  selected, where Create Cloud Box lives. Before sign-in, or with Agent37
-  chosen, there is no Box row.
+- [ ] **Switching where a project runs keeps working sessions where they
+  are, and makes the cloud box by itself.** _Check:_
+  `conversation-stress.mjs` (`projectPlace`) holds a session working in a
+  project on this Mac and ticks Cloud box in its Where it runs: a dialog says
+  one session works on this Mac and stays there; Switch signs in through
+  Boat's page and, with no box made by hand and no address typed, finds or
+  makes the person's box on the stand-in cloud and the project's twin there.
+  The held session still works on this Mac, a new chat in the project runs on
+  the box in the twin, Delete VM is refused while the project starts there,
+  and switching back asks nothing. `cloudbox` makes its box the same way,
+  and Settings › Gateways offers no Create Cloud Box. The switch itself is
+  modelled in [project place](../../docs/state/services/desktop/workspace/project-place.md).
 
 ## Restored local tab lifetimes
 

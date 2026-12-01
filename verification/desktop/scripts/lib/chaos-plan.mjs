@@ -64,7 +64,8 @@ export function knobsFrom(options = {}, env = process.env) {
  * (`scripts/mcp-test-server/scenarios/stress.mjs`): a reply, one review,
  * several reviews, a pause, a turn that runs until it is stopped, a failure,
  * a thread handed work, and a thread read with more reads than one
- * conversation may hold, or owned descendants waiting for parent Stop.
+ * conversation may hold, owned descendants waiting for parent Stop, or a
+ * file written in the agent's folder and published to Outputs.
  */
 export const ASKS = [
   "reply",
@@ -76,6 +77,7 @@ export const ASKS = [
   "delegate",
   "watch",
   "parentStop",
+  "publish",
 ]
 /** What a steering message asks: only turns that end on their own. */
 const STEERS = ["reply", "permission", "pause"]
@@ -105,6 +107,7 @@ const WEIGHTS = {
   rename: 3,
   read: 8,
   usageContinue: 2,
+  unpublish: 3,
 }
 
 function weighted(next) {

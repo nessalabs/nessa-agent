@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest"
+import { qualifyEntityId } from "../../model/gateway-id"
 import { retention } from "../../model/retention"
 import { emptyTranscript, type Transcript } from "../../model/transcript"
 import { astra, roomyGrid as roomy, shownIn, summary, testIndex } from "../../testing"
@@ -120,6 +121,82 @@ describe("updates from the source", () => {
       update: { kind: "session", session: summary("z", "gateway", 1) },
     })
     expect(Object.keys(added.sessions)).toContain("z")
+  })
+
+  it("files a twin's session under its project, whether heard before or after the twin was known", () => {
+    const twin = "gw:box:ch_twin"
+    // Heard before the index knew the twin: it stays in the twin's channel.
+    const early = summary("cloudy", twin, 900, "idle", { revision: 3 })
+    const before = updateReceived(loaded(), {
+      update: { kind: "session", session: early },
+    })
+    expect(before.sessions.cloudy?.channelId).toBe(twin)
+    // The index now lists the project with its twin, and the same summary at
+    // the same revision: the session is filed under the project.
+    const index = testIndex()
+    const withTwin = {
+      ...index,
+      channels: index.channels.map((channel) =>
+        channel.id === "desktop"
+          ? {
+              ...channel,
+              places: { home: twin, on: { local: "desktop", "gw:box": twin } },
+            }
+          : channel,
+      ),
+    }
+    const known = indexLoaded(before, {
+      index: {
+        ...withTwin,
+        sessions: [...withTwin.sessions, { ...early, channelId: "desktop" }],
+      },
+      draftId: "unused",
+      read: "r2",
+    })
+    expect(known.sessions.cloudy?.channelId).toBe("desktop")
+    expect(known.sessions.cloudy?.revision).toBe(3)
+    // Heard after: filed under the project as it arrives.
+    const later = updateReceived(known, {
+      update: {
+        kind: "session",
+        session: summary("later", twin, 950, "idle", { revision: 1 }),
+      },
+    })
+    expect(later.sessions.later?.channelId).toBe("desktop")
+  })
+
+  it("moves a draft with its project's home, keeping what was typed and its pane", () => {
+    const twin = qualifyEntityId("box", "ch_twin")
+    const drafted = createDraft(loaded(), { draftId: "d1", channelId: "desktop" })
+    expect(drafted.drafts.d1).toBeDefined()
+    const typed: WorkspaceState = { ...drafted, composerText: { d1: "half a thought" } }
+    const index = testIndex()
+    const switched = (home: string) => ({
+      ...index,
+      channels: index.channels.map((channel) =>
+        channel.id === "desktop"
+          ? { ...channel, places: { home, on: { local: "desktop", box: twin } } }
+          : channel,
+      ),
+    })
+    const moved = indexLoaded(typed, {
+      index: switched(twin),
+      draftId: "unused",
+      read: "r2",
+    })
+    const onBox = qualifyEntityId("box", "d1")
+    expect(Object.keys(moved.drafts)).toEqual([onBox])
+    expect(moved.drafts[onBox]).toMatchObject({ id: onBox, channelId: "desktop" })
+    expect(moved.composerText).toEqual({ [onBox]: "half a thought" })
+    expect(paneShowingSession(moved.panes!, onBox)).toBeDefined()
+    expect(moved.panes?.focused).toBe(typed.panes?.focused)
+    const back = indexLoaded(moved, {
+      index: switched("desktop"),
+      draftId: "unused",
+      read: "r3",
+    })
+    expect(Object.keys(back.drafts)).toEqual(["d1"])
+    expect(back.composerText).toEqual({ d1: "half a thought" })
   })
 
   it("holds a conversation's update whether or not it was read yet", () => {

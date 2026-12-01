@@ -4,7 +4,9 @@
 //! process authenticated. One call at a time: the product socket is one
 //! exchange, and a second line waits until it finishes.
 use crate::cli::application::{invoke, refusal_body, skills, tools, Gateway};
-use nessa_sdk::infrastructure::mcp::{handle_skill_method, insert_server_skills_capabilities};
+use nessa_sdk::infrastructure::mcp::{
+    answered_protocol_version, handle_skill_method, insert_server_skills_capabilities,
+};
 use serde::Deserialize;
 use serde_json::{json, Map, Value};
 use std::io::{BufRead, Write};
@@ -68,18 +70,13 @@ pub fn serve(
         let response = match request.method.as_str() {
             "initialize" if !initialized => {
                 initialized = true;
-                let version = request
-                    .params
-                    .as_ref()
-                    .and_then(|params| params.get("protocolVersion"))
-                    .and_then(Value::as_str)
-                    .filter(|version| {
-                        matches!(
-                            *version,
-                            "2024-11-05" | "2025-03-26" | "2025-06-18" | "2026-07-28"
-                        )
-                    })
-                    .unwrap_or("2025-06-18");
+                let version = answered_protocol_version(
+                    request
+                        .params
+                        .as_ref()
+                        .and_then(|params| params.get("protocolVersion"))
+                        .and_then(Value::as_str),
+                );
                 let mut capabilities = Map::new();
                 capabilities.insert("tools".to_owned(), json!({}));
                 insert_server_skills_capabilities(&mut capabilities);

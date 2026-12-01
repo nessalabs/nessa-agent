@@ -29,6 +29,8 @@ mod local_data;
 mod page_load;
 mod panel;
 mod platform;
+mod preview_forward;
+mod preview_pane;
 mod provider_authentication;
 mod review_notices;
 mod saving;
@@ -79,6 +81,7 @@ fn main() {
     // DMA-BUF renderer when there is no DRM device.
     platform::current().prepare();
 
+    let (browser_commands, mut browser_loop) = preview_pane::compose(platform::current());
     let loads = page_load::Loads::new();
     let observed = loads.clone();
 
@@ -111,6 +114,10 @@ fn main() {
                 if webview.label() == desktop_window::DESKTOP_WINDOW {
                     let app = webview.app_handle();
                     if let Some(deps) = app.try_state::<HostDependencies>() {
+                        deps.browser_commands.clear();
+                        if let Some(forwards) = app.try_state::<preview_forward::Forwards>() {
+                            forwards.clear();
+                        }
                         deps.call_pill.desktop_page_reloading();
                     }
                 }
@@ -125,11 +132,15 @@ fn main() {
                 );
             }
         })
+        .manage(preview_forward::Forwards::default())
         .invoke_handler(tauri::generate_handler![
             platform::set_frosted,
             platform::panel_size,
             platform::flush_compositor,
             desktop_window::desktop_zoom,
+            preview_pane::preview_pane,
+            preview_forward::start_forward,
+            preview_forward::stop_forward,
             panel::finish_setup,
             panel::retry_setup_record,
             panel::chosen_agent,
@@ -211,7 +222,7 @@ fn main() {
             // service, and the release endpoint. Managed as one value so the
             // commands below can declare `State<HostDependencies>` and be given
             // it, and kept here so the rest of `setup` can pass it by hand.
-            let compose = || assemble_host(app.handle(), &stage);
+            let compose = || assemble_host(app.handle(), &stage, browser_commands.clone());
             #[cfg(target_os = "macos")]
             let executable = std::env::current_exe().ok();
             #[cfg(target_os = "macos")]
@@ -434,11 +445,24 @@ fn main() {
                     platform::current().set_above_overlay(&panel, false);
                 }
             }
+            if matches!(event, WindowEvent::Destroyed)
+                && window.label() == desktop_window::DESKTOP_WINDOW
+            {
+                if let Some(deps) = window.try_state::<HostDependencies>() {
+                    deps.browser_commands.clear();
+                    if let Some(forwards) = window.try_state::<preview_forward::Forwards>() {
+                        forwards.clear();
+                    }
+                }
+            }
             platform::current().on_window_event(window, event);
         })
         .build(tauri::generate_context!())
         .expect("error while building Nessa")
-        .run(|app, event| {
+        .run(move |app, event| {
+            if matches!(event, tauri::RunEvent::MainEventsCleared) {
+                browser_loop.drain();
+            }
             // Dock, Finder and deep links bring the current startup surface
             // forward. A link carries no other action.
             #[cfg(target_os = "macos")]
@@ -460,6 +484,7 @@ fn main() {
                 }
             }
             if matches!(event, tauri::RunEvent::Exit) {
+                browser_loop.clear();
                 // One resolution, at the entry point. The decision itself takes
                 // what it needs as parameters and lives below.
                 if let Some(deps) = composition::resolve(app) {
@@ -522,6 +547,7 @@ fn log_process_started() {
 fn assemble_host(
     app: &tauri::AppHandle,
     stage: &str,
+    browser_commands: crate::preview_pane::BrowserCommands,
 ) -> Result<HostDependencies, startup::StartupRefusal> {
     // Registered here rather than in the builder chain because there is
     // nothing to update on a phone: an installed iOS or Android app is
@@ -549,7 +575,7 @@ fn assemble_host(
             detail: error.to_string(),
         })?;
 
-    HostDependencies::assemble(app, stage.to_owned())
+    HostDependencies::assemble(app, stage.to_owned(), browser_commands)
 }
 
 /// The quit policy, on the way out.

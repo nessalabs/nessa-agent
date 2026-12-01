@@ -124,6 +124,7 @@ async fn invalid_foreign_pending_and_retired_ranges_do_not_read_content() {
         .release(
             hold.organization_id(),
             hold.conversation_id(),
+            None,
             &release_evidence(),
         )
         .await
@@ -232,6 +233,7 @@ async fn cancelled_open_read_keeps_shared_capacity_and_actual_drain_while_releas
         .release(
             hold.organization_id(),
             hold.conversation_id(),
+            None,
             &release_evidence(),
         )
         .await
@@ -332,6 +334,7 @@ async fn an_admitted_open_range_finishes_after_retirement_but_later_reads_are_de
         .release(
             hold.organization_id(),
             hold.conversation_id(),
+            None,
             &release_evidence(),
         )
         .await

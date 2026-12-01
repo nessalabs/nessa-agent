@@ -1,7 +1,7 @@
 const feed = "desktop-workspace-issues-view"
 const moves = "desktop-workspace-issues-board-moves"
 const history = "desktop-workspace-issues-store-history"
-const agents = "desktop-workspace-issues-agents"
+const children = "desktop-workspace-issues-sub-issues"
 const counts = "desktop-workspace-issues-counts"
 const viewer = "desktop-workspace-needs-you-viewer"
 const answer = "desktop-workspace-issue-decision-answer"
@@ -202,71 +202,51 @@ export const probes = [
       ),
   },
   {
-    document: agents,
-    name: "Leave for the panes when a row opens its chat",
-    expectedRules: ["ChooseStays"],
+    document: children,
+    name: "Apply a child page answer from an earlier epoch",
+    expectedRules: ["CompleteIsComplete"],
+    mutate: (spec) =>
+      spec.replace('IF answer.e # epoch \\/ list # "Reading"', 'IF list # "Reading"'),
+  },
+  {
+    document: children,
+    name: "Put a card read only by a child page on the board",
+    expectedRules: ["NoBoardLeak"],
     mutate: (spec) =>
       spec.replace(
-        "  /\\ chosen' = TRUE /\\ last' = \"open\"\n  /\\ UNCHANGED <<shown, filter,",
-        '  /\\ chosen\' = TRUE /\\ last\' = "open" /\\ shown\' = "panes"\n  /\\ UNCHANGED <<filter,',
+        "/\\ off' = IF held[i] = 0 THEN [off EXCEPT ![i] = TRUE] ELSE off",
+        "/\\ off' = off",
       ),
   },
   {
-    document: agents,
-    name: "Keep the coordinator's draft after its first message starts it",
-    expectedRules: ["OneStart"],
+    document: children,
+    name: "Write a child page answer without the version check",
+    expectedRules: ["ListNeverBackwards"],
     mutate: (spec) =>
       spec.replace(
-        "/\\ drafts' = drafts \\ {c} /\\ last'",
-        "/\\ drafts' = drafts /\\ last'",
+        "/\\ Kept([held EXCEPT ![i] = Max(held[i], answer.s)])",
+        "/\\ Kept([held EXCEPT ![i] = answer.s])",
       ),
   },
   {
-    document: agents,
-    name: "Keep the current row as its own copy instead of reading focus",
-    expectedRules: ["OneCurrent"],
+    document: children,
+    name: "Keep complete rows when the copy reloads",
+    expectedRules: ["CompleteIsComplete"],
     mutate: (spec) =>
       spec.replace(
-        "Current == {p \\in Rows : Coord(p) = focus}",
-        "Current == {p \\in Rows : chosen}",
+        'IF list = "Closed" THEN UNCHANGED <<list, epoch, lc>>',
+        'IF list # "Reading" THEN UNCHANGED <<list, epoch, lc>>',
       ),
   },
   {
-    document: agents,
-    name: "List every project whatever the filter says",
-    expectedRules: ["FilterHonest"],
+    document: children,
+    name: "Keep the old parent when a frame moves a child",
+    expectedRules: ["MembershipTrue"],
     mutate: (spec) =>
       spec.replace(
-        'Rows == {p \\in live : filter = "all" \\/ (Coord(p) \\in begun /\\ status[Coord(p)] = "needsYou")}',
-        "Rows == live",
+        "/\\ heldPar' = IF stamp[i] > held[i] THEN [heldPar EXCEPT ![i] = par[i]]\n                     ELSE heldPar",
+        "/\\ heldPar' = heldPar",
       ),
-  },
-  {
-    document: agents,
-    name: "Keep the narrow chat step when its pane closes",
-    expectedRules: ["CloseShowsList"],
-    mutate: (spec) =>
-      spec.replace(
-        "  /\\ chosen' = FALSE /\\ last' = \"close\"\n  /\\ UNCHANGED <<shown, filter, begun, drafts, status, live>>",
-        '  /\\ last\' = "close"\n  /\\ UNCHANGED <<shown, filter, begun, drafts, status, live, chosen>>',
-      ),
-  },
-  {
-    document: agents,
-    name: "Read the chat step from whether focus is a listed chat",
-    expectedRules: ["OpenShowsChat"],
-    mutate: (spec) =>
-      spec.replace(
-        "ShowsChat == chosen /\\ focus # None",
-        "ShowsChat == chosen /\\ focus \\in begun \\cup Coords",
-      ),
-  },
-  {
-    document: agents,
-    name: "Read the chat step from focus alone",
-    expectedRules: ["CloseShowsList"],
-    mutate: (spec) =>
-      spec.replace("ShowsChat == chosen /\\ focus # None", "ShowsChat == focus # None"),
   },
   {
     document: viewer,

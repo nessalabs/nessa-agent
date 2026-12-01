@@ -1,3 +1,4 @@
+import type { PlaceSwitch } from "../model/project-place"
 import type { ModelChoice } from "../model/model-choice"
 /**
  * The workspace as the window holds it: the source's index and the
@@ -22,6 +23,7 @@ import {
   focusedPane,
   panesOf,
   paneShowing,
+  replaceItem,
   type Pane,
   type PaneLayout,
 } from "../../split-panes/model/pane-layout"
@@ -29,6 +31,7 @@ import { paneItemKey, paneItemOf, sessionItem, type PaneItem } from "../model/pa
 import type { TerminalEntry } from "../model/terminal"
 import { sameWidget, type WidgetRef } from "../../widgets/model/widget-ref"
 import { keptConversations, retention, type Removal } from "../model/retention"
+import type { OutputPin } from "../model/output-pins"
 import { defaultFilter, listsWaiting, type AgentsFilter } from "../model/overview/filter"
 import { inGroup, type AgentsGroup } from "../model/overview/agents-glance"
 import { drawn, type SideColumn } from "../../model/side-column"
@@ -169,6 +172,10 @@ export interface WorkspaceState {
    * removal, say — cannot bring one back. Bounded (`model/retention.ts`).
    */
   readonly removed: readonly Removal[]
+  /** Published files pinned to the sidebar, oldest first (`model/output-pins.ts`). */
+  readonly outputPins: readonly OutputPin[]
+  /** Whether published files can be deleted from this window: composition gave it a way. */
+  readonly outputsDeletable: boolean
   /**
    * The person's answers to a session's approvals, by session, one for each
    * approval answered: on its way, or refused with a reason. Each concerns
@@ -299,6 +306,11 @@ export interface WorkspaceState {
   }
   /** The "New channel" flow, while it is open (`usecases/channel-creation.ts`). */
   readonly channelCreation: ChannelCreation | null
+  /**
+   * Each project's switch of where it runs, while one is under way or has
+   * failed (`model/project-place.ts`); a project with none is settled.
+   */
+  readonly places: Readonly<Record<string, PlaceSwitch>>
   /**
    * The title being renamed where it stands, and what is typed so far
    * (`usecases/row-editing.ts`). The window's, not the row's: a row is drawn
@@ -483,6 +495,8 @@ export const initialWorkspace: WorkspaceState = {
   outbox: {},
   transcriptFailures: {},
   removed: [],
+  outputPins: [],
+  outputsDeletable: false,
   answers: {},
   chosenModels: {},
   stagedModels: {},
@@ -519,6 +533,7 @@ export const initialWorkspace: WorkspaceState = {
   share: null,
   channelMaking: { creatable: false, pickable: false, sources: false, home: null },
   channelCreation: null,
+  places: {},
   renaming: null,
   deleteAsked: null,
   shareChange: null,
@@ -870,6 +885,39 @@ export function forgetSession(state: WorkspaceState, sessionId: string): Workspa
     // come back if the session does.
     renaming: state.renaming?.sessionId === sessionId ? null : state.renaming,
     deleteAsked: state.deleteAsked === sessionId ? null : state.deleteAsked,
+  }
+}
+
+export function rehomeDraft(
+  state: WorkspaceState,
+  from: string,
+  to: string,
+): WorkspaceState {
+  const draft = draftOf(state, from)
+  if (!draft || from === to || sessionOf(state, to) || draftOf(state, to)) return state
+  const moved = <T>(record: Readonly<Record<string, T>>): Readonly<Record<string, T>> => {
+    if (!Object.hasOwn(record, from)) return record
+    const { [from]: value, ...rest } = record
+    return { ...rest, [to]: value as T }
+  }
+  const item = (id: string) => paneItemKey(sessionItem(id))
+  return {
+    ...state,
+    drafts: { ...without(state.drafts, from), [to]: { ...draft, id: to } },
+    panes: state.panes && replaceItem(state.panes, item(from), item(to)),
+    panels: moved(state.panels),
+    transcripts: moved(state.transcripts),
+    chosenModels: moved(state.chosenModels),
+    stagedModels: moved(state.stagedModels),
+    steppedAccess: moved(state.steppedAccess),
+    accessChoices: moved(state.accessChoices),
+    modelChoices: moved(state.modelChoices),
+    composerText: moved(state.composerText),
+    composerImages: moved(state.composerImages),
+    overview:
+      state.overview.selected === from
+        ? { ...state.overview, selected: to }
+        : state.overview,
   }
 }
 

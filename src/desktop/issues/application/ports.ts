@@ -18,6 +18,13 @@ import type {
   SubscriptionEnd,
 } from "@nessa/client"
 
+export interface StartLead {
+  readonly agent?: string
+  readonly model?: string
+}
+
+export type LeadPick = { readonly threadId: string } | { readonly startLead: StartLead }
+
 export {
   nessaSource,
   sourceSeen,
@@ -66,6 +73,7 @@ export interface IssuesGateway {
     description?: string
     parent?: string
     leadThreadId?: string
+    startLead?: StartLead
   }): Promise<Issue>
   setStatus(params: {
     issue: string
@@ -75,7 +83,8 @@ export interface IssuesGateway {
   handOff(params: {
     issue: string
     version: number
-    threadId: string | null
+    threadId?: string | null
+    startLead?: StartLead
   }): Promise<Issue>
   comment(params: { issue: string; body: string }): Promise<IssueEntryAck>
   readSource(project: string): Promise<IssueSourceResult>
@@ -171,6 +180,23 @@ export interface IssuesEvents {
     moreEntries: boolean
   }): void
   detailReadFailed(at: { project: string; feed: number; issueId: string }): void
+  childRowsSent(at: { project: string; parent: string; epoch: number }): void
+  childRowsPage(at: {
+    project: string
+    feed: number
+    parent: string
+    epoch: number
+    issues: readonly IssueCard[]
+    complete: boolean
+    cursor?: number
+  }): void
+  childRowsFailed(at: {
+    project: string
+    feed: number
+    parent: string
+    epoch: number
+    final: boolean
+  }): void
   githubChanged(at: { project: string; issueId: string }): void
 }
 

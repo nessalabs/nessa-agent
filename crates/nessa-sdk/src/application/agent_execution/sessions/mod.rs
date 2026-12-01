@@ -121,8 +121,8 @@ pub use fetches::{EnvironmentFetchRefusal, EnvironmentPath, FetchOutcome, FetchR
 pub use handoffs::{HandoffId, HandoffIntent, HandoffKind, HandoffRecord};
 pub use leases::{CurrentLease, CurrentLeaseState, LeaseRecord};
 pub use manager::{
-    ArtifactRecordError, LeaseCommit, LeaseRecordError, NoteRecordError, NoteWithdrawal,
-    SessionManager,
+    ArtifactRecordError, ArtifactRemoval, ArtifactRemoveError, LeaseCommit, LeaseRecordError,
+    NoteRecordError, NoteWithdrawal, SessionManager,
 };
 pub(crate) use manager::{AttachedProvider, AttachmentOpenFailureSource, NoteIntake};
 pub use message_commit_clock::{MessageCommitClock, MessageCommitSleep};

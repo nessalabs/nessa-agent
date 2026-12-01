@@ -30,6 +30,7 @@ fn opening(id: &SessionId, name: &str) -> (SessionSaveUnit, SessionSnapshot) {
         lease: None,
         artifacts: Vec::new(),
         handoffs: Vec::new(),
+        unreleased: Vec::new(),
         notes: Vec::new(),
     };
     (SessionSaveUnit::new(vec![change]).unwrap(), snapshot)

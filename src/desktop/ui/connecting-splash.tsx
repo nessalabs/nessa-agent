@@ -54,6 +54,7 @@ export function ConnectingSplash({ connecting }: { connecting: boolean }) {
   return (
     <main
       className="connecting-splash"
+      data-cover="connecting"
       data-nessa-connecting=""
       data-leaving={leaving || undefined}
       data-tauri-drag-region

@@ -376,6 +376,13 @@ import {
  *               are forbidden; a second app holding only list cannot create.
  *               Uninstalling the first revokes its credential: its open
  *               session ends and it cannot sign in again
+ *   seeThrough  nothing a cover hides shows through it, sampled on every
+ *               frame (`lib/see-through.mjs`): Settings › Appearance ›
+ *               Motion from Reduced to Full, Reduced, System and Full keeps
+ *               Settings opaque and replays no entrance on what is already
+ *               shown, and the choice is put back as it was; with the Agents
+ *               overview up, ⌘B folds and unfolds the sidebar and what the
+ *               overview covers stays under it on every frame
  *   chatDetails a chat's details card, opened by its header button and by
  *               ⌥⌘I, sits under the header and 12px above the composer;
  *               Escape closes it and focus goes back to the button. Its one
@@ -433,7 +440,10 @@ import {
  *               than the asking turn ran at (each turn says its own); the card stays to
  *               list the three lines of what was allowed, and the row's ask
  *               goes. The chat is set back to Ask after
- *   issue       an issue opened with a thread as its lead; a turn sent from the
+ *   issue       an issue refused (a parent that does not exist) leaves no thread
+ *               behind; an issue opened with a new lead thread (`startLead`), which the
+ *               gateway names after the issue and sends its brief, a turn the
+ *               lead runs once and finds the issue as led by; a turn sent from the
  *               window works it through the `nessa-issues` tools (find, read,
  *               plan, a 16 KiB update, Review and a split at the version it
  *               read), and the gateway's issue.read holds each write. It is
@@ -445,7 +455,7 @@ import {
  *               issue.subscribe feed, followed from before the hand-off,
  *               sends it again led by the new thread with the comments
  *               counted, each frame starting where the last ended; the new
- *               lead's turn finds it, and the old lead's late post and move
+ *               lead, sent its own brief, finds it, and the old lead's late post and move
  *               are refused and change nothing
  *
  * Meanwhile `--parallel` background conversations take turns through the
@@ -513,6 +523,7 @@ import {
   MATH_LINES,
   TRACE_CALLS,
   TRACE_PAUSE_MS,
+  SHELL_REASON,
   WATCH_CALLS,
   ASK,
   ACCESS,
@@ -527,6 +538,7 @@ import {
   ISSUE_UPDATE,
   ISSUE_UPDATE_BYTES,
   issueSaid,
+  ISSUE_BRIEF,
   CHANGE_GUIDE,
 } from "../../../scripts/mcp-test-server/scenarios/stress.mjs"
 import { appConnectPolicy, assertPolicyHolds } from "./lib/app-policy.mjs"
@@ -629,6 +641,7 @@ import {
   parentStopCheckpoint,
 } from "./lib/stress-parent-stop.mjs"
 import { KNOBS, describe, knobsFrom, selectedPlan, random } from "./lib/stress-plan.mjs"
+import { motionSwitch, overviewFold } from "./lib/see-through.mjs"
 import { flatSurfaceFailures } from "./lib/workspace.mjs"
 import {
   stressProfile,
@@ -683,9 +696,9 @@ ${Object.entries(KNOBS)
   .join("\n")}
 
 Options:
-  --agent claude|codex|opencode
-                        the harness protocol (default: claude); OpenCode
-                        runs only providerConversation with Ask-only access
+  --agent claude|codex|opencode|kiro
+                        the harness protocol (default: claude); OpenCode and
+                        Kiro run only providerConversation with Ask-only access
   --model <id>          explicit scripted model; defaults to the shared agent fixture
   --accessScenario full|ask-only
                         full requires advertised Ask/Auto/Full; ask-only requires
@@ -774,54 +787,30 @@ async function composerSaysNothing(page, when, failures) {
 }
 
 /**
- * A channel's Where it runs page: the channel's own machine is ticked; ticking
- * Cloud box opens the cloud's rows under it (Provider, then Boat's account or
- * Agent37's key, swapped by the provider), and ticking back closes them.
- * Nothing here is saved: the tick only opens what a cloud needs. `shot`
- * keeps a picture of the sheet at each stop, for evidence.
+ * A channel's Where it runs page: this Mac is ticked, Cloud box is offered
+ * beside it, and no line says a switch is working. Ticking Cloud box would
+ * switch the project for real, which the `projectPlace` step does. `shot`
+ * keeps a picture of the sheet, for evidence.
  */
 async function where(dialog, failures, shot = async () => {}) {
   await dialog.locator('[data-channel-settings-tab="where"]').click({ timeout: 10_000 })
   const here = dialog.locator('[data-channel-place="here"]')
   const cloud = dialog.locator('[data-channel-place="cloud"]')
-  const rows = dialog.locator(".channel-settings-cloud")
   await here.waitFor({ timeout: 10_000 })
   if ((await here.getAttribute("aria-checked")) !== "true")
-    failures.push("Where it runs did not tick the channel's own machine")
-  if ((await rows.getAttribute("data-open")) !== null)
-    failures.push("the cloud's rows were open before Cloud box was ticked")
+    failures.push("Where it runs did not tick this Mac")
+  if ((await cloud.getAttribute("aria-checked")) !== "false")
+    failures.push("Where it runs ticked Cloud box for a project on this Mac")
+  if ((await dialog.locator("[data-channel-place-note]").count()) > 0)
+    failures.push("Where it runs says a switch is working though none was picked")
+  for (const gone of [
+    "[data-channel-provider]",
+    "[data-channel-box-action]",
+    "[data-agent37-key]",
+  ])
+    if ((await dialog.locator(gone).count()) > 0)
+      failures.push(`Where it runs still asks for ${gone}`)
   await shot("where")
-  await cloud.click({ timeout: 10_000 })
-  const opened = await waitFor(
-    async () =>
-      (await cloud.getAttribute("aria-checked")) === "true" &&
-      (await rows.getAttribute("data-open")) !== null,
-    5_000,
-  )
-  if (!opened) failures.push("ticking Cloud box never opened its rows")
-  await dialog.locator("[data-channel-boat]").waitFor({ timeout: 10_000 })
-  await shot("where-boat")
-  await pickChoice(
-    dialog.page(),
-    dialog.locator(".channel-settings-cloud .settings-row").first(),
-    "agent37",
-  )
-  await dialog.locator("[data-channel-agent37]").waitFor({ timeout: 10_000 })
-  await shot("where-agent37")
-  if ((await dialog.locator("[data-channel-boat]").count()) > 0)
-    failures.push("Agent37 chosen, Boat's account row stayed")
-  await pickChoice(
-    dialog.page(),
-    dialog.locator(".channel-settings-cloud .settings-row").first(),
-    "boat",
-  )
-  await dialog.locator("[data-channel-boat]").waitFor({ timeout: 10_000 })
-  await here.click({ timeout: 10_000 })
-  const closed = await waitFor(
-    async () => (await rows.getAttribute("data-open")) === null,
-    5_000,
-  )
-  if (!closed) failures.push("ticking the machine back never closed the cloud's rows")
 }
 
 async function pageText(page) {
@@ -1496,6 +1485,21 @@ async function channelShowsList(page, failures) {
 
 /** The sidebar channel the main conversation is listed in. */
 const MAIN_CHANNEL = "Conversations"
+
+/**
+ * Back to the main conversation, in its own channel: a step that opened a
+ * project of its own leaves the window where later steps expect it, or a
+ * later step's session list shows that project instead.
+ */
+async function backToMain(run) {
+  await run.page
+    .locator(`${css.sidebar} nav`)
+    .getByText(MAIN_CHANNEL, { exact: true })
+    .first()
+    .click({ timeout: 10_000 })
+    .catch(() => {})
+  await openStressConversation(run.page, run.main.id, run.main.title)
+}
 
 /**
  * A channel in the sidebar shows that something runs in it by its name
@@ -2901,6 +2905,58 @@ const sendShown = (page, ms = 15_000) =>
     .catch(() => false)
 
 /** A text no other turn of the run has: the kind's phrase, the step and the seed. */
+/**
+ * The Kiro agent a conversation runs as is the one picked for it: Kiro's
+ * session reports the agent it was moved to with `session/set_mode`, and the
+ * conversation's runtime still names it.
+ */
+async function harnessAgentRuns(run, id, step, model, when, failures) {
+  const text = prompt(run, STRESS.model, step, ` ${when}`)
+  const seen = await send(run, id, text, failures)
+  const { view, turn } = await settled(run, id, seen, text, "completed", failures)
+  const reply = (turn?.parts ?? []).map((part) => part.text ?? "").join("")
+  if (reply !== `${SAYS.model}${model.modelId}` || view?.runtime?.model !== model.modelId)
+    failures.push(`the ${when} did not run as the picked Kiro agent ${model.modelId}`)
+  else await expectShown(run.page, reply, failures)
+}
+
+/**
+ * Kiro answers a mid-chat `session/set_mode` with `{}` after reporting it
+ * moved the session to a third agent: the change is not applied, and once
+ * Kiro behaves again the chat carries on as the agent it had.
+ */
+async function kiroMovedElsewhere(run, id, step, recorded, failures) {
+  const third = catalog.models.find(
+    (row) => row.provider === recorded.provider && row.modelId !== recorded.modelId,
+  )
+  const elsewhere = join(run.stack.refusals, `${run.stack.agent}.mode-elsewhere`)
+  writeFileSync(elsewhere, "")
+  let answer
+  try {
+    answer = await run.client.conversation.setModel(id, third.modelId).then(
+      () => "applied",
+      (error) => error.code ?? error.message,
+    )
+  } finally {
+    rmSync(elsewhere, { force: true })
+  }
+  if (answer === "applied") {
+    failures.push("a change Kiro reported moving elsewhere was answered as applied")
+    return
+  }
+  const settledView = await waitFor(async () => {
+    const view = await run.client.conversation.read(id).catch(() => null)
+    return view && !view.modelChange ? view : null
+  }, 60_000)
+  if (settledView?.runtime?.model !== recorded.modelId) {
+    failures.push(
+      `after Kiro moved elsewhere the chat records ${settledView?.runtime?.model}, not ${recorded.modelId}`,
+    )
+    return
+  }
+  await harnessAgentRuns(run, id, step, recorded, "change Kiro moved elsewhere", failures)
+}
+
 const prompt = (run, phrase, step, extra = "") =>
   `${phrase} r${step.index}${extra} s${run.knobs.seed}`
 
@@ -4977,6 +5033,94 @@ const unsignedSwitch = (...args) => steps.unsignedSwitchBody(...args)
 const failedModelControl = (...args) => steps.failedControlBody(...args)
 const stuckModelControl = (...args) => steps.stuckControlBody(...args)
 
+async function subIssueRows(run, title, failures) {
+  const page = run.page
+  const issues = run.client.issues
+  const listed = await issues.list({ includeClosed: true })
+  const parent = listed.issues.find((each) => each.title === title)
+  if (!parent) {
+    failures.push("the stress issue is not in issue.list")
+    return
+  }
+  const made = async (suffix) => {
+    const answer = await issues.create({
+      projectId: parent.projectId,
+      title: `${title} ${suffix}`,
+      parent: parent.issueId,
+    })
+    return answer.issue ?? answer
+  }
+  const first = await made("part one")
+  const second = await made("part two")
+  await issues.setStatus({
+    issue: first.issueId,
+    version: first.version,
+    action: "close",
+  })
+  const card = page
+    .locator(".issue-card")
+    .filter({ has: page.getByText(title, { exact: true }) })
+  await card.focus()
+  await page.keyboard.press("Enter")
+  const section = page.locator(".issues-page .issue-subs")
+  await section.waitFor({ timeout: 10_000 })
+  const reads = (done) =>
+    page
+      .waitForFunction(
+        ({ done, parts }) => {
+          const subs = document.querySelector(".issues-page .issue-subs")
+          const count = subs?.querySelector(".issue-subs-count")?.textContent
+          const rows = [...(subs?.querySelectorAll(".issue-sub") ?? [])].map((row) => [
+            row.getAttribute("data-status"),
+            row.querySelector(".issue-sub-title")?.textContent,
+          ])
+          const meter = subs
+            ?.querySelector("[role='meter']")
+            ?.getAttribute("aria-valuenow")
+          return (
+            count === `${done} of 2 done` &&
+            meter === String(done * 50) &&
+            rows.length === 2 &&
+            parts.every((part) => rows.some(([, text]) => text?.endsWith(part)))
+          )
+        },
+        { done, parts: ["part one", "part two"] },
+        { timeout: 15_000 },
+      )
+      .then(
+        () => true,
+        () => false,
+      )
+  if (!(await reads(1))) {
+    failures.push(
+      `the page's sub-tasks read ${(await section.textContent())?.replace(/\s+/g, " ")}`,
+    )
+    return
+  }
+  const order = await section
+    .locator(".issue-sub")
+    .evaluateAll((rows) => rows.map((row) => row.getAttribute("data-status")))
+  if (JSON.stringify(order) !== JSON.stringify(["todo", "done"]))
+    failures.push(`sub-issue rows stood in ${JSON.stringify(order)}`)
+  await issues.setStatus({
+    issue: second.issueId,
+    version: second.version,
+    action: "close",
+  })
+  if (!(await reads(2)))
+    failures.push(
+      `after closing on the gateway the sub-issues read ${(await section.textContent())?.replace(/\s+/g, " ")}`,
+    )
+  await section.locator(".issue-sub", { hasText: "part one" }).click()
+  await page
+    .locator(".issues-page .issue-detail-title", { hasText: `${title} part one` })
+    .first()
+    .waitFor({ timeout: 10_000 })
+    .catch(() => failures.push("a sub-task row did not open its sub-task"))
+  await page.getByRole("button", { name: "Back to the tasks" }).click()
+  await page.locator(".issues-board").waitFor({ timeout: 10_000 })
+}
+
 const steps = {
   async providerConversation(run, step, failures) {
     const { page } = run
@@ -5039,6 +5183,10 @@ const steps = {
     if (failures.length) return
     await expectShown(page, firstReply, failures)
     if (failures.length) return
+    if (step.agent === "kiro") {
+      await harnessAgentRuns(run, id, step, model, "first session", failures)
+      if (failures.length) return
+    }
 
     const action = prompt(run, STRESS.providerTool, step, ` ${run.engine}`)
     const seen = await send(run, id, action, failures)
@@ -5159,6 +5307,26 @@ const steps = {
       failures.push(
         "the follow-up did not extend the same conversation and retained history",
       )
+    if (!failures.length && step.agent === "kiro")
+      await harnessAgentRuns(run, id, step, model, "resumed session", failures)
+    if (!failures.length && step.agent === "kiro") {
+      const other = catalog.models.find(
+        (row) => row.provider === model.provider && row.modelId !== model.modelId,
+      )
+      await selectStressModel(page, dock(page).locator(css.modelChip), other.displayName)
+      await harnessAgentRuns(run, id, step, other, "mid-chat change", failures)
+      if (!failures.length) await kiroMovedElsewhere(run, id, step, other, failures)
+    }
+    if (!failures.length && run.evidence) {
+      const chip = dock(page).locator(css.modelChip)
+      await chip.click()
+      await page.locator(css.modelPicker).waitFor({ timeout: 10_000 })
+      await page.screenshot({
+        path: join(run.evidence, `model-picker-${step.agent}-${run.engine}.png`),
+      })
+      await page.keyboard.press("Escape")
+      await page.locator(css.modelPicker).waitFor({ state: "hidden", timeout: 10_000 })
+    }
     if (!failures.length) await openStressConversation(page, run.main.id, run.main.title)
   },
 
@@ -6727,10 +6895,12 @@ const steps = {
   },
 
   /**
-   * A Cloud Box made, slept, woken and deleted from Settings › Gateways
-   * (#1427), on the stand-in cloud this machine runs (`cloud-box-host.mjs`).
-   * The stand-in loses the first create's answer after making the VM: the
-   * window asks for the same box again, and the one VM is enrolled. The box's
+   * A Cloud Box made the one way a person makes one, by picking Cloud box
+   * for a project (project-place.md), then slept, woken and deleted from
+   * Settings › Gateways (#1427), on the stand-in cloud this machine runs
+   * (`cloud-box-host.mjs`). The stand-in loses the first create's answer
+   * after making the VM: the window asks for the person's box again, and the
+   * one VM is enrolled. The box's
    * own gateway, started by the real bootstrap helper, is then connected over
    * its app tunnel with the desktop credential the box made. Sleep is refused
    * while a terminal runs on the box, whoever opened it, and taken once it
@@ -6739,7 +6909,8 @@ const steps = {
    * finds the box at its next address by itself, with nothing pressed.
    * Once the cloud serves each box's gateway at an address of its own (as
    * Boat's hosted ports do), a wake moves the box there, and the next
-   * sleep and wake keep it there. Delete VM removes the VM and its row.
+   * sleep and wake keep it there. With the project back on this Mac,
+   * Delete VM removes the VM and its row.
    */
   async cloudbox(run, step, failures) {
     const root = run.stack.cloudBoxHost
@@ -6769,7 +6940,11 @@ const steps = {
           .catch(() => ""),
       )
     const address = async () =>
-      /ws:\/\/127\.0\.0\.1:\d+/.exec(await detail())?.[0] ?? null
+      /ws:\/\/127\.0\.0\.1:\d+/.exec(
+        (await box()
+          .getAttribute("data-gateway-url")
+          .catch(() => "")) ?? "",
+      )?.[0] ?? null
     const action = (name) => box().getByRole("button", { name, exact: true })
     const shot = (name) =>
       run.evidence
@@ -6779,6 +6954,35 @@ const steps = {
         : undefined
     let client = null
     let terminal = null
+    let made
+    try {
+      made = await run.client.wire.request("channel.create", {
+        requestId: `stress-cloudbox-${run.knobs.seed}-${step.index}`,
+        name: `Box r${step.index}`,
+        agent: run.stack.agent,
+        model: run.stack.profile.model,
+        coordinator: false,
+      })
+    } catch (error) {
+      failures.push(`channel.create was refused: ${explain(error)}`)
+      return
+    }
+    const project = { id: made.channel.channelId, name: made.channel.name }
+    // A chat in it, done before the switch: the window lists a project
+    // another client made once something happens in it.
+    const before = randomUUID()
+    run.checked.push(before)
+    await run.client.conversation.create({
+      conversationId: before,
+      agent: run.stack.agent,
+      channelId: project.id,
+    })
+    const said = prompt(run, STRESS.reply, step, " before the box")
+    await run.client.conversation.submit(run.client.conversation.prepare(before, said))
+    await settled(run, before, new Set(), said, "completed", failures)
+    if (failures.length) return
+    if ((await run.client.vault.status()).state === "locked")
+      await run.stack.vault.unlock()
     // While the box is put to sleep or deleted, the window's own socket to
     // it drops and is tried again until the row stops asking: refusals at
     // that one address, during that one action, are what stopping a gateway
@@ -6802,10 +7006,14 @@ const steps = {
           failures.push("a Cloud Box row was there before one was made")
           return
         }
+        // Nothing on the page makes a box: a project's Where it runs does.
+        if ((await page.getByRole("button", { name: /Create Cloud Box/ }).count()) > 0)
+          failures.push("Settings › Gateways still offers to create a Cloud Box")
+        await closeSettings(page)
         loseNextCreate(root)
-        await page.getByLabel("Cloud Box name").fill("Stress box")
-        await page.getByLabel("Cloud provider").selectOption("boat")
-        await page.getByRole("button", { name: "Create Cloud Box", exact: true }).click()
+        await switchPlace(run, project, "cloud", failures)
+        if (failures.length) return
+        await openGateways(page)
         if (!(await waitFor(async () => (await status()) === "connected", 120_000))) {
           failures.push(
             `the new Cloud Box is ${await status()}: ${await detail()} (${boxEvents(root).join("; ")})`,
@@ -6845,7 +7053,10 @@ const steps = {
         // Busy: a terminal runs on the box, opened by another session.
         await action("Sleep").click()
         const refused = await waitFor(
-          async () => (await settingsText()).includes("This Cloud Box is still at work"),
+          async () =>
+            (await settingsText()).includes(
+              "Still at work: a chat, command or terminal runs here.",
+            ),
           15_000,
         )
         await sleep(1_000)
@@ -6950,6 +7161,12 @@ const steps = {
             `the cloud was not asked for the box's address on each wake: ${boxEvents(root).join("; ")}`,
           )
         await shot("stable")
+        // The project goes back to this Mac first: a box a project starts on
+        // is not deleted.
+        await closeSettings(page)
+        await switchPlace(run, project, "here", failures)
+        if (failures.length) return
+        await openGateways(page)
         await action("Delete VM").click()
         const deleted = await waitFor(
           async () =>
@@ -6973,6 +7190,339 @@ const steps = {
       await Promise.resolve(client?.close()).catch(() => {})
       for (const entry of expectedRefusals)
         harmlessConsole.splice(harmlessConsole.indexOf(entry), 1)
+      await run.client.boat.disconnect().catch(() => {})
+      await run.exclusive(() => backToMain(run))
+    }
+  },
+
+  /**
+   * Where a project runs, switched while one of its sessions works
+   * (project-place.md). A project of its own has a session held working on
+   * this Mac. Ticking Cloud box asks first, saying that one session works on
+   * this Mac and stays there; Switch then signs in to Boat through Boat's
+   * page (no box to make, no address to type), finds or makes the person's
+   * box on the stand-in cloud, and makes the project's twin there. The held
+   * session is still working on this Mac afterwards, and a new chat started
+   * in the project from the window runs on the box, in the twin, which carries
+   * the project's notes. Delete VM
+   * is refused while the project starts there. Back to this Mac asks
+   * nothing, since nothing works on the box, and the gateway's place says
+   * the Mac again; the box can then be deleted.
+   */
+  async projectPlace(run, step, failures) {
+    const root = run.stack.cloudBoxHost
+    if (!root || !run.stack.boat) {
+      failures.push("the stack was started without the stand-in cloud or the fake Boat")
+      return
+    }
+    const config = JSON.parse(readFileSync(stackConfigPath(run), "utf8"))
+    seedBoxConfig(root, config.agents)
+    const page = run.page
+    const shot = (name) =>
+      run.evidence
+        ? page
+            .screenshot({ path: join(run.evidence, `project-place-${name}.png`) })
+            .catch(() => {})
+        : undefined
+    let made
+    try {
+      made = await run.client.wire.request("channel.create", {
+        requestId: `stress-place-${run.knobs.seed}-${step.index}`,
+        name: `Place r${step.index}`,
+        agent: run.stack.agent,
+        model: run.stack.profile.model,
+        notes: `Notes for place r${step.index}.`,
+      })
+    } catch (error) {
+      failures.push(`channel.create was refused: ${explain(error)}`)
+      return
+    }
+    const project = { id: made.channel.channelId, name: made.channel.name }
+    const coordinator = made.channel.coordinatorConversationId
+    if (!coordinator) {
+      failures.push("the project was made without its coordinator chat")
+      return
+    }
+    const projectFiles = {
+      "README.md": `Project r${step.index}\n`,
+      "src/deep/data.bin": createHash("sha256")
+        .update(`place r${step.index}`)
+        .digest("hex")
+        .repeat(4_000),
+    }
+    for (const [name, body] of Object.entries(projectFiles)) {
+      mkdirSync(dirname(join(made.channel.folder, name)), { recursive: true })
+      writeFileSync(join(made.channel.folder, name), body)
+    }
+    symlinkSync("/etc/hosts", join(made.channel.folder, "outside"))
+    // A session of the project, held working on this Mac.
+    const working = randomUUID()
+    run.checked.push(working)
+    await run.client.conversation.create({
+      conversationId: working,
+      agent: run.stack.agent,
+      channelId: project.id,
+    })
+    const held = prompt(run, STRESS.wait, step, " place")
+    await run.client.conversation.submit(run.client.conversation.prepare(working, held))
+    const running = await untilTurn(
+      run,
+      working,
+      { text: held },
+      (turn) => turn.status === "running",
+    )
+    if (running.turn?.status !== "running") {
+      failures.push("the held session never started working")
+      return
+    }
+    if ((await run.client.vault.status()).state === "locked")
+      await run.stack.vault.unlock()
+    const expectedRefusals = []
+    let client = null
+    let vm = null
+    const box = () => page.locator("[data-cloud-box]")
+    const drafted = prompt(run, STRESS.reply, step, " drafted before")
+    try {
+      await run.exclusive(async () => {
+        await page
+          .locator(`${css.sidebar} nav`)
+          .getByText(project.name, { exact: true })
+          .first()
+          .click({ timeout: 10_000 })
+        await page.keyboard.press(keys.newSession)
+        const home = page.locator(`${css.focusedPane} ${css.paneHome}`)
+        await home.locator(css.field).waitFor({ timeout: 15_000 })
+        await home.locator(css.field).fill(drafted)
+      })
+      await run.exclusive(async () => {
+        await switchPlace(run, project, "cloud", failures, {
+          working:
+            /^Switch to your cloud box\? 1 session is working on .+, and it stays there\. New sessions will start on your cloud box\./,
+          shot,
+        })
+      })
+      if (failures.length) return
+      const place = await placeOnGateway(run, project.id)
+      vm = boxVms(root)[0] ?? null
+      if (!place?.homeBox || `box-${place.homeBox}` !== vm || place.twins?.length !== 1)
+        failures.push(
+          `the gateway keeps the project's place as ${JSON.stringify(place)} with VMs ${boxVms(root).join(", ")}`,
+        )
+      if (boxVms(root).length !== 1)
+        failures.push(`the stand-in cloud holds ${boxVms(root).length} VMs`)
+      if (failures.length) return
+      // The held session still works on this Mac.
+      const still = await untilTurn(run, working, { text: held }, () => true, 5)
+      if (still.turn?.status !== "running")
+        failures.push(
+          `the session working on this Mac is ${still.turn?.status} after the switch`,
+        )
+      const text = drafted
+      let boxChat = null
+      await run.exclusive(async () => {
+        const home = page.locator(`${css.focusedPane} ${css.paneHome}`)
+        const field = home.locator(css.field)
+        const kept = await waitFor(
+          async () => (await field.inputValue().catch(() => null)) === drafted,
+          15_000,
+        )
+        if (!kept) {
+          failures.push(
+            `the draft opened before the switch holds ${JSON.stringify(await field.inputValue().catch(() => null))}`,
+          )
+          return
+        }
+        await home.getByRole(...composerControls.send).click({ timeout: 10_000 })
+        boxChat = await waitFor(() => selectedStressConversation(page, text), 120_000)
+        await shot("box-chat")
+      })
+      if (failures.length) return
+      if (!boxChat) {
+        failures.push("the draft sent after the switch was never listed")
+        return
+      }
+      const raw = boxChat.startsWith("gw:")
+        ? decodeURIComponent(boxChat.split(":").at(-1))
+        : null
+      if (!raw) {
+        failures.push(`the new chat ${boxChat} is on this Mac, not the box`)
+        return
+      }
+      let address = null
+      await run.exclusive(async () => {
+        await openGateways(page)
+        address =
+          /ws:\/\/127\.0\.0\.1:\d+/.exec(
+            (await box()
+              .getAttribute("data-gateway-url")
+              .catch(() => "")) ?? "",
+          )?.[0] ?? null
+        // While the project starts on the box, the box is not deleted.
+        await box().getByRole("button", { name: "Delete VM", exact: true }).click()
+        const refused = await waitFor(
+          async () =>
+            fold(await page.locator(css.settings).innerText()).includes(
+              "A project starts its new sessions here.",
+            ),
+          15_000,
+        )
+        if (!refused || boxVms(root).length !== 1)
+          failures.push("Delete VM was not refused while a project starts on the box")
+        await shot("delete-refused")
+        await closeSettings(page)
+      })
+      if (!address) {
+        failures.push("the box row names no address")
+        return
+      }
+      client = await connectBox(address, boxCredential(root, vm))
+      const end = Date.now() + 60_000
+      let onBox = null
+      while (Date.now() < end) {
+        const view = await client.conversation.read(raw).catch(() => null)
+        onBox = view?.messages.find((each) => each.userText === text) ?? null
+        if (onBox?.status === "completed") break
+        await sleep(500)
+      }
+      if (onBox?.status !== "completed")
+        failures.push(`the chat on the box is ${onBox?.status ?? "not there"}`)
+      const { conversations } = await client.conversation.list({})
+      const listed = conversations.find((each) => each.conversationId === raw)
+      const twin = (await placeOnGateway(run, project.id))?.twins?.[0]?.channel
+      if (!listed || listed.channelId !== twin)
+        failures.push(
+          `the box lists the chat in ${listed?.channelId ?? "no channel"}, not the twin ${twin}`,
+        )
+      // The twin is told the project's notes, as a session on this Mac is.
+      const twinChannel = (await client.channels.list()).channels.find(
+        (each) => each.channelId === twin,
+      )
+      if (twinChannel?.notes !== `Notes for place r${step.index}.`)
+        failures.push(
+          `the twin on the box has notes ${JSON.stringify(twinChannel?.notes)}, not the project's`,
+        )
+      if (twinChannel) {
+        for (const [name, body] of Object.entries(projectFiles)) {
+          const copied = join(twinChannel.folder, name)
+          const held = existsSync(copied) ? readFileSync(copied, "utf8") : null
+          if (held !== body)
+            failures.push(
+              `the twin's folder holds ${name} as ${held === null ? "nothing" : `${held.length} other bytes`}`,
+            )
+        }
+        if (existsSync(join(twinChannel.folder, "outside")))
+          failures.push("the copy carried the project's link to the box")
+      }
+      const coordinatorText = prompt(run, STRESS.reply, step, " coordinator")
+      let shownCoordinator = null
+      await run.exclusive(async () => {
+        await page
+          .locator(`${css.sidebar} nav`)
+          .getByText(project.name, { exact: true })
+          .first()
+          .click({ timeout: 10_000 })
+        const start = page.locator(
+          '[data-list-group="coordinator"] [data-coordinator-start]',
+        )
+        await start
+          .first()
+          .waitFor({ timeout: 15_000 })
+          .catch(() => {})
+        shownCoordinator = await start
+          .first()
+          .getAttribute("data-coordinator-start")
+          .catch(() => null)
+        if (shownCoordinator === null) return
+        await start.first().click({ timeout: 10_000 })
+        const home = page.locator(`${css.focusedPane}`)
+        await home.locator("textarea").first().fill(coordinatorText)
+        await home
+          .getByRole(...composerControls.send)
+          .first()
+          .click({ timeout: 10_000 })
+        await shot("coordinator-on-box")
+      })
+      const coordinatorRaw = shownCoordinator?.startsWith("gw:")
+        ? decodeURIComponent(shownCoordinator.split(":").at(-1))
+        : null
+      if (coordinatorRaw !== coordinator) {
+        failures.push(
+          `the project's coordinator chat is offered as ${shownCoordinator}, not ${coordinator} on the box`,
+        )
+        return
+      }
+      const coordinatorEnd = Date.now() + 60_000
+      let coordinated = null
+      while (Date.now() < coordinatorEnd) {
+        const view = await client.conversation.read(coordinator).catch(() => null)
+        coordinated =
+          view?.messages.find((each) => each.userText === coordinatorText) ?? null
+        if (coordinated?.status === "completed") break
+        await sleep(500)
+      }
+      if (coordinated?.status !== "completed")
+        failures.push(
+          `the coordinator chat on the box is ${coordinated?.status ?? "not there"}`,
+        )
+      const coordinatorListed = (await client.conversation.list({})).conversations.find(
+        (each) => each.conversationId === coordinator,
+      )
+      if (coordinatorListed?.channelId !== twin)
+        failures.push(
+          `the box lists the coordinator chat in ${coordinatorListed?.channelId ?? "no channel"}, not the twin ${twin}`,
+        )
+      if (failures.length) return
+      // Back to this Mac: nothing works on the box, so nothing is asked.
+      await run.exclusive(async () => {
+        await switchPlace(run, project, "here", failures, { shot })
+      })
+      const back = await placeOnGateway(run, project.id)
+      if (back?.homeBox !== null || back?.twins?.length !== 1)
+        failures.push(`after switching back the gateway keeps ${JSON.stringify(back)}`)
+    } finally {
+      try {
+        const { executionTargets } = await import("@nessa/client")
+        const [target] = executionTargets(await run.client.conversation.read(working))
+        if (target) await run.client.conversation.stop(target)
+      } catch (error) {
+        if (failures.length === 0)
+          failures.push(`the held session could not be stopped: ${explain(error)}`)
+      }
+      await Promise.resolve(client?.close()).catch(() => {})
+      // The box goes, so a later step starts from a person without one.
+      if (vm && boxVms(root).length > 0)
+        await run.exclusive(async () => {
+          await openGateways(page)
+          const url = /ws:\/\/127\.0\.0\.1:\d+/.exec(
+            (await box()
+              .getAttribute("data-gateway-url")
+              .catch(() => "")) ?? "",
+          )?.[0]
+          if (url) {
+            const entry = {
+              text: new RegExp(
+                `^WebSocket connection to '${url.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}/session' failed: .*net::ERR_CONNECTION_REFUSED$`,
+              ),
+              url: /.*/,
+            }
+            harmlessConsole.push(entry)
+            expectedRefusals.push(entry)
+          }
+          await box().getByRole("button", { name: "Delete VM", exact: true }).click()
+          const gone = await waitFor(
+            async () => (await box().count()) === 0 && boxVms(root).length === 0,
+            60_000,
+          )
+          if (!gone && failures.length === 0)
+            failures.push(
+              `Delete VM after switching back left VMs ${boxVms(root).join(", ")}: ${fold(await page.locator(css.settings).innerText()).slice(0, 400)}`,
+            )
+          await closeSettings(page)
+        })
+      for (const entry of expectedRefusals)
+        harmlessConsole.splice(harmlessConsole.indexOf(entry), 1)
+      await run.client.boat.disconnect().catch(() => {})
+      await run.exclusive(() => backToMain(run))
     }
   },
 
@@ -6981,8 +7531,7 @@ const steps = {
    * Settings › Accounts › Boat opens Boat in the browser (a popup here); a
    * Cancel on Boat's page is said on the row; a sign-in comes back to the
    * gateway's loopback callback, which exchanges the code with PKCE and
-   * saves the connection. The row then names the account, and a channel's
-   * Where it runs offers Create a box…, which opens Settings › Gateways; the access token
+   * saves the connection. The row then names the account; the access token
    * renews through Boat on later reads; no token reaches the page or the
    * log; Disconnect revokes the sign-in in Boat.
    */
@@ -7089,53 +7638,6 @@ const steps = {
         return
       }
       await shot("connected")
-      await closeSettings(run.page)
-      // Signed in, a channel's Where it runs offers a box: Create a box…
-      // leaves the sheet for Settings › Gateways, where one is made.
-      await run.page
-        .locator(`${css.sidebar} nav`)
-        .getByText(MAIN_CHANNEL, { exact: true })
-        .first()
-        .hover({ timeout: 15_000 })
-      await run.page
-        .locator(
-          `${css.channelSettingsOpen}[data-channel-settings-open="gateway-conversations"]`,
-        )
-        .click({ timeout: 10_000 })
-      const sheet = run.page.locator(css.channelSettingsDialog)
-      await sheet
-        .locator('[data-channel-settings-tab="where"]')
-        .click({ timeout: 10_000 })
-      await sheet.locator('[data-channel-place="cloud"]').click({ timeout: 10_000 })
-      await sheet.locator('[data-channel-boat="connected"]').waitFor({ timeout: 10_000 })
-      // The cloud rows grow open: shoot once they stand at full height.
-      await run.page
-        .waitForFunction(
-          () => {
-            const cloud = document.querySelector(".channel-settings-cloud[data-open]")
-            const rows = cloud?.firstElementChild
-            return !!rows && rows.clientHeight >= rows.scrollHeight
-          },
-          null,
-          { timeout: 5_000 },
-        )
-        .catch(() => {})
-      await shot("where-it-runs")
-      await sheet
-        .locator('[data-channel-box-action="create"]')
-        .click({ timeout: 10_000 })
-        .catch(() => failures.push("signed in to Boat, Where it runs offered no box"))
-      await sheet.waitFor({ state: "detached", timeout: 5_000 }).catch(() => {
-        failures.push("Create a box… left the channel's sheet open")
-      })
-      const gateways = run.page.locator(css.settingsTab, { hasText: "Gateways" })
-      const landed = await waitFor(
-        async () =>
-          (await gateways.getAttribute("aria-selected").catch(() => null)) === "true",
-        10_000,
-      )
-      if (!landed) failures.push("Create a box… did not open Settings › Gateways")
-      await shot("create-a-box")
       await closeSettings(run.page)
     })
     if (failures.length) return
@@ -8685,34 +9187,52 @@ const steps = {
         failures.push(`the panel's Messages does not list ${JSON.stringify(title)}`)
         return
       }
+      // A Messages row takes no swipe: a two-finger sideways swipe either
+      // way over it moves no row, uncovers nothing and opens no menu.
+      const rowAt = async () => {
+        const box = await row.boundingBox()
+        return box && `${Math.round(box.x)},${Math.round(box.width)}`
+      }
+      const rowStart = await rowAt()
+      for (const [label, deltaX] of [
+        ["a swipe left over a Messages row", 40],
+        ["a swipe right over a Messages row", -40],
+      ]) {
+        await row.hover()
+        await row.evaluate((element, deltaX) => {
+          for (let i = 0; i < 6; i += 1)
+            element.dispatchEvent(
+              new WheelEvent("wheel", { deltaX, bubbles: true, cancelable: true }),
+            )
+        }, deltaX)
+        await page.waitForTimeout(400)
+        const at = await rowAt()
+        if (at !== rowStart)
+          failures.push(`${label} moved it to [${at}], from [${rowStart}]`)
+        const uncovered = await page
+          .locator('[data-slot*="swipe"], [role="menu"]')
+          .count()
+        if (uncovered) failures.push(`${label} drew ${uncovered} action tray or menu`)
+      }
+      // From the keyboard, as a person without a pointer would: Shift+F10
+      // opens the row's menu, which holds Archive.
       await row.focus()
-      // From the keyboard: a pointer click races the row sliding open, and a
-      // list that redraws under it. Shift+F10 opens the actions and focuses
-      // the first; Tab walks them.
       await page.keyboard.press("Shift+F10")
-      await waitFor(
-        () =>
-          page.evaluate(
-            () =>
-              document.activeElement?.getAttribute("data-slot") ===
-              "conversation-history-row-action",
-          ),
-        5_000,
-      )
-      const onArchive = () =>
-        page.evaluate(
-          (name) => document.activeElement?.getAttribute("aria-label") === name,
-          `Archive ${title}`,
-        )
-      for (let tabs = 0; tabs < 4 && !(await onArchive()); tabs++)
-        await page.keyboard.press("Tab")
-      if (!(await onArchive())) {
+      const archiveItem = page
+        .getByRole("menu", { name: `Actions for ${title}` })
+        .getByRole("menuitem", { name: "Archive" })
+      if (
+        !(await archiveItem.waitFor({ timeout: 5_000 }).then(
+          () => true,
+          () => false,
+        ))
+      ) {
         failures.push(
-          `Shift+F10 on ${JSON.stringify(title)} does not reach its Archive action`,
+          `Shift+F10 on ${JSON.stringify(title)} does not open a menu with Archive`,
         )
         return
       }
-      await page.keyboard.press("Enter")
+      await archiveItem.click()
       const undoCard = page.locator(css.undoCard)
       if (
         !(await undoCard.waitFor({ timeout: 15_000 }).then(
@@ -8926,6 +9446,91 @@ const steps = {
     })
   },
 
+  // A window-only step: covers are drawn by the window, and the gateway's
+  // view has nothing of them to agree with.
+  async seeThrough(run, step, failures) {
+    await run.exclusive(async () => {
+      const page = run.page
+      const motionBefore = await page.evaluate(() =>
+        localStorage.getItem("nessa.desktop.motion"),
+      )
+      try {
+        failures.push(...(await motionSwitch(page)))
+      } finally {
+        // As it was: the choice stored before, or System where none was.
+        const label = { full: "Full", reduced: "Reduced" }[motionBefore] ?? "System"
+        await page
+          .locator(`${selectorFor.settingRow("animations")}`)
+          .getByText(label, { exact: true })
+          .click()
+          .catch(() => failures.push(`Motion could not be put back to ${label}`))
+        await leaveTerminalSettings(page)
+      }
+      const motionAfter = await page.evaluate(() =>
+        localStorage.getItem("nessa.desktop.motion"),
+      )
+      if ((motionAfter ?? "system") !== (motionBefore ?? "system"))
+        failures.push(
+          `Motion was left at ${motionAfter}, not ${motionBefore ?? "system"}`,
+        )
+      failures.push(...(await overviewFold(page)))
+      if ((await page.locator(".workspace-overview-layer[data-open]").count()) > 0)
+        failures.push("Escape did not leave the Agents overview after the folds")
+    })
+  },
+
+  async browserTab(run, step, failures) {
+    await run.exclusive(async () => {
+      const page = run.page
+      const panel = page.locator("#workspace-panel")
+      const showing = async () => (await panel.getAttribute("aria-hidden")) === null
+      const wasOpen = await showing()
+      const pane = page.locator(css.focusedPane)
+      await pane.getByRole("button", { name: "Pane Actions", exact: true }).click()
+      await page.getByRole("menuitem", { name: "Open Browser Tab" }).click()
+      const field = panel.getByRole("textbox", { name: "Web address" })
+      await field.waitFor({ state: "visible" })
+      const tab = panel.getByRole("tab", { name: "Browser", selected: true, exact: true })
+      const id = await tab.getAttribute("id")
+      try {
+        // The native spec checks page paint. This conversation checks what the
+        // person and their agent see as the same open tab is hidden and closed.
+        const read = (label, holds) =>
+          windowRead(run, run.main.id, step, label, failures, (said) =>
+            holds(said.windows?.[0]?.panel),
+          )
+        const opened = await read(
+          "browser tab open",
+          (p) => p?.open === "open" && p.front?.plugin === "desktop-browser",
+        )
+        if (!opened) return
+        const widget = opened.windows[0].panel.front
+        await page.keyboard.press("Meta+Alt+KeyB")
+        await field.waitFor({ state: "hidden" })
+        if (
+          !(await read(
+            "browser tab hidden",
+            (p) => p?.open === "closed" && p.front?.id === widget.id,
+          ))
+        )
+          return
+        await page.keyboard.press("Meta+Alt+KeyB")
+        await field.waitFor({ state: "visible" })
+        if ((await tab.getAttribute("id")) !== id)
+          failures.push("showing the panel returned to another browser tab")
+        await tab.focus()
+        await page.keyboard.press("Delete")
+        await field.waitFor({ state: "hidden" })
+        await read(
+          "browser tab closed",
+          (p) => p?.open === "open" && !p.tabs.some((t) => t.id === widget.id),
+        )
+      } finally {
+        if ((await showing()) !== wasOpen) await page.keyboard.press("Meta+Alt+KeyB")
+      }
+    })
+  },
+
   async panel(run, step, failures) {
     await run.exclusive(async () => {
       const page = run.page
@@ -9098,7 +9703,11 @@ const steps = {
     const page = run.page
     const choose = (label) => chooseLayout(page, label)
     await choose("Issues")
-    await page.locator(".issues-view").waitFor({ timeout: 15_000 })
+    await page
+      .locator(".issues-side [data-row]", { hasText: "Tasks" })
+      .first()
+      .click({ timeout: 15_000 })
+    await page.locator(".issues-view[data-scope='all']").waitFor({ timeout: 15_000 })
     const board = () =>
       page.evaluate(() => {
         const view = document.querySelector(".issues-view")
@@ -9116,21 +9725,28 @@ const steps = {
       failures.push(`the Issues board never went live: ${JSON.stringify(await board())}`)
       return
     }
-    const title = `Stress issue ${step.index ?? 0} ${Date.now()}`
-    await page.getByRole("button", { name: "New issue", exact: true }).click()
+    await page.locator(css.issuesProjectRow).first().click()
+    await page.locator(css.projectPage).waitFor({ timeout: 10_000 })
+    await openProjectTasksList(page)
+    await page
+      .locator(`${css.projectPage} .issues-view[data-project]`)
+      .waitFor({ timeout: 10_000 })
+    const title = `Stress task ${step.index ?? 0} ${Date.now()}`
+    await page.getByRole("button", { name: "New task", exact: true }).click()
     await page
       .getByRole("dialog")
       .locator("textarea")
       .fill(`${title}. Opened by the stress run.`)
     await page
       .getByRole("dialog")
-      .getByRole("button", { name: "Create issue", exact: true })
+      .getByRole("button", { name: "Create task", exact: true })
       .click()
-    // The list is the layout's first view: the new issue is a row under Todo.
+    // The dialog picks the default agent, which starts a lead: the new issue is Working.
     const row = page.locator(".issues-list-row", { hasText: title })
     await row.waitFor({ timeout: 15_000 })
-    const ring = await row.locator(".issues-column-ring").getAttribute("data-status")
-    if (ring !== "todo") failures.push(`a new issue stood in ${ring}`)
+    const ring = () => row.locator(".issues-column-ring").getAttribute("data-status")
+    if (!(await waitFor(async () => (await ring()) === "working", 15_000)))
+      failures.push(`a new issue stood in ${await ring()}`)
     await page.getByRole("tab", { name: /^All/ }).click()
     await page.getByRole("button", { name: "Board", exact: true }).click()
     const card = page.locator(".issue-card", { hasText: title })
@@ -9139,7 +9755,7 @@ const steps = {
       card.evaluate((element) =>
         element.closest("[data-status]")?.getAttribute("data-status"),
       )
-    if ((await column()) !== "todo")
+    if ((await column()) !== "working")
       failures.push(`a new card stood in ${await column()}`)
     await card.focus()
     await page.keyboard.press("Space")
@@ -9152,122 +9768,298 @@ const steps = {
             each.textContent?.includes(text),
           )
           return (
-            found?.closest("[data-status]")?.getAttribute("data-status") === "backlog" &&
+            found?.closest("[data-status]")?.getAttribute("data-status") === "todo" &&
             !found.querySelector("[data-pending]")
           )
         },
         title,
         { timeout: 15_000 },
       )
-      .catch(() => failures.push("the moved issue did not settle in Backlog"))
+      .catch(() => failures.push("the moved issue did not settle in Todo"))
     await card.focus()
     await page.keyboard.press("Enter")
-    await page.locator(".issues-peek .issue-detail").waitFor({ timeout: 10_000 })
-    await page.keyboard.press("Escape")
-    await page.locator(".issues-peek").waitFor({ state: "detached", timeout: 10_000 })
+    await page.locator(".issues-page .issue-detail").waitFor({ timeout: 10_000 })
+    await page.getByRole("button", { name: "Back to the tasks" }).click()
+    await page.locator(".issues-board").waitFor({ timeout: 10_000 })
+    await subIssueRows(run, title, failures)
     await choose("Three columns")
     await openStressConversation(page, run.main.id, run.main.title)
   },
-  async issueAgents(run, step, failures) {
+  async projectTabs(run, step, failures) {
     const page = run.page
     const made = await makeChannel(run, failures, {
-      name: `stress-agents-r${step.index ?? 0}-s${run.knobs.seed}`,
+      name: `stress-tabs-r${step.index ?? 0}-s${run.knobs.seed}`,
     })
     if (!made) return
     await chooseLayout(page, "Issues")
     try {
-      await page.locator(".issues-view").waitFor({ timeout: 15_000 })
-      await page.keyboard.press(keys.overview)
-      const place = page.locator(css.issuesAgents)
-      await place.waitFor({ timeout: 10_000 })
-      if (await page.locator(css.overview).count())
-        failures.push("⇧⌘A in the Issues layout opened the workspace overview")
-      const row = place.locator(css.issuesAgentRow, { hasText: made.name })
-      await row.waitFor({ timeout: 10_000 })
-      if (!(await row.innerText()).includes("Starts with your first message."))
-        failures.push(`a coordinator not yet begun reads ${fold(await row.innerText())}`)
-      const conversationsIn = async () =>
-        (await run.client.conversation.list({})).conversations.filter(
-          (each) => each.channelId === made.channelId,
-        )
-      for (let time = 0; time < 2; time += 1) {
-        await row.click({ timeout: 10_000 })
-        const current = await waitFor(
-          async () => (await row.getAttribute("aria-current")) === "true",
-          5_000,
-        )
-        if (!current) failures.push("the chosen coordinator's row is not current")
-        if (!(await place.count()))
-          failures.push("choosing a coordinator left the Agents place")
-      }
-      const text = prompt(run, STRESS.channel, step, ` ${made.name}`)
-      const home = page.locator(`${css.issuesAgents} ${css.focusedPane} ${css.paneHome}`)
-      await home.locator(css.field).waitFor({ timeout: 15_000 })
-      await home.locator(css.field).fill(text)
-      await home.getByRole(...composerControls.send).click({ timeout: 10_000 })
-      run.checked.push(made.coordinatorConversationId)
-      await settled(
-        run,
-        made.coordinatorConversationId,
-        new Set(),
-        text,
-        "completed",
-        failures,
-      )
-      const begun = await waitFor(
-        async () =>
-          (await row.getAttribute("aria-current")) === "true" &&
-          !(await row.innerText()).includes("Starts with your first message."),
-        15_000,
-      )
-      if (!begun)
-        failures.push(
-          `the coordinator's row did not follow its chat: ${fold(await row.innerText())}`,
-        )
-      if (!(await place.count()))
-        failures.push("writing to a coordinator left the Agents place")
-      const listed = await conversationsIn()
+      await page.locator(".issues-side").waitFor({ timeout: 15_000 })
+      const projectRow = page
+        .locator(css.issuesProjectRow, { hasText: made.name })
+        .first()
+      const tab = (id) => page.locator(`${css.projectTab}[data-tab="${id}"]`)
+      const titled = (title) => page.locator(`${css.projectTab}[title="${title}"]`)
+      const front = () =>
+        page
+          .locator(`${css.projectTab}[aria-selected="true"]`)
+          .getAttribute("data-tab", { timeout: 2_000 })
+          .catch(() => null)
+      const frontIs = (want) =>
+        waitFor(async () => {
+          const at = await front()
+          return typeof want === "function" ? want(at) : at === want
+        }, 10_000)
+      const tabIds = () =>
+        page
+          .locator(css.projectTab)
+          .evaluateAll((tabs) => tabs.map((each) => each.getAttribute("data-tab")))
+      await projectRow.click({ timeout: 10_000 })
+      await page.locator(css.projectPage).waitFor({ timeout: 10_000 })
+      if (!(await frontIs("lead")))
+        failures.push(`a project opened on its ${await front()} tab, not its lead`)
+      if ((await tab("lead").getAttribute("title")) !== `${made.name} lead`)
+        failures.push(`the lead tab reads ${await tab("lead").getAttribute("title")}`)
+      const sheet = await page.evaluate(() => {
+        const body = document.querySelector(".project-tab-body")
+        const strip = document.querySelector(".project-tabs")
+        if (!body || !strip) return null
+        const panel = getComputedStyle(body)
+        const frame = body.getBoundingClientRect()
+        return {
+          radius: parseFloat(panel.borderTopLeftRadius),
+          rim: parseFloat(panel.borderTopWidth),
+          stripRule: parseFloat(getComputedStyle(strip).borderBottomWidth),
+          right: window.innerWidth - frame.right,
+          bottom: window.innerHeight - frame.bottom,
+        }
+      })
       if (
-        listed.length !== 1 ||
-        listed[0]?.conversationId !== made.coordinatorConversationId
+        !sheet ||
+        sheet.radius < 6 ||
+        sheet.rim !== 1 ||
+        sheet.stripRule !== 0 ||
+        sheet.right < 4 ||
+        sheet.bottom < 4
       )
         failures.push(
-          `the project has ${listed.length} chats after its row was chosen twice: ${listed.map((each) => each.conversationId).join(", ")}`,
+          `the tab body is not one inset rounded sheet: ${JSON.stringify(sheet)}`,
         )
+      await projectShot(run, "lead")
+      const names = [
+        `Tabs first ${step.index ?? 0} ${run.knobs.seed}`,
+        `Tabs second ${step.index ?? 0} ${run.knobs.seed}`,
+      ]
+      for (const title of names)
+        await run.client.issues.create({ projectId: made.channelId, title })
+      await openProjectTab(page, "Tasks")
+      if (!(await frontIs("tasks")))
+        failures.push(`the + menu's Tasks left ${await front()} in front`)
+      const listRow = page.locator(".issues-list-row", { hasText: names[0] }).first()
+      await listRow.waitFor({ timeout: 15_000 })
+      await listRow.click({ modifiers: ["ControlOrMeta"] })
+      const behind = await waitFor(
+        async () => (await titled(names[0]).count()) === 1,
+        10_000,
+      )
+      if (!behind) failures.push("a ⌘-clicked row opened no task tab")
+      await projectShot(run, "tasks-list")
+      if ((await front()) !== "tasks")
+        failures.push(`a ⌘-clicked row brought ${await front()} to the front`)
+      if (await page.locator(".issues-page").count())
+        failures.push("a ⌘-clicked row opened its page in the Tasks tab")
+      const taskTab = await titled(names[0]).getAttribute("data-tab")
+      await titled(names[0]).click()
+      if (!(await frontIs(taskTab)))
+        failures.push("clicking the task tab did not front it")
+      await page
+        .locator(".issues-page .issue-detail-title", { hasText: names[0] })
+        .waitFor({ timeout: 10_000 })
+        .catch(() => failures.push("the task tab does not show the task's page"))
+      await projectShot(run, "task-tab")
+      await page.getByRole("button", { name: "Back to the tasks" }).click()
+      if (!(await frontIs("tasks")))
+        failures.push(`Back on a task tab fronted ${await front()}, not Tasks`)
+      await titled(names[0]).click()
+      await frontIs(taskTab)
+      await titled(names[0]).focus()
+      await page.keyboard.press("Delete")
+      const closed = await waitFor(
+        async () => !(await tabIds()).includes(taskTab) && (await front()) === "tasks",
+        10_000,
+      )
+      if (!closed)
+        failures.push(
+          `closing the front task tab left ${JSON.stringify(await tabIds())} with ${await front()} in front`,
+        )
+      const refocused = await waitFor(
+        () =>
+          page.evaluate(
+            () =>
+              document.activeElement?.getAttribute("role") === "tab" &&
+              document.activeElement.getAttribute("aria-selected") === "true",
+          ),
+        5_000,
+      )
+      if (!refocused)
+        failures.push("closing a tab with Delete left focus off the new front tab")
+      await page.keyboard.press("Home")
+      const homed = await waitFor(
+        () =>
+          page.evaluate(
+            () =>
+              document.activeElement?.getAttribute("data-tab") === "lead" &&
+              document.activeElement.getAttribute("aria-selected") === "true",
+          ),
+        5_000,
+      )
+      if (!homed)
+        failures.push(
+          "Home in the tab strip did not move focus and the front to the lead",
+        )
+      await page.keyboard.press("ArrowRight")
+      if (!(await frontIs("tasks")))
+        failures.push(`ArrowRight from the lead fronted ${await front()}, not Tasks`)
+      await openProjectTab(page, "New chat")
+      if (!(await frontIs((at) => at?.startsWith("chat:") ?? false)))
+        failures.push(`New chat fronted ${await front()}, not a chat tab`)
+      await page
+        .locator(`${css.projectPage} .project-chat ${css.field}`)
+        .first()
+        .waitFor({ timeout: 10_000 })
+        .catch(() => failures.push("the new chat tab shows no composer"))
+      await projectShot(run, "new-chat")
+      if (run.evidence) {
+        await page.getByRole("button", { name: "Open a tab", exact: true }).click()
+        await projectShot(run, "add-menu")
+        await page.keyboard.press("Escape")
+        await page.locator(".issues-side-head").hover()
+        await projectShot(run, "projects-head")
+      }
+      await openProjectTab(page, "Browser")
+      await projectShot(run, "browser")
+      if (!(await frontIs((at) => at?.startsWith("web:") ?? false)))
+        failures.push(`Browser fronted ${await front()}, not a browser tab`)
+      const kept = await front()
+      const other = page
+        .locator(css.issuesProjectRow)
+        .filter({ hasNotText: made.name })
+        .first()
+      await other.click()
+      await waitFor(
+        async () => (await other.getAttribute("aria-current")) === "page",
+        10_000,
+      )
+      await projectRow.click()
+      if (!(await frontIs(kept)))
+        failures.push(`back on the project ${await front()} is in front, not ${kept}`)
+      await projectRow.dblclick()
+      if (!(await frontIs("lead"))) failures.push("a double click did not front the lead")
+      const typing = await waitFor(
+        () =>
+          page.evaluate(() =>
+            Boolean(
+              document.activeElement?.matches(".project-chat .desktop-composer textarea"),
+            ),
+          ),
+        5_000,
+      )
+      if (!typing)
+        failures.push("a double click left the caret out of the lead's composer")
+      await tab("tasks").click()
+      await frontIs("tasks")
+      await page.getByRole("button", { name: "Board", exact: true }).click()
+      await page.locator(".issues-board .issue-card").first().waitFor({ timeout: 10_000 })
+      await projectShot(run, "board")
+      const fits = await page.locator(".issues-column").evaluateAll((columns) =>
+        columns.flatMap((column) => {
+          const list = column.querySelector(".issues-column-list")
+          const cards = [...column.querySelectorAll(".issue-card")]
+          if (!list || cards.length === 0 || list.scrollHeight > list.clientHeight + 1)
+            return []
+          return [
+            {
+              status: column.getAttribute("data-status"),
+              bottom: column.getBoundingClientRect().bottom,
+              last: Math.max(...cards.map((card) => card.getBoundingClientRect().bottom)),
+            },
+          ]
+        }),
+      )
+      if (fits.length === 0) failures.push("no board column's cards fit to measure")
+      for (const each of fits)
+        if (each.bottom + 0.5 < each.last)
+          failures.push(
+            `the ${each.status} column ends at ${each.bottom}, above its last card at ${each.last}`,
+          )
       if (run.evidence)
         await page.screenshot({
-          path: join(run.evidence, `issues-agents-${run.engine}.png`),
+          path: join(run.evidence, `project-tabs-${run.engine}.png`),
         })
-      const wide = page.viewportSize()
-      const shows = (want) =>
-        waitFor(async () => (await place.getAttribute("data-shows")) === want, 5_000)
-      try {
-        await page.setViewportSize({ width: 900, height: wide?.height ?? 800 })
-        if (!(await shows("chat")))
-          failures.push(
-            `a narrow Agents place with a chosen chat shows ${await place.getAttribute("data-shows")}`,
-          )
-        await page.keyboard.press(keys.newTerminal)
-        const terminal = await place
-          .locator(`.workspace-terminal-pane${css.focusedPane}`)
-          .waitFor({ timeout: 15_000 })
-          .then(
-            () => true,
-            () => false,
-          )
-        if (!terminal || !(await shows("chat")))
-          failures.push(
-            `a terminal opened in a narrow Agents place is not shown: ${await place.getAttribute("data-shows")}`,
-          )
-        await page.keyboard.press(keys.closePane)
-        if (!(await shows("list")))
-          failures.push(
-            `closing the terminal left the narrow Agents place showing ${await place.getAttribute("data-shows")}`,
-          )
-      } finally {
-        if (wide) await page.setViewportSize(wide)
+      await page.locator(".issue-card", { hasText: names[1] }).first().click()
+      await page
+        .locator(".issues-page .issue-detail-title", { hasText: names[1] })
+        .waitFor({ timeout: 10_000 })
+        .catch(() => failures.push("a click on a board card did not open its page"))
+      await page.getByRole("button", { name: "Back to the tasks" }).click()
+      await tab("lead").click()
+      await frontIs("lead")
+      await page.keyboard.press(keys.newSession)
+      const dialog = page.getByRole("dialog", { name: "New task" })
+      const asked = await dialog
+        .waitFor({ timeout: 10_000 })
+        .then(() => true)
+        .catch(() => false)
+      if (!asked) {
+        failures.push("⌘N in the Issues layout did not open New task")
+        return
       }
+      if ((await front()) !== "tasks")
+        failures.push(`⌘N on a project left ${await front()} in front, not Tasks`)
+      const led = `Tabs led ${step.index ?? 0} ${run.knobs.seed}`
+      await dialog.locator("textarea").fill(led)
+      await dialog.getByRole("button", { name: "Create task", exact: true }).click()
+      await dialog.waitFor({ state: "detached", timeout: 15_000 }).catch(() => {
+        failures.push("New task did not close after Create task")
+      })
+      const leadThread = await waitFor(async () => {
+        const { issues } = await run.client.issues.list({ includeClosed: true })
+        return issues.find((each) => each.title === led)?.lead?.threadId ?? null
+      }, 15_000)
+      if (!leadThread) {
+        failures.push("the task made with ⌘N has no lead thread")
+        return
+      }
+      run.checked.push(leadThread)
+      const named = await waitFor(async () => {
+        const { conversations } = await run.client.conversation.list({})
+        const title = conversations.find(
+          (each) => each.conversationId === leadThread,
+        )?.title
+        return title && !/^You lead issue/.test(title) ? title : null
+      }, 30_000)
+      if (!named) failures.push("the lead thread kept the title of its brief")
+      await page.getByRole("button", { name: "Board", exact: true }).click()
+      const card = page.locator(".issue-card", { hasText: led }).first()
+      await card.waitFor({ timeout: 15_000 })
+      const cardReads = await waitFor(async () => {
+        const text = await card.innerText()
+        return !/You lead issue/.test(text) && (!named || text.includes(named))
+          ? text
+          : null
+      }, 15_000)
+      if (!cardReads)
+        failures.push(
+          `the card reads ${fold(await card.innerText())}, not its lead ${JSON.stringify(named)}`,
+        )
+      await card.click()
+      const owner = page.locator(".issues-page .issue-owner")
+      await owner.waitFor({ timeout: 10_000 })
+      if (/You lead issue/.test(await owner.innerText()))
+        failures.push(`the owner row reads ${fold(await owner.innerText())}`)
+      await page.getByRole("button", { name: "Back to the tasks" }).click()
     } finally {
+      if (await page.getByRole("dialog", { name: "New task" }).count())
+        await page.keyboard.press(keys.escape)
       await chooseLayout(page, "Three columns")
       await page
         .locator(`${css.sidebar} nav`)
@@ -9279,9 +10071,155 @@ const steps = {
     }
   },
   /**
+   * A turn's run time and plan on a task's page: a lead and a helper each
+   * run a turn whose agent publishes a plan of three steps, one done. The
+   * owner row counts the lead's time up, the helper row shows 1/3 with its
+   * bar, and once both are stopped no run time is shown
+   * (docs/state/services/sdk/turn-progress.md).
+   */
+  async turnProgress(run, step, failures) {
+    const page = run.page
+    const [lead, helper] = [randomUUID(), randomUUID()]
+    run.checked.push(lead, helper)
+    run.failureConversationId = lead
+    for (const id of [lead, helper])
+      await run.client.conversation.create({ conversationId: id, agent: run.stack.agent })
+    const title = `Turn progress ${step.index ?? 0} ${run.knobs.seed}`
+    let created
+    try {
+      created = await issueCall(run, "issue.create", {
+        projectId: "default",
+        title,
+        leadThreadId: lead,
+      })
+    } catch (error) {
+      failures.push(`issue.create was refused: ${explain(error)}`)
+      return
+    }
+    if (!(await briefed(run, lead, created.issue, failures))) return
+    const current = await issueCall(run, "issue.read", { issue: created.issue.issueId })
+    try {
+      await issueCall(run, "issue.setHelper", {
+        issue: created.issue.issueId,
+        version: current.issue.version,
+        threadId: helper,
+        helping: true,
+      })
+    } catch (error) {
+      failures.push(`issue.setHelper was refused: ${explain(error)}`)
+      return
+    }
+    for (const [id, extra] of [
+      [lead, " lead"],
+      [helper, " helper"],
+    ])
+      await run.client.conversation.submit(
+        run.client.conversation.prepare(id, prompt(run, STRESS.planned, step, extra)),
+      )
+    const listed = await waitFor(async () => {
+      const { conversations } = await run.client.conversation.list({})
+      const of = (id) => conversations.find((each) => each.conversationId === id)
+      return of(lead)?.runningSinceMs !== undefined && of(helper)?.plan
+        ? of(helper)
+        : null
+    }, 30_000)
+    if (!listed) {
+      failures.push("the list never showed both turns running with a start and a plan")
+      return
+    }
+    if (listed.plan.completed !== 1 || listed.plan.total !== 3)
+      failures.push(
+        `the helper's plan listed as ${JSON.stringify(listed.plan)}, not 1 of 3`,
+      )
+    try {
+      await chooseLayout(page, "Issues")
+      const side = page.locator(".issues-side")
+      await side.waitFor({ timeout: 15_000 })
+      await side.locator("[data-row]", { hasText: "Tasks" }).first().click()
+      const row = page.locator(".issues-list-row", { hasText: title })
+      await row.waitFor({ timeout: 15_000 })
+      await row.click()
+      const owner = page.locator(".issues-page .issue-owner")
+      await owner.waitFor({ timeout: 10_000 })
+      const clock = owner.locator(".issue-owner-lead .issue-owner-state")
+      const shown = /^(\d+m \d{2}s|\d+h \d{2}m)$/
+      const first = await waitFor(async () => {
+        const text = (
+          await clock
+            .first()
+            .innerText()
+            .catch(() => "")
+        ).trim()
+        return shown.test(text) ? text : null
+      }, 15_000)
+      if (!first)
+        failures.push(
+          `the owner row shows ${fold(await owner.innerText())}, not the lead's run time`,
+        )
+      else {
+        const later = await waitFor(async () => {
+          const text = (
+            await clock
+              .first()
+              .innerText()
+              .catch(() => "")
+          ).trim()
+          return shown.test(text) && text !== first ? text : null
+        }, 5_000)
+        if (!later) failures.push(`the lead's run time stayed at ${first}`)
+      }
+      await owner.locator(".issue-helpers-sum").click()
+      const steps = owner.locator(".issue-helper-steps").first()
+      const read = await waitFor(async () => {
+        const text = (await steps.innerText().catch(() => "")).trim()
+        return text === "1/3" ? text : null
+      }, 15_000)
+      if (!read)
+        failures.push(
+          `the helper row shows ${fold(
+            await owner
+              .locator(".issue-helper")
+              .first()
+              .innerText()
+              .catch(() => ""),
+          )}, not 1/3`,
+        )
+      const said = await steps
+        .getByRole("meter")
+        .getAttribute("aria-valuetext")
+        .catch(() => null)
+      if (said !== "1 of 3 steps done")
+        failures.push(`the helper's plan bar says ${JSON.stringify(said)}`)
+      await projectShot(run, "turn-progress")
+      const { executionTargets } = await import("@nessa/client")
+      for (const id of [lead, helper]) {
+        const view = await run.client.conversation.read(id)
+        const running = view.messages.find((turn) => turn.status === "running")
+        const target = executionTargets(view).find(
+          (candidate) => candidate.executionId === running?.executionId,
+        )
+        if (target) await run.client.conversation.stop(target)
+        else failures.push(`${id} had no running turn to stop`)
+      }
+      const stopped = await waitFor(async () => {
+        const text = (
+          await clock
+            .first()
+            .innerText()
+            .catch(() => "")
+        ).trim()
+        return shown.test(text) ? null : true
+      }, 30_000)
+      if (!stopped) failures.push("the owner row kept a run time after the lead stopped")
+    } finally {
+      await chooseLayout(page, "Three columns")
+      await openStressConversation(page, run.main.id, run.main.title)
+    }
+  },
+  /**
    * Needs you in the Issues layout: a lead thread asks on its issue, the
    * viewer opens on that ask titled Needs you with "k / n", J and K step,
-   * Open issue #n closes it on the issue's page, the number key picks and
+   * Open task #n closes it on the task's page, the number key picks and
    * ⌘↵ sends the label as the person's message to the lead, once, and the
    * viewer never offers that ask again (docs/state/services/desktop/
    * workspace/needs-you-viewer.md).
@@ -9315,8 +10253,10 @@ const steps = {
       return
     }
     const { issueId, number } = created.issue
+    const brief = await briefed(run, lead, created.issue, failures)
+    if (!brief) return
     await chooseLayout(page, "Issues")
-    await page.locator(".issues-view").waitFor({ timeout: 15_000 })
+    await page.locator(".issues-side").waitFor({ timeout: 15_000 })
     const asking = prompt(
       run,
       STRESS.issueAsk,
@@ -9327,7 +10267,7 @@ const steps = {
     const { view: askView, turn } = await settled(
       run,
       lead,
-      new Set(named?.messages.map((each) => each.executionId) ?? []),
+      new Set([...(named?.messages.map((each) => each.executionId) ?? []), ...brief]),
       asking,
       "completed",
       failures,
@@ -9384,23 +10324,22 @@ const steps = {
     }
     const link = onAsk.locator("[data-decisions-issue]")
     const linked = await waitFor(
-      async () =>
-        (await link.textContent().catch(() => null)) === `Open issue #${number}`,
+      async () => (await link.textContent().catch(() => null)) === `Open task #${number}`,
       10_000,
     )
     if (!linked)
       failures.push(
-        `the issue link reads ${JSON.stringify(await link.textContent().catch(() => null))}, not Open issue #${number}`,
+        `the issue link reads ${JSON.stringify(await link.textContent().catch(() => null))}, not Open task #${number}`,
       )
     else {
       await link.click()
       await view.waitFor({ state: "detached", timeout: 10_000 }).catch(() => {
-        failures.push("Open issue did not close Needs you")
+        failures.push("Open task did not close Needs you")
       })
       await page
         .locator(`.issue-detail[aria-label^="#${number} "]`)
         .waitFor({ timeout: 10_000 })
-        .catch(() => failures.push(`Open issue did not show issue #${number}'s page`))
+        .catch(() => failures.push(`Open task did not show task #${number}'s page`))
       await openOn(asked.askId)
       await onAsk.waitFor({ timeout: 10_000 }).catch(() => {
         failures.push("Needs you did not open again on the issue's question")
@@ -9485,8 +10424,10 @@ const steps = {
       return
     }
     const { issueId, number } = created.issue
+    const brief = await briefed(run, lead, created.issue, failures)
+    if (!brief) return
     await chooseLayout(page, "Issues")
-    await page.locator(".issues-view").waitFor({ timeout: 15_000 })
+    await page.locator(".issues-side").waitFor({ timeout: 15_000 })
     const asking = prompt(
       run,
       STRESS.issueAsk,
@@ -9497,7 +10438,7 @@ const steps = {
     const { view: askView, turn } = await settled(
       run,
       lead,
-      new Set(named?.messages.map((each) => each.executionId) ?? []),
+      new Set([...(named?.messages.map((each) => each.executionId) ?? []), ...brief]),
       asking,
       "completed",
       failures,
@@ -9619,64 +10560,82 @@ const steps = {
           element.querySelector('[aria-current="page"]')?.getAttribute("aria-label") ??
           null,
       )
+    const back = async () => {
+      await chooseLayout(page, "Three columns")
+      await openStressConversation(page, run.main.id, run.main.title)
+    }
+    await side.locator("[data-row]", { hasText: "Tasks" }).first().click()
+    await page.locator(".issues-view[data-scope='all']").waitFor({ timeout: 15_000 })
+    if (!(await current())?.startsWith("Tasks"))
+      failures.push(`the Tasks row is not current after choosing it: ${await current()}`)
     const counted = await waitFor(async () => {
       const read = await counts()
-      return Number.isFinite(read.Issues) && "Issues" in read ? read : null
+      return Number.isFinite(read.Tasks) && "Tasks" in read ? read : null
     }, 30_000)
     if (!counted) {
       failures.push(`the Issues sidebar never counted: ${JSON.stringify(await counts())}`)
-      await chooseLayout(page, "Three columns")
-      await openStressConversation(page, run.main.id, run.main.title)
+      await back()
       return
     }
-    const project = (await current())?.split(", ")[0]
-    if (!project) failures.push("no project row is current in the Issues layout")
-    await page.locator(".issues-view").waitFor({ timeout: 15_000 })
-    const title = `Sidebar issue ${step.index ?? 0} ${Date.now()}`
-    await page.getByRole("button", { name: "New issue", exact: true }).click()
+    if ("Agents" in counted) failures.push("the Issues sidebar still has an Agents row")
+    const projectRow = page.locator(css.issuesProjectRow).first()
+    const project = ((await projectRow.getAttribute("aria-label")) ?? "").split(", ")[0]
+    await projectRow.click()
+    await page.locator(css.projectPage).waitFor({ timeout: 10_000 })
+    if (!(await current())?.startsWith(project))
+      failures.push(
+        `the project row is not current after choosing it: ${await current()}`,
+      )
+    await openProjectTasksList(page)
+    await page
+      .locator(`${css.projectPage} .issues-view[data-project]`)
+      .waitFor({ timeout: 10_000 })
+    const title = `Sidebar task ${step.index ?? 0} ${Date.now()}`
+    await page.getByRole("button", { name: "New task", exact: true }).click()
     await page
       .getByRole("dialog")
       .locator("textarea")
       .fill(`${title}. Counted by the stress run.`)
     await page
       .getByRole("dialog")
-      .getByRole("button", { name: "Create issue", exact: true })
+      .getByRole("button", { name: "Create task", exact: true })
       .click()
     const moved = await waitFor(async () => {
       const read = await counts()
-      return read.Issues === counted.Issues + 1 &&
-        (!project || read[project] === (counted[project] ?? 0) + 1)
+      return read.Tasks === counted.Tasks + 1 &&
+        read[project] === (counted[project] ?? 0) + 1
         ? read
         : null
     }, 15_000)
     if (!moved)
       failures.push(
-        `the sidebar did not count the new issue: ${JSON.stringify(counted)} then ${JSON.stringify(await counts())}`,
+        `the sidebar did not count the new task: ${JSON.stringify(counted)} then ${JSON.stringify(await counts())}`,
       )
-    await side.locator("[data-row]", { hasText: "Issues" }).first().click()
+    await side.locator("[data-row]", { hasText: "Tasks" }).first().click()
     await page.locator(".issues-view[data-scope='all']").waitFor({ timeout: 10_000 })
-    if (!(await current())?.startsWith("Issues"))
-      failures.push(`Issues is not the current row: ${await current()}`)
+    if (!(await current())?.startsWith("Tasks"))
+      failures.push(`Tasks is not the current row: ${await current()}`)
     const row = page.locator(".issues-list-row", { hasText: title })
     await row.waitFor({ timeout: 15_000 })
     await row.click()
     await page.locator(".issues-page .issue-detail").waitFor({ timeout: 10_000 })
-    if (!(await current())?.startsWith("Issues"))
-      failures.push(`an issue opened from Issues left the Issues row: ${await current()}`)
-    await page.getByRole("button", { name: "Back to the issues" }).click()
+    if (!(await current())?.startsWith("Tasks"))
+      failures.push(`a task opened from Tasks left the Tasks row: ${await current()}`)
+    await page.getByRole("button", { name: "Back to the tasks" }).click()
     await page.locator(".issues-view[data-scope='all']").waitFor({ timeout: 10_000 })
-    if (project) {
-      await side.locator("[data-row]", { hasText: project }).first().click()
-      await page
-        .locator(".issues-view:not([data-scope='all'])")
-        .waitFor({ timeout: 10_000 })
-      if (!(await current())?.startsWith(project))
-        failures.push(
-          `the project row is not current after choosing it: ${await current()}`,
-        )
-    }
-    await chooseLayout(page, "Three columns")
-    await openStressConversation(page, run.main.id, run.main.title)
+    await projectRow.click()
+    await page.locator(css.projectPage).waitFor({ timeout: 10_000 })
+    if (!(await current())?.startsWith(project))
+      failures.push(
+        `the project row is not current after choosing it: ${await current()}`,
+      )
+    const front = await page
+      .locator(`${css.projectTab}[aria-selected="true"]`)
+      .getAttribute("data-tab")
+      .catch(() => null)
+    if (front !== "tasks")
+      failures.push(`back on the project ${front} is in front, not its Tasks tab`)
+    await back()
   },
   async gatewayPairing(run, step, failures) {
     // A gateway invitation needs the native listener, off in this run until
@@ -10931,21 +11890,18 @@ const steps = {
   },
 
   /**
-   * An issue a lead thread works through the built-in `nessa-issues` tools,
+   * An issue opened with a new lead thread, which starts on its own brief,
+   * then works through the built-in `nessa-issues` tools,
    * in turns the person sends from the window: the tool path a live turn
    * takes (relay, admission, issues service), not the tools called directly.
    * The person's side (open, hand off, comment, read) is `issue.*` on the
    * gateway, which no window surface calls yet.
    */
   async issue(run, step, failures) {
-    const lead = randomUUID()
     const next = randomUUID()
-    run.checked.push(lead, next)
+    run.checked.push(next)
     const named = {}
-    for (const [conversationId, who] of [
-      [lead, "lead"],
-      [next, "next lead"],
-    ]) {
+    for (const [conversationId, who] of [[next, "next lead"]]) {
       run.failureConversationId = conversationId
       const naming = prompt(run, STRESS.reply, step, ` issue ${who}`)
       await run.client.conversation.create({ conversationId, agent: run.stack.agent })
@@ -10965,23 +11921,60 @@ const steps = {
     }
     const head = `Done when the issue tools hold r${step.index} s${run.knobs.seed}. `
     const description = head + "d".repeat(ISSUE_DESCRIPTION_BYTES - head.length)
+    const issueTitle = `Issue tools r${step.index} s${run.knobs.seed}`
     let created
+    const refusedTitle = `${issueTitle} under no parent`
+    const before = new Set(
+      (await run.client.conversation.list({})).conversations.map(
+        (each) => each.conversationId,
+      ),
+    )
+    const orphan = await issueCall(run, "issue.create", {
+      projectId: "default",
+      title: refusedTitle,
+      startLead: { agent: run.stack.agent },
+      parent: "iss_00000000000000000000000000000000",
+    }).then(
+      () => "opened",
+      () => "refused",
+    )
+    if (orphan !== "refused")
+      failures.push("an issue under a parent that does not exist was opened")
+    const left = (await run.client.conversation.list({})).conversations.filter(
+      (each) => !before.has(each.conversationId) && each.title === refusedTitle,
+    )
+    if (left.length)
+      failures.push(
+        `a refused issue left the thread it started: ${left.map((each) => each.conversationId).join(", ")}`,
+      )
     try {
       created = await issueCall(run, "issue.create", {
         projectId: "default",
-        title: `Issue tools r${step.index} s${run.knobs.seed}`,
+        title: issueTitle,
         description,
-        leadThreadId: lead,
+        startLead: { agent: run.stack.agent },
       })
     } catch (error) {
       failures.push(`issue.create was refused: ${explain(error)}`)
       return
     }
     const issueId = created.issue.issueId
-    if (created.issue.lead?.threadId !== lead || created.issue.status !== "working")
+    const lead = created.issue.lead?.threadId
+    if (!lead || created.issue.status !== "working") {
       failures.push(
-        `the issue opened ${created.issue.status} led by ${created.issue.lead?.threadId}, not working led by the thread`,
+        `the issue opened ${created.issue.status} led by ${lead}, not working led by a new thread`,
       )
+      return
+    }
+    run.checked.push(lead)
+    run.failureConversationId = lead
+    if ((await titleOf(run, lead)) !== issueTitle)
+      failures.push(
+        `the new lead thread is named ${JSON.stringify(await titleOf(run, lead))}`,
+      )
+    const leadBrief = await briefed(run, lead, created.issue, failures)
+    if (!leadBrief) return
+    named[lead] = leadBrief
 
     run.failureConversationId = lead
     await openStressConversation(run.page, lead, await titleOf(run, lead))
@@ -11171,6 +12164,9 @@ const steps = {
     if (failures.length) return
 
     run.failureConversationId = next
+    const nextBrief = await briefed(run, next, afterHand.issue, failures)
+    if (!nextBrief) return
+    named[next] = nextBrief
     await openStressConversation(run.page, next, await titleOf(run, next))
     const finding = prompt(run, STRESS.issueMine, step)
     const findSeen = await send(run, next, finding, failures, named[next])
@@ -11293,6 +12289,7 @@ const steps = {
       seen[conversationId] = new Set(view.messages.map((each) => each.executionId))
     }
     const tag = `r${step.index}-s${run.knobs.seed}`
+    const ownTitles = { [old]: await titleOf(run, old), [next]: await titleOf(run, next) }
     let created
     try {
       created = await issueCall(run, "issue.create", {
@@ -11305,6 +12302,7 @@ const steps = {
       return
     }
     const issueId = created.issue.issueId
+    if (!(await briefed(run, old, created.issue, failures))) return
     const markers = Array.from({ length: step.comments }, (_, n) => `ic-${tag}-${n}`)
     const bodies = markers.map((marker, n) =>
       n === 0
@@ -11506,6 +12504,11 @@ const steps = {
         failures.push("the question is not a Decision in the lead's conversation")
     }
     if (failures.length) return
+    for (const [thread, title] of Object.entries(ownTitles))
+      if ((await titleOf(run, thread)) !== title)
+        failures.push(
+          `a thread the person handed the task to was renamed from ${JSON.stringify(title)} to ${JSON.stringify(await titleOf(run, thread))}`,
+        )
 
     run.deleted.add(next)
     run.checked.splice(run.checked.indexOf(next), 1)
@@ -12231,9 +13234,58 @@ const steps = {
         `the gateway's view keeps ${JSON.stringify(kept)} under ${name}, not the second publish alone`,
       )
     const card = run.page.locator(publishedFiles.card(name))
-    if (!(await waitFor(async () => (await card.count()) === 1, 10_000)))
+    if (!(await waitFor(async () => (await card.count()) === 1, 10_000))) {
       failures.push(`the window shows ${await card.count()} card(s) for ${name}, not one`)
-    else log(`publish ${name} ${second}`)
+      return
+    }
+    log(`publish ${name} ${second}`)
+
+    const page = run.page
+    const until = (locator, state = "visible") =>
+      locator
+        .waitFor({ state, timeout: 15_000 })
+        .then(() => true)
+        .catch(() => false)
+    await openStressConversation(page, run.main.id, run.main.title)
+    await page.locator(css.focusedPane).locator("[data-chat-context-button]").click()
+    const outputsRow = page
+      .locator("[data-chat-details-card] .chat-context-output")
+      .filter({ hasText: name })
+      .locator(".chat-context-output-open")
+    if (!(await until(outputsRow))) {
+      failures.push(`the details card's Outputs does not list ${name} after a publish`)
+      return
+    }
+    await outputsRow.click()
+    const outputs = page.locator("[data-outputs-view]")
+    const row = outputs.getByRole("treeitem", { name })
+    if (!(await until(row))) {
+      failures.push(`Outputs does not list ${name}`)
+      return
+    }
+    await row.click()
+    await page.locator('[data-slot="focus-view-menu-trigger"]').click()
+    await page.locator('[data-output-action="delete"]').click()
+    const confirm = page.locator('[data-delete-output-action="confirm"]')
+    if (!(await until(confirm))) {
+      failures.push("Delete in the Outputs menu asked nothing")
+      return
+    }
+    await confirm.click()
+    if (!(await until(row, "detached")))
+      failures.push(`${name} is still in Outputs after Delete`)
+    const gone = await waitFor(async () => {
+      const after = await readWithReviews(run.client, run.main.id)
+      return !(after.artifacts ?? []).some((each) => each.name === name)
+    }, 15_000)
+    if (!gone) failures.push(`the gateway's view still lists ${name} after Delete`)
+    for (let press = 0; press < 3 && (await outputs.count()) > 0; press += 1) {
+      await page.keyboard.press("Escape")
+      await outputs.waitFor({ state: "detached", timeout: 1_000 }).catch(() => {})
+    }
+    if (!(await waitFor(async () => (await card.count()) === 0, 10_000)))
+      failures.push(`the chat still shows ${name}'s card after Delete`)
+    else log(`unpublish ${name}`)
   },
 
   async provenance(run, step, failures) {
@@ -16442,7 +17494,8 @@ async function windowControl(run, phrase, args, step, extra, failures, options =
 async function windowRead(run, conversationId, step, extra, failures, holds) {
   let said
   for (let attempt = 1; attempt <= 3; attempt += 1) {
-    const text = prompt(run, STRESS.window, step, `${extra} a${attempt}`)
+    const phrase = step.kind === "browserTab" ? STRESS.browserWindow : STRESS.window
+    const text = prompt(run, phrase, step, `${extra} a${attempt}`)
     // The pane asking is the focused one: its composer is the one typed in.
     const seen = await send(
       run,
@@ -17596,6 +18649,79 @@ async function githubAgent(run, step, extra, said, failures, shell = false) {
     failures.push(
       `an agent started${extra} says ${JSON.stringify(answer)}${shell ? " from its shell tool" : ""}, not ${said}`,
     )
+  if (shell && extra === " connected")
+    await shellReasonShown(run, conversationId, failures)
+}
+
+/**
+ * The shell call's row reads as the reason the agent gave it, not as the
+ * tool's name, and its command stays under Input. The gateway carried the
+ * reason with the call's arguments, so the row is drawn from what the shell
+ * was actually asked.
+ */
+async function shellReasonShown(run, conversationId, failures) {
+  const view = await run.client.conversation.read(conversationId)
+  const call = view.tools.find(
+    (tool) => tool.mcp?.server === "nessa" && tool.mcp?.tool === "shell",
+  )
+  if (!call) {
+    failures.push("the shell call is not in its conversation's view")
+    return
+  }
+  let carried
+  try {
+    carried = JSON.parse(call.mcp.argumentsJson ?? call.input)
+  } catch {
+    carried = null
+  }
+  const args = carried?.arguments && carried?.tool ? carried.arguments : carried
+  if (args?.reason !== SHELL_REASON)
+    failures.push(`the shell call kept the reason ${JSON.stringify(args?.reason)}`)
+  await run.exclusive(async () => {
+    const page = run.page
+    try {
+      await openStressConversation(
+        page,
+        conversationId,
+        await titleOf(run, conversationId),
+      )
+      const message = page.locator('.workspace-message[data-role="agent"]').last()
+      const line = message.locator('[data-slot="tool-trace-line"]')
+      await line.waitFor({ timeout: 15_000 })
+      if ((await line.getAttribute("aria-expanded")) === "false")
+        await line.evaluate((element) => element.click())
+      const row = message.locator('[data-slot="tool-trace-step"]').filter({
+        hasText: SHELL_REASON,
+      })
+      const shown = await row
+        .waitFor({ timeout: 10_000 })
+        .then(() => true)
+        .catch(() => false)
+      if (run.evidence)
+        await message.screenshot({
+          path: join(run.evidence, `shell-reason-${run.engine ?? "window"}.png`),
+        })
+      if (!shown) {
+        failures.push(
+          `the shell call's row does not read ${JSON.stringify(SHELL_REASON)}: ${JSON.stringify(
+            await message.locator('[data-slot="tool-trace-step"]').allTextContents(),
+          )}`,
+        )
+        return
+      }
+      const label = await row.first().evaluate((element) => {
+        const column = element.children[1]
+        const part = [...(column?.children ?? [])].find(
+          (each) => !each.classList.contains("sr-only"),
+        )
+        return part?.textContent ?? ""
+      })
+      if (label !== SHELL_REASON)
+        failures.push(`the shell call's row is labelled ${JSON.stringify(label)}`)
+    } finally {
+      await openStressConversation(page, run.main.id, run.main.title).catch(() => {})
+    }
+  })
 }
 
 /**
@@ -18069,6 +19195,137 @@ async function openGateways(page) {
 /** The check's own gateway's `config.json`. */
 function stackConfigPath(run) {
   return join(run.stack.gateway.directory, "ci", "instances", INSTANCE, "config.json")
+}
+
+/**
+ * A project's Where it runs page, opened from its row in the sidebar. The
+ * sheet is returned open; the caller closes it with Escape.
+ */
+async function openWhereItRuns(page, project) {
+  // A project made a moment ago is listed once the window hears of it.
+  await page
+    .locator(`${css.sidebar} nav`)
+    .getByText(project.name, { exact: true })
+    .first()
+    .hover({ timeout: 60_000 })
+  await page
+    .locator(`${css.channelSettingsOpen}[data-channel-settings-open="${project.id}"]`)
+    .click({ timeout: 10_000 })
+  const sheet = page.locator(css.channelSettingsDialog)
+  await sheet.locator('[data-channel-settings-tab="where"]').click({ timeout: 10_000 })
+  await sheet.locator('[data-channel-place="here"]').waitFor({ timeout: 10_000 })
+  return sheet
+}
+
+/**
+ * Runs `act` while taking the window's hand-off of a Boat link (the app
+ * hands it to the system browser, src-tauri/src/links.rs), then plays that
+ * browser: Boat's page is opened in a page of its own and approves. Answers
+ * what the page said, or null when no Boat page was opened at all.
+ */
+async function approveBoatHandOff(page, boat, act, ms = 30_000) {
+  await page.evaluate((base) => {
+    window.__boatHanded = null
+    window.__boatClick ??= HTMLAnchorElement.prototype.click
+    const click = window.__boatClick
+    HTMLAnchorElement.prototype.click = function () {
+      if (this.href.startsWith(base)) window.__boatHanded = this.href
+      else click.call(this)
+    }
+  }, boat.base)
+  try {
+    await act()
+    let url = null
+    await waitFor(async () => (url = await page.evaluate(() => window.__boatHanded)), ms)
+    if (!url) return null
+    const browser = await page.context().newPage()
+    try {
+      await browser.goto(url, { waitUntil: "domcontentloaded", timeout: 60_000 })
+      return await browser.locator("h1").textContent({ timeout: 30_000 })
+    } finally {
+      await browser.close().catch(() => {})
+    }
+  } finally {
+    await page
+      .evaluate(() => {
+        HTMLAnchorElement.prototype.click = window.__boatClick
+      })
+      .catch(() => {})
+  }
+}
+
+/** A project's place as its gateway keeps it (`channel.list`). */
+async function placeOnGateway(run, channelId) {
+  const { channels } = await run.client.wire.request("channel.list", {})
+  return channels.find((each) => each.channelId === channelId)?.place ?? null
+}
+
+/**
+ * Switches `project` to `to` through its Where it runs, as a person does:
+ * the tick, then Switch on the dialog when sessions work elsewhere (its
+ * words checked against `working`), Boat's page when Boat is not signed in,
+ * and the page's quiet line until the switch settles. Leaves the sheet
+ * closed. `shot` keeps a picture at each stop.
+ */
+async function switchPlace(
+  run,
+  project,
+  to,
+  failures,
+  { working, shot = async () => {} } = {},
+) {
+  const page = run.page
+  const sheet = await openWhereItRuns(page, project)
+  try {
+    const confirm = page.locator("[data-place-confirm]")
+    let boatSaid = null
+    const pick = async () => {
+      await sheet.locator(`[data-channel-place="${to}"]`).click({ timeout: 10_000 })
+      if (working) {
+        if (
+          !(await confirm.waitFor({ timeout: 15_000 }).then(
+            () => true,
+            () => false,
+          ))
+        ) {
+          failures.push(`switching to ${to} with sessions working asked nothing`)
+          return
+        }
+        const said = fold(await confirm.innerText())
+        if (!working.test(said))
+          failures.push(`the switch dialog says ${JSON.stringify(said)}`)
+        await shot("confirm")
+        await confirm.locator('[data-place-action="confirm"]').click({ timeout: 10_000 })
+      }
+    }
+    if (to === "cloud" && run.stack.boat) {
+      boatSaid = await approveBoatHandOff(page, run.stack.boat, pick, 15_000)
+      if (boatSaid !== null && boatSaid !== "Nessa is connected to Boat")
+        failures.push(`Boat's page during the switch says ${JSON.stringify(boatSaid)}`)
+    } else await pick()
+    if (failures.length) return { boatSaid }
+    if (!working && (await confirm.count()) > 0)
+      failures.push(`switching to ${to} asked though nothing works elsewhere`)
+    const where = sheet.locator(".channel-settings-rows[data-channel-where]")
+    const note = sheet.locator("[data-channel-place-note]")
+    // The quiet line, while a cloud switch works, once.
+    if (to === "cloud" && (await note.count()) > 0) await shot("switching")
+    const settled = await waitFor(
+      async () =>
+        (await where.getAttribute("data-channel-where")) === to &&
+        (await where.getAttribute("data-channel-place-phase")) === "settled",
+      240_000,
+    )
+    if (!settled)
+      failures.push(
+        `switching to ${to} did not settle: ${await where.getAttribute("data-channel-where")} ${await where.getAttribute("data-channel-place-phase")}: ${fold(await note.innerText().catch(() => ""))}`,
+      )
+    else await shot(`on-${to}`)
+    return { boatSaid }
+  } finally {
+    await page.keyboard.press("Escape")
+    await sheet.waitFor({ state: "detached", timeout: 10_000 }).catch(() => {})
+  }
 }
 
 /**
@@ -19112,6 +20369,45 @@ async function untrustFromSettings(run, server, failures, shot) {
 }
 
 /** What must hold once everything has run, in every conversation the run made. */
+/**
+ * A lead thread's brief: the one turn the gateway sends it, unasked, when it
+ * is handed an issue (docs/state/services/gateway/issue-lead-brief.md). It
+ * must arrive once, run to the end, and find the issue as led. Answers the
+ * thread's turns after it, or `null` with a failure.
+ */
+async function briefed(run, conversationId, issue, failures) {
+  const head = `${ISSUE_BRIEF}${issue.number} (${issue.issueId}).`
+  let view
+  const turn = await waitFor(async () => {
+    view = await readWithReviews(run.client, conversationId).catch(() => undefined)
+    const found = view?.messages.find((each) => each.userText.includes(head))
+    return found && ended(found) ? found : undefined
+  }, 60_000)
+  if (!turn) {
+    failures.push(
+      `the lead thread was never sent its brief: ${JSON.stringify(view?.messages.map((each) => [each.status, each.userText.slice(0, 60)]))}`,
+    )
+    return null
+  }
+  const copies = view.messages.filter((each) => each.userText.includes(ISSUE_BRIEF))
+  if (copies.length !== 1)
+    failures.push(`the lead thread was sent ${copies.length} briefs, not one`)
+  if (turn.status !== "completed")
+    failures.push(`the brief's turn ended ${turn.status}, so the lead never ran`)
+  if (!turn.userText.includes(issue.title))
+    failures.push("the brief does not carry the issue's title")
+  const mine = issueSaid(turnText(turn), SAYS.issueBriefed)?.mine
+  if (
+    !mine?.issues?.some?.(
+      (each) => each.issueId === issue.issueId && each.yourRole === "lead",
+    )
+  )
+    failures.push(
+      `the briefed lead's my_issues does not list the issue as led: ${JSON.stringify(mine)}`,
+    )
+  return new Set(view.messages.map((each) => each.executionId))
+}
+
 async function titleOf(run, conversationId) {
   const title = await waitFor(async () => {
     const { conversations } = await run.client.conversation.list({})
@@ -19227,6 +20523,23 @@ async function measureDecisions(page, askId, when, failures) {
     )
 }
 
+async function projectShot(run, name) {
+  if (!run.evidence) return
+  await run.page.waitForTimeout(300)
+  await run.page.screenshot({ path: join(run.evidence, `project-tabs-${name}.png`) })
+}
+
+async function openProjectTab(page, item) {
+  await page.getByRole("button", { name: "Open a tab", exact: true }).click()
+  await page.getByRole("menuitem", { name: new RegExp(`^${item}`) }).click()
+}
+
+async function openProjectTasksList(page) {
+  await openProjectTab(page, "Tasks")
+  const back = page.locator(".project-page [aria-label='Back to the tasks']")
+  if (await back.isVisible()) await back.click()
+}
+
 async function chooseLayout(page, label) {
   if (!(await page.$(css.settings))) await page.keyboard.press(keys.settings)
   await page.locator(css.settingsCategory, { hasText: names.workspaceSettings }).click()
@@ -19296,13 +20609,13 @@ async function startStack(options) {
   const knobs = knobsFrom(options)
   const selected = selectedPlan(knobs, options.only, profile.scenario, profile.agent)
   if (
-    profile.agent === "opencode" &&
+    ["opencode", "kiro"].includes(profile.agent) &&
     (profile.scenario !== "ask-only" ||
       selected.some((step) => step.kind !== "providerConversation") ||
       knobs.parallel > 0)
   )
     throw new CannotRun(
-      "OpenCode requires --only providerConversation --accessScenario ask-only --parallel 0",
+      `${profile.agent} requires --only providerConversation --accessScenario ask-only --parallel 0`,
     )
   if (selected.some((step) => step.kind === "inputFiles")) phoneFilesVerifier()
   if (selected.some((step) => step.kind === "pairedCatalogue"))
@@ -19368,11 +20681,14 @@ async function startStack(options) {
   // The `boatSignIn` step's Boat. Its access tokens last a minute, inside
   // the gateway's five-minute renewal margin, so every read of the
   // connection after sign-in renews it through the fake.
-  const boat = knobs.boatSignIns > 0 ? await startFakeBoat({ expiresIn: 60 }) : null
+  const boat =
+    knobs.boatSignIns > 0 || knobs.projectPlaces > 0 || knobs.cloudBoxes > 0
+      ? await startFakeBoat({ expiresIn: 60 })
+      : null
   // The `cloudbox` step's cloud: each box a directory here, running the
   // real bootstrap helper, this checkout's gateway and the tunnel stand-in.
   const cloudBoxHost =
-    knobs.cloudBoxes > 0
+    knobs.cloudBoxes > 0 || knobs.projectPlaces > 0
       ? prepareCloudBoxHost(directory, { cloudflared: fakeCloudflared(directory) })
       : null
   // The `voice` step's realtime provider, on this machine.
@@ -19384,6 +20700,7 @@ async function startStack(options) {
     ...(profile.agent === "opencode"
       ? { OPENCODE_API_KEY: "stress-fixture-placeholder" }
       : {}),
+    ...(profile.agent === "kiro" ? { KIRO_API_KEY: "stress-fixture-placeholder" } : {}),
     ...(nativeContext ? { CLAUDE_CONFIG_DIR: nativeContext.baseline } : {}),
     ...(realtime
       ? {

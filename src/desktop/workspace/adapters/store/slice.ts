@@ -1,3 +1,4 @@
+import type { PlaceSwitch } from "../../model/project-place"
 import type { TerminalEntry } from "../../model/terminal"
 import type { ModelChoice } from "../../model/model-choice"
 import type { FailureDiagnostic } from "../../model/failure"
@@ -27,7 +28,8 @@ import type {
 } from "../../../split-panes/model/pane-layout"
 import type { EdgeMove } from "../../../split-panes"
 import type { PaneRoom } from "../../../split-panes/model/pane-sizing"
-import type { Transcript, TurnMessage } from "../../model/transcript"
+import type { FilePart, Transcript, TurnMessage } from "../../model/transcript"
+import { keptPins, pinOutput, unpinOutput } from "../../model/output-pins"
 import type { DraftImage } from "../../model/draft-images"
 import type {
   Initiator,
@@ -37,6 +39,7 @@ import type {
 import type { StageMismatch, WorkspaceFailureReason } from "../../model/failure"
 import type { WidgetRef } from "../../../widgets/model/widget-ref"
 import {
+  entry,
   initialWorkspace,
   type ContentView,
   type WorkspaceState,
@@ -89,6 +92,31 @@ const workspaceSlice = createSlice({
       chatDetails.setViewSideChat(state, payload),
     viewSidebarSet: (state, { payload }: Payload<{ hidden: boolean }>) =>
       chatDetails.setViewSidebarHidden(state, payload),
+    outputPinned: (
+      state,
+      { payload }: Payload<{ sessionId: string; file: FilePart }>,
+    ) => ({
+      ...state,
+      outputPins: pinOutput(state.outputPins, payload.sessionId, payload.file),
+    }),
+    outputUnpinned: (
+      state,
+      {
+        payload,
+      }: Payload<{ sessionId: string; file: Pick<FilePart, "name" | "digest"> }>,
+    ) => ({
+      ...state,
+      outputPins: unpinOutput(state.outputPins, payload.sessionId, payload.file),
+    }),
+    outputPinsKept: (state) => {
+      const outputPins = keptPins(
+        state.outputPins,
+        (sessionId) => state.removed.some((removal) => removal.sessionId === sessionId),
+        (sessionId) => entry(state.transcripts, sessionId),
+      )
+      return outputPins === state.outputPins ? state : { ...state, outputPins }
+    },
+    outputsRefreshed: (state, _action: Payload<{ sessionId: string }>) => state,
     viewFileTabsSet: (state, { payload }: Payload<FileTabs>) =>
       chatDetails.setViewFileTabs(state, payload),
     changesModeSet: (state, { payload }: Payload<{ mode: ChangesMode }>) =>
@@ -104,6 +132,10 @@ const workspaceSlice = createSlice({
       state,
       { payload }: Payload<{ terminals: Readonly<Record<string, TerminalEntry>> }>,
     ) => panes.terminalsListed(state, payload.terminals),
+    placeChanged: (
+      state,
+      { payload }: Payload<{ channelId: string; place: PlaceSwitch }>,
+    ) => ({ ...state, places: { ...state.places, [payload.channelId]: payload.place } }),
     gatewaysUpdated: (
       state,
       {
@@ -573,15 +605,19 @@ export const workspaceActions = workspaceSlice.actions
  */
 export function initialWorkspaceFrom({
   overviewFilter,
+  outputPins,
+  outputs,
   sharing,
   channels,
   paths,
 }: Pick<
   WorkspaceDependencies,
-  "overviewFilter" | "sharing" | "channels" | "paths"
+  "overviewFilter" | "outputPins" | "outputs" | "sharing" | "channels" | "paths"
 >): WorkspaceState {
   return {
     ...initialWorkspace,
+    outputPins: outputPins?.read() ?? [],
+    outputsDeletable: outputs !== undefined,
     overview: { ...initialWorkspace.overview, filter: overviewFilter.read() },
     shareable: sharing !== undefined,
     channelMaking: {

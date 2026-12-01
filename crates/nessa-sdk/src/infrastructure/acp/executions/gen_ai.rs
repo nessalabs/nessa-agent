@@ -27,7 +27,7 @@ pub(super) fn observe_event(recorder: &mut TraceRecorder, at: Duration, event: &
             };
             recorder.model_output(at, channel, chunk.message_id(), text);
         }
-        ExecutionUpdate::Tool(_) => {}
+        ExecutionUpdate::Tool(_) | ExecutionUpdate::Plan(_) => {}
         ExecutionUpdate::PermissionRequested {
             id,
             tool_id,

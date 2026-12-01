@@ -9,7 +9,7 @@ use super::{
 use crate::application::agent_execution::{
     executions::{
         limits::validate_observation_id, ExecutionEvent, ExecutionRequest, ExecutionUpdate,
-        SubmissionMode,
+        PlanProgress, SubmissionMode,
     },
     permissions::{ApprovalRuleReference, DeclinedReview},
     providers::{ExecutionReport, ProviderIdentity},
@@ -340,6 +340,11 @@ pub(super) enum Update<T = String> {
     QuestionClosed {
         id: String,
     },
+    Plan {
+        completed: u16,
+        in_progress: u16,
+        total: u16,
+    },
 }
 /// One saved question: what was asked, and what could be chosen.
 #[derive(Serialize, Deserialize)]
@@ -661,6 +666,11 @@ impl<'a> From<&'a ExecutionEvent> for Event<&'a str> {
                 ExecutionUpdate::QuestionClosed { id } => Update::QuestionClosed {
                     id: id.as_str().into(),
                 },
+                ExecutionUpdate::Plan(plan) => Update::Plan {
+                    completed: plan.completed(),
+                    in_progress: plan.in_progress(),
+                    total: plan.total(),
+                },
                 ExecutionUpdate::QuestionAsked { id, question } => Update::QuestionAsked {
                     id: id.as_str().into(),
                     message: question.message().into(),
@@ -921,6 +931,15 @@ impl Event {
                     effect: effect.into(),
                     reason,
                 }
+            }
+            Update::Plan {
+                completed,
+                in_progress,
+                total,
+            } => {
+                ExecutionUpdate::Plan(PlanProgress::new(completed, in_progress, total).ok_or_else(
+                    || StorageError::Corrupt("saved plan counts do not add up".into()),
+                )?)
             }
             Update::QuestionClosed { id } => {
                 validate_observation_id(&id).map_err(corrupt)?;

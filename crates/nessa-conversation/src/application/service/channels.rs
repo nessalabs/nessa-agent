@@ -22,12 +22,12 @@
 use super::{ConversationCaller, ConversationError, ConversationService};
 use crate::application::{
     AccessAction, AccessAsk, AccessDecision, AccessDenial, AccessResource, AccessSubject,
-    ConversationFuture, RequestShape, SettingsAudit, SettingsAuditRecord, SettingsChange,
+    ConversationFuture, HomeAt, RequestShape, SettingsAudit, SettingsAuditRecord, SettingsChange,
     SettingsOutcome,
 };
 use crate::domain::{
-    Channel, ChannelFolder, ChannelId, ChannelParts, ChannelPath, ChannelRequest, ChannelResources,
-    DefaultCoordinator, MAX_CHANNELS_PER_OWNER,
+    Channel, ChannelFolder, ChannelId, ChannelParts, ChannelPath, ChannelPlace, ChannelRequest,
+    ChannelResources, ChannelTwin, DefaultCoordinator, PlaceBox, MAX_CHANNELS_PER_OWNER,
 };
 use nessa_auth::domain::{OrganizationId, PrincipalId};
 use nessa_protocol::conversation::domain::{ConversationApprovalMode, ConversationId};
@@ -101,6 +101,54 @@ pub trait ChannelStore: Send + Sync {
         &self,
         conversation: &ConversationId,
     ) -> ConversationFuture<'_, Option<(OrganizationId, PrincipalId)>>;
+    fn channel_place(
+        &self,
+        organization: &OrganizationId,
+        owner: &PrincipalId,
+        channel: &ChannelId,
+    ) -> ConversationFuture<'_, ChannelPlace>;
+    fn channel_places(
+        &self,
+        organization: &OrganizationId,
+        owner: &PrincipalId,
+    ) -> ConversationFuture<'_, HashMap<ChannelId, ChannelPlace>>;
+    fn set_channel_place(
+        &self,
+        organization: &OrganizationId,
+        owner: &PrincipalId,
+        channel: &ChannelId,
+        expected_version: u64,
+        home: Option<ChannelTwin>,
+    ) -> ConversationFuture<'_, PlaceWrite>;
+    fn is_home_box(&self, box_id: &PlaceBox) -> ConversationFuture<'_, bool>;
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum PlaceWrite {
+    Written(ChannelPlace),
+    Changed(ChannelPlace),
+}
+
+pub struct HomeBoxHold {
+    _guard: Box<dyn std::any::Any + Send + Sync>,
+}
+
+impl HomeBoxHold {
+    pub fn new(guard: impl std::any::Any + Send + Sync) -> Self {
+        Self {
+            _guard: Box::new(guard),
+        }
+    }
+}
+
+pub trait HomeBoxes: Send + Sync {
+    fn hold<'a>(&'a self, box_id: &'a PlaceBox) -> ConversationFuture<'a, Option<HomeBoxHold>>;
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum PlacedChannel {
+    Default(DefaultChannel),
+    Made(Box<Channel>, ChannelPlace),
 }
 
 /// Why a folder or a file is not one a channel takes.
@@ -125,6 +173,50 @@ pub trait ChannelFolders: Send + Sync {
     /// Make the folder of a channel no folder was chosen for, under the
     /// gateway's channels folder, and answer it. Making it again is no error.
     fn make(&self, id: &ChannelId) -> Result<ChannelPath, FolderRefusal>;
+    fn pack(&self, _key: &str, _folder: &ChannelPath) -> Result<FolderPack, CopyRefusal> {
+        Err(CopyRefusal::Unavailable)
+    }
+    fn read_pack(&self, _key: &str, _digest: &str, _offset: u64) -> Result<Vec<u8>, CopyRefusal> {
+        Err(CopyRefusal::Unavailable)
+    }
+    fn receive(
+        &self,
+        _key: &str,
+        _folder: &ChannelPath,
+        _chunk: &SeedChunk,
+    ) -> Result<SeedState, CopyRefusal> {
+        Err(CopyRefusal::Unavailable)
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct FolderPack {
+    pub size: u64,
+    pub digest: String,
+    pub history: bool,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SeedChunk {
+    pub digest: String,
+    pub size: u64,
+    pub offset: u64,
+    pub data: Vec<u8>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SeedState {
+    Receiving { received: u64 },
+    Seeded,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CopyRefusal {
+    TooLarge,
+    Gone,
+    Mismatch,
+    Invalid,
+    Unavailable,
 }
 
 /// Why a channel command was refused.
@@ -139,6 +231,9 @@ pub enum ChannelError {
     RequestConflict,
     Storage,
     Unavailable,
+    PlaceChanged,
+    BoxNotFound,
+    Copy(CopyRefusal),
 }
 
 impl From<ConversationError> for ChannelError {
@@ -207,6 +302,7 @@ pub struct ChannelListing {
     /// folder to work in, and is not listed.
     pub default: Option<DefaultChannel>,
     pub channels: Vec<Channel>,
+    pub places: HashMap<ChannelId, ChannelPlace>,
 }
 
 /// The default channel as the caller has it: the gateway's workspace, and
@@ -215,6 +311,7 @@ pub struct ChannelListing {
 pub struct DefaultChannel {
     pub folder: String,
     pub coordinator: Option<DefaultCoordinator>,
+    pub place: ChannelPlace,
 }
 
 /// What a channel's main agent is told, besides its role's job: it is the
@@ -226,6 +323,7 @@ const MAIN_AGENT: &str = "\nYou are the main agent for this channel. Coordinate 
 pub struct ChannelBinding {
     store: std::sync::OnceLock<Arc<dyn ChannelStore>>,
     folders: std::sync::OnceLock<Arc<dyn ChannelFolders>>,
+    home_boxes: std::sync::OnceLock<Arc<dyn HomeBoxes>>,
 }
 
 /// A channel id made from who asked and their request id, so a retried
@@ -303,12 +401,16 @@ impl ConversationService {
         audit.record(record).await
     }
 
-    fn channel_store(&self) -> Option<&Arc<dyn ChannelStore>> {
+    pub(super) fn channel_store(&self) -> Option<&Arc<dyn ChannelStore>> {
         self.inner.channels.store.get()
     }
 
+    pub(super) fn channel_folders(&self) -> Option<Arc<dyn ChannelFolders>> {
+        self.inner.channels.folders.get().cloned()
+    }
+
     /// Whether the policy lets `caller` take `action` on `resource`.
-    fn admit_channel(
+    pub(super) fn admit_channel(
         &self,
         caller: &ConversationCaller,
         action: AccessAction,
@@ -460,7 +562,8 @@ impl ConversationService {
             self.inner.clock.unix_milliseconds(),
         )
         .map_err(|_| ChannelError::InvalidInput)?
-        .with_coordinator_on(resolved.coordinator_on);
+        .with_coordinator_on(resolved.coordinator_on)
+        .with_twin_of(resolved.twin_of.clone());
         let kept = store.create(channel.clone()).await?;
         // A creation that raced this one under the same request id kept its
         // own; this one is the same request only if it asked for the same.
@@ -489,7 +592,7 @@ impl ConversationService {
                 app_namespace: &nessa_auth::domain::AppNamespace::DEFAULT,
             },
         )?;
-        let (channels, coordinator) = match self.channel_store() {
+        let (channels, coordinator, mut places) = match self.channel_store() {
             Some(store) => (
                 store
                     .list(&caller.organization_id, &caller.principal_id)
@@ -502,15 +605,23 @@ impl ConversationService {
                     ),
                     None => None,
                 },
+                store
+                    .channel_places(&caller.organization_id, &caller.principal_id)
+                    .await?,
             ),
-            None => (Vec::new(), None),
+            None => (Vec::new(), None, HashMap::new()),
         };
+        let default_place = places
+            .remove(&ChannelId::default_channel())
+            .unwrap_or_default();
         Ok(ChannelListing {
             default: self.inner.workspace.clone().map(|folder| DefaultChannel {
                 folder,
                 coordinator,
+                place: default_place,
             }),
             channels,
+            places,
         })
     }
 
@@ -671,10 +782,14 @@ impl ConversationService {
         let (organization, owner) = (&caller.organization_id, &caller.principal_id);
         let _switch = self.inner.channel_switches.lock().await;
         let current = store.default_coordinator(organization, owner).await?;
+        let place = store
+            .channel_place(organization, owner, &ChannelId::default_channel())
+            .await?;
         if current.coordinator_on() == on {
             return Ok(DefaultChannel {
                 folder,
                 coordinator: Some(current),
+                place,
             });
         }
         let operation = uuid::Uuid::new_v4().to_string();
@@ -718,7 +833,145 @@ impl ConversationService {
         Ok(DefaultChannel {
             folder,
             coordinator: Some(changed),
+            place,
         })
+    }
+
+    pub fn bind_home_boxes(&self, boxes: Arc<dyn HomeBoxes>) {
+        let _ = self.inner.channels.home_boxes.set(boxes);
+    }
+
+    pub async fn channel_place(&self, channel: &Channel) -> Result<ChannelPlace, ChannelError> {
+        match self.channel_store() {
+            Some(store) => Ok(store
+                .channel_place(channel.organization(), channel.owner(), channel.id())
+                .await?),
+            None => Ok(ChannelPlace::here()),
+        }
+    }
+
+    pub async fn is_home_box(&self, box_id: &PlaceBox) -> Result<bool, ConversationError> {
+        match self.channel_store() {
+            Some(store) => store.is_home_box(box_id).await,
+            None => Ok(false),
+        }
+    }
+
+    pub async fn set_channel_home(
+        &self,
+        caller: &ConversationCaller,
+        id: &ChannelId,
+        expected_version: u64,
+        home: Option<ChannelTwin>,
+    ) -> Result<PlacedChannel, ChannelError> {
+        let _admission = self.admit().await.map_err(|_| ChannelError::Unavailable)?;
+        let found = if id.is_default() {
+            self.admit_channel(
+                caller,
+                AccessAction::ChannelSettings,
+                AccessResource::Channel {
+                    organization: &caller.organization_id,
+                    owner: &caller.principal_id,
+                },
+            )?;
+            None
+        } else {
+            self.channel_store().ok_or(ChannelError::Forbidden)?;
+            match self
+                .channel_for_action(caller, id, AccessAction::ChannelSettings)
+                .await
+            {
+                Ok(found) => Some(found),
+                Err(ConversationError::Unavailable) => return Err(ChannelError::Unavailable),
+                Err(ConversationError::ChannelNotFound) => return Err(ChannelError::Forbidden),
+                Err(error) => return Err(error.into()),
+            }
+        };
+        let store = self.channel_store().ok_or(ChannelError::Forbidden)?;
+        if found.is_none() && self.inner.workspace.is_none() {
+            return Err(ChannelError::NotConfigured);
+        }
+        let (organization, owner) = match &found {
+            Some(found) => (found.organization().clone(), found.owner().clone()),
+            None => (caller.organization_id.clone(), caller.principal_id.clone()),
+        };
+        let _switch = self.inner.channel_switches.lock().await;
+        let current = store.channel_place(&organization, &owner, id).await?;
+        if current.version() != expected_version {
+            return Err(ChannelError::PlaceChanged);
+        }
+        let _hold = match &home {
+            Some(twin) => Some(self.hold_home_box(twin.box_id()).await?),
+            None => None,
+        };
+        let operation = uuid::Uuid::new_v4().to_string();
+        let record = |outcome| SettingsAuditRecord {
+            operation_id: operation.clone(),
+            caller: caller.clone(),
+            change: SettingsChange::ChannelHome {
+                channel: id.clone(),
+                before: HomeAt {
+                    version: current.version(),
+                    home: current.home_twin().cloned(),
+                },
+                after: HomeAt {
+                    version: current.version().saturating_add(1),
+                    home: home.clone(),
+                },
+            },
+            outcome,
+        };
+        self.record_setting(record(SettingsOutcome::Requested))
+            .await
+            .map_err(|_| ChannelError::Unavailable)?;
+        let written = store
+            .set_channel_place(&organization, &owner, id, expected_version, home.clone())
+            .await;
+        let place = match written {
+            Ok(PlaceWrite::Written(place)) => place,
+            failed => {
+                if self
+                    .record_setting(record(SettingsOutcome::Failed))
+                    .await
+                    .is_err()
+                {
+                    tracing::warn!(channel_id = %id, "a failed home switch was not recorded");
+                }
+                return Err(match failed {
+                    Ok(_) => ChannelError::PlaceChanged,
+                    Err(error) => error.into(),
+                });
+            }
+        };
+        self.record_setting(record(SettingsOutcome::Applied {
+            changed: true,
+            coordinator: None,
+        }))
+        .await
+        .map_err(|_| ChannelError::Unavailable)?;
+        tracing::info!(channel_id = %id, version = place.version(), "channel home switched");
+        match found {
+            Some(found) => Ok(PlacedChannel::Made(Box::new(found), place)),
+            None => Ok(PlacedChannel::Default(DefaultChannel {
+                folder: self
+                    .inner
+                    .workspace
+                    .clone()
+                    .ok_or(ChannelError::NotConfigured)?,
+                coordinator: Some(store.default_coordinator(&organization, &owner).await?),
+                place,
+            })),
+        }
+    }
+
+    async fn hold_home_box(&self, box_id: &PlaceBox) -> Result<HomeBoxHold, ChannelError> {
+        let boxes = self
+            .inner
+            .channels
+            .home_boxes
+            .get()
+            .ok_or(ChannelError::BoxNotFound)?;
+        boxes.hold(box_id).await?.ok_or(ChannelError::BoxNotFound)
     }
 
     /// Whether `id` is `caller`'s own default-channel coordinator.

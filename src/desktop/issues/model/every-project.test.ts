@@ -118,6 +118,17 @@ describe("counts of every project", () => {
     ).toEqual(["g:a"])
   })
 
+  it("leaves out a card only a sub-issue read brought", () => {
+    const copy = {
+      ...open(),
+      held: { "1": card("1", "a"), "2": card("2", "a") },
+      offBoard: { "2": true as const },
+    }
+    expect(
+      everyCards([{ gatewayId: "g", copy }], projectOf).map((each) => each.card.issueId),
+    ).toEqual(["1"])
+  })
+
   it("shows the slowest open feed and ends only when every feed ended", () => {
     const live = { ...open(), phase: "live" as const }
     const loading = open()

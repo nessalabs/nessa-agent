@@ -1835,18 +1835,27 @@ async fn a_turn_without_a_summary_change_updates_the_list() {
     );
     let (release, gate) = tokio::sync::oneshot::channel();
     *fixture.provider.execution_gate.lock().unwrap() = Some(gate);
+    assert!(first["payload"]["list"]["conversations"][0]
+        .get("runningSinceMs")
+        .is_none());
     fixture.turn("turn-2").await;
-    client
+    let running = client
         .until(&id, |frame| {
             frame["payload"]["list"]["conversations"][0]["running"] == true
         })
         .await;
+    let list = &running.last().unwrap()["payload"]["list"];
+    let since = list["conversations"][0]["runningSinceMs"].as_u64().unwrap();
+    assert!(since <= list["serverNowMs"].as_u64().unwrap());
     release.send(()).unwrap();
-    client
+    let settled = client
         .until(&id, |frame| {
             frame["payload"]["list"]["conversations"][0]["running"] == false
         })
         .await;
+    assert!(settled.last().unwrap()["payload"]["list"]["conversations"][0]
+        .get("runningSinceMs")
+        .is_none());
     client.close().await;
 }
 
@@ -1950,7 +1959,8 @@ async fn a_change_the_incomplete_list_leaves_out_is_still_sent() {
     assert_eq!(archived["ok"], true, "{archived}");
     let next = client.until(&id, |_| true).await;
     assert_eq!(
-        next[0]["payload"]["list"], first["payload"]["list"],
+        without_clock(&next[0]["payload"]["list"]),
+        without_clock(&first["payload"]["list"]),
         "the same rows"
     );
     client.close().await;
@@ -6397,4 +6407,16 @@ async fn a_host_marked_note_is_taken_at_most_once_by_the_turn_its_gate_allows() 
         .filter_map(|note| note["retiredReason"].as_str())
         .collect();
     assert_eq!(reasons, ["withdrawn", "withdrawn"], "{view}");
+}
+
+pub(super) fn without_clock(list: &Value) -> Value {
+    let mut list = list.clone();
+    let clock = list
+        .as_object_mut()
+        .and_then(|fields| fields.remove("serverNowMs"));
+    assert!(
+        clock.as_ref().is_some_and(Value::is_u64),
+        "a list carries the gateway clock: {clock:?}"
+    );
+    list
 }

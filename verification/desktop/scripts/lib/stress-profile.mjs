@@ -9,9 +9,12 @@ export function stressProfile(options) {
   if (!["full", "ask-only"].includes(scenario))
     throw new Error(`unknown stress access scenario: ${scenario}`)
   const model = options.model ?? MODELS[options.agent]
-  const provider = { claude: "anthropic", codex: "openai", opencode: "opencode" }[
-    options.agent
-  ]
+  const provider = {
+    claude: "anthropic",
+    codex: "openai",
+    opencode: "opencode",
+    kiro: "kiro",
+  }[options.agent]
   if (
     !provider ||
     !catalog.models.some((row) => row.modelId === model && row.provider === provider)

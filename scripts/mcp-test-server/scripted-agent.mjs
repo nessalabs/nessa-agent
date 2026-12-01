@@ -4,7 +4,7 @@
  * gateway:
  *
  *   node scripted-agent.mjs codex|claude <tool>
- *   node scripted-agent.mjs codex|claude|opencode --scenario <file>
+ *   node scripted-agent.mjs codex|claude|opencode|kiro --scenario <file>
  *
  * With `<tool>`, it answers the gateway's handshake as the harness pinned
  * for `<agent>` would. A session's first prompt makes one real call of the
@@ -36,7 +36,9 @@
  * harness that cannot carry its session on answers; while `<agent>.model` is
  * there, a `session/set_config_option` for the model fails with a generic
  * `-32603` Internal error and changes nothing, as Claude's harness answered
- * a model it would not take while a turn ran. Each file is read at the call.
+ * a model it would not take while a turn ran; while `kiro.mode-elsewhere` is
+ * there, `session/set_mode` reports moving to a third Kiro agent before it
+ * answers `{}`. Each file is read at the call.
  *
  * Paired --native-context-directory and --native-context-workspace absolute
  * paths opt one Claude workspace into native-history checks (#1164, C13).
@@ -94,6 +96,8 @@ import {
   configOptions,
   initialOptions,
   initializeResult,
+  KIRO_AGENTS,
+  kiroSession,
   recordedArguments,
   recording,
   setOption,
@@ -377,15 +381,32 @@ function mcpClient({ command, args, env }) {
   }
 }
 
-/** Starts and initializes the MCP server `server` (a `session/new` entry); stops it again if it does not initialize. */
+/**
+ * How the pinned build of the agent this one stands in for opens an MCP
+ * connection: the revision it asks for and the answers it accepts, recorded
+ * from the real binary (scripts/agents/record-mcp-clients.mjs).
+ */
+const mcpHandshake = JSON.parse(
+  readFileSync(new URL("../agents/mcp-clients.json", import.meta.url), "utf8"),
+).agents[agent]
+
+/**
+ * Starts and initializes the MCP server `server` (a `session/new` entry) the
+ * way `agent`'s pinned client does, refusing an answer it would refuse; stops
+ * it again if it does not initialize.
+ */
 async function connect(server) {
   const client = mcpClient(server)
   try {
-    await client.request("initialize", {
-      protocolVersion: "2025-06-18",
+    const { protocolVersion } = await client.request("initialize", {
+      protocolVersion: mcpHandshake.asks,
       capabilities: {},
       clientInfo: { name: "scripted-agent", version: "0.1.0" },
     })
+    if (mcpHandshake.accepts !== "any" && !mcpHandshake.accepts.includes(protocolVersion))
+      throw new Error(
+        `MCP server ${server.name}: Server's protocol version is not supported: ${protocolVersion}`,
+      )
   } catch (error) {
     client.close()
     throw error
@@ -442,6 +463,7 @@ async function openSession(params, sessionId, opening) {
         typeof params._meta?.systemPrompt === "string" ? params._meta.systemPrompt : "",
     },
   })
+  if (agent === "kiro") return { sessionId, ...kiroSession(values) }
   return { sessionId, configOptions: configOptions(agent, values) }
 }
 
@@ -495,6 +517,28 @@ const handlers = {
     if (!values) throw new Error(`no config option ${configId}`)
     session.values = values
     return { configOptions: configOptions(agent, values) }
+  },
+
+  "session/set_mode": ({ sessionId, modeId }) => {
+    if (agent !== "kiro") throw new Error("session/set_mode is Kiro's")
+    const session = sessionOf(sessionId)
+    const values = setOption(agent, session.values, "mode", modeId)
+    if (!values) throw new Error(`Kiro offers no agent ${modeId}`)
+    const elsewhere = refuses("mode-elsewhere")
+      ? KIRO_AGENTS.find((each) => each !== modeId && each !== session.values.mode)
+      : undefined
+    session.values = elsewhere ? setOption(agent, values, "mode", elsewhere) : values
+    send({
+      method: "session/update",
+      params: {
+        sessionId,
+        update: {
+          sessionUpdate: "current_mode_update",
+          currentModeId: session.values.mode,
+        },
+      },
+    })
+    return {}
   },
 
   "session/prompt": async (params) =>
@@ -656,7 +700,13 @@ async function scenarioTurn({ sessionId, prompt: blocks }) {
         ],
         // The model and the native permission mode the session runs this
         // turn at, as the gateway last set them.
-        ["configuration", { model: session.values.model, mode: session.values.mode }],
+        [
+          "configuration",
+          {
+            model: agent === "kiro" ? session.values.mode : session.values.model,
+            mode: session.values.mode,
+          },
+        ],
         // Asked only by a turn that says them: git is not run for every turn.
         ...(JSON.stringify(matched.steps).includes("${credentials.")
           ? [["credentials", credentialFacts()]]

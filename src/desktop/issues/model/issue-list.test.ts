@@ -34,8 +34,14 @@ describe("the issue list", () => {
   })
 
   it("keeps a closed issue in Done even when its thread waits", () => {
-    const listed = rows([card(1, "done", { waiting: true })], "done")
+    const listed = rows([card(1, "done", { waiting: true }), card(2, "canceled")], "done")
     expect(listed[0]).toMatchObject({ kind: "group", group: "done" })
+    expect(listed[1]).toMatchObject({ kind: "issue", group: "done" })
+  })
+
+  it("drops the heading when the list holds one group", () => {
+    const listed = rows([card(1, "todo"), card(2, "todo")], "active")
+    expect(listed.map((row) => row.kind)).toEqual(["issue", "issue"])
   })
 
   it("shows only the tab's statuses, the newest change first", () => {

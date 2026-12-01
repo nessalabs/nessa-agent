@@ -8,6 +8,7 @@
 //
 //   node scripts/agents/pin-agents.mjs            # pin every agent
 //   node scripts/agents/pin-agents.mjs 1.18.31    # pin an exact opencode version
+//   NESSA_PIN_AGENTS=kiro node scripts/agents/pin-agents.mjs   # re-pin only kiro
 //
 // Three agents, and they do not get their versions the same way, because they
 // are not in the same situation. Opencode's comes from the registry: Nessa
@@ -41,6 +42,9 @@ import { Readable } from "node:stream"
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "../..")
 const registry = "https://registry.npmjs.org"
+const kiroDownloads = "https://prod.download.cli.kiro.dev/stable"
+
+export const KIRO_VERSION = "3.8.0"
 
 // Every build Nessa will install Opencode from, named the way Rust names the
 // operating system and architecture so that the server can match on its own
@@ -263,6 +267,56 @@ export const AGENTS = [
         package: "@openai/codex",
         dependency: "@openai/codex-linux-x64",
         launch: "package/vendor/x86_64-unknown-linux-musl/bin/codex",
+      },
+    ],
+  },
+  {
+    name: "kiro",
+    version: { from: "manifest", version: KIRO_VERSION },
+    launch: "kirocli/bin/kiro-cli",
+    install: "launch",
+    builds: [
+      {
+        operatingSystem: "macos",
+        architecture: "aarch64",
+        libc: null,
+        requiresAvx2: false,
+        package: "kirocli-universal-darwin.tar.gz",
+      },
+      {
+        operatingSystem: "macos",
+        architecture: "x86_64",
+        libc: null,
+        requiresAvx2: false,
+        package: "kirocli-universal-darwin.tar.gz",
+      },
+      {
+        operatingSystem: "linux",
+        architecture: "aarch64",
+        libc: "gnu",
+        requiresAvx2: false,
+        package: "kirocli-aarch64-linux.tar.gz",
+      },
+      {
+        operatingSystem: "linux",
+        architecture: "aarch64",
+        libc: "musl",
+        requiresAvx2: false,
+        package: "kirocli-aarch64-linux-musl.tar.gz",
+      },
+      {
+        operatingSystem: "linux",
+        architecture: "x86_64",
+        libc: "gnu",
+        requiresAvx2: false,
+        package: "kirocli-x86_64-linux.tar.gz",
+      },
+      {
+        operatingSystem: "linux",
+        architecture: "x86_64",
+        libc: "musl",
+        requiresAvx2: false,
+        package: "kirocli-x86_64-linux-musl.tar.gz",
       },
     ],
   },
@@ -596,6 +650,9 @@ export function lockedDependency(document, dependency) {
 
 // The version to pin for one agent, and what the lockfile said about it.
 async function versionOf(agent, build) {
+  if (agent.version.from === "manifest") {
+    return { version: agent.version.version, locked: undefined }
+  }
   if (agent.version.from === "registry") {
     // Encoded, so that an argument with a slash in it asks the registry about a
     // version of this package and not about a different package entirely.
@@ -634,13 +691,38 @@ export function agreesWithLockfile(locked, dist, named) {
     throw new Error(`${named} does not match the integrity the harness lockfile recorded`)
 }
 
+export async function manifestEntry(version, file) {
+  const manifest = await json(`${kiroDownloads}/latest/manifest.json`)
+  const download = `${version}/${file}`
+  const entry = manifest.packages?.find((candidate) => candidate.download === download)
+  if (!entry) throw new Error(`the Kiro manifest does not list ${download}`)
+  return {
+    dist: {
+      tarball: `${kiroDownloads}/${download}`,
+      sha256: entry.sha256,
+      size: entry.size,
+    },
+  }
+}
+
+export function agreesWithManifest(archive, dist, named) {
+  const bytes = readFileSync(archive)
+  if (bytes.length !== dist.size)
+    throw new Error(`${named} is not the size the Kiro manifest published`)
+  if (createHash("sha256").update(bytes).digest("hex") !== dist.sha256)
+    throw new Error(`${named} does not match the sha256 the Kiro manifest published`)
+}
+
 // Measure every agent's archives and write the pin file.
 async function pin() {
+  const only = process.env.NESSA_PIN_AGENTS?.split(",").filter(Boolean)
+  const destination = join(root, "crates/nessa-agent-install/data/agent-releases.json")
   const scratchDirectory = join(root, "target/agent-pins")
   mkdirSync(scratchDirectory, { recursive: true })
 
-  const agents = {}
+  const agents = only ? { ...JSON.parse(readFileSync(destination, "utf8")).agents } : {}
   for (const agent of AGENTS) {
+    if (only && !only.includes(agent.name)) continue
     const releases = []
     // What each package's launched program actually is, so the claims each pin
     // makes can be checked against the bytes rather than against the package's
@@ -650,9 +732,10 @@ async function pin() {
       const { version, locked } = await versionOf(agent, build)
       const launch = build.launch ?? agent.launch
       const named = `${build.package}@${version}`
-      const detail = await json(
-        `${registry}/${build.package}/${encodeURIComponent(version)}`,
-      )
+      const detail =
+        agent.version.from === "manifest"
+          ? await manifestEntry(version, build.package)
+          : await json(`${registry}/${build.package}/${encodeURIComponent(version)}`)
       const archive = detail.dist?.tarball
       if (!archive) throw new Error(`${named} has no tarball`)
       // Parsed rather than matched on a prefix, which `https://` alone would
@@ -670,7 +753,9 @@ async function pin() {
       // downstream checks that the *same* bytes arrive again, so a bad
       // measurement made here would be pinned permanently and would verify
       // perfectly forever.
-      await agreesWithRegistry(scratch, detail.dist, named)
+      if (agent.version.from === "manifest")
+        agreesWithManifest(scratch, detail.dist, named)
+      else await agreesWithRegistry(scratch, detail.dist, named)
       // Measured from the file rather than read out of the metadata, for the
       // same reason as the digest: the installer holds the fetch to this
       // number, so it has to be the length of the bytes that were hashed.
@@ -708,7 +793,6 @@ async function pin() {
     process.stderr.write(`pinned ${agent.name} across ${releases.length} builds\n`)
   }
 
-  const destination = join(root, "crates/nessa-agent-install/data/agent-releases.json")
   mkdirSync(resolve(destination, ".."), { recursive: true })
   const document = {
     comment:

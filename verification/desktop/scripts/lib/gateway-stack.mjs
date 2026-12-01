@@ -90,6 +90,9 @@ const recorder = join(repoRoot, "scripts/mcp-test-server/acp-recorder.mjs")
  * same direction names the live check records). Always signed out: the
  * scripted agent reads no credential.
  */
+/** The agents that launch as their own binary and sign in with a key Nessa keeps. */
+const keyed = ["opencode", "kiro"]
+
 export function scriptedLaunch(
   agent,
   { tool, scenario, evidence, nativeContext, refusals, model = MODELS[agent] } = {},
@@ -133,8 +136,8 @@ export function scriptedLaunch(
   return {
     command: {
       argv,
-      stagedRuntime: agent === "opencode" ? [] : stagedRuntime,
-      semanticArgs: agent === "opencode" ? argv.slice(1) : semanticArgs,
+      stagedRuntime: keyed.includes(agent) ? [] : stagedRuntime,
+      semanticArgs: keyed.includes(agent) ? argv.slice(1) : semanticArgs,
       model,
       path: null,
     },
@@ -183,8 +186,10 @@ export async function startGatewayStack(
   } = {},
 ) {
   const agent = options.agent
-  if (!["claude", "codex"].includes(agent) && !(agent === "opencode" && scenario))
-    throw new CannotRun(`--agent ${agent}: claude or codex, or opencode with a scenario`)
+  if (!["claude", "codex"].includes(agent) && !(keyed.includes(agent) && scenario))
+    throw new CannotRun(
+      `--agent ${agent}: claude or codex, or opencode or kiro with a scenario`,
+    )
   const launch =
     scenario || scripted
       ? scriptedLaunch(agent, {

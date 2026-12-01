@@ -1,6 +1,7 @@
 import { createSelector } from "@reduxjs/toolkit"
 import type { IssueCard } from "@nessa/client"
 import { parseQualifiedId, qualifyEntityId } from "../../../workspace/model/gateway-id"
+import { boardCards } from "../../model/issue-copy"
 import { isEveryProject } from "../../model/feed-key"
 import type { IssuesCopy } from "./issues-slice"
 
@@ -19,19 +20,35 @@ type WithProjects = {
 
 const none: readonly ThreadIssue[] = []
 
+export type ThreadProjectOf = (gatewayId: string, projectId: string) => string
+
+const sameProject: ThreadProjectOf = (gatewayId, projectId) =>
+  qualifyEntityId(gatewayId, projectId)
+
 const byThread = createSelector(
-  [(state: WithProjects) => state.issues.copies.projects],
-  (projects) => {
+  [
+    (state: WithProjects) => state.issues.copies.projects,
+    (_state: WithProjects, projectOf: ThreadProjectOf) => projectOf,
+  ],
+  (projects, projectOf) => {
     const index = new Map<string, ThreadIssue[]>()
+    const seen = new Set<string>()
     const add = (thread: string, issue: ThreadIssue) => {
       const listed = index.get(thread)
       if (listed) listed.push(issue)
       else index.set(thread, [issue])
     }
-    for (const [project, copy] of Object.entries(projects)) {
-      if (isEveryProject(project)) continue
-      const gatewayId = parseQualifiedId(project).gatewayId
-      for (const card of Object.values(copy.held)) {
+    const copies = Object.entries(projects).sort(
+      ([a], [b]) => Number(isEveryProject(a)) - Number(isEveryProject(b)),
+    )
+    for (const [key, copy] of copies) {
+      const gatewayId = parseQualifiedId(key).gatewayId
+      const every = isEveryProject(key)
+      for (const card of boardCards(copy)) {
+        const qualified = qualifyEntityId(gatewayId, card.issueId)
+        if (seen.has(qualified)) continue
+        seen.add(qualified)
+        const project = every ? projectOf(gatewayId, card.projectId) : key
         const at = (role: ThreadIssue["role"]): ThreadIssue => ({
           project,
           issueId: card.issueId,
@@ -53,6 +70,7 @@ const byThread = createSelector(
 export function selectIssuesOfThread(
   state: WithProjects,
   qualifiedSessionId: string,
+  projectOf: ThreadProjectOf = sameProject,
 ): readonly ThreadIssue[] {
-  return byThread(state).get(qualifiedSessionId) ?? none
+  return byThread(state, projectOf).get(qualifiedSessionId) ?? none
 }

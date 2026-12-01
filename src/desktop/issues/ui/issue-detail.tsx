@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react"
 import { Button } from "@nessa-ui/react/button"
-import { Kbd } from "@nessa-ui/react/kbd"
+import { Meter } from "@nessa-ui/react/meter"
 import { RandomAvatar } from "@nessa-ui/react/random-avatar"
 import { ReplyMarkdown } from "@nessa-ui/react/reply-markdown"
 import {
@@ -13,13 +13,20 @@ import { DesktopIcon } from "../../ui/icons/icon-provider"
 import { useWorkspaceSelector } from "../../workspace/adapters/store/hooks"
 import { openSession } from "../../workspace/adapters/store/commands"
 import { parseQualifiedId, qualifyEntityId } from "../../workspace/model/gateway-id"
-import { agentName, agentOf } from "../../workspace/model/workspace-index"
+import {
+  agentName,
+  agentOf,
+  type ModelRef,
+  type PlanProgress,
+} from "../../workspace/model/workspace-index"
 import { refusalText, statusLabels } from "../model/board"
 import { issueText, tooLongText } from "../model/issue-text"
 import { withDecidedRows, type DecidedRow } from "../model/question-entry"
 import { issuesActions, selectProjectCopy } from "../adapters/store/issues-store"
 import { useAge, useLead } from "./issue-card"
-import { PriorityMark, StatusRing, priorityLabels } from "./issue-glyphs"
+import { planShare, runTime } from "../model/run-time"
+import { useNow } from "../../../clock"
+import { NeedsYouMark, PriorityMark, StatusRing, priorityLabels } from "./issue-glyphs"
 import { GithubChip } from "./sections/github-chip"
 import {
   IssueAnswering,
@@ -29,8 +36,10 @@ import {
 } from "./sections/question-entry"
 import { SubIssues } from "./sections/sub-issues"
 import { useIssues } from "./issues-context"
+import type { LeadPick } from "../application/ports"
 import { ThreadPicker } from "./thread-picker"
 import { ThreadAvatar } from "./thread-avatar"
+import { inNewTab, type OpenIssue } from "./open-issue"
 
 function useCopy(project: string) {
   return useWorkspaceSelector((state) =>
@@ -94,7 +103,7 @@ export function IssueDetail({
   issueId: string
   variant: "peek" | "page"
   onOpenThread: (threadId: string) => void
-  onOpenIssue: (issueId: string) => void
+  onOpenIssue: OpenIssue
 }) {
   useIssueDetail(project, issueId)
   const copy = useCopy(project)
@@ -116,7 +125,7 @@ export function IssueDetail({
   const opened = useAge(card?.createdAt ?? 0)
   const decided = useDecidedRows(project, [...earlier.entries, ...(data?.entries ?? [])])
   if (!card)
-    return <p className="issue-detail-gone">This issue is not on the board any more.</p>
+    return <p className="issue-detail-gone">This task is not on the board any more.</p>
   const newest = data?.entries ?? []
   const joined = earlier.before === data?.entries
   const held = joined ? earlier.entries : []
@@ -167,7 +176,7 @@ export function IssueDetail({
       <p className="issue-meta">
         <span className="issue-meta-number">#{card.number}</span>
         <span aria-hidden="true">·</span>
-        <span>{channel?.name ?? "Issues"}</span>
+        <span>{channel?.name ?? "Tasks"}</span>
         <span aria-hidden="true">·</span>
         <span>
           opened by {openedBy} {opened === "now" ? "just now" : `${opened} ago`}
@@ -176,7 +185,14 @@ export function IssueDetail({
           <>
             <span aria-hidden="true">·</span>
             <span>
-              part of <span className="issue-meta-ref">#{parent.number}</span>
+              part of{" "}
+              <button
+                type="button"
+                className="issue-meta-ref"
+                onClick={(event) => onOpenIssue(parent.issueId, inNewTab(event))}
+              >
+                #{parent.number}
+              </button>
             </span>
           </>
         ) : null}
@@ -184,7 +200,7 @@ export function IssueDetail({
       <h2 className="issue-detail-title">{card.title}</h2>
       <Properties project={project} card={card} />
       <Owner project={project} card={card} onOpenThread={onOpenThread} />
-      <Description data={data} clamp={variant === "page"} />
+      <Description data={data} title={card.title} clamp={variant === "page"} />
       <SubIssues
         project={project}
         card={card}
@@ -199,7 +215,7 @@ export function IssueDetail({
           <header className="issue-activity-head">
             <h3>
               {view === "comments" ? "Comments" : "Activity"}
-              <span className="issues-count">
+              <span className="issues-count nessa-count">
                 {view === "comments" ? comments.length : activity.length}
               </span>
             </h3>
@@ -229,9 +245,11 @@ export function IssueDetail({
             {data === undefined ? (
               <p className="issue-detail-quiet">Reading…</p>
             ) : shown.length === 0 ? (
-              <p className="issue-detail-quiet issue-timeline-empty">
-                {view === "comments" ? "No comments yet." : "Nothing has happened yet."}
-              </p>
+              view === "comments" ? null : (
+                <p className="issue-detail-quiet issue-timeline-empty">
+                  Nothing has happened yet.
+                </p>
+              )
             ) : (
               shown.map((item) =>
                 item.kind === "decided" ? (
@@ -294,21 +312,25 @@ function Owner({
   const issues = useIssues()
   const gatewayId = parseQualifiedId(project).gatewayId
   const sessions = useWorkspaceSelector((state) => state.workspace.sessions) as Sessions &
-    Record<string, { now?: string; status: string }>
+    Record<
+      string,
+      { now?: string; status: string; runningSince?: number; plan?: PlanProgress }
+    >
   const [picking, setPicking] = useState(false)
+  const handOffButton = useRef<HTMLButtonElement>(null)
   const [problem, setProblem] = useState<string | null>(null)
   const session =
     lead.threadId && Object.hasOwn(sessions, lead.threadId)
       ? sessions[lead.threadId]
       : undefined
-  const handOff = async (threadId: string) => {
+  const handOff = async (to: LeadPick) => {
     setPicking(false)
     setProblem(null)
     if (card.status === "todo" || card.status === "backlog") {
       const made = await issues.move(project, {
         issueId: card.issueId,
         to: "working",
-        threadId,
+        lead: to,
       })
       if (made.made === "refused") setProblem(made.reason)
       else if (made.made === "not-movable") setProblem(refusalText("not_movable"))
@@ -317,7 +339,7 @@ function Owner({
     const gateway = issues.gateway(project)
     if (!gateway) return
     try {
-      await gateway.handOff({ issue: card.issueId, version: card.version, threadId })
+      await gateway.handOff({ issue: card.issueId, version: card.version, ...to })
     } catch (error) {
       setProblem(refusalText(issueRefusal(error)))
     }
@@ -325,8 +347,9 @@ function Owner({
   const helpers = card.helpers.map((helper) => {
     const id = qualifyEntityId(gatewayId, helper.threadId)
     const helping = Object.hasOwn(sessions, id) ? sessions[id] : undefined
-    return { id, session: helping }
+    return { id, session: helping, state: helperState(helping?.status) }
   })
+  const showsRole = helpers.length > 0 || card.childCount > 0
   return (
     <section
       className="issue-owner"
@@ -344,12 +367,16 @@ function Owner({
           <div className="issue-owner-text">
             <span className="issue-owner-name">
               {session ? agentName(agentOf(session.model)) : "Lead thread"}
-              <span className="issue-owner-role">Lead</span>
+              {showsRole ? <span className="issue-owner-role">Lead</span> : null}
               {lead.state === "working" ? (
-                <span className="issue-owner-state">working</span>
+                session?.runningSince === undefined ? (
+                  <span className="issue-owner-state">Working</span>
+                ) : (
+                  <RunTime since={session.runningSince} />
+                )
               ) : lead.state === "waiting" ? (
                 <span className="issue-owner-state" data-ask>
-                  waiting on you
+                  Needs you
                 </span>
               ) : null}
             </span>
@@ -362,56 +389,207 @@ function Owner({
           >
             Open thread
           </Button>
-          <Button variant="plain" size="28" onClick={() => setPicking(true)}>
-            Hand off
-          </Button>
         </div>
       ) : (
         <div className="issue-owner-lead issue-owner-none">
           <span>No one is on this yet.</span>
-          <Button variant="plain" size="28" onClick={() => setPicking(true)}>
-            Hand off
+          <Button
+            ref={handOffButton}
+            variant="inverse"
+            size="28"
+            onClick={() => setPicking(true)}
+          >
+            Hand to an agent
           </Button>
         </div>
       )}
       {helpers.length > 0 ? (
-        <ul className="issue-helpers">
-          {helpers.map((helper) => (
-            <li key={helper.id} className="issue-helper">
-              <ThreadAvatar
-                sessionId={helper.id}
-                name={helper.session?.title ?? "Helper"}
-              />
-              <span className="issue-helper-name">
-                {helper.session ? agentName(agentOf(helper.session.model)) : "Helper"}
-                <span aria-hidden="true"> · </span>
-                {helper.session?.title ?? "A thread"}
-              </span>
-              <span className="issue-helper-now">{helper.session?.now ?? ""}</span>
-              <Button variant="plain" size="24" onClick={() => onOpenThread(helper.id)}>
-                Open
-              </Button>
-            </li>
-          ))}
-        </ul>
+        <Helpers helpers={helpers} onOpenThread={onOpenThread} />
       ) : null}
       {problem ? <p className="issue-detail-quiet">{problem}</p> : null}
       {picking ? (
         <ThreadPicker
           project={project}
-          onClose={() => setPicking(false)}
-          onPick={(threadId) => void handOff(threadId)}
+          onClose={() => {
+            setPicking(false)
+            requestAnimationFrame(() => handOffButton.current?.focus())
+          }}
+          onPick={(to) => void handOff(to)}
         />
       ) : null}
     </section>
   )
 }
 
+function RunTime({ since }: { since: number }) {
+  const now = useNow(1000)
+  return (
+    <span className="issue-owner-state nessa-count" aria-label="Working">
+      {runTime(now - since)}
+    </span>
+  )
+}
+
+function PlanSteps({ plan }: { plan: PlanProgress }) {
+  const words = `${plan.completed} of ${plan.total} steps done`
+  return (
+    <span className="issue-helper-steps" title={words}>
+      <Meter
+        className="issue-helper-meter"
+        tone="good"
+        label="Plan steps done"
+        value={planShare(plan)}
+        valueText={words}
+      />
+      <span className="nessa-count" aria-hidden="true">
+        {plan.completed}/{plan.total}
+      </span>
+    </span>
+  )
+}
+
+type HelperState = "needs-you" | "working" | "finished"
+
+type ShownHelper = {
+  readonly id: string
+  readonly session:
+    | {
+        readonly title: string
+        readonly model: ModelRef
+        readonly now?: string
+        readonly plan?: PlanProgress
+      }
+    | undefined
+  readonly state: HelperState
+}
+
+function helperState(status: string | undefined): HelperState {
+  if (status === "needs-you") return "needs-you"
+  if (status === "running") return "working"
+  return "finished"
+}
+
+const helperGroups: readonly { readonly state: HelperState; readonly label: string }[] = [
+  { state: "needs-you", label: "Needs you" },
+  { state: "working", label: "Working" },
+  { state: "finished", label: "Finished" },
+]
+
+function Helpers({
+  helpers,
+  onOpenThread,
+}: {
+  helpers: readonly ShownHelper[]
+  onOpenThread: (threadId: string) => void
+}) {
+  const [open, setOpen] = useState(false)
+  const count = (state: HelperState) =>
+    helpers.filter((each) => each.state === state).length
+  const parts = helperGroups
+    .map(({ state }) => ({ state, count: count(state) }))
+    .filter((part) => part.count > 0)
+  return (
+    <div className="issue-helpers" data-open={open || undefined}>
+      <button
+        type="button"
+        className="issue-helpers-sum"
+        aria-expanded={open}
+        onClick={() => setOpen(!open)}
+      >
+        <span className="issue-helpers-stack" aria-hidden="true">
+          {helpers.slice(0, 5).map((helper) => (
+            <ThreadAvatar
+              key={helper.id}
+              sessionId={helper.id}
+              name={helper.session?.title ?? "Helper"}
+            />
+          ))}
+        </span>
+        <b>
+          {helpers.length} {helpers.length === 1 ? "helper" : "helpers"}
+        </b>
+        <span className="issue-helpers-parts">
+          {parts.map((part, index) => (
+            <span key={part.state} data-state={part.state}>
+              {index > 0 ? <span className="issue-helpers-dot"> · </span> : null}
+              {part.count}{" "}
+              {part.state === "needs-you"
+                ? part.count === 1
+                  ? "needs you"
+                  : "need you"
+                : part.state}
+            </span>
+          ))}
+        </span>
+        <span className="issue-helpers-toggle">
+          {open ? "Hide" : "Show"}
+          <DesktopIcon name={open ? "chevronUp" : "chevronDown"} size={12} />
+        </span>
+      </button>
+      {open
+        ? helperGroups.map(({ state, label }) => {
+            const group = helpers.filter((each) => each.state === state)
+            if (group.length === 0) return null
+            return (
+              <section key={state} className="issue-helper-group" aria-label={label}>
+                <h4 className="issue-helper-label">{label}</h4>
+                <ul>
+                  {group.map((helper) => (
+                    <li key={helper.id} className="issue-helper" data-state={state}>
+                      <ThreadAvatar
+                        sessionId={helper.id}
+                        name={helper.session?.title ?? "Helper"}
+                        working={state === "working"}
+                      />
+                      <span className="issue-helper-name">
+                        <b>
+                          {helper.session
+                            ? agentName(agentOf(helper.session.model))
+                            : "Helper"}
+                        </b>
+                        <span className="issue-helpers-dot"> · </span>
+                        {helper.session?.title ?? "A thread"}
+                      </span>
+                      {state === "needs-you" ? (
+                        <span className="issue-helper-ask" title="Needs you">
+                          <NeedsYouMark />
+                          <span className="sr-only">Needs you</span>
+                        </span>
+                      ) : (
+                        <span />
+                      )}
+                      {helper.session?.plan ? (
+                        <PlanSteps plan={helper.session.plan} />
+                      ) : (
+                        <span className="issue-helper-now">
+                          {state === "working" ? (helper.session?.now?.trim() ?? "") : ""}
+                        </span>
+                      )}
+                      <Button
+                        variant="plain"
+                        size="24"
+                        onClick={() => onOpenThread(helper.id)}
+                      >
+                        Open
+                      </Button>
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            )
+          })
+        : null}
+    </div>
+  )
+}
+
 function Description({
   data,
+  title,
   clamp,
 }: {
   data: { description: string; descriptionCut?: boolean } | undefined
+  title: string
   clamp: boolean
 }) {
   const box = useRef<HTMLDivElement>(null)
@@ -424,7 +602,7 @@ function Description({
     setLong(element.scrollHeight > 360)
   }, [text, clamp])
   if (data === undefined) return <p className="issue-detail-quiet">Reading…</p>
-  if (text.length === 0) return <p className="issue-detail-quiet">No description.</p>
+  if (text.length === 0 || sameWords(text, title)) return null
   return (
     <section className="issue-description-wrap" aria-label="Description">
       <div
@@ -451,6 +629,15 @@ function Description({
   )
 }
 
+function sameWords(description: string, title: string): boolean {
+  const words = (text: string) =>
+    text
+      .trim()
+      .replace(/\s+/g, " ")
+      .replace(/[.!?]$/, "")
+  return words(description) === words(title)
+}
+
 function LiveLine({ project, card }: { project: string; card: IssueCard }) {
   const lead = useLead(project, card)
   const session = useWorkspaceSelector((state) =>
@@ -471,20 +658,20 @@ function LiveLine({ project, card }: { project: string; card: IssueCard }) {
 }
 
 const changeWords: Record<string, string> = {
-  opened: "opened this issue",
+  opened: "opened this task",
   statusChanged: "moved this",
   priorityChanged: "set the priority",
   titleChanged: "renamed this",
   descriptionChanged: "edited the description",
   labelsChanged: "changed the labels",
-  parentChanged: "moved this under another issue",
+  parentChanged: "moved this under another task",
   handedTo: "handed it to a thread",
   leadRemoved: "took the lead back",
   helperAdded: "added a helper",
   helperRemoved: "removed a helper",
   linked: "linked",
   unlinked: "unlinked",
-  subIssueOpened: "opened a sub-issue",
+  subIssueOpened: "opened a sub-task",
 }
 
 function DecidedLine({ row }: { row: DecidedRow }) {
@@ -697,7 +884,6 @@ function AnswerBox({ own }: { own: NonNullable<ReturnType<typeof useOwnWordsAnsw
         {own.failure ? (
           <span className="issue-comment-problem">{own.failure}</span>
         ) : null}
-        <Kbd className="issue-kbd">⌘↵</Kbd>
         <Button
           type="submit"
           variant="inverse"
@@ -769,7 +955,6 @@ function PlainCommentBox({ comment }: { comment: ReturnType<typeof useComment> }
       />
       <div className="issue-comment-actions">
         {problem ? <span className="issue-comment-problem">{problem}</span> : null}
-        <Kbd className="issue-kbd">⌘↵</Kbd>
         <Button
           type="submit"
           variant="inverse"

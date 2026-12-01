@@ -1,20 +1,19 @@
 import { useRef, type CSSProperties, type KeyboardEvent, type ReactNode } from "react"
-import { useDispatch } from "react-redux"
 import { SidebarMenuItem } from "@nessa-ui/react/sidebar"
 import { SidebarFrame, openDecisions } from "../../workspace"
+import { openChannelCreation, showContent } from "../../workspace/adapters/store/commands"
+import { IconButton } from "../../ui/icon-button"
+import { tooltip } from "../../ui/tooltip"
 import {
-  selectChannel as chooseChannel,
-  showContent,
-  showOverviewGroup,
-} from "../../workspace/adapters/store/commands"
-import { useWorkspaceSelector } from "../../workspace/adapters/store/hooks"
+  useWorkspaceDispatch,
+  useWorkspaceSelector,
+} from "../../workspace/adapters/store/hooks"
 import {
   selectChannels,
-  selectRunningCount,
-  selectView,
   selectWaitingDecisions,
 } from "../../workspace/adapters/store/selectors"
 import { useRowFocusKept } from "../../workspace/ui/row-focus"
+import { ChannelSettingsButton } from "../../workspace/ui/channel-settings/channel-settings"
 import { projectCounts } from "../model/every-project"
 import {
   issuesActions,
@@ -22,22 +21,16 @@ import {
   type IssuesShown,
   type IssuesState,
 } from "../adapters/store/issues-store"
+import { showLead, showProject } from "../adapters/store/project-tabs-commands"
 import { PlaceGlyph, type PlaceGlyphName } from "./issue-glyphs"
 import { EveryProjectFeeds, useEveryCopies, useProjectOf } from "./every-project"
 import "./issues-sidebar.css"
 
-type Place = "issues" | "agents" | { project: string }
+type Place = "tasks" | { project: string }
 
-function placeOf(shown: IssuesShown, channelId: string | null): Place | null {
-  if (shown.kind === "agents") return "agents"
-  const scope =
-    shown.kind === "issues"
-      ? shown.scope
-      : shown.kind === "page"
-        ? (shown.from ?? "project")
-        : null
-  if (scope === "all") return "issues"
-  if (scope === "project" && channelId) return { project: channelId }
+function placeOf(shown: IssuesShown): Place | null {
+  if (shown.kind === "all" || shown.kind === "page") return "tasks"
+  if (shown.kind === "project") return { project: shown.project }
   return null
 }
 
@@ -47,26 +40,29 @@ function isPlace(current: Place | null, place: Place): boolean {
   return typeof current !== "string" && current.project === place.project
 }
 
+function focusComposer(frames = 12) {
+  const field = document.querySelector<HTMLTextAreaElement>(
+    ".project-chat [data-pane-focused] .desktop-composer textarea",
+  )
+  if (field) {
+    field.focus()
+    return
+  }
+  if (frames > 0) requestAnimationFrame(() => focusComposer(frames - 1))
+}
+
 export function IssuesSidebar({ open }: { open: boolean }) {
-  const dispatch = useDispatch()
+  const dispatch = useWorkspaceDispatch()
   const shown = useWorkspaceSelector((state) =>
     selectIssuesShown(state as unknown as { issues: IssuesState }),
   )
-  const channelId = useWorkspaceSelector(selectView).channelId
   const channels = useWorkspaceSelector(selectChannels)
-  const running = useWorkspaceSelector(selectRunningCount)
   const needs = useWorkspaceSelector(selectWaitingDecisions).length
   const copies = useEveryCopies()
   const counts = projectCounts(copies, useProjectOf())
-  const current = placeOf(shown, channelId)
+  const current = placeOf(shown)
   const tree = useRef<HTMLDivElement>(null)
   useRowFocusKept(tree, "[data-row]")
-  const go = (next: IssuesShown) => dispatch(issuesActions.shown(next))
-  const overview = () => {
-    go({ kind: "agents", filter: "all" })
-    dispatch(showOverviewGroup({ group: null }))
-    dispatch(showContent({ content: "agents" }))
-  }
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     const rows = [...(tree.current?.querySelectorAll<HTMLElement>("[data-row]") ?? [])]
     const at = rows.indexOf(document.activeElement as HTMLElement)
@@ -96,21 +92,13 @@ export function IssuesSidebar({ open }: { open: boolean }) {
         <ul className="issues-side-nav" aria-label="Places">
           <PlaceRow
             glyph="issues"
-            label="Issues"
-            current={isPlace(current, "issues")}
+            label="Tasks"
+            current={isPlace(current, "tasks")}
             count={counts.known ? String(counts.total) : ""}
             onClick={() => {
               dispatch(showContent({ content: "panes" }))
-              go({ kind: "issues", scope: "all" })
+              dispatch(issuesActions.allShown())
             }}
-          />
-          <PlaceRow
-            glyph="agents"
-            label="Agents"
-            current={isPlace(current, "agents")}
-            count={`${running} running`}
-            countLabel={`${running} running`}
-            onClick={overview}
           />
           {needs > 0 ? (
             <PlaceRow
@@ -124,8 +112,16 @@ export function IssuesSidebar({ open }: { open: boolean }) {
             />
           ) : null}
         </ul>
-        <div className="issues-side-head" id="issues-side-projects">
-          Projects
+        <div className="issues-side-head">
+          <span id="issues-side-projects">Projects</span>
+          <IconButton
+            className="issues-side-add"
+            icon="add"
+            label="New project"
+            tone="faint"
+            {...tooltip("New project")}
+            onClick={() => dispatch(openChannelCreation())}
+          />
         </div>
         <ul className="issues-side-nav" aria-labelledby="issues-side-projects">
           {channels.map((channel) => {
@@ -138,9 +134,16 @@ export function IssuesSidebar({ open }: { open: boolean }) {
                 current={isPlace(current, { project: channel.id })}
                 count={open ? String(open) : ""}
                 countLabel={open ? `${open} open` : undefined}
+                trailing={
+                  <ChannelSettingsButton channelId={channel.id} name={channel.name} />
+                }
                 onClick={() => {
-                  dispatch(chooseChannel({ channelId: channel.id }))
-                  go({ kind: "issues", scope: "project" })
+                  dispatch(showContent({ content: "panes" }))
+                  dispatch(showProject(channel.id))
+                }}
+                onDoubleClick={() => {
+                  dispatch(showLead(channel.id))
+                  requestAnimationFrame(() => focusComposer())
                 }}
               />
             )
@@ -158,7 +161,9 @@ function PlaceRow({
   count,
   countLabel,
   tone,
+  trailing,
   onClick,
+  onDoubleClick,
 }: {
   glyph: PlaceGlyphName
   label: string
@@ -166,14 +171,14 @@ function PlaceRow({
   count: string
   countLabel?: string
   tone?: "ask"
+  trailing?: ReactNode
   onClick: () => void
+  onDoubleClick?: () => void
 }): ReactNode {
   return (
     <SidebarMenuItem
       size="xs"
-      className={
-        glyph === "agents" ? "issues-side-row agents-overview-entry" : "issues-side-row"
-      }
+      className="issues-side-row"
       data-row=""
       isActive={current}
       style={{ "--issues-count-chars": count.length } as CSSProperties}
@@ -182,12 +187,19 @@ function PlaceRow({
       icon={<PlaceGlyph name={glyph} />}
       badge={
         count ? (
-          <span className="issues-side-count" data-tone={tone} aria-hidden="true">
+          <span
+            className="issues-side-count nessa-count"
+            data-tone={tone}
+            aria-hidden="true"
+          >
             {count}
           </span>
         ) : undefined
       }
+      trailing={trailing}
+      showTrailingOnHover={trailing !== undefined}
       onClick={onClick}
+      onDoubleClick={onDoubleClick}
     >
       {label}
     </SidebarMenuItem>

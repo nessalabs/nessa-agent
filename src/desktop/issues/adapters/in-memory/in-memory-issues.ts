@@ -8,7 +8,12 @@ import type {
   IssueReadGithubResult,
   IssueSourceResult,
 } from "@nessa/client"
-import type { IssueFeed, IssueFeedEvents, IssuesGateway } from "../../application/ports"
+import type {
+  IssueFeed,
+  IssueFeedEvents,
+  IssuesGateway,
+  StartLead,
+} from "../../application/ports"
 import { gatewayText, utf8Bytes } from "../../model/issue-text"
 import { isEveryProject } from "../../model/feed-key"
 import { sampleGithubRead } from "./sample-github"
@@ -85,6 +90,11 @@ export function inMemoryIssues(options: InMemoryIssuesOptions = {}): InMemoryIss
   const live = new Map<string, Live>()
   const revoked = new Set<string>()
   const calls: string[] = []
+  let started = 0
+  const startedThread = (start: StartLead | undefined) => {
+    started += 1
+    return `started-${start?.agent ?? "default"}-${started}`
+  }
   const githubHeld = new Map<string, IssueReadGithubResult>()
   let githubRefusal: string | null = null
   const sources = new Map<
@@ -509,10 +519,13 @@ export function inMemoryIssues(options: InMemoryIssuesOptions = {}): InMemoryIss
               ? ""
               : text(params.description, issueBounds.textBytes),
           ...(params.parent ? { parentId: params.parent } : {}),
-          ...(params.leadThreadId
+          ...(params.leadThreadId || params.startLead
             ? {
                 status: "working",
-                lead: { threadId: params.leadThreadId, startedAt: now() },
+                lead: {
+                  threadId: params.leadThreadId ?? startedThread(params.startLead),
+                  startedAt: now(),
+                },
               }
             : {}),
         })
@@ -555,8 +568,9 @@ export function inMemoryIssues(options: InMemoryIssuesOptions = {}): InMemoryIss
       )
     },
 
-    handOff({ issue, version, threadId }) {
-      calls.push(`handOff:${threadId ?? "back"}`)
+    handOff({ issue, version, threadId: named, startLead }) {
+      const threadId = startLead ? startedThread(startLead) : (named ?? null)
+      calls.push(`handOff:${startLead ? "new" : (threadId ?? "back")}`)
       return answer(() =>
         write(issue, version, (stored) => {
           if (threadId === null) {

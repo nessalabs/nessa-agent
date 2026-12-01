@@ -144,7 +144,7 @@ const listed = [
   },
 ]
 
-/** What the preview's gateway has archived or deleted, so a swipe does something. */
+/** What the preview's gateway has archived or deleted, so a row's menu does something. */
 const archivedIds = new Set<string>()
 const deletedIds = new Set<string>()
 

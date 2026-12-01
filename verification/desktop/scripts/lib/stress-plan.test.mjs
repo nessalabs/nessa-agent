@@ -10,6 +10,27 @@ test("the same numbers and seed give the same plan, and another seed another", (
   assert.equal(random(7)(), random(7)())
 })
 
+test("browser-tab qualification runs at the default and raised counts", () => {
+  const count = (flags) =>
+    plan(knobsFrom(flags, {})).filter((step) => step.kind === "browserTab").length
+  assert.equal(count({}), 1)
+  assert.equal(count({ browserTabs: "4" }), 4)
+  assert.equal(count({ browserTabs: "0" }), 0)
+})
+
+test("adding browser-tab checks preserves every existing seeded turn and input", () => {
+  const existing = (steps) =>
+    steps
+      .filter((step) => step.kind !== "browserTab")
+      .map(({ index: _index, ...step }) => step)
+  for (const seed of [1, 9, 13]) {
+    const knobs = knobsFrom({ seed: String(seed), inputFiles: "0" }, {})
+    const before = existing(plan({ ...knobs, browserTabs: 0 }))
+    assert.deepEqual(existing(plan(knobs)), before)
+    assert.deepEqual(existing(plan({ ...knobs, browserTabs: 4 })), before)
+  }
+})
+
 test("default and raised plans exercise gateway pairing", () => {
   const pairings = (knobs) =>
     plan(knobs).filter((step) => step.kind === "gatewayPairing").length
@@ -49,9 +70,11 @@ test("every required step appears as often as its number says", () => {
   assert.equal(count("mcp"), knobs.mcpServers)
   assert.equal(count("rail"), knobs.rails)
   assert.equal(count("zoom"), knobs.zooms)
+  assert.equal(count("browserTab"), knobs.browserTabs)
   assert.equal(count("panel"), knobs.panels)
   assert.equal(count("menuPanel"), knobs.menuPanels)
   assert.equal(count("chatDetails"), knobs.chatDetails)
+  assert.equal(count("seeThrough"), knobs.seeThroughs)
   assert.equal(count("menu"), knobs.menus)
   assert.equal(count("composer"), knobs.composers)
   assert.equal(count("appMode"), knobs.appModes)
@@ -218,6 +241,7 @@ test("the legacy seed preserves the existing non-model work's relative order", (
         linkings: "0",
         mcpServers: "0",
         rails: "0",
+        browserTabs: "0",
         panels: "0",
         waitingRows: "0",
         streams: "0",
@@ -242,12 +266,14 @@ test("the legacy seed preserves the existing non-model work's relative order", (
         changes: "0",
         raises: "0",
         telemetries: "0",
+        projectPlaces: "0",
         apps: "0",
         appCredentials: "0",
         zooms: "0",
         dynamicApps: "0",
         chatDetails: "0",
         publishes: "0",
+        seeThroughs: "0",
         githubs: "0",
         boatSignIns: "0",
         cloudBoxes: "0",
@@ -276,7 +302,8 @@ test("the legacy seed preserves the existing non-model work's relative order", (
         issues: "0",
         issueDeliveries: "0",
         issueBoards: "0",
-        issueAgents: "0",
+        projectTabs: "0",
+        turnProgresses: "0",
         issueSidebars: "0",
         needsYous: "0",
         issueAnswers: "0",

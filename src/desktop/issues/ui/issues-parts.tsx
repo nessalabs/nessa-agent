@@ -1,8 +1,8 @@
 import type { KeyboardEvent } from "react"
+import type { OpenIssue } from "./open-issue"
 import { Button } from "@nessa-ui/react/button"
 import { Dialog } from "@nessa-ui/react/dialog"
 import { EmptyState } from "@nessa-ui/react/empty-state"
-import { Kbd } from "@nessa-ui/react/kbd"
 import { DesktopIcon } from "../../ui/icons/icon-provider"
 import type { IssueStatusId } from "../model/board"
 import type { FeedPhase } from "../model/issue-copy"
@@ -30,28 +30,8 @@ export function NoRows({ query }: { query: string }) {
   return (
     <EmptyState
       title={query.trim() ? "Nothing matches" : "Nothing here"}
-      description={query.trim() ? "Try fewer words." : "Issues in this tab show up here."}
+      description={query.trim() ? "Try fewer words." : "Tasks in this tab show up here."}
     />
-  )
-}
-
-export function IssueKeys({ canCreate }: { canCreate: boolean }) {
-  return (
-    <footer className="issues-keys" aria-hidden="true">
-      <Kbd>J</Kbd>
-      <Kbd>K</Kbd>
-      <span>move</span>
-      <Kbd>↵</Kbd>
-      <span>open</span>
-      <Kbd>Space</Kbd>
-      <span>peek</span>
-      {canCreate ? (
-        <>
-          <Kbd>C</Kbd>
-          <span>new</span>
-        </>
-      ) : null}
-    </footer>
   )
 }
 
@@ -70,13 +50,13 @@ export function IssuePeek({
   onClose: () => void
   onOpenPage: () => void
   onOpenThread: (threadId: string) => void
-  onOpenIssue: (issueId: string) => void
+  onOpenIssue: OpenIssue
 }) {
   return (
     <Dialog
       open
       size="full"
-      title="Issue"
+      title="Task"
       className="issues-peek"
       overlayClassName="issues-peek-overlay"
       showCloseButton={false}

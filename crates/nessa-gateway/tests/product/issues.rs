@@ -51,6 +51,10 @@ fn every_refusal_has_its_own_code() {
         code(&Refused::ThreadNotFound).as_str(),
         "issue_thread_not_found"
     );
+    assert_eq!(
+        code(&Refused::ThreadNotStarted).as_str(),
+        "issue_thread_not_started"
+    );
     assert_eq!(code(&Refused::Invalid).as_str(), "invalid_request");
 }
 

@@ -40,7 +40,11 @@
     "maxNotesBytes": 8192,
     "maxResources": 32,
     "maxResourceBytes": 16384,
-    "maxPathBytes": 4096
+    "maxPathBytes": 4096,
+    "maxTwins": 32,
+    "maxTwinGatewayBytes": 200,
+    "maxCopyBytes": 67108864,
+    "copyChunkBytes": 32768
   },
   "x-frameBytes": { "maxPayloadBytes": 65536 },
   "$defs": {
@@ -220,7 +224,7 @@
         "methods": {
           "type": "array",
           "items": { "type": "string" },
-          "maxItems": 182,
+          "maxItems": 189,
           "description": "Registered product methods; permission is checked for every command."
         }
       },
@@ -1030,6 +1034,48 @@
         }
       },
       "required": ["conversationId", "digest", "mimeType", "size", "offset", "maxBytes"]
+    },
+    "ArtifactUnpublishParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Delete one file a conversation's agent published, for the conversation's owner: every record of it leaves the conversation's view, and its held bytes are erased unless a message the person sent shows the same bytes. Name the file exactly as the view does. A file nothing records or holds is refused attachment_not_found; when the records are gone and erasing the bytes did not complete, the answer is attachment_cleanup_unavailable, and asking again finishes it.",
+      "properties": {
+        "conversationId": {
+          "type": "string",
+          "minLength": 36,
+          "maxLength": 36,
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "description": "Canonical lowercase hyphenated UUID identifying the conversation within the authenticated organization."
+        },
+        "requestId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "Stable action identifier retained for retries of one logical command."
+        },
+        "digest": {
+          "type": "string",
+          "minLength": 71,
+          "maxLength": 71,
+          "pattern": "^sha256:[0-9a-f]{64}$",
+          "description": "SHA-256 of the held file, as the view names it."
+        },
+        "mimeType": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 127,
+          "pattern": "^[a-z0-9][a-z0-9!#$&^_.+-]*/[a-z0-9][a-z0-9!#$&^_.+-]*$",
+          "description": "Media type the file is held as, as the view names it. The same bytes held as another type are another file."
+        },
+        "size": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 67108864,
+          "description": "Exact length of the held file in bytes."
+        }
+      },
+      "required": ["conversationId", "requestId", "digest", "mimeType", "size"]
     },
     "ArtifactReadResult": {
       "type": "object",
@@ -3402,6 +3448,32 @@
       },
       "required": ["state", "atMs"]
     },
+    "ConversationPlanProgress": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Step counts of an agent's own plan. Only counts are carried, never the steps' text.",
+      "properties": {
+        "completed": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 256,
+          "description": "Steps the agent has finished."
+        },
+        "inProgress": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 256,
+          "description": "Steps the agent is working on now."
+        },
+        "total": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 256,
+          "description": "Every step in the plan; at least `completed` plus `inProgress`."
+        }
+      },
+      "required": ["completed", "inProgress", "total"]
+    },
     "ConversationSummary": {
       "type": "object",
       "additionalProperties": false,
@@ -3444,6 +3516,16 @@
           "type": "boolean",
           "description": "The conversation is open on this gateway and an invocation is in progress."
         },
+        "runningSinceMs": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "When the running turn started, in Unix milliseconds on the gateway's clock. Present exactly while `running` is true; read from the same scheduling edge. Move it onto the reader's clock with the list's `serverNowMs`."
+        },
+        "plan": {
+          "$ref": "#/$defs/ConversationPlanProgress",
+          "description": "How far the agent is through the plan it published for its newest turn. Absent until it publishes one for that turn, and while the conversation is not open on this gateway."
+        },
         "archived": {
           "type": "boolean",
           "description": "Somebody archived the conversation and nothing has been said in it since."
@@ -3484,6 +3566,12 @@
           "type": "boolean",
           "description": "True when `conversations` names every conversation the caller has under this list's filter. False when the 500 bound left some out, or when a stored record or summary of the caller's own cannot be read back, which lasts until an operator repairs it. Nobody else's conversations are read to answer a list, so nobody else's damage makes it false. A conversation missing from a complete list is not there under that filter: deleted, listed under the other filter, or one the gateway has no summary for (nothing was said in it, or its summary was never written)."
         },
+        "serverNowMs": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "The gateway's clock when the list was read, in Unix milliseconds. Pair it with when the list arrived to move `runningSinceMs` onto the reader's clock."
+        },
         "sharedConversationIds": {
           "type": "array",
           "items": {
@@ -3497,7 +3585,7 @@
           "description": "The shared chats this filter includes, when the peer cache was read. It names every one of them, including when `conversations` is an incomplete page of the local catalogue. Absent when the cache was not read or could not be read: a shared chat missing from `conversations` is not then a withdrawal."
         }
       },
-      "required": ["conversations", "complete"],
+      "required": ["conversations", "complete", "serverNowMs"],
       "description": "Conversations the authenticated caller owns, newest first, at most 500, and whether that is all of them."
     },
     "ConversationObserveCursor": {
@@ -5510,7 +5598,7 @@
         },
         "bytes": {
           "type": "string",
-          "maxLength": 21848,
+          "maxLength": 60076,
           "pattern": "^[A-Za-z0-9+/]*={0,2}$",
           "description": "The file's bytes, standard base64 with padding."
         }
@@ -5520,11 +5608,11 @@
     "AppPackage": {
       "type": "object",
       "additionalProperties": false,
-      "description": "A small static app package held inline: its manifest and every file it declares. Up to 16 KiB of decoded bytes and 8 files. Holding a package grants nothing.",
+      "description": "A small static app package held inline: its manifest and every file it declares. Up to 44 KiB of decoded bytes and 8 files, so an install fits one socket frame. Holding a package grants nothing.",
       "properties": {
         "manifest": {
           "type": "string",
-          "maxLength": 21848,
+          "maxLength": 60076,
           "pattern": "^[A-Za-z0-9+/]*={0,2}$",
           "description": "The manifest's exact JSON bytes, standard base64 with padding."
         },
@@ -5650,6 +5738,13 @@
         "server": {
           "$ref": "#/$defs/AppServerRuntime",
           "description": "Make a dynamic app whose program this runtime runs: a page, and a server that starts chats through @nessa/client and asks for list, read, create and send. Absent: a static app."
+        },
+        "page": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 60076,
+          "pattern": "^[A-Za-z0-9+/]*={0,2}$",
+          "description": "The HTML page the static app opens on, standard base64 with padding, in place of the starter's own: one HTML file made into an app. The whole package, icon and manifest included, must fit the inline profile, or it is refused app_package_too_large. Not with server."
         }
       },
       "required": ["appId", "packageVersion"]
@@ -6862,7 +6957,7 @@
         "agents": {
           "type": "array",
           "items": { "$ref": "#/$defs/AgentOption" },
-          "maxItems": 3,
+          "maxItems": 4,
           "description": "Configured agents."
         },
         "nativeHooks": {
@@ -7024,7 +7119,7 @@
         "agents": {
           "type": "array",
           "items": { "$ref": "#/$defs/AgentInstallOffer" },
-          "maxItems": 3,
+          "maxItems": 4,
           "description": "Supported native downloads; unsupported agents are absent."
         }
       },
@@ -7058,7 +7153,7 @@
     },
     "InstallableAgent": {
       "type": "string",
-      "enum": ["claude", "codex", "opencode"],
+      "enum": ["claude", "codex", "opencode", "kiro"],
       "description": "Native runtimes the authenticated installer can offer."
     },
     "RecordScope": {
@@ -10225,14 +10320,19 @@
         "channel_issues_source_not_found",
         "channel_issues_source_not_connected",
         "channel_issues_source_unauthorized",
-        "channel_issues_source_unreachable"
+        "channel_issues_source_unreachable",
+        "place_changed",
+        "box_not_found",
+        "channel_folder_too_large",
+        "channel_copy_gone",
+        "channel_copy_mismatch"
       ],
-      "description": "Why the gateway refused a channel method. invalid_request: a name, notes, path or model that is not one a channel holds (a relative path, or resources past x-channelRules.maxResourceBytes, among them), or an agent this gateway has no runtime for. forbidden: the access policy does not let the caller make or list channels; a paired device never may. conversations_not_configured: this gateway runs no conversations. channel_folder_not_found: the chosen folder does not exist. channel_folder_not_a_directory: the chosen folder is a file. channel_folder_refused: the chosen folder is one agents must not work in: the root of a drive, a system folder or one that holds a system folder, the home folder or one that holds it, or the gateway's own data folder, one that holds it, or anything inside it other than a folder under its channels folder. channel_resource_not_found: a file or folder to attach does not exist. channel_limit_reached: the caller keeps the most channels a person may (x-channelRules.maxChannels). channel_request_conflict: the requestId already made another channel; nothing was made. channel_storage_unavailable: the channel or its folder could not be saved or made; nothing was kept. temporarily_unavailable: the gateway is busy or stopping; ask again. channel_issues_source_not_found / _not_connected / _unauthorized / _unreachable: the GitHub repository named in issues could not be resolved (no such repository for this sign-in, no GitHub sign-in, GitHub refused it, or did not answer); nothing was made."
+      "description": "Why the gateway refused a channel method. invalid_request: a name, notes, path or model that is not one a channel holds (a relative path, or resources past x-channelRules.maxResourceBytes, among them), or an agent this gateway has no runtime for. forbidden: the access policy does not let the caller make or list channels; a paired device never may. conversations_not_configured: this gateway runs no conversations. channel_folder_not_found: the chosen folder does not exist. channel_folder_not_a_directory: the chosen folder is a file. channel_folder_refused: the chosen folder is one agents must not work in: the root of a drive, a system folder or one that holds a system folder, the home folder or one that holds it, or the gateway's own data folder, one that holds it, or anything inside it other than a folder under its channels folder. channel_resource_not_found: a file or folder to attach does not exist. channel_limit_reached: the caller keeps the most channels a person may (x-channelRules.maxChannels). channel_request_conflict: the requestId already made another channel; nothing was made. channel_storage_unavailable: the channel or its folder could not be saved or made; nothing was kept. temporarily_unavailable: the gateway is busy or stopping; ask again. channel_issues_source_not_found / _not_connected / _unauthorized / _unreachable: the GitHub repository named in issues could not be resolved (no such repository for this sign-in, no GitHub sign-in, GitHub refused it, or did not answer); nothing was made. place_changed: channel.setHome named an expectedVersion that is not the channel's place version now; nothing changed, read the channel again. box_not_found: channel.setHome named a box this gateway's Cloud Box store does not hold, or holds refused or deleted; nothing changed. channel_folder_too_large: channel.folderPack packed the folder past x-channelRules.maxCopyBytes, even without its .git, or channel.folderSeed found the copy would unpack past sixteen times that; nothing was kept or written. channel_copy_gone: channel.folderRead named a digest that is not the channel's last pack; pack it again. channel_copy_mismatch: the bytes channel.folderSeed staged do not have the digest named; they were let go, send the copy again from offset 0."
     },
     "Channel": {
       "type": "object",
       "additionalProperties": false,
-      "description": "One channel as a list names it: where its conversations' agents work and what a new conversation in it starts with (agent, model, approval preset). Its notes and resources are told to its agents and are not listed.",
+      "description": "One channel as a list names it: where its conversations' agents work and what a new conversation in it starts with (agent, model, approval preset). Its notes are listed so a twin can carry them; its resources are paths on this gateway, told to its agents and not listed.",
       "properties": {
         "channelId": {
           "type": "string",
@@ -10277,6 +10377,12 @@
           "$ref": "#/$defs/ApprovalMode",
           "description": "The preset a new conversation in the channel starts with; ask for the default channel."
         },
+        "notes": {
+          "type": "string",
+          "maxLength": 8192,
+          "x-utf8MaxBytes": 8192,
+          "description": "The person's notes, told to every agent in the channel; empty for none and for the default channel. They never change after the channel is made, so a twin made with them says the same."
+        },
         "createdAtMs": {
           "type": "integer",
           "minimum": 0,
@@ -10290,6 +10396,14 @@
         "coordinatorOn": {
           "type": "boolean",
           "description": "Whether the channel's coordinator is on; a made channel and the default one start with it on, and the default one is also false when it has no coordinatorConversationId. Off keeps coordinatorConversationId and its threads, but the channel is not opened at that conversation; on again, the same conversation is its coordinator (channel.setCoordinator)."
+        },
+        "place": {
+          "$ref": "#/$defs/ChannelPlace",
+          "description": "Where the channel's new sessions start, and its twins on Cloud Boxes. Only channel.setHome changes it."
+        },
+        "twinOf": {
+          "anyOf": [{ "$ref": "#/$defs/ChannelTwinOf" }, { "type": "null" }],
+          "description": "The root channel this one is a twin of, as channel.create was told; null for any other channel, and always for the default one."
         }
       },
       "required": [
@@ -10300,10 +10414,92 @@
         "agent",
         "model",
         "approvalMode",
+        "notes",
         "createdAtMs",
         "coordinatorConversationId",
-        "coordinatorOn"
+        "coordinatorOn",
+        "place",
+        "twinOf"
       ]
+    },
+    "ChannelTwin": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "A project's channel on one Cloud Box: the box, by its id in this gateway's Cloud Box store, and the channel that box's gateway made.",
+      "properties": {
+        "box": {
+          "type": "string",
+          "minLength": 36,
+          "maxLength": 36,
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "description": "The Cloud Box's id: a lowercase hyphenated UUID."
+        },
+        "channel": {
+          "type": "string",
+          "minLength": 13,
+          "maxLength": 13,
+          "pattern": "^ch_[a-z2-7]{10}$",
+          "description": "The channel on that box's gateway."
+        }
+      },
+      "required": ["box", "channel"]
+    },
+    "ChannelPlace": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Where a channel's new sessions start. A channel with no recorded place is here, at version 0, with no twins.",
+      "properties": {
+        "version": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "Raised by one each time channel.setHome changes the place; channel.setHome takes it as expectedVersion."
+        },
+        "homeBox": {
+          "type": ["string", "null"],
+          "minLength": 36,
+          "maxLength": 36,
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "description": "The Cloud Box new sessions start on, one of twins; null starts them on this gateway."
+        },
+        "twins": {
+          "type": "array",
+          "minItems": 0,
+          "maxItems": 32,
+          "items": { "$ref": "#/$defs/ChannelTwin" },
+          "description": "The channel's twins, at most one a box, in box order. A twin stays listed when new sessions move away from its box. At most x-channelRules.maxTwins."
+        }
+      },
+      "required": ["version", "homeBox", "twins"]
+    },
+    "ChannelTwinOf": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "The root a twin channel was made for: the gateway that holds it and its channel there.",
+      "properties": {
+        "gateway": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200,
+          "x-utf8MaxBytes": 200,
+          "description": "The root gateway's id, as the caller knows it; no control characters. At most x-channelRules.maxTwinGatewayBytes."
+        },
+        "channel": {
+          "type": "string",
+          "minLength": 7,
+          "maxLength": 13,
+          "pattern": "^(default|ch_[a-z2-7]{10})$",
+          "description": "The root channel on that gateway."
+        },
+        "coordinator": {
+          "type": "string",
+          "minLength": 36,
+          "maxLength": 36,
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "description": "The root's coordinatorConversationId, which the twin takes as its own: a project's coordinator chat is one conversation id on every place. Omitted, the twin has a coordinator id of its own."
+        }
+      },
+      "required": ["gateway", "channel"]
     },
     "ChannelCreateParams": {
       "type": "object",
@@ -10373,6 +10569,10 @@
         "issues": {
           "$ref": "#/$defs/IssueSource",
           "description": "Where the new channel takes its issues from; omitted is nessa. A GitHub repository is resolved first and stored with the channel, so the channel is never listed without it. Ignored on a retry of the same requestId: the result says what was stored."
+        },
+        "twinOf": {
+          "$ref": "#/$defs/ChannelTwinOf",
+          "description": "The root channel this one is made as a twin of; omitted is none. A retry of the same requestId must name the same root."
         }
       },
       "required": ["requestId", "name", "agent", "model"]
@@ -10422,6 +10622,204 @@
       "description": "The channel as channel.setCoordinator left it.",
       "properties": { "channel": { "$ref": "#/$defs/Channel" } },
       "required": ["channel"]
+    },
+    "ChannelSetHomeParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Choose where a channel's new sessions start (channel.setHome): here, or the channel's twin on one of this gateway's Cloud Boxes. Sessions already started stay where they are. Taken only from expectedVersion (place_changed otherwise), and to a box only while this gateway holds it being made or made (box_not_found otherwise). A box that is some channel's home cannot be deleted. The default channel can be changed too. A channel the caller may not change is refused forbidden.",
+      "properties": {
+        "requestId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "Stable action identifier retained for retries of one logical command."
+        },
+        "channelId": {
+          "type": "string",
+          "minLength": 7,
+          "maxLength": 13,
+          "pattern": "^(default|ch_[a-z2-7]{10})$",
+          "description": "The channel to change: default, or a made one."
+        },
+        "expectedVersion": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "The place version the caller last read."
+        },
+        "home": {
+          "anyOf": [{ "$ref": "#/$defs/ChannelTwin" }, { "type": "null" }],
+          "description": "The twin new sessions start on, which becomes one of the channel's twins, replacing any earlier twin on the same box; null starts them here."
+        }
+      },
+      "required": ["requestId", "channelId", "expectedVersion", "home"]
+    },
+    "ChannelSetHomeResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "The channel as channel.setHome left it.",
+      "properties": { "channel": { "$ref": "#/$defs/Channel" } },
+      "required": ["channel"]
+    },
+    "ChannelFolderPackParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Pack a channel's folder to copy it into the channel's twin on a Cloud Box (channel.folderPack). In a Git work tree it holds the files Git would carry (tracked, and untracked ones not ignored) and the .git folder, unless that passes x-channelRules.maxCopyBytes, when .git is left out; elsewhere every file. Only regular files: links are left behind. The pack replaces the channel's last one. Taken only from the channel's owner, as channel.setHome is.",
+      "properties": {
+        "requestId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "Stable action identifier retained for retries of one logical command."
+        },
+        "channelId": {
+          "type": "string",
+          "minLength": 7,
+          "maxLength": 13,
+          "pattern": "^(default|ch_[a-z2-7]{10})$",
+          "description": "The channel whose folder to pack: default, or a made one."
+        }
+      },
+      "required": ["requestId", "channelId"]
+    },
+    "ChannelFolderPack": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "A packed folder: a gzipped tar of its files.",
+      "properties": {
+        "size": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 67108864,
+          "description": "Its bytes, at most x-channelRules.maxCopyBytes."
+        },
+        "digest": {
+          "type": "string",
+          "minLength": 71,
+          "maxLength": 71,
+          "pattern": "^sha256:[0-9a-f]{64}$",
+          "description": "sha256: and the lowercase hexadecimal SHA-256 of its bytes. channel.folderRead and channel.folderSeed name the pack by it."
+        },
+        "history": {
+          "type": "boolean",
+          "description": "Whether it holds the folder's .git."
+        }
+      },
+      "required": ["size", "digest", "history"]
+    },
+    "ChannelFolderPackResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "The pack channel.folderPack made.",
+      "properties": { "pack": { "$ref": "#/$defs/ChannelFolderPack" } },
+      "required": ["pack"]
+    },
+    "ChannelFolderReadParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Read one piece of a channel's last pack (channel.folderRead): at most x-channelRules.copyChunkBytes from offset. Refused channel_copy_gone when the digest is not the last pack's.",
+      "properties": {
+        "channelId": {
+          "type": "string",
+          "minLength": 7,
+          "maxLength": 13,
+          "pattern": "^(default|ch_[a-z2-7]{10})$",
+          "description": "The channel that was packed."
+        },
+        "digest": {
+          "type": "string",
+          "minLength": 71,
+          "maxLength": 71,
+          "pattern": "^sha256:[0-9a-f]{64}$",
+          "description": "The pack's digest, as channel.folderPack answered it."
+        },
+        "offset": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 67108864,
+          "description": "Where the piece starts, at most the pack's size."
+        }
+      },
+      "required": ["channelId", "digest", "offset"]
+    },
+    "ChannelFolderReadResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "One piece of a pack; empty at its end.",
+      "properties": {
+        "data": {
+          "type": "string",
+          "maxLength": 43692,
+          "description": "The piece's bytes, base64 with padding: at most x-channelRules.copyChunkBytes of them."
+        }
+      },
+      "required": ["data"]
+    },
+    "ChannelFolderSeedParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Take one piece of a pack into a twin's folder (channel.folderSeed), on the twin's gateway. Pieces are taken in order: one that does not start where the staged bytes end is not taken, and the answer says where they end. With the last piece, when the staged bytes have the digest named, the files land in the twin's folder, never over one it holds already; from then on every piece is answered seeded, so the copy lands once. Only a twin made in a folder of its own (twinOf, folderMade) takes one; any other channel is refused invalid_request. Taken only from the channel's owner.",
+      "properties": {
+        "requestId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "Stable action identifier retained for retries of one logical command."
+        },
+        "channelId": {
+          "type": "string",
+          "minLength": 13,
+          "maxLength": 13,
+          "pattern": "^ch_[a-z2-7]{10}$",
+          "description": "The twin."
+        },
+        "digest": {
+          "type": "string",
+          "minLength": 71,
+          "maxLength": 71,
+          "pattern": "^sha256:[0-9a-f]{64}$",
+          "description": "The whole pack's digest."
+        },
+        "size": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 67108864,
+          "description": "The whole pack's bytes."
+        },
+        "offset": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 67108864,
+          "description": "Where this piece starts in the pack."
+        },
+        "data": {
+          "type": "string",
+          "maxLength": 43692,
+          "description": "The piece's bytes, base64 with padding: at most x-channelRules.copyChunkBytes of them. Empty asks only where the copy stands."
+        }
+      },
+      "required": ["requestId", "channelId", "digest", "size", "offset", "data"]
+    },
+    "ChannelFolderSeedResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Where the twin's copy stands after channel.folderSeed.",
+      "properties": {
+        "received": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 67108864,
+          "description": "The bytes of this pack staged so far: the next piece starts here. The pack's size once seeded."
+        },
+        "seeded": {
+          "type": "boolean",
+          "description": "Whether the twin's folder holds its copy. Once it does, nothing more is taken."
+        }
+      },
+      "required": ["received", "seeded"]
     },
     "ChannelListParams": {
       "type": "object",
@@ -11077,6 +11475,18 @@
       "required": ["boxId", "name", "cloud"],
       "description": "Create and bootstrap a persistent cloud gateway VM, or finish the creation of the one the caller already named."
     },
+    "CloudBoxEnsureParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "cloud": {
+          "$ref": "#/$defs/Cloud",
+          "description": "The cloud whose box to find or make."
+        }
+      },
+      "required": ["cloud"],
+      "description": "Answer the person's box on a cloud (cloud.boxes.ensure): the newest one this gateway holds being made or made is created again under its own id, resuming it or enrolling it again; with none, a new one named Cloud box is made. Nothing is deleted. Answered as cloud.boxes.create answers."
+    },
     "CloudBoxIdParams": {
       "type": "object",
       "additionalProperties": false,
@@ -11186,12 +11596,13 @@
         "cloud_box_already_exists",
         "cloud_box_not_active",
         "cloud_box_active_work",
+        "cloud_box_in_use",
         "cloud_box_admission_refused",
         "cloud_box_bootstrap_failed",
         "cloud_box_provider_failed",
         "cloud_box_storage_unavailable"
       ],
-      "description": "Typed refusal codes for persistent cloud gateway VM lifecycle operations."
+      "description": "Typed refusal codes for persistent cloud gateway VM lifecycle operations. cloud_box_in_use: cloud.boxes.delete named a box some channel's new sessions start on (channel.setHome); nothing was deleted."
     },
     "VmLifetimeMode": {
       "type": "string",
@@ -12564,9 +12975,10 @@
         "issue_link_taken",
         "issue_link_from_source",
         "issue_source_pending",
-        "issue_source_rate_limited"
+        "issue_source_rate_limited",
+        "issue_thread_not_started"
       ],
-      "description": "Why the gateway refused an issue method. invalid_request: a value an issue cannot hold. issue_not_found: no such issue for this caller (or none this thread is on). issue_stale: the issue moved on since the version named; read it again. issue_closed: a closed issue takes no work until reopened. issue_status_move: that move does not exist from where the issue stands. issue_already_there / issue_not_there: the thread already holds, or does not hold, that place. issue_unchanged: the write would change nothing. issue_own_parent: an issue cannot be its own parent. issue_too_many_links: at most 16 outside issues. issue_thread_not_found: no conversation by that id that this caller can see. issue_project_external: the project takes its issues from an outside tracker, where they are opened. issue_project_not_external: the project takes its issues from Nessa, so there is nothing to read. issue_source_not_connected: no sign-in to that tracker. issue_source_not_found: the tracker has no such project for this sign-in. issue_source_unauthorized: the tracker refused the sign-in. issue_source_unreachable: the tracker did not answer. issue_not_permitted: policy refused this thread's write, or the caller may not use this project. issues_unavailable: the issue store could not answer; nothing was written. issue_parent_cycle: the issue would end up under itself. issue_parent_too_deep: the issue, with everything under it, would sit deeper than 8 levels. issue_parent_other_project: a parent is in the same project. issue_too_many_helpers: at most 16 helpers. issue_mirror_field: a mirror's title and description are its tracker's. issue_source_stale: the sourceVersion named is no longer the project's; read the source again. issue_source_changed: the project now takes its issues from elsewhere. issue_link_taken: another issue already mirrors that outside issue. issue_link_from_source: that link is the mirror's own, kept by its tracker. issue_source_pending: the project is still being made with this source; nothing syncs it yet. issue_source_rate_limited: GitHub's rate limit holds reads back and nothing is held; try again in a minute."
+      "description": "Why the gateway refused an issue method. invalid_request: a value an issue cannot hold. issue_not_found: no such issue for this caller (or none this thread is on). issue_stale: the issue moved on since the version named; read it again. issue_closed: a closed issue takes no work until reopened. issue_status_move: that move does not exist from where the issue stands. issue_already_there / issue_not_there: the thread already holds, or does not hold, that place. issue_unchanged: the write would change nothing. issue_own_parent: an issue cannot be its own parent. issue_too_many_links: at most 16 outside issues. issue_thread_not_found: no conversation by that id that this caller can see. issue_project_external: the project takes its issues from an outside tracker, where they are opened. issue_project_not_external: the project takes its issues from Nessa, so there is nothing to read. issue_source_not_connected: no sign-in to that tracker. issue_source_not_found: the tracker has no such project for this sign-in. issue_source_unauthorized: the tracker refused the sign-in. issue_source_unreachable: the tracker did not answer. issue_not_permitted: policy refused this thread's write, or the caller may not use this project. issues_unavailable: the issue store could not answer; nothing was written. issue_parent_cycle: the issue would end up under itself. issue_parent_too_deep: the issue, with everything under it, would sit deeper than 8 levels. issue_parent_other_project: a parent is in the same project. issue_too_many_helpers: at most 16 helpers. issue_mirror_field: a mirror's title and description are its tracker's. issue_source_stale: the sourceVersion named is no longer the project's; read the source again. issue_source_changed: the project now takes its issues from elsewhere. issue_link_taken: another issue already mirrors that outside issue. issue_link_from_source: that link is the mirror's own, kept by its tracker. issue_source_pending: the project is still being made with this source; nothing syncs it yet. issue_source_rate_limited: GitHub's rate limit holds reads back and nothing is held; try again in a minute. issue_thread_not_started: a new lead thread could not be started (an agent this gateway does not run, or a refused creation); nothing changed."
     },
     "IssueCreateParams": {
       "type": "object",
@@ -12628,7 +13040,11 @@
           "minLength": 1,
           "maxLength": 256,
           "x-utf8MaxBytes": 256,
-          "description": "Hand the lead to this conversation as the issue opens; it then starts in working."
+          "description": "Hand the lead to this existing conversation as the issue opens; it is sent the issue and the issue starts in working. Not with startLead."
+        },
+        "startLead": {
+          "$ref": "#/$defs/IssueStartLead",
+          "description": "Start a new lead thread for the issue as it opens. Not with leadThreadId."
         }
       },
       "description": "Open an issue (issue.create)."
@@ -12846,7 +13262,7 @@
     "IssueHandOffParams": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["issue", "version", "threadId"],
+      "required": ["issue", "version"],
       "properties": {
         "issue": {
           "type": "string",
@@ -12866,7 +13282,11 @@
           "minLength": 1,
           "maxLength": 256,
           "x-utf8MaxBytes": 256,
-          "description": "The conversation to lead the issue, or null to take the lead back (work in progress then waits in todo)."
+          "description": "The existing conversation to lead the issue (it is sent the issue), or null to take the lead back (work in progress then waits in todo). Exactly one of threadId and startLead."
+        },
+        "startLead": {
+          "$ref": "#/$defs/IssueStartLead",
+          "description": "Start a new thread to lead the issue. Exactly one of threadId and startLead."
         }
       },
       "description": "Hand an issue's lead to a thread, or take it back (issue.handOff)."
@@ -13964,6 +14384,44 @@
         "subscriptionId": { "$ref": "#/$defs/ConversationSubscriptionId" }
       },
       "description": "Stop following a project's issues (issue.unsubscribe)."
+    },
+    "IssueStartLead": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [],
+      "properties": {
+        "agent": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32,
+          "x-utf8MaxBytes": 32,
+          "description": "Coding agent the new thread runs on. Omitted takes the gateway's configured default."
+        },
+        "model": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "Initial catalog model identifier for the new thread. Omitted takes the agent's default."
+        }
+      },
+      "description": "Start a new thread in the issue's project, named after the issue, and hand it the lead. The thread is sent the issue as its first message and starts work."
+    },
+    "PreviewOpenParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "conversationId": {
+          "type": "string",
+          "minLength": 36,
+          "maxLength": 36,
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "description": "Canonical lowercase hyphenated UUID identifying the conversation within the authenticated organization."
+        },
+        "port": { "type": "integer", "minimum": 1, "maximum": 65535 }
+      },
+      "required": ["conversationId", "port"],
+      "description": "Open an HTTP preview for a service in the active conversation process group."
     }
   }
 }

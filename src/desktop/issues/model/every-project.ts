@@ -1,4 +1,9 @@
-import type { CardShape, FeedPhase, ProjectCopy } from "./issue-copy"
+import {
+  boardCards,
+  type CardShape,
+  type FeedPhase,
+  type ProjectCopy,
+} from "./issue-copy"
 
 export interface GatewayCopy<C extends CardShape & { readonly projectId: string }, D> {
   readonly gatewayId: string
@@ -47,7 +52,7 @@ export function everyCards<C extends CardShape & { readonly projectId: string },
   const cards: EveryCard<C>[] = []
   for (const { gatewayId, copy } of copies) {
     const counts = copy.counts
-    for (const card of Object.values(copy.held)) {
+    for (const card of boardCards(copy)) {
       if (counts && !Object.hasOwn(counts, card.projectId)) continue
       cards.push({ card, gatewayId, project: projectOf(gatewayId, card.projectId) })
     }

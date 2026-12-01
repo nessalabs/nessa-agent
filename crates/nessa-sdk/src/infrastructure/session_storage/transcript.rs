@@ -3040,6 +3040,7 @@ mod tests {
                 before: None,
                 target: None,
                 actor: Some(record.actor.clone()),
+                at_ms: None,
             });
             inputs.push(change);
         }
@@ -3248,6 +3249,7 @@ mod tests {
                     before: None,
                     target: None,
                     actor: Some(record.actor.clone()),
+                    at_ms: None,
                 });
             }
             inputs.push(input);
@@ -3275,6 +3277,7 @@ mod tests {
                     before: Some(InvocationStage::Queued),
                     target: None,
                     actor: Some(actor.clone()),
+                    at_ms: None,
                 },
             },
             SessionChange::StopDecision {

@@ -143,6 +143,7 @@ mod tests {
             let account = match agent {
                 CredentialAgent::Claude => "prod:claude-api-key",
                 CredentialAgent::Opencode => "prod:opencode-api-key",
+                CredentialAgent::Kiro => "prod:kiro-api-key",
             };
             CredentialSaveTarget::new(
                 agent,

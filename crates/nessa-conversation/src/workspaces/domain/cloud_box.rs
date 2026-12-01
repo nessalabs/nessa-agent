@@ -25,6 +25,7 @@ pub enum CloudBoxError {
     NotActive,
     BoxRefused,
     ActiveWorkInFlight,
+    InUse,
     AccountDisconnected,
     VaultLocked,
     AdmissionRefused(String),
@@ -53,6 +54,7 @@ impl fmt::Display for CloudBoxError {
             Self::ActiveWorkInFlight => {
                 f.write_str("cloud box has active conversations or terminals and cannot sleep")
             }
+            Self::InUse => f.write_str("a project's new sessions start on this cloud box"),
             Self::AccountDisconnected => f.write_str("cloud provider account is not connected"),
             Self::VaultLocked => f.write_str("vault is locked; unlock before managing cloud boxes"),
             Self::AdmissionRefused(detail) => write!(f, "cloud box admission refused: {detail}"),
@@ -241,6 +243,15 @@ impl CloudBoxRecord {
             | Self::Active { box_id, .. }
             | Self::Refused { box_id, .. }
             | Self::Deleted { box_id, .. } => box_id,
+        }
+    }
+
+    pub fn state(&self) -> CloudBoxState {
+        match self {
+            Self::Provisioning { .. } => CloudBoxState::Provisioning,
+            Self::Active { state, .. } => *state,
+            Self::Refused { .. } => CloudBoxState::Refused,
+            Self::Deleted { .. } => CloudBoxState::Deleted,
         }
     }
 

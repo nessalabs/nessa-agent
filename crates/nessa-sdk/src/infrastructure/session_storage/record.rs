@@ -881,6 +881,7 @@ mod tests {
                 stage: InvocationStage::Queued,
                 cause: SchedulingCause::Submitted,
                 actor: Some(actor),
+                at_ms: None,
             }],
         );
         let SessionChange::InputAccepted(record) = &mut change else {
@@ -1759,6 +1760,7 @@ mod tests {
             stage: InvocationStage::Queued,
             cause: SchedulingCause::Submitted,
             actor: Some(actor.clone()),
+            at_ms: None,
         };
         let input = accepted_input(execution_id.clone(), SubmissionMode::Queued, vec![admitted]);
         let queue_admitted = SessionChange::QueueDecision(QueueHistoryRecord {
@@ -1786,6 +1788,7 @@ mod tests {
                 stage: InvocationStage::Running,
                 cause: SchedulingCause::Dispatched,
                 actor: None,
+                at_ms: None,
             },
         };
         let output = SessionChange::ProviderObservation(ExecutionEvent::new(
@@ -1816,6 +1819,7 @@ mod tests {
                 stage: InvocationStage::Settled,
                 cause: SchedulingCause::DispatchFailed,
                 actor: None,
+                at_ms: None,
             },
         };
         let removed = SessionChange::QueueDecision(QueueHistoryRecord {
@@ -1963,6 +1967,7 @@ mod tests {
                 stage: InvocationStage::Settled,
                 cause: SchedulingCause::ExecutionSettled,
                 actor: None,
+                at_ms: None,
             },
         };
         let grouped = vec![report, settlement, ended];
@@ -2096,6 +2101,7 @@ mod tests {
             stage: InvocationStage::Queued,
             cause: SchedulingCause::Submitted,
             actor: Some(actor.clone()),
+            at_ms: None,
         };
         let input = accepted_input(execution_id.clone(), SubmissionMode::Queued, vec![admitted]);
         let queue_admitted = SessionChange::QueueDecision(QueueHistoryRecord {
@@ -2131,6 +2137,7 @@ mod tests {
                     stage: InvocationStage::Settled,
                     cause: SchedulingCause::DispatchFailed,
                     actor: None,
+                    at_ms: None,
                 },
             },
             SessionChange::QueueDecision(QueueHistoryRecord {
@@ -2196,6 +2203,7 @@ mod tests {
                     stage: InvocationStage::Queued,
                     cause: SchedulingCause::Submitted,
                     actor: Some(actor.clone()),
+                    at_ms: None,
                 }],
             );
             let admitted = SessionChange::QueueDecision(QueueHistoryRecord {
@@ -2220,6 +2228,7 @@ mod tests {
                     stage: InvocationStage::Running,
                     cause: SchedulingCause::Dispatched,
                     actor: None,
+                    at_ms: None,
                 },
             };
             let output = SessionChange::ProviderObservation(ExecutionEvent::new(
@@ -2236,6 +2245,7 @@ mod tests {
                     stage: InvocationStage::Injected,
                     cause: SchedulingCause::SteeringInjected,
                     actor: None,
+                    at_ms: None,
                 },
             };
             let valid = if offset == 0 {

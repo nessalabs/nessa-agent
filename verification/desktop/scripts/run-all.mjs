@@ -42,6 +42,7 @@ const functional = [
   "responsive",
   "safe-area",
   "columns",
+  "covers",
   "committed-transcript",
   "local-tab-lifetimes",
   "lease-details",
@@ -70,7 +71,6 @@ const functional = [
   "turn-outcomes",
   "send-failure",
   "refused-messages",
-  "issues-agents",
 ]
 
 const options = cli({

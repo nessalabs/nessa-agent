@@ -204,7 +204,9 @@ pub use review_notice_selection::{AuditedReviewSelection, SelectReviewNotice};
 #[allow(clippy::disallowed_methods)]
 mod service;
 mod settings_audit;
-pub use settings_audit::{SettingsAudit, SettingsAuditRecord, SettingsChange, SettingsOutcome};
+pub use settings_audit::{
+    HomeAt, SettingsAudit, SettingsAuditRecord, SettingsChange, SettingsOutcome,
+};
 mod session_key;
 mod source_permits;
 pub use source_permits::{SourcePermit, SourcePermits};
@@ -314,16 +316,17 @@ pub use service::{
     AgentBrief, AgentPlace, AwaitedTurn, ChannelError, ChannelFolders, ChannelListing,
     ChannelStore, ConversationAgent, ConversationAgentFuture, ConversationAgentSource,
     ConversationAgents, ConversationCaller, ConversationDeletionBudgets, ConversationDependencies,
-    ConversationLimits, ConversationService, DefaultChannel, DeletionsLeft, FailureBackoff,
-    FolderRefusal, GatewayActivity, HistoryGeneration, HostNoteError, HostNoteGate,
-    HostNoteVerdicts, McpAppCall, McpAppContextUpdate, McpAppMessage, McpAppRead, McpAppResource,
-    PendingReport, PinnedStart, PlanToken, PreferenceCommandOutcome, PreferenceCommandReceipt,
+    ConversationLimits, ConversationService, CopyRefusal, DefaultChannel, DeletionsLeft,
+    FailureBackoff, FolderPack, FolderRefusal, GatewayActivity, HistoryGeneration, HomeBoxHold,
+    HomeBoxes, HostNoteError, HostNoteGate, HostNoteVerdicts, McpAppCall, McpAppContextUpdate,
+    McpAppMessage, McpAppRead, McpAppResource, PendingReport, PinnedStart, PlaceWrite,
+    PlacedChannel, PlanToken, PreferenceCommandOutcome, PreferenceCommandReceipt,
     PreferenceReading, PreferenceUpdate, QuestionChoiceInput, ReadOpening, ReconcileRetry,
     RecordedPreference, ReplyStyleStore, ReportRegistration, RequestedAgent, RequestedConversation,
     ScheduleActor, ScheduleDraft, ScheduleSettlement, ScheduledCommandEvidence, ScheduledMessage,
-    ScheduledMessageStore, SelectionChange, SelectionRequest, SubmissionMode, ThreadReport,
-    ThreadReportStore, ThreadTurn, UnsettledEnable, UsageLimitSnapshot, MAX_APP_CALLS,
-    MAX_LISTED_CONVERSATIONS, MAX_RESOURCE_META_BYTES,
+    ScheduledMessageStore, SeedChunk, SeedState, SelectionChange, SelectionRequest, SubmissionMode,
+    ThreadReport, ThreadReportStore, ThreadTurn, UnsettledEnable, UsageLimitSnapshot,
+    MAX_APP_CALLS, MAX_LISTED_CONVERSATIONS, MAX_RESOURCE_META_BYTES,
 };
 pub use service::{ChangesFailure, ConversationChanges};
 pub use service::{ConversationFolder, TerminalOrigin, TerminalPlace};

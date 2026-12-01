@@ -19,6 +19,7 @@ export interface InstalledAppsClient {
   readonly apps: Pick<
     AppsApi,
     | "starter"
+    | "pageStarter"
     | "review"
     | "install"
     | "installed"
@@ -34,6 +35,11 @@ export interface InstalledAppsGateway {
     appId: string,
     packageVersion: string,
     server?: AppServerRuntime,
+  ): Promise<CheckedAppPackage>
+  pageStarter(
+    appId: string,
+    packageVersion: string,
+    page: string,
   ): Promise<CheckedAppPackage>
   review(pkg: AppPackage): Promise<AppReview>
   install(
@@ -55,6 +61,8 @@ export function installedAppsGateway(
   return {
     starter: async (appId, version, server) =>
       (await connected()).apps.starter(appId, version, server),
+    pageStarter: async (appId, version, page) =>
+      (await connected()).apps.pageStarter(appId, version, page),
     review: async (pkg) => (await connected()).apps.review(pkg),
     install: async (pkg, digest, requestId) =>
       (await connected()).apps.install(pkg, digest, requestId),

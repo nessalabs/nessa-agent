@@ -220,6 +220,10 @@ const channelRules = {}
     maxResources: "MAX_CHANNEL_RESOURCES",
     maxResourceBytes: "MAX_CHANNEL_RESOURCE_BYTES",
     maxPathBytes: "MAX_CHANNEL_PATH_BYTES",
+    maxTwins: "MAX_CHANNEL_TWINS",
+    maxTwinGatewayBytes: "MAX_TWIN_GATEWAY_BYTES",
+    maxCopyBytes: "MAX_COPY_BYTES",
+    copyChunkBytes: "COPY_CHUNK_BYTES",
   }
   if (!rules || Object.keys(rules).length !== Object.keys(owners).length)
     throw new Error("Channel rules must name exactly the gateway's bounds")
@@ -310,6 +314,9 @@ function type(node, rust) {
     return rust ? (externalType ? rustTypeName(externalType) : name) : name
   }
   if (node.enum && !rust) return node.enum.map(JSON.stringify).join(" | ")
+  const nullable = nullableReference(node)
+  if (nullable)
+    return rust ? `Option<${type(nullable, true)}>` : `${type(nullable, false)} | null`
   if (Array.isArray(node.type) && rust)
     return `Option<${type({ ...node, type: node.type.find((value) => value !== "null") }, true)}>`
   if (Array.isArray(node.type) && !rust)
@@ -325,6 +332,32 @@ function type(node, rust) {
   if (node.type === "array")
     return rust ? `Vec<${type(node.items, true)}>` : `${type(node.items, false)}[]`
   throw new Error(`Unsupported schema node: ${JSON.stringify(node)}`)
+}
+const rustKeywords = new Set([
+  "box",
+  "type",
+  "match",
+  "move",
+  "ref",
+  "self",
+  "use",
+  "where",
+])
+function rustField(field) {
+  const name = snake(field)
+  return rustKeywords.has(name) ? `r#${name}` : name
+}
+function nullableReference(node) {
+  if (!Array.isArray(node.anyOf)) return undefined
+  const [first, second, ...rest] = node.anyOf
+  if (
+    rest.length > 0 ||
+    second?.type !== "null" ||
+    Object.keys(second).length !== 1 ||
+    !first?.$ref
+  )
+    throw new Error(`Unsupported anyOf: ${JSON.stringify(node)}`)
+  return first
 }
 // Keep schema documentation in generated declarations so TypeDoc can render it.
 function doc(description) {
@@ -405,7 +438,7 @@ for (const [name, def] of Object.entries(schema.$defs)) {
     if (!externalRust)
       // A required field that may be null must still be present: serde reads
       // a missing `Option` as `None` unless told otherwise.
-      rs += `${optional ? '#[serde(default, skip_serializing_if = "Option::is_none")]\n' : Array.isArray(node.type) ? '#[serde(deserialize_with = "Option::deserialize")]\n' : ""}pub ${snake(field)}: ${optional ? `Option<${type(node, true).replace(/^Option<(.*)>$/, "$1")}>` : type(node, true)},\n`
+      rs += `${optional ? '#[serde(default, skip_serializing_if = "Option::is_none")]\n' : Array.isArray(node.type) || nullableReference(node) ? '#[serde(deserialize_with = "Option::deserialize")]\n' : ""}pub ${rustField(field)}: ${optional ? `Option<${type(node, true).replace(/^Option<(.*)>$/, "$1")}>` : type(node, true)},\n`
   }
   ts += "}\n"
   if (!externalRust) rs += "}\n"
@@ -619,8 +652,33 @@ for (const [published, constant] of [
       `The product schema's review bound drifted from the SDK's ${constant}`,
     )
 }
+// A plan's length has one owner: the SDK's `PlanProgress::MAX_STEPS`. The
+// schema publishes it on each count, and the client reads it from `bounds`.
+const planSteps = (() => {
+  const owned = Number(
+    readFileSync(
+      resolve(
+        root,
+        "crates/nessa-sdk/src/application/agent_execution/executions/events.rs",
+      ),
+      "utf8",
+    )
+      .match(/pub const MAX_STEPS: u16 = ([0-9_]+);/)?.[1]
+      .replaceAll("_", ""),
+  )
+  if (!Number.isSafeInteger(owned))
+    throw new Error("SDK PlanProgress::MAX_STEPS is not readable")
+  const plan = schema.$defs.ConversationPlanProgress.properties
+  for (const count of ["completed", "inProgress", "total"])
+    if (plan[count].maximum !== owned)
+      throw new Error(
+        `The product schema's plan ${count} bound drifted from the SDK's PlanProgress::MAX_STEPS`,
+      )
+  return owned
+})()
 const bounds = {
   maxOrdinaryResponseBytes,
+  maxPlanSteps: planSteps,
   // The same gateway limit, read where it bites a client: the gateway takes no
   // WebSocket message longer (`max_message_size`), and its read loop closes the
   // socket on one rather than answering it, so a client must not send one.

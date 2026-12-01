@@ -261,6 +261,14 @@ pub trait AttachmentStore: Send + Sync {
         conversation_id: &'a ConversationId,
         stored: &'a Attachment,
     ) -> PortFuture<'a, bool, StoreUnavailable>;
+    /// Whether a hold of the conversation on exactly this file still stands,
+    /// kept or still pending: one that no release or revert has retired.
+    fn stands<'a>(
+        &'a self,
+        organization_id: &'a OrganizationId,
+        conversation_id: &'a ConversationId,
+        stored: &'a Attachment,
+    ) -> PortFuture<'a, bool, StoreUnavailable>;
     /// The usable hold this conversation earned by uploading exactly this
     /// file, when its stored bytes are still there.
     fn find_upload<'a>(
@@ -291,6 +299,7 @@ pub trait AttachmentStore: Send + Sync {
         &'a self,
         organization_id: &'a OrganizationId,
         conversation_id: &'a ConversationId,
+        only: Option<&'a Attachment>,
         evidence: &'a ReleaseEvidence,
     ) -> PortFuture<'a, ReleaseReport, StoreUnavailable>;
     /// At most `limit` bytes of the stored file with this digest, by content
@@ -416,6 +425,8 @@ pub enum ReleaseCause {
     ConversationClosed,
     /// The verified caller deleted the conversation.
     ConversationDeleted,
+    /// The verified caller unpublished one file the conversation held.
+    FileUnpublished,
 }
 
 /// The verified request behind a release.

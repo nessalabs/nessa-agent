@@ -696,6 +696,7 @@ async fn initialization_unit_left_unfinished_is_completed_by_the_next_prepare() 
         lease: None,
         artifacts: Vec::new(),
         handoffs: Vec::new(),
+        unreleased: Vec::new(),
         notes: Vec::new(),
     };
     assert_eq!(

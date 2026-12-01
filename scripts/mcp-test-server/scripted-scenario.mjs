@@ -108,12 +108,17 @@ const FIELDS = {
   tool: ["do", "tool", "arguments"],
   write: ["do", "path", "text"],
   pause: ["do", "ms"],
+  plan: ["do", "steps"],
   fail: ["do", "message"],
   "usage-limit": ["do"],
   "auth-required": ["do"],
   "wait-cancel": ["do"],
   end: ["do"],
 }
+
+/** What an ACP plan entry's status may say, and how long a scripted plan may be. */
+const PLAN_STATUSES = ["pending", "in_progress", "completed"]
+const MAX_PLAN_STEPS = 256
 
 /** Fields a step may leave out. */
 const OPTIONAL = {
@@ -239,6 +244,17 @@ function parseStep(step, branch) {
       if (!Number.isInteger(step.ms) || step.ms < 0 || step.ms > MAX_PAUSE_MS)
         throw new Error(`a pause is a whole number of ms from 0 to ${MAX_PAUSE_MS}`)
       return { do: "pause", ms: step.ms }
+    case "plan":
+      if (
+        !Array.isArray(step.steps) ||
+        step.steps.length === 0 ||
+        step.steps.length > MAX_PLAN_STEPS ||
+        step.steps.some((status) => !PLAN_STATUSES.includes(status))
+      )
+        throw new Error(
+          `a plan's steps are 1 to ${MAX_PLAN_STEPS} of: ${PLAN_STATUSES.join(", ")}`,
+        )
+      return { do: "plan", steps: [...step.steps] }
     case "fail":
       if (typeof step.message !== "string" || step.message === "")
         throw new Error("a failure needs a message")
@@ -483,7 +499,9 @@ export function permissionCall(
   const meta =
     agent === "claude"
       ? { claudeCode: { toolName: `mcp__${server}__${tool}` } }
-      : { is_mcp_tool_call: true }
+      : agent === "kiro"
+        ? { kiro: { toolName: tool, mcpServerName: server } }
+        : { is_mcp_tool_call: true }
   const toolCall = {
     toolCallId: id,
     title,
@@ -670,6 +688,17 @@ async function runStep(step, ctx) {
         : new Promise((resolve) => setTimeout(resolve, step.ms)))
       return ctx.cancelled() ? { stopReason: "cancelled" } : null
     }
+    case "plan":
+      if (ctx.cancelled()) return { stopReason: "cancelled" }
+      ctx.update({
+        sessionUpdate: "plan",
+        entries: step.steps.map((status, index) => ({
+          content: `Step ${index + 1}`,
+          priority: "medium",
+          status,
+        })),
+      })
+      return null
     case "fail":
       return { fail: step.message }
     case "usage-limit":

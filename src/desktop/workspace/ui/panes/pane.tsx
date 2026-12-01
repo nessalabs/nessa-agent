@@ -7,7 +7,12 @@ import {
   useRef,
   useState,
 } from "react"
-import { sendMessage, toggleChatDetails } from "../../adapters/store/commands"
+import { hasNativeHost } from "../../../../host"
+import {
+  openBrowserTab,
+  sendMessage,
+  toggleChatDetails,
+} from "../../adapters/store/commands"
 import {
   useWorkspaceDispatch,
   useWorkspaceSelector,
@@ -152,6 +157,7 @@ export const Pane = memo(function Pane({
         multi={multi}
         titleShown={listed && !headingVisible}
         context={context}
+        openBrowser={hasNativeHost() ? () => dispatch(openBrowserTab(id)) : undefined}
       />
       <div className="workspace-pane-body" data-split-through>
         {!filled ? null : showHome ? (
