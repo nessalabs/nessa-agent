@@ -1385,6 +1385,12 @@ phone's scanner is not this screen.
   Nessa credential. _Check:_ `conversation-stress.mjs` (`github`, default and
   raised count), `crates/nessa-mcp/src/main.rs`'s command environment test, and
   `crates/nessa-gateway/tests/github/mod.rs`'s read/disconnect tests.
+- [ ] **A shell call reads as why it ran.** Nessa's shell tool requires a
+  short `reason` with every command and refuses a call without one. The
+  chat's tool row shows that reason in place of the tool's name, and the
+  command stays under Input; a call saved without one keeps the tool's name.
+  _Check:_ `conversation-stress.mjs` (`github`, the shell turn),
+  `gateway-steps.test.ts`, `crates/nessa-mcp/tests/stdio.rs`.
 
 ### MCP servers: the gateway's MCP servers
 

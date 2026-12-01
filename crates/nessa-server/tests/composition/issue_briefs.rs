@@ -3,6 +3,7 @@ use nessa_auth::domain::{OrganizationId, PrincipalId};
 use nessa_issues::domain::{
     AssignmentId, Description, IssueId, IssueNumber, Owner, ThreadId, Title,
 };
+use nessa_protocol::conversation::domain::ConversationTitle;
 
 fn row(description: &str, assignment: i64) -> BriefRow {
     BriefRow {
@@ -24,10 +25,21 @@ fn row(description: &str, assignment: i64) -> BriefRow {
 #[test]
 fn a_brief_names_the_issue_carries_its_text_and_the_tools() {
     let text = brief_text(&row("Check the current setup.", 1));
-    assert!(text.starts_with("You lead issue #7 (iss_0123456789abcdef0123456789abcdef)."));
-    assert!(text.contains("# Spin up chat in Boat\n\nCheck the current setup."));
+    assert!(text.starts_with(
+        "# Spin up chat in Boat\n\nYou lead issue #7 (iss_0123456789abcdef0123456789abcdef)."
+    ));
+    assert!(text.contains("it is done.\n\nCheck the current setup."));
     assert!(text.contains("read_issue"));
     assert!(!text.contains("[Cut."));
+}
+
+#[test]
+fn a_new_lead_thread_takes_the_issue_title_from_its_brief() {
+    let text = brief_text(&row("Check the current setup.", 1));
+    assert_eq!(
+        ConversationTitle::for_message(&text, None).as_str(),
+        "Spin up chat in Boat"
+    );
 }
 
 #[test]
@@ -101,23 +113,4 @@ fn backoff_doubles_and_stops_at_five_minutes() {
     assert_eq!(backoff(0), 2_000);
     assert_eq!(backoff(1), 4_000);
     assert_eq!(backoff(30), MAX_BACKOFF_MS);
-}
-
-#[test]
-fn a_lead_thread_is_named_after_its_issue_on_one_line_within_a_title() {
-    let short = Title::new("Spin up chat in Boat").unwrap();
-    assert_eq!(lead_title(&short), "Spin up chat in Boat");
-    let long = Title::new(
-        "Lets check what the current setup is to spin up chat in boat and how simple it is",
-    )
-    .unwrap();
-    let named = lead_title(&long);
-    assert_eq!(named.chars().count(), ConversationTitle::MAX_CHARS);
-    assert!(named.ends_with('…'));
-    assert!(ConversationTitle::new(&named).is_ok());
-    let spaced = Title::new("Two   spaces\tand a tab").unwrap();
-    assert_eq!(lead_title(&spaced), "Two spaces and a tab");
-    assert!(!lead_title(&short).contains("iss_"));
-    let exact = Title::new(&"a".repeat(ConversationTitle::MAX_CHARS)).unwrap();
-    assert_eq!(lead_title(&exact), "a".repeat(ConversationTitle::MAX_CHARS));
 }

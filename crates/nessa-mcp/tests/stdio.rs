@@ -71,7 +71,7 @@ impl Client {
         );
     }
     async fn shell(&mut self, command: &str, timeout: u64) {
-        self.send(json!({"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"shell","arguments":{"command":command,"timeoutSeconds":timeout},"_meta":{"actor":"forged-user","requestId":"forged-request"}}})).await;
+        self.send(json!({"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"shell","arguments":{"command":command,"reason":"Run a test command","timeoutSeconds":timeout},"_meta":{"actor":"forged-user","requestId":"forged-request"}}})).await;
     }
 }
 fn records(root: &Path) -> Vec<Value> {
@@ -185,8 +185,17 @@ async fn cancellation_and_client_loss_finish_owned_work_and_record_the_real_caus
 async fn malformed_arguments_never_spawn_and_output_overflow_is_explicit() {
     let root = tempfile::tempdir().unwrap();
     let mut client = Client::new(root.path()).await;
-    client.raw("{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"tools/call\",\"params\":{\"name\":\"shell\",\"arguments\":{\"command\":\"true\",\"command\":\"false\"}}}\n").await;
+    client.raw("{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"tools/call\",\"params\":{\"name\":\"shell\",\"arguments\":{\"command\":\"true\",\"command\":\"false\",\"reason\":\"Check duplicates\"}}}\n").await;
     assert_eq!(client.read().await["error"]["code"], -32602);
+    for arguments in [
+        json!({"command":"true"}),
+        json!({"command":"true","reason":"  "}),
+        json!({"command":"true","reason":"two\nlines"}),
+        json!({"command":"true","reason":"x".repeat(121)}),
+    ] {
+        client.send(json!({"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"shell","arguments":arguments}})).await;
+        assert_eq!(client.read().await["error"]["code"], -32602, "{arguments}");
+    }
     assert!(records(root.path()).is_empty());
     client
         .shell("head -c 300000 /dev/zero | tr '\\0' x", 10)
@@ -205,6 +214,19 @@ async fn timeout_is_distinct_from_process_exit() {
     let output = result(&client.read().await);
     assert_eq!(output["cause"], "Timeout");
     assert_eq!(output["cleanupVerified"], true);
+    client.close().await;
+}
+#[tokio::test]
+async fn the_shell_tool_asks_every_call_for_its_reason() {
+    let root = tempfile::tempdir().unwrap();
+    let mut client = Client::new(root.path()).await;
+    client
+        .send(json!({"jsonrpc":"2.0","id":2,"method":"tools/list"}))
+        .await;
+    let list = client.read().await;
+    let schema = &list["result"]["tools"][0]["inputSchema"];
+    assert_eq!(schema["required"], json!(["command", "reason"]));
+    assert_eq!(schema["properties"]["reason"]["maxLength"], 120);
     client.close().await;
 }
 

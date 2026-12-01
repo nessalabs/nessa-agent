@@ -469,6 +469,9 @@ export const GITHUB_FINGERPRINTS = `node -e '${[
   'process.stdout.write("token="+p(process.env.GH_TOKEN)+" git="+p(g))',
 ].join(";")}'`
 
+/** Why the `githubShell` turn runs its command, as the shell tool asks every call to say. */
+export const SHELL_REASON = "Print the GitHub sign-in fingerprints"
+
 /** How many reviews the `raise` turn asks in a row. */
 export const RAISE_REVIEWS = 3
 
@@ -796,7 +799,7 @@ export function stressScenario({
             do: "tool",
             server: "nessa",
             tool: "shell",
-            arguments: { command: GITHUB_FINGERPRINTS },
+            arguments: { command: GITHUB_FINGERPRINTS, reason: SHELL_REASON },
             save: "shell",
           },
           { do: "text", chunks: [SAYS.githubShell, "${shell.stdout}"] },

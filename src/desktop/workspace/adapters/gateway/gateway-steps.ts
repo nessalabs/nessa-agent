@@ -78,6 +78,60 @@ export function lineDelta(diff: StepDiff): { added: number; removed: number } {
   return { added, removed }
 }
 
+/** A JSON object read from `text`, or `undefined` for anything else. */
+function jsonObject(text: string | undefined): Record<string, unknown> | undefined {
+  if (!text) return undefined
+  try {
+    const value: unknown = JSON.parse(text)
+    return value && typeof value === "object" && !Array.isArray(value)
+      ? (value as Record<string, unknown>)
+      : undefined
+  } catch {
+    return undefined
+  }
+}
+
+/**
+ * The tool's own arguments in an agent's reported input: Codex wraps them as
+ * `{server, tool, arguments}`, the others report them bare.
+ */
+function mcpInput(
+  input: Record<string, unknown> | undefined,
+): Record<string, unknown> | undefined {
+  const inner = input?.arguments
+  return typeof input?.server === "string" &&
+    typeof input.tool === "string" &&
+    inner &&
+    typeof inner === "object" &&
+    !Array.isArray(inner)
+    ? (inner as Record<string, unknown>)
+    : input
+}
+
+/**
+ * Whether `tool` is a call to Nessa's own shell (`nessa-mcp`, served as
+ * `nessa`). Claude and Codex name the server and tool; Opencode names
+ * neither and titles the call `nessa_shell`.
+ */
+function isNessaShell(tool: ConversationTool): boolean {
+  return tool.mcp
+    ? tool.mcp.server === "nessa" && tool.mcp.tool === "shell"
+    : tool.title === "nessa_shell"
+}
+
+/**
+ * The few words the agent gave Nessa's shell for why it ran a command, which
+ * the row shows in place of the tool's name. The arguments the gateway's
+ * connection carried win over the agent's reported input, as for an app call
+ * (`app-calls.ts`). The Input tab still shows the command. A call without one, or to any other tool, has none.
+ */
+export function shellReason(tool: ConversationTool): string | undefined {
+  if (!isNessaShell(tool)) return undefined
+  const args = jsonObject(tool.mcp?.argumentsJson) ?? mcpInput(jsonObject(tool.input))
+  const reason = args?.reason
+  return typeof reason === "string" && reason.trim() !== "" ? reason.trim() : undefined
+}
+
 /**
  * One tool call as a step of its message. Times cross from the gateway's
  * clock to this device's by the view's own `serverNowMs`, as a usage limit's
@@ -121,7 +175,7 @@ export function toolStep(
   return {
     kind: "step",
     step: stepKind(tool.kind),
-    label: tool.title,
+    label: shellReason(tool) ?? tool.title,
     id: tool.toolId,
     status: stepStatus(tool.status, clock.turnEnded && !tool.backgroundTaskId),
     ...(tool.backgroundTaskId ? { backgroundTaskId: tool.backgroundTaskId } : {}),

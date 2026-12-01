@@ -2,8 +2,7 @@ use crate::conversation::application::{
     ConversationCaller, ConversationError, ConversationService, SubmissionMode, SubmittedMessage,
 };
 use nessa_issues::application::{BriefRow, BriefState, IssuesService, LeadBriefs};
-use nessa_issues::domain::Title;
-use nessa_protocol::conversation::domain::{ConversationId, ConversationTitle};
+use nessa_protocol::conversation::domain::ConversationId;
 use nessa_sdk::application::agent_execution::commands::{MutationFailure, MutationOutcome};
 use nessa_sdk::domain::agent_execution::executions::Initiation;
 use sha2::{Digest, Sha256};
@@ -20,10 +19,10 @@ const CUT_NOTE: &str = "\n\n[Cut. read_issue has the whole description.]";
 
 pub(super) fn brief_text(row: &BriefRow) -> String {
     let head = format!(
-        "You lead issue #{} ({}). Work on it until it is done.\n\n# {}\n\n",
+        "# {}\n\nYou lead issue #{} ({}). Work on it until it is done.\n\n",
+        row.title.as_str(),
         row.number.get(),
-        row.issue.as_str(),
-        row.title.as_str()
+        row.issue.as_str()
     );
     let foot = format!(
         "\n\nUse the nessa-issues tools: read_issue {{\"issueId\": \"{}\"}} reads the issue and \
@@ -42,22 +41,6 @@ pub(super) fn brief_text(row: &BriefRow) -> String {
         cut -= 1;
     }
     format!("{head}{}{CUT_NOTE}{foot}", &body[..cut])
-}
-
-pub(super) fn lead_title(title: &Title) -> String {
-    let text = title
-        .as_str()
-        .split_whitespace()
-        .collect::<Vec<_>>()
-        .join(" ");
-    if text.chars().count() <= ConversationTitle::MAX_CHARS {
-        return text;
-    }
-    let cut = text
-        .char_indices()
-        .nth(ConversationTitle::MAX_CHARS - 1)
-        .map_or(text.len(), |(at, _)| at);
-    format!("{}…", text[..cut].trim_end())
 }
 
 pub(super) struct SendKey {
@@ -193,10 +176,6 @@ impl IssueBriefs {
         let Some(storage) = service.commands() else {
             return;
         };
-        let untitled = service
-            .title(&id)
-            .await
-            .is_none_or(|title| title.trim().is_empty());
         let key = send_key(row);
         let caller = ConversationCaller {
             organization_id: row.owner.organization().clone(),
@@ -233,9 +212,6 @@ impl IssueBriefs {
         };
         match settled {
             Settled::Taken => {
-                if untitled {
-                    self.name_thread(&service, &id, row).await;
-                }
                 let _ = self
                     .briefs
                     .settle_brief(row.assignment, BriefState::Sent, now)
@@ -264,30 +240,6 @@ impl IssueBriefs {
                     .defer_brief(row.assignment, now + backoff(row.attempts), now)
                     .await;
             }
-        }
-    }
-
-    async fn name_thread(
-        &self,
-        service: &ConversationService,
-        id: &ConversationId,
-        row: &BriefRow,
-    ) {
-        let Ok(name) = ConversationTitle::new(&lead_title(&row.title)) else {
-            return;
-        };
-        let caller = ConversationCaller {
-            organization_id: row.owner.organization().clone(),
-            principal_id: row.owner.principal().clone(),
-            surface_id: SURFACE.into(),
-            action_id: format!("{}-name", send_key(row).request),
-        };
-        if let Err(error) = service.rename(id.clone(), caller, name).await {
-            tracing::warn!(
-                issue = row.issue.as_str(),
-                %error,
-                "an issue's lead thread kept the title of its brief"
-            );
         }
     }
 
