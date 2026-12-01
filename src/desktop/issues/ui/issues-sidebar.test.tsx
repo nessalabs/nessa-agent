@@ -127,6 +127,9 @@ describe("the Issues sidebar", () => {
       "empty",
       "gateway, 1 open",
     ])
+    expect(
+      row("Agents")?.closest("li")?.querySelector(".issues-side-count")?.textContent,
+    ).toBe("1")
     await act(async () => root.unmount())
   })
 
