@@ -207,3 +207,45 @@ async fn timeout_is_distinct_from_process_exit() {
     assert_eq!(output["cleanupVerified"], true);
     client.close().await;
 }
+
+/// What each pinned agent asks is answered with a revision that agent accepts
+/// (`scripts/agents/mcp-clients.json`).
+#[tokio::test]
+async fn every_pinned_agent_accepts_the_revision_nessa_mcp_answers() {
+    let clients: Value =
+        serde_json::from_str(include_str!("../../../scripts/agents/mcp-clients.json")).unwrap();
+    for (agent, recorded) in clients["agents"].as_object().unwrap() {
+        let asks = recorded["asks"].as_str().unwrap();
+        let root = tempfile::tempdir().unwrap();
+        let mut child = Command::new(env!("CARGO_BIN_EXE_nessa-mcp"))
+            .args([
+                "--workspace",
+                root.path().to_str().unwrap(),
+                "--audit-directory",
+                root.path().join("audit").to_str().unwrap(),
+            ])
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::inherit())
+            .kill_on_drop(true)
+            .spawn()
+            .unwrap();
+        let mut input = child.stdin.take().unwrap();
+        let mut output = BufReader::new(child.stdout.take().unwrap());
+        let initialize = json!({"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":asks,"capabilities":{},"clientInfo":{"name":agent,"version":"1"}}});
+        input
+            .write_all(format!("{initialize}\n").as_bytes())
+            .await
+            .unwrap();
+        let mut line = String::new();
+        tokio::time::timeout(Duration::from_secs(10), output.read_line(&mut line))
+            .await
+            .unwrap()
+            .unwrap();
+        let reply: Value = serde_json::from_str(&line).unwrap();
+        let answered = &reply["result"]["protocolVersion"];
+        let accepted = recorded["accepts"] == "any"
+            || recorded["accepts"].as_array().unwrap().contains(answered);
+        assert!(accepted, "{agent} asks {asks} and is answered {answered}");
+    }
+}
