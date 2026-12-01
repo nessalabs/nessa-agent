@@ -83,6 +83,27 @@ export function multiChannelGateway(backing: MultiGatewayChannelBacking): Channe
       return qualifyChannel(gateway.gatewayId, updated)
     },
 
+    async packFolder(channelId, requestId) {
+      const { gatewayId, rawId } = parseQualifiedId(channelId)
+      const gateway = resolveGateway(gatewayId)
+      if (!gateway.channels.packFolder) throw new ChannelCreationError("unavailable")
+      return gateway.channels.packFolder(rawId, requestId)
+    },
+
+    async readPack(channelId, digest, offset) {
+      const { gatewayId, rawId } = parseQualifiedId(channelId)
+      const gateway = resolveGateway(gatewayId)
+      if (!gateway.channels.readPack) throw new ChannelCreationError("unavailable")
+      return gateway.channels.readPack(rawId, digest, offset)
+    },
+
+    async seedFolder(channelId, piece, requestId) {
+      const { gatewayId, rawId } = parseQualifiedId(channelId)
+      const gateway = resolveGateway(gatewayId)
+      if (!gateway.channels.seedFolder) throw new ChannelCreationError("unavailable")
+      return gateway.channels.seedFolder(rawId, piece, requestId)
+    },
+
     async setCoordinator(
       channelId: string,
       on: boolean,

@@ -4343,6 +4343,12 @@ pub enum ChannelErrorCode {
     PlaceChanged,
     #[serde(rename = "box_not_found")]
     BoxNotFound,
+    #[serde(rename = "channel_folder_too_large")]
+    ChannelFolderTooLarge,
+    #[serde(rename = "channel_copy_gone")]
+    ChannelCopyGone,
+    #[serde(rename = "channel_copy_mismatch")]
+    ChannelCopyMismatch,
 }
 impl ChannelErrorCode {
     pub fn as_str(self) -> &'static str {
@@ -4364,6 +4370,9 @@ impl ChannelErrorCode {
             Self::ChannelIssuesSourceUnreachable => "channel_issues_source_unreachable",
             Self::PlaceChanged => "place_changed",
             Self::BoxNotFound => "box_not_found",
+            Self::ChannelFolderTooLarge => "channel_folder_too_large",
+            Self::ChannelCopyGone => "channel_copy_gone",
+            Self::ChannelCopyMismatch => "channel_copy_mismatch",
         }
     }
 }
@@ -4407,6 +4416,8 @@ pub struct ChannelPlace {
 pub struct ChannelTwinOf {
     pub gateway: String,
     pub channel: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub coordinator: Option<String>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -4462,6 +4473,52 @@ pub struct ChannelSetHomeParams {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct ChannelSetHomeResult {
     pub channel: Channel,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ChannelFolderPackParams {
+    pub request_id: String,
+    pub channel_id: String,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ChannelFolderPack {
+    pub size: u64,
+    pub digest: String,
+    pub history: bool,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ChannelFolderPackResult {
+    pub pack: ChannelFolderPack,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ChannelFolderReadParams {
+    pub channel_id: String,
+    pub digest: String,
+    pub offset: u64,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ChannelFolderReadResult {
+    pub data: String,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ChannelFolderSeedParams {
+    pub request_id: String,
+    pub channel_id: String,
+    pub digest: String,
+    pub size: u64,
+    pub offset: u64,
+    pub data: String,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ChannelFolderSeedResult {
+    pub received: u64,
+    pub seeded: bool,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -6463,6 +6520,9 @@ pub mod product_method {
     pub const CHANNEL_LIST: &str = "channel.list";
     pub const CHANNEL_SET_COORDINATOR: &str = "channel.setCoordinator";
     pub const CHANNEL_SET_HOME: &str = "channel.setHome";
+    pub const CHANNEL_FOLDER_PACK: &str = "channel.folderPack";
+    pub const CHANNEL_FOLDER_READ: &str = "channel.folderRead";
+    pub const CHANNEL_FOLDER_SEED: &str = "channel.folderSeed";
     pub const REPLY_STYLE_READ: &str = "replyStyle.read";
     pub const REPLY_STYLE_SET: &str = "replyStyle.set";
     pub const CONVERSATION_SUBSCRIBE_EVENTS: &str = "conversation.subscribeEvents";
@@ -6734,7 +6794,7 @@ pub fn wire_shape_product_session_ready(value: &Value) -> bool {
         }) && object.get("methods").is_some_and(|field| {
             let _ = field;
             field.as_array().is_some_and(|items| {
-                items.len() <= 186
+                items.len() <= 189
                     && items.iter().all(|item| {
                         let _ = item;
                         item.is_string()
@@ -6874,6 +6934,9 @@ pub const PRODUCT_READY_METHODS: &[&str] = &[
     "channel.list",
     "channel.setCoordinator",
     "channel.setHome",
+    "channel.folderPack",
+    "channel.folderRead",
+    "channel.folderSeed",
     "replyStyle.read",
     "replyStyle.set",
     "conversation.subscribeEvents",
@@ -7244,6 +7307,12 @@ pub enum ProductMethod {
     ChannelSetCoordinator,
     /// `channel.setHome`
     ChannelSetHome,
+    /// `channel.folderPack`
+    ChannelFolderPack,
+    /// `channel.folderRead`
+    ChannelFolderRead,
+    /// `channel.folderSeed`
+    ChannelFolderSeed,
     /// `replyStyle.read`
     ReplyStyleRead,
     /// `replyStyle.set`
@@ -7507,6 +7576,9 @@ impl ProductMethod {
         ProductMethod::ChannelList,
         ProductMethod::ChannelSetCoordinator,
         ProductMethod::ChannelSetHome,
+        ProductMethod::ChannelFolderPack,
+        ProductMethod::ChannelFolderRead,
+        ProductMethod::ChannelFolderSeed,
         ProductMethod::ReplyStyleRead,
         ProductMethod::ReplyStyleSet,
         ProductMethod::ConversationSubscribeEvents,
@@ -7706,6 +7778,9 @@ impl ProductMethod {
             "channel.list" => Some(ProductMethod::ChannelList),
             "channel.setCoordinator" => Some(ProductMethod::ChannelSetCoordinator),
             "channel.setHome" => Some(ProductMethod::ChannelSetHome),
+            "channel.folderPack" => Some(ProductMethod::ChannelFolderPack),
+            "channel.folderRead" => Some(ProductMethod::ChannelFolderRead),
+            "channel.folderSeed" => Some(ProductMethod::ChannelFolderSeed),
             "replyStyle.read" => Some(ProductMethod::ReplyStyleRead),
             "replyStyle.set" => Some(ProductMethod::ReplyStyleSet),
             "conversation.subscribeEvents" => Some(ProductMethod::ConversationSubscribeEvents),
@@ -7902,6 +7977,9 @@ impl ProductMethod {
             ProductMethod::ChannelList => "channel.list",
             ProductMethod::ChannelSetCoordinator => "channel.setCoordinator",
             ProductMethod::ChannelSetHome => "channel.setHome",
+            ProductMethod::ChannelFolderPack => "channel.folderPack",
+            ProductMethod::ChannelFolderRead => "channel.folderRead",
+            ProductMethod::ChannelFolderSeed => "channel.folderSeed",
             ProductMethod::ReplyStyleRead => "replyStyle.read",
             ProductMethod::ReplyStyleSet => "replyStyle.set",
             ProductMethod::ConversationSubscribeEvents => "conversation.subscribeEvents",
@@ -8096,6 +8174,9 @@ impl ProductMethod {
             ProductMethod::ChannelList => Some("conversation.write"),
             ProductMethod::ChannelSetCoordinator => Some("conversation.write"),
             ProductMethod::ChannelSetHome => Some("conversation.write"),
+            ProductMethod::ChannelFolderPack => Some("conversation.write"),
+            ProductMethod::ChannelFolderRead => Some("conversation.write"),
+            ProductMethod::ChannelFolderSeed => Some("conversation.write"),
             ProductMethod::ReplyStyleRead => Some("conversation.write"),
             ProductMethod::ReplyStyleSet => Some("conversation.write"),
             ProductMethod::ConversationSubscribeEvents => Some("conversation.write"),
@@ -8289,6 +8370,9 @@ impl ProductMethod {
             ProductMethod::ChannelList => ProductLane::Requests,
             ProductMethod::ChannelSetCoordinator => ProductLane::Requests,
             ProductMethod::ChannelSetHome => ProductLane::Requests,
+            ProductMethod::ChannelFolderPack => ProductLane::Requests,
+            ProductMethod::ChannelFolderRead => ProductLane::Requests,
+            ProductMethod::ChannelFolderSeed => ProductLane::Requests,
             ProductMethod::ReplyStyleRead => ProductLane::Requests,
             ProductMethod::ReplyStyleSet => ProductLane::Requests,
             ProductMethod::ConversationSubscribeEvents => ProductLane::Requests,
@@ -8753,6 +8837,15 @@ impl ProductMethod {
             ProductMethod::ChannelSetHome => ProductParams::ChannelSetHome(
                 serde_json::from_value(params).map_err(|_| ParamsRefused)?,
             ),
+            ProductMethod::ChannelFolderPack => ProductParams::ChannelFolderPack(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
+            ProductMethod::ChannelFolderRead => ProductParams::ChannelFolderRead(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
+            ProductMethod::ChannelFolderSeed => ProductParams::ChannelFolderSeed(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
             ProductMethod::ReplyStyleRead => ProductParams::ReplyStyleRead(
                 serde_json::from_value(params).map_err(|_| ParamsRefused)?,
             ),
@@ -9108,6 +9201,9 @@ pub enum ProductParams {
     ChannelList(ChannelListParams),
     ChannelSetCoordinator(ChannelSetCoordinatorParams),
     ChannelSetHome(ChannelSetHomeParams),
+    ChannelFolderPack(ChannelFolderPackParams),
+    ChannelFolderRead(ChannelFolderReadParams),
+    ChannelFolderSeed(ChannelFolderSeedParams),
     ReplyStyleRead(ReplyStyleReadParams),
     ReplyStyleSet(ReplyStyleSetParams),
     ConversationSubscribeEvents(ConversationSubscribeEventsParams),
@@ -9323,6 +9419,9 @@ impl ProductParams {
             ProductParams::ChannelList(_) => ProductMethod::ChannelList,
             ProductParams::ChannelSetCoordinator(_) => ProductMethod::ChannelSetCoordinator,
             ProductParams::ChannelSetHome(_) => ProductMethod::ChannelSetHome,
+            ProductParams::ChannelFolderPack(_) => ProductMethod::ChannelFolderPack,
+            ProductParams::ChannelFolderRead(_) => ProductMethod::ChannelFolderRead,
+            ProductParams::ChannelFolderSeed(_) => ProductMethod::ChannelFolderSeed,
             ProductParams::ReplyStyleRead(_) => ProductMethod::ReplyStyleRead,
             ProductParams::ReplyStyleSet(_) => ProductMethod::ReplyStyleSet,
             ProductParams::ConversationSubscribeEvents(_) => {

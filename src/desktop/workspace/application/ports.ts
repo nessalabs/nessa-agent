@@ -472,6 +472,23 @@ export interface ChannelSource {
     home: { readonly box: string; readonly channel: string } | null,
     requestId: string,
   ): Promise<Channel>
+  packFolder?(channelId: string, requestId: string): Promise<FolderPack>
+  readPack?(channelId: string, digest: string, offset: number): Promise<Uint8Array>
+  seedFolder?(
+    channelId: string,
+    piece: FolderPiece,
+    requestId: string,
+  ): Promise<{ readonly received: number; readonly seeded: boolean }>
+}
+
+export interface FolderPack {
+  readonly size: number
+  readonly digest: string
+}
+
+export interface FolderPiece extends FolderPack {
+  readonly offset: number
+  readonly data: Uint8Array
 }
 
 /**

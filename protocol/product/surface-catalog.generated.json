@@ -845,6 +845,27 @@
       "destructive": false
     },
     {
+      "name": "channel.folderPack",
+      "params": "ChannelFolderPackParams",
+      "grant": "conversation.write",
+      "readOnly": false,
+      "destructive": false
+    },
+    {
+      "name": "channel.folderRead",
+      "params": "ChannelFolderReadParams",
+      "grant": "conversation.write",
+      "readOnly": true,
+      "destructive": false
+    },
+    {
+      "name": "channel.folderSeed",
+      "params": "ChannelFolderSeedParams",
+      "grant": "conversation.write",
+      "readOnly": false,
+      "destructive": false
+    },
+    {
       "name": "replyStyle.read",
       "params": "ReplyStyleReadParams",
       "grant": "conversation.write",

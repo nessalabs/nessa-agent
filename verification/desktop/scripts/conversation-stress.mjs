@@ -7231,7 +7231,6 @@ const steps = {
         name: `Place r${step.index}`,
         agent: run.stack.agent,
         model: run.stack.profile.model,
-        coordinator: false,
         notes: `Notes for place r${step.index}.`,
       })
     } catch (error) {
@@ -7239,6 +7238,23 @@ const steps = {
       return
     }
     const project = { id: made.channel.channelId, name: made.channel.name }
+    const coordinator = made.channel.coordinatorConversationId
+    if (!coordinator) {
+      failures.push("the project was made without its coordinator chat")
+      return
+    }
+    const projectFiles = {
+      "README.md": `Project r${step.index}\n`,
+      "src/deep/data.bin": createHash("sha256")
+        .update(`place r${step.index}`)
+        .digest("hex")
+        .repeat(4_000),
+    }
+    for (const [name, body] of Object.entries(projectFiles)) {
+      mkdirSync(dirname(join(made.channel.folder, name)), { recursive: true })
+      writeFileSync(join(made.channel.folder, name), body)
+    }
+    symlinkSync("/etc/hosts", join(made.channel.folder, "outside"))
     // A session of the project, held working on this Mac.
     const working = randomUUID()
     run.checked.push(working)
@@ -7265,7 +7281,19 @@ const steps = {
     let client = null
     let vm = null
     const box = () => page.locator("[data-cloud-box]")
+    const drafted = prompt(run, STRESS.reply, step, " drafted before")
     try {
+      await run.exclusive(async () => {
+        await page
+          .locator(`${css.sidebar} nav`)
+          .getByText(project.name, { exact: true })
+          .first()
+          .click({ timeout: 10_000 })
+        await page.keyboard.press(keys.newSession)
+        const home = page.locator(`${css.focusedPane} ${css.paneHome}`)
+        await home.locator(css.field).waitFor({ timeout: 15_000 })
+        await home.locator(css.field).fill(drafted)
+      })
       await run.exclusive(async () => {
         await switchPlace(run, project, "cloud", failures, {
           working:
@@ -7289,25 +7317,28 @@ const steps = {
         failures.push(
           `the session working on this Mac is ${still.turn?.status} after the switch`,
         )
-      // A new chat started in the project runs on the box, in its twin.
-      const text = prompt(run, STRESS.reply, step, " on the box")
+      const text = drafted
       let boxChat = null
       await run.exclusive(async () => {
-        await page
-          .locator(`${css.sidebar} nav`)
-          .getByText(project.name, { exact: true })
-          .first()
-          .click({ timeout: 10_000 })
-        await page.keyboard.press(keys.newSession)
         const home = page.locator(`${css.focusedPane} ${css.paneHome}`)
-        await home.locator(css.field).waitFor({ timeout: 15_000 })
-        await home.locator(css.field).fill(text)
+        const field = home.locator(css.field)
+        const kept = await waitFor(
+          async () => (await field.inputValue().catch(() => null)) === drafted,
+          15_000,
+        )
+        if (!kept) {
+          failures.push(
+            `the draft opened before the switch holds ${JSON.stringify(await field.inputValue().catch(() => null))}`,
+          )
+          return
+        }
         await home.getByRole(...composerControls.send).click({ timeout: 10_000 })
         boxChat = await waitFor(() => selectedStressConversation(page, text), 120_000)
         await shot("box-chat")
       })
+      if (failures.length) return
       if (!boxChat) {
-        failures.push("the chat started in the project after the switch was never listed")
+        failures.push("the draft sent after the switch was never listed")
         return
       }
       const raw = boxChat.startsWith("gw:")
@@ -7369,6 +7400,76 @@ const steps = {
       if (twinChannel?.notes !== `Notes for place r${step.index}.`)
         failures.push(
           `the twin on the box has notes ${JSON.stringify(twinChannel?.notes)}, not the project's`,
+        )
+      if (twinChannel) {
+        for (const [name, body] of Object.entries(projectFiles)) {
+          const copied = join(twinChannel.folder, name)
+          const held = existsSync(copied) ? readFileSync(copied, "utf8") : null
+          if (held !== body)
+            failures.push(
+              `the twin's folder holds ${name} as ${held === null ? "nothing" : `${held.length} other bytes`}`,
+            )
+        }
+        if (existsSync(join(twinChannel.folder, "outside")))
+          failures.push("the copy carried the project's link to the box")
+      }
+      const coordinatorText = prompt(run, STRESS.reply, step, " coordinator")
+      let shownCoordinator = null
+      await run.exclusive(async () => {
+        await page
+          .locator(`${css.sidebar} nav`)
+          .getByText(project.name, { exact: true })
+          .first()
+          .click({ timeout: 10_000 })
+        const start = page.locator(
+          '[data-list-group="coordinator"] [data-coordinator-start]',
+        )
+        await start
+          .first()
+          .waitFor({ timeout: 15_000 })
+          .catch(() => {})
+        shownCoordinator = await start
+          .first()
+          .getAttribute("data-coordinator-start")
+          .catch(() => null)
+        if (shownCoordinator === null) return
+        await start.first().click({ timeout: 10_000 })
+        const home = page.locator(`${css.focusedPane}`)
+        await home.locator("textarea").first().fill(coordinatorText)
+        await home
+          .getByRole(...composerControls.send)
+          .first()
+          .click({ timeout: 10_000 })
+        await shot("coordinator-on-box")
+      })
+      const coordinatorRaw = shownCoordinator?.startsWith("gw:")
+        ? decodeURIComponent(shownCoordinator.split(":").at(-1))
+        : null
+      if (coordinatorRaw !== coordinator) {
+        failures.push(
+          `the project's coordinator chat is offered as ${shownCoordinator}, not ${coordinator} on the box`,
+        )
+        return
+      }
+      const coordinatorEnd = Date.now() + 60_000
+      let coordinated = null
+      while (Date.now() < coordinatorEnd) {
+        const view = await client.conversation.read(coordinator).catch(() => null)
+        coordinated =
+          view?.messages.find((each) => each.userText === coordinatorText) ?? null
+        if (coordinated?.status === "completed") break
+        await sleep(500)
+      }
+      if (coordinated?.status !== "completed")
+        failures.push(
+          `the coordinator chat on the box is ${coordinated?.status ?? "not there"}`,
+        )
+      const coordinatorListed = (await client.conversation.list({})).conversations.find(
+        (each) => each.conversationId === coordinator,
+      )
+      if (coordinatorListed?.channelId !== twin)
+        failures.push(
+          `the box lists the coordinator chat in ${coordinatorListed?.channelId ?? "no channel"}, not the twin ${twin}`,
         )
       if (failures.length) return
       // Back to this Mac: nothing works on the box, so nothing is asked.

@@ -82,6 +82,7 @@ test("every crate root bans direct clock calls outside its tests", () => {
 const PROCESS_ADAPTERS = [
   "crates/nessa-app-package/src/infrastructure/server_process.rs",
   "crates/nessa-changes/src/infrastructure/git.rs",
+  "crates/nessa-conversation/src/infrastructure/folder_copies.rs",
   "crates/nessa-conversation/src/workspaces/infrastructure/local_box_host.rs",
   "crates/nessa-gateway/src/agents/infrastructure/claude.rs",
   "crates/nessa-gateway/src/agents/infrastructure/codex.rs",

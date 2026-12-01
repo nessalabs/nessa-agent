@@ -2298,7 +2298,10 @@ async fn dispatch_authorized(
         ProductMethod::ChannelCreate
         | ProductMethod::ChannelList
         | ProductMethod::ChannelSetCoordinator
-        | ProductMethod::ChannelSetHome => super::channel::dispatch(state, session, frame).await,
+        | ProductMethod::ChannelSetHome
+        | ProductMethod::ChannelFolderPack
+        | ProductMethod::ChannelFolderRead
+        | ProductMethod::ChannelFolderSeed => super::channel::dispatch(state, session, frame).await,
         ProductMethod::AppsTrusted | ProductMethod::AppsUntrust => {
             super::trusted_apps::dispatch(state, session, frame).await
         }

@@ -357,8 +357,6 @@ export function createDraft(
   const side = state.panes ? beside : undefined
   const home = draftHome(state, { channelId, model })
   if (!home) return state
-  // A new session is minted on the gateway its project starts new sessions
-  // on (project-place.md); one minted before a switch keeps its place.
   const project = channelOf(state, home.channelId)
   const qualifiedDraftId =
     parseRemoteQualifiedId(draftId) !== null

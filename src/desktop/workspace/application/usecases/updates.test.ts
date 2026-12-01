@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest"
+import { qualifyEntityId } from "../../model/gateway-id"
 import { retention } from "../../model/retention"
 import { emptyTranscript, type Transcript } from "../../model/transcript"
 import { astra, roomyGrid as roomy, shownIn, summary, testIndex } from "../../testing"
@@ -162,6 +163,40 @@ describe("updates from the source", () => {
       },
     })
     expect(later.sessions.later?.channelId).toBe("desktop")
+  })
+
+  it("moves a draft with its project's home, keeping what was typed and its pane", () => {
+    const twin = qualifyEntityId("box", "ch_twin")
+    const drafted = createDraft(loaded(), { draftId: "d1", channelId: "desktop" })
+    expect(drafted.drafts.d1).toBeDefined()
+    const typed: WorkspaceState = { ...drafted, composerText: { d1: "half a thought" } }
+    const index = testIndex()
+    const switched = (home: string) => ({
+      ...index,
+      channels: index.channels.map((channel) =>
+        channel.id === "desktop"
+          ? { ...channel, places: { home, on: { local: "desktop", box: twin } } }
+          : channel,
+      ),
+    })
+    const moved = indexLoaded(typed, {
+      index: switched(twin),
+      draftId: "unused",
+      read: "r2",
+    })
+    const onBox = qualifyEntityId("box", "d1")
+    expect(Object.keys(moved.drafts)).toEqual([onBox])
+    expect(moved.drafts[onBox]).toMatchObject({ id: onBox, channelId: "desktop" })
+    expect(moved.composerText).toEqual({ [onBox]: "half a thought" })
+    expect(paneShowingSession(moved.panes!, onBox)).toBeDefined()
+    expect(moved.panes?.focused).toBe(typed.panes?.focused)
+    const back = indexLoaded(moved, {
+      index: switched("desktop"),
+      draftId: "unused",
+      read: "r3",
+    })
+    expect(Object.keys(back.drafts)).toEqual(["d1"])
+    expect(back.composerText).toEqual({ d1: "half a thought" })
   })
 
   it("holds a conversation's update whether or not it was read yet", () => {

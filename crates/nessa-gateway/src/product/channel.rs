@@ -15,18 +15,24 @@
 use super::socket::{failure, success};
 use super::state::ProductRouteState;
 use crate::conversation::application::{
-    ChannelError, ChannelListing, DefaultChannel, FolderRefusal, PlacedChannel,
+    ChannelError, ChannelListing, CopyRefusal, DefaultChannel, FolderRefusal, PlacedChannel,
+    SeedChunk, SeedState,
 };
 use crate::conversation::domain::{
     Channel, ChannelDefaults, ChannelId, ChannelName, ChannelNotes, ChannelPath, ChannelPlace,
     ChannelRequest, ChannelResources, ChannelTwin, PlaceBox, TwinOf,
 };
+use base64::Engine as _;
 use nessa_auth::application::session::AuthenticatedSession;
 use nessa_protocol::agents::AgentId;
-use nessa_protocol::conversation::domain::{ConversationApprovalMode, ConversationModelId};
+use nessa_protocol::conversation::domain::{
+    ConversationApprovalMode, ConversationId, ConversationModelId,
+};
 use nessa_protocol::product::generated::{
     ApprovalMode, Channel as WireChannel, ChannelCreateParams, ChannelCreateResult,
-    ChannelErrorCode, ChannelListParams, ChannelListResult, ChannelPlace as WirePlace,
+    ChannelErrorCode, ChannelFolderPack, ChannelFolderPackParams, ChannelFolderPackResult,
+    ChannelFolderReadParams, ChannelFolderReadResult, ChannelFolderSeedParams,
+    ChannelFolderSeedResult, ChannelListParams, ChannelListResult, ChannelPlace as WirePlace,
     ChannelSetCoordinatorParams, ChannelSetCoordinatorResult, ChannelSetHomeParams,
     ChannelSetHomeResult, ChannelTwin as WireTwin, ChannelTwinOf as WireTwinOf,
 };
@@ -188,6 +194,99 @@ pub(super) async fn dispatch(
                 Err(error) => refused(&frame.id, error),
             }
         }
+        "channel.folderPack" => {
+            let Some((params, channel)) =
+                serde_json::from_value::<ChannelFolderPackParams>(frame.params)
+                    .ok()
+                    .and_then(|params| {
+                        let channel = ChannelId::new(&params.channel_id).ok()?;
+                        Some((params, channel))
+                    })
+            else {
+                return failure(&frame.id, ChannelErrorCode::InvalidRequest.as_str());
+            };
+            let caller = super::conversation::caller(session, params.request_id);
+            match service.pack_channel_folder(&caller, &channel).await {
+                Ok(pack) => success(
+                    &frame.id,
+                    &ChannelFolderPackResult {
+                        pack: ChannelFolderPack {
+                            size: pack.size,
+                            digest: pack.digest,
+                            history: pack.history,
+                        },
+                    },
+                ),
+                Err(error) => refused(&frame.id, error),
+            }
+        }
+        "channel.folderRead" => {
+            let Some((params, channel)) =
+                serde_json::from_value::<ChannelFolderReadParams>(frame.params)
+                    .ok()
+                    .and_then(|params| {
+                        let channel = ChannelId::new(&params.channel_id).ok()?;
+                        Some((params, channel))
+                    })
+            else {
+                return failure(&frame.id, ChannelErrorCode::InvalidRequest.as_str());
+            };
+            let caller = super::conversation::caller(session, frame.id.clone());
+            match service
+                .read_channel_pack(&caller, &channel, params.digest, params.offset)
+                .await
+            {
+                Ok(piece) => success(
+                    &frame.id,
+                    &ChannelFolderReadResult {
+                        data: base64::engine::general_purpose::STANDARD.encode(piece),
+                    },
+                ),
+                Err(error) => refused(&frame.id, error),
+            }
+        }
+        "channel.folderSeed" => {
+            let Some((params, channel, data)) =
+                serde_json::from_value::<ChannelFolderSeedParams>(frame.params)
+                    .ok()
+                    .and_then(|params| {
+                        let channel = ChannelId::new(&params.channel_id).ok()?;
+                        let data = base64::engine::general_purpose::STANDARD
+                            .decode(&params.data)
+                            .ok()?;
+                        Some((params, channel, data))
+                    })
+            else {
+                return failure(&frame.id, ChannelErrorCode::InvalidRequest.as_str());
+            };
+            let chunk = SeedChunk {
+                digest: params.digest,
+                size: params.size,
+                offset: params.offset,
+                data,
+            };
+            let caller = super::conversation::caller(session, params.request_id);
+            match service
+                .seed_channel_folder(&caller, &channel, chunk.clone())
+                .await
+            {
+                Ok(SeedState::Seeded) => success(
+                    &frame.id,
+                    &ChannelFolderSeedResult {
+                        received: chunk.size,
+                        seeded: true,
+                    },
+                ),
+                Ok(SeedState::Receiving { received }) => success(
+                    &frame.id,
+                    &ChannelFolderSeedResult {
+                        received,
+                        seeded: false,
+                    },
+                ),
+                Err(error) => refused(&frame.id, error),
+            }
+        }
         _ => failure(&frame.id, "unknown_method"),
     }
 }
@@ -221,9 +320,14 @@ fn channel_request(params: &ChannelCreateParams) -> Option<ChannelRequest> {
         .ok()?,
         coordinator_on: params.coordinator.unwrap_or(true),
         twin_of: match &params.twin_of {
-            Some(root) => {
-                Some(TwinOf::new(&root.gateway, ChannelId::new(&root.channel).ok()?).ok()?)
-            }
+            Some(root) => Some(
+                TwinOf::new(&root.gateway, ChannelId::new(&root.channel).ok()?)
+                    .ok()?
+                    .sharing(match &root.coordinator {
+                        Some(id) => Some(ConversationId::new(id).ok()?),
+                        None => None,
+                    }),
+            ),
             None => None,
         },
     })
@@ -275,6 +379,7 @@ fn wire_channel(channel: &Channel, place: &ChannelPlace) -> WireChannel {
         twin_of: channel.twin_of().map(|root| WireTwinOf {
             gateway: root.gateway().to_owned(),
             channel: root.channel().as_str().to_owned(),
+            coordinator: root.coordinator().map(ToString::to_string),
         }),
     }
 }
@@ -399,6 +504,11 @@ fn refused(request_id: &str, error: ChannelError) -> OutgoingMessage {
         ChannelError::Unavailable => ChannelErrorCode::TemporarilyUnavailable,
         ChannelError::PlaceChanged => ChannelErrorCode::PlaceChanged,
         ChannelError::BoxNotFound => ChannelErrorCode::BoxNotFound,
+        ChannelError::Copy(CopyRefusal::TooLarge) => ChannelErrorCode::ChannelFolderTooLarge,
+        ChannelError::Copy(CopyRefusal::Gone) => ChannelErrorCode::ChannelCopyGone,
+        ChannelError::Copy(CopyRefusal::Mismatch) => ChannelErrorCode::ChannelCopyMismatch,
+        ChannelError::Copy(CopyRefusal::Invalid) => ChannelErrorCode::InvalidRequest,
+        ChannelError::Copy(CopyRefusal::Unavailable) => ChannelErrorCode::ChannelStorageUnavailable,
     };
     tracing::info!(code = code.as_str(), "channel command refused");
     failure(request_id, code.as_str())

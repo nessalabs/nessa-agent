@@ -111,6 +111,17 @@ export function dropSession(state: ProjectTabs, sessionId: string): ProjectTabs 
   return close(state, chatTabId(sessionId))
 }
 
+export function renameSession(state: ProjectTabs, from: string, to: string): ProjectTabs {
+  const id = chatTabId(from)
+  if (!has(state, id) || has(state, chatTabId(to))) return state
+  return {
+    tabs: state.tabs.map((tab) =>
+      tab.id === id ? { kind: "chat", id: chatTabId(to), sessionId: to } : tab,
+    ),
+    front: state.front === id ? chatTabId(to) : state.front,
+  }
+}
+
 export function chatSessions(state: ProjectTabs): readonly string[] {
   return state.tabs.flatMap((tab) => (tab.kind === "chat" ? [tab.sessionId] : []))
 }
