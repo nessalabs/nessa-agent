@@ -19410,7 +19410,7 @@ async function briefed(run, conversationId, issue, failures) {
   let view
   const turn = await waitFor(async () => {
     view = await readWithReviews(run.client, conversationId).catch(() => undefined)
-    const found = view?.messages.find((each) => each.userText.startsWith(head))
+    const found = view?.messages.find((each) => each.userText.includes(head))
     return found && ended(found) ? found : undefined
   }, 60_000)
   if (!turn) {
@@ -19419,7 +19419,7 @@ async function briefed(run, conversationId, issue, failures) {
     )
     return null
   }
-  const copies = view.messages.filter((each) => each.userText.startsWith(ISSUE_BRIEF))
+  const copies = view.messages.filter((each) => each.userText.includes(ISSUE_BRIEF))
   if (copies.length !== 1)
     failures.push(`the lead thread was sent ${copies.length} briefs, not one`)
   if (turn.status !== "completed")
