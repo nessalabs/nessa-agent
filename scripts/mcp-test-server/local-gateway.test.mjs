@@ -8,6 +8,7 @@
  */
 import { strict as assert } from "node:assert"
 import { spawnSync } from "node:child_process"
+import { randomUUID } from "node:crypto"
 import {
   chmodSync,
   existsSync,
@@ -51,7 +52,8 @@ if (command === "auth") {
   process.exit(0)
 }
 if (process.env.FAKE_NESSA_FAIL) {
-  process.stderr.write("could not bind\\n", () => process.exit(3))
+  const marker = process.env.FAKE_NESSA_MARKER
+  process.stderr.write("could not bind" + (marker ? " " + marker : "") + "\\n", () => process.exit(3))
 } else {
   // What it was started with, for the test of a signed-out gateway.
   require("node:fs").writeFileSync(
@@ -66,7 +68,12 @@ if (process.env.FAKE_NESSA_FAIL) {
     server.close()
     require("node:child_process").spawn(
       process.execPath,
-      ["-e", "setTimeout(() => process.stdout.write('last words\\\\n'), 300)"],
+      ["-e", \`setTimeout(() => {
+        const marker = process.env.FAKE_NESSA_MARKER
+        if (!marker) return process.stdout.write("last words\\\\n")
+        process.stdout.write("last words " + marker.slice(0, 9), () =>
+          setTimeout(() => process.stdout.write(marker.slice(9) + " trailing evidence\\\\n"), 30))
+      }, 300)\`],
       { stdio: ["ignore", "inherit", "inherit"] },
     )
     const finish = () => process.exit(Number(process.env.FAKE_NESSA_EXIT ?? 0))
@@ -107,6 +114,46 @@ test("once stop() returns, the log holds what the gateway said as it stopped", a
   assert.ok(gateway.log().startsWith("started\n"))
   assert.equal(await gateway.stop(), true)
   assert.ok(gateway.log().endsWith("\nlast words\n"), gateway.log().slice(-40))
+})
+
+test("the retained gateway logs sanitize failed startup and drained shutdown output", async () => {
+  const marker = randomUUID()
+  for (const fails of [false, true]) {
+    const evidence = mkdtempSync(join(scratch, "sanitized-evidence-"))
+    let directory
+    const opening = start({
+      executable: nessa,
+      evidence,
+      environment: {
+        FAKE_NESSA_MARKER: marker,
+        ...(fails ? { FAKE_NESSA_FAIL: "1" } : {}),
+      },
+      beforeListen: ({ directory: path }) => {
+        directory = path
+      },
+      sanitizeEvidence: (text) => text.replaceAll(marker, "[omitted]"),
+    })
+    if (fails) {
+      await assert.rejects(opening, (error) => {
+        assert.ok(error.gatewayLog?.includes(marker), "startup lost the raw witness")
+        return true
+      })
+    } else {
+      const gateway = await opening
+      await gateway.stop(() => {
+        assert.ok(gateway.log().includes(marker), "shutdown lost the raw witness")
+      })
+    }
+    assert.equal(existsSync(directory), false)
+    const text = readFileSync(join(evidence, "gateway.log"), "utf8")
+    assert.ok(!text.includes(marker), "the file retained the marker")
+    assert.ok(
+      text.includes(
+        fails ? "could not bind [omitted]" : "last words [omitted] trailing evidence",
+      ),
+      "the file lost the non-sensitive part of the witness",
+    )
+  }
 })
 
 test("task evidence preserves failed audit phase and exit before private cleanup", async (t) => {

@@ -38,7 +38,7 @@ import {
   startLocalGateway,
 } from "../../../../scripts/mcp-test-server/local-gateway.mjs"
 import { turnEnded } from "../../../../scripts/mcp-test-server/evidence.mjs"
-import { CannotRun, log } from "./cli.mjs"
+import { CannotRun, log, sanitizeEvidence } from "./cli.mjs"
 import { freePort, startDevServer, startPreview } from "./server.mjs"
 import { readWithReviews } from "../../../../scripts/conversation-smoke/reviews.mjs"
 
@@ -254,9 +254,10 @@ export async function startGatewayStack(
     runtimes,
     evidence,
     beforeListen,
+    sanitizeEvidence,
   }).catch((error) => {
     // What it said as it failed, on stderr; the result keeps one line.
-    if (error.gatewayLog) log(error.gatewayLog.slice(-4000))
+    if (error.gatewayLog) log(sanitizeEvidence(error.gatewayLog).slice(-4000))
     // The gateway owner already attempted evidence retention before cleanup.
     // A second write here can erase both startup and retention failures.
     const failure = new CannotRun(

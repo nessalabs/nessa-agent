@@ -601,7 +601,7 @@ import {
   stopPublishing,
 } from "./lib/cloud-box-host.mjs"
 import { FAKE_BOAT_LOGIN, startFakeBoat } from "./lib/fake-boat.mjs"
-import { startFakeRealtime } from "./lib/fake-realtime.mjs"
+import { FAKE_VOICE_KEY, startFakeRealtime } from "./lib/fake-realtime.mjs"
 import { otelIds, startFakeOtlp } from "./lib/fake-otlp.mjs"
 import { freePort } from "./lib/server.mjs"
 import { startLocalGateway } from "../../../scripts/mcp-test-server/local-gateway.mjs"
@@ -20936,9 +20936,6 @@ await main(
       `conversation-stress ${JSON.stringify({ ...knobs, profile: stack.profile })}\n${describe(planned)}`,
     )
     const origin = new URL(stack.url).origin
-    const voiceReport = stack.realtime
-      ? { redact: (text) => text.replaceAll(stack.realtime.key, "[fake key omitted]") }
-      : undefined
     await withEngines(options, rep, async (engine, browser) => {
       const layout = options.layouts[0]
       // Each engine opens a fresh simulated app. Re-establish its owned
@@ -20959,7 +20956,6 @@ await main(
               )
                 throw new Error("the prior engine left a fake voice key saved")
             }),
-          voiceReport,
         )
         if (!fixture.ok) return
       } else await stack.vault.unlock()
@@ -21079,7 +21075,6 @@ await main(
                 ? voiceFixtureEvidence(stack, INSTANCE, failures, action)
                 : action()
             },
-            step.kind === "voice" ? voiceReport : undefined,
           )
           if (!entry.ok) {
             stopped = `${name} did not hold`
@@ -21147,4 +21142,5 @@ await main(
     })
   },
   startStack,
+  (text) => text.replaceAll(FAKE_VOICE_KEY, "[fake key omitted]"),
 )

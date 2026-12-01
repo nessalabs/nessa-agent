@@ -7,6 +7,7 @@
  * something could not run — the server did not start, a browser is missing,
  * or what a step needs to begin was not on the page.
  */
+import { AsyncLocalStorage } from "node:async_hooks"
 import { spawnSync } from "node:child_process"
 import { mkdirSync, writeFileSync } from "node:fs"
 import { createRequire } from "node:module"
@@ -16,6 +17,15 @@ import { parseArgs } from "node:util"
 import { applyLines } from "./page-lines.mjs"
 
 const require = createRequire(import.meta.url)
+const evidenceSanitizer = new AsyncLocalStorage()
+
+export const withEvidenceSanitizer = (sanitize, body) =>
+  evidenceSanitizer.run(sanitize, body)
+
+export function sanitizeEvidence(text) {
+  const sanitize = evidenceSanitizer.getStore()
+  return sanitize ? sanitize(text) : text
+}
 
 /**
  * The Chromium channel a check uses when none is given. A machine without
@@ -198,7 +208,7 @@ export function recordIfLeftOut(rep, mode, name, devOnly, fields) {
 export function statusOf(results) {
   const counted = results.filter((result) => !result.skipped)
   const broke = counted.some(
-    (r) => !r.cannotRun && ((r.failures ?? []).length > 0 || Boolean(r.error)),
+    (r) => (r.failures ?? []).length > 0 || (!r.cannotRun && Boolean(r.error)),
   )
   if (broke) return 1
   if (counted.length === 0 || counted.some((r) => r.cannotRun)) return 2
@@ -226,7 +236,8 @@ export function overallStatus(verdicts) {
 }
 
 /** Diagnostics: stderr only, so stdout stays data. */
-export const log = (...parts) => process.stderr.write(`${parts.join(" ")}\n`)
+export const log = (...parts) =>
+  process.stderr.write(`${sanitizeEvidence(parts.join(" "))}\n`)
 export const verbose = (options, ...parts) => {
   if (options.verbose) log(...parts)
 }
@@ -338,7 +349,7 @@ export function report(check, options) {
         ...extra,
         results,
       }
-      const raw = `${JSON.stringify(document, null, 2)}\n`
+      const raw = sanitizeEvidence(`${JSON.stringify(document, null, 2)}\n`)
       const json = options.out ? formattedJson(raw, options.out) : raw
       if (options.out) {
         const path = resolve(options.out)
@@ -423,17 +434,17 @@ const thrownDescription = (error) => {
  * also retain their original cause in the result and stderr diagnostics, since
  * the cause is otherwise absent from the stack.
  */
-export function resultOfThrown(base, error, { redact = (text) => text } = {}) {
+export function resultOfThrown(base, error) {
   const cannotRun = error instanceof CannotRun
   const contained = error instanceof AggregateError ? error.errors : []
   const cause = recoveryCause(error)
   if (!cannotRun) {
-    log(redact(thrownDiagnostic(error)))
-    if (cause !== undefined) log("caused by:", redact(thrownDiagnostic(error.cause)))
+    log(thrownDiagnostic(error))
+    if (cause !== undefined) log("caused by:", thrownDiagnostic(error.cause))
     for (const failure of contained) {
-      log("contained failure:", redact(thrownDiagnostic(failure)))
+      log("contained failure:", thrownDiagnostic(failure))
       if (recoveryCause(failure) !== undefined)
-        log("caused by:", redact(thrownDiagnostic(failure.cause)))
+        log("caused by:", thrownDiagnostic(failure.cause))
     }
   }
   const description = [
@@ -443,7 +454,7 @@ export function resultOfThrown(base, error, { redact = (text) => text } = {}) {
   return {
     ...base,
     cannotRun,
-    error: `${cannotRun ? "could not run: " : ""}${redact(description)}`,
+    error: `${cannotRun ? "could not run: " : ""}${description}`,
   }
 }
 

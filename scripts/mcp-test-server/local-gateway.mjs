@@ -264,7 +264,11 @@ export async function startLocalGateway(o) {
     try {
       if (o.evidence) {
         mkdirSync(o.evidence, { recursive: true })
-        writeFileSync(join(o.evidence, "gateway.log"), output.join(""))
+        const log = output.join("")
+        writeFileSync(
+          join(o.evidence, "gateway.log"),
+          o.sanitizeEvidence ? o.sanitizeEvidence(log) : log,
+        )
         writeFileSync(
           join(o.evidence, "gateway-status.json"),
           `${JSON.stringify(status, null, 2)}\n`,

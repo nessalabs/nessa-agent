@@ -71,6 +71,31 @@ preparation and the browser step, including a skipped or failed reset:
 | A step or reset fails | Preserve its original failure and inspect both evidence sources before reporting | A leak or unreadable evidence is reported alongside the original failure |
 | The next Talk starts | Press Talk without replacing the window or vault | The original no-key prompt checks still hold |
 
+### Publishing stress evidence
+
+The harness keeps the captured evidence intact for its assertions. The CLI
+and the gateway log writer sanitize copies when publishing text. The gateway
+writer receives the joined log after the streams drain, including on a failed
+start. The harness chooses its exit status after cleanup can add evidence.
+
+```mermaid
+stateDiagram-v2
+    [*] --> Collecting
+    Collecting --> Closing: resolve or run returns or throws
+    Closing --> Reporting: cleanup returns or throws
+    Reporting --> Failed: an assertion or unexpected error was recorded
+    Reporting --> CouldNotRun: only setup was refused or nothing ran
+    Reporting --> Held: all counted checks held
+```
+
+| Ordering | Expected published evidence and verdict |
+| --- | --- |
+| Renderer lines arrive with a result, on failed admission, or at page close | The CLI sanitizes the merged report and stderr without changing the captured lines before classification |
+| Gateway output arrives during shutdown | The private log contains the final output; only a sanitized copy is written to the evidence file before private data is removed |
+| Evidence fails and setup also throws `CannotRun` | Both causes are reported; the assertion determines exit 1 |
+| Evidence holds and setup throws `CannotRun` | Setup remains visible and determines exit 2 |
+| Cleanup adds an error after a failed or refused step | Both causes are reported before the final verdict; a cleanup fault cannot be reported as success |
+
 A large-workspace measurement is specified in
 [UI workspace load](../docs/design/ui-workspace-load.md). The seeded page is
 opt-in (`workspace-load.mjs`). Startup, the pane cap, and one long transcript
