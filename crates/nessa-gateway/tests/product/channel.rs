@@ -2,7 +2,9 @@
 //! the default channel first and never answers past one frame; each refusal
 //! has its own code.
 use super::*;
-use crate::conversation::domain::{ChannelFolder, ChannelParts, DefaultCoordinator};
+use crate::conversation::domain::{
+    ChannelFolder, ChannelParts, DefaultCoordinator, MAX_CHANNEL_TWINS, MAX_TWIN_GATEWAY_BYTES,
+};
 use crate::conversation_test_support::absolute;
 use nessa_auth::domain::{OrganizationId, PrincipalId};
 use nessa_protocol::conversation::domain::ConversationId;
@@ -87,15 +89,17 @@ fn stored(n: u8, notes: &str) -> Channel {
 }
 
 #[test]
-fn a_list_starts_with_the_default_channel_and_lists_no_notes() {
+fn a_list_starts_with_the_default_channel_and_lists_notes_but_not_files() {
     let coordinator = ConversationId::new("6f1c3a52-0b7e-4d3a-9c55-2b8e1f0a9d41").unwrap();
     let list = listed(
         ChannelListing {
             default: Some(DefaultChannel {
                 folder: absolute("/work/default"),
                 coordinator: Some(DefaultCoordinator::new(coordinator.clone(), true)),
+                place: ChannelPlace::here(),
             }),
             channels: vec![stored(1, "private notes")],
+            places: Default::default(),
         },
         None,
     );
@@ -106,9 +110,11 @@ fn a_list_starts_with_the_default_channel_and_lists_no_notes() {
         json!({
             "channelId": "default", "name": "Conversations", "folder": absolute("/work/default"),
             "folderMade": false, "agent": null, "model": null, "approvalMode": "ask",
-            "createdAtMs": 0,
+            "notes": "", "createdAtMs": 0,
             "coordinatorConversationId": coordinator.to_string(),
-            "coordinatorOn": true
+            "coordinatorOn": true,
+            "place": { "version": 0, "homeBox": null, "twins": [] },
+            "twinOf": null
         })
     );
     // With no channel store there is none to name.
@@ -117,8 +123,10 @@ fn a_list_starts_with_the_default_channel_and_lists_no_notes() {
             default: Some(DefaultChannel {
                 folder: absolute("/work/default"),
                 coordinator: None,
+                place: ChannelPlace::here(),
             }),
             channels: vec![],
+            places: Default::default(),
         },
         None,
     );
@@ -132,12 +140,16 @@ fn a_list_starts_with_the_default_channel_and_lists_no_notes() {
     assert_eq!(wire["channels"][1]["coordinatorOn"], true);
     assert_eq!(wire["channels"][1]["agent"], "claude");
     assert_eq!(wire["channels"][1]["approvalMode"], "auto");
-    assert!(!wire.to_string().contains("private notes"));
+    // Its notes are listed, so a twin on a box can be told the same; its
+    // files are paths on this gateway and are not.
+    assert_eq!(wire["channels"][1]["notes"], "private notes");
+    assert!(wire["channels"][1].get("resources").is_none());
     assert!(list.complete);
     let without = listed(
         ChannelListing {
             default: None,
             channels: vec![],
+            places: Default::default(),
         },
         None,
     );
@@ -173,6 +185,27 @@ fn long(index: u16) -> Channel {
         u64::from(index),
     )
     .unwrap()
+    .with_twin_of(Some(
+        TwinOf::new(
+            &"g".repeat(MAX_TWIN_GATEWAY_BYTES),
+            ChannelId::default_channel(),
+        )
+        .unwrap(),
+    ))
+}
+
+fn fullest_place() -> ChannelPlace {
+    (0..MAX_CHANNEL_TWINS).fold(ChannelPlace::here(), |place, index| {
+        place
+            .homed(Some(
+                &ChannelTwin::new(
+                    PlaceBox::new(&format!("00000000-0000-4000-8000-{index:012}")).unwrap(),
+                    ChannelId::from_random([index as u8; 10]),
+                )
+                .unwrap(),
+            ))
+            .unwrap()
+    })
 }
 
 #[test]
@@ -185,8 +218,13 @@ fn a_list_longer_than_a_frame_is_paged_and_every_channel_is_listed_once() {
                 ConversationId::new("6f1c3a52-0b7e-4d3a-9c55-2b8e1f0a9d41").unwrap(),
                 true,
             )),
+            place: fullest_place(),
         }),
         channels: channels.clone(),
+        places: channels
+            .iter()
+            .map(|channel| (channel.id().clone(), fullest_place()))
+            .collect(),
     };
     let mut seen = Vec::new();
     let mut after: Option<ChannelId> = None;
@@ -253,6 +291,8 @@ fn each_refusal_has_its_own_code() {
         (ChannelError::Forbidden, "forbidden"),
         (ChannelError::InvalidInput, "invalid_request"),
         (ChannelError::Unavailable, "temporarily_unavailable"),
+        (ChannelError::PlaceChanged, "place_changed"),
+        (ChannelError::BoxNotFound, "box_not_found"),
     ] {
         assert_eq!(code(refused("r", error)), expected);
     }
@@ -264,4 +304,72 @@ fn a_channel_has_no_placement_to_change() {
         nessa_protocol::product::generated::action_for_method("channel.setPlacement"),
         None
     );
+}
+
+#[test]
+fn a_listed_channel_carries_its_place_and_its_root() {
+    let box_id = "0b9d2f3e-1c4a-4f6b-8a7d-2e5c9f1b3a40";
+    let twin = ChannelTwin::new(
+        PlaceBox::new(box_id).unwrap(),
+        ChannelId::new("ch_bbbbbbbbbb").unwrap(),
+    )
+    .unwrap();
+    let place = ChannelPlace::here().homed(Some(&twin)).unwrap();
+    let made = stored(1, "").with_twin_of(Some(
+        TwinOf::new("gw_mac", ChannelId::default_channel()).unwrap(),
+    ));
+    let list = listed(
+        ChannelListing {
+            default: None,
+            channels: vec![made.clone(), stored(2, "")],
+            places: [(made.id().clone(), place)].into_iter().collect(),
+        },
+        None,
+    );
+    let wire = serde_json::to_value(&list).unwrap();
+    assert_eq!(
+        wire["channels"][0]["place"],
+        json!({ "version": 1, "homeBox": box_id, "twins": [{ "box": box_id, "channel": "ch_bbbbbbbbbb" }] })
+    );
+    assert_eq!(
+        wire["channels"][0]["twinOf"],
+        json!({ "gateway": "gw_mac", "channel": "default" })
+    );
+    assert_eq!(
+        wire["channels"][1]["place"],
+        json!({ "version": 0, "homeBox": null, "twins": [] })
+    );
+    assert_eq!(wire["channels"][1]["twinOf"], json!(null));
+}
+
+#[test]
+fn a_home_or_a_root_that_is_not_one_is_refused_before_the_service() {
+    let box_id = "0b9d2f3e-1c4a-4f6b-8a7d-2e5c9f1b3a40";
+    let read = |value: serde_json::Value| {
+        twin(
+            &serde_json::from_value::<nessa_protocol::product::generated::ChannelTwin>(value)
+                .unwrap(),
+        )
+    };
+    assert!(read(json!({ "box": box_id, "channel": "ch_bbbbbbbbbb" })).is_some());
+    for refused in [
+        json!({ "box": box_id.to_uppercase(), "channel": "ch_bbbbbbbbbb" }),
+        json!({ "box": "box", "channel": "ch_bbbbbbbbbb" }),
+        json!({ "box": box_id, "channel": "default" }),
+    ] {
+        assert!(read(refused.clone()).is_none(), "{refused}");
+    }
+    let rooted = |twin_of: serde_json::Value| {
+        channel_request(&params(json!({
+            "requestId": "r", "name": "x", "agent": "codex", "model": "m", "twinOf": twin_of
+        })))
+    };
+    assert_eq!(
+        rooted(json!({ "gateway": "gw_mac", "channel": "default" }))
+            .unwrap()
+            .twin_of,
+        Some(TwinOf::new("gw_mac", ChannelId::default_channel()).unwrap())
+    );
+    assert!(rooted(json!({ "gateway": "gw\nmac", "channel": "default" })).is_none());
+    assert!(rooted(json!({ "gateway": "g".repeat(201), "channel": "default" })).is_none());
 }

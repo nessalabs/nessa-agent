@@ -23,6 +23,7 @@ pub fn router(product: crate::product::ProductRouteState) -> Router {
             "/onboarding/agents",
             get(agents_handler::handle_http_agents),
         )
+        .route("/preview/{channel}", get(crate::product::preview::upgrade))
         .route("/session", get(product_upgrade))
         .route("/browser/login", post(browser::login))
         .route("/browser/check", post(browser::check))

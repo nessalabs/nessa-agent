@@ -43,8 +43,13 @@ const desktopRoles = [
   "sidebar",
   "panelRight",
   "chatContext",
+  // A published file's own window, app and listing
+  "openWindow",
+  "installApp",
+  "refresh",
   // Where a chat's agent runs
   "device",
+  "cloudDevice",
   "sessionList",
   "splitRight",
   "splitDown",
@@ -134,6 +139,8 @@ const desktopRoles = [
   "lastWeek",
   "lastMonth",
   "tag",
+  "decision",
+  "branch",
 ] as const
 
 export const desktopIconRoles = [...designSystemRoles, ...desktopRoles] as const

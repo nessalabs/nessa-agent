@@ -1,6 +1,7 @@
 //! Current agent observations for readiness and cold conversation opening.
 //!
-//! Composition owns the relationship between static OpenCode policy, launch
+//! Composition owns the relationship between each keyed agent's static policy
+//! (OpenCode, Kiro), launch
 //! evidence, credentials, and provider construction. Readiness and a cold slot
 //! each take a fresh observation; packaged observations read the managed store
 //! and stage-scoped credential source, while standalone observations retain the
@@ -9,14 +10,14 @@
 //!
 //! ```text
 //! readiness ─┐
-//!            ├─▶ CurrentAgentResolver ─▶ effective OpenCode profile
+//!            ├─▶ CurrentAgentResolver ─▶ effective keyed profile, per agent
 //! cold slot ─┘                         ├─▶ fresh managed evidence, when packaged
 //!                                      ├─▶ owned provider generation
 //!                                      └─▶ automatic warm-up lane
 //! ```
 //!
-//! Arrows are calls. OpenCode's blocking observation has one bounded lane.
-//! Deleting OpenCode's own record of a session observes the current generation
+//! Arrows are calls. Keyed agents' blocking observations share one bounded
+//! lane. Deleting a keyed agent's own record of a session observes the current generation
 //! the same way, in the same lane, and asks that generation's binding
 //! ([`CurrentAgentEraser`]). The
 //! blocking task owns its permit through actual completion, even when its
@@ -46,13 +47,13 @@ use nessa_sdk::infrastructure::{
 use tokio::sync::Semaphore;
 
 use super::{
-    agent::{self, AgentRuntime, AgentsConfig, ProviderDependencies},
+    agent::{self, AgentRuntime, AgentsConfig, ProviderDependencies, ValidatedKeyedPolicy},
     installed_launch::{installed_launch, supports_installed_launch, InstalledLaunch},
-    managed_adapter::ManagedAdapter,
-    opencode_profile::{
-        captured_credential_environment, EffectiveOpenCodeProfile, OpenCodeCredentialMode,
-        OpenCodeProfile,
+    keyed_profile::{
+        captured_credential_environment, is_keyed, EffectiveKeyedProfile, KeyedCredentialMode,
+        KeyedProfile,
     },
+    managed_adapter::ManagedAdapter,
     warm_up::{CurrentOpenCodeWarmUp, CurrentWarmUpAdmission},
 };
 use crate::{
@@ -84,7 +85,7 @@ pub(super) struct CurrentAgentResolver {
     probe_cleanup: Arc<Mutex<HashMap<AgentId, ProbeCleanup>>>,
     fixed_probe: Arc<LocalAgentProbe>,
     config: AgentsConfig,
-    opencode: Arc<EffectiveOpenCodeProfile>,
+    keyed: Arc<HashMap<AgentId, EffectiveKeyedProfile>>,
     store: Arc<dyn RuntimeStore>,
     host: HostPlatform,
     credentials: Arc<dyn AgentCredentialSource>,
@@ -100,7 +101,7 @@ pub(super) struct CurrentAgentResolverInput {
     pub(super) managed_adapters: HashSet<AgentId>,
     pub(super) fixed_probe: LocalAgentProbe,
     pub(super) config: AgentsConfig,
-    pub(super) opencode: EffectiveOpenCodeProfile,
+    pub(super) keyed: Vec<(AgentId, EffectiveKeyedProfile)>,
     pub(super) store: Arc<dyn RuntimeStore>,
     pub(super) host: HostPlatform,
     pub(super) credentials: Arc<dyn AgentCredentialSource>,
@@ -130,7 +131,7 @@ impl CurrentAgentResolver {
             probe_cleanup: Arc::new(Mutex::new(HashMap::new())),
             fixed_probe: Arc::new(input.fixed_probe),
             config: input.config,
-            opencode: Arc::new(input.opencode),
+            keyed: Arc::new(input.keyed.into_iter().collect()),
             store: input.store,
             host: input.host,
             credentials: input.credentials.clone(),
@@ -158,23 +159,30 @@ impl CurrentAgentResolver {
             .copied()
             .chain(self.managed_adapters.iter().copied())
             .collect();
-        if self.opencode.configured().is_some() {
-            configured.insert(AgentId::Opencode);
-        }
+        configured.extend(self.configured_keyed());
         configured
     }
 
-    /// Register how OpenCode deletes its own record of a session, when it is
+    /// The keyed agents configured here.
+    pub(super) fn configured_keyed(&self) -> Vec<AgentId> {
+        self.keyed
+            .iter()
+            .filter(|(_, profile)| profile.configured().is_some())
+            .map(|(agent, _)| *agent)
+            .collect()
+    }
+
+    /// Register how each keyed agent deletes its own record of a session, when it is
     /// configured here: by its current generation, observed on each ask
     /// (`opencode_is_registered_to_delete_sessions_only_when_configured`).
     pub(super) fn register_session_eraser(
         self: &Arc<Self>,
         erasers: &mut crate::conversation::application::ProviderSessionErasers,
     ) {
-        if self.opencode.configured().is_some() {
+        for agent in self.configured_keyed() {
             erasers.register(
-                AgentId::Opencode,
-                Arc::new(CurrentAgentEraser::new(self.clone(), AgentId::Opencode)),
+                agent,
+                Arc::new(CurrentAgentEraser::new(self.clone(), agent)),
             );
         }
         for agent in &self.managed_adapters {
@@ -349,13 +357,18 @@ impl CurrentAgentResolver {
         .map_err(|_| ConversationError::Unavailable)?
     }
 
-    fn observe_opencode(&self) -> Observation {
+    fn keyed_profile(&self, agent: AgentId) -> Option<&KeyedProfile> {
+        self.keyed
+            .get(&agent)
+            .and_then(EffectiveKeyedProfile::configured)
+    }
+
+    fn observe_keyed(&self, agent: AgentId, model: Option<&str>) -> Observation {
         let profile = self
-            .opencode
-            .configured()
+            .keyed_profile(agent)
             .expect("unconfigured profiles return before observation");
-        let launch = self.opencode_runtime(profile);
-        let credential = self.opencode_credential(profile);
+        let launch = self.keyed_runtime(profile);
+        let credential = self.keyed_credential(profile);
         let installed = match &launch {
             Ok(Some(_)) => Ok(true),
             Ok(None) => Ok(false),
@@ -373,27 +386,34 @@ impl CurrentAgentResolver {
         let mut configured = true;
         let provider = match (launch, credential) {
             (Ok(Some(runtime)), Ok(Some(credential))) => {
-                let environment = opencode_environment(credential);
-                match agent::provider_for(
-                    AgentId::Opencode,
-                    &self.config,
-                    &runtime,
-                    &self.provider,
-                    environment,
-                    profile.validated(),
-                ) {
-                    Ok(provider) => Ok(Some(provider)),
-                    Err(error) => {
-                        tracing::error!(%error, "current OpenCode provider could not be built");
-                        configured = false;
-                        Err(crate::conversation::application::ConversationError::AgentNotConfigured)
+                match self.keyed_policy(profile, runtime, model) {
+                    Err(error) => Err(error),
+                    Ok((runtime, policy)) => {
+                        let policy = policy.as_ref().unwrap_or_else(|| profile.validated());
+                        match agent::provider_for(
+                            agent,
+                            &self.config,
+                            &runtime,
+                            &self.provider,
+                            keyed_environment(profile, credential),
+                            policy,
+                        ) {
+                            Ok(provider) => Ok(Some(provider)),
+                            Err(error) => {
+                                tracing::error!(
+                                    agent = agent.name(),
+                                    %error,
+                                    "current keyed agent provider could not be built"
+                                );
+                                configured = false;
+                                Err(ConversationError::AgentNotConfigured)
+                            }
+                        }
                     }
                 }
             }
             (Ok(None), _) | (_, Ok(None)) => Ok(None),
-            (Err(_), _) | (_, Err(_)) => {
-                Err(crate::conversation::application::ConversationError::Unavailable)
-            }
+            (Err(_), _) | (_, Err(_)) => Err(ConversationError::Unavailable),
         };
         Observation {
             evidence: configured.then_some(evidence),
@@ -401,29 +421,51 @@ impl CurrentAgentResolver {
         }
     }
 
-    /// How the current OpenCode generation deletes its own record of a
-    /// session: `None` when it is not installed or has no credential now.
-    fn opencode_session_eraser(
+    /// The runtime and policy for `model`: the profile's own when no other is
+    /// asked for, a freshly validated one when the agent runs a model per
+    /// conversation, and a refusal otherwise.
+    fn keyed_policy(
         &self,
+        profile: &KeyedProfile,
+        mut runtime: AgentRuntime,
+        model: Option<&str>,
+    ) -> Result<(AgentRuntime, Option<ValidatedKeyedPolicy>), ConversationError> {
+        let Some(model) = model.filter(|model| *model != profile.model_id()) else {
+            return Ok((runtime, None));
+        };
+        if !profile.spec().model_per_conversation {
+            return Err(ConversationError::ModelUnavailable);
+        }
+        runtime.model = model.to_owned();
+        let policy = agent::validate_keyed_policy(profile.spec().agent, &self.config, &runtime)
+            .map_err(|error| {
+                tracing::warn!(%error, "a conversation's keyed agent model could not be composed");
+                ConversationError::ModelUnavailable
+            })?;
+        Ok((runtime, Some(policy)))
+    }
+
+    /// How the current generation of a keyed agent deletes its own record of
+    /// a session: `None` when it is not installed or has no credential now.
+    fn keyed_session_eraser(
+        &self,
+        agent: AgentId,
     ) -> Result<Option<Arc<dyn ProviderSessionEraser>>, ConversationError> {
-        let Some(profile) = self.opencode.configured() else {
+        let Some(profile) = self.keyed_profile(agent) else {
             return Ok(None);
         };
-        match (
-            self.opencode_runtime(profile),
-            self.opencode_credential(profile),
-        ) {
+        match (self.keyed_runtime(profile), self.keyed_credential(profile)) {
             (Ok(Some(runtime)), Ok(Some(credential))) => agent::session_eraser_for(
-                AgentId::Opencode,
+                agent,
                 &self.config,
                 &runtime,
                 &self.provider,
-                opencode_environment(credential),
+                keyed_environment(profile, credential),
                 profile.validated(),
             )
             .map(Some)
             .map_err(|error| {
-                tracing::error!(%error, "current OpenCode binding could not be built to delete a session");
+                tracing::error!(agent = agent.name(), %error, "current binding could not be built to delete a session");
                 ConversationError::AgentNotConfigured
             }),
             (Ok(None), _) | (_, Ok(None)) => Ok(None),
@@ -431,24 +473,25 @@ impl CurrentAgentResolver {
         }
     }
 
-    fn opencode_runtime(
-        &self,
-        profile: &OpenCodeProfile,
-    ) -> Result<Option<AgentRuntime>, ProbeFailure> {
+    fn keyed_runtime(&self, profile: &KeyedProfile) -> Result<Option<AgentRuntime>, ProbeFailure> {
+        let agent = profile.spec().agent;
         if profile.managed() {
-            return match installed_launch(AgentId::Opencode, &self.host, self.store.as_ref()) {
+            return match installed_launch(agent, &self.host, self.store.as_ref()) {
                 Ok(InstalledLaunch::Ready(command)) => Ok(profile.managed_runtime(command)),
                 Ok(InstalledLaunch::Missing) => Ok(None),
                 Ok(InstalledLaunch::UnsupportedHost) => {
-                    tracing::error!("configured managed OpenCode host became unsupported");
+                    tracing::error!(
+                        agent = agent.name(),
+                        "configured managed host became unsupported"
+                    );
                     Err(ProbeFailure::Unanswered)
                 }
                 Ok(InstalledLaunch::Unknown(failure)) => {
-                    tracing::warn!(%failure, "managed OpenCode installation state is unknown");
+                    tracing::warn!(agent = agent.name(), %failure, "managed installation state is unknown");
                     Err(ProbeFailure::Unanswered)
                 }
                 Err(error) => {
-                    tracing::error!(%error, "managed OpenCode release could not be resolved");
+                    tracing::error!(agent = agent.name(), %error, "managed release could not be resolved");
                     Err(ProbeFailure::Unanswered)
                 }
             };
@@ -467,14 +510,11 @@ impl CurrentAgentResolver {
         Ok(Some(runtime))
     }
 
-    fn opencode_credential(
-        &self,
-        profile: &OpenCodeProfile,
-    ) -> Result<Option<OsString>, ProbeFailure> {
+    fn keyed_credential(&self, profile: &KeyedProfile) -> Result<Option<OsString>, ProbeFailure> {
         match profile.credential() {
-            OpenCodeCredentialMode::ScopedStore => self
+            KeyedCredentialMode::ScopedStore => self
                 .credentials
-                .read(AgentId::Opencode)
+                .read(profile.spec().agent)
                 .map_err(|_| ProbeFailure::Unanswered)
                 .and_then(|credential| match credential {
                     Some(value) if value.kind() == AgentCredentialKind::ApiKey => {
@@ -483,40 +523,49 @@ impl CurrentAgentResolver {
                     Some(_) => Err(ProbeFailure::Unanswered),
                     None => Ok(None),
                 }),
-            OpenCodeCredentialMode::CapturedEnvironment(credential) => {
+            KeyedCredentialMode::CapturedEnvironment(credential) => {
                 captured_credential_environment(credential)
             }
         }
     }
 
-    async fn resolve_opencode(
+    /// Resolve a keyed agent from a fresh observation. Only OpenCode's
+    /// default generation goes through the warm-up lane, which is OpenCode's.
+    async fn resolve_keyed(
         &self,
-    ) -> Result<Option<ConversationAgent>, crate::conversation::application::ConversationError>
-    {
+        agent: AgentId,
+        model: Option<String>,
+    ) -> Result<Option<ConversationAgent>, ConversationError> {
         loop {
-            let permit =
-                self.slots.clone().acquire_owned().await.map_err(|_| {
-                    crate::conversation::application::ConversationError::Unavailable
-                })?;
+            let permit = self
+                .slots
+                .clone()
+                .acquire_owned()
+                .await
+                .map_err(|_| ConversationError::Unavailable)?;
             let source = self.clone();
+            let requested = model.clone();
             let observation = tokio::task::spawn_blocking(move || {
                 let _permit = permit;
-                source.observe_opencode().provider
+                source.observe_keyed(agent, requested.as_deref()).provider
             })
             .await
-            .map_err(|_| crate::conversation::application::ConversationError::Unavailable)??;
-            let Some(mut agent) = observation else {
+            .map_err(|_| ConversationError::Unavailable)??;
+            let Some(mut built) = observation else {
                 return Ok(None);
             };
-            match self.warm_up.admit(&agent)? {
+            if agent != AgentId::Opencode {
+                return Ok(Some(built));
+            }
+            match self.warm_up.admit(&built)? {
                 CurrentWarmUpAdmission::Prepared(prepared) => {
-                    agent.readiness = Some(Arc::new(prepared));
-                    return Ok(Some(agent));
+                    built.readiness = Some(Arc::new(prepared));
+                    return Ok(Some(built));
                 }
                 CurrentWarmUpAdmission::Reobserve(wait) => {
-                    // `agent` owns this observation's credential-bearing provider.
+                    // `built` owns this observation's credential-bearing provider.
                     // Drop it before waiting, then rebuild every external fact.
-                    drop(agent);
+                    drop(built);
                     wait.released().await;
                 }
             }
@@ -547,7 +596,11 @@ impl CurrentAgentResolver {
                 }
             }
             let _resolving = Resolving(source.clone());
-            let result = tokio::time::timeout(RESOLUTION_DEADLINE, source.resolve_opencode()).await;
+            let result = tokio::time::timeout(
+                RESOLUTION_DEADLINE,
+                source.resolve_keyed(AgentId::Opencode, None),
+            )
+            .await;
             match result {
                 Ok(Ok(_)) => {}
                 Ok(Err(error)) => tracing::warn!(%error, "OpenCode warm-up could not be resolved"),
@@ -570,17 +623,17 @@ impl AgentProbe for CurrentAgentResolver {
             };
             return Some(self.managed_evidence(agent));
         }
-        if agent != AgentId::Opencode {
+        if !is_keyed(agent) {
             return self.fixed_probe.evidence(agent);
         }
-        self.opencode.configured()?;
+        self.keyed_profile(agent)?;
         let Ok(permit) = self.slots.clone().try_acquire_owned() else {
             return Some(AgentProbeEvidence {
                 installed: Err(ProbeFailure::Unanswered),
                 authenticated: Some(Err(ProbeFailure::Unanswered)),
             });
         };
-        let observation = self.observe_opencode().evidence;
+        let observation = self.observe_keyed(agent, None).evidence;
         drop(permit);
         observation
     }
@@ -609,8 +662,8 @@ impl CurrentAgentResolver {
             ConversationApprovalMode::Auto => ApprovalMode::Auto,
             ConversationApprovalMode::Full => ApprovalMode::Full,
         };
-        if agent == AgentId::Opencode {
-            if self.opencode.configured().is_none() {
+        if is_keyed(agent) {
+            if self.keyed_profile(agent).is_none() {
                 return Ok(None);
             }
             if mode != ConversationApprovalMode::Ask {
@@ -623,11 +676,12 @@ impl CurrentAgentResolver {
                 .await
                 .map_err(|_| ConversationError::Unavailable)?;
             let source = self.clone();
+            let requested = model.clone();
             let observed = tokio::time::timeout(
                 RESOLUTION_DEADLINE,
                 tokio::task::spawn_blocking(move || {
                     let _permit = permit;
-                    source.observe_opencode().provider
+                    source.observe_keyed(agent, Some(&requested)).provider
                 }),
             )
             .await
@@ -647,7 +701,7 @@ impl CurrentAgentResolver {
         let offered = match agent {
             AgentId::Claude => ClaudeAcpProvider::approval_modes(&model),
             AgentId::Codex => CodexAcpProvider::approval_modes(&model),
-            AgentId::Opencode => unreachable!(),
+            AgentId::Opencode | AgentId::Kiro => unreachable!(),
         };
         if !offered.iter().any(|choice| choice.id == selected) {
             return Err(ConversationError::ApprovalModeUnavailable);
@@ -686,16 +740,16 @@ impl ConversationAgentSource for CurrentAgentResolver {
                 .clone();
             return Box::pin(self.resolve_managed(agent, model, ApprovalMode::Ask));
         }
-        if agent != AgentId::Opencode {
+        if !is_keyed(agent) {
             let configured = self.fixed.get(&agent).cloned();
             return Box::pin(async move { Ok(configured) });
         }
-        if self.opencode.configured().is_none() {
+        if self.keyed_profile(agent).is_none() {
             return Box::pin(async { Ok(None) });
         }
         let source = self.clone();
         Box::pin(async move {
-            tokio::time::timeout(RESOLUTION_DEADLINE, source.resolve_opencode())
+            tokio::time::timeout(RESOLUTION_DEADLINE, source.resolve_keyed(agent, None))
                 .await
                 .map_err(|_| crate::conversation::application::ConversationError::Unavailable)?
         })
@@ -712,12 +766,20 @@ impl ConversationAgentSource for CurrentAgentResolver {
             ConversationApprovalMode::Auto => ApprovalMode::Auto,
             ConversationApprovalMode::Full => ApprovalMode::Full,
         };
-        if agent == AgentId::Opencode {
+        if is_keyed(agent) {
             if mode != ConversationApprovalMode::Ask {
                 return Box::pin(async { Err(ConversationError::ApprovalModeUnavailable) });
             }
+            if self.keyed_profile(agent).is_none() {
+                return Box::pin(async { Ok(None) });
+            }
             return Box::pin(async move {
-                let configured = self.resolve(agent).await?;
+                let configured = tokio::time::timeout(
+                    RESOLUTION_DEADLINE,
+                    self.resolve_keyed(agent, Some(model.to_owned())),
+                )
+                .await
+                .map_err(|_| ConversationError::Unavailable)??;
                 match configured {
                     Some(value) if value.provider.identity().model_id() != model => {
                         Err(ConversationError::ModelUnavailable)
@@ -733,7 +795,7 @@ impl ConversationAgentSource for CurrentAgentResolver {
         let offered = match agent {
             AgentId::Claude => ClaudeAcpProvider::approval_modes(model),
             AgentId::Codex => CodexAcpProvider::approval_modes(model),
-            AgentId::Opencode => unreachable!(),
+            AgentId::Opencode | AgentId::Kiro => unreachable!(),
         };
         if !offered.iter().any(|choice| choice.id == selected) {
             return Box::pin(async { Err(ConversationError::ApprovalModeUnavailable) });
@@ -803,7 +865,7 @@ impl ConversationAgentSource for CurrentAgentResolver {
     }
 }
 
-/// OpenCode's current generation, asked to delete its own record of a session.
+/// A keyed agent's current generation, asked to delete its own record of a session.
 ///
 /// Built from a fresh observation on every ask, in the resolver's one blocking
 /// lane, as a cold conversation's provider is: not installed, or with no
@@ -841,8 +903,8 @@ impl CurrentAgentEraser {
             .map_err(|_| ConversationError::Unavailable)?;
         let eraser = tokio::task::spawn_blocking(move || {
             let _permit = permit;
-            if agent == AgentId::Opencode {
-                resolver.opencode_session_eraser()
+            if is_keyed(agent) {
+                resolver.keyed_session_eraser(agent)
             } else {
                 let runtime = resolver
                     .config
@@ -884,9 +946,12 @@ impl ProviderSessionEraser for CurrentAgentEraser {
     }
 }
 
-/// The environment the current OpenCode generation is launched with.
-fn opencode_environment(credential: OsString) -> BTreeMap<OsString, OsString> {
-    BTreeMap::from([(OsString::from("OPENCODE_API_KEY"), credential)])
+/// The environment the current generation of a keyed agent is launched with.
+fn keyed_environment(profile: &KeyedProfile, credential: OsString) -> BTreeMap<OsString, OsString> {
+    BTreeMap::from([(
+        OsString::from(profile.spec().credential_variable),
+        credential,
+    )])
 }
 
 fn path_is_file(path: &Path) -> Result<bool, ProbeFailure> {

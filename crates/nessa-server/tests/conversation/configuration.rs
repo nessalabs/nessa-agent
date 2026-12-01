@@ -491,7 +491,7 @@ fn packaged_opencode_policy_validates_against_the_catalog_nessa_ships() {
     .unwrap();
 
     let runtime = config.runtime(AgentId::Opencode).unwrap();
-    let validated = validate_opencode_policy(&config, runtime).unwrap();
+    let validated = validate_keyed_policy(AgentId::Opencode, &config, runtime).unwrap();
     assert_eq!(validated.model().key().model_id(), "opencode/minimax-m3");
 }
 
@@ -545,7 +545,7 @@ fn no_opencode_model_nessa_ships_can_be_sent_an_image() {
         assert_eq!(
             image_limits(
                 &config,
-                Some(&model_by_id(AgentId::Opencode, &config, model).unwrap()),
+                &[&model_by_id(AgentId::Opencode, &config, model).unwrap()],
             )
             .unwrap(),
             None,
@@ -571,10 +571,10 @@ fn a_deferred_managed_model_still_bounds_the_shared_image_store() {
     }))
     .unwrap();
 
-    assert!(image_limits(&config, None).unwrap().is_some());
+    assert!(image_limits(&config, &[]).unwrap().is_some());
     let current = model_by_id(AgentId::Opencode, &config, "opencode/minimax-m3").unwrap();
     assert_eq!(
-        image_limits(&config, Some(&current)).unwrap(),
+        image_limits(&config, &[&current]).unwrap(),
         None,
         "a cold-resolved model still shares the same attachment store"
     );

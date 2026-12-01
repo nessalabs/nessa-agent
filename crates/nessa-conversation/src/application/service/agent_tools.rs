@@ -27,6 +27,14 @@ pub const ASK_OWNER_TOOL: &str = "ask_owner";
 /// turn the owner started only.
 pub const REQUEST_ACCESS_TOOL: &str = "request_access";
 
+/// The agent tool that reads its conversation's change, admitted under
+/// [`AccessAction::ChangesRead`] in any turn of the owner's.
+pub const READ_CHANGES_TOOL: &str = "read_changes";
+
+/// The agent tool that writes the guide for that change, admitted under
+/// [`AccessAction::ChangesGuideWrite`] in any turn of the owner's.
+pub const SET_CHANGE_GUIDE_TOOL: &str = "set_change_guide";
+
 /// What became of a request for more access.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum AccessRequestOutcome {
@@ -39,6 +47,8 @@ pub enum AccessRequestOutcome {
 /// The agent tool that, given another thread, closes it, and so is also
 /// asked under [`AccessAction::CloseCreated`] on that thread.
 pub const CLOSE_THREAD_TOOL: &str = "close_thread";
+
+pub const PUBLISH_FILE_TOOL: &str = "publish_file";
 
 impl ConversationService {
     /// Keep the question an admitted turn asked its conversation's owner, in
@@ -351,6 +361,9 @@ impl ConversationService {
                 READ_TURN_TOOL => AccessAction::ReadTurns,
                 ASK_OWNER_TOOL => AccessAction::AskOwner,
                 REQUEST_ACCESS_TOOL => AccessAction::RequestAccess,
+                READ_CHANGES_TOOL => AccessAction::ChangesRead,
+                SET_CHANGE_GUIDE_TOOL => AccessAction::ChangesGuideWrite,
+                PUBLISH_FILE_TOOL => AccessAction::PublishFile,
                 _ => AccessAction::AgentTools,
             },
             resource: AccessResource::of(&record),
@@ -433,6 +446,7 @@ impl ConversationService {
             caller,
             source,
             execution,
+            lease,
         })
     }
 }

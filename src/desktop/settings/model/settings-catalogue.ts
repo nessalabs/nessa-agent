@@ -183,7 +183,7 @@ export const settingsEntries = [
     id: "workspace-layout",
     tab: "layout",
     label: "Layout",
-    keywords: "columns sidebar",
+    keywords: "columns sidebar issues board",
   },
   {
     id: "show-session-list",

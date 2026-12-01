@@ -197,8 +197,17 @@ function gateOfLine(items, fileGate, index) {
  */
 const REACHED_FROM_OUTSIDE = ["main"]
 
-export function unreachableOffMacos(sources, root, spared = REACHED_FROM_OUTSIDE) {
-  const gates = fileGates(sources, root)
+/**
+ * Module paths here are spelled with `/`, which is what `modulePaths` builds.
+ * Windows hands the caller backslashes, and a walk that cannot match a single child
+ * places no file at all, so every macOS-only module would read as built
+ * everywhere.
+ */
+const slashed = (path) => path.replaceAll("\\", "/")
+
+export function unreachableOffMacos(given, givenRoot, spared = REACHED_FROM_OUTSIDE) {
+  const sources = new Map([...given].map(([path, source]) => [slashed(path), source]))
+  const gates = fileGates(sources, slashed(givenRoot))
   const parsed = new Map()
   for (const [path, source] of sources) {
     const gate = gates.get(path) ?? EVERY_PLATFORM

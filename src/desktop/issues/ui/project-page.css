@@ -1,0 +1,229 @@
+.project-page {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  height: 100%;
+  color: var(--foreground);
+}
+
+.project-page .issues-view {
+  padding-top: 0;
+}
+
+.project-page .issues-bar {
+  height: 44px;
+}
+
+.project-page .issues-page {
+  padding-top: 24px;
+}
+
+.project-chat .workspace-pane {
+  --workspace-pane-top: 2px;
+}
+
+.project-tabs {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 3px;
+  height: 46px;
+  padding: 0 10px 0 16px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.project-tabs::-webkit-scrollbar {
+  display: none;
+}
+
+.project-tabs-list {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 3px;
+}
+
+.project-tabs-name {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 7px;
+  margin-right: 12px;
+  font-size: 13.5px;
+  user-select: none;
+}
+
+.project-tabs-name .issues-place-glyph {
+  width: 15px;
+  height: 15px;
+  color: var(--desktop-muted);
+}
+
+.project-tabs-name b {
+  font-weight: 600;
+}
+
+.project-tab {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 7px;
+  width: 156px;
+  height: 30px;
+  padding: 0 10px;
+  border-radius: 8px;
+  color: var(--desktop-muted);
+  font-size: 13px;
+  white-space: nowrap;
+  cursor: default;
+  user-select: none;
+  transition:
+    background-color var(--desktop-fast) ease,
+    color var(--desktop-fast) ease;
+}
+
+.project-tab:focus-visible {
+  outline: var(--desktop-focus-outline);
+  outline-offset: 1px;
+}
+
+.project-tab[aria-selected="true"] {
+  background: var(--issues-select);
+  color: var(--foreground);
+}
+
+.project-tab-icon {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+}
+
+.project-tab-icon svg {
+  width: 15px;
+  height: 15px;
+}
+
+.project-tab-icon .project-tab-avatar {
+  width: 18px;
+  height: 18px;
+}
+
+.project-tab-label {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.project-tab-close {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  margin-right: -5px;
+  border-radius: 5px;
+  color: var(--desktop-muted);
+  opacity: 0;
+}
+
+.project-tab[aria-selected="true"] .project-tab-close,
+.project-tab:focus-within .project-tab-close {
+  opacity: 1;
+}
+
+.project-tabs-add {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 7px;
+  color: var(--desktop-muted);
+  transition:
+    background-color var(--desktop-fast) ease,
+    transform var(--desktop-fast) var(--issues-ease);
+}
+
+.project-tabs-add:active {
+  transform: scale(0.94);
+}
+
+.project-tabs-add svg {
+  width: 15px;
+  height: 15px;
+}
+
+.project-tabs-add:focus-visible {
+  outline: var(--desktop-focus-outline);
+  outline-offset: 1px;
+}
+
+@media (hover: hover) {
+  .project-tab:hover {
+    background: var(--issues-hover);
+    color: var(--desktop-ink-2);
+  }
+
+  .project-tab[aria-selected="true"]:hover {
+    background: var(--issues-select);
+    color: var(--foreground);
+  }
+
+  .project-tab:hover .project-tab-close {
+    opacity: 1;
+  }
+
+  .project-tab-close:hover,
+  .project-tabs-add:hover {
+    background: var(--issues-hover);
+    color: var(--foreground);
+  }
+}
+
+.project-tabs-menu {
+  min-width: 200px;
+}
+
+.project-tab-body {
+  position: relative;
+  margin: 0 var(--desktop-gutter) var(--desktop-gutter) 0;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+.project-chat {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+.project-chat > * {
+  flex: 1;
+  min-height: 0;
+}
+
+.project-browser {
+  flex: 1;
+  min-height: 0;
+}
+
+.project-browser[hidden] {
+  display: none;
+}
+
+.project-tabs-space {
+  flex: 1;
+  align-self: stretch;
+  min-width: 24px;
+}

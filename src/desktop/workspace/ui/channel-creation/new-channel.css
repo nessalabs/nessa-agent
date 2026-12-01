@@ -18,8 +18,6 @@
   margin: var(--desktop-gutter) var(--desktop-gutter) var(--desktop-gutter) 0;
   background: var(--background);
   color: var(--foreground);
-  animation: new-channel-in var(--nessa-motion-duration-normal)
-    var(--nessa-motion-easing-standard);
 }
 
 .workspace[data-sidebar="closed"] .new-channel {
@@ -33,10 +31,15 @@
   }
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .new-channel {
-    animation: none;
-  }
+/* A cover (`ui/cover.ts`): opaque from its first frame, so only its
+   questions arrive; a fade of the layer itself would show the panes under it. */
+.new-channel-column {
+  animation: new-channel-in var(--nessa-motion-duration-normal)
+    var(--nessa-motion-easing-standard);
+}
+
+:root[data-motion="reduced"] .new-channel-column {
+  animation: none;
 }
 
 /* As tall as the questions, so the composer sits right under the one asked. */

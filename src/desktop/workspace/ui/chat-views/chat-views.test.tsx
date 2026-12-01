@@ -1,0 +1,157 @@
+// @vitest-environment jsdom
+import { act } from "react"
+import { createRoot, type Root } from "react-dom/client"
+import { Provider } from "react-redux"
+import { afterEach, beforeEach, expect, it } from "vitest"
+import { ClockProvider } from "../../../../clock"
+import {
+  createWidgetRegistry,
+  WidgetRegistryProvider,
+  type WidgetPlugin,
+} from "../../../widgets"
+import {
+  closeView,
+  followWorkspace,
+  loadWorkspace,
+  openSession,
+  openView,
+  setViewSideChat,
+  toggleChatDetails,
+} from "../../adapters/store/commands"
+import {
+  controlledAnimationFrames,
+  fakeSource,
+  flushAnimationFrames,
+  settle,
+  testStore,
+  type AnimationFrames,
+} from "../../testing"
+import { ThreeColumns } from "../layouts/three-columns"
+
+let host: HTMLDivElement
+let root: Root
+let animation: AnimationFrames
+
+beforeEach(() => {
+  ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
+  animation = controlledAnimationFrames()
+  class Observer {
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+  }
+  Object.assign(globalThis, { ResizeObserver: Observer, IntersectionObserver: Observer })
+  Element.prototype.scrollTo ??= () => {}
+  Element.prototype.scrollIntoView ??= () => {}
+  window.matchMedia ??= ((query: string) => ({
+    matches: false,
+    media: query,
+    addEventListener() {},
+    removeEventListener() {},
+  })) as unknown as typeof window.matchMedia
+  host = document.createElement("div")
+  document.body.append(host)
+  root = createRoot(host)
+})
+
+afterEach(async () => {
+  await act(async () => root.unmount())
+  host.remove()
+  animation.restore()
+})
+
+const frames = () => flushAnimationFrames(animation, act)
+
+async function render() {
+  const fake = fakeSource()
+  const store = testStore(fake)
+  await store.dispatch(loadWorkspace())
+  await settle()
+  store.dispatch(followWorkspace())
+  store.dispatch(openSession({ sessionId: "a" }))
+  await settle()
+  await act(async () =>
+    root.render(
+      <Provider store={store}>
+        <WidgetRegistryProvider registry={createWidgetRegistry<WidgetPlugin>([])}>
+          <ClockProvider now={() => 0} elapsed={() => 0}>
+            <ThreeColumns hostKind="browser" browserSurface />
+          </ClockProvider>
+        </WidgetRegistryProvider>
+      </Provider>,
+    ),
+  )
+  await frames()
+  return { store, fake }
+}
+
+const view = () => document.querySelector('[data-slot="focus-view"]')
+const sideChat = () => document.querySelector("[data-chat-views-side]")
+const paneField = () =>
+  host.querySelector<HTMLTextAreaElement>(".workspace-pane textarea")
+const sideField = () => sideChat()?.querySelector<HTMLTextAreaElement>("textarea") ?? null
+
+it("shows the chat beside a view with one draft, one read and focus kept in the view", async () => {
+  const { store, fake } = await render()
+  const reads = () =>
+    fake.calls.filter(([method, id]) => method === "transcript" && id === "a")
+  const readsBefore = reads().length
+  await act(
+    async () => void store.dispatch(openView({ kind: "decisions", sessionId: "a" })),
+  )
+  await frames()
+  expect(view()).not.toBeNull()
+  expect(sideChat()).toBeNull()
+  await act(async () => void store.dispatch(setViewSideChat({ shown: true })))
+  await settle()
+  await frames()
+  expect(sideField()).not.toBeNull()
+  expect(paneField()).not.toBeNull()
+  const field = sideField() as HTMLTextAreaElement
+  await act(async () => {
+    const setter = Object.getOwnPropertyDescriptor(
+      HTMLTextAreaElement.prototype,
+      "value",
+    )?.set
+    setter?.call(field, "from the side")
+    field.dispatchEvent(new Event("input", { bubbles: true }))
+  })
+  await frames()
+  expect(store.getState().workspace.composerText.a).toBe("from the side")
+  expect(paneField()?.value).toBe("from the side")
+  expect(reads().length).toBe(readsBefore)
+  expect(view()?.contains(document.activeElement)).toBe(true)
+  await act(async () => void store.dispatch(setViewSideChat({ shown: false })))
+  await frames()
+  expect(sideChat()).toBeNull()
+  expect(paneField()?.value).toBe("from the side")
+})
+
+it("closes the card when a view opens, and pauses the window's keys until it closes", async () => {
+  const { store } = await render()
+  const pane = store.getState().workspace.panes?.focused
+  await act(async () => void store.dispatch(toggleChatDetails({ pane, instant: true })))
+  await frames()
+  expect(host.querySelector('[data-chat-details-card][data-state="open"]')).not.toBeNull()
+  await act(
+    async () => void store.dispatch(openView({ kind: "decisions", sessionId: "a" })),
+  )
+  await frames()
+  expect(store.getState().workspace.chatDetails.card).toBeNull()
+  const sidebarBefore = store.getState().workspace.chrome.sidebar.open
+  await act(async () =>
+    window.dispatchEvent(
+      new KeyboardEvent("keydown", {
+        code: "KeyB",
+        key: "b",
+        metaKey: true,
+        ctrlKey: true,
+        bubbles: true,
+      }),
+    ),
+  )
+  expect(store.getState().workspace.chrome.sidebar.open).toBe(sidebarBefore)
+  await act(async () => void store.dispatch(closeView()))
+  await frames()
+  expect(view()).toBeNull()
+})

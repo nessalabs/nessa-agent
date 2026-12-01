@@ -270,7 +270,9 @@ pub fn project_events(
                         ExecutionUpdate::QuestionClosed { .. } => {
                             projected.status = Some("question_closed")
                         }
-                        ExecutionUpdate::Finished(_) | ExecutionUpdate::Message(_) => return None,
+                        ExecutionUpdate::Finished(_)
+                        | ExecutionUpdate::Message(_)
+                        | ExecutionUpdate::Plan(_) => return None,
                     }
                 }
                 SessionChange::Opened { .. } => projected.status = Some("opened"),

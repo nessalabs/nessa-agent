@@ -27,6 +27,7 @@ const providerLabels: Record<string, string> = {
   anthropic: "Anthropic",
   openai: "OpenAI",
   opencode: "OpenCode",
+  kiro: "Kiro",
 }
 
 /** Names a provider for people; an unlisted one is shown by its id. */
@@ -38,6 +39,7 @@ const providerAgents: Record<string, AgentId> = {
   anthropic: "claude",
   openai: "codex",
   opencode: "opencode",
+  kiro: "kiro",
 }
 
 /** The agent whose mark stands for a catalog provider, if nessa runs one for it. */

@@ -107,6 +107,20 @@ when {
     !resource.deleted
 };
 
+// The owner deletes a file its agent published, until the chat is deleted.
+@id("owner.artifact_unpublish")
+permit (
+    principal is NessaConversation::Person,
+    action == NessaConversation::Action::"artifact.unpublish",
+    resource is NessaConversation::Conversation
+)
+when {
+    principal.organization == resource.organization &&
+    principal.id == resource.owner &&
+    principal.appNamespace == resource.appNamespace &&
+    !resource.deleted
+};
+
 // The owner lists their own conversations. Devices ask grant.list for a
 // grant-scoped catalogue under their distinct paired subject.
 @id("owner.list")
@@ -158,6 +172,18 @@ when {
 permit (
     principal is NessaConversation::AgentTurn,
     action == NessaConversation::Action::"conversation.ask_owner",
+    resource is NessaConversation::Conversation
+)
+when {
+    principal.organization == resource.organization &&
+    principal.id == resource.owner &&
+    !resource.deleted
+};
+
+@id("owner.publish_file")
+permit (
+    principal is NessaConversation::AgentTurn,
+    action == NessaConversation::Action::"conversation.publish_file",
     resource is NessaConversation::Conversation
 )
 when {
@@ -342,5 +368,63 @@ when {
     principal.organization == resource.organization &&
     principal.id == resource.owner &&
     principal.appNamespace == resource.appNamespace &&
+    !resource.deleted
+};
+
+// The owner reads what changed in the repository that holds one of their
+// conversations' folders, and the guide kept for it (docs/design/change-review.md).
+// It reads their disk, untracked files included, so no grant reaches it.
+@id("owner.changes_read")
+permit (
+    principal is NessaConversation::Person,
+    action == NessaConversation::Action::"changes.read",
+    resource is NessaConversation::Conversation
+)
+when {
+    principal.organization == resource.organization &&
+    principal.id == resource.owner &&
+    principal.appNamespace == resource.appNamespace &&
+    !resource.deleted
+};
+
+// The owner writes the guide for that change.
+@id("owner.changes_guide_write")
+permit (
+    principal is NessaConversation::Person,
+    action == NessaConversation::Action::"changes.guide_write",
+    resource is NessaConversation::Conversation
+)
+when {
+    principal.organization == resource.organization &&
+    principal.id == resource.owner &&
+    principal.appNamespace == resource.appNamespace &&
+    !resource.deleted
+};
+
+// Any turn of the owner's agent reads its own conversation's change
+// (`read_changes`), as it could read the files itself.
+@id("agent.changes_read")
+permit (
+    principal is NessaConversation::AgentTurn,
+    action == NessaConversation::Action::"changes.read",
+    resource is NessaConversation::Conversation
+)
+when {
+    principal.organization == resource.organization &&
+    principal.id == resource.owner &&
+    !resource.deleted
+};
+
+// Any turn of the owner's agent writes the guide for its own conversation's
+// change (`set_change_guide`): it explains work, and changes no file.
+@id("agent.changes_guide_write")
+permit (
+    principal is NessaConversation::AgentTurn,
+    action == NessaConversation::Action::"changes.guide_write",
+    resource is NessaConversation::Conversation
+)
+when {
+    principal.organization == resource.organization &&
+    principal.id == resource.owner &&
     !resource.deleted
 };

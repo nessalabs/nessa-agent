@@ -6,9 +6,10 @@ use super::{
     records::{continuation::Continuation, AppliedUnits},
     steering_position::SteeringPosition,
     ArtifactRecord, CurrentLease, CurrentLeaseState, HandoffId, HandoffIntent, HandoffRecord,
-    InvocationCancellationEvent, InvocationRecord, InvocationSchedulingEvent, LeaseRecord,
-    MessageCommitClock, MessageCommitSleep, NoteCandidates, NoteRecord, NoteRequest,
-    ProviderContext, QueueHistoryRecord, SessionChange, SessionLoadState, SessionSaveGeneration,
+    HostMark, InvocationCancellationEvent, InvocationRecord, InvocationSchedulingEvent,
+    LeaseRecord, MessageCommitClock, MessageCommitSleep, NoteCandidates, NoteRecord, NoteRequest,
+    NoteRetiredRecord, NoteRetirement, NoteRetirementReason, NoteState, ProviderContext,
+    PublishedFile, QueueHistoryRecord, SessionChange, SessionLoadState, SessionSaveGeneration,
     SessionSaveUnit, SessionSnapshot, SessionStorage, SessionStorageLease, StorageError,
     StorageFuture, SubmissionAcknowledgement,
 };
@@ -41,7 +42,7 @@ use crate::domain::agent_execution::{
 use std::{
     collections::{HashMap, HashSet},
     fmt,
-    future::poll_fn,
+    future::{poll_fn, Future},
     panic::{catch_unwind, AssertUnwindSafe},
     sync::{
         atomic::{AtomicBool, Ordering},
@@ -141,6 +142,9 @@ pub enum ArtifactRecordError {
     /// The record names a turn the conversation did not accept. Nothing was
     /// retained.
     UnknownTurn,
+    /// The conversation no longer holds the file's bytes: an unpublish let
+    /// go of them after they were kept. Nothing was retained.
+    NotHeld,
     /// The record was retained but writing it failed; the next save writes it.
     Storage(StorageError),
 }
@@ -155,11 +159,36 @@ impl fmt::Display for ArtifactRecordError {
             Self::UnknownTurn => {
                 formatter.write_str("the artifact names a turn the conversation did not accept")
             }
+            Self::NotHeld => formatter.write_str("the conversation no longer holds the artifact"),
             Self::Storage(error) => write!(formatter, "artifact record not saved: {error}"),
         }
     }
 }
 impl std::error::Error for ArtifactRecordError {}
+
+/// What [`SessionManager::remove_artifact`] found and did.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ArtifactRemoval {
+    /// Records of the file were removed and saved, and its hold let go unless
+    /// a prompt names the same bytes.
+    Removed,
+    /// No record named the file; a hold no prompt names was let go.
+    Released,
+    /// Nothing recorded the file and nothing was let go.
+    NotFound,
+}
+
+/// Why [`SessionManager::remove_artifact`] did not finish.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum ArtifactRemoveError<E> {
+    /// The manager has not prepared the conversation evidence.
+    NotLoaded,
+    /// The removal was retained but writing it failed; nothing was let go.
+    Storage(StorageError),
+    /// The records are gone, and letting go of the hold failed. Asking again
+    /// lets go of it.
+    Release(E),
+}
 
 /// Why [`SessionManager::record_note`] did not record a note, or did not yet
 /// save it.
@@ -174,6 +203,9 @@ pub enum NoteRecordError {
     /// The conversation already keeps [`NoteRecord::MAX_PER_CONVERSATION`]
     /// notes. Nothing was retained.
     Full,
+    /// The conversation already holds [`NoteRecord::MAX_PENDING`] pending
+    /// notes. Nothing was retained, and a turn that delivers some frees room.
+    Busy,
     /// The author already left [`NoteRecord::MAX_PER_AUTHOR_IN_WINDOW`] notes
     /// in the last [`NoteRecord::RATE_WINDOW_MS`]. Nothing was retained.
     RateLimited,
@@ -189,12 +221,27 @@ impl fmt::Display for NoteRecordError {
                 formatter.write_str("the request already left another note in the conversation")
             }
             Self::Full => formatter.write_str("the conversation keeps its most notes"),
+            Self::Busy => formatter.write_str("the conversation holds its most pending notes"),
             Self::RateLimited => formatter.write_str("the author left its most notes for now"),
             Self::Storage(error) => write!(formatter, "note not saved: {error}"),
         }
     }
 }
 impl std::error::Error for NoteRecordError {}
+
+/// Where a marked note stands once the host asked for it back
+/// ([`SessionManager::withdraw_note`]).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum NoteWithdrawal {
+    /// It was pending, and is now retired `Withdrawn`: no turn will take it.
+    Withdrawn,
+    /// A turn took it first.
+    Taken(ExecutionId),
+    /// It was retired before: expired, or withdrawn by an earlier ask.
+    Retired(NoteRetirementReason),
+    /// The conversation holds no note under the mark.
+    Missing,
+}
 
 /// What a turn's admission is told about the conversation's pending notes:
 /// the host's verdict on each author it could check, and whether the turn
@@ -1641,25 +1688,23 @@ impl SessionManager {
     }
     /// Whether the conversation has room to record `record`: room for one
     /// more, or the same record already recorded
-    /// ([`ArtifactRecord::is_same_record`]), which [`Self::record_artifact`]
+    /// ([`ArtifactRecord::is_recorded_in`]), which [`Self::record_artifact`]
     /// answers without a new one. `None` as for [`Self::artifact_room`], and
     /// like it, only what was seen.
     pub async fn has_artifact_room(&self, record: &ArtifactRecord) -> Option<bool> {
         let evidence = self.evidence.lock().await;
         evidence.observed().map(|snapshot| {
             snapshot.artifacts.len() < ArtifactRecord::MAX_PER_CONVERSATION
-                || snapshot
-                    .artifacts
-                    .iter()
-                    .any(|recorded| recorded.is_same_record(record))
+                || record.is_recorded_in(&snapshot.artifacts)
         })
     }
     /// Record that the conversation holds an artifact, under the same lock as
     /// [`Self::record_lease`], so a lease cannot end between the check and the
-    /// record (row L5). The same record already recorded
-    /// ([`ArtifactRecord::is_same_record`]: one person, one turn, whatever
-    /// request) is answered `Ok` and recorded once; the same file asked for
-    /// by another person, or in another turn, is recorded again, within
+    /// record (row L5). The same record already recorded as its name's
+    /// newest ([`ArtifactRecord::is_recorded_in`]: one person, one turn,
+    /// whatever request) is answered `Ok` and recorded once; the same file
+    /// asked for by another person, in another turn, or after other bytes
+    /// of its name, is recorded again, within
     /// [`ArtifactRecord::MAX_PER_CONVERSATION`].
     ///
     /// The record is checked against the conversation's current lease as
@@ -1679,8 +1724,15 @@ impl SessionManager {
     /// [`ArtifactRecordError::Storage`] when retained but not saved.
     ///
     /// [`Agent::prepare`]: crate::application::agent_execution::agents::Agent::prepare
-    pub async fn record_artifact(&self, record: ArtifactRecord) -> Result<(), ArtifactRecordError> {
+    pub async fn record_artifact(
+        &self,
+        record: ArtifactRecord,
+        held: impl Future<Output = bool>,
+    ) -> Result<(), ArtifactRecordError> {
         let mut evidence = self.evidence.lock().await;
+        if !held.await {
+            return Err(ArtifactRecordError::NotHeld);
+        }
         let snapshot = evidence.observed().ok_or(ArtifactRecordError::NotLoaded)?;
         let accepted = |turn: &ExecutionId| {
             snapshot
@@ -1690,13 +1742,11 @@ impl SessionManager {
                 .map(|invocation| invocation.actor.clone())
         };
         // The same record again, by the same person in the same turn under
-        // any request, is already recorded: nothing is added, so one turn
-        // publishing one file over and over never fills the conversation,
-        // and a full one still answers it.
-        let already = snapshot
-            .artifacts
-            .iter()
-            .any(|recorded| recorded.is_same_record(&record));
+        // any request, while it is still its name's newest, is already
+        // recorded: nothing is added, so one turn publishing one file over
+        // and over never fills the conversation, and a full one still
+        // answers it.
+        let already = record.is_recorded_in(&snapshot.artifacts);
         match record.admit(snapshot, accepted) {
             Ok(()) if already => return Ok(()),
             Err(ArtifactRefusal::Full) if already => return Ok(()),
@@ -1717,6 +1767,143 @@ impl SessionManager {
         self.save_observed(&mut evidence)
             .await
             .map_err(ArtifactRecordError::Storage)
+    }
+    /// Remove every record of `file`, and every record under a name one of
+    /// them was published under (the entry the person sees, and the older
+    /// versions it replaced), saved with `actor`, who asked, then, under the same lock, let go through
+    /// `release` of each removed file's hold that no prompt of the
+    /// conversation and no remaining record names. The removal saves those
+    /// files as owed ([`SessionSnapshot::unreleased`]) and each one let go of
+    /// is saved as released, so a release that failed, here or before a
+    /// restart, is finished by the next removal in the conversation. `file`
+    /// itself is let go of when nothing records it, so asking again finishes
+    /// a release that failed. `release` answers whether it let go of a hold.
+    /// A publish records under this lock only while the hold is there
+    /// ([`Self::record_artifact`]), so no record outlives the bytes. Changes
+    /// still waiting from a failed save are saved before anything is let go;
+    /// when they settle `file`'s owed release, saving them is the success.
+    ///
+    /// # Errors
+    /// [`ArtifactRemoveError::NotLoaded`] before the conversation is loaded;
+    /// [`ArtifactRemoveError::Storage`] when the removal was not saved, and
+    /// then nothing is let go; [`ArtifactRemoveError::Release`] when letting
+    /// go failed after the removal was saved, and then the files it did not
+    /// let go of stay owed. Owed releases from before are finished first, and
+    /// one that fails stops this removal before it is recorded.
+    pub async fn remove_artifact<E, F>(
+        &self,
+        file: &PublishedFile,
+        actor: &ActionContext,
+        release: impl Fn(PublishedFile) -> F,
+    ) -> Result<ArtifactRemoval, ArtifactRemoveError<E>>
+    where
+        F: Future<Output = Result<bool, E>>,
+    {
+        let mut evidence = self.evidence.lock().await;
+        let snapshot = evidence.observed().ok_or(ArtifactRemoveError::NotLoaded)?;
+        let recorded = snapshot.artifacts.iter().any(|record| &record.file == file);
+        let unsaved = |kept: fn(&SessionChange, &PublishedFile) -> bool| {
+            evidence
+                .pending
+                .iter()
+                .any(|unit| unit.changes().iter().any(|change| kept(change, file)))
+        };
+        let removed_unsaved = unsaved(
+            |change, file| matches!(change, SessionChange::ArtifactRemoved { file: removed, .. } if removed == file),
+        );
+        let settled_unsaved = unsaved(
+            |change, file| matches!(change, SessionChange::ArtifactReleased(owed) if owed == file),
+        );
+        self.save_observed(&mut evidence)
+            .await
+            .map_err(ArtifactRemoveError::Storage)?;
+        let mut released = settled_unsaved;
+        if recorded {
+            self.release_owed(&mut evidence, None, &release).await?;
+            evidence
+                .record(vec![SessionChange::ArtifactRemoved {
+                    file: file.clone(),
+                    actor: actor.clone(),
+                }])
+                .map_err(ArtifactRemoveError::Storage)?;
+            self.save_observed(&mut evidence)
+                .await
+                .map_err(ArtifactRemoveError::Storage)?;
+        }
+        released |= self
+            .release_owed(&mut evidence, Some(file), &release)
+            .await?;
+        drop(evidence);
+        Ok(match (recorded || removed_unsaved, released) {
+            (true, _) => ArtifactRemoval::Removed,
+            (false, true) => ArtifactRemoval::Released,
+            (false, false) => ArtifactRemoval::NotFound,
+        })
+    }
+    /// Let go of every owed release, and of `also` when nothing records or
+    /// prompts it, then save each owed file let go of, or owned again by a
+    /// record or a prompt, as released. Every candidate is tried; the first
+    /// failure is answered after the rest are saved. Answers whether `also`
+    /// itself was let go of, or its owed release settled.
+    async fn release_owed<E, F>(
+        &self,
+        evidence: &mut Evidence,
+        also: Option<&PublishedFile>,
+        release: &impl Fn(PublishedFile) -> F,
+    ) -> Result<bool, ArtifactRemoveError<E>>
+    where
+        F: Future<Output = Result<bool, E>>,
+    {
+        let snapshot = evidence.observed().ok_or(ArtifactRemoveError::NotLoaded)?;
+        let owed = snapshot.unreleased.clone();
+        let mut candidates: Vec<(PublishedFile, bool)> = owed
+            .into_iter()
+            .map(|file| {
+                let owned = super::artifacts::owned(snapshot, &file);
+                (file, owned)
+            })
+            .collect();
+        if let Some(file) = also {
+            if !super::artifacts::owned(snapshot, file)
+                && !candidates.iter().any(|(owed, _)| owed == file)
+            {
+                candidates.push((file.clone(), false));
+            }
+        }
+        let owed_count = snapshot.unreleased.len();
+        let mut released = false;
+        let mut settled = Vec::new();
+        let mut failure = None;
+        for (index, (candidate, owned)) in candidates.into_iter().enumerate() {
+            let is_owed = index < owed_count;
+            if owned {
+                settled.push(SessionChange::ArtifactReleased(candidate));
+                continue;
+            }
+            match release(candidate.clone()).await {
+                Ok(let_go) => {
+                    released |= also == Some(&candidate) && (let_go || is_owed);
+                    if is_owed {
+                        settled.push(SessionChange::ArtifactReleased(candidate));
+                    }
+                }
+                Err(error) => {
+                    failure.get_or_insert(error);
+                }
+            }
+        }
+        if !settled.is_empty() {
+            evidence
+                .record(settled)
+                .map_err(ArtifactRemoveError::Storage)?;
+            self.save_observed(evidence)
+                .await
+                .map_err(ArtifactRemoveError::Storage)?;
+        }
+        match failure {
+            Some(error) => Err(ArtifactRemoveError::Release(error)),
+            None => Ok(released),
+        }
     }
     /// Leave a note in the conversation, under the same lock every other fact
     /// of it is recorded under. A note starts no turn and steers none.
@@ -1756,6 +1943,7 @@ impl SessionManager {
             }
             Err(NoteRefusal::Conflict) => return Err(NoteRecordError::Conflict),
             Err(NoteRefusal::Full) => return Err(NoteRecordError::Full),
+            Err(NoteRefusal::Busy) => return Err(NoteRecordError::Busy),
             Err(NoteRefusal::RateLimited) => return Err(NoteRecordError::RateLimited),
         };
         // A note already retained whose write failed is written now, so the
@@ -1764,6 +1952,56 @@ impl SessionManager {
             .await
             .map_err(NoteRecordError::Storage)?;
         Ok(record)
+    }
+    /// Ask back the note the host left under `mark`, under the lock a turn's
+    /// admission takes its notes under, so a take and a withdraw never both
+    /// happen: one of them is first.
+    ///
+    /// A pending note is retired [`NoteRetirementReason::Withdrawn`], unless
+    /// its lifetime is already over: then it is retired `Expired`, as the next
+    /// turn's admission would have, so an expired note is never answered as
+    /// withdrawn and sent somewhere else. A note a turn took, or one already
+    /// retired, is answered as it stands; no note under the mark is
+    /// [`NoteWithdrawal::Missing`].
+    ///
+    /// # Errors
+    /// [`NoteRecordError::NotLoaded`] before the conversation is loaded;
+    /// [`NoteRecordError::Storage`] when the retirement is retained but not
+    /// saved, which the same call again saves.
+    pub async fn withdraw_note(&self, mark: &HostMark) -> Result<NoteWithdrawal, NoteRecordError> {
+        let mut evidence = self.evidence.lock().await;
+        let now = self.message_commit_clock.unix_milliseconds();
+        let snapshot = evidence.observed().ok_or(NoteRecordError::NotLoaded)?;
+        let Some(note) = snapshot.note_marked(mark) else {
+            return Ok(NoteWithdrawal::Missing);
+        };
+        let outcome = match snapshot.note_state(note) {
+            NoteState::Assigned(execution) => NoteWithdrawal::Taken(execution),
+            NoteState::Retired(retirement) => NoteWithdrawal::Retired(retirement.reason),
+            NoteState::Recorded => NoteWithdrawal::Missing,
+            NoteState::Pending => {
+                let reason = if note.overdue(now) {
+                    NoteRetirementReason::Expired
+                } else {
+                    NoteRetirementReason::Withdrawn
+                };
+                let record = NoteRetiredRecord {
+                    id: note.id.clone(),
+                    retirement: NoteRetirement { reason, at_ms: now },
+                };
+                evidence
+                    .record(vec![SessionChange::NoteRetired(record)])
+                    .map_err(NoteRecordError::Storage)?;
+                match reason {
+                    NoteRetirementReason::Withdrawn => NoteWithdrawal::Withdrawn,
+                    reason => NoteWithdrawal::Retired(reason),
+                }
+            }
+        };
+        self.save_observed(&mut evidence)
+            .await
+            .map_err(NoteRecordError::Storage)?;
+        Ok(outcome)
     }
     /// Write the lease records, and any other evidence, that an earlier
     /// [`Self::record_lease`] retained but could not save
@@ -2093,10 +2331,11 @@ impl SessionManager {
     async fn record_scheduling_with_queue_commit(
         &self,
         index: usize,
-        event: InvocationSchedulingEvent,
+        mut event: InvocationSchedulingEvent,
         mutation: Option<QueueMutation>,
     ) -> Result<SchedulingCommit, StorageError> {
         let mut evidence = self.evidence.lock().await;
+        event.at_ms = Some(self.message_commit_clock.unix_milliseconds());
         let snapshot = evidence
             .observed()
             .ok_or_else(|| StorageError::Corrupt("scheduling event has no session".into()))?;
@@ -2137,10 +2376,11 @@ impl SessionManager {
     pub(crate) async fn settle_failed_queue(
         &self,
         index: usize,
-        event: InvocationSchedulingEvent,
+        mut event: InvocationSchedulingEvent,
         mutation: QueueMutation,
         result: Result<ExecutionOutcome, AgentError>,
     ) -> Result<(), StorageError> {
+        event.at_ms = Some(self.message_commit_clock.unix_milliseconds());
         let result = result.map_err(AgentError::bounded);
         let mut evidence = self.evidence.lock().await;
         let record = evidence

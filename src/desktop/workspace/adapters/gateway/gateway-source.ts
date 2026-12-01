@@ -206,6 +206,7 @@ export interface GatewayClient {
     | "archive"
     | "rename"
     | "delete"
+    | "unpublish"
   >
   /** Where a message's images are put before it names them. */
   readonly attachments: Pick<AttachmentApi, "begin" | "upload">
@@ -483,6 +484,8 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
   const removedIds = new Set<string>()
   const takenOut = (sessionId: string) => removedIds.has(sessionId)
   const rows = new Map<string, ConversationSummary>()
+  // This window's clock less the gateway's, as the newest list frame paired them.
+  let gatewayOffsetMs = 0
   // The channels the gateway last listed, the default one first. Kept when a
   // listing fails, so a session in one of them is not left out of the index
   // for a read that did not answer.
@@ -834,6 +837,7 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
     const said = summaryFrom(row, {
       model: modelOf(sessionId),
       waitingOnPerson: waitsOnPerson(reads.get(sessionId)?.transcript),
+      onWindowClock: (gatewayMs) => gatewayMs + gatewayOffsetMs,
     })
     const held = summaries.get(sessionId)
     if (held && !takenOut(sessionId) && sameSummary(held, said)) return
@@ -1014,14 +1018,22 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
           listed.conversations.map((row) => [row.conversationId, row] as const),
         )
         for (const [id, row] of observed) merged.set(id, row)
-        return { conversations: [...merged.values()], complete: true }
+        return {
+          conversations: [...merged.values()],
+          complete: true,
+          serverNowMs: listed.serverNowMs,
+        }
       }
       if (page.cursor === undefined || !cursorAdvances(cursor, page.cursor)) {
         const merged = new Map(
           listed.conversations.map((row) => [row.conversationId, row] as const),
         )
         for (const [id, row] of observed) merged.set(id, row)
-        return { conversations: [...merged.values()], complete: false }
+        return {
+          conversations: [...merged.values()],
+          complete: false,
+          serverNowMs: listed.serverNowMs,
+        }
       }
       cursor = page.cursor
     }
@@ -1156,6 +1168,7 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
                 // This frame names its rows now, before any walk. A writer
                 // still working from an older frame cannot take them out.
                 const clock = ++listClock
+                gatewayOffsetMs = options.clock.now() - result.serverNowMs
                 // A complete frame is membership, including what it leaves
                 // out. An incomplete one only names the rows it carries; the
                 // walk decides the rest.

@@ -1,7 +1,7 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "desktop",
-  "description": "Allow the desktop custom titlebar to drag its window, and the page to hear the host's events.",
+  "description": "Allow the desktop custom titlebar to drag its window, the page to hear the host's events, and a published file to open in a window of its own (output.html), whose bytes it hands that window.",
   "windows": [
     "desktop"
   ],
@@ -10,6 +10,8 @@
     "core:event:allow-listen",
     "core:event:allow-unlisten",
     "core:window:allow-start-dragging",
-    "core:window:allow-internal-toggle-maximize"
+    "core:window:allow-internal-toggle-maximize",
+    "core:webview:allow-create-webview-window",
+    "core:event:allow-emit-to"
   ]
 }

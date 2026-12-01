@@ -112,8 +112,10 @@ pub use change_watch::NessaRecordWatches;
 mod environment;
 #[cfg(any(unix, test, feature = "test-support"))]
 pub use environment::in_process as in_process_environment;
+mod folder_files;
 #[cfg(any(unix, test, feature = "test-support"))]
 mod placements;
+pub use folder_files::LocalFolderFiles;
 #[cfg(any(unix, test, feature = "test-support"))]
 pub use placements::FilePlaces;
 mod catalogue_changes;
@@ -123,6 +125,7 @@ mod receiver_authority;
 pub mod background_tasks;
 mod channels;
 mod directory_policy;
+mod folder_copies;
 pub use directory_policy::CedarDirectoryPolicyEvaluator;
 mod scheduled_messages;
 mod store;
@@ -225,6 +228,9 @@ pub use record_read::TestReadGate;
 
 mod agent_tool_audit;
 pub use agent_tool_audit::DurableAgentToolAudit;
+
+mod changes_audit;
+pub use changes_audit::DurableChangesAudit;
 
 mod ownership_audit;
 pub use ownership_audit::DurableOwnershipAudit;

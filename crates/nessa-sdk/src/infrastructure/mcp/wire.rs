@@ -1,7 +1,7 @@
 //! MCP's JSON, read into the domain's values: the `initialize` answer, a
 //! `tools/list` page, a `resources/read` of an MCP App, and a tool result's
 //! `structuredContent`.
-use super::McpError;
+use super::{McpError, PROTOCOL_VERSIONS};
 use crate::domain::agent_execution::tools::{
     McpCallArguments, McpTool, ToolContent, MAX_MCP_ARGUMENTS_BYTES, MAX_STRUCTURED_RESULT_BYTES,
 };
@@ -17,11 +17,6 @@ use std::collections::{HashMap, HashSet};
 
 /// The protocol revision this client asks for.
 pub(crate) const PROTOCOL_VERSION: &str = "2025-06-18";
-/// The revisions it accepts a server answering with. Each has `tools/list`
-/// and `resources/read` as used here; `2026-07-28` adds SEP-2640 skill caching
-/// metadata.
-pub(crate) const SUPPORTED_VERSIONS: [&str; 4] =
-    ["2026-07-28", "2025-06-18", "2025-03-26", "2024-11-05"];
 
 /// What this client sends as `initialize`: the revision it speaks, the MCP
 /// Apps extension with the one MIME type it draws, and the Skills extension.
@@ -39,13 +34,13 @@ pub(crate) fn initialize_params() -> Value {
 }
 
 /// Check a server's `initialize` answer: an object naming a revision this
-/// client accepts.
+/// client accepts: any Nessa speaks ([`PROTOCOL_VERSIONS`]).
 pub(crate) fn initialized(result: &Value) -> Result<(), McpError> {
     let version = result
         .get("protocolVersion")
         .and_then(Value::as_str)
         .ok_or_else(|| McpError::Handshake("no protocolVersion".into()))?;
-    if !SUPPORTED_VERSIONS.contains(&version) {
+    if !PROTOCOL_VERSIONS.contains(&version) {
         return Err(McpError::Handshake(format!(
             "unsupported protocol version {version}"
         )));

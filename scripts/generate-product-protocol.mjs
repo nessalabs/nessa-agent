@@ -16,15 +16,15 @@ import {
 import { rustWireShapes } from "./product-protocol/rust-wire-shapes.mjs"
 import { validateExternalRustTypes } from "./product-protocol/rust-types.mjs"
 import { eventMetadataRules } from "./product-protocol/event-metadata.mjs"
+import { pairingDirectory, productOutputs } from "./product-protocol/outputs.mjs"
 import { buildSurfaceCatalog } from "./product-protocol/surface-catalog.mjs"
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..")
-const pairingDirectory = "crates/nessa-auth/src/domain/pairing/value_objects"
 const pairingValues = JSON.parse(
   readFileSync(resolve(root, `${pairingDirectory}/wire-values.json`), "utf8"),
 )
 const pairing = pairingValueSchema(pairingValues)
-const schema = JSON.parse(readFileSync(resolve(root, "protocol/product/v1.json"), "utf8"))
+const schema = JSON.parse(readFileSync(resolve(root, productOutputs.schema), "utf8"))
 const commonDefs = JSON.parse(
   readFileSync(resolve(root, "protocol/schemas/v1/common.json"), "utf8"),
 ).$defs
@@ -56,6 +56,7 @@ const productLanes = [
   "deletions",
   "uploadBegins",
   "artifactReads",
+  "changeReads",
 ]
 const manifest = JSON.parse(
   readFileSync(resolve(root, "protocol/product/manifest.json"), "utf8"),
@@ -219,6 +220,10 @@ const channelRules = {}
     maxResources: "MAX_CHANNEL_RESOURCES",
     maxResourceBytes: "MAX_CHANNEL_RESOURCE_BYTES",
     maxPathBytes: "MAX_CHANNEL_PATH_BYTES",
+    maxTwins: "MAX_CHANNEL_TWINS",
+    maxTwinGatewayBytes: "MAX_TWIN_GATEWAY_BYTES",
+    maxCopyBytes: "MAX_COPY_BYTES",
+    copyChunkBytes: "COPY_CHUNK_BYTES",
   }
   if (!rules || Object.keys(rules).length !== Object.keys(owners).length)
     throw new Error("Channel rules must name exactly the gateway's bounds")
@@ -309,6 +314,9 @@ function type(node, rust) {
     return rust ? (externalType ? rustTypeName(externalType) : name) : name
   }
   if (node.enum && !rust) return node.enum.map(JSON.stringify).join(" | ")
+  const nullable = nullableReference(node)
+  if (nullable)
+    return rust ? `Option<${type(nullable, true)}>` : `${type(nullable, false)} | null`
   if (Array.isArray(node.type) && rust)
     return `Option<${type({ ...node, type: node.type.find((value) => value !== "null") }, true)}>`
   if (Array.isArray(node.type) && !rust)
@@ -324,6 +332,32 @@ function type(node, rust) {
   if (node.type === "array")
     return rust ? `Vec<${type(node.items, true)}>` : `${type(node.items, false)}[]`
   throw new Error(`Unsupported schema node: ${JSON.stringify(node)}`)
+}
+const rustKeywords = new Set([
+  "box",
+  "type",
+  "match",
+  "move",
+  "ref",
+  "self",
+  "use",
+  "where",
+])
+function rustField(field) {
+  const name = snake(field)
+  return rustKeywords.has(name) ? `r#${name}` : name
+}
+function nullableReference(node) {
+  if (!Array.isArray(node.anyOf)) return undefined
+  const [first, second, ...rest] = node.anyOf
+  if (
+    rest.length > 0 ||
+    second?.type !== "null" ||
+    Object.keys(second).length !== 1 ||
+    !first?.$ref
+  )
+    throw new Error(`Unsupported anyOf: ${JSON.stringify(node)}`)
+  return first
 }
 // Keep schema documentation in generated declarations so TypeDoc can render it.
 function doc(description) {
@@ -404,7 +438,7 @@ for (const [name, def] of Object.entries(schema.$defs)) {
     if (!externalRust)
       // A required field that may be null must still be present: serde reads
       // a missing `Option` as `None` unless told otherwise.
-      rs += `${optional ? '#[serde(default, skip_serializing_if = "Option::is_none")]\n' : Array.isArray(node.type) ? '#[serde(deserialize_with = "Option::deserialize")]\n' : ""}pub ${snake(field)}: ${optional ? `Option<${type(node, true).replace(/^Option<(.*)>$/, "$1")}>` : type(node, true)},\n`
+      rs += `${optional ? '#[serde(default, skip_serializing_if = "Option::is_none")]\n' : Array.isArray(node.type) || nullableReference(node) ? '#[serde(deserialize_with = "Option::deserialize")]\n' : ""}pub ${rustField(field)}: ${optional ? `Option<${type(node, true).replace(/^Option<(.*)>$/, "$1")}>` : type(node, true)},\n`
   }
   ts += "}\n"
   if (!externalRust) rs += "}\n"
@@ -452,6 +486,18 @@ const maxPeers = schema.$defs.PeerListResult.properties.items.maxItems
 if (!Number.isSafeInteger(maxPeers) || maxPeers <= 0)
   throw new Error("Invalid peer list bound")
 rs += `pub const MAX_PEERS: usize = ${maxPeers};\n`
+// The most projects one issue.counts list names: every channel a person may
+// keep and the default one must fit, since a list is sent whole or not at all.
+const maxIssueCountsProjects = schema.$defs.IssueCounts.properties.projects.maxItems
+const maxChannels = schema["x-channelRules"]?.maxChannels
+if (
+  !Number.isSafeInteger(maxIssueCountsProjects) ||
+  !Number.isSafeInteger(maxChannels) ||
+  maxIssueCountsProjects < maxChannels + 1
+)
+  throw new Error("Invalid issue counts bound")
+rs += `pub const MAX_ISSUE_COUNTS_PROJECTS: usize = ${maxIssueCountsProjects};\n`
+ts += `export const maxIssueCountsProjects = ${maxIssueCountsProjects} as const\n`
 // Subscription capacity and delivery deadline are product policy too: the
 // server reads these constants, and the desktop keeps within the same limit.
 const subscriptionLimits = schema["x-subscriptionLimits"]
@@ -459,6 +505,7 @@ const subscriptionLimitNames = [
   "conversationTargets",
   "listTargets",
   "grantTargets",
+  "issueTargets",
   "deliveryTimeoutMs",
 ]
 for (const name of subscriptionLimitNames) {
@@ -475,6 +522,7 @@ if (Object.keys(subscriptionLimits).length !== subscriptionLimitNames.length)
 rs += `pub const MAX_CONNECTION_CONVERSATION_SUBSCRIPTIONS: usize = ${subscriptionLimits.conversationTargets};\n`
 rs += `pub const MAX_CONNECTION_LIST_SUBSCRIPTIONS: usize = ${subscriptionLimits.listTargets};\n`
 rs += `pub const MAX_CONNECTION_GRANT_SUBSCRIPTIONS: usize = ${subscriptionLimits.grantTargets};\n`
+rs += `pub const MAX_CONNECTION_ISSUE_SUBSCRIPTIONS: usize = ${subscriptionLimits.issueTargets};\n`
 rs += `pub const SUBSCRIPTION_DELIVERY_TIMEOUT_MS: u64 = ${subscriptionLimits.deliveryTimeoutMs};\n`
 ts += `export const subscriptionLimits = ${JSON.stringify(subscriptionLimits)} as const\n`
 const backgroundId = schema.$defs.ConversationTool.properties.backgroundTaskId
@@ -604,8 +652,33 @@ for (const [published, constant] of [
       `The product schema's review bound drifted from the SDK's ${constant}`,
     )
 }
+// A plan's length has one owner: the SDK's `PlanProgress::MAX_STEPS`. The
+// schema publishes it on each count, and the client reads it from `bounds`.
+const planSteps = (() => {
+  const owned = Number(
+    readFileSync(
+      resolve(
+        root,
+        "crates/nessa-sdk/src/application/agent_execution/executions/events.rs",
+      ),
+      "utf8",
+    )
+      .match(/pub const MAX_STEPS: u16 = ([0-9_]+);/)?.[1]
+      .replaceAll("_", ""),
+  )
+  if (!Number.isSafeInteger(owned))
+    throw new Error("SDK PlanProgress::MAX_STEPS is not readable")
+  const plan = schema.$defs.ConversationPlanProgress.properties
+  for (const count of ["completed", "inProgress", "total"])
+    if (plan[count].maximum !== owned)
+      throw new Error(
+        `The product schema's plan ${count} bound drifted from the SDK's PlanProgress::MAX_STEPS`,
+      )
+  return owned
+})()
 const bounds = {
   maxOrdinaryResponseBytes,
+  maxPlanSteps: planSteps,
   // The same gateway limit, read where it bites a client: the gateway takes no
   // WebSocket message longer (`max_message_size`), and its read loop closes the
   // socket on one rather than answering it, so a client must not send one.
@@ -745,6 +818,15 @@ const bounds = {
   maxQuestionEntryMessageBytes:
     schema.$defs.ConversationQuestionEntry.properties.message["x-utf8MaxBytes"],
   maxOpenQuestions: maxOpenQuestions,
+  maxIssueTitleBytes: agreeing("issue title bytes", [
+    schema.$defs.IssueCreateParams.properties.title["x-utf8MaxBytes"],
+    schema.$defs.IssueUpdateParams.properties.title["x-utf8MaxBytes"],
+  ]),
+  maxIssueTextBytes: agreeing("issue text bytes", [
+    schema.$defs.IssueCreateParams.properties.description["x-utf8MaxBytes"],
+    schema.$defs.IssueUpdateParams.properties.description["x-utf8MaxBytes"],
+    schema.$defs.IssueCommentParams.properties.body["x-utf8MaxBytes"],
+  ]),
   maxReviewInputBytes: permission.argumentsJson["x-utf8MaxBytes"],
   maxReviewOptions: permission.options.maxItems,
   maxReviewOptionLabelBytes:
@@ -1039,20 +1121,20 @@ const surfaceCatalogJson = await format(JSON.stringify(surfaceCatalog), {
   parser: "json",
 })
 const outputs = [
-  ["protocol/product/surface-catalog.generated.json", surfaceCatalogJson],
-  ["src-tauri/src/vault/application/contract.rs", formattedNativeVault.stdout],
-  [`${pairingDirectory}/wire_values.rs`, pairing.rust],
+  [productOutputs.surfaceCatalog, surfaceCatalogJson],
+  [productOutputs.nativeVault, formattedNativeVault.stdout],
+  [productOutputs.pairingRust, pairing.rust],
   [
-    "protocol/product/pairing-values.generated.json",
+    productOutputs.pairingSchema,
     await format(JSON.stringify(pairing.schema), {
       ...(await resolveConfig(resolve(root, "prettier.config.js"))),
       parser: "json",
     }),
   ],
-  ...(schemaOutput === undefined ? [] : [["protocol/product/v1.json", schemaOutput]]),
-  ["packages/nessa-client/src/generated/product.ts", ts],
-  ["crates/nessa-protocol/src/product/generated.rs", formatted.stdout],
-  ["crates/nessa-protocol/src/product_contract/generated.rs", formattedContract.stdout],
+  ...(schemaOutput === undefined ? [] : [[productOutputs.schema, schemaOutput]]),
+  [productOutputs.typescript, ts],
+  [productOutputs.rust, formatted.stdout],
+  [productOutputs.rustContract, formattedContract.stdout],
 ]
 for (const [path, contents] of outputs) {
   const target = resolve(root, path)

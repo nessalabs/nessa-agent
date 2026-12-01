@@ -16,7 +16,12 @@ import { channelFrom, gatewayChannelId } from "./gateway-views"
 /** What making a channel asks of the window's gateway client. */
 export interface ChannelClient {
   readonly channels: Pick<ChannelApi, "create"> &
-    Partial<Pick<ChannelApi, "setCoordinator">>
+    Partial<
+      Pick<
+        ChannelApi,
+        "setCoordinator" | "setHome" | "folderPack" | "folderRead" | "folderSeed"
+      >
+    >
 }
 
 /** Every channel code, as what it means to the flow. */
@@ -32,12 +37,37 @@ const failures: Record<ChannelErrorCode, ChannelFailure> = {
   [ChannelErrorCode.ChannelRequestConflict]: "conflict",
   [ChannelErrorCode.ChannelStorageUnavailable]: "unavailable",
   [ChannelErrorCode.TemporarilyUnavailable]: "unavailable",
+  [ChannelErrorCode.ChannelIssuesSourceNotFound]: "issues-source-not-found",
+  [ChannelErrorCode.ChannelIssuesSourceNotConnected]: "issues-source-not-connected",
+  [ChannelErrorCode.ChannelIssuesSourceUnauthorized]: "issues-source-unauthorized",
+  [ChannelErrorCode.ChannelIssuesSourceUnreachable]: "issues-source-unreachable",
+  [ChannelErrorCode.PlaceChanged]: "place-changed",
+  [ChannelErrorCode.BoxNotFound]: "box-not-found",
+  [ChannelErrorCode.ChannelFolderTooLarge]: "folder-too-large",
+  [ChannelErrorCode.ChannelCopyGone]: "copy-lost",
+  [ChannelErrorCode.ChannelCopyMismatch]: "copy-lost",
 }
 
 export function channelGateway(options: {
   readonly connected: () => Promise<ChannelClient>
 }): ChannelSource {
+  async function answered<T>(
+    what: string,
+    ask: (client: ChannelClient) => Promise<T>,
+  ): Promise<T> {
+    try {
+      return await ask(await options.connected())
+    } catch (error) {
+      if (error instanceof ChannelCreationError) throw error
+      const code = channelRefusal(error)
+      if (code !== undefined) throw new ChannelCreationError(failures[code])
+      console.error(`${what} got no answer the window knows`, error)
+      throw new ChannelCreationError("unavailable")
+    }
+  }
+
   return {
+    issueSources: true,
     async create(draft, requestId) {
       const name = channelName(draft.name)
       const agent = agentForProvider(draft.model.provider)
@@ -55,6 +85,20 @@ export function channelGateway(options: {
           approvalMode: draft.access,
           ...(draft.notes.trim() === "" ? {} : { notes: draft.notes }),
           ...(draft.resources.length === 0 ? {} : { resources: [...draft.resources] }),
+          ...(draft.issues
+            ? { issues: { kind: "github", repository: draft.issues.repository } }
+            : {}),
+          ...(draft.twinOf
+            ? {
+                twinOf: {
+                  gateway: draft.twinOf.gateway,
+                  channel: gatewayChannelId(draft.twinOf.channel) ?? "default",
+                  ...(draft.twinOf.coordinator === undefined
+                    ? {}
+                    : { coordinator: draft.twinOf.coordinator }),
+                },
+              }
+            : {}),
         })
         return channelFrom(channel)
       } catch (error) {
@@ -63,6 +107,65 @@ export function channelGateway(options: {
         console.error("Making a channel got no answer the window knows", error)
         throw new ChannelCreationError("unavailable")
       }
+    },
+    async setHome(channelId, expectedVersion, home, requestId) {
+      const id = gatewayChannelId(channelId) ?? "default"
+      try {
+        const { channels } = await options.connected()
+        if (!channels.setHome) throw new ChannelCreationError("unavailable")
+        return channelFrom(
+          await channels.setHome({
+            requestId,
+            channelId: id,
+            expectedVersion,
+            home: home
+              ? { box: home.box, channel: gatewayChannelId(home.channel) ?? "default" }
+              : null,
+          }),
+        )
+      } catch (error) {
+        if (error instanceof ChannelCreationError) throw error
+        const code = channelRefusal(error)
+        if (code !== undefined) throw new ChannelCreationError(failures[code])
+        console.error(
+          "Changing where a project runs got no answer the window knows",
+          error,
+        )
+        throw new ChannelCreationError("unavailable")
+      }
+    },
+    async packFolder(channelId, requestId) {
+      return answered("Packing a project's folder", async ({ channels }) => {
+        if (!channels.folderPack) throw new ChannelCreationError("unavailable")
+        const pack = await channels.folderPack({
+          requestId,
+          channelId: gatewayChannelId(channelId) ?? "default",
+        })
+        return { size: pack.size, digest: pack.digest }
+      })
+    },
+    async readPack(channelId, digest, offset) {
+      return answered("Reading a project's pack", async ({ channels }) => {
+        if (!channels.folderRead) throw new ChannelCreationError("unavailable")
+        return channels.folderRead({
+          channelId: gatewayChannelId(channelId) ?? "default",
+          digest,
+          offset,
+        })
+      })
+    },
+    async seedFolder(channelId, piece, requestId) {
+      return answered("Copying a project's folder", async ({ channels }) => {
+        if (!channels.folderSeed) throw new ChannelCreationError("unavailable")
+        return channels.folderSeed({
+          requestId,
+          channelId: gatewayChannelId(channelId) ?? "default",
+          digest: piece.digest,
+          size: piece.size,
+          offset: piece.offset,
+          data: piece.data,
+        })
+      })
     },
     async setCoordinator(channelId, on, requestId) {
       // The default channel has a coordinator too, named by its own id here.

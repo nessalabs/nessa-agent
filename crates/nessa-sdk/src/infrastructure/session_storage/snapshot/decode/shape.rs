@@ -5,7 +5,7 @@ use crate::application::agent_execution::executions::{
     ExecutionRequest,
 };
 use crate::application::agent_execution::sessions::{
-    ArtifactName, ArtifactRecord, CurrentLease, HandoffId, HandoffRecord,
+    ArtifactName, ArtifactRecord, CurrentLease, HandoffId, HandoffRecord, HostMark,
     LeaseRecord as SavedLeaseRecord, NoteId, NoteRecord, NoteText, QueueHistoryRecord,
     SessionSnapshot,
 };
@@ -70,11 +70,14 @@ pub(super) enum Shape {
     LeaseRecord,
     Artifacts,
     Artifact,
+    ArtifactFile,
+    Unreleased,
     Notes,
     Note,
     NoteIds,
     NoteRetirement,
     NoteRetired,
+    NoteMark,
     Handoffs,
     Handoff,
     HandoffKind,
@@ -195,6 +198,10 @@ impl Shape {
             (Artifact, "name") => Text(ArtifactName::MAX_BYTES),
             (Artifact, "digest") => Text(DIGEST_BYTES),
             (Artifact, "media_type") => Text(MediaType::MAX_BYTES),
+            (Semantic, "ArtifactRemoved" | "ArtifactReleased") => ArtifactFile,
+            (Snapshot, "unreleased") => Unreleased,
+            (ArtifactFile, "digest") => Text(DIGEST_BYTES),
+            (ArtifactFile, "media_type") => Text(MediaType::MAX_BYTES),
             (Snapshot, "notes") => Notes,
             (Semantic, "Note") => Note,
             (Note, "id") => Text(NoteId::MAX_BYTES),
@@ -208,6 +215,9 @@ impl Shape {
             (NoteRetirement, "at_ms") => Number,
             (Semantic, "NoteRetired") => NoteRetired,
             (NoteRetired, "id") => Text(NoteId::MAX_BYTES),
+            (Note, "mark") => NoteMark,
+            (NoteMark, "kind") => Text(HostMark::MAX_KIND_BYTES),
+            (NoteMark, "key") => Text(HostMark::MAX_KEY_BYTES),
             (Metadata, "notes") => NoteIds,
             (Metadata, "handoff") => Text(HandoffId::MAX_BYTES),
             (Snapshot, "handoffs") => Handoffs,
@@ -404,7 +414,9 @@ impl Shape {
                     | "accepted_at_ms"
                     | "after_execution"
                     | "retired"
+                    | "mark"
             ),
+            NoteMark => matches!(key, "kind" | "key"),
             NoteRetirement => matches!(key, "reason" | "at_ms"),
             NoteRetired => matches!(key, "id" | "retirement"),
             Handoff => matches!(key, "id" | "kind" | "actor" | "at_ms" | "after_execution"),
@@ -445,6 +457,7 @@ impl Shape {
             Self::SemanticChanges => Self::Semantic,
             Self::LeaseRecords => Self::LeaseRecord,
             Self::Artifacts => Self::Artifact,
+            Self::Unreleased => Self::ArtifactFile,
             Self::Notes => Self::Note,
             Self::Handoffs => Self::Handoff,
             Self::CarriedTurns => Self::CarriedTurn,
@@ -471,7 +484,7 @@ impl Shape {
             Self::SemanticChanges => 262_144 + 16 * 1024,
             Self::Hooks => 128,
             Self::LeaseRecords => CurrentLease::MAX_RECORDS,
-            Self::Artifacts => ArtifactRecord::MAX_PER_CONVERSATION,
+            Self::Artifacts | Self::Unreleased => ArtifactRecord::MAX_PER_CONVERSATION,
             Self::Notes => NoteRecord::MAX_PER_CONVERSATION,
             Self::Handoffs => HandoffRecord::MAX_PER_CONVERSATION,
             Self::CarriedTurns => CarriedHistory::MAX_TURNS,

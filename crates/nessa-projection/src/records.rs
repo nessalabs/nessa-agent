@@ -232,6 +232,7 @@ pub fn note(snapshot: &SessionSnapshot, note: &NoteRecord) -> ConversationNote {
                 NoteRetirementReason::PermissionLost => {
                     ConversationNoteRetiredReason::PermissionLost
                 }
+                NoteRetirementReason::Withdrawn => ConversationNoteRetiredReason::Withdrawn,
             }),
             _ => None,
         },

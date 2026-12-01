@@ -41,10 +41,12 @@ export const PaneHeader = memo(function PaneHeader({
   multi,
   titleShown,
   context,
+  openBrowser,
 }: {
   pane: PaneKey
   sessionId: string
   multi: boolean
+  openBrowser?: () => void
   titleShown: boolean
   /**
    * Chat context's column in this pane: whether it can show (a new session's
@@ -136,6 +138,7 @@ export const PaneHeader = memo(function PaneHeader({
                     pane={pane}
                     sessionId={sessionId}
                     moves={false}
+                    openBrowser={openBrowser}
                     onChooseHeaderPicture={choosePicture}
                   />
                 </DropdownMenuContent>
@@ -150,6 +153,7 @@ export const PaneHeader = memo(function PaneHeader({
           pane={pane}
           sessionId={sessionId}
           moves
+          openBrowser={openBrowser}
           onChooseHeaderPicture={choosePicture}
         />
       </ContextMenuContent>

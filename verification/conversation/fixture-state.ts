@@ -69,6 +69,7 @@ export function publishedView(
           : [],
       pending: [],
       artifacts: [],
+      artifactsTotal: 0,
       notes: [],
       unreadable: [],
       unreadableTruncated: false,

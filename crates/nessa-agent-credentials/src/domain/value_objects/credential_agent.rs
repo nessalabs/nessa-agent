@@ -11,6 +11,8 @@ pub enum CredentialAgent {
     Claude,
     /// The OpenCode agent.
     Opencode,
+    /// The Kiro agent.
+    Kiro,
 }
 
 impl CredentialAgent {
@@ -19,6 +21,7 @@ impl CredentialAgent {
         match self {
             Self::Claude => "claude",
             Self::Opencode => "opencode",
+            Self::Kiro => "kiro",
         }
     }
 }

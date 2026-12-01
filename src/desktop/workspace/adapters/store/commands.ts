@@ -57,6 +57,17 @@ export const {
   panelTabShown: showPanelTab,
   panelTabClosed: closePanelTab,
   panelSet: setPanel,
+  toggleChatDetails,
+  closeChatDetails,
+  openView,
+  closeView,
+  viewSideChatSet: setViewSideChat,
+  viewSidebarSet: setViewSidebarHidden,
+  viewFileTabsSet: setViewFileTabs,
+  outputPinned: pinOutput,
+  outputUnpinned: unpinOutput,
+  outputsRefreshed: refreshOutputs,
+  changesModeSet: setChangesMode,
 } = workspaceActions
 
 export type WorkspaceCommand<Result = void> = ThunkAction<
@@ -67,6 +78,7 @@ export type WorkspaceCommand<Result = void> = ThunkAction<
 >
 
 export { followWorkspace, loadWorkspace } from "./index-commands"
+export { unpublishOutput } from "./output-commands"
 export {
   closeTerminal,
   interruptTerminal,
@@ -88,6 +100,7 @@ export {
   newSession,
   nudgePane,
   openBeside,
+  openBrowserTab,
   openChannel,
   openWidget,
 } from "./pane-commands"
@@ -128,6 +141,13 @@ export {
 export { chooseAccess, type AccessOutcome } from "./access-commands"
 export { setUsageLimitAutoContinue } from "./usage-limit-commands"
 export { changeModel } from "./model-commands"
+export {
+  cancelPlace,
+  confirmPlace,
+  pickPlace,
+  placeOf,
+  retryPlace,
+} from "./place-commands"
 export {
   addChannelResources,
   answerChannelStep,

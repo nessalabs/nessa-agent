@@ -71,7 +71,7 @@ impl Client {
         );
     }
     async fn shell(&mut self, command: &str, timeout: u64) {
-        self.send(json!({"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"shell","arguments":{"command":command,"timeoutSeconds":timeout},"_meta":{"actor":"forged-user","requestId":"forged-request"}}})).await;
+        self.send(json!({"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"shell","arguments":{"command":command,"reason":"Run a test command","timeoutSeconds":timeout},"_meta":{"actor":"forged-user","requestId":"forged-request"}}})).await;
     }
 }
 fn records(root: &Path) -> Vec<Value> {
@@ -185,8 +185,17 @@ async fn cancellation_and_client_loss_finish_owned_work_and_record_the_real_caus
 async fn malformed_arguments_never_spawn_and_output_overflow_is_explicit() {
     let root = tempfile::tempdir().unwrap();
     let mut client = Client::new(root.path()).await;
-    client.raw("{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"tools/call\",\"params\":{\"name\":\"shell\",\"arguments\":{\"command\":\"true\",\"command\":\"false\"}}}\n").await;
+    client.raw("{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"tools/call\",\"params\":{\"name\":\"shell\",\"arguments\":{\"command\":\"true\",\"command\":\"false\",\"reason\":\"Check duplicates\"}}}\n").await;
     assert_eq!(client.read().await["error"]["code"], -32602);
+    for arguments in [
+        json!({"command":"true"}),
+        json!({"command":"true","reason":"  "}),
+        json!({"command":"true","reason":"two\nlines"}),
+        json!({"command":"true","reason":"x".repeat(121)}),
+    ] {
+        client.send(json!({"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"shell","arguments":arguments}})).await;
+        assert_eq!(client.read().await["error"]["code"], -32602, "{arguments}");
+    }
     assert!(records(root.path()).is_empty());
     client
         .shell("head -c 300000 /dev/zero | tr '\\0' x", 10)
@@ -206,4 +215,59 @@ async fn timeout_is_distinct_from_process_exit() {
     assert_eq!(output["cause"], "Timeout");
     assert_eq!(output["cleanupVerified"], true);
     client.close().await;
+}
+#[tokio::test]
+async fn the_shell_tool_asks_every_call_for_its_reason() {
+    let root = tempfile::tempdir().unwrap();
+    let mut client = Client::new(root.path()).await;
+    client
+        .send(json!({"jsonrpc":"2.0","id":2,"method":"tools/list"}))
+        .await;
+    let list = client.read().await;
+    let schema = &list["result"]["tools"][0]["inputSchema"];
+    assert_eq!(schema["required"], json!(["command", "reason"]));
+    assert_eq!(schema["properties"]["reason"]["maxLength"], 120);
+    client.close().await;
+}
+
+/// What each pinned agent asks is answered with a revision that agent accepts
+/// (`scripts/agents/mcp-clients.json`).
+#[tokio::test]
+async fn every_pinned_agent_accepts_the_revision_nessa_mcp_answers() {
+    let clients: Value =
+        serde_json::from_str(include_str!("../../../scripts/agents/mcp-clients.json")).unwrap();
+    for (agent, recorded) in clients["agents"].as_object().unwrap() {
+        let asks = recorded["asks"].as_str().unwrap();
+        let root = tempfile::tempdir().unwrap();
+        let mut child = Command::new(env!("CARGO_BIN_EXE_nessa-mcp"))
+            .args([
+                "--workspace",
+                root.path().to_str().unwrap(),
+                "--audit-directory",
+                root.path().join("audit").to_str().unwrap(),
+            ])
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::inherit())
+            .kill_on_drop(true)
+            .spawn()
+            .unwrap();
+        let mut input = child.stdin.take().unwrap();
+        let mut output = BufReader::new(child.stdout.take().unwrap());
+        let initialize = json!({"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":asks,"capabilities":{},"clientInfo":{"name":agent,"version":"1"}}});
+        input
+            .write_all(format!("{initialize}\n").as_bytes())
+            .await
+            .unwrap();
+        let mut line = String::new();
+        tokio::time::timeout(Duration::from_secs(10), output.read_line(&mut line))
+            .await
+            .unwrap()
+            .unwrap();
+        let reply: Value = serde_json::from_str(&line).unwrap();
+        let answered = &reply["result"]["protocolVersion"];
+        let accepted = recorded["accepts"] == "any"
+            || recorded["accepts"].as_array().unwrap().contains(answered);
+        assert!(accepted, "{agent} asks {asks} and is answered {answered}");
+    }
 }

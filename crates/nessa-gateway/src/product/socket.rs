@@ -585,7 +585,8 @@ impl ResponseClass {
             ProductLane::Requests
             | ProductLane::Deletions
             | ProductLane::UploadBegins
-            | ProductLane::ArtifactReads => Self::Ordinary,
+            | ProductLane::ArtifactReads
+            | ProductLane::ChangeReads => Self::Ordinary,
         }
     }
 }
@@ -2252,6 +2253,7 @@ async fn dispatch_authorized(
     let (frame, initiation) = authorized.into_parts();
     let window = places.window;
     match method {
+        ProductMethod::PreviewOpen => super::preview::open(state, session, frame).await,
         ProductMethod::TerminalOpen
         | ProductMethod::TerminalList
         | ProductMethod::TerminalAttach
@@ -2295,9 +2297,11 @@ async fn dispatch_authorized(
         }
         ProductMethod::ChannelCreate
         | ProductMethod::ChannelList
-        | ProductMethod::ChannelSetCoordinator => {
-            super::channel::dispatch(state, session, frame).await
-        }
+        | ProductMethod::ChannelSetCoordinator
+        | ProductMethod::ChannelSetHome
+        | ProductMethod::ChannelFolderPack
+        | ProductMethod::ChannelFolderRead
+        | ProductMethod::ChannelFolderSeed => super::channel::dispatch(state, session, frame).await,
         ProductMethod::AppsTrusted | ProductMethod::AppsUntrust => {
             super::trusted_apps::dispatch(state, session, frame).await
         }
@@ -2355,7 +2359,8 @@ async fn dispatch_authorized(
         | ProductMethod::ConversationPeek
         | ProductMethod::ConversationSetModel
         | ProductMethod::ConversationSwitchAgent
-        | ProductMethod::ConversationFork => {
+        | ProductMethod::ConversationFork
+        | ProductMethod::ArtifactUnpublish => {
             super::conversation::dispatch_from(state, session, frame, initiation, places.client)
                 .await
         }
@@ -2364,6 +2369,10 @@ async fn dispatch_authorized(
         ProductMethod::ArtifactRead => {
             super::attachment::dispatch_read(state, session, frame).await
         }
+        ProductMethod::ChangesRead
+        | ProductMethod::ChangesFile
+        | ProductMethod::ChangesGuideRead
+        | ProductMethod::ChangesGuideSet => super::changes::dispatch(state, session, frame).await,
         ProductMethod::McpCallTool
         | ProductMethod::McpReadResource
         | ProductMethod::McpReleaseApp
@@ -2387,6 +2396,7 @@ async fn dispatch_authorized(
         }
         ProductMethod::CloudBoxesList
         | ProductMethod::CloudBoxesCreate
+        | ProductMethod::CloudBoxesEnsure
         | ProductMethod::CloudBoxesWake
         | ProductMethod::CloudBoxesSleep
         | ProductMethod::CloudBoxesRename
@@ -2407,7 +2417,8 @@ async fn dispatch_authorized(
         | ProductMethod::GithubStatus
         | ProductMethod::GithubConnect
         | ProductMethod::GithubCancel
-        | ProductMethod::GithubDisconnect => super::github::dispatch(state, session, frame).await,
+        | ProductMethod::GithubDisconnect
+        | ProductMethod::GithubRepositories => super::github::dispatch(state, session, frame).await,
         ProductMethod::VoiceStatus
         | ProductMethod::VoiceSaveKey
         | ProductMethod::VoiceForgetKey
@@ -2454,6 +2465,20 @@ async fn dispatch_authorized(
             }
             success(&frame.id, &server_activity(state).await)
         }
+        ProductMethod::IssueCreate
+        | ProductMethod::IssueList
+        | ProductMethod::IssueRead
+        | ProductMethod::IssueReadText
+        | ProductMethod::IssueUpdate
+        | ProductMethod::IssueSetStatus
+        | ProductMethod::IssueHandOff
+        | ProductMethod::IssueSetHelper
+        | ProductMethod::IssueComment
+        | ProductMethod::IssueLinkExternal
+        | ProductMethod::IssueReadSource
+        | ProductMethod::IssueSetSource
+        | ProductMethod::IssueSync
+        | ProductMethod::IssueReadGithub => super::issues::dispatch(state, session, frame).await,
         ProductMethod::ReplyStyleRead | ProductMethod::ReplyStyleSet => {
             super::reply_style::dispatch(state, session, frame).await
         }
@@ -2637,7 +2662,10 @@ async fn dispatch_authorized(
         | ProductMethod::AgentsUnsubscribe
         | ProductMethod::GrantsSubscribe
         | ProductMethod::GrantsPage
-        | ProductMethod::GrantsUnsubscribe => failure(&frame.id, "unknown_method"),
+        | ProductMethod::GrantsUnsubscribe
+        | ProductMethod::IssueSubscribe
+        | ProductMethod::IssuePage
+        | ProductMethod::IssueUnsubscribe => failure(&frame.id, "unknown_method"),
     }
 }
 
@@ -8212,6 +8240,11 @@ mod tests {
                 "server.artifact_reads",
                 AssignLimit::ArtifactReads,
             ),
+            (
+                "changes.read",
+                "server.change_reads",
+                AssignLimit::ChangeReads,
+            ),
         ] {
             let (captured, _guard) = limit_log();
             let (mut state, _) = fixture(MembershipRole::Member);
@@ -8223,6 +8256,7 @@ mod tests {
                 AssignLimit::Deletions => ProductLane::Deletions,
                 AssignLimit::Uploads => ProductLane::UploadBegins,
                 AssignLimit::ArtifactReads => ProductLane::ArtifactReads,
+                AssignLimit::ChangeReads => ProductLane::ChangeReads,
             };
             state.admission.replace(lane, closed);
             let session = authenticate(&state).await;
@@ -8519,6 +8553,7 @@ mod tests {
         Deletions,
         Uploads,
         ArtifactReads,
+        ChangeReads,
     }
 
     include!("../../tests/conversation/gateway.rs");

@@ -133,7 +133,7 @@ These additional Nessa-specific invariants must stay true:
    are not read from outside the process and have nothing to substitute.
 3. The panel frame is reapplied on every show. Nothing caches a frame across
    shows — that is the bug the design exists to prevent.
-4. Native host calls go through `src/host/window.ts`. Browser previews use explicit fallbacks; unavailable capabilities do not report success.
+4. The right sidebar’s browser tabs use the workspace chat-panel model. Their address bar and native view placement live in `src/desktop/browser/`. The native child webview is owned by `src-tauri/src/preview_pane.rs`. Any component can mount `BrowserView` and supply an optional stable `BrowserForwardSource`. The Linux gateway checks conversation access and socket ownership in `crates/nessa-gateway/src/product/preview/`. The desktop owns the laptop listener in `src-tauri/src/preview_forward.rs`. Native host calls go through `src/host/window.ts`. The per-view failure screen lives in `browser-failure.tsx`. The native host observes each renderer’s termination in `preview_pane/content_process.rs`.
 5. A settings file missing keys still launches; every new key has a default.
 6. Edge failures — blur, sizing, tray, viewport — are reported and survivable,
    never fatal. The panel opening unblurred, or without a tray, beats the panel
@@ -1239,8 +1239,8 @@ pnpm/Cargo dependencies and installed Playwright executables before fetching mis
 capabilities. The native
 package list and installed-package check remain with
 [`install-linux-build-deps.sh`](../scripts/desktop/install-linux-build-deps.sh).
-Its adjacent root-level `cloud-startup.test.mjs` exercises cold preparation, warm
-reconciliation, clean login/child shells, missing components and failed receipts.
+Its [startup fixture](../scripts/cloud/startup.test.mjs) exercises cold preparation,
+warm reconciliation, clean login/child shells, missing components and failed receipts.
 
 It also owns `just` (pinned by `just_version`, built from crates.io into the
 cloud root), which the public launch recipes and `scripts/launch-order.test.mjs`
@@ -2416,6 +2416,9 @@ Actual API/socket timing and larger-response correlation evidence lives in
 The generator and check
 entrypoints in `scripts/` use `scripts/product-protocol/` for external Rust type
 mapping and the resolved sync-engine's machine-readable `wire_contract` export.
+`scripts/product-protocol/outputs.mjs` lists the generic and product outputs.
+The generators use these paths to publish files, and the pre-push planner uses
+the same inventory to select the drift check.
 `wire-shape-schema.mjs` admits the reachable current wire grammar before
 `rust-wire-shapes.mjs` emits Rust from admitted forms. Adjacent compiler tests
 compare actual generated Rust with Ajv; generation fixtures enforce refusal
@@ -2985,3 +2988,27 @@ from `workspace/ui/channel-settings`. Channel draft
 placement is a projection sent to the gateway, and navigation uses the gateway's
 current main conversation ID. See [ADR 1160](adr/todo/1160-boat-workspaces.md) and
 [lifetime settings](adr/todo/1168-boat-vm-lifetime.md).
+
+## Issues
+
+[nessa-agent#1540](https://github.com/nessalabs/nessa-agent/issues/1540).
+Durable pieces of work in a project, each with one lead thread and any number
+of helpers, and an append-only timeline. The statechart is
+[issue-lifecycle](state/services/gateway/issue-lifecycle.md), backed by
+`docs/state/tla/services/gateway/IssueLifecycle.tla`. Everything lives in
+`crates/nessa-issues/`, layered as the other crates are: `domain/` (values,
+ids, `external.rs` for outside trackers, `issue.rs` for every move an issue
+can make, `entry.rs` for the timeline), `application/` (the `IssuesService`
+and the ports it needs), and `infrastructure/` (`LocalIssueStore` over
+`issues.sqlite3` beside the conversations, the Cedar policies that decide what
+a thread may write, and the wall clock). Every write names the version it was
+based on and the store refuses it, in the same transaction, when the issue
+moved on; a thread's post is written only while it still holds an open
+assignment.
+
+The rest of the gateway reaches issues in two places only:
+`nessa-gateway`'s `product/issues.rs` (the `issue.*` methods, which the CLI's
+`nessa call` and `nessa mcp` get from the manifest) and `nessa-server`'s
+`composition/issues.rs`, which opens the store and leaves the methods
+answering `issues_unavailable` when it cannot. Removing the feature is removing
+those, the crate, and the `issue.*` entries in `protocol/product/`.

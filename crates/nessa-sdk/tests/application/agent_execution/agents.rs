@@ -752,6 +752,7 @@ fn next_turn_note(
         delivery: NoteDelivery::NextTurn,
         actor: ActionContext::new("person", "phone", request).unwrap(),
         author: nessa_sdk::domain::agent_execution::executions::Initiator::Owner,
+        mark: None,
     }
 }
 
@@ -1145,6 +1146,7 @@ async fn unfinished_saved_invocations_are_retained_without_automatic_replay() {
         lease: None,
         artifacts: Vec::new(),
         handoffs: Vec::new(),
+        unreleased: Vec::new(),
         notes: Vec::new(),
     });
     let agent = attached_agent(provider.clone(), storage.manager().await)
@@ -1221,6 +1223,7 @@ async fn restored_unresolved_admission_is_never_redispatched_by_retry() {
             stage: InvocationStage::Queued,
             cause: SchedulingCause::Submitted,
             actor: Some(actor()),
+            at_ms: None,
         }];
         if stage == InvocationStage::Running {
             scheduling.push(InvocationSchedulingEvent {
@@ -1230,6 +1233,7 @@ async fn restored_unresolved_admission_is_never_redispatched_by_retry() {
                 stage,
                 cause: SchedulingCause::Dispatched,
                 actor: None,
+                at_ms: None,
             });
         }
         let execution_id = ExecutionId::new("interrupted").unwrap();
@@ -1281,6 +1285,7 @@ async fn restored_unresolved_admission_is_never_redispatched_by_retry() {
             lease: None,
             artifacts: Vec::new(),
             handoffs: Vec::new(),
+            unreleased: Vec::new(),
             notes: Vec::new(),
         });
         let agent = attached_agent(provider.clone(), storage.manager().await)

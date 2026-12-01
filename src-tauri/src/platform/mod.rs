@@ -13,7 +13,7 @@
 //! | Live resize | AppKit notifications | size-allocate + button mask | none |
 //! | Lifecycle | accessory app, stays open when focus moves away | taskbar window, shown on launch | default window |
 //! | Provider login | Terminal CLI login | unavailable | unavailable |
-//! | Clicked link | `/usr/bin/open` | `xdg-open` | refused, with a reason |
+//! | Clicked link | `/usr/bin/open` | `xdg-open` | Windows registered handler, otherwise refused |
 
 use tauri::{AppHandle, Manager, WebviewWindow, Window, WindowEvent};
 
@@ -31,6 +31,10 @@ mod other;
 pub use linux::LinuxProviderLogin as PlatformProviderLogin;
 #[cfg(target_os = "macos")]
 pub use macos::MacosProviderLogin as PlatformProviderLogin;
+#[cfg(target_os = "macos")]
+pub(crate) use macos::{
+    InstallCopyError, InstallCopyReport, InstallSource, APP_INSTALL_DESTINATION,
+};
 #[cfg(not(any(target_os = "macos", target_os = "linux")))]
 pub use other::OtherProviderLogin as PlatformProviderLogin;
 

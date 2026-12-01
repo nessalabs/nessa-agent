@@ -1,0 +1,109 @@
+.chat-details-card {
+  --chat-details-ease: cubic-bezier(0.23, 1, 0.32, 1);
+  position: absolute;
+  z-index: 30;
+  right: 10px;
+  display: flex;
+  width: min(20rem, calc(100% - 20px));
+  flex-direction: column;
+  overflow: hidden;
+  border-radius: 15px;
+  background: var(--popover);
+  box-shadow:
+    inset 0 0 0 1px color-mix(in oklab, var(--foreground) 9%, transparent),
+    0 20px 50px -16px rgb(0 0 0 / 55%),
+    0 4px 12px -6px rgb(0 0 0 / 32%);
+  transform-origin: calc(100% - 22px) -6px;
+  transition:
+    opacity var(--desktop-medium) var(--chat-details-ease),
+    transform var(--desktop-medium) var(--chat-details-ease);
+}
+
+@starting-style {
+  .chat-details-card[data-state="open"]:not([data-instant]) {
+    opacity: 0;
+    transform: scale(0.97) translateY(-4px);
+  }
+}
+
+.chat-details-card[data-state="closed"] {
+  opacity: 0;
+  transform: scale(0.97) translateY(-4px);
+  pointer-events: none;
+  transition-duration: 110ms;
+  transition-timing-function: ease-out;
+}
+
+.chat-details-card[data-instant][data-state="open"] {
+  transition: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .chat-details-card,
+  .chat-details-card[data-state="closed"] {
+    transform: none;
+  }
+}
+
+.chat-details-card-scroll {
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 10px 6px 8px;
+  scrollbar-width: thin;
+}
+
+.chat-details-card[data-more-below]::after {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  height: 28px;
+  background: linear-gradient(transparent, var(--popover));
+  content: "";
+  pointer-events: none;
+}
+
+.chat-details-card .chat-context {
+  gap: 0;
+  padding: 0;
+}
+
+.chat-details-card .chat-context-section {
+  gap: 2px;
+  padding-block: 8px;
+}
+
+.chat-details-card .chat-context-section + .chat-context-section {
+  border-top: 1px solid color-mix(in oklab, var(--foreground) 7%, transparent);
+}
+
+.chat-details-card .chat-context-section:first-child {
+  padding-top: 0;
+}
+
+.chat-details-card .chat-context-section:last-child {
+  padding-bottom: 2px;
+}
+
+.chat-details-card .chat-context-row {
+  min-height: 30px;
+  padding-inline: 8px 6px;
+}
+
+.chat-details-card .chat-context-none {
+  padding: 4px 8px 2px;
+}
+
+.chat-details-card .chat-context-name + .chat-context-trail {
+  max-width: 48%;
+}
+
+.chat-details-card [data-chat-context-section="decisions"],
+.chat-details-card [data-chat-context-section="changes"] {
+  padding-block: 6px;
+}
+
+[data-chat-context-button][aria-expanded="true"] {
+  background: var(--desktop-hover);
+  color: var(--foreground);
+}

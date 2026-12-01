@@ -6,8 +6,27 @@ status: "implemented"
 summary: "The right panel belongs to the chat in front and docks when another
   view opens."
 parent: "desktop-workspace"
-sourceRevision: "c5432f75638030f8dfa3941db7a3c8626522be1a"
+sourceRevision: "e840c5eaa0343b70d65d535ecf5d712e00c46295"
 sources:
+  - "src/desktop/browser/browser-forwards.ts"
+  - "src/desktop/workspace/ui/chrome/cloud-browser-source.ts"
+  - "src-tauri/src/preview_forward.rs"
+  - "crates/nessa-gateway/src/product/preview/mod.rs"
+  - "crates/nessa-gateway/src/product/preview/connections.rs"
+  - "src/desktop/browser/browser-view.tsx"
+  - "src/desktop/browser/browser-failure.tsx"
+  - "src/desktop/browser/browser-surface.tsx"
+  - "src/desktop/browser/browser-viewport.ts"
+  - "src/desktop/browser/browser-residency.ts"
+  - "src/desktop/browser/favicon-cache.ts"
+  - "src-tauri/src/browser-favicon.js"
+  - "src-tauri/src/preview_pane.rs"
+  - "src-tauri/src/preview_pane/linux.rs"
+  - "src-tauri/src/preview_pane/lifecycle.rs"
+  - "src-tauri/src/preview_pane/content_process.rs"
+  - "src-tauri/src/composition.rs"
+  - "src-tauri/src/platform/other/mod.rs"
+  - "verification/desktop/scripts/native-browser-pane.mjs"
   - "src/desktop/workspace/ui/chrome/right-panel.tsx"
   - "src/desktop/workspace/ui/chrome/right-panel.css"
   - "src/desktop/workspace/ui/layouts/use-workspace-window.ts"
@@ -47,7 +66,7 @@ it, and dragging that edge far enough right folds it. Whether it is open and
 its width are remembered between launches; the panes and side columns fit
 the room left beside it.
 
-Each chat has its own panel contents: widgets open as tabs inside the panel,
+Each chat has its own panel contents. Widgets and browser pages open as tabs,
 or a note says that nothing is open. Chats themselves have no tabs, and a
 widget never replaces a chat pane. Changing a panel tab keeps the same chat
 in front.
@@ -60,6 +79,49 @@ over the window in front docks it too. Escape or Restore brings the columns
 back as they were. An Escape a dialog, menu or list takes first is theirs,
 and under Settings the window's Escape is Settings'. Expanded is not
 remembered. A side rail item's full view hides the panel.
+
+## Browser tabs
+
+Choose **+** in the panel’s tab strip or **Pane Actions → Open Browser Tab** in a conversation. The browser page reaches the panel edges in docked and expanded views. Expanding brings its tab beside the window controls and keeps the page visible above the covered conversation. The tab shows the current website’s host and favicon. While an icon loads, the tab can reuse one from the same origin. The window retains up to 128 KiB of icon and origin strings across at most 64 origins. Recent visits take priority. Back, Forward and Reload precede the address field. Enter an HTTP or HTTPS address, including localhost, and press Return. **Open in browser** opens the current URL in the default browser.
+
+```mermaid
+stateDiagram-v2
+    [*] --> AddressBar: New browser tab
+    AddressBar --> Visible: Visit a website
+    AddressBar --> Failed: Cannot create the browser
+    Visible --> Failed: Native view or page process fails
+    Failed --> Visible: Try again and load succeeds
+    Failed --> [*]: Close tab
+    Visible --> Hidden: Hide panel or select another tab or chat
+    Hidden --> Visible: Show panel with tab selected
+    Hidden --> Parked: Five minutes hidden or live-view budget exceeded
+    Parked --> Visible: Select tab and reload last URL
+    Parked --> [*]: Close tab
+    Visible --> Visible: Back, Forward, Reload or open externally
+    Visible --> [*]: Close tab
+    Hidden --> [*]: Close tab or remove its chat
+```
+
+A hidden tab retains its page and history until parked. Ten live webviews share a soft budget per window. When another view needs room, the least recently hidden view parks first. Visible views keep their native webviews. Parking releases Nessa’s native webview. Returning to it reloads the last observed URL with fresh page state and history. Closing the tab sends a command to the desktop event loop, which owns and disposes of its native webview. When the browser fails, its tab shows **Browser failed**. You can keep typing in chat, close the tab, or select **Try again** to create a fresh view. Reloading or destroying the desktop window disposes of the previous document’s native children.
+
+### Preview a cloud dev server
+
+In a conversation on a connected Linux gateway, enter the service’s HTTP address, such as `http://localhost:3000/report?q=1#chart`. The tab’s address bar shows the resulting laptop URL. **Open in browser** opens that same address in the system browser. If another app occupies the requested laptop port, Nessa assigns a free loopback port. A standalone browser tab or a tab in a local conversation opens laptop addresses directly.
+
+```mermaid
+stateDiagram-v2
+    [*] --> Requested: Enter cloud localhost URL
+    Requested --> Unavailable: No authorized service in the worker group
+    Requested --> Listening: Gateway admits service and desktop binds loopback
+    Listening --> Listening: Another tab shares the listener
+    Listening --> Released: Last owning tab closes
+    Listening --> Released: Worker ends or connection is lost
+    Released --> Requested: Enter the cloud address again
+```
+
+Hiding or parking a tab keeps its forward available to the system browser. Closing its last owning tab releases it for both browsers. The remote dev server may continue running. Changing the component’s forwarding source starts a fresh browser session.
+
+[Boat verification screenshot](../../../../../verification/desktop/evidence/browser-pane/boat-preview.jpg)
 
 ## Source review scope
 

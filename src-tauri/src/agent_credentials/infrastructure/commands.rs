@@ -78,6 +78,7 @@ fn request(label: &str, agent: &str, key: String) -> Result<SaveRequest, SaveAge
     let agent = match agent {
         "claude" => CredentialAgent::Claude,
         "opencode" => CredentialAgent::Opencode,
+        "kiro" => CredentialAgent::Kiro,
         _ => return Err(SaveAgentApiKeyFailure::UnsupportedAgent),
     };
     Ok(SaveRequest {
@@ -215,6 +216,7 @@ mod tests {
             let account = match agent {
                 CredentialAgent::Claude => "prod:claude-api-key",
                 CredentialAgent::Opencode => "prod:opencode-api-key",
+                CredentialAgent::Kiro => "prod:kiro-api-key",
             };
             CredentialSaveTarget::new(
                 agent,

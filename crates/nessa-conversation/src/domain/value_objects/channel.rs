@@ -14,6 +14,7 @@
 //! a request can select stays a choice between places the owner already made
 //! (`composition/agent.rs`). Every value here is checked when it is made and
 //! when it is read back; a stored row that is not one is not a channel.
+use super::channel_place::TwinOf;
 use nessa_auth::domain::{OrganizationId, PrincipalId};
 use nessa_protocol::agents::AgentId;
 use nessa_protocol::conversation::domain::{
@@ -38,6 +39,10 @@ pub const MAX_CHANNEL_PATH_BYTES: usize = 4096;
 pub const MAX_CHANNELS_PER_OWNER: usize = 1000;
 /// The longest creation request id, in bytes.
 pub const MAX_CHANNEL_REQUEST_ID_BYTES: usize = 256;
+pub const MAX_CHANNEL_TWINS: usize = 32;
+pub const MAX_TWIN_GATEWAY_BYTES: usize = 200;
+pub const MAX_COPY_BYTES: usize = 67_108_864;
+pub const COPY_CHUNK_BYTES: usize = 32_768;
 
 /// Why a value is not one a channel holds.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -52,6 +57,7 @@ pub enum ChannelRefusal {
     Resources,
     RequestId,
     Time,
+    Place,
 }
 
 /// A channel's identity: `ch_` and ten characters of lowercase base32, or
@@ -263,6 +269,7 @@ pub struct Channel {
     resources: ChannelResources,
     request_id: String,
     created_at_ms: u64,
+    twin_of: Option<TwinOf>,
     /// Whether the channel's coordinator is on. Off, its main conversation
     /// is kept, with its threads, but the channel no longer opens it as its
     /// main chat; on again, the same conversation is its coordinator.
@@ -320,6 +327,7 @@ impl Channel {
             resources,
             request_id,
             created_at_ms,
+            twin_of: None,
             coordinator_on: true,
         })
     }
@@ -369,6 +377,22 @@ impl Channel {
             ..self.clone()
         }
     }
+    #[must_use]
+    pub fn with_twin_of(&self, twin_of: Option<TwinOf>) -> Self {
+        let coordinator = twin_of
+            .as_ref()
+            .and_then(TwinOf::coordinator)
+            .cloned()
+            .unwrap_or_else(|| self.coordinator.clone());
+        Self {
+            twin_of,
+            coordinator,
+            ..self.clone()
+        }
+    }
+    pub fn twin_of(&self) -> Option<&TwinOf> {
+        self.twin_of.as_ref()
+    }
     pub fn defaults(&self) -> &ChannelDefaults {
         &self.defaults
     }
@@ -394,6 +418,11 @@ impl Channel {
             && self.defaults == parts.defaults
             && self.notes == parts.notes
             && self.resources == parts.resources
+            && match (&self.twin_of, &parts.twin_of) {
+                (None, None) => true,
+                (Some(made), Some(asked)) => made.same_root(asked),
+                _ => false,
+            }
             && match &parts.folder {
                 None => self.folder.made,
                 Some(chosen) => !self.folder.made && &self.folder.path == chosen,
@@ -471,6 +500,7 @@ pub struct ChannelRequest {
     /// Whether it starts with a coordinator. It can be switched later, so a
     /// retry is not told apart by it.
     pub coordinator_on: bool,
+    pub twin_of: Option<TwinOf>,
 }
 
 #[cfg(test)]

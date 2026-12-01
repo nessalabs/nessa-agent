@@ -236,6 +236,26 @@ async fn a_built_in_server_answers_mcp_for_the_conversation_its_grant_names() {
     assert_eq!(batch["error"]["code"], -32600);
 }
 
+/// What each pinned agent asks, through the relay, is answered with a
+/// revision that agent accepts (`scripts/agents/mcp-clients.json`).
+#[tokio::test]
+async fn a_built_in_server_answers_every_pinned_agent_with_a_revision_it_accepts() {
+    let clients: Value =
+        serde_json::from_str(include_str!("../../../../scripts/agents/mcp-clients.json")).unwrap();
+    let opened = opened();
+    for (agent, recorded) in clients["agents"].as_object().unwrap() {
+        let asks = recorded["asks"].as_str().unwrap();
+        let mut client = opened.admitted().await;
+        let initialized = client
+            .ask(json!({"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": asks}}))
+            .await;
+        let answered = &initialized["result"]["protocolVersion"];
+        let accepted = recorded["accepts"] == "any"
+            || recorded["accepts"].as_array().unwrap().contains(answered);
+        assert!(accepted, "{agent} asks {asks} and is answered {answered}");
+    }
+}
+
 #[tokio::test]
 async fn a_cancelled_call_is_stopped_and_not_answered() {
     let opened = opened();

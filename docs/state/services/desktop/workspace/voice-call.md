@@ -58,6 +58,8 @@ stateDiagram-v2
 
 The controller tests enumerate V1–V22 (V19–V22 are pause and resume), including late connection release, ordered transcript waits, stop before dispatch and reply provenance. They were inspected, not executed here. Provider audio capture, transcription quality and physical microphone release are external transport boundaries. The panel composer voice button and the desktop voice call are distinct surfaces.
 
+The [permission handoff](talk-permission-handoff.md) covers how the Talk transport owns its tracks before returning a connection. It is a separate prerequisite for sharing the microphone with dictation, not part of this call model.
+
 ## Bounded rule model
 
 Two call generations explore end/restart racing with grant/transport completion and refused startup. A late connection belongs to the retired call and is closed. The model excludes pause and resume, transcript ordering, realtime speech scheduling and stop/send serialization, which remain explicit implementation/test scope above. The model checks design safety, not the implementation. It asserts no liveness and abstracts transport timing into nondeterministic completion order. Regression sources are evidence of intended behavior; this documentation change does not claim their execution.

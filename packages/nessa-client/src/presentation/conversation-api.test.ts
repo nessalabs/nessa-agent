@@ -22,6 +22,7 @@ const conversationId = "00000000-0000-4000-8000-000000000001"
 const view: ConversationView = {
   conversationId,
   artifacts: [],
+  artifactsTotal: 0,
   notes: [],
   unreadable: [],
   unreadableTruncated: false,
@@ -1533,6 +1534,7 @@ it("lists conversations with an empty request and keeps what the gateway has not
       },
     ],
     complete: false,
+    serverNowMs: 0,
   })
   const api = createConversationApi({ request }, () => "id")
   const listed = await api.list()
@@ -1563,16 +1565,22 @@ it("refuses a list row outside the schema, or one conversation listed twice", as
   ]
   for (const row of invalidRows) {
     const api = createConversationApi(
-      { request: vi.fn().mockResolvedValue({ conversations: [row], complete: true }) },
+      {
+        request: vi
+          .fn()
+          .mockResolvedValue({ conversations: [row], complete: true, serverNowMs: 0 }),
+      },
       () => "id",
     )
     await expect(api.list()).rejects.toThrow(/conversation/i)
   }
   const twice = createConversationApi(
     {
-      request: vi
-        .fn()
-        .mockResolvedValue({ conversations: [summary, summary], complete: true }),
+      request: vi.fn().mockResolvedValue({
+        conversations: [summary, summary],
+        complete: true,
+        serverNowMs: 0,
+      }),
     },
     () => "id",
   )
@@ -1585,6 +1593,7 @@ it("refuses a list row outside the schema, or one conversation listed twice", as
           conversationId: `00000000-0000-4000-8000-${String(index).padStart(12, "0")}`,
         })),
         complete: false,
+        serverNowMs: 0,
       }),
     },
     () => "id",
@@ -1604,7 +1613,11 @@ it("keeps the channel a listed conversation is in, and refuses one the schema ca
   const inChannel = { ...summary, channelId: "ch_abcdefgh27" }
   const api = createConversationApi(
     {
-      request: vi.fn().mockResolvedValue({ conversations: [inChannel], complete: true }),
+      request: vi.fn().mockResolvedValue({
+        conversations: [inChannel],
+        complete: true,
+        serverNowMs: 0,
+      }),
     },
     () => "id",
   )
@@ -1615,6 +1628,7 @@ it("keeps the channel a listed conversation is in, and refuses one the schema ca
         request: vi.fn().mockResolvedValue({
           conversations: [{ ...summary, channelId }],
           complete: true,
+          serverNowMs: 0,
         }),
       },
       () => "id",
@@ -1638,7 +1652,9 @@ it("keeps an agent's ask on its row, and refuses one past the schema's bounds", 
   const listing = (row: object) =>
     createConversationApi(
       {
-        request: vi.fn().mockResolvedValue({ conversations: [row], complete: true }),
+        request: vi
+          .fn()
+          .mockResolvedValue({ conversations: [row], complete: true, serverNowMs: 0 }),
       },
       () => "id",
     )
@@ -2878,4 +2894,37 @@ it("captures file-only uploads immutably and includes them in the admitted reque
       uploads: [{ ...upload, name: "../escape" }],
     }),
   ).toThrow("filename")
+})
+
+it("keeps a running row's start and plan, and refuses a start on a row that is not running", async () => {
+  const running = {
+    conversationId: "00000000-0000-4000-8000-000000000001",
+    title: null,
+    preview: null,
+    createdAtMs: 1,
+    updatedAtMs: 2,
+    running: true,
+    runningSinceMs: 5,
+    plan: { completed: 1, inProgress: 1, total: 4 },
+    archived: false,
+  }
+  const listed = (row: object) =>
+    createConversationApi(
+      {
+        request: vi
+          .fn()
+          .mockResolvedValue({ conversations: [row], complete: true, serverNowMs: 9 }),
+      },
+      () => "id",
+    ).list({})
+  await expect(listed(running)).resolves.toMatchObject({
+    serverNowMs: 9,
+    conversations: [
+      { runningSinceMs: 5, plan: { completed: 1, inProgress: 1, total: 4 } },
+    ],
+  })
+  await expect(listed({ ...running, running: false })).rejects.toThrow(/runningSinceMs/)
+  await expect(
+    listed({ ...running, plan: { completed: 3, inProgress: 2, total: 4 } }),
+  ).rejects.toThrow(/plan/)
 })

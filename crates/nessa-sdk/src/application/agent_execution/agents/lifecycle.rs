@@ -558,6 +558,15 @@ impl SessionLifecycle {
             AttachmentState::Failed { failure, .. } => AttachmentPhase::Failed(failure.code()),
         }
     }
+    pub(super) fn preview_group(&self) -> Option<tokio::sync::watch::Receiver<u32>> {
+        let state = self.state.lock().expect("session lifecycle");
+        match &state.attachment {
+            AttachmentState::Attached { provider, .. } if state.provider_ready => {
+                provider.session.preview_group()
+            }
+            _ => None,
+        }
+    }
     pub(super) fn supports_turn_cancel(&self) -> bool {
         let state = self.state.lock().expect("session lifecycle");
         match &state.attachment {

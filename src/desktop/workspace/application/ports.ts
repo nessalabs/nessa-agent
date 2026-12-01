@@ -1,3 +1,4 @@
+import type { OutputPin } from "../model/output-pins"
 import type { TerminalEntry } from "../model/terminal"
 import type { ModelReceipt } from "../model/model-choice"
 import type { ShownWindow } from "../model/shown-window"
@@ -46,6 +47,13 @@ import type { ChannelDraft, ChannelFailure, ResourceKind } from "../model/channe
 import type { PaneRoom } from "../../split-panes/model/pane-sizing"
 import type { QuestionChoice, Transcript } from "../model/transcript"
 import type { Decision } from "../model/decisions"
+import type {
+  ChangedFile,
+  ReadAnswer,
+  Side,
+  SideAnswer,
+  GuideAnswer,
+} from "../model/changes"
 import type { AgentsFilter } from "../model/overview/filter"
 import type {
   ShareGrant,
@@ -367,6 +375,17 @@ export interface DecisionSource {
   pauseAutoPick(sessionId: string, askId: string, paused: boolean): Promise<boolean>
 }
 
+export interface ChangesSource {
+  read(sessionId: string): Promise<ReadAnswer>
+  file(
+    sessionId: string,
+    version: string,
+    file: ChangedFile,
+    side: Side,
+  ): Promise<SideAnswer>
+  guide(sessionId: string): Promise<GuideAnswer | null>
+}
+
 /**
  * Who a session is shared with, and sharing it (nessa_ui#128, #129): the
  * gateway's `conversation.share`, `.unshare` and `.shares`, the linked
@@ -434,12 +453,60 @@ export function sharingFailure(error: unknown): SharingFailure {
  */
 export interface ChannelSource {
   create(draft: ChannelDraft, requestId: string): Promise<Channel>
+  /** Whether `create` takes the draft's issue source (a gateway that mirrors GitHub). */
+  readonly issueSources?: boolean
   /**
    * Turn a made channel's coordinator on or off. Off keeps its chat and
    * threads; on again answers the same main conversation id. Absent where
    * channels cannot be changed.
    */
   setCoordinator?(channelId: string, on: boolean, requestId: string): Promise<Channel>
+  /**
+   * Where a project's new sessions start, from the version the window read:
+   * its own gateway (`null`), or its twin on a box. Refused `place-changed`
+   * when the version moved, `box-not-found` for a box not the person's.
+   */
+  setHome?(
+    channelId: string,
+    expectedVersion: number,
+    home: { readonly box: string; readonly channel: string } | null,
+    requestId: string,
+  ): Promise<Channel>
+  packFolder?(channelId: string, requestId: string): Promise<FolderPack>
+  readPack?(channelId: string, digest: string, offset: number): Promise<Uint8Array>
+  seedFolder?(
+    channelId: string,
+    piece: FolderPiece,
+    requestId: string,
+  ): Promise<{ readonly received: number; readonly seeded: boolean }>
+}
+
+export interface FolderPack {
+  readonly size: number
+  readonly digest: string
+}
+
+export interface FolderPiece extends FolderPack {
+  readonly offset: number
+  readonly data: Uint8Array
+}
+
+/**
+ * What switching a project to the cloud needs besides its channels
+ * (project-place.md): Boat's sign-in on the Mac's gateway, the person's box
+ * and its gateway, and the Mac gateway's own identity for a twin's root.
+ */
+export interface CloudPlaces {
+  /** Whether Boat is signed in on the Mac's gateway. */
+  boat(): Promise<"connected" | "signed-out" | "locked">
+  /** Opens Boat's sign-in in the browser and waits for how it ended. */
+  signIn(): Promise<"connected" | "failed" | "locked">
+  /** The person's Boat box, enrolled: never enrolled again while it works. */
+  box(): Promise<{ readonly gatewayId: string; readonly boxId: string }>
+  /** Resolves once the box's gateway answers, waking it when it sleeps. */
+  reach(gatewayId: string): Promise<void>
+  /** The Mac gateway's own identity. */
+  identity(): Promise<string>
 }
 
 /** Why a channel was not made, by kind (`model/channel-draft.ts`), never a sentence. */
@@ -533,6 +600,13 @@ export interface WorkspaceDependencies {
    */
   readonly overviewFilter: RememberedFilter
   /**
+   * Where published files pinned to the sidebar are remembered between
+   * launches, as the overview's filter is. Absent: pins last this window.
+   */
+  readonly outputPins?: RememberedPins
+  /** Where published files are deleted. Absent: the window offers no Delete. */
+  readonly outputs?: PublishedOutputs
+  /**
    * Asks already on their way, for this composed store. A second card joins
    * the send when its choices and initiator match, and hears how it settled.
    * A different answer does not (`question-flights.ts`).
@@ -561,6 +635,8 @@ export interface WorkspaceDependencies {
    * the sidebar's add button then says so.
    */
   readonly channels?: ChannelSource
+  /** Where it runs, for a project switched to the cloud; absent, it is not offered. */
+  readonly cloudPlaces?: CloudPlaces
   /** The system's pickers for a channel's paths; absent where there are none. */
   readonly paths?: PathPicker
   /**
@@ -668,6 +744,24 @@ export interface WindowPublisher {
 export interface WindowCommandInbox {
   /** Hands each change to `carryOut`, one at a time; the returned function stops. */
   listen(carryOut: (change: WindowChange) => Promise<WindowChangeOutcome>): () => void
+}
+
+/**
+ * Deleting a file a session's agent published (`artifact.unpublish`): every
+ * record of it and of its name leaves the session's view, which says so on
+ * its next read. The owner's alone.
+ */
+export interface PublishedOutputs {
+  unpublish(
+    sessionId: string,
+    file: { readonly digest: string; readonly mimeType: string; readonly size: number },
+  ): Promise<void>
+}
+
+/** Pinned published files kept outside the window's state, between launches. */
+export interface RememberedPins {
+  read(): readonly OutputPin[]
+  write(pins: readonly OutputPin[]): void
 }
 
 /** A filter kept outside the window's state, between launches. */

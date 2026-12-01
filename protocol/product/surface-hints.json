@@ -143,6 +143,10 @@
     "readOnly": true,
     "destructive": false
   },
+  "artifact.unpublish": {
+    "readOnly": false,
+    "destructive": true
+  },
   "attachment.begin": {
     "readOnly": false,
     "destructive": false
@@ -327,6 +331,10 @@
     "readOnly": false,
     "destructive": true
   },
+  "github.repositories": {
+    "readOnly": true,
+    "destructive": false
+  },
   "peer.enroll": {
     "readOnly": false,
     "destructive": false
@@ -392,6 +400,22 @@
     "destructive": false
   },
   "channel.setCoordinator": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "channel.setHome": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "channel.folderPack": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "channel.folderRead": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "channel.folderSeed": {
     "readOnly": false,
     "destructive": false
   },
@@ -483,6 +507,10 @@
     "readOnly": false,
     "destructive": false
   },
+  "cloud.boxes.ensure": {
+    "readOnly": false,
+    "destructive": false
+  },
   "cloud.boxes.wake": {
     "readOnly": false,
     "destructive": false
@@ -529,6 +557,78 @@
   },
   "replyStyle.set": {
     "readOnly": false,
+    "destructive": false
+  },
+  "issue.create": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "issue.list": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "issue.read": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "issue.readText": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "issue.update": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "issue.setStatus": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "issue.handOff": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "issue.setHelper": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "issue.comment": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "issue.linkExternal": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "changes.read": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "changes.file": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "changes.guide.read": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "changes.guide.set": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "issue.readSource": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "issue.setSource": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "issue.sync": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "issue.readGithub": {
+    "readOnly": true,
     "destructive": false
   }
 }
