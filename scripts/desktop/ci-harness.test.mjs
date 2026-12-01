@@ -442,8 +442,6 @@ ${sibling}`
     "name: Compare desktop:smoke outputs\n" + workflow(linux, ["run: echo ok"]),
     "fixture.yml",
   )
-  // The gate does not parse shell: any mention of a host command in a run
-  // block counts as a build, so text that only looks inert still needs the list.
   for (const [scenario, run] of [
     ["echoed command", 'run: echo "pnpm app:build; pnpm desktop:smoke"'],
     [
