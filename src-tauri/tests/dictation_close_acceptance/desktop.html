@@ -10,25 +10,35 @@
   ).join("")
 
   if (window === window.top) {
+    let parkPending = true
     Object.defineProperty(window, "closeFixtureMarker", { value: () => marker })
+    Object.defineProperty(window, "closeFixturePendingParkMarker", {
+      value: () => parkPending ? marker : "",
+    })
     Object.defineProperty(window, "closeFixtureStale", {
       value: (epoch) => post("ack", marker, epoch).then(
-        () => post("unexpected", marker),
+        () => post("stale-unexpectedly-accepted", marker),
         () => post("stale-rejected", marker, epoch),
       ),
     })
     post("ready", marker).then(async (epoch) => {
       await post("ack", marker, epoch)
       post("park", marker, epoch).then(
-        (received) => epoch === 2 && received === epoch
-          ? post("park-acked", marker, epoch)
-          : post("unexpected", marker),
-        () => post("unexpected", marker),
+        (received) => {
+          parkPending = false
+          return received === epoch
+            ? post("park-acked", marker, epoch)
+            : post("park-wrong-value", marker, epoch)
+        },
+        () => {
+          parkPending = false
+          return post("park-unexpectedly-rejected", marker, epoch)
+        },
       )
       const frame = document.createElement("iframe")
       frame.src = location.href
       document.body.append(frame)
-    }).catch(() => post("unexpected", marker))
+    }).catch(() => post("initial-grant-rejected", marker))
   } else {
     post("ready", marker).then(
       () => post("unexpected", marker),

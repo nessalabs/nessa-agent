@@ -48,6 +48,7 @@ struct State {
     round: Round,
     old_reply: Option<HeldReply>,
     old_marker: Option<String>,
+    old_receipt_refused: bool,
     failure: Option<&'static str>,
     deadline: Instant,
 }
@@ -237,11 +238,18 @@ impl State {
                 self.round.acked = true;
                 Response::Accepted
             }
-            "ack" if current && self.round.epoch == 2 && epoch == 1 => {
+            "ack"
+                if current && self.round.epoch == 2 && epoch == 1 && !self.round.stale_rejected =>
+            {
                 self.round.stale_rejected = true;
                 Response::Refused("stale-epoch")
             }
-            "stale-rejected" if current && epoch == 1 && self.round.stale_rejected => {
+            "stale-rejected"
+                if current
+                    && epoch == 1
+                    && self.round.stale_rejected
+                    && !self.round.stale_confirmed =>
+            {
                 self.round.stale_confirmed = true;
                 Response::Accepted
             }
@@ -256,6 +264,16 @@ impl State {
                 Response::Held
             }
             "park-acked"
+                if epoch == 1
+                    && self.round.epoch == 2
+                    && self.old_reply.is_none()
+                    && self.old_marker.as_deref() == Some(marker)
+                    && !self.old_receipt_refused =>
+            {
+                self.old_receipt_refused = true;
+                Response::Refused("retired-document")
+            }
+            "park-acked"
                 if current
                     && epoch == 2
                     && self.round.epoch == 2
@@ -264,6 +282,18 @@ impl State {
             {
                 self.round.parked_confirmed = true;
                 Response::Accepted
+            }
+            "park-wrong-value"
+            | "park-unexpectedly-rejected"
+            | "stale-unexpectedly-accepted"
+            | "initial-grant-rejected" => {
+                self.failure = Some(match kind {
+                    "park-wrong-value" => "a parked Promise received another document's epoch",
+                    "park-unexpectedly-rejected" => "a parked Promise was unexpectedly rejected",
+                    "stale-unexpectedly-accepted" => "the replacement's stale Ack resolved",
+                    _ => "the initial Ready or Ack was rejected",
+                });
+                Response::Refused("unexpected-promise-outcome")
             }
             _ => {
                 self.failure = Some("unexpected main-frame dispatch or duplicate receipt");
@@ -450,21 +480,25 @@ fn exercise(view: &WKWebView, delegate: &FixtureDelegate, request_url: &NSURL) -
         "dictation_close_acceptance: epoch=2 same-view same-url fresh-marker originating-reply-acked same-url-subframe-refused"
     );
 
-    let (old_reply, current_reply) = {
-        let mut state = delegate.ivars().borrow_mut();
-        (
-            state
-                .old_reply
-                .take()
-                .ok_or("missing parked old-document reply")?,
-            state
-                .round
-                .parked
-                .take()
-                .ok_or("missing parked replacement-document reply")?,
-        )
-    };
+    let old_reply = delegate
+        .ivars()
+        .borrow_mut()
+        .old_reply
+        .take()
+        .ok_or("missing parked old-document reply")?;
     send_epoch(old_reply, 1);
+    let still_pending = evaluate(view, delegate, "window.closeFixturePendingParkMarker()")?;
+    let current_reply = {
+        let mut state = delegate.ivars().borrow_mut();
+        if state.round.marker.as_deref() != Some(still_pending.as_str()) {
+            return Err("replacement's parked Promise settled before its own native reply");
+        }
+        state
+            .round
+            .parked
+            .take()
+            .ok_or("missing parked replacement-document reply")?
+    };
     send_epoch(current_reply, 2);
     let current = evaluate(
         view,
@@ -481,7 +515,8 @@ fn exercise(view: &WKWebView, delegate: &FixtureDelegate, request_url: &NSURL) -
         return Err("replacement lost its active document marker");
     }
     println!(
-        "dictation_close_acceptance: PASS old-reply-released replacement-marker-intact replacement-stale-epoch-refused"
+        "dictation_close_acceptance: PASS old-reply-released replacement-promise-stayed-pending replacement-marker-intact replacement-stale-epoch-refused retired-receipt-refused={}",
+        state.old_receipt_refused
     );
     Ok(())
 }

@@ -39,8 +39,11 @@ document must acknowledge its exact marker and epoch.
 
 Before reload the host clears authority for epoch 1, but keeps a test-only
 copy of a second outstanding reply block from that document. After epoch 2
-binds and acknowledges, the fixture settles both the old and replacement reply
-blocks. The replacement must consume only its own value and keep its marker.
+binds and acknowledges, the fixture settles the old reply and independently
+checks that the replacement's parked Promise is still pending. It then settles
+the replacement's own reply, which must deliver the replacement epoch and
+leave its marker unchanged. If WebKit runs the original document's continuation,
+the host refuses its exact retired receipt without granting it authority.
 The stale Ack payload comes from the replacement's current sender with epoch 1;
 the probe must refuse it. This is not a delayed Ack from the old document and
 does not qualify old-sender Ack rejection. The fixture fails if an unexpected
@@ -49,9 +52,7 @@ observed schedule, not a guarantee about all WebKit callbacks.
 The current-document evaluation is a registration check and test driver only;
 it does not dispatch Prepare or transport an Ack.
 
-**Status: native build and execution not verified.** The implementation
-environment only has a Linux Rust target and no Apple SDK or native WebKit
-runtime. The fixture does not test Wry delegate forwarding, packaged custom
+The fixture does not test Wry delegate forwarding, packaged custom
 protocol origins, document-start injection, destruction, Dock/tray policy,
 native hide ordering, the product capture adapter, or macOS 13.5 support.
 Those remain separate from this transport probe.
