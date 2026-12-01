@@ -21,10 +21,10 @@ model:
   config: tla/services/sdk/TurnProgress.cfg
 modelCheck:
   checker: tlc-1.7.4
-  date: 2026-12-01T07:27:05.217Z
+  date: 2026-12-01T09:14:46.360Z
   config: tla/services/sdk/TurnProgress.cfg
-  modelDigest: 70b19d3b7cf54aaa1915cf6188daa9fad04d7e7a0915ca29106720d60e696436
-  states: 585
+  modelDigest: b7b1f46d13a2632d925dc180c0745b38482c3be880f7415eaad5d3237a9f910d
+  states: 659
   held:
     - TypeOK
     - SinceIffRunning
@@ -44,10 +44,17 @@ about a turn, so both come from the gateway, never from a guess in the window.
 
 | Fact | Owner | How the row reads it |
 | --- | --- | --- |
-| Whether a turn runs | the scheduler's Queued to Running edge | the newest scheduling edge of the conversation |
+| Which turn the row describes | the session's invocations | the turn running now, or else the newest one admitted |
+| Whether it runs | the scheduler's Queued to Running edge | that turn's newest scheduling edge |
 | When it started running | the same edge, stamped with the session's commit clock as it is recorded | `runningSinceMs`, present only while `running` |
 | The agent's plan progress | the newest plan update the agent sent for the turn now held | `plan` (completed, in progress, total) |
 | The gateway's clock at the read | the list read | `serverNowMs`, used to move the start onto the window's clock |
+
+A turn is an invocation that runs as its own execution. A steering message
+the agent could not take mid-turn, and so runs on its own, is a turn; one
+injected into a running turn is part of that turn; one not yet placed is not
+a turn yet. The start time, `running` and the plan are all read from that one
+turn, never picked separately.
 
 The start time and `running` come from one edge, so the row can never say a
 turn runs without a start, or carry a start once it has settled. A plan
@@ -62,7 +69,9 @@ stateDiagram-v2
     Idle --> Queued: admit (plan cleared)
     Queued --> Running: dispatch (start stamped)
     Running --> Running: plan update of this turn (replaces the plan)
+    Running --> Running: queue a turn behind (row still shows the running turn)
     Running --> Idle: finish (start no longer shown)
+    Running --> Queued: finish with a turn queued behind (plan cleared)
     Idle --> Idle: late plan of an older turn (dropped)
 ```
 
@@ -82,7 +91,8 @@ new admit and a gateway restart.
 
 The probes in `scripts/state-docs/probes/turn-progress.mjs` weaken one step at
 a time (keep the start after finish, skip the stamp, keep the plan across an
-admit, apply a late plan) and each is caught.
+admit, apply a late plan, describe the queued turn while another runs, start
+the queued turn with the finished one's plan) and each is caught.
 
 ## Scale
 

@@ -756,6 +756,45 @@ async fn a_running_turn_lists_its_start_and_its_plan_and_a_new_turn_starts_witho
     listing.service.shutdown().await.unwrap();
 }
 
+/// Docs: sdk-turn-progress (a steering message dispatched on its own is a turn).
+#[tokio::test]
+async fn a_steering_message_run_on_its_own_lists_its_own_plan() {
+    let listing = listing(ConversationLimits::default());
+    let conversation = id();
+    listing
+        .service
+        .create(
+            conversation.clone(),
+            owner(),
+            crate::application::RequestedConversation::default(),
+        )
+        .await
+        .unwrap();
+    *listing.provider.execution_updates.lock().unwrap() =
+        vec![ExecutionUpdate::Plan(PlanProgress::new(1, 0, 3).unwrap())];
+    let (release, gate) = oneshot::channel();
+    *listing.provider.after_updates_gate.lock().unwrap() = Some(gate);
+    listing
+        .service
+        .submit(
+            conversation.clone(),
+            caller("org", "person"),
+            "steer".into(),
+            message("Plan the trip"),
+            SubmissionMode::Steer,
+        )
+        .await
+        .unwrap();
+    let listed = listed_when(&listing.service, |listed| {
+        listed[0].running && listed[0].plan.is_some()
+    })
+    .await;
+    assert!(listed[0].running_since_ms.is_some());
+    assert_eq!(listed[0].plan.map(|plan| plan.total), Some(3));
+    release.send(()).unwrap();
+    listing.service.shutdown().await.unwrap();
+}
+
 /// Docs: sdk-turn-progress (an empty plan clears the plan).
 #[tokio::test]
 async fn an_empty_plan_clears_the_turns_plan_instead_of_listing_zero_steps() {

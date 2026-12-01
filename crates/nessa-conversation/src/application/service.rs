@@ -110,7 +110,7 @@ use nessa_sdk::application::agent_execution::{
         ProviderIdentity, ProviderOperationStage, SessionConfigurationKind,
     },
     sessions::{
-        CommittedSession, LeaseRecordError, MessageCommitClock, SessionManager, SessionSnapshot,
+        CommittedSession, LeaseRecordError, MessageCommitClock, InvocationRecord, SessionManager, SessionSnapshot,
         SessionStorage, SessionStorageLease, StorageError,
     },
 };
@@ -8317,29 +8317,24 @@ struct LiveTurn {
 }
 
 fn live_turn(snapshot: &SessionSnapshot) -> LiveTurn {
-    let running_edge = snapshot.invocations.iter().find_map(|record| {
-        let last = record.scheduling.last()?;
-        (record.result.is_none() && last.stage == InvocationStage::Running).then_some(last)
-    });
-    let plan = snapshot
-        .invocations
+    let Some(turn) = row_turn(snapshot) else {
+        return LiveTurn {
+            running: false,
+            since_ms: None,
+            plan: None,
+        };
+    };
+    let running_edge = turn
+        .scheduling
+        .last()
+        .filter(|edge| turn.result.is_none() && edge.stage == InvocationStage::Running);
+    let plan = turn
+        .events
         .iter()
         .rev()
-        .find(|record| {
-            record
-                .scheduling
-                .last()
-                .is_some_and(|edge| edge.kind == InvocationKind::Queued)
-        })
-        .and_then(|record| {
-            record
-                .events
-                .iter()
-                .rev()
-                .find_map(|event| match event.update() {
-                    ExecutionUpdate::Plan(plan) => Some(*plan),
-                    _ => None,
-                })
+        .find_map(|event| match event.update() {
+            ExecutionUpdate::Plan(plan) => Some(plan),
+            _ => None,
         })
         .filter(|plan| !plan.is_empty())
         .map(|plan| ListedPlan {
@@ -8352,6 +8347,35 @@ fn live_turn(snapshot: &SessionSnapshot) -> LiveTurn {
         since_ms: running_edge.and_then(|edge| edge.at_ms),
         plan,
     }
+}
+
+/// The one turn a list row describes: the turn running now, or else the
+/// newest one admitted. A turn is an invocation that runs as its own
+/// execution, a steering message dispatched on its own included; one
+/// injected into another execution is part of that one, and a steering
+/// message not yet placed is not a turn yet.
+fn row_turn(snapshot: &SessionSnapshot) -> Option<&InvocationRecord> {
+    let own = |record: &&InvocationRecord| {
+        record
+            .scheduling
+            .iter()
+            .all(|edge| edge.stage != InvocationStage::Injected)
+            && record.scheduling.iter().any(|edge| {
+                edge.kind == InvocationKind::Queued || edge.stage == InvocationStage::Running
+            })
+    };
+    snapshot
+        .invocations
+        .iter()
+        .filter(own)
+        .find(|record| {
+            record.result.is_none()
+                && record
+                    .scheduling
+                    .last()
+                    .is_some_and(|edge| edge.stage == InvocationStage::Running)
+        })
+        .or_else(|| snapshot.invocations.iter().rev().find(own))
 }
 
 /// What a turn that completed said last, as the saved session records it.
