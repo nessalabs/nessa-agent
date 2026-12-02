@@ -49,12 +49,18 @@ fn payload(message: OutgoingMessage) -> Value {
     response.payload.unwrap()
 }
 
+/// The state one socket connection serves with: its own held transfers.
+fn connected(mut state: ProductRouteState) -> ProductRouteState {
+    crate::product::installed_apps::attach_transfers(&mut state);
+    state
+}
+
 async fn owner(grants: &[&str], role: MembershipRole) -> (ProductRouteState, AuthenticatedSession, Arc<Kept>, tempfile::TempDir) {
     let (folder, apps, kept) = apps();
     let (state, authority) = fixture(role);
     *authority.snapshot.lock().unwrap() =
         snapshot_with(role, MembershipStatus::Active, grants);
-    let state = state.with_apps(apps);
+    let state = connected(state.with_apps(apps));
     let session = authenticate(&state).await;
     (state, session, kept, folder)
 }
@@ -68,6 +74,9 @@ fn every_apps_method_is_admitted_as_credential_manage() {
         "apps.installed",
         "apps.read",
         "apps.uninstall",
+        "apps.transferBegin",
+        "apps.transferWrite",
+        "apps.transferRead",
     ] {
         assert_eq!(
             nessa_protocol::product::generated::action_for_method(method),
@@ -269,6 +278,213 @@ async fn the_owner_installs_the_reviewed_package_reads_it_back_and_removes_it() 
     assert_eq!(kept.0.lock().unwrap().len(), 4);
 }
 
+/// Send `bytes` as a transfer in parts of 32 KiB; its id.
+async fn sent(state: &ProductRouteState, session: &AuthenticatedSession, bytes: &[u8]) -> String {
+    use base64::{engine::general_purpose::STANDARD, Engine};
+    use sha2::{Digest, Sha256};
+    let begun = payload(
+        dispatch(
+            state,
+            session,
+            with(
+                "b",
+                "apps.transferBegin",
+                json!({ "size": bytes.len(), "digest": hex::encode(Sha256::digest(bytes)) }),
+            ),
+        )
+        .await,
+    );
+    let id = begun["transferId"].as_str().unwrap().to_owned();
+    let mut offset = 0;
+    for part in bytes.chunks(32 * 1024) {
+        let last = offset + part.len() == bytes.len();
+        let written = payload(
+            dispatch(
+                state,
+                session,
+                with(
+                    "w",
+                    "apps.transferWrite",
+                    json!({ "transferId": id, "offset": offset, "data": STANDARD.encode(part), "last": last }),
+                ),
+            )
+            .await,
+        );
+        offset += part.len();
+        assert_eq!(written, json!({ "received": offset, "complete": last }));
+    }
+    id
+}
+
+/// Read a held answer back whole, checking its size and digest.
+async fn read_back(
+    state: &ProductRouteState,
+    session: &AuthenticatedSession,
+    transfer: &Value,
+) -> Value {
+    use base64::{engine::general_purpose::STANDARD, Engine};
+    use sha2::{Digest, Sha256};
+    let id = transfer["transferId"].as_str().unwrap();
+    let size = transfer["size"].as_u64().unwrap() as usize;
+    let mut bytes = Vec::new();
+    while bytes.len() < size {
+        let part = payload(
+            dispatch(
+                state,
+                session,
+                with(
+                    "r",
+                    "apps.transferRead",
+                    json!({ "transferId": id, "offset": bytes.len(), "maxBytes": 32 * 1024 }),
+                ),
+            )
+            .await,
+        );
+        let data = STANDARD.decode(part["data"].as_str().unwrap()).unwrap();
+        assert!(!data.is_empty());
+        bytes.extend(data);
+    }
+    assert_eq!(transfer["size"], bytes.len());
+    assert_eq!(transfer["digest"], hex::encode(Sha256::digest(&bytes)));
+    serde_json::from_slice(&bytes).unwrap()
+}
+
+#[tokio::test]
+async fn a_page_past_one_frame_goes_in_parts_and_installs_only_as_reviewed() {
+    use base64::{engine::general_purpose::STANDARD, Engine};
+    let (state, session, _kept, _folder) =
+        owner(&["credential.manage"], MembershipRole::Admin).await;
+    let page = format!("<!doctype html><title>Big</title>{}", "x".repeat(300 * 1024));
+    let page_transfer = sent(&state, &session, page.as_bytes()).await;
+    let another_connection = connected(state.clone());
+    assert_eq!(
+        code_of(
+            dispatch(
+                &another_connection,
+                &session,
+                with(
+                    "0",
+                    "apps.starter",
+                    json!({ "appId": "big", "packageVersion": "1.0.0", "pageTransfer": page_transfer }),
+                ),
+            )
+            .await
+        ),
+        "app_transfer_not_found",
+        "another connection of the same owner cannot name it",
+    );
+    let made = payload(
+        dispatch(
+            &state,
+            &session,
+            with(
+                "1",
+                "apps.starter",
+                json!({ "appId": "big", "packageVersion": "1.0.0", "pageTransfer": page_transfer }),
+            ),
+        )
+        .await,
+    );
+    assert!(made.get("package").is_none(), "too large to answer inline");
+    let package = read_back(&state, &session, &made["transfer"]).await;
+    let digest = made["review"]["digest"].as_str().unwrap().to_owned();
+
+    // A part swapped after review: the same manifest, another page.
+    let mut swapped = package.clone();
+    for asset in swapped["assets"].as_array_mut().unwrap() {
+        if asset["path"] == "index.html" {
+            let mut bytes = STANDARD.decode(asset["bytes"].as_str().unwrap()).unwrap();
+            bytes[40] = b'y';
+            asset["bytes"] = json!(STANDARD.encode(bytes));
+        }
+    }
+    let swapped = sent(&state, &session, &serde_json::to_vec(&swapped).unwrap()).await;
+    assert_eq!(
+        code_of(
+            dispatch(
+                &state,
+                &session,
+                with(
+                    "2",
+                    "apps.install",
+                    json!({ "requestId": "r0", "transfer": swapped, "reviewedDigest": digest }),
+                ),
+            )
+            .await
+        ),
+        "app_package_invalid"
+    );
+
+    let whole = sent(&state, &session, &serde_json::to_vec(&package).unwrap()).await;
+    let reviewed = payload(
+        dispatch(
+            &state,
+            &session,
+            with("3", "apps.review", json!({ "transfer": whole })),
+        )
+        .await,
+    );
+    assert_eq!(reviewed, made["review"]);
+    assert_eq!(
+        code_of(
+            dispatch(
+                &state,
+                &session,
+                with("3b", "apps.review", json!({ "transfer": whole })),
+            )
+            .await
+        ),
+        "app_transfer_not_found",
+        "its one use ended it"
+    );
+    let whole = sent(&state, &session, &serde_json::to_vec(&package).unwrap()).await;
+    let installed = payload(
+        dispatch(
+            &state,
+            &session,
+            with(
+                "4",
+                "apps.install",
+                json!({ "requestId": "r1", "transfer": whole, "reviewedDigest": digest }),
+            ),
+        )
+        .await,
+    );
+    assert_eq!(installed["app"]["appId"], "big");
+    let read = payload(
+        dispatch(
+            &state,
+            &session,
+            with("5", "apps.read", json!({ "appId": "big" })),
+        )
+        .await,
+    );
+    assert_eq!(read_back(&state, &session, &read["transfer"]).await, package);
+
+    // Both or neither of package and transfer is refused.
+    for params in [
+        json!({ "requestId": "r2", "reviewedDigest": digest }),
+        json!({ "requestId": "r2", "transfer": whole, "package": package, "reviewedDigest": digest }),
+    ] {
+        assert_eq!(
+            code_of(dispatch(&state, &session, with("6", "apps.install", params)).await),
+            "invalid_request"
+        );
+    }
+    let unknown = "00000000-0000-4000-8000-000000000000";
+    assert_eq!(
+        code_of(
+            dispatch(
+                &state,
+                &session,
+                with("7", "apps.review", json!({ "transfer": unknown })),
+            )
+            .await
+        ),
+        "app_transfer_not_found"
+    );
+}
+
 #[tokio::test]
 async fn shapes_are_checked_before_anything_is_kept() {
     let (state, session, kept, _folder) =
@@ -406,7 +622,7 @@ mod credentials {
             MembershipStatus::Active,
             &["credential.manage"],
         );
-        let state = state.with_apps(Arc::new(apps));
+        let state = connected(state.with_apps(Arc::new(apps)));
         let session = authenticate(&state).await;
         Fixture {
             state,

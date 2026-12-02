@@ -224,7 +224,7 @@
         "methods": {
           "type": "array",
           "items": { "type": "string" },
-          "maxItems": 189,
+          "maxItems": 192,
           "description": "Registered product methods; permission is checked for every command."
         }
       },
@@ -5621,7 +5621,7 @@
         },
         "bytes": {
           "type": "string",
-          "maxLength": 60076,
+          "maxLength": 2796204,
           "pattern": "^[A-Za-z0-9+/]*={0,2}$",
           "description": "The file's bytes, standard base64 with padding."
         }
@@ -5631,11 +5631,11 @@
     "AppPackage": {
       "type": "object",
       "additionalProperties": false,
-      "description": "A small static app package held inline: its manifest and every file it declares. Up to 44 KiB of decoded bytes and 8 files, so an install fits one socket frame. Holding a package grants nothing.",
+      "description": "An app package: its manifest and every file it declares. Up to 2 MiB of decoded bytes and 8 files. Up to 44 KiB it travels inline; a larger one travels as an AppTransfer holding this object's JSON. Holding a package grants nothing.",
       "properties": {
         "manifest": {
           "type": "string",
-          "maxLength": 60076,
+          "maxLength": 2796204,
           "pattern": "^[A-Za-z0-9+/]*={0,2}$",
           "description": "The manifest's exact JSON bytes, standard base64 with padding."
         },
@@ -5765,9 +5765,16 @@
         "page": {
           "type": "string",
           "minLength": 4,
-          "maxLength": 60076,
+          "maxLength": 2796204,
           "pattern": "^[A-Za-z0-9+/]*={0,2}$",
-          "description": "The HTML page the static app opens on, standard base64 with padding, in place of the starter's own: one HTML file made into an app. The whole package, icon and manifest included, must fit the inline profile, or it is refused app_package_too_large. Not with server."
+          "description": "The HTML page the static app opens on, standard base64 with padding, in place of the starter's own: one HTML file made into an app. The whole package, icon and manifest included, must fit the profile, or it is refused app_package_too_large. Not with server or pageTransfer; a page too large for one socket frame goes as pageTransfer."
+        },
+        "pageTransfer": {
+          "type": "string",
+          "minLength": 36,
+          "maxLength": 36,
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "description": "A complete transfer holding the page's bytes, in place of page. Not with server or page."
         }
       },
       "required": ["appId", "packageVersion"]
@@ -5775,24 +5782,34 @@
     "AppsPackageResult": {
       "type": "object",
       "additionalProperties": false,
-      "description": "A verified package and its review (apps.starter, apps.read).",
+      "description": "A verified package and its review (apps.starter, apps.read). Exactly one of package and transfer: the package inline when it fits one socket frame, otherwise a transfer holding its JSON, read with apps.transferRead.",
       "properties": {
         "package": { "$ref": "#/$defs/AppPackage" },
+        "transfer": { "$ref": "#/$defs/AppTransfer" },
         "review": { "$ref": "#/$defs/AppReview" }
       },
-      "required": ["package", "review"]
+      "required": ["review"]
     },
     "AppsReviewParams": {
       "type": "object",
       "additionalProperties": false,
-      "description": "Verify a package and say what it holds (apps.review). Nothing is installed or kept.",
-      "properties": { "package": { "$ref": "#/$defs/AppPackage" } },
-      "required": ["package"]
+      "description": "Verify a package and say what it holds (apps.review). Exactly one of package, inline, and transfer, a complete transfer holding its JSON. Nothing is installed or kept.",
+      "properties": {
+        "package": { "$ref": "#/$defs/AppPackage" },
+        "transfer": {
+          "type": "string",
+          "minLength": 36,
+          "maxLength": 36,
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "description": "A complete transfer holding the package's JSON, in place of package."
+        }
+      },
+      "required": []
     },
     "AppsInstallParams": {
       "type": "object",
       "additionalProperties": false,
-      "description": "Install a package the owner reviewed and approved (apps.install). The gateway verifies the bytes again and installs only if their digest is the one reviewed.",
+      "description": "Install a package the owner reviewed and approved (apps.install): exactly one of package, inline, and transfer, a complete transfer holding its JSON. The gateway verifies the bytes again and installs only if their digest is the one reviewed.",
       "properties": {
         "requestId": {
           "type": "string",
@@ -5802,6 +5819,13 @@
           "description": "Stable action identifier retained for retries of one logical command."
         },
         "package": { "$ref": "#/$defs/AppPackage" },
+        "transfer": {
+          "type": "string",
+          "minLength": 36,
+          "maxLength": 36,
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "description": "A complete transfer holding the package's JSON, in place of package."
+        },
         "reviewedDigest": {
           "type": "string",
           "minLength": 64,
@@ -5810,7 +5834,7 @@
           "description": "The digest the owner was shown and approved. A package whose digest differs is refused app_review_stale."
         }
       },
-      "required": ["requestId", "package", "reviewedDigest"]
+      "required": ["requestId", "reviewedDigest"]
     },
     "InstalledApp": {
       "type": "object",
@@ -6119,6 +6143,166 @@
       },
       "required": ["requestId", "appId", "stopped"]
     },
+    "AppTransfer": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Bytes the gateway holds for one socket connection in place of a package or page too large for one frame: an upload made with apps.transferBegin and apps.transferWrite, or an answer of apps.starter or apps.read. Only the connection that made it can name it. It is used once: the method that names it, or the read of its last range, ends it. One never used ends 10 minutes after it was last touched, when its connection closes, or when the gateway restarts; send the bytes again then.",
+      "properties": {
+        "transferId": {
+          "type": "string",
+          "minLength": 36,
+          "maxLength": 36,
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "description": "The transfer's id."
+        },
+        "size": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 3145728,
+          "description": "Exact length of the held bytes."
+        },
+        "digest": {
+          "type": "string",
+          "minLength": 64,
+          "maxLength": 64,
+          "pattern": "^[0-9a-f]{64}$",
+          "description": "Lowercase hex SHA-256 of the held bytes. It proves only that they arrived whole; the package's own review digest is what an install checks."
+        }
+      },
+      "required": ["transferId", "size", "digest"]
+    },
+    "AppsTransferBeginParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Begin sending bytes too large for one socket frame (apps.transferBegin): the JSON of an AppPackage for apps.review or apps.install, or an HTML page for apps.starter. At most 8 transfers are held across the gateway at once, so a begin past that is refused app_transfer_capacity. Bytes larger than any package the profile allows are refused app_package_too_large.",
+      "properties": {
+        "size": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 3145728,
+          "description": "Exact length of the bytes to send."
+        },
+        "digest": {
+          "type": "string",
+          "minLength": 64,
+          "maxLength": 64,
+          "pattern": "^[0-9a-f]{64}$",
+          "description": "Lowercase hex SHA-256 of the bytes to send. The last part is checked against it."
+        }
+      },
+      "required": ["size", "digest"]
+    },
+    "AppsTransferBeginResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "The transfer apps.transferBegin opened.",
+      "properties": {
+        "transferId": {
+          "type": "string",
+          "minLength": 36,
+          "maxLength": 36,
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "description": "The transfer's id, for apps.transferWrite and then the method that uses the bytes."
+        }
+      },
+      "required": ["transferId"]
+    },
+    "AppsTransferWriteParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Send one part of a transfer (apps.transferWrite). Parts go in order, each starting where the last ended; the one marked last checks the whole against the begin's size and digest. A part at any other offset, more bytes than declared, or a last part whose size or digest differs is refused app_transfer_mismatch and ends the transfer: begin again. A part after the last is refused app_transfer_mismatch and changes nothing.",
+      "properties": {
+        "transferId": {
+          "type": "string",
+          "minLength": 36,
+          "maxLength": 36,
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "description": "The transfer apps.transferBegin opened."
+        },
+        "offset": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 3145728,
+          "description": "First byte of this part: 0 for the first, then the bytes of every part before it."
+        },
+        "data": {
+          "type": "string",
+          "maxLength": 43692,
+          "pattern": "^[A-Za-z0-9+/]*={0,2}$",
+          "description": "This part's bytes, standard base64 with padding: at most 32768 bytes. Only a last part may be empty."
+        },
+        "last": {
+          "type": "boolean",
+          "description": "Whether this part ends the transfer."
+        }
+      },
+      "required": ["transferId", "offset", "data", "last"]
+    },
+    "AppsTransferWriteResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "How much of the transfer the gateway has taken.",
+      "properties": {
+        "received": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 3145728,
+          "description": "Bytes taken so far: where the next part starts. After the last part, the whole size."
+        },
+        "complete": {
+          "type": "boolean",
+          "description": "Whether the last part was taken and the whole matched its size and digest, so the transfer can be used."
+        }
+      },
+      "required": ["received", "complete"]
+    },
+    "AppsTransferReadParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Read one range of a complete transfer (apps.transferRead), as an apps.starter or apps.read answer names it. Read the whole range by range and check its size and digest. The range that reaches its end ends the transfer.",
+      "properties": {
+        "transferId": {
+          "type": "string",
+          "minLength": 36,
+          "maxLength": 36,
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "description": "The transfer to read."
+        },
+        "offset": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 3145728,
+          "description": "First byte to read."
+        },
+        "maxBytes": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 32768,
+          "description": "The most bytes to answer."
+        }
+      },
+      "required": ["transferId", "offset", "maxBytes"]
+    },
+    "AppsTransferReadResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "One range of a transfer's bytes. Empty at or past the end.",
+      "properties": {
+        "offset": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 3145728,
+          "description": "First byte of data."
+        },
+        "data": {
+          "type": "string",
+          "maxLength": 43692,
+          "pattern": "^[A-Za-z0-9+/]*={0,2}$",
+          "description": "The bytes, standard base64 with padding."
+        }
+      },
+      "required": ["offset", "data"]
+    },
     "AppsErrorCode": {
       "type": "string",
       "enum": [
@@ -6134,9 +6318,12 @@
         "app_requests_nothing",
         "app_credential_conflict",
         "app_credentials_unavailable",
-        "app_conversations_unavailable"
+        "app_conversations_unavailable",
+        "app_transfer_not_found",
+        "app_transfer_mismatch",
+        "app_transfer_capacity"
       ],
-      "description": "Why the gateway refused an apps method. apps_not_configured: this gateway keeps no installed apps. app_package_invalid: the package's manifest or files do not verify. app_package_too_large: the package is outside the inline limits. app_review_stale: the package's digest is not the one reviewed, so nothing was installed. app_already_installed: an app with that identity is installed; uninstall it first. apps_limit_reached: 256 apps are installed, as many as apps.installed lists; uninstall one first. app_not_installed: no app with that identity is installed. apps_storage_unavailable: the installed-app store could not be read or changed; what was kept still is. apps_audit_unavailable: the change could not be recorded, so it was not made. app_requests_nothing: the installed package requests no capability, so it has nothing to sign in for. app_credential_conflict: this request already issued a credential, whose secret is not answered twice; issue again with a new request id. app_credentials_unavailable: the credential store could not issue or revoke; nothing was issued. app_conversations_unavailable: the app's conversations could not be counted, stopped or deleted; a revoke still stands, and an uninstall left the app installed, so ask again."
+      "description": "Why the gateway refused an apps method. apps_not_configured: this gateway keeps no installed apps. app_package_invalid: the package's manifest or files do not verify. app_package_too_large: the package is larger than the 2 MiB, 8-file profile. app_review_stale: the package's digest is not the one reviewed, so nothing was installed. app_already_installed: an app with that identity is installed; uninstall it first. apps_limit_reached: 256 apps are installed, as many as apps.installed lists; uninstall one first. app_not_installed: no app with that identity is installed. apps_storage_unavailable: the installed-app store could not be read or changed; what was kept still is. apps_audit_unavailable: the change could not be recorded, so it was not made. app_requests_nothing: the installed package requests no capability, so it has nothing to sign in for. app_credential_conflict: this request already issued a credential, whose secret is not answered twice; issue again with a new request id. app_credentials_unavailable: the credential store could not issue or revoke; nothing was issued. app_conversations_unavailable: the app's conversations could not be counted, stopped or deleted; a revoke still stands, and an uninstall left the app installed, so ask again. app_transfer_not_found: no transfer with that id is held for this connection: it never existed, ended, expired, or another connection made it. app_transfer_mismatch: a part was out of order or the bytes were not the size and digest begun; the transfer ended, so begin again. app_transfer_capacity: as many transfers are held as the gateway, or this connection, keeps; try again when one ends."
     },
     "McpServersRevokeParams": {
       "type": "object",

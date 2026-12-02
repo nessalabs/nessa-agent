@@ -1,5 +1,6 @@
 import type { RpcRequester } from "../application/session-port.js"
 import {
+  bounds,
   ProductMethod,
   type AppPackage,
   type AppReview,
@@ -10,11 +11,16 @@ import {
   type AppsPackageResult,
   type AppsRevokeCredentialsResult,
   type AppsStopResult,
+  type AppsTransferBeginResult,
+  type AppsTransferReadResult,
+  type AppsTransferWriteResult,
   type AppsTrustedResult,
   type AppsUninstallResult,
   type AppsUntrustResult,
+  type AppTransfer,
   type InstalledApp,
 } from "../generated/product.js"
+import { checkedShape } from "../protocol/product-shape.js"
 import { checkedRequests } from "./checked-requests.js"
 
 /**
@@ -44,8 +50,9 @@ export type AppsApi = {
   ): Promise<CheckedAppPackage>
   /**
    * The app package for a static app whose page is `page`, base64 of an
-   * HTML document of at most 44 KiB, and what the gateway's verifier found
-   * in it. Nothing is installed or kept.
+   * HTML document, and what the gateway's verifier found in it. The page goes
+   * to the gateway in parts (`apps.transferWrite`), so it may be as large as
+   * the package profile allows. Nothing is installed or kept.
    */
   pageStarter(
     appId: string,
@@ -56,8 +63,9 @@ export type AppsApi = {
   review(pkg: AppPackage): Promise<AppReview>
   /**
    * Install `pkg`, only if its digest is `reviewedDigest`, the one the owner
-   * was shown and approved. The gateway verifies the bytes again; a package
-   * whose digest differs is refused `app_review_stale` and nothing is kept.
+   * was shown and approved. The package goes to the gateway in parts, and the
+   * gateway verifies the bytes again; a package whose digest differs is
+   * refused `app_review_stale` and nothing is kept.
    */
   install(
     pkg: AppPackage,
@@ -130,6 +138,7 @@ export function createAppsApi(port: RpcRequester): AppsApi {
       ).applied,
     starter: async (appId, packageVersion, server) =>
       checkedPackage(
+        session,
         await session.request(
           ProductMethod.AppsStarter,
           server === undefined
@@ -137,20 +146,27 @@ export function createAppsApi(port: RpcRequester): AppsApi {
             : { appId, packageVersion, server },
         ),
       ),
-    pageStarter: async (appId, packageVersion, page) =>
-      checkedPackage(
-        await session.request(ProductMethod.AppsStarter, { appId, packageVersion, page }),
-      ),
+    pageStarter: async (appId, packageVersion, page) => {
+      const pageTransfer = await sendTransfer(session, fromBase64(page))
+      return checkedPackage(
+        session,
+        await session.request(ProductMethod.AppsStarter, {
+          appId,
+          packageVersion,
+          pageTransfer,
+        }),
+      )
+    },
     review: async (pkg) =>
       (await session.request(ProductMethod.AppsReview, {
-        package: pkg,
-      })) as CheckedAppPackage["review"],
+        transfer: await sendTransfer(session, packageBytes(pkg)),
+      })) as AppReview,
     install: async (pkg, reviewedDigest, requestId) =>
       installedApp(
         echoed(
           (await session.request(ProductMethod.AppsInstall, {
             requestId,
-            package: pkg,
+            transfer: await sendTransfer(session, packageBytes(pkg)),
             reviewedDigest,
           })) as AppsInstallResult,
           requestId,
@@ -163,7 +179,8 @@ export function createAppsApi(port: RpcRequester): AppsApi {
         (await session.request(ProductMethod.AppsInstalled, {})) as AppsInstalledResult
       ).apps.map(installedApp),
     read: async (appId) => {
-      const checked = checkedPackage(
+      const checked = await checkedPackage(
+        session,
         await session.request(ProductMethod.AppsRead, { appId }),
       )
       if (checked.review.appId !== appId) throw new Error("Invalid app read response")
@@ -220,6 +237,112 @@ function installedApp(app: InstalledApp): InstalledApp {
   return app
 }
 
-function checkedPackage(value: unknown): CheckedAppPackage {
-  return value as AppsPackageResult
+/**
+ * A checked package as the gateway answered it: inline, or held as a
+ * transfer of its JSON, read back in parts and checked against its size,
+ * SHA-256 and the schema's AppPackage first. Exactly one of the two is there.
+ */
+async function checkedPackage(
+  session: RpcRequester,
+  value: unknown,
+): Promise<CheckedAppPackage> {
+  const { package: inline, transfer, review } = value as AppsPackageResult
+  if (inline && !transfer) return { package: inline, review }
+  if (inline || !transfer) throw new Error("Invalid app package response")
+  const bytes = await readTransfer(session, transfer)
+  let parsed: unknown
+  try {
+    parsed = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes))
+  } catch {
+    throw new Error("Invalid app package response")
+  }
+  return {
+    package: checkedShape("apps.transferRead", parsed, "AppPackage") as AppPackage,
+    review,
+  }
+}
+
+/** The most bytes one part of a transfer carries, as the schema publishes it. */
+export const APP_TRANSFER_PART_BYTES = bounds.maxAppTransferPartBytes
+
+/** A package as a transfer carries it: its JSON. */
+function packageBytes(pkg: AppPackage): Uint8Array<ArrayBuffer> {
+  return new TextEncoder().encode(JSON.stringify(pkg))
+}
+
+/**
+ * Send `bytes` to the gateway in order, part by part, and answer the
+ * transfer's id once the last part completed it. Each answer must say the
+ * gateway took exactly this part.
+ */
+async function sendTransfer(
+  session: RpcRequester,
+  bytes: Uint8Array<ArrayBuffer>,
+): Promise<string> {
+  const { transferId } = (await session.request(ProductMethod.AppsTransferBegin, {
+    size: bytes.length,
+    digest: await sha256(bytes),
+  })) as AppsTransferBeginResult
+  let offset = 0
+  do {
+    const part = bytes.subarray(offset, offset + APP_TRANSFER_PART_BYTES)
+    const last = offset + part.length === bytes.length
+    const written = (await session.request(ProductMethod.AppsTransferWrite, {
+      transferId,
+      offset,
+      data: toBase64(part),
+      last,
+    })) as AppsTransferWriteResult
+    offset += part.length
+    if (written.received !== offset || written.complete !== last)
+      throw new Error("Invalid app transfer response")
+  } while (offset < bytes.length)
+  return transferId
+}
+
+/** A transfer's bytes, read in parts, once their size and SHA-256 match. */
+async function readTransfer(
+  session: RpcRequester,
+  transfer: AppTransfer,
+): Promise<Uint8Array> {
+  const bytes = new Uint8Array(transfer.size)
+  let offset = 0
+  while (offset < transfer.size) {
+    const answer = (await session.request(ProductMethod.AppsTransferRead, {
+      transferId: transfer.transferId,
+      offset,
+      maxBytes: Math.min(APP_TRANSFER_PART_BYTES, transfer.size - offset),
+    })) as AppsTransferReadResult
+    if (answer.offset !== offset) throw new Error("Invalid app transfer response")
+    const part = fromBase64(answer.data)
+    if (part.length === 0 || offset + part.length > transfer.size)
+      throw new Error("Invalid app transfer response")
+    bytes.set(part, offset)
+    offset += part.length
+  }
+  if ((await sha256(bytes)) !== transfer.digest)
+    throw new Error("Invalid app transfer response")
+  return bytes
+}
+
+async function sha256(bytes: Uint8Array<ArrayBuffer>): Promise<string> {
+  const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", bytes))
+  return Array.from(digest, (byte) => byte.toString(16).padStart(2, "0")).join("")
+}
+
+function toBase64(bytes: Uint8Array): string {
+  let binary = ""
+  for (let index = 0; index < bytes.length; index += 0x8000)
+    binary += String.fromCharCode(...bytes.subarray(index, index + 0x8000))
+  return btoa(binary)
+}
+
+function fromBase64(text: string): Uint8Array<ArrayBuffer> {
+  let binary: string
+  try {
+    binary = atob(text)
+  } catch {
+    throw new Error("Invalid base64")
+  }
+  return Uint8Array.from(binary, (char) => char.charCodeAt(0))
 }

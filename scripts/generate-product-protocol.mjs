@@ -680,8 +680,35 @@ const planSteps = (() => {
       )
   return owned
 })()
+// An app package past one frame travels as a transfer: the most bytes one
+// holds, and the most one part carries. The gateway's transfer store and the
+// client's sender and reader both read these.
+const appTransfer = (() => {
+  const d = schema.$defs
+  const maxBytes = agreeing("app transfer bytes", [
+    d.AppTransfer.properties.size.maximum,
+    d.AppsTransferBeginParams.properties.size.maximum,
+    d.AppsTransferWriteParams.properties.offset.maximum,
+    d.AppsTransferWriteResult.properties.received.maximum,
+    d.AppsTransferReadParams.properties.offset.maximum,
+    d.AppsTransferReadResult.properties.offset.maximum,
+  ])
+  const partBytes = d.AppsTransferReadParams.properties.maxBytes.maximum
+  agreeing("app transfer part base64", [
+    Math.ceil(partBytes / 3) * 4,
+    d.AppsTransferWriteParams.properties.data.maxLength,
+    d.AppsTransferReadResult.properties.data.maxLength,
+  ])
+  if (!Number.isSafeInteger(maxBytes) || !Number.isSafeInteger(partBytes))
+    throw new Error("Invalid app transfer bounds")
+  return { maxBytes, partBytes }
+})()
+rs += `pub const MAX_APP_TRANSFER_BYTES: u64 = ${appTransfer.maxBytes};\n`
+rs += `pub const MAX_APP_TRANSFER_PART_BYTES: usize = ${appTransfer.partBytes};\n`
 const bounds = {
   maxOrdinaryResponseBytes,
+  maxAppTransferBytes: appTransfer.maxBytes,
+  maxAppTransferPartBytes: appTransfer.partBytes,
   maxPlanSteps: planSteps,
   // The same gateway limit, read where it bites a client: the gateway takes no
   // WebSocket message longer (`max_message_size`), and its read loop closes the

@@ -29,9 +29,9 @@ pub const RUNNING_LOCK: &str = "running.lock";
 /// the lock is held, so a stale id is never acted on.
 pub const RUNNING_PID: &str = "running.pid";
 
-/// The most a launcher record may hold. An inline package is at most 16 KiB,
-/// which base64 and the record's own fields keep well under this.
-pub const MAX_LAUNCHER_RECORD_BYTES: usize = 64 * 1024;
+/// The most a launcher record may hold: a package of the whole profile in
+/// base64, with the record's own fields and its pretty printing.
+pub const MAX_LAUNCHER_RECORD_BYTES: usize = crate::MAX_ENCODED_BYTES + 64 * 1024;
 
 /// What an installed app's page may load: its own files only. No network,
 /// no frames, no forms, no plugins.

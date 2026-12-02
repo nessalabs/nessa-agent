@@ -440,6 +440,24 @@
       "lane": "requests",
       "result": "AppsStopResult"
     },
+    "apps.transferBegin": {
+      "params": "AppsTransferBeginParams",
+      "grant": "credential.manage",
+      "lane": "requests",
+      "result": "AppsTransferBeginResult"
+    },
+    "apps.transferWrite": {
+      "params": "AppsTransferWriteParams",
+      "grant": "credential.manage",
+      "lane": "requests",
+      "result": "AppsTransferWriteResult"
+    },
+    "apps.transferRead": {
+      "params": "AppsTransferReadParams",
+      "grant": "credential.manage",
+      "lane": "requests",
+      "result": "AppsTransferReadResult"
+    },
     "phone.endpoint": {
       "params": "PhoneEndpointParams",
       "grant": "server.read",

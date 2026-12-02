@@ -2080,7 +2080,7 @@ export interface AppPackageAsset {
   /** The file's bytes, standard base64 with padding. */
   bytes: string
 }
-/** A small static app package held inline: its manifest and every file it declares. Up to 44 KiB of decoded bytes and 8 files, so an install fits one socket frame. Holding a package grants nothing. */
+/** An app package: its manifest and every file it declares. Up to 2 MiB of decoded bytes and 8 files. Up to 44 KiB it travels inline; a larger one travels as an AppTransfer holding this object's JSON. Holding a package grants nothing. */
 export interface AppPackage {
   /** The manifest's exact JSON bytes, standard base64 with padding. */
   manifest: string
@@ -2132,23 +2132,30 @@ export interface AppsStarterParams {
   packageVersion: string
   /** Make a dynamic app whose program this runtime runs: a page, and a server that starts chats through @nessa/client and asks for list, read, create and send. Absent: a static app. */
   server?: AppServerRuntime
-  /** The HTML page the static app opens on, standard base64 with padding, in place of the starter's own: one HTML file made into an app. The whole package, icon and manifest included, must fit the inline profile, or it is refused app_package_too_large. Not with server. */
+  /** The HTML page the static app opens on, standard base64 with padding, in place of the starter's own: one HTML file made into an app. The whole package, icon and manifest included, must fit the profile, or it is refused app_package_too_large. Not with server or pageTransfer; a page too large for one socket frame goes as pageTransfer. */
   page?: string
+  /** A complete transfer holding the page's bytes, in place of page. Not with server or page. */
+  pageTransfer?: string
 }
-/** A verified package and its review (apps.starter, apps.read). */
+/** A verified package and its review (apps.starter, apps.read). Exactly one of package and transfer: the package inline when it fits one socket frame, otherwise a transfer holding its JSON, read with apps.transferRead. */
 export interface AppsPackageResult {
-  package: AppPackage
+  package?: AppPackage
+  transfer?: AppTransfer
   review: AppReview
 }
-/** Verify a package and say what it holds (apps.review). Nothing is installed or kept. */
+/** Verify a package and say what it holds (apps.review). Exactly one of package, inline, and transfer, a complete transfer holding its JSON. Nothing is installed or kept. */
 export interface AppsReviewParams {
-  package: AppPackage
+  package?: AppPackage
+  /** A complete transfer holding the package's JSON, in place of package. */
+  transfer?: string
 }
-/** Install a package the owner reviewed and approved (apps.install). The gateway verifies the bytes again and installs only if their digest is the one reviewed. */
+/** Install a package the owner reviewed and approved (apps.install): exactly one of package, inline, and transfer, a complete transfer holding its JSON. The gateway verifies the bytes again and installs only if their digest is the one reviewed. */
 export interface AppsInstallParams {
   /** Stable action identifier retained for retries of one logical command. */
   requestId: string
-  package: AppPackage
+  package?: AppPackage
+  /** A complete transfer holding the package's JSON, in place of package. */
+  transfer?: string
   /** The digest the owner was shown and approved. A package whose digest differs is refused app_review_stale. */
   reviewedDigest: string
 }
@@ -2247,7 +2254,62 @@ export interface AppsStopResult {
   /** Conversations stopped. */
   stopped: number
 }
-/** Why the gateway refused an apps method. apps_not_configured: this gateway keeps no installed apps. app_package_invalid: the package's manifest or files do not verify. app_package_too_large: the package is outside the inline limits. app_review_stale: the package's digest is not the one reviewed, so nothing was installed. app_already_installed: an app with that identity is installed; uninstall it first. apps_limit_reached: 256 apps are installed, as many as apps.installed lists; uninstall one first. app_not_installed: no app with that identity is installed. apps_storage_unavailable: the installed-app store could not be read or changed; what was kept still is. apps_audit_unavailable: the change could not be recorded, so it was not made. app_requests_nothing: the installed package requests no capability, so it has nothing to sign in for. app_credential_conflict: this request already issued a credential, whose secret is not answered twice; issue again with a new request id. app_credentials_unavailable: the credential store could not issue or revoke; nothing was issued. app_conversations_unavailable: the app's conversations could not be counted, stopped or deleted; a revoke still stands, and an uninstall left the app installed, so ask again. */
+/** Bytes the gateway holds for one socket connection in place of a package or page too large for one frame: an upload made with apps.transferBegin and apps.transferWrite, or an answer of apps.starter or apps.read. Only the connection that made it can name it. It is used once: the method that names it, or the read of its last range, ends it. One never used ends 10 minutes after it was last touched, when its connection closes, or when the gateway restarts; send the bytes again then. */
+export interface AppTransfer {
+  /** The transfer's id. */
+  transferId: string
+  /** Exact length of the held bytes. */
+  size: number
+  /** Lowercase hex SHA-256 of the held bytes. It proves only that they arrived whole; the package's own review digest is what an install checks. */
+  digest: string
+}
+/** Begin sending bytes too large for one socket frame (apps.transferBegin): the JSON of an AppPackage for apps.review or apps.install, or an HTML page for apps.starter. At most 8 transfers are held across the gateway at once, so a begin past that is refused app_transfer_capacity. Bytes larger than any package the profile allows are refused app_package_too_large. */
+export interface AppsTransferBeginParams {
+  /** Exact length of the bytes to send. */
+  size: number
+  /** Lowercase hex SHA-256 of the bytes to send. The last part is checked against it. */
+  digest: string
+}
+/** The transfer apps.transferBegin opened. */
+export interface AppsTransferBeginResult {
+  /** The transfer's id, for apps.transferWrite and then the method that uses the bytes. */
+  transferId: string
+}
+/** Send one part of a transfer (apps.transferWrite). Parts go in order, each starting where the last ended; the one marked last checks the whole against the begin's size and digest. A part at any other offset, more bytes than declared, or a last part whose size or digest differs is refused app_transfer_mismatch and ends the transfer: begin again. A part after the last is refused app_transfer_mismatch and changes nothing. */
+export interface AppsTransferWriteParams {
+  /** The transfer apps.transferBegin opened. */
+  transferId: string
+  /** First byte of this part: 0 for the first, then the bytes of every part before it. */
+  offset: number
+  /** This part's bytes, standard base64 with padding: at most 32768 bytes. Only a last part may be empty. */
+  data: string
+  /** Whether this part ends the transfer. */
+  last: boolean
+}
+/** How much of the transfer the gateway has taken. */
+export interface AppsTransferWriteResult {
+  /** Bytes taken so far: where the next part starts. After the last part, the whole size. */
+  received: number
+  /** Whether the last part was taken and the whole matched its size and digest, so the transfer can be used. */
+  complete: boolean
+}
+/** Read one range of a complete transfer (apps.transferRead), as an apps.starter or apps.read answer names it. Read the whole range by range and check its size and digest. The range that reaches its end ends the transfer. */
+export interface AppsTransferReadParams {
+  /** The transfer to read. */
+  transferId: string
+  /** First byte to read. */
+  offset: number
+  /** The most bytes to answer. */
+  maxBytes: number
+}
+/** One range of a transfer's bytes. Empty at or past the end. */
+export interface AppsTransferReadResult {
+  /** First byte of data. */
+  offset: number
+  /** The bytes, standard base64 with padding. */
+  data: string
+}
+/** Why the gateway refused an apps method. apps_not_configured: this gateway keeps no installed apps. app_package_invalid: the package's manifest or files do not verify. app_package_too_large: the package is larger than the 2 MiB, 8-file profile. app_review_stale: the package's digest is not the one reviewed, so nothing was installed. app_already_installed: an app with that identity is installed; uninstall it first. apps_limit_reached: 256 apps are installed, as many as apps.installed lists; uninstall one first. app_not_installed: no app with that identity is installed. apps_storage_unavailable: the installed-app store could not be read or changed; what was kept still is. apps_audit_unavailable: the change could not be recorded, so it was not made. app_requests_nothing: the installed package requests no capability, so it has nothing to sign in for. app_credential_conflict: this request already issued a credential, whose secret is not answered twice; issue again with a new request id. app_credentials_unavailable: the credential store could not issue or revoke; nothing was issued. app_conversations_unavailable: the app's conversations could not be counted, stopped or deleted; a revoke still stands, and an uninstall left the app installed, so ask again. app_transfer_not_found: no transfer with that id is held for this connection: it never existed, ended, expired, or another connection made it. app_transfer_mismatch: a part was out of order or the bytes were not the size and digest begun; the transfer ended, so begin again. app_transfer_capacity: as many transfers are held as the gateway, or this connection, keeps; try again when one ends. */
 export const AppsErrorCode = {
   AppsNotConfigured: "apps_not_configured",
   AppPackageInvalid: "app_package_invalid",
@@ -2262,6 +2324,9 @@ export const AppsErrorCode = {
   AppCredentialConflict: "app_credential_conflict",
   AppCredentialsUnavailable: "app_credentials_unavailable",
   AppConversationsUnavailable: "app_conversations_unavailable",
+  AppTransferNotFound: "app_transfer_not_found",
+  AppTransferMismatch: "app_transfer_mismatch",
+  AppTransferCapacity: "app_transfer_capacity",
 } as const
 export type AppsErrorCode = (typeof AppsErrorCode)[keyof typeof AppsErrorCode]
 /** Wire input for mcpServers.revoke: fence the remote server id at the listed revision. Local sessions of that server are closed. The result keeps drain, secret deletion, remote observation and evidence apart; an incomplete revoke is not reported as settled. */
@@ -5797,9 +5862,11 @@ export const channelRules = {
 /** Bounds the product schema puts on attachments and conversations, generated from it so no copy of a number can drift. */
 export const bounds = {
   maxOrdinaryResponseBytes: 65536,
+  maxAppTransferBytes: 3145728,
+  maxAppTransferPartBytes: 32768,
   maxPlanSteps: 256,
   maxRequestFrameBytes: 65536,
-  maxReadyMethods: 189,
+  maxReadyMethods: 192,
   maxAuthCredentialCharacters: 16384,
   maxProductClientIdCharacters: 256,
   maxProductSurfaceInstanceCharacters: 256,
@@ -6093,6 +6160,9 @@ export const ProductMethod = {
   AppsIssueCredential: "apps.issueCredential",
   AppsRevokeCredentials: "apps.revokeCredentials",
   AppsStop: "apps.stop",
+  AppsTransferBegin: "apps.transferBegin",
+  AppsTransferWrite: "apps.transferWrite",
+  AppsTransferRead: "apps.transferRead",
   PhoneEndpoint: "phone.endpoint",
   PhoneAuthorize: "phone.authorize",
   PhoneStatus: "phone.status",
@@ -6305,6 +6375,9 @@ export const productReadyMethods = [
   "apps.issueCredential",
   "apps.revokeCredentials",
   "apps.stop",
+  "apps.transferBegin",
+  "apps.transferWrite",
+  "apps.transferRead",
   "phone.endpoint",
   "phone.authorize",
   "phone.status",
@@ -6498,6 +6571,9 @@ export const productMethodGrants = {
   "apps.issueCredential": "credential.manage",
   "apps.revokeCredentials": "credential.manage",
   "apps.stop": "credential.manage",
+  "apps.transferBegin": "credential.manage",
+  "apps.transferWrite": "credential.manage",
+  "apps.transferRead": "credential.manage",
   "phone.endpoint": "server.read",
   "phone.authorize": "credential.manage",
   "phone.status": "credential.manage",
