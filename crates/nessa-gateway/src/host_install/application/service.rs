@@ -229,7 +229,7 @@ impl HostService<'_> {
             .map_err(|refusal| refused(refusal, "the live data matches no committed version"))?;
         if plan.changes_anything() {
             self.unit.stop().map_err(io)?;
-            let namespace = if plan.touches_data() {
+            let namespace = if plan.touches_data() && live != Data::Absent {
                 Some(self.take_namespace(false)?)
             } else {
                 None
@@ -432,3 +432,7 @@ fn listening_json(record: &crate::server::listen_record::ListenRecord) -> Value 
         "pid": record.pid,
     })
 }
+
+#[cfg(all(test, target_os = "linux"))]
+#[path = "../../../tests/host_install/service.rs"]
+mod tests;
