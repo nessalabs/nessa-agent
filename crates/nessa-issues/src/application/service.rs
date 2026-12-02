@@ -107,13 +107,15 @@ pub enum TextField {
     To,
 }
 
+type WakeKey = (Owner, Option<ProjectId>);
+
 #[derive(Default)]
 struct Wakes {
-    projects: Mutex<HashMap<(Owner, Option<ProjectId>), Weak<Notify>>>,
+    projects: Mutex<HashMap<WakeKey, Weak<Notify>>>,
 }
 
 impl Wakes {
-    fn key(owner: &Owner, project: Option<&ProjectId>) -> (Owner, Option<ProjectId>) {
+    fn key(owner: &Owner, project: Option<&ProjectId>) -> WakeKey {
         (owner.clone(), project.cloned())
     }
 
