@@ -11,6 +11,26 @@ export const probes = [
     mutate: (spec) => spec.replace(uncertainStop.before, uncertainStop.after),
   },
   {
+    document: "desktop-chat-dictate-into-the-composer",
+    name: "Replace the draft under the same key without synchronously retiring dictation",
+    expectedRules: ["WorkspaceRevokesAtTransition"],
+    mutate: (spec) =>
+      spec.replace(
+        "THEN Retire(s) ELSE s\n           dropsDraft",
+        'THEN IF route = "Replaced" THEN s ELSE Retire(s) ELSE s\n           dropsDraft',
+      ),
+  },
+  {
+    document: "desktop-chat-dictate-into-the-composer",
+    name: "Accept a foreign receipt with the same local counters",
+    expectedRules: ["OnlyRegisteredWorkspaceReceipt"],
+    mutate: (spec) =>
+      spec.replace(
+        "applies == current /\\ registered",
+        'applies == current /\\ (registered \\/ kind = "Foreign")',
+      ),
+  },
+  {
     document: "desktop-workspace-start-a-workspace-session-send-and-retry",
     name: "Admit a second row with the first row's ID",
     expectedRules: ["UniqueLiveRows", "ExactReceiptSettlement"],
@@ -229,6 +249,120 @@ export const probes = [
     name: "DesktopWindowOrdering safety weakening",
     expectedRules: ["DockBeforeShow"],
     mutate: (spec) => spec.replace("dock' = TRUE", "dock' = FALSE"),
+  },
+  {
+    document: "desktop-workspace-open-dismiss-and-reopen-the-desktop-window",
+    name: "Hide on send without renderer delivery",
+    expectedRules: ["HideNeedsLiveAck"],
+    mutate: (spec) =>
+      spec.replace(
+        '!.phase = "Waiting", !.id = @ + 1',
+        '!.phase = "Hidden", !.id = @ + 1, !.hideIssued = TRUE',
+      ),
+  },
+  {
+    document: "desktop-workspace-open-dismiss-and-reopen-the-desktop-window",
+    name: "Hide after the deadline without an acknowledgment",
+    expectedRules: ["HideNeedsLiveAck"],
+    mutate: (spec) =>
+      spec.replace(
+        '!.phase = "Failed", !.pending = NoToken, !.conflict = reason',
+        '!.phase = "Failed", !.pending = NoToken, !.conflict = reason, !.hideIssued = (reason = "Timeout")',
+      ),
+  },
+  {
+    document: "desktop-workspace-open-dismiss-and-reopen-the-desktop-window",
+    name: "Use an older close acknowledgment for a new flight",
+    expectedRules: ["HideNeedsLiveAck"],
+    mutate: (spec) => spec.replace("reply.id = r.pending.id", "TRUE"),
+  },
+  {
+    document: "desktop-workspace-open-dismiss-and-reopen-the-desktop-window",
+    name: "Use an acknowledgment from before reopen",
+    expectedRules: ["HideNeedsLiveAck"],
+    mutate: (spec) => spec.replace("reply.scope.opened = r.scope.opened", "TRUE"),
+  },
+  {
+    document: "desktop-workspace-open-dismiss-and-reopen-the-desktop-window",
+    name: "Use an acknowledgment from the document replaced on reload",
+    expectedRules: ["HideNeedsLiveAck"],
+    mutate: (spec) => spec.replace("reply.scope.doc = r.scope.doc", "TRUE"),
+  },
+  {
+    document: "desktop-workspace-open-dismiss-and-reopen-the-desktop-window",
+    name: "Accept an exact current payload from the retired native sender",
+    expectedRules: ["HideNeedsNativeSender"],
+    mutate: (spec) => spec.replace("sender = r.scope.doc", "TRUE"),
+  },
+  {
+    document: "desktop-workspace-open-dismiss-and-reopen-the-desktop-window",
+    name: "Consume an acknowledgment but defer the native hide attempt",
+    expectedRules: ["NoDeferredHide"],
+    mutate: (spec) =>
+      spec.replace(
+        "!.acceptedSender = sender, !.hideIssued = TRUE",
+        "!.acceptedSender = sender, !.hideIssued = FALSE",
+      ),
+  },
+  {
+    document: "desktop-workspace-open-dismiss-and-reopen-the-desktop-window",
+    name: "A canceled permission request counts as confirmed quiescence",
+    expectedRules: ["AckNeedsPhysicalClear"],
+    mutate: (spec) =>
+      spec.replace(
+        'r.prepared # NoToken /\\ r.retired /\\ r.physical = "Clear"',
+        'r.prepared # NoToken /\\ r.retired /\\ r.physical \\in {"Clear", "Canceled"}',
+      ),
+  },
+  {
+    document: "desktop-workspace-open-dismiss-and-reopen-the-desktop-window",
+    name: "Treat an expired Close as terminal permission cleanup",
+    expectedRules: ["PermissionClearRequiresProof"],
+    mutate: (spec) =>
+      spec.replace(
+        '!.phase = "Failed", !.pending = NoToken, !.conflict = reason',
+        '!.phase = "Failed", !.pending = NoToken, !.conflict = reason, !.physical = "Clear"',
+      ),
+  },
+  {
+    document: "desktop-workspace-open-dismiss-and-reopen-the-desktop-window",
+    name: "Grant the replacement document while old permission is unresolved",
+    expectedRules: ["ReplacementGrantRequiresClear"],
+    mutate: (spec) =>
+      spec.replace(
+        'r.renderer # r.scope /\\ r.physical = "Clear"',
+        "r.renderer # r.scope",
+      ),
+  },
+  {
+    document: "desktop-workspace-open-dismiss-and-reopen-the-desktop-window",
+    name: "Grant the newer open without retiring its predecessor's eligible final",
+    expectedRules: ["NoPriorFinalAfterOpenGrant"],
+    mutate: (spec) =>
+      spec.replace(
+        "!.renderer = r.scope, !.retired = FALSE, !.result = FALSE",
+        "!.renderer = r.scope, !.retired = FALSE",
+      ),
+  },
+  {
+    document: "desktop-workspace-open-dismiss-and-reopen-the-desktop-window",
+    name: "Apply a final dispatched after renderer retirement",
+    expectedRules: ["NoRetiredWrite"],
+    mutate: (spec) =>
+      spec.replace(
+        'IF r.retired THEN "Discarded"',
+        'IF r.retired THEN "AfterRetirement"',
+      ),
+  },
+  {
+    document: "desktop-workspace-open-dismiss-and-reopen-the-desktop-window",
+    name: "Admit a new attempt after retirement without a verified open",
+    expectedRules: ["NoEarlyReadmission"],
+    mutate: (spec) =>
+      spec.replace(
+        "admitted == ~r.retired /\\ r.renderer = r.scope",
+        "admitted == r.renderer = r.scope",
+      ),
   },
   {
     document: "desktop-linked-devices",
