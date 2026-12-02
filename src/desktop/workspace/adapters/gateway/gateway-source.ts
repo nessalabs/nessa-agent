@@ -2032,11 +2032,12 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
         // a review: one asked again under the same identities has another
         // key, and one first read now was never shown.
         // Or shown in the Decisions queue, from the list row that names it:
-        // the row is then what says it still waits.
+        // the row is then what says it still waits. The row's read is used
+        // whenever the chat's own read of it has not loaded.
         const held = key === undefined ? undefined : questions.get(sessionId)?.get(key)
         const queued =
           key === undefined ? undefined : rowQuestions.get(sessionId)?.get(key)
-        const fromRow = !held && queued?.state === "loaded"
+        const fromRow = held?.state !== "loaded" && queued?.state === "loaded"
         if (
           key === undefined ||
           (!held && !fromRow && !readBefore.get(sessionId)?.has(key))
