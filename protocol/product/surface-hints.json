@@ -35,6 +35,38 @@
     "readOnly": false,
     "destructive": true
   },
+  "group.list": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "group.members": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "group.create": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "group.rename": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "group.move": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "group.delete": {
+    "readOnly": false,
+    "destructive": true
+  },
+  "group.addMember": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "group.removeMember": {
+    "readOnly": false,
+    "destructive": true
+  },
   "conversation.create": {
     "readOnly": false,
     "destructive": false

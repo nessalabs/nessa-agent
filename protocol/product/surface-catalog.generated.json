@@ -206,6 +206,62 @@
       "destructive": true
     },
     {
+      "name": "group.list",
+      "params": null,
+      "grant": "group.manage",
+      "readOnly": true,
+      "destructive": false
+    },
+    {
+      "name": "group.members",
+      "params": "GroupMembersParams",
+      "grant": "group.manage",
+      "readOnly": true,
+      "destructive": false
+    },
+    {
+      "name": "group.create",
+      "params": "GroupCreateParams",
+      "grant": "group.manage",
+      "readOnly": false,
+      "destructive": false
+    },
+    {
+      "name": "group.rename",
+      "params": "GroupRenameParams",
+      "grant": "group.manage",
+      "readOnly": false,
+      "destructive": false
+    },
+    {
+      "name": "group.move",
+      "params": "GroupMoveParams",
+      "grant": "group.manage",
+      "readOnly": false,
+      "destructive": false
+    },
+    {
+      "name": "group.delete",
+      "params": "GroupDeleteParams",
+      "grant": "group.manage",
+      "readOnly": false,
+      "destructive": true
+    },
+    {
+      "name": "group.addMember",
+      "params": "GroupMemberParams",
+      "grant": "group.manage",
+      "readOnly": false,
+      "destructive": false
+    },
+    {
+      "name": "group.removeMember",
+      "params": "GroupMemberParams",
+      "grant": "group.manage",
+      "readOnly": false,
+      "destructive": true
+    },
+    {
       "name": "conversation.create",
       "params": "ConversationCreateParams",
       "grant": "conversation.write",

@@ -1,0 +1,319 @@
+use super::super::tests::{bootstrap, member_issue, open_store, ready};
+use super::*;
+use crate::application::group_admin::GroupAdmin;
+use std::sync::Mutex;
+
+fn organization() -> OrganizationId {
+    OrganizationId::new("org-1").unwrap()
+}
+
+fn id(value: &str) -> GroupId {
+    GroupId::new(value).unwrap()
+}
+
+fn change(
+    store: &LocalCredentialStore,
+    base: u64,
+    change: GroupChange,
+) -> Result<u64, GroupAdminError> {
+    change_with(store, base, change, &[])
+}
+
+fn change_with(
+    store: &LocalCredentialStore,
+    base: u64,
+    change: GroupChange,
+    resources: &[Arc<dyn GroupResources>],
+) -> Result<u64, GroupAdminError> {
+    ready(store.change(
+        GroupChangeRequest {
+            organization: organization(),
+            initiator: PrincipalId::new("owner").unwrap(),
+            base_revision: base,
+            change,
+            at: 130,
+        },
+        resources,
+    ))
+    .map(|outcome| outcome.revision)
+}
+
+fn create(name: &str, parent: &GroupId) -> GroupChange {
+    GroupChange::Create {
+        id: id(name),
+        parent: parent.clone(),
+        name: GroupName::new(name).unwrap(),
+    }
+}
+
+/// A bootstrapped store with a second member, "reader-membership".
+fn store(directory: &tempfile::TempDir) -> (LocalCredentialStore, GroupId, u64) {
+    let store = open_store(directory.path().join("auth/credentials.v1.json")).unwrap();
+    store.bootstrap(bootstrap()).unwrap();
+    store
+        .issue_sync(member_issue("reader", "reader-credential"))
+        .unwrap();
+    let view = store.groups_sync(&organization()).unwrap();
+    assert_eq!(view.groups.len(), 1, "an organization starts with its root");
+    let root = view.groups[0].id.clone();
+    assert!(view.groups[0].parent.is_none());
+    (store, root, view.revision)
+}
+
+#[test]
+fn a_change_saves_once_and_a_second_from_the_same_revision_conflicts() {
+    let directory = tempfile::tempdir().unwrap();
+    let (store, root, base) = store(&directory);
+    let saved = change(&store, base, create("design", &root)).unwrap();
+    assert_eq!(saved, base + 1);
+    assert_eq!(
+        change(&store, base, create("research", &root)),
+        Err(GroupAdminError::RevisionConflict { revision: saved })
+    );
+    let view = store.groups_sync(&organization()).unwrap();
+    assert_eq!(view.revision, saved);
+    assert_eq!(view.groups.len(), 2);
+    let registry = store.registry().unwrap();
+    let transitions = &registry.as_ref().unwrap().group_transitions;
+    assert_eq!(transitions.len(), 1);
+    assert_eq!(transitions[0].revision, saved);
+    assert!(matches!(
+        &transitions[0].initiator,
+        InitiatorDto::Principal { id } if id == "owner"
+    ));
+}
+
+#[test]
+fn groups_and_their_history_survive_reopen() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("auth/credentials.v1.json");
+    let revision = {
+        let (store, root, base) = store(&directory);
+        let revision = change(&store, base, create("design", &root)).unwrap();
+        change(
+            &store,
+            revision,
+            GroupChange::AddMember {
+                id: id("design"),
+                membership: MembershipId::new("reader-membership").unwrap(),
+            },
+        )
+        .unwrap()
+    };
+    let store = open_store(&path).unwrap();
+    let view = store.groups_sync(&organization()).unwrap();
+    assert_eq!(view.revision, revision);
+    assert_eq!(view.members.len(), 1);
+    assert_eq!(view.members[0].principal.as_str(), "reader");
+}
+
+#[test]
+fn an_admin_never_changes_their_own_membership_even_through_their_window() {
+    let directory = tempfile::tempdir().unwrap();
+    let (store, root, base) = store(&directory);
+    let revision = change(&store, base, create("design", &root)).unwrap();
+    assert_eq!(
+        change(
+            &store,
+            revision,
+            GroupChange::AddMember {
+                id: id("design"),
+                membership: MembershipId::new("owner-membership").unwrap(),
+            },
+        ),
+        Err(GroupAdminError::Refused(GroupRefusal::SelfMembership))
+    );
+    store
+        .provision_surface(
+            "nessa-panel",
+            "panel".into(),
+            "panel-credential".into(),
+            vec!["credential.manage".into()],
+            125,
+            None,
+        )
+        .unwrap();
+    let revision = store.groups_sync(&organization()).unwrap().revision;
+    assert_eq!(
+        change(
+            &store,
+            revision,
+            GroupChange::AddMember {
+                id: id("design"),
+                membership: MembershipId::new("surface:nessa-panel").unwrap(),
+            },
+        ),
+        Err(GroupAdminError::Refused(GroupRefusal::SelfMembership))
+    );
+}
+
+struct Owns(Mutex<Vec<Owner>>);
+impl GroupResources for Owns {
+    fn owns_any(&self, owner: &Owner) -> Result<bool, AccessError> {
+        Ok(self.0.lock().unwrap().contains(owner))
+    }
+}
+
+#[test]
+fn a_group_that_owns_work_or_has_children_is_not_deleted() {
+    let directory = tempfile::tempdir().unwrap();
+    let (store, root, base) = store(&directory);
+    let revision = change(&store, base, create("design", &root)).unwrap();
+    let revision = change(&store, revision, create("web", &id("design"))).unwrap();
+    assert_eq!(
+        change(&store, revision, GroupChange::Delete { id: id("design") }),
+        Err(GroupAdminError::Refused(GroupRefusal::HasChildren))
+    );
+    let owner = Owner::new(organization(), OwnerRef::Group(id("web")));
+    let owns: Arc<dyn GroupResources> = Arc::new(Owns(Mutex::new(vec![owner])));
+    assert_eq!(
+        change_with(
+            &store,
+            revision,
+            GroupChange::Delete { id: id("web") },
+            std::slice::from_ref(&owns),
+        ),
+        Err(GroupAdminError::Refused(GroupRefusal::OwnsResources))
+    );
+    let nothing: Arc<dyn GroupResources> = Arc::new(Owns(Mutex::new(vec![])));
+    let revision = change_with(
+        &store,
+        revision,
+        GroupChange::Delete { id: id("web") },
+        &[nothing],
+    )
+    .unwrap();
+    assert!(change(&store, revision, GroupChange::Delete { id: id("design") }).is_ok());
+}
+
+#[test]
+fn the_closure_follows_membership_and_drops_a_disabled_one() {
+    let directory = tempfile::tempdir().unwrap();
+    let (store, root, base) = store(&directory);
+    let revision = change(&store, base, create("design", &root)).unwrap();
+    let revision = change(&store, revision, create("web", &id("design"))).unwrap();
+    let revision = change(
+        &store,
+        revision,
+        GroupChange::AddMember {
+            id: id("web"),
+            membership: MembershipId::new("reader-membership").unwrap(),
+        },
+    )
+    .unwrap();
+    let reader = PrincipalId::new("reader").unwrap();
+    let closure = store.closure(&organization(), &reader).unwrap();
+    assert_eq!(closure.revision, revision);
+    assert_eq!(closure.groups, vec![root.clone(), id("web"), id("design")]);
+    assert_eq!(
+        store
+            .closure(&organization(), &PrincipalId::new("owner").unwrap())
+            .unwrap()
+            .groups,
+        vec![root]
+    );
+    assert_eq!(
+        store.closure(&organization(), &PrincipalId::new("stranger").unwrap()),
+        Err(AccessError::Denied)
+    );
+    {
+        let mut slot = store.slot().unwrap();
+        let mut next = slot.as_ref().unwrap().clone();
+        next.memberships
+            .iter_mut()
+            .find(|membership| membership.id == "reader-membership")
+            .unwrap()
+            .state = MembershipStateDto::Disabled;
+        next.revision += 1;
+        store.persist(&next).unwrap();
+        *slot = Some(next.clone());
+        store.publish_snapshot(next).unwrap();
+    }
+    assert_eq!(
+        store.closure(&organization(), &reader),
+        Err(AccessError::InactiveMembership)
+    );
+}
+
+#[test]
+fn a_change_waits_for_held_effects() {
+    let directory = tempfile::tempdir().unwrap();
+    let (store, root, base) = store(&directory);
+    let held = ready(crate::application::ports::AccessAdmission::hold(
+        &store,
+        &crate::domain::CredentialId::new("owner-credential").unwrap(),
+    ))
+    .unwrap();
+    let request = GroupChangeRequest {
+        organization: organization(),
+        initiator: PrincipalId::new("owner").unwrap(),
+        base_revision: base,
+        change: create("design", &root),
+        at: 130,
+    };
+    let mut pending = store.change(request, &[]);
+    let waker = std::task::Waker::noop();
+    let mut context = std::task::Context::from_waker(waker);
+    assert!(pending.as_mut().poll(&mut context).is_pending());
+    assert_eq!(store.groups_sync(&organization()).unwrap().groups.len(), 1);
+    drop(held);
+    assert!(matches!(
+        pending.as_mut().poll(&mut context),
+        std::task::Poll::Ready(Ok(_))
+    ));
+}
+
+#[test]
+fn a_schema_two_registry_is_given_its_root_and_keeps_its_identity() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("auth/credentials.v1.json");
+    {
+        let store = open_store(&path).unwrap();
+        store.bootstrap(bootstrap()).unwrap();
+    }
+    let mut value: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
+    let object = value.as_object_mut().unwrap();
+    object.insert("schemaVersion".into(), 2.into());
+    object.remove("groups");
+    object.remove("groupMembers");
+    object.remove("groupTransitions");
+    std::fs::write(&path, serde_json::to_vec(&value).unwrap()).unwrap();
+    let root = {
+        let store = open_store(&path).unwrap();
+        assert_eq!(store.gateway_id().unwrap(), "gateway-1");
+        store.groups_sync(&organization()).unwrap().groups[0]
+            .id
+            .clone()
+    };
+    let store = open_store(&path).unwrap();
+    assert_eq!(
+        store.groups_sync(&organization()).unwrap().groups[0].id,
+        root,
+        "the root made on conversion is saved, not made again"
+    );
+}
+
+#[test]
+fn a_stored_registry_that_breaks_a_group_rule_is_refused() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("auth/credentials.v1.json");
+    {
+        let (store, root, base) = store(&directory);
+        change(&store, base, create("design", &root)).unwrap();
+    }
+    let mut value: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
+    let groups = value["groups"].as_array_mut().unwrap();
+    let root = groups[0]["id"].clone();
+    groups[0]["parentId"] = groups[1]["id"].clone();
+    groups[1]["parentId"] = root;
+    std::fs::write(&path, serde_json::to_vec(&value).unwrap()).unwrap();
+    assert!(matches!(
+        open_store(&path),
+        Err(LocalStoreError::InvalidRegistry {
+            fault: CredentialRegistryFault::InvalidState(RegistryInvariant::Groups),
+            ..
+        })
+    ));
+}

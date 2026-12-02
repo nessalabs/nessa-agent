@@ -30,6 +30,21 @@ when {
     principal.grants.contains({ action: "credential.manage", resourceId: resource.id, organizationId: resource.organizationId })
 };
 
+// An organization's groups are changed by its admins: an active admin who
+// manages this gateway's credentials. Which change keeps the groups valid, and
+// that an admin never changes their own membership, are the registry's rules.
+@id("group.manage")
+permit (
+    principal is Nessa::Actor,
+    action == Nessa::Action::"group.manage",
+    resource is Nessa::Resource
+)
+when {
+    principal.active &&
+    principal.role == "admin" &&
+    principal.grants.contains({ action: "credential.manage", resourceId: resource.id, organizationId: resource.organizationId })
+};
+
 @id("app_credential.owner_only")
 forbid (
     principal is Nessa::Actor,

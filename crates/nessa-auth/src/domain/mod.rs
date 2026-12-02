@@ -15,6 +15,7 @@
 //! - `identifiers`: opaque, bounded IDs and action names. No provider ID format.
 //! - `models`: ownership, membership, lifetime, and revocation invariants.
 //! - `auth_context`: stable identity selectors after application verification.
+//! - `group`: an organization's group tree, its whole-tree rules and closure.
 //! - `transition`: evidence of one lifecycle change (before, after, cause, initiator).
 //! - `error`: validation failures without raw credential secrets.
 //!
@@ -22,6 +23,7 @@
 //! seconds supplied by callers; domain objects never read a clock themselves.
 mod auth_context;
 mod error;
+mod group;
 mod identifiers;
 mod models;
 mod namespace;
@@ -32,6 +34,10 @@ mod transition;
 
 pub use auth_context::AuthContext;
 pub use error::DomainError;
+pub use group::{
+    Group, GroupChange, GroupName, GroupRefusal, GroupStatus, GroupTree, MAX_GROUP_DEPTH,
+    MAX_GROUP_NAME_CHARS,
+};
 pub use identifiers::{
     Action, AudienceId, CredentialId, GroupId, MembershipId, OrganizationId, PrincipalId,
     ResourceId, MAX_IDENTIFIER_BYTES,

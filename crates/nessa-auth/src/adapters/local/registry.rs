@@ -63,6 +63,7 @@ use subtle::ConstantTimeEq;
 use tokio::sync::{OwnedRwLockWriteGuard, RwLock as AdmissionRwLock};
 
 mod app_credentials;
+mod groups;
 mod pairing;
 use app_credentials::{
     approved_app_binding, check_app_registration, AppIssueCommit, AppProof, StoredAppScope,
@@ -72,9 +73,11 @@ pub use pairing::GrantorPeer;
 pub use pairing::DeviceCredentialVerifier;
 use pairing::StoredPairing;
 
-/// Schema 2 added the `transitions` list. Earlier files are not read; the
-/// project is pre-alpha and carries no registry compatibility.
-const SCHEMA_VERSION: u32 = 2;
+/// Schema 3 added groups. A schema 2 file is given its root groups when it is
+/// opened, since identity and revocations must survive; earlier files are not
+/// read.
+const SCHEMA_VERSION: u32 = 3;
+const GROUPLESS_SCHEMA_VERSION: u32 = 2;
 const TOKEN_PREFIX: &str = "nessa_v1";
 /// Per-store resource bounds, injected by composition.
 #[derive(Clone, Copy, Debug, Deserialize)]
@@ -290,6 +293,14 @@ struct Registry {
     revoke_receipts: Vec<RevokeReceipt>,
     /// Append-only lifecycle evidence, committed with the state it describes.
     transitions: Vec<CredentialTransitionDto>,
+    /// Every organization's groups, deleted ones included, so no id is reused.
+    #[serde(default)]
+    groups: Vec<groups::StoredGroup>,
+    #[serde(default)]
+    group_members: Vec<groups::StoredGroupMember>,
+    /// The newest group changes, oldest first.
+    #[serde(default)]
+    group_transitions: Vec<groups::StoredGroupTransition>,
 }
 
 /// One-process owner of a local registry. Opening never bootstraps credentials.
@@ -437,7 +448,7 @@ impl LocalCredentialStore {
                         },
                     ));
                 }
-                let registry: Registry = serde_json::from_slice(&bytes).map_err(|error| {
+                let mut registry: Registry = serde_json::from_slice(&bytes).map_err(|error| {
                     let fault = unsupported_schema(&bytes).unwrap_or_else(|| {
                         CredentialRegistryFault::MalformedJson {
                             line: error.line(),
@@ -452,14 +463,26 @@ impl LocalCredentialStore {
                     });
                     invalid_registry(&root, &path, fault)
                 })?;
+                let converted = registry.schema_version == GROUPLESS_SCHEMA_VERSION;
+                if converted {
+                    registry.schema_version = SCHEMA_VERSION;
+                    registry.groups = registry
+                        .organizations
+                        .iter()
+                        .map(|organization| groups::root_group(&organization.id))
+                        .collect::<Result<_, _>>()?;
+                }
                 validate_registry(&registry, &config, grants.as_ref())
                     .map_err(|fault| invalid_registry(&root, &path, fault))?;
-                Some(registry)
+                Some((registry, converted))
             }
             Err(LocalStoreError::Io(error)) if error.kind() == io::ErrorKind::NotFound => None,
             Err(error) => return Err(error),
         };
-        Ok(Self {
+        let (registry, converted) = registry.map_or((None, false), |(registry, converted)| {
+            (Some(registry), converted)
+        });
+        let store = Self {
             config,
             grants,
             root,
@@ -478,7 +501,18 @@ impl LocalCredentialStore {
             fail_next_directory_sync: AtomicBool::new(false),
             #[cfg(test)]
             fail_before_replace: AtomicBool::new(false),
-        })
+        };
+        if converted {
+            if let Some(registry) = store
+                .registry
+                .lock()
+                .map_err(|_| LocalStoreError::Corrupt)?
+                .as_ref()
+            {
+                store.persist(registry)?;
+            }
+        }
+        Ok(store)
     }
 
     pub fn is_initialized(&self) -> bool {
@@ -617,7 +651,15 @@ impl LocalCredentialStore {
             issue_receipts: vec![],
             revoke_receipts: vec![],
             transitions: vec![],
+            groups: vec![],
+            group_members: vec![],
+            group_transitions: vec![],
         };
+        registry.groups = registry
+            .organizations
+            .iter()
+            .map(|organization| groups::root_group(&organization.id))
+            .collect::<Result<_, _>>()?;
         record_transition(
             &mut registry,
             &credential
@@ -1115,11 +1157,19 @@ impl LocalCredentialStore {
         request: RevokeCredentialRequest,
         fence: OwnedRwLockWriteGuard<()>,
     ) -> Result<RevokeCredentialOutcome, LocalStoreError> {
-        let mut slot = RegistrySlot {
+        let mut slot = self.fenced_slot(fence)?;
+        self.revoke_in_slot(request, &mut slot)
+    }
+
+    /// The registry for a writer that already holds the admission write fence.
+    fn fenced_slot(
+        &self,
+        fence: OwnedRwLockWriteGuard<()>,
+    ) -> Result<RegistrySlot<'_>, LocalStoreError> {
+        Ok(RegistrySlot {
             _fence: fence,
             guard: self.unfenced_slot()?,
-        };
-        self.revoke_in_slot(request, &mut slot)
+        })
     }
 
     fn revoke_in_slot(
@@ -1708,12 +1758,12 @@ struct SchemaProbe {
 
 fn unsupported_schema(bytes: &[u8]) -> Option<CredentialRegistryFault> {
     let probe: SchemaProbe = serde_json::from_slice(bytes).ok()?;
-    (probe.schema_version != u64::from(SCHEMA_VERSION)).then_some(
-        CredentialRegistryFault::UnsupportedSchema {
-            found: probe.schema_version,
-            expected: SCHEMA_VERSION,
-        },
-    )
+    (probe.schema_version != u64::from(SCHEMA_VERSION)
+        && probe.schema_version != u64::from(GROUPLESS_SCHEMA_VERSION))
+    .then_some(CredentialRegistryFault::UnsupportedSchema {
+        found: probe.schema_version,
+        expected: SCHEMA_VERSION,
+    })
 }
 
 fn invalid_registry(root: &Path, path: &Path, fault: CredentialRegistryFault) -> LocalStoreError {
@@ -1855,6 +1905,7 @@ fn validate_registry(
         .collect();
     let principals: HashSet<_> = registry.principals.iter().map(|value| &value.id).collect();
     validate_transitions(registry, config, &principals)?;
+    groups::validate_groups(registry)?;
     let original_issuance: HashMap<_, _> = registry
         .transitions
         .iter()
@@ -3095,6 +3146,8 @@ mod tests {
         next.organizations.push(OrganizationInputDto {
             id: organization_id.clone(),
         });
+        next.groups
+            .push(groups::root_group(&organization_id).unwrap());
         next.memberships.push(MembershipInputDto {
             id: format!("{principal_id}@{organization_id}"),
             principal_id: principal_id.into(),
@@ -3590,7 +3643,7 @@ mod tests {
             })
             .unwrap()
     }
-    fn member_issue(request_id: &str, credential_id: &str) -> IssueCredentialRequest {
+    pub(super) fn member_issue(request_id: &str, credential_id: &str) -> IssueCredentialRequest {
         IssueCredentialRequest {
             purpose: CredentialIssuePurpose::Product,
             request_id: request_id.into(),
@@ -4048,7 +4101,7 @@ mod tests {
 
         assert!(matches!(
             error.invalid_registry(),
-            Some((target, CredentialRegistryFault::UnsupportedSchema { found: 1, expected: 2 }))
+            Some((target, CredentialRegistryFault::UnsupportedSchema { found: 1, expected: 3 }))
                 if target == path
         ));
         let message = error.to_string();

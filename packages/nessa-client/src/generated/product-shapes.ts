@@ -310,6 +310,19 @@ export type ProductShapeName =
   | "GrantsPageParams"
   | "GrantsSubscribeParams"
   | "GrantsUnsubscribeParams"
+  | "GroupChangeResult"
+  | "GroupCreateParams"
+  | "GroupDeleteParams"
+  | "GroupErrorCode"
+  | "GroupListResult"
+  | "GroupMemberParams"
+  | "GroupMemberView"
+  | "GroupMembersParams"
+  | "GroupMembersResult"
+  | "GroupMoveParams"
+  | "GroupRenameParams"
+  | "GroupRevisionConflictDetails"
+  | "GroupView"
   | "GuidePart"
   | "ImageAttachment"
   | "IncomingElicitationSupport"
@@ -617,6 +630,14 @@ export const productMethodResults: Readonly<Record<string, readonly string[] | n
   "credential.issue": ["IssuedCredentialResult", "ExistingCredentialResult"],
   "credential.list": ["CredentialListResult"],
   "credential.revoke": ["CredentialRevokeResult"],
+  "group.list": ["GroupListResult"],
+  "group.members": ["GroupMembersResult"],
+  "group.create": ["GroupChangeResult"],
+  "group.rename": ["GroupChangeResult"],
+  "group.move": ["GroupChangeResult"],
+  "group.delete": ["GroupChangeResult"],
+  "group.addMember": ["GroupChangeResult"],
+  "group.removeMember": ["GroupChangeResult"],
   "conversation.create": ["ConversationCreateResult"],
   "conversation.read": ["ConversationView"],
   "conversation.recordsHead": ["ConversationRecordsHeadResult"],
@@ -1742,6 +1763,45 @@ export const productShapes: Readonly<Record<ProductShapeName, ProductShapeNode>>
   GrantsUnsubscribeParams: JSON.parse(
     '{"type":["object"],"additionalProperties":false,"properties":{"subscriptionId":{"$ref":"ConversationSubscriptionId"}},"required":["subscriptionId"]}',
   ),
+  GroupChangeResult: JSON.parse(
+    '{"type":["object"],"additionalProperties":false,"required":["revision","groupId"],"properties":{"revision":{"type":["integer"],"minimum":0,"maximum":9007199254740991},"groupId":{"type":["string"],"minLength":1,"maxLength":256,"x-utf8MaxBytes":256}}}',
+  ),
+  GroupCreateParams: JSON.parse(
+    '{"type":["object"],"additionalProperties":false,"required":["revision","parentId","name"],"properties":{"revision":{"type":["integer"],"minimum":0,"maximum":9007199254740991},"parentId":{"type":["string"],"minLength":1,"maxLength":256,"x-utf8MaxBytes":256},"name":{"type":["string"],"minLength":1,"maxLength":80}}}',
+  ),
+  GroupDeleteParams: JSON.parse(
+    '{"type":["object"],"additionalProperties":false,"required":["revision","groupId"],"properties":{"revision":{"type":["integer"],"minimum":0,"maximum":9007199254740991},"groupId":{"type":["string"],"minLength":1,"maxLength":256,"x-utf8MaxBytes":256}}}',
+  ),
+  GroupErrorCode: JSON.parse(
+    '{"type":["string"],"enum":["invalid_request","revision_conflict","group_not_found","group_parent_not_found","group_root_fixed","group_cycle","group_too_deep","group_has_children","group_owns_resources","group_self_membership","group_member_not_found","group_already_member","group_not_member","group_capacity","group_store_unavailable"]}',
+  ),
+  GroupListResult: JSON.parse(
+    '{"type":["object"],"additionalProperties":false,"required":["revision","groups"],"properties":{"revision":{"type":["integer"],"minimum":0,"maximum":9007199254740991},"groups":{"type":["array"],"maxItems":64,"items":{"$ref":"GroupView"}}}}',
+  ),
+  GroupMemberParams: JSON.parse(
+    '{"type":["object"],"additionalProperties":false,"required":["revision","groupId","membershipId"],"properties":{"revision":{"type":["integer"],"minimum":0,"maximum":9007199254740991},"groupId":{"type":["string"],"minLength":1,"maxLength":256,"x-utf8MaxBytes":256},"membershipId":{"type":["string"],"minLength":1,"maxLength":256,"x-utf8MaxBytes":256}}}',
+  ),
+  GroupMemberView: JSON.parse(
+    '{"type":["object"],"additionalProperties":false,"required":["membershipId","principalId"],"properties":{"membershipId":{"type":["string"],"minLength":1,"maxLength":256,"x-utf8MaxBytes":256},"principalId":{"type":["string"],"minLength":1,"maxLength":256,"x-utf8MaxBytes":256}}}',
+  ),
+  GroupMembersParams: JSON.parse(
+    '{"type":["object"],"additionalProperties":false,"required":["groupId"],"properties":{"groupId":{"type":["string"],"minLength":1,"maxLength":256,"x-utf8MaxBytes":256}}}',
+  ),
+  GroupMembersResult: JSON.parse(
+    '{"type":["object"],"additionalProperties":false,"required":["revision","groupId","members"],"properties":{"revision":{"type":["integer"],"minimum":0,"maximum":9007199254740991},"groupId":{"type":["string"],"minLength":1,"maxLength":256,"x-utf8MaxBytes":256},"members":{"type":["array"],"maxItems":32,"items":{"$ref":"GroupMemberView"}}}}',
+  ),
+  GroupMoveParams: JSON.parse(
+    '{"type":["object"],"additionalProperties":false,"required":["revision","groupId","parentId"],"properties":{"revision":{"type":["integer"],"minimum":0,"maximum":9007199254740991},"groupId":{"type":["string"],"minLength":1,"maxLength":256,"x-utf8MaxBytes":256},"parentId":{"type":["string"],"minLength":1,"maxLength":256,"x-utf8MaxBytes":256}}}',
+  ),
+  GroupRenameParams: JSON.parse(
+    '{"type":["object"],"additionalProperties":false,"required":["revision","groupId","name"],"properties":{"revision":{"type":["integer"],"minimum":0,"maximum":9007199254740991},"groupId":{"type":["string"],"minLength":1,"maxLength":256,"x-utf8MaxBytes":256},"name":{"type":["string"],"minLength":1,"maxLength":80}}}',
+  ),
+  GroupRevisionConflictDetails: JSON.parse(
+    '{"type":["object"],"additionalProperties":false,"required":["revision"],"properties":{"revision":{"type":["integer"],"minimum":0,"maximum":9007199254740991}}}',
+  ),
+  GroupView: JSON.parse(
+    '{"type":["object"],"additionalProperties":false,"required":["id","parentId","name","memberCount"],"properties":{"id":{"type":["string"],"minLength":1,"maxLength":256,"x-utf8MaxBytes":256},"parentId":{"type":["string","null"],"minLength":1,"maxLength":256,"x-utf8MaxBytes":256},"name":{"type":["string"],"minLength":1,"maxLength":80},"memberCount":{"type":["integer"],"minimum":0,"maximum":32}}}',
+  ),
   GuidePart: JSON.parse(
     '{"type":["object"],"additionalProperties":false,"properties":{"title":{"type":["string"],"minLength":1,"maxLength":120,"x-utf8MaxBytes":480},"body":{"type":["string"],"minLength":1,"maxLength":4000,"x-utf8MaxBytes":16000},"files":{"type":["array"],"items":{"$ref":"FileRef"},"maxItems":2000,"minItems":1}},"required":["title","body","files"]}',
   ),
@@ -2271,7 +2331,7 @@ export const productShapes: Readonly<Record<ProductShapeName, ProductShapeNode>>
     '{"type":["object"],"additionalProperties":false,"properties":{"organizationId":{"type":["string"],"minLength":1,"maxLength":256},"id":{"type":["string"],"minLength":1,"maxLength":256}},"required":["organizationId","id"]}',
   ),
   ProductSessionReady: JSON.parse(
-    '{"type":["object"],"additionalProperties":false,"properties":{"version":{"type":["integer"],"const":1},"gatewayId":{"type":["string"],"minLength":1,"maxLength":256},"principalId":{"type":["string"],"minLength":1,"maxLength":256},"organizationId":{"type":["string"],"minLength":1,"maxLength":256},"membershipId":{"type":["string"],"minLength":1,"maxLength":256},"credentialId":{"type":["string"],"minLength":1,"maxLength":256},"audienceId":{"type":["string"],"minLength":1,"maxLength":256},"expiresAt":{"type":["integer","null"],"minimum":0,"maximum":9007199254740991},"grants":{"type":["array"],"items":{"$ref":"ProductGrant"},"maxItems":16},"methods":{"type":["array"],"items":{"type":["string"]},"maxItems":194}},"required":["version","gatewayId","principalId","organizationId","membershipId","credentialId","audienceId","expiresAt","grants","methods"]}',
+    '{"type":["object"],"additionalProperties":false,"properties":{"version":{"type":["integer"],"const":1},"gatewayId":{"type":["string"],"minLength":1,"maxLength":256},"principalId":{"type":["string"],"minLength":1,"maxLength":256},"organizationId":{"type":["string"],"minLength":1,"maxLength":256},"membershipId":{"type":["string"],"minLength":1,"maxLength":256},"credentialId":{"type":["string"],"minLength":1,"maxLength":256},"audienceId":{"type":["string"],"minLength":1,"maxLength":256},"expiresAt":{"type":["integer","null"],"minimum":0,"maximum":9007199254740991},"grants":{"type":["array"],"items":{"$ref":"ProductGrant"},"maxItems":16},"methods":{"type":["array"],"items":{"type":["string"]},"maxItems":202}},"required":["version","gatewayId","principalId","organizationId","membershipId","credentialId","audienceId","expiresAt","grants","methods"]}',
   ),
   ProductSurface: JSON.parse(
     '{"type":["object"],"additionalProperties":false,"properties":{"kind":{"$ref":"ProductSurfaceKind"},"instance":{"type":["string"],"minLength":1,"maxLength":256}},"required":["kind","instance"]}',

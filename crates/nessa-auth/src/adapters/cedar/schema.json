@@ -155,6 +155,21 @@
           }
         }
       },
+      "group.manage": {
+        "appliesTo": {
+          "principalTypes": [
+            "Actor"
+          ],
+          "resourceTypes": [
+            "Resource"
+          ],
+          "context": {
+            "type": "Record",
+            "attributes": {},
+            "additionalAttributes": false
+          }
+        }
+      },
       "credential.manage": {
         "appliesTo": {
           "principalTypes": [

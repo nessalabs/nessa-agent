@@ -557,3 +557,69 @@ fn session_entry_uses_original_issuance_and_current_identity() {
         Decision::Deny
     );
 }
+
+#[test]
+fn only_an_active_admin_who_manages_credentials_manages_groups() {
+    let (context, _, resource, mut snapshot) = request_values();
+    let evaluator = CedarPolicyEvaluator::new().unwrap();
+    let groups = Action::new("group.manage").unwrap();
+    let holding = |grants: Vec<Grant>| {
+        Credential::new(
+            context.credential_id().clone(),
+            context.principal_id().clone(),
+            context.organization_id().clone(),
+            context.audience_id().clone(),
+            100,
+            200,
+            grants,
+        )
+        .unwrap()
+    };
+    let membership = |role, status| {
+        Membership::new(
+            context.membership_id().clone(),
+            context.principal_id().clone(),
+            context.organization_id().clone(),
+            role,
+            status,
+        )
+    };
+    let manage = Grant::new(Action::new("credential.manage").unwrap(), resource.clone());
+    snapshot.credential = holding(vec![manage.clone()]);
+    assert_eq!(
+        evaluator.evaluate(&context, &groups, &resource, &snapshot),
+        Ok(Decision::Deny),
+        "a member holding credential.manage"
+    );
+    snapshot.membership = membership(MembershipRole::Admin, MembershipStatus::Active);
+    assert_eq!(
+        evaluator.evaluate(&context, &groups, &resource, &snapshot),
+        Ok(Decision::Allow)
+    );
+    snapshot.membership = membership(MembershipRole::Admin, MembershipStatus::Disabled);
+    assert_eq!(
+        evaluator.evaluate(&context, &groups, &resource, &snapshot),
+        Ok(Decision::Deny),
+        "a disabled admin"
+    );
+    snapshot.membership = membership(MembershipRole::Admin, MembershipStatus::Active);
+    snapshot.credential = holding(vec![Grant::new(
+        Action::new("conversation.write").unwrap(),
+        resource.clone(),
+    )]);
+    assert_eq!(
+        evaluator.evaluate(&context, &groups, &resource, &snapshot),
+        Ok(Decision::Deny),
+        "an admin whose credential does not manage the gateway"
+    );
+    let elsewhere = Resource::new(
+        OrganizationId::new("organization-2").unwrap(),
+        ResourceId::new("gateway-1").unwrap(),
+    );
+    snapshot.credential = holding(vec![manage]);
+    assert_eq!(
+        evaluator.evaluate(&context, &groups, &elsewhere, &snapshot),
+        Ok(Decision::Deny),
+        "another organization's gateway"
+    );
+}
