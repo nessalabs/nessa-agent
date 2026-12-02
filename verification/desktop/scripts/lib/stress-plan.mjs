@@ -53,9 +53,13 @@ export const KNOBS = {
     what: "parent turns stopped in the window with running owned child and grandchild",
   },
   fails: { default: 1, what: "turns that fail, each followed by another message" },
+  retries: {
+    default: 1,
+    what: "turns whose first try fails for a passing reason and whose retry completes, shown as one message",
+  },
   signIns: {
     default: 1,
-    what: "turns the agent refuses for sign-in, each showing the sign-in card for where it ran and followed by another message",
+    what: "turns the agent refuses for sign-in, alternately by the harness's own expired-login frame and by ACP's -32000, each showing the sign-in card once with no retry and followed by another message",
   },
   usageLimits: {
     default: 1,
@@ -199,7 +203,11 @@ export const KNOBS = {
   },
   projectTabs: {
     default: 1,
-    what: "times a project's page is walked in the Issues layout: a click opens its lead tab, the + menu opens Tasks, a ⌘-clicked row opens a task tab behind, that tab shows the task and Back the Tasks tab, closing it shows its neighbour, New chat and Browser open their tabs, another project and back keeps the front tab, a double click puts the caret in the lead's composer, a board column holds its cards and a click on a card opens it, ⌘N opens New task, and a lead reads as its thread's name, never its brief",
+    what: "times a project's page is walked in the Issues layout: a click opens its lead tab, a New tab's Tasks tile opens Tasks, a ⌘-clicked row opens a task tab behind, that tab shows the task and Back the Tasks tab, closing it shows its neighbour, New chat and Browser open their tabs, another project and back keeps the front tab, a double click puts the caret in the lead's composer, a board column holds its cards and a click on a card opens it, ⌘N opens New task, and a lead reads as its thread's name, never its brief; ⌘L selects a browser's address, ⌘T opens a New tab with the caret in its field, an address typed there turns it into a browser tab in place, tabs share one width and closing one never widens the rest",
+  },
+  projectChats: {
+    default: 1,
+    what: "times a project's Chats tab is walked in the Issues layout: + Chats lists the project's chats under a heading with no count, a click peeks at one over the list with a composer and J steps the peek, Escape closes it, Open as a tab puts the chat in the Chats tab's place, a ⌘-click opens a tab right of Chats behind it, and Name, A to Z sorts Earlier",
   },
   turnProgresses: {
     default: 1,
@@ -341,6 +349,14 @@ export const KNOBS = {
     default: 1,
     what: "installed apps that sign in with their own credential: the owner issues it after install with exactly the capabilities the package requests; the app connects with @nessa/client and sees, creates and runs only its own conversations, never the owner's; every method outside its capabilities is forbidden; uninstalling revokes it and its open session is closed",
   },
+  appDesktops: {
+    default: 1,
+    what: "an installed app that asks for notifications and a tray item: installed without this computer's Install dialog it is granted neither, Settings shows a switch for each and nothing else, the host is asked to turn one on and off, and uninstalling leaves no grant",
+  },
+  largeApps: {
+    default: 1,
+    what: "an HTML page past one socket frame made into an app through @nessa/client: the page goes to the gateway in parts, the starter answers the package as a transfer read back whole, a part swapped after review installs nothing, and the reviewed package installs and reads back byte for byte",
+  },
   dynamicApps: {
     default: 1,
     what: "dynamic apps made in Settings with a Node server: the Install dialog says it runs its own program, the gateway issues its credential and the host is handed it; the app's server, run as its app host runs it with Nessa's own @nessa/client, refuses a call without its launch token, starts a chat that runs in Nessa, and lists only its own chats",
@@ -445,8 +461,10 @@ export function plan(knobs, accessScenario = "full", agent = "claude") {
   add(knobs.stops, () => ({ kind: "stop" }))
   add(knobs.parentstops, () => ({ kind: "parent-stop" }))
   add(knobs.fails, () => ({ kind: "fail" }))
+  add(knobs.retries, () => ({ kind: "retryRow" }))
   add(knobs.usageLimits, () => ({ kind: "usageLimit" }))
-  add(knobs.signIns, () => ({ kind: "signIn" }))
+  let signIns = 0
+  add(knobs.signIns, () => ({ kind: "signIn", expired: signIns++ % 2 === 0 }))
   add(knobs.restarts, () => ({ kind: "restart" }))
   add(knobs.backgroundTasks, () => ({ kind: "background" }))
   add(knobs.threads, () => ({ kind: "delegate" }))
@@ -482,6 +500,7 @@ export function plan(knobs, accessScenario = "full", agent = "claude") {
   add(knobs.gatewayPairings, () => ({ kind: "gatewayPairing" }))
   add(knobs.issueBoards, () => ({ kind: "issueBoard" }))
   add(knobs.projectTabs, () => ({ kind: "projectTabs" }))
+  add(knobs.projectChats, () => ({ kind: "projectChats" }))
   add(knobs.turnProgresses, () => ({ kind: "turnProgress" }))
   add(knobs.issueSidebars, () => ({ kind: "issueSidebar" }))
   add(knobs.needsYous, () => ({ kind: "needsYou" }))
@@ -562,6 +581,9 @@ export function plan(knobs, accessScenario = "full", agent = "claude") {
   }))
   // Browser tabs share the window without changing what an existing seed replays.
   add(knobs.browserTabs, () => ({ kind: "browserTab" }))
+  // After the shuffle, so the new knob does not reshuffle a seed.
+  add(knobs.appDesktops, () => ({ kind: "appDesktop" }))
+  add(knobs.largeApps, () => ({ kind: "largeApp" }))
   // Preset checks keep their original model. Positive model changes (a
   // `model` step, a `picker` step's bar, and the model an `appMode` step picks
   // under Simple's +) follow that work, using Ask before their review; chaos

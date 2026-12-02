@@ -1,3 +1,4 @@
+import type { SignInAgent } from "../../../../provider-authentication/model/recovery"
 /**
  * The session commands: what the source is asked to do to a session — send,
  * answer, stop, pin, archive, rename, delete — and whether this host can
@@ -753,7 +754,7 @@ export function deleteSession({
 
 /** Opens a provider's login, leaving the failed turn and its recovery notice intact. */
 export const signInToProvider =
-  (provider: "claude" | "codex"): WorkspaceCommand<Promise<void>> =>
+  (provider: SignInAgent): WorkspaceCommand<Promise<void>> =>
   async (_dispatch, _getState, dependencies) => {
     if (!dependencies.signInToProvider)
       throw new Error("Provider sign-in is unavailable on this host.")

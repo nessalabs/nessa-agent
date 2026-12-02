@@ -15,7 +15,9 @@
  * | running | text | one `agent_message_chunk` per chunk, one message id, still running |
  * | running | tool | the MCP call, then its completion, still running |
  * | running | permission | the call is announced, the request is sent, waiting |
- * | running | opencode-read | complete a simulated native read, with no permission request or filesystem access |
+ * | running | opencode-resource-review | OpenCode 1.18.31's read of one MCP resource: the call is announced with no input, the request names the server and URI, waiting |
+ * | waiting, OpenCode resource review | Allow once | the read completes with the resource text, then the `allow-once` branch |
+ * | waiting, OpenCode resource review | Reject, or the review is withdrawn | the read fails as OpenCode reports a rejection, then the `deny-once` branch |
  * | running | permission, session in its full-access mode | the call is announced, no request: the allow-once branch runs |
  * | waiting | selected, and the branch does not end or fail the turn | that answer's steps, then the steps after the request |
  * | waiting | selected, and the branch ends or fails the turn | stop there; the steps after the request do not run |
@@ -26,6 +28,7 @@
  * | running | fail | the turn fails; chunks and calls already sent stay sent |
  * | running | usage-limit | the selected harness's terminal usage-limit RPC error; no successful completion |
  * | running | auth-required | ACP's `-32000` Authentication required, as a signed-out harness answers; no successful completion |
+ * | running | sign-in-expired | the selected harness's own expired-login frame: Claude's `-32603` with `errorKind: "authentication_failed"`, Codex's `-32603` with `codexErrorInfo: "unauthorized"`; no successful completion |
  * | running | pause | waits `ms`, or until `session/cancel`, then the next step |
  * | running | wait-cancel | waiting for `session/cancel` |
  * | waiting for cancel | `session/cancel` | stop `cancelled` |
@@ -104,7 +107,7 @@ const FIELDS = {
   text: ["do", "chunks"],
   permission: ["do", "tool", "arguments", "title", "on"],
   "version-review": ["do", "on"],
-  "opencode-read": ["do"],
+  "opencode-resource-review": ["do", "on"],
   tool: ["do", "tool", "arguments"],
   write: ["do", "path", "text"],
   pause: ["do", "ms"],
@@ -112,6 +115,7 @@ const FIELDS = {
   fail: ["do", "message"],
   "usage-limit": ["do"],
   "auth-required": ["do"],
+  "sign-in-expired": ["do"],
   "wait-cancel": ["do"],
   end: ["do"],
 }
@@ -186,7 +190,14 @@ function parseSteps(steps, branch) {
   if (!Array.isArray(steps) || steps.length === 0) throw new Error("a step list is empty")
   const parsed = steps.map((step) => parseStep(step, branch))
   const terminal = parsed.findIndex((step) =>
-    ["fail", "usage-limit", "auth-required", "wait-cancel", "end"].includes(step.do),
+    [
+      "fail",
+      "usage-limit",
+      "auth-required",
+      "sign-in-expired",
+      "wait-cancel",
+      "end",
+    ].includes(step.do),
   )
   if (terminal !== -1 && terminal !== parsed.length - 1)
     throw new Error(`steps follow ${parsed[terminal].do}, which ends the turn`)
@@ -271,7 +282,8 @@ function parseStep(step, branch) {
         on: answers(step.on),
       }
     case "version-review":
-      return { do: "version-review", on: answers(step.on) }
+    case "opencode-resource-review":
+      return { do: step.do, on: answers(step.on) }
     default:
       return { do: step.do }
   }
@@ -534,20 +546,102 @@ export function permissionCall(
   }
 }
 
+export const OPENCODE_RESOURCE = { server: SERVER, uri: "stress://provider-alpha" }
+export const OPENCODE_RESOURCE_TEXT = "OpenCode stress fixture resource."
+const OPENCODE_REJECTED = "The user rejected permission to use this specific tool call."
+const OPENCODE_OPTIONS = [
+  { optionId: "once", kind: "allow_once", name: "Allow once" },
+  { optionId: "always", kind: "allow_always", name: "Always allow" },
+  { optionId: "reject", kind: "reject_once", name: "Reject" },
+]
+
+async function resourceReview(step, ctx) {
+  if (ctx.agent !== "opencode") return { fail: "the resource review requires OpenCode" }
+  if (ctx.mode?.() !== "plan") return { fail: "the resource review requires plan mode" }
+  const id = ctx.toolId()
+  const announced = {
+    toolCallId: id,
+    title: "read_mcp_resource",
+    kind: "other",
+    status: "pending",
+    locations: [],
+  }
+  ctx.update({ sessionUpdate: "tool_call", ...announced, rawInput: {} })
+  let result
+  try {
+    result = await ctx.requestPermission({
+      sessionId: ctx.sessionId,
+      toolCall: {
+        toolCallId: id,
+        title: "read",
+        kind: "read",
+        status: "pending",
+        locations: [],
+        rawInput: { ...OPENCODE_RESOURCE },
+      },
+      options: OPENCODE_OPTIONS,
+    })
+  } catch (error) {
+    if (ctx.cancelled()) return { stopReason: "cancelled" }
+    return { fail: error.message }
+  }
+  if (ctx.cancelled()) return { stopReason: "cancelled" }
+  const outcome = plain(result) ? result.outcome : undefined
+  const allowed =
+    outcome?.outcome === "selected" && ["once", "always"].includes(outcome.optionId)
+  const running = {
+    ...announced,
+    status: "in_progress",
+    rawInput: { ...OPENCODE_RESOURCE },
+  }
+  ctx.update({ sessionUpdate: "tool_call_update", ...running })
+  const text = allowed
+    ? `Resource: ${OPENCODE_RESOURCE.uri}\nMIME: text/plain\n${OPENCODE_RESOURCE_TEXT}`
+    : OPENCODE_REJECTED
+  ctx.update({
+    sessionUpdate: "tool_call_update",
+    ...(allowed
+      ? { toolCallId: id, title: `MCP resource: ${OPENCODE_RESOURCE.uri}` }
+      : running),
+    status: allowed ? "completed" : "failed",
+    content: [{ type: "content", content: { type: "text", text } }],
+  })
+  for (const branch of step.on[allowed ? ALLOW_ONCE : DENY_ONCE] ?? []) {
+    if (ctx.cancelled()) return { stopReason: "cancelled" }
+    const ended = await runStep(branch, ctx)
+    if (ended) return ended
+  }
+  return null
+}
+
 /** A distinct native command, not an MCP call with its wrapper hidden. */
-export function versionReviewCall(agent, id) {
+export function versionReviewCall(agent, id, cwd = "/workspace") {
   if (agent !== "codex") throw new Error("the native version review requires Codex")
   const toolCall = {
     toolCallId: id,
     title: "Node version",
     kind: "execute",
     status: "pending",
-    rawInput: { command: "node --version" },
     name: "exec_command",
   }
   return {
-    update: { sessionUpdate: "tool_call", ...toolCall },
-    request: (sessionId) => ({ sessionId, toolCall, options: OPTIONS }),
+    update: {
+      sessionUpdate: "tool_call",
+      ...toolCall,
+      rawInput: { command: "/bin/zsh -lc 'node --version'", cwd },
+    },
+    request: (sessionId) => ({
+      sessionId,
+      toolCall: {
+        ...toolCall,
+        rawInput: {
+          command: "node --version",
+          cwd,
+          additionalPermissions: { network: { enabled: true } },
+        },
+      },
+      options: OPTIONS,
+    }),
   }
 }
 
@@ -627,6 +721,28 @@ export class ScriptedUsageLimitError extends Error {
   }
 }
 
+/**
+ * The pinned harness's frame for a login that expired mid-turn: an internal
+ * error whose structured field, not its text, says a sign-in is needed.
+ */
+export class ScriptedSignInExpired extends Error {
+  code = -32603
+  constructor(agent) {
+    switch (agent) {
+      case "claude":
+        super("Failed to authenticate: OAuth session expired and could not be refreshed")
+        this.data = { errorKind: "authentication_failed" }
+        break
+      case "codex":
+        super("unauthorized")
+        this.data = { message: "unauthorized", codexErrorInfo: "unauthorized" }
+        break
+      default:
+        throw new Error(`no scripted expired-login frame for ${agent}`)
+    }
+  }
+}
+
 async function runStep(step, ctx) {
   switch (step.do) {
     case "text": {
@@ -649,25 +765,8 @@ async function runStep(step, ctx) {
       }
       return null
     }
-    case "opencode-read": {
-      if (ctx.agent !== "opencode") return { fail: "the native read requires OpenCode" }
-      if (ctx.mode?.() !== "plan") return { fail: "the native read requires plan mode" }
-      const id = ctx.toolId()
-      ctx.update({
-        sessionUpdate: "tool_call",
-        toolCallId: id,
-        title: "Read stress-fixture.txt",
-        kind: "read",
-        status: "pending",
-        rawInput: { filePath: "stress-fixture.txt" },
-      })
-      ctx.update(
-        completedUpdate(id, {
-          content: [{ type: "text", text: "OpenCode stress fixture read." }],
-        }),
-      )
-      return null
-    }
+    case "opencode-resource-review":
+      return resourceReview(step, ctx)
     case "permission":
     case "tool":
       if (ctx.agent === "opencode")
@@ -723,6 +822,8 @@ async function runStep(step, ctx) {
       throw new ScriptedUsageLimitError(ctx.agent)
     case "auth-required":
       throw new ScriptedAuthenticationRequired()
+    case "sign-in-expired":
+      throw new ScriptedSignInExpired(ctx.agent)
     case "wait-cancel":
       await ctx.untilCancelled()
       return { stopReason: "cancelled" }
@@ -878,7 +979,7 @@ async function ask(step, ctx) {
   const native = step.do === "version-review"
   const tool = native ? "native-node-version" : step.tool
   const call = native
-    ? versionReviewCall(ctx.agent, id)
+    ? versionReviewCall(ctx.agent, id, ctx.saved.get("session")?.cwd || undefined)
     : permissionCall(ctx.agent, {
         id,
         tool: step.tool,

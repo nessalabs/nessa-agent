@@ -1,24 +1,34 @@
-import { useCallback, useRef, type KeyboardEvent, type ReactNode } from "react"
+import {
+  useCallback,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type CSSProperties,
+  type KeyboardEvent,
+  type ReactNode,
+  type RefObject,
+} from "react"
 import { useDispatch } from "react-redux"
 import type { IssueCard } from "@nessa/client"
-import { BrowserView, type BrowserLocation } from "../../browser/browser-view"
-import { DesktopIcon } from "../../ui/icons/icon-provider"
 import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuTrigger,
-  MenuItem,
-  MenuShortcut,
-} from "../../ui/menu/menu-parts"
+  BrowserView,
+  type BrowserControls,
+  type BrowserLocation,
+} from "../../browser/browser-view"
+import { browserFavicons } from "../../browser/favicon-cache"
+import { isMac } from "../../adapters/platform"
+import { shortcutOf, useKeyBindings } from "../../adapters/key-bindings"
+import { chordLabel } from "../../model/keyboard"
+import { DesktopIcon } from "../../ui/icons/icon-provider"
 import { useCloudBrowserSource } from "../../workspace/ui/chrome/cloud-browser-source"
 import {
   useWorkspaceDispatch,
   useWorkspaceSelector,
 } from "../../workspace/adapters/store/hooks"
-import { boardCards, shownStatus } from "../model/issue-copy"
+import { shownStatus } from "../model/issue-copy"
 import { leadTab, type ProjectTab } from "../model/project-tabs"
 import { leadOf } from "../adapters/store/project-tabs-root"
-import { closeTab, newChatTab, selectTab } from "../adapters/store/project-tabs-commands"
+import { closeTab, selectTab } from "../adapters/store/project-tabs-commands"
 import {
   issuesActions,
   selectProjectCopy,
@@ -30,6 +40,11 @@ import { useOpenThread } from "./issue-detail"
 import { IssuesView, type OpenIssue } from "./issues-view"
 import { useFollowProject } from "./issues-context"
 import { ThreadAvatar } from "./thread-avatar"
+import { ProjectChats } from "./project-chats"
+import { fitWidth, heldAfterClose, shownWidth, tabWidth } from "../model/tab-width"
+import { NewTab } from "./new-tab"
+import { keysFor, pageKeys, type TabCommand } from "./tab-keys"
+import { AgentTile } from "../../workspace/ui/chrome/agent-tile"
 import "./project-page.css"
 
 type WithIssues = { issues: IssuesState }
@@ -37,8 +52,6 @@ type WithIssues = { issues: IssuesState }
 function useIssuesSelector<T>(select: (state: WithIssues) => T): T {
   return useWorkspaceSelector((state) => select(state as unknown as WithIssues))
 }
-
-const openStatuses = new Set(["backlog", "todo", "working", "review"])
 
 export function ProjectPage({ project, panes }: { project: string; panes: ReactNode }) {
   useFollowProject(project)
@@ -59,13 +72,48 @@ export function ProjectPage({ project, panes }: { project: string; panes: ReactN
     [dispatch, project],
   )
   const openThread = useOpenThread(() => undefined)
+  const [favicons, setFavicons] = useState<ReadonlyMap<string, string | null>>(
+    () => new Map(),
+  )
+  const faviconMoved = useCallback((tab: string, icon: string | null | undefined) => {
+    setFavicons((previous) => {
+      if (icon === undefined ? !previous.has(tab) : previous.get(tab) === icon)
+        return previous
+      const next = new Map(previous)
+      if (icon === undefined) next.delete(tab)
+      else next.set(tab, icon)
+      return next
+    })
+  }, [])
+  const addresses = useRef(new Map<string, BrowserControls>())
+  const addressRef = useCallback(
+    (tab: string) => (controls: BrowserControls | null) => {
+      if (controls) addresses.current.set(tab, controls)
+      else addresses.current.delete(tab)
+    },
+    [],
+  )
+  const page = useRef<HTMLDivElement>(null)
+  useKeyBindings(keysFor(front?.kind ?? "lead"), (command: TabCommand) => {
+    const root = page.current
+    if (!root || root.closest("[inert]") || document.querySelector('[aria-modal="true"]'))
+      return
+    if (command === "newTab") dispatch(issuesActions.newTabAdded({ project }))
+    else addresses.current.get(state.front)?.focusAddress()
+  })
   return (
     <div
+      ref={page}
       className="project-page"
       data-project={project}
       data-front={front?.kind ?? "lead"}
     >
-      <TabStrip project={project} tabs={state.tabs} front={state.front} />
+      <TabStrip
+        project={project}
+        tabs={state.tabs}
+        front={state.front}
+        favicons={favicons}
+      />
       <div
         className="project-tab-body nessa-inset-panel"
         role="tabpanel"
@@ -74,6 +122,16 @@ export function ProjectPage({ project, panes }: { project: string; panes: ReactN
       >
         {front === null || front.kind === "chat" ? (
           <div className="project-chat">{panes}</div>
+        ) : front.kind === "new" ? (
+          <NewTab
+            key={front.id}
+            project={project}
+            tab={front.id}
+            query={front.query}
+            controlRef={addressRef(front.id)}
+          />
+        ) : front.kind === "chats" ? (
+          <ProjectChats project={project} peek={front.peek} panes={panes} />
         ) : front.kind === "tasks" ? (
           <IssuesView
             key={`tasks-${project}`}
@@ -100,6 +158,8 @@ export function ProjectPage({ project, panes }: { project: string; panes: ReactN
               project={project}
               tab={tab}
               active={tab.id === state.front}
+              onFavicon={faviconMoved}
+              controlRef={addressRef(tab.id)}
             />
           ) : null,
         )}
@@ -112,10 +172,14 @@ function BrowserTab({
   project,
   tab,
   active,
+  onFavicon,
+  controlRef,
 }: {
   project: string
   tab: Extract<ProjectTab, { kind: "browser" }>
   active: boolean
+  onFavicon: (tab: string, icon: string | null | undefined) => void
+  controlRef: (controls: BrowserControls | null) => void
 }) {
   const dispatch = useDispatch()
   const lead = useWorkspaceSelector((root) => leadOf(root.workspace, project))
@@ -123,6 +187,7 @@ function BrowserTab({
   const moved = useCallback(
     (location: BrowserLocation | null) => {
       if (!location?.url) return
+      onFavicon(tab.id, location.parked ? undefined : location.favicon)
       dispatch(
         issuesActions.browserMoved({
           project,
@@ -132,8 +197,9 @@ function BrowserTab({
         }),
       )
     },
-    [dispatch, project, tab.id],
+    [dispatch, onFavicon, project, tab.id],
   )
+  useLayoutEffect(() => () => onFavicon(tab.id, undefined), [onFavicon, tab.id])
   return (
     <BrowserView
       className="project-browser"
@@ -141,6 +207,7 @@ function BrowserTab({
       forwardSource={source}
       initialUrl={tab.url}
       onLocationChange={moved}
+      controlRef={controlRef}
       aria-label={tab.title ?? "Browser"}
     />
   )
@@ -164,10 +231,12 @@ function TabStrip({
   project,
   tabs,
   front,
+  favicons,
 }: {
   project: string
   tabs: readonly ProjectTab[]
   front: string
+  favicons: ReadonlyMap<string, string | null>
 }) {
   const dispatch = useWorkspaceDispatch()
   const name = useWorkspaceSelector(
@@ -179,14 +248,28 @@ function TabStrip({
       ? root.workspace.sessions[lead]?.status === "running"
       : false,
   )
-  const copy = useIssuesSelector((root) => selectProjectCopy(root, project))
-  const open = boardCards(copy).filter((card) =>
-    openStatuses.has(shownStatus(copy, card)),
-  ).length
   const choose = (tab: string) => dispatch(selectTab(project, tab))
   const list = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => {
+    list.current
+      ?.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]')
+      ?.scrollIntoView({ block: "nearest", inline: "nearest" })
+  }, [front, tabs.length])
+  const strip = useRef<HTMLDivElement>(null)
+  const room = useRoom(strip)
+  const [held, setHeld] = useState<number | null>(null)
+  if (tabs.length <= 1 && held !== null) setHeld(null)
+  const width = shownWidth(fitWidth(room, tabs.length + 1), held)
+  const [mounted] = useState(() => new Set(tabs.map((tab) => tab.id)))
   const shut = (tab: string) => {
     const held = list.current?.contains(document.activeElement) ?? false
+    setHeld(
+      heldAfterClose({
+        drawn: width,
+        count: tabs.length + 1,
+        last: tabs.at(-1)?.id === tab,
+      }),
+    )
     dispatch(closeTab(project, tab))
     if (held)
       requestAnimationFrame(() =>
@@ -217,14 +300,11 @@ function TabStrip({
     )
   }
   return (
-    <div className="project-tabs">
-      <span className="project-tabs-name" data-tauri-drag-region>
-        <PlaceGlyph name="project" />
-        <b>{name}</b>
-      </span>
+    <div ref={strip} className="project-tabs">
       <div
         ref={list}
         className="project-tabs-list"
+        style={{ "--project-tab-width": `${width}px` } as CSSProperties}
         role="tablist"
         aria-label={name}
         onKeyDown={onKeyDown}
@@ -249,65 +329,86 @@ function TabStrip({
             key={tab.id}
             project={project}
             tab={tab}
+            favicon={favicons.get(tab.id)}
+            fresh={tab.kind === "new" && !mounted.has(tab.id)}
             selected={tab.id === front}
             onSelect={choose}
             onClose={shut}
           />
         ))}
       </div>
-      <DropdownMenu>
-        <DropdownMenuTrigger asChild>
-          <button
-            type="button"
-            className="project-tabs-add"
-            aria-label="Open a tab"
-            title="Open a tab"
-          >
-            <DesktopIcon name="add" />
-          </button>
-        </DropdownMenuTrigger>
-        <DropdownMenuContent align="start" sideOffset={4} className="project-tabs-menu">
-          <MenuItem onSelect={() => dispatch(issuesActions.tasksAdded({ project }))}>
-            <PlaceGlyph name="issues" />
-            Tasks
-            <MenuShortcut>{open} open</MenuShortcut>
-          </MenuItem>
-          <MenuItem onSelect={() => dispatch(newChatTab(project))}>
-            <DesktopIcon name="newSession" />
-            New chat
-          </MenuItem>
-          <MenuItem
-            onSelect={() => dispatch(issuesActions.browserAdded({ project, url: "" }))}
-          >
-            <DesktopIcon name="site" />
-            Browser
-          </MenuItem>
-        </DropdownMenuContent>
-      </DropdownMenu>
+      <button
+        type="button"
+        className="project-tabs-add"
+        aria-label="New tab"
+        aria-keyshortcuts={shortcutOf(pageKeys, "newTab")}
+        title={`New tab ${chordLabel(pageKeys[0].chord, isMac)}`}
+        onClick={() => dispatch(issuesActions.newTabAdded({ project }))}
+      >
+        <DesktopIcon name="add" />
+      </button>
       <span className="project-tabs-space" data-tauri-drag-region />
     </div>
   )
 }
 
+function reserved(child: HTMLElement): number {
+  if (child.classList.contains("project-tabs-space"))
+    return parseFloat(getComputedStyle(child).minWidth) || 0
+  return child.offsetWidth
+}
+
+function useRoom(strip: RefObject<HTMLDivElement | null>): number {
+  const [room, setRoom] = useState<number>(tabWidth.widest * 4)
+  useLayoutEffect(() => {
+    const node = strip.current
+    if (!node) return
+    const measure = () => {
+      const style = getComputedStyle(node)
+      const taken = [...node.children]
+        .filter((child) => !child.classList.contains("project-tabs-list"))
+        .reduce((sum, child) => sum + reserved(child as HTMLElement), 0)
+      setRoom(
+        node.clientWidth -
+          parseFloat(style.paddingLeft) -
+          parseFloat(style.paddingRight) -
+          taken -
+          parseFloat(style.columnGap || "0") * 2 -
+          tabWidth.spare,
+      )
+    }
+    measure()
+    const watch = new ResizeObserver(measure)
+    watch.observe(node)
+    return () => watch.disconnect()
+  }, [strip])
+  return room
+}
+
 function ProjectTabButton({
   project,
   tab,
+  favicon,
+  fresh,
   selected,
   onSelect,
   onClose,
 }: {
   project: string
   tab: ProjectTab
+  favicon: string | null | undefined
+  fresh: boolean
   selected: boolean
   onSelect: (id: string) => void
   onClose: (id: string) => void
 }) {
-  const label = useTabLabel(project, tab)
+  const label = useTabLabel(project, tab, favicon)
   return (
     <TabButton
       project={project}
       id={tab.id}
       selected={selected}
+      fresh={fresh}
       label={label.text}
       icon={label.icon}
       onSelect={onSelect}
@@ -319,6 +420,7 @@ function ProjectTabButton({
 function useTabLabel(
   project: string,
   tab: ProjectTab,
+  favicon: string | null | undefined,
 ): { text: string; icon: ReactNode } {
   const copy = useIssuesSelector((root) => selectProjectCopy(root, project))
   const session = useWorkspaceSelector((root) =>
@@ -327,6 +429,8 @@ function useTabLabel(
       : undefined,
   )
   if (tab.kind === "tasks") return { text: "Tasks", icon: <PlaceGlyph name="issues" /> }
+  if (tab.kind === "chats") return { text: "Chats", icon: <DesktopIcon name="search" /> }
+  if (tab.kind === "new") return { text: "New tab", icon: <DesktopIcon name="newTab" /> }
   if (tab.kind === "task") {
     const card: IssueCard | undefined = Object.hasOwn(copy.held, tab.issueId)
       ? copy.held[tab.issueId]
@@ -340,19 +444,26 @@ function useTabLabel(
     const text = session?.title.trim() ? session.title : "New chat"
     return {
       text,
-      icon: (
-        <ThreadAvatar
-          className="project-tab-avatar"
-          sessionId={tab.sessionId}
-          name={text}
-          working={session?.status === "running"}
-        />
+      icon: session ? (
+        <AgentTile model={session.model} size={18} />
+      ) : (
+        <DesktopIcon name="newSession" />
       ),
     }
   }
+  const icon =
+    favicon !== undefined
+      ? favicon
+      : URL.canParse(tab.url)
+        ? browserFavicons.peek(tab.url)
+        : null
   return {
-    text: tab.title ?? (tab.url ? (hostOf(tab.url) ?? tab.url) : "New tab"),
-    icon: <DesktopIcon name="site" />,
+    text: tab.title ?? (tab.url ? (hostOf(tab.url) ?? tab.url) : "Browser"),
+    icon: icon ? (
+      <img alt="" className="browser-tab-favicon" src={icon} draggable={false} />
+    ) : (
+      <DesktopIcon name="site" />
+    ),
   }
 }
 
@@ -360,6 +471,7 @@ function TabButton({
   project,
   id,
   selected,
+  fresh = false,
   label,
   icon,
   onSelect,
@@ -368,6 +480,7 @@ function TabButton({
   project: string
   id: string
   selected: boolean
+  fresh?: boolean
   label: string
   icon: ReactNode
   onSelect: (id: string) => void
@@ -383,6 +496,7 @@ function TabButton({
       aria-keyshortcuts={onClose ? "Delete" : undefined}
       className="project-tab"
       data-tab={id}
+      data-fresh={fresh || undefined}
       title={label}
       onClick={() => onSelect(id)}
       onAuxClick={(event) => {

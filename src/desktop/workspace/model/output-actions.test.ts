@@ -1,8 +1,6 @@
-import { readFileSync } from "node:fs"
 import { describe, expect, it } from "vitest"
 import {
   appIdFor,
-  INSTALL_PAGE_MAX_BYTES,
   installablePage,
   outputActions,
   type OutputHost,
@@ -20,7 +18,7 @@ import {
 
 const names = ["page.html", "PAGE.HTM", "notes.md", "chart.svg", "html", ".html"]
 const types = ["text/html", "text/html; charset=utf-8", "text/markdown", "image/svg+xml"]
-const sizes = [0, 1, INSTALL_PAGE_MAX_BYTES, INSTALL_PAGE_MAX_BYTES + 1]
+const sizes = [0, 1, 40 * 1024 + 1, 4 * 1024 * 1024]
 const flags = [false, true]
 const hosts: OutputHost[] = flags.flatMap((openWindow) =>
   flags.flatMap((installApp) =>
@@ -64,22 +62,8 @@ describe("the Outputs menu", () => {
             /\.html?$/i.test(name) &&
             !name.startsWith(".") &&
             mimeType.startsWith("text/html")
-          expect(installablePage({ name, mimeType, size })).toBe(
-            html && size > 0 && size <= INSTALL_PAGE_MAX_BYTES,
-          )
+          expect(installablePage({ name, mimeType, size })).toBe(html && size > 0)
         }
-  })
-
-  it("offers a page only up to the size the gateway's page starter takes", () => {
-    const source = readFileSync(
-      new URL(
-        "../../../../crates/nessa-app-package/src/infrastructure/inline.rs",
-        import.meta.url,
-      ),
-      "utf8",
-    )
-    const bound = /MAX_INLINE_PAGE_BYTES: usize = (\d+) \* 1024;/.exec(source)
-    expect(Number(bound?.[1]) * 1024).toBe(INSTALL_PAGE_MAX_BYTES)
   })
 
   it("offers only Refresh with no file open", () => {

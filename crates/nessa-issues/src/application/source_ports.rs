@@ -279,6 +279,7 @@ pub struct ChangedPage {
     pub listed: u32,
     pub last: Option<u64>,
     pub full: bool,
+    pub server_time: Option<i64>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

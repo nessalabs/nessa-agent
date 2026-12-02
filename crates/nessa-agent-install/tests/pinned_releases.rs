@@ -117,8 +117,21 @@ fn the_compiled_in_pins_are_valid() {
     // through the domain's rules here means a hand-edited digest, an http URL,
     // or a path that escapes the archive is a failing test rather than a
     // surprise at install time on someone's machine.
-    let releases = releases_for(&opencode()).expect("the pinned releases parse");
-    assert!(!releases.is_empty(), "opencode has at least one pin");
+    //
+    // Every agent the file names, not one chosen example: a rule broken by one
+    // agent's pins leaves only that agent unable to run, which nothing else
+    // here would notice.
+    let document: serde_json::Value = serde_json::from_str(PINS).expect("the pin file is JSON");
+    let agents = document["agents"]
+        .as_object()
+        .expect("the pin file names agents");
+    assert!(!agents.is_empty(), "the pin file names no agent");
+    for name in agents.keys() {
+        let agent = AgentName::parse(name).expect("a plain agent name");
+        let releases = releases_for(&agent)
+            .unwrap_or_else(|error| panic!("{name}'s pinned releases do not parse: {error}"));
+        assert!(!releases.is_empty(), "{name} has no pin");
+    }
 }
 
 #[test]
@@ -338,7 +351,7 @@ fn the_agents_nessa_drives_are_all_pinned() {
     // The file used to hold one agent because two were shipped inside the
     // application. Naming them here is what makes a pin dropped in a merge a
     // failing test rather than an agent that quietly cannot be installed.
-    for name in ["claude", "codex", "opencode"] {
+    for name in ["claude", "codex", "opencode", "kiro"] {
         let agent = AgentName::parse(name).expect("a plain agent name");
         let releases = releases_for(&agent).expect("the pinned releases parse");
         assert!(!releases.is_empty(), "{name} is not pinned");
@@ -677,6 +690,37 @@ fn one_archive_is_not_pinned_twice() {
                 entry("linux", "x86_64", Some("gnu"), false, 'a'),
                 entry("linux", "x86_64", Some("musl"), false, 'a'),
             ]),
+            &opencode()
+        ),
+        Err(PinFileError::ArchivePinnedTwice {
+            agent: "opencode".into(),
+            digest: "a".repeat(64),
+        })
+    );
+}
+
+#[test]
+fn one_archive_may_serve_several_platforms_when_described_alike() {
+    // A universal macOS build is one archive for both architectures. Two pins
+    // that differ only in the platform describe the same files, so whichever
+    // one a machine picks, the store's directory holds what it says.
+    let universal = |architecture| {
+        let mut pin = entry("macos", architecture, None, false, 'a');
+        pin["archiveUrl"] = "https://registry.example/universal.tgz".into();
+        pin
+    };
+    let releases = releases_in(
+        &document(vec![universal("aarch64"), universal("x86_64")]),
+        &opencode(),
+    )
+    .expect("one universal build pinned for two platforms");
+    assert_eq!(releases.len(), 2);
+
+    let mut other_version = universal("x86_64");
+    other_version["version"] = "1.0.1".into();
+    assert_eq!(
+        releases_in(
+            &document(vec![universal("aarch64"), other_version]),
             &opencode()
         ),
         Err(PinFileError::ArchivePinnedTwice {

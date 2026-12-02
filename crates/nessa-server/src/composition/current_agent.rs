@@ -38,6 +38,7 @@ use std::{
 };
 
 use nessa_auth::application::ports::Clock;
+use nessa_gateway::agents::domain::SignInVersion;
 use nessa_sdk::application::agent_execution::providers::{
     ApprovalMode, ExecutableUseGuard, ExecutableUseSnapshot, UserImageSource,
 };
@@ -636,6 +637,12 @@ impl AgentProbe for CurrentAgentResolver {
         let observation = self.observe_keyed(agent, None).evidence;
         drop(permit);
         observation
+    }
+
+    fn sign_in_version(&self, agent: AgentId) -> Option<SignInVersion> {
+        (!is_keyed(agent))
+            .then(|| self.fixed_probe.sign_in_version(agent))
+            .flatten()
     }
 }
 

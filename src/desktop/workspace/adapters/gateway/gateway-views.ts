@@ -46,6 +46,7 @@ import {
   usageLimitOnClientClock,
 } from "../../../../conversation"
 import { agentForProvider, composerModels } from "../../../model/composer-options"
+import { retryCaption, retryChains, showsTerminal } from "../../model/retry"
 import { encodeId } from "../../../model/id-encoding"
 import type {
   Approval,
@@ -102,6 +103,11 @@ export function channelIdFrom(gatewayId: string | undefined): string {
 /** The gateway's id for a channel the index names, for `conversation.create`; none for its default. */
 export function gatewayChannelId(channelId: string): string | undefined {
   return channelId === gatewayChannel.id ? undefined : channelId
+}
+
+/** The gateway's id for a channel the index names, its default one included: what a method that always names a channel takes. */
+export function gatewayChannelRef(channelId: string): string {
+  return gatewayChannelId(channelId) ?? defaultChannelId
 }
 
 /** The catalogue's entry for a gateway agent's model, if the catalogue lists it. */
@@ -610,53 +616,92 @@ export function transcriptFrom(
       parts: published.before.map(publishedPart),
     })
   let activity: Transcript["activity"] = null
-  for (const turn of view.messages) {
-    const input = inputId(turn.executionId)
+  // The turns the gateway sent again for the person are one message: the
+  // chain's first input, the attempts' parts in order, and one caption over
+  // it that says where the retries stand (`model/retry.ts`).
+  for (const chain of retryChains(view.messages)) {
+    const first = chain[0]
+    const turn = chain.at(-1)
+    if (!first || !turn) continue
+    const input = inputId(first.executionId)
     const working = turn.status === "running" || turn.status === "queued"
+    const stood = retryCaption(
+      chain,
+      turn.retryAtMs === undefined
+        ? undefined
+        : clientDueAtMs(turn.retryAtMs, view.serverNowMs, receivedAtMs),
+    )
+    const ownCard =
+      chain.length === 1 &&
+      (turn.authenticationRequired !== undefined || turn.usageLimit !== undefined)
+    const wordsAlone =
+      first.app === undefined &&
+      first.agent === undefined &&
+      first.userText.trim() !== "" &&
+      first.attachments.length === 0 &&
+      first.files.length === 0 &&
+      (first.uploads ?? []).length === 0
+    const retry =
+      stood?.phase !== "failed"
+        ? stood
+        : ownCard
+          ? undefined
+          : wordsAlone
+            ? { ...stood, resend: first.userText }
+            : stood
     const user: TurnMessage = {
       id: input,
       role: "user",
       at: seen(input),
-      parts: inputParts(turn.userText, turn.attachments, turn.files, turn.uploads),
-      ...writtenBy(turn.app, turn.agent),
-      ...(turn.retried ? { retried: true as const } : {}),
+      parts: inputParts(first.userText, first.attachments, first.files, first.uploads),
+      ...writtenBy(first.app, first.agent),
+      ...(retry ? { retry } : {}),
     }
     const parts: Part[] = []
-    // The provider message the last text part came from, while text is last.
-    let textOf: string | undefined
     let lastTool: ConversationTool | undefined
-    for (const part of turn.parts) {
-      if (part.kind === "text" || part.kind === "local_notice") {
-        const last = parts[parts.length - 1]
-        // Only fragments the provider names as one message are one piece of text.
-        if (
-          part.kind === "text" &&
-          last?.kind === "text" &&
-          part.messageId !== undefined &&
-          textOf === part.messageId
-        )
-          parts[parts.length - 1] = { kind: "text", text: last.text + part.text }
-        else parts.push({ kind: "text", text: part.text })
-        textOf = part.kind === "text" ? part.messageId : undefined
-      } else if (part.kind === "tool") {
-        textOf = undefined
-        const tool = tools.get(JSON.stringify([turn.executionId, part.toolId]))
-        // A tool the bounded view left out is not guessed at.
-        if (!tool) continue
-        lastTool = tool
-        parts.push(
-          toolStep(tool, {
-            turnEnded: !working,
-            serverNowMs: view.serverNowMs,
-            receivedAtMs,
-          }),
-        )
-        const widget = gatewayToolWidget(view.conversationId, tool)
-        if (widget) parts.push(widget)
+    for (const attempt of chain) {
+      const attemptWorking = attempt.status === "running" || attempt.status === "queued"
+      // The provider message the last text part came from, while text is last.
+      let textOf: string | undefined
+      for (const part of attempt.parts) {
+        if (part.kind === "text" || part.kind === "local_notice") {
+          const last = parts[parts.length - 1]
+          // Only fragments the provider names as one message are one piece of text.
+          if (
+            part.kind === "text" &&
+            last?.kind === "text" &&
+            part.messageId !== undefined &&
+            textOf === part.messageId
+          )
+            parts[parts.length - 1] = { kind: "text", text: last.text + part.text }
+          else parts.push({ kind: "text", text: part.text })
+          textOf = part.kind === "text" ? part.messageId : undefined
+        } else if (part.kind === "tool") {
+          textOf = undefined
+          const tool = tools.get(JSON.stringify([attempt.executionId, part.toolId]))
+          // A tool the bounded view left out is not guessed at.
+          if (!tool) continue
+          lastTool = tool
+          parts.push(
+            toolStep(tool, {
+              turnEnded: !attemptWorking,
+              serverNowMs: view.serverNowMs,
+              receivedAtMs,
+            }),
+          )
+          const widget = gatewayToolWidget(view.conversationId, tool)
+          if (widget) parts.push(widget)
+        }
       }
+      parts.push(
+        ...(published.byExecution.get(attempt.executionId) ?? []).map(publishedPart),
+      )
     }
-    parts.push(...(published.byExecution.get(turn.executionId) ?? []).map(publishedPart))
-    const terminal = turnTerminal(turn)
+    const ended = showsTerminal(chain) ? turnTerminal(turn) : undefined
+    const terminal =
+      ended && retry?.phase === "failed" && user.parts.length > 0
+        ? { ...ended, onMessage: true as const }
+        : ended
     const usageLimit =
       turn.usageLimit === undefined
         ? undefined
@@ -673,8 +718,11 @@ export function transcriptFrom(
           }
         : undefined
     if (parts.length > 0) {
-      const reply = replyId(turn.executionId)
-      const ready = readyFor.get(turn.executionId)
+      const reply = replyId(first.executionId)
+      const ready = chain
+        .map((attempt) => readyFor.get(attempt.executionId))
+        .filter((each) => each !== undefined)
+        .at(-1)
       const agent: TurnMessage = {
         id: reply,
         role: "agent",
@@ -690,15 +738,17 @@ export function transcriptFrom(
       messages.push(marked ? { ...user, ...marked } : user)
     else if (marked)
       messages.push({
-        id: replyId(turn.executionId),
+        id: replyId(first.executionId),
         role: "agent",
         at: seen(input),
         parts: [],
         ...marked,
       })
-    pushUnreadable(unreadable.byExecution.get(turn.executionId) ?? [])
-    pushNotes(notes.byExecution.get(turn.executionId) ?? [])
-    pushHandoffs(switches.byExecution.get(turn.executionId) ?? [])
+    for (const attempt of chain) {
+      pushUnreadable(unreadable.byExecution.get(attempt.executionId) ?? [])
+      pushNotes(notes.byExecution.get(attempt.executionId) ?? [])
+      pushHandoffs(switches.byExecution.get(attempt.executionId) ?? [])
+    }
     // A turn at work with nothing streaming yet: what it is doing, and since it was asked.
     if (working && parts[parts.length - 1]?.kind !== "text")
       activity = { label: lastTool?.title || "Thinking", since: seen(input) }
@@ -835,6 +885,13 @@ export function transcriptFrom(
     authenticationRefusal: latestTurn?.authenticationRequired
       ? latestTurn.executionId
       : undefined,
+    ...(latestTurn?.authenticationRequired &&
+    reportedText(latestTurn.userText) &&
+    latestTurn.attachments.length === 0 &&
+    latestTurn.files.length === 0 &&
+    (latestTurn.uploads ?? []).length === 0
+      ? { authenticationRefusalText: latestTurn.userText }
+      : {}),
     ...(view.usageLimitAutoContinue === undefined
       ? {}
       : { usageLimitAutoContinue: view.usageLimitAutoContinue }),

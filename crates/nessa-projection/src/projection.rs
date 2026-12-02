@@ -27,7 +27,10 @@ use nessa_sdk::application::agent_execution::permissions::{
     ApprovalRuleReference, CancellationOrigin, DeclinedReview, PermissionCancellation,
 };
 use nessa_sdk::application::agent_execution::{
-    agents::{resumed_request, AgentError, UsageLimit, UsageLimitProvider, UsageLimitRecovery},
+    agents::{
+        owed_turn_ids, resumed_request, AgentError, UsageLimit, UsageLimitProvider,
+        UsageLimitRecovery,
+    },
     executions::{ExecutionEvent, ExecutionUpdate, SubmissionMode},
     sessions::{
         CommittedSession, CommittedStatus, CurrentLease, CurrentLeaseState, InvocationRecord,
@@ -44,7 +47,9 @@ use nessa_sdk::domain::agent_execution::leases::{
 use nessa_sdk::domain::agent_execution::prompts::MessageSender;
 use nessa_sdk::domain::agent_execution::tools::{McpTool, MAX_TOOL_INPUT_BYTES};
 use nessa_sdk::domain::agent_execution::{
-    executions::{ExecutionId, ExecutionOutcome, InvocationStage, MessageChunk, MessageKind},
+    executions::{
+        ExecutionId, ExecutionOutcome, InvocationStage, MessageChunk, MessageKind, Resumption,
+    },
     permissions::{
         PendingQuestion, PendingReview, PermissionCancellationReasonView, PermissionEffect,
         PermissionReviewDeadline, PermissionScope, PermissionStateView, RefusalOutcome,
@@ -700,7 +705,11 @@ pub fn retained_view(
     if let Some(selection) = snapshot.and_then(selection_of_snapshot) {
         projection.selection(selection);
     }
-    bound_view(projection.read())
+    let mut view = projection.read();
+    for message in &mut view.messages {
+        message.retry_owed = None;
+    }
+    bound_view(view)
 }
 
 /// When the retained fold was created and last updated, from the times saved
@@ -927,8 +936,35 @@ impl Projection {
                 projection.record(record, restarted);
             }
         }
+        if let Some(snapshot) = snapshot {
+            projection.mark_owed_retries(snapshot);
+        }
         projection.bump();
         projection
+    }
+
+    /// Mark each ended turn the gateway will send again: its history still
+    /// owes the work ([`owed_turn_ids`], the same rule the resume reads) and
+    /// its chain has a successor left. A usage limit holds its turn for the
+    /// reset instead, and a turn still running is a Stop target, not a retry.
+    fn mark_owed_retries(&mut self, snapshot: &SessionSnapshot) {
+        let owed: HashSet<String> = owed_turn_ids(&snapshot.invocations)
+            .into_iter()
+            .filter(|id| Resumption::of(id).successor().is_some())
+            .map(|id| id.as_str().to_owned())
+            .collect();
+        for message in &mut self.view.messages {
+            message.retry_owed = (owed.contains(&message.execution_id)
+                && message.usage_limit.is_none()
+                && message.authentication_required.is_none()
+                && matches!(
+                    message.status,
+                    ConversationMessageStatus::Failed
+                        | ConversationMessageStatus::Cancelled
+                        | ConversationMessageStatus::Unresolved
+                ))
+            .then_some(true);
+        }
     }
 
     /// Replace transcript fields from the SDK's committed snapshot. Live
@@ -1298,6 +1334,10 @@ impl Projection {
             execution_id: id.into(),
             user_text: String::new(),
             retried: None,
+            resumed_from: None,
+            resume_attempt: None,
+            retry_owed: None,
+            retry_at_ms: None,
             attachments: Vec::new(),
             files: Vec::new(),
             uploads: Vec::new(),
@@ -1933,6 +1973,14 @@ impl Projection {
         // A successor turn's text opens with a notice for the model; the
         // person sees their own words, marked as sent again.
         self.view.messages[index].retried = resumed_request(record).is_some().then_some(true);
+        self.view.messages[index].resumed_from = record
+            .resumed_from
+            .as_ref()
+            .map(|source| source.as_str().to_owned());
+        self.view.messages[index].resume_attempt = record.resumed_from.as_ref().and_then(|_| {
+            let attempt = Resumption::of(&record.request.execution_id).attempt();
+            (attempt > 0).then_some(attempt)
+        });
         self.view.messages[index].user_text = if internal {
             String::new()
         } else {

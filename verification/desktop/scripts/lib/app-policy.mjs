@@ -19,6 +19,8 @@ import { join } from "node:path"
 
 import { repoRoot } from "../../../../scripts/mcp-test-server/local-gateway.mjs"
 
+export const POLICY_PROBE = "http://127.0.0.2:9/policy-probe"
+
 /** The packaged `connect-src` sources, read from the one file that sets them. */
 export function packagedConnectSources() {
   const config = JSON.parse(
@@ -74,27 +76,39 @@ export async function enforcePolicy(context, policy) {
  * did not apply in an engine.
  */
 export async function assertPolicyHolds(page, policy) {
-  const held = await page.evaluate(async (content) => {
-    const meta = [
-      ...document.head.querySelectorAll('meta[http-equiv="Content-Security-Policy"]'),
-    ].some((each) => each.content === content)
-    const violated = new Promise((resolve) => {
-      const on = (event) => {
-        if (event.violatedDirective.startsWith("connect-src")) {
+  const held = await page.evaluate(
+    async ({ content, probe }) => {
+      const meta = [
+        ...document.head.querySelectorAll('meta[http-equiv="Content-Security-Policy"]'),
+      ].some((each) => each.content === content)
+      const origin = new URL(probe).origin
+      const violated = new Promise((resolve) => {
+        const finish = (seen) => {
           document.removeEventListener("securitypolicyviolation", on)
-          resolve(true)
+          clearTimeout(timeout)
+          resolve(seen)
         }
-      }
-      document.addEventListener("securitypolicyviolation", on)
-      setTimeout(() => resolve(false), 5000)
-    })
-    // Port 9 (discard) on loopback: not in the policy, and nothing answers.
-    const refused = await fetch("http://127.0.0.1:9/policy-probe").then(
-      () => false,
-      () => true,
-    )
-    return { meta, refused, violated: await violated }
-  }, policy)
+        const on = (event) => {
+          if (
+            event.isTrusted &&
+            event.disposition === "enforce" &&
+            event.originalPolicy === content &&
+            event.effectiveDirective === "connect-src" &&
+            (event.blockedURI === probe || event.blockedURI === origin)
+          )
+            finish(true)
+        }
+        const timeout = setTimeout(() => finish(false), 5000)
+        document.addEventListener("securitypolicyviolation", on)
+      })
+      const refused = await fetch(probe).then(
+        () => false,
+        () => true,
+      )
+      return { meta, refused, violated: await violated }
+    },
+    { content: policy, probe: POLICY_PROBE },
+  )
   if (!held.meta || !held.refused || !held.violated)
     throw new Error(
       `the window is not held to the packaged connect-src: ${JSON.stringify(held)}`,

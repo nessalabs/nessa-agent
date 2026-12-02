@@ -111,7 +111,7 @@ it("enforces the schema-owned configured-agent count for unique valid rows", asy
   })
   expect((await api.list()).agents).toHaveLength(bounds.maxConfiguredAgents)
   agents.push({ ...offered.agents[0], agent: "one-too-many" })
-  await expect(api.list()).rejects.toThrow("Invalid configured agents")
+  await expect(api.list()).rejects.toThrow("Invalid agents.list answer")
 })
 
 it("rejects invalid invocation IDs before dispatch and preserves bounded IDs", async () => {
@@ -173,7 +173,7 @@ it("rejects an unknown harness and a hooks copy on an agent row before display",
     .mockResolvedValue({ requestId: "turn", agent: "opencode", enabled: true })
   const api = createAgentsApi({ request })
   await expect(api.setNativeHooks("claude", true, "turn")).rejects.toThrow(
-    "Invalid native hooks agent",
+    "Invalid agents.setNativeHooks answer",
   )
   // The catalog-level choice is the only copy: a row repeating it could disagree.
   request.mockResolvedValue({

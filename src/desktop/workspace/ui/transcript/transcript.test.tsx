@@ -821,7 +821,11 @@ describe("a transcript", () => {
         },
       ],
     })
-    const authors = [...host.querySelectorAll<HTMLElement>(".workspace-message-author")]
+    const authors = [
+      ...host.querySelectorAll<HTMLElement>(
+        ".workspace-message-caption-entry[data-message-app]",
+      ),
+    ]
     // Named as the app's own view names it: its tool, from its server; once.
     expect(authors.map((author) => author.textContent)).toEqual([
       "Sent by show, from charts",
@@ -830,6 +834,10 @@ describe("a transcript", () => {
     // Whole on the page, wrapped where it must be: nothing repeats it in a title.
     expect(author?.hasAttribute("title")).toBe(false)
     expect(author?.dataset.messageApp).toBe("charts/show")
+    // One sentence, one item of the caption's flex line: its words and names
+    // are not each spaced apart by the entry's gap.
+    expect(author?.children).toHaveLength(1)
+    expect(author?.children[0]?.textContent).toBe("Sent by show, from charts")
     // Each name isolated from the words around it, and from the other.
     expect(
       [...(author?.querySelectorAll("bdi") ?? [])].map((name) => name.textContent),
@@ -837,7 +845,11 @@ describe("a transcript", () => {
     const message = author?.closest<HTMLElement>(".workspace-message")
     expect(message?.dataset.role).toBe("user")
     // Plain text in reading order: the label, then the bubble it names.
-    expect(author?.nextElementSibling?.classList.contains("workspace-bubble")).toBe(true)
+    expect(
+      author
+        ?.closest(".workspace-message-caption")
+        ?.nextElementSibling?.classList.contains("workspace-bubble"),
+    ).toBe(true)
     expect(message?.querySelector(".workspace-bubble")?.textContent).toBe("Plot May")
     // The person's own messages carry none.
     expect(host.querySelectorAll('.workspace-message[data-role="user"]').length).toBe(
@@ -882,7 +894,11 @@ describe("a transcript", () => {
         },
       ],
     })
-    const authors = [...host.querySelectorAll<HTMLElement>(".workspace-message-author")]
+    const authors = [
+      ...host.querySelectorAll<HTMLElement>(
+        ".workspace-message-caption-entry[data-message-app]",
+      ),
+    ]
     expect(authors.map((author) => author.textContent)).toEqual([
       "Sent by c\uFFFD\uFFFD\uFFFDd, from a\uFFFD\uFFFDb",
       "Sent by show, from evil\uFFFDgnp.exe",

@@ -33,7 +33,13 @@ import { appFrame, settleAppFrame } from "./lib/apps.mjs"
 import { need, openPage, withEngines } from "./lib/browser.mjs"
 import { main } from "./lib/run.mjs"
 import { target } from "./lib/server.mjs"
-import { content, css, names, selectorFor } from "./lib/selectors.mjs"
+import {
+  content,
+  css,
+  names,
+  owningTranscriptMessage,
+  selectorFor,
+} from "./lib/selectors.mjs"
 import { contentIs, paneCount, settled, until } from "./lib/workspace.mjs"
 
 const meta = {
@@ -1416,7 +1422,7 @@ const checks = {
       .catch(() => false)
     if (!wraps) failures.push("the label is cut to one line, not wrapped")
     // The label sits over its own message: the person's, with the app's words.
-    const message = author.locator("xpath=..")
+    const message = author.locator(owningTranscriptMessage)
     const bubble = message.locator(css.bubble)
     const said = (await bubble.textContent().catch(() => null)) ?? ""
     if (said !== names.fixtureMessage) failures.push(`the bubble says "${said}"`)

@@ -1,6 +1,7 @@
 import {
   offersAuthenticationRecovery,
   signInProvider,
+  type SignInAgent,
 } from "../../provider-authentication/model/recovery"
 import { agentTranscript } from "../adapters/agent-stream/transcript"
 import { agentTurnView } from "./agent-transcript-view"
@@ -63,7 +64,7 @@ export function Transcript({
   statusLabel: string
   gatewayAvailable: boolean
   onOpenPaste: (text: string) => void
-  onProviderSignIn?: (provider: "claude" | "codex") => Promise<void>
+  onProviderSignIn?: (provider: SignInAgent) => Promise<void>
   canSignInToProvider?: () => Promise<boolean>
   /** Turns this gateway's usage-limit continuation preference on or off. */
   onUsageLimitAutoContinue?: (enabled: boolean) => Promise<void>

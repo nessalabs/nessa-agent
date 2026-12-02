@@ -52,6 +52,8 @@ flowchart TB
 ## Browse this area
 
 - [GitHub reads](github-reads.md)
+- [Share one GitHub budget and answer cache per sign-in](github-read-budget.md)
+- [Start a GitHub issue scan on GitHub's clock](issue-scan-clock.md)
 - [Background tasks](background-tasks.md)
 - [External event admission](external-events.md)
 - [Attachments and content](attachments/README.md)
@@ -88,6 +90,7 @@ models link back to the source that owns those decisions.
 - [Count what an installed app keeps and runs](app-principal-gate.md)
 - [End an installed app's work on revoke or uninstall](app-principal-teardown.md)
 - [Delete a file a chat published](output-unpublish.md)
+- [Settle a model change before an agent opens](model-change-settle.md)
 - [Call a gateway method from the CLI or MCP](call-a-method-from-the-cli-or-mcp.md)
 
 

@@ -1,5 +1,8 @@
 import { describe, it, expect, vi } from "vitest"
-import { createVaultApi, vaultStatus } from "./vault-api.js"
+import { createVaultApi } from "./vault-api.js"
+
+const vaultStatus = (answer: unknown) =>
+  createVaultApi({ request: async () => answer }).status()
 import { NessaRpcError } from "../application/rpc-error.js"
 import { NessaVaultError } from "../application/vault-error.js"
 describe("local vault controls", () => {
@@ -15,10 +18,10 @@ describe("local vault controls", () => {
       ["vault.lock", {}],
     ])
   })
-  it("refuses extra fields and inherited state", () => {
-    expect(() => vaultStatus({ state: "unlocked", key: "secret" })).toThrow()
-    expect(() => vaultStatus(Object.create({ state: "unlocked" }))).toThrow()
-    expect(() => vaultStatus({ state: "unknown" })).toThrow()
+  it("refuses extra fields and inherited state", async () => {
+    await expect(vaultStatus({ state: "unlocked", key: "secret" })).rejects.toThrow()
+    await expect(vaultStatus(Object.create({ state: "unlocked" }))).rejects.toThrow()
+    await expect(vaultStatus({ state: "unknown" })).rejects.toThrow()
   })
   it("sends change once and treats an unknown reply as an unconfirmed change", async () => {
     const request = vi.fn(async () => {

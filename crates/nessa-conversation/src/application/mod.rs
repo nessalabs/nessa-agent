@@ -316,11 +316,11 @@ pub use service::{
     AgentBrief, AgentPlace, AwaitedTurn, ChannelError, ChannelFolders, ChannelListing,
     ChannelStore, ConversationAgent, ConversationAgentFuture, ConversationAgentSource,
     ConversationAgents, ConversationCaller, ConversationDeletionBudgets, ConversationDependencies,
-    ConversationLimits, ConversationService, CopyRefusal, DefaultChannel, DeletionsLeft,
-    FailureBackoff, FolderPack, FolderRefusal, GatewayActivity, HistoryGeneration, HomeBoxHold,
-    HomeBoxes, HostNoteError, HostNoteGate, HostNoteVerdicts, McpAppCall, McpAppContextUpdate,
-    McpAppMessage, McpAppRead, McpAppResource, PendingReport, PinnedStart, PlaceWrite,
-    PlacedChannel, PlanToken, PreferenceCommandOutcome, PreferenceCommandReceipt,
+    ConversationLimits, ConversationService, CopyRefusal, DefaultChannel, DeletionsLeft, Drain,
+    FailureBackoff, FailureRetry, FolderPack, FolderRefusal, GatewayActivity, HistoryGeneration,
+    HomeBoxHold, HomeBoxes, HostNoteError, HostNoteGate, HostNoteVerdicts, McpAppCall,
+    McpAppContextUpdate, McpAppMessage, McpAppRead, McpAppResource, PendingReport, PinnedStart,
+    PlaceWrite, PlacedChannel, PlanToken, PreferenceCommandOutcome, PreferenceCommandReceipt,
     PreferenceReading, PreferenceUpdate, QuestionChoiceInput, ReadOpening, ReconcileRetry,
     RecordedPreference, ReplyStyleStore, ReportRegistration, RequestedAgent, RequestedConversation,
     ScheduleActor, ScheduleDraft, ScheduleSettlement, ScheduledCommandEvidence, ScheduledMessage,
@@ -345,6 +345,8 @@ pub use share_grants::{
     ShareGrants, EMPTY_GRANT_INCARNATION, GRANT_LOG_RETAINED, MAX_DRIVE_GRANTS_PER_CONVERSATION,
     MAX_POLICY_REVISION, MAX_SHARE_GRANTS_PER_CONVERSATION,
 };
+mod sign_in_reports;
+pub use sign_in_reports::{AgentSignInReports, TurnSignIn};
 pub use tool_policy::{ToolDecision, ToolInitiator, ToolPolicyEvaluator, ToolPolicyUnavailable};
 pub use usage_limit_policy::{
     UsageLimitPreferenceDecision, UsageLimitPreferenceFacts, UsageLimitPreferenceGrant,

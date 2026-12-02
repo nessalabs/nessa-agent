@@ -11,6 +11,7 @@ import type {
   ProductPrincipal,
 } from "../protocol/product-types.js"
 import type { RpcRequester } from "../application/session-port.js"
+import { checkedRequests } from "./checked-requests.js"
 
 /** SDK alias for {@link ProductGrant}: an action restricted to an organization-scoped resource. */
 export type CredentialGrant = ProductGrant
@@ -103,9 +104,10 @@ function issueResult(value: unknown): IssuedCredentialResult | ExistingCredentia
 }
 
 export function createCredentialApi(
-  session: RpcRequester,
+  port: RpcRequester,
   newRequestId: () => string,
 ): CredentialApi {
+  const session = checkedRequests(port)
   async function mutate<T>(
     requestId: string,
     perform: () => Promise<T>,

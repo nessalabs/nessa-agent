@@ -5,6 +5,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod agent_credentials;
+mod app_grant_audit;
 mod app_launchers;
 mod app_sandbox;
 mod attachments;
@@ -196,6 +197,8 @@ fn main() {
             installed_apps::installed_app_stop,
             installed_apps::installed_app_remove,
             installed_apps::installed_app_running,
+            installed_apps::installed_app_grants,
+            installed_apps::installed_app_set_grant,
             installed_apps::installed_app_keep_only,
         ])
         .setup(move |app| {

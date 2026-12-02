@@ -15,6 +15,14 @@
     "readOnly": true,
     "destructive": false
   },
+  "server.drain": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "server.reopen": {
+    "readOnly": false,
+    "destructive": false
+  },
   "credential.issue": {
     "readOnly": false,
     "destructive": false

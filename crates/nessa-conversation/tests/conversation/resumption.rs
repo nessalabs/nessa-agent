@@ -98,6 +98,13 @@ impl Durable {
     }
     /// One gateway run over what is durable.
     fn start(&self) -> ConversationService {
+        self.start_with(FailureBackoff {
+            first: Duration::ZERO,
+            most: Duration::ZERO,
+            attempts: 8,
+        })
+    }
+    fn start_with(&self, backoff: FailureBackoff) -> ConversationService {
         let summaries = Arc::new(MemorySummaries::default());
         let service = ConversationService::new(
             ConversationDependencies {
@@ -129,14 +136,7 @@ impl Durable {
             None,
         )
         .unwrap();
-        service.bind_unfinished_turns(
-            self.marks.clone(),
-            FailureBackoff {
-                first: Duration::ZERO,
-                most: Duration::ZERO,
-                attempts: 8,
-            },
-        );
+        service.bind_unfinished_turns(self.marks.clone(), backoff);
         service
     }
     fn texts(&self) -> Vec<String> {
@@ -517,6 +517,66 @@ async fn a_turn_the_provider_failed_is_sent_again_after_its_backoff() {
         service.shutdown().await.unwrap();
         tokio::time::timeout(BOUND, retries).await.unwrap().unwrap();
     }
+}
+
+/// Only the retry loop promises a try: a failure waits for one, with its due
+/// time, while the loop holds it, and not once the loop has given up on it.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_failed_turn_waits_for_a_retry_only_while_the_loop_will_send_one() {
+    let durable = Durable::new();
+    let service = durable.start_with(FailureBackoff {
+        first: Duration::from_secs(3_600),
+        most: Duration::from_secs(3_600),
+        attempts: 8,
+    });
+    let id = failed_turn(
+        &service,
+        &durable,
+        AgentError::Transport("pipe closed".into()),
+        ProviderSessionState::CleanupReported(CleanupReport::confirmed(CloseOutcome {
+            forced: false,
+        })),
+    )
+    .await;
+    until(|| {
+        service
+            .failure_retry(&id)
+            .is_some_and(|retry| retry.at_ms.is_some())
+    })
+    .await;
+    service.shutdown().await.unwrap();
+
+    // The last try the loop allows still follows while it is scheduled.
+    let durable = Durable::new();
+    let service = durable.start_with(FailureBackoff {
+        first: Duration::ZERO,
+        most: Duration::ZERO,
+        attempts: 1,
+    });
+    let (release, gate) = tokio::sync::oneshot::channel();
+    *durable.provider.execution_gate.lock().unwrap() = Some(gate);
+    let id = failed_turn(
+        &service,
+        &durable,
+        AgentError::Transport("pipe closed".into()),
+        ProviderSessionState::CleanupRequired,
+    )
+    .await;
+    release.send(()).unwrap();
+    until(|| {
+        service
+            .failure_retry(&id)
+            .is_some_and(|retry| retry.at_ms.is_some())
+    })
+    .await;
+    // Once the loop leaves the work to the next opening, nothing is promised.
+    service.inner.records.with(&id, |kept| {
+        if let Some(retry) = kept.unfinished.as_mut() {
+            retry.leave();
+        }
+    });
+    assert_eq!(service.failure_retry(&id), None);
+    service.shutdown().await.unwrap();
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]

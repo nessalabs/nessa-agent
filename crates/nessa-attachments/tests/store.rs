@@ -2,7 +2,7 @@
 //! uploads racing a release of the same bytes.
 use super::*;
 use crate::application::{
-    AttachmentStore, ReleaseCause, RemovedBlob, RetirementEvidence, RevertCause,
+    AttachmentStore, ReleaseCause, ReleaseScope, RemovedBlob, RetirementEvidence, RevertCause,
 };
 use crate::domain::{Caller, MediaType, RetiredFrom, TicketLifetime, UploadTicket};
 use crate::test_support::{
@@ -409,7 +409,7 @@ async fn release_lets_go_of_one_conversation_and_bytes_go_with_their_last_hold()
         .release(
             &organization("org"),
             &conversation(OTHER_CONVERSATION),
-            None,
+            ReleaseScope::AllBut(&[]),
             &release_evidence(),
         )
         .await
@@ -456,7 +456,7 @@ async fn release_lets_go_of_one_conversation_and_bytes_go_with_their_last_hold()
         .release(
             &organization("org"),
             &conversation(CONVERSATION),
-            None,
+            ReleaseScope::AllBut(&[]),
             &release_evidence(),
         )
         .await
@@ -481,7 +481,7 @@ async fn release_lets_go_of_one_conversation_and_bytes_go_with_their_last_hold()
             .release(
                 &organization("org"),
                 &conversation(CONVERSATION),
-                None,
+                ReleaseScope::AllBut(&[]),
                 &release_evidence()
             )
             .await
@@ -540,7 +540,7 @@ async fn a_record_that_cannot_be_read_is_reported_kept_and_never_costs_the_other
         .release(
             &organization("org"),
             &conversation(CONVERSATION),
-            None,
+            ReleaseScope::AllBut(&[]),
             &release_evidence(),
         )
         .await
@@ -575,7 +575,7 @@ async fn a_record_that_cannot_be_read_is_reported_kept_and_never_costs_the_other
                 .release(
                     &organization("org"),
                     &conversation(CONVERSATION),
-                    None,
+                    ReleaseScope::AllBut(&[]),
                     &release_evidence()
                 )
                 .await
@@ -648,7 +648,7 @@ async fn a_pending_hold_is_invisible_protects_its_bytes_and_answers_only_to_its_
         .release(
             other.organization_id(),
             other.conversation_id(),
-            None,
+            ReleaseScope::AllBut(&[]),
             &release_evidence(),
         )
         .await
@@ -734,7 +734,7 @@ async fn taking_a_hold_back_undoes_that_upload_and_never_a_later_one_of_the_same
         .release(
             &organization("org"),
             &conversation(CONVERSATION),
-            None,
+            ReleaseScope::AllBut(&[]),
             &release_evidence(),
         )
         .await
@@ -795,7 +795,7 @@ async fn a_release_takes_pending_holds_too_and_a_late_claim_cannot_bring_one_bac
         .release(
             &organization("org"),
             &conversation(CONVERSATION),
-            None,
+            ReleaseScope::AllBut(&[]),
             &release_evidence(),
         )
         .await
@@ -882,7 +882,7 @@ async fn the_same_bytes_kept_as_two_types_are_two_holds_and_one_copy() {
         .release(
             &organization("org"),
             &conversation(CONVERSATION),
-            None,
+            ReleaseScope::AllBut(&[]),
             &release_evidence(),
         )
         .await
@@ -953,7 +953,7 @@ async fn bytes_are_never_lost_while_a_hold_on_them_exists() {
                     .release(
                         &organization("org"),
                         &conversation(CONVERSATION),
-                        None,
+                        ReleaseScope::AllBut(&[]),
                         &release_evidence(),
                     )
                     .await
@@ -984,7 +984,7 @@ async fn bytes_are_never_lost_while_a_hold_on_them_exists() {
             .release(
                 &organization("org"),
                 &conversation(OTHER_CONVERSATION),
-                None,
+                ReleaseScope::AllBut(&[]),
                 &release_evidence(),
             )
             .await
@@ -1001,3 +1001,32 @@ mod artifact_range_tests;
 
 #[path = "held_reads.rs"]
 mod held_read_tests;
+
+#[tokio::test]
+async fn a_close_keeps_the_files_its_records_still_list_and_lets_go_of_the_rest() {
+    let root = tempfile::tempdir().unwrap();
+    let store = open(root.path());
+    let listed = upload(&store, CONVERSATION, b"report").await;
+    let draft = upload(&store, CONVERSATION, b"draft").await;
+
+    let report = store
+        .release(
+            &organization("org"),
+            &conversation(CONVERSATION),
+            ReleaseScope::AllBut(std::slice::from_ref(listed.stored())),
+            &release_evidence(),
+        )
+        .await
+        .unwrap();
+
+    assert_eq!(report.failures, 0);
+    assert_eq!(report.retired.len(), 1);
+    assert_eq!(report.retired[0].hold(), &draft);
+    assert!(holds(&store, &listed).await);
+    assert!(!holds(&store, &draft).await);
+    assert_eq!(
+        store.read(digest_of(b"report"), 16).await.unwrap(),
+        Some(b"report".to_vec())
+    );
+    assert!(store.read(digest_of(b"draft"), 16).await.unwrap().is_none());
+}

@@ -12,6 +12,9 @@ sources:
   - scripts/check-frontend-changed.mjs
   - scripts/check-frontend-inputs.mjs
   - scripts/pre-push.mjs
+  - scripts/pre-push-reaper.py
+  - .githooks/pre-push
+  - .github/actions/pnpm-install/action.yml
   - scripts/product-protocol/outputs.mjs
   - scripts/generate-protocol-types.mjs
   - scripts/generate-product-protocol.mjs
@@ -155,6 +158,22 @@ even when other paths in the same push need the full local check.
 The required Linux frontend job runs them separately from `pnpm frontend:check`;
 neither that command nor `pnpm check` runs them indirectly. To check cloud setup
 locally without the rest of the repository suites, run `pnpm scripts:cloud:test`.
+
+A cloud sandbox runs the hook as root, under a PID 1 that does not reap
+orphaned processes. CI runs as an ordinary user under an init that does. Root
+ignores file permission bits, so a test that makes a directory read-only and
+expects a refused write would pass in CI and fail in the sandbox. As root on
+Linux, `.githooks/pre-push` therefore runs the checks under `setpriv` without
+`dac_override`, `dac_read_search` and `fowner`, inside
+`scripts/pre-push-reaper.py`, a child subreaper that reaps what a test orphans.
+The checks then see what CI sees, and no test is skipped. Elsewhere the hook
+runs `scripts/pre-push.mjs` directly.
+
+In CI, `.github/actions/pnpm-install` fetches the pinned pnpm with
+`corepack install` before anything reads pnpm, and tries four times: a cut
+registry download is a network fault, not a failed install, and a lazy fetch
+inside a command substitution hid it until the cache step reported a missing
+path.
 
 ## What to run next
 

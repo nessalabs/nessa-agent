@@ -248,6 +248,34 @@ export default tseslint.config(
     },
   },
   {
+    // An answer's keys are the product schema's (#1559): the generated shapes
+    // check them where the answer arrives, so no validator keeps a list.
+    files: [
+      "packages/nessa-client/src/presentation/**/*.ts",
+      "packages/nessa-client/src/protocol/**/*.ts",
+    ],
+    ignores: [
+      "**/*.test.ts",
+      // Frames, not product answers.
+      "packages/nessa-client/src/protocol/validate.ts",
+      // The shape checker itself.
+      "packages/nessa-client/src/protocol/product-shape.ts",
+      // What a caller sends, refused with words a person can act on.
+      "packages/nessa-client/src/protocol/attachment-validate.ts",
+    ],
+    rules: {
+      "no-restricted-syntax": [
+        "error",
+        {
+          selector:
+            "CallExpression[callee.object.name='Object'][callee.property.name='keys']",
+          message:
+            "An answer's keys are the product schema's: let checkedAnswer check them, or fitsProductShape for a value inside one.",
+        },
+      ],
+    },
+  },
+  {
     files: ["src/panel/ui/app.tsx"],
     rules: {
       "no-restricted-syntax": [

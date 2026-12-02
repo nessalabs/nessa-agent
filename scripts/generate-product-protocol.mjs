@@ -18,6 +18,10 @@ import { validateExternalRustTypes } from "./product-protocol/rust-types.mjs"
 import { eventMetadataRules } from "./product-protocol/event-metadata.mjs"
 import { pairingDirectory, productOutputs } from "./product-protocol/outputs.mjs"
 import { buildSurfaceCatalog } from "./product-protocol/surface-catalog.mjs"
+import {
+  answerShapes,
+  answerShapesTypescript,
+} from "./product-protocol/answer-shapes.mjs"
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..")
 const pairingValues = JSON.parse(
@@ -676,8 +680,35 @@ const planSteps = (() => {
       )
   return owned
 })()
+// An app package past one frame travels as a transfer: the most bytes one
+// holds, and the most one part carries. The gateway's transfer store and the
+// client's sender and reader both read these.
+const appTransfer = (() => {
+  const d = schema.$defs
+  const maxBytes = agreeing("app transfer bytes", [
+    d.AppTransfer.properties.size.maximum,
+    d.AppsTransferBeginParams.properties.size.maximum,
+    d.AppsTransferWriteParams.properties.offset.maximum,
+    d.AppsTransferWriteResult.properties.received.maximum,
+    d.AppsTransferReadParams.properties.offset.maximum,
+    d.AppsTransferReadResult.properties.offset.maximum,
+  ])
+  const partBytes = d.AppsTransferReadParams.properties.maxBytes.maximum
+  agreeing("app transfer part base64", [
+    Math.ceil(partBytes / 3) * 4,
+    d.AppsTransferWriteParams.properties.data.maxLength,
+    d.AppsTransferReadResult.properties.data.maxLength,
+  ])
+  if (!Number.isSafeInteger(maxBytes) || !Number.isSafeInteger(partBytes))
+    throw new Error("Invalid app transfer bounds")
+  return { maxBytes, partBytes }
+})()
+rs += `pub const MAX_APP_TRANSFER_BYTES: u64 = ${appTransfer.maxBytes};\n`
+rs += `pub const MAX_APP_TRANSFER_PART_BYTES: usize = ${appTransfer.partBytes};\n`
 const bounds = {
   maxOrdinaryResponseBytes,
+  maxAppTransferBytes: appTransfer.maxBytes,
+  maxAppTransferPartBytes: appTransfer.partBytes,
   maxPlanSteps: planSteps,
   // The same gateway limit, read where it bites a client: the gateway takes no
   // WebSocket message longer (`max_message_size`), and its read loop closes the
@@ -1027,31 +1058,11 @@ ts += `${doc(
   "The grant each product method asks Cedar for, generated from protocol/product/manifest.json. null means another owner admits the method: the handshake or auth.session. Writing to a conversation — an answer, an upload, an app's calls — asks for conversation.write; reading its records or catalogue asks for conversation.read; running a configured server, or enrolling a device, asks for credential.manage.",
 )}export const productMethodGrants = ${JSON.stringify(methodGrants(productMethods))} as const\n`
 rs += `pub const PRODUCT_VERSION: u64 = ${manifest.version};\npub const PRODUCT_SESSION_PATH: &str = ${JSON.stringify(manifest.path)};\n`
-function wireShape(node) {
-  return Object.fromEntries(
-    Object.entries(node)
-      .filter(([key]) => key !== "description")
-      .map(([key, value]) => [
-        key,
-        typeof value === "object" && value !== null
-          ? Array.isArray(value)
-            ? value
-            : wireShape(value)
-          : value,
-      ]),
-  )
-}
-const catalogueWireSchemas = Object.fromEntries(
-  Object.entries(schema.$defs)
-    .filter(
-      ([name]) =>
-        name === "RecordScope" ||
-        name.startsWith("Catalogue") ||
-        name.startsWith("ConversationCatalogue"),
-    )
-    .map(([name, node]) => [name, wireShape(node)]),
-)
-ts += `export const catalogueWireSchemas = ${JSON.stringify(catalogueWireSchemas)} as const\n`
+const productAnswerShapes = answerShapes(schema.$defs, productMethods, manifest.events)
+const answerShapesTs = await format(answerShapesTypescript(productAnswerShapes), {
+  ...(await resolveConfig(resolve(root, "prettier.config.js"))),
+  parser: "typescript",
+})
 ts = await format(ts, {
   ...(await resolveConfig(resolve(root, "prettier.config.js"))),
   parser: "typescript",
@@ -1133,6 +1144,7 @@ const outputs = [
   ],
   ...(schemaOutput === undefined ? [] : [[productOutputs.schema, schemaOutput]]),
   [productOutputs.typescript, ts],
+  [productOutputs.answerShapes, answerShapesTs],
   [productOutputs.rust, formatted.stdout],
   [productOutputs.rustContract, formattedContract.stdout],
 ]
@@ -1154,18 +1166,18 @@ for (const [path, contents] of outputs) {
  * a refusal, not a default.
  *
  * @param {unknown} methods
- * @returns {Record<string, { params: string | null, grant: string | null, lane: string }>}
+ * @returns {Record<string, { params: string | null, grant: string | null, lane: string, result: string | string[] | null }>}
  */
 function methodCatalog(methods) {
   if (!methods || typeof methods !== "object" || Array.isArray(methods))
     throw new Error("Product manifest methods must be an object")
-  /** @type {Record<string, { params: string | null, grant: string | null, lane: string }>} */
+  /** @type {Record<string, { params: string | null, grant: string | null, lane: string, result: string | string[] | null }>} */
   const catalog = {}
   for (const [method, spec] of Object.entries(methods)) {
     if (!spec || typeof spec !== "object" || Array.isArray(spec))
       throw new Error(`Product method ${method} must declare params, a grant and a lane`)
     for (const key of Object.keys(spec)) {
-      if (key !== "params" && key !== "grant" && key !== "lane")
+      if (key !== "params" && key !== "grant" && key !== "lane" && key !== "result")
         throw new Error(`Product method ${method} has unknown field ${key}`)
     }
     if (!Object.hasOwn(spec, "lane") || !productLanes.includes(spec.lane))
@@ -1176,13 +1188,17 @@ function methodCatalog(methods) {
       throw new Error(`Product method ${method} has no declared grant`)
     if (!Object.hasOwn(spec, "params"))
       throw new Error(`Product method ${method} must declare params`)
+    // What the method answers with is declared, never inferred: null says no
+    // schema definition describes the answer, and the client checks it by hand.
+    if (!Object.hasOwn(spec, "result"))
+      throw new Error(`Product method ${method} must declare its result`)
     const params = spec.params
     const grant = spec.grant
     if (params !== null && typeof params !== "string")
       throw new Error(`Product method ${method} params must name a schema or be null`)
     if (grant !== null && (typeof grant !== "string" || grant.length === 0))
       throw new Error(`Product method ${method} has no declared grant`)
-    catalog[method] = { params, grant, lane: spec.lane }
+    catalog[method] = { params, grant, lane: spec.lane, result: spec.result }
   }
   return catalog
 }
@@ -1299,6 +1315,14 @@ impl ProductMethod {
     pub const fn lane(self) -> ProductLane {
         match self {
             ${entries.map(([method, spec]) => `ProductMethod::${rustVariant(method)} => ProductLane::${laneVariant(spec.lane)},`).join("\n            ")}
+        }
+    }
+
+    /// The schema definitions a successful answer is one of, as the manifest
+    /// declares them; \`None\` when no definition describes the answer.
+    pub const fn result_schemas(self) -> Option<&'static [&'static str]> {
+        match self {
+            ${entries.map(([method, spec]) => `ProductMethod::${rustVariant(method)} => ${spec.result === null ? "None" : `Some(&[${(typeof spec.result === "string" ? [spec.result] : spec.result).map((name) => JSON.stringify(name)).join(", ")}])`},`).join("\n            ")}
         }
     }
 

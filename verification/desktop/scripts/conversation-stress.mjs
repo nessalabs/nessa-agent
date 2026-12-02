@@ -37,9 +37,15 @@ import {
  *               keeps the draft
  *   usageLimit  the turn ends in a usage limit; the card shows, the project
  *               preference is turned on and back off, and the turn is not resumed
- *   signIn      the agent refuses the turn for sign-in; the run was on this
- *               computer, every run is (ADR 1417), and the card offers this
- *               computer's sign-in; the next message retires it
+ *   retryRow    the first try fails for a passing reason; the window says it
+ *               is retrying above the message, the gateway's second try
+ *               completes, and the window shows the message once with
+ *               "Retried 1 time" and no failure
+ *   signIn      the agent refuses the turn for sign-in, by its harness's own
+ *               expired-login frame or ACP's -32000; the turn fails once and
+ *               is not resumed, the run was on this computer, every run is
+ *               (ADR 1417), the card offers this computer's sign-in and Try
+ *               again; the next message retires it
  *   switch      the access shield picks another mode, sometimes mid-turn,
  *               where the gateway takes it at once
  *   raise       the shield raises the main chat from Ask to Full while its
@@ -366,6 +372,13 @@ import {
  *               it, and Uninstall removes it and its launcher while a second
  *               app stays. The app's own process is nessa-app-host, which the
  *               Linux native smoke runs
+ *   largeApp    the agent publishes an HTML page whose package is past one
+ *               socket frame, and Install as app in the window's Outputs
+ *               makes it an app: the page goes to the gateway in parts, the
+ *               starter's package comes back as a transfer read whole, the
+ *               system's dialog names its digest, and the gateway keeps
+ *               exactly that package and page. A copy with one byte of the
+ *               page swapped after review is refused and nothing installed
  *   appCredentials an installed app that asks for list, read, create,
  *               stop and send is issued a credential holding exactly those (the
  *               audit records it), connects with @nessa/client, and sees
@@ -399,6 +412,14 @@ import {
  *               line; Diff opens with its sidebar hidden, draws a side read
  *               in ranges and counts a Reviewed mark that holds until the
  *               file changes on disk
+ *   appDesktop  an installed app that asks for notifications and a tray
+ *               item, installed without this computer's dialog: it is
+ *               granted neither; Settings shows a switch for each, the host
+ *               is asked to turn one on and then off, and uninstalling
+ *               leaves no grant. Then a dynamic app installed the same way:
+ *               its program may not run and Open hands it no credential;
+ *               Cancel in its own dialog leaves it off, Allow hands one, and
+ *               off drops it
  *   dynamicApps a dynamic app made in Settings with a Node server: the
  *               Install dialog names its runtime, the gateway issues its
  *               credential once it is installed and the host is handed it.
@@ -511,6 +532,10 @@ import {
 } from "../../../scripts/mcp-test-server/local-gateway.mjs"
 import { turnEnded } from "../../../scripts/mcp-test-server/evidence.mjs"
 import {
+  OPENCODE_RESOURCE,
+  OPENCODE_RESOURCE_TEXT,
+} from "../../../scripts/mcp-test-server/scripted-scenario.mjs"
+import {
   SAYS,
   STREAM_HOLD_MS,
   STREAM_WORDS,
@@ -530,7 +555,11 @@ import {
   RAISE_REVIEWS,
   PROVIDER_REVIEW,
   PROVIDER_TOOL,
+  OPENCODE_REVIEW,
+  CODEX_REVIEW,
   PUBLISHED_PATH,
+  LARGE_PAGE,
+  LARGE_PAGE_PATH,
   streamWord,
   stressScenario,
   ISSUE_PLAN,
@@ -541,7 +570,7 @@ import {
   ISSUE_BRIEF,
   CHANGE_GUIDE,
 } from "../../../scripts/mcp-test-server/scenarios/stress.mjs"
-import { appConnectPolicy, assertPolicyHolds } from "./lib/app-policy.mjs"
+import { appConnectPolicy, assertPolicyHolds, POLICY_PROBE } from "./lib/app-policy.mjs"
 import { appFrame } from "./lib/apps.mjs"
 import { browse } from "./lib/mdns-probe.mjs"
 import { noteLiveMountResourceAbort, openPage, withEngines } from "./lib/browser.mjs"
@@ -596,7 +625,9 @@ import {
   prepareCloudBoxHost,
   publishBoxes,
   publishedAddress,
+  quickStops,
   seedBoxConfig,
+  slowStops,
   stopPublishing,
 } from "./lib/cloud-box-host.mjs"
 import { FAKE_BOAT_LOGIN, startFakeBoat } from "./lib/fake-boat.mjs"
@@ -2222,6 +2253,37 @@ async function traceWhileLive(run, failures) {
  * conversation's pane menu, and waits for its transcript to say it is drawn
  * that way.
  */
+async function unlockAfterRestart(run) {
+  const state = await run.client.vault
+    .status()
+    .then((status) => status.state)
+    .catch(() => null)
+  if (state !== "locked") return
+  await run.page
+    .locator('[data-vault-dialog="unlock"]')
+    .waitFor({ timeout: 15_000 })
+    .catch(() => {})
+  await unlockVault(run.page)
+}
+
+async function noDialogLeftOpen(page, failures) {
+  const open = page.locator('[data-slot="dialog-overlay"][data-state="open"]')
+  if (await waitFor(async () => (await open.count()) === 0, 3_000)) return
+  const named = await page
+    .locator(
+      '[role="dialog"][data-state="open"], [role="alertdialog"][data-state="open"]',
+    )
+    .first()
+    .evaluate(
+      (dialog) =>
+        dialog.getAttribute("aria-label") ??
+        dialog.querySelector('[data-slot="dialog-title"], h1, h2')?.textContent ??
+        dialog.className,
+    )
+    .catch(() => "unnamed")
+  failures.push(`the step left a dialog open: ${named}`)
+}
+
 async function chooseTranscriptView(run, label, failures) {
   const pane = run.page
     .locator(css.pane)
@@ -2401,6 +2463,98 @@ async function foldsItsOutput(block, failures, shot) {
   await fold.click()
   if (!(await waitFor(async () => (await output.count()) === 1, 3_000)))
     failures.push("the Run bar's chevron did not bring the output back")
+}
+
+/**
+ * A dynamic app installed from outside this computer's dialog may not run
+ * its program here: Settings shows "Runs its own program" off, Open hands no
+ * credential, turning it on asks first and then hands one, and turning it
+ * off drops the credential and ends the app's credentials at the gateway.
+ */
+async function appLocalCode(run, appId, failures) {
+  const page = run.page
+  const made = await run.client.apps.starter(appId, "1.0.0", "node")
+  const review = await run.client.apps.review(made.package)
+  await run.client.apps.install(made.package, review.digest, randomUUID())
+  const program = page.locator(`[data-installed-app-grants="${appId}"] [role="switch"]`)
+  const on = async () => (await program.getAttribute("aria-checked")) === "true"
+  const handed = () =>
+    page.evaluate(
+      (id) => window.__fakeHostAppCredentials.filter((each) => each.appId === id).length,
+      appId,
+    )
+  await run.exclusive(async () => {
+    if (!(await page.$(css.settings))) await page.keyboard.press(keys.settings)
+    await page.locator(css.settingsCategory, { hasText: names.workspaceSettings }).click()
+    await page.locator(css.settingsTab, { hasText: names.installedApps }).click()
+    await page.locator(`[data-installed-app-open="${appId}"]`).click({ timeout: 10_000 })
+    await program
+      .waitFor({ timeout: 10_000 })
+      .catch(() =>
+        failures.push("Settings shows no switch for running the app's program"),
+      )
+    if (await on())
+      failures.push("a program installed without this computer's dialog may run")
+    if ((await handed()) > 0)
+      failures.push("Open handed a credential to a program this computer never allowed")
+    if ((await program.count()) !== 1) {
+      await closeSettings(page)
+      return
+    }
+
+    // Cancel in its dialog leaves it off.
+    await page.evaluate(() => window.__fakeHostAppAnswers.push(false))
+    await program.click()
+    await new Promise((settled) => setTimeout(settled, 300))
+    if (await on()) failures.push("running the app's program turned on after Cancel")
+
+    await page.evaluate(() => window.__fakeHostAppAnswers.push(true))
+    await program.click()
+    if (!(await waitFor(on, 10_000)))
+      failures.push("running the app's program never showed on after Allow")
+    if (!(await waitFor(async () => (await handed()) === 1, 10_000)))
+      failures.push("allowing the app's program handed it no credential")
+    if (run.evidence)
+      await page.screenshot({
+        path: join(run.evidence, `app-local-code-${run.engine}-allowed.png`),
+      })
+
+    await program.click()
+    if (!(await waitFor(async () => !(await on()), 10_000)))
+      failures.push("running the app's program never showed off")
+    const kept = await page.evaluate(
+      (id) =>
+        window.__TAURI_INTERNALS__.invoke("installed_app_has_credential", { appId: id }),
+      appId,
+    )
+    if (kept) failures.push("turning the app's program off left its credential")
+    const asked = await page.evaluate(
+      (id) =>
+        window.__fakeHostAppGrantChanges
+          .filter((each) => each.appId === id)
+          .map((each) => [each.request, each.on]),
+      appId,
+    )
+    if (
+      JSON.stringify(asked) !==
+      JSON.stringify([
+        ["localCode", true],
+        ["localCode", false],
+      ])
+    )
+      failures.push(`the host was asked ${JSON.stringify(asked)}`)
+
+    await page
+      .locator(`[data-installed-app-stop="${appId}"]`)
+      .click({ timeout: 2_000 })
+      .catch(() => undefined)
+    await page.locator(`[data-installed-app-uninstall="${appId}"]`).click()
+    await page
+      .locator(`[data-installed-app="${appId}"]`)
+      .waitFor({ state: "detached", timeout: 10_000 })
+      .catch(() => failures.push("the uninstalled dynamic app is still listed"))
+    await closeSettings(page)
+  })
 }
 
 async function terminalsBuilt(run, failures) {
@@ -5190,31 +5344,59 @@ const steps = {
 
     const action = prompt(run, STRESS.providerTool, step, ` ${run.engine}`)
     const seen = await send(run, id, action, failures)
-    const needsApproval = step.agent !== "opencode"
-    let reviewedToolId
-    if (needsApproval) {
-      const matches = (review, turn) =>
-        review.executionId === turn?.executionId && review.title === PROVIDER_REVIEW
-      const waiting = await untilTurn(
-        run,
-        id,
-        { text: action },
-        (turn, view) => view.permissions.some((review) => matches(review, turn)),
-        30,
-      )
-      const review = waiting.view?.permissions.find((each) => matches(each, waiting.turn))
-      if (!review) {
-        failures.push("the tool request did not open a review on its execution")
-        return
-      }
-      reviewedToolId = review.toolId
-      if (
-        !(await answerCard(run, id, "allow", failures, PROVIDER_REVIEW, {
-          review: review.review,
-        }))
-      )
-        return
+    const opencode = step.agent === "opencode"
+    const codex = step.agent === "codex"
+    const reviewTitle = opencode
+      ? OPENCODE_REVIEW
+      : codex
+        ? CODEX_REVIEW
+        : PROVIDER_REVIEW
+    const matches = (review, turn) =>
+      review.executionId === turn?.executionId && review.title === reviewTitle
+    const waiting = await untilTurn(
+      run,
+      id,
+      { text: action },
+      (turn, view) => view.permissions.some((review) => matches(review, turn)),
+      30,
+    )
+    const review = waiting.view?.permissions.find((each) => matches(each, waiting.turn))
+    if (!review) {
+      failures.push("the tool request did not open a review on its execution")
+      return
     }
+    const reviewedToolId = review.toolId
+    const asked = opencode || codex ? JSON.parse(review.argumentsJson ?? "null") : null
+    if (
+      codex &&
+      !(
+        review.toolName === "exec_command" &&
+        asked?.command === "node --version" &&
+        asked?.additionalPermissions?.network?.enabled === true
+      )
+    ) {
+      failures.push(
+        "the Codex review did not carry the command and the access it asks for",
+      )
+      return
+    }
+    if (
+      opencode &&
+      !(
+        review.toolName === OPENCODE_REVIEW &&
+        asked?.server === OPENCODE_RESOURCE.server &&
+        asked?.uri === OPENCODE_RESOURCE.uri
+      )
+    ) {
+      failures.push("the OpenCode review did not name the MCP server and resource")
+      return
+    }
+    if (
+      !(await answerCard(run, id, "allow", failures, reviewTitle, {
+        review: review.review,
+      }))
+    )
+      return
     const { view: before, turn: toolTurn } = await settled(
       run,
       id,
@@ -5227,13 +5409,12 @@ const steps = {
       (tool) =>
         tool.executionId === toolTurn?.executionId &&
         tool.status === "completed" &&
-        (needsApproval
-          ? tool.toolId === reviewedToolId &&
-            tool.mcp?.server === SERVER &&
-            tool.mcp.tool === PROVIDER_TOOL
-          : tool.kind === "read" &&
-            tool.title === "Read stress-fixture.txt" &&
-            tool.details.includes("OpenCode stress fixture read.")),
+        tool.toolId === reviewedToolId &&
+        (opencode
+          ? tool.details.includes(OPENCODE_RESOURCE_TEXT)
+          : codex
+            ? /\bv\d+\.\d+\.\d+\b/.test(tool.details)
+            : tool.mcp?.server === SERVER && tool.mcp.tool === PROVIDER_TOOL),
     )
     const toolReply = (toolTurn?.parts ?? []).map((part) => part.text ?? "").join("")
     if (done?.length !== 1 || before.permissions.length !== 0) {
@@ -5727,6 +5908,15 @@ const steps = {
       (await run.page.locator(".provider-sign-in").count()) > 0
     )
       failures.push("the sign-in card stayed after the next message")
+    // A turn that worked replaces the refusal, so setup says what the
+    // machine says again.
+    if (step.after === "signIn") {
+      const said = await waitForReadiness(run, run.readinessBaseline)
+      if (said !== run.readinessBaseline)
+        failures.push(
+          `after a turn worked setup said ${said}, not ${run.readinessBaseline} as before the refusal`,
+        )
+    }
   },
 
   async permission(run, step, failures) {
@@ -6209,6 +6399,112 @@ const steps = {
     const seen = await send(run, run.main.id, text, failures)
     await settled(run, run.main.id, seen, text, "failed", failures)
     await expectShown(run.page, SAYS.beforeFailure, failures)
+    const bubble = run.page.locator('[data-role="user"]', { hasText: text }).last()
+    const row = bubble.locator("[data-message-failed]")
+    const said = await row
+      .waitFor({ timeout: 90_000 })
+      .then(() => row.innerText())
+      .catch(() => "")
+    if (!/^Failed( after \d tries)?\s*·\s*Send again$/.test(said.trim()))
+      failures.push(
+        `the failed message reads "${said.trim()}" under it, not "Failed … · Send again"`,
+      )
+    if (said.includes(SAYS.failure))
+      failures.push("the failure's diagnostic is drawn under the message")
+    const below = await run.page
+      .locator('[data-turn-terminal="failed"]', { hasText: SAYS.failure })
+      .count()
+    if (below > 0) failures.push("the failure is said again under the reply")
+    const rows = await row.evaluateAll((nodes) =>
+      nodes.map((node) => {
+        const box = node.getBoundingClientRect()
+        const button = node.querySelector("[data-turn-resend]")?.getBoundingClientRect()
+        return button ? Math.abs(button.top - box.top) < box.height : false
+      }),
+    )
+    if (rows[0] !== true) failures.push("Send again is not on the failed row")
+  },
+
+  async retryRow(run, step, failures) {
+    const text = prompt(run, STRESS.retryOnce, step)
+    const seen = await send(run, run.main.id, text, failures)
+    // The first try fails for a passing reason: the gateway says it will send
+    // it again, and when, and the window says so above the message.
+    let marked
+    const owed = await waitFor(async () => {
+      const view = await run.client.conversation.read(run.main.id)
+      marked ??= view.messages.find(
+        (each) => !seen.has(each.executionId) && each.userText === text && each.retryOwed,
+      )
+      return view.messages.find(
+        (each) =>
+          !seen.has(each.executionId) &&
+          each.userText === text &&
+          each.retryOwed &&
+          each.retryAtMs !== undefined,
+      )
+    }, 30_000)
+    if (!marked)
+      failures.push("the passing failure was never marked as a retry the gateway owes")
+    else if (!owed) failures.push("the owed retry never carried a due time")
+    const bubble = run.page.locator('[data-role="user"]', { hasText: text })
+    const caption = bubble.locator("[data-retry]")
+    if (owed && !(await shows(run.page, "Retrying", 10_000)))
+      failures.push("the window did not say it is retrying above the message")
+    if (owed && run.evidence)
+      await run.page
+        .screenshot({
+          path: join(run.evidence, `retry-waiting-${run.engine}-r${step.index}.png`),
+        })
+        .catch((error) => log(`retry screenshot: ${error.message.split("\n")[0]}`))
+    // The gateway's second try completes: one chain, one row.
+    const done = await waitFor(async () => {
+      const view = await run.client.conversation.read(run.main.id)
+      const tries = view.messages.filter(
+        (each) => !seen.has(each.executionId) && each.userText === text,
+      )
+      return tries.length >= 2 && tries.at(-1).status === "completed" ? tries : undefined
+    }, 90_000)
+    if (!done) {
+      failures.push("the gateway's retry of the passing failure did not complete")
+      return
+    }
+    if (done.length !== 2) failures.push(`the turn took ${done.length} tries, not 2`)
+    if (done[1].resumedFrom !== done[0].executionId)
+      failures.push("the retry does not name the try it carries on")
+    if (done.some((each) => each.retryOwed))
+      failures.push("a retry is still marked owed once the chain completed")
+    const recovered = await waitFor(
+      async () =>
+        (await caption.getAttribute("data-retry").catch(() => null)) === "recovered",
+      30_000,
+    )
+    if (!recovered)
+      failures.push("the caption over the message does not say it recovered")
+    const said = (await caption.innerText().catch(() => "")).trim()
+    if (said !== "Retried 1 time")
+      failures.push(`the caption says ${JSON.stringify(said)}`)
+    const copies = await bubble.locator(".workspace-bubble").count()
+    if (copies !== 1) failures.push(`the window shows the message ${copies} times`)
+    await expectShown(run.page, SAYS.recovered, failures)
+    if (
+      await run.page
+        .locator('[data-turn-terminal="failed"]', { hasText: SAYS.overloaded })
+        .count()
+    )
+      failures.push("the window shows the retried try's failure")
+    // Pressed, the caption names the reason once.
+    await caption.locator("button").click()
+    const reasons = await bubble.locator("[data-retry-errors] li").allInnerTexts()
+    if (reasons.length !== 1 || !reasons[0].includes("Provider overloaded"))
+      failures.push(`the caption lists ${JSON.stringify(reasons)} as why`)
+    if (run.evidence)
+      await run.page
+        .screenshot({
+          path: join(run.evidence, `retry-recovered-${run.engine}-r${step.index}.png`),
+        })
+        .catch((error) => log(`retry screenshot: ${error.message.split("\n")[0]}`))
+    await caption.locator("button").click()
   },
 
   async usageLimit(run, step, failures) {
@@ -6250,15 +6546,35 @@ const steps = {
   },
 
   async signIn(run, step, failures) {
-    const text = prompt(run, STRESS.signIn, step)
+    // Background turns on the same agent would replace the refusal being
+    // checked, so they are drained and held for the whole step.
+    await run.exclusive(() => signInWithEvidence(run, step, failures))
+  },
+
+  async signInRefusal(run, step, failures) {
+    const text = prompt(run, step.expired ? STRESS.loginExpired : STRESS.signIn, step)
     const seen = await send(run, run.main.id, text, failures)
     const settledTurn = await settled(run, run.main.id, seen, text, "failed", failures)
     if (!settledTurn.turn) return
     if (settledTurn.turn.authenticationRequired !== true)
-      failures.push("the gateway did not publish the refusal as authentication required")
+      failures.push(
+        `the gateway did not publish the ${step.expired ? "expired login" : "-32000 refusal"} as authentication required`,
+      )
     if (settledTurn.turn.error)
       failures.push(`a sign-in refusal kept a diagnostic: ${settledTurn.turn.error}`)
     const view = await run.client.conversation.read(run.main.id)
+    // A sign-in failure fails the same way however often it is sent: the
+    // gateway does not resume it, so the person sees it once.
+    // A resume is a second copy of the message, marked retried, that comes
+    // after the first one fails; give the gateway time to start one.
+    const resumed = await waitFor(
+      async () =>
+        (await run.client.conversation.read(run.main.id)).messages.filter(
+          (each) => each.userText === text,
+        ).length > 1,
+      10_000,
+    )
+    if (resumed) failures.push("a sign-in refusal resumed the turn")
     const environment = view.lease?.environment
     const name = run.stack.agent === "codex" ? "Codex" : "Claude"
     // Every gateway runs only its own agents (ADR 1417): the run was here,
@@ -6266,8 +6582,23 @@ const steps = {
     if (environment !== undefined && environment !== "here")
       failures.push(`the refused run's lease says it ran on ${environment}, not here`)
     const label = `Sign in to ${name}`
-    await expectShown(run.page, "Your login expired", failures)
-    const button = run.page.locator(".provider-sign-in button")
+    await expectShown(run.page, `Your ${name} login expired`, failures)
+    if (run.evidence)
+      await run.page
+        .screenshot({
+          path: join(run.evidence, `sign-in-${run.engine}-r${step.index}.png`),
+        })
+        .catch((error) => log(`sign-in screenshot: ${error.message.split("\n")[0]}`))
+    if ((await run.page.locator(".provider-sign-in").count()) !== 1)
+      failures.push("the sign-in card is not shown exactly once")
+    if (
+      (await run.page
+        .locator(".provider-sign-in button.is-quiet")
+        .textContent()
+        .catch(() => null)) !== "Try again"
+    )
+      failures.push("the sign-in card offers no Try again")
+    const button = run.page.locator(".provider-sign-in [data-action=sign-in]")
     const said = await button
       .first()
       .textContent({ timeout: 10_000 })
@@ -6276,6 +6607,44 @@ const steps = {
       failures.push(
         `the sign-in card offers "${said}" for a run in ${environment ?? "no lease"}, not "${label}"`,
       )
+    // Try again, pressed as the person presses it, sends the refused words
+    // once as a new message. The agent is still signed out, so that message
+    // is refused the same way: one new card for it, the old one retired, and
+    // still no resume.
+    const before = (await run.client.conversation.read(run.main.id)).messages
+    const firstId = before.find((each) => each.userText === text)?.executionId
+    await run.page.locator(".provider-sign-in button.is-quiet").click()
+    const again = await waitFor(async () => {
+      const copies = (await run.client.conversation.read(run.main.id)).messages.filter(
+        (each) => each.userText === text && each.executionId !== firstId,
+      )
+      return copies.length > 0 && ended(copies[0]) ? copies : undefined
+    }, 30_000)
+    if (!again) {
+      failures.push("Try again did not send the refused message as a settled new message")
+      return
+    }
+    if (again.length !== 1)
+      failures.push(`Try again sent the refused message ${again.length} times`)
+    if (again[0].retried) failures.push("Try again's message is marked as a resume")
+    if (again[0].authenticationRequired !== true)
+      failures.push("Try again's message was not refused for sign-in")
+    if (
+      await waitFor(
+        async () =>
+          (await run.client.conversation.read(run.main.id)).messages.filter(
+            (each) => each.userText === text,
+          ).length > 2,
+        10_000,
+      )
+    )
+      failures.push("Try again's refusal resumed the turn")
+    const shown = await waitFor(
+      async () => (await run.page.locator(".provider-sign-in").count()) === 1,
+      10_000,
+    )
+    if (!shown)
+      failures.push("the sign-in card is not shown exactly once after Try again")
   },
 
   async switch(run, step, failures) {
@@ -6544,7 +6913,7 @@ const steps = {
           return (
             text.includes(fold(resumed.userText)) &&
             text.includes(fold(SAYS.resumed)) &&
-            (await run.page.locator('[data-role="user"] [data-retried]').count()) > 0
+            (await run.page.locator('[data-role="user"] [data-retry]').count()) > 0
           )
         }, 60_000)
         const notices = await run.page
@@ -7161,6 +7530,61 @@ const steps = {
             `the cloud was not asked for the box's address on each wake: ${boxEvents(root).join("; ")}`,
           )
         await shot("stable")
+        // A stop the cloud takes seconds to apply, and a wake asked for while
+        // it is under way (cloud-box-sleep.md): the wake waits until the VM
+        // reads at rest, so the earlier stop never lands on the woken box.
+        const listed = await run.client.wire.request("cloud.boxes.list", {})
+        const boxId = listed.boxes?.[0]?.boxId
+        if (!boxId) {
+          failures.push(`cloud.boxes.list named no box: ${JSON.stringify(listed)}`)
+          return
+        }
+        slowStops(root)
+        try {
+          const asleep = run.client.wire.request("cloud.boxes.sleep", { boxId })
+          if (
+            !(await waitFor(
+              async () => boxEvents(root).includes(`stop ${vm} asked`),
+              60_000,
+            ))
+          ) {
+            failures.push(
+              `the slow stop was never asked for: ${boxEvents(root).join("; ")}`,
+            )
+            return
+          }
+          const woken = run.client.wire.request("cloud.boxes.wake", { boxId })
+          const [slept, woke] = await Promise.allSettled([asleep, woken])
+          if (slept.status !== "fulfilled")
+            failures.push(`the slow sleep was refused: ${explain(slept.reason)}`)
+          if (woke.status !== "fulfilled")
+            failures.push(
+              `the wake during a slow stop was refused: ${explain(woke.reason)}`,
+            )
+        } finally {
+          quickStops(root)
+        }
+        const raced = boxEvents(root)
+        const applied = raced.lastIndexOf(`stop ${vm}`)
+        const reconnected = raced.lastIndexOf(`connect ${vm}`)
+        if (applied < 0 || reconnected < applied)
+          failures.push(
+            `the wake did not wait for the stop to take effect: ${raced.join("; ")}`,
+          )
+        // Past the time the slow stop takes: the woken box still runs.
+        await sleep(6_000)
+        if (!boxGatewayRunning(root, vm))
+          failures.push("the earlier stop landed on the woken box")
+        if (
+          !(await waitFor(
+            async () => (await status()) === "connected" && (await address()) === stable,
+            120_000,
+          ))
+        )
+          failures.push(
+            `after the slow stop and wake the box is ${await status()} at ${await address()}: ${await detail()}`,
+          )
+        await shot("slow-stop-woken")
         // The project goes back to this Mac first: a box a project starts on
         // is not deleted.
         await closeSettings(page)
@@ -9863,7 +10287,7 @@ const steps = {
         await run.client.issues.create({ projectId: made.channelId, title })
       await openProjectTab(page, "Tasks")
       if (!(await frontIs("tasks")))
-        failures.push(`the + menu's Tasks left ${await front()} in front`)
+        failures.push(`a New tab's Tasks left ${await front()} in front`)
       const listRow = page.locator(".issues-list-row", { hasText: names[0] }).first()
       await listRow.waitFor({ timeout: 15_000 })
       await listRow.click({ modifiers: ["ControlOrMeta"] })
@@ -9939,9 +10363,12 @@ const steps = {
         .catch(() => failures.push("the new chat tab shows no composer"))
       await projectShot(run, "new-chat")
       if (run.evidence) {
-        await page.getByRole("button", { name: "Open a tab", exact: true }).click()
-        await projectShot(run, "add-menu")
-        await page.keyboard.press("Escape")
+        await page.getByRole("button", { name: "New tab", exact: true }).click()
+        await page.locator(".project-new-tab").waitFor({ timeout: 10_000 })
+        await projectShot(run, "new-tab")
+        await page
+          .locator(`${css.projectTab}[aria-selected="true"] .project-tab-close`)
+          .click()
         await page.locator(".issues-side-head").hover()
         await projectShot(run, "projects-head")
       }
@@ -9949,6 +10376,7 @@ const steps = {
       await projectShot(run, "browser")
       if (!(await frontIs((at) => at?.startsWith("web:") ?? false)))
         failures.push(`Browser fronted ${await front()}, not a browser tab`)
+      await projectTabKeys(run, { front, frontIs, tabIds, tab }, failures)
       const kept = await front()
       const other = page
         .locator(css.issuesProjectRow)
@@ -10077,6 +10505,260 @@ const steps = {
         .first()
         .click({ timeout: 10_000 })
         .catch(() => {})
+      await openStressConversation(page, run.main.id, run.main.title)
+    }
+  },
+  /**
+   * The Chats tab of a project page (docs/state/services/desktop/workspace/
+   * project-chats.md): + Chats lists the project's chats with no count; a
+   * click peeks at one over the list, live, and J steps the peek; Escape
+   * closes it; the expand button opens it in the Chats tab's place; a
+   * ⌘-click opens a tab right of Chats, behind it; and the sort reorders the
+   * list. The tab strip names no project.
+   */
+  async projectChats(run, step, failures) {
+    const page = run.page
+    const made = await makeChannel(run, failures, {
+      name: `stress-chats-r${step.index ?? 0}-s${run.knobs.seed}`,
+    })
+    if (!made) return
+    const chats = []
+    for (const word of ["Beta", "Alpha"]) {
+      const id = randomUUID()
+      run.checked.push(id)
+      await run.client.conversation.create({
+        conversationId: id,
+        agent: run.stack.agent,
+        channelId: made.channelId,
+      })
+      const said = prompt(run, STRESS.reply, step, ` ${word}`)
+      await run.client.conversation.submit(run.client.conversation.prepare(id, said))
+      await settled(run, id, new Set(), said, "completed", failures)
+      chats.push(id)
+    }
+    if (failures.length) return
+    await chooseLayout(page, "Issues")
+    try {
+      await page.locator(".issues-side").waitFor({ timeout: 15_000 })
+      const tabIds = () =>
+        page
+          .locator(css.projectTab)
+          .evaluateAll((tabs) => tabs.map((each) => each.getAttribute("data-tab")))
+      const front = () =>
+        page
+          .locator(`${css.projectTab}[aria-selected="true"]`)
+          .getAttribute("data-tab", { timeout: 2_000 })
+          .catch(() => null)
+      const frontIs = (want) =>
+        waitFor(async () => {
+          const at = await front()
+          return typeof want === "function" ? want(at) : at === want
+        }, 10_000)
+      await page
+        .locator(css.issuesProjectRow, { hasText: made.name })
+        .first()
+        .click({ timeout: 10_000 })
+      await page.locator(css.projectPage).waitFor({ timeout: 10_000 })
+      if (await page.locator(".project-tabs-name").count())
+        failures.push("the tab strip still names the project")
+      await openProjectTab(page, "Chats")
+      if (!(await frontIs("chats")))
+        failures.push(`+ Chats left ${await front()} in front`)
+      const rows = page.locator(".project-chats-row")
+      const listed = await waitFor(async () => (await rows.count()) >= 2, 15_000)
+      if (!listed) {
+        failures.push(`the Chats tab lists ${await rows.count()} chats, not the 2 made`)
+        return
+      }
+      const heading = await page.locator(".project-chats-title").innerText()
+      if (heading.trim() !== "Chats")
+        failures.push(`the Chats heading reads ${JSON.stringify(heading)}, not "Chats"`)
+      await projectChatsShot(run, "list")
+      const earlier = page.locator(
+        '.project-chats-group[data-group="earlier"] .project-chats-row',
+      )
+      await earlier.first().click()
+      const peek = page.locator(".project-peek")
+      const peeked = await peek
+        .waitFor({ timeout: 10_000 })
+        .then(() => true)
+        .catch(() => false)
+      if (!peeked) {
+        failures.push("a click on a chat did not peek at it")
+        return
+      }
+      if ((await front()) !== "chats")
+        failures.push(`a peek moved the front to ${await front()}`)
+      await page
+        .locator(`.project-peek-chat ${css.field}`)
+        .first()
+        .waitFor({ timeout: 10_000 })
+        .catch(() => failures.push("the peek shows no composer to reply in"))
+      await projectChatsShot(run, "peek")
+      const first = await peek.getAttribute("data-peek")
+      await peek.focus()
+      await page.keyboard.press("j")
+      const stepped = await waitFor(
+        async () => (await peek.getAttribute("data-peek").catch(() => null)) !== first,
+        10_000,
+      )
+      if (!stepped) failures.push("J in the peek did not step to the next chat")
+      await page.keyboard.press(keys.escape)
+      const shut = await peek
+        .waitFor({ state: "detached", timeout: 10_000 })
+        .then(() => true)
+        .catch(() => false)
+      if (!shut) failures.push("Escape did not close the peek")
+      if ((await front()) !== "chats")
+        failures.push(`closing the peek left ${await front()} in front`)
+      await earlier.first().click()
+      await peek.waitFor({ timeout: 10_000 })
+      const opening = await peek.getAttribute("data-peek")
+      await page.getByRole("button", { name: "Open as a tab", exact: true }).click()
+      if (!(await frontIs((at) => at?.startsWith("chat:") ?? false)))
+        failures.push(`Open as a tab fronted ${await front()}, not a chat tab`)
+      const opened = await tabIds()
+      if (opened.includes("chats"))
+        failures.push(`opening a chat kept the Chats tab: ${JSON.stringify(opened)}`)
+      if (!opened.includes(`chat:${opening}`))
+        failures.push(`opening ${opening} left the tabs ${JSON.stringify(opened)}`)
+      await page
+        .locator(".project-chat .workspace-transcript")
+        .first()
+        .waitFor({ timeout: 10_000 })
+        .catch(() => {})
+      const layout = await page.evaluate(() => {
+        const box = (el) => el?.getBoundingClientRect() ?? null
+        const sheet = box(document.querySelector(".project-tab-body"))
+        const chat = document.querySelector(".project-chat")
+        const name = chat?.querySelector(".workspace-pane-name")
+        const close = chat?.querySelector('[aria-label^="Close Pane"]')
+        const menu = box(chat?.querySelector('[aria-label^="Pane Actions"]'))
+        const transcript = box(chat?.querySelector(".workspace-transcript"))
+        const tab = box(document.querySelector(".project-tab"))
+        const shown = (el) => !!el && el.getClientRects().length > 0
+        return {
+          sheet,
+          nameShown: shown(name),
+          closeShown: shown(close),
+          menu,
+          transcript,
+          tab,
+        }
+      })
+      if (!layout.sheet) failures.push("the chat tab's sheet is missing")
+      else {
+        if (layout.nameShown) failures.push("a chat tab still shows its pane name")
+        if (layout.closeShown) failures.push("a chat tab still shows the pane ×")
+        if (
+          !layout.menu ||
+          layout.sheet.right - layout.menu.right > 64 ||
+          layout.menu.top - layout.sheet.top > 32
+        )
+          failures.push(
+            `the pane menu is not in the sheet's top-right corner: ${JSON.stringify(layout.menu)} in ${JSON.stringify(layout.sheet)}`,
+          )
+        if (!layout.transcript || layout.transcript.top - layout.sheet.top > 24)
+          failures.push(
+            `the transcript starts ${layout.transcript ? Math.round(layout.transcript.top - layout.sheet.top) : "?"} px below the sheet's top`,
+          )
+        if (!layout.tab || Math.abs(layout.tab.left - layout.sheet.left) > 1)
+          failures.push(
+            `the first tab starts at ${layout.tab?.left}, the sheet at ${layout.sheet.left}`,
+          )
+      }
+      await openProjectTab(page, "Chats")
+      await frontIs("chats")
+      const behindId = await page
+        .locator(".project-chats-row")
+        .evaluateAll(
+          (all, skip) =>
+            all
+              .map((each) => each.getAttribute("data-chat"))
+              .find((id) => id && id !== skip) ?? null,
+          opening,
+        )
+      if (behindId) {
+        await page
+          .locator(`.project-chats-row[data-chat="${behindId}"]`)
+          .click({ modifiers: ["ControlOrMeta"] })
+        const placed = await waitFor(async () => {
+          const ids = await tabIds()
+          return ids[ids.indexOf("chats") + 1] === `chat:${behindId}`
+        }, 10_000)
+        if (!placed)
+          failures.push(
+            `a ⌘-clicked chat did not open right of Chats: ${JSON.stringify(await tabIds())}`,
+          )
+        if ((await front()) !== "chats")
+          failures.push(`a ⌘-clicked chat brought ${await front()} to the front`)
+      }
+      await page.getByRole("button", { name: /^Sort chats/ }).click()
+      await page.getByRole("menuitemradio", { name: "Name, A to Z" }).click()
+      const sorted = await waitFor(async () => {
+        const titles = await earlier.evaluateAll((all) =>
+          all.map(
+            (each) =>
+              each.querySelector(".desktop-list-row-label")?.textContent?.trim() ?? "",
+          ),
+        )
+        const want = [...titles].sort((a, b) =>
+          a.localeCompare(b, undefined, { sensitivity: "base" }),
+        )
+        return titles.length > 0 && titles.every((title, at) => title === want[at])
+      }, 10_000)
+      if (!sorted) failures.push("Name, A to Z did not sort the Earlier chats")
+      await projectChatsShot(run, "sorted")
+      await page.locator(`${css.projectTab}[data-tab="chat:${opening}"]`).click()
+      await frontIs(`chat:${opening}`)
+      const tabsBefore = JSON.stringify(await tabIds())
+      const paneCount = () => page.locator(".project-chat [data-pane-key]").count()
+      await page
+        .locator(".project-chat")
+        .getByRole("button", { name: /^Pane Actions/ })
+        .first()
+        .click()
+      await page.getByRole("menuitem", { name: /^Open Beside/ }).click()
+      await page.keyboard.type(run.main.title)
+      await page
+        .getByRole("dialog")
+        .last()
+        .getByText(run.main.title, { exact: true })
+        .first()
+        .waitFor({ timeout: 10_000 })
+      await page.keyboard.press("Enter")
+      const split = await waitFor(async () => (await paneCount()) === 2, 10_000)
+      if (!split)
+        failures.push("Open Beside did not open another project's chat beside the tab")
+      for (const at of [0, 1, 0]) {
+        await page
+          .locator(".project-chat [data-pane-key]")
+          .nth(at)
+          .click({
+            position: { x: 40, y: 200 },
+          })
+        await page.waitForTimeout(150)
+        if ((await front()) !== `chat:${opening}`)
+          failures.push(`focusing a pane beside moved the front to ${await front()}`)
+        if (JSON.stringify(await tabIds()) !== tabsBefore)
+          failures.push(
+            `focusing a pane beside changed the tabs: ${tabsBefore} -> ${JSON.stringify(await tabIds())}`,
+          )
+      }
+      await projectChatsShot(run, "split")
+    } finally {
+      if (await page.locator(".project-peek").count())
+        await page.keyboard.press(keys.escape)
+      await chooseLayout(page, "Three columns")
+      await page
+        .locator(`${css.sidebar} nav`)
+        .getByText("Conversations", { exact: true })
+        .first()
+        .click({ timeout: 10_000 })
+        .catch(() => {})
+      const closers = page.getByRole("button", { name: /^Close Pane/ })
+      for (let left = 4; left > 0 && (await closers.count()) > 1; left -= 1)
+        await closers.last().click({ timeout: 10_000 })
       await openStressConversation(page, run.main.id, run.main.title)
     }
   },
@@ -14636,6 +15318,120 @@ const steps = {
     }
   },
 
+  async largeApp(run, step, failures) {
+    // The person's path: the agent publishes a page past one socket frame,
+    // and Install as app in Outputs reviews, confirms and installs it.
+    const text = prompt(run, STRESS.largePage, step)
+    const seen = await send(run, run.main.id, text, failures)
+    const { turn } = await settled(run, run.main.id, seen, text, "completed", failures)
+    if (!turn) return
+    const name = basename(LARGE_PAGE_PATH)
+    const appId = name.slice(0, name.lastIndexOf("."))
+    const pageDigest = `sha256:${createHash("sha256").update(LARGE_PAGE).digest("hex")}`
+    const said = (turn.parts ?? []).map((part) => part.text ?? "").join("")
+    if (!said.includes(`${SAYS.published}${pageDigest}`)) {
+      failures.push(`the large page turn said ${said.slice(0, 300)}, not its digest`)
+      return
+    }
+    const page = run.page
+    const until = (locator, state = "visible") =>
+      locator
+        .waitFor({ state, timeout: 15_000 })
+        .then(() => true)
+        .catch(() => false)
+    let confirm = null
+    await run.exclusive(async () => {
+      await openStressConversation(page, run.main.id, run.main.title)
+      await page.locator(css.focusedPane).locator("[data-chat-context-button]").click()
+      const outputsRow = page
+        .locator("[data-chat-details-card] .chat-context-output")
+        .filter({ hasText: name })
+        .locator(".chat-context-output-open")
+      if (!(await until(outputsRow))) {
+        failures.push(`the details card's Outputs does not list ${name}`)
+        return
+      }
+      await outputsRow.click()
+      const outputs = page.locator("[data-outputs-view]")
+      const row = outputs.getByRole("treeitem", { name })
+      if (!(await until(row))) {
+        failures.push(`Outputs does not list ${name}`)
+        return
+      }
+      await row.click()
+      const asked = await page.evaluate(() => window.__fakeHostAppConfirms.length)
+      await page.evaluate(() => window.__fakeHostAppAnswers.push(true))
+      await page.locator('[data-slot="focus-view-menu-trigger"]').click()
+      const install = page.locator('[data-output-action="installApp"]')
+      if (!(await until(install))) {
+        failures.push(`Outputs offers no Install as app for ${name}`)
+        await page.evaluate(() => window.__fakeHostAppAnswers.pop())
+        return
+      }
+      await install.click()
+      confirm = await waitFor(
+        () => page.evaluate((from) => window.__fakeHostAppConfirms[from] ?? null, asked),
+        20_000,
+      )
+      if (confirm?.appId !== appId)
+        failures.push(
+          `Install as app asked the system's dialog ${JSON.stringify(confirm)}`,
+        )
+      for (let press = 0; press < 3 && (await outputs.count()) > 0; press += 1) {
+        await page.keyboard.press("Escape")
+        await outputs.waitFor({ state: "detached", timeout: 1_000 }).catch(() => {})
+      }
+    })
+    if (!confirm) return
+    try {
+      const read = await waitFor(
+        () => run.client.apps.read(appId).catch(() => null),
+        15_000,
+      )
+      if (!read) {
+        failures.push(`Install as app on ${name} installed nothing`)
+        return
+      }
+      if (read.review.digest !== confirm.digest)
+        failures.push(
+          `the gateway kept ${read.review.digest}, not the ${confirm.digest} the dialog named`,
+        )
+      if (JSON.stringify(read.package).length <= 64 * 1024)
+        failures.push("the large page's package fits one frame; the step tests nothing")
+      const entry = read.package.assets.find(
+        (asset) => asset.path === read.review.entrypoint,
+      )
+      if (Buffer.from(entry?.bytes ?? "", "base64").toString() !== LARGE_PAGE)
+        failures.push("the installed page is not the page the agent published")
+
+      // The same package with one byte changed after review is refused.
+      const swapped = structuredClone(read.package)
+      const swappedEntry = swapped.assets.find(
+        (asset) => asset.path === read.review.entrypoint,
+      )
+      const bytes = Buffer.from(swappedEntry.bytes, "base64")
+      bytes[bytes.length - 20] ^= 1
+      swappedEntry.bytes = bytes.toString("base64")
+      await run.client.apps.uninstall(appId, randomUUID())
+      const refused = await run.client.apps
+        .install(swapped, read.review.digest, randomUUID())
+        .then(
+          () => "allowed",
+          (error) => {
+            for (let each = error; each; each = each.cause)
+              if (each.code) return each.code
+            return String(error?.message ?? error)
+          },
+        )
+      if (refused !== "app_package_invalid")
+        failures.push(`a page swapped after review answered ${refused}`)
+      if ((await run.client.apps.installed()).some((app) => app.appId === appId))
+        failures.push("a page swapped after review was installed")
+    } finally {
+      await run.client.apps.uninstall(appId, randomUUID()).catch(() => undefined)
+    }
+  },
+
   async chatDetails(run, step, failures) {
     const conversationId = randomUUID()
     run.checked.push(conversationId)
@@ -14804,6 +15600,91 @@ const steps = {
 
   async changes(run, step, failures) {
     await changeReview(run, step, failures)
+  },
+
+  async appDesktop(run, step, failures) {
+    const appId = `stress-d${step.index}-s${run.knobs.seed}`
+    const page = run.page
+    // Installed by the owner from outside Settings, as a CLI or agent does:
+    // the package asks for notifications and a tray item.
+    const made = await run.client.apps.starter(appId, "1.0.0")
+    const manifest = JSON.parse(Buffer.from(made.package.manifest, "base64").toString())
+    manifest.desktop = ["notifications", "tray"]
+    const pkg = {
+      ...made.package,
+      manifest: Buffer.from(JSON.stringify(manifest)).toString("base64"),
+    }
+    const review = await run.client.apps.review(pkg)
+    await run.client.apps.install(pkg, review.digest, randomUUID())
+    const grantsSwitch = (n) =>
+      page.locator(`[data-installed-app-grants="${appId}"] [role="switch"]`).nth(n)
+    const checked = async (n) =>
+      (await grantsSwitch(n).getAttribute("aria-checked")) === "true"
+    await run.exclusive(async () => {
+      if (!(await page.$(css.settings))) await page.keyboard.press(keys.settings)
+      await page
+        .locator(css.settingsCategory, { hasText: names.workspaceSettings })
+        .click()
+      await page.locator(css.settingsTab, { hasText: names.installedApps }).click()
+      await page
+        .locator(`[data-installed-app-open="${appId}"]`)
+        .click({ timeout: 10_000 })
+      await page
+        .locator(`[data-installed-app-grants="${appId}"] [role="switch"]`)
+        .nth(1)
+        .waitFor({ timeout: 10_000 })
+        .catch(() => failures.push("Settings shows no switch for what the app asks for"))
+      const switches = await page
+        .locator(`[data-installed-app-grants="${appId}"] [role="switch"]`)
+        .count()
+      if (switches !== 2)
+        failures.push(`Settings shows ${switches} switches for an app that asks for two`)
+      if ((await checked(0)) || (await checked(1)))
+        failures.push(
+          "an app installed without this computer's dialog was granted something",
+        )
+      if (run.evidence)
+        await page.screenshot({
+          path: join(run.evidence, `app-desktop-${run.engine}-settings.png`),
+        })
+      await grantsSwitch(0).click()
+      if (!(await waitFor(() => checked(0), 10_000)))
+        failures.push("turning notifications on never showed on")
+      await grantsSwitch(0).click()
+      if (!(await waitFor(async () => !(await checked(0)), 10_000)))
+        failures.push("turning notifications off never showed off")
+      const changes = await page.evaluate(
+        (id) => window.__fakeHostAppGrantChanges.filter((each) => each.appId === id),
+        appId,
+      )
+      if (
+        JSON.stringify(changes.map((each) => [each.request, each.on])) !==
+        JSON.stringify([
+          ["notifications", true],
+          ["notifications", false],
+        ])
+      )
+        failures.push(`the host was asked ${JSON.stringify(changes)}`)
+
+      await page.locator(`[data-installed-app-stop="${appId}"]`).click()
+      await page
+        .locator(`[data-installed-app-open="${appId}"]`)
+        .waitFor({ timeout: 10_000 })
+        .catch(() => failures.push("the app never stopped"))
+      await page.locator(`[data-installed-app-uninstall="${appId}"]`).click()
+      await page
+        .locator(`[data-installed-app="${appId}"]`)
+        .waitFor({ state: "detached", timeout: 10_000 })
+        .catch(() => failures.push("the uninstalled app is still listed"))
+      const left = await page.evaluate(
+        (id) => window.__TAURI_INTERNALS__.invoke("installed_app_grants", { appId: id }),
+        appId,
+      )
+      if (left.requested.length > 0 || left.granted.length > 0)
+        failures.push(`uninstalling left grants ${JSON.stringify(left)}`)
+      await closeSettings(page)
+    })
+    await appLocalCode(run, `${appId}-code`, failures)
   },
 
   async dynamicApps(run, step, failures) {
@@ -18272,7 +19153,7 @@ async function openedAsAGlow(page, failures) {
     })
   const whole = (shape) =>
     Math.abs(shape.scale - 1) < 0.005 && Math.abs(shape.dx) < 1 && Math.abs(shape.dy) < 1
-  if (!(await waitFor(async () => whole(await formed()), 3_000)))
+  if (!(await waitFor(async () => whole(await formed()), 10_000)))
     failures.push(
       `the open window did not form in the middle: ${JSON.stringify(await formed())}`,
     )
@@ -18351,6 +19232,69 @@ async function pickerOffers(page, failures) {
       `pointing at Claude after choosing Codex turned the picture to ${JSON.stringify(await cards())}`,
     )
   await page.mouse.move(1, 1)
+}
+
+/** The `signIn` step, run while no background turn is in flight. */
+async function signInWithEvidence(run, step, failures) {
+  // The machine holds a credential the agent then refuses, as an expired
+  // login does: setup says sign in until the credential changes or a turn
+  // works (docs/state/services/gateway/agent-sign-in-evidence.md).
+  run.readinessBaseline = await readiness(run)
+  const credential = agentCredentialsFile(run)
+  mkdirSync(dirname(credential), { recursive: true })
+  writeFileSync(credential, JSON.stringify({ stress: "refused" }))
+  try {
+    const before = await waitForReadiness(run, "ready")
+    if (before !== "ready")
+      failures.push(`with a credential on the machine setup said ${before}, not ready`)
+    await steps.signInRefusal(run, step, failures)
+    const refused = await waitForReadiness(run, "needs-authentication")
+    if (refused !== "needs-authentication")
+      failures.push(
+        `after a sign-in refusal setup said ${refused}, not needs-authentication`,
+      )
+    // Codex signs in with this file, so rewriting it is signing in again.
+    // Claude's turns here use the key the gateway holds, so a new file is
+    // not a new sign-in and the refusal still stands.
+    writeFileSync(credential, JSON.stringify({ stress: "signed in again" }))
+    const wanted = run.stack.agent === "codex" ? "ready" : "needs-authentication"
+    const again = await waitForReadiness(run, "ready")
+    if (again !== wanted)
+      failures.push(
+        `after the credentials file changed setup said ${again}, not ${wanted}`,
+      )
+  } finally {
+    rmSync(credential, { force: true })
+  }
+}
+
+/** Where the stack's agent keeps its credentials file under the gateway's home. */
+function agentCredentialsFile(run) {
+  const home = join(run.stack.gateway.directory, "home")
+  return run.stack.agent === "codex"
+    ? join(home, ".codex", "auth.json")
+    : join(home, ".claude", ".credentials.json")
+}
+
+/** What the gateway's own setup route says about the stack's agent now. */
+async function readiness(run) {
+  const response = await fetch(`${run.stack.gateway.url}/onboarding/agents`).catch(
+    (error) => ({ ok: false, status: error.message }),
+  )
+  return response.ok
+    ? (await response.json()).agents.find((each) => each.id === run.stack.agent)
+        ?.readiness
+    : `no answer (${response.status})`
+}
+
+/**
+ * The setup route's answer for the stack's agent, waited on until it says
+ * `wanted` or ten seconds pass. Returns the last answer.
+ */
+async function waitForReadiness(run, wanted) {
+  let said
+  await waitFor(async () => (said = await readiness(run)) === wanted, 10_000)
+  return said
 }
 
 /**
@@ -19039,14 +19983,21 @@ function treeBytes(folder) {
 }
 
 /**
+ * How far the fake GitHub's clock runs behind this machine's: past the issue
+ * sync's five-minute margin, so a scan that started on this machine's clock
+ * would miss an edit (nessa-agent#1557).
+ */
+const GITHUB_CLOCK_BEHIND = 600
+
+/**
  * A project that takes its issues from GitHub (nessa-agent#1540): made by
  * `channel.create` naming the fake repository, armed once the channel is
  * made, and synced with no window open on it. Its issues are the
  * repository's, read-only: only open ones are mirrored (a pull request and
  * an issue already closed are not), a person's own top-level issue is
  * refused, and a title changed and a close on GitHub are followed after
- * `issue.sync`. The picker's `github.repositories`
- * lists what the installation reaches.
+ * `issue.sync`, with GitHub's clock ten minutes behind this machine's. The
+ * picker's `github.repositories` lists what the installation reaches.
  */
 async function githubIssueSource(run, step, failures) {
   const github = run.stack.github
@@ -19147,10 +20098,12 @@ async function githubIssueSource(run, step, failures) {
 
 /**
  * The issue's linked GitHub work (`issue.readGithub`): the mirrored issue,
- * the pull request its timeline names, that pull request's checks and
- * review. A second cached read asks GitHub nothing; once the running check
- * passes, a read that asks GitHub now shows it, and the project's feed
- * says the issue's GitHub work changed (`issue.githubChanged`).
+ * the pull request its timeline names, that pull request's check runs, its
+ * commit status and review. A second cached read asks GitHub nothing; once
+ * the running check passes, a read that asks GitHub now shows it, sending
+ * back the ETag of each part it holds (GitHub answers the unchanged ones
+ * 304), and the project's feed says the issue's GitHub work changed
+ * (`issue.githubChanged`).
  */
 async function githubLinkedWork(run, project, issueId, failures) {
   const github = run.stack.github
@@ -19171,7 +20124,10 @@ async function githubLinkedWork(run, project, issueId, failures) {
       pull?.review !== "approved" ||
       pull?.reviewers?.[0] !== "stress-reviewer" ||
       pull?.conflicts !== false ||
-      pull?.checks?.length !== 2
+      pull?.checks?.length !== 3 ||
+      !pull?.checks?.some(
+        (check) => check.name === "ci/legacy" && check.state === "passed",
+      )
     )
       failures.push(
         `issue.readGithub answered the pull requests ${JSON.stringify(first.pullRequests)}`,
@@ -19196,7 +20152,12 @@ async function githubLinkedWork(run, project, issueId, failures) {
       failures.push("a cached read did not answer the held read")
     github.finishChecks()
     await new Promise((resolve) => setTimeout(resolve, 10_500))
+    const unchanged = github.calls.notModified
     const now = await read("now")
+    if (github.calls.notModified === unchanged)
+      failures.push(
+        "a read now sent no ETag back: GitHub answered every unchanged part in full",
+      )
     if (now.pullRequests?.[0]?.roll !== "passed")
       failures.push(
         `after the check passed, a read now shows ${JSON.stringify(now.pullRequests?.[0])}`,
@@ -20583,9 +21544,177 @@ async function projectShot(run, name) {
   await run.page.screenshot({ path: join(run.evidence, `project-tabs-${name}.png`) })
 }
 
+async function projectChatsShot(run, name) {
+  if (!run.evidence) return
+  await run.page.waitForTimeout(300)
+  await run.page.screenshot({ path: join(run.evidence, `project-chats-${name}.png`) })
+}
+
+/**
+ * The tab keys and widths of a project page (`src/desktop/issues/ui/tab-keys.ts`,
+ * `model/tab-width.ts`): ⌘L in a browser tab selects its address; ⌘T opens a
+ * New tab from any tab, with the caret in its field; an address typed there
+ * turns that tab into a browser tab in its place, and a tile turns it into
+ * Tasks. Every tab is one width, and closing one never widens the rest.
+ */
+async function projectTabKeys(run, { front, frontIs, tabIds, tab }, failures) {
+  const page = run.page
+  const address = page.locator(
+    `${css.projectPage} .project-tab-body .workspace-browser:not([hidden]) input[aria-label="Web address"]`,
+  )
+  const field = page.locator(
+    `${css.projectPage} .project-new-tab-field input, ${css.projectPage} input.project-new-tab-field`,
+  )
+  const browser = await front()
+  if (!(await address.count())) {
+    failures.push("the browser tab in front shows no address bar")
+    return
+  }
+  await address.fill("example.test")
+  await tab(browser).focus()
+  await page.keyboard.press(keys.focusAddress)
+  const selected = await waitFor(
+    () =>
+      address.evaluate(
+        (input) =>
+          document.activeElement === input &&
+          input.value.length > 0 &&
+          input.selectionStart === 0 &&
+          input.selectionEnd === input.value.length,
+      ),
+    5_000,
+  )
+  if (!selected) failures.push("⌘L in a browser tab did not select its address")
+  await page.keyboard.press(keys.escape)
+  const before = await tabIds()
+  await page.keyboard.press(keys.newTab)
+  const opened = await frontIs((at) => at?.startsWith("new:") ?? false)
+  if (!opened)
+    failures.push(`⌘T in a browser tab fronted ${await front()}, not a New tab`)
+  const typing = await waitFor(
+    () => field.first().evaluate((input) => document.activeElement === input),
+    5_000,
+  )
+  if (!typing) failures.push("a New tab opened with ⌘T left the caret off its field")
+  await projectShot(run, "new-tab-key")
+  const fresh = await front()
+  await page.keyboard.type("example.com")
+  const offered = await page
+    .getByRole("option", { name: /Open example\.com/ })
+    .waitFor({ timeout: 5_000 })
+    .then(() => true)
+    .catch(() => false)
+  if (!offered) failures.push("typing an address in a New tab offered no Open row")
+  await tab("lead").click()
+  await frontIs("lead")
+  await tab(fresh).click()
+  await frontIs(fresh)
+  const kept = await page.locator(".project-new-tab-field input").inputValue()
+  if (kept !== "example.com")
+    failures.push(`leaving a New tab and coming back left "${kept}" in its field`)
+  await page.locator(".project-new-tab-field input").focus()
+  await page.evaluate(() =>
+    document.activeElement?.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "Enter", isComposing: true, bubbles: true }),
+    ),
+  )
+  await page.waitForTimeout(150)
+  if ((await front()) !== fresh)
+    failures.push("an IME's Enter, still composing, chose a New tab result")
+  await page.keyboard.press("Enter")
+  const became = await waitFor(async () => {
+    const ids = await tabIds()
+    const at = await front()
+    return (
+      !ids.includes(fresh) && at?.startsWith("web:") && ids.indexOf(at) === before.length
+    )
+  }, 10_000)
+  if (!became)
+    failures.push(
+      `Enter on an address left ${JSON.stringify(await tabIds())} with ${await front()} in front`,
+    )
+  await tab("lead").click()
+  await frontIs("lead")
+  await page.keyboard.press(keys.focusAddress)
+  if ((await front()) !== "lead") failures.push("⌘L on the lead tab moved the front")
+  await page.keyboard.press(keys.newTab)
+  if (!(await frontIs((at) => at?.startsWith("new:") ?? false)))
+    failures.push(`⌘T on the lead fronted ${await front()}, not a New tab`)
+  await page
+    .locator(".project-new-tab-tile", { hasText: "Tasks" })
+    .click()
+    .catch(() => failures.push("the New tab shows no Tasks tile"))
+  if (!(await frontIs("tasks"))) failures.push(`the Tasks tile fronted ${await front()}`)
+  if ((await tabIds()).some((id) => id.startsWith("new:")))
+    failures.push("choosing Tasks left a New tab open")
+  for (let more = 0; more < 4; more += 1) await page.keyboard.press(keys.newTab)
+  await page.waitForTimeout(400)
+  const widths = () =>
+    page
+      .locator(css.projectTab)
+      .evaluateAll((tabs) =>
+        tabs.map((each) => Math.round(each.getBoundingClientRect().width)),
+      )
+  const wide = await widths()
+  if (new Set(wide).size !== 1)
+    failures.push(`the tabs are not one width: ${wide.join(", ")}`)
+  const middle = page.locator(css.projectTab).nth(Math.floor(wide.length / 2))
+  await middle.click()
+  const widest = page.evaluate(
+    (selector) =>
+      new Promise((done) => {
+        let most = 0
+        const started = performance.now()
+        const frame = () => {
+          for (const each of document.querySelectorAll(selector))
+            most = Math.max(most, each.getBoundingClientRect().width)
+          if (performance.now() - started < 500) requestAnimationFrame(frame)
+          else done(Math.round(most))
+        }
+        requestAnimationFrame(frame)
+      }),
+    css.projectTab,
+  )
+  await middle.locator(".project-tab-close").click()
+  const peak = await widest
+  const after = await widths()
+  if (new Set(after).size !== 1 || after[0] !== wide[0] || peak > wide[0])
+    failures.push(
+      `closing a middle tab resized the rest: ${wide[0]} to ${after.join(", ")}, widest ${peak} on the way`,
+    )
+  const right = await page.locator(css.projectTab).last().boundingBox()
+  await page.locator(css.projectTab).last().hover()
+  await page.locator(css.projectTab).last().locator(".project-tab-close").click()
+  await page.waitForTimeout(400)
+  const end = await page.locator(css.projectTab).last().boundingBox()
+  const rest = await widths()
+  if (new Set(rest).size !== 1 || rest[0] < after[0])
+    failures.push(
+      `closing the rightmost tab shrank the rest: ${after[0]} to ${rest.join(", ")}`,
+    )
+  if (right && end && Math.abs(right.x + right.width - (end.x + end.width)) > rest.length)
+    failures.push(
+      `closing the rightmost tab moved the strip's end from ${Math.round(right.x + right.width)} to ${Math.round(end.x + end.width)} (widths ${after.join(", ")} then ${rest.join(", ")})`,
+    )
+  await projectShot(run, "tab-widths")
+  for (const id of await tabIds())
+    if (id.startsWith("new:"))
+      await tab(id)
+        .click()
+        .then(() => page.keyboard.press("Delete"))
+  await tab(browser).click()
+  await frontIs(browser)
+}
+
 async function openProjectTab(page, item) {
-  await page.getByRole("button", { name: "Open a tab", exact: true }).click()
-  await page.getByRole("menuitem", { name: new RegExp(`^${item}`) }).click()
+  await page.getByRole("button", { name: "New tab", exact: true }).click()
+  await page
+    .locator(".project-new-tab-tile", {
+      has: page.locator(".project-new-tab-tile-label", {
+        hasText: new RegExp(`^${item}$`),
+      }),
+    })
+    .click()
 }
 
 async function openProjectTasksList(page) {
@@ -20731,7 +21860,10 @@ async function startStack(options) {
     rmSync(directory, { recursive: true, force: true })
     throw error
   }
-  const github = knobs.githubs > 0 ? await startFakeGithub() : null
+  const github =
+    knobs.githubs > 0
+      ? await startFakeGithub({ clockBehindSeconds: GITHUB_CLOCK_BEHIND })
+      : null
   // The `boatSignIn` step's Boat. Its access tokens last a minute, inside
   // the gateway's five-minute renewal margin, so every read of the
   // connection after sign-in renews it through the fake.
@@ -20964,7 +22096,7 @@ await main(
         ],
       })
       // The probe's own refusal is the console line it is expected to leave.
-      opened.noteHarmless(/127\.0\.0\.1:9\/policy-probe/)
+      opened.noteHarmless(new RegExp(escapeRegExp(POLICY_PROBE)))
       await assertPolicyHolds(opened.page, contentPolicy)
       const run = new Run(stack, opened, knobs, restartConsole, waitFor)
       run.reviewAnswers = reviewAnswers
@@ -21029,8 +22161,16 @@ await main(
             continue
           }
           run.failureConversationId = null
-          const entry = await reportStressStep(rep, { name, ...base }, step, (failures) =>
-            steps[step.kind](run, step, failures),
+          const entry = await reportStressStep(
+            rep,
+            { name, ...base },
+            step,
+            async (failures) => {
+              const restarts = run.restarts
+              await steps[step.kind](run, step, failures)
+              if (run.restarts !== restarts) await unlockAfterRestart(run)
+              await noDialogLeftOpen(run.page, failures)
+            },
           )
           if (!entry.ok) {
             stopped = `${name} did not hold`

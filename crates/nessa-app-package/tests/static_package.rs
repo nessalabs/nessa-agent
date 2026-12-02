@@ -1,8 +1,8 @@
 use std::collections::BTreeMap;
 
 use nessa_app_package::{
-    parse_manifest, verify_package, AssetIntegrityError, PackageError, RequestedCapability,
-    ServerRuntime, MAX_FILES, MAX_MANIFEST_BYTES,
+    parse_manifest, verify_package, AssetIntegrityError, DesktopRequest, PackageError,
+    RequestedCapability, ServerRuntime, MAX_FILES, MAX_MANIFEST_BYTES,
 };
 use nessa_types::app_identity::ExtensionAppIdError;
 use serde_json::{json, Value};
@@ -391,6 +391,17 @@ fn a_dynamic_starter_holds_its_server_and_asks_for_what_it_uses() {
             RequestedCapability::Send,
         ]
     );
+    // Naming a server asks to run it on each computer it is installed on.
+    assert!(starter
+        .manifest()
+        .desktop()
+        .contains(&DesktopRequest::LocalCode));
+    let plain_asks = nessa_app_package::scaffold_package("notes".into(), "1.0.0".into(), None)
+        .unwrap()
+        .manifest()
+        .desktop()
+        .clone();
+    assert!(plain_asks.is_empty());
     // It fits the inline profile Settings and the CLI exchange.
     nessa_app_package::scaffold_inline_package(
         "notes".into(),
@@ -401,4 +412,36 @@ fn a_dynamic_starter_holds_its_server_and_asks_for_what_it_uses() {
     let plain = nessa_app_package::scaffold_package("notes".into(), "1.0.0".into(), None).unwrap();
     assert!(plain.manifest().server().is_none());
     assert!(plain.manifest().requested_capabilities().is_empty());
+}
+
+#[test]
+fn a_manifest_may_ask_for_notifications_and_a_tray_item_and_nothing_else() {
+    let mut input = manifest(vec![declaration("index.html", b"abc")]);
+    assert!(parse_manifest(encoded(&input))
+        .unwrap()
+        .desktop()
+        .is_empty());
+    input["desktop"] = json!(["tray", "notifications"]);
+    let parsed = parse_manifest(encoded(&input)).unwrap();
+    assert_eq!(
+        parsed.desktop().iter().copied().collect::<Vec<_>>(),
+        [DesktopRequest::Notifications, DesktopRequest::Tray]
+    );
+    // Running its own program is asked by naming a server, never declared.
+    for invalid in [
+        json!(["tray", "tray"]),
+        json!(["camera"]),
+        json!(["localCode"]),
+        json!("tray"),
+    ] {
+        input["desktop"] = invalid.clone();
+        let refused = parse_manifest(encoded(&input)).unwrap_err();
+        assert!(
+            matches!(
+                refused,
+                PackageError::InvalidDesktopRequests | PackageError::MalformedManifest
+            ),
+            "{invalid}: {refused:?}"
+        );
+    }
 }

@@ -12,11 +12,12 @@ import { applyView } from "../../../../src/conversation/application/usecases/app
 import { ClockProvider, monotonicElapsed } from "../../../../src/clock"
 import { Transcript } from "../../../../src/conversation/ui/transcript"
 import { view } from "../../../../src/desktop/workspace/adapters/gateway/fake-gateway"
+import { signInProvider } from "../../../../src/provider-authentication/model/recovery"
 import "@fontsource-variable/geist"
 import "../../../../src/styles.css"
 
 const params = new URLSearchParams(location.search)
-const provider = params.get("provider") === "codex" ? "codex" : "claude"
+const provider = signInProvider(params.get("provider") ?? undefined) ?? "claude"
 const diagnostic = params.get("diagnostic")
 const requiredWorkFailed = params.get("requiredWork") === "failed"
 // The panel keeps its own shape of a note; this transcript has none.

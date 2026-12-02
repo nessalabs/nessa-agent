@@ -13,6 +13,7 @@ import {
   type DecodedRecordPage,
 } from "../protocol/record-read-validate.js"
 import { conversationIdPattern } from "../protocol/conversation-validate.js"
+import { checkedRequests } from "./checked-requests.js"
 
 /** Authorized, fixed-target reads of committed physical conversation records. */
 export type RecordReadApi = {
@@ -36,7 +37,8 @@ function checkedConversationId(value: string): string {
 }
 
 /** Build record calls over the existing product session without opening an Agent. */
-export function createRecordReadApi(session: RpcRequester): RecordReadApi {
+export function createRecordReadApi(port: RpcRequester): RecordReadApi {
+  const session = checkedRequests(port)
   return {
     head: async (conversation, receiverId, accessEpoch) => {
       const id = checkedConversationId(conversation)

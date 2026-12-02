@@ -13,6 +13,7 @@ import {
   canInstallApps,
   confirmAppInstall,
   handInstalledAppCredential,
+  installedAppGrants,
   installedAppHasCredential,
   keepOnlyInstalledApps,
   onInstalledAppsChanged,
@@ -20,10 +21,19 @@ import {
   placeInstalledApp,
   removeInstalledApp,
   runningInstalledApps,
+  setInstalledAppGrant,
   stopInstalledApp,
+  type DesktopGrant,
   type HostAppPackage,
+  type InstalledAppGrants,
 } from "../../../host"
-import { Choice, Group, ItemRow, RowAction } from "../../settings/ui/settings-controls"
+import {
+  Choice,
+  Group,
+  ItemRow,
+  RowAction,
+  Toggle,
+} from "../../settings/ui/settings-controls"
 import {
   refusalWords,
   type InstalledAppsGateway,
@@ -45,6 +55,8 @@ import {
  *         app whose launcher holds no credential is issued one first
  * Stop ── host ends it, and apps.stop ends the chats it left running
  * Uninstall ── Stop, apps.uninstall (its chats go too), launcher removed
+ * Notifications / Tray switch ── host writes the app's grants.json ── its own
+ *     host takes back what it had up at once (shown only for what it asks for)
  * each list read ── host keeps only the listed apps' launchers; each app's
  *     chats, counted by the gateway, are said under its name
  * ```
@@ -141,6 +153,8 @@ export function InstalledAppsTab() {
   const [busy, setBusy] = useState<string>()
   const [said, setSaid] = useState<Said>()
   const [retry, setRetry] = useState(0)
+  // Each change that finished, so an app's grants are read again after it.
+  const [settled, setSettled] = useState(0)
   const [draft, setDraft] = useState("")
   const [kind, setKind] = useState<Kind>("page")
   const saidId = useId()
@@ -198,6 +212,7 @@ export function InstalledAppsTab() {
       setSaid({ tone: "problem", words: refusalWords(cause) })
     } finally {
       setBusy(undefined)
+      setSettled((value) => value + 1)
     }
   }
 
@@ -223,7 +238,8 @@ export function InstalledAppsTab() {
       setDraft("")
       // Its launcher: an app of its own in Applications or the menu.
       await placeInstalledApp(review.appId, pkg, review.digest)
-      if (signsIn(review)) await handCredential(review.appId, pkg, review.digest)
+      if (signsIn(review) && (await mayRun(review.appId)))
+        await handCredential(review.appId, pkg, review.digest)
     })
 
   // The credential goes from the gateway to the app's launcher and nowhere
@@ -241,6 +257,37 @@ export function InstalledAppsTab() {
     }
   }
 
+  // A credential is handed only to a program this computer lets run: the
+  // host refuses one otherwise, and says which apps it lets run.
+  const mayRun = async (appId: string) =>
+    (await installedAppGrants(appId)).granted.includes("localCode")
+
+  // A switch answered by the host. Letting an app run its own program asks
+  // first (the host's own dialog), then hands it a credential; stopping it
+  // ends every credential the app was issued.
+  // Turning it off takes the credentials back even when the host's step
+  // failed: a revoke the host could not record is still a revoke.
+  const turnGrant = async (appId: string, request: DesktopGrant, on: boolean) => {
+    if (request === "localCode" && !on && gateway) {
+      const turned = await setInstalledAppGrant(appId, request, on).then(
+        () => undefined,
+        (cause: unknown) => cause,
+      )
+      const revoked = await gateway.revokeCredentials(appId, requestId()).then(
+        () => undefined,
+        (cause: unknown) => cause,
+      )
+      const failed = turned ?? revoked
+      if (failed !== undefined) throw failed
+      return
+    }
+    const view = await setInstalledAppGrant(appId, request, on)
+    if (request === "localCode" && on && gateway && view.granted.includes("localCode")) {
+      const { package: pkg, review } = await gateway.read(appId)
+      if (signsIn(review)) await handCredential(appId, pkg, review.digest)
+    }
+  }
+
   const open = (appId: string) =>
     run(`open:${appId}`, async () => {
       if (!gateway) return
@@ -253,6 +300,7 @@ export function InstalledAppsTab() {
       // Open after it stops.
       if (
         signsIn(review) &&
+        (await mayRun(appId)) &&
         !(await installedAppHasCredential(appId)) &&
         !(await runningInstalledApps()).includes(appId)
       )
@@ -324,6 +372,18 @@ export function InstalledAppsTab() {
             data-installed-app-running={running_ ? "" : undefined}
             data-installed-app-chats={app.conversations?.toString()}
             data-installed-app-chats-running={app.running?.toString()}
+            children={
+              <AppGrants
+                appId={app.appId}
+                settled={settled}
+                busy={!!busy}
+                turn={(request, on) =>
+                  void run(`grant:${app.appId}`, async () => {
+                    await turnGrant(app.appId, request, on)
+                  })
+                }
+              />
+            }
             control={
               <span className="settings-installed-app-actions">
                 {running_ ? (
@@ -423,6 +483,60 @@ function AppTile({ name }: { name: string }) {
   return (
     <span className="settings-app-tile" aria-hidden="true">
       {name.slice(0, 1).toUpperCase()}
+    </span>
+  )
+}
+
+const GRANT_LABELS: Record<DesktopGrant, string> = {
+  localCode: "Runs its own program",
+  notifications: "Notifications",
+  tray: navigator.platform.startsWith("Mac") ? "Menu bar" : "Tray",
+}
+
+/**
+ * The switches for what an app asks for on this computer, only those it asks
+ * for. The host owns the answer; a switch shows it once the host has written
+ * it, never ahead of it. A change runs as every other change on this tab
+ * does: its failure is said, and the host's grants are read again after it.
+ */
+function AppGrants({
+  appId,
+  settled,
+  busy,
+  turn,
+}: {
+  appId: string
+  settled: number
+  busy: boolean
+  turn: (request: DesktopGrant, on: boolean) => void
+}) {
+  const [grants, setGrants] = useState<InstalledAppGrants>()
+  useEffect(() => {
+    let live = true
+    void installedAppGrants(appId).then(
+      (read) => {
+        if (live) setGrants(read)
+      },
+      () => undefined,
+    )
+    return () => {
+      live = false
+    }
+  }, [appId, settled])
+  if (!grants || grants.requested.length === 0) return null
+  return (
+    <span className="settings-installed-app-grants" data-installed-app-grants={appId}>
+      {grants.requested.map((request) => (
+        <span key={request} className="settings-installed-app-grant">
+          <Toggle
+            label={GRANT_LABELS[request]}
+            checked={grants.granted.includes(request)}
+            disabled={busy}
+            onChange={(on) => turn(request, on)}
+          />
+          <span aria-hidden="true">{GRANT_LABELS[request]}</span>
+        </span>
+      ))}
     </span>
   )
 }

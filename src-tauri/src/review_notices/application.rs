@@ -15,49 +15,7 @@ use std::time::Duration;
 
 use super::domain::{NoticeAccess, NoticeId, ReviewNotice};
 
-/// The system's notifications. Every call may block on the system, so
-/// callers run them off the window thread.
-pub(crate) trait NoticeCenter: Send + Sync {
-    fn access(&self) -> NoticeAccess;
-    /// Ask the person to allow notices, where the system asks. Answers what
-    /// they chose, or what was already decided.
-    fn ask(&self) -> NoticeAccess;
-    /// Post a notice. `Err` when the system did not take it.
-    fn post(&self, notice: &ReviewNotice) -> Result<(), String>;
-    /// Take a notice back. `Err` when it may still be up.
-    fn withdraw(&self, id: &NoticeId) -> Result<(), String>;
-    /// Take back every notice this app left, including a previous run's
-    /// where the system can find them.
-    fn withdraw_all(&self);
-}
-
-/// Where opening a notice takes the person: the review's conversation. Only
-/// the hosts with a notice center have one to open.
-#[cfg_attr(not(any(target_os = "macos", target_os = "linux")), allow(dead_code))]
-pub(crate) trait NoticeOpened: Send + Sync {
-    fn opened(&self, conversation: &str);
-}
-
-/// A host with no notices: nothing is shown and nothing is asked.
-#[cfg(not(target_os = "linux"))]
-pub(crate) struct NoNoticeCenter;
-
-#[cfg(not(target_os = "linux"))]
-impl NoticeCenter for NoNoticeCenter {
-    fn access(&self) -> NoticeAccess {
-        NoticeAccess::Unsupported
-    }
-    fn ask(&self) -> NoticeAccess {
-        NoticeAccess::Unsupported
-    }
-    fn post(&self, _notice: &ReviewNotice) -> Result<(), String> {
-        Err("this host shows no notices".to_owned())
-    }
-    fn withdraw(&self, _id: &NoticeId) -> Result<(), String> {
-        Ok(())
-    }
-    fn withdraw_all(&self) {}
-}
+pub(crate) use nessa_desktop_notices::NoticeCenter;
 
 #[derive(Default)]
 struct Up {
@@ -81,7 +39,9 @@ impl ReviewNotices {
     /// run has not been told about, so they are taken back: the window's
     /// first set shows again whichever are still waiting.
     pub(crate) fn start(center: Arc<dyn NoticeCenter>) -> Self {
-        center.withdraw_all();
+        if let Err(error) = center.withdraw_all() {
+            crate::host_log::warn(format!("an earlier run's notices may still be up: {error}"));
+        }
         Self {
             center,
             up: Mutex::default(),
@@ -117,7 +77,7 @@ impl ReviewNotices {
         }
         let wanted: HashMap<NoticeId, ReviewNotice> = waiting
             .into_iter()
-            .map(|notice| (notice.id.clone(), notice))
+            .map(|notice| (notice.id().clone(), notice))
             .collect();
         let gone: Vec<NoticeId> = up
             .shown
@@ -163,7 +123,9 @@ impl ReviewNotices {
                 let mut up = notices.lock();
                 up.leaving = true;
                 up.shown.clear();
-                notices.center.withdraw_all();
+                if let Err(error) = notices.center.withdraw_all() {
+                    crate::host_log::warn(format!("review notices may still be up: {error}"));
+                }
                 let _ = done.send(());
             });
         if spawned.is_err() || finished.recv_timeout(within).is_err() {
@@ -210,25 +172,22 @@ mod tests {
             NoticeAccess::Allowed
         }
         fn post(&self, notice: &ReviewNotice) -> Result<(), String> {
-            self.record(format!(
-                "post {} {}",
-                notice.id.conversation(),
-                notice.title
-            ));
+            self.record(format!("post {} {}", notice.id().target(), notice.title()));
             if *self.refuse.lock().unwrap() {
                 return Err("not allowed".to_owned());
             }
             Ok(())
         }
         fn withdraw(&self, id: &NoticeId) -> Result<(), String> {
-            self.record(format!("withdraw {}", id.conversation()));
+            self.record(format!("withdraw {}", id.target()));
             if *self.refuse.lock().unwrap() {
                 return Err("not taken back".to_owned());
             }
             Ok(())
         }
-        fn withdraw_all(&self) {
+        fn withdraw_all(&self) -> Result<(), String> {
             self.record("withdraw all".to_owned());
+            Ok(())
         }
     }
 
@@ -238,7 +197,7 @@ mod tests {
 
     fn notice_titled(conversation: &str, title: &str) -> ReviewNotice {
         ReviewNotice::new(
-            NoticeId::new(conversation, "e", "p").unwrap(),
+            super::super::domain::review_notice_id(conversation, "e", "p").unwrap(),
             title,
             "Fix the build",
         )
@@ -345,8 +304,8 @@ mod tests {
         fn withdraw(&self, id: &NoticeId) -> Result<(), String> {
             self.0.withdraw(id)
         }
-        fn withdraw_all(&self) {
-            self.0.withdraw_all();
+        fn withdraw_all(&self) -> Result<(), String> {
+            self.0.withdraw_all()
         }
     }
 

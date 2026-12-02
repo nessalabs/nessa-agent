@@ -97,10 +97,13 @@ pub(in crate::infrastructure::opencode_acp) fn tool_call(
 /// What a permission request is asking to be allowed.
 ///
 /// Opencode is assumed to ask with the tool call itself, so its arguments are
-/// read from `rawInput` — assumed, for the reason [`tool_call`] gives. A request
-/// carrying no arguments is refused rather than reviewed on a label alone: a
-/// decision recorded against "Edit" with nothing saying what would be edited is
-/// not a reviewed decision, and the audit would carry it as though it were.
+/// read from `rawInput`. A request carrying no arguments, or an empty object, is
+/// refused rather than reviewed on a label alone: a decision recorded against
+/// "Edit" with nothing saying what would be edited is not a reviewed decision,
+/// and the audit would carry it as though it were. Opencode 1.18.31 sends `{}`
+/// for a file read and for a listing of every MCP server's resources; its read
+/// of one MCP resource carries `{"server", "uri"}`, which is what the shipped
+/// plan policy asks about.
 ///
 /// The name is the request's own kind, or the one the announcement gave. A
 /// request whose kind is `other`, or which names no kind at all, is refused
@@ -140,7 +143,11 @@ pub(in crate::infrastructure::opencode_acp) fn permission_input(
     let id = identifier(tool, "toolCallId")?;
     let arguments = tool
         .get("rawInput")
-        .filter(|arguments| arguments.is_object())
+        .filter(|arguments| {
+            arguments
+                .as_object()
+                .is_some_and(|fields| !fields.is_empty())
+        })
         .ok_or_else(|| protocol("permission request carries no reviewable input"))?;
     // Validated by the same rule as a kind arriving on a tool call frame, and
     // by the same code: a kind is not more trustworthy for having arrived on a

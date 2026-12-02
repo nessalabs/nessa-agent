@@ -117,6 +117,7 @@ const desktopRoles = [
   // Menu rows: a pane's, a session's, the header's, the overview filter's
   "open",
   "openBeside",
+  "newTab",
   "closePane",
   "moveLeft",
   "moveRight",
@@ -141,6 +142,7 @@ const desktopRoles = [
   "tag",
   "decision",
   "branch",
+  "sort",
 ] as const
 
 export const desktopIconRoles = [...designSystemRoles, ...desktopRoles] as const

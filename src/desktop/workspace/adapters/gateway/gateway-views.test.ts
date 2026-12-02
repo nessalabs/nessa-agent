@@ -9,7 +9,7 @@ import {
 import { describe, expect, it } from "vitest"
 import { appWidget } from "../../../widgets/app/model/app-ref"
 import { composerModels } from "../../../model/composer-options"
-import { messageText, shownWhole } from "../../model/transcript"
+import { messageText, shownWhole, type TurnMessage } from "../../model/transcript"
 import { defaultModel } from "../../model/workspace-index"
 import {
   approvalId,
@@ -261,24 +261,219 @@ describe("a conversation view as a transcript", () => {
     ])
   })
 
-  it("marks the person's message the gateway sent again, and only that one", () => {
+  it("folds the tries the gateway sent again into one message with one caption", () => {
     const transcript = transcriptFrom(
       view("c", {
         messages: [
-          turn({ executionId: "e1", userText: "Refactor the parser" }),
-          turn({ executionId: "e2", userText: "Refactor the parser", retried: true }),
+          turn({
+            executionId: "e1",
+            userText: "Refactor the parser",
+            status: "failed",
+            error: "Provider overloaded (529).",
+            parts: [textPart("Reading the parser", 0)],
+          }),
+          turn({
+            executionId: "r1",
+            userText: "Refactor the parser",
+            retried: true,
+            resumedFrom: "e1",
+            resumeAttempt: 1,
+            status: "completed",
+            parts: [textPart("Done", 0)],
+          }),
+          turn({ executionId: "e2", userText: "Thanks", status: "completed" }),
         ],
       }),
       1,
       at,
       GATEWAY_NOW_MS,
     )
-    const inputs = transcript.messages.filter(
+    const users = transcript.messages.filter(
       (message) => "role" in message && message.role === "user",
+    ) as TurnMessage[]
+    // The person's words once, the row keyed by the first try so it updates in place.
+    expect(users.map((message) => message.id)).toEqual(["e1", "e2"])
+    expect(users[0]?.retry).toEqual({
+      phase: "recovered",
+      tries: 2,
+      errors: ["Provider overloaded (529)."],
+    })
+    expect(users[1]?.retry).toBeUndefined()
+    const replies = transcript.messages.filter(
+      (message) => "role" in message && message.role === "agent",
+    ) as TurnMessage[]
+    // One reply carries every try's parts in order, and no failure mark.
+    expect(replies[0]?.id).toBe(replyId("e1"))
+    expect(replies[0]?.parts).toEqual([
+      { kind: "text", text: "Reading the parser" },
+      { kind: "text", text: "Done" },
+    ])
+    expect(replies.some((reply) => reply.terminal)).toBe(false)
+  })
+
+  it("hides a failure the gateway will retry, and puts its due time on the window's clock", () => {
+    const transcript = transcriptFrom(
+      view("c", {
+        messages: [
+          turn({
+            executionId: "e1",
+            userText: "Refactor the parser",
+            status: "failed",
+            error: "Provider overloaded (529).",
+            retryOwed: true,
+            retryAtMs: GATEWAY_NOW_MS + 5_000,
+          }),
+        ],
+      }),
+      1,
+      at,
+      7_000,
     )
+    const [user] = transcript.messages as TurnMessage[]
+    expect(user?.retry).toEqual({
+      phase: "waiting",
+      tries: 2,
+      atMs: 12_000,
+      errors: ["Provider overloaded (529)."],
+    })
     expect(
-      inputs.map((message) => ("retried" in message ? message.retried : undefined)),
-    ).toEqual([undefined, true])
+      transcript.messages.some((message) => "terminal" in message && message.terminal),
+    ).toBe(false)
+  })
+
+  it("draws a retry waiting in the queue as the same message, not a second input", () => {
+    // The gateway keeps a queued retry in its queue, so a reorder names it too.
+    const transcript = transcriptFrom(
+      view("c", {
+        messages: [
+          turn({
+            executionId: "e1",
+            userText: "Refactor the parser",
+            status: "failed",
+            error: "Provider overloaded (529).",
+          }),
+          turn({
+            executionId: "r1",
+            userText: "Refactor the parser",
+            retried: true,
+            resumedFrom: "e1",
+            resumeAttempt: 1,
+            status: "queued",
+          }),
+        ],
+        pending: [
+          {
+            executionId: "r1",
+            text: "Refactor the parser",
+            attachments: [],
+            files: [],
+            mode: "queued",
+          },
+        ],
+      }),
+      1,
+      at,
+      GATEWAY_NOW_MS,
+    )
+    const users = transcript.messages.filter(
+      (message) => "role" in message && message.role === "user",
+    ) as TurnMessage[]
+    expect(users.map((message) => message.id)).toEqual(["e1"])
+    expect(users[0]?.retry).toMatchObject({ phase: "running", tries: 2 })
+  })
+
+  it("says a spent chain's failure once, under the message, with Send again for words alone", () => {
+    const failed = (executionId: string, resumedFrom?: string, resumeAttempt?: number) =>
+      turn({
+        executionId,
+        userText: "Refactor the parser",
+        status: "failed",
+        error: "Provider overloaded (529).",
+        ...(resumedFrom ? { retried: true, resumedFrom, resumeAttempt } : {}),
+      })
+    const transcript = transcriptFrom(
+      view("c", {
+        messages: [
+          failed("e1"),
+          failed("r1", "e1", 1),
+          failed("r2", "r1", 2),
+          failed("r3", "r2", 3),
+        ],
+      }),
+      1,
+      at,
+      GATEWAY_NOW_MS,
+    )
+    const [user] = transcript.messages as TurnMessage[]
+    expect(user?.retry).toEqual({
+      phase: "failed",
+      tries: 4,
+      errors: ["Provider overloaded (529)."],
+      resend: "Refactor the parser",
+    })
+    const marked = transcript.messages.filter(
+      (message) => "terminal" in message && message.terminal,
+    ) as TurnMessage[]
+    expect(marked).toHaveLength(1)
+    expect(marked[0]?.terminal).toEqual({
+      status: "failed",
+      error: "Provider overloaded (529).",
+      onMessage: true,
+    })
+  })
+
+  it("says a first try's failure under the message too, unless its own card says it", () => {
+    const plain = transcriptFrom(
+      view("c", {
+        messages: [
+          turn({
+            executionId: "e1",
+            userText: "Refactor the parser",
+            status: "failed",
+            error: "The agent provider reported an error.",
+            parts: [textPart("Before the failure.", 0)],
+          }),
+        ],
+      }),
+      1,
+      at,
+      GATEWAY_NOW_MS,
+    )
+    const [user, reply] = plain.messages as TurnMessage[]
+    expect(user?.retry).toEqual({
+      phase: "failed",
+      tries: 1,
+      errors: ["The agent provider reported an error."],
+      resend: "Refactor the parser",
+    })
+    expect(reply?.terminal?.onMessage).toBe(true)
+  })
+
+  it("offers Send again only for the person's own words", () => {
+    const fromAgent = transcriptFrom(
+      view("c", {
+        messages: [
+          turn({
+            executionId: "e1",
+            userText: "Report from a thread",
+            agent: { conversationId: "t", executionId: "x" },
+            status: "failed",
+            error: "The agent provider reported an error.",
+            parts: [textPart("Before the failure.", 0)],
+          }),
+        ],
+      }),
+      1,
+      at,
+      GATEWAY_NOW_MS,
+    )
+    const [user, reply] = fromAgent.messages as TurnMessage[]
+    expect(user?.retry).toEqual({
+      phase: "failed",
+      tries: 1,
+      errors: ["The agent provider reported an error."],
+    })
+    expect(reply?.terminal?.onMessage).toBe(true)
   })
 
   it("never gives two messages one id, whatever the execution ids", () => {
@@ -1321,6 +1516,24 @@ describe("provider authentication recovery", () => {
     expect(recovery(transcriptFrom(source, 2, at, GATEWAY_NOW_MS))).toBe(false)
     source.messages = [turn({ status: "failed", error: "OAuth session expired" })]
     expect(recovery(transcriptFrom(source, 3, at, GATEWAY_NOW_MS))).toBe(false)
+  })
+
+  it("offers Try again only for a refused turn its words alone can send again", () => {
+    const source = view("auth")
+    source.messages = [turn({ status: "failed", authenticationRequired: true })]
+    expect(transcriptFrom(source, 1, at, GATEWAY_NOW_MS)?.authenticationRefusalText).toBe(
+      "Chart the sales",
+    )
+    source.messages = [
+      turn({
+        status: "failed",
+        authenticationRequired: true,
+        files: [{ path: "/tmp/sales.csv" } as ConversationMessage["files"][number]],
+      }),
+    ]
+    expect(
+      transcriptFrom(source, 2, at, GATEWAY_NOW_MS)?.authenticationRefusalText,
+    ).toBeUndefined()
   })
 })
 

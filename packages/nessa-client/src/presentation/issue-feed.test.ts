@@ -15,7 +15,7 @@ const head = { incarnation: "inc-1", changeSeq: 10 }
 
 function card(issueId: string, changeSeq: number): IssueCard {
   return {
-    issueId,
+    issueId: `iss_${issueId.padStart(32, "0")}`,
     number: Number(issueId),
     projectId: "default",
     title: `Issue ${issueId}`,
@@ -32,8 +32,10 @@ function card(issueId: string, changeSeq: number): IssueCard {
     helpers: [],
     helperCount: 0,
     entryCount: 0,
+    lastEntryAt: 1,
     childCount: 0,
-  } as unknown as IssueCard
+    doneChildren: 0,
+  } as IssueCard
 }
 
 function port(reply: (method: string, params: unknown) => unknown) {
@@ -193,7 +195,7 @@ describe("issue feed", () => {
     )
     const projects = [
       { projectId: "default", open: 3 },
-      { projectId: "ch_two", open: 0 },
+      { projectId: "ch_twotwotwot", open: 0 },
     ]
     wire.emit(ProductEvent.IssueCounts, { subscriptionId: "7", projects })
     expect(handlers.counts).toHaveBeenCalledExactlyOnceWith({ projects })

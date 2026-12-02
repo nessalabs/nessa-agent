@@ -2,7 +2,9 @@ import {
   newSession,
   type WorkspaceCommand,
 } from "../../../workspace/adapters/store/commands"
+import type { NewTabChoice } from "../../model/project-tabs"
 import { placesActions } from "./places-slice"
+import { leadOf } from "./project-tabs-root"
 
 export function showProject(project: string): WorkspaceCommand {
   return (dispatch, _getState, { newId }) =>
@@ -26,4 +28,55 @@ export function closeTab(project: string, tab: string): WorkspaceCommand {
 
 export function newChatTab(project: string): WorkspaceCommand {
   return (dispatch) => void dispatch(newSession({ channelId: project, fresh: true }))
+}
+
+export function pickChat(
+  project: string,
+  sessionId: string,
+  inTab: boolean,
+): WorkspaceCommand {
+  return (dispatch, getState, { newId }) =>
+    void dispatch(
+      placesActions.chatPicked({
+        project,
+        sessionId,
+        inTab,
+        lead: leadOf(getState().workspace, project) === sessionId,
+        draftId: newId(),
+      }),
+    )
+}
+
+export function peekChat(project: string, sessionId: string | null): WorkspaceCommand {
+  return (dispatch, getState, { newId }) => {
+    if (sessionId !== null && !Object.hasOwn(getState().workspace.sessions, sessionId))
+      return
+    dispatch(placesActions.chatPeeked({ project, sessionId, draftId: newId() }))
+  }
+}
+
+export function chooseInNewTab(
+  project: string,
+  tab: string,
+  choice: NewTabChoice,
+): WorkspaceCommand {
+  return (dispatch, getState, { newId }) => {
+    const lead =
+      choice.kind === "chat" && leadOf(getState().workspace, project) === choice.sessionId
+    dispatch(
+      placesActions.newTabChosen({
+        project,
+        tab,
+        choice: lead ? { kind: "lead" } : choice,
+        draftId: newId(),
+      }),
+    )
+  }
+}
+
+export function newChatInNewTab(project: string, tab: string): WorkspaceCommand {
+  return (dispatch, _getState, { newId }) => {
+    dispatch(placesActions.tabClosed({ project, tab, draftId: newId() }))
+    dispatch(newSession({ channelId: project, fresh: true }))
+  }
 }

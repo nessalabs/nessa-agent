@@ -36,7 +36,7 @@ libc = "0.2"
 # second, weaker way to be unguessable.
 getrandom = "0.3"
 # Tauri's own runtime drives the host's timeouts and retained observations.
-tokio = { version = "1", features = ["rt", "time", "sync", "macros", "net", "io-util"] }
+tokio = { version = "1", features = ["rt", "time", "sync", "macros", "net", "io-util", "signal"] }
 # Startup lines have to outlive a Finder launch, which keeps no stderr.
 # `tracing` is the record; `tracing-appender` is the file it lands in.
 tracing = "0.1"
@@ -67,6 +67,8 @@ tauri-plugin-updater = "2"
 tauri-plugin-dialog = "2"
 # Installed apps: the host verifies a package again before an app window draws it.
 nessa-app-package = { path = "../crates/nessa-app-package" }
+# The system's notifications, for review notices and each installed app's own.
+nessa-desktop-notices = { path = "../crates/nessa-desktop-notices" }
 nessa-types = { path = "../crates/nessa-types" }
 # An installed app's host holds its running lock (`app_launchers.rs`). Already
 # in the tree for the gateway's own locks; std's file locks need Rust 1.89.
@@ -178,8 +180,18 @@ nessa-app-package = { path = "../crates/nessa-app-package", features = ["disposa
 # webview is constructed in that test process to load the framework for it.
 objc2-web-kit = { version = "0.3", default-features = false, features = [
   "std",
+  "block2",
   "objc2-app-kit",
   "objc2-core-foundation",
+  "WKContentWorld",
+  "WKFrameInfo",
+  "WKNavigation",
+  "WKNavigationDelegate",
+  "WKScriptMessage",
+  "WKScriptMessageHandlerWithReply",
+  "WKSecurityOrigin",
+  "WKUserContentController",
+  "WKWebsiteDataStore",
   "WKWebView",
   "WKWebViewConfiguration",
 ] }
@@ -214,6 +226,11 @@ harness = false
 [[example]]
 name = "page_load_acceptance"
 path = "examples/page_load_acceptance/main.rs"
+
+[[test]]
+name = "dictation_close_acceptance"
+path = "tests/dictation_close_acceptance/main.rs"
+harness = false
 
 [[example]]
 name = "app_package_acceptance"

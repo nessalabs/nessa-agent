@@ -20,7 +20,7 @@ it("keeps unsupported and superseded capability checks from enabling login", asy
       confirmNext = resolve
     })
   const button = () => {
-    const found = container.querySelector("button")
+    const found = container.querySelector<HTMLButtonElement>("[data-action=sign-in]")
     if (!found) throw new Error("Missing provider login button")
     return found
   }
@@ -74,7 +74,7 @@ it("says when sign-in could not open, and offers it again", async () => {
   ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
   const container = document.createElement("div")
   const root = createRoot(container)
-  const button = () => container.querySelector("button")
+  const button = () => container.querySelector<HTMLButtonElement>("[data-action=sign-in]")
   try {
     await React.act(async () =>
       root.render(
@@ -90,6 +90,44 @@ it("says when sign-in could not open, and offers it again", async () => {
     await React.act(async () => button()?.click())
     expect(container.textContent).toContain("Could not open sign-in. Try again.")
     expect(button()?.disabled).toBe(false)
+  } finally {
+    await React.act(async () => root.unmount())
+  }
+})
+
+it("names every agent's own login and sends the refused message once on Try again", async () => {
+  ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
+  const container = document.createElement("div")
+  const root = createRoot(container)
+  let release: () => void = () => {}
+  const onRetry = vi.fn(
+    () =>
+      new Promise<void>((resolve) => {
+        release = resolve
+      }),
+  )
+  const retry = () => container.querySelector<HTMLButtonElement>("button.is-quiet")
+  try {
+    for (const [provider, title] of [
+      ["claude", "Your Claude login expired"],
+      ["codex", "Your Codex login expired"],
+      ["opencode", "Your OpenCode login expired"],
+      ["kiro", "Your Kiro login expired"],
+    ] as const) {
+      await React.act(async () =>
+        root.render(<ProviderSignInCard provider={provider} onRetry={onRetry} />),
+      )
+      expect(container.querySelector("h3")?.textContent).toBe(title)
+      expect(container.querySelector("code")).toBeNull()
+    }
+    await React.act(async () => retry()?.click())
+    expect(retry()?.disabled).toBe(true)
+    await React.act(async () => retry()?.click())
+    expect(onRetry).toHaveBeenCalledTimes(1)
+    await React.act(async () => release())
+    expect(retry()?.disabled).toBe(false)
+    await React.act(async () => root.render(<ProviderSignInCard provider="claude" />))
+    expect(retry()).toBeNull()
   } finally {
     await React.act(async () => root.unmount())
   }

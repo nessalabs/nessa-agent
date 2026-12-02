@@ -90,3 +90,34 @@ test("the repository's issues are read by id, oldest created first, from since, 
   )
   assert.equal(missing.status, 404)
 })
+
+test("answers carry GitHub's clock and rate limit, and an unchanged answer is a 304 for its ETag", async (t) => {
+  const github = await startFakeGithub({ clockBehindSeconds: 600 })
+  t.after(() => github.close())
+  const dir = mkdtempSync(join(tmpdir(), "fake-github-"))
+  t.after(() => rmSync(dir, { recursive: true, force: true }))
+  const app = JSON.parse(readFileSync(github.app(join(dir, "app.json")), "utf8"))
+  const get = (path, headers = {}) =>
+    fetch(`${app.apiUrl}${path}`, {
+      headers: { authorization: `Bearer ${github.token}`, ...headers },
+    })
+  const first = await get(`/repositories/${FAKE_REPOSITORY.id}`)
+  const behind = Date.now() / 1000 - Date.parse(first.headers.get("date")) / 1000
+  assert.ok(behind >= 599 && behind <= 602, `GitHub's clock is ${behind}s behind`)
+  assert.equal(first.headers.get("x-ratelimit-remaining"), "4999")
+  const etag = first.headers.get("etag")
+  assert.match(etag, /^"[0-9a-f]{32}"$/)
+  const again = await get(`/repositories/${FAKE_REPOSITORY.id}`, {
+    "if-none-match": etag,
+  })
+  assert.equal(again.status, 304)
+  assert.equal(github.calls.notModified, 1)
+  const other = await get(`/repositories/${FAKE_REPOSITORY.id}`, {
+    "if-none-match": '"x"',
+  })
+  assert.equal(other.status, 200)
+  github.editIssue(1, { title: "Edited" })
+  const edited = await (await get(`/repositories/${FAKE_REPOSITORY.id}/issues/1`)).json()
+  const stamped = Date.parse(edited.updated_at) / 1000
+  assert.ok(Date.now() / 1000 - stamped >= 599, "an edit is stamped on GitHub's clock")
+})

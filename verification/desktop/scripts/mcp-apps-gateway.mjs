@@ -51,6 +51,7 @@ import { join } from "node:path"
 import { setTimeout as sleep } from "node:timers/promises"
 
 import { SERVER, toolPrompt } from "../../../scripts/mcp-test-server/local-gateway.mjs"
+import { readAppCaption } from "./lib/app-caption.mjs"
 import {
   appFrame,
   approvalGone,
@@ -1017,7 +1018,7 @@ const checks = {
       failures.push(`the message was answered before its review: "${before}"`)
     const reviewed = await messageReview(page, stack, baseline, failures)
     const tool = reviewed?.tool
-    let labelled = null
+    let caption = null
     let arrived = []
     if (tool && shownBefore === copiesBefore) {
       const wantShown = copiesBefore + 1
@@ -1032,12 +1033,29 @@ const checks = {
           `after Allow the transcript shows ${shownAfter} messages saying "${MESSAGE_TEXT}"; this send should have made it ${wantShown}`,
         )
       else {
-        const author = mine.locator(`[data-message-app="${SERVER}/${tool}"]`)
-        labelled = await author.innerText().catch(() => null)
-        const want = `Sent by ${tool}, from ${SERVER}`
-        if (labelled === null) failures.push("this send is not labelled as the app's")
-        else if (labelled.replace(/\s+/g, " ").trim() !== want)
-          failures.push(`this send is labelled "${labelled}", not "${want}"`)
+        await settled(page)
+        const author = mine.locator(selectorFor.appMessageAuthor(SERVER, tool))
+        caption = await author
+          .evaluate(readAppCaption, undefined, { timeout: 5000 })
+          .catch(() => null)
+        const want = names.sentBy(tool, SERVER)
+        if (caption === null) failures.push("this send has no visible app caption")
+        else {
+          if (caption.text.replace(/\s+/g, " ").trim() !== want)
+            failures.push(`this send is labelled "${caption.text}", not "${want}"`)
+          if (
+            caption.names.length !== 2 ||
+            caption.names[0] !== tool ||
+            caption.names[1] !== SERVER
+          )
+            failures.push(
+              `this send's caption isolates ${JSON.stringify(caption.names)}, not ${JSON.stringify([tool, SERVER])}`,
+            )
+          if (!caption.commaAttached)
+            failures.push(
+              `this send's caption comma is ${caption.commaGap === null ? "not next to the tool" : `${caption.commaGap}px from the tool`}`,
+            )
+        }
         const bubble = await mine
           .locator(css.bubble)
           .innerText()
@@ -1079,7 +1097,9 @@ const checks = {
         inputStarted: true,
         allowed: reviewed?.allowed ?? false,
         tool,
-        labelled,
+        labelled: caption?.text ?? null,
+        isolatedNames: caption?.names ?? null,
+        commaGap: caption?.commaGap ?? null,
         answer,
         arrived: arrived.length,
         executionId: arrived.length === 1 ? arrived[0].executionId : null,

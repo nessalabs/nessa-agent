@@ -113,6 +113,18 @@
       "reason": "Revoking an app's credentials is the owner's choice in Nessa's Settings, and uninstalling does it. No agent, CLI or MCP call revokes them."
     },
     {
+      "method": "apps.transferBegin",
+      "reason": "Moves an app package's bytes in parts for Nessa's own client, which reads and writes every part in order and checks the whole. One call carries only a part."
+    },
+    {
+      "method": "apps.transferWrite",
+      "reason": "Moves an app package's bytes in parts for Nessa's own client, which reads and writes every part in order and checks the whole. One call carries only a part."
+    },
+    {
+      "method": "apps.transferRead",
+      "reason": "Moves an app package's bytes in parts for Nessa's own client, which reads and writes every part in order and checks the whole. One call carries only a part."
+    },
+    {
       "method": "apps.stop",
       "reason": "Stopping an installed app's conversations is the owner's choice in Nessa's Settings, and revoking or uninstalling the app does it. No agent, CLI or MCP call stops them."
     },
@@ -156,6 +168,20 @@
       "params": null,
       "grant": "credential.manage",
       "readOnly": true,
+      "destructive": false
+    },
+    {
+      "name": "server.drain",
+      "params": null,
+      "grant": "credential.manage",
+      "readOnly": false,
+      "destructive": false
+    },
+    {
+      "name": "server.reopen",
+      "params": null,
+      "grant": "credential.manage",
+      "readOnly": false,
       "destructive": false
     },
     {

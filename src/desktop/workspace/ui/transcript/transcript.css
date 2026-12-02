@@ -173,11 +173,16 @@
   margin: 0;
 }
 
-/* Which MCP App wrote the person's message, on their behalf: said above it,
-   over its right edge, as wide as the bubble may be, and wrapped rather than
-   cut, so both names are always whole on the page (#390). A name with no
+/* The line above the person's message (`MessageCaption`): which agent or app
+   wrote it, and where the gateway's retries of it stand. Said over the
+   bubble's right edge, as wide as the bubble may be, and wrapped rather than
+   cut, so every name is always whole on the page (#390). A name with no
    break in it breaks anywhere rather than overflow the pane. */
-.workspace-message-author {
+.workspace-message-caption {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 0 6px;
   max-width: min(84%, 540px);
   margin: 0 4px 4px 0;
   color: var(--desktop-muted);
@@ -186,12 +191,76 @@
   overflow-wrap: anywhere;
 }
 
-/* The person's message, sent again after a restart or a failure: one quiet
-   word under it, at its edge. */
-.workspace-message-retried {
-  margin: 4px 4px 0 0;
+.workspace-message-caption-entry {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: flex-end;
+  gap: 0 6px;
+}
+
+/* The tries' last one failed and none is left: said as the reply's own
+   failure is, once. */
+.workspace-message-caption-entry[data-retry="failed"] {
+  color: var(--desktop-needs);
+}
+
+.workspace-message-caption-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin: -2px -4px;
+  padding: 2px 4px;
+  border: 0;
+  border-radius: var(--desktop-radius-xs);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  transition:
+    background-color var(--desktop-fast) var(--desktop-out),
+    color var(--desktop-fast) var(--desktop-out);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .workspace-message-caption-button:hover {
+    background: color-mix(in oklab, var(--foreground) 5%, transparent);
+    color: var(--foreground);
+  }
+}
+
+.workspace-message-caption-button:focus-visible {
+  outline: var(--desktop-focus-outline);
+  outline-offset: 2px;
+}
+
+.workspace-message-caption-chevron {
+  width: 9px;
+  height: 9px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.6;
+  transition: transform var(--desktop-fast) var(--desktop-out);
+}
+
+.workspace-message-caption-button[aria-expanded="true"]
+  .workspace-message-caption-chevron {
+  transform: rotate(90deg);
+}
+
+/* Why the tries failed: each different reason once, in the gateway's words. */
+.workspace-message-retry-errors {
+  display: grid;
+  gap: 2px;
+  max-width: min(84%, 420px);
+  margin: 0 4px 6px 0;
+  padding: 8px 12px;
+  border-radius: var(--desktop-radius-md);
+  background: color-mix(in oklab, var(--foreground) 4%, transparent);
   color: var(--desktop-muted);
   font-size: var(--desktop-text-footnote);
+  list-style: none;
+  overflow-wrap: anywhere;
 }
 
 /* A message that did not go: the bubble rests dimmer, and right under it,
@@ -264,6 +333,17 @@
   background: color-mix(in oklab, var(--foreground) 12%, transparent);
 }
 
+/* A turn that failed, said once, under the person's message, in the same
+   row as Send again. */
+.workspace-message-failed-word {
+  color: var(--desktop-needs);
+}
+
+.workspace-message-failed-dot {
+  margin: 0 4px;
+  color: var(--desktop-faint);
+}
+
 /* How the gateway said a turn ended. The diagnostic is its own words. */
 .workspace-turn-terminal {
   display: flex;
@@ -277,6 +357,35 @@
 
 .workspace-turn-terminal-error {
   color: var(--desktop-muted);
+}
+
+.workspace-turn-terminal-action {
+  align-self: center;
+  min-height: 24px;
+  padding: 0 9px;
+  border: 0;
+  border-radius: var(--desktop-radius-pill);
+  background: transparent;
+  color: var(--foreground);
+  font: inherit;
+  font-weight: 500;
+  cursor: pointer;
+  transition:
+    background-color var(--desktop-fast) var(--desktop-out),
+    transform var(--desktop-fast) var(--desktop-out);
+}
+
+.workspace-turn-terminal-action:hover {
+  background: color-mix(in oklab, var(--foreground) 7%, transparent);
+}
+
+.workspace-turn-terminal-action:active {
+  transform: scale(0.97);
+}
+
+.workspace-turn-terminal-action:focus-visible {
+  outline: var(--desktop-focus-outline);
+  outline-offset: 2px;
 }
 
 /* A review or question the gateway left out of the view, in its own words. */

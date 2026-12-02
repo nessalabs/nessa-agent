@@ -1711,6 +1711,17 @@ html:not(.dark) :is(.settings, .settings-surface) .settings-card {
   display: inline-flex;
   gap: 6px;
 }
+.settings-installed-app-grants {
+  display: flex;
+  gap: 16px;
+  color: var(--desktop-muted, currentColor);
+  font-size: var(--desktop-text-footnote);
+}
+.settings-installed-app-grant {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
 .settings-app-tile {
   display: grid;
   place-items: center;
@@ -1755,11 +1766,21 @@ html:not(.dark) :is(.settings, .settings-surface) .settings-card {
   color: var(--desktop-muted);
 }
 
-/* The writer for your own words: one roomy field. */
+/* The writer for your own words: one roomy field that types like the composer. */
 .settings-style-writer-field {
   inline-size: 100%;
   min-block-size: 10rem;
+  max-block-size: 40vh;
+  padding: 12px 14px;
+  border-radius: var(--desktop-radius-md);
+  font-size: var(--desktop-text-read);
+  letter-spacing: -0.005em;
+  line-height: 1.55;
   resize: none;
+}
+
+.settings-style-writer-field::placeholder {
+  color: color-mix(in oklab, var(--foreground) 35%, transparent);
 }
 
 /* An escape hatch under a list: one quiet link, folded until asked for. */

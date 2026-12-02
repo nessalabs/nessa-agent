@@ -22,6 +22,8 @@
 //!                      address of its own, as Boat's hosted ports do: the
 //!                      VM's own gateway port, which stays the VM's across
 //!                      stops and starts. Absent: it has no such address
+//! <root>/slow-stops    present: a stop answers at once and takes effect
+//!                      a few seconds later, as a cloud's stop does
 //! <root>/events.log    one line per create, connect, stop and remove
 //!
 //! Its Boat connection is its own (`LocalBoxSettings`): an account no Boat
@@ -30,6 +32,9 @@
 //! create  ──▶ vms/<key>/ (again for the same key: the same VM)
 //! connect ──▶ a runtime running `sh -c` in vms/<key>/
 //! stop    ──▶ every process the helper started there ends (its disk stays)
+//!             and vms/<key>/stopped is written; with `slow-stops`, later
+//! rest    ──▶ Gone without vms/<key>/, Resting with `stopped`, Stopping
+//!             while a slow stop is pending, else Running
 //! publish ──▶ ws://127.0.0.1:<the VM's NESSA_PORT>, with `publishes`
 //! remove  ──▶ stop, then the directory goes
 //! ```
@@ -39,8 +44,8 @@
 use crate::workspaces::{
     application::{Provider, RestCause, Settings, WorkspaceReceipt, WorkspaceRuntime},
     domain::{
-        Admitted, BoatConnection, CloudAccount, CloudConnection, EnvironmentIdentity, Failure,
-        PublicOrigin, RefusalDisposition, VmSpec,
+        Admitted, BoatConnection, BoxRest, CloudAccount, CloudConnection, EnvironmentIdentity,
+        Failure, PublicOrigin, RefusalDisposition, VmSpec,
     },
 };
 use async_trait::async_trait;
@@ -56,10 +61,17 @@ use std::{
 const IMAGE_BIN: &str = "/opt/nessa/bin/";
 /// The helper's own directory under a VM's home (`NESSA_BOX_DIR`'s default).
 const BOX_DIR: &str = ".nessa-box";
+/// Written in a VM's home once its stop took effect; a connect removes it.
+const STOPPED: &str = "stopped";
+/// Written in a VM's home while a slow stop has not taken effect.
+const STOPPING: &str = "stopping";
+/// How long a slow stop takes to take effect.
+const SLOW_STOP: std::time::Duration = std::time::Duration::from_secs(4);
 /// The environment every stand-in VM is admitted under.
 const ENVIRONMENT_ID: &str = "6f1d3c1e-4c2b-4f43-9a51-1d6f0b6a2c01";
 const ENVIRONMENT_VERSION_ID: &str = "8b2e6a4d-3f7c-4d1e-a2b9-5c0d7e8f9a12";
 
+#[derive(Clone)]
 pub struct LocalBoxHost {
     root: PathBuf,
 }
@@ -294,6 +306,7 @@ impl Provider for LocalBoxHost {
         if !home.is_dir() {
             return Err(Failure::Provider);
         }
+        let _ = std::fs::remove_file(home.join(STOPPED));
         self.log(&format!("connect {vm}"));
         Ok(Arc::new(LocalRuntime {
             root: self.root.clone(),
@@ -324,9 +337,38 @@ impl Provider for LocalBoxHost {
         vm: &str,
         _cause: RestCause,
     ) -> Result<(), Failure> {
-        Self::end_processes(&self.vm_dir(vm)?).await;
+        let dir = self.vm_dir(vm)?;
+        if self.root.join("slow-stops").exists() {
+            std::fs::write(dir.join(STOPPING), b"").map_err(|_| Failure::Provider)?;
+            self.log(&format!("stop {vm} asked"));
+            let host = self.clone();
+            let vm = vm.to_owned();
+            tokio::spawn(async move {
+                crate::timer::clock::sleep(SLOW_STOP).await;
+                Self::end_processes(&dir).await;
+                let _ = std::fs::write(dir.join(STOPPED), b"");
+                let _ = std::fs::remove_file(dir.join(STOPPING));
+                host.log(&format!("stop {vm}"));
+            });
+            return Ok(());
+        }
+        Self::end_processes(&dir).await;
+        std::fs::write(dir.join(STOPPED), b"").map_err(|_| Failure::Provider)?;
         self.log(&format!("stop {vm}"));
         Ok(())
+    }
+
+    async fn rest(&self, _account: &CloudAccount, vm: &str) -> Result<BoxRest, Failure> {
+        let dir = self.vm_dir(vm)?;
+        Ok(if !dir.is_dir() {
+            BoxRest::Gone
+        } else if dir.join(STOPPED).exists() {
+            BoxRest::Resting
+        } else if dir.join(STOPPING).exists() {
+            BoxRest::Stopping
+        } else {
+            BoxRest::Running
+        })
     }
 
     /// Each VM's gateway listens on a port of its own on this machine,

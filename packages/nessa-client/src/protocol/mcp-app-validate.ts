@@ -5,9 +5,8 @@ import {
   type McpRemoteErrorDetails,
   type McpAppReference,
   type McpSendMessageResult,
-  type McpUiCsp,
-  type McpUiPermissions,
 } from "../generated/product.js"
+import { fitsProductShape } from "./product-shape.js"
 import { wellFormedText } from "./unicode.js"
 
 /**
@@ -174,38 +173,14 @@ export function mcpAppModelContext(context: unknown): McpAppModelContext | strin
   return parts
 }
 
-/**
- * The answer to `mcp.sendMessage`: the turn the message became, an execution
- * id of 1 to `maxExecutionIdBytes` UTF-8 bytes of Unicode, and nothing else.
- */
+/** The answer to `mcp.sendMessage`: the turn the message became. */
 export function mcpSendMessageResult(value: unknown): McpSendMessageResult {
-  const item = object(value, ["executionId"], "message result")
-  if (
-    !boundedName(item.executionId, bounds.maxExecutionIdBytes) ||
-    !wellFormedText(item.executionId)
-  )
-    throw new Error("Invalid message executionId")
-  return { executionId: item.executionId }
+  return value as McpSendMessageResult
 }
 
 const instanceIdPattern = new RegExp(bounds.mcpAppInstanceIdPattern)
 const digestPattern = new RegExp(bounds.mcpResourceDigestPattern)
 const ticketPattern = new RegExp(bounds.mcpResourceTicketPattern)
-const cspKeys = ["connectDomains", "resourceDomains", "frameDomains", "baseUriDomains"]
-const permissionKeys = ["camera", "microphone", "geolocation", "clipboardWrite"]
-const resourceKeys = [
-  "uri",
-  "mimeType",
-  "size",
-  "sha256",
-  "ticket",
-  "expiresInMs",
-  "csp",
-  "permissions",
-  "domain",
-  "prefersBorder",
-]
-
 /**
  * A string of 1 to `max` UTF-8 bytes: the schema's `minLength: 1` and
  * `x-utf8MaxBytes`. A string of more than `max` UTF-16 units is past the
@@ -213,15 +188,6 @@ const resourceKeys = [
  */
 export function boundedName(value: unknown, max: number): value is string {
   return typeof value === "string" && value.length > 0 && withinUtf8Bytes(value, max)
-}
-
-/** A plain object holding no field but `keys`. */
-export function object(value: unknown, keys: readonly string[], what: string) {
-  if (!value || typeof value !== "object" || Array.isArray(value))
-    throw new Error(`Invalid ${what}`)
-  if (Object.keys(value).some((key) => !keys.includes(key)))
-    throw new Error(`${what} has unknown fields`)
-  return value as Record<string, unknown>
 }
 
 /** A resource ticket's shape: 43 base64url characters. */
@@ -289,13 +255,7 @@ export function mcpAppReferenceProblem(app: unknown): string | undefined {
  * the app.
  */
 export function mcpCallToolResult(value: unknown): McpCallToolResult {
-  const item = object(value, ["resultJson"], "tool result")
-  const resultJson = item.resultJson
-  if (
-    typeof resultJson !== "string" ||
-    utf8.encode(resultJson).byteLength > MAX_MCP_RESULT_BYTES
-  )
-    throw new Error("Invalid tool resultJson")
+  const { resultJson } = value as McpCallToolResult
   let result: unknown
   try {
     result = JSON.parse(resultJson)
@@ -307,78 +267,19 @@ export function mcpCallToolResult(value: unknown): McpCallToolResult {
   return { resultJson }
 }
 
-/** An app's CSP as the schema bounds it: each list of origins within its count and byte bounds. */
-export function csp(value: unknown): McpUiCsp {
-  const item = object(value, cspKeys, "app CSP")
-  const lists = cspKeys.map((key) => {
-    const list = item[key]
-    if (
-      !Array.isArray(list) ||
-      list.length > bounds.maxMcpCspDomains ||
-      list.some((origin) => !boundedName(origin, bounds.maxMcpCspDomainBytes))
-    )
-      throw new Error(`Invalid app CSP ${key}`)
-    return [...(list as string[])]
-  })
-  const [connectDomains, resourceDomains, frameDomains, baseUriDomains] = lists as [
-    string[],
-    string[],
-    string[],
-    string[],
-  ]
-  return { connectDomains, resourceDomains, frameDomains, baseUriDomains }
-}
-
-/** What an app asked of the host: every permission a boolean. */
-export function permissions(value: unknown): McpUiPermissions {
-  const item = object(value, permissionKeys, "app permissions")
-  for (const key of permissionKeys)
-    if (typeof item[key] !== "boolean") throw new Error(`Invalid app permission ${key}`)
-  const { camera, microphone, geolocation, clipboardWrite } =
-    item as unknown as McpUiPermissions
-  return { camera, microphone, geolocation, clipboardWrite }
-}
-
 /**
- * The answer to `mcp.readResource`, held to every bound and constant the schema
- * states. It must name the resource that was asked for — the gateway answers
- * the URI as it was given — and say it is an MCP App's HTML with the one ticket
- * lifetime there is. `domain` and `prefersBorder` are absent when the app did
- * not say; null is not absent, and is refused. Messages here never include the
- * ticket.
+ * The answer to `mcp.readResource`. Its shape, constants included, is checked
+ * against the product schema where it arrives; it must also name the resource
+ * that was asked for, since the gateway answers the URI as it was given.
+ * Messages here never include the ticket.
  */
 export function mcpReadResourceResult(
   value: unknown,
   uri: string,
 ): McpReadResourceResult {
-  const item = object(value, resourceKeys, "resource answer")
-  if (item.uri !== uri) throw new Error("Resource answer names another resource")
-  if (item.mimeType !== bounds.mcpAppMimeType)
-    throw new Error("Resource answer is not an MCP App's HTML")
-  if (!validResourceSize(item.size)) throw new Error("Invalid resource size")
-  if (!validResourceDigest(item.sha256)) throw new Error("Invalid resource sha256")
-  if (!validResourceTicket(item.ticket))
-    throw new Error("Resource answer has no usable ticket")
-  if (item.expiresInMs !== bounds.mcpResourceTicketMs)
-    throw new Error("Invalid resource ticket lifetime")
-  if (item.domain !== undefined && !boundedName(item.domain, bounds.maxMcpDomainBytes))
-    throw new Error("Invalid resource domain")
-  if (item.prefersBorder !== undefined && typeof item.prefersBorder !== "boolean")
-    throw new Error("Invalid resource prefersBorder")
-  return {
-    uri,
-    mimeType: bounds.mcpAppMimeType,
-    size: item.size,
-    sha256: item.sha256,
-    ticket: item.ticket,
-    expiresInMs: bounds.mcpResourceTicketMs,
-    csp: csp(item.csp),
-    permissions: permissions(item.permissions),
-    ...(item.domain === undefined ? {} : { domain: item.domain as string }),
-    ...(item.prefersBorder === undefined
-      ? {}
-      : { prefersBorder: item.prefersBorder as boolean }),
-  }
+  const resource = value as McpReadResourceResult
+  if (resource.uri !== uri) throw new Error("Resource answer names another resource")
+  return resource
 }
 
 /**
@@ -389,17 +290,7 @@ export function mcpReadResourceResult(
 export function mcpRemoteErrorDetails(
   details: unknown,
 ): McpRemoteErrorDetails | undefined {
-  if (!details || typeof details !== "object" || Array.isArray(details)) return undefined
-  if (Object.keys(details).some((key) => key !== "code" && key !== "message"))
-    return undefined
-  const { code, message } = details as Record<string, unknown>
-  if (
-    !Number.isSafeInteger(code) ||
-    typeof message !== "string" ||
-    // `maxLength` counts code points. Its 2048-byte bound is four bytes for
-    // each of them, so this is the whole check.
-    [...message].length > bounds.maxMcpRemoteMessageCharacters
-  )
-    return undefined
-  return { code: code as number, message }
+  if (!fitsProductShape(details, "McpRemoteErrorDetails")) return undefined
+  const { code, message } = details as McpRemoteErrorDetails
+  return { code, message }
 }

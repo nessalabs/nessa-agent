@@ -5,24 +5,39 @@
     "session.authenticate": {
       "params": "SessionAuthenticateParams",
       "grant": null,
-      "lane": "requests"
+      "lane": "requests",
+      "result": "ProductSessionReady"
     },
     "auth.session": {
       "params": null,
       "grant": null,
-      "lane": "requests"
+      "lane": "requests",
+      "result": "ProductSessionReady"
     },
     "server.health": {
       "params": null,
       "grant": "server.read",
-      "lane": "requests"
+      "lane": "requests",
+      "result": null
     },
     "server.reach": {
       "params": null,
       "grant": "server.read",
-      "lane": "requests"
+      "lane": "requests",
+      "result": "ServerReachResult"
     },
     "server.activity": {
+      "params": null,
+      "grant": "credential.manage",
+      "lane": "requests",
+      "result": "ServerActivityResult"
+    },
+    "server.drain": {
+      "params": null,
+      "grant": "credential.manage",
+      "lane": "requests"
+    },
+    "server.reopen": {
       "params": null,
       "grant": "credential.manage",
       "lane": "requests"
@@ -30,927 +45,1130 @@
     "credential.issue": {
       "params": "CredentialIssueParams",
       "grant": "credential.manage",
-      "lane": "requests"
+      "lane": "requests",
+      "result": ["IssuedCredentialResult", "ExistingCredentialResult"]
     },
     "credential.list": {
       "params": null,
       "grant": "credential.manage",
-      "lane": "requests"
+      "lane": "requests",
+      "result": "CredentialListResult"
     },
     "credential.revoke": {
       "params": "CredentialRevokeParams",
       "grant": "credential.manage",
-      "lane": "requests"
+      "lane": "requests",
+      "result": "CredentialRevokeResult"
     },
     "conversation.create": {
       "params": "ConversationCreateParams",
       "grant": "conversation.write",
-      "lane": "requests"
+      "lane": "requests",
+      "result": "ConversationCreateResult"
     },
     "conversation.read": {
       "params": "ConversationReadParams",
       "grant": "conversation.write",
-      "lane": "requests"
+      "lane": "requests",
+      "result": "ConversationView"
     },
     "conversation.recordsHead": {
       "params": "ConversationRecordsHeadParams",
       "grant": "conversation.read",
-      "lane": "recordReads"
+      "lane": "recordReads",
+      "result": "ConversationRecordsHeadResult"
     },
     "conversation.recordsPage": {
       "params": "ConversationRecordsPageParams",
       "grant": "conversation.read",
-      "lane": "recordReads"
+      "lane": "recordReads",
+      "result": "ConversationRecordsPageResult"
     },
     "conversation.list": {
       "params": "ConversationListParams",
       "grant": "conversation.write",
-      "lane": "requests"
+      "lane": "requests",
+      "result": "ConversationListResult"
     },
     "conversation.observe": {
       "params": "ConversationObserveParams",
       "grant": "conversation.write",
-      "lane": "requests"
+      "lane": "requests",
+      "result": "ConversationObserveResult"
     },
     "conversation.send": {
       "params": "ConversationSendParams",
       "grant": "conversation.write",
-      "lane": "requests"
+      "lane": "requests",
+      "result": "ConversationReceipt"
     },
     "conversation.steer": {
       "params": "ConversationSendParams",
       "grant": "conversation.write",
-      "lane": "requests"
+      "lane": "requests",
+      "result": "ConversationReceipt"
     },
     "conversation.remove": {
       "params": "ConversationRemoveParams",
       "grant": "conversation.write",
-      "lane": "controls"
+      "lane": "controls",
+      "result": "ConversationMutationResult"
     },
     "conversation.stop": {
       "params": "ConversationStopParams",
       "grant": "conversation.write",
-      "lane": "controls"
+      "lane": "controls",
+      "result": "ConversationCommandReceipt"
     },
     "conversation.receipt": {
       "params": "ConversationReceiptParams",
       "grant": "conversation.write",
-      "lane": "requests"
+      "lane": "requests",
+      "result": "ConversationReceiptResult"
     },
     "conversation.message": {
       "params": "ConversationMessageParams",
       "grant": "conversation.write",
-      "lane": "requests"
+      "lane": "requests",
+      "result": "ConversationMessageReceipt"
     },
     "conversation.messageStatus": {
       "params": "ConversationMessageStatusParams",
       "grant": "conversation.write",
-      "lane": "requests"
+      "lane": "requests",
+      "result": "ConversationMessageStatusResult"
     },
     "conversation.answer": {
       "params": "ConversationAnswerParams",
       "grant": "conversation.write",
-      "lane": "controls"
+      "lane": "controls",
+      "result": "ConversationMutationResult"
     },
     "conversation.permissionReview": {
       "params": "ConversationPermissionReviewParams",
       "grant": "conversation.write",
-      "lane": "controls"
+      "lane": "controls",
+      "result": "ConversationPermissionReviewResult"
     },
     "conversation.questionReview": {
       "params": "ConversationQuestionReviewParams",
       "grant": "conversation.write",
-      "lane": "controls"
+      "lane": "controls",
+      "result": "ConversationQuestionReviewResult"
     },
     "conversation.answerQuestion": {
       "params": "ConversationAnswerQuestionParams",
       "grant": "conversation.write",
-      "lane": "controls"
+      "lane": "controls",
+      "result": "ConversationMutationResult"
     },
     "conversation.cancel": {
       "params": "ConversationCancelParams",
       "grant": "conversation.write",
-      "lane": "controls"
+      "lane": "controls",
+      "result": "ConversationMutationResult"
     },
     "conversation.close": {
       "params": "ConversationCloseParams",
       "grant": "conversation.write",
-      "lane": "controls"
+      "lane": "controls",
+      "result": "ConversationMutationResult"
     },
     "conversation.archive": {
       "params": "ConversationArchiveParams",
       "grant": "conversation.write",
-      "lane": "controls"
+      "lane": "controls",
+      "result": "ConversationMutationResult"
     },
     "conversation.unarchive": {
       "params": "ConversationArchiveParams",
       "grant": "conversation.write",
-      "lane": "controls"
+      "lane": "controls",
+      "result": "ConversationMutationResult"
     },
     "conversation.rename": {
       "params": "ConversationRenameParams",
       "grant": "conversation.write",
-      "lane": "controls"
+      "lane": "controls",
+      "result": "ConversationMutationResult"
     },
     "conversation.decisions": {
       "params": "ConversationDecisionsParams",
       "grant": "conversation.write",
-      "lane": "requests"
+      "lane": "requests",
+      "result": "ConversationDecisionsResult"
     },
     "conversation.decisionSettings": {
       "params": "ConversationDecisionSettingsParams",
       "grant": "conversation.write",
-      "lane": "requests"
+      "lane": "requests",
+      "result": "DecisionSettings"
     },
     "conversation.pauseAutoPick": {
       "params": "ConversationPauseAutoPickParams",
       "grant": "conversation.write",
-      "lane": "requests"
+      "lane": "requests",
+      "result": "ConversationPauseAutoPickResult"
     },
     "conversation.setDecisionSettings": {
       "params": "DecisionSettings",
       "grant": "conversation.write",
-      "lane": "requests"
+      "lane": "requests",
+      "result": "DecisionSettings"
     },
     "conversation.delete": {
       "params": "ConversationDeleteParams",
       "grant": "conversation.write",
-      "lane": "deletions"
+      "lane": "deletions",
+      "result": "ConversationMutationResult"
     },
     "conversation.reorder": {
       "params": "ConversationReorderParams",
       "grant": "conversation.write",
-      "lane": "controls"
+      "lane": "controls",
+      "result": "ConversationReorderResult"
     },
     "artifact.read": {
       "params": "ArtifactReadParams",
       "grant": "conversation.read",
-      "lane": "artifactReads"
+      "lane": "artifactReads",
+      "result": "ArtifactReadResult"
     },
     "artifact.unpublish": {
       "params": "ArtifactUnpublishParams",
       "grant": "conversation.write",
-      "lane": "controls"
+      "lane": "controls",
+      "result": "ConversationMutationResult"
     },
     "attachment.begin": {
       "params": "AttachmentBeginParams",
       "grant": "conversation.write",
-      "lane": "uploadBegins"
+      "lane": "uploadBegins",
+      "result": "AttachmentBeginResult"
     },
     "attachment.write": {
       "params": "AttachmentWriteParams",
       "grant": "conversation.write",
-      "lane": "requests"
+      "lane": "requests",
+      "result": "AttachmentWriteResult"
     },
     "agents.list": {
       "params": null,
       "grant": "server.read",
-      "lane": "requests"
+      "lane": "requests",
+      "result": "AgentsListResult"
     },
     "agents.setNativeHooks": {
       "params": "AgentsSetNativeHooksParams",
       "grant": "credential.manage",
-      "lane": "requests"
+      "lane": "requests",
+      "result": "AgentsSetNativeHooksResult"
     },
     "agents.subscribe": {
       "params": null,
       "grant": "server.read",
-      "lane": "requests"
+      "lane": "requests",
+      "result": "ConversationSubscribeResult"
     },
     "agents.unsubscribe": {
       "params": "ConversationUnsubscribeParams",
       "grant": "server.read",
-      "lane": "requests"
+      "lane": "requests",
+      "result": "ConversationSubscribeResult"
     },
     "conversation.setApprovalMode": {
       "params": "ConversationSetApprovalModeParams",
       "grant": "conversation.write",
-      "lane": "requests"
+      "lane": "requests",
+      "result": "ConversationSetApprovalModeResult"
     },
     "conversation.setUsageLimitAutoContinue": {
       "params": "ConversationSetUsageLimitAutoContinueParams",
       "grant": "credential.manage",
-      "lane": "requests"
+      "lane": "requests",
+      "result": "ConversationSetUsageLimitAutoContinueResult"
     },
     "agents.installOptions": {
       "params": null,
       "grant": "server.read",
-      "lane": "requests"
+      "lane": "requests",
+      "result": "AgentInstallOptionsResult"
     },
     "agents.install": {
       "params": "AgentInstallParams",
       "grant": "conversation.write",
-      "lane": "requests"
+      "lane": "requests",
+      "result": "AgentInstallResult"
     },
     "conversation.catalogueHead": {
       "params": "ConversationCatalogueHeadParams",
       "grant": "conversation.read",
-      "lane": "recordReads"
+      "lane": "recordReads",
+      "result": "ConversationCatalogueHeadResult"
     },
     "conversation.catalogueManifest": {
       "params": "ConversationCatalogueManifestParams",
       "grant": "conversation.read",
-      "lane": "recordReads"
+      "lane": "recordReads",
+      "result": "ConversationCatalogueManifestResult"
     },
     "conversation.catalogueResolve": {
       "params": "ConversationCatalogueResolveParams",
       "grant": "conversation.read",
-      "lane": "recordReads"
+      "lane": "recordReads",
+      "result": "ConversationCatalogueResolveResult"
     },
     "mcp.callTool": {
       "params": "McpCallToolParams",
       "grant": "conversation.write",
-      "lane": "appCalls"
+      "lane": "appCalls",
+      "result": "McpCallToolResult"
     },
     "mcp.readResource": {
       "params": "McpReadResourceParams",
       "grant": "conversation.write",
-      "lane": "appCalls"
+      "lane": "appCalls",
+      "result": "McpReadResourceResult"
     },
     "mcp.releaseApp": {
       "params": "McpReleaseAppParams",
       "grant": "conversation.write",
-      "lane": "controls"
+      "lane": "controls",
+      "result": "ConversationMutationResult"
     },
     "mcp.sendMessage": {
       "params": "McpSendMessageParams",
       "grant": "conversation.write",
-      "lane": "appCalls"
+      "lane": "appCalls",
+      "result": "McpSendMessageResult"
     },
     "mcp.updateModelContext": {
       "params": "McpUpdateModelContextParams",
       "grant": "conversation.write",
-      "lane": "appCalls"
+      "lane": "appCalls",
+      "result": "ConversationMutationResult"
     },
     "mcpServers.list": {
       "params": null,
       "grant": "credential.manage",
-      "lane": "requests"
+      "lane": "requests",
+      "result": "McpServersListResult"
     },
     "mcpServers.save": {
       "params": "McpServersSaveParams",
       "grant": "credential.manage",
-      "lane": "requests"
+      "lane": "requests",
+      "result": "McpServersWriteResult"
     },
     "mcpServers.remove": {
       "params": "McpServersRemoveParams",
       "grant": "credential.manage",
-      "lane": "requests"
+      "lane": "requests",
+      "result": "McpServersWriteResult"
     },
     "mcpServers.inspect": {
       "params": "McpServersInspectParams",
       "grant": "credential.manage",
-      "lane": "requests"
+      "lane": "requests",
+      "result": "McpServersInspectResult"
     },
     "mcpServers.authorize": {
       "params": "McpServersAuthorizeParams",
       "grant": "credential.manage",
-      "lane": "requests"
+      "lane": "requests",
+      "result": "McpServersAuthorizeResult"
     },
     "mcpServers.revoke": {
       "params": "McpServersRevokeParams",
       "grant": "credential.manage",
-      "lane": "requests"
+      "lane": "requests",
+      "result": "McpServersRevokeResult"
     },
     "apps.trusted": {
       "params": null,
       "grant": "credential.manage",
-      "lane": "requests"
+      "lane": "requests",
+      "result": "AppsTrustedResult"
     },
     "apps.untrust": {
       "params": "AppsUntrustParams",
       "grant": "credential.manage",
-      "lane": "requests"
+      "lane": "requests",
+      "result": "AppsUntrustResult"
     },
     "apps.starter": {
       "params": "AppsStarterParams",
       "grant": "credential.manage",
-      "lane": "requests"
+      "lane": "requests",
+      "result": "AppsPackageResult"
     },
     "apps.review": {
       "params": "AppsReviewParams",
       "grant": "credential.manage",
-      "lane": "requests"
+      "lane": "requests",
+      "result": "AppReview"
     },
     "apps.install": {
       "params": "AppsInstallParams",
       "grant": "credential.manage",
-      "lane": "requests"
+      "lane": "requests",
+      "result": "AppsInstallResult"
     },
     "apps.installed": {
       "params": null,
       "grant": "credential.manage",
-      "lane": "requests"
+      "lane": "requests",
+      "result": "AppsInstalledResult"
     },
     "apps.read": {
       "params": "AppsReadParams",
       "grant": "credential.manage",
-      "lane": "requests"
+      "lane": "requests",
+      "result": "AppsPackageResult"
     },
     "apps.uninstall": {
       "params": "AppsUninstallParams",
       "grant": "credential.manage",
-      "lane": "requests"
+      "lane": "requests",
+      "result": "AppsUninstallResult"
     },
     "apps.issueCredential": {
       "params": "AppsIssueCredentialParams",
       "grant": "credential.manage",
-      "lane": "requests"
+      "lane": "requests",
+      "result": "AppsIssueCredentialResult"
     },
     "apps.revokeCredentials": {
       "params": "AppsRevokeCredentialsParams",
       "grant": "credential.manage",
-      "lane": "requests"
+      "lane": "requests",
+      "result": "AppsRevokeCredentialsResult"
     },
     "apps.stop": {
       "params": "AppsStopParams",
       "grant": "credential.manage",
-      "lane": "requests"
+      "lane": "requests",
+      "result": "AppsStopResult"
+    },
+    "apps.transferBegin": {
+      "params": "AppsTransferBeginParams",
+      "grant": "credential.manage",
+      "lane": "requests",
+      "result": "AppsTransferBeginResult"
+    },
+    "apps.transferWrite": {
+      "params": "AppsTransferWriteParams",
+      "grant": "credential.manage",
+      "lane": "requests",
+      "result": "AppsTransferWriteResult"
+    },
+    "apps.transferRead": {
+      "params": "AppsTransferReadParams",
+      "grant": "credential.manage",
+      "lane": "requests",
+      "result": "AppsTransferReadResult"
     },
     "phone.endpoint": {
       "params": "PhoneEndpointParams",
       "grant": "server.read",
-      "lane": "requests"
+      "lane": "requests",
+      "result": "PhoneDiscovery"
     },
     "phone.authorize": {
       "params": "PhoneAuthorizeParams",
       "grant": "credential.manage",
-      "lane": "requests"
+      "lane": "requests",
+      "result": "PhoneAuthorizationStatus"
     },
     "phone.status": {
       "params": "PhoneStatusParams",
       "grant": "credential.manage",
-      "lane": "requests"
+      "lane": "requests",
+      "result": "PhoneAuthorizationStatus"
     },
     "pairing.create": {
       "params": "PairingCreateParams",
       "grant": "credential.manage",
-      "lane": "requests"
+      "lane": "requests",
+      "result": "PairingCreateResult"
     },
     "pairing.pending": {
       "params": null,
       "grant": "credential.manage",
-      "lane": "requests"
+      "lane": "requests",
+      "result": "PairingPendingResult"
     },
     "pairing.status": {
       "params": "PairingInvitationParams",
       "grant": "credential.manage",
-      "lane": "requests"
+      "lane": "requests",
+      "result": "PairingOwnerStatus"
     },
     "pairing.approve": {
       "params": "PairingApproveParams",
       "grant": "credential.manage",
-      "lane": "requests"
+      "lane": "requests",
+      "result": "PairingApproveResult"
     },
     "pairing.deny": {
       "params": "PairingInvitationParams",
       "grant": "credential.manage",
-      "lane": "controls"
+      "lane": "controls",
+      "result": "PairingOwnerStatus"
     },
     "pairing.cancel": {
       "params": "PairingInvitationParams",
       "grant": "credential.manage",
-      "lane": "controls"
+      "lane": "controls",
+      "result": "PairingOwnerStatus"
     },
     "pairing.setLinking": {
       "params": "PairingSetLinkingParams",
       "grant": "credential.manage",
-      "lane": "requests"
+      "lane": "requests",
+      "result": "PairingSetLinkingResult"
     },
     "pairing.setTunnel": {
       "params": "PairingSetTunnelParams",
       "grant": "credential.manage",
-      "lane": "requests"
+      "lane": "requests",
+      "result": "PairingSetTunnelResult"
     },
     "pairing.tunnel": {
       "params": null,
       "grant": "credential.manage",
-      "lane": "requests"
+      "lane": "requests",
+      "result": "PairingTunnelResult"
     },
     "github.liveEvents": {
       "params": "GithubLiveEventsParams",
       "grant": "credential.manage",
-      "lane": "requests"
+      "lane": "requests",
+      "result": "GithubConnection"
     },
     "github.status": {
       "params": null,
       "grant": "credential.manage",
-      "lane": "requests"
+      "lane": "requests",
+      "result": "GithubConnection"
     },
     "github.connect": {
       "params": null,
       "grant": "credential.manage",
-      "lane": "requests"
+      "lane": "requests",
+      "result": "GithubConnection"
     },
     "devices.list": {
       "params": null,
       "grant": "server.read",
-      "lane": "requests"
+      "lane": "requests",
+      "result": "DevicesListResult"
     },
     "github.cancel": {
       "params": null,
       "grant": "credential.manage",
-      "lane": "requests"
+      "lane": "requests",
+      "result": "GithubConnection"
     },
     "github.disconnect": {
       "params": null,
       "grant": "credential.manage",
-      "lane": "requests"
+      "lane": "requests",
+      "result": "GithubConnection"
     },
     "github.repositories": {
       "params": null,
       "grant": "credential.manage",
-      "lane": "requests"
+      "lane": "requests",
+      "result": "GithubRepositoriesResult"
     },
     "peer.enroll": {
       "params": "PeerEnrollParams",
       "grant": "credential.manage",
-      "lane": "requests"
+      "lane": "requests",
+      "result": "PeerGateway"
     },
     "peer.list": {
       "params": null,
       "grant": "credential.manage",
-      "lane": "requests"
+      "lane": "requests",
+      "result": "PeerListResult"
     },
     "peer.forget": {
       "params": "PeerForgetParams",
       "grant": "credential.manage",
-      "lane": "requests"
+      "lane": "requests",
+      "result": "PeerGateway"
     },
     "peer.relay": {
       "params": "PeerRelayParams",
       "grant": "credential.manage",
-      "lane": "requests"
+      "lane": "requests",
+      "result": "PeerGateway"
     },
     "peer.follow": {
       "params": "PeerFollowParams",
       "grant": "credential.manage",
-      "lane": "requests"
+      "lane": "requests",
+      "result": "PeerFollowResult"
     },
     "grants.subscribe": {
       "params": "GrantsSubscribeParams",
       "grant": "conversation.write",
-      "lane": "requests"
+      "lane": "requests",
+      "result": "ConversationSubscribeResult"
     },
     "grants.page": {
       "params": "GrantsPageParams",
       "grant": "conversation.write",
-      "lane": "requests"
+      "lane": "requests",
+      "result": null
     },
     "grants.unsubscribe": {
       "params": "GrantsUnsubscribeParams",
       "grant": "conversation.write",
-      "lane": "requests"
+      "lane": "requests",
+      "result": "ConversationSubscribeResult"
     },
     "conversation.subscribe": {
       "params": "ConversationSubscribeParams",
       "grant": "conversation.write",
-      "lane": "requests"
+      "lane": "requests",
+      "result": "ConversationSubscribeResult"
     },
     "conversation.subscribeList": {
       "params": "ConversationSubscribeListParams",
       "grant": "conversation.write",
-      "lane": "requests"
+      "lane": "requests",
+      "result": "ConversationSubscribeResult"
     },
     "conversation.unsubscribe": {
       "params": "ConversationUnsubscribeParams",
       "grant": "conversation.write",
-      "lane": "requests"
+      "lane": "requests",
+      "result": "ConversationSubscribeResult"
     },
     "conversation.share": {
       "params": "ConversationShareParams",
       "grant": "credential.manage",
-      "lane": "requests"
+      "lane": "requests",
+      "result": "ConversationShareResult"
     },
     "conversation.unshare": {
       "params": "ConversationUnshareParams",
       "grant": "credential.manage",
-      "lane": "requests"
+      "lane": "requests",
+      "result": "ConversationMutationResult"
     },
     "conversation.shares": {
       "params": "ConversationSharesParams",
       "grant": "credential.manage",
-      "lane": "requests"
+      "lane": "requests",
+      "result": "ConversationSharesResult"
     },
     "conversation.permissionRules": {
       "params": "ConversationPermissionRulesParams",
       "grant": "conversation.write",
-      "lane": "requests"
+      "lane": "requests",
+      "result": "ConversationPermissionRulesResult"
     },
     "conversation.revokePermissionRule": {
       "params": "ConversationRevokePermissionRuleParams",
       "grant": "conversation.write",
-      "lane": "requests"
+      "lane": "requests",
+      "result": "ConversationRevokePermissionRuleResult"
     },
     "workspace.publish": {
       "params": "WorkspacePublishParams",
       "grant": "conversation.write",
-      "lane": "requests"
+      "lane": "requests",
+      "result": "WorkspacePublishResult"
     },
     "workspace.answer": {
       "params": "WorkspaceAnswerParams",
       "grant": "conversation.write",
-      "lane": "requests"
+      "lane": "requests",
+      "result": "WorkspaceAnswerResult"
     },
     "workspace.arrange": {
       "params": "WorkspaceArrangeParams",
       "grant": "conversation.write",
-      "lane": "requests"
+      "lane": "requests",
+      "result": "WorkspaceControlResult"
     },
     "workspace.closePane": {
       "params": "WorkspaceClosePaneParams",
       "grant": "conversation.write",
-      "lane": "requests"
+      "lane": "requests",
+      "result": "WorkspaceControlResult"
     },
     "channel.create": {
       "params": "ChannelCreateParams",
       "grant": "conversation.write",
-      "lane": "requests"
+      "lane": "requests",
+      "result": "ChannelCreateResult"
     },
     "channel.list": {
       "params": "ChannelListParams",
       "grant": "conversation.write",
-      "lane": "requests"
+      "lane": "requests",
+      "result": "ChannelListResult"
     },
     "channel.setCoordinator": {
       "params": "ChannelSetCoordinatorParams",
       "grant": "conversation.write",
-      "lane": "requests"
+      "lane": "requests",
+      "result": "ChannelSetCoordinatorResult"
     },
     "channel.setHome": {
       "params": "ChannelSetHomeParams",
       "grant": "conversation.write",
-      "lane": "requests"
+      "lane": "requests",
+      "result": "ChannelSetHomeResult"
     },
     "channel.folderPack": {
       "params": "ChannelFolderPackParams",
       "grant": "conversation.write",
-      "lane": "requests"
+      "lane": "requests",
+      "result": "ChannelFolderPackResult"
     },
     "channel.folderRead": {
       "params": "ChannelFolderReadParams",
       "grant": "conversation.write",
-      "lane": "requests"
+      "lane": "requests",
+      "result": "ChannelFolderReadResult"
     },
     "channel.folderSeed": {
       "params": "ChannelFolderSeedParams",
       "grant": "conversation.write",
-      "lane": "requests"
+      "lane": "requests",
+      "result": "ChannelFolderSeedResult"
     },
     "replyStyle.read": {
       "params": "ReplyStyleReadParams",
       "grant": "conversation.write",
-      "lane": "requests"
+      "lane": "requests",
+      "result": "ReplyStyles"
     },
     "replyStyle.set": {
       "params": "ReplyStyleSetParams",
       "grant": "conversation.write",
-      "lane": "requests"
+      "lane": "requests",
+      "result": "ReplyStyles"
     },
     "conversation.subscribeEvents": {
       "params": "ConversationSubscribeEventsParams",
       "grant": "conversation.write",
-      "lane": "requests"
+      "lane": "requests",
+      "result": "ConversationSubscribeResult"
     },
     "conversation.readEarlier": {
       "params": "ConversationReadEarlierParams",
       "grant": "conversation.write",
-      "lane": "requests"
+      "lane": "requests",
+      "result": "ConversationEarlier"
     },
     "conversation.peek": {
       "params": "ConversationReadParams",
       "grant": "conversation.write",
-      "lane": "requests"
+      "lane": "requests",
+      "result": "ConversationPeekResult"
     },
     "conversation.setModel": {
       "params": "ConversationSetModelParams",
       "grant": "conversation.write",
-      "lane": "requests"
+      "lane": "requests",
+      "result": "ConversationSetModelResult"
     },
     "conversation.switchAgent": {
       "params": "ConversationSwitchAgentParams",
       "grant": "conversation.write",
-      "lane": "requests"
+      "lane": "requests",
+      "result": "ConversationMutationResult"
     },
     "conversation.fork": {
       "params": "ConversationForkParams",
       "grant": "conversation.write",
-      "lane": "requests"
+      "lane": "requests",
+      "result": "ConversationCreateResult"
     },
     "vault.status": {
       "params": null,
       "grant": "credential.manage",
-      "lane": "requests"
+      "lane": "requests",
+      "result": "VaultStatus"
     },
     "vault.setup": {
       "params": "VaultPassphraseParams",
       "grant": "credential.manage",
-      "lane": "requests"
+      "lane": "requests",
+      "result": "VaultStatus"
     },
     "vault.unlock": {
       "params": "VaultPassphraseParams",
       "grant": "credential.manage",
-      "lane": "requests"
+      "lane": "requests",
+      "result": "VaultStatus"
     },
     "vault.changePassphrase": {
       "params": "VaultPassphraseParams",
       "grant": "credential.manage",
-      "lane": "requests"
+      "lane": "requests",
+      "result": "VaultPassphraseChangeStatus"
     },
     "vault.lock": {
       "params": null,
       "grant": "credential.manage",
-      "lane": "requests"
+      "lane": "requests",
+      "result": "VaultStatus"
     },
     "boat.status": {
       "params": null,
       "grant": "credential.manage",
-      "lane": "requests"
+      "lane": "requests",
+      "result": "BoatStatus"
     },
     "boat.save": {
       "params": "BoatSaveParams",
       "grant": "credential.manage",
-      "lane": "requests"
+      "lane": "requests",
+      "result": "BoatStatus"
     },
     "boat.signIn": {
       "params": null,
       "grant": "credential.manage",
-      "lane": "requests"
+      "lane": "requests",
+      "result": "BoatStatus"
     },
     "boat.cancelSignIn": {
       "params": null,
       "grant": "credential.manage",
-      "lane": "requests"
+      "lane": "requests",
+      "result": "BoatStatus"
     },
     "boat.disconnect": {
       "params": null,
       "grant": "credential.manage",
-      "lane": "requests"
+      "lane": "requests",
+      "result": "BoatStatus"
     },
     "agent37.status": {
       "params": null,
       "grant": "credential.manage",
-      "lane": "requests"
+      "lane": "requests",
+      "result": "Agent37Status"
     },
     "agent37.save": {
       "params": "Agent37SaveParams",
       "grant": "credential.manage",
-      "lane": "requests"
+      "lane": "requests",
+      "result": "Agent37Status"
     },
     "agent37.disconnect": {
       "params": null,
       "grant": "credential.manage",
-      "lane": "requests"
+      "lane": "requests",
+      "result": "Agent37Status"
     },
     "cloud.read": {
       "params": null,
       "grant": "credential.manage",
-      "lane": "requests"
+      "lane": "requests",
+      "result": "CloudChoice"
     },
     "cloud.choose": {
       "params": "CloudChooseParams",
       "grant": "credential.manage",
-      "lane": "requests"
+      "lane": "requests",
+      "result": "CloudChoice"
     },
     "preview.open": {
       "params": "PreviewOpenParams",
       "grant": "credential.manage",
-      "lane": "requests"
+      "lane": "requests",
+      "result": null
     },
     "cloud.boxes.list": {
       "params": null,
       "grant": "credential.manage",
-      "lane": "requests"
+      "lane": "requests",
+      "result": "CloudBoxesListResult"
     },
     "cloud.boxes.create": {
       "params": "CloudBoxCreateParams",
       "grant": "credential.manage",
-      "lane": "requests"
+      "lane": "requests",
+      "result": "CloudBoxCreateResult"
     },
     "cloud.boxes.ensure": {
       "params": "CloudBoxEnsureParams",
       "grant": "credential.manage",
-      "lane": "requests"
+      "lane": "requests",
+      "result": "CloudBoxCreateResult"
     },
     "cloud.boxes.wake": {
       "params": "CloudBoxIdParams",
       "grant": "credential.manage",
-      "lane": "requests"
+      "lane": "requests",
+      "result": "CloudBoxWakeResult"
     },
     "cloud.boxes.sleep": {
       "params": "CloudBoxIdParams",
       "grant": "credential.manage",
-      "lane": "requests"
+      "lane": "requests",
+      "result": "CloudBoxResult"
     },
     "cloud.boxes.rename": {
       "params": "CloudBoxRenameParams",
       "grant": "credential.manage",
-      "lane": "requests"
+      "lane": "requests",
+      "result": "CloudBoxResult"
     },
     "cloud.boxes.delete": {
       "params": "CloudBoxIdParams",
       "grant": "credential.manage",
-      "lane": "requests"
+      "lane": "requests",
+      "result": "CloudBoxDeleteResult"
     },
     "conversation.webhook.cursor": {
       "params": "ConversationWebhookCursorParams",
       "grant": "credential.manage",
-      "lane": "requests"
+      "lane": "requests",
+      "result": "ConversationWebhookCursorResult"
     },
     "conversation.webhook.reset": {
       "params": "ConversationWebhookResetParams",
       "grant": "credential.manage",
-      "lane": "requests"
+      "lane": "requests",
+      "result": "ConversationWebhookResetResult"
     },
     "voice.status": {
       "params": null,
       "grant": "credential.manage",
-      "lane": "requests"
+      "lane": "requests",
+      "result": "VoiceStatus"
     },
     "voice.saveKey": {
       "params": "VoiceSaveKeyParams",
       "grant": "credential.manage",
-      "lane": "requests"
+      "lane": "requests",
+      "result": "VoiceStatus"
     },
     "voice.forgetKey": {
       "params": null,
       "grant": "credential.manage",
-      "lane": "requests"
+      "lane": "requests",
+      "result": "VoiceStatus"
     },
     "voice.startCall": {
       "params": "VoiceStartCallParams",
       "grant": "conversation.write",
-      "lane": "requests"
+      "lane": "requests",
+      "result": "VoiceCall"
     },
     "terminal.open": {
       "params": "TerminalOpenParams",
       "grant": "credential.manage",
-      "lane": "requests"
+      "lane": "requests",
+      "result": "TerminalOpenResult"
     },
     "terminal.list": {
       "params": null,
       "grant": "credential.manage",
-      "lane": "requests"
+      "lane": "requests",
+      "result": "TerminalListResult"
     },
     "terminal.attach": {
       "params": "TerminalViewParams",
       "grant": "credential.manage",
-      "lane": "requests"
+      "lane": "requests",
+      "result": "EmptyResult"
     },
     "terminal.focus": {
       "params": "TerminalViewParams",
       "grant": "credential.manage",
-      "lane": "requests"
+      "lane": "requests",
+      "result": "EmptyResult"
     },
     "terminal.fit": {
       "params": "TerminalViewParams",
       "grant": "credential.manage",
-      "lane": "requests"
+      "lane": "requests",
+      "result": "EmptyResult"
     },
     "terminal.detach": {
       "params": "TerminalDetachParams",
       "grant": "credential.manage",
-      "lane": "requests"
+      "lane": "requests",
+      "result": "EmptyResult"
     },
     "terminal.input": {
       "params": "TerminalInputParams",
       "grant": "credential.manage",
-      "lane": "requests"
+      "lane": "requests",
+      "result": "EmptyResult"
     },
     "terminal.history": {
       "params": "TerminalHistoryParams",
       "grant": "credential.manage",
-      "lane": "requests"
+      "lane": "requests",
+      "result": "EmptyResult"
     },
     "terminal.close": {
       "params": "TerminalCloseParams",
       "grant": "credential.manage",
-      "lane": "requests"
+      "lane": "requests",
+      "result": "EmptyResult"
     },
     "terminal.rename": {
       "params": "TerminalRenameParams",
       "grant": "credential.manage",
-      "lane": "requests"
+      "lane": "requests",
+      "result": "EmptyResult"
     },
     "terminal.resumeSettings": {
       "params": null,
       "grant": "credential.manage",
-      "lane": "requests"
+      "lane": "requests",
+      "result": "TerminalResumeState"
     },
     "terminal.setResumeSettings": {
       "params": "TerminalResumeSettings",
       "grant": "credential.manage",
-      "lane": "requests"
+      "lane": "requests",
+      "result": "TerminalResumeState"
     },
     "terminal.forgetSaved": {
       "params": "TerminalForgetSavedParams",
       "grant": "credential.manage",
-      "lane": "requests"
+      "lane": "requests",
+      "result": "TerminalResumeState"
     },
     "issue.create": {
       "params": "IssueCreateParams",
       "grant": "conversation.write",
-      "lane": "requests"
+      "lane": "requests",
+      "result": "IssueCreateResult"
     },
     "issue.list": {
       "params": "IssueListParams",
       "grant": "conversation.write",
-      "lane": "requests"
+      "lane": "requests",
+      "result": "IssueListResult"
     },
     "issue.read": {
       "params": "IssueReadParams",
       "grant": "conversation.write",
-      "lane": "requests"
+      "lane": "requests",
+      "result": "IssueReadResult"
     },
     "issue.readText": {
       "params": "IssueReadTextParams",
       "grant": "conversation.write",
-      "lane": "requests"
+      "lane": "requests",
+      "result": "IssueReadTextResult"
     },
     "issue.update": {
       "params": "IssueUpdateParams",
       "grant": "conversation.write",
-      "lane": "requests"
+      "lane": "requests",
+      "result": "IssueUpdateResult"
     },
     "issue.setStatus": {
       "params": "IssueSetStatusParams",
       "grant": "conversation.write",
-      "lane": "requests"
+      "lane": "requests",
+      "result": "IssueSetStatusResult"
     },
     "issue.handOff": {
       "params": "IssueHandOffParams",
       "grant": "conversation.write",
-      "lane": "requests"
+      "lane": "requests",
+      "result": "IssueHandOffResult"
     },
     "issue.setHelper": {
       "params": "IssueSetHelperParams",
       "grant": "conversation.write",
-      "lane": "requests"
+      "lane": "requests",
+      "result": "IssueSetHelperResult"
     },
     "issue.comment": {
       "params": "IssueCommentParams",
       "grant": "conversation.write",
-      "lane": "requests"
+      "lane": "requests",
+      "result": "IssueCommentResult"
     },
     "issue.linkExternal": {
       "params": "IssueLinkExternalParams",
       "grant": "conversation.write",
-      "lane": "requests"
+      "lane": "requests",
+      "result": "IssueLinkExternalResult"
     },
     "changes.read": {
       "params": "ChangesReadParams",
       "grant": "conversation.write",
-      "lane": "changeReads"
+      "lane": "changeReads",
+      "result": "ChangesReadResult"
     },
     "changes.file": {
       "params": "ChangesFileParams",
       "grant": "conversation.write",
-      "lane": "changeReads"
+      "lane": "changeReads",
+      "result": "ChangesFileResult"
     },
     "changes.guide.read": {
       "params": "ChangesGuideReadParams",
       "grant": "conversation.write",
-      "lane": "changeReads"
+      "lane": "changeReads",
+      "result": "ChangesGuideReadResult"
     },
     "changes.guide.set": {
       "params": "ChangesGuideSetParams",
       "grant": "conversation.write",
-      "lane": "changeReads"
+      "lane": "changeReads",
+      "result": "ChangesGuideSetResult"
     },
     "issue.readSource": {
       "params": "IssueReadSourceParams",
       "grant": "conversation.write",
-      "lane": "requests"
+      "lane": "requests",
+      "result": "IssueSourceResult"
     },
     "issue.setSource": {
       "params": "IssueSetSourceParams",
       "grant": "conversation.write",
-      "lane": "requests"
+      "lane": "requests",
+      "result": "IssueSourceResult"
     },
     "issue.sync": {
       "params": "IssueSyncParams",
       "grant": "conversation.write",
-      "lane": "requests"
+      "lane": "requests",
+      "result": "IssueSyncResult"
     },
     "issue.readGithub": {
       "params": "IssueReadGithubParams",
       "grant": "conversation.write",
-      "lane": "requests"
+      "lane": "requests",
+      "result": "IssueReadGithubResult"
     },
     "issue.subscribe": {
       "params": "IssueSubscribeParams",
       "grant": "conversation.write",
-      "lane": "requests"
+      "lane": "requests",
+      "result": "IssueSubscribeResult"
     },
     "issue.page": {
       "params": "IssuePageParams",
       "grant": "conversation.write",
-      "lane": "requests"
+      "lane": "requests",
+      "result": "IssuePageResult"
     },
     "issue.unsubscribe": {
       "params": "IssueUnsubscribeParams",
       "grant": "conversation.write",
-      "lane": "requests"
+      "lane": "requests",
+      "result": "ConversationSubscribeResult"
     }
   },
   "events": {

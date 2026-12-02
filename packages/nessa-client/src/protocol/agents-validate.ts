@@ -17,11 +17,6 @@ function object(value: unknown): Record<string, unknown> {
   return value as Record<string, unknown>
 }
 
-function exact(value: Record<string, unknown>, keys: readonly string[]) {
-  if (Object.keys(value).some((key) => !keys.includes(key)))
-    throw new Error("Agent catalog response has unknown fields")
-}
-
 function text(value: Record<string, unknown>, key: string, max: number): string {
   const field = value[key]
   if (typeof field !== "string" || !field || utf8.encode(field).byteLength > max)
@@ -36,7 +31,6 @@ export function approvalModeChoices(value: unknown): ApprovalModeChoice[] {
   const seen = new Set<string>()
   for (const entry of value) {
     const item = object(entry)
-    exact(item, ["id", "name", "description"])
     const id = text(item, "id", 4)
     if (!modes.has(id) || seen.has(id)) throw new Error("Invalid agent approval mode")
     seen.add(id)
@@ -55,9 +49,7 @@ function hooksChoice(value: unknown): "off" | "on" {
 /** Validate one authenticated gateway catalog before it reaches a picker. */
 export function agentsList(value: unknown): AgentsListResult {
   const result = object(value)
-  exact(result, ["agents", "nativeHooks"])
   const hooks = object(result.nativeHooks)
-  exact(hooks, ["claude", "codex"])
   hooksChoice(hooks.claude)
   hooksChoice(hooks.codex)
   if (!Array.isArray(result.agents) || result.agents.length > bounds.maxConfiguredAgents)
@@ -65,7 +57,6 @@ export function agentsList(value: unknown): AgentsListResult {
   const agents = new Set<string>()
   for (const entry of result.agents) {
     const agent = object(entry)
-    exact(agent, ["agent", "defaultModel", "models"])
     const name = text(agent, "agent", 32)
     if (agents.has(name)) throw new Error("Repeated configured agent")
     agents.add(name)
@@ -75,14 +66,6 @@ export function agentsList(value: unknown): AgentsListResult {
     const models = new Set<string>()
     for (const entry of agent.models) {
       const model = object(entry)
-      exact(model, [
-        "modelId",
-        "displayName",
-        "maxContextWindowTokens",
-        "reasoning",
-        "imageInput",
-        "approvalModes",
-      ])
       const id = text(model, "modelId", 256)
       if (models.has(id)) throw new Error("Repeated agent model")
       models.add(id)
@@ -107,12 +90,10 @@ const installAgents = new Set<string>(Object.values(InstallableAgent))
 /** Validate supported offers before presenting download sizes or actions. */
 export function agentInstallOptions(value: unknown): AgentInstallOptionsResult {
   const result = object(value)
-  exact(result, ["agents"])
   if (!Array.isArray(result.agents)) throw new Error("Invalid installation offers")
   const seen = new Set<string>()
   for (const entry of result.agents) {
     const offer = object(entry)
-    exact(offer, ["agent", "version", "archiveBytes", "installed"])
     const agent = text(offer, "agent", 32)
     if (!installAgents.has(agent) || seen.has(agent))
       throw new Error("Invalid installation agent")
@@ -132,7 +113,6 @@ export function agentInstallOptions(value: unknown): AgentInstallOptionsResult {
 /** Validate confirmed installation independently of agent authentication. */
 export function agentInstallResult(value: unknown): AgentInstallResult {
   const result = object(value)
-  exact(result, ["agent", "version", "downloaded", "cleanupPending"])
   if (!installAgents.has(text(result, "agent", 32)))
     throw new Error("Invalid installation agent")
   text(result, "version", bounds.maxAgentInstallVersionBytes)
@@ -153,7 +133,6 @@ export function agentsSetNativeHooks(
   sent: { readonly agent: string; readonly requestId: string },
 ): AgentsSetNativeHooksResult {
   const result = object(value)
-  exact(result, ["requestId", "agent", "enabled"])
   const agent = text(result, "agent", 32)
   if (!hookAgents.has(agent)) throw new Error("Invalid native hooks agent")
   const requestId = nativeHooksRequestId(

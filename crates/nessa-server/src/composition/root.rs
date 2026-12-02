@@ -390,7 +390,11 @@ impl CompositionRoot {
                     .issues
                     .as_ref()
                     .and_then(|issues| issues.sources().cloned());
-                super::github_relay::start(&config, live, sources)
+                let linked = product
+                    .issues
+                    .as_ref()
+                    .and_then(|issues| issues.linked().cloned());
+                super::github_relay::start(&config, live, sources, linked)
             });
         let shutdown_product = product.clone();
         let mut router = http::router(product).layer(Extension(endpoint_identity));

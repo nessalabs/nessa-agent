@@ -33,6 +33,24 @@ controls are mapped in [stress review answer evidence](../docs/design/stress-rev
 A review disappearing does not confirm an answer, and a control ACK does not
 confirm provider tool completion.
 
+The packaged stress harness qualifies `connect-src` before running any steps.
+Its disposable Cloud Box fixture adds a WebSocket wildcard on `127.0.0.1`;
+bundled WebKit also matches HTTP on that address. The witness uses an unlisted
+loopback address instead and requires a native violation for that address as
+well as the refused fetch. A port rejection without that event is not evidence.
+
+Every stress step ends with no dialog open, or it fails naming the dialog it
+left: a dialog left behind covers the window, and the next step would fail on
+a click far from its cause. A step that restarts the gateway types the vault
+passphrase when the window asks again, because a restarted gateway starts
+locked once a passphrase is set. Stress rows are found by the title the
+gateway lists, cut at the published `maxConversationRenameCharacters`, so a
+long seed does not hide a chat.
+
+The chaos check expects a read to be refused as closed while an owner is being
+closed, or is kept after a selection change that could not be confirmed. Its
+final reads still have to open every conversation.
+
 Stress access scenarios name their fixture requirements explicitly. `full`
 (the default) requires the selected model to advertise Ask, Auto and Full;
 its existing success assertions are unchanged. `ask-only` requires only Ask
@@ -76,6 +94,7 @@ verification/
       conversation-unread/  screenshots the pull request shows for that check
     fixtures/
       settings-action-owners/ production native-hook/notice rows with controlled pending sources
+      style-writer/         production How agents talk control over an in-memory gateway
       sandbox-probes/      labelled host for visible isolation and navigation probes
       attachments-races/    real panel with controlled attachment host and scenario gateway effects
       onboarding-readiness/ real setup with stalled HTTP response and retry cases
@@ -85,6 +104,7 @@ verification/
       clock-snapshots/      public ClockProvider/useNow with injected time crossing a bucket between React reads
     scripts/
       settings-action-owners.mjs pending settings admission, rereads and source retirement
+      style-writer.mjs      the style writer types like the composer; a long style scrolls
       page-load-regression/ synthetic host diagnostic reproduction; see its README (#916)
       provider-sign-in.mjs compact login recovery geometry, keyboard launch and replacement
       attachments-races.mjs pending image admission and concurrent URL-drop refusals

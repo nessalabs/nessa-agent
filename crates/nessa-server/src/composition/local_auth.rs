@@ -17,8 +17,7 @@ use crate::{
             agent37_template, boat_cloud_box_image, boat_image, Agent37Provider,
             Agent37VaultSettings, BoatApp, BoatOAuthHttps, BoatProvider, FileCloudBoxAudit,
             FileCloudBoxStore, FileCloudChoice, LocalBoxHost, LocalBoxSettings, LoopbackCallbacks,
-            ProviderActiveWorkChecker, SdkAgent37Enrollment, VaultSettings,
-            WorkspaceCloudBoxProvider,
+            ProviderBoxGateway, SdkAgent37Enrollment, VaultSettings, WorkspaceCloudBoxProvider,
         },
     },
 };
@@ -29,6 +28,8 @@ use super::current_agent::{CurrentAgentResolver, CurrentAgentResolverInput};
 use super::keyed_profile::{is_keyed, keyed, EffectiveKeyedProfile, KeyedProfile};
 #[cfg(unix)]
 use super::warm_up::{CurrentOpenCodeWarmUp, PreparedRuntime};
+#[cfg(unix)]
+use crate::agents::application::{RefusedSignIns, SignInEvidenceStore, SignInObserver};
 #[cfg(unix)]
 use crate::conversation::infrastructure::NessaRecordWatches;
 #[cfg(unix)]
@@ -360,7 +361,7 @@ pub(super) async fn product_state(
                 },
             ],
             Arc::new(FileCloudBoxStore::new(namespace.join("cloud-boxes"))),
-            Arc::new(ProviderActiveWorkChecker::new(vec![
+            Arc::new(ProviderBoxGateway::new(vec![
                 (Cloud::Boat, box_provider, boat_cloud_box_image()),
                 (Cloud::Agent37, agent37_provider, agent37_template()),
             ])),
@@ -1885,6 +1886,11 @@ async fn conversations(
         nessa_conversation::infrastructure::LocalFolderFiles,
     ));
     service.bind_setup_steps(setup_steps);
+    let sign_in_evidence = Arc::new(SignInEvidenceStore::default());
+    service.bind_sign_in_reports(Arc::new(SignInObserver::new(
+        resolver.clone(),
+        sign_in_evidence.clone(),
+    )));
     if warm_current_opencode {
         warm_ups.push(StartupWarmUp::Current(resolver.clone()));
     }
@@ -1900,7 +1906,7 @@ async fn conversations(
         catalogue_reader,
         record_watches,
         catalogue_watches,
-        agent_probe: resolver,
+        agent_probe: Arc::new(RefusedSignIns::new(resolver, sign_in_evidence)),
         warm_ups,
         mcp,
         mcp_server_settings,

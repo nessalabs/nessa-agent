@@ -11,6 +11,9 @@
 
 /** Where a publish turn writes the file it publishes, under its folder. */
 export const PUBLISHED_PATH = "stress-outputs/report.md"
+/** The page a large-page turn publishes, past one socket frame once packaged. */
+export const LARGE_PAGE_PATH = "stress-outputs/large-page.html"
+export const LARGE_PAGE = `<!doctype html><title>Large</title><pre>${"0123456789abcdef\n".repeat(3_700)}</pre>`
 
 /** The phrase each kind of turn is asked by. */
 export const STRESS = {
@@ -40,14 +43,20 @@ export const STRESS = {
   pause: "stress pause",
   cut: "stress cut",
   fail: "stress fail",
+  /** Fails its first try for a passing reason; the gateway's retry of it completes. */
+  retryOnce: "stress retry once",
   limit: "stress usage limit",
   signIn: "stress sign in",
+  /** The harness's own frame for a login that expired mid-turn (not ACP's -32000). */
+  loginExpired: "stress login expired",
   delegate: "stress delegate",
   /**
    * Writes a file in its folder and publishes it to Outputs twice, with new
    * bytes the second time, then asks for a file outside the folder.
    */
   publish: "stress publish file",
+  /** Writes LARGE_PAGE in its folder and publishes it to Outputs. */
+  largePage: "stress large page publish",
   parentStop: "stress parent stop",
   ownedChild: "stress owned child",
   ownedSeed: "stress owned seed",
@@ -272,6 +281,10 @@ export const SAYS = {
   resumed: "Finished after the pause.",
   beforeFailure: "Before the failure.",
   failure: "the stress scenario failed this turn",
+  /** What the retried turn says once the gateway sends it again. */
+  recovered: "Recovered on the second try.",
+  /** The passing failure of the retry-once turn's first try. */
+  overloaded: "Provider overloaded (529). Try again shortly.",
   delegated: "Delegated to ",
   /** The first and second digests, the second's `kept`, and the outside file's refusal. */
   published: "Published: ",
@@ -483,6 +496,8 @@ export const RAISE_REVIEWS = 3
 const TOOL = "report_rows"
 export const PROVIDER_REVIEW = "Report the rows"
 export const PROVIDER_TOOL = TOOL
+export const OPENCODE_REVIEW = "read"
+export const CODEX_REVIEW = "Node version"
 
 const review = (title, args, allowedText, deniedText = SAYS.denied) => ({
   do: "permission",
@@ -610,8 +625,26 @@ export function stressScenario({
         when: STRESS.providerTool,
         steps: [
           ...(agent === "opencode"
-            ? [{ do: "opencode-read" }, { do: "text", chunks: [providerToolReply] }]
-            : [review(PROVIDER_REVIEW, {}, providerToolReply)]),
+            ? [
+                {
+                  do: "opencode-resource-review",
+                  on: {
+                    "allow-once": [{ do: "text", chunks: [providerToolReply] }],
+                    "deny-once": [{ do: "text", chunks: [SAYS.denied] }],
+                  },
+                },
+              ]
+            : agent === "codex"
+              ? [
+                  {
+                    do: "version-review",
+                    on: {
+                      "allow-once": [{ do: "text", chunks: [providerToolReply] }],
+                      "deny-once": [{ do: "text", chunks: [SAYS.denied] }],
+                    },
+                  },
+                ]
+              : [review(PROVIDER_REVIEW, {}, providerToolReply)]),
           { do: "end" },
         ],
       },
@@ -1017,6 +1050,20 @@ export function stressScenario({
         steps: [{ do: "auth-required" }],
       },
       {
+        when: STRESS.loginExpired,
+        steps: [{ do: "sign-in-expired" }],
+      },
+      {
+        // The gateway's retry of the retry-once turn: its notice, then the
+        // request. Listed first, as the first match answers.
+        when: "The request was:\n\n" + STRESS.retryOnce,
+        steps: [{ do: "text", chunks: [SAYS.recovered] }, { do: "end" }],
+      },
+      {
+        when: STRESS.retryOnce,
+        steps: [{ do: "fail", message: SAYS.overloaded }],
+      },
+      {
         when: STRESS.fail,
         steps: [
           { do: "text", chunks: [SAYS.beforeFailure] },
@@ -1098,6 +1145,21 @@ export function stressScenario({
               "${outside.error}",
             ],
           },
+          { do: "end" },
+        ],
+      },
+      {
+        when: STRESS.largePage,
+        steps: [
+          { do: "write", path: LARGE_PAGE_PATH, text: LARGE_PAGE },
+          {
+            do: "tool",
+            server: "nessa-agents",
+            tool: "publish_file",
+            arguments: { path: LARGE_PAGE_PATH },
+            save: "page",
+          },
+          { do: "text", chunks: [SAYS.published, "${page.digest}"] },
           { do: "end" },
         ],
       },

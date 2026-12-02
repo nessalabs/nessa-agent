@@ -16,21 +16,25 @@ sources:
   - crates/nessa-gateway/src/product/issue_github.rs
   - crates/nessa-gateway/src/product/subscription/issues.rs
   - crates/nessa-server/src/composition/issues.rs
+  - crates/nessa-server/src/composition/issue_linked_work.rs
+  - crates/nessa-server/src/composition/github_relay.rs
 diagramLinks: {}
 model:
   spec: tla/services/gateway/IssueLinkedWork.tla
   config: tla/services/gateway/IssueLinkedWork.cfg
 modelCheck:
   checker: tlc-1.7.4
-  date: 2026-11-30T11:31:56.832Z
+  date: 2026-12-02T08:11:47.019Z
   config: tla/services/gateway/IssueLinkedWork.cfg
-  modelDigest: 971ed5430a925519545c222b3c812adc3a8bbc21dfb75c9f3d04562495c48cab
-  states: 178
+  modelDigest: abc197a86c24baa7630ea24ea560001f4eb2270d1518b3e535f8dd6b2303d793
+  states: 427
   held:
     - SingleFlight
     - GenerationFence
     - BudgetRespected
     - NoLostInvalidation
+    - WebhookHonoured
+    - AnswerHonoursWebhook
   broke: []
   unchecked: []
 ---
@@ -55,7 +59,8 @@ read GitHub through their own tools.
 For each linked GitHub reference the fetch reads the issue. A pull request
 is kept as one. A plain issue is kept as a linked issue, and its timeline
 gives the pull requests that cross-reference it. Then each pull request
-is read with its check runs (on its head commit) and its reviews. Timelines,
+is read with its check runs and its combined commit status (both on its
+head commit; each status context counts as one check) and its reviews. Timelines,
 check runs and reviews are read page by page, up to ten pages of 100 each.
 At most 10 pull requests and 50 checks each are kept, with `truncated` past
 that. The roll-up and `checking` are worked out from every run read, before
@@ -77,6 +82,7 @@ stateDiagram-v2
     fetching --> limited: rate limited
     fresh --> stale: 30 s while a check runs, else 5 min
     stale --> fetching: ask
+    fresh --> stale: a webhook for one of its repositories
     limited --> stale: a minute passed, something held
     limited --> empty: a minute passed, nothing held
     fresh --> empty: sign-in ended or vault locked
@@ -97,6 +103,22 @@ stateDiagram-v2
   read is dropped, and a fetch from the old generation is thrown away when
   it lands. With no sign-in the answer is `issue_source_not_connected`,
   with no data.
+- **A webhook is a speed-up.** A `pull_request`, `check_run`,
+  `check_suite`, `workflow_run` or `pull_request_review` event for a
+  repository bound to the gateway's GitHub inbox makes every held read that
+  depends on that repository stale, and tells the feeds showing it once with
+  `issue.githubChanged`. A held read depends on the issue's links and on the
+  repositories of the pull requests and issues it found, so a pull request
+  opened from another repository counts. It reads nothing itself; the next
+  ask fetches. A fetch takes the webhook count when it starts, so what a
+  fetch running when a webhook lands reads is held but not fresh, and the
+  ask waiting on that fetch is answered not fresh too. Polls stay the
+  freshness authority: a webhook that never comes only leaves the read to
+  go stale on time.
+- **Every read shares one budget.** The reads go through the token's
+  budget and answer cache ([Share one GitHub budget and answer cache per sign-in](github-read-budget.md)),
+  with the agents' reads and the issue sync: nothing is sent while GitHub's
+  rate limit holds reads back, and each unchanged part comes back as a 304.
 - **A new read is told.** When a fetch reads something different from what
   was held, `LinkedWork` records the issue as changed and wakes the
   project's feeds. Each open feed sends `issue.githubChanged {issueId}`
@@ -131,7 +153,7 @@ sequenceDiagram
 ## Model coverage
 
 [IssueLinkedWork.tla](../../tla/services/gateway/IssueLinkedWork.tla)
-models GitHub's facts moving, the held read going stale, the rate limit
+models GitHub's facts moving, with or without a webhook, the held read going stale, the rate limit
 holding and lifting, a disconnect and reconnect, fetches that answer,
 fail or hit the limit, and open sheets taking notices. It checks:
 
@@ -141,5 +163,7 @@ fail or hit the limit, and open sheets taking notices. It checks:
 | GenerationFence | A held read is from the current sign-in generation, while signed in. |
 | BudgetRespected | No fetch starts while the rate limit holds reads back. |
 | NoLostInvalidation | When the held read differs from what open sheets were last told, a notice is on its way. |
+| WebhookHonoured | A held read taken before the last webhook is never fresh. |
+| AnswerHonoursWebhook | The ask that waited on a fetch is never told fresh past a webhook. |
 
 Negative controls are in `scripts/state-docs/probes/issues-github.mjs`.
