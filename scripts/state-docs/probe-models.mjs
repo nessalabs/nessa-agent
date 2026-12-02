@@ -16,6 +16,7 @@ import { probes as issuesAgents } from "./probes/issues-agents.mjs"
 import { probes as issuesGithub } from "./probes/issues-github.mjs"
 import { probes as projectTabs } from "./probes/project-tabs.mjs"
 import { probes as projectChats } from "./probes/project-chats.mjs"
+import { probes as projectTabsSplit } from "./probes/project-tabs-split.mjs"
 import { probes as turnProgress } from "./probes/turn-progress.mjs"
 import { probes as publishFile } from "./probes/publish-file.mjs"
 import { probes as chatDetails } from "./probes/chat-details.mjs"
@@ -38,6 +39,7 @@ const probes = [
   ...issuesGithub,
   ...projectTabs,
   ...projectChats,
+  ...projectTabsSplit,
   ...turnProgress,
   ...publishFile,
   ...chatDetails,

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest"
 import { loadWorkspace, openSession } from "../../../workspace/adapters/store/commands"
 import { selectFocusedSessionId } from "../../../workspace/adapters/store/selectors"
+import { paneIds } from "../../../workspace/application/workspace-state"
 import { workspaceActions } from "../../../workspace/adapters/store/slice"
 import { fakeSource, settle, testIndex, testStore } from "../../../workspace/testing"
 import { leadTab, neighbourOf, type NewTabChoice } from "../../model/project-tabs"
@@ -30,6 +31,7 @@ function fromNewTab(
   const tab = tabsOf(store.getState().issues.places, project).front
   dispatch(chooseInNewTab(project, tab, choice))
 }
+import { panesOf } from "../../../split-panes/model/pane-layout"
 
 const projects = ["desktop", "gateway"] as const
 const lead = (project: string) => `lead-${project}`
@@ -78,17 +80,17 @@ function check(store: Store, step: string) {
   if (places.shown.kind !== "project") return
   const tabs = tabsOf(places, places.shown.project)
   const front = tabs.tabs.find((tab) => tab.id === tabs.front)
-  const inFront = selectFocusedSessionId(state)
+  const shownIds = paneIds(state.workspace.panes)
   if (tabs.front === leadTab)
-    expect(inFront, `${step}: the lead tab draws another conversation`).toBe(
+    expect(shownIds, `${step}: the lead tab's chat is in no pane`).toContain(
       lead(places.shown.project),
     )
   if (front?.kind === "chat")
-    expect(inFront, `${step}: the chat tab draws another conversation`).toBe(
+    expect(shownIds, `${step}: the chat tab's chat is in no pane`).toContain(
       front.sessionId,
     )
   if (front?.kind === "chats" && front.peek !== null)
-    expect(inFront, `${step}: the peek draws another conversation`).toBe(front.peek)
+    expect(shownIds, `${step}: the peeked chat is in no pane`).toContain(front.peek)
   for (const tabs of Object.values(places.projects))
     for (const tab of tabs.tabs)
       if (tab.kind === "chats" && tab.peek !== null)
@@ -109,7 +111,7 @@ describe("project tabs against random runs", () => {
         const here = shown.kind === "project" ? shown.project : project
         const tabs = tabsOf(store.getState().issues.places, here).tabs
         const some = tabs.length ? tabs[pick(tabs.length)]?.id : undefined
-        const move = pick(19)
+        const move = pick(22)
         const name = `seed ${seed} step ${step} move ${move}`
         if (move === 0) store.dispatch(showProject(project))
         else if (move === 1) store.dispatch(showLead(project))
@@ -132,8 +134,8 @@ describe("project tabs against random runs", () => {
         else if (move === 11) store.dispatch(issuesActions.allShown())
         else if (move === 12) store.dispatch(issuesActions.newTaskAsked())
         else if (move === 13) fromNewTab(store, here, { kind: "chats" })
-        else if (move === 17) store.dispatch(issuesActions.newTabAdded({ project: here }))
-        else if (move === 18) {
+        else if (move === 20) store.dispatch(issuesActions.newTabAdded({ project: here }))
+        else if (move === 21) {
           const sessionId = [lead(here), ..."abcd"][pick(5)] as string
           const front = tabsOf(store.getState().issues.places, here).front
           store.dispatch(chooseInNewTab(here, front, { kind: "chat", sessionId }))
@@ -162,6 +164,25 @@ describe("project tabs against random runs", () => {
         } else if (move === 15)
           store.dispatch(peekChat(here, [lead(here), ..."abcd"][pick(5)] as string))
         else if (move === 16) store.dispatch(peekChat(here, null))
+        else if (move === 17)
+          store.dispatch(
+            workspaceActions.openedBeside({
+              sessionId: "abcd"[pick(4)] as string,
+              room: { width: 1400, height: 900, spare: 240 },
+            }),
+          )
+        else if (move === 18) {
+          const panes = store.getState().workspace.panes
+          const keys = panes ? panesOf(panes).map((pane) => pane.key) : []
+          const key = keys[pick(Math.max(1, keys.length))]
+          if (key !== undefined) store.dispatch(workspaceActions.focusPane({ pane: key }))
+        } else if (move === 19) {
+          const panes = store.getState().workspace.panes
+          const keys = panes ? panesOf(panes).map((pane) => pane.key) : []
+          const key = keys[pick(Math.max(1, keys.length))]
+          if (key !== undefined && keys.length > 1)
+            store.dispatch(workspaceActions.paneClosed({ pane: key }))
+        }
         check(store, name)
       }
     }
@@ -194,6 +215,43 @@ describe("project tabs against random runs", () => {
     const places = store.getState().issues.places
     expect(places.shown).toEqual({ kind: "project", project: "desktop" })
     expect(tabsOf(places, "desktop").front).toBe("chat:b")
+  })
+
+  it("keeps the tabs still while the drawn chat stays in a pane beside a split", async () => {
+    const store = await start()
+    store.dispatch(showProject("desktop"))
+    store.dispatch(showLead("desktop"))
+    const other = "d"
+    const room = { width: 1400, height: 900, spare: 240 }
+    store.dispatch(workspaceActions.openedBeside({ sessionId: other, room }))
+    const panes = () => store.getState().workspace.panes
+    expect(paneIds(panes())).toEqual(expect.arrayContaining([lead("desktop"), other]))
+    expect(store.getState().issues.places.shown).toEqual({
+      kind: "project",
+      project: "desktop",
+    })
+    expect(tabsOf(store.getState().issues.places, "desktop").front).toBe(leadTab)
+    for (const pane of panesOf(panes()!)) {
+      store.dispatch(workspaceActions.focusPane({ pane: pane.key }))
+      expect(store.getState().issues.places.shown).toEqual({
+        kind: "project",
+        project: "desktop",
+      })
+    }
+    const leadPane = panesOf(panes()!).find((pane) => pane.item.includes(lead("desktop")))
+    const besidePane = panesOf(panes()!).find((pane) => pane.item.includes(other))
+    store.dispatch(workspaceActions.focusPane({ pane: besidePane!.key }))
+    store.dispatch(workspaceActions.paneClosed({ pane: leadPane!.key }))
+    expect(paneIds(panes())).toEqual([other])
+    expect(store.getState().issues.places.shown).toEqual({
+      kind: "project",
+      project: "gateway",
+    })
+    store.dispatch(showLead("desktop"))
+    expect(paneIds(panes())).toEqual([lead("desktop")])
+    store.dispatch(workspaceActions.openSession({ sessionId: "b" }))
+    expect(paneIds(panes())).not.toContain(lead("desktop"))
+    expect(tabsOf(store.getState().issues.places, "desktop").front).toBe("chat:b")
   })
 
   it("follows Open thread into the chat tab when the pane already holds it", async () => {

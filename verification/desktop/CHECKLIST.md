@@ -1241,8 +1241,13 @@ in its sandbox". Every row of the bridge's design table is a jsdom test
   icon, and its heading shows no count. A click peeks at a chat over the
   list, live, with its composer; J and K step the peek and Escape closes it;
   Open as a tab puts the chat in the Chats tab's place; ⌘-click opens it in
-  a tab right of Chats, behind it; the sort orders the list. _Check:_ stress
-  step `projectChats`.
+  a tab right of Chats, behind it; the sort orders the list. A chat in a
+  tab has no header row: no name, no pane ×, the details and ⋯ buttons in
+  the sheet's top-right corner, and the transcript starting within 24 px of
+  the sheet's top. Opening another project's chat beside it and clicking
+  between the two panes leaves the front tab and the strip as they were. The
+  first tab starts at the sheet's left edge. _Check:_ stress step
+  `projectChats`.
 - [ ] **⌘-click opens a task behind.** On a list row, a sub-task row, a board
   card or "part of #N", the task gets a tab and the front tab stays; clicking
   that tab shows the task's page, and Back goes to the Tasks tab. _Check:_
@@ -1546,6 +1551,14 @@ publish, and refuses nothing the gateway would judge.
   series, once. _Check:_
   `mcp-servers-gateway.mjs --only done-when` (needs the agent signed in on the
   machine). "Once" depends on #418's fix (#421) being in the tree.
+
+- [ ] **The style writer types like the composer.** In How agents talk, the
+  Your own writer's field draws at `--desktop-text-read` with a 1.55 line
+  height and 12px × 14px padding, never smaller than the dialog's description;
+  40 lines keep it within 40% of the window, scrolling inside, with Save still
+  in the window. _Check:_ [`style-writer.mjs`](scripts/style-writer.mjs), both
+  engines, over the production control and an in-memory gateway
+  (`fixtures/style-writer/`).
 
 ## Icon buttons (#632)
 

@@ -480,6 +480,8 @@ jobs:
         run: node verification/desktop/scripts/usage-limit.mjs --channel bundled --out "$STRESS_EVIDENCE/usage-limit.json" --shots "$STRESS_EVIDENCE/usage-limit"
       - name: Verify the chat details card and Outputs in both browsers
         run: node verification/desktop/scripts/chat-details.mjs --engine chromium,webkit --channel bundled --out "$STRESS_EVIDENCE/chat-details.json"
+      - name: Verify the style writer's typing in both browsers
+        run: node verification/desktop/scripts/style-writer.mjs --engine chromium,webkit --channel bundled --out "$STRESS_EVIDENCE/style-writer.json"
       - name: Verify pane dragging after deferred fitting in both browsers
         run: node verification/desktop/scripts/drag.mjs --engine chromium,webkit --layout columns --channel bundled --only resize-mid-drag,return-interrupted --out "$STRESS_EVIDENCE/drag.json"
       # Focused webhook coverage supplements the complete default run in
