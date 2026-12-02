@@ -72,6 +72,7 @@ mod tests {
         json!({"text": text, "status": status})
     }
 
+    #[cfg(unix)]
     #[test]
     fn the_tool_is_served_where_the_view_looks_for_it() {
         assert_eq!(
