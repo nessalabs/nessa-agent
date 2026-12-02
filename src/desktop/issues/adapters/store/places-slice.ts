@@ -1,6 +1,6 @@
 import { createSlice, type PayloadAction } from "@reduxjs/toolkit"
 import * as tabsModel from "../../model/project-tabs"
-import { noTabs, type ProjectTabs } from "../../model/project-tabs"
+import { noTabs, type NewTabChoice, type ProjectTabs } from "../../model/project-tabs"
 import type { ChatsSort } from "../../model/project-chats"
 
 export type IssuesShown =
@@ -12,7 +12,7 @@ export type IssuesShown =
 export interface PlacesState {
   readonly shown: IssuesShown
   readonly projects: Readonly<Record<string, ProjectTabs>>
-  readonly browsers: number
+  readonly opened: number
   readonly creating: boolean
   readonly sorts: Readonly<Record<string, ChatsSort>>
 }
@@ -20,7 +20,7 @@ export interface PlacesState {
 const initialState: PlacesState = {
   shown: { kind: "all" },
   projects: {},
-  browsers: 0,
+  opened: 0,
   creating: false,
   sorts: {},
 }
@@ -84,10 +84,23 @@ const placesSlice = createSlice({
       change(state, payload.project, (tabs) => tabsModel.select(tabs, payload.tab)),
     tabClosed: (state, { payload }: PayloadAction<Opening & { tab: string }>) =>
       change(state, payload.project, (tabs) => tabsModel.close(tabs, payload.tab)),
-    tasksAdded: (state, { payload }: PayloadAction<Project>) =>
-      change(state, payload.project, tabsModel.addTasks),
-    chatsAdded: (state, { payload }: PayloadAction<Project>) =>
-      change(state, payload.project, tabsModel.addChats),
+    newTabAdded: (state, { payload }: PayloadAction<Project>) => {
+      const opened = state.opened + 1
+      return {
+        ...change(state, payload.project, (tabs) => tabsModel.addNewTab(tabs, opened)),
+        opened,
+      }
+    },
+    newTabChosen: (
+      state,
+      { payload }: PayloadAction<Opening & { tab: string; choice: NewTabChoice }>,
+    ) => {
+      const opened = state.opened + 1
+      const next = change(state, payload.project, (tabs) =>
+        tabsModel.fromNewTab(tabs, payload.tab, payload.choice, opened),
+      )
+      return next === state ? state : { ...next, opened }
+    },
     chatPicked: (
       state,
       {
@@ -116,15 +129,6 @@ const placesSlice = createSlice({
       ),
     backToList: (state, { payload }: PayloadAction<Project>) =>
       change(state, payload.project, tabsModel.backToList),
-    browserAdded: (state, { payload }: PayloadAction<Project & { url: string }>) => {
-      const browsers = state.browsers + 1
-      return {
-        ...change(state, payload.project, (tabs) =>
-          tabsModel.addBrowser(tabs, browsers, payload.url),
-        ),
-        browsers,
-      }
-    },
     newTaskAsked: (state) => {
       if (state.shown.kind === "project")
         return {

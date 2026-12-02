@@ -111,8 +111,8 @@ await main(meta, async ({ options, rep, url }) => {
         .locator(".project-tabs [role=tab][aria-selected=true]")
         .getAttribute("data-tab")
       if (front !== "lead") throw new Error(`a project opens on its ${front} tab`)
-      await page.getByRole("button", { name: "Open a tab" }).click()
-      await page.getByRole("menuitem", { name: /^Tasks/ }).click()
+      await page.getByRole("button", { name: "New tab", exact: true }).click()
+      await page.locator(".project-new-tab-tile", { hasText: "Tasks" }).click()
       await need(page, ".project-page .issues-view[data-project]", "the Tasks tab")
       await page.waitForFunction(
         () => document.querySelectorAll(".issues-list-row").length > 0,

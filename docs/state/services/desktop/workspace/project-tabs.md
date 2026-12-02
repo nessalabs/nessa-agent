@@ -15,6 +15,10 @@ sources:
   - src/desktop/issues/adapters/store/project-tabs-root.ts
   - src/desktop/issues/adapters/store/project-tabs-commands.ts
   - src/desktop/issues/ui/project-page.tsx
+  - src/desktop/issues/ui/tab-keys.ts
+  - src/desktop/issues/ui/new-tab.tsx
+  - src/desktop/issues/model/new-tab.ts
+  - src/desktop/issues/model/tab-width.ts
 diagramLinks: {}
 model:
   spec: tla/services/desktop/workspace/ProjectTabs.tla
@@ -45,7 +49,7 @@ modelCheck:
 
 In the Tasks layout a project is a page of tabs. The first tab is always the
 project's **lead**: the chat with its coordinator. It cannot be closed. The
-+ menu adds the other kinds, each at most once per subject:
++ button opens a New tab, which turns into the other kinds, each at most once per subject:
 
 - **Tasks**, the project's list or board, with a task page held inside it.
 - **A task**, opened with Command-click on a task anywhere (a list row, a
@@ -54,6 +58,7 @@ project's **lead**: the chat with its coordinator. It cannot be closed. The
 - **A chat**, a new chat in the project, or a thread the workspace brings
   forward.
 - **A browser**, drawn by the window's native browser view.
+- **A New tab**, which becomes whichever of these is chosen in it.
 
 One click on a project in the sidebar brings back the tab that was last in
 front there. A double click always goes to the lead with the caret in its
@@ -86,12 +91,12 @@ stateDiagram-v2
     Panes --> Project: click a project
     state Project {
         [*] --> Lead
-        Lead --> Tasks: + Tasks, Command-N
+        Lead --> Tasks: New tab's Tasks, Command-N
         Tasks --> TaskPage: click a task
         TaskPage --> Tasks: Back
         Tasks --> TaskTab: select a task tab
         TaskTab --> Tasks: Back
-        Lead --> Chat: + New chat, a thread comes forward
+        Lead --> Chat: New tab's New chat, a thread comes forward
         Chat --> Lead: close (no neighbour)
     }
 ```
@@ -111,13 +116,82 @@ stateDiagram-v2
   when the workspace lets go of its empty draft; choosing the tab opens an
   empty chat under the same id again.
 - **Command-N.** In this layout it asks for a new task: in a project it
-  opens or selects the Tasks tab (the same move as + Tasks) and the dialog
+  opens or selects the Tasks tab (the same as choosing Tasks in a New tab) and the dialog
   opens there.
 
 Nothing here waits on the gateway, so no answer can come back late. Every
 move is a synchronous change of the store, and the one async source, the
 workspace's own pane changes, is read after each reduction rather than
 remembered.
+
+## New tab
+
++ and Command-T open a **New tab** at the end of the row and bring it to the
+front, with the caret in its field. The field reads what is typed: an address
+offers "Open" that site, anything else lists the project's matching chats
+and a web search. Below it, tiles open Tasks, Chats, a new chat or an empty
+browser. What is chosen takes the New tab's place in the row
+(`fromNewTab`); a kind that is already open (Tasks, Chats, a chat that has
+its tab, the lead) is selected instead and the New tab closes. A new chat
+closes the New tab and opens the way a new chat always does.
+
+```mermaid
+stateDiagram-v2
+    [*] --> NewTab: + or Command-T
+    NewTab --> Browser: Enter on an address or a search (in place)
+    NewTab --> Tasks: Tasks tile (in place, or select the open one)
+    NewTab --> Chats: Chats tile (in place, or select the open one)
+    NewTab --> Chat: a chat row (in place, or select its tab)
+    NewTab --> Lead: the lead's chat row
+    NewTab --> [*]: close, or New chat
+```
+
+`new-tab.test.ts` runs every choice from every starting row: no New tab is
+left, no tab is open twice, the chosen tab is in front and sits where the New
+tab was. The random runs in `project-tabs-root.test.ts` mix New tab moves
+with every other move.
+
+## Tab keys
+
+Each tab type declares its own chords in one table
+(`src/desktop/issues/ui/tab-keys.ts`), and the page declares the chords that
+hold on every tab. The tab in front decides: its own chord wins, then a page
+chord it does not take. The keys hold no state of their own. They read the
+front tab the places slice already owns, so a key can never act for a tab
+that is no longer in front.
+
+| Chord | Lead, Tasks, a task, Chats, a chat | Browser | New tab |
+| --- | --- | --- | --- |
+| Command-T | New tab (page) | New tab (page) | New tab (page) |
+| Command-L | left alone | address bar, selected | its field, selected |
+
+While the page sits under a cover or a modal dialog is open, a matched key is
+still taken but does nothing, the same rule as the window's own keys
+(`docs/design/workspace-shortcuts.md`). No tab chord may be one the window
+already binds. `tab-keys.test.ts` checks every tab type against every chord
+in the table on a Mac and elsewhere: one answer at most, the front tab's
+own first, and no clash with `workspaceShortcuts`.
+
+Keys reach the page only while the caret is in Nessa's own page. When the
+caret is inside the web page a browser tab draws, that native view gets the
+key first, as it does for every window key.
+
+## Tab widths
+
+Every tab, the lead's too, is one width: the strip's room shared out,
+never wider than 200px or narrower than 104px; past that the row scrolls and
+the front tab is kept in view. The tab strip owns one more fact, the width
+held since the last close (`model/tab-width.ts`). Closing a tab in the
+middle holds the width the tabs had, so the next tab slides under the
+pointer. Closing the rightmost tab holds a width that ends the strip where it
+ended, so the next close button lands under the pointer. Opening tabs can
+still shrink them; once one tab is left beside the lead, nothing is held.
+Width changes ease over 180ms and a New tab grows in from nothing, with no
+motion when Motion is reduced. `tab-width.test.ts` runs every run of closes
+from either end.
+
+A browser tab shows its site's icon once the page has one (the native view
+reads it, `favicon-cache.ts` keeps it per site), else the globe.
 
 ## Scale
 
@@ -148,7 +222,7 @@ A browser tab moves like a task tab, so the model leaves it out. Every
 modelled project has a lead; a project whose coordinator is off draws, behind
 its lead tab, whichever of its chats the workspace opens, and the reducer's
 random runs check that this never piles up drafts. Command-N in
-a project is the + Tasks move. Tab labels, drawing and keyboard focus are left
+a project opens or selects Tasks. Tab labels, drawing and keyboard focus are left
 out. The negative controls are in
 [project-tabs.mjs](../../../../../scripts/state-docs/probes/project-tabs.mjs).
 

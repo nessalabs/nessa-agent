@@ -10008,9 +10008,12 @@ const steps = {
         .catch(() => failures.push("the new chat tab shows no composer"))
       await projectShot(run, "new-chat")
       if (run.evidence) {
-        await page.getByRole("button", { name: "Open a tab", exact: true }).click()
-        await projectShot(run, "add-menu")
-        await page.keyboard.press("Escape")
+        await page.getByRole("button", { name: "New tab", exact: true }).click()
+        await page.locator(".project-new-tab").waitFor({ timeout: 10_000 })
+        await projectShot(run, "new-tab")
+        await page
+          .locator(`${css.projectTab}[aria-selected="true"] .project-tab-close`)
+          .click()
         await page.locator(".issues-side-head").hover()
         await projectShot(run, "projects-head")
       }
@@ -10018,6 +10021,7 @@ const steps = {
       await projectShot(run, "browser")
       if (!(await frontIs((at) => at?.startsWith("web:") ?? false)))
         failures.push(`Browser fronted ${await front()}, not a browser tab`)
+      await projectTabKeys(run, { front, frontIs, tabIds, tab }, failures)
       const kept = await front()
       const other = page
         .locator(css.issuesProjectRow)
@@ -20827,9 +20831,124 @@ async function projectChatsShot(run, name) {
   await run.page.screenshot({ path: join(run.evidence, `project-chats-${name}.png`) })
 }
 
+/**
+ * The tab keys and widths of a project page (`src/desktop/issues/ui/tab-keys.ts`,
+ * `model/tab-width.ts`): ⌘L in a browser tab selects its address; ⌘T opens a
+ * New tab from any tab, with the caret in its field; an address typed there
+ * turns that tab into a browser tab in its place, and a tile turns it into
+ * Tasks. Every tab is one width, and closing one never widens the rest.
+ */
+async function projectTabKeys(run, { front, frontIs, tabIds, tab }, failures) {
+  const page = run.page
+  const address = page.locator(
+    `${css.projectPage} .project-tab-body .workspace-browser:not([hidden]) input[aria-label="Web address"]`,
+  )
+  const field = page.locator(
+    `${css.projectPage} .project-new-tab-field input, ${css.projectPage} input.project-new-tab-field`,
+  )
+  const browser = await front()
+  if (!(await address.count())) {
+    failures.push("the browser tab in front shows no address bar")
+    return
+  }
+  await address.fill("example.test")
+  await tab(browser).focus()
+  await page.keyboard.press(keys.focusAddress)
+  const selected = await waitFor(
+    () =>
+      address.evaluate(
+        (input) =>
+          document.activeElement === input &&
+          input.value.length > 0 &&
+          input.selectionStart === 0 &&
+          input.selectionEnd === input.value.length,
+      ),
+    5_000,
+  )
+  if (!selected) failures.push("⌘L in a browser tab did not select its address")
+  await page.keyboard.press(keys.escape)
+  const before = await tabIds()
+  await page.keyboard.press(keys.newTab)
+  const opened = await frontIs((at) => at?.startsWith("new:") ?? false)
+  if (!opened)
+    failures.push(`⌘T in a browser tab fronted ${await front()}, not a New tab`)
+  const typing = await waitFor(
+    () => field.first().evaluate((input) => document.activeElement === input),
+    5_000,
+  )
+  if (!typing) failures.push("a New tab opened with ⌘T left the caret off its field")
+  await projectShot(run, "new-tab-key")
+  const fresh = await front()
+  await page.keyboard.type("example.com")
+  const offered = await page
+    .getByRole("option", { name: /Open example\.com/ })
+    .waitFor({ timeout: 5_000 })
+    .then(() => true)
+    .catch(() => false)
+  if (!offered) failures.push("typing an address in a New tab offered no Open row")
+  await page.keyboard.press("Enter")
+  const became = await waitFor(async () => {
+    const ids = await tabIds()
+    const at = await front()
+    return (
+      !ids.includes(fresh) &&
+      at?.startsWith("web:") &&
+      ids.indexOf(at) === before.length
+    )
+  }, 10_000)
+  if (!became)
+    failures.push(
+      `Enter on an address left ${JSON.stringify(await tabIds())} with ${await front()} in front`,
+    )
+  await tab("lead").click()
+  await frontIs("lead")
+  await page.keyboard.press(keys.focusAddress)
+  if ((await front()) !== "lead") failures.push("⌘L on the lead tab moved the front")
+  await page.keyboard.press(keys.newTab)
+  if (!(await frontIs((at) => at?.startsWith("new:") ?? false)))
+    failures.push(`⌘T on the lead fronted ${await front()}, not a New tab`)
+  await page
+    .locator(".project-new-tab-tile", { hasText: "Tasks" })
+    .click()
+    .catch(() => failures.push("the New tab shows no Tasks tile"))
+  if (!(await frontIs("tasks"))) failures.push(`the Tasks tile fronted ${await front()}`)
+  if ((await tabIds()).some((id) => id.startsWith("new:")))
+    failures.push("choosing Tasks left a New tab open")
+  for (let more = 0; more < 6; more += 1) await page.keyboard.press(keys.newTab)
+  await page.waitForTimeout(400)
+  const widths = () =>
+    page
+      .locator(css.projectTab)
+      .evaluateAll((tabs) =>
+        tabs.map((each) => Math.round(each.getBoundingClientRect().width)),
+      )
+  const wide = await widths()
+  if (new Set(wide).size !== 1)
+    failures.push(`the tabs are not one width: ${wide.join(", ")}`)
+  await page.locator(`${css.projectTab}[aria-selected="true"] .project-tab-close`).click()
+  await page.waitForTimeout(400)
+  const after = await widths()
+  if (new Set(after).size !== 1 || after[0] > wide[0])
+    failures.push(`closing a tab widened the rest: ${wide[0]} to ${after.join(", ")}`)
+  await projectShot(run, "tab-widths")
+  for (const id of await tabIds())
+    if (id.startsWith("new:"))
+      await tab(id)
+        .click()
+        .then(() => page.keyboard.press("Delete"))
+  await tab(browser).click()
+  await frontIs(browser)
+}
+
 async function openProjectTab(page, item) {
-  await page.getByRole("button", { name: "Open a tab", exact: true }).click()
-  await page.getByRole("menuitem", { name: new RegExp(`^${item}`) }).click()
+  await page.getByRole("button", { name: "New tab", exact: true }).click()
+  await page
+    .locator(".project-new-tab-tile", {
+      has: page.locator(".project-new-tab-tile-label", {
+        hasText: new RegExp(`^${item}$`),
+      }),
+    })
+    .click()
 }
 
 async function openProjectTasksList(page) {

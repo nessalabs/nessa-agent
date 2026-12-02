@@ -4,14 +4,16 @@ import {
   useRef,
   useState,
   type HTMLAttributes,
+  type Ref,
 } from "react"
 import { BrowserForwards, type BrowserForwardSource } from "./browser-forwards"
 import { BrowserBoundary } from "./browser-failure"
 import { BrowserResidency } from "./browser-residency"
-import { BrowserSurface } from "./browser-surface"
+import { BrowserSurface, type BrowserControls } from "./browser-surface"
 
 const residency = new BrowserResidency()
 export type BrowserLocation = { url: string; favicon: string | null; parked?: boolean }
+export type { BrowserControls }
 
 /** Mount in a sized flex container. Set active to false when the host is
  * covered or hidden. Unmounting releases the view immediately. A parked view
@@ -21,12 +23,14 @@ type BrowserProps = HTMLAttributes<HTMLElement> & {
   forwardSource?: BrowserForwardSource
   initialUrl?: string
   onLocationChange?: (location: BrowserLocation | null) => void
+  controlRef?: Ref<BrowserControls>
 }
 
 export function BrowserView({
   forwardSource,
   initialUrl,
   onLocationChange,
+  controlRef,
   active = true,
   ...region
 }: BrowserProps) {
@@ -42,6 +46,7 @@ export function BrowserView({
           forwardSource={forwardSource}
           initialUrl={initialUrl}
           onLocationChange={onLocationChange}
+          controlRef={controlRef}
           active={active}
         />
       )}
@@ -54,6 +59,7 @@ function OwnedBrowser({
   initialUrl = "",
   onLocationChange,
   forwardSource,
+  controlRef,
   ...region
 }: BrowserProps) {
   const [disconnect, setDisconnect] = useState(0)
@@ -139,6 +145,7 @@ function OwnedBrowser({
           active={active}
           initialUrl={address.current}
           onLocationChange={remember}
+          controlRef={controlRef}
           resolveAddress={resolveAddress}
           onAttach={attach}
           onDetach={detach}
