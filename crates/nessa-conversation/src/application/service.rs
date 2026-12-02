@@ -1251,6 +1251,8 @@ struct Inner {
     /// What checks a Drive grant's tools. Composition binds it; until then
     /// no Drive turn is admitted (`drive_policy_unenforceable`).
     drive: Arc<OnceLock<DriveTools>>,
+    /// This computer's directory grants (`bind_directory_access`).
+    directory: Arc<OnceLock<Arc<super::DirectoryAccess>>>,
     folder_files: OnceLock<Arc<dyn super::FolderFiles>>,
     /// What getting each conversation's cloud machine ready is doing
     /// (`bind_setup_steps`); unbound, no view lists any.
@@ -1769,6 +1771,7 @@ impl ConversationService {
                 failure_backoff: OnceLock::new(),
                 retry_scheduled: tokio::sync::Notify::new(),
                 drive: Arc::new(OnceLock::new()),
+                directory: Arc::new(OnceLock::new()),
                 folder_files: OnceLock::new(),
                 setup: OnceLock::new(),
                 permission_rules: Arc::new(OnceLock::new()),
@@ -2518,6 +2521,8 @@ impl ConversationService {
                             if let Some(source) = tool_source {
                                 agent.add_invocation_hook(Arc::new(DriveToolHook {
                                     drive: service.inner.drive.clone(),
+                                    directory: service.inner.directory.clone(),
+                                    conversation: id.to_string(),
                                     admitted: admitted_policies.clone(),
                                     source,
                                 }));
@@ -4213,6 +4218,12 @@ impl ConversationService {
     /// unbound, no Drive turn is admitted.
     pub fn bind_drive_tools(&self, drive: DriveTools) {
         let _ = self.inner.drive.set(drive);
+    }
+
+    /// Bind this computer's directory grants: every call of a constrained
+    /// subject's turn is then decided by them.
+    pub fn bind_directory_access(&self, directory: Arc<super::DirectoryAccess>) {
+        let _ = self.inner.directory.set(directory);
     }
 
     /// Bind what tells each conversation's view how its cloud machine is
