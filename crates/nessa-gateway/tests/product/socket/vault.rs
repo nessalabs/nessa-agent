@@ -288,7 +288,8 @@ impl crate::github::application::GithubApi for PendingGithub {
         _: &crate::github::domain::AccessToken,
         _: &crate::github::domain::GithubRepository,
         _: crate::github::domain::GithubReadKind,
-    ) -> Result<serde_json::Value, crate::github::application::GithubReadFailure> {
+        _: Option<&str>,
+    ) -> crate::github::application::GithubResponse {
         panic!("locked attempt must not read repository")
     }
 

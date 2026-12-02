@@ -275,7 +275,7 @@ impl GithubConnections {
         let response = tokio::select! {
             biased;
             _ = stop.wait_for(|stopped| *stopped) => return Err(GithubReadError::Cancelled),
-            response = self.inner.api.read_conditional(&token, repository, kind, etag.as_deref()) => response,
+            response = self.inner.api.read_repository(&token, repository, kind, etag.as_deref()) => response,
         };
         // A new unlock has an independent change gate. Its progress does not
         // make this departed generation's response available to the agent.

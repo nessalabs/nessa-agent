@@ -66,7 +66,9 @@ stateDiagram-v2
 - **GitHub is the authority.** The pause lasts until `Retry-After`, else
   until `x-ratelimit-reset` when no requests are left, else a minute.
   Every read made with the sign-in, the account's own installations
-  included, hands the budget the headers GitHub answered with.
+  included, hands the budget the headers GitHub answered with, even when
+  the body that followed was too large or cut off. The port has one read
+  contract, so every adapter and test double answers with those headers.
 - **Nothing is sent while paused.** A read asked then is answered
   `RateLimited` at once, the same answer GitHub would have given.
 - **A pause is the token's.** An answer read with a token the sign-in no

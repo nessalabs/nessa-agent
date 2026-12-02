@@ -78,15 +78,20 @@ impl GithubHttps {
     }
 
     async fn send(&self, request: reqwest::RequestBuilder) -> Result<Answer, ApiFailure> {
-        self.send_within(request, BODY_LIMIT).await
+        self.send_within(request, BODY_LIMIT)
+            .await
+            .map_err(|failed| failed.failure)
     }
 
     async fn send_within(
         &self,
         request: reqwest::RequestBuilder,
         limit: usize,
-    ) -> Result<Answer, ApiFailure> {
-        let mut response = request.send().await.map_err(|_| ApiFailure::Unreachable)?;
+    ) -> Result<Answer, Failed> {
+        let mut response = request.send().await.map_err(|_| Failed {
+            failure: ApiFailure::Unreachable,
+            meta: GithubAnswerMeta::default(),
+        })?;
         let status = response.status().as_u16();
         let headers = response.headers();
         let rate_limited = headers
@@ -94,14 +99,18 @@ impl GithubHttps {
             .is_some_and(|value| value.as_bytes() == b"0")
             || headers.contains_key(reqwest::header::RETRY_AFTER);
         let meta = meta(headers);
+        let failed = |failure| Failed {
+            failure,
+            meta: meta.clone(),
+        };
         let mut body = Vec::new();
         while let Some(chunk) = response
             .chunk()
             .await
-            .map_err(|_| ApiFailure::Unreachable)?
+            .map_err(|_| failed(ApiFailure::Unreachable))?
         {
             if body.len().saturating_add(chunk.len()) > limit {
-                return Err(ApiFailure::TooLarge);
+                return Err(failed(ApiFailure::TooLarge));
             }
             body.extend_from_slice(&chunk);
         }
@@ -132,6 +141,11 @@ fn meta(headers: &reqwest::header::HeaderMap) -> GithubAnswerMeta {
 }
 
 /// One HTTP answer, before it means anything.
+pub(super) struct Failed {
+    failure: ApiFailure,
+    meta: GithubAnswerMeta,
+}
+
 pub(super) struct Answer {
     pub(super) status: u16,
     /// GitHub said its rate limit was reached: no requests left, or wait
@@ -182,23 +196,6 @@ impl GithubApi for GithubHttps {
         token: &AccessToken,
         repository: &GithubRepository,
         kind: GithubReadKind,
-    ) -> Result<Value, GithubReadFailure> {
-        match self
-            .read_conditional(token, repository, kind, None)
-            .await
-            .body
-        {
-            Ok(GithubBody::Fresh { value, .. }) => Ok(value),
-            Ok(GithubBody::NotModified) => Err(GithubReadFailure::InvalidAnswer),
-            Err(failure) => Err(failure),
-        }
-    }
-
-    async fn read_conditional(
-        &self,
-        token: &AccessToken,
-        repository: &GithubRepository,
-        kind: GithubReadKind,
         etag: Option<&str>,
     ) -> GithubResponse {
         let Ok(path) = repository.path(kind) else {
@@ -239,14 +236,14 @@ impl GithubApi for GithubHttps {
     }
 }
 
-fn read_response(sent: Result<Answer, ApiFailure>, sent_etag: bool) -> GithubResponse {
+fn read_response(sent: Result<Answer, Failed>, sent_etag: bool) -> GithubResponse {
     match sent {
         Ok(answer) => GithubResponse {
             body: conditional_answer(&answer, sent_etag),
             meta: answer.meta,
         },
-        Err(failure) => GithubResponse {
-            meta: GithubAnswerMeta::default(),
+        Err(Failed { failure, meta }) => GithubResponse {
+            meta,
             body: Err(match failure {
                 ApiFailure::Unreachable => GithubReadFailure::Unreachable,
                 ApiFailure::TooLarge => GithubReadFailure::TooLarge,
@@ -606,10 +603,15 @@ mod tests {
             false,
         );
         assert_eq!(response.meta, spent);
-        assert_eq!(
-            read_response(Err(ApiFailure::Unreachable), false).body,
-            Err(GithubReadFailure::Unreachable)
+        let too_large = read_response(
+            Err(Failed {
+                failure: ApiFailure::TooLarge,
+                meta: spent.clone(),
+            }),
+            false,
         );
+        assert_eq!(too_large.meta, spent);
+        assert_eq!(too_large.body, Err(GithubReadFailure::TooLarge));
     }
 
     #[test]

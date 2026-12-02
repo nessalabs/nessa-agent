@@ -117,27 +117,14 @@ pub trait GithubApi: Send + Sync {
     /// The account `token` signs in as.
     async fn account(&self, token: &AccessToken) -> Result<GithubAccount, ApiFailure>;
     /// One bounded GET beneath the configured GitHub API host and repository.
+    /// `etag` is sent as `If-None-Match`; a `304` is `NotModified` only then.
     async fn read_repository(
         &self,
         token: &AccessToken,
         repository: &GithubRepository,
         kind: GithubReadKind,
-    ) -> Result<Value, GithubReadFailure>;
-    async fn read_conditional(
-        &self,
-        token: &AccessToken,
-        repository: &GithubRepository,
-        kind: GithubReadKind,
-        _etag: Option<&str>,
-    ) -> GithubResponse {
-        GithubResponse {
-            meta: GithubAnswerMeta::default(),
-            body: self
-                .read_repository(token, repository, kind)
-                .await
-                .map(|value| GithubBody::Fresh { value, bytes: 0 }),
-        }
-    }
+        etag: Option<&str>,
+    ) -> GithubResponse;
     /// One bounded GET of the signed-in person's own installations. An
     /// adapter that cannot make it answers `InvalidAnswer`.
     async fn read_user(&self, _token: &AccessToken, _read: GithubUserRead) -> GithubResponse {
