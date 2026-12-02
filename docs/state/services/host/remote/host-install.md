@@ -139,6 +139,15 @@ gateway refuses to start with no data directory, and every gateway takes an
 exclusive flock on its namespace at startup, refusing `namespace_in_use`. The
 drain lives in the gateway's memory, so any restart admits work again.
 
+The unit sets `NESSA_SOCKET_DIR=%t/nessa` and `NESSA_PORT=0`: the gateway's
+unix socket sits in a 0700 directory, and its loopback TCP port is whatever
+the kernel gives, since forwards target the socket and a fixed port on a
+shared host can be taken by another user. The gateway writes the socket path
+and port it actually bound to `<namespace>/run/listen.json` (R42), and
+`nessa service status` reports them; no other process recomputes them. A
+stale socket left by a dead gateway is unlinked only while holding the
+namespace flock (R45), so a live gateway's socket is never removed.
+
 ~~~mermaid card=lifecycle
 stateDiagram-v2
     [*] --> Idle
@@ -293,8 +302,9 @@ the host is exactly as before.
 
 ## status reads, repair converges
 
-`status` reads `state.json`, the link, the data directories, the service and
-the newest receipt, and answers. It takes no flock and changes nothing.
+`status` reads `state.json`, the link, the data directories, the service,
+the bound socket and port from `run/listen.json`, and the newest receipt, and
+answers. It takes no flock and changes nothing.
 
 `repair` takes the flock and converges from any point a rollback, an update or
 a reboot can leave, in the rollback's order. When the data needs work it
@@ -320,6 +330,7 @@ stage is live.
 | --- | --- | --- |
 | Another machine shares the home | unchanged | `shared_home` |
 | Desktop app manages the namespace | unchanged | `desktop_managed` |
+| Desktop gateway publishes no socket (`host add`) | unchanged | `desktop_gateway_no_socket` |
 | Another call holds the flock | unchanged | `locked`; the caller waits or retries |
 | ssh drops during a call | the call finishes and writes its receipt | the client runs again |
 | Work running at the drain | unchanged, open | `busy` |

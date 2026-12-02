@@ -22,10 +22,18 @@ Stopped == {"NeedsAuth", "Unreachable"}
 Phases == {"Idle", "Starting", "Up", "Lost", "Backoff", "NeedsAuth", "Unreachable",
            "Removing", "Removed"}
 Peers == {"none", "gateway", "hostUser"}
+\* What the path of the current generation's local.sock leads to: its
+\* master, nobody, or another owner's master. The name hashes the owner
+\* kind, pid, gateway id and generation, so an older generation's master
+\* binds a path of its own.
+OurSock == "ours"
+NoSock == "none"
+OtherSock == "other"
 
 \* phase, gen, timer, fails: the master's owner (fails: master exits in a
 \* row before ready). proc, inbox: the master processes and their notices
-\* not yet handled. bound, lapSquat: the app's listener holds its port; a
+\* not yet handled. localSock: which master the app's local.sock path now
+\* leads to. bound, lapSquat: the app's listener holds its port; a
 \* program on the laptop holds it. conn, peer: each connection and what
 \* answers it. refusal: the entry's final refusal. tcp, hostGw: who holds
 \* the gateway's TCP port on the host (the gateway, while it runs, nobody,
@@ -34,11 +42,11 @@ Peers == {"none", "gateway", "hostUser"}
 \* leaked (the credential reached anything but the gateway on the host),
 \* removed, stopDue: ghosts.
 VARIABLES phase, gen, timer, fails, proc, inbox, bound, lapSquat, conn, peer,
-          refusal, tcp, hostGw, leaked, removed, stopDue
+          refusal, tcp, hostGw, leaked, removed, stopDue, localSock
 vars == <<phase, gen, timer, fails, proc, inbox, bound, lapSquat, conn, peer,
-          refusal, tcp, hostGw, leaked, removed, stopDue>>
+          refusal, tcp, hostGw, leaked, removed, stopDue, localSock>>
 owner == <<phase, gen, timer, fails>>
-masters == <<proc, inbox>>
+masters == <<proc, inbox, localSock>>
 laptop == <<bound, lapSquat>>
 host == <<tcp, hostGw>>
 client == <<conn, peer, refusal, leaked>>
@@ -48,7 +56,7 @@ Init == /\ phase = "Idle" /\ gen = 0 /\ timer = FALSE /\ fails = 0
         /\ bound = TRUE /\ lapSquat = FALSE
         /\ conn = [c \in Conns |-> "idle"] /\ peer = [c \in Conns |-> "none"]
         /\ refusal = "none" /\ tcp = "gateway" /\ hostGw = "ours"
-        /\ leaked = FALSE /\ removed = FALSE /\ stopDue = FALSE
+        /\ leaked = FALSE /\ removed = FALSE /\ stopDue = FALSE /\ localSock = NoSock
 
 Min(a, b) == IF a < b THEN a ELSE b
 MasterUp == gen > 0 /\ proc[gen] = "up"
@@ -79,7 +87,7 @@ Spawn ==
   /\ gen < MaxGen
   /\ gen' = gen + 1 /\ phase' = "Starting" /\ timer' = FALSE
   /\ proc' = [proc EXCEPT ![gen + 1] = "starting"]
-  /\ UNCHANGED <<fails, inbox, laptop, client, host, removed, stopDue>>
+  /\ UNCHANGED <<fails, inbox, localSock, laptop, client, host, removed, stopDue>>
 
 \* A connection waits on the listener, or the gateway was just added.
 Start == phase = "Idle" /\ refusal = "none" /\ Spawn
@@ -117,7 +125,7 @@ HandleReady(g) ==
      THEN /\ phase' = "Up" /\ fails' = 0
           /\ bound' = IF ListenerFollowsMaster THEN ~lapSquat ELSE bound
      ELSE UNCHANGED <<phase, fails, bound>>
-  /\ UNCHANGED <<gen, timer, proc, lapSquat, client, host, removed, stopDue>>
+  /\ UNCHANGED <<gen, timer, proc, localSock, lapSquat, client, host, removed, stopDue>>
 
 \* An exit of the current master. needs_interactive_auth stops at once;
 \* anything else backs off, and K fast failures in a row (exits before
@@ -139,23 +147,27 @@ HandleExit(g, why) ==
            ELSE IF g = gen /\ phase = "Removing"
            THEN phase' = "Removed" /\ UNCHANGED <<timer, fails>>
            ELSE UNCHANGED <<phase, timer, fails>>
-  /\ UNCHANGED <<gen, proc, lapSquat, client, host, removed>>
+  /\ UNCHANGED <<gen, proc, localSock, lapSquat, client, host, removed>>
 
 Handle == \E g \in Gens: HandleReady(g) \/ HandleExit(g, "auth") \/ HandleExit(g, "other")
 
 ----------------------------------------------------------------------------
-\* The world. A starting master binds its local socket and reports ready,
-\* or exits; a master that is up can exit, and the connections joined
+\* The world. A starting master binds its local socket, and reports ready
+\* only once a test connect through it reached the gateway's socket; or it
+\* exits; a master that is up can exit, and the connections joined
 \* through it close with it. While starting, its stderr may say it needed
 \* interactive auth.
 Ready(g) ==
-  /\ proc[g] = "starting" /\ proc' = [proc EXCEPT ![g] = "up"]
+  /\ proc[g] = "starting" /\ HostPeer # "none"
+  /\ proc' = [proc EXCEPT ![g] = "up"]
+  /\ localSock' = IF g = gen THEN OurSock ELSE localSock
   /\ inbox' = inbox \cup {<<"ready", g>>}
   /\ UNCHANGED <<conn, peer>>
 Exit(g) ==
   /\ proc[g] \in {"starting", "up"}
   /\ \E why \in IF proc[g] = "starting" THEN {"auth", "other"} ELSE {"other"}:
        proc' = [proc EXCEPT ![g] = "gone"] /\ inbox' = inbox \cup {<<why, g>>}
+  /\ localSock' = IF localSock = OurSock /\ g = gen THEN NoSock ELSE localSock
   /\ Close(ViaMaster)
 
 \* A program on the laptop takes the app's port, which it can only do
@@ -178,7 +190,16 @@ GatewayStarts == tcp = "free" /\ tcp' = "gateway"
 HostUserBinds == tcp = "free" /\ tcp' = "hostUser"
   /\ UNCHANGED <<owner, masters, laptop, client, hostGw, removed, stopDue>>
 
+\* Another owner (the CLI) runs its own master for the same gateway, with
+\* StreamLocalBindUnlink. Its local socket name hashes its own owner kind,
+\* pid, gateway id and generation, so it never touches ours.
+SameName == FALSE
+OtherOwnerBinds == SameName /\ localSock # OtherSock /\ localSock' = OtherSock
+  /\ Close(ViaMaster)
+  /\ UNCHANGED <<owner, proc, inbox, laptop, refusal, leaked, host, removed, stopDue>>
+
 World ==
+  \/ OtherOwnerBinds
   \/ \E g \in Gens: (Ready(g) \/ Exit(g))
        /\ UNCHANGED <<owner, laptop, refusal, leaked, host, removed, stopDue>>
   \/ LaptopSquat \/ GatewayStops \/ GatewayStarts \/ HostUserBinds
@@ -195,7 +216,7 @@ World ==
 \* whatever it answers after that no longer matters.
 Connect(c) ==
   /\ conn[c] = "idle" /\ ~removed /\ refusal = "none"
-  /\ LET p == IF bound THEN IF phase = "Up" /\ MasterUp THEN HostPeer ELSE "none"
+  /\ LET p == IF bound THEN IF phase = "Up" /\ MasterUp /\ localSock = OurSock THEN HostPeer ELSE "none"
               ELSE IF lapSquat THEN "laptopProgram" ELSE "none"
      IN /\ p # "none"
         /\ leaked' = (leaked \/ p # "gateway")
@@ -239,6 +260,7 @@ TypeOK == /\ phase \in Phases /\ gen \in 0..MaxGen /\ timer \in BOOLEAN /\ fails
           /\ tcp \in {"free", "gateway", "hostUser"}
           /\ hostGw \in {"ours", "fresh", "copied"}
           /\ leaked \in BOOLEAN /\ removed \in BOOLEAN /\ stopDue \in BOOLEAN
+          /\ localSock \in {OurSock, NoSock, OtherSock}
 
 \* The credential reaches only the gateway on the host, because every
 \* connection's peer is a socket only we or the gateway can bind.
@@ -247,6 +269,10 @@ CredentialStaysHome == ~leaked
 \* While the gateway is registered the app's listener holds its port, so
 \* no program on the laptop does.
 PortHeld == ~removed => bound /\ ~lapSquat
+
+\* While the owner says Up, the app's local socket leads to the current
+\* master, so connections are not lost while nothing triggers a respawn.
+UpMeansReachable == phase = "Up" /\ MasterUp => localSock = OurSock
 
 \* At most one master for the host is alive.
 OneMaster == Cardinality({g \in Gens: proc[g] \in {"starting", "up"}}) <= 1

@@ -230,8 +230,9 @@ Ready ==
   /\ UNCHANGED <<run, seenCommit, cred, reg, firstGid, regs, pin, faults>>
   /\ UNCHANGED host
 
-\* Register locally (GatewayRegistry) under the pinned gateway id, with the
-\* credential the ready reply accepted.
+\* Register through the laptop gateway's `remote.add` (R41), which keeps
+\* the record and credential in its vault, under the pinned gateway id,
+\* with the credential the ready reply accepted.
 Register ==
   /\ phase = "Registering" /\ conf # NoConf
   /\ reg' = [gid |-> pin, cred |-> conf.cred, ver |-> Target,

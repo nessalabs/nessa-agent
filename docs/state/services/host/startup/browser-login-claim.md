@@ -57,7 +57,7 @@ model:
 modelCheck:
   sourceRevision: "f77badd841e430d3c09dbcd446e3c2f23ddbf0c2"
   checker: tlc-1.7.4
-  date: 2026-12-02T21:07:26.121Z
+  date: 2026-12-02T21:26:16.579Z
   config: tla/services/host/startup/BrowserLoginClaim.cfg
   modelDigest: 203a199be43b50be026c2dedc1ab2e752836b0028adc5fd153af2cbd3fa39c42
   states: 469
@@ -77,7 +77,7 @@ modelCheck:
 ---
 # Sign in a browser with a one-time login link
 
-`nessa host open <ssh-name>` binds the gateway's browser listener and opens the web app with a one-time login link: `http://127.0.0.1:<pB>/#login=<code>`. The listener has one owner, the `nessa host open` process, for as long as it runs; the app does not open browser listeners. It joins connections through its own master to the gateway's unix socket, as [the app's forward](../../desktop/workspace/ssh-forward.md) does, using the same `nessa-ssh-forward` module, so both ends are sockets only it or the gateway can bind. Its port is freed when the gateway is removed, when the process exits (the person stops it, or the app that started it quits), and on reboot. It asks the gateway over SSH, through the internal `nessa service` command, for a login code. The code lives two minutes, works once, and carries no credential. The link is opened directly, so the code is briefly in the opener's command line; it is single-use and short-lived, and the earlier temporary html redirect is cut. The page posts the code to `POST /browser/claim`, which consumes it, mints a browser credential, and sets a cookie session as [browser sign-in](sign-in-restore-renew-and-sign-out-in-the-browser.md) does after a pasted token. The code is in the fragment, so it never reaches a server log, and the page removes it from history. Pasting a token from `nessa auth token` still works.
+`nessa host open <ssh-name>` binds the gateway's browser listener and opens the web app with a one-time login link: `http://127.0.0.1:<pB>/#login=<code>`. The listener has one owner, the `nessa host open` process, for as long as it runs; the app does not open browser listeners. It joins connections through its own master to the gateway's unix socket, as [the app's forward](../../desktop/workspace/ssh-forward.md) does, using the same `nessa-ssh-forward` module, so both ends are sockets only it or the gateway can bind. Its port is freed when the gateway is removed, when the process exits (the person stops it, or the app that started it quits), and on reboot. It asks the gateway over SSH, through the internal `nessa service` command, for a login code. The code lives two minutes, works once, and carries no credential. The link reaches the browser through a temporary 0600 html file that redirects, so the code is never in a command line, where `ps` would show it to other users on the laptop. The page posts the code to `POST /browser/claim`, which consumes it, mints a browser credential, and sets a cookie session as [browser sign-in](sign-in-restore-renew-and-sign-out-in-the-browser.md) does after a pasted token. The code is in the fragment, so it never reaches a server log, and the page removes it from history. Pasting a token from `nessa auth token` still works.
 
 Nothing here is built yet. The claim reuses today's sign-in path (`browser_session/entrypoint/http.rs`): the session store's insert and its abandoned-login cleanup, and the credential check on every use.
 
@@ -121,7 +121,7 @@ A session lives in the store of the gateway that made it. Cookies are not separa
 
 ## Known risk: the laptop's loopback
 
-The browser's listener is plain http on the laptop's loopback, as with Jupyter or code-server over `ssh -L`. The `nessa host open` process holds it while it runs, and its forward ends at the gateway's unix socket on the host, so no other program, on the laptop or on the host, can take either end and read a code or a cookie sent through it. Two gaps remain. Any program running as the person can connect to the listener, as to any local server; it still needs a credential. After the process exits the port is free, and a program that takes it can read the old cookie when an open tab sends it; that cookie is good only at the gateway, which the program reaches only through access it already has. The model leaves such programs out.
+Other OS users on the laptop and on the host are in scope. Loopback is shared, so any of them can connect to the browser's listener, or to the app's, and they are not browsers: they can send any `Origin` and `Host`, so the Origin rules do not stop them. What stops them is that they never see a code or a cookie. The code reaches the browser only through the 0600 redirect file and the URL fragment. The listener is held by `nessa host open` while it runs, and its forward ends at the gateway's unix socket, so no other user can take either end and read what is sent through it. One gap remains. After `nessa host open` exits the port is free, and another user who binds it can read the cookie an open tab still sends. That cookie works: they can replay it through any listener that reaches the gateway, until the session ends by sign-out, idle expiry or revocation. The model leaves other users out; this risk is stated here, not checked.
 
 ## Example
 
@@ -139,7 +139,8 @@ The person runs `nessa host open lab`. The command binds `lab`'s browser listene
 | The link is never opened | The code expires; no credential exists |
 | The credential is revoked after the session is made | Its next use removes it with reason `CredentialRevoked` |
 | Another gateway now answers at the browser's port | It refuses the cookie; the page asks for a new link |
-| A program on the laptop takes the browser's port after `nessa host open` exits | Known risk: it can read the old cookie |
+| Another laptop user takes the browser's port after `nessa host open` exits | Known risk: it can read and replay the cookie an open tab sends, until the session ends |
+| Another laptop user connects to a listener with forged headers | Admitted to the listener, but it has no code or cookie to send |
 | The store is unavailable | 503; the page asks for a new link |
 | The reply cannot be sent | The session is removed as an abandoned login |
 

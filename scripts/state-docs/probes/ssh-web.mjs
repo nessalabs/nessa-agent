@@ -108,6 +108,12 @@ export const probes = [
         `                 /\\ refusal # "wrongGateway"`,
       ),
   },
+  {
+    document: forward,
+    name: "Give the app's and the CLI's masters the same local socket name",
+    expectedRules: ["UpMeansReachable"],
+    mutate: (spec) => spec.replace(`SameName == FALSE`, `SameName == TRUE`),
+  },
 ]
 
 const claim = "host-startup-browser-login-claim"

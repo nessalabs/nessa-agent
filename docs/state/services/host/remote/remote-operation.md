@@ -63,7 +63,8 @@ model:
     Ready: Through the CLI's forward to the host gateway's socket, the client sends
       its credential, then the gateway's ready reply names its id and version;
       the client checks both.
-    Register: The client registers the gateway under the pinned id.
+    Register: The client registers the gateway under the pinned id through the
+      laptop gateway's remote.add.
     Rerun: The command runs again after a drop or a wait that ran out.
     Drop: The connection drops during a call, which never started or keeps running
       under the flock.
@@ -76,9 +77,9 @@ model:
 modelCheck:
   sourceRevision: "f77badd841e430d3c09dbcd446e3c2f23ddbf0c2"
   checker: tlc-1.7.4
-  date: 2026-12-02T21:01:13.903Z
+  date: 2026-12-02T21:18:24.454Z
   config: tla/services/host/remote/RemoteOperation.cfg
-  modelDigest: 279c38988d50fbe43811d458e6b6544f113ab546d264acb618700b4395d9b9cf
+  modelDigest: f26b6c53cff450c92ae71f6aa55785c11a6c78bcf863001815508f6e3f688ce0
   states: 900
   held:
     - TypeOK
@@ -99,7 +100,7 @@ modelCheck:
 # One add or update run
 
 `nessa host add <ssh-name>` installs a gateway on a host the person reaches
-with ssh and registers it with the app. `nessa host update <ssh-name>` moves
+with ssh and registers it with the laptop's own gateway, which the app reads. `nessa host update <ssh-name>` moves
 it to a new version. Both are one run of this chart. Each remote step is one
 call to [`nessa service`](host-install.md) on the host, which takes the host's
 flock and has one effect.
@@ -181,12 +182,13 @@ Another id than the pin is `wrongGateway` (a reinstalled host); another
 version is `health_mismatch` (another client rolled the host back meanwhile).
 Nothing is minted for a gateway that fails this.
 
-Then, with the credential, the CLI connects through its own forward (R38: a
-temporary ssh master it holds for the life of the command, from the same
-`nessa-ssh-forward` module the app uses). The forward targets the host
-gateway's unix socket, `$XDG_RUNTIME_DIR/nessa/<namespace>/gateway.sock`, in
-a 0700 directory (R34), never a TCP port on the host's loopback, which every
-user there shares. The client sends the credential first and only then reads
+Then, with the credential, the CLI connects through its own forward (R38,
+R44: a temporary ssh master it holds for the life of the command, from the
+same `nessa-ssh-forward` module the app uses, with its own local socket name
+and ready only after a test connect through it). The forward targets the
+host gateway's unix socket in a 0700 directory (R34), at the path the
+gateway published and `nessa service status` reported (R42), never a TCP
+port on the host's loopback, which every user there shares. The client sends the credential first and only then reads
 the ready reply, so the id check cannot protect the credential: only an
 endpoint nobody else can bind does. The model has this as `Peers`, the one
 peer the forward can reach.
@@ -208,12 +210,17 @@ reinstall can fall in between. `nessa host update` mints nothing: it keeps
 the credential the client already holds, so an update that drops cannot
 revoke the credential the app uses.
 
-Registering records the gateway under the pinned id, with the credential the
-ready reply accepted. A host reinstalled meanwhile has a new id and none of
+Registering writes the gateway, under the pinned id and with the credential
+the ready reply accepted, through the laptop gateway's `remote.add` (R41).
+The laptop gateway keeps remote gateways and their credentials in its vault,
+as it does for Cloud Boxes; the app binds its listeners from `remote.list`,
+and the CLI never writes to the app directly. A host reinstalled meanwhile has a new id and none of
 the old credentials, so it is never silently registered again.
 
 On a desktop-managed host, `nessa host add` registers the desktop's gateway
-the same way, and never edits the desktop's config.
+the same way, and never edits the desktop's config. If that gateway
+published no socket in its `run/listen.json`, `host add` refuses
+`desktop_gateway_no_socket`.
 
 ### Example
 
