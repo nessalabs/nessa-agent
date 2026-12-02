@@ -218,11 +218,7 @@ mod host {
         ));
         let _ = clicked.set(desktop.clone());
         desktop.apply(grants.read());
-        watch_grants(
-            grants,
-            Arc::downgrade(&desktop),
-            running_program.then(|| handle.clone()),
-        );
+        let watched = Arc::downgrade(&desktop);
         let origin = origin();
         let entry = origin
             .join(package.manifest().entrypoint())
@@ -270,6 +266,9 @@ mod host {
         builder
             .setup(move |app| {
                 let _ = handle.set(app.handle().clone());
+                // Watched once the app can be ended: a revoke seen sooner
+                // would have nothing to end.
+                watch_grants(grants, watched, app.handle().clone(), running_program);
                 #[cfg(unix)]
                 quit_on_terminate(app.handle().clone());
                 let allowed = origin.clone();
@@ -410,7 +409,8 @@ mod host {
     fn watch_grants(
         source: Arc<dyn GrantsSource>,
         desktop: std::sync::Weak<AppDesktop>,
-        program: Option<Arc<OnceLock<AppHandle>>>,
+        app: AppHandle,
+        program: bool,
     ) {
         let watching = std::thread::Builder::new()
             .name("nessa-app-grants".into())
@@ -419,10 +419,8 @@ mod host {
                 let Some(desktop) = desktop.upgrade() else {
                     return;
                 };
-                if !desktop.watch(source.as_ref(), program.is_some()) {
-                    if let Some(app) = program.as_ref().and_then(|app| app.get()) {
-                        app.exit(0);
-                    }
+                if !desktop.watch(source.as_ref(), program) {
+                    app.exit(0);
                     return;
                 }
             });

@@ -12,7 +12,7 @@
  * - a dynamic app's server is run with node beside it only once its grants
  *   file allows its bytes to run their own program; its page reaches that
  *   server with the launch's token and still reaches nothing else, and the
- *   server ends with the host. One whose launcher holds no credential, or
+ *   server ends with the host; turned off while it runs, the app ends. One whose launcher holds no credential, or
  *   no grant, says so in its window and runs nothing.
  *
  * The launcher is written here as `nessa-app-package`'s `launcher_record`
@@ -164,6 +164,46 @@ async function dynamicApp({ host, directory, env, signal, leak, hits }) {
   console.log(
     "app host smoke: a dynamic app's page reached its own server, and nothing else",
   )
+
+  // Turned off while it runs: the app ends, and its program with it.
+  rmSync(join(folder, "server", "pid"), { force: true })
+  const running = spawn(host, ["--app", folder], { cwd: directory, env, stdio: "ignore" })
+  const exited = once(running, "exit")
+  try {
+    await until(() => {
+      try {
+        return readFileSync(join(folder, "server", "pid"), "utf8").length > 0
+      } catch {
+        return false
+      }
+    }, "the app's server to start")
+    const program = Number(readFileSync(join(folder, "server", "pid"), "utf8"))
+    writeFileSync(
+      join(folder, "grants.json"),
+      JSON.stringify({
+        recordVersion: 1,
+        digest: JSON.parse(record).digest,
+        granted: [],
+      }),
+    )
+    await Promise.race([
+      exited,
+      delay(20_000).then(() => {
+        throw new Error("the app ran on after its program was turned off")
+      }),
+    ])
+    await until(() => {
+      try {
+        process.kill(program, 0)
+        return false
+      } catch {
+        return true
+      }
+    }, "the program to end with its app")
+  } finally {
+    if (running.exitCode === null) running.kill("SIGKILL")
+  }
+  console.log("app host smoke: turning its program off ended a running dynamic app")
 }
 
 /** Whether another process holds `lock` (util-linux `flock`). */
