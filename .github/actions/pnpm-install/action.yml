@@ -14,9 +14,19 @@ inputs:
 runs:
   using: composite
   steps:
+    # Corepack fetches the pinned pnpm from the registry on first use. A cut
+    # download (UND_ERR_BODY_TIMEOUT, run 46821241688) is a network blip, so
+    # the fetch is tried again before anything reads pnpm.
     - name: Enable pinned pnpm
       shell: bash
-      run: corepack enable
+      run: |
+        set -euo pipefail
+        corepack enable
+        for attempt in 1 2 3 4; do
+          if corepack install; then exit 0; fi
+          [ "$attempt" = 4 ] && exit 1
+          sleep $((attempt * 10))
+        done
 
     - name: Choose the pnpm store cache key
       id: store
@@ -28,7 +38,8 @@ runs:
         else
           hash="$(shasum -a 256 pnpm-lock.yaml | awk '{print $1}')"
         fi
-        echo "path=$(pnpm store path --silent)" >> "$GITHUB_OUTPUT"
+        path="$(pnpm store path --silent)"
+        echo "path=$path" >> "$GITHUB_OUTPUT"
         echo "key=pnpm-store-${RUNNER_OS}-${hash}" >> "$GITHUB_OUTPUT"
 
     - name: Restore the pnpm store
