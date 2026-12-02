@@ -614,12 +614,7 @@ async function resourceReview(step, ctx) {
   return null
 }
 
-/**
- * A distinct native command, not an MCP call with its wrapper hidden, in
- * codex-acp 1.12.0's two shapes: the streamed call names the shell it runs
- * under, and the approval names the command with that shell stripped and
- * the extra access it asks for.
- */
+/** A distinct native command, not an MCP call with its wrapper hidden. */
 export function versionReviewCall(agent, id, cwd = "/workspace") {
   if (agent !== "codex") throw new Error("the native version review requires Codex")
   const toolCall = {

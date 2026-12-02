@@ -171,6 +171,13 @@ input, a permission request naming the server and URI, then a completed read
 on Allow once or a failed one otherwise. Nothing is read from a server. The [alpha acceptance procedure](../../verification/conversation/provider-alpha.md)
 separates this fixture from a live OpenCode run.
 
+Codex's `version-review` step uses the two shapes codex-acp 1.12.0 sends for
+one command. The running call names the shell it runs under
+(`/bin/zsh -lc 'node --version'` and the folder). The approval names the
+command without that shell, the same folder, and the extra access it asks for
+(`additionalPermissions`). The gateway has to treat the two as the same call
+and show the approval card.
+
 A scenario step can also pause for a number of milliseconds (ended early by
 `session/cancel`), call a tool on another of the session's MCP servers
 (`"server"`, such as `nessa-agents` for `create_thread` and `send_message`),
