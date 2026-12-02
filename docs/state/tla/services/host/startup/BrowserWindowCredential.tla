@@ -15,11 +15,12 @@ CONSTANTS MaxWindows
 
 \* The sessions that can ask for a code, by how their credential was
 \* issued: the owner (bootstrap), the desktop window (surface
-\* provisioning), an administrator issued over the product protocol, and a
-\* member.
-Minters == {"owner", "panel", "productAdmin", "member"}
+\* provisioning), a browser window already signed in, an administrator
+\* issued over the product protocol, and a member.
+Minters == {"owner", "panel", "window", "productAdmin", "member"}
 IssuanceOf(m) == CASE m = "owner" -> "bootstrap"
                    [] m = "panel" -> "surface_provision"
+                   [] m = "window" -> "window_issue"
                    [] m = "productAdmin" -> "admin_issue"
                    [] m = "member" -> "admin_issue"
 HoldsManage(m) == m # "member"

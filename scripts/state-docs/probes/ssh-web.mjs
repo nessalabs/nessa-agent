@@ -199,3 +199,51 @@ probes.push(
       ),
   },
 )
+
+const windowCredential = "host-startup-browser-window-credential"
+
+probes.push(
+  {
+    document: windowCredential,
+    name: "Let an administrator issued over the product protocol mint a code",
+    expectedRules: ["OnlyLocalOperatorMints"],
+    mutate: (spec) =>
+      spec.replace(
+        `{"bootstrap", "owner_recovery", "surface_provision"}\n`,
+        `{"bootstrap", "owner_recovery", "surface_provision", "admin_issue"}\n`,
+      ),
+  },
+  {
+    document: windowCredential,
+    name: "Let a window mint a code for another window",
+    expectedRules: ["OnlyLocalOperatorMints"],
+    mutate: (spec) =>
+      spec.replace(
+        `{"bootstrap", "owner_recovery", "surface_provision"}\n`,
+        `{"bootstrap", "owner_recovery", "surface_provision", "window_issue"}\n`,
+      ),
+  },
+  {
+    document: windowCredential,
+    name: "Issue the window on a path that rotates the panel",
+    expectedRules: ["WindowNeverRotatesPanel"],
+    mutate: (spec) => spec.replace(`WindowRotates == FALSE`, `WindowRotates == TRUE`),
+  },
+  {
+    document: windowCredential,
+    name: "Issue the window to its own browser principal",
+    expectedRules: ["WindowIsPanel"],
+    mutate: (spec) =>
+      spec.replace(`WindowPrincipal == "panel"`, `WindowPrincipal == "browser"`),
+  },
+  {
+    document: windowCredential,
+    name: "Provision the panel without ending its other credentials",
+    expectedRules: ["RotationEndsWindows"],
+    mutate: (spec) =>
+      spec.replace(
+        `                   IF windows[i].principal = "panel"`,
+        `                   IF FALSE`,
+      ),
+  },
+)
