@@ -5475,7 +5475,14 @@ impl ConversationService {
         let mut turns = HashMap::new();
         for (id, live) in live {
             if let Some(snapshot) = live.agent.session_manager().snapshot().await {
-                turns.insert(id, live_turn(&snapshot));
+                let questions = agent_question_entries(&live.agent, Some(&snapshot));
+                turns.insert(
+                    id,
+                    LiveTurn {
+                        questions,
+                        ..live_turn(&snapshot)
+                    },
+                );
             }
         }
         turns
@@ -8282,7 +8289,7 @@ fn list_entries(
         .map(|listed| {
             let turn = turns
                 .get(listed.conversation.id())
-                .copied()
+                .cloned()
                 .unwrap_or_default();
             ConversationListEntry {
                 conversation_id: listed.conversation.id().to_string(),
@@ -8299,6 +8306,7 @@ fn list_entries(
                 running: turn.running,
                 running_since_ms: turn.running.then_some(turn.since_ms).flatten(),
                 plan: turn.plan,
+                questions: if owners { turn.questions } else { Vec::new() },
                 archived: listed.summary.archived(),
                 channel_id: channels
                     .get(listed.conversation.id())
@@ -8310,21 +8318,19 @@ fn list_entries(
 }
 
 /// What a live agent's record says about its newest turn, all from one
-/// snapshot read: whether it runs, since when, and its plan's counts.
-#[derive(Clone, Copy, Default)]
+/// snapshot read: whether it runs, since when, its plan's counts, and the
+/// questions it waits on.
+#[derive(Clone, Default)]
 struct LiveTurn {
     running: bool,
     since_ms: Option<u64>,
     plan: Option<ListedPlan>,
+    questions: Vec<ConversationQuestionEntry>,
 }
 
 fn live_turn(snapshot: &SessionSnapshot) -> LiveTurn {
     let Some(turn) = row_turn(snapshot) else {
-        return LiveTurn {
-            running: false,
-            since_ms: None,
-            plan: None,
-        };
+        return LiveTurn::default();
     };
     let running_edge = turn
         .scheduling
@@ -8348,6 +8354,7 @@ fn live_turn(snapshot: &SessionSnapshot) -> LiveTurn {
         running: running_edge.is_some(),
         since_ms: running_edge.and_then(|edge| edge.at_ms),
         plan,
+        questions: Vec::new(),
     }
 }
 

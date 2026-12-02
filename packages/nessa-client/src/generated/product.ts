@@ -1305,6 +1305,8 @@ export interface ConversationSummary {
   channelId?: string
   /** The question an agent in the conversation asked its owner with ask_owner, waiting for an answer. A person's next message in the conversation is the answer and removes it; a later ask replaces it. Absent when nothing is asked. */
   ask?: OwnerAsk
+  /** The questions the conversation's live agent waits on its owner to answer, oldest first: the same entries its view lists. Read what each asks with conversation.questionReview. Absent or empty while the conversation is not open on this gateway, and for a reader who is not its owner. */
+  questions?: ConversationQuestionEntry[]
 }
 /** Conversations the authenticated caller owns, newest first, at most 500, and whether that is all of them. */
 export interface ConversationListResult {

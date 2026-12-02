@@ -2088,12 +2088,30 @@ fn list_result(listed: ConversationList, server_now_ms: u64) -> ConversationList
                 archived: entry.archived,
                 channel_id: entry.channel_id,
                 ask: entry.ask.map(wire_ask),
+                questions: wire_questions(entry.questions),
             })
             .collect(),
         complete: listed.complete,
         shared_conversation_ids: None,
         server_now_ms,
     }
+}
+
+/// The questions a row lists, on the wire only when there are some.
+fn wire_questions(
+    questions: Vec<nessa_protocol::conversation::view::ConversationQuestionEntry>,
+) -> Option<Vec<nessa_protocol::product::generated::ConversationQuestionEntry>> {
+    (!questions.is_empty()).then(|| {
+        questions
+            .into_iter()
+            .map(
+                |entry| nessa_protocol::product::generated::ConversationQuestionEntry {
+                    question: entry.question,
+                    message: entry.message,
+                },
+            )
+            .collect()
+    })
 }
 
 fn wire_plan(plan: nessa_protocol::conversation::view::ListedPlan) -> ConversationPlanProgress {
@@ -2213,6 +2231,7 @@ fn observe_result(observed: ConversationObservation) -> ConversationObserveResul
                 archived: entry.archived,
                 channel_id: entry.channel_id,
                 ask: entry.ask.map(wire_ask),
+                questions: wire_questions(entry.questions),
             })
             .collect(),
         complete: observed.complete,

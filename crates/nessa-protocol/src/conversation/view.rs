@@ -825,6 +825,10 @@ pub struct ConversationListEntry {
     /// The question an agent in it asked its owner with `ask_owner`, while
     /// no person has written in it since.
     pub ask: Option<OwnerAsk>,
+    /// The questions its live agent waits on the owner to answer, oldest
+    /// first, as the conversation's view lists them. Empty while it is not
+    /// open here, and for a reader who is not its owner.
+    pub questions: Vec<ConversationQuestionEntry>,
     /// When the running turn started, on the gateway's clock. Present
     /// exactly while `running`, and read from the same scheduling edge.
     pub running_since_ms: Option<u64>,
