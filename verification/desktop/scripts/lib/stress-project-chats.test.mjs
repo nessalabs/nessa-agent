@@ -191,3 +191,57 @@ test("an armed observer retains bad mount geometry before the next visible state
   assert.equal(read().failures.length, 0)
   assert.match(bad.failures[1], /starts 49 px below/)
 })
+
+function armHidden(t) {
+  const fixed = fixture(t)
+  const transcript = fixed.at("#transcript")
+  const message = fixed.at("#message")
+  transcript.remove()
+  message.style.visibility = "hidden"
+  const watch = fixed.read(undefined, true)
+  t.after(watch.stop)
+  fixed.at("#pane").append(transcript)
+  return { ...fixed, transcript, message, watch }
+}
+
+test("an armed observer retains the first exposure even after its geometry repairs", async (t) => {
+  const { transcript, message, watch, read } = armHidden(t)
+  await Promise.resolve()
+  assert.equal(watch.sample.failures.length, 0)
+  assert.equal(watch.exposure, null)
+  transcript.dataset.top = "49"
+  message.style.visibility = ""
+  await Promise.resolve()
+  const first = watch.exposure
+  assert.equal(first.failures.length, 1)
+  assert.match(first.failures[0], /starts 49 px below/)
+  transcript.dataset.top = "1"
+  message.setAttribute("data-repaired", "")
+  await Promise.resolve()
+  assert.equal(watch.exposure, first)
+  assert.equal(read(watch.sample.transcript).failures.length, 0)
+})
+
+test("an armed observer records a clean exposure and stops watching", async (t) => {
+  const { transcript, message, watch } = armHidden(t)
+  await Promise.resolve()
+  message.style.visibility = ""
+  await Promise.resolve()
+  const clean = watch.exposure
+  assert.equal(clean.failures.length, 0)
+  assert.equal(clean.transcript, transcript)
+  transcript.dataset.top = "49"
+  message.setAttribute("data-moved", "")
+  await Promise.resolve()
+  assert.equal(watch.exposure, clean)
+  assert.equal(clean.failures.length, 0)
+})
+
+test("a stopped observer records nothing more", async (t) => {
+  const { message, watch } = armHidden(t)
+  await Promise.resolve()
+  watch.stop()
+  message.style.visibility = ""
+  await Promise.resolve()
+  assert.equal(watch.exposure, null)
+})

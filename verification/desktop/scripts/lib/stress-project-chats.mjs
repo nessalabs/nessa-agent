@@ -7,15 +7,43 @@ export function projectChatWitness({
   arm,
 }) {
   if (arm) {
-    const observation = { sample: null, stop: () => observer.disconnect() }
-    const observer = new MutationObserver(() => {
-      const sample = projectChatWitness({ projectSelector, openedTab, said, css })
-      if (sample) {
+    const target = { projectSelector, openedTab, said, css }
+    let frame = 0
+    const observation = {
+      sample: null,
+      exposure: null,
+      stop: () => {
+        observer.disconnect()
+        if (frame) cancelAnimationFrame(frame)
+        frame = 0
+      },
+    }
+    const check = () => {
+      if (!observation.sample) {
+        const sample = projectChatWitness(target)
+        if (!sample) return
         observation.sample = sample
-        observation.stop()
+        if (sample.failures.length) return observation.stop()
       }
-    })
+      const exposure = projectChatWitness({
+        ...target,
+        captured: observation.sample.transcript,
+      })
+      if (!exposure) return
+      observation.exposure = exposure
+      observation.stop()
+    }
+    const observer = new MutationObserver(check)
     observer.observe(document.body, { attributes: true, childList: true, subtree: true })
+    if (typeof requestAnimationFrame === "function") {
+      const tick = () => {
+        frame = 0
+        check()
+        if (!observation.exposure && !observation.sample?.failures.length)
+          frame = requestAnimationFrame(tick)
+      }
+      frame = requestAnimationFrame(tick)
+    }
     return observation
   }
   const [project, ...otherProjects] = document.querySelectorAll(projectSelector)

@@ -10526,7 +10526,6 @@ const steps = {
         arm: true,
       })
       let layout
-      let captured
       let exposed
       try {
         await project
@@ -10540,14 +10539,11 @@ const steps = {
         const geometry = await layout.evaluate((sample) => sample.failures)
         failures.push(...geometry)
         if (!geometry.length) {
-          captured = await layout.getProperty("transcript")
           const remaining = deadline - performance.now()
           if (remaining > 0)
-            exposed = await page.waitForFunction(
-              projectChatWitness,
-              { ...target, captured },
-              { timeout: remaining },
-            )
+            exposed = await page.waitForFunction((watch) => watch.exposure, watch, {
+              timeout: remaining,
+            })
           if (exposed)
             failures.push(...(await exposed.evaluate((sample) => sample.failures)))
           else
@@ -10566,12 +10562,7 @@ const steps = {
         try {
           await watch.evaluate((observation) => observation.stop())
         } finally {
-          await Promise.all([
-            exposed?.dispose(),
-            captured?.dispose(),
-            layout?.dispose(),
-            watch.dispose(),
-          ])
+          await Promise.all([exposed?.dispose(), layout?.dispose(), watch.dispose()])
         }
       }
       const opened = await tabIds()
