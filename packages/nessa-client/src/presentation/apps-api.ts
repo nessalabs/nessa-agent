@@ -6,6 +6,7 @@ import {
   type AppPackage,
   type AppReview,
   type AppsIssueCredentialResult,
+  type AppTransfer,
   type InstalledApp,
 } from "../generated/product.js"
 
@@ -36,8 +37,9 @@ export type AppsApi = {
   ): Promise<CheckedAppPackage>
   /**
    * The app package for a static app whose page is `page`, base64 of an
-   * HTML document of at most 44 KiB, and what the gateway's verifier found
-   * in it. Nothing is installed or kept.
+   * HTML document, and what the gateway's verifier found in it. The page goes
+   * to the gateway in parts (`apps.transferWrite`), so it may be as large as
+   * the package profile allows. Nothing is installed or kept.
    */
   pageStarter(
     appId: string,
@@ -48,8 +50,9 @@ export type AppsApi = {
   review(pkg: AppPackage): Promise<AppReview>
   /**
    * Install `pkg`, only if its digest is `reviewedDigest`, the one the owner
-   * was shown and approved. The gateway verifies the bytes again; a package
-   * whose digest differs is refused `app_review_stale` and nothing is kept.
+   * was shown and approved. The package goes to the gateway in parts, and the
+   * gateway verifies the bytes again; a package whose digest differs is
+   * refused `app_review_stale` and nothing is kept.
    */
   install(
     pkg: AppPackage,
@@ -125,6 +128,7 @@ export function createAppsApi(session: RpcRequester): AppsApi {
     },
     starter: async (appId, packageVersion, server) =>
       checkedPackage(
+        session,
         await session.request(
           ProductMethod.AppsStarter,
           server === undefined
@@ -132,16 +136,27 @@ export function createAppsApi(session: RpcRequester): AppsApi {
             : { appId, packageVersion, server },
         ),
       ),
-    pageStarter: async (appId, packageVersion, page) =>
-      checkedPackage(
-        await session.request(ProductMethod.AppsStarter, { appId, packageVersion, page }),
-      ),
+    pageStarter: async (appId, packageVersion, page) => {
+      const pageTransfer = await sendTransfer(session, fromBase64(page))
+      return checkedPackage(
+        session,
+        await session.request(ProductMethod.AppsStarter, {
+          appId,
+          packageVersion,
+          pageTransfer,
+        }),
+      )
+    },
     review: async (pkg) =>
-      appReview(await session.request(ProductMethod.AppsReview, { package: pkg })),
+      appReview(
+        await session.request(ProductMethod.AppsReview, {
+          transfer: await sendTransfer(session, packageBytes(pkg)),
+        }),
+      ),
     install: async (pkg, reviewedDigest, requestId) => {
       const answer = await session.request(ProductMethod.AppsInstall, {
         requestId,
-        package: pkg,
+        transfer: await sendTransfer(session, packageBytes(pkg)),
         reviewedDigest,
       })
       if (
@@ -164,7 +179,8 @@ export function createAppsApi(session: RpcRequester): AppsApi {
       return answer.apps.map(installedApp)
     },
     read: async (appId) => {
-      const checked = checkedPackage(
+      const checked = await checkedPackage(
+        session,
         await session.request(ProductMethod.AppsRead, { appId }),
       )
       if (checked.review.appId !== appId) throw new Error("Invalid app read response")
@@ -380,10 +396,155 @@ function appPackage(value: unknown): AppPackage {
   }
 }
 
-function checkedPackage(value: unknown): CheckedAppPackage {
-  if (!isRecord(value) || !exactKeys(value, ["package", "review"]))
+/**
+ * A checked package as the gateway answered it: inline, or held as a
+ * transfer of its JSON, read back in parts and checked against its size
+ * and SHA-256 first.
+ */
+async function checkedPackage(
+  session: RpcRequester,
+  value: unknown,
+): Promise<CheckedAppPackage> {
+  if (!isRecord(value)) throw new Error("Invalid app package response")
+  if (exactKeys(value, ["package", "review"]))
+    return { package: appPackage(value.package), review: appReview(value.review) }
+  if (!exactKeys(value, ["transfer", "review"]))
     throw new Error("Invalid app package response")
-  return { package: appPackage(value.package), review: appReview(value.review) }
+  const review = appReview(value.review)
+  const bytes = await readTransfer(session, appTransfer(value.transfer))
+  let parsed: unknown
+  try {
+    parsed = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes))
+  } catch {
+    throw new Error("Invalid app package response")
+  }
+  return { package: appPackage(parsed), review }
+}
+
+/** The most bytes one part of a transfer carries (`AppsTransferWriteParams.data`). */
+export const APP_TRANSFER_PART_BYTES = 32_768
+/** The most bytes one transfer holds (`AppTransfer.size`). */
+const MAX_TRANSFER_BYTES = 3 * 1024 * 1024
+const TRANSFER_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
+
+function appTransfer(value: unknown): AppTransfer {
+  if (
+    !isRecord(value) ||
+    !exactKeys(value, ["transferId", "size", "digest"]) ||
+    typeof value.transferId !== "string" ||
+    !TRANSFER_ID.test(value.transferId) ||
+    !Number.isSafeInteger(value.size) ||
+    (value.size as number) < 1 ||
+    (value.size as number) > MAX_TRANSFER_BYTES ||
+    typeof value.digest !== "string" ||
+    !DIGEST.test(value.digest)
+  )
+    throw new Error("Invalid app transfer")
+  return {
+    transferId: value.transferId,
+    size: value.size as number,
+    digest: value.digest,
+  }
+}
+
+/** A package as a transfer carries it: its JSON. */
+function packageBytes(pkg: AppPackage): Uint8Array<ArrayBuffer> {
+  return new TextEncoder().encode(JSON.stringify(pkg))
+}
+
+/**
+ * Send `bytes` to the gateway in order, part by part, and answer the
+ * transfer's id once the last part completed it.
+ */
+async function sendTransfer(
+  session: RpcRequester,
+  bytes: Uint8Array<ArrayBuffer>,
+): Promise<string> {
+  const begun = await session.request(ProductMethod.AppsTransferBegin, {
+    size: bytes.length,
+    digest: await sha256(bytes),
+  })
+  if (
+    !isRecord(begun) ||
+    !exactKeys(begun, ["transferId"]) ||
+    typeof begun.transferId !== "string" ||
+    !TRANSFER_ID.test(begun.transferId)
+  )
+    throw new Error("Invalid app transfer response")
+  const transferId = begun.transferId
+  let offset = 0
+  do {
+    const part = bytes.subarray(offset, offset + APP_TRANSFER_PART_BYTES)
+    const last = offset + part.length === bytes.length
+    const written = await session.request(ProductMethod.AppsTransferWrite, {
+      transferId,
+      offset,
+      data: toBase64(part),
+      last,
+    })
+    offset += part.length
+    if (
+      !isRecord(written) ||
+      !exactKeys(written, ["received", "complete"]) ||
+      written.received !== offset ||
+      written.complete !== last
+    )
+      throw new Error("Invalid app transfer response")
+  } while (offset < bytes.length)
+  return transferId
+}
+
+/** A transfer's bytes, read in parts, once their size and SHA-256 match. */
+async function readTransfer(
+  session: RpcRequester,
+  transfer: AppTransfer,
+): Promise<Uint8Array> {
+  const bytes = new Uint8Array(transfer.size)
+  let offset = 0
+  while (offset < transfer.size) {
+    const answer = await session.request(ProductMethod.AppsTransferRead, {
+      transferId: transfer.transferId,
+      offset,
+      maxBytes: Math.min(APP_TRANSFER_PART_BYTES, transfer.size - offset),
+    })
+    if (
+      !isRecord(answer) ||
+      !exactKeys(answer, ["offset", "data"]) ||
+      answer.offset !== offset ||
+      typeof answer.data !== "string"
+    )
+      throw new Error("Invalid app transfer response")
+    const part = fromBase64(answer.data)
+    if (part.length === 0 || offset + part.length > transfer.size)
+      throw new Error("Invalid app transfer response")
+    bytes.set(part, offset)
+    offset += part.length
+  }
+  if ((await sha256(bytes)) !== transfer.digest)
+    throw new Error("Invalid app transfer response")
+  return bytes
+}
+
+async function sha256(bytes: Uint8Array<ArrayBuffer>): Promise<string> {
+  const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", bytes))
+  return Array.from(digest, (byte) => byte.toString(16).padStart(2, "0")).join("")
+}
+
+function toBase64(bytes: Uint8Array): string {
+  let binary = ""
+  for (let index = 0; index < bytes.length; index += 0x8000)
+    binary += String.fromCharCode(...bytes.subarray(index, index + 0x8000))
+  return btoa(binary)
+}
+
+function fromBase64(text: string): Uint8Array<ArrayBuffer> {
+  let binary: string
+  try {
+    binary = atob(text)
+  } catch {
+    throw new Error("Invalid base64")
+  }
+  return Uint8Array.from(binary, (char) => char.charCodeAt(0))
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {

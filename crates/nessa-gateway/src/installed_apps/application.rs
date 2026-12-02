@@ -318,6 +318,8 @@ pub struct InstalledApps {
     /// One install or uninstall at a time, from its first read to its last
     /// record: what a change read is still there when it changes it.
     changes: tokio::sync::Mutex<()>,
+    /// Packages and pages past one socket frame, held for their owners.
+    transfers: Mutex<super::transfer::Transfers>,
 }
 
 /// A package and what the verifier found in it.
@@ -333,7 +335,20 @@ impl InstalledApps {
             audit,
             credentials: None,
             changes: tokio::sync::Mutex::new(()),
+            transfers: Mutex::default(),
         }
+    }
+
+    /// One step against the held transfers, under their one lock.
+    pub fn with_transfers<T>(
+        &self,
+        step: impl FnOnce(&mut super::transfer::Transfers) -> T,
+    ) -> Result<T, AppsError> {
+        let mut transfers = self
+            .transfers
+            .lock()
+            .map_err(|_| AppsError::StorageUnavailable)?;
+        Ok(step(&mut transfers))
     }
 
     /// Issue and revoke app credentials through `credentials`. Without it,

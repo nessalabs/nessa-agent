@@ -2313,7 +2313,12 @@ async fn dispatch_authorized(
         | ProductMethod::AppsUninstall
         | ProductMethod::AppsIssueCredential
         | ProductMethod::AppsRevokeCredentials
-        | ProductMethod::AppsStop => super::installed_apps::dispatch(state, session, frame).await,
+        | ProductMethod::AppsStop
+        | ProductMethod::AppsTransferBegin
+        | ProductMethod::AppsTransferWrite
+        | ProductMethod::AppsTransferRead => {
+            super::installed_apps::dispatch(state, session, frame).await
+        }
         // Every other `conversation.` method. On a socket the record reads and
         // the subscriptions are served before this stage and never reach it.
         ProductMethod::ConversationCreate

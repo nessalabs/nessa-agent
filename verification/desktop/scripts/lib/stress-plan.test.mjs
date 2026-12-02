@@ -269,6 +269,7 @@ test("the legacy seed preserves the existing non-model work's relative order", (
         projectPlaces: "0",
         apps: "0",
         appCredentials: "0",
+        largeApps: "0",
         zooms: "0",
         dynamicApps: "0",
         chatDetails: "0",

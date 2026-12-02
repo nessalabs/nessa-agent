@@ -372,6 +372,12 @@ import {
  *               it, and Uninstall removes it and its launcher while a second
  *               app stays. The app's own process is nessa-app-host, which the
  *               Linux native smoke runs
+ *   largeApp    an HTML page of 300 KiB, past one socket frame, made into
+ *               an app through @nessa/client against the real gateway: the
+ *               page goes in parts, the starter's package comes back as a
+ *               transfer read whole, a copy with one byte of the page
+ *               swapped after review is refused and nothing is installed,
+ *               and the reviewed package installs and reads back the same
  *   appCredentials an installed app that asks for list, read, create,
  *               stop and send is issued a credential holding exactly those (the
  *               audit records it), connects with @nessa/client, and sees
@@ -15034,6 +15040,56 @@ const steps = {
       await run.client.apps.uninstall(appId, randomUUID())
     } finally {
       app.close()
+    }
+  },
+
+  async largeApp(run, step, failures) {
+    const appId = `stress-l${step.index}-s${run.knobs.seed}`
+    const page = `<!doctype html><title>Large</title><pre>${"0123456789abcdef\n".repeat(19_200)}</pre>`
+    const code = (promise) =>
+      promise.then(
+        () => "allowed",
+        (error) => {
+          for (let each = error; each; each = each.cause) if (each.code) return each.code
+          return String(error?.message ?? error)
+        },
+      )
+    const made = await run.client.apps.pageStarter(
+      appId,
+      "1.0.0",
+      Buffer.from(page).toString("base64"),
+    )
+    const entry = made.package.assets.find(
+      (asset) => asset.path === made.review.entrypoint,
+    )
+    if (Buffer.from(entry?.bytes ?? "", "base64").toString() !== page)
+      failures.push("the starter's page is not the page sent in parts")
+    if (JSON.stringify(made.package).length <= 64 * 1024)
+      failures.push("the large page's package fits one frame; the step tests nothing")
+    const swapped = structuredClone(made.package)
+    const bytes = Buffer.from(
+      swapped.assets.find((asset) => asset.path === made.review.entrypoint).bytes,
+      "base64",
+    )
+    bytes[bytes.length - 20] ^= 1
+    swapped.assets.find((asset) => asset.path === made.review.entrypoint).bytes =
+      bytes.toString("base64")
+    const refused = await code(
+      run.client.apps.install(swapped, made.review.digest, randomUUID()),
+    )
+    if (refused !== "app_package_invalid")
+      failures.push(`a page swapped after review answered ${refused}`)
+    if ((await run.client.apps.installed()).some((app) => app.appId === appId))
+      failures.push("a page swapped after review was installed")
+    try {
+      await run.client.apps.install(made.package, made.review.digest, randomUUID())
+      const read = await run.client.apps.read(appId)
+      if (read.review.digest !== made.review.digest)
+        failures.push("the installed app's digest is not the one reviewed")
+      if (JSON.stringify(read.package) !== JSON.stringify(made.package))
+        failures.push("the installed app reads back other bytes than were reviewed")
+    } finally {
+      await run.client.apps.uninstall(appId, randomUUID()).catch(() => undefined)
     }
   },
 

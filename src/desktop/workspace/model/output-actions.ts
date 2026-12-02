@@ -9,8 +9,6 @@ export interface OutputHost {
   readonly delete: boolean
 }
 
-export const INSTALL_PAGE_MAX_BYTES = 40 * 1024
-
 const HTML_TYPES = new Set(["text/html", "application/xhtml+xml"])
 
 export function installablePage(
@@ -20,8 +18,7 @@ export function installablePage(
   return (
     (extension === "html" || extension === "htm") &&
     HTML_TYPES.has(baseType(file.mimeType)) &&
-    file.size > 0 &&
-    file.size <= INSTALL_PAGE_MAX_BYTES
+    file.size > 0
   )
 }
 
