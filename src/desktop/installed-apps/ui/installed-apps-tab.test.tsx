@@ -475,10 +475,17 @@ it("shows switches only for what an app asks for on this computer, and turns the
   const gateway = keeping()
   gateway.installed_.set("notes", { appId: "notes", packageVersion: "1.0.0" })
   gateway.installed_.set("todo", { appId: "todo", packageVersion: "1.0.0" })
+  let granted = ["notifications", "tray"]
   host.installedAppGrants.mockImplementation(async (appId: string) =>
     appId === "notes"
-      ? { requested: ["notifications", "tray"], granted: ["notifications", "tray"] }
+      ? { requested: ["notifications", "tray"], granted }
       : { requested: [], granted: [] },
+  )
+  host.setInstalledAppGrant.mockImplementation(
+    async (_appId: string, request: string, on: boolean) => {
+      granted = on ? [...granted, request] : granted.filter((each) => each !== request)
+      return { requested: ["notifications", "tray"], granted }
+    },
   )
   draw(gateway)
   await settle()
@@ -495,6 +502,34 @@ it("shows switches only for what an app asks for on this computer, and turns the
     '[data-installed-app-grants="notes"] [role="switch"]',
   )
   expect(after[0]?.getAttribute("aria-checked")).toBe("false")
+})
+
+it("says why a switch did not turn, and shows what the host holds after", async () => {
+  const gateway = keeping()
+  gateway.installed_.set("notes", { appId: "notes", packageVersion: "1.0.0" })
+  // The host took the grant away but could not keep its audit line.
+  let granted = ["notifications"]
+  host.installedAppGrants.mockImplementation(async () => ({
+    requested: ["notifications"],
+    granted,
+  }))
+  host.setInstalledAppGrant.mockImplementation(async () => {
+    granted = []
+    throw new Error("the change was made but not recorded")
+  })
+  draw(gateway)
+  await settle()
+  const notices = () =>
+    container.querySelector<HTMLElement>(
+      '[data-installed-app-grants="notes"] [role="switch"]',
+    )
+  expect(notices()?.getAttribute("aria-checked")).toBe("true")
+  await act(async () => notices()?.click())
+  await settle()
+  expect(
+    container.querySelector('[data-installed-apps-said="problem"]')?.textContent,
+  ).toBeTruthy()
+  expect(notices()?.getAttribute("aria-checked")).toBe("false")
 })
 
 it("hands no credential to a program this computer has not let run, and asks before it does", async () => {

@@ -61,9 +61,9 @@ mod host {
     use fs2::FileExt;
     use nessa_app_package::{
         content_type, parse_call, read_launcher_record, start_server, AppDesktopPolicyEvaluator,
-        CedarAppDesktopPolicy, DesktopAction, DesktopDecision, DesktopFacts, DesktopGrants,
-        ServerPorts, TrayItem, VerifiedPackage, APP_CONTENT_SECURITY_POLICY, GRANTS,
-        LAUNCHER_RECORD, MAX_GRANTS_BYTES, MAX_LAUNCHER_RECORD_BYTES, RUNNING_LOCK, RUNNING_PID,
+        CedarAppDesktopPolicy, DesktopAction, DesktopGrants, ServerPorts, TrayItem,
+        VerifiedPackage, APP_CONTENT_SECURITY_POLICY, GRANTS, LAUNCHER_RECORD, MAX_GRANTS_BYTES,
+        MAX_LAUNCHER_RECORD_BYTES, RUNNING_LOCK, RUNNING_PID,
     };
     use nessa_desktop_notices::{NoticeCenter, NoticeOpened};
     use serde_json::Value;
@@ -73,7 +73,7 @@ mod host {
         AppHandle, Builder, Manager, RunEvent, Url, WebviewUrl, WebviewWindowBuilder, Wry,
     };
 
-    use crate::desktop::{AppDesktop, Clock, Page as AppPage, Running, Tray};
+    use crate::desktop::{AppDesktop, Clock, GrantsSource, Page as AppPage, Running, Tray};
 
     const SCHEME: &str = "nessa-app";
     /// What the window says when this computer has not let the app run its
@@ -139,12 +139,24 @@ mod host {
         };
         let title = package.manifest().app_id().as_str().to_owned();
         let policy: Arc<dyn AppDesktopPolicyEvaluator> = Arc::new(CedarAppDesktopPolicy::new()?);
+        let grants: Arc<dyn GrantsSource> = Arc::new(GrantsFile(folder.clone()));
+        let running = Running {
+            app: package.manifest().app_id().as_str().to_owned(),
+            digest: package.digest().to_owned(),
+            asks: package.manifest().desktop().clone(),
+        };
         // A dynamic app's server runs before its page loads, and only when
         // this computer granted it for these bytes; one that may not, or
         // does not start, is said in the window in place of the page.
         let (server, page) = match package.manifest().server() {
             None => (None, Page::Files),
-            Some(_) if !may_run(policy.as_ref(), &package, read_grants(&folder).as_ref()) => {
+            Some(_)
+                if !running.allows(
+                    policy.as_ref(),
+                    grants.read().as_ref(),
+                    DesktopAction::RunLocalCode,
+                ) =>
+            {
                 (None, Page::Failed(NOT_ALLOWED.into()))
             }
             Some(_) => {
@@ -192,12 +204,8 @@ mod host {
             &folder,
         );
         let desktop = Arc::new(AppDesktop::start(
-            Running {
-                app: package.manifest().app_id().as_str().to_owned(),
-                digest: package.digest().to_owned(),
-                asks: package.manifest().desktop().clone(),
-            },
-            policy.clone(),
+            running,
+            policy,
             center,
             Arc::new(AppTray {
                 app: handle.clone(),
@@ -209,11 +217,11 @@ mod host {
             Arc::new(SystemClock),
         ));
         let _ = clicked.set(desktop.clone());
-        desktop.apply(read_grants(&folder));
+        desktop.apply(grants.read());
         watch_grants(
-            folder.clone(),
+            grants,
             Arc::downgrade(&desktop),
-            running_program.then(|| (policy.clone(), package.clone(), handle.clone())),
+            running_program.then(|| handle.clone()),
         );
         let origin = origin();
         let entry = origin
@@ -380,49 +388,29 @@ mod host {
         }
     }
 
-    /// What this computer grants the running bytes: nothing without a file
-    /// that reads, made for exactly these bytes.
-    /// This computer's grants file, when one reads.
-    fn read_grants(folder: &Path) -> Option<DesktopGrants> {
-        let mut bytes = Vec::new();
-        File::open(folder.join(GRANTS))
-            .and_then(|file| {
-                file.take(MAX_GRANTS_BYTES as u64 + 1)
-                    .read_to_end(&mut bytes)
-            })
-            .ok()?;
-        DesktopGrants::decode(&bytes)
+    /// The launcher's grants file, read whole up to [`MAX_GRANTS_BYTES`].
+    struct GrantsFile(PathBuf);
+
+    impl GrantsSource for GrantsFile {
+        fn read(&self) -> Option<DesktopGrants> {
+            let mut bytes = Vec::new();
+            File::open(self.0.join(GRANTS))
+                .and_then(|file| {
+                    file.take(MAX_GRANTS_BYTES as u64 + 1)
+                        .read_to_end(&mut bytes)
+                })
+                .ok()?;
+            DesktopGrants::decode(&bytes)
+        }
     }
 
-    /// Whether Cedar lets `package` run its own program under `grants`.
-    fn may_run(
-        policy: &dyn AppDesktopPolicyEvaluator,
-        package: &VerifiedPackage,
-        grants: Option<&DesktopGrants>,
-    ) -> bool {
-        let facts = DesktopFacts {
-            app: package.manifest().app_id().as_str(),
-            digest: &package.digest(),
-            asks: package.manifest().desktop(),
-            grants,
-        };
-        policy.decide(&facts, DesktopAction::RunLocalCode) == DesktopDecision::Allow
-    }
-
-    /// The program's watch: its policy, its bytes, and the app to end.
-    type ProgramWatch = (
-        Arc<dyn AppDesktopPolicyEvaluator>,
-        Arc<VerifiedPackage>,
-        Arc<OnceLock<AppHandle>>,
-    );
-
-    /// Read the grants file for as long as the app runs, and apply each
-    /// change: a switch turned off in Settings reaches the app at once. An
-    /// app running its own program ends once the program may no longer run.
+    /// Read the grants for as long as the app runs, and apply each change:
+    /// a switch turned off in Settings reaches the app at once. An app
+    /// running its own program (`program`) ends once it may no longer.
     fn watch_grants(
-        folder: PathBuf,
+        source: Arc<dyn GrantsSource>,
         desktop: std::sync::Weak<AppDesktop>,
-        program: Option<ProgramWatch>,
+        program: Option<Arc<OnceLock<AppHandle>>>,
     ) {
         let watching = std::thread::Builder::new()
             .name("nessa-app-grants".into())
@@ -431,16 +419,12 @@ mod host {
                 let Some(desktop) = desktop.upgrade() else {
                     return;
                 };
-                let grants = read_grants(&folder);
-                if let Some((policy, package, app)) = &program {
-                    if !may_run(policy.as_ref(), package, grants.as_ref()) {
-                        if let Some(app) = app.get() {
-                            app.exit(0);
-                        }
-                        return;
+                if !desktop.watch(source.as_ref(), program.is_some()) {
+                    if let Some(app) = program.as_ref().and_then(|app| app.get()) {
+                        app.exit(0);
                     }
+                    return;
                 }
-                desktop.apply(grants);
             });
         if let Err(error) = watching {
             eprintln!("nessa-app-host: grants are not watched: {error}");

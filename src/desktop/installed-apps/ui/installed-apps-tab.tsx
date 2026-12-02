@@ -360,7 +360,18 @@ export function InstalledAppsTab() {
             data-installed-app-running={running_ ? "" : undefined}
             data-installed-app-chats={app.conversations?.toString()}
             data-installed-app-chats-running={app.running?.toString()}
-            children={<AppGrants appId={app.appId} settled={settled} turn={turnGrant} />}
+            children={
+              <AppGrants
+                appId={app.appId}
+                settled={settled}
+                busy={!!busy}
+                turn={(request, on) =>
+                  void run(`grant:${app.appId}`, async () => {
+                    await turnGrant(app.appId, request, on)
+                  })
+                }
+              />
+            }
             control={
               <span className="settings-installed-app-actions">
                 {running_ ? (
@@ -473,19 +484,21 @@ const GRANT_LABELS: Record<DesktopGrant, string> = {
 /**
  * The switches for what an app asks for on this computer, only those it asks
  * for. The host owns the answer; a switch shows it once the host has written
- * it, never ahead of it.
+ * it, never ahead of it. A change runs as every other change on this tab
+ * does: its failure is said, and the host's grants are read again after it.
  */
 function AppGrants({
   appId,
   settled,
-  turn: turnGrant,
+  busy,
+  turn,
 }: {
   appId: string
   settled: number
-  turn: (appId: string, request: DesktopGrant, on: boolean) => Promise<InstalledAppGrants>
+  busy: boolean
+  turn: (request: DesktopGrant, on: boolean) => void
 }) {
   const [grants, setGrants] = useState<InstalledAppGrants>()
-  const [changing, setChanging] = useState(false)
   useEffect(() => {
     let live = true
     void installedAppGrants(appId).then(
@@ -499,12 +512,6 @@ function AppGrants({
     }
   }, [appId, settled])
   if (!grants || grants.requested.length === 0) return null
-  const turn = (request: DesktopGrant, on: boolean) => {
-    setChanging(true)
-    void turnGrant(appId, request, on)
-      .then(setGrants, () => undefined)
-      .finally(() => setChanging(false))
-  }
   return (
     <span className="settings-installed-app-grants" data-installed-app-grants={appId}>
       {grants.requested.map((request) => (
@@ -512,7 +519,7 @@ function AppGrants({
           <Toggle
             label={GRANT_LABELS[request]}
             checked={grants.granted.includes(request)}
-            disabled={changing}
+            disabled={busy}
             onChange={(on) => turn(request, on)}
           />
           <span aria-hidden="true">{GRANT_LABELS[request]}</span>

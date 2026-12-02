@@ -55,7 +55,7 @@ either off, or on again, on the app's row in Settings › Workspace › Apps.
 | Fact | Owner | Everyone else |
 | --- | --- | --- |
 | What the app asks for | its manifest, pinned by the reviewed digest | reads it from verified bytes |
-| What this computer grants it | `grants.json` in its launcher, written only by Nessa (`InstalledApps`) | the app's host reads it |
+| What this computer grants it | `grants.json` in its launcher, written only by Nessa (`InstalledApps`) | the app's host reads it through its `GrantsSource` port |
 | What those grants allow, now | Cedar (`AppDesktopPolicyEvaluator`, `nessa-app-package/src/infrastructure/cedar`) | the host and Settings ask it on every call |
 | Every change to the grants | the audit journal `installed-apps-grants.jsonl` in Nessa's config folder | kept before a change is reported done |
 | What is up: its notices and tray item | the app's host (`AppDesktop`), under one lock | the page asks it |
@@ -109,9 +109,11 @@ past a limit, is answered with why, and changes nothing.
 
 One app cannot flood the person:
 
-- At most 8 of its notices are up at once. A 9th takes back the oldest, so
-  notices the person dismissed long ago never block a new one (the system
-  does not tell every app when one is dismissed).
+- At most 8 of its notices are up at once. A 9th takes back the oldest
+  first, so notices the person dismissed long ago never block a new one (the
+  system does not tell every app when one is dismissed). If the system will
+  not take the oldest back, it stays the app's, to be taken back on a revoke,
+  and the 9th is refused as `system`.
 - At most 10 posts a minute, and 20 tray changes a minute.
 - A title is cut at 120 characters, a body at 240, a tag is at most 64 bytes.
 - A tray item has at most 8 menu items, each label cut at 40 characters, and

@@ -50,11 +50,35 @@ pub(crate) trait Clock: Send + Sync {
     fn now(&self) -> Instant;
 }
 
+/// This computer's grants for the app, as Nessa last wrote them.
+pub(crate) trait GrantsSource: Send + Sync {
+    /// The grants now: none when there are none, or they do not read.
+    fn read(&self) -> Option<DesktopGrants>;
+}
+
 /// The bytes that run, as Cedar is told of them.
 pub(crate) struct Running {
     pub(crate) app: String,
     pub(crate) digest: String,
     pub(crate) asks: BTreeSet<DesktopRequest>,
+}
+
+impl Running {
+    /// Whether Cedar lets these bytes take `action` under `grants`.
+    pub(crate) fn allows(
+        &self,
+        policy: &dyn AppDesktopPolicyEvaluator,
+        grants: Option<&DesktopGrants>,
+        action: DesktopAction,
+    ) -> bool {
+        let facts = DesktopFacts {
+            app: &self.app,
+            digest: &self.digest,
+            asks: &self.asks,
+            grants,
+        };
+        policy.decide(&facts, action) == DesktopDecision::Allow
+    }
 }
 
 struct State {
@@ -130,13 +154,19 @@ impl AppDesktop {
 
     /// Whether Cedar lets the app take `action` under `grants`.
     fn allows(&self, grants: Option<&DesktopGrants>, action: DesktopAction) -> bool {
-        let facts = DesktopFacts {
-            app: &self.running.app,
-            digest: &self.running.digest,
-            asks: &self.running.asks,
-            grants,
-        };
-        self.policy.decide(&facts, action) == DesktopDecision::Allow
+        self.running.allows(self.policy.as_ref(), grants, action)
+    }
+
+    /// Read `source` once and act on it. False when the app runs its own
+    /// program (`program`) and may no longer: the app is to end. The read
+    /// is made outside the lock, so a slow one holds up no call.
+    pub(crate) fn watch(&self, source: &dyn GrantsSource, program: bool) -> bool {
+        let grants = source.read();
+        if program && !self.allows(grants.as_ref(), DesktopAction::RunLocalCode) {
+            return false;
+        }
+        self.apply(grants);
+        true
     }
 
     /// Act on the grants file from now: what it no longer allows goes at once.
@@ -192,6 +222,18 @@ impl AppDesktop {
                 let Ok(id) = NoticeId::new("nessa.app", &[&tag], &tag) else {
                     return refused("bad_tag");
                 };
+                // A full list makes room by taking back the oldest first: one
+                // the person dismissed long ago is not held against the app.
+                // One the system would not take back stays this app's, and
+                // the new notice waits.
+                if !state.shown.iter().any(|(up, _)| *up == tag)
+                    && state.shown.len() >= MAX_NOTICES_UP
+                {
+                    if self.center.withdraw(&state.shown[0].1).is_err() {
+                        return refused("system");
+                    }
+                    state.shown.remove(0);
+                }
                 if self
                     .center
                     .post(&Notice::new(id.clone(), &title, &body))
@@ -201,12 +243,6 @@ impl AppDesktop {
                 }
                 state.shown.retain(|(up, _)| *up != tag);
                 state.shown.push((tag, id));
-                // A full list makes room by taking back the oldest: one the
-                // person dismissed long ago is not held against the app.
-                while state.shown.len() > MAX_NOTICES_UP {
-                    let (_, oldest) = state.shown.remove(0);
-                    let _ = self.center.withdraw(&oldest);
-                }
                 done()
             }
             DesktopCall::Withdraw { tag } => {
@@ -310,6 +346,7 @@ mod tests {
         access: Mutex<Option<NoticeAccess>>,
         delivered: Mutex<Vec<Value>>,
         now: Mutex<Option<Instant>>,
+        stuck: AtomicBool,
     }
 
     impl Recorded {
@@ -343,6 +380,9 @@ mod tests {
         }
         fn withdraw(&self, id: &NoticeId) -> Result<(), String> {
             self.0.record(format!("withdraw {}", id.target()));
+            if self.0.stuck.load(Ordering::Relaxed) {
+                return Err("stuck".into());
+            }
             Ok(())
         }
         fn withdraw_all(&self) {
@@ -483,13 +523,61 @@ mod tests {
         }
         recorded.take();
         assert_eq!(desktop.call(notify("one more")), done());
-        assert_eq!(recorded.take(), ["post one more Tone more", "withdraw 0"]);
+        assert_eq!(recorded.take(), ["withdraw 0", "post one more Tone more"]);
         // Replacing one that is up takes nothing else back.
         assert_eq!(desktop.call(notify("1")), done());
         assert_eq!(recorded.take(), ["post 1 T1"]);
         assert_eq!(desktop.call(notify("2")), refused("too_fast"));
         *recorded.now.lock().unwrap() = Some(Instant::now() + RATE_WINDOW + Duration::from_secs(1));
         assert_eq!(desktop.call(notify("2")), done());
+    }
+
+    #[test]
+    fn a_notice_the_system_keeps_up_stays_the_apps_and_the_new_one_waits() {
+        let (desktop, recorded) = desktop();
+        desktop.apply(both());
+        for n in 0..MAX_NOTICES_UP {
+            desktop.call(notify(&n.to_string()));
+        }
+        recorded.take();
+        recorded.stuck.store(true, Ordering::Relaxed);
+        assert_eq!(desktop.call(notify("one more")), refused("system"));
+        assert_eq!(recorded.take(), ["withdraw 0"]);
+        // A revoke still reaches the one the system kept up.
+        desktop.apply(granted(&[DesktopRequest::Tray]));
+        let taken = recorded.take();
+        assert_eq!(taken.first().map(String::as_str), Some("withdraw 0"));
+        assert_eq!(taken.last().map(String::as_str), Some("withdraw all"));
+    }
+
+    struct Source(Mutex<Vec<Option<DesktopGrants>>>);
+
+    impl GrantsSource for Source {
+        fn read(&self) -> Option<DesktopGrants> {
+            self.0.lock().unwrap().remove(0)
+        }
+    }
+
+    #[test]
+    fn the_watch_applies_each_read_and_ends_a_program_no_longer_allowed() {
+        let (desktop, recorded) = desktop();
+        let source = Source(Mutex::new(vec![
+            both(),
+            // Gone, or not readable: nothing is allowed.
+            None,
+            both(),
+            granted(&[DesktopRequest::Notifications, DesktopRequest::Tray]),
+        ]));
+        assert!(desktop.watch(&source, false));
+        desktop.call(notify("a"));
+        recorded.take();
+        assert!(desktop.watch(&source, false));
+        assert_eq!(recorded.take(), ["withdraw a"]);
+        assert!(desktop.watch(&source, true));
+        // Local code turned off: the program's app ends, and nothing more is
+        // applied by this watch.
+        assert!(!desktop.watch(&source, true));
+        assert!(recorded.take().is_empty());
     }
 
     #[test]
