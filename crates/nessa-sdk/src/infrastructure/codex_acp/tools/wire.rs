@@ -116,7 +116,7 @@ fn same_command(original: &Value, incoming: &Value) -> bool {
     ) else {
         return false;
     };
-    if unwrapped_command(first) != unwrapped_command(second) {
+    if unwrapped_command(first) != second && first != unwrapped_command(second) {
         return false;
     }
     let fields = original.keys().chain(incoming.keys());

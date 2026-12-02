@@ -964,6 +964,8 @@ fn an_escalation_that_changes_what_runs_or_where_is_refused() {
         json!({"command": "curl https://example.com", "cwd": "/workspace", "env": {"A": "1"}}),
         json!({"command": "zsh -lc 'curl https://example.com'", "cwd": "/workspace", "extra": 1}),
         json!({"cmd": "curl https://example.com", "cwd": "/workspace"}),
+        json!({"command": "/bin/bash -lc 'curl https://example.com'", "cwd": "/workspace"}),
+        json!({"command": "sh -c 'curl https://example.com'", "cwd": "/workspace"}),
     ];
     for input in changed {
         let mut tools = ObservedTools::default();
