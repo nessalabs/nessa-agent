@@ -74,8 +74,7 @@ impl DirectoryPolicyEvaluator for CedarDirectoryPolicyEvaluator {
 fn base() -> Result<&'static (Schema, PolicySet), ()> {
     static BASE: OnceLock<Option<(Schema, PolicySet)>> = OnceLock::new();
     BASE.get_or_init(|| {
-        let (schema, _) =
-            Schema::from_cedarschema_str(include_str!("schema.cedarschema")).ok()?;
+        let (schema, _) = Schema::from_cedarschema_str(include_str!("schema.cedarschema")).ok()?;
         let policies: PolicySet = include_str!("policy.cedar").parse().ok()?;
         Validator::new(schema.clone())
             .validate(&policies, ValidationMode::Strict)

@@ -26,8 +26,11 @@ fn private() -> tempfile::TempDir {
 }
 
 fn store(root: &Path) -> SqliteDirectoryGrants {
-    SqliteDirectoryGrants::open(&root.join("directory-grants.sqlite3"), Arc::new(TestClock(1.into())))
-        .unwrap()
+    SqliteDirectoryGrants::open(
+        &root.join("directory-grants.sqlite3"),
+        Arc::new(TestClock(1.into())),
+    )
+    .unwrap()
 }
 
 fn receiver(id: &str) -> DirectorySubject {
@@ -66,7 +69,13 @@ fn decisions(root: &Path) -> Vec<(String, String, bool, String, String)> {
         .unwrap();
     statement
         .query_map([], |row| {
-            Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?, row.get(4)?))
+            Ok((
+                row.get(0)?,
+                row.get(1)?,
+                row.get(2)?,
+                row.get(3)?,
+                row.get(4)?,
+            ))
         })
         .unwrap()
         .map(Result::unwrap)
@@ -81,10 +90,19 @@ fn a_revoked_subject_stays_constrained_and_is_refused_with_a_record() {
     assert_eq!(grants.constraint(&peer), Ok(None));
     let access = DirectoryAccess::new(grants.clone(), Arc::new(CedarDirectoryPolicyEvaluator));
     let revision = access
-        .share(&peer, &folder("/shared"), &grant(&[DirectoryCapability::Read], vec![]), &change("a"))
+        .share(
+            &peer,
+            &folder("/shared"),
+            &grant(&[DirectoryCapability::Read], vec![]),
+            &change("a"),
+        )
         .unwrap();
     let read = DirectoryOperation::Read { within: true };
-    assert!(access.decide_and_audit(&peer, &read, "notes.md", &call()).allowed);
+    assert!(
+        access
+            .decide_and_audit(&peer, &read, "notes.md", &call())
+            .allowed
+    );
     let revoked = access.revoke(&peer, &change("b")).unwrap().unwrap();
     assert!(revoked > revision);
     assert_eq!(
@@ -108,12 +126,20 @@ fn one_folder_is_one_resource_and_subject_kinds_do_not_mix() {
     let root = private();
     let grants = store(root.path());
     let read = grant(&[DirectoryCapability::Read], vec![]);
-    grants.share(&receiver("a"), &folder("/shared"), &read, &change("1")).unwrap();
-    grants.share(&receiver("b"), &folder("/shared"), &read, &change("2")).unwrap();
-    grants.share(&receiver("a"), &folder("/shared"), &read, &change("3")).unwrap();
+    grants
+        .share(&receiver("a"), &folder("/shared"), &read, &change("1"))
+        .unwrap();
+    grants
+        .share(&receiver("b"), &folder("/shared"), &read, &change("2"))
+        .unwrap();
+    grants
+        .share(&receiver("a"), &folder("/shared"), &read, &change("3"))
+        .unwrap();
     let connection = Connection::open(root.path().join("directory-grants.sqlite3")).unwrap();
     let resources: i64 = connection
-        .query_row("SELECT count(*) FROM directory_resources", [], |row| row.get(0))
+        .query_row("SELECT count(*) FROM directory_resources", [], |row| {
+            row.get(0)
+        })
         .unwrap();
     assert_eq!(resources, 1);
     let principal = DirectorySubject::new(DirectorySubjectKind::Principal, "a".into()).unwrap();
@@ -126,8 +152,12 @@ fn a_retried_request_answers_its_first_change_and_a_reused_id_conflicts() {
     let root = private();
     let grants = store(root.path());
     let read = grant(&[DirectoryCapability::Read], vec![]);
-    let first = grants.share(&receiver("a"), &folder("/x"), &read, &change("same")).unwrap();
-    let again = grants.share(&receiver("a"), &folder("/y"), &read, &change("same")).unwrap();
+    let first = grants
+        .share(&receiver("a"), &folder("/x"), &read, &change("same"))
+        .unwrap();
+    let again = grants
+        .share(&receiver("a"), &folder("/y"), &read, &change("same"))
+        .unwrap();
     assert_eq!(first, again);
     assert!(matches!(
         grants.constraint(&receiver("a")),
@@ -239,7 +269,12 @@ fn an_unrecorded_decision_refuses_and_is_written_later_with_its_initiator() {
     });
     let access = DirectoryAccess::new(flaky.clone(), Arc::new(CedarDirectoryPolicyEvaluator));
     access
-        .share(&receiver("a"), &folder("/x"), &grant(&[DirectoryCapability::Read], vec![]), &change("1"))
+        .share(
+            &receiver("a"),
+            &folder("/x"),
+            &grant(&[DirectoryCapability::Read], vec![]),
+            &change("1"),
+        )
         .unwrap();
     flaky.down.store(true, Ordering::SeqCst);
     let read = DirectoryOperation::Read { within: true };
@@ -251,10 +286,17 @@ fn an_unrecorded_decision_refuses_and_is_written_later_with_its_initiator() {
     flaky.down.store(false, Ordering::SeqCst);
     let mut later = call();
     later.initiator = "someone-else".into();
-    assert!(access.decide_and_audit(&receiver("a"), &read, "b.md", &later).allowed);
+    assert!(
+        access
+            .decide_and_audit(&receiver("a"), &read, "b.md", &later)
+            .allowed
+    );
     let recorded = decisions(root.path());
     assert_eq!(recorded.len(), 2);
-    assert_eq!((recorded[0].1.as_str(), recorded[0].4.as_str()), ("a.md", "peer-person"));
+    assert_eq!(
+        (recorded[0].1.as_str(), recorded[0].4.as_str()),
+        ("a.md", "peer-person")
+    );
     assert_eq!(recorded[1].1, "b.md");
 }
 
@@ -267,7 +309,12 @@ fn kept_records_are_bounded() {
     });
     let access = DirectoryAccess::new(flaky.clone(), Arc::new(CedarDirectoryPolicyEvaluator));
     for index in 0..MAX_PENDING_DIRECTORY_RECORDS + 3 {
-        let _ = access.decide_and_audit(&receiver("a"), &DirectoryOperation::Tool, &index.to_string(), &call());
+        let _ = access.decide_and_audit(
+            &receiver("a"),
+            &DirectoryOperation::Tool,
+            &index.to_string(),
+            &call(),
+        );
     }
     flaky.down.store(false, Ordering::SeqCst);
     let _ = access.decide_and_audit(&receiver("a"), &DirectoryOperation::Tool, "last", &call());
@@ -280,9 +327,17 @@ fn kept_records_are_bounded() {
 fn a_revoke_waits_for_a_decision_s_effect() {
     let root = private();
     let grants = Arc::new(store(root.path()));
-    let access = Arc::new(DirectoryAccess::new(grants, Arc::new(CedarDirectoryPolicyEvaluator)));
+    let access = Arc::new(DirectoryAccess::new(
+        grants,
+        Arc::new(CedarDirectoryPolicyEvaluator),
+    ));
     access
-        .share(&receiver("a"), &folder("/x"), &grant(&[DirectoryCapability::Read], vec![]), &change("1"))
+        .share(
+            &receiver("a"),
+            &folder("/x"),
+            &grant(&[DirectoryCapability::Read], vec![]),
+            &change("1"),
+        )
         .unwrap();
     let decided = access.decide_and_audit(
         &receiver("a"),
@@ -299,7 +354,10 @@ fn a_revoke_waits_for_a_decision_s_effect() {
         })
     };
     std::thread::sleep(std::time::Duration::from_millis(100));
-    assert!(!done.load(Ordering::SeqCst), "the revoke landed during the effect");
+    assert!(
+        !done.load(Ordering::SeqCst),
+        "the revoke landed during the effect"
+    );
     assert!(decided.allowed);
     drop(decided);
     revoking.join().unwrap();

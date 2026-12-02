@@ -5746,6 +5746,7 @@ impl ConversationService {
             review,
             option,
             permission_caller,
+            true,
         )
         .await
     }
@@ -5763,6 +5764,7 @@ impl ConversationService {
         review: String,
         option: String,
         permission_caller: PermissionCaller,
+        by_owner: bool,
     ) -> Result<(), ConversationError> {
         let service = self.clone();
         let caller = access;
@@ -5789,10 +5791,14 @@ impl ConversationService {
             }
             let live = service.resolve_holding_reviews(&id, &caller).await?;
             // An app's review first: it is the gateway's own, not the agent's.
-            match live
-                .app_reviews
-                .answer(&execution, &permission, &review, &option, answered_by)
-            {
+            match live.app_reviews.answer(
+                &execution,
+                &permission,
+                &review,
+                &option,
+                answered_by,
+                by_owner,
+            ) {
                 ReviewAnswer::Ended => return Ok(()),
                 ReviewAnswer::Stale => return Err(AgentError::StalePermission.into()),
                 ReviewAnswer::NotAnAppReview => {}

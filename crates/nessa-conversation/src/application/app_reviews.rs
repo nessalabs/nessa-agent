@@ -89,7 +89,7 @@ fn options(
         (DENY, "Deny", ConversationPermissionOptionEffect::Deny),
     ];
     match ask {
-        ReviewAsk::RunTool => &TOOL,
+        ReviewAsk::RunTool | ReviewAsk::WriteFolder => &TOOL,
         ReviewAsk::SendMessage => &MESSAGE,
     }
 }
@@ -118,6 +118,9 @@ pub enum ReviewAsk {
     RunTool,
     /// Sending one message in the conversation as them. Every message asks.
     SendMessage,
+    /// A remote subject's write into the folder this computer granted it,
+    /// through Nessa's directory tool. Only this computer's owner answers.
+    WriteFolder,
 }
 
 impl ReviewAsk {
@@ -125,7 +128,7 @@ impl ReviewAsk {
     /// the one place an app's review is told apart from a tool's there.
     fn shown(self) -> ConversationPermissionAsk {
         match self {
-            Self::RunTool => ConversationPermissionAsk::Tool,
+            Self::RunTool | Self::WriteFolder => ConversationPermissionAsk::Tool,
             Self::SendMessage => ConversationPermissionAsk::Message,
         }
     }
@@ -193,6 +196,7 @@ struct Pending {
     /// What it shows, under its own key (`review.review`), new for every
     /// review opened: what a view lists it by and an answer names.
     review: ConversationPermission,
+    ask: ReviewAsk,
     bytes: usize,
     app: McpAppRef,
     end: oneshot::Sender<ReviewEnd>,
@@ -520,6 +524,7 @@ impl AppReviews {
             key,
             Pending {
                 review,
+                ask,
                 bytes,
                 app: app.clone(),
                 end,
@@ -590,7 +595,9 @@ impl AppReviews {
 
     /// The person's answer to the review `permission` of `execution`, which
     /// they were shown under the key `review`: one open under another key
-    /// is a new review they were not shown, and is not answered.
+    /// is a new review they were not shown, and is not answered. A folder
+    /// write is allowed only `by_owner`, this computer's owner; anyone may
+    /// deny it.
     pub fn answer(
         &self,
         execution: &str,
@@ -598,13 +605,18 @@ impl AppReviews {
         review: &str,
         option: &str,
         by: ReviewAnswerer,
+        by_owner: bool,
     ) -> ReviewAnswer {
         let mut state = self.state.lock().expect("app reviews");
         let Some(key) = state.key(permission) else {
             return ReviewAnswer::NotAnAppReview;
         };
-        let open = &state.pending[&key].review;
-        if open.execution_id != execution || open.review != review {
+        let pending = &state.pending[&key];
+        let open = &pending.review;
+        if open.execution_id != execution
+            || open.review != review
+            || (pending.ask == ReviewAsk::WriteFolder && !by_owner && option != DENY)
+        {
             return ReviewAnswer::Stale;
         }
         // Only an option this review offered.
@@ -631,7 +643,7 @@ impl AppReviews {
         review: &str,
         by: ReviewAnswerer,
     ) -> ReviewAnswer {
-        self.answer(execution, permission, review, DENY, by)
+        self.answer(execution, permission, review, DENY, by, false)
     }
 
     /// Withdraw the review `permission` as its app's: its request went.
@@ -864,6 +876,9 @@ fn review_of(
             ReviewAsk::RunTool => format!("An app asks to run {tool} on {server}"),
             ReviewAsk::SendMessage => {
                 format!("The {tool} app on {server} asks to send a message as you")
+            }
+            ReviewAsk::WriteFolder => {
+                "A remote agent asks to write in the folder you shared".to_owned()
             }
         },
         tool_name: tool.to_owned(),

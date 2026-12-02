@@ -44,11 +44,13 @@
 //! policy refuses the call: nothing stands in for an answer the grant journal
 //! could not give.
 
-use super::directory_grants::{DirectoryAccess, DirectoryCall, DirectoryCommand, DirectoryOperation};
+use super::directory_grants::{
+    DirectoryAccess, DirectoryCall, DirectoryCommand, DirectoryOperation,
+};
 use super::share_grants::ShareGrants;
-use crate::domain::{DirectorySubject, DirectorySubjectKind};
 use super::tool_policy::{ToolDecision, ToolInitiator, ToolPolicyEvaluator};
 use super::ConversationFuture;
+use crate::domain::{DirectorySubject, DirectorySubjectKind};
 use crate::domain::{ToolCall, ToolPolicy, ToolSource};
 use nessa_protocol::agents::AgentId;
 use nessa_protocol::conversation::domain::ConversationId;
@@ -293,8 +295,7 @@ impl InvocationHook for DriveToolHook {
         context: &InvocationContext<'_>,
         _: &Result<ExecutionOutcome, AgentError>,
     ) -> Result<(), HookError> {
-        let (Some(directory), Some(initiation)) = (self.directory.get(), context.initiation)
-        else {
+        let (Some(directory), Some(initiation)) = (self.directory.get(), context.initiation) else {
             return Ok(());
         };
         let Some(subject) = directory_subject(initiation) else {
@@ -408,8 +409,7 @@ fn unwrap_envelope<'a>(
     name: &'a str,
     arguments: &'a serde_json::Value,
 ) -> (Option<&'a str>, &'a str, &'a serde_json::Value) {
-    if let (Some(tool), Some(server)) = (arguments["tool"].as_str(), arguments["server"].as_str())
-    {
+    if let (Some(tool), Some(server)) = (arguments["tool"].as_str(), arguments["server"].as_str()) {
         return (Some(server), tool, &arguments["arguments"]);
     }
     if let Some(rest) = name.strip_prefix("mcp__") {
@@ -437,7 +437,10 @@ fn classify(tool: &str, arguments: &serde_json::Value) -> (DirectoryOperation, S
             .map(|part| part.as_str().map(str::to_owned))
             .collect(),
         _ => arguments["argv"].as_array().and_then(|parts| {
-            parts.iter().map(|part| part.as_str().map(str::to_owned)).collect()
+            parts
+                .iter()
+                .map(|part| part.as_str().map(str::to_owned))
+                .collect()
         }),
     };
     let command = argv.and_then(|mut argv: Vec<String>| {
@@ -466,12 +469,17 @@ fn classify(tool: &str, arguments: &serde_json::Value) -> (DirectoryOperation, S
 /// `line` split on spaces when it is one program with literal arguments:
 /// no shell syntax, quoting, substitution or newline.
 fn literal_argv(line: &str) -> Option<Vec<String>> {
-    if line.chars().any(|c| {
-        c.is_control() || ";|&$`<>()'\"\\*?{}[]~#!=".contains(c)
-    }) {
+    if line
+        .chars()
+        .any(|c| c.is_control() || ";|&$`<>()'\"\\*?{}[]~#!=".contains(c))
+    {
         return None;
     }
-    let argv: Vec<String> = line.split(' ').filter(|part| !part.is_empty()).map(str::to_owned).collect();
+    let argv: Vec<String> = line
+        .split(' ')
+        .filter(|part| !part.is_empty())
+        .map(str::to_owned)
+        .collect();
     (!argv.is_empty()).then_some(argv)
 }
 

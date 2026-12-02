@@ -861,6 +861,8 @@ async fn answer(
                         params.review,
                         params.option_id,
                         permission_caller,
+                        // Only this computer's owner answers a folder write.
+                        !matches!(initiation.initiator(), Initiator::Grant(_)),
                     )
                     .await?;
                 Ok(success(

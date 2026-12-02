@@ -33,7 +33,8 @@ impl SqliteDirectoryGrants {
     /// Open or create the store. A file at another version is refused and
     /// left as it was.
     pub fn open(path: &Path, clock: Arc<dyn Clock>) -> Result<Self, OpenError> {
-        let connection = nessa_local_database::open(path, &Schema::new(include_str!("schema.sql"))?)?;
+        let connection =
+            nessa_local_database::open(path, &Schema::new(include_str!("schema.sql"))?)?;
         Ok(Self {
             connection: Mutex::new(connection),
             clock,

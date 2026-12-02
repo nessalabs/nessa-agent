@@ -5,8 +5,8 @@ use crate::{
         DirectoryPolicyError, DirectoryPolicyEvaluator,
     },
     domain::{
-        DirectoryCapabilities, DirectoryCapability, DirectoryCommandRule, DirectoryConstraint, DirectoryGrant,
-        DirectoryResource, DirectoryRuleEffect, DirectorySubject,
+        DirectoryCapabilities, DirectoryCapability, DirectoryCommandRule, DirectoryConstraint,
+        DirectoryGrant, DirectoryResource, DirectoryRuleEffect, DirectorySubject,
         DirectorySubjectKind, MAX_DIRECTORY_ARGV_ITEMS, MAX_DIRECTORY_ARGV_PATTERN_BYTES,
         MAX_DIRECTORY_PATH_BYTES, MAX_DIRECTORY_RULES, MAX_DIRECTORY_SELECTOR_BYTES,
     },
@@ -116,10 +116,7 @@ fn cedar_requires_live_grant_inside_the_boundary_and_exact_path_capability() {
         observe(&read, &DirectoryOperation::Read { within: false }),
         default_denial()
     );
-    assert_eq!(
-        observe(&read, &write(true, true)),
-        default_denial()
-    );
+    assert_eq!(observe(&read, &write(true, true)), default_denial());
     let writer = live(&[DirectoryCapability::Write], vec![]);
     assert!(matches!(
         observe(&writer, &write(true, true)),

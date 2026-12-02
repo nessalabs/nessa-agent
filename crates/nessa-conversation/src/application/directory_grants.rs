@@ -182,6 +182,42 @@ pub trait DirectoryGrantStore: Send + Sync {
     fn list(&self) -> Result<Vec<(DirectorySubject, DirectoryConstraint)>, DirectoryStoreError>;
 }
 
+/// One name in a listed folder.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct DirectoryEntry {
+    pub name: String,
+    pub directory: bool,
+    pub file: bool,
+}
+
+/// Why the walk or its effect stopped. None of these is a policy answer.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum WalkRefusal {
+    /// A symlink, `..` or absolute path would leave the folder.
+    Leaves,
+    Missing,
+    /// Not a regular file or folder: a FIFO, socket or device.
+    Special,
+    TooLarge,
+    Io,
+    /// This computer has no no-follow walk.
+    Unsupported,
+}
+
+/// The granted folder, opened from its handle. The caller decides on what
+/// the walk found and runs the effect through the same handles.
+pub trait DirectoryFiles: Send + Sync {
+    fn walk(&self, root: &str, path: &str) -> Result<Box<dyn WalkedPath>, WalkRefusal>;
+}
+
+/// A walked path whose parent is held open.
+pub trait WalkedPath: Send {
+    fn list(&self, max: usize) -> Result<Vec<DirectoryEntry>, WalkRefusal>;
+    fn read(&self, max: u64) -> Result<Vec<u8>, WalkRefusal>;
+    /// Create or replace a regular file whose parent exists.
+    fn write(&self, bytes: &[u8]) -> Result<(), WalkRefusal>;
+}
+
 /// The most decision records kept while the store cannot take them. Past
 /// it the oldest is dropped, and the refusal still says it was not recorded.
 pub const MAX_PENDING_DIRECTORY_RECORDS: usize = 256;
@@ -251,7 +287,10 @@ impl DirectoryAccess {
         target: &str,
         call: &DirectoryCall,
     ) -> Decided<'_> {
-        let guard = self.guard.read().unwrap_or_else(|poisoned| poisoned.into_inner());
+        let guard = self
+            .guard
+            .read()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
         let (constraint, answer) = match self.store.constraint(subject) {
             Ok(constraint) => {
                 let answer = self.policy.evaluate(constraint.as_ref(), operation);
@@ -311,7 +350,10 @@ impl DirectoryAccess {
 
     /// Write what was kept, oldest first, then `record`. `false` keeps it.
     fn record(&self, record: DirectoryDecisionRecord) -> bool {
-        let mut pending = self.pending.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+        let mut pending = self
+            .pending
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
         while let Some(kept) = pending.front() {
             if self.store.record(kept).is_err() {
                 break;
@@ -335,7 +377,10 @@ impl DirectoryAccess {
         grant: &DirectoryGrant,
         change: &DirectoryChange,
     ) -> Result<i64, DirectoryStoreError> {
-        let _guard = self.guard.write().unwrap_or_else(|poisoned| poisoned.into_inner());
+        let _guard = self
+            .guard
+            .write()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
         self.store.share(subject, resource, grant, change)
     }
 
@@ -344,17 +389,26 @@ impl DirectoryAccess {
         subject: &DirectorySubject,
         change: &DirectoryChange,
     ) -> Result<Option<i64>, DirectoryStoreError> {
-        let _guard = self.guard.write().unwrap_or_else(|poisoned| poisoned.into_inner());
+        let _guard = self
+            .guard
+            .write()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
         self.store.revoke(subject, change)
     }
 
-    pub fn list(&self) -> Result<Vec<(DirectorySubject, DirectoryConstraint)>, DirectoryStoreError> {
+    pub fn list(
+        &self,
+    ) -> Result<Vec<(DirectorySubject, DirectoryConstraint)>, DirectoryStoreError> {
         self.store.list()
     }
 }
 
 fn ids(policy_ids: Box<[Box<str>]>) -> Vec<String> {
-    policy_ids.into_vec().into_iter().map(String::from).collect()
+    policy_ids
+        .into_vec()
+        .into_iter()
+        .map(String::from)
+        .collect()
 }
 
 #[cfg(test)]

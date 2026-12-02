@@ -249,10 +249,10 @@ mod directory {
             subject: &DirectorySubject,
             _: &DirectoryChange,
         ) -> Result<Option<i64>, DirectoryStoreError> {
-            self.grants
-                .lock()
-                .unwrap()
-                .insert(subject.id().into(), DirectoryConstraint::Revoked { revision: 2 });
+            self.grants.lock().unwrap().insert(
+                subject.id().into(),
+                DirectoryConstraint::Revoked { revision: 2 },
+            );
             Ok(Some(2))
         }
         fn record(&self, record: &DirectoryDecisionRecord) -> Result<(), DirectoryStoreError> {
@@ -333,7 +333,10 @@ mod directory {
             ),
             ("mcp__other__directory_write", r#"{"path":"a"}"#),
         ] {
-            assert!(refused(&access, &grant(1), name, args), "{name} {args} was admitted");
+            assert!(
+                refused(&access, &grant(1), name, args),
+                "{name} {args} was admitted"
+            );
         }
         let records = memory.records.lock().unwrap();
         assert_eq!(records.len(), 16);
@@ -397,7 +400,11 @@ mod unasked {
 
     #[test]
     fn every_unasked_call_in_a_turn_is_listed_once() {
-        let events = [ran("a", "Read notes.md"), ran("b", "Grep x"), ran("a", "Read notes.md")];
+        let events = [
+            ran("a", "Read notes.md"),
+            ran("b", "Grep x"),
+            ran("a", "Read notes.md"),
+        ];
         let window = InvocationObservationWindow::view(&events);
         assert_eq!(
             unasked_calls(&window),
