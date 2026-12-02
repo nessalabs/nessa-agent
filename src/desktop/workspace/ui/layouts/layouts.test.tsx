@@ -15,6 +15,7 @@ import { chordEvent } from "../../../model/keyboard"
 import { ClockProvider } from "../../../../clock"
 import { makeDesktopStore } from "../../../store"
 import { createQuestionFlights } from "../../application/question-flights"
+import type { ChannelSource } from "../../application/ports"
 import type { ShownWindow } from "../../model/shown-window"
 import {
   closePane,
@@ -127,8 +128,7 @@ const arrangements: Partial<Record<string, (store: Store) => void>> = {
 }
 
 /** A layout over a store with a and b open side by side, arranged for `command`. */
-async function render(Layout: typeof ThreeColumns, command = "") {
-  const store = testStore()
+async function render(Layout: typeof ThreeColumns, command = "", store = testStore()) {
   await store.dispatch(loadWorkspace())
   await settle()
   store.dispatch(openBeside({ sessionId: "b" }))
@@ -747,6 +747,49 @@ describe("the sidebar's Places view", () => {
       expect(panel()?.dataset.maximized).toBe("true")
       expect(mark()?.dataset.view).toBe("tasks")
       expect(panel()?.closest("[inert]")).toBeNull()
+      await act(async () => root.unmount())
+    })
+  for (const [name, Layout] of [
+    ["three columns", ThreeColumns],
+    ["sessions in the sidebar", SessionsInSidebar],
+  ] as const)
+    it(`puts a New channel flow left open under the place, keys and all, in ${name}`, async () => {
+      let next = 0
+      const { store, root } = await render(
+        Layout,
+        "",
+        makeDesktopStore({
+          workspace: fakeSource(),
+          now: () => 1000,
+          newId: () => `id-${++next}`,
+          measure: () => roomyGrid,
+          overviewFilter: keptFilter(),
+          questionFlights: createQuestionFlights(),
+          channels: {} as ChannelSource,
+        }),
+      )
+      const mark = () => host.querySelector<HTMLButtonElement>(".sidebar-view-toggle")
+      await act(async () => {
+        store.dispatch(
+          workspaceActions.channelCreationOpened({
+            opening: "opening",
+            model: { provider: "anthropic", modelId: "model" },
+          }),
+        )
+      })
+      const flow = () => host.querySelector<HTMLElement>(".new-channel")
+      expect(flow()).not.toBeNull()
+      await act(async () => mark()?.click())
+      expect(mark()?.dataset.view).toBe("places")
+      expect(flow()?.hasAttribute("inert")).toBe(true)
+      await act(async () => {
+        window.dispatchEvent(
+          new KeyboardEvent("keydown", { key: "Escape", bubbles: true }),
+        )
+      })
+      expect(store.getState().workspace.channelCreation).not.toBeNull()
+      await act(async () => mark()?.click())
+      expect(flow()?.hasAttribute("inert")).toBe(false)
       await act(async () => root.unmount())
     })
 })

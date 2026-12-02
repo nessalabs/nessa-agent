@@ -158,11 +158,12 @@ export function PlacesList({ view }: { view: SidebarView }) {
 
 /**
  * Everything a place's page stands over: the panes and list, the Agents
- * overview left open under it, and the docked right panel. All of it stays
- * mounted and out of reach, so nothing hidden takes a key or a click.
+ * overview left open under it, the New channel flow left open, and the
+ * docked right panel. All of it stays mounted and out of reach, so nothing
+ * hidden takes a key or a click.
  */
 const besideTheSidebar =
-  ".workspace-content, .workspace-overview-layer, .workspace-panel:not([data-maximized])"
+  ".workspace-content, .workspace-overview-layer, .new-channel, .workspace-panel:not([data-maximized])"
 
 /**
  * The place's page, over the content beside the sidebar while Places

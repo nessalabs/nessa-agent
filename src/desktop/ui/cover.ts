@@ -30,6 +30,15 @@ export const coveredAttribute = "data-under-cover"
 
 const covers = new WeakMap<HTMLElement, number>()
 
+/**
+ * Whether `element` is under a cover now. A surface that listens on the
+ * window, past `inert`, asks this before acting on a key: what a cover hides
+ * takes no key, the window's or its own.
+ */
+export function underCover(element: Element | null): boolean {
+  return element?.closest(`[${coveredAttribute}], [inert]`) != null
+}
+
 /** A region covered by one cover: shown again, then given back its keys. */
 export interface Covering {
   /**
