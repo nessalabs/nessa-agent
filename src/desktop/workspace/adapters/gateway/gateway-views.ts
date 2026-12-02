@@ -19,6 +19,7 @@
  * summary is unpinned and read. Its summaries name no model: the one passed
  * in is the adapter's best word for it (`modelFor`).
  */
+import { agentPlan, isPlanCall } from "../../model/agent-plan"
 import {
   clientDueAtMs,
   type ConversationAgentSource,
@@ -705,6 +706,7 @@ export function transcriptFrom(
           const tool = tools.get(JSON.stringify([attempt.executionId, part.toolId]))
           // A tool the bounded view left out is not guessed at.
           if (!tool) continue
+          if (isPlanCall(tool)) continue
           lastTool = tool
           parts.push(
             toolStep(tool, {
@@ -868,9 +870,17 @@ export function transcriptFrom(
           },
         }
   })
+  const plan = agentPlan(
+    view.messages.map((turn) => ({
+      executionId: turn.executionId,
+      working: turn.status === "running" || turn.status === "queued",
+    })),
+    view.tools,
+  )
   return {
     sessionId: view.conversationId,
     messages,
+    ...(plan ? { plan } : {}),
     activity,
     approvals,
     revision,

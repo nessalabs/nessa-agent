@@ -112,6 +112,8 @@ Use this server to coordinate multi-thread work and desktop layout.\n\n\
 - Use `request_access` when a turn needs elevated workspace or tool access.\n\n\
 ## Explaining a change\n\
 - Call `read_changes` for what changed in this conversation's repository and its version, then `set_change_guide` with that version to write the guide a reviewer reads. On `guide_stale`, read the changes again.\n\n\
+## Keeping your plan\n\
+- Call `update_plan` with every step and its status (pending, in_progress, done, failed, skipped) when work takes more than a couple of steps, and again whenever a step starts, finishes, fails or is dropped. It shows above the chat's composer. Keep dropped steps as skipped with a note, and use it instead of your own todo tool.\n\n\
 ## Showing the person your work\n\
 - Call `publish_file` with a file's path when you made a deliverable the person should see (a report, a plan, a page, an image). It appears in the chat's Outputs. Publish deliverables only, not every file you touch; publishing the same name again replaces it.\n\n\
 ## Concurrency limits\n\
@@ -334,6 +336,7 @@ Use this server to coordinate multi-thread work and desktop layout.\n\n\
             }),
         ]
         .into_iter()
+        .chain([super::plan_tool::definition()])
         .chain(super::change_tools::definitions())
         .collect()
     }
@@ -363,7 +366,12 @@ Use this server to coordinate multi-thread work and desktop layout.\n\n\
                 None
             };
             let mut delivered = None;
-            let result = if super::change_tools::is_change_tool(&tool) {
+            let result = if super::plan_tool::is_plan_tool(&tool) {
+                match super::plan_tool::run(arguments) {
+                    Ok(value) => answer(value),
+                    Err(code) => failed(&code),
+                }
+            } else if super::change_tools::is_change_tool(&tool) {
                 super::change_tools::run(service, source, call, tool, arguments, stop, failed).await
             } else {
                 match run(service, source, call, tool, arguments, stop, &mut delivered).await {
@@ -2050,6 +2058,7 @@ mod tests {
                     parse::<super::super::change_tools::SetGuide>(arguments).map(|_| ())
                 }
                 "publish_file" => parse::<Publish>(arguments).map(|_| ()),
+                "update_plan" => super::super::plan_tool::checked(arguments).map(|_| ()),
                 _ => panic!("uncovered published tool: {tool}"),
             }
         }
@@ -2376,6 +2385,7 @@ mod tests {
                 "request_access",
                 "publish_file",
                 "close_thread",
+                "update_plan",
                 "read_changes",
                 "set_change_guide"
             ]

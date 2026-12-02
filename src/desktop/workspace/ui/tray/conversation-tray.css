@@ -1,0 +1,21 @@
+.workspace-tray {
+  margin-bottom: 8px;
+}
+
+.workspace-tray [data-slot="composer-tray-trailing"]:empty {
+  display: none;
+}
+
+.desktop-icon-button.workspace-jump[data-placement="inline"] {
+  position: relative;
+  bottom: auto;
+  left: auto;
+  translate: none;
+  --icon-button-size: 28px;
+  --icon-button-glyph: 14px;
+  box-shadow: none;
+}
+
+.desktop-icon-button.workspace-jump[data-placement="inline"][data-hidden] {
+  translate: 0 4px;
+}

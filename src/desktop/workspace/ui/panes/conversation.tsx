@@ -25,6 +25,7 @@ import { Transcript } from "../transcript/transcript"
 import { useComposerVoice, VoiceDock } from "../../../voice"
 import { useComposerAccess } from "./composer-access"
 import { useComposerImages } from "./composer-images"
+import { ConversationTray } from "../tray/conversation-tray"
 import "./conversation.css"
 
 /** The docked composer is always a card; only a home opens into a page. */
@@ -160,6 +161,7 @@ export const Conversation = memo(function Conversation({
 }) {
   const scrollRef = useRef<HTMLDivElement>(null)
   const conversationRef = useRef<HTMLDivElement>(null)
+  const [jumpSlot, setJumpSlot] = useState<HTMLDivElement | null>(null)
   useLayoutEffect(() => {
     const conversation = conversationRef.current
     if (conversation && arrival) return playArrival(conversation, arrival, onArrivalDone)
@@ -172,8 +174,10 @@ export const Conversation = memo(function Conversation({
         sessionId={sessionId}
         scrollRef={scrollRef}
         onHeadingVisible={onHeadingVisible}
+        jumpSlot={jumpSlot}
       />
       <div className="workspace-dock" data-split-keeps="foot">
+        <ConversationTray key={sessionId} sessionId={sessionId} jumpSlot={setJumpSlot} />
         <ConversationVoice sessionId={sessionId} />
         <DockComposer sessionId={sessionId} />
       </div>

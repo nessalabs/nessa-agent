@@ -369,6 +369,10 @@ export const KNOBS = {
     default: 1,
     what: "times nothing a cover hides shows through it, sampled on every frame: Settings › Appearance › Motion switched from Reduced to Full, Reduced, System and Full keeps Settings opaque and replays no entrance on what is shown, and ⌘B folding and unfolding the sidebar under the Agents overview keeps what the overview covers under it",
   },
+  agentPlans: {
+    default: 1,
+    what: "turns where the agent keeps its plan with update_plan (a first plan, one refused plan_step_text, then a step done and one skipped): the plan pill above the composer reads Plan 2/3 and no update_plan row shows in the transcript, its panel lists the three steps with the skipped one struck through and its note, the scroll button sits at the row's right end, the pill's × removes it, and opening another chat and coming back shows it again",
+  },
   publishes: {
     default: 1,
     what: "turns where the agent writes a file in its folder and publishes it twice with publish_file: the gateway's view keeps one entry under its name with the second bytes' digest, the window shows that one file's card, and a file outside the folder is refused outside_folder; then Delete in the Outputs ⋯ menu takes it out of Outputs, the gateway's view and the chat",
@@ -571,6 +575,8 @@ export function plan(knobs, accessScenario = "full", agent = "claude") {
   add(knobs.chatDetails, () => ({ kind: "chatDetails" }))
   add(knobs.changes, () => ({ kind: "changes" }))
   add(knobs.publishes, () => ({ kind: "publish" }))
+  // After the shuffle, so the new knob does not reshuffle a seed.
+  add(knobs.agentPlans, () => ({ kind: "agentPlan" }))
   // After the shuffle, so the new knob does not reshuffle a seed.
   add(knobs.seeThroughs, () => ({ kind: "seeThrough" }))
   if (knobs.pairedCatalogues > 0)
