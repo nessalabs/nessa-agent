@@ -7,7 +7,7 @@ use crate::application::agent_execution::{
     providers::{
         CleanupReport, CloseOutcome, ExecutionReport, ExecutionReportSource,
         FinalizedExecutionProjection, FinalizedExecutionSource, FinalizedFailureComponent,
-        ProviderSessionState, ResourceCleanup,
+        PromptUsage, ProviderSessionState, ResourceCleanup,
     },
     sessions::StorageError,
 };
@@ -20,22 +20,67 @@ pub(super) enum Settlement {
         result: Option<Result<Outcome, SavedError>>,
         failure: Option<SavedError>,
         attachment: Attachment,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        usage: Option<SavedUsage>,
     },
     LocalCancellation(Cleanup),
     PolicyStop {
         attachment: Attachment,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        usage: Option<SavedUsage>,
     },
     ProviderFinalized {
         result: Option<Result<Outcome, SavedError>>,
         resources: SavedResources,
         completion_failure: Option<SavedError>,
         projection: Vec<FinalizedComponent>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        usage: Option<SavedUsage>,
     },
     LocalCancellationFinalized {
         resources: SavedResources,
         completion_failure: Option<SavedError>,
         projection: Vec<FinalizedComponent>,
     },
+}
+/// The tokens a prompt result reported, saved with the settlement it came in.
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+pub(super) struct SavedUsage {
+    prompt_id: i64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    input: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    output: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    reasoning: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    cache_read: Option<u64>,
+}
+impl From<&PromptUsage> for SavedUsage {
+    fn from(value: &PromptUsage) -> Self {
+        Self {
+            prompt_id: value.prompt_id(),
+            input: value.input(),
+            output: value.output(),
+            reasoning: value.reasoning(),
+            cache_read: value.cache_read(),
+        }
+    }
+}
+impl TryFrom<SavedUsage> for PromptUsage {
+    type Error = StorageError;
+
+    fn try_from(value: SavedUsage) -> Result<Self, Self::Error> {
+        Self::new(
+            value.prompt_id,
+            value.input,
+            value.output,
+            value.reasoning,
+            value.cache_read,
+        )
+        .ok_or_else(|| corrupt("saved usage names no counts"))
+    }
 }
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -117,6 +162,7 @@ impl TryFrom<Attachment> for ProviderSessionState {
 }
 impl From<ExecutionReport> for Settlement {
     fn from(value: ExecutionReport) -> Self {
+        let usage = value.usage().map(SavedUsage::from);
         if let Some((source, resources, completion_failure, projection)) = value.finalized_parts() {
             let resources = encode_resources(resources);
             let completion_failure = completion_failure.cloned().map(Into::into);
@@ -134,6 +180,7 @@ impl From<ExecutionReport> for Settlement {
                     resources,
                     completion_failure,
                     projection,
+                    usage,
                 },
                 FinalizedExecutionSource::LocalCancellation => Self::LocalCancellationFinalized {
                     resources,
@@ -152,6 +199,7 @@ impl From<ExecutionReport> for Settlement {
                     .map(|result| result.map(Into::into).map_err(Into::into)),
                 failure: failure.cloned().map(Into::into),
                 attachment: attachment.clone().into(),
+                usage,
             },
             ExecutionReportSource::LocalCancellation => {
                 let ProviderSessionState::CleanupReported(report) = attachment else {
@@ -161,6 +209,7 @@ impl From<ExecutionReport> for Settlement {
             }
             ExecutionReportSource::PolicyStop => Self::PolicyStop {
                 attachment: attachment.clone().into(),
+                usage,
             },
         }
     }
@@ -174,26 +223,31 @@ impl TryFrom<Settlement> for ExecutionReport {
                 result,
                 failure,
                 attachment,
+                usage,
             } => Self::new(
                 result.map(decode_result).transpose()?,
                 failure.map(TryInto::try_into).transpose()?,
                 attachment.try_into()?,
-            ),
+            )
+            .with_usage(usage.map(TryInto::try_into).transpose()?),
             Settlement::LocalCancellation(report) => Self::cancelled_locally(report.try_into()?),
-            Settlement::PolicyStop { attachment } => {
+            Settlement::PolicyStop { attachment, usage } => {
                 Self::stopped_by_policy(attachment.try_into()?)
+                    .with_usage(usage.map(TryInto::try_into).transpose()?)
             }
             Settlement::ProviderFinalized {
                 result,
                 resources,
                 completion_failure,
                 projection,
+                usage,
             } => Self::finalized_provider(
                 result.map(decode_result).transpose()?,
                 decode_resources(resources)?,
                 completion_failure.map(TryInto::try_into).transpose()?,
                 decode_projection(projection)?,
-            ),
+            )
+            .with_usage(usage.map(TryInto::try_into).transpose()?),
             Settlement::LocalCancellationFinalized {
                 resources,
                 completion_failure,
@@ -271,4 +325,60 @@ fn decode_projection(
             .collect::<Result<_, StorageError>>()?,
     )
     .map_err(corrupt)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::domain::agent_execution::executions::ExecutionOutcome;
+
+    fn round_trip(report: ExecutionReport) -> ExecutionReport {
+        let saved = serde_json::to_string(&Settlement::from(report)).unwrap();
+        ExecutionReport::try_from(serde_json::from_str::<Settlement>(&saved).unwrap()).unwrap()
+    }
+
+    /// The counts are saved in the same settlement as the result they came
+    /// with, whichever way the turn settled, and read back as they were.
+    #[test]
+    fn a_settlements_counts_are_saved_with_it() {
+        let usage = PromptUsage::new(7, Some(120), Some(30), None, Some(64));
+        for report in [
+            ExecutionReport::new(
+                Some(Ok(ExecutionOutcome::Completed)),
+                None,
+                ProviderSessionState::Usable,
+            ),
+            ExecutionReport::stopped_by_policy(ProviderSessionState::Usable),
+            ExecutionReport::finalized_provider(
+                Some(Ok(ExecutionOutcome::Cancelled)),
+                ResourceCleanup::Confirmed(CloseOutcome { forced: false }),
+                None,
+                FinalizedExecutionProjection::new(Vec::new()).unwrap(),
+            ),
+        ] {
+            let report = report.with_usage(usage);
+            assert_eq!(round_trip(report.clone()), report);
+            assert_eq!(round_trip(report).usage(), usage.as_ref());
+        }
+        let none = ExecutionReport::new(
+            Some(Ok(ExecutionOutcome::Completed)),
+            None,
+            ProviderSessionState::Usable,
+        );
+        let saved = serde_json::to_value(Settlement::from(none.clone())).unwrap();
+        assert!(saved["Provider"].get("usage").is_none(), "{saved}");
+        assert_eq!(round_trip(none).usage(), None);
+    }
+
+    /// A saved count with nothing in it is not a count: it is refused rather
+    /// than read back as an empty row.
+    #[test]
+    fn saved_counts_with_nothing_in_them_are_refused() {
+        let saved = serde_json::json!({"Provider": {
+            "result": null, "failure": null, "attachment": "Usable",
+            "usage": {"promptId": 3}
+        }});
+        let settlement: Settlement = serde_json::from_value(saved).unwrap();
+        assert!(ExecutionReport::try_from(settlement).is_err());
+    }
 }
