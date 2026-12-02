@@ -405,6 +405,11 @@ import {
  *               line; Diff opens with its sidebar hidden, draws a side read
  *               in ranges and counts a Reviewed mark that holds until the
  *               file changes on disk
+ *   appDesktop  an installed app that asks for notifications and a tray
+ *               item, installed without this computer's dialog: it is
+ *               granted neither; Settings shows a switch for each, the host
+ *               is asked to turn one on and then off, and uninstalling
+ *               leaves no grant
  *   dynamicApps a dynamic app made in Settings with a Node server: the
  *               Install dialog names its runtime, the gateway issues its
  *               credential once it is installed and the host is handed it.
@@ -15205,6 +15210,90 @@ const steps = {
 
   async changes(run, step, failures) {
     await changeReview(run, step, failures)
+  },
+
+  async appDesktop(run, step, failures) {
+    const appId = `stress-d${step.index}-s${run.knobs.seed}`
+    const page = run.page
+    // Installed by the owner from outside Settings, as a CLI or agent does:
+    // the package asks for notifications and a tray item.
+    const made = await run.client.apps.starter(appId, "1.0.0")
+    const manifest = JSON.parse(Buffer.from(made.package.manifest, "base64").toString())
+    manifest.desktop = ["notifications", "tray"]
+    const pkg = {
+      ...made.package,
+      manifest: Buffer.from(JSON.stringify(manifest)).toString("base64"),
+    }
+    const review = await run.client.apps.review(pkg)
+    await run.client.apps.install(pkg, review.digest, randomUUID())
+    const grantsSwitch = (n) =>
+      page.locator(`[data-installed-app-grants="${appId}"] [role="switch"]`).nth(n)
+    const checked = async (n) =>
+      (await grantsSwitch(n).getAttribute("aria-checked")) === "true"
+    await run.exclusive(async () => {
+      if (!(await page.$(css.settings))) await page.keyboard.press(keys.settings)
+      await page
+        .locator(css.settingsCategory, { hasText: names.workspaceSettings })
+        .click()
+      await page.locator(css.settingsTab, { hasText: names.installedApps }).click()
+      await page
+        .locator(`[data-installed-app-open="${appId}"]`)
+        .click({ timeout: 10_000 })
+      await page
+        .locator(`[data-installed-app-grants="${appId}"] [role="switch"]`)
+        .nth(1)
+        .waitFor({ timeout: 10_000 })
+        .catch(() => failures.push("Settings shows no switch for what the app asks for"))
+      const switches = await page
+        .locator(`[data-installed-app-grants="${appId}"] [role="switch"]`)
+        .count()
+      if (switches !== 2)
+        failures.push(`Settings shows ${switches} switches for an app that asks for two`)
+      if ((await checked(0)) || (await checked(1)))
+        failures.push(
+          "an app installed without this computer's dialog was granted something",
+        )
+      if (run.evidence)
+        await page.screenshot({
+          path: join(run.evidence, `app-desktop-${run.engine}-settings.png`),
+        })
+      await grantsSwitch(0).click()
+      if (!(await waitFor(() => checked(0), 10_000)))
+        failures.push("turning notifications on never showed on")
+      await grantsSwitch(0).click()
+      if (!(await waitFor(async () => !(await checked(0)), 10_000)))
+        failures.push("turning notifications off never showed off")
+      const changes = await page.evaluate(
+        (id) => window.__fakeHostAppGrantChanges.filter((each) => each.appId === id),
+        appId,
+      )
+      if (
+        JSON.stringify(changes.map((each) => [each.request, each.on])) !==
+        JSON.stringify([
+          ["notifications", true],
+          ["notifications", false],
+        ])
+      )
+        failures.push(`the host was asked ${JSON.stringify(changes)}`)
+
+      await page.locator(`[data-installed-app-stop="${appId}"]`).click()
+      await page
+        .locator(`[data-installed-app-open="${appId}"]`)
+        .waitFor({ timeout: 10_000 })
+        .catch(() => failures.push("the app never stopped"))
+      await page.locator(`[data-installed-app-uninstall="${appId}"]`).click()
+      await page
+        .locator(`[data-installed-app="${appId}"]`)
+        .waitFor({ state: "detached", timeout: 10_000 })
+        .catch(() => failures.push("the uninstalled app is still listed"))
+      const left = await page.evaluate(
+        (id) => window.__TAURI_INTERNALS__.invoke("installed_app_grants", { appId: id }),
+        appId,
+      )
+      if (left.requested.length > 0 || left.granted.length > 0)
+        failures.push(`uninstalling left grants ${JSON.stringify(left)}`)
+      await closeSettings(page)
+    })
   },
 
   async dynamicApps(run, step, failures) {

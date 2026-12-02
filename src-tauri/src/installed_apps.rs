@@ -9,6 +9,10 @@
 //!     (nessa-app-host), its own Dock or taskbar entry, no network
 //! desktop page ──installed_app_stop──▶ that process ended
 //! desktop page ──installed_app_remove──▶ launcher and menu entry gone
+//! Install pressed ── the next place of those bytes ──▶ grants.json: what the
+//!     app asks for on this computer (notifications, a tray item) is granted
+//! desktop page ──installed_app_set_grant──▶ grants.json, read by the app's
+//!     own host within a quarter second: what goes is taken back at once
 //! desktop page ──installed_app_keep_only (the gateway's list)──▶ any other
 //!     launcher stopped and removed: one left by an uninstall that failed
 //!     halfway, or made from another client
@@ -27,13 +31,14 @@
 //! host runs, signs in with the app's credential (`nessa_app_package::
 //! start_server`).
 
+use std::collections::{BTreeSet, HashMap};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::thread;
 use std::time::Duration;
 
 use nessa_app_package::{
-    verify_inline_package, AppCredentialRecord, InlineAsset, InlinePackage, ServerRuntime,
-    VerifiedPackage,
+    verify_inline_package, AppCredentialRecord, DesktopGrants, DesktopRequest, InlineAsset,
+    InlinePackage, ServerRuntime, VerifiedPackage,
 };
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Emitter, Manager, State, WebviewWindow};
@@ -140,6 +145,24 @@ pub trait Launchers: Send + Sync {
     fn keep_credential(&self, app: &str, record: &[u8]) -> Result<(), String>;
     /// The credential record `app`'s launcher holds, if any.
     fn credential(&self, app: &str) -> Option<Vec<u8>>;
+    /// The verified package `app`'s launcher holds, if it has one.
+    fn record(&self, app: &str) -> Option<VerifiedPackage>;
+    /// Keep `grants` in `app`'s placed launcher, for its host to read.
+    fn keep_grants(&self, app: &str, grants: &[u8]) -> Result<(), String>;
+    /// The grants file `app`'s launcher holds, if any.
+    fn grants(&self, app: &str) -> Option<Vec<u8>>;
+}
+
+/// What an app asks for on this computer, and what is granted, as Settings
+/// shows it.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize)]
+pub struct GrantsView {
+    pub requested: Vec<&'static str>,
+    pub granted: Vec<&'static str>,
+}
+
+fn names(requests: &BTreeSet<DesktopRequest>) -> Vec<&'static str> {
+    requests.iter().map(|request| request.as_str()).collect()
 }
 
 /// Where the gateway this Nessa runs publishes its endpoint, for a dynamic
@@ -178,6 +201,9 @@ pub struct InstalledApps {
     /// One change to the launchers at a time, so a reconcile never removes a
     /// launcher placed while it ran.
     changing: Mutex<()>,
+    /// The digest each app's person pressed Install for, until those bytes
+    /// are placed: what they were shown it asks for is then granted.
+    approved: Mutex<HashMap<String, String>>,
 }
 
 impl InstalledApps {
@@ -193,6 +219,7 @@ impl InstalledApps {
             gateway,
             clock,
             changing: Mutex::new(()),
+            approved: Mutex::default(),
         }
     }
 
@@ -217,6 +244,7 @@ impl InstalledApps {
             .map(|capability| capability.as_str().to_owned())
             .collect();
         let allowed = capability_sentence(&capabilities)?;
+        let desktop = desktop_sentence(manifest.desktop());
         let runs = match manifest.server().map(|server| server.runtime()) {
             None => "It opens as an app of its own, with no network access.".to_owned(),
             Some(runtime) => {
@@ -234,13 +262,106 @@ impl InstalledApps {
         let (answer, asked) = tokio::sync::oneshot::channel();
         self.system.ask_to_install(
             format!(
-                "Install {app_id} {version}?\n\nPackage {short}… is the one you reviewed. {runs}{allowed}"
+                "Install {app_id} {version}?\n\nPackage {short}… is the one you reviewed. {runs}{allowed}{desktop}"
             ),
             Box::new(move |yes| {
                 let _ = answer.send(yes);
             }),
         );
-        Ok(asked.await.unwrap_or(false))
+        let yes = asked.await.unwrap_or(false);
+        if yes {
+            self.approved
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .insert(app_id.to_owned(), digest.to_owned());
+        }
+        Ok(yes)
+    }
+
+    /// The grants `package`'s launcher holds once it is placed. Bytes the
+    /// person pressed Install for are granted what the dialog said they ask
+    /// for; any other bytes keep what was granted for them, and a package
+    /// this computer never granted anything gets nothing.
+    fn settle_grants(&self, package: &VerifiedPackage) -> Result<(), String> {
+        let app = package.manifest().app_id().as_str();
+        let digest = package.digest();
+        let approved = {
+            let mut approved = self.approved.lock().unwrap_or_else(PoisonError::into_inner);
+            match approved.get(app) {
+                Some(named) if *named == digest => approved.remove(app).is_some(),
+                _ => false,
+            }
+        };
+        let granted = if approved {
+            package.manifest().desktop().clone()
+        } else {
+            let kept = self
+                .launchers
+                .grants(app)
+                .and_then(|bytes| DesktopGrants::decode(&bytes));
+            if kept.is_some_and(|grants| grants.digest() == digest) {
+                return Ok(());
+            }
+            BTreeSet::new()
+        };
+        self.launchers
+            .keep_grants(app, &DesktopGrants::new(digest, granted).encode())
+    }
+
+    /// What `app_id` asks for on this computer, and what is granted now.
+    pub fn grants(&self, app_id: &str) -> Result<GrantsView, String> {
+        if !is_app(app_id) {
+            return Err("not an app identity".into());
+        }
+        let Some(package) = self.launchers.record(app_id) else {
+            return Ok(GrantsView::default());
+        };
+        let granted = self
+            .launchers
+            .grants(app_id)
+            .and_then(|bytes| DesktopGrants::decode(&bytes))
+            .map(|grants| grants.for_package(&package))
+            .unwrap_or_default();
+        Ok(GrantsView {
+            requested: names(package.manifest().desktop()),
+            granted: names(&granted),
+        })
+    }
+
+    /// Grant `app_id` the `request` it asks for, or take it away. Its host,
+    /// running or not, reads the change from its launcher.
+    pub fn set_grant(&self, app_id: &str, request: &str, on: bool) -> Result<GrantsView, String> {
+        if !is_app(app_id) {
+            return Err("not an app identity".into());
+        }
+        let request =
+            DesktopRequest::from_declaration(request).ok_or("not something an app asks for")?;
+        {
+            let _change = self.change();
+            let package = self
+                .launchers
+                .record(app_id)
+                .ok_or_else(|| format!("{app_id} has no launcher"))?;
+            if !package.manifest().desktop().contains(&request) {
+                return Err(format!("{app_id} does not ask for {}", request.as_str()));
+            }
+            let mut granted = self
+                .launchers
+                .grants(app_id)
+                .and_then(|bytes| DesktopGrants::decode(&bytes))
+                .map(|grants| grants.for_package(&package))
+                .unwrap_or_default();
+            if on {
+                granted.insert(request);
+            } else {
+                granted.remove(&request);
+            }
+            self.launchers.keep_grants(
+                app_id,
+                &DesktopGrants::new(package.digest(), granted).encode(),
+            )?;
+        }
+        self.grants(app_id)
     }
 
     /// Write `app_id`'s launcher once `package` verifies as the one `digest`
@@ -248,7 +369,8 @@ impl InstalledApps {
     pub fn place(&self, app_id: &str, package: HandedPackage, digest: &str) -> Result<(), String> {
         let verified = verify_handed(app_id, package, digest).map_err(|refusal| refusal.words())?;
         let _change = self.change();
-        self.launchers.place(&verified)
+        self.launchers.place(&verified)?;
+        self.settle_grants(&verified)
     }
 
     /// Place `app_id` as `place` does, then run it, or bring it forward.
@@ -257,6 +379,7 @@ impl InstalledApps {
         let verified = verify_handed(app_id, package, digest).map_err(|refusal| refusal.words())?;
         let _change = self.change();
         self.launchers.place(&verified)?;
+        self.settle_grants(&verified)?;
         let launched = self.launchers.launch(app_id);
         self.system.changed();
         launched
@@ -514,6 +637,30 @@ fn capability_sentence(capabilities: &[String]) -> Result<String, String> {
     ))
 }
 
+/// What installing lets the app do on this computer, as the Install dialog
+/// says it: empty for an app that asks for nothing here.
+fn desktop_sentence(requests: &BTreeSet<DesktopRequest>) -> String {
+    let tray = if cfg!(target_os = "macos") {
+        "keep an item in the menu bar"
+    } else {
+        "keep an item in the system tray"
+    };
+    let asked: Vec<&str> = requests
+        .iter()
+        .map(|request| match request {
+            DesktopRequest::Notifications => "show notifications",
+            DesktopRequest::Tray => tray,
+        })
+        .collect();
+    if asked.is_empty() {
+        return String::new();
+    }
+    format!(
+        "\n\nOn this computer it can {}. You can turn either off in Settings.",
+        asked.join(" and ")
+    )
+}
+
 /// Run `work` off the main thread: placing copies a binary, Open waits for
 /// the app to start and Stop for it to end.
 async fn blocking<T: Send + 'static>(
@@ -612,6 +759,30 @@ pub async fn installed_app_has_credential(
     blocking(&deps, move |apps| Ok(apps.has_credential(&app_id))).await
 }
 
+/// What `app_id` asks for on this computer, and what is granted.
+#[tauri::command]
+pub async fn installed_app_grants(
+    window: WebviewWindow,
+    deps: State<'_, HostDependencies>,
+    app_id: String,
+) -> Result<GrantsView, String> {
+    only_desktop(&window)?;
+    blocking(&deps, move |apps| apps.grants(&app_id)).await
+}
+
+/// Grant `app_id` one thing it asks for on this computer, or take it away.
+#[tauri::command]
+pub async fn installed_app_set_grant(
+    window: WebviewWindow,
+    deps: State<'_, HostDependencies>,
+    app_id: String,
+    request: String,
+    on: bool,
+) -> Result<GrantsView, String> {
+    only_desktop(&window)?;
+    blocking(&deps, move |apps| apps.set_grant(&app_id, &request, on)).await
+}
+
 /// The apps running now.
 #[tauri::command]
 pub async fn installed_app_running(
@@ -650,6 +821,103 @@ mod tests {
             },
             digest,
         )
+    }
+
+    /// An app that asks for notifications and a tray item, as version `version`.
+    fn asking(app: &str, version: &str) -> (HandedPackage, String) {
+        use base64::Engine as _;
+        use sha2::{Digest, Sha256};
+        let page = b"<h1>asks</h1>".to_vec();
+        let manifest = serde_json::to_vec(&serde_json::json!({
+            "schemaVersion": 1, "appId": app, "packageVersion": version,
+            "entrypoint": "index.html", "requestedCapabilities": [],
+            "desktop": ["notifications", "tray"],
+            "assets": [{"path": "index.html", "sizeBytes": page.len(),
+                "sha256": hex_of(&Sha256::digest(&page))}],
+        }))
+        .unwrap();
+        let encode = |bytes: &[u8]| base64::engine::general_purpose::STANDARD.encode(bytes);
+        let handed = HandedPackage {
+            manifest: encode(&manifest),
+            assets: vec![HandedAsset {
+                path: "index.html".into(),
+                bytes: encode(&page),
+            }],
+        };
+        let digest = hex_of(&Sha256::digest(&manifest));
+        (handed, digest)
+    }
+
+    fn hex_of(bytes: &[u8]) -> String {
+        bytes.iter().map(|byte| format!("{byte:02x}")).collect()
+    }
+
+    #[test]
+    fn install_grants_what_the_dialog_named_and_settings_can_take_it_back() {
+        tokio::runtime::Builder::new_current_thread()
+            .build()
+            .unwrap()
+            .block_on(install_grants_what_was_named());
+    }
+
+    async fn install_grants_what_was_named() {
+        let (dir, system, apps) = host();
+        let (package, digest) = asking("notes", "1.0.0");
+        *system.answer.lock().unwrap() = Some(true);
+        assert_eq!(
+            apps.confirm("notes", package.clone(), &digest).await,
+            Ok(true)
+        );
+        let asked = system.asked.lock().unwrap()[0].clone();
+        assert!(
+            asked.contains("show notifications and keep an item"),
+            "{asked}"
+        );
+
+        apps.place("notes", package.clone(), &digest).unwrap();
+        let both = GrantsView {
+            requested: vec!["notifications", "tray"],
+            granted: vec!["notifications", "tray"],
+        };
+        assert_eq!(apps.grants("notes").unwrap(), both);
+        // The file the app's host reads says the same.
+        let file = std::fs::read(dir.path().join("apps/notes/grants.json")).unwrap();
+        assert_eq!(DesktopGrants::decode(&file).unwrap().digest(), digest);
+
+        let view = apps.set_grant("notes", "notifications", false).unwrap();
+        assert_eq!(view.granted, ["tray"]);
+        // Placing the same bytes again, as Open does, keeps the person's choice.
+        apps.place("notes", package, &digest).unwrap();
+        assert_eq!(apps.grants("notes").unwrap().granted, ["tray"]);
+        assert_eq!(
+            apps.set_grant("notes", "notifications", true).unwrap(),
+            both
+        );
+        assert!(apps.set_grant("notes", "camera", true).is_err());
+    }
+
+    #[test]
+    fn bytes_nobody_pressed_install_for_here_are_granted_nothing() {
+        let (_dir, _system, apps) = host();
+        let (package, digest) = asking("notes", "1.0.0");
+        apps.place("notes", package, &digest).unwrap();
+        assert_eq!(
+            apps.grants("notes").unwrap(),
+            GrantsView {
+                requested: vec!["notifications", "tray"],
+                granted: vec![],
+            }
+        );
+        // Turned on in Settings, then new bytes placed: those get nothing.
+        apps.set_grant("notes", "tray", true).unwrap();
+        let (newer, newer_digest) = asking("notes", "2.0.0");
+        apps.place("notes", newer, &newer_digest).unwrap();
+        assert!(apps.grants("notes").unwrap().granted.is_empty());
+        // An app that asks for nothing cannot be granted anything.
+        let (plain, plain_digest) = starter("todo");
+        apps.place("todo", plain, &plain_digest).unwrap();
+        assert!(apps.set_grant("todo", "tray", true).is_err());
+        assert_eq!(apps.grants("todo").unwrap(), GrantsView::default());
     }
 
     #[test]
@@ -969,6 +1237,15 @@ mod tests {
             Ok(())
         }
         fn credential(&self, _app: &str) -> Option<Vec<u8>> {
+            None
+        }
+        fn record(&self, _app: &str) -> Option<VerifiedPackage> {
+            None
+        }
+        fn keep_grants(&self, _app: &str, _grants: &[u8]) -> Result<(), String> {
+            Ok(())
+        }
+        fn grants(&self, _app: &str) -> Option<Vec<u8>> {
             None
         }
     }

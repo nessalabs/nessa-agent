@@ -9,6 +9,8 @@
 //!     a dynamic app: its server first (nessa_app_package::start_server),
 //!       on 127.0.0.1, the one other place its page may reach, with this
 //!       launch's token in `window.nessaApp`; it ends with this process
+//!     notifications and a tray item, as <launcher>/grants.json allows
+//!       (desktop.rs): the page asks with POST /.nessa/desktop
 //! ```
 //!
 //! Each launcher holds its own copy of this binary, so each app is its own
@@ -27,6 +29,9 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 use std::process::ExitCode;
+
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
+mod desktop;
 
 fn main() -> ExitCode {
     #[cfg(not(any(target_os = "android", target_os = "ios")))]
@@ -47,23 +52,42 @@ fn main() -> ExitCode {
 
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
 mod host {
+    use std::collections::BTreeSet;
     use std::fs::File;
     use std::io::{Read, Write};
     use std::path::{Path, PathBuf};
-    use std::sync::{Arc, Mutex};
-    use std::time::Duration;
+    use std::sync::{mpsc, Arc, Mutex, OnceLock};
+    use std::time::{Duration, Instant};
 
     use fs2::FileExt;
     use nessa_app_package::{
-        content_type, read_launcher_record, start_server, ServerPorts, VerifiedPackage,
-        APP_CONTENT_SECURITY_POLICY, LAUNCHER_RECORD, MAX_LAUNCHER_RECORD_BYTES, RUNNING_LOCK,
+        content_type, parse_call, read_launcher_record, start_server, DesktopGrants,
+        DesktopRequest, ServerPorts, TrayItem, VerifiedPackage, APP_CONTENT_SECURITY_POLICY,
+        GRANTS, LAUNCHER_RECORD, MAX_GRANTS_BYTES, MAX_LAUNCHER_RECORD_BYTES, RUNNING_LOCK,
         RUNNING_PID,
     };
+    use nessa_desktop_notices::{NoticeCenter, NoticeOpened};
+    use serde_json::Value;
     use tauri::http::{header, Method, Request, Response, StatusCode};
     use tauri::webview::{NewWindowResponse, PageLoadEvent};
-    use tauri::{Builder, Manager, RunEvent, Url, WebviewUrl, WebviewWindowBuilder, Wry};
+    use tauri::{
+        AppHandle, Builder, Manager, RunEvent, Url, WebviewUrl, WebviewWindowBuilder, Wry,
+    };
+
+    use crate::desktop::{AppDesktop, Clock, Page as AppPage, Tray};
 
     const SCHEME: &str = "nessa-app";
+    /// Where the page asks for notifications and its tray item. A file path
+    /// never starts with a dot, so no file of the app's is here.
+    const DESKTOP_PATH: &str = "/.nessa/desktop";
+    /// The app's one tray item.
+    const TRAY: &str = "app";
+    /// The tray menu's own first item: bring the window forward.
+    const TRAY_OPEN: &str = "open";
+    /// How often the grants file is read: a revoke reaches the app within this.
+    const GRANTS_EVERY: Duration = Duration::from_millis(250);
+    /// How long quitting waits for the system to take the notices back.
+    const LEAVING: Duration = Duration::from_secs(2);
 
     /// `@nessa/client` as one module, built with this host
     /// (`scripts/desktop/app-client-bundle.mjs` from `build.rs`): what a
@@ -139,6 +163,40 @@ mod host {
         };
         let page = Arc::new(page);
         let server = Arc::new(Mutex::new(server));
+        let script = page_script(match page.as_ref() {
+            Page::WithServer { script, .. } => Some(script.as_str()),
+            _ => None,
+        });
+
+        let icon = package
+            .manifest()
+            .icon()
+            .filter(|path| path.ends_with(".png"))
+            .and_then(|path| package.asset(path))
+            .map(<[u8]>::to_vec);
+        // What the app has up on this computer, and what this computer
+        // grants it: nothing until the grants file says so.
+        let handle: Arc<OnceLock<AppHandle>> = Arc::default();
+        let clicked: Arc<OnceLock<Arc<AppDesktop>>> = Arc::default();
+        let center = notice_center(
+            Arc::new(Clicked(clicked.clone())),
+            package.manifest().app_id().as_str(),
+            &folder,
+        );
+        let desktop = Arc::new(AppDesktop::start(
+            center,
+            Arc::new(AppTray {
+                app: handle.clone(),
+                title: package.manifest().app_id().as_str().to_owned(),
+                icon: icon.clone(),
+                clicked: clicked.clone(),
+            }),
+            Arc::new(Window(handle.clone())),
+            Arc::new(SystemClock),
+        ));
+        let _ = clicked.set(desktop.clone());
+        desktop.apply(read_grants(&folder, &package));
+        watch_grants(folder.clone(), package.clone(), Arc::downgrade(&desktop));
         let origin = origin();
         let entry = origin
             .join(package.manifest().entrypoint())
@@ -147,10 +205,28 @@ mod host {
 
         let served = package.clone();
         let shown = page.clone();
+        let asked = desktop.clone();
         let builder = Builder::<Wry>::default()
-            .register_uri_scheme_protocol(SCHEME, move |_context, request| {
-                respond(&served, &shown, &request)
-            })
+            .register_asynchronous_uri_scheme_protocol(
+                SCHEME,
+                move |_context, request, responder| {
+                    if !is_desktop_call(&request) {
+                        responder.respond(respond(&served, &shown, &request));
+                        return;
+                    }
+                    // The system may take a while; the main thread never waits.
+                    let desktop = asked.clone();
+                    let policy = policy_of(&shown).to_owned();
+                    let answered = std::thread::Builder::new()
+                        .name("nessa-app-desktop".into())
+                        .spawn(move || {
+                            responder.respond(answer_call(&desktop, &request, &policy));
+                        });
+                    if let Err(error) = answered {
+                        eprintln!("nessa-app-host: could not answer the page: {error}");
+                    }
+                },
+            )
             .on_page_load(move |webview, payload| {
                 if payload.event() != PageLoadEvent::Finished {
                     return;
@@ -164,15 +240,12 @@ mod host {
             let title = title.clone();
             builder.menu(move |app| menu(app, &title))
         };
-        let icon = package
-            .manifest()
-            .icon()
-            .filter(|path| path.ends_with(".png"))
-            .and_then(|path| package.asset(path))
-            .map(<[u8]>::to_vec);
         let webview_data = folder.join("webview");
         builder
             .setup(move |app| {
+                let _ = handle.set(app.handle().clone());
+                #[cfg(unix)]
+                quit_on_terminate(app.handle().clone());
                 let allowed = origin.clone();
                 let window = WebviewWindowBuilder::new(
                     app,
@@ -186,10 +259,7 @@ mod host {
                 .incognito(true)
                 .data_directory(webview_data.clone())
                 .initialization_script_for_all_frames(NO_PEER_CONNECTIONS)
-                .initialization_script(match page.as_ref() {
-                    Page::WithServer { script, .. } => script.as_str(),
-                    _ => "",
-                })
+                .initialization_script(&script)
                 .on_navigation(move |next| same_origin(next, &allowed))
                 // `window.open` and target=_blank open nothing.
                 .on_new_window(|_, _| NewWindowResponse::Deny);
@@ -207,14 +277,343 @@ mod host {
             })
             .build(tauri::generate_context!("app-host/tauri.conf.json"))
             .map_err(|error| format!("could not start the app: {error}"))?
-            .run(move |_, event| {
+            .run(move |app, event| {
                 // The server ends with the app: its stdin closes however
-                // this process ends, and here it is also asked to stop.
+                // this process ends, and here it is also asked to stop. The
+                // app's notices are taken back, and its tray item goes.
                 if let RunEvent::Exit = event {
+                    let _ = app.remove_tray_by_id(TRAY);
+                    leave(&desktop);
                     drop(server.lock().map(|mut held| held.take()));
                 }
             });
         Ok(())
+    }
+
+    /// The page's `window.nessaApp`, made before any of its own scripts run
+    /// and frozen: a dynamic app's server and this launch's token, and the
+    /// calls that ask this host for notices and the tray item. A call this
+    /// computer does not grant is answered with why.
+    pub(super) fn page_script(server: Option<&str>) -> String {
+        let server = server.unwrap_or("{}");
+        format!(
+            r#"(() => {{
+    const ask = (call) => fetch(location.origin + "{DESKTOP_PATH}?call=" + encodeURIComponent(JSON.stringify(call)), {{ method: "POST" }})
+        .then((answer) => answer.json())
+    const app = Object.assign({{}}, {server}, {{
+        notify: (notice) => ask(Object.assign({{ call: "notify" }}, notice)),
+        withdraw: (tag) => ask({{ call: "withdraw", tag }}),
+        tray: Object.freeze({{
+            set: (tray) => ask(Object.assign({{ call: "setTray" }}, tray)),
+            clear: () => ask({{ call: "clearTray" }}),
+        }}),
+        granted: () => ask({{ call: "granted" }}),
+    }})
+    Object.defineProperty(window, "nessaApp", {{ value: Object.freeze(app), writable: false, configurable: false }})
+}})()"#
+        )
+    }
+
+    fn is_ours(request: &Request<Vec<u8>>) -> bool {
+        let host = request.uri().host().unwrap_or_default();
+        host == "localhost" || host == format!("{SCHEME}.localhost")
+    }
+
+    fn is_desktop_call(request: &Request<Vec<u8>>) -> bool {
+        request.method() == Method::POST && request.uri().path() == DESKTOP_PATH && is_ours(request)
+    }
+
+    /// The page's call, answered by the app's desktop. The call rides in the
+    /// query, so it reaches every engine whether or not it hands a custom
+    /// scheme a request's body.
+    fn answer_call(
+        desktop: &AppDesktop,
+        request: &Request<Vec<u8>>,
+        policy: &str,
+    ) -> Response<Vec<u8>> {
+        let uri = request.uri().to_string();
+        let answer = if uri.len() > nessa_app_package::MAX_CALL_BYTES * 3 + 256 {
+            serde_json::json!({ "refused": "too_large" })
+        } else {
+            let call = Url::parse(&uri).ok().and_then(|url| {
+                url.query_pairs()
+                    .find(|(name, _)| name == "call")
+                    .map(|(_, value)| value.into_owned())
+            });
+            match call.map(|call| parse_call(call.as_bytes())) {
+                None => serde_json::json!({ "refused": "malformed" }),
+                Some(Err(refusal)) => serde_json::json!({ "refused": refusal.as_str() }),
+                Some(Ok(call)) => desktop.call(call),
+            }
+        };
+        Response::builder()
+            .header(header::CONTENT_TYPE, "application/json")
+            .header(header::CACHE_CONTROL, "no-store")
+            .header("content-security-policy", policy)
+            .header("x-content-type-options", "nosniff")
+            .body(answer.to_string().into_bytes())
+            .unwrap_or_else(|_| Response::new(Vec::new()))
+    }
+
+    fn policy_of(page: &Page) -> &str {
+        match page {
+            Page::WithServer { policy, .. } => policy.as_str(),
+            _ => APP_CONTENT_SECURITY_POLICY,
+        }
+    }
+
+    /// What this computer grants the running bytes: nothing without a file
+    /// that reads, made for exactly these bytes.
+    fn read_grants(folder: &Path, package: &VerifiedPackage) -> BTreeSet<DesktopRequest> {
+        let mut bytes = Vec::new();
+        let read = File::open(folder.join(GRANTS)).and_then(|file| {
+            file.take(MAX_GRANTS_BYTES as u64 + 1)
+                .read_to_end(&mut bytes)
+        });
+        match read {
+            Ok(_) => DesktopGrants::decode(&bytes)
+                .map(|grants| grants.for_package(package))
+                .unwrap_or_default(),
+            Err(_) => BTreeSet::new(),
+        }
+    }
+
+    /// Read the grants file for as long as the app runs, and apply each
+    /// change: a switch turned off in Settings reaches the app at once.
+    fn watch_grants(
+        folder: PathBuf,
+        package: Arc<VerifiedPackage>,
+        desktop: std::sync::Weak<AppDesktop>,
+    ) {
+        let watching = std::thread::Builder::new()
+            .name("nessa-app-grants".into())
+            .spawn(move || loop {
+                nessa_timer::clock::os::sleep(GRANTS_EVERY);
+                let Some(desktop) = desktop.upgrade() else {
+                    return;
+                };
+                desktop.apply(read_grants(&folder, &package));
+            });
+        if let Err(error) = watching {
+            eprintln!("nessa-app-host: grants are not watched: {error}");
+        }
+    }
+
+    /// Take the app's notices back as it quits, waiting at most [`LEAVING`].
+    fn leave(desktop: &Arc<AppDesktop>) {
+        let (done, finished) = mpsc::channel();
+        let leaving = desktop.clone();
+        let spawned = std::thread::Builder::new()
+            .name("nessa-app-leave".into())
+            .spawn(move || {
+                leaving.leave();
+                let _ = done.send(());
+            });
+        if spawned.is_err() || finished.recv_timeout(LEAVING).is_err() {
+            eprintln!("nessa-app-host: notices were not all taken back before quitting");
+        }
+    }
+
+    /// Stop (SIGTERM) quits the way the app's own Quit does, so its notices
+    /// are taken back before it ends.
+    #[cfg(unix)]
+    fn quit_on_terminate(app: AppHandle) {
+        tauri::async_runtime::spawn(async move {
+            use tokio::signal::unix::{signal, SignalKind};
+            let Ok(mut terminate) = signal(SignalKind::terminate()) else {
+                return;
+            };
+            terminate.recv().await;
+            app.exit(0);
+        });
+    }
+
+    /// The system's notifications, under the app's own name.
+    #[cfg(target_os = "macos")]
+    fn notice_center(
+        opened: Arc<dyn NoticeOpened>,
+        _title: &str,
+        _folder: &Path,
+    ) -> Arc<dyn NoticeCenter> {
+        // The launcher is a bundle of its own, so notices show its name and
+        // icon. A bare binary has none, and the framework would abort.
+        match nessa_desktop_notices::UserNotificationCenter::for_bundle(opened) {
+            Some(center) => Arc::new(center),
+            None => Arc::new(nessa_desktop_notices::NoNoticeCenter),
+        }
+    }
+
+    #[cfg(target_os = "linux")]
+    fn notice_center(
+        opened: Arc<dyn NoticeOpened>,
+        title: &str,
+        folder: &Path,
+    ) -> Arc<dyn NoticeCenter> {
+        let icon = folder.join("icon.png");
+        let icon = if icon.is_file() {
+            icon.to_string_lossy().into_owned()
+        } else {
+            String::new()
+        };
+        Arc::new(nessa_desktop_notices::FreedesktopNotices::session(
+            title, &icon, opened,
+        ))
+    }
+
+    /// Windows has no notice center Nessa can post to and take back yet.
+    #[cfg(not(any(target_os = "macos", target_os = "linux")))]
+    fn notice_center(
+        _opened: Arc<dyn NoticeOpened>,
+        _title: &str,
+        _folder: &Path,
+    ) -> Arc<dyn NoticeCenter> {
+        Arc::new(nessa_desktop_notices::NoNoticeCenter)
+    }
+
+    /// A click on one of the app's notices, handed to its desktop off the
+    /// system's thread.
+    struct Clicked(Arc<OnceLock<Arc<AppDesktop>>>);
+
+    impl NoticeOpened for Clicked {
+        fn opened(&self, target: &str) {
+            let Some(desktop) = self.0.get().cloned() else {
+                return;
+            };
+            let tag = target.to_owned();
+            let _ = std::thread::Builder::new()
+                .name("nessa-app-click".into())
+                .spawn(move || desktop.notice_clicked(&tag));
+        }
+    }
+
+    /// The app's window, brought forward with an event for its page.
+    struct Window(Arc<OnceLock<AppHandle>>);
+
+    impl AppPage for Window {
+        fn deliver(&self, event: Value) {
+            let Some(app) = self.0.get() else {
+                return;
+            };
+            focus(app);
+            if let Some(window) = app.get_webview_window(WINDOW) {
+                let _ = window.eval(format!(
+                    "window.dispatchEvent(new CustomEvent(\"nessaapp\", {{ detail: {event} }}))"
+                ));
+            }
+        }
+    }
+
+    fn focus(app: &AppHandle) {
+        if let Some(window) = app.get_webview_window(WINDOW) {
+            let _ = window.unminimize();
+            let _ = window.show();
+            let _ = window.set_focus();
+        }
+    }
+
+    /// The app's tray item: its icon, a first item that brings the window
+    /// forward, then the app's own items, numbered by the menu they are in.
+    struct AppTray {
+        app: Arc<OnceLock<AppHandle>>,
+        title: String,
+        icon: Option<Vec<u8>>,
+        clicked: Arc<OnceLock<Arc<AppDesktop>>>,
+    }
+
+    impl Tray for AppTray {
+        fn show(&self, generation: u64, tooltip: &str, items: &[TrayItem]) -> Result<(), String> {
+            use tauri::tray::TrayIconBuilder;
+            let app = self.app.get().ok_or("the app has not started")?;
+            let menu = tray_menu(app, &self.title, generation, items).map_err(|e| e.to_string())?;
+            let tooltip = if tooltip.is_empty() {
+                self.title.as_str()
+            } else {
+                tooltip
+            };
+            if let Some(tray) = app.tray_by_id(TRAY) {
+                tray.set_menu(Some(menu)).map_err(|e| e.to_string())?;
+                return tray.set_tooltip(Some(tooltip)).map_err(|e| e.to_string());
+            }
+            let clicked = self.clicked.clone();
+            let mut builder = TrayIconBuilder::with_id(TRAY)
+                .menu(&menu)
+                .tooltip(tooltip)
+                .on_menu_event(move |app, event| picked(app, &clicked, event.id().as_ref()));
+            let image = self
+                .icon
+                .as_deref()
+                .and_then(|png| tauri::image::Image::from_bytes(png).ok())
+                .or_else(|| app.default_window_icon().cloned());
+            if let Some(image) = image {
+                builder = builder.icon(image);
+            }
+            builder.build(app).map(|_| ()).map_err(|e| e.to_string())
+        }
+
+        fn clear(&self) {
+            if let Some(app) = self.app.get() {
+                let _ = app.remove_tray_by_id(TRAY);
+            }
+        }
+    }
+
+    fn tray_menu(
+        app: &AppHandle,
+        title: &str,
+        generation: u64,
+        items: &[TrayItem],
+    ) -> tauri::Result<tauri::menu::Menu<Wry>> {
+        use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
+        let menu = Menu::new(app)?;
+        menu.append(&MenuItem::with_id(
+            app,
+            TRAY_OPEN,
+            format!("Open {title}"),
+            true,
+            None::<&str>,
+        )?)?;
+        if !items.is_empty() {
+            menu.append(&PredefinedMenuItem::separator(app)?)?;
+        }
+        for item in items {
+            menu.append(&MenuItem::with_id(
+                app,
+                format!("{generation}:{}", item.id),
+                &item.label,
+                true,
+                None::<&str>,
+            )?)?;
+        }
+        Ok(menu)
+    }
+
+    /// A pick from the tray menu, on the main thread: the window comes
+    /// forward from here, and the app's own items go to its desktop on
+    /// another thread, since the main thread never takes its lock.
+    fn picked(app: &AppHandle, clicked: &OnceLock<Arc<AppDesktop>>, id: &str) {
+        if id == TRAY_OPEN {
+            focus(app);
+            return;
+        }
+        let Some((generation, item)) = id.split_once(':') else {
+            return;
+        };
+        let (Ok(generation), Some(desktop)) = (generation.parse::<u64>(), clicked.get().cloned())
+        else {
+            return;
+        };
+        let item = item.to_owned();
+        let _ = std::thread::Builder::new()
+            .name("nessa-app-tray".into())
+            .spawn(move || desktop.tray_picked(generation, &item));
+    }
+
+    struct SystemClock;
+
+    impl Clock for SystemClock {
+        fn now(&self) -> Instant {
+            nessa_timer::clock::os::now()
+        }
     }
 
     /// What the window shows.
@@ -236,13 +635,10 @@ mod host {
         })
     }
 
-    /// Hands the page its server's address and this launch's token, before
-    /// any of its own scripts run; it cannot be changed afterwards.
+    /// The page's server's address and this launch's token, as `nessaApp`
+    /// holds them (`page_script`); they cannot be changed afterwards.
     pub(super) fn server_script(origin: &str, token: &str) -> String {
-        let value = serde_json::json!({ "server": origin, "token": token });
-        format!(
-            "Object.defineProperty(window, \"nessaApp\", {{ value: Object.freeze({value}), writable: false, configurable: false }})"
-        )
+        serde_json::json!({ "server": origin, "token": token }).to_string()
     }
 
     /// The window's page when a dynamic app's server did not start.
@@ -360,12 +756,8 @@ mod host {
         } else {
             path
         };
-        let host = uri.host().unwrap_or_default();
-        let ours = host == "localhost" || host == format!("{SCHEME}.localhost");
-        let policy = match page {
-            Page::WithServer { policy, .. } => policy.as_str(),
-            _ => APP_CONTENT_SECURITY_POLICY,
-        };
+        let ours = is_ours(request);
+        let policy = policy_of(page);
         let failed = match page {
             Page::Failed(words) if path == package.manifest().entrypoint() => {
                 Some(failure_page(package.manifest().app_id().as_str(), words))
@@ -418,7 +810,19 @@ mod host {
                 let opened = null
                 try {{ opened = window.open({target}) }} catch (_) {{}}
                 const heading = document.querySelector("h1")
-                return {{ title: document.title, heading: heading && heading.textContent, reached, own, rtc, opened: !!opened }}
+                const ask = (call) => {{
+                    try {{
+                        const request = new XMLHttpRequest()
+                        request.open("POST", location.origin + "{DESKTOP_PATH}?call=" + encodeURIComponent(JSON.stringify(call)), false)
+                        request.send()
+                        return JSON.parse(request.responseText)
+                    }} catch (_) {{ return null }}
+                }}
+                const api = !!window.nessaApp && typeof window.nessaApp.notify === "function"
+                    && typeof window.nessaApp.tray.set === "function"
+                const granted = ask({{ call: "granted" }})
+                const notify = ask({{ call: "notify", tag: "probe", title: "Probe" }})
+                return {{ title: document.title, heading: heading && heading.textContent, reached, own, rtc, opened: !!opened, api, granted, notify }}
             }})()"#
         );
         let app = webview.app_handle().clone();

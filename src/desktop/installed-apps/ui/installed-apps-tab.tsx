@@ -13,6 +13,7 @@ import {
   canInstallApps,
   confirmAppInstall,
   handInstalledAppCredential,
+  installedAppGrants,
   installedAppHasCredential,
   keepOnlyInstalledApps,
   onInstalledAppsChanged,
@@ -20,10 +21,19 @@ import {
   placeInstalledApp,
   removeInstalledApp,
   runningInstalledApps,
+  setInstalledAppGrant,
   stopInstalledApp,
+  type DesktopGrant,
   type HostAppPackage,
+  type InstalledAppGrants,
 } from "../../../host"
-import { Choice, Group, ItemRow, RowAction } from "../../settings/ui/settings-controls"
+import {
+  Choice,
+  Group,
+  ItemRow,
+  RowAction,
+  Toggle,
+} from "../../settings/ui/settings-controls"
 import {
   refusalWords,
   type InstalledAppsGateway,
@@ -45,6 +55,8 @@ import {
  *         app whose launcher holds no credential is issued one first
  * Stop ── host ends it, and apps.stop ends the chats it left running
  * Uninstall ── Stop, apps.uninstall (its chats go too), launcher removed
+ * Notifications / Tray switch ── host writes the app's grants.json ── its own
+ *     host takes back what it had up at once (shown only for what it asks for)
  * each list read ── host keeps only the listed apps' launchers; each app's
  *     chats, counted by the gateway, are said under its name
  * ```
@@ -141,6 +153,8 @@ export function InstalledAppsTab() {
   const [busy, setBusy] = useState<string>()
   const [said, setSaid] = useState<Said>()
   const [retry, setRetry] = useState(0)
+  // Each change that finished, so an app's grants are read again after it.
+  const [settled, setSettled] = useState(0)
   const [draft, setDraft] = useState("")
   const [kind, setKind] = useState<Kind>("page")
   const saidId = useId()
@@ -198,6 +212,7 @@ export function InstalledAppsTab() {
       setSaid({ tone: "problem", words: refusalWords(cause) })
     } finally {
       setBusy(undefined)
+      setSettled((value) => value + 1)
     }
   }
 
@@ -324,6 +339,7 @@ export function InstalledAppsTab() {
             data-installed-app-running={running_ ? "" : undefined}
             data-installed-app-chats={app.conversations?.toString()}
             data-installed-app-chats-running={app.running?.toString()}
+            children={<AppGrants appId={app.appId} settled={settled} />}
             control={
               <span className="settings-installed-app-actions">
                 {running_ ? (
@@ -423,6 +439,55 @@ function AppTile({ name }: { name: string }) {
   return (
     <span className="settings-app-tile" aria-hidden="true">
       {name.slice(0, 1).toUpperCase()}
+    </span>
+  )
+}
+
+const GRANT_LABELS: Record<DesktopGrant, string> = {
+  notifications: "Notifications",
+  tray: navigator.platform.startsWith("Mac") ? "Menu bar" : "Tray",
+}
+
+/**
+ * The switches for what an app asks for on this computer, only those it asks
+ * for. The host owns the answer; a switch shows it once the host has written
+ * it, never ahead of it.
+ */
+function AppGrants({ appId, settled }: { appId: string; settled: number }) {
+  const [grants, setGrants] = useState<InstalledAppGrants>()
+  const [changing, setChanging] = useState(false)
+  useEffect(() => {
+    let live = true
+    void installedAppGrants(appId).then(
+      (read) => {
+        if (live) setGrants(read)
+      },
+      () => undefined,
+    )
+    return () => {
+      live = false
+    }
+  }, [appId, settled])
+  if (!grants || grants.requested.length === 0) return null
+  const turn = (request: DesktopGrant, on: boolean) => {
+    setChanging(true)
+    void setInstalledAppGrant(appId, request, on)
+      .then(setGrants, () => undefined)
+      .finally(() => setChanging(false))
+  }
+  return (
+    <span className="settings-installed-app-grants" data-installed-app-grants={appId}>
+      {grants.requested.map((request) => (
+        <span key={request} className="settings-installed-app-grant">
+          <Toggle
+            label={GRANT_LABELS[request]}
+            checked={grants.granted.includes(request)}
+            disabled={changing}
+            onChange={(on) => turn(request, on)}
+          />
+          <span aria-hidden="true">{GRANT_LABELS[request]}</span>
+        </span>
+      ))}
     </span>
   )
 }

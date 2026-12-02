@@ -29,6 +29,14 @@ const host = vi.hoisted(() => ({
   onInstalledAppsChanged: vi.fn(async (_handler: () => void) => () => undefined),
   handInstalledAppCredential: vi.fn(async (..._args: unknown[]) => undefined),
   installedAppHasCredential: vi.fn(async (_appId: string) => false),
+  installedAppGrants: vi.fn(async (_appId: string) => ({
+    requested: [] as string[],
+    granted: [] as string[],
+  })),
+  setInstalledAppGrant: vi.fn(async (_appId: string, request: string, on: boolean) => ({
+    requested: ["notifications", "tray"],
+    granted: on ? [request] : [],
+  })),
 }))
 vi.mock("../../../host", () => host)
 
@@ -50,6 +58,8 @@ beforeEach(() => {
   host.runningInstalledApps.mockReset().mockResolvedValue([])
   host.handInstalledAppCredential.mockReset().mockResolvedValue(undefined)
   host.installedAppHasCredential.mockReset().mockResolvedValue(false)
+  host.installedAppGrants.mockReset().mockResolvedValue({ requested: [], granted: [] })
+  host.setInstalledAppGrant.mockClear()
 })
 
 afterEach(() => {
@@ -454,4 +464,30 @@ it("installs a published page through the same steps as New app, and nothing on 
     ),
   )
   expect(install).toBeUndefined()
+})
+
+it("shows switches only for what an app asks for on this computer, and turns them through the host", async () => {
+  const gateway = keeping()
+  gateway.installed_.set("notes", { appId: "notes", packageVersion: "1.0.0" })
+  gateway.installed_.set("todo", { appId: "todo", packageVersion: "1.0.0" })
+  host.installedAppGrants.mockImplementation(async (appId: string) =>
+    appId === "notes"
+      ? { requested: ["notifications", "tray"], granted: ["notifications", "tray"] }
+      : { requested: [], granted: [] },
+  )
+  draw(gateway)
+  await settle()
+  expect(container.querySelector('[data-installed-app-grants="todo"]')).toBeNull()
+  const switches = container.querySelectorAll<HTMLElement>(
+    '[data-installed-app-grants="notes"] [role="switch"]',
+  )
+  expect(switches).toHaveLength(2)
+  expect(switches[0]?.getAttribute("aria-checked")).toBe("true")
+  await act(async () => switches[0]?.click())
+  await settle()
+  expect(host.setInstalledAppGrant).toHaveBeenCalledWith("notes", "notifications", false)
+  const after = container.querySelectorAll<HTMLElement>(
+    '[data-installed-app-grants="notes"] [role="switch"]',
+  )
+  expect(after[0]?.getAttribute("aria-checked")).toBe("false")
 })

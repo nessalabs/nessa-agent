@@ -2,16 +2,16 @@
 //! on the session bus.
 //!
 //! The service names each notice with a number it chooses, so this keeps
-//! which number is which review, and which conversation, for as long as the
-//! notice is up. `CloseNotification` takes one back; `ActionInvoked` with the
+//! which number is which notice, and which target, for as long as the notice
+//! is up. `CloseNotification` takes one back; `ActionInvoked` with the
 //! `default` action is a click. A notice the service reports closed (the
 //! person dismissed it) is forgotten, so a later clear never closes a number
 //! the service has since handed to someone else.
 //!
 //! The service keeps no names across a restart of this app, so a notice a
 //! previous run left up cannot be found again: `withdraw_all` closes only this
-//! run's. Each notice is posted to stay until it is closed, which this run does
-//! as soon as the review settles.
+//! run's. Each notice is posted to stay until it is closed, which its owner
+//! does when what it says no longer holds.
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
@@ -20,8 +20,8 @@ use std::time::Duration;
 use zbus::blocking::{connection::Builder as ConnectionBuilder, Connection, Proxy};
 use zbus::zvariant::Value;
 
-use crate::review_notices::application::{NoticeCenter, NoticeOpened};
-use crate::review_notices::domain::{NoticeAccess, NoticeId, ReviewNotice};
+use crate::center::{NoticeCenter, NoticeOpened};
+use crate::domain::{Notice, NoticeAccess, NoticeId};
 
 const DESTINATION: &str = "org.freedesktop.Notifications";
 const PATH: &str = "/org/freedesktop/Notifications";
@@ -36,21 +36,24 @@ type Connect = dyn Fn() -> zbus::Result<Connection> + Send + Sync;
 
 #[derive(Default)]
 struct Shown {
-    by_review: HashMap<NoticeId, u32>,
-    conversation_by_number: HashMap<u32, String>,
+    by_notice: HashMap<NoticeId, u32>,
+    target_by_number: HashMap<u32, String>,
 }
 
 impl Shown {
     fn forget_number(&mut self, number: u32) {
-        if self.conversation_by_number.remove(&number).is_some() {
-            self.by_review.retain(|_, shown| *shown != number);
+        if self.target_by_number.remove(&number).is_some() {
+            self.by_notice.retain(|_, shown| *shown != number);
         }
     }
 }
 
 /// The session's notification service, reached on first use.
-pub(crate) struct FreedesktopNotices {
+pub struct FreedesktopNotices {
     connect: Box<Connect>,
+    /// The name notices appear under, and the icon they show.
+    app_name: String,
+    icon: String,
     opened: Arc<dyn NoticeOpened>,
     connection: Mutex<Option<Connection>>,
     /// Whether the service reads the body as markup, asked once per connection.
@@ -59,21 +62,31 @@ pub(crate) struct FreedesktopNotices {
 }
 
 impl FreedesktopNotices {
-    /// The notices on this login's session bus.
-    pub(crate) fn session(opened: Arc<dyn NoticeOpened>) -> Self {
+    /// The notices on this login's session bus, shown as `app_name`'s with
+    /// the icon at `icon` (a path; empty for none).
+    pub fn session(app_name: &str, icon: &str, opened: Arc<dyn NoticeOpened>) -> Self {
         Self::new(
             Box::new(|| {
                 ConnectionBuilder::session()?
                     .method_timeout(CALL_TIMEOUT)
                     .build()
             }),
+            app_name,
+            icon,
             opened,
         )
     }
 
-    fn new(connect: Box<Connect>, opened: Arc<dyn NoticeOpened>) -> Self {
+    fn new(
+        connect: Box<Connect>,
+        app_name: &str,
+        icon: &str,
+        opened: Arc<dyn NoticeOpened>,
+    ) -> Self {
         Self {
             connect,
+            app_name: app_name.to_owned(),
+            icon: icon.to_owned(),
             opened,
             connection: Mutex::new(None),
             markup: Mutex::new(None),
@@ -94,7 +107,7 @@ impl FreedesktopNotices {
         let shown = Arc::clone(&self.shown);
         let opened = Arc::clone(&self.opened);
         std::thread::Builder::new()
-            .name("nessa-review-notices".to_owned())
+            .name("nessa-notices".to_owned())
             .spawn(move || {
                 for signal in signals {
                     let header = signal.header();
@@ -110,10 +123,9 @@ impl FreedesktopNotices {
                             if action != DEFAULT_ACTION {
                                 continue;
                             }
-                            let conversation =
-                                lock(&shown).conversation_by_number.get(&number).cloned();
-                            if let Some(conversation) = conversation {
-                                opened.opened(&conversation);
+                            let target = lock(&shown).target_by_number.get(&number).cloned();
+                            if let Some(target) = target {
+                                opened.opened(&target);
                             }
                         }
                         "NotificationClosed" => {
@@ -193,11 +205,11 @@ impl NoticeCenter for FreedesktopNotices {
         self.access()
     }
 
-    fn post(&self, notice: &ReviewNotice) -> Result<(), String> {
-        // Replacing the number this review already has keeps one notice per
-        // review, the way the macOS identifier does.
+    fn post(&self, notice: &Notice) -> Result<(), String> {
+        // Replacing the number this notice already has keeps one notice per
+        // id, the way the macOS identifier does.
         let replaces = lock(&self.shown)
-            .by_review
+            .by_notice
             .get(&notice.id)
             .copied()
             .unwrap_or(0);
@@ -212,9 +224,9 @@ impl NoticeCenter for FreedesktopNotices {
                 proxy.call::<_, _, u32>(
                     "Notify",
                     &(
-                        "Nessa",
+                        self.app_name.as_str(),
                         replaces,
-                        "",
+                        self.icon.as_str(),
                         notice.title.as_str(),
                         body,
                         vec![DEFAULT_ACTION, "Open"],
@@ -225,17 +237,17 @@ impl NoticeCenter for FreedesktopNotices {
             })
             .map_err(|error| error.to_string())?;
         let mut shown = lock(&self.shown);
-        if let Some(previous) = shown.by_review.insert(notice.id.clone(), number) {
-            shown.conversation_by_number.remove(&previous);
+        if let Some(previous) = shown.by_notice.insert(notice.id.clone(), number) {
+            shown.target_by_number.remove(&previous);
         }
         shown
-            .conversation_by_number
-            .insert(number, notice.id.conversation().to_owned());
+            .target_by_number
+            .insert(number, notice.id.target().to_owned());
         Ok(())
     }
 
     fn withdraw(&self, id: &NoticeId) -> Result<(), String> {
-        let Some(number) = lock(&self.shown).by_review.get(id).copied() else {
+        let Some(number) = lock(&self.shown).by_notice.get(id).copied() else {
             // Never shown, or the person already dismissed it.
             return Ok(());
         };
@@ -249,7 +261,7 @@ impl NoticeCenter for FreedesktopNotices {
     fn withdraw_all(&self) {
         let numbers: Vec<u32> = {
             let mut shown = lock(&self.shown);
-            let numbers = shown.by_review.values().copied().collect();
+            let numbers = shown.by_notice.values().copied().collect();
             *shown = Shown::default();
             numbers
         };
@@ -257,7 +269,7 @@ impl NoticeCenter for FreedesktopNotices {
             if let Err(error) =
                 self.call(|proxy| proxy.call::<_, _, ()>("CloseNotification", &(number,)))
             {
-                crate::host_log::warn(format!("a review notice was not closed: {error}"));
+                tracing::warn!(target: "nessa.notices", "a notice was not closed: {error}");
             }
         }
     }
@@ -367,8 +379,8 @@ mod tests {
     struct Opened(mpsc::Sender<String>);
 
     impl NoticeOpened for Opened {
-        fn opened(&self, conversation: &str) {
-            let _ = self.0.send(conversation.to_owned());
+        fn opened(&self, target: &str) {
+            let _ = self.0.send(target.to_owned());
         }
     }
 
@@ -410,6 +422,8 @@ mod tests {
                     .method_timeout(CALL_TIMEOUT)
                     .build()
             }),
+            "Nessa",
+            "",
             Arc::new(Opened(opened_send)),
         );
         Fixture {
@@ -421,9 +435,14 @@ mod tests {
         }
     }
 
-    fn notice(conversation: &str, permission: &str) -> ReviewNotice {
-        ReviewNotice::new(
-            NoticeId::new(conversation, "e", permission).unwrap(),
+    fn notice(conversation: &str, permission: &str) -> Notice {
+        Notice::new(
+            NoticeId::new(
+                "nessa.review",
+                &[conversation, "e", permission],
+                conversation,
+            )
+            .unwrap(),
             "Bash needs a decision",
             "Fix <the> build & ship",
         )
@@ -449,6 +468,8 @@ mod tests {
                     .method_timeout(CALL_TIMEOUT)
                     .build()
             }),
+            "Nessa",
+            "",
             Arc::new(Opened(send)),
         );
         assert_eq!(notices.access(), NoticeAccess::Unsupported);
@@ -535,7 +556,7 @@ mod tests {
             .unwrap();
         let deadline = std::time::Instant::now() + WAIT;
         while lock(&fixture.notices.shown)
-            .by_review
+            .by_notice
             .contains_key(&notice("c", "p").id)
         {
             assert!(

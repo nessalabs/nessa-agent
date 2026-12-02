@@ -1645,6 +1645,55 @@ export async function runningInstalledApps(): Promise<readonly string[]> {
     : []
 }
 
+/** Something an installed app may ask for on this computer. */
+export type DesktopGrant = "notifications" | "tray"
+
+/** What an installed app asks for on this computer, and what is granted now. */
+export interface InstalledAppGrants {
+  readonly requested: readonly DesktopGrant[]
+  readonly granted: readonly DesktopGrant[]
+}
+
+const NO_GRANTS: InstalledAppGrants = { requested: [], granted: [] }
+
+function grantsOf(answer: unknown): InstalledAppGrants {
+  const list = (value: unknown): DesktopGrant[] =>
+    Array.isArray(value)
+      ? value.filter(
+          (item): item is DesktopGrant => item === "notifications" || item === "tray",
+        )
+      : []
+  if (typeof answer !== "object" || answer === null) return NO_GRANTS
+  const { requested, granted } = answer as { requested?: unknown; granted?: unknown }
+  return { requested: list(requested), granted: list(granted) }
+}
+
+/**
+ * What `appId` asks for on this computer (notifications, a tray item) and
+ * what its launcher's grants allow now. Nothing where there is no host.
+ */
+export async function installedAppGrants(appId: string): Promise<InstalledAppGrants> {
+  if (!inTauri) return NO_GRANTS
+  const { invoke } = await import("@tauri-apps/api/core")
+  return grantsOf(await invoke<unknown>("installed_app_grants", { appId }))
+}
+
+/**
+ * Grants `appId` one thing it asks for on this computer, or takes it away.
+ * Its own host takes back what it had up at once. Answers the grants after.
+ */
+export async function setInstalledAppGrant(
+  appId: string,
+  request: DesktopGrant,
+  on: boolean,
+): Promise<InstalledAppGrants> {
+  if (!inTauri) throw new Error("Apps run only in the desktop app")
+  const { invoke } = await import("@tauri-apps/api/core")
+  return grantsOf(
+    await invoke<unknown>("installed_app_set_grant", { appId, request, on }),
+  )
+}
+
 /** Calls `handler` whenever an app starts or stops. */
 export async function onInstalledAppsChanged(handler: () => void): Promise<() => void> {
   if (!inTauri) return () => undefined

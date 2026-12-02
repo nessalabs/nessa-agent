@@ -104,6 +104,12 @@ export const STARTING = {
  * `window.__fakeHostAppRemoved` too. A dynamic app's credential
  * (`installed_app_credential`) is kept with its launcher, and each one handed
  * is kept in `window.__fakeHostAppCredentials`; a launcher removed loses it.
+ * What an app asks for on this computer (`desktop` in its manifest) is
+ * granted as the host grants it: the bytes the dialog was answered Install
+ * for, once placed, are granted all they ask; other bytes keep what was
+ * granted for that digest, or nothing (`installed_app_grants`).
+ * `installed_app_set_grant` turns one on or off, kept in
+ * `window.__fakeHostAppGrantChanges`.
  * Opening or stopping tells the desktop window
  * `nessa://installed-apps-changed`. The fake does not verify the bytes or run
  * an app; the real host does, its unit tests hold the launchers, and the
@@ -127,6 +133,12 @@ export function gatewayHost({
   const launchers = new Map()
   const runningApps = new Set()
   const appCredentials = new Map()
+  // By app: what its placed bytes ask for, the digest Install was pressed
+  // for, and what is granted for which digest.
+  const appAsks = new Map()
+  const approvedApps = new Map()
+  const appGrants = new Map()
+  window.__fakeHostAppGrantChanges = []
   window.__fakeHostAppCredentials = []
   window.__fakeHostAppAnswers = []
   window.__fakeHostAppConfirms = []
@@ -213,8 +225,29 @@ export function gatewayHost({
     const manifest = JSON.parse(atob(args.package.manifest))
     if (manifest.appId !== args.appId) return false
     launchers.set(args.appId, args.digest)
+    appAsks.set(args.appId, manifest.desktop ?? [])
+    const kept = appGrants.get(args.appId)
+    if (approvedApps.get(args.appId) === args.digest) {
+      approvedApps.delete(args.appId)
+      appGrants.set(args.appId, {
+        digest: args.digest,
+        granted: [...(manifest.desktop ?? [])],
+      })
+    } else if (kept?.digest !== args.digest)
+      appGrants.set(args.appId, { digest: args.digest, granted: [] })
     window.__fakeHostAppPlaced.push({ appId: args.appId, digest: args.digest })
     return true
+  }
+  const grantsOf = (appId) => {
+    if (!launchers.has(appId)) return { requested: [], granted: [] }
+    const requested = appAsks.get(appId) ?? []
+    const granted = appGrants.get(appId)?.granted ?? []
+    return {
+      requested: ["notifications", "tray"].filter((each) => requested.includes(each)),
+      granted: ["notifications", "tray"].filter(
+        (each) => requested.includes(each) && granted.includes(each),
+      ),
+    }
   }
   window.__TAURI_INTERNALS__ = {
     transformCallback: (callback) => {
@@ -295,7 +328,9 @@ export function gatewayHost({
       }
       if (command === "installed_app_confirm") {
         window.__fakeHostAppConfirms.push(args)
-        return Promise.resolve(window.__fakeHostAppAnswers.shift() ?? false)
+        const yes = window.__fakeHostAppAnswers.shift() ?? false
+        if (yes) approvedApps.set(args.appId, args.digest)
+        return Promise.resolve(yes)
       }
       if (command === "installed_app_place")
         return placeApp(args)
@@ -317,6 +352,7 @@ export function gatewayHost({
           return Promise.reject(`${args.appId} is still open`)
         launchers.delete(args.appId)
         appCredentials.delete(args.appId)
+        appGrants.delete(args.appId)
         window.__fakeHostAppRemoved.push(args.appId)
         return Promise.resolve(null)
       }
@@ -341,10 +377,27 @@ export function gatewayHost({
           runningApps.delete(appId)
           launchers.delete(appId)
           appCredentials.delete(appId)
+          appGrants.delete(appId)
           window.__fakeHostAppRemoved.push(appId)
         }
         if (removed.length > 0) appsChanged()
         return Promise.resolve(removed)
+      }
+      if (command === "installed_app_grants") return Promise.resolve(grantsOf(args.appId))
+      if (command === "installed_app_set_grant") {
+        if (!launchers.has(args.appId))
+          return Promise.reject(`${args.appId} has no launcher`)
+        if (!(appAsks.get(args.appId) ?? []).includes(args.request))
+          return Promise.reject(`${args.appId} does not ask for ${args.request}`)
+        const granted = new Set(appGrants.get(args.appId)?.granted ?? [])
+        if (args.on) granted.add(args.request)
+        else granted.delete(args.request)
+        appGrants.set(args.appId, {
+          digest: launchers.get(args.appId),
+          granted: [...granted],
+        })
+        window.__fakeHostAppGrantChanges.push({ ...args })
+        return Promise.resolve(grantsOf(args.appId))
       }
       if (command === "installed_app_running")
         return Promise.resolve([...runningApps].sort())

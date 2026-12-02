@@ -3701,6 +3701,7 @@ dependencies = [
  "minisign-verify",
  "nessa-agent-credentials",
  "nessa-app-package",
+ "nessa-desktop-notices",
  "nessa-gateway-endpoint",
  "nessa-local-storage",
  "nessa-timer",
@@ -3924,6 +3925,18 @@ dependencies = [
  "uuid",
  "workspace_sdk",
  "zeroize",
+]
+
+[[package]]
+name = "nessa-desktop-notices"
+version = "0.1.0"
+dependencies = [
+ "block2",
+ "objc2",
+ "objc2-foundation",
+ "objc2-user-notifications",
+ "tracing",
+ "zbus",
 ]
 
 [[package]]

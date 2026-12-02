@@ -349,6 +349,10 @@ export const KNOBS = {
     default: 1,
     what: "installed apps that sign in with their own credential: the owner issues it after install with exactly the capabilities the package requests; the app connects with @nessa/client and sees, creates and runs only its own conversations, never the owner's; every method outside its capabilities is forbidden; uninstalling revokes it and its open session is closed",
   },
+  appDesktops: {
+    default: 1,
+    what: "an installed app that asks for notifications and a tray item: installed without this computer's Install dialog it is granted neither, Settings shows a switch for each and nothing else, the host is asked to turn one on and off, and uninstalling leaves no grant",
+  },
   dynamicApps: {
     default: 1,
     what: "dynamic apps made in Settings with a Node server: the Install dialog says it runs its own program, the gateway issues its credential and the host is handed it; the app's server, run as its app host runs it with Nessa's own @nessa/client, refuses a call without its launch token, starts a chat that runs in Nessa, and lists only its own chats",
@@ -573,6 +577,8 @@ export function plan(knobs, accessScenario = "full", agent = "claude") {
   }))
   // Browser tabs share the window without changing what an existing seed replays.
   add(knobs.browserTabs, () => ({ kind: "browserTab" }))
+  // After the shuffle, so the new knob does not reshuffle a seed.
+  add(knobs.appDesktops, () => ({ kind: "appDesktop" }))
   // Preset checks keep their original model. Positive model changes (a
   // `model` step, a `picker` step's bar, and the model an `appMode` step picks
   // under Simple's +) follow that work, using Ask before their review; chaos

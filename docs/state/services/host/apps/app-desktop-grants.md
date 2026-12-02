@@ -1,0 +1,150 @@
+---
+id: host-app-desktop-grants
+title: Let an installed app show notifications and a tray item
+kind: statechart
+status: implemented
+parent: host
+summary: An installed app may post notifications and keep one tray item only
+  while this computer's grants allow it. Nessa writes the grants; the app's own
+  process owns what is up, takes it back when a grant goes, and routes a click
+  only to something still up and granted.
+sources:
+  - docs/state/tla/services/host/apps/AppDesktopGrants.tla
+  - crates/nessa-app-package/src/domain/desktop.rs
+  - crates/nessa-desktop-notices/src/lib.rs
+  - src-tauri/src/installed_apps.rs
+  - src-tauri/src/app_launchers.rs
+  - src-tauri/src/bin/nessa-app-host/main.rs
+  - src-tauri/src/bin/nessa-app-host/desktop.rs
+  - src/desktop/installed-apps/ui/installed-apps-tab.tsx
+diagramLinks: {}
+model:
+  spec: tla/services/host/apps/AppDesktopGrants.tla
+  config: tla/services/host/apps/AppDesktopGrants.cfg
+modelCheck:
+  checker: tlc-1.7.4
+  date: 2026-12-02T07:49:31.190Z
+  config: tla/services/host/apps/AppDesktopGrants.cfg
+  modelDigest: 7608875b931e8574c1af3fe70526629289e06db5c021b9bb39c038b674c7f82e
+  states: 709
+  held:
+    - TypeOK
+    - NoticesOnlyWhenGranted
+    - TrayOnlyWhenGranted
+    - UpIsShownWhileRunning
+    - WithinLimits
+    - NothingAfterLeaving
+    - UninstallLeavesNothing
+    - NoMisroute
+    - RevokeTakesEffect
+  broke: []
+  unchecked: []
+---
+# Let an installed app show notifications and a tray item
+
+An installed app runs as its own process, `nessa-app-host`, with its own Dock
+or taskbar entry. Its manifest may ask for two things on this computer:
+`"desktop": ["notifications", "tray"]`. Asking grants nothing. The person
+grants them by pressing Install in the dialog that names them, and can turn
+either off, or on again, on the app's row in Settings › Workspace › Apps.
+
+## Who owns what
+
+| Fact | Owner | Everyone else |
+| --- | --- | --- |
+| What the app asks for | its manifest, pinned by the reviewed digest | reads it from verified bytes |
+| What this computer grants it | `grants.json` in its launcher, written only by Nessa (`InstalledApps`) | the app's host reads it |
+| What is up: its notices and tray item | the app's host (`AppDesktop`), under one lock | the page asks it |
+
+A grant names the package digest it was made for. A host running other bytes
+(the app was installed again from another client, never reviewed here) is
+granted nothing until the person turns it on. A missing or unreadable file
+grants nothing.
+
+```mermaid
+stateDiagram-v2
+    [*] --> Denied
+    Denied --> Granted: Install pressed, or turned on in Settings / grants.json written
+    Granted --> Denied: turned off in Settings / grants.json written
+    state Granted {
+        [*] --> Quiet
+        Quiet --> Up: page posts, within limits
+        Up --> Up: page posts or takes one back
+        Up --> Quiet: last one taken back or dismissed
+    }
+    Granted --> Applied: the host's watch reads the file
+    note right of Denied
+        Applying a revoke takes back every notice
+        and the tray item at once, under the lock.
+    end note
+```
+
+## The page's API
+
+The host gives every app's page a frozen `window.nessaApp`:
+
+- `notify({ tag, title, body })` posts or replaces the notice `tag`.
+- `withdraw(tag)` takes it back.
+- `tray.set({ tooltip, items: [{ id, label }] })` shows or replaces the one
+  tray item; `tray.clear()` removes it.
+- `granted()` answers which of the two this computer grants now.
+- A `nessaapp` event on `window` says `{ kind: "notice", tag }` when a notice
+  is clicked, or `{ kind: "tray", item }` when a menu item is picked.
+
+Each call goes to the host as a `POST /.nessa/desktop` on the app's own
+origin, the one place its page may reach. A call that is not granted, or is
+past a limit, is answered with why, and changes nothing.
+
+## Limits
+
+One app cannot flood the person:
+
+- At most 8 of its notices are up at once. A 9th is refused until one goes.
+- At most 10 posts a minute, and 20 tray changes a minute.
+- A title is cut at 120 characters, a body at 240, a tag is at most 64 bytes.
+- A tray item has at most 8 menu items, each label cut at 40 characters, and
+  a tooltip cut at 64.
+- A call is at most 4 KiB.
+
+## Clicks
+
+A click comes from the system on its own thread, and can arrive after the
+notice was taken back or the grant revoked. It reaches the page only when
+the notice is still up and notifications are still granted. A tray menu is
+numbered each time it is set; a pick from an older menu is dropped. A click
+also brings the app's window forward.
+
+## Revoke, stop and uninstall
+
+- **Turned off** in Settings: Nessa writes the file. The host's watch reads it
+  within a quarter second and, under the lock, takes back every notice (or the
+  tray item). A post waiting on the lock runs after, and is refused.
+- **Stop** asks the process to end (SIGTERM, or the window's close on
+  Windows). The host takes everything back before it exits, and posts nothing
+  after.
+- **Uninstall** stops the app first, so it has taken everything back, and only
+  then removes the launcher with its grants.
+- **Killed outright**: the tray item goes with the process; its notices stay
+  until the app starts again, which takes back whatever an earlier run left
+  up. On Linux the notification service cannot find an earlier run's
+  notices, so these stay until dismissed.
+
+## What each platform does
+
+| | Notifications | Tray item |
+| --- | --- | --- |
+| macOS | User Notifications, under the app's own bundle name and icon; the system asks once | menu bar item with the app's icon |
+| Linux | the session's `org.freedesktop.Notifications`, under the app's name | the desktop's status area (needs an AppIndicator host) |
+| Windows | not yet: `granted()` says so, and `notify` answers `unsupported` | notification area |
+
+## Model
+
+`AppDesktopGrants.tla` checks, for one app: notices are up only while
+notifications are applied, the tray only while the tray is applied, nothing
+is up once the app leaves or is uninstalled (unless it was killed), at most
+`MaxShown` are up, no click reaches the page for something not up and
+granted, and a revoke reaches a running app.
+
+The per-minute rates and the size cuts are not in the model: they are
+plain counters, checked by the unit tests in `desktop.rs` and
+`nessa-app-package`'s `domain/desktop.rs`.

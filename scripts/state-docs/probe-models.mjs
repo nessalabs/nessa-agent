@@ -25,6 +25,7 @@ import { probes as projectPlace } from "./probes/project-place.mjs"
 import { probes as harnessAgentChoice } from "./probes/harness-agent-choice.mjs"
 import { probes as signInRecovery } from "./probes/sign-in-recovery.mjs"
 import { probes as retryRow } from "./probes/retry-row.mjs"
+import { probes as appDesktopGrants } from "./probes/app-desktop-grants.mjs"
 
 const probes = [
   ...desktop,
@@ -49,6 +50,7 @@ const probes = [
   ...harnessAgentChoice,
   ...signInRecovery,
   ...retryRow,
+  ...appDesktopGrants,
 ]
 async function main() {
   const args = process.argv.slice(2)

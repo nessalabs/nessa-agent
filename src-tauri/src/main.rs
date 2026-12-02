@@ -196,6 +196,8 @@ fn main() {
             installed_apps::installed_app_stop,
             installed_apps::installed_app_remove,
             installed_apps::installed_app_running,
+            installed_apps::installed_app_grants,
+            installed_apps::installed_app_set_grant,
             installed_apps::installed_app_keep_only,
         ])
         .setup(move |app| {

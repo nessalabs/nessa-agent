@@ -41,7 +41,8 @@ use std::time::{Duration, SystemTime};
 
 use fs2::FileExt;
 use nessa_app_package::{
-    launcher_record, VerifiedPackage, APP_CREDENTIAL, LAUNCHER_RECORD, MAX_APP_CREDENTIAL_BYTES,
+    launcher_record, read_launcher_record, VerifiedPackage, APP_CREDENTIAL, GRANTS,
+    LAUNCHER_RECORD, MAX_APP_CREDENTIAL_BYTES, MAX_GRANTS_BYTES, MAX_LAUNCHER_RECORD_BYTES,
     RUNNING_LOCK, RUNNING_PID,
 };
 use sha2::{Digest, Sha256};
@@ -556,6 +557,36 @@ impl Launchers for AppLaunchers {
         self.write_credential(app, record)
     }
 
+    fn record(&self, app: &str) -> Option<VerifiedPackage> {
+        let bytes = read_capped(
+            &self.folder(app).join(LAUNCHER_RECORD),
+            MAX_LAUNCHER_RECORD_BYTES,
+        )?;
+        read_launcher_record(&bytes)
+            .ok()
+            .filter(|package| package.manifest().app_id().as_str() == app)
+    }
+
+    fn keep_grants(&self, app: &str, grants: &[u8]) -> Result<(), String> {
+        let folder = self.folder(app);
+        if !folder.join(LAUNCHER_RECORD).is_file() {
+            return Err(format!("{app} has no launcher"));
+        }
+        // Written whole and swapped in, so the app's host never reads half.
+        let written = folder.join(format!(".{GRANTS}.{}", std::process::id()));
+        let kept =
+            fs::write(&written, grants).and_then(|()| fs::rename(&written, folder.join(GRANTS)));
+        if let Err(error) = kept {
+            let _ = fs::remove_file(&written);
+            return Err(format!("could not keep {app}'s grants: {error}"));
+        }
+        Ok(())
+    }
+
+    fn grants(&self, app: &str) -> Option<Vec<u8>> {
+        read_capped(&self.folder(app).join(GRANTS), MAX_GRANTS_BYTES)
+    }
+
     fn credential(&self, app: &str) -> Option<Vec<u8>> {
         let file = File::open(self.folder(app).join(APP_CREDENTIAL)).ok()?;
         let mut bytes = Vec::new();
@@ -566,6 +597,14 @@ impl Launchers for AppLaunchers {
         .ok()?;
         Some(bytes)
     }
+}
+
+/// The file at `path`, when it holds at most `cap` bytes.
+fn read_capped(path: &Path, cap: usize) -> Option<Vec<u8>> {
+    let file = File::open(path).ok()?;
+    let mut bytes = Vec::new();
+    std::io::Read::read_to_end(&mut std::io::Read::take(file, cap as u64 + 1), &mut bytes).ok()?;
+    (bytes.len() <= cap).then_some(bytes)
 }
 
 /// Write `bytes` to a new file at `path` only this user can read.

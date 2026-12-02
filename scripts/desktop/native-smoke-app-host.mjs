@@ -230,7 +230,7 @@ export async function runAppHostSmoke(root) {
       .split("\n")
       .find((each) => each.startsWith("nessa-app-host probe: "))
     assert.ok(line, `the host reported no probe: ${probed}`)
-    const seen = JSON.parse(line.slice("nessa-app-host probe: ".length))
+    const { granted, ...seen } = JSON.parse(line.slice("nessa-app-host probe: ".length))
     assert.deepEqual(seen, {
       title: "Smoke app",
       heading: HEADING,
@@ -238,10 +238,20 @@ export async function runAppHostSmoke(root) {
       own: true,
       rtc: false,
       opened: false,
+      api: true,
+      notify: { refused: "not_granted" },
     })
+    assert.equal(
+      granted?.notifications,
+      false,
+      "an app with no grants file was granted notices",
+    )
+    assert.equal(granted?.tray, false, "an app with no grants file was granted the tray")
     assert.equal(hits, 0, "a request from the app reached the local server")
     assert.equal(held(join(folder, "running.lock")), false, "the lock outlived the app")
-    console.log("app host smoke: drew its own bytes, read its own file, reached nothing")
+    console.log(
+      "app host smoke: drew its own bytes, read its own file, reached nothing, was granted nothing",
+    )
 
     // Running holds the lock and names its process; a second launch leaves.
     running = spawn(host, ["--app", folder], { cwd: directory, env, stdio: "ignore" })

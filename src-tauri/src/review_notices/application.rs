@@ -15,49 +15,7 @@ use std::time::Duration;
 
 use super::domain::{NoticeAccess, NoticeId, ReviewNotice};
 
-/// The system's notifications. Every call may block on the system, so
-/// callers run them off the window thread.
-pub(crate) trait NoticeCenter: Send + Sync {
-    fn access(&self) -> NoticeAccess;
-    /// Ask the person to allow notices, where the system asks. Answers what
-    /// they chose, or what was already decided.
-    fn ask(&self) -> NoticeAccess;
-    /// Post a notice. `Err` when the system did not take it.
-    fn post(&self, notice: &ReviewNotice) -> Result<(), String>;
-    /// Take a notice back. `Err` when it may still be up.
-    fn withdraw(&self, id: &NoticeId) -> Result<(), String>;
-    /// Take back every notice this app left, including a previous run's
-    /// where the system can find them.
-    fn withdraw_all(&self);
-}
-
-/// Where opening a notice takes the person: the review's conversation. Only
-/// the hosts with a notice center have one to open.
-#[cfg_attr(not(any(target_os = "macos", target_os = "linux")), allow(dead_code))]
-pub(crate) trait NoticeOpened: Send + Sync {
-    fn opened(&self, conversation: &str);
-}
-
-/// A host with no notices: nothing is shown and nothing is asked.
-#[cfg(not(target_os = "linux"))]
-pub(crate) struct NoNoticeCenter;
-
-#[cfg(not(target_os = "linux"))]
-impl NoticeCenter for NoNoticeCenter {
-    fn access(&self) -> NoticeAccess {
-        NoticeAccess::Unsupported
-    }
-    fn ask(&self) -> NoticeAccess {
-        NoticeAccess::Unsupported
-    }
-    fn post(&self, _notice: &ReviewNotice) -> Result<(), String> {
-        Err("this host shows no notices".to_owned())
-    }
-    fn withdraw(&self, _id: &NoticeId) -> Result<(), String> {
-        Ok(())
-    }
-    fn withdraw_all(&self) {}
-}
+pub(crate) use nessa_desktop_notices::NoticeCenter;
 
 #[derive(Default)]
 struct Up {
@@ -210,18 +168,14 @@ mod tests {
             NoticeAccess::Allowed
         }
         fn post(&self, notice: &ReviewNotice) -> Result<(), String> {
-            self.record(format!(
-                "post {} {}",
-                notice.id.conversation(),
-                notice.title
-            ));
+            self.record(format!("post {} {}", notice.id.target(), notice.title));
             if *self.refuse.lock().unwrap() {
                 return Err("not allowed".to_owned());
             }
             Ok(())
         }
         fn withdraw(&self, id: &NoticeId) -> Result<(), String> {
-            self.record(format!("withdraw {}", id.conversation()));
+            self.record(format!("withdraw {}", id.target()));
             if *self.refuse.lock().unwrap() {
                 return Err("not taken back".to_owned());
             }
@@ -238,7 +192,7 @@ mod tests {
 
     fn notice_titled(conversation: &str, title: &str) -> ReviewNotice {
         ReviewNotice::new(
-            NoticeId::new(conversation, "e", "p").unwrap(),
+            super::super::domain::review_notice_id(conversation, "e", "p").unwrap(),
             title,
             "Fix the build",
         )
