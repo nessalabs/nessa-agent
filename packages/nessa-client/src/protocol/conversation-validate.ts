@@ -988,15 +988,7 @@ export function conversationView(value: unknown, expected: string): Conversation
   }
   // Each waiting question is listed by a small entry under its key: all it
   // asks is read with `questionReview` and checked there.
-  const questionKeys = new Set<string>()
-  for (const entry of items(item, "questions", bounds.maxOpenQuestions)) {
-    exact(entry, ["question", "message"])
-    const key = text(entry, "question", 32)
-    if (!reviewKeyPattern.test(key)) throw new Error("Invalid conversation question key")
-    if (questionKeys.has(key)) throw new Error("Conversation response repeats a question")
-    questionKeys.add(key)
-    text(entry, "message", bounds.maxQuestionEntryMessageBytes)
-  }
+  questionEntries(item)
   // Each waiting review is listed by its key alone, small and of one size:
   // what it shows is read with `permissionReview` and checked there.
   const reviewKeys = new Set<string>()
@@ -1527,6 +1519,28 @@ function time(item: Record<string, unknown>, key: string) {
   return value as number
 }
 
+/**
+ * The waiting questions a view or a list row names, each by a small entry
+ * under its own key: all it asks is read with `questionReview` and checked
+ * there.
+ */
+function questionEntries(
+  item: Record<string, unknown>,
+): { question: string; message: string }[] {
+  const questionKeys = new Set<string>()
+  return items(item, "questions", bounds.maxOpenQuestions).map((entry) => {
+    exact(entry, ["question", "message"])
+    const key = text(entry, "question", 32)
+    if (!reviewKeyPattern.test(key)) throw new Error("Invalid conversation question key")
+    if (questionKeys.has(key)) throw new Error("Conversation response repeats a question")
+    questionKeys.add(key)
+    return {
+      question: key,
+      message: text(entry, "message", bounds.maxQuestionEntryMessageBytes),
+    }
+  })
+}
+
 /** One summary row, for a list and for an observation page. */
 function summaryRow(
   row: Record<string, unknown>,
@@ -1546,6 +1560,7 @@ function summaryRow(
     "archived",
     "channelId",
     "ask",
+    "questions",
   ])
   const conversationId = identity(row, "conversationId")
   if (!conversationIdPattern.test(conversationId) || seen.has(conversationId))
@@ -1576,6 +1591,7 @@ function summaryRow(
     archived: row.archived as boolean,
     ...(Object.hasOwn(row, "channelId") ? { channelId: row.channelId as string } : {}),
     ...(Object.hasOwn(row, "ask") ? { ask: ownerAsk(row.ask) } : {}),
+    ...(Object.hasOwn(row, "questions") ? { questions: questionEntries(row) } : {}),
     ...(since === undefined ? {} : { runningSinceMs: since }),
     ...(Object.hasOwn(row, "plan") ? { plan: planProgress(row.plan) } : {}),
   }
@@ -1623,6 +1639,8 @@ function ownerAsk(value: unknown): OwnerAsk {
     "access",
     "summary",
     "autoPick",
+    "background",
+    "steps",
   ])
   const askId = text(ask, "askId", 32, false)
   if (!/^[0-9a-f]{32}$/.test(askId)) throw new Error("Invalid conversation askId")
@@ -1666,7 +1684,24 @@ function ownerAsk(value: unknown): OwnerAsk {
       ? { summary: text(ask, "summary", 200, false) }
       : {}),
     ...(autoPick === undefined ? {} : { autoPick }),
+    ...(Object.hasOwn(ask, "background")
+      ? { background: multiline(ask, "background", 3000) }
+      : {}),
+    ...(Object.hasOwn(ask, "steps") ? { steps: lines(ask, "steps", 6) } : {}),
   }
+}
+
+/** Text of 1 to `max` UTF-8 bytes that may run over lines, as Markdown does. */
+function multiline(item: Record<string, unknown>, key: string, max: number): string {
+  const value = item[key]
+  if (
+    typeof value !== "string" ||
+    !value.trim().length ||
+    utf8.encode(value).byteLength > max ||
+    /[\u0000-\u0008\u000b-\u001f\u007f]/.test(value)
+  )
+    throw new Error(`Invalid conversation ${key}`)
+  return value
 }
 
 /** What an access request would raise the chat to, and what that allows. */
@@ -1694,10 +1729,14 @@ function word<const Word extends string>(
 }
 
 /** A choice's pros or cons, when there: one or two lines of 120 bytes. */
-function lines(item: Record<string, unknown>, key: string): string[] | undefined {
+function lines(
+  item: Record<string, unknown>,
+  key: string,
+  most = 2,
+): string[] | undefined {
   if (!Object.hasOwn(item, key)) return undefined
   const value = item[key]
-  if (!Array.isArray(value) || value.length > 2)
+  if (!Array.isArray(value) || value.length > most)
     throw new Error(`Invalid conversation ${key}`)
   return value.map((line: unknown) => {
     if (typeof line !== "string" || !line.length || utf8.encode(line).byteLength > 120)

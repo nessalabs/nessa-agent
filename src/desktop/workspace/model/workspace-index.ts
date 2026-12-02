@@ -131,6 +131,10 @@ export interface OwnerAsk {
   readonly summary?: string
   /** Whether the agent let the recommended choice be picked for the person. */
   readonly autoPick?: "allowed" | "never"
+  /** What the person needs to know to decide, in Markdown, folded under the question. */
+  readonly background?: string
+  /** What the agent did to get to the question, one line each. */
+  readonly steps?: readonly string[]
   /**
    * Set when the agent asked to raise the session's access: the red card,
    * whose first choice is Approve and whose words are Nessa's.
@@ -139,6 +143,12 @@ export interface OwnerAsk {
     readonly mode: "auto" | "full"
     readonly grants: readonly string[]
   }
+}
+
+/** A question a list row names: its key and the start of the agent's message. */
+export interface ListedQuestion {
+  readonly key: string
+  readonly message: string
 }
 
 export interface SessionSummary {
@@ -173,6 +183,12 @@ export interface SessionSummary {
    * have not written in it since: the session waits on them.
    */
   readonly ask?: OwnerAsk
+  /**
+   * The questions its agent asked with its own question tool and waits on,
+   * oldest first, by key: what each asks is read on demand
+   * (`conversation.questionReview`). Present only while some wait.
+   */
+  readonly questions?: readonly ListedQuestion[]
   /**
    * When its running turn started, on this window's clock: present exactly
    * while `status` says it runs and the source knows the start.

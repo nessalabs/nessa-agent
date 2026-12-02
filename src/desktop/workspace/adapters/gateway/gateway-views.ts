@@ -193,7 +193,11 @@ export function summaryFrom(
     // An ask waits on the person whether or not the window follows it: the
     // row says so, unlike a review, which only a followed view shows.
     status:
-      context.waitingOnPerson || row.ask ? "needs-you" : row.running ? "running" : "idle",
+      context.waitingOnPerson || row.ask || row.questions?.length
+        ? "needs-you"
+        : row.running
+          ? "running"
+          : "idle",
     startedAt: row.createdAtMs,
     updatedAt: row.updatedAtMs,
     preview: row.preview ?? "",
@@ -202,6 +206,14 @@ export function summaryFrom(
     ...(row.ask
       ? {
           ask: askFrom(row.ask),
+        }
+      : {}),
+    ...(row.questions?.length
+      ? {
+          questions: row.questions.map(({ question, message }) => ({
+            key: question,
+            message,
+          })),
         }
       : {}),
     ...(row.running && row.runningSinceMs !== undefined
@@ -232,6 +244,8 @@ export function askFrom(ask: WireOwnerAsk): OwnerAsk {
     reason: ask.reason,
     ...(ask.summary === undefined ? {} : { summary: ask.summary }),
     ...(ask.autoPick === undefined ? {} : { autoPick: ask.autoPick }),
+    ...(ask.background === undefined ? {} : { background: ask.background }),
+    ...(ask.steps?.length ? { steps: [...ask.steps] } : {}),
     ...(ask.access
       ? { access: { mode: ask.access.mode, grants: [...ask.access.grants] } }
       : {}),
@@ -261,6 +275,10 @@ const sameField: {
   unread: Object.is,
   // An ask is never changed in place: a new one has a new id.
   ask: (a, b) => a?.askId === b?.askId,
+  // A question is never changed in place either: a new one has a new key.
+  questions: (a, b) =>
+    (a?.length ?? 0) === (b?.length ?? 0) &&
+    (a ?? []).every((each, index) => each.key === b?.[index]?.key),
   runningSince: Object.is,
   plan: (a, b) =>
     a?.completed === b?.completed &&
