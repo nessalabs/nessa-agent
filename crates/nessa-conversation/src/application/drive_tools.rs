@@ -247,8 +247,9 @@ pub fn refusal(
 ///
 /// When the turn's subject holds or held a directory grant, every call but
 /// Nessa's own directory tools is decided first by that grant
-/// ([`directory_refusal`]): commands and native file and search tools are
-/// refused and recorded, whatever the Drive policy says.
+/// ([`directory_verdict`]): commands and native file and search tools are
+/// refused and recorded, whatever the Drive policy says, and the directory
+/// tools are left to decide each call themselves.
 pub struct DriveToolHook {
     pub drive: Arc<OnceLock<DriveTools>>,
     pub directory: Arc<OnceLock<Arc<DirectoryAccess>>>,
@@ -263,8 +264,8 @@ impl InvocationHook for DriveToolHook {
         call: &ProposedToolCall<'_>,
         _: &InvocationObservationWindow<'_>,
     ) -> Result<ToolVerdict, HookError> {
-        if let Some(reason) = self.directory.get().and_then(|directory| {
-            directory_refusal(
+        if let Some(verdict) = self.directory.get().and_then(|directory| {
+            directory_verdict(
                 directory,
                 &self.conversation,
                 call.initiation(),
@@ -273,7 +274,10 @@ impl InvocationHook for DriveToolHook {
                 call.tool_id().as_str(),
             )
         }) {
-            return Ok(ToolVerdict::refuse(reason, RefusalOutcome::Continue));
+            return Ok(match verdict {
+                Ok(()) => ToolVerdict::Allow,
+                Err(reason) => ToolVerdict::refuse(reason, RefusalOutcome::Continue),
+            });
         }
         Ok(
             match refusal(
@@ -321,7 +325,7 @@ impl InvocationHook for DriveToolHook {
 }
 
 /// The calls `observations` saw run that were never asked about, by id and
-/// name, each once.
+/// name, each once. A directory tool decided and recorded its own call.
 pub fn unasked_calls(observations: &InvocationObservationWindow<'_>) -> Vec<(String, String)> {
     let mut asked = Vec::new();
     let mut ran: Vec<(String, String)> = Vec::new();
@@ -340,7 +344,11 @@ pub fn unasked_calls(observations: &InvocationObservationWindow<'_>) -> Vec<(Str
             _ => {}
         }
     }
-    ran.retain(|(id, _)| !asked.contains(id));
+    ran.retain(|(id, name)| {
+        let (server, tool, _) = unwrap_envelope(name, &serde_json::Value::Null);
+        !asked.contains(id)
+            && !(server == Some(DIRECTORY_TOOL_SERVER) && DIRECTORY_TOOLS.contains(&tool))
+    });
     ran
 }
 
@@ -360,17 +368,18 @@ pub const DIRECTORY_TOOLS: [&str; 3] = ["directory_list", "directory_read", "dir
 /// The most of a call's text a decision record keeps.
 const MAX_RECORDED_INPUT: usize = 4096;
 
-/// Why a constrained subject's `call` is refused, or `None` when the
-/// subject is not constrained or the call is one of Nessa's directory tools.
-/// The refusal is decided and recorded by [`DirectoryAccess`].
-pub fn directory_refusal(
+/// A constrained subject's `call`: `Ok` for one of Nessa's directory
+/// tools, which decide and record each call themselves, or why it is
+/// refused, decided and recorded by [`DirectoryAccess`]. `None` when the
+/// subject is not constrained.
+pub fn directory_verdict(
     directory: &DirectoryAccess,
     conversation: &str,
     initiation: &Initiation,
     name: &str,
     arguments_json: &str,
     call: &str,
-) -> Option<String> {
+) -> Option<Result<(), String>> {
     let subject = directory_subject(initiation)?;
     if !directory.constrained(&subject) {
         return None;
@@ -378,7 +387,7 @@ pub fn directory_refusal(
     let arguments: serde_json::Value = serde_json::from_str(arguments_json).unwrap_or_default();
     let (server, tool, arguments) = unwrap_envelope(name, &arguments);
     if server == Some(DIRECTORY_TOOL_SERVER) && DIRECTORY_TOOLS.contains(&tool) {
-        return None;
+        return Some(Ok(()));
     }
     let (operation, target) = classify(tool, arguments);
     let decided = directory.decide_and_audit(
@@ -392,11 +401,11 @@ pub fn directory_refusal(
             surface: "agent".to_owned(),
         },
     );
-    Some(decided.refusal().unwrap_or_else(|| {
+    Some(Err(decided.refusal().unwrap_or_else(|| {
         // Cedar admits nothing here today; an allow would still not be
         // bounded to the folder, so it stays refused.
         "this folder grant admits only Nessa's directory tools".to_owned()
-    }))
+    })))
 }
 
 /// The MCP server Nessa's directory tools are on.

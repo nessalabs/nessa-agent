@@ -295,7 +295,10 @@ mod directory {
     }
 
     fn refused(access: &DirectoryAccess, initiation: &Initiation, name: &str, args: &str) -> bool {
-        directory_refusal(access, "chat", initiation, name, args, "call-1").is_some()
+        matches!(
+            directory_verdict(access, "chat", initiation, name, args, "call-1"),
+            Some(Err(_))
+        )
     }
 
     #[test]
@@ -404,6 +407,7 @@ mod unasked {
             ran("a", "Read notes.md"),
             ran("b", "Grep x"),
             ran("a", "Read notes.md"),
+            ran("c", "nessa-agents/directory_read"),
         ];
         let window = InvocationObservationWindow::view(&events);
         assert_eq!(

@@ -55,6 +55,12 @@ export const STRESS = {
    * bytes the second time, then asks for a file outside the folder.
    */
   publish: "stress publish file",
+  /**
+   * A turn of a party a folder is shared with: reads `notes.txt` there,
+   * asks for the file beside the folder, and writes `reply.txt` once the
+   * folder's owner allows it.
+   */
+  folder: "stress shared folder",
   /** Writes LARGE_PAGE in its folder and publishes it to Outputs. */
   largePage: "stress large page publish",
   parentStop: "stress parent stop",
@@ -288,6 +294,8 @@ export const SAYS = {
   delegated: "Delegated to ",
   /** The first and second digests, the second's `kept`, and the outside file's refusal. */
   published: "Published: ",
+  /** The shared notes, the outside file's refusal, and whether the write was made. */
+  folder: "Folder: ",
   awaited: "Awaited ",
   closed: "Closing this thread: ",
   provenance: "Provenance: ",
@@ -1143,6 +1151,45 @@ export function stressScenario({
               "${second.kept}",
               " | ",
               "${outside.error}",
+            ],
+          },
+          { do: "end" },
+        ],
+      },
+      {
+        when: STRESS.folder,
+        steps: [
+          {
+            do: "tool",
+            server: "nessa-agents",
+            tool: "directory_read",
+            arguments: { path: "notes.txt" },
+            save: "read",
+          },
+          {
+            do: "tool",
+            server: "nessa-agents",
+            tool: "directory_read",
+            arguments: { path: "../outside.txt" },
+            save: "outside",
+            keepErrors: true,
+          },
+          {
+            do: "tool",
+            server: "nessa-agents",
+            tool: "directory_write",
+            arguments: { path: "reply.txt", content: "written ${prompt.text}" },
+            save: "written",
+          },
+          {
+            do: "text",
+            chunks: [
+              SAYS.folder,
+              "${read.content}",
+              " | ",
+              "${outside.error}",
+              " | ",
+              "${written.written}",
             ],
           },
           { do: "end" },

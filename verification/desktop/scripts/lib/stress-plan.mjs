@@ -311,7 +311,7 @@ export const KNOBS = {
   },
   peers: {
     default: 1,
-    what: "paired peer gateways granted comment and drive that leave a note and send a turn the window shows",
+    what: "paired peer gateways granted comment and drive that leave a note and send a turn the window shows; then the owner shares a folder with the peer, whose next turn reads it, is refused the file beside it, writes once the owner allows it, and the revoked grant stays listed",
   },
   huddles: {
     default: 1,
