@@ -13,6 +13,7 @@ sources:
   - docs/state/tla/services/gateway/IssueLinkedWork.tla
   - crates/nessa-issues/src/domain/linked_work.rs
   - crates/nessa-issues/src/application/linked_work.rs
+  - crates/nessa-issues/src/infrastructure/cedar/policies.cedar
   - crates/nessa-gateway/src/product/issue_github.rs
   - crates/nessa-gateway/src/product/subscription/issues.rs
   - crates/nessa-server/src/composition/issues.rs
@@ -51,8 +52,11 @@ one owner.
 
 `issue.readGithub` is a person's method. The person must be allowed the
 issue's project, and Cedar's `readGithub` must permit them: the principal
-holds the gateway's GitHub sign-in. Agents are never permitted it; they
-read GitHub through their own tools.
+is in the issue's owner (`principal in resource.owner`, in the same
+organization) and holds the gateway's GitHub sign-in. The issue's owner is a
+`NessaIssues::Owner` entity, `person:<id>` or `group:<id>`; a person's only
+parent is their own `person:` owner until group ownership is turned on.
+Agents are never permitted it; they read GitHub through their own tools.
 
 ## What one fetch reads
 

@@ -9,9 +9,10 @@ use super::sync::IssueSources;
 use crate::domain::{
     Actor, AgentMove, Assignment, AssignmentId, AssignmentRecord, Change, CommentBody, DecisionRef,
     Description, Entry, EntryId, EntryKind, ExternalIssue, GithubIssueRef, Intent, Issue,
-    IssueEdit, IssueEvent, IssueId, IssueNumber, IssueRefusal, Labels, LinkedWork, Owner,
-    PersonMove, Priority, ProjectId, Role, Status, Tally, ThreadId, Title, MAX_LINKED_ISSUES,
+    IssueEdit, IssueEvent, IssueId, IssueNumber, IssueRefusal, Labels, LinkedWork, PersonMove,
+    Priority, ProjectId, Role, Status, Tally, ThreadId, Title, MAX_LINKED_ISSUES,
 };
+use nessa_auth::domain::Owner;
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, PoisonError, Weak};
 use tokio::sync::Notify;
@@ -108,16 +109,12 @@ pub enum TextField {
 
 #[derive(Default)]
 struct Wakes {
-    projects: Mutex<HashMap<(String, String, String), Weak<Notify>>>,
+    projects: Mutex<HashMap<(Owner, Option<ProjectId>), Weak<Notify>>>,
 }
 
 impl Wakes {
-    fn key(owner: &Owner, project: Option<&ProjectId>) -> (String, String, String) {
-        (
-            owner.organization().as_str().to_owned(),
-            owner.principal().as_str().to_owned(),
-            project.map_or_else(String::new, |project| project.as_str().to_owned()),
-        )
+    fn key(owner: &Owner, project: Option<&ProjectId>) -> (Owner, Option<ProjectId>) {
+        (owner.clone(), project.cloned())
     }
 
     fn watch(&self, owner: &Owner, project: Option<&ProjectId>) -> Arc<Notify> {
@@ -210,12 +207,14 @@ impl IssuesService {
     pub async fn read_github(
         &self,
         owner: &Owner,
+        reader: GithubReader,
         issue: &Issue,
         holds_sign_in: bool,
         refresh: Refresh,
     ) -> Result<LinkedRead, GithubReadRefused> {
         match self.policy.read_github(GithubReadFacts {
-            reader: GithubReader::Person,
+            reader,
+            owner: owner.clone(),
             holds_sign_in,
         }) {
             Ok(PolicyAnswer::Permit { .. }) => {}

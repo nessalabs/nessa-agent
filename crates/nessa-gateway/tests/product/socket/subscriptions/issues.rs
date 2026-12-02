@@ -1,8 +1,7 @@
 use super::*;
 use nessa_issues::application::{CreateIssue, IssueRef, IssuesService, PersonChange};
-use nessa_issues::domain::{
-    Actor, CommentBody, Description, IssueEdit, Labels, Owner, Priority, ProjectId, Title,
-};
+use nessa_issues::domain::{Actor, CommentBody, Description, IssueEdit, Labels, Priority, ProjectId, Title};
+use nessa_auth::domain::Owner;
 use nessa_issues::infrastructure::{cedar::CedarIssuePolicyEvaluator, LocalIssueStore, SystemWallClock};
 
 struct IssueFixture {
@@ -55,7 +54,7 @@ impl IssueFixture {
 
     fn owner(&self) -> Owner {
         let context = self.session.context();
-        Owner::new(
+        Owner::person(
             context.organization_id().clone(),
             context.principal_id().clone(),
         )

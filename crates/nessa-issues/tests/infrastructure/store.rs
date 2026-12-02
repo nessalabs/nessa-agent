@@ -3,7 +3,7 @@ use crate::application::IssueStore;
 use crate::domain::PersonMove;
 
 fn owner(name: &str) -> Owner {
-    Owner::new(
+    Owner::person(
         OrganizationId::new("org").unwrap(),
         PrincipalId::new(name).unwrap(),
     )
@@ -107,6 +107,83 @@ async fn numbers_count_per_owner_and_an_issue_reads_back_whole() {
         &entries[0].kind,
         EntryKind::Event(IssueEvent::Opened(values)) if values.title.as_str() == "One"
     ));
+}
+
+#[tokio::test]
+async fn every_owner_kind_keeps_its_own_numbers_counter_and_issues() {
+    use nessa_auth::domain::{GroupId, OwnerRef};
+    let (_directory, store) = store();
+    let in_org = |organization: &str, subject: OwnerRef| {
+        Owner::new(OrganizationId::new(organization).unwrap(), subject)
+    };
+    let owners = [
+        in_org("org", OwnerRef::Person(PrincipalId::new("x").unwrap())),
+        in_org("org", OwnerRef::Group(GroupId::new("x").unwrap())),
+        in_org("org", OwnerRef::Person(PrincipalId::new("y").unwrap())),
+        in_org("two", OwnerRef::Group(GroupId::new("x").unwrap())),
+    ];
+    let mut made = Vec::new();
+    for round in 0..3_u32 {
+        for (at, owner) in owners
+            .iter()
+            .enumerate()
+            .skip(usize::try_from(round).unwrap())
+        {
+            let issue = store
+                .create(owner.clone(), draft(&format!("{at}-{round}")))
+                .await
+                .unwrap()
+                .unwrap();
+            let thread = thread(&format!("t{at}-{round}"));
+            store
+                .commit(
+                    owner.clone(),
+                    0,
+                    issue.hand_to(0, thread.clone(), 20).unwrap(),
+                    Vec::new(),
+                )
+                .await
+                .unwrap()
+                .unwrap();
+            made.push((owner.clone(), issue, thread));
+        }
+    }
+    for owner in &owners {
+        let own: Vec<_> = made
+            .iter()
+            .filter(|(made_by, ..)| made_by == owner)
+            .collect();
+        let numbers: Vec<u32> = own.iter().map(|(_, issue, _)| issue.number.get()).collect();
+        assert_eq!(
+            numbers,
+            (1..=u32::try_from(own.len()).unwrap()).collect::<Vec<_>>()
+        );
+        assert_eq!(
+            store.head(owner.clone()).await.unwrap().change_seq,
+            2 * u64::try_from(own.len()).unwrap()
+        );
+        let listed = store
+            .list(
+                owner.clone(),
+                IssueFilter {
+                    project: None,
+                    include_closed: true,
+                    status: None,
+                },
+                None,
+                64,
+            )
+            .await
+            .unwrap();
+        assert_eq!(listed.issues.len(), own.len());
+        for (made_by, issue, thread) in &made {
+            let read = store.read(owner.clone(), issue.id.clone()).await.unwrap();
+            assert_eq!(read.is_some(), made_by == owner);
+            let assigned = store.assigned_to(thread.clone()).await.unwrap();
+            assert_eq!(assigned.len(), 1);
+            assert_eq!(&assigned[0].0, made_by);
+        }
+    }
 }
 
 #[tokio::test]
@@ -643,9 +720,9 @@ async fn a_top_level_create_that_lands_after_the_project_took_a_source_is_refuse
         .lock()
         .unwrap()
         .execute(
-            "INSERT INTO project_sources (organization_id, owner_id, project, kind, state, \
-             repo_id, repo_name, source_version) \
-             VALUES ('org', 'a', 'default', 'github', 'armed', 7, 'a/b', 1)",
+            "INSERT INTO project_sources (organization_id, owner_kind, owner_id, project, kind, \
+             state, repo_id, repo_name, source_version) \
+             VALUES ('org', 'person', 'a', 'default', 'github', 'armed', 7, 'a/b', 1)",
             [],
         )
         .unwrap();
@@ -790,7 +867,7 @@ async fn a_closed_parent_whose_child_moves_in_or_out_after_the_cutoff_is_in_the_
 }
 
 #[test]
-fn a_file_from_before_the_sync_scan_is_refused_by_its_version() {
+fn a_file_keyed_by_person_only_is_refused_by_its_version() {
     let directory = tempfile::tempdir().unwrap();
     let private = directory.path().join("private");
     nessa_local_storage::create_directory(&private).unwrap();
@@ -798,11 +875,11 @@ fn a_file_from_before_the_sync_scan_is_refused_by_its_version() {
     drop(LocalIssueStore::open(&path).unwrap());
     nessa_local_database::rusqlite::Connection::open(&path)
         .unwrap()
-        .pragma_update(None, "user_version", 2)
+        .pragma_update(None, "user_version", 3)
         .unwrap();
     match LocalIssueStore::open(&path) {
         Err(nessa_local_database::OpenError::Version { found, expected }) => {
-            assert_eq!((found, expected), (2, 3));
+            assert_eq!((found, expected), (3, 4));
         }
         Err(other) => panic!("{other}"),
         Ok(_) => panic!("an older file opened"),
@@ -1270,28 +1347,4 @@ async fn every_new_lead_is_owed_one_brief_and_an_ended_lead_drops_an_unsent_one(
         store.brief_state(second).await.unwrap(),
         Some(BriefState::Sent)
     );
-}
-
-#[tokio::test]
-async fn a_file_made_before_briefs_opens_at_its_version_with_the_briefs_table_added() {
-    let directory = tempfile::tempdir().unwrap();
-    let private = directory.path().join("private");
-    nessa_local_storage::create_directory(&private).unwrap();
-    let path = private.join("issues.sqlite3");
-    drop(LocalIssueStore::open(&path).unwrap());
-    let connection = nessa_local_database::rusqlite::Connection::open(&path).unwrap();
-    connection
-        .execute_batch("DROP TABLE issue_lead_briefs")
-        .unwrap();
-    drop(connection);
-    let store = LocalIssueStore::open(&path).unwrap();
-    assert!(crate::application::LeadBriefs::due_briefs(&store, 0, 8)
-        .await
-        .unwrap()
-        .is_empty());
-    let version: i64 = nessa_local_database::rusqlite::Connection::open(&path)
-        .unwrap()
-        .pragma_query_value(None, "user_version", |row| row.get(0))
-        .unwrap();
-    assert_eq!(version, 3);
 }

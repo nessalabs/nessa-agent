@@ -7,14 +7,15 @@ use crate::conversation::application::{
 };
 use crate::conversation::domain::ChannelId;
 use nessa_auth::application::session::AuthenticatedSession;
+use nessa_auth::domain::Owner;
 use nessa_issues::application::{
-    CreateIssue, IssueCursor, IssueError, IssueFilter, IssueRef, IssuesService, PersonChange,
-    Refresh, TextField,
+    CreateIssue, GithubReader, IssueCursor, IssueError, IssueFilter, IssueRef, IssuesService,
+    PersonChange, Refresh, TextField,
 };
 use nessa_issues::domain::{
     Actor, Assignment, CommentBody, Description, Entry, EntryId, EntryKind, ExternalIssue, Intent,
     Issue, IssueEdit, IssueEvent, IssueId, IssueNumber, IssueRefusal, Label, Labels, OpenedValues,
-    Owner, PersonMove, Priority, ProjectId, Status, ThreadId, Title,
+    PersonMove, Priority, ProjectId, Status, ThreadId, Title,
 };
 use nessa_protocol::conversation::domain::ConversationId;
 use nessa_protocol::product::generated as wire;
@@ -49,7 +50,7 @@ pub(super) async fn dispatch(
         return failure(&frame.id, wire::IssueErrorCode::IssuesUnavailable.as_str());
     };
     let context = session.context();
-    let owner = Owner::new(
+    let owner = Owner::person(
         context.organization_id().clone(),
         context.principal_id().clone(),
     );
@@ -248,7 +249,16 @@ impl Call<'_> {
         };
         let read = self
             .service
-            .read_github(&self.owner, &issue, holds_sign_in, refresh)
+            .read_github(
+                &self.owner,
+                GithubReader::Person {
+                    organization: self.session.context().organization_id().clone(),
+                    principal: self.session.context().principal_id().clone(),
+                },
+                &issue,
+                holds_sign_in,
+                refresh,
+            )
             .await
             .map_err(|refused| super::issue_github::refused(&refused))?;
         serde_json::to_value(super::issue_github::result(&issue.id, &read))

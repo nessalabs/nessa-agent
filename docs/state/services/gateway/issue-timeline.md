@@ -32,7 +32,7 @@ writes land in**. Issue #1540 tracks the build.
 
 ## One number per changed item, in the order writes land
 
-Each owner (organization and person) has one change counter, shared by all
+Each owner (an organization and a person or group in it) has one change counter, shared by all
 their projects. A write that lands, whether it opens an issue, changes one,
 or appends an entry, gives **one new number to each issue it changes**,
 taken from the counter in the same transaction that writes it. A split

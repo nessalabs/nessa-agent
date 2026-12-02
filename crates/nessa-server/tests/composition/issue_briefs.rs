@@ -1,14 +1,12 @@
 use super::*;
-use nessa_auth::domain::{OrganizationId, PrincipalId};
-use nessa_issues::domain::{
-    AssignmentId, Description, IssueId, IssueNumber, Owner, ThreadId, Title,
-};
+use nessa_auth::domain::{OrganizationId, Owner, PrincipalId};
+use nessa_issues::domain::{AssignmentId, Description, IssueId, IssueNumber, ThreadId, Title};
 use nessa_protocol::conversation::domain::ConversationTitle;
 
 fn row(description: &str, assignment: i64) -> BriefRow {
     BriefRow {
         assignment: AssignmentId(assignment),
-        owner: Owner::new(
+        owner: Owner::person(
             OrganizationId::new("org").unwrap(),
             PrincipalId::new("person").unwrap(),
         ),
