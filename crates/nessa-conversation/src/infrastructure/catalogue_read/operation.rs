@@ -3,7 +3,7 @@
 use crate::{
     application::{
         AdmittedCatalogueRead, CatalogueEntryAccess, CatalogueReadError, CatalogueReadOperation,
-        CatalogueReadValue, ConversationCaller, ConversationCatalogue,
+        CatalogueReadValue, ConversationCatalogue,
     },
     infrastructure::{CatalogueWorkerError, NessaCatalogueSource},
 };
@@ -20,15 +20,6 @@ use nessa_sync::replication::{
 };
 use std::sync::Arc;
 
-fn caller(admitted: &CatalogueReadScope) -> ConversationCaller {
-    ConversationCaller {
-        organization_id: admitted.organization_id.clone(),
-        principal_id: admitted.owner_id.clone(),
-        surface_id: admitted.receiver_id.clone(),
-        action_id: "catalogue-read".into(),
-    }
-}
-
 /// Compare all non-physical scope facts before the metadata port is called.
 /// Incarnation is verified by the metadata adapter in its read transaction.
 pub(super) fn trusted_scope(
@@ -41,7 +32,7 @@ pub(super) fn trusted_scope(
         if scope.origin() != origin {
             return Err(CatalogueReadError::IdentityChanged);
         }
-        check_catalogue_scope_identity(&admitted.organization_id, &admitted.owner_id, scope)
+        check_catalogue_scope_identity(&admitted.owner, scope)
             .map_err(source_error)?;
     }
     Ok(())
@@ -61,12 +52,12 @@ pub(super) fn execute(
         .validate_reader()
         .map_err(CatalogueReadError::Admission)?;
     trusted_scope(&admitted.scope, &origin, &operation)?;
-    let caller = caller(&admitted.scope);
+    let owner = admitted.scope.owner.clone();
     let (mut source, captured_head) = match operation.scope() {
         Some(scope) => (
             NessaCatalogueSource::new_as_reader(
                 catalogue,
-                caller,
+                owner,
                 entries,
                 scope.clone(),
                 admitted.reader.clone(),
@@ -80,7 +71,7 @@ pub(super) fn execute(
                     .map_err(CatalogueReadError::Admission)?;
             let (source, head) = NessaCatalogueSource::discover_as_reader(
                 catalogue,
-                caller,
+                owner,
                 entries,
                 receiver,
                 origin,
@@ -207,8 +198,7 @@ mod tests {
     impl ConversationCatalogue for CountingCatalogue {
         fn head(
             &self,
-            _: &OrganizationId,
-            _: &PrincipalId,
+            _: &nessa_auth::domain::Owner,
             _: &crate::application::Reader,
         ) -> ConversationFuture<'_, CatalogueHead> {
             self.0.fetch_add(1, Ordering::SeqCst);
@@ -225,8 +215,7 @@ mod tests {
         }
         fn resolve(
             &self,
-            _: &OrganizationId,
-            _: &PrincipalId,
+            _: &nessa_auth::domain::Owner,
             _: &crate::application::Reader,
             _: &str,
             _: &ConversationId,
@@ -244,8 +233,7 @@ mod tests {
     fn admitted() -> CatalogueReadScope {
         CatalogueReadScope {
             receiver_id: "receiver".into(),
-            organization_id: OrganizationId::new("org").unwrap(),
-            owner_id: PrincipalId::new("owner").unwrap(),
+            owner: nessa_auth::domain::Owner::person(OrganizationId::new("org").unwrap(), PrincipalId::new("owner").unwrap()),
             access_epoch: 7,
         }
     }
@@ -278,7 +266,7 @@ mod tests {
         let expected = [
             id("receiver"),
             origin.clone(),
-            conversation_catalogue_stream(&admitted.organization_id, &admitted.owner_id),
+            conversation_catalogue_stream(&admitted.owner),
             id("incarnation"),
             conversation_catalogue_schema(),
             id("epoch-7"),

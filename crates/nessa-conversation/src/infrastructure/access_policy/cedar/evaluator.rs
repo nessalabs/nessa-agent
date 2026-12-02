@@ -9,7 +9,7 @@ use cedar_policy::{
     Authorizer, Context, Decision, Entities, Entity, EntityId, EntityTypeName, EntityUid, PolicyId,
     PolicySet, Request, RestrictedExpression, Schema, ValidationMode, Validator,
 };
-use nessa_auth::domain::MembershipRole;
+use nessa_auth::domain::{MembershipRole, Owner, OwnerRef, PrincipalId};
 use std::{
     collections::{HashMap, HashSet},
     str::FromStr,
@@ -170,15 +170,47 @@ fn entity(
     id: &str,
     attributes: impl IntoIterator<Item = (&'static str, RestrictedExpression)>,
 ) -> Result<Entity, Unavailable> {
+    member(entity_type, id, attributes, None)
+}
+
+/// An entity that is `in` the owner entity `parent`, when there is one.
+fn member(
+    entity_type: &str,
+    id: &str,
+    attributes: impl IntoIterator<Item = (&'static str, RestrictedExpression)>,
+    parent: Option<EntityUid>,
+) -> Result<Entity, Unavailable> {
     Entity::new(
         uid(entity_type, id)?,
         attributes
             .into_iter()
             .map(|(name, value)| (name.to_owned(), value))
             .collect::<HashMap<_, _>>(),
-        HashSet::new(),
+        parent.into_iter().collect::<HashSet<_>>(),
     )
     .map_err(|error| Unavailable::at(entity_type, error))
+}
+
+/// The `Owner` entity `owner` is: `person:<id>` or `group:<id>`.
+fn owner_uid(owner: &OwnerRef) -> Result<EntityUid, Unavailable> {
+    uid("NessaConversation::Owner", &owner.cedar_id())
+}
+
+/// The `Owner` entity a person is.
+fn person_uid(principal: &PrincipalId) -> Result<EntityUid, Unavailable> {
+    owner_uid(&OwnerRef::Person(principal.clone()))
+}
+
+fn reference(owner: EntityUid) -> RestrictedExpression {
+    RestrictedExpression::new_entity_uid(owner)
+}
+
+/// The organization and owner entity of a content resource.
+fn owned(owner: &Owner) -> Result<[(&'static str, RestrictedExpression); 2], Unavailable> {
+    Ok([
+        ("organization", string(owner.organization().as_str())),
+        ("owner", reference(owner_uid(owner.subject())?)),
+    ])
 }
 
 /// Who asks, as the schema's person, review recipient, reader or grant holder.
@@ -189,7 +221,7 @@ fn subject(subject: &AccessSubject<'_>) -> Result<Entity, Unavailable> {
             principal,
             owner_initiated,
             conversation,
-        } => entity(
+        } => member(
             "NessaConversation::AgentTurn",
             principal.as_str(),
             [
@@ -201,12 +233,13 @@ fn subject(subject: &AccessSubject<'_>) -> Result<Entity, Unavailable> {
                 ),
                 ("conversation", string(conversation)),
             ],
+            Some(person_uid(principal)?),
         ),
         AccessSubject::Person {
             organization,
             principal,
             app_namespace,
-        } => entity(
+        } => member(
             "NessaConversation::Person",
             principal.as_str(),
             [
@@ -214,13 +247,14 @@ fn subject(subject: &AccessSubject<'_>) -> Result<Entity, Unavailable> {
                 ("id", string(principal.as_str())),
                 ("appNamespace", string(app_namespace.as_str())),
             ],
+            Some(person_uid(principal)?),
         ),
         AccessSubject::ReviewRecipient {
             organization,
             principal,
             membership,
             app_namespace,
-        } => entity(
+        } => member(
             "NessaConversation::ReviewRecipient",
             principal.as_str(),
             [
@@ -235,6 +269,7 @@ fn subject(subject: &AccessSubject<'_>) -> Result<Entity, Unavailable> {
                 ),
                 ("appNamespace", string(app_namespace.as_str())),
             ],
+            Some(person_uid(principal)?),
         ),
         AccessSubject::PairedReader {
             organization,
@@ -246,8 +281,8 @@ fn subject(subject: &AccessSubject<'_>) -> Result<Entity, Unavailable> {
             receiver,
             [
                 ("organization", string(organization.as_str())),
-                ("signedInAs", string(signed_in_as.as_str())),
-                ("bindingOwner", string(binding_owner.as_str())),
+                ("signedInAs", reference(person_uid(signed_in_as)?)),
+                ("bindingOwner", reference(person_uid(binding_owner)?)),
                 ("receiver", string(receiver)),
             ],
         ),
@@ -265,7 +300,10 @@ fn subject(subject: &AccessSubject<'_>) -> Result<Entity, Unavailable> {
             principal.as_str(),
             [
                 ("organization", string(organization.as_str())),
-                ("registrationOwner", string(registration_owner.as_str())),
+                (
+                    "registrationOwner",
+                    reference(person_uid(registration_owner)?),
+                ),
             ],
         ),
     }
@@ -276,18 +314,16 @@ fn subject(subject: &AccessSubject<'_>) -> Result<Entity, Unavailable> {
 fn resource(resource: &AccessResource<'_>) -> Result<Entity, Unavailable> {
     match *resource {
         AccessResource::Conversation {
-            organization,
             owner,
             app_namespace,
             deleted,
             created_by,
         } => {
-            let mut attributes = vec![
-                ("organization", string(organization.as_str())),
-                ("owner", string(owner.as_str())),
+            let mut attributes = owned(owner)?.to_vec();
+            attributes.extend([
                 ("appNamespace", string(app_namespace.as_str())),
                 ("deleted", RestrictedExpression::new_bool(deleted)),
-            ];
+            ]);
             if let Some(created_by) = created_by {
                 attributes.push(("createdBy", string(created_by)));
             }
@@ -298,17 +334,14 @@ fn resource(resource: &AccessResource<'_>) -> Result<Entity, Unavailable> {
             )
         }
         AccessResource::Catalogue {
-            organization,
             owner,
             app_namespace,
         } => entity(
             "NessaConversation::Catalogue",
             "catalogue",
-            [
-                ("organization", string(organization.as_str())),
-                ("owner", string(owner.as_str())),
-                ("appNamespace", string(app_namespace.as_str())),
-            ],
+            owned(owner)?
+                .into_iter()
+                .chain([("appNamespace", string(app_namespace.as_str()))]),
         ),
         AccessResource::Workspace {
             organization,
@@ -321,17 +354,9 @@ fn resource(resource: &AccessResource<'_>) -> Result<Entity, Unavailable> {
                 ("owner", string(owner.as_str())),
             ],
         ),
-        AccessResource::Channel {
-            organization,
-            owner,
-        } => entity(
-            "NessaConversation::Channel",
-            "channel",
-            [
-                ("organization", string(organization.as_str())),
-                ("owner", string(owner.as_str())),
-            ],
-        ),
+        AccessResource::Channel { owner } => {
+            entity("NessaConversation::Channel", "channel", owned(owner)?)
+        }
         AccessResource::Setting {
             organization,
             owner,

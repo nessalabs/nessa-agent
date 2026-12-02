@@ -12,13 +12,12 @@ use crate::application::{
     catalogue_watch::{CatalogueChangeSignal, CatalogueWatchRegistration},
     CatalogueChangeWatch,
 };
-use nessa_auth::domain::{OrganizationId, PrincipalId};
+use nessa_auth::domain::Owner;
 use std::{
     collections::HashMap,
     sync::{Arc, Mutex, PoisonError, Weak},
 };
 
-type Owner = (OrganizationId, PrincipalId);
 
 #[derive(Clone, Default)]
 pub(super) struct CatalogueChanges {
@@ -144,10 +143,10 @@ mod tests {
         }
     }
 
-    fn target(value: &str) -> (OrganizationId, PrincipalId) {
-        (
-            OrganizationId::new("org").unwrap(),
-            PrincipalId::new(value).unwrap(),
+    fn target(value: &str) -> Owner {
+        Owner::person(
+            nessa_auth::domain::OrganizationId::new("org").unwrap(),
+            nessa_auth::domain::PrincipalId::new(value).unwrap(),
         )
     }
     fn ready(watch: &mut CatalogueChangeWatch) -> CatalogueWatchState {

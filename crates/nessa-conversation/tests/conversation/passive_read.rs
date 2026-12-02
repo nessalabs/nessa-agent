@@ -91,8 +91,7 @@ async fn record_use_case_admits_before_metadata_and_rechecks_each_request() {
         .create(
             Conversation::new(
                 id.clone(),
-                OrganizationId::new("org").unwrap(),
-                PrincipalId::new("owner").unwrap(),
+                nessa_auth::domain::Owner::person(OrganizationId::new("org").unwrap(), PrincipalId::new("owner").unwrap()),
                 "panel".into(),
                 "create".into(),
                 1,
@@ -494,8 +493,7 @@ async fn every_refusal_precedes_source_and_valid_owner_reaches_it() {
         .create(
             Conversation::new(
                 id.clone(),
-                OrganizationId::new("org").unwrap(),
-                PrincipalId::new("owner").unwrap(),
+                nessa_auth::domain::Owner::person(OrganizationId::new("org").unwrap(), PrincipalId::new("owner").unwrap()),
                 "panel".into(),
                 "create".into(),
                 1,
@@ -653,8 +651,7 @@ async fn every_refusal_precedes_source_and_valid_owner_reaches_it() {
         .create(
             Conversation::new(
                 other.clone(),
-                OrganizationId::new("org").unwrap(),
-                PrincipalId::new("another-owner").unwrap(),
+                nessa_auth::domain::Owner::person(OrganizationId::new("org").unwrap(), PrincipalId::new("another-owner").unwrap()),
                 "panel".into(),
                 "create".into(),
                 1,
@@ -686,10 +683,12 @@ async fn every_refusal_precedes_source_and_valid_owner_reaches_it() {
         .catalogue(&session, "receiver", 7, PassiveRead::CatalogueHead)
         .await
         .unwrap();
-    assert_eq!(catalogue.owner_id, PrincipalId::new("owner").unwrap());
     assert_eq!(
-        catalogue.organization_id,
-        OrganizationId::new("org").unwrap()
+        catalogue.owner,
+        nessa_auth::domain::Owner::person(
+            OrganizationId::new("org").unwrap(),
+            PrincipalId::new("owner").unwrap()
+        )
     );
     assert_eq!(
         admit
@@ -729,8 +728,10 @@ async fn every_refusal_precedes_source_and_valid_owner_reaches_it() {
             .catalogue(&session, "receiver", 7, PassiveRead::CatalogueHead)
             .await
             .unwrap()
-            .owner_id,
-        PrincipalId::new("other-owner").unwrap()
+            .owner
+            .subject()
+            .as_person(),
+        Some(&PrincipalId::new("other-owner").unwrap())
     );
     *bindings.0.lock().unwrap() = Err(ReadRefusal::Unverifiable);
     assert_eq!(
@@ -890,7 +891,7 @@ async fn catalogue_use_case_correlates_admitted_selector_and_operation_before_re
     let parts = [
         id("receiver"),
         id("origin"),
-        conversation_catalogue_stream(&binding().organization_id, &binding().owner_id),
+        conversation_catalogue_stream(&nessa_auth::domain::Owner::person(binding().organization_id.clone(), binding().owner_id.clone())),
         id("incarnation"),
         id("schema"),
         id("epoch-7"),
@@ -1291,8 +1292,7 @@ impl GrantFixture {
             .create(
                 Conversation::new(
                     id.clone(),
-                    OrganizationId::new("org").unwrap(),
-                    PrincipalId::new("owner").unwrap(),
+                    nessa_auth::domain::Owner::person(OrganizationId::new("org").unwrap(), PrincipalId::new("owner").unwrap()),
                     "panel".into(),
                     "create".into(),
                     1,
@@ -1555,8 +1555,7 @@ async fn metadata_query_target_fences_passive_admission_and_shares() {
     let foreign = || {
         Conversation::new(
             ConversationId::new(&Uuid::from_u128(2).to_string()).unwrap(),
-            OrganizationId::new("org").unwrap(),
-            PrincipalId::new("owner").unwrap(),
+            nessa_auth::domain::Owner::person(OrganizationId::new("org").unwrap(), PrincipalId::new("owner").unwrap()),
             "historical-window".into(),
             "foreign-create".into(),
             1,

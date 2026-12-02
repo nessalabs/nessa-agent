@@ -1,5 +1,5 @@
 use crate::domain::{ConversationDeletion, DeletionContradiction};
-use nessa_auth::domain::{AppNamespace, OrganizationId, PrincipalId};
+use nessa_auth::domain::{AppNamespace, OrganizationId, Owner, PrincipalId};
 use nessa_protocol::agents::AgentId;
 use nessa_protocol::conversation::domain::{
     ConversationApprovalMode, ConversationId, ConversationModelId, LATEST_TIME_MS,
@@ -21,8 +21,7 @@ pub enum ConversationRefusal {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Conversation {
     id: ConversationId,
-    organization: OrganizationId,
-    owner: PrincipalId,
+    owner: Owner,
     creator_surface: String,
     creation_action: String,
     creation_requested_at_ms: u64,
@@ -65,12 +64,11 @@ impl Conversation {
     /// Bind an identity to the authenticated creator. Ownership never comes from prompt data.
     #[expect(
         clippy::too_many_arguments,
-        reason = "the persisted conversation has nine distinct creation facts"
+        reason = "the persisted conversation has eight distinct creation facts"
     )]
     pub fn new(
         id: ConversationId,
-        organization: OrganizationId,
-        owner: PrincipalId,
+        owner: Owner,
         creator_surface: String,
         creation_action: String,
         creation_requested_at_ms: u64,
@@ -80,7 +78,6 @@ impl Conversation {
     ) -> Result<Self, &'static str> {
         Self::restore(
             id,
-            organization,
             owner,
             creator_surface,
             creation_action,
@@ -101,8 +98,7 @@ impl Conversation {
     )]
     pub fn restore(
         id: ConversationId,
-        organization: OrganizationId,
-        owner: PrincipalId,
+        owner: Owner,
         creator_surface: String,
         creation_action: String,
         creation_requested_at_ms: u64,
@@ -118,7 +114,6 @@ impl Conversation {
         }
         Ok(Self {
             id,
-            organization,
             owner,
             creator_surface,
             creation_action,
@@ -150,7 +145,9 @@ impl Conversation {
             Some(stored) => stored.followed_by(&deletion),
             None => deletion,
         };
-        if deletion.organization() != &self.organization || deletion.initiator() != &self.owner {
+        if deletion.organization() != self.owner.organization()
+            || self.owner.subject().as_person() != Some(deletion.initiator())
+        {
             return Err(DeletionContradiction::InitiatorNotOwner);
         }
         if deletion.requested_at_ms() < self.creation_requested_at_ms {
@@ -194,10 +191,15 @@ impl Conversation {
         &self.id
     }
     pub fn organization(&self) -> &OrganizationId {
-        &self.organization
+        self.owner.organization()
     }
-    pub fn owner(&self) -> &PrincipalId {
+    pub fn owner(&self) -> &Owner {
         &self.owner
+    }
+    /// The person its agents act as: the owner, while the owner is a person.
+    /// A conversation a group owns has none.
+    pub fn owner_person(&self) -> Option<&PrincipalId> {
+        self.owner.subject().as_person()
     }
     pub fn creator_surface(&self) -> &str {
         &self.creator_surface
@@ -235,13 +237,13 @@ impl Conversation {
     pub fn deletion(&self) -> Option<&ConversationDeletion> {
         self.deletion.as_ref()
     }
-    /// Both organization and principal must agree; knowing an ID grants no access.
+    /// The whole owner must agree; knowing an ID grants no access.
     ///
     /// Ownership alone, deleted or not, as a record-integrity check: a stored
     /// record against the row columns it was selected by. Whether a caller may
     /// locate, act on or share the conversation is the access policy's
     /// (`ConversationAccessPolicyEvaluator`).
-    pub fn allows(&self, organization: &OrganizationId, principal: &PrincipalId) -> bool {
-        self.organization == *organization && self.owner == *principal
+    pub fn allows(&self, owner: &Owner) -> bool {
+        self.owner == *owner
     }
 }

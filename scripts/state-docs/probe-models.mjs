@@ -31,6 +31,7 @@ import { probes as outsideAppKeys } from "./probes/outside-app-keys.mjs"
 import { probes as appLocalCode } from "./probes/app-local-code.mjs"
 import { probes as appPackageTransfer } from "./probes/app-package-transfer.mjs"
 import { probes as groupAccess } from "./probes/group-access.mjs"
+import { probes as conversationStoreReset } from "./probes/conversation-store-reset.mjs"
 
 const probes = [
   ...desktop,
@@ -61,6 +62,7 @@ const probes = [
   ...appLocalCode,
   ...appPackageTransfer,
   ...groupAccess,
+  ...conversationStoreReset,
 ]
 async function main() {
   const args = process.argv.slice(2)

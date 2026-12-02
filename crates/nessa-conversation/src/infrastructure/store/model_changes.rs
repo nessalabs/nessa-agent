@@ -41,7 +41,7 @@ pub(super) fn read_request(
     id: &ConversationId,
     request: Option<&str>,
 ) -> Result<Option<ConversationModelRequest>, ConversationError> {
-    let query = "SELECT m.request_id,m.initiator,m.surface,m.prior_model,m.prior_mode,m.requested_model,m.state,m.requested_at_ms,m.application,m.applied_mode,m.effect,c.organization,m.prior_provider,m.prior_context,m.requested_provider,m.requested_context FROM model_requests m JOIN conversations c ON c.id=m.conversation_id WHERE m.conversation_id=?1 AND ((?2 IS NULL AND m.state='pending') OR m.request_id=?2)";
+    let query = "SELECT m.request_id,m.initiator,m.surface,m.prior_model,m.prior_mode,m.requested_model,m.state,m.requested_at_ms,m.application,m.applied_mode,m.effect,c.organization_id,m.prior_provider,m.prior_context,m.requested_provider,m.requested_context FROM model_requests m JOIN conversations c ON c.id=m.conversation_id WHERE m.conversation_id=?1 AND ((?2 IS NULL AND m.state='pending') OR m.request_id=?2)";
     connection
         .query_row(query, params![id.to_string(), request], |row| {
             Ok((
@@ -289,7 +289,7 @@ pub(super) fn finish<'a>(
         transaction.execute("UPDATE model_requests SET state=?1 WHERE conversation_id=?2 AND request_id=?3 AND state='pending'", params![terminal, id.to_string(), request_id]).map_err(failed)?;
         transaction.commit().map_err(failed)?;
         if state == ConversationModelRequestState::Applied {
-            changes.publish(&(current.organization().clone(), current.owner().clone()));
+            changes.publish(current.owner());
         }
         Ok(ConversationModelRequest { state, ..request })
     })

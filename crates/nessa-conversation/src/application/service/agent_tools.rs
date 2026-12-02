@@ -108,12 +108,15 @@ impl ConversationService {
         self.inner.summaries.record(conversation, next).await?;
         self.inner.live_changes.publish(conversation);
         // Measured only: settings that cannot be read leave them off the trace.
-        let settings = self
-            .inner
-            .summaries
-            .decision_settings(record.organization(), record.owner())
-            .await
-            .ok();
+        let settings = match record.owner_person() {
+            Some(person) => self
+                .inner
+                .summaries
+                .decision_settings(record.organization(), person)
+                .await
+                .ok(),
+            None => None,
+        };
         if let Some(replaced) = replaced {
             self.inner
                 .decision_traces
@@ -149,7 +152,7 @@ impl ConversationService {
             let settings = self
                 .inner
                 .summaries
-                .decision_settings(record.organization(), record.owner())
+                .decision_settings(&caller.organization_id, &caller.principal_id)
                 .await?;
             for decision in &mut decisions {
                 decision.auto_pick_due_at_ms = decision.auto_pick_due(settings);

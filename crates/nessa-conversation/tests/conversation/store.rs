@@ -76,8 +76,7 @@ fn new_id() -> ConversationId {
 fn owned_by(id: &ConversationId, organization: &str, owner: &str, at: u64) -> Conversation {
     Conversation::new(
         id.clone(),
-        OrganizationId::new(organization).unwrap(),
-        PrincipalId::new(owner).unwrap(),
+        nessa_auth::domain::Owner::person(OrganizationId::new(organization).unwrap(), PrincipalId::new(owner).unwrap()),
         "panel".into(),
         "create".into(),
         at,
@@ -155,7 +154,7 @@ async fn mode_intent_and_commit_survive_restart_without_reapplying() {
     assert_eq!(
         opened
             .store
-            .head(&org(), &alice(), &crate::application::Reader::Owner)
+            .head(&nessa_auth::domain::Owner::person(org().clone(), alice().clone()), &crate::application::Reader::Owner)
             .await
             .unwrap()
             .revision,
@@ -193,7 +192,7 @@ async fn mode_intent_and_commit_survive_restart_without_reapplying() {
     );
     assert_eq!(
         reopened
-            .head(&org(), &alice(), &crate::application::Reader::Owner)
+            .head(&nessa_auth::domain::Owner::person(org().clone(), alice().clone()), &crate::application::Reader::Owner)
             .await
             .unwrap()
             .revision,
@@ -296,7 +295,7 @@ fn catalogue_request(
     let scope = Scope::new(
         Id::new("metadata-test-receiver").unwrap(),
         Id::new("metadata-test-origin").unwrap(),
-        conversation_catalogue_stream(&org(), &owner),
+        conversation_catalogue_stream(&nessa_auth::domain::Owner::person(org().clone(), owner.clone())),
         Id::new(incarnation).unwrap(),
         conversation_catalogue_schema(),
         Id::new("epoch-1").unwrap(),
@@ -315,8 +314,7 @@ fn catalogue_request(
         max_entries: limit,
     };
     CataloguePageRequest {
-        organization: org(),
-        owner,
+        owner: nessa_auth::domain::Owner::person(org(), owner),
         reader: Reader::Owner,
         manifest,
     }
@@ -327,7 +325,7 @@ async fn listed(
     archived: bool,
     limit: usize,
 ) -> (Vec<ConversationId>, usize) {
-    let listed = ConversationListing::list(store, &org(), owner, archived, limit, &Reader::Owner)
+    let listed = ConversationListing::list(store, &nessa_auth::domain::Owner::person(org().clone(), owner.clone()), archived, limit, &Reader::Owner)
         .await
         .unwrap();
     (
@@ -357,8 +355,7 @@ async fn ownership_is_create_once_and_survives_reopening() {
     );
     let impostor = Conversation::new(
         id.clone(),
-        org(),
-        PrincipalId::new("bob").unwrap(),
+        nessa_auth::domain::Owner::person(org(), PrincipalId::new("bob").unwrap()),
         "other".into(),
         "overwrite".into(),
         456,
@@ -446,8 +443,7 @@ async fn a_conversation_with_no_agent_is_never_created() {
     let id = new_id();
     let unknown = Conversation::restore(
         id.clone(),
-        org(),
-        alice(),
+        nessa_auth::domain::Owner::person(org(), alice()),
         "panel".into(),
         "create".into(),
         1,
@@ -487,7 +483,7 @@ async fn an_owner_holds_every_record_of_its_without_a_tombstone_summarized_or_no
         let store = &store;
         let organization = OrganizationId::new(organization).unwrap();
         async move {
-            ConversationRepository::owned(store, &organization, &PrincipalId::new("alice").unwrap())
+            ConversationRepository::owned(store, &nessa_auth::domain::Owner::person(organization.clone(), PrincipalId::new("alice").unwrap().clone()))
                 .await
                 .unwrap()
         }
@@ -693,7 +689,7 @@ async fn a_row_that_cannot_be_read_is_refused_and_never_read_as_absent() {
     // created again.
     for change in [
         "creator_surface = ''",
-        "owner = ' alice'",
+        "owner_id = ' alice'",
         "creation_requested_at_ms = -1",
     ] {
         raw.execute(
@@ -716,7 +712,7 @@ async fn a_row_that_cannot_be_read_is_refused_and_never_read_as_absent() {
             "{change}"
         );
         raw.execute(
-            "UPDATE conversations SET creator_surface = 'panel', owner = 'alice', \
+            "UPDATE conversations SET creator_surface = 'panel', owner_id = 'alice', \
              creation_requested_at_ms = 1 WHERE id = ?1",
             [id.to_string()],
         )
@@ -966,8 +962,7 @@ async fn the_list_asks_whose_a_conversation_is_as_the_domain_answers_it() {
             let owner = PrincipalId::new(owner).unwrap();
             let listed = ConversationListing::list(
                 &store,
-                &organization,
-                &owner,
+                &nessa_auth::domain::Owner::person(organization.clone(), owner.clone()),
                 false,
                 100,
                 &Reader::Owner,
@@ -981,7 +976,7 @@ async fn the_list_asks_whose_a_conversation_is_as_the_domain_answers_it() {
                 .collect();
             let mut allowed: Vec<String> = all
                 .iter()
-                .filter(|conversation| conversation.allows(&organization, &owner))
+                .filter(|conversation| conversation.allows(&nessa_auth::domain::Owner::person(organization.clone(), owner.clone())))
                 .map(|conversation| conversation.id().to_string())
                 .collect();
             listed.sort();
@@ -1131,7 +1126,7 @@ async fn oversized_text_costs_its_list_one_row_and_remains_refused_by_exact_read
         );
         let head = opened
             .store
-            .head(&org(), &alice(), &crate::application::Reader::Owner)
+            .head(&nessa_auth::domain::Owner::person(org().clone(), alice().clone()), &crate::application::Reader::Owner)
             .await
             .unwrap();
         assert!(
@@ -1139,8 +1134,7 @@ async fn oversized_text_costs_its_list_one_row_and_remains_refused_by_exact_read
                 opened
                     .store
                     .resolve(
-                        &org(),
-                        &alice(),
+                        &nessa_auth::domain::Owner::person(org().clone(), alice().clone()),
                         &Reader::Owner,
                         &head.incarnation,
                         &damaged
@@ -1168,7 +1162,7 @@ async fn a_failed_list_query_is_not_reported_as_row_damage() {
         .execute("DROP TABLE summaries", [])
         .unwrap();
     assert!(matches!(
-        ConversationListing::list(&opened.store, &org(), &alice(), false, 10, &Reader::Owner).await,
+        ConversationListing::list(&opened.store, &nessa_auth::domain::Owner::person(org().clone(), alice().clone()), false, 10, &Reader::Owner).await,
         Err(ConversationError::Metadata)
     ));
 }
@@ -1198,18 +1192,18 @@ fn many(path: &Path, owner: &str, count: usize) {
     let mut raw = raw(path);
     let transaction = raw.transaction().unwrap();
     transaction.execute(
-        "INSERT OR IGNORE INTO catalogue_owners (organization, owner, head) VALUES ('org', ?1, 0)",
+        "INSERT OR IGNORE INTO catalogue_owners (organization_id, owner_kind, owner_id, head) VALUES ('org', 'person', ?1, 0)",
         [owner],
     ).unwrap();
     for n in 0..count {
         let id = new_id().to_string();
         let revision: i64 = transaction.query_row(
-            "UPDATE catalogue_owners SET head = head + 1 WHERE organization = 'org' AND owner = ?1 RETURNING head",
+            "UPDATE catalogue_owners SET head = head + 1 WHERE organization_id = 'org' AND owner_kind = 'person' AND owner_id = ?1 RETURNING head",
             [owner], |row| row.get(0),
         ).unwrap();
         transaction
             .execute(
-                "INSERT INTO conversations VALUES (?1, 'org', ?2, 'panel', 'create', 1, 'claude', 'test-model', 'ask', ?3, ?3, 'nessa')",
+                "INSERT INTO conversations VALUES (?1, 'org', 'person', ?2, 'panel', 'create', 1, 'claude', 'test-model', 'ask', ?3, ?3, 'nessa')",
                 params![id, owner, revision],
             )
             .unwrap();
@@ -1229,7 +1223,7 @@ fn list_cost(path: &Path, owner: &str, limit: i64) -> (usize, i32, i32) {
     let raw = raw(path);
     let mut statement = raw.prepare(&list_query()).unwrap();
     let rows = statement
-        .query_map(params!["org", owner, false, limit, None::<String>], |_| {
+        .query_map(params!["org", "person", owner, false, limit, None::<String>], |_| {
             Ok(())
         })
         .unwrap()
@@ -1427,10 +1421,10 @@ async fn unfinished_deletions_are_read_by_their_index_and_an_unnamed_one_is_coun
     let unnamed = "not-a-conversation";
     let raw = raw(&path);
     raw.execute(
-        "INSERT INTO conversations (id, organization, owner, creator_surface, creation_action,
+        "INSERT INTO conversations (id, organization_id, owner_kind, owner_id, creator_surface, creation_action,
             creation_requested_at_ms, agent, model, approval_mode, creation_revision,
             change_revision, app_namespace)
-         VALUES (?1, 'org', 'alice', 'panel', 'create', 1, 'claude', 'test-model', 'ask', 1, 1, 'nessa')",
+         VALUES (?1, 'org', 'person', 'alice', 'panel', 'create', 1, 'claude', 'test-model', 'ask', 1, 1, 'nessa')",
         [unnamed],
     )
     .unwrap();
@@ -1453,14 +1447,14 @@ async fn catalogue_revisions_follow_owner_visible_changes_and_survive_restart() 
     let bob = PrincipalId::new("bob").unwrap();
     let incarnation = opened
         .store
-        .head(&org(), &alice(), &crate::application::Reader::Owner)
+        .head(&nessa_auth::domain::Owner::person(org().clone(), alice().clone()), &crate::application::Reader::Owner)
         .await
         .unwrap()
         .incarnation;
     assert_eq!(
         opened
             .store
-            .head(&org(), &alice(), &crate::application::Reader::Owner)
+            .head(&nessa_auth::domain::Owner::person(org().clone(), alice().clone()), &crate::application::Reader::Owner)
             .await
             .unwrap()
             .revision,
@@ -1469,7 +1463,7 @@ async fn catalogue_revisions_follow_owner_visible_changes_and_survive_restart() 
     opened.store.create(owned(&id)).await.unwrap();
     let first = opened
         .store
-        .resolve(&org(), &alice(), &Reader::Owner, &incarnation, &id)
+        .resolve(&nessa_auth::domain::Owner::person(org().clone(), alice().clone()), &Reader::Owner, &incarnation, &id)
         .await
         .unwrap()
         .unwrap();
@@ -1480,14 +1474,14 @@ async fn catalogue_revisions_follow_owner_visible_changes_and_survive_restart() 
     assert!(first.summary.is_none());
     assert!(opened
         .store
-        .resolve(&org(), &bob, &Reader::Owner, &incarnation, &id)
+        .resolve(&nessa_auth::domain::Owner::person(org().clone(), bob.clone()), &Reader::Owner, &incarnation, &id)
         .await
         .unwrap()
         .is_none());
     opened.store.record(&id, said("hello", 2)).await.unwrap();
     let second = opened
         .store
-        .resolve(&org(), &alice(), &Reader::Owner, &incarnation, &id)
+        .resolve(&nessa_auth::domain::Owner::person(org().clone(), alice().clone()), &Reader::Owner, &incarnation, &id)
         .await
         .unwrap()
         .unwrap();
@@ -1503,7 +1497,7 @@ async fn catalogue_revisions_follow_owner_visible_changes_and_survive_restart() 
         .unwrap();
     let archived = opened
         .store
-        .resolve(&org(), &alice(), &Reader::Owner, &incarnation, &id)
+        .resolve(&nessa_auth::domain::Owner::person(org().clone(), alice().clone()), &Reader::Owner, &incarnation, &id)
         .await
         .unwrap()
         .unwrap();
@@ -1516,7 +1510,7 @@ async fn catalogue_revisions_follow_owner_visible_changes_and_survive_restart() 
         .unwrap();
     let deleted = opened
         .store
-        .resolve(&org(), &alice(), &Reader::Owner, &incarnation, &id)
+        .resolve(&nessa_auth::domain::Owner::person(org().clone(), alice().clone()), &Reader::Owner, &incarnation, &id)
         .await
         .unwrap()
         .unwrap();
@@ -1539,7 +1533,7 @@ async fn catalogue_revisions_follow_owner_visible_changes_and_survive_restart() 
     assert_eq!(
         opened
             .store
-            .head(&org(), &alice(), &crate::application::Reader::Owner)
+            .head(&nessa_auth::domain::Owner::person(org().clone(), alice().clone()), &crate::application::Reader::Owner)
             .await
             .unwrap()
             .revision,
@@ -1551,7 +1545,7 @@ async fn catalogue_revisions_follow_owner_visible_changes_and_survive_restart() 
         .with_access_policy(crate::conversation_test_support::access_policy());
     assert_eq!(
         reopened
-            .head(&org(), &alice(), &crate::application::Reader::Owner)
+            .head(&nessa_auth::domain::Owner::person(org().clone(), alice().clone()), &crate::application::Reader::Owner)
             .await
             .unwrap()
             .incarnation,
@@ -1559,7 +1553,7 @@ async fn catalogue_revisions_follow_owner_visible_changes_and_survive_restart() 
     );
     assert!(
         reopened
-            .resolve(&org(), &alice(), &Reader::Owner, &incarnation, &id)
+            .resolve(&nessa_auth::domain::Owner::person(org().clone(), alice().clone()), &Reader::Owner, &incarnation, &id)
             .await
             .unwrap()
             .unwrap()
@@ -1579,7 +1573,7 @@ async fn catalogue_pages_use_creation_keys_and_do_not_cut_off_newer_changes() {
     let opened = opened();
     let incarnation = opened
         .store
-        .head(&org(), &alice(), &crate::application::Reader::Owner)
+        .head(&nessa_auth::domain::Owner::person(org().clone(), alice().clone()), &crate::application::Reader::Owner)
         .await
         .unwrap()
         .incarnation;
@@ -1599,7 +1593,7 @@ async fn catalogue_pages_use_creation_keys_and_do_not_cut_off_newer_changes() {
     assert_eq!(
         opened
             .store
-            .head(&org(), &bob, &crate::application::Reader::Owner)
+            .head(&nessa_auth::domain::Owner::person(org().clone(), bob.clone()), &crate::application::Reader::Owner)
             .await
             .unwrap()
             .revision,
@@ -1617,7 +1611,7 @@ async fn catalogue_pages_use_creation_keys_and_do_not_cut_off_newer_changes() {
     );
     let boundary = opened
         .store
-        .head(&org(), &alice(), &crate::application::Reader::Owner)
+        .head(&nessa_auth::domain::Owner::person(org().clone(), alice().clone()), &crate::application::Reader::Owner)
         .await
         .unwrap()
         .revision;
@@ -1710,7 +1704,7 @@ async fn catalogue_refuses_its_owners_damaged_row_without_reading_another_owners
         .unwrap();
     let incarnation = opened
         .store
-        .head(&org(), &alice(), &crate::application::Reader::Owner)
+        .head(&nessa_auth::domain::Owner::person(org().clone(), alice().clone()), &crate::application::Reader::Owner)
         .await
         .unwrap()
         .incarnation;
@@ -1744,7 +1738,7 @@ async fn catalogue_resolves_a_deletion_that_raced_its_manifest_descriptor() {
     opened.store.create(owned(&id)).await.unwrap();
     let incarnation = opened
         .store
-        .head(&org(), &alice(), &crate::application::Reader::Owner)
+        .head(&nessa_auth::domain::Owner::person(org().clone(), alice().clone()), &crate::application::Reader::Owner)
         .await
         .unwrap()
         .incarnation;
@@ -1762,7 +1756,7 @@ async fn catalogue_resolves_a_deletion_that_raced_its_manifest_descriptor() {
         .unwrap();
     let current = opened
         .store
-        .resolve(&org(), &alice(), &Reader::Owner, &incarnation, &id)
+        .resolve(&nessa_auth::domain::Owner::person(org().clone(), alice().clone()), &Reader::Owner, &incarnation, &id)
         .await
         .unwrap()
         .unwrap();
@@ -1786,7 +1780,7 @@ async fn catalogue_resolves_a_deletion_that_raced_its_manifest_descriptor() {
     let other = PrincipalId::new("bob").unwrap();
     assert!(opened
         .store
-        .resolve(&org(), &other, &Reader::Owner, &incarnation, &id)
+        .resolve(&nessa_auth::domain::Owner::person(org().clone(), other.clone()), &Reader::Owner, &incarnation, &id)
         .await
         .unwrap()
         .is_none());
@@ -1799,7 +1793,7 @@ async fn a_failed_visible_write_rolls_back_its_owner_revision() {
     opened.store.create(owned(&id)).await.unwrap();
     let incarnation = opened
         .store
-        .head(&org(), &alice(), &crate::application::Reader::Owner)
+        .head(&nessa_auth::domain::Owner::person(org().clone(), alice().clone()), &crate::application::Reader::Owner)
         .await
         .unwrap()
         .incarnation;
@@ -1812,7 +1806,7 @@ async fn a_failed_visible_write_rolls_back_its_owner_revision() {
     assert_eq!(
         opened
             .store
-            .head(&org(), &alice(), &crate::application::Reader::Owner)
+            .head(&nessa_auth::domain::Owner::person(org().clone(), alice().clone()), &crate::application::Reader::Owner)
             .await
             .unwrap()
             .revision,
@@ -1820,7 +1814,7 @@ async fn a_failed_visible_write_rolls_back_its_owner_revision() {
     );
     assert!(opened
         .store
-        .resolve(&org(), &alice(), &Reader::Owner, &incarnation, &id)
+        .resolve(&nessa_auth::domain::Owner::person(org().clone(), alice().clone()), &Reader::Owner, &incarnation, &id)
         .await
         .unwrap()
         .unwrap()
@@ -1831,7 +1825,7 @@ async fn a_failed_visible_write_rolls_back_its_owner_revision() {
     assert_eq!(
         opened
             .store
-            .head(&org(), &alice(), &crate::application::Reader::Owner)
+            .head(&nessa_auth::domain::Owner::person(org().clone(), alice().clone()), &crate::application::Reader::Owner)
             .await
             .unwrap()
             .revision,
@@ -1845,7 +1839,7 @@ async fn a_failed_visible_write_rolls_back_its_owner_revision() {
     assert_eq!(
         opened
             .store
-            .head(&org(), &alice(), &crate::application::Reader::Owner)
+            .head(&nessa_auth::domain::Owner::person(org().clone(), alice().clone()), &crate::application::Reader::Owner)
             .await
             .unwrap()
             .revision,
@@ -1854,7 +1848,7 @@ async fn a_failed_visible_write_rolls_back_its_owner_revision() {
     assert!(
         !opened
             .store
-            .resolve(&org(), &alice(), &Reader::Owner, &incarnation, &id)
+            .resolve(&nessa_auth::domain::Owner::person(org().clone(), alice().clone()), &Reader::Owner, &incarnation, &id)
             .await
             .unwrap()
             .unwrap()
@@ -1870,7 +1864,7 @@ async fn a_failed_visible_write_rolls_back_its_owner_revision() {
     assert_eq!(
         opened
             .store
-            .head(&org(), &alice(), &crate::application::Reader::Owner)
+            .head(&nessa_auth::domain::Owner::person(org().clone(), alice().clone()), &crate::application::Reader::Owner)
             .await
             .unwrap()
             .revision,
@@ -1884,7 +1878,7 @@ async fn a_failed_creation_does_not_publish_an_owner_or_spend_a_revision() {
     let id = new_id();
     let incarnation = opened
         .store
-        .head(&org(), &alice(), &crate::application::Reader::Owner)
+        .head(&nessa_auth::domain::Owner::person(org().clone(), alice().clone()), &crate::application::Reader::Owner)
         .await
         .unwrap()
         .incarnation;
@@ -1897,7 +1891,7 @@ async fn a_failed_creation_does_not_publish_an_owner_or_spend_a_revision() {
     assert_eq!(
         opened
             .store
-            .head(&org(), &alice(), &crate::application::Reader::Owner)
+            .head(&nessa_auth::domain::Owner::person(org().clone(), alice().clone()), &crate::application::Reader::Owner)
             .await
             .unwrap()
             .revision,
@@ -1905,7 +1899,7 @@ async fn a_failed_creation_does_not_publish_an_owner_or_spend_a_revision() {
     );
     assert!(opened
         .store
-        .resolve(&org(), &alice(), &Reader::Owner, &incarnation, &id)
+        .resolve(&nessa_auth::domain::Owner::person(org().clone(), alice().clone()), &Reader::Owner, &incarnation, &id)
         .await
         .unwrap()
         .is_none());
@@ -1913,7 +1907,7 @@ async fn a_failed_creation_does_not_publish_an_owner_or_spend_a_revision() {
     opened.store.create(owned(&id)).await.unwrap();
     let current = opened
         .store
-        .resolve(&org(), &alice(), &Reader::Owner, &incarnation, &id)
+        .resolve(&nessa_auth::domain::Owner::person(org().clone(), alice().clone()), &Reader::Owner, &incarnation, &id)
         .await
         .unwrap()
         .unwrap();
@@ -1943,21 +1937,21 @@ async fn a_missing_owner_head_cannot_publish_empty_or_reuse_a_revision() {
         .unwrap();
     let incarnation = opened
         .store
-        .head(&org(), &alice(), &crate::application::Reader::Owner)
+        .head(&nessa_auth::domain::Owner::person(org().clone(), alice().clone()), &crate::application::Reader::Owner)
         .await
         .unwrap()
         .incarnation;
     let raw = raw(&opened.path);
     raw.execute_batch("PRAGMA foreign_keys = OFF;").unwrap();
     raw.execute(
-        "DELETE FROM catalogue_owners WHERE organization = 'org' AND owner = 'alice'",
+        "DELETE FROM catalogue_owners WHERE organization_id = 'org' AND owner_kind = 'person' AND owner_id = 'alice'",
         [],
     )
     .unwrap();
     assert!(matches!(
         opened
             .store
-            .head(&org(), &alice(), &crate::application::Reader::Owner)
+            .head(&nessa_auth::domain::Owner::person(org().clone(), alice().clone()), &crate::application::Reader::Owner)
             .await,
         Err(ConversationError::Metadata)
     ));
@@ -1971,7 +1965,7 @@ async fn a_missing_owner_head_cannot_publish_empty_or_reuse_a_revision() {
     assert!(matches!(
         opened
             .store
-            .resolve(&org(), &alice(), &Reader::Owner, &incarnation, &live)
+            .resolve(&nessa_auth::domain::Owner::person(org().clone(), alice().clone()), &Reader::Owner, &incarnation, &live)
             .await,
         Err(ConversationError::Metadata)
     ));
@@ -1998,7 +1992,7 @@ async fn a_missing_owner_head_cannot_publish_empty_or_reuse_a_revision() {
     assert_eq!(
         opened
             .store
-            .head(&org(), &bob, &crate::application::Reader::Owner)
+            .head(&nessa_auth::domain::Owner::person(org().clone(), bob.clone()), &crate::application::Reader::Owner)
             .await
             .unwrap()
             .revision,
@@ -2006,7 +2000,7 @@ async fn a_missing_owner_head_cannot_publish_empty_or_reuse_a_revision() {
     );
     assert!(opened
         .store
-        .resolve(&org(), &bob, &Reader::Owner, &incarnation, &foreign)
+        .resolve(&nessa_auth::domain::Owner::person(org().clone(), bob.clone()), &Reader::Owner, &incarnation, &foreign)
         .await
         .unwrap()
         .is_some());
@@ -2020,14 +2014,14 @@ async fn a_regressed_owner_head_is_unavailable_before_a_new_revision() {
     opened.store.record(&id, said("hello", 2)).await.unwrap();
     let raw = raw(&opened.path);
     raw.execute(
-        "UPDATE catalogue_owners SET head = 1 WHERE organization = 'org' AND owner = 'alice'",
+        "UPDATE catalogue_owners SET head = 1 WHERE organization_id = 'org' AND owner_kind = 'person' AND owner_id = 'alice'",
         [],
     )
     .unwrap();
     assert!(matches!(
         opened
             .store
-            .head(&org(), &alice(), &crate::application::Reader::Owner)
+            .head(&nessa_auth::domain::Owner::person(org().clone(), alice().clone()), &crate::application::Reader::Owner)
             .await,
         Err(ConversationError::Metadata)
     ));
@@ -2052,7 +2046,7 @@ async fn catalogue_metadata_consumes_actual_request_owner_and_derives_one_incarn
     opened.store.create(owned(&conversation)).await.unwrap();
     let head = opened
         .store
-        .head(&org(), &alice(), &crate::application::Reader::Owner)
+        .head(&nessa_auth::domain::Owner::person(org().clone(), alice().clone()), &crate::application::Reader::Owner)
         .await
         .unwrap();
     let valid = catalogue_request(alice(), &head.incarnation, 0, head.revision, None, 1);
@@ -2118,7 +2112,7 @@ async fn catalogue_acquisition_refuses_corruption_atomically_and_preserves_unkno
     opened.store.create(owned(&second)).await.unwrap();
     let head = opened
         .store
-        .head(&org(), &alice(), &crate::application::Reader::Owner)
+        .head(&nessa_auth::domain::Owner::person(org().clone(), alice().clone()), &crate::application::Reader::Owner)
         .await
         .unwrap();
     let request = catalogue_request(alice(), &head.incarnation, 0, head.revision, None, 2);
@@ -2145,7 +2139,7 @@ async fn catalogue_acquisition_refuses_corruption_atomically_and_preserves_unkno
     );
     let value = opened
         .store
-        .resolve(&org(), &alice(), &Reader::Owner, &head.incarnation, &second)
+        .resolve(&nessa_auth::domain::Owner::person(org().clone(), alice().clone()), &Reader::Owner, &head.incarnation, &second)
         .await
         .unwrap()
         .unwrap();
@@ -2173,7 +2167,7 @@ async fn catalogue_acquisition_refuses_corruption_atomically_and_preserves_unkno
         assert!(opened.store.page(request.clone()).await.is_err());
         assert!(opened
             .store
-            .resolve(&org(), &alice(), &Reader::Owner, &head.incarnation, &second)
+            .resolve(&nessa_auth::domain::Owner::person(org().clone(), alice().clone()), &Reader::Owner, &head.incarnation, &second)
             .await
             .is_err());
         let retained: i64 = connection
@@ -2203,7 +2197,7 @@ async fn catalogue_acquisition_refuses_corruption_atomically_and_preserves_unkno
         .unwrap();
     assert!(opened
         .store
-        .resolve(&org(), &alice(), &Reader::Owner, &head.incarnation, &second)
+        .resolve(&nessa_auth::domain::Owner::person(org().clone(), alice().clone()), &Reader::Owner, &head.incarnation, &second)
         .await
         .unwrap()
         .unwrap()
@@ -2217,7 +2211,7 @@ async fn catalogue_acquisition_refuses_corruption_atomically_and_preserves_unkno
         .unwrap();
     assert!(opened
         .store
-        .resolve(&org(), &alice(), &Reader::Owner, &head.incarnation, &second)
+        .resolve(&nessa_auth::domain::Owner::person(org().clone(), alice().clone()), &Reader::Owner, &head.incarnation, &second)
         .await
         .is_err());
     connection
@@ -2228,13 +2222,13 @@ async fn catalogue_acquisition_refuses_corruption_atomically_and_preserves_unkno
         .unwrap();
     assert!(opened
         .store
-        .head(&org(), &alice(), &crate::application::Reader::Owner)
+        .head(&nessa_auth::domain::Owner::person(org().clone(), alice().clone()), &crate::application::Reader::Owner)
         .await
         .is_err());
     assert!(opened.store.page(request).await.is_err());
     assert!(opened
         .store
-        .resolve(&org(), &alice(), &Reader::Owner, &head.incarnation, &first)
+        .resolve(&nessa_auth::domain::Owner::person(org().clone(), alice().clone()), &Reader::Owner, &head.incarnation, &first)
         .await
         .is_err());
     assert_eq!(
@@ -2257,8 +2251,7 @@ async fn catalogue_acquisition_accepts_full_supported_multibyte_fields() {
     let owner = PrincipalId::new("é".repeat(MAX_IDENTIFIER_BYTES / 2)).unwrap();
     let conversation = Conversation::new(
         id.clone(),
-        organization.clone(),
-        owner.clone(),
+        nessa_auth::domain::Owner::person(organization.clone(), owner.clone()),
         "é".repeat(Conversation::MAX_CREATOR_CONTEXT_BYTES / 2),
         "é".repeat(Conversation::MAX_CREATOR_CONTEXT_BYTES / 2),
         1,
@@ -2270,17 +2263,17 @@ async fn catalogue_acquisition_accepts_full_supported_multibyte_fields() {
     opened.store.create(conversation).await.unwrap();
     let head = opened
         .store
-        .head(&organization, &owner, &crate::application::Reader::Owner)
+        .head(&nessa_auth::domain::Owner::person(organization.clone(), owner.clone()), &crate::application::Reader::Owner)
         .await
         .unwrap();
     let mut request =
         catalogue_request(owner.clone(), &head.incarnation, 0, head.revision, None, 1);
-    request.organization = organization.clone();
+    request.owner = nessa_auth::domain::Owner::person(organization.clone(), owner.clone());
     let old_scope = &request.manifest.pass.scope;
     request.manifest.pass.scope = Scope::new(
         old_scope.receiver().clone(),
         old_scope.origin().clone(),
-        conversation_catalogue_stream(&organization, &owner),
+        conversation_catalogue_stream(&nessa_auth::domain::Owner::person(organization.clone(), owner.clone())),
         old_scope.incarnation().clone(),
         old_scope.schema().clone(),
         old_scope.access_epoch().clone(),
@@ -2289,8 +2282,7 @@ async fn catalogue_acquisition_accepts_full_supported_multibyte_fields() {
     let value = opened
         .store
         .resolve(
-            &organization,
-            &owner,
+            &nessa_auth::domain::Owner::person(organization.clone(), owner.clone()),
             &Reader::Owner,
             &head.incarnation,
             &id,
@@ -2307,8 +2299,7 @@ async fn catalogue_acquisition_accepts_full_supported_multibyte_fields() {
         opened
             .store
             .resolve(
-                &organization,
-                &owner,
+                &nessa_auth::domain::Owner::person(organization.clone(), owner.clone()),
                 &Reader::Owner,
                 &"x".repeat(1_000_000),
                 &id
@@ -2350,12 +2341,12 @@ async fn catalogue_resolve_acquires_bounded_deletion_and_preserves_supported_pro
             .unwrap();
         let head = opened
             .store
-            .head(&org(), &alice(), &crate::application::Reader::Owner)
+            .head(&nessa_auth::domain::Owner::person(org().clone(), alice().clone()), &crate::application::Reader::Owner)
             .await
             .unwrap();
         let value = opened
             .store
-            .resolve(&org(), &alice(), &Reader::Owner, &head.incarnation, &id)
+            .resolve(&nessa_auth::domain::Owner::person(org().clone(), alice().clone()), &Reader::Owner, &head.incarnation, &id)
             .await
             .unwrap()
             .unwrap();
@@ -2366,7 +2357,7 @@ async fn catalogue_resolve_acquires_bounded_deletion_and_preserves_supported_pro
     opened.store.record_deletion(&id, recorded).await.unwrap();
     let head = opened
         .store
-        .head(&org(), &alice(), &crate::application::Reader::Owner)
+        .head(&nessa_auth::domain::Owner::person(org().clone(), alice().clone()), &crate::application::Reader::Owner)
         .await
         .unwrap();
     let connection = raw(&opened.path);
@@ -2398,7 +2389,7 @@ async fn catalogue_resolve_acquires_bounded_deletion_and_preserves_supported_pro
         assert!(
             opened
                 .store
-                .resolve(&org(), &alice(), &Reader::Owner, &head.incarnation, &id)
+                .resolve(&nessa_auth::domain::Owner::person(org().clone(), alice().clone()), &Reader::Owner, &head.incarnation, &id)
                 .await
                 .is_err(),
             "{column}"
@@ -2423,7 +2414,7 @@ async fn catalogue_resolve_acquires_bounded_deletion_and_preserves_supported_pro
             .unwrap();
         assert!(opened
             .store
-            .resolve(&org(), &alice(), &Reader::Owner, &head.incarnation, &id)
+            .resolve(&nessa_auth::domain::Owner::person(org().clone(), alice().clone()), &Reader::Owner, &head.incarnation, &id)
             .await
             .is_ok());
     }
@@ -2449,10 +2440,10 @@ fn catalogue_watch_pending(watch: &mut CatalogueChangeWatch) {
 async fn catalogue_watch_tracks_only_committed_owner_revisions_and_tombstone_fence() {
     let opened = opened();
     let id = new_id();
-    let mut watch = opened.store.watch(&org(), &alice());
+    let mut watch = opened.store.watch(&nessa_auth::domain::Owner::person(org().clone(), alice().clone()));
     let mut other = opened
         .store
-        .watch(&org(), &PrincipalId::new("bob").unwrap());
+        .watch(&nessa_auth::domain::Owner::person(org().clone(), PrincipalId::new("bob").unwrap().clone()));
     opened.store.create(owned(&id)).await.unwrap();
     assert_eq!(
         catalogue_watch_ready(&mut watch),
@@ -2462,11 +2453,11 @@ async fn catalogue_watch_tracks_only_committed_owner_revisions_and_tombstone_fen
     // Already-created identity does not advance head or notify.
     opened.store.create(owned(&id)).await.unwrap();
     catalogue_watch_pending(&mut watch);
-    let mut late = opened.store.watch(&org(), &alice());
+    let mut late = opened.store.watch(&nessa_auth::domain::Owner::person(org().clone(), alice().clone()));
     assert_eq!(
         opened
             .store
-            .head(&org(), &alice(), &crate::application::Reader::Owner)
+            .head(&nessa_auth::domain::Owner::person(org().clone(), alice().clone()), &crate::application::Reader::Owner)
             .await
             .unwrap()
             .revision,
@@ -2498,7 +2489,7 @@ async fn catalogue_watch_tracks_only_committed_owner_revisions_and_tombstone_fen
     assert_eq!(
         opened
             .store
-            .head(&org(), &alice(), &crate::application::Reader::Owner)
+            .head(&nessa_auth::domain::Owner::person(org().clone(), alice().clone()), &crate::application::Reader::Owner)
             .await
             .unwrap()
             .revision,
@@ -2530,7 +2521,7 @@ async fn catalogue_watch_tracks_only_committed_owner_revisions_and_tombstone_fen
 async fn catalogue_watch_refuses_to_publish_a_rolled_back_revision() {
     let opened = opened();
     let id = new_id();
-    let mut watch = opened.store.watch(&org(), &alice());
+    let mut watch = opened.store.watch(&nessa_auth::domain::Owner::person(org().clone(), alice().clone()));
     {
         let connection = opened.store.hold_mutation();
         // All writes succeed inside the transaction; the deferred foreign key
@@ -2545,7 +2536,7 @@ async fn catalogue_watch_refuses_to_publish_a_rolled_back_revision() {
     assert_eq!(
         opened
             .store
-            .head(&org(), &alice(), &crate::application::Reader::Owner)
+            .head(&nessa_auth::domain::Owner::person(org().clone(), alice().clone()), &crate::application::Reader::Owner)
             .await
             .unwrap()
             .revision,
@@ -2565,7 +2556,7 @@ async fn catalogue_watch_refuses_to_publish_a_rolled_back_revision() {
 async fn cancelled_catalogue_receipt_keeps_commit_publication_alive() {
     let opened = opened();
     let id = new_id();
-    let mut watch = opened.store.watch(&org(), &alice());
+    let mut watch = opened.store.watch(&nessa_auth::domain::Owner::person(org().clone(), alice().clone()));
     // Hold the actual connection so the blocking mutation cannot complete
     // during its first poll; drop the receipt, then release physical work.
     {
@@ -2597,7 +2588,7 @@ async fn catalogue_watch_mode_bookkeeping_stays_clean_until_visible_mode_commit(
     let opened = opened();
     let id = new_id();
     opened.store.create(owned(&id)).await.unwrap();
-    let mut watch = opened.store.watch(&org(), &alice());
+    let mut watch = opened.store.watch(&nessa_auth::domain::Owner::person(org().clone(), alice().clone()));
     let request = ConversationModeRequest {
         conversation_id: id.clone(),
         organization_id: org(),
@@ -2645,8 +2636,8 @@ impl Wake for PanickingCatalogueWaker {
 async fn catalogue_watch_callback_panic_cannot_replace_a_durable_create_result() {
     let opened = opened();
     let id = new_id();
-    let mut faulty = opened.store.watch(&org(), &alice());
-    let mut healthy = opened.store.watch(&org(), &alice());
+    let mut faulty = opened.store.watch(&nessa_auth::domain::Owner::person(org().clone(), alice().clone()));
+    let mut healthy = opened.store.watch(&nessa_auth::domain::Owner::person(org().clone(), alice().clone()));
     let waker = Waker::from(Arc::new(PanickingCatalogueWaker));
     let mut wait = Box::pin(faulty.changed());
     assert!(matches!(
@@ -2676,7 +2667,7 @@ async fn catalogue_watch_callback_panic_cannot_replace_a_durable_create_result()
     );
     drop(healthy);
     let registrations = (0..100)
-        .map(|_| opened.store.watch(&org(), &alice()))
+        .map(|_| opened.store.watch(&nessa_auth::domain::Owner::person(org().clone(), alice().clone())))
         .collect::<Vec<_>>();
     drop(registrations);
     drop(opened.store);
@@ -2753,7 +2744,7 @@ async fn device_pass(
 ) -> Vec<(ConversationId, u64)> {
     // A pass reaches the head this reader is shown, as a device's does; a
     // reader whose head is not past what it completed has nothing to page.
-    let head = store.head(&org(), &alice(), &reader).await.unwrap();
+    let head = store.head(&nessa_auth::domain::Owner::person(org().clone(), alice().clone()), &reader).await.unwrap();
     if head.revision <= completed {
         return Vec::new();
     }
@@ -2794,13 +2785,13 @@ async fn a_device_pages_only_the_conversations_granted_to_it() {
     assert_eq!(owner.len(), 2, "the owner still pages everything");
     let head = opened
         .store
-        .head(&org(), &alice(), &crate::application::Reader::Owner)
+        .head(&nessa_auth::domain::Owner::person(org().clone(), alice().clone()), &crate::application::Reader::Owner)
         .await
         .unwrap();
     for (id, found) in [(&shared, true), (&private, false)] {
         let resolved = opened
             .store
-            .resolve(&org(), &alice(), &device("phone"), &head.incarnation, id)
+            .resolve(&nessa_auth::domain::Owner::person(org().clone(), alice().clone()), &device("phone"), &head.incarnation, id)
             .await
             .unwrap();
         assert_eq!(resolved.is_some(), found);
@@ -2819,14 +2810,14 @@ async fn a_grant_moves_the_row_past_what_a_device_completed() {
     opened.store.create(owned(&other)).await.unwrap();
     let completed = opened
         .store
-        .head(&org(), &alice(), &crate::application::Reader::Owner)
+        .head(&nessa_auth::domain::Owner::person(org().clone(), alice().clone()), &crate::application::Reader::Owner)
         .await
         .unwrap()
         .revision;
     assert!(grant(&opened.store, &old, "phone").await);
     let head = opened
         .store
-        .head(&org(), &alice(), &crate::application::Reader::Owner)
+        .head(&nessa_auth::domain::Owner::person(org().clone(), alice().clone()), &crate::application::Reader::Owner)
         .await
         .unwrap()
         .revision;
@@ -2846,14 +2837,14 @@ async fn a_revoke_takes_the_row_out_of_the_devices_catalogue() {
     grant(&opened.store, &id, "phone").await;
     let before = opened
         .store
-        .head(&org(), &alice(), &crate::application::Reader::Owner)
+        .head(&nessa_auth::domain::Owner::person(org().clone(), alice().clone()), &crate::application::Reader::Owner)
         .await
         .unwrap()
         .revision;
     assert!(revoke(&opened.store, &id, "phone").await);
     let head = opened
         .store
-        .head(&org(), &alice(), &crate::application::Reader::Owner)
+        .head(&nessa_auth::domain::Owner::person(org().clone(), alice().clone()), &crate::application::Reader::Owner)
         .await
         .unwrap();
     assert_eq!(head.revision, before + 1, "a revoke moves the head");
@@ -2862,7 +2853,7 @@ async fn a_revoke_takes_the_row_out_of_the_devices_catalogue() {
         .is_empty());
     assert!(opened
         .store
-        .resolve(&org(), &alice(), &device("phone"), &head.incarnation, &id)
+        .resolve(&nessa_auth::domain::Owner::person(org().clone(), alice().clone()), &device("phone"), &head.incarnation, &id)
         .await
         .unwrap()
         .is_none());
@@ -3199,7 +3190,7 @@ async fn a_paired_readers_head_moves_only_with_what_it_was_granted() {
     let heads = || async {
         let head = |reader: Reader| async move {
             store
-                .head(&org(), &alice(), &reader)
+                .head(&nessa_auth::domain::Owner::person(org().clone(), alice().clone()), &reader)
                 .await
                 .unwrap()
                 .revision
@@ -3273,7 +3264,7 @@ async fn a_repeated_share_or_unshare_changes_nothing() {
     assert!(grant(&opened.store, &id, "phone").await);
     let head = opened
         .store
-        .head(&org(), &alice(), &crate::application::Reader::Owner)
+        .head(&nessa_auth::domain::Owner::person(org().clone(), alice().clone()), &crate::application::Reader::Owner)
         .await
         .unwrap()
         .revision;
@@ -3281,7 +3272,7 @@ async fn a_repeated_share_or_unshare_changes_nothing() {
     assert_eq!(
         opened
             .store
-            .head(&org(), &alice(), &crate::application::Reader::Owner)
+            .head(&nessa_auth::domain::Owner::person(org().clone(), alice().clone()), &crate::application::Reader::Owner)
             .await
             .unwrap()
             .revision,
@@ -3320,7 +3311,7 @@ async fn a_retried_share_that_changed_nothing_never_undoes_a_later_unshare() {
     assert!(revoke(&opened.store, &id, "phone").await);
     let head = opened
         .store
-        .head(&org(), &alice(), &crate::application::Reader::Owner)
+        .head(&nessa_auth::domain::Owner::person(org().clone(), alice().clone()), &crate::application::Reader::Owner)
         .await
         .unwrap()
         .revision;
@@ -3329,7 +3320,7 @@ async fn a_retried_share_that_changed_nothing_never_undoes_a_later_unshare() {
     assert_eq!(
         opened
             .store
-            .head(&org(), &alice(), &crate::application::Reader::Owner)
+            .head(&nessa_auth::domain::Owner::person(org().clone(), alice().clone()), &crate::application::Reader::Owner)
             .await
             .unwrap()
             .revision,
@@ -3515,7 +3506,7 @@ async fn every_grant_change_is_journaled_with_its_initiator() {
     }
     let head = opened
         .store
-        .head(&org(), &alice(), &crate::application::Reader::Owner)
+        .head(&nessa_auth::domain::Owner::person(org().clone(), alice().clone()), &crate::application::Reader::Owner)
         .await
         .unwrap()
         .revision;
@@ -3638,7 +3629,7 @@ fn role_journal(path: &Path) -> Vec<RoleRow> {
 }
 async fn owner_head(store: &LocalConversationStore) -> u64 {
     store
-        .head(&org(), &alice(), &Reader::Owner)
+        .head(&nessa_auth::domain::Owner::person(org().clone(), alice().clone()), &Reader::Owner)
         .await
         .unwrap()
         .revision
@@ -3660,7 +3651,7 @@ async fn a_comment_or_drive_grant_pages_and_resolves_as_read_does() {
         let pass = device_pass(&opened.store, device("phone"), 0).await;
         let head = opened
             .store
-            .head(&org(), &alice(), &device("phone"))
+            .head(&nessa_auth::domain::Owner::person(org().clone(), alice().clone()), &device("phone"))
             .await
             .unwrap();
         let mut resolved = Vec::new();
@@ -3668,7 +3659,7 @@ async fn a_comment_or_drive_grant_pages_and_resolves_as_read_does() {
             resolved.push(
                 opened
                     .store
-                    .resolve(&org(), &alice(), &device("phone"), &head.incarnation, id)
+                    .resolve(&nessa_auth::domain::Owner::person(org().clone(), alice().clone()), &device("phone"), &head.incarnation, id)
                     .await
                     .unwrap()
                     .is_some(),
@@ -3710,7 +3701,7 @@ async fn a_change_of_role_or_policy_is_applied_journaled_and_moves_the_policy_re
     let read = only_grant(store, &id).await;
     let head = owner_head(store).await;
     let device_head = store
-        .head(&org(), &alice(), &device("phone"))
+        .head(&nessa_auth::domain::Owner::person(org().clone(), alice().clone()), &device("phone"))
         .await
         .unwrap()
         .revision;
@@ -3743,7 +3734,7 @@ async fn a_change_of_role_or_policy_is_applied_journaled_and_moves_the_policy_re
     );
     assert_eq!(
         store
-            .head(&org(), &alice(), &device("phone"))
+            .head(&nessa_auth::domain::Owner::person(org().clone(), alice().clone()), &device("phone"))
             .await
             .unwrap()
             .revision,
@@ -3853,7 +3844,7 @@ async fn a_second_receiver_keeps_the_first_grant_and_takes_its_own_epoch() {
     let epoch = only_grant(store, &id).await.policy_revision;
     assert_eq!(first.policy_revision, Some(epoch));
     let phone_head = store
-        .head(&org(), &alice(), &device("phone"))
+        .head(&nessa_auth::domain::Owner::person(org().clone(), alice().clone()), &device("phone"))
         .await
         .unwrap()
         .revision;
@@ -3880,7 +3871,7 @@ async fn a_second_receiver_keeps_the_first_grant_and_takes_its_own_epoch() {
     assert!(store.is_granted(&id, "phone").await.unwrap());
     assert!(store.is_granted(&id, "tablet").await.unwrap());
     let phone_after = store
-        .head(&org(), &alice(), &device("phone"))
+        .head(&nessa_auth::domain::Owner::person(org().clone(), alice().clone()), &device("phone"))
         .await
         .unwrap()
         .revision;
@@ -3926,7 +3917,7 @@ async fn a_paired_list_reads_its_head_and_rows_from_one_snapshot() {
         .unwrap();
     assert!(grant(&store, &id, "phone").await);
     let before = store
-        .head(&org(), &alice(), &device("phone"))
+        .head(&nessa_auth::domain::Owner::person(org().clone(), alice().clone()), &device("phone"))
         .await
         .unwrap();
     let entered = Arc::new(std::sync::Barrier::new(2));
@@ -3936,8 +3927,7 @@ async fn a_paired_list_reads_its_head_and_rows_from_one_snapshot() {
     let pending = tokio::spawn(async move {
         ConversationListing::list(
             reading.as_ref(),
-            &org(),
-            &alice(),
+            &nessa_auth::domain::Owner::person(org().clone(), alice().clone()),
             false,
             10,
             &device("phone"),
@@ -3959,8 +3949,7 @@ async fn a_paired_list_reads_its_head_and_rows_from_one_snapshot() {
     assert_eq!(first.conversations[0].summary.updated_at_ms(), 1);
     let next = ConversationListing::list(
         store.as_ref(),
-        &org(),
-        &alice(),
+        &nessa_auth::domain::Owner::person(org().clone(), alice().clone()),
         false,
         10,
         &device("phone"),
@@ -4103,7 +4092,7 @@ async fn a_revoked_receivers_head_stays_private_among_same_principal_subjects() 
     );
     assert!(revoke(store, &id, "phone").await);
     let lost = store
-        .head(&org(), &alice(), &device("phone"))
+        .head(&nessa_auth::domain::Owner::person(org().clone(), alice().clone()), &device("phone"))
         .await
         .unwrap()
         .revision;
@@ -4125,7 +4114,7 @@ async fn a_revoked_receivers_head_stays_private_among_same_principal_subjects() 
     );
     assert_eq!(
         store
-            .head(&org(), &alice(), &device("phone"))
+            .head(&nessa_auth::domain::Owner::person(org().clone(), alice().clone()), &device("phone"))
             .await
             .unwrap()
             .revision,
@@ -4137,7 +4126,7 @@ async fn a_revoked_receivers_head_stays_private_among_same_principal_subjects() 
     for receiver in ["laptop"] {
         assert_eq!(
             store
-                .head(&org(), &alice(), &device(receiver))
+                .head(&nessa_auth::domain::Owner::person(org().clone(), alice().clone()), &device(receiver))
                 .await
                 .unwrap()
                 .revision,
@@ -4176,7 +4165,7 @@ async fn a_revoked_receivers_head_does_not_follow_a_later_grant() {
     assert!(store.change(share("phone", "first")).await.unwrap().applied);
     assert!(revoke(store, &id, "phone").await);
     let revoked = store
-        .head(&org(), &alice(), &device("phone"))
+        .head(&nessa_auth::domain::Owner::person(org().clone(), alice().clone()), &device("phone"))
         .await
         .unwrap()
         .revision;
@@ -4190,7 +4179,7 @@ async fn a_revoked_receivers_head_does_not_follow_a_later_grant() {
     assert!(owner_head(store).await > revoked);
     assert_eq!(
         store
-            .head(&org(), &alice(), &device("phone"))
+            .head(&nessa_auth::domain::Owner::person(org().clone(), alice().clone()), &device("phone"))
             .await
             .unwrap()
             .revision,
@@ -4208,7 +4197,7 @@ async fn a_revoked_receivers_head_does_not_follow_a_later_grant() {
             .applied
     );
     let returned = store
-        .head(&org(), &alice(), &device("phone"))
+        .head(&nessa_auth::domain::Owner::person(org().clone(), alice().clone()), &device("phone"))
         .await
         .unwrap()
         .revision;

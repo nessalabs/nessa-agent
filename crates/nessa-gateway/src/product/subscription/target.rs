@@ -28,7 +28,7 @@ use crate::product::{
 };
 use crate::timer::clock;
 use nessa_auth::application::session::AuthenticatedSession;
-use nessa_auth::domain::PrincipalId;
+use nessa_auth::domain::{Owner, PrincipalId};
 use nessa_projection::CommittedCursor;
 use nessa_protocol::conversation::domain::ConversationId;
 use nessa_protocol::product::generated::{
@@ -288,10 +288,10 @@ impl Sources {
                     .catalogue_watches
                     .as_ref()
                     .ok_or_else(unavailable)?
-                    .watch(
-                        &owner.organization_id,
-                        catalogue_owner.unwrap_or(&owner.principal_id),
-                    );
+                    .watch(&Owner::person(
+                        owner.organization_id.clone(),
+                        catalogue_owner.unwrap_or(&owner.principal_id).clone(),
+                    ));
                 Self {
                     // A list row's `running` follows a turn's commits, which
                     // change no summary (row L2).

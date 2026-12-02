@@ -129,6 +129,8 @@ mod folder_copies;
 pub use directory_policy::CedarDirectoryPolicyEvaluator;
 mod scheduled_messages;
 mod store;
+mod store_reset;
+pub use store_reset::{reset_older_stores, CHANNELS_FILE, METADATA_FILE};
 #[cfg(any(test, feature = "test-support"))]
 pub use store::GrantWritePause;
 mod thread_reports;
@@ -219,10 +221,6 @@ pub use observed_audit::ObservedExecutionAudit;
 #[cfg(test)]
 #[path = "../../tests/conversation/store.rs"]
 mod store_tests;
-
-#[cfg(test)]
-#[path = "../../tests/conversation/store_upgrades.rs"]
-mod store_upgrade_tests;
 
 #[cfg(any(test, feature = "test-support"))]
 pub use record_read::TestReadGate;

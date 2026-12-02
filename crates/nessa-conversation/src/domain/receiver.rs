@@ -1,6 +1,6 @@
 //! One owner for receiver state changes and their replayed evidence.
 
-use nessa_auth::domain::{CredentialId, OrganizationId, PrincipalId};
+use nessa_auth::domain::{CredentialId, OrganizationId, Owner, PrincipalId};
 
 /// Durable server-owned binding of one credential to a paired receiver.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -18,6 +18,13 @@ pub struct ReceiverBinding {
     pub owner_id: PrincipalId,
     pub access_epoch: u64,
     pub active: bool,
+}
+
+impl ReceiverBinding {
+    /// The owner whose catalogue and conversations this receiver reads.
+    pub fn owner(&self) -> Owner {
+        Owner::person(self.organization_id.clone(), self.owner_id.clone())
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

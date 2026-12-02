@@ -14,6 +14,10 @@ impl Owner {
         }
     }
 
+    pub fn person(organization: OrganizationId, principal: PrincipalId) -> Self {
+        Self::new(organization, OwnerRef::Person(principal))
+    }
+
     pub fn organization(&self) -> &OrganizationId {
         &self.organization
     }
@@ -27,4 +31,39 @@ impl Owner {
 pub enum OwnerRef {
     Person(PrincipalId),
     Group(GroupId),
+}
+
+impl OwnerRef {
+    pub fn kind(&self) -> &'static str {
+        match self {
+            Self::Person(_) => "person",
+            Self::Group(_) => "group",
+        }
+    }
+
+    pub fn id(&self) -> &str {
+        match self {
+            Self::Person(principal) => principal.as_str(),
+            Self::Group(group) => group.as_str(),
+        }
+    }
+
+    pub fn parse(kind: &str, id: &str) -> Option<Self> {
+        match kind {
+            "person" => PrincipalId::new(id).ok().map(Self::Person),
+            "group" => GroupId::new(id).ok().map(Self::Group),
+            _ => None,
+        }
+    }
+
+    pub fn cedar_id(&self) -> String {
+        format!("{}:{}", self.kind(), self.id())
+    }
+
+    pub fn as_person(&self) -> Option<&PrincipalId> {
+        match self {
+            Self::Person(principal) => Some(principal),
+            Self::Group(_) => None,
+        }
+    }
 }

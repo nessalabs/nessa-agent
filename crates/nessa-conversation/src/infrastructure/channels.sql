@@ -1,11 +1,15 @@
--- A person's channels (`ChannelStore`), and which conversation is in which.
+-- Channels (`ChannelStore`), and which conversation is in which. A channel
+-- is owned by a person or a group in one organization. A file at an older
+-- version is not upgraded: the gateway starts its conversations again.
 -- A conversation with no row in `channel_conversations` is in the default
 -- channel, which is never stored; its coordinator is kept, by owner, in
--- `default_coordinators`. A channel's id is made from its owner and
--- request id, so a retried creation names the same row.
+-- `default_coordinators`. A channel's id is made from its owner, the
+-- owner's kind included, and request id, so a retried creation names the
+-- same row.
 CREATE TABLE channels (
     channel TEXT PRIMARY KEY NOT NULL,
     organization_id TEXT NOT NULL,
+    owner_kind TEXT NOT NULL CHECK (owner_kind IN ('person', 'group')),
     owner_id TEXT NOT NULL,
     request_id TEXT NOT NULL,
     name TEXT NOT NULL,
@@ -25,7 +29,7 @@ CREATE TABLE channels (
     -- Whether its coordinator is on; off keeps its main conversation.
     coordinator_on INTEGER NOT NULL DEFAULT 1 CHECK (coordinator_on IN (0, 1)),
     twin_of TEXT,
-    UNIQUE (organization_id, owner_id, request_id)
+    UNIQUE (organization_id, owner_kind, owner_id, request_id)
 ) STRICT;
 CREATE TABLE channel_conversations (
     conversation TEXT PRIMARY KEY NOT NULL,
@@ -90,12 +94,13 @@ CREATE TABLE change_guides (
 CREATE INDEX change_guides_by_conversation ON change_guides (conversation);
 CREATE TABLE channel_places (
     organization_id TEXT NOT NULL,
+    owner_kind TEXT NOT NULL CHECK (owner_kind IN ('person', 'group')),
     owner_id TEXT NOT NULL,
     channel TEXT NOT NULL,
     version INTEGER NOT NULL CHECK (version >= 0),
     home_box TEXT,
     twins TEXT NOT NULL,
-    PRIMARY KEY (organization_id, owner_id, channel)
+    PRIMARY KEY (organization_id, owner_kind, owner_id, channel)
 ) STRICT;
 CREATE INDEX channel_places_by_home ON channel_places (home_box) WHERE home_box IS NOT NULL;
-PRAGMA user_version = 11;
+PRAGMA user_version = 12;

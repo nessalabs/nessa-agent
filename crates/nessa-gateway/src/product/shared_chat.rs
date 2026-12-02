@@ -301,16 +301,16 @@ pub(super) async fn catalogue_admitted(
     session: &nessa_auth::application::session::AuthenticatedSession,
     list: bool,
 ) -> Result<bool, ConversationError> {
-    let Some((organization, owner)) = state.reads.catalogue_owner.clone() else {
+    let Some(owner) = state.reads.catalogue_owner.as_ref() else {
         return Ok(false);
     };
     let Some(service) = state.conversation.service.as_ref() else {
         return Ok(false);
     };
     if list {
-        service.admits_shared_list(session.context(), &organization, &owner)
+        service.admits_shared_list(session.context(), owner)
     } else {
-        service.admits_shared_read(session.context(), &organization, &owner)
+        service.admits_shared_read(session.context(), owner)
     }
 }
 
@@ -1543,10 +1543,10 @@ mod tests {
         )
         .with_conversations(Arc::new(service))
         .with_agents_catalog(catalog)
-        .with_catalogue_owner(
+        .with_catalogue_owner(nessa_auth::domain::Owner::person(
             OrganizationId::new("org").unwrap(),
             nessa_auth::domain::PrincipalId::new("owner").unwrap(),
-        )
+        ))
         .with_shared_chats(chats);
         // The registry directory has to outlive the store.
         std::mem::forget(directory);
@@ -1723,10 +1723,10 @@ mod tests {
         let held = replica();
         let id = held.id.clone();
         let (mut state, session) = owner_state(held).await;
-        state = state.with_catalogue_owner(
+        state = state.with_catalogue_owner(nessa_auth::domain::Owner::person(
             OrganizationId::new("org").unwrap(),
             nessa_auth::domain::PrincipalId::new("other").unwrap(),
-        );
+        ));
         let read = ask(
             &state,
             &session,

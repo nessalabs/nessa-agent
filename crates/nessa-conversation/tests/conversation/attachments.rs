@@ -469,8 +469,7 @@ async fn a_close_that_never_reached_the_agent_keeps_the_uploads_its_queue_may_st
         .create(
             Conversation::new(
                 unreachable.clone(),
-                OrganizationId::new("org").unwrap(),
-                PrincipalId::new("person").unwrap(),
+                nessa_auth::domain::Owner::person(OrganizationId::new("org").unwrap(), PrincipalId::new("person").unwrap()),
                 "panel".into(),
                 "create-2".into(),
                 1,

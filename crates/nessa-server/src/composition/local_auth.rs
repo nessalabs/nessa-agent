@@ -608,7 +608,7 @@ pub(super) async fn product_state(
         .catalogue_owner()
         .ok()
         .and_then(|(organization, principal)| {
-            Some((
+            Some(nessa_auth::domain::Owner::person(
                 OrganizationId::new(organization).ok()?,
                 nessa_auth::domain::PrincipalId::new(principal).ok()?,
             ))
@@ -646,8 +646,8 @@ pub(super) async fn product_state(
         PersistentSessions::open(&path, SystemClock.unix_seconds())
             .map_err(|cause| RunError::opening_browser_sessions(&path, cause))?
     }));
-    if let Some((organization, principal)) = catalogue_owner {
-        product = product.with_catalogue_owner(organization, principal);
+    if let Some(owner) = catalogue_owner {
+        product = product.with_catalogue_owner(owner);
     }
     if let Some(runtime) = &webhooks {
         product = product.with_webhooks(runtime.clone());
@@ -1403,6 +1403,13 @@ async fn conversations(
             .parent()
             .ok_or_else(|| RunError::Agent("invalid namespace directory".into()))?,
     );
+    // Alpha keeps no upgrade chain: chats from an older build start again
+    // (docs/state/services/storage/conversation-store-reset.md).
+    if crate::conversation::infrastructure::reset_older_stores(&root)
+        .map_err(|error| RunError::Agent(format!("conversation store reset: {error}")))?
+    {
+        tracing::warn!("conversation stores were from an older build and were started again");
+    }
     nessa_local_storage::create_directory(&root)
         .map_err(|error| RunError::Agent(error.to_string()))?;
     let channels_path = root.join("channels.sqlite3");

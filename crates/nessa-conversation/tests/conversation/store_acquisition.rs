@@ -104,14 +104,14 @@ fn conversation_projection_consumes_supported_name_owner_and_compacts_unknown() 
     let connection = Connection::open_in_memory().unwrap();
     connection
         .execute(
-            "CREATE TABLE saved (id, organization, owner, creator_surface, creation_action,
+            "CREATE TABLE saved (id, organization_id, owner_kind, owner_id, creator_surface, creation_action,
                 creation_requested_at_ms, agent, model, approval_mode, app_namespace)",
             [],
         )
         .unwrap();
     connection
         .execute(
-            "INSERT INTO saved VALUES (?1, ?2, ?2, ?3, ?3, 1, 'claude', ?4, 'full', ?5)",
+            "INSERT INTO saved VALUES (?1, ?2, 'person', ?2, ?3, ?3, 1, 'claude', ?4, 'full', ?5)",
             params![
                 "é".repeat(MAX_ID_BYTES / 2),
                 "é".repeat(MAX_IDENTIFIER_BYTES / 2),
@@ -129,7 +129,7 @@ fn conversation_projection_consumes_supported_name_owner_and_compacts_unknown() 
             .query_row(
                 &format!("SELECT {} FROM saved", conversation("")),
                 [],
-                |row| Ok((row.get(6)?, row.get(9)?)),
+                |row| Ok((row.get(7)?, row.get(10)?)),
             )
             .unwrap();
         assert_eq!(selected.as_deref().and_then(AgentId::parse), Some(*agent));
@@ -142,7 +142,7 @@ fn conversation_projection_consumes_supported_name_owner_and_compacts_unknown() 
         .query_row(
             &format!("SELECT {} FROM saved", conversation("")),
             [],
-            |row| row.get(6),
+            |row| row.get(7),
         )
         .unwrap();
     assert_eq!(selected, None);

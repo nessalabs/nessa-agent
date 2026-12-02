@@ -155,8 +155,7 @@ fn observing_service(
         id(),
         Conversation::new(
             id(),
-            owner.organization_id,
-            owner.principal_id,
+            nessa_auth::domain::Owner::person(owner.organization_id, owner.principal_id),
             "panel".into(),
             "create".into(),
             1,

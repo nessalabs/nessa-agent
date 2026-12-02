@@ -5116,8 +5116,7 @@ async fn an_agent_catalog_change_never_moves_the_conversation_catalogue() {
             .inner
             .metadata
             .head(
-                &owner.organization_id,
-                &owner.principal_id,
+                &owner.owner(),
                 &crate::conversation::application::Reader::Owner,
             )
             .await

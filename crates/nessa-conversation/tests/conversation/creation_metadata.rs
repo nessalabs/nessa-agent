@@ -94,8 +94,7 @@ fn id() -> ConversationId {
 fn historical(id: ConversationId) -> Conversation {
     Conversation::new(
         id,
-        OrganizationId::new("org").unwrap(),
-        PrincipalId::new("person").unwrap(),
+        nessa_auth::domain::Owner::person(OrganizationId::new("org").unwrap(), PrincipalId::new("person").unwrap()),
         "original-window".into(),
         "original-create".into(),
         7,
@@ -173,8 +172,7 @@ async fn creation_metadata_target_refuses_foreign_acknowledgement_and_accepts_st
         assert!(!audits.is_empty());
         let expected = ConversationCreationAuditRecord {
             conversation_id: target.clone(),
-            organization_id: actor.organization_id.clone(),
-            owner_id: actor.principal_id.clone(),
+            owner: nessa_auth::domain::Owner::person(actor.organization_id.clone(), actor.principal_id.clone()),
             before: ConversationOwnershipState::Absent,
             after: ConversationOwnershipState::Owned,
             cause: ConversationCreationCause::CallerRequested,
@@ -227,8 +225,7 @@ async fn creation_metadata_target_accepts_existing_historical_actor_and_separate
     let audits = fixture.audit.0.lock().unwrap().clone();
     let original_audit = ConversationCreationAuditRecord {
         conversation_id: target.clone(),
-        organization_id: actor.organization_id.clone(),
-        owner_id: actor.principal_id.clone(),
+        owner: nessa_auth::domain::Owner::person(actor.organization_id.clone(), actor.principal_id.clone()),
         before: ConversationOwnershipState::Absent,
         after: ConversationOwnershipState::Owned,
         cause: ConversationCreationCause::CallerRequested,
@@ -240,8 +237,7 @@ async fn creation_metadata_target_accepts_existing_historical_actor_and_separate
     };
     let reopen_audit = ConversationCreationAuditRecord {
         conversation_id: target,
-        organization_id: actor.organization_id.clone(),
-        owner_id: actor.principal_id.clone(),
+        owner: nessa_auth::domain::Owner::person(actor.organization_id.clone(), actor.principal_id.clone()),
         before: ConversationOwnershipState::Owned,
         after: ConversationOwnershipState::Owned,
         cause: ConversationCreationCause::IdempotentReopen,
@@ -310,8 +306,7 @@ async fn creation_created_acknowledgement_preserves_the_admitted_origin() {
         assert_eq!(stored.creation_action(), actor.action_id);
         let expected = ConversationCreationAuditRecord {
             conversation_id: target.clone(),
-            organization_id: actor.organization_id.clone(),
-            owner_id: actor.principal_id.clone(),
+            owner: nessa_auth::domain::Owner::person(actor.organization_id.clone(), actor.principal_id.clone()),
             before: ConversationOwnershipState::Absent,
             after: ConversationOwnershipState::Owned,
             cause: ConversationCreationCause::CallerRequested,
@@ -379,8 +374,7 @@ async fn creation_mislabeled_historical_created_refuses_before_audit_and_recover
     assert!(
         audits.iter().all(|r| {
             r.conversation_id == target
-                && r.organization_id == actor.organization_id
-                && r.owner_id == actor.principal_id
+                && r.owner == actor.owner()
                 && r.initiator_principal_id == actor.principal_id
                 && r.after == ConversationOwnershipState::Owned
                 && r.observed_at_ms == TestClock.unix_milliseconds()

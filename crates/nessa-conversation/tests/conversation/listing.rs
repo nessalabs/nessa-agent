@@ -201,19 +201,19 @@ fn stored_many(
         .map(|n| {
             let conversation = id();
             transaction.execute(
-                "INSERT OR IGNORE INTO catalogue_owners (organization, owner, head) VALUES (?1, ?2, 0)",
+                "INSERT OR IGNORE INTO catalogue_owners (organization_id, owner_kind, owner_id, head) VALUES (?1, 'person', ?2, 0)",
                 params![organization, principal],
             ).unwrap();
             let revision: i64 = transaction.query_row(
-                "UPDATE catalogue_owners SET head = head + 1 WHERE organization = ?1 AND owner = ?2 RETURNING head",
+                "UPDATE catalogue_owners SET head = head + 1 WHERE organization_id = ?1 AND owner_kind = 'person' AND owner_id = ?2 RETURNING head",
                 params![organization, principal], |row| row.get(0),
             ).unwrap();
             transaction
                 .execute(
-                    "INSERT INTO conversations (id, organization, owner, creator_surface, creation_action,
+                    "INSERT INTO conversations (id, organization_id, owner_kind, owner_id, creator_surface, creation_action,
                         creation_requested_at_ms, agent, model, approval_mode, creation_revision,
                         change_revision, app_namespace)
-                     VALUES (?1, ?2, ?3, 'panel', 'create', ?4, 'claude', 'test-model', 'ask', ?5, ?5, 'nessa')",
+                     VALUES (?1, ?2, 'person', ?3, 'panel', 'create', ?4, 'claude', 'test-model', 'ask', ?5, ?5, 'nessa')",
                     params![conversation.to_string(), organization, principal, at(n) as i64, revision],
                 )
                 .unwrap();
@@ -238,8 +238,7 @@ async fn stored_put(
 ) {
     let record = Conversation::new(
         id.clone(),
-        OrganizationId::new(organization).unwrap(),
-        PrincipalId::new(principal).unwrap(),
+        nessa_auth::domain::Owner::person(OrganizationId::new(organization).unwrap(), PrincipalId::new(principal).unwrap()),
         "panel".into(),
         "create".into(),
         at,
@@ -285,8 +284,7 @@ fn owner() -> ConversationCaller {
 fn put(listing: &Listing, id: &ConversationId, organization: &str, principal: &str, at: u64) {
     let record = Conversation::new(
         id.clone(),
-        OrganizationId::new(organization).unwrap(),
-        PrincipalId::new(principal).unwrap(),
+        nessa_auth::domain::Owner::person(OrganizationId::new(organization).unwrap(), PrincipalId::new(principal).unwrap()),
         "panel".into(),
         "create".into(),
         at,
@@ -1502,8 +1500,7 @@ struct AskedLimit(std::sync::Mutex<Vec<usize>>);
 impl ConversationListing for AskedLimit {
     fn list(
         &self,
-        _: &OrganizationId,
-        _: &PrincipalId,
+        _: &nessa_auth::domain::Owner,
         _: bool,
         limit: usize,
         _: &Reader,
@@ -1513,8 +1510,7 @@ impl ConversationListing for AskedLimit {
     }
     fn observe(
         &self,
-        _: &OrganizationId,
-        _: &PrincipalId,
+        _: &nessa_auth::domain::Owner,
         _: bool,
         _: Option<ObservationCursor>,
         _: &Reader,
@@ -1527,7 +1523,7 @@ impl ConversationListing for AskedLimit {
             })
         })
     }
-    fn owners(&self) -> ConversationFuture<'_, Vec<(OrganizationId, PrincipalId)>> {
+    fn owners(&self) -> ConversationFuture<'_, Vec<nessa_auth::domain::Owner>> {
         Box::pin(async { Ok(Vec::new()) })
     }
 }
@@ -1579,8 +1575,7 @@ struct Answering(Vec<ListedConversation>);
 impl ConversationListing for Answering {
     fn list(
         &self,
-        _: &OrganizationId,
-        _: &PrincipalId,
+        _: &nessa_auth::domain::Owner,
         _: bool,
         _: usize,
         _: &Reader,
@@ -1596,8 +1591,7 @@ impl ConversationListing for Answering {
     }
     fn observe(
         &self,
-        _: &OrganizationId,
-        _: &PrincipalId,
+        _: &nessa_auth::domain::Owner,
         _: bool,
         cursor: Option<ObservationCursor>,
         _: &Reader,
@@ -1615,7 +1609,7 @@ impl ConversationListing for Answering {
             })
         })
     }
-    fn owners(&self) -> ConversationFuture<'_, Vec<(OrganizationId, PrincipalId)>> {
+    fn owners(&self) -> ConversationFuture<'_, Vec<nessa_auth::domain::Owner>> {
         Box::pin(async { Ok(Vec::new()) })
     }
 }
@@ -1625,8 +1619,7 @@ impl ConversationListing for Answering {
 fn listed_record(organization: &str, principal: &str, deleted: bool) -> Conversation {
     let record = Conversation::new(
         id(),
-        OrganizationId::new(organization).unwrap(),
-        PrincipalId::new(principal).unwrap(),
+        nessa_auth::domain::Owner::person(OrganizationId::new(organization).unwrap(), PrincipalId::new(principal).unwrap()),
         "panel".into(),
         "create".into(),
         1,
@@ -1992,7 +1985,12 @@ async fn the_catalogue_names_every_owner() {
         .await
         .unwrap()
         .into_iter()
-        .map(|(organization, owner)| (organization.as_str().to_owned(), owner.as_str().to_owned()))
+        .map(|owner| {
+            (
+                owner.organization().as_str().to_owned(),
+                owner.subject().id().to_owned(),
+            )
+        })
         .collect();
     labeled.sort();
     assert_eq!(

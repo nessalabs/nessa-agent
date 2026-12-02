@@ -203,8 +203,7 @@ fn bench_size(
     for _ in 0..repeats {
         let started = Instant::now();
         let listed = runtime.block_on(store.list(
-            &caller.organization_id,
-            &caller.principal_id,
+            &caller.owner(),
             false,
             MAX_LISTED_CONVERSATIONS + 1,
             &Reader::Owner,

@@ -4,7 +4,7 @@ use crate::read_only_sync::application::{
     follow::{Subscribed, Wait},
     GatewayAttempt, GatewayError, GatewayOutcome,
 };
-use nessa_auth::domain::{OrganizationId, PrincipalId};
+use nessa_auth::domain::{OrganizationId, Owner, PrincipalId};
 use nessa_protocol::conversation::{
     domain::ConversationId,
     read_scope::{
@@ -321,6 +321,7 @@ impl GatewaySource {
         let organization_id =
             OrganizationId::new(&ready.organization_id).map_err(|_| GatewayError::Protocol)?;
         let owner_id = PrincipalId::new(&ready.principal_id).map_err(|_| GatewayError::Protocol)?;
+        let owner = Owner::person(organization_id, owner_id);
         if scope.origin().as_str() != ready.gateway_id {
             return Err(GatewayError::Correlation);
         }
@@ -328,8 +329,7 @@ impl GatewaySource {
             Target::Record(conversation) => {
                 let admitted = ReceiverReadScope {
                     receiver_id: self.receiver.as_str().to_owned(),
-                    organization_id,
-                    owner_id,
+                    owner,
                     conversation_id: conversation.clone(),
                     access_epoch: self.epoch,
                 };
@@ -346,13 +346,12 @@ impl GatewaySource {
             Target::Catalogue(CatalogueReader::Owner) => {
                 let admitted = CatalogueReadScope {
                     receiver_id: self.receiver.as_str().to_owned(),
-                    organization_id: organization_id.clone(),
-                    owner_id: owner_id.clone(),
+                    owner: owner.clone(),
                     access_epoch: self.epoch,
                 };
                 validate_catalogue_selector(&admitted, scope)
                     .map_err(|_| GatewayError::Correlation)?;
-                check_catalogue_scope_identity(&organization_id, &owner_id, scope)
+                check_catalogue_scope_identity(&owner, scope)
                     .map_err(|_| GatewayError::Correlation)?;
             }
         }

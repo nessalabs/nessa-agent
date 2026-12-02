@@ -474,7 +474,7 @@ impl ShareGrants for LocalConversationStore {
                     &format!(
                         "SELECT g.capabilities, g.policy_revision, g.principal_id,
                          (SELECT p.person_principal FROM grants.person_links AS p
-                          WHERE p.organization_id=c.organization AND p.gateway_principal=g.principal_id
+                          WHERE p.organization_id=c.organization_id AND p.gateway_principal=g.principal_id
                             AND p.credential_id=g.credential_id)
                          FROM conversations AS c, {} AND c.id = ?1",
                         grant_row("c.id", "?2")
@@ -1495,10 +1495,7 @@ impl LocalConversationStore {
                     "conversation share grant changed"
                 );
                 if reads_change {
-                    changes.publish(&(
-                        conversation.organization().clone(),
-                        conversation.owner().clone(),
-                    ));
+                    changes.publish(conversation.owner());
                 }
                 Ok(ChangeAttempt::Applied(receipt))
                 };

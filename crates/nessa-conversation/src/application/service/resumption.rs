@@ -342,12 +342,11 @@ impl ConversationService {
         if record.deletion().is_some() {
             return self.clear_mark(id).await.map(|()| Resuming::Decided);
         }
-        let caller = ConversationCaller {
-            organization_id: record.organization().clone(),
-            principal_id: record.owner().clone(),
-            surface_id: "gateway".into(),
-            action_id: format!("resume_owed:{}", Uuid::new_v4()),
-        };
+        let caller = ConversationCaller::owner_of(
+            &record,
+            "gateway",
+            format!("resume_owed:{}", Uuid::new_v4()),
+        )?;
         let live = self.resolve(id, &caller).await?;
         let opened = Arc::downgrade(&live);
         Ok(if self.resume_owed(id, live).await {
@@ -410,9 +409,8 @@ impl ConversationService {
         // on whichever agent the conversation then holds.
         if !self.holds_open(id, &live).await || stuck(&live).await {
             if model_change_left_pending(self, id).await {
-                let organization_id = live.organization_id.clone();
                 drop(live);
-                self.recover_model_for_resumption(id, organization_id).await;
+                self.recover_model_for_resumption(id).await;
             }
             return false;
         }
@@ -421,9 +419,8 @@ impl ConversationService {
         // is recovered here (see above); a mode change waits for the turn
         // that holds it.
         if model_change_left_pending(self, id).await {
-            let organization_id = live.organization_id.clone();
             drop(live);
-            self.recover_model_for_resumption(id, organization_id).await;
+            self.recover_model_for_resumption(id).await;
             return false;
         }
         if !matches!(self.inner.metadata.pending_mode_change(id).await, Ok(None))
@@ -461,11 +458,12 @@ impl ConversationService {
             return false;
         };
         for turn in live.agent.owed_turns().await {
-            let stop_caller = ConversationCaller {
-                organization_id: live.organization_id.clone(),
-                principal_id: owner.owner().clone(),
-                surface_id: turn.submitted_by().surface_id().into(),
-                action_id: turn.submitted_by().request_id().into(),
+            let Ok(stop_caller) = ConversationCaller::owner_of(
+                &owner,
+                turn.submitted_by().surface_id(),
+                turn.submitted_by().request_id(),
+            ) else {
+                return false;
             };
             match self
                 .captured_stop_actor(id, turn.execution_id().as_str(), &stop_caller)
@@ -738,19 +736,16 @@ impl ConversationService {
     /// Settle a model change left pending, as an opening read does, on the
     /// owner's behalf. A change that cannot be settled now stays pending,
     /// and the next retry asks again.
-    async fn recover_model_for_resumption(
-        &self,
-        id: &ConversationId,
-        organization_id: nessa_auth::domain::OrganizationId,
-    ) {
+    async fn recover_model_for_resumption(&self, id: &ConversationId) {
         let Ok(Some(record)) = load_conversation(self.inner.metadata.as_ref(), id).await else {
             return;
         };
-        let caller = ConversationCaller {
-            organization_id,
-            principal_id: record.owner().clone(),
-            surface_id: "gateway".into(),
-            action_id: format!("resume_selection:{}", Uuid::new_v4()),
+        let Ok(caller) = ConversationCaller::owner_of(
+            &record,
+            "gateway",
+            format!("resume_selection:{}", Uuid::new_v4()),
+        ) else {
+            return;
         };
         let recovered = match self.recover_model_change(id, &caller).await {
             Ok(()) => self.recover_mode_change(id, &caller).await,

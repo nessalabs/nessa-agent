@@ -15,10 +15,10 @@ fn scope(receiver: &str, stream: &Id, schema: &Id, epoch: &str) -> Scope {
 
 #[test]
 fn a_granted_catalogue_scope_is_checked_for_all_a_non_owner_can_check() {
-    let owner = conversation_catalogue_stream(
-        &OrganizationId::new("org").unwrap(),
-        &PrincipalId::new("someone").unwrap(),
-    );
+    let owner = conversation_catalogue_stream(&Owner::person(
+        nessa_auth::domain::OrganizationId::new("org").unwrap(),
+        nessa_auth::domain::PrincipalId::new("someone").unwrap(),
+    ));
     let upper = Id::new(owner.as_str().to_ascii_uppercase().replacen(
         "CONVERSATION-OWNER:",
         "conversation-owner:",

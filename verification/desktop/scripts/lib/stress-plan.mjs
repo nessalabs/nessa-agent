@@ -103,9 +103,7 @@ const MODES = ["ask", "auto", "full"]
  * steps about cards being shown) or whenever it is not Ask (`ask`, for a
  * model change, which every model offers from Ask); `rank` 1 or 2 moves it
  * after every rank below. Model changes are rank 1, after the preset checks
- * that keep their original model. Handoffs are rank 2, last of all: a switch
- * stays in the metadata, which no older build's file holds, so `upgrade`
- * runs before them.
+ * that keep their original model. Handoffs are rank 2, last of all.
  */
 export function plan(knobs, accessScenario = "full", agent = "claude") {
   if (!["full", "ask-only"].includes(accessScenario))
