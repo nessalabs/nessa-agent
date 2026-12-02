@@ -77,7 +77,7 @@ impl ReviewNotices {
         }
         let wanted: HashMap<NoticeId, ReviewNotice> = waiting
             .into_iter()
-            .map(|notice| (notice.id.clone(), notice))
+            .map(|notice| (notice.id().clone(), notice))
             .collect();
         let gone: Vec<NoticeId> = up
             .shown
@@ -172,7 +172,7 @@ mod tests {
             NoticeAccess::Allowed
         }
         fn post(&self, notice: &ReviewNotice) -> Result<(), String> {
-            self.record(format!("post {} {}", notice.id.target(), notice.title));
+            self.record(format!("post {} {}", notice.id().target(), notice.title()));
             if *self.refuse.lock().unwrap() {
                 return Err("not allowed".to_owned());
             }

@@ -195,12 +195,12 @@ impl NoticeCenter for UserNotificationCenter {
 
     fn post(&self, notice: &Notice) -> Result<(), String> {
         let content = UNMutableNotificationContent::new();
-        content.setTitle(&NSString::from_str(&notice.title));
-        content.setBody(&NSString::from_str(&notice.body));
-        content.setThreadIdentifier(&NSString::from_str(notice.id.target()));
+        content.setTitle(&NSString::from_str(notice.title()));
+        content.setBody(&NSString::from_str(notice.body()));
+        content.setThreadIdentifier(&NSString::from_str(notice.id().target()));
         content.setSound(Some(&UNNotificationSound::defaultSound()));
         let request = UNNotificationRequest::requestWithIdentifier_content_trigger(
-            &NSString::from_str(notice.id.identifier()),
+            &NSString::from_str(notice.id().identifier()),
             &content,
             None,
         );

@@ -62,16 +62,18 @@ impl NoticeId {
     }
 }
 
-/// One notice: which, and what it says.
+/// One notice: which, and what it says. The one owner of what a notice's
+/// text may be.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Notice {
-    pub id: NoticeId,
-    pub title: String,
-    pub body: String,
+    id: NoticeId,
+    title: String,
+    body: String,
 }
 
 impl Notice {
-    /// A notice whose text is cut to what a notification shows.
+    /// A notice whose text is one line each, cut to what a notification
+    /// shows.
     pub fn new(id: NoticeId, title: &str, body: &str) -> Self {
         Self {
             id,
@@ -79,12 +81,30 @@ impl Notice {
             body: clip(body, MAX_BODY_CHARS),
         }
     }
+
+    pub fn id(&self) -> &NoticeId {
+        &self.id
+    }
+
+    pub fn title(&self) -> &str {
+        &self.title
+    }
+
+    pub fn body(&self) -> &str {
+        &self.body
+    }
 }
 
-fn clip(text: &str, max: usize) -> String {
-    let text = text.trim();
+/// `text` trimmed, its control characters made spaces, and cut on a
+/// character to at most `max` and an ellipsis.
+pub fn clip(text: &str, max: usize) -> String {
+    let text: String = text
+        .trim()
+        .chars()
+        .map(|c| if c.is_control() { ' ' } else { c })
+        .collect();
     match text.char_indices().nth(max) {
-        None => text.to_owned(),
+        None => text,
         Some((end, _)) => {
             let mut cut = text[..end].trim_end().to_owned();
             cut.push('…');
@@ -153,9 +173,9 @@ mod tests {
     #[test]
     fn long_text_is_cut_on_a_character() {
         let id = NoticeId::new("n", &["c"], "c").unwrap();
-        let notice = Notice::new(id, &"é".repeat(500), "  short  ");
-        assert_eq!(notice.title.chars().count(), MAX_TITLE_CHARS + 1);
-        assert!(notice.title.ends_with('…'));
-        assert_eq!(notice.body, "short");
+        let notice = Notice::new(id, &"é".repeat(500), "  a\nb  ");
+        assert_eq!(notice.title().chars().count(), MAX_TITLE_CHARS + 1);
+        assert!(notice.title().ends_with('…'));
+        assert_eq!(notice.body(), "a b");
     }
 }

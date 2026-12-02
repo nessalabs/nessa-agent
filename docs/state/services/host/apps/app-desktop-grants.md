@@ -116,7 +116,7 @@ One app cannot flood the person:
   not take the oldest back, it stays the app's, to be taken back on a revoke,
   and the 9th is refused as `system`.
 - At most 10 posts a minute, and 20 tray changes a minute.
-- A title is cut at 120 characters, a body at 240, a tag is at most 64 bytes.
+- A title is cut at 120 characters, a body at 240 (the notice owns these), a tag is at most 64 bytes.
 - A tray item has at most 8 menu items, each label cut at 40 characters, and
   a tooltip cut at 64.
 - A call is at most 4 KiB.

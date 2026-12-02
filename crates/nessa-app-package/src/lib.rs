@@ -13,9 +13,8 @@ pub use application::desktop_policy::{
 pub use domain::asset_integrity::{verify_asset, AssetIntegrityError, VerifiedAsset};
 pub use domain::desktop::{
     clip, CallRefusal, DesktopCall, DesktopGrants, DesktopRequest, NoticeRequest, RateWindow, Tag,
-    TrayItem, TrayMenu, MAX_BODY_CHARS, MAX_CALL_BYTES, MAX_LABEL_CHARS, MAX_NOTICES_UP,
-    MAX_TAG_BYTES, MAX_TITLE_CHARS, MAX_TOOLTIP_CHARS, MAX_TRAY_ITEMS, NOTICES_PER_WINDOW,
-    RATE_WINDOW, TRAY_CHANGES_PER_WINDOW,
+    TrayItem, TrayMenu, MAX_CALL_BYTES, MAX_LABEL_CHARS, MAX_NOTICES_UP, MAX_TAG_BYTES,
+    MAX_TOOLTIP_CHARS, MAX_TRAY_ITEMS, NOTICES_PER_WINDOW, RATE_WINDOW, TRAY_CHANGES_PER_WINDOW,
 };
 pub use domain::static_package::{
     AppServer, PackageError, PackageManifest, RequestedCapability, ServerRuntime, VerifiedPackage,

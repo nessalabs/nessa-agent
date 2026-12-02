@@ -524,7 +524,7 @@ mod tests {
         }
         fn post(&self, notice: &Notice) -> Result<(), String> {
             self.0
-                .record(format!("post {} {}", notice.id.target(), notice.title));
+                .record(format!("post {} {}", notice.id().target(), notice.title()));
             Ok(())
         }
         fn withdraw(&self, id: &NoticeId) -> Result<(), String> {

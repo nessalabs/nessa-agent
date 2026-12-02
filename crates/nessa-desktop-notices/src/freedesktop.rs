@@ -210,14 +210,14 @@ impl NoticeCenter for FreedesktopNotices {
         // id, the way the macOS identifier does.
         let replaces = lock(&self.shown)
             .by_notice
-            .get(&notice.id)
+            .get(notice.id())
             .copied()
             .unwrap_or(0);
         let hints: HashMap<&str, Value<'_>> = HashMap::new();
         let body = if self.body_markup().map_err(|error| error.to_string())? {
-            escaped(&notice.body)
+            escaped(notice.body())
         } else {
-            notice.body.clone()
+            notice.body().to_owned()
         };
         let number = self
             .call(|proxy| {
@@ -227,7 +227,7 @@ impl NoticeCenter for FreedesktopNotices {
                         self.app_name.as_str(),
                         replaces,
                         self.icon.as_str(),
-                        notice.title.as_str(),
+                        notice.title(),
                         body,
                         vec![DEFAULT_ACTION, "Open"],
                         hints,
@@ -237,12 +237,12 @@ impl NoticeCenter for FreedesktopNotices {
             })
             .map_err(|error| error.to_string())?;
         let mut shown = lock(&self.shown);
-        if let Some(previous) = shown.by_notice.insert(notice.id.clone(), number) {
+        if let Some(previous) = shown.by_notice.insert(notice.id().clone(), number) {
             shown.target_by_number.remove(&previous);
         }
         shown
             .target_by_number
-            .insert(number, notice.id.target().to_owned());
+            .insert(number, notice.id().target().to_owned());
         Ok(())
     }
 
@@ -487,10 +487,10 @@ mod tests {
                 expires: NEVER_EXPIRES,
             }
         );
-        fixture.notices.withdraw(&notice("c", "p").id).unwrap();
+        fixture.notices.withdraw(notice("c", "p").id()).unwrap();
         assert_eq!(fixture.calls.recv_timeout(WAIT).unwrap(), Call::Close(1));
         // Already closed: nothing left to close.
-        fixture.notices.withdraw(&notice("c", "p").id).unwrap();
+        fixture.notices.withdraw(notice("c", "p").id()).unwrap();
         fixture.notices.post(&notice("c", "q")).unwrap();
         assert!(matches!(
             fixture.calls.recv_timeout(WAIT).unwrap(),
@@ -555,7 +555,7 @@ mod tests {
         let deadline = std::time::Instant::now() + WAIT;
         while lock(&fixture.notices.shown)
             .by_notice
-            .contains_key(&notice("c", "p").id)
+            .contains_key(notice("c", "p").id())
         {
             assert!(
                 std::time::Instant::now() < deadline,

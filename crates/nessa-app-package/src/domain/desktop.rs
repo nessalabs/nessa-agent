@@ -19,10 +19,8 @@ pub const RATE_WINDOW: Duration = Duration::from_secs(60);
 pub const MAX_CALL_BYTES: usize = 4 * 1024;
 /// The longest notice tag or tray item id, in bytes.
 pub const MAX_TAG_BYTES: usize = 64;
-/// A notice's title and body, and a tray item's label and tooltip, are cut
-/// to these many characters.
-pub const MAX_TITLE_CHARS: usize = 120;
-pub const MAX_BODY_CHARS: usize = 240;
+/// A tray item's label and tooltip are cut to these many characters. What a
+/// notice may say is the notice's own (`nessa_desktop_notices::Notice`).
 pub const MAX_LABEL_CHARS: usize = 40;
 pub const MAX_TOOLTIP_CHARS: usize = 64;
 /// The most menu items one tray item holds.
@@ -123,7 +121,8 @@ impl Tag {
     }
 }
 
-/// A notice the page asks to post, its text cut to what is shown.
+/// A notice the page asks to post, as the page wrote it. The notice it
+/// becomes cuts the text to what is shown.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct NoticeRequest {
     tag: Tag,
@@ -132,20 +131,18 @@ pub struct NoticeRequest {
 }
 
 impl NoticeRequest {
-    /// The notice `tag`, its title and body cut to [`MAX_TITLE_CHARS`] and
-    /// [`MAX_BODY_CHARS`].
+    /// The notice `tag`, saying `title` and `body`.
     ///
     /// # Errors
-    /// [`CallRefusal::Malformed`] when the title is blank.
+    /// [`CallRefusal::Malformed`] when the title says nothing.
     pub fn new(tag: Tag, title: &str, body: &str) -> Result<Self, CallRefusal> {
-        let title = clip(title, MAX_TITLE_CHARS);
-        if title.is_empty() {
+        if title.chars().all(|c| c.is_whitespace() || c.is_control()) {
             return Err(CallRefusal::Malformed);
         }
         Ok(Self {
             tag,
-            title,
-            body: clip(body, MAX_BODY_CHARS),
+            title: title.to_owned(),
+            body: body.to_owned(),
         })
     }
 

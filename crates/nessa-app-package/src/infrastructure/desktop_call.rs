@@ -61,10 +61,10 @@ pub fn parse_call(bytes: &[u8]) -> Result<DesktopCall, CallRefusal> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::domain::desktop::{MAX_TAG_BYTES, MAX_TITLE_CHARS, MAX_TRAY_ITEMS};
+    use crate::domain::desktop::{MAX_TAG_BYTES, MAX_TRAY_ITEMS};
 
     #[test]
-    fn a_notice_call_is_cut_to_what_is_shown() {
+    fn a_notice_call_keeps_what_the_page_wrote() {
         let call = format!(
             r#"{{"call":"notify","tag":"t","title":"{}","body":"a\nb"}}"#,
             "é".repeat(500)
@@ -72,9 +72,8 @@ mod tests {
         let DesktopCall::Notify(notice) = parse_call(call.as_bytes()).unwrap() else {
             panic!("not a notice");
         };
-        assert_eq!(notice.title().chars().count(), MAX_TITLE_CHARS + 1);
-        assert!(notice.title().ends_with('…'));
-        assert_eq!(notice.body(), "a b");
+        assert_eq!(notice.title(), "é".repeat(500));
+        assert_eq!(notice.body(), "a\nb");
     }
 
     #[test]

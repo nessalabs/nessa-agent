@@ -137,8 +137,8 @@ mod tests {
         )
         .unwrap();
         let notice = wire.notice().unwrap();
-        assert_eq!(notice.id, review_notice_id("c", "e", "p").unwrap());
-        assert_eq!((notice.title.as_str(), notice.body.as_str()), ("t", "b"));
+        assert_eq!(notice.id(), &review_notice_id("c", "e", "p").unwrap());
+        assert_eq!((notice.title(), notice.body()), ("t", "b"));
         assert!(serde_json::from_str::<ReviewWire>(
             r#"{"conversationId":"c","executionId":"e","permissionId":"p","title":"t","body":"b","tool":"x"}"#,
         )
