@@ -2346,6 +2346,9 @@ async fn dispatch_authorized(
         | ProductMethod::ConversationShares => {
             super::read_access::dispatch_share(state, session, frame).await
         }
+        ProductMethod::DirectoryShare
+        | ProductMethod::DirectoryRevoke
+        | ProductMethod::DirectoryGrants => super::directory::dispatch(state, session, frame).await,
         ProductMethod::ChannelCreate
         | ProductMethod::ChannelList
         | ProductMethod::ChannelSetCoordinator

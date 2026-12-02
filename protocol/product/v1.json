@@ -224,7 +224,7 @@
         "methods": {
           "type": "array",
           "items": { "type": "string" },
-          "maxItems": 194,
+          "maxItems": 197,
           "description": "Registered product methods; permission is checked for every command."
         }
       },
@@ -14672,6 +14672,141 @@
       "description": "An answer that carries nothing: the call was done. The terminal view and input methods answer with it.",
       "properties": {},
       "required": []
+    },
+    "DirectoryCapability": {
+      "type": "string",
+      "enum": ["read", "write"],
+      "description": "One thing a folder grant allows inside its one folder, through Nessa's directory tools only. read: list folders and read files. write: create or replace files, and only once this computer's owner allows each write. Running commands is never granted: no capability lets a remote turn run a program here."
+    },
+    "DirectoryShareParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Grant (directory.share) one paired device or peer gateway one folder on this computer, replacing the folder and capabilities it held. Only this computer's owner shares; a paired session is refused forbidden. While a party holds or held a folder grant, every turn it starts here can use only Nessa's directory tools, inside that folder, and every call is decided by Cedar and recorded. A path that is not an existing folder is refused not_found or not_a_file; a credential with no paired receiver is refused share_target_not_paired.",
+      "properties": {
+        "requestId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "Stable action identifier retained for retries of one logical command. Reused with other values it is refused request_conflict."
+        },
+        "credentialId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "description": "The paired device or peer gateway's credential, as credential.list names it."
+        },
+        "path": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096,
+          "description": "The folder, as an absolute path on this computer. It is shared by its canonical path."
+        },
+        "capabilities": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 2,
+          "uniqueItems": true,
+          "items": { "$ref": "#/$defs/DirectoryCapability" },
+          "description": "What the grant allows, in any order."
+        }
+      },
+      "required": ["requestId", "credentialId", "path", "capabilities"]
+    },
+    "DirectoryShareResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Result of directory.share.",
+      "properties": {
+        "revision": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991,
+          "description": "The revision of the folder grant change."
+        }
+      },
+      "required": ["revision"]
+    },
+    "DirectoryRevokeParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Revoke (directory.revoke) the folder a paired device or peer gateway holds. It stays revoked, not ungranted: its later turns here still use only the directory tools, and each is refused.",
+      "properties": {
+        "requestId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "Stable action identifier retained for retries of one logical command. Reused with other values it is refused request_conflict."
+        },
+        "credentialId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "description": "The paired device or peer gateway's credential, as credential.list names it."
+        }
+      },
+      "required": ["requestId", "credentialId"]
+    },
+    "DirectoryRevokeResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Result of directory.revoke. revision is absent when the party held no live folder grant, and nothing changed.",
+      "properties": {
+        "revision": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991,
+          "description": "The revision of the folder grant change."
+        }
+      },
+      "required": []
+    },
+    "DirectoryGrant": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "One party's folder grant: live with its folder and capabilities, or revoked without them.",
+      "properties": {
+        "receiverId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "description": "The paired receiver the grant is for."
+        },
+        "revision": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991,
+          "description": "The revision of the folder grant change."
+        },
+        "path": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096,
+          "description": "The folder's canonical path. Absent once revoked."
+        },
+        "capabilities": {
+          "type": "array",
+          "maxItems": 2,
+          "items": { "$ref": "#/$defs/DirectoryCapability" },
+          "description": "What it allows. Empty once revoked."
+        }
+      },
+      "required": ["receiverId", "revision", "capabilities"]
+    },
+    "DirectoryGrantsResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Result of directory.grants: every party that holds or held a folder grant on this computer.",
+      "properties": {
+        "grants": {
+          "type": "array",
+          "maxItems": 1000,
+          "items": { "$ref": "#/$defs/DirectoryGrant" },
+          "description": "The grants, live and revoked."
+        }
+      },
+      "required": ["grants"]
     }
   }
 }

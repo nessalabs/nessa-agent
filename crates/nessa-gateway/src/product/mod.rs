@@ -69,6 +69,7 @@ mod channel;
 mod cloud;
 mod cloud_boxes;
 mod conversation;
+mod directory;
 mod github;
 mod installed_apps;
 mod issue_github;

@@ -10,10 +10,13 @@ use super::ConversationService;
 use crate::application::app_reviews::{new_review_id, ReviewAsk, ReviewEnd, APP_REVIEW_DEADLINE};
 use crate::application::drive_tools::{directory_subject, DIRECTORY_TOOL_SERVER};
 use crate::application::{
-    DirectoryAccess, DirectoryCall, DirectoryEntry, DirectoryFiles, DirectoryOperation, McpAppRef,
-    WalkRefusal, WalkedPath,
+    DirectoryAccess, DirectoryCall, DirectoryChange, DirectoryEntry, DirectoryFiles,
+    DirectoryOperation, DirectoryStoreError, McpAppRef, WalkRefusal, WalkedPath,
 };
-use crate::domain::{DirectoryConstraint, DirectorySubject};
+use crate::domain::{
+    DirectoryCapabilities, DirectoryCapability, DirectoryConstraint, DirectoryGrant,
+    DirectoryResource, DirectorySubject, DirectorySubjectKind,
+};
 use nessa_protocol::conversation::domain::ConversationId;
 use std::sync::Arc;
 use tokio::sync::watch;
@@ -44,6 +47,22 @@ pub enum DirectoryToolAnswer {
     Written,
 }
 
+/// The environment a folder on this computer is named in.
+const LOCAL_ENVIRONMENT: &str = "local";
+
+fn receiver_subject(receiver: &str) -> Result<DirectorySubject, String> {
+    DirectorySubject::new(DirectorySubjectKind::Receiver, receiver.to_owned())
+        .map_err(|_| "invalid_request".to_owned())
+}
+
+fn store_code(error: DirectoryStoreError) -> String {
+    match error {
+        DirectoryStoreError::Unavailable => "directory_unavailable",
+        DirectoryStoreError::Conflict => "request_conflict",
+    }
+    .to_owned()
+}
+
 fn code(refusal: WalkRefusal) -> String {
     match refusal {
         WalkRefusal::Leaves => "outside_folder",
@@ -68,6 +87,65 @@ impl ConversationService {
         let _ = self.inner.directory_files.set(files);
     }
 
+    fn directory(&self) -> Result<(Arc<DirectoryAccess>, Arc<dyn DirectoryFiles>), String> {
+        match (
+            self.inner.directory.get().cloned(),
+            self.inner.directory_files.get().cloned(),
+        ) {
+            (Some(directory), Some(files)) => Ok((directory, files)),
+            _ => Err("directory_unavailable".to_owned()),
+        }
+    }
+
+    /// Share the folder at `path` with the paired `receiver`, replacing the
+    /// one it held. The answer is the grant's revision.
+    pub async fn share_folder(
+        &self,
+        receiver: &str,
+        path: String,
+        capabilities: Vec<DirectoryCapability>,
+        change: DirectoryChange,
+    ) -> Result<i64, String> {
+        let (directory, files) = self.directory()?;
+        let subject = receiver_subject(receiver)?;
+        let grant = DirectoryCapabilities::new(&capabilities)
+            .and_then(|capabilities| DirectoryGrant::new(capabilities, Vec::new()))
+            .map_err(|_| "invalid_request".to_owned())?;
+        tokio::task::spawn_blocking(move || {
+            let folder = files.folder(&path).map_err(code)?;
+            let resource = DirectoryResource::from_canonical(LOCAL_ENVIRONMENT.into(), folder)
+                .map_err(|_| "invalid_request".to_owned())?;
+            directory
+                .share(&subject, &resource, &grant, &change)
+                .map_err(store_code)
+        })
+        .await
+        .map_err(|_| "directory_unavailable".to_owned())?
+    }
+
+    /// Revoke the folder `receiver` holds; `None` when it held none.
+    pub async fn revoke_folder(
+        &self,
+        receiver: &str,
+        change: DirectoryChange,
+    ) -> Result<Option<i64>, String> {
+        let (directory, _) = self.directory()?;
+        let subject = receiver_subject(receiver)?;
+        tokio::task::spawn_blocking(move || directory.revoke(&subject, &change).map_err(store_code))
+            .await
+            .map_err(|_| "directory_unavailable".to_owned())?
+    }
+
+    /// Every receiver that holds or held a folder.
+    pub async fn folder_grants(
+        &self,
+    ) -> Result<Vec<(DirectorySubject, DirectoryConstraint)>, String> {
+        let (directory, _) = self.directory()?;
+        tokio::task::spawn_blocking(move || directory.list().map_err(store_code))
+            .await
+            .map_err(|_| "directory_unavailable".to_owned())?
+    }
+
     /// Run `request` for the subject whose running turn in `source` made
     /// `call`. The answer is an error code the agent is shown.
     pub async fn directory_tool(
@@ -83,12 +161,7 @@ impl ConversationService {
                 return Err("too_large".to_owned());
             }
         }
-        let (Some(directory), Some(files)) = (
-            self.inner.directory.get().cloned(),
-            self.inner.directory_files.get().cloned(),
-        ) else {
-            return Err(unavailable());
-        };
+        let (directory, files) = self.directory()?;
         let live = self.live(source).await.ok_or_else(unavailable)?;
         let snapshot = live
             .agent

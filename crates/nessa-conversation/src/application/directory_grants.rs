@@ -207,6 +207,8 @@ pub enum WalkRefusal {
 /// The granted folder, opened from its handle. The caller decides on what
 /// the walk found and runs the effect through the same handles.
 pub trait DirectoryFiles: Send + Sync {
+    /// The canonical path of an existing folder, to share.
+    fn folder(&self, path: &str) -> Result<String, WalkRefusal>;
     fn walk(&self, root: &str, path: &str) -> Result<Box<dyn WalkedPath>, WalkRefusal>;
 }
 

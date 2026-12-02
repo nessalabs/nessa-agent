@@ -1885,6 +1885,23 @@ async fn conversations(
     service.bind_folder_files(Arc::new(
         nessa_conversation::infrastructure::LocalFolderFiles,
     ));
+    // This computer's folder grants: one store, decided by Cedar
+    // (docs/state/services/gateway/directory-grants.md).
+    let directory_path = nessa_conversation::infrastructure::directory_grants_path(namespace);
+    let directory_grants = nessa_conversation::infrastructure::SqliteDirectoryGrants::open(
+        &directory_path,
+        clock.clone(),
+    )
+    .map_err(|cause| {
+        RunError::opening(crate::core::Dataset::AccessGrants, &directory_path, cause)
+    })?;
+    service.bind_directory_access(
+        Arc::new(nessa_conversation::application::DirectoryAccess::new(
+            Arc::new(directory_grants),
+            Arc::new(nessa_conversation::infrastructure::CedarDirectoryPolicyEvaluator),
+        )),
+        Arc::new(nessa_conversation::infrastructure::LocalDirectoryFiles),
+    );
     service.bind_setup_steps(setup_steps);
     let sign_in_evidence = Arc::new(SignInEvidenceStore::default());
     service.bind_sign_in_reports(Arc::new(SignInObserver::new(

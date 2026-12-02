@@ -9,6 +9,17 @@ use crate::application::{DirectoryEntry, DirectoryFiles, WalkRefusal, WalkedPath
 pub struct LocalDirectoryFiles;
 
 impl DirectoryFiles for LocalDirectoryFiles {
+    fn folder(&self, path: &str) -> Result<String, WalkRefusal> {
+        let canonical = std::fs::canonicalize(path).map_err(|_| WalkRefusal::Missing)?;
+        if !canonical.is_dir() {
+            return Err(WalkRefusal::Special);
+        }
+        canonical
+            .into_os_string()
+            .into_string()
+            .map_err(|_| WalkRefusal::Unsupported)
+    }
+
     fn walk(&self, root: &str, path: &str) -> Result<Box<dyn WalkedPath>, WalkRefusal> {
         imp::walk(root, path)
     }

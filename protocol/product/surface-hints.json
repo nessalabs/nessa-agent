@@ -379,6 +379,18 @@
     "readOnly": true,
     "destructive": false
   },
+  "directory.share": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "directory.revoke": {
+    "readOnly": false,
+    "destructive": true
+  },
+  "directory.grants": {
+    "readOnly": true,
+    "destructive": false
+  },
   "conversation.permissionRules": {
     "readOnly": true,
     "destructive": false

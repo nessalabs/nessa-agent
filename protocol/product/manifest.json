@@ -668,6 +668,24 @@
       "lane": "requests",
       "result": "ConversationSharesResult"
     },
+    "directory.share": {
+      "params": "DirectoryShareParams",
+      "grant": "credential.manage",
+      "lane": "requests",
+      "result": "DirectoryShareResult"
+    },
+    "directory.revoke": {
+      "params": "DirectoryRevokeParams",
+      "grant": "credential.manage",
+      "lane": "requests",
+      "result": "DirectoryRevokeResult"
+    },
+    "directory.grants": {
+      "params": null,
+      "grant": "credential.manage",
+      "lane": "requests",
+      "result": "DirectoryGrantsResult"
+    },
     "conversation.permissionRules": {
       "params": "ConversationPermissionRulesParams",
       "grant": "conversation.write",

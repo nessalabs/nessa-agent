@@ -6415,6 +6415,60 @@ pub struct PreviewOpenParams {
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct EmptyResult {}
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub enum DirectoryCapability {
+    #[serde(rename = "read")]
+    Read,
+    #[serde(rename = "write")]
+    Write,
+}
+impl DirectoryCapability {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Read => "read",
+            Self::Write => "write",
+        }
+    }
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct DirectoryShareParams {
+    pub request_id: String,
+    pub credential_id: String,
+    pub path: String,
+    pub capabilities: Vec<DirectoryCapability>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct DirectoryShareResult {
+    pub revision: u64,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct DirectoryRevokeParams {
+    pub request_id: String,
+    pub credential_id: String,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct DirectoryRevokeResult {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub revision: Option<u64>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct DirectoryGrant {
+    pub receiver_id: String,
+    pub revision: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub path: Option<String>,
+    pub capabilities: Vec<DirectoryCapability>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct DirectoryGrantsResult {
+    pub grants: Vec<DirectoryGrant>,
+}
 pub const MAX_PEERS: usize = 64;
 pub const MAX_ISSUE_COUNTS_PROJECTS: usize = 1024;
 pub const MAX_CONNECTION_CONVERSATION_SUBSCRIPTIONS: usize = 8;
@@ -6607,6 +6661,9 @@ pub mod product_method {
     pub const CONVERSATION_SHARE: &str = "conversation.share";
     pub const CONVERSATION_UNSHARE: &str = "conversation.unshare";
     pub const CONVERSATION_SHARES: &str = "conversation.shares";
+    pub const DIRECTORY_SHARE: &str = "directory.share";
+    pub const DIRECTORY_REVOKE: &str = "directory.revoke";
+    pub const DIRECTORY_GRANTS: &str = "directory.grants";
     pub const CONVERSATION_PERMISSION_RULES: &str = "conversation.permissionRules";
     pub const CONVERSATION_REVOKE_PERMISSION_RULE: &str = "conversation.revokePermissionRule";
     pub const WORKSPACE_PUBLISH: &str = "workspace.publish";
@@ -6891,7 +6948,7 @@ pub fn wire_shape_product_session_ready(value: &Value) -> bool {
         }) && object.get("methods").is_some_and(|field| {
             let _ = field;
             field.as_array().is_some_and(|items| {
-                items.len() <= 194
+                items.len() <= 197
                     && items.iter().all(|item| {
                         let _ = item;
                         item.is_string()
@@ -7026,6 +7083,9 @@ pub const PRODUCT_READY_METHODS: &[&str] = &[
     "conversation.share",
     "conversation.unshare",
     "conversation.shares",
+    "directory.share",
+    "directory.revoke",
+    "directory.grants",
     "conversation.permissionRules",
     "conversation.revokePermissionRule",
     "workspace.publish",
@@ -7399,6 +7459,12 @@ pub enum ProductMethod {
     ConversationUnshare,
     /// `conversation.shares`
     ConversationShares,
+    /// `directory.share`
+    DirectoryShare,
+    /// `directory.revoke`
+    DirectoryRevoke,
+    /// `directory.grants`
+    DirectoryGrants,
     /// `conversation.permissionRules`
     ConversationPermissionRules,
     /// `conversation.revokePermissionRule`
@@ -7683,6 +7749,9 @@ impl ProductMethod {
         ProductMethod::ConversationShare,
         ProductMethod::ConversationUnshare,
         ProductMethod::ConversationShares,
+        ProductMethod::DirectoryShare,
+        ProductMethod::DirectoryRevoke,
+        ProductMethod::DirectoryGrants,
         ProductMethod::ConversationPermissionRules,
         ProductMethod::ConversationRevokePermissionRule,
         ProductMethod::WorkspacePublish,
@@ -7888,6 +7957,9 @@ impl ProductMethod {
             "conversation.share" => Some(ProductMethod::ConversationShare),
             "conversation.unshare" => Some(ProductMethod::ConversationUnshare),
             "conversation.shares" => Some(ProductMethod::ConversationShares),
+            "directory.share" => Some(ProductMethod::DirectoryShare),
+            "directory.revoke" => Some(ProductMethod::DirectoryRevoke),
+            "directory.grants" => Some(ProductMethod::DirectoryGrants),
             "conversation.permissionRules" => Some(ProductMethod::ConversationPermissionRules),
             "conversation.revokePermissionRule" => {
                 Some(ProductMethod::ConversationRevokePermissionRule)
@@ -8094,6 +8166,9 @@ impl ProductMethod {
             ProductMethod::ConversationShare => "conversation.share",
             ProductMethod::ConversationUnshare => "conversation.unshare",
             ProductMethod::ConversationShares => "conversation.shares",
+            ProductMethod::DirectoryShare => "directory.share",
+            ProductMethod::DirectoryRevoke => "directory.revoke",
+            ProductMethod::DirectoryGrants => "directory.grants",
             ProductMethod::ConversationPermissionRules => "conversation.permissionRules",
             ProductMethod::ConversationRevokePermissionRule => "conversation.revokePermissionRule",
             ProductMethod::WorkspacePublish => "workspace.publish",
@@ -8296,6 +8371,9 @@ impl ProductMethod {
             ProductMethod::ConversationShare => Some("credential.manage"),
             ProductMethod::ConversationUnshare => Some("credential.manage"),
             ProductMethod::ConversationShares => Some("credential.manage"),
+            ProductMethod::DirectoryShare => Some("credential.manage"),
+            ProductMethod::DirectoryRevoke => Some("credential.manage"),
+            ProductMethod::DirectoryGrants => Some("credential.manage"),
             ProductMethod::ConversationPermissionRules => Some("conversation.write"),
             ProductMethod::ConversationRevokePermissionRule => Some("conversation.write"),
             ProductMethod::WorkspacePublish => Some("conversation.write"),
@@ -8497,6 +8575,9 @@ impl ProductMethod {
             ProductMethod::ConversationShare => ProductLane::Requests,
             ProductMethod::ConversationUnshare => ProductLane::Requests,
             ProductMethod::ConversationShares => ProductLane::Requests,
+            ProductMethod::DirectoryShare => ProductLane::Requests,
+            ProductMethod::DirectoryRevoke => ProductLane::Requests,
+            ProductMethod::DirectoryGrants => ProductLane::Requests,
             ProductMethod::ConversationPermissionRules => ProductLane::Requests,
             ProductMethod::ConversationRevokePermissionRule => ProductLane::Requests,
             ProductMethod::WorkspacePublish => ProductLane::Requests,
@@ -8713,6 +8794,9 @@ impl ProductMethod {
             ProductMethod::ConversationShare => Some(&["ConversationShareResult"]),
             ProductMethod::ConversationUnshare => Some(&["ConversationMutationResult"]),
             ProductMethod::ConversationShares => Some(&["ConversationSharesResult"]),
+            ProductMethod::DirectoryShare => Some(&["DirectoryShareResult"]),
+            ProductMethod::DirectoryRevoke => Some(&["DirectoryRevokeResult"]),
+            ProductMethod::DirectoryGrants => Some(&["DirectoryGrantsResult"]),
             ProductMethod::ConversationPermissionRules => {
                 Some(&["ConversationPermissionRulesResult"])
             }
@@ -9177,6 +9261,16 @@ impl ProductMethod {
             ProductMethod::ConversationShares => ProductParams::ConversationShares(
                 serde_json::from_value(params).map_err(|_| ParamsRefused)?,
             ),
+            ProductMethod::DirectoryShare => ProductParams::DirectoryShare(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
+            ProductMethod::DirectoryRevoke => ProductParams::DirectoryRevoke(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
+            ProductMethod::DirectoryGrants => match params {
+                Value::Object(fields) if fields.is_empty() => ProductParams::DirectoryGrants,
+                _ => return Err(ParamsRefused),
+            },
             ProductMethod::ConversationPermissionRules => {
                 ProductParams::ConversationPermissionRules(
                     serde_json::from_value(params).map_err(|_| ParamsRefused)?,
@@ -9570,6 +9664,9 @@ pub enum ProductParams {
     ConversationShare(ConversationShareParams),
     ConversationUnshare(ConversationUnshareParams),
     ConversationShares(ConversationSharesParams),
+    DirectoryShare(DirectoryShareParams),
+    DirectoryRevoke(DirectoryRevokeParams),
+    DirectoryGrants,
     ConversationPermissionRules(ConversationPermissionRulesParams),
     ConversationRevokePermissionRule(ConversationRevokePermissionRuleParams),
     WorkspacePublish(WorkspacePublishParams),
@@ -9789,6 +9886,9 @@ impl ProductParams {
             ProductParams::ConversationShare(_) => ProductMethod::ConversationShare,
             ProductParams::ConversationUnshare(_) => ProductMethod::ConversationUnshare,
             ProductParams::ConversationShares(_) => ProductMethod::ConversationShares,
+            ProductParams::DirectoryShare(_) => ProductMethod::DirectoryShare,
+            ProductParams::DirectoryRevoke(_) => ProductMethod::DirectoryRevoke,
+            ProductParams::DirectoryGrants => ProductMethod::DirectoryGrants,
             ProductParams::ConversationPermissionRules(_) => {
                 ProductMethod::ConversationPermissionRules
             }

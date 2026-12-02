@@ -6420,3 +6420,84 @@ pub(super) fn without_clock(list: &Value) -> Value {
     );
     list
 }
+
+/// directory.share names an active paired device of the owner, by its
+/// canonical folder; a revoked grant stays listed, without its folder.
+#[cfg(unix)]
+#[tokio::test]
+async fn the_owner_shares_and_revokes_one_folder_with_a_paired_device() {
+    use crate::conversation::application::DirectoryAccess;
+    use crate::conversation::infrastructure::{
+        directory_grants_path, CedarDirectoryPolicyEvaluator, LocalDirectoryFiles,
+        SqliteDirectoryGrants,
+    };
+    use std::os::unix::fs::PermissionsExt;
+    let fixture = SubscriptionFixture::new()
+        .await
+        .with_devices(Devices::new(&[
+            ("phone", "phone-receiver", "principal", true),
+            ("stranger", "stranger", "someone-else", true),
+            ("gone", "gone", "principal", false),
+        ]));
+    *fixture.authority.snapshot.lock().unwrap() =
+        snapshot(MembershipRole::Admin, MembershipStatus::Active);
+    grants(&fixture.authority, &["server.read", "credential.manage"]);
+    let store = TempDir::new().unwrap();
+    std::fs::set_permissions(store.path(), std::fs::Permissions::from_mode(0o700)).unwrap();
+    let path = directory_grants_path(store.path());
+    nessa_local_storage::create_directory(path.parent().unwrap()).unwrap();
+    struct Ticks;
+    impl nessa_auth::application::ports::Clock for Ticks {
+        fn unix_milliseconds(&self) -> u64 {
+            1_700_000_000_000
+        }
+    }
+    let grants = SqliteDirectoryGrants::open(&path, Arc::new(Ticks)).unwrap();
+    fixture.service.bind_directory_access(
+        Arc::new(DirectoryAccess::new(
+            Arc::new(grants),
+            Arc::new(CedarDirectoryPolicyEvaluator),
+        )),
+        Arc::new(LocalDirectoryFiles),
+    );
+    let folder = TempDir::new().unwrap();
+    let canonical = std::fs::canonicalize(folder.path()).unwrap();
+    let share = |credential: &str, path: &str| {
+        json!({"requestId": format!("share-{credential}"), "credentialId": credential, "path": path, "capabilities": ["read", "write"]})
+    };
+    let shown = folder.path().join(".").to_str().unwrap().to_owned();
+    for credential in ["stranger", "gone", "nobody"] {
+        let answer = fixture.call("directory.share", share(credential, &shown)).await;
+        assert_eq!(answer["error"]["code"], "share_target_not_paired", "{answer}");
+    }
+    let answer = fixture
+        .call("directory.share", share("phone", "/no/such/folder"))
+        .await;
+    assert_eq!(answer["error"]["code"], "not_found", "{answer}");
+    let answer = fixture.call("directory.share", share("phone", &shown)).await;
+    assert!(answer["payload"]["revision"].as_u64().unwrap() > 0, "{answer}");
+    let listed = fixture.call("directory.grants", json!({})).await;
+    assert_eq!(
+        listed["payload"]["grants"],
+        json!([{
+            "receiverId": "phone-receiver",
+            "revision": answer["payload"]["revision"],
+            "path": canonical.to_str().unwrap(),
+            "capabilities": ["read", "write"],
+        }]),
+        "{listed}"
+    );
+    let revoke = json!({"requestId": "revoke-phone", "credentialId": "phone"});
+    let revoked = fixture.call("directory.revoke", revoke.clone()).await;
+    assert!(revoked["payload"]["revision"].as_u64().unwrap() > 0, "{revoked}");
+    let again = fixture
+        .call(
+            "directory.revoke",
+            json!({"requestId": "revoke-again", "credentialId": "phone"}),
+        )
+        .await;
+    assert_eq!(again["payload"], json!({}), "{again}");
+    let listed = fixture.call("directory.grants", json!({})).await;
+    assert_eq!(listed["payload"]["grants"][0]["capabilities"], json!([]));
+    assert!(listed["payload"]["grants"][0].get("path").is_none());
+}
