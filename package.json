@@ -72,6 +72,7 @@
     "test:e2e:chaos": "node verification/desktop/scripts/conversation-chaos.mjs",
     "test:scale": "node scripts/scale/gateway-scale.mjs",
     "verify:desktop": "node verification/desktop/scripts/run-all.mjs",
+    "check:layout-shift": "node verification/desktop/scripts/layout-shift.mjs",
     "verify:desktop:test": "node --test verification/desktop/scripts/lib/*.test.mjs",
     "verify:desktop:smoke": "node verification/desktop/scripts/smoke.mjs",
     "verify:desktop:perf": "node verification/desktop/scripts/perf-budget.mjs",

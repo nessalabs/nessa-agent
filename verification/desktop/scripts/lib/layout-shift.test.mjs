@@ -1,0 +1,156 @@
+import assert from "node:assert/strict"
+import { test } from "node:test"
+
+import {
+  SLOW_4G,
+  approxShiftValue,
+  exitStatus,
+  interactiveMoves,
+  isExpected,
+  markExpected,
+  msUntilLengthChange,
+  sessionScore,
+} from "./layout-shift.mjs"
+
+const source = (over = {}) => ({
+  node: "button",
+  interactive: true,
+  inRegion: true,
+  region: ".settings",
+  from: { x: 0, y: 0, w: 40, h: 20 },
+  to: { x: 0, y: 12, w: 40, h: 20 },
+  ...over,
+})
+
+const shift = (over = {}) => ({
+  t: 1000,
+  value: 0.05,
+  afterInput: false,
+  sources: [source()],
+  ...over,
+})
+
+test("the session score drops a gap over a second and a window over five seconds", () => {
+  const gapped = [
+    { t: 0, value: 0.04, expected: false },
+    { t: 400, value: 0.04, expected: false },
+    { t: 1500, value: 0.2, expected: false },
+    { t: 7000, value: 0.01, expected: false },
+  ]
+  assert.equal(sessionScore(gapped), 0.2)
+  const spanned = [0, 900, 1800, 2700, 3600, 4500, 5400].map((t) => ({
+    t,
+    value: 0.01,
+    expected: false,
+  }))
+  assert.equal(sessionScore(spanned), 0.06)
+})
+
+test("an expected shift is outside the score", () => {
+  assert.equal(
+    sessionScore([
+      { t: 0, value: 0.4, expected: true },
+      { t: 100, value: 0.05, expected: false },
+    ]),
+    0.05,
+  )
+})
+
+test("a click pardons its region for 500 ms and nothing after that", () => {
+  const steps = [{ at: 1000, until: 4000, region: ".settings", streaming: false }]
+  assert.equal(isExpected(shift({ t: 1400 }), steps), true)
+  assert.equal(isExpected(shift({ t: 1600 }), steps), false)
+  assert.equal(
+    isExpected(shift({ t: 1200, sources: [source({ inRegion: false })] }), steps),
+    false,
+  )
+})
+
+test("streaming pardons the named region past 500 ms and not a neighbor", () => {
+  const steps = [{ at: 0, until: 5000, region: ".workspace-transcript", streaming: true }]
+  const inside = shift({
+    t: 1600,
+    sources: [source({ region: ".workspace-transcript" })],
+  })
+  const beside = shift({
+    t: 1600,
+    sources: [
+      source({ region: ".workspace-transcript" }),
+      source({ node: "textarea", region: ".workspace-transcript", inRegion: false }),
+    ],
+  })
+  assert.equal(isExpected(inside, steps), true)
+  assert.equal(isExpected(beside, steps), false)
+})
+
+test("a row that leaves the overview is the click, and a removed neighbor is not", () => {
+  const steps = [
+    {
+      at: 0,
+      until: 2000,
+      region: ".workspace-overview-layer, .workspace-content",
+      streaming: true,
+    },
+  ]
+  const gone = source({
+    inRegion: false,
+    region: "",
+    to: { x: 0, y: 0, w: 0, h: 0 },
+  })
+  assert.equal(isExpected(shift({ t: 800, sources: [gone] }), steps), true)
+  const stayed = source({ inRegion: false, region: "" })
+  assert.equal(isExpected(shift({ t: 800, sources: [stayed] }), steps), false)
+})
+
+test("an empty region and recent input pardon nothing", () => {
+  const steps = [{ at: 0, until: 50_000, region: "", streaming: false }]
+  assert.equal(isExpected(shift({ t: 100, afterInput: true }), steps), false)
+  assert.equal(isExpected(shift({ t: 100, afterInput: true }), []), false)
+})
+
+test("a stamped region from another step does not match", () => {
+  const steps = [{ at: 0, until: 500, region: ".settings", streaming: false }]
+  assert.equal(
+    isExpected(
+      shift({ t: 200, sources: [source({ region: ".agents-overview" })] }),
+      steps,
+    ),
+    false,
+  )
+})
+
+test("the move limit catches a small score that still moves a button", () => {
+  const [marked] = markExpected([shift({ t: 0, value: 0.001 })], [])
+  const moves = interactiveMoves([marked], 8)
+  assert.equal(moves.length, 1)
+  assert.equal(exitStatus([{ unexpectedCls: 0.001, moves, cannotRun: false }], 0.1), 1)
+})
+
+test("exit 2 is a page that could not be measured when the score held", () => {
+  assert.equal(exitStatus([{ unexpectedCls: 0, moves: [], cannotRun: true }], 0.1), 2)
+  assert.equal(exitStatus([{ unexpectedCls: 0, moves: [], cannotRun: false }], 0.1), 0)
+  assert.equal(exitStatus([], 0.1), 2)
+})
+
+test("length changes of the live clock are the waits", () => {
+  assert.equal(msUntilLengthChange("8s"), 2500)
+  assert.equal(msUntilLengthChange("9s"), 1500)
+  assert.equal(msUntilLengthChange("38s"), 22500)
+  assert.equal(msUntilLengthChange("1m 9s"), 1500)
+  assert.equal(msUntilLengthChange("1m 20s"), 40500)
+  assert.equal(msUntilLengthChange("soon"), 50_000)
+})
+
+test("the WebKit approximation is impact times distance", () => {
+  const value = approxShiftValue(
+    { x: 0, y: 0, w: 100, h: 100 },
+    { x: 0, y: 50, w: 100, h: 100 },
+    { w: 1000, h: 1000 },
+  )
+  assert.equal(Number(value.toFixed(4)), 0.0005)
+})
+
+test("Slow 4G keeps the latency the check throttles to", () => {
+  assert.equal(SLOW_4G.latency, 562.5)
+  assert.ok(SLOW_4G.downloadThroughput > 0)
+})

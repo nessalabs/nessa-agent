@@ -87,6 +87,7 @@ export const css = {
   sendFailure: "[data-send-failure]", // the overview reply pill's card for a message that did not go
   unsent: "[data-unsent].workspace-unsent", // the row under a chat's message that did not go
   transcript: ".workspace-transcript", // class
+  liveTime: ".workspace-live-time", // class: how long the open agent has been at it
   message: ".workspace-message[data-role]", // class: one message in a transcript; data-role is user, agent or note
   dock: ".workspace-dock", // class: a conversation's composer, at its pane's foot — and a new session's home's, docked there in a small pane
   conversationDock: ".workspace-conversation .workspace-dock", // class: a conversation's composer, never a home's
@@ -247,6 +248,8 @@ export const css = {
   // Agents overview (always offered: the sidebar's entry and ⇧⌘A)
   overviewEntry: ".workspace-sidebar .agents-overview-entry", // class: the sidebar's "Agents"
   overview: ".agents-overview", // class
+  overviewLayer: ".workspace-overview-layer", // class: the cover over the list and the panes
+  workspaceContent: ".workspace-content", // class: the list and the panes the cover stands over
   issuesProjectRow: ".issues-side [aria-labelledby='issues-side-projects'] [data-row]", // a project's row in the Issues sidebar
   projectPage: ".project-page", // class: a project's page in the Issues layout
   projectTab: ".project-tabs [role='tab']", // a tab on a project's page, by data-tab
@@ -1178,6 +1181,14 @@ export const composerControls = {
   pickerNote: '.desktop-tip-anchor:has(> [data-slot="model-level-picker-trigger"])',
   /** Words of the picker's note for a switch to an agent not signed in where the chat runs (`composer-model.ts`). */
   signInRequired: "isn’t signed in where this chat runs",
+}
+
+/**
+ * A session row by its id. Kept off `css` because that object is passed into
+ * the page, and a function there cannot be serialized.
+ */
+export function sessionRowById(id) {
+  return `[data-session-row="${id}"]`
 }
 
 /** Deterministic production-hook/component ordering fixture for #1087. */
