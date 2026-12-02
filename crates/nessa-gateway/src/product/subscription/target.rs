@@ -1108,6 +1108,7 @@ mod tests {
             ask: None,
             running_since_ms: None,
             plan: None,
+            questions: None,
         }
     }
 

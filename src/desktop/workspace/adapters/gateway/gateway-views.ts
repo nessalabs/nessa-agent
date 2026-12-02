@@ -27,6 +27,7 @@ import {
   type LinkedFile,
   type ConversationPermission,
   type ConversationReviewEntry,
+  type ConversationQuestionEntry,
   type QuestionDetail,
   type ReviewDetail,
   type ConversationSummary,
@@ -183,6 +184,8 @@ export interface SummaryContext {
   readonly waitingOnPerson: boolean
   /** A gateway time moved onto this window's clock, by the newest list frame's offset. */
   readonly onWindowClock: (gatewayMs: number) => number
+  /** All each question the row lists asks, as read so far (`questionDetails`). */
+  readonly questionDetails?: readonly QuestionDetail[]
 }
 
 /** A list row as the session's summary, without the revision the adapter mints for it. */
@@ -198,7 +201,11 @@ export function summaryFrom(
     // An ask waits on the person whether or not the window follows it: the
     // row says so, unlike a review, which only a followed view shows.
     status:
-      context.waitingOnPerson || row.ask ? "needs-you" : row.running ? "running" : "idle",
+      context.waitingOnPerson || row.ask || row.questions?.length
+        ? "needs-you"
+        : row.running
+          ? "running"
+          : "idle",
     startedAt: row.createdAtMs,
     updatedAt: row.updatedAtMs,
     preview: row.preview ?? "",
@@ -208,6 +215,9 @@ export function summaryFrom(
       ? {
           ask: askFrom(row.ask),
         }
+      : {}),
+    ...(row.questions?.length
+      ? { questions: questionsFrom(row.questions, context.questionDetails ?? []) }
       : {}),
     ...(row.running && row.runningSinceMs !== undefined
       ? { runningSince: context.onWindowClock(row.runningSinceMs) }
@@ -237,6 +247,8 @@ export function askFrom(ask: WireOwnerAsk): OwnerAsk {
     reason: ask.reason,
     ...(ask.summary === undefined ? {} : { summary: ask.summary }),
     ...(ask.autoPick === undefined ? {} : { autoPick: ask.autoPick }),
+    ...(ask.background === undefined ? {} : { background: ask.background }),
+    ...(ask.steps?.length ? { steps: [...ask.steps] } : {}),
     ...(ask.access
       ? { access: { mode: ask.access.mode, grants: [...ask.access.grants] } }
       : {}),
@@ -266,6 +278,18 @@ const sameField: {
   unread: Object.is,
   // An ask is never changed in place: a new one has a new id.
   ask: (a, b) => a?.askId === b?.askId,
+  // A question is never changed in place either: a new one has a new key,
+  // and it changes only as all it asks is read.
+  questions: (a, b) =>
+    (a?.length ?? 0) === (b?.length ?? 0) &&
+    (a ?? []).every((each, index) => {
+      const other = b?.[index]
+      return (
+        each.key === other?.key &&
+        each.loading === other?.loading &&
+        each.questionId === other?.questionId
+      )
+    }),
   runningSince: Object.is,
   plan: (a, b) =>
     a?.completed === b?.completed &&
@@ -895,7 +919,7 @@ export function transcriptFrom(
     ...(view.usageLimitAutoContinue === undefined
       ? {}
       : { usageLimitAutoContinue: view.usageLimitAutoContinue }),
-    questions: questionsFrom(view, questionDetails),
+    questions: questionsFrom(view.questions, questionDetails),
     interactionNotice: reportedText(view.interactionViewError),
     latestInputId,
     ...(history ? { history } : {}),
@@ -942,12 +966,12 @@ function reportedText(value: string | undefined): string | undefined {
  * then the card offers no answer (`loading`).
  */
 function questionsFrom(
-  view: ConversationView,
+  entries: readonly ConversationQuestionEntry[],
   details: readonly QuestionDetail[],
 ): readonly TranscriptQuestion[] {
   const questions: TranscriptQuestion[] = []
   const read = new Map(details.map((detail) => [detail.entry.question, detail]))
-  for (const entry of view.questions) {
+  for (const entry of entries) {
     const detail = read.get(entry.question)
     if (detail?.state !== "loaded") {
       questions.push({
