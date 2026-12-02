@@ -20,6 +20,7 @@ mod records;
 mod reply_styles;
 mod running;
 mod scheduled_messages;
+mod sign_in;
 mod terminals;
 mod thread_report_admission;
 mod thread_reports;
@@ -1147,6 +1148,8 @@ struct Inner {
     /// What each credential was issued to, for telling which device sent a
     /// turn. Unbound reads every device as unknown.
     credential_devices: OnceLock<Arc<dyn nessa_auth::application::pairing::CredentialDeviceSource>>,
+    /// Where each settled turn's sign-in outcome goes. Unbound reports nothing.
+    sign_in_reports: OnceLock<Arc<dyn super::sign_in_reports::AgentSignInReports>>,
     /// Cedar for the gateway usage-limit preference. Unbound refuses the change.
     preference_policy:
         OnceLock<Arc<dyn super::usage_limit_policy::UsageLimitPreferencePolicyEvaluator>>,
@@ -1728,6 +1731,7 @@ impl ConversationService {
                 credential_devices: OnceLock::new(),
                 telemetry: OnceLock::new(),
                 preference_policy: OnceLock::new(),
+                sign_in_reports: OnceLock::new(),
                 schedule_wakeup: Arc::new(Notify::new()),
                 auto_pick_wakeup: Notify::new(),
                 auto_pick_failures: std::sync::Mutex::default(),

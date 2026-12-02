@@ -5766,6 +5766,15 @@ const steps = {
       (await run.page.locator(".provider-sign-in").count()) > 0
     )
       failures.push("the sign-in card stayed after the next message")
+    // A turn that worked replaces the refusal, so setup says what the
+    // machine says again.
+    if (step.after === "signIn") {
+      const said = await waitForReadiness(run, run.readinessBaseline)
+      if (said !== run.readinessBaseline)
+        failures.push(
+          `after a turn worked setup said ${said}, not ${run.readinessBaseline} as before the refusal`,
+        )
+    }
   },
 
   async permission(run, step, failures) {
@@ -6388,6 +6397,39 @@ const steps = {
   },
 
   async signIn(run, step, failures) {
+    // The machine holds a credential the agent then refuses, as an expired
+    // login does: setup says sign in until the credential changes or a turn
+    // works (docs/state/services/gateway/agent-sign-in-evidence.md).
+    run.readinessBaseline = await readiness(run)
+    const credential = agentCredentialsFile(run)
+    mkdirSync(dirname(credential), { recursive: true })
+    writeFileSync(credential, JSON.stringify({ stress: "refused" }))
+    try {
+      const before = await waitForReadiness(run, "ready")
+      if (before !== "ready")
+        failures.push(`with a credential on the machine setup said ${before}, not ready`)
+      await steps.signInRefusal(run, step, failures)
+      const refused = await waitForReadiness(run, "needs-authentication")
+      if (refused !== "needs-authentication")
+        failures.push(
+          `after a sign-in refusal setup said ${refused}, not needs-authentication`,
+        )
+      // Codex signs in with this file, so rewriting it is signing in again.
+      // Claude's turns here use the key the gateway holds, so a new file is
+      // not a new sign-in and the refusal still stands.
+      writeFileSync(credential, JSON.stringify({ stress: "signed in again" }))
+      const wanted = run.stack.agent === "codex" ? "ready" : "needs-authentication"
+      const again = await waitForReadiness(run, "ready")
+      if (again !== wanted)
+        failures.push(
+          `after the credentials file changed setup said ${again}, not ${wanted}`,
+        )
+    } finally {
+      rmSync(credential, { force: true })
+    }
+  },
+
+  async signInRefusal(run, step, failures) {
     const text = prompt(run, step.expired ? STRESS.loginExpired : STRESS.signIn, step)
     const seen = await send(run, run.main.id, text, failures)
     const settledTurn = await settled(run, run.main.id, seen, text, "failed", failures)
@@ -18809,6 +18851,35 @@ async function pickerOffers(page, failures) {
       `pointing at Claude after choosing Codex turned the picture to ${JSON.stringify(await cards())}`,
     )
   await page.mouse.move(1, 1)
+}
+
+/** Where the stack's agent keeps its credentials file under the gateway's home. */
+function agentCredentialsFile(run) {
+  const home = join(run.stack.gateway.directory, "home")
+  return run.stack.agent === "codex"
+    ? join(home, ".codex", "auth.json")
+    : join(home, ".claude", ".credentials.json")
+}
+
+/** What the gateway's own setup route says about the stack's agent now. */
+async function readiness(run) {
+  const response = await fetch(`${run.stack.gateway.url}/onboarding/agents`).catch(
+    (error) => ({ ok: false, status: error.message }),
+  )
+  return response.ok
+    ? (await response.json()).agents.find((each) => each.id === run.stack.agent)
+        ?.readiness
+    : `no answer (${response.status})`
+}
+
+/**
+ * The setup route's answer for the stack's agent, waited on until it says
+ * `wanted` or ten seconds pass. Returns the last answer.
+ */
+async function waitForReadiness(run, wanted) {
+  let said
+  await waitFor(async () => (said = await readiness(run)) === wanted, 10_000)
+  return said
 }
 
 /**

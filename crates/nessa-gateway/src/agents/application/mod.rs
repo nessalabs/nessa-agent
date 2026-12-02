@@ -24,4 +24,6 @@ pub use ports::{
 mod readiness;
 pub use readiness::ReadAgentReadiness;
 mod shared_readiness;
+mod sign_in_evidence;
 pub use shared_readiness::{ReadingFailure, SharedAgentReadiness, READINESS_DEADLINE};
+pub use sign_in_evidence::{RefusedSignIns, SignInEvidenceStore, SignInObserver};
