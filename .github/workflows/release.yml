@@ -50,6 +50,15 @@ on:
         description: "Existing release tag to build, e.g. v0.1.0"
         required: true
         type: string
+  # How a version bump merged to main becomes a release: tag-release.yml makes
+  # the tag once main's checks pass on that commit, and calls this, because a
+  # tag made with a workflow's own token starts no workflow by itself.
+  workflow_call:
+    inputs:
+      tag:
+        description: "Existing release tag to build, e.g. v0.2.1"
+        required: true
+        type: string
 
 # Least privilege by default. Only the job that writes the draft release asks
 # for more, and it is the only job holding a token that can.
