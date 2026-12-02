@@ -528,7 +528,7 @@ export interface Activity {
 
 export interface Transcript {
   readonly modelControl?: ModelControl
-  /** The agent's plan, from its newest `update_plan` call (`agent-plan.ts`). */
+  /** The agent's plan, as the gateway read it from its newest accepted `update_plan` call. */
   readonly plan?: AgentPlan
   readonly sessionId: string
   readonly messages: readonly Message[]

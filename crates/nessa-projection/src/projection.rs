@@ -5,6 +5,10 @@ use nessa_protocol::agents::AgentId;
 use nessa_protocol::conversation::domain::{
     ConversationApprovalMode, ConversationId, LATEST_TIME_MS,
 };
+use nessa_protocol::conversation::plan::{
+    checked, finished, is_plan_call, plan_arguments, ConversationAgentPlan, ConversationPlanStep,
+    PLAN_SERVER, PLAN_TOOL,
+};
 use nessa_protocol::conversation::view::{
     ConversationAnswerOption, ConversationApprovalModeChangeView, ConversationArtifact,
     ConversationAsked, ConversationCapabilities, ConversationEarlier, ConversationHandoffKind,
@@ -339,6 +343,23 @@ pub struct Projection {
     /// clipped tool id, so a call's later updates find it without a scan.
     /// Rows only leave with their message, and the map is rebuilt then.
     tool_rows: HashMap<(String, String), usize>,
+    /// Each `update_plan` call heard, by execution and clipped tool id, in
+    /// the order first heard. Kept when the call's row is let go, so a plan
+    /// outlives the turns the view lists and a replayed older call does not
+    /// pass a newer one.
+    plan_calls: HashMap<(String, String), u64>,
+    /// The newest plan call accepted: completed, with a plan
+    /// `nessa_protocol::conversation::plan::checked` accepts. Read into
+    /// [`ConversationView::plan`] when the view is read.
+    plan: Option<AcceptedPlan>,
+}
+
+#[derive(Clone, Debug)]
+struct AcceptedPlan {
+    order: u64,
+    execution_id: String,
+    tool_id: String,
+    steps: Vec<ConversationPlanStep>,
 }
 pub fn clipped(value: &str, bytes: usize) -> String {
     let mut end = value.len().min(bytes);
@@ -837,6 +858,8 @@ impl Projection {
                 .map(|snapshot| steering_points(&snapshot.invocations))
                 .unwrap_or_default(),
             tool_rows: HashMap::new(),
+            plan_calls: HashMap::new(),
+            plan: None,
             view: ConversationView {
                 selection: None,
                 approval_mode_change: None,
@@ -849,6 +872,7 @@ impl Projection {
                 permissions: Vec::new(),
                 questions: Vec::new(),
                 tools: Vec::new(),
+                plan: None,
                 runtime: None,
                 capabilities,
                 lifecycle: ConversationLifecycle {
@@ -903,6 +927,9 @@ impl Projection {
         if let Some(snapshot) = snapshot {
             // The turns before the window are read as earlier turns.
             projection.view.earlier = snapshot.invocations.len() > MAX_MESSAGES;
+            projection.seed_plan(
+                &snapshot.invocations[..snapshot.invocations.len().saturating_sub(MAX_MESSAGES)],
+            );
             // The turn running here is listed however many turns came after
             // it: it is the one a person stops, and a queue longer than the
             // window would otherwise hide it (`ensure_message` never drops it).
@@ -1947,10 +1974,106 @@ impl Projection {
                         ToolStatus::Pending | ToolStatus::Running => tool.ended_at_ms = None,
                     }
                 }
+                if is_plan_call(tool.mcp.as_ref()) {
+                    let accepted = (tool.status == "completed")
+                        .then(|| plan_arguments(tool))
+                        .flatten()
+                        .and_then(|arguments| checked(arguments).ok());
+                    let call = (tool.execution_id.clone(), tool.tool_id.clone());
+                    self.observe_plan(call, accepted);
+                }
             }
         }
         self.bump();
     }
+    /// A plan call's newest report: `accepted` holds its plan once it
+    /// completed with one the plan's own check accepts. The newest call
+    /// heard that was accepted is the plan; when that call is reported again
+    /// and no longer accepted, there is none until another is.
+    fn observe_plan(
+        &mut self,
+        call: (String, String),
+        accepted: Option<Vec<ConversationPlanStep>>,
+    ) {
+        let next = self.plan_calls.len() as u64;
+        let order = *self.plan_calls.entry(call.clone()).or_insert(next);
+        let current = self.plan.as_ref().map(|plan| plan.order);
+        match accepted {
+            Some(steps) if current.is_none_or(|current| order >= current) => {
+                self.plan = Some(AcceptedPlan {
+                    order,
+                    execution_id: call.0,
+                    tool_id: call.1,
+                    steps,
+                });
+            }
+            None if current == Some(order) => self.plan = None,
+            _ => {}
+        }
+    }
+
+    /// The plan as the turns before the window left it: the newest of them
+    /// with an accepted plan call, read alone. Only a turn that made a plan
+    /// call is read, so a history with none costs one pass over its events.
+    fn seed_plan(&mut self, records: &[InvocationRecord]) {
+        let plans = |record: &InvocationRecord| {
+            record.events.iter().any(|event| match event.update() {
+                ExecutionUpdate::Tool(update) => update
+                    .mcp_tool()
+                    .is_some_and(|tool| tool.server() == PLAN_SERVER && tool.tool() == PLAN_TOOL),
+                _ => false,
+            })
+        };
+        for record in records.iter().rev().filter(|record| plans(record)) {
+            let mut alone = Projection::new(
+                self.view.conversation_id.clone(),
+                ConversationCapabilities::read_only(),
+                None,
+            );
+            alone.record(record, false);
+            if let Some(mut plan) = alone.plan {
+                plan.order = 0;
+                self.plan_calls
+                    .insert((plan.execution_id.clone(), plan.tool_id.clone()), 0);
+                self.plan = Some(plan);
+                return;
+            }
+        }
+    }
+
+    /// The plan to show beside `messages`: none when the call cleared it, or
+    /// when it is finished and a turn the person started came after its own.
+    /// A steering message or a turn sent again carries on a turn already
+    /// listed, so it is not a later one.
+    fn plan_view(&self, messages: &[ConversationMessage]) -> Option<ConversationAgentPlan> {
+        let plan = self.plan.as_ref().filter(|plan| !plan.steps.is_empty())?;
+        let from = messages
+            .iter()
+            .position(|message| message.execution_id == plan.execution_id);
+        let after = match from {
+            Some(at) => &messages[at + 1..],
+            None => messages,
+        };
+        let later = after
+            .iter()
+            .any(|message| message.steering_target.is_none() && message.resumed_from.is_none());
+        if finished(&plan.steps) && later {
+            return None;
+        }
+        let running = messages[from.unwrap_or(0)..].iter().any(|message| {
+            matches!(
+                message.status,
+                ConversationMessageStatus::Running | ConversationMessageStatus::Queued
+            )
+        });
+        Some(ConversationAgentPlan {
+            version: format!("{}/{}", plan.execution_id, plan.tool_id),
+            execution_id: plan.execution_id.clone(),
+            steps: plan.steps.clone(),
+            running,
+        })
+    }
+
     fn record(&mut self, record: &InvocationRecord, restarted: bool) {
         let id = record.request.execution_id.as_str();
         if let Some((target, offset)) = steering_point(record) {
@@ -2081,6 +2204,7 @@ impl Projection {
         change: Option<ConversationApprovalModeChangeView>,
     ) -> ConversationView {
         let mut view = self.view.clone();
+        view.plan = self.plan_view(&view.messages);
         if let Some(change) = change {
             let digest = Sha256::digest(
                 format!(
@@ -2812,6 +2936,10 @@ mod tool_part_tests;
 #[cfg(test)]
 #[path = "../tests/earlier_turns.rs"]
 mod earlier_turn_tests;
+
+#[cfg(test)]
+#[path = "../tests/plan.rs"]
+mod plan_tests;
 
 /// The words the person sent with a turn: a successor turn's own text opens
 /// with a notice for the model, which is dropped. The queued preview and the

@@ -1115,6 +1115,8 @@ pub struct ConversationView {
     pub pending: Vec<ConversationPending>,
     pub permissions: Vec<ConversationReviewEntry>,
     pub tools: Vec<ConversationTool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub plan: Option<ConversationAgentPlan>,
     pub capabilities: ConversationCapabilities,
     pub lifecycle: ConversationLifecycle,
     pub truncated: bool,
@@ -3990,6 +3992,22 @@ impl ConversationMessageRetiredReason {
             Self::Withdrawn => "withdrawn",
         }
     }
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ConversationAgentPlan {
+    pub version: String,
+    pub execution_id: String,
+    pub steps: Vec<ConversationPlanStep>,
+    pub running: bool,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ConversationPlanStep {
+    pub text: String,
+    pub status: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub note: Option<String>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]

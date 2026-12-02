@@ -1,23 +1,21 @@
 //! `update_plan`: the agent's plan for its turn, drawn natively in the chat's
 //! composer tray. The call is the record: Nessa keeps nothing beside the
-//! saved tool call, and the newest successful call in a conversation is its
-//! plan. The tool only checks the plan's shape and answers it.
-use crate::mcp_servers::owner_ask::parse;
-use serde::Deserialize;
+//! saved tool call. What a valid plan is belongs to
+//! `nessa_protocol::conversation::plan`, which the view reads the call with.
+use nessa_protocol::conversation::plan::{
+    self, ConversationPlanStatus, ConversationPlanStep, MAX_PLAN_BYTES, MAX_PLAN_STEPS,
+    MAX_PLAN_TEXT_CHARS, PLAN_TOOL,
+};
 use serde_json::{json, Value};
 
-pub const UPDATE_PLAN_TOOL: &str = "update_plan";
-pub const MAX_PLAN_STEPS: usize = 64;
-pub const MAX_PLAN_TEXT_CHARS: usize = 200;
-
 pub(super) fn is_plan_tool(tool: &str) -> bool {
-    tool == UPDATE_PLAN_TOOL
+    tool == PLAN_TOOL
 }
 
 pub(super) fn definition() -> Value {
     json!({
-        "name": UPDATE_PLAN_TOOL,
-        "description": format!("Keep the person's view of your plan current. Give every step of the plan in order, each a few words of what it is and its status: pending (not started), in_progress (being worked on now), done, failed (could not be done) or skipped (you decided not to do it after all). Add a one-line note to a failed or skipped step saying why. The plan shows above the chat's composer, where the person always sees it. Call it when you start work that takes more than a couple of steps, and again whenever a step starts, finishes, fails or is dropped: each call replaces the whole plan. Keep a skipped step in the list rather than removing it. Use this tool rather than a todo or plan tool of your own. At most {MAX_PLAN_STEPS} steps; a step's text and note are one line of at most {MAX_PLAN_TEXT_CHARS} characters (plan_too_long, plan_step_text, plan_step_note). An empty list clears the plan."),
+        "name": PLAN_TOOL,
+        "description": format!("Keep the person's view of your plan current. Give every step of the plan in order, each a few words of what it is and its status: pending (not started), in_progress (being worked on now), done, failed (could not be done) or skipped (you decided not to do it after all). Add a one-line note to a failed or skipped step saying why. The plan shows above the chat's composer, where the person always sees it. Call it when you start work that takes more than a couple of steps, and again whenever a step starts, finishes, fails or is dropped: each call replaces the whole plan. Keep a skipped step in the list rather than removing it. Use this tool rather than a todo or plan tool of your own. At most {MAX_PLAN_STEPS} steps and {MAX_PLAN_BYTES} bytes in all; a step's text and note are one line of at most {MAX_PLAN_TEXT_CHARS} characters (plan_too_long, plan_step_text, plan_step_note). An empty list clears the plan."),
         "inputSchema": {
             "type": "object",
             "properties": {
@@ -43,66 +41,24 @@ pub(super) fn definition() -> Value {
     })
 }
 
-#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq)]
-#[serde(rename_all = "snake_case")]
-pub(super) enum PlanStatus {
-    Pending,
-    InProgress,
-    Done,
-    Failed,
-    Skipped,
-}
-
-#[derive(Debug, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub(super) struct PlanStep {
-    text: String,
-    status: PlanStatus,
-    #[serde(default, deserialize_with = "crate::mcp_servers::owner_ask::supplied")]
-    note: Option<String>,
-}
-
-#[derive(Debug, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub(super) struct PlanUpdate {
-    steps: Vec<PlanStep>,
-}
-
-fn one_line(text: &str) -> bool {
-    let trimmed = text.trim();
-    !trimmed.is_empty()
-        && trimmed.chars().count() <= MAX_PLAN_TEXT_CHARS
-        && !trimmed.chars().any(char::is_control)
-}
-
-pub(super) fn checked(arguments: Value) -> Result<PlanUpdate, String> {
-    let plan: PlanUpdate = parse(arguments)?;
-    if plan.steps.len() > MAX_PLAN_STEPS {
-        return Err("plan_too_long".into());
-    }
-    for step in &plan.steps {
-        if !one_line(&step.text) {
-            return Err("plan_step_text".into());
-        }
-        if step.note.as_deref().is_some_and(|note| !one_line(note)) {
-            return Err("plan_step_note".into());
-        }
-    }
-    Ok(plan)
+pub(super) fn checked(arguments: Value) -> Result<Vec<ConversationPlanStep>, String> {
+    plan::checked(arguments).map_err(|refusal| refusal.code().into())
 }
 
 pub(super) fn run(arguments: Value) -> Result<Value, String> {
-    let plan = checked(arguments)?;
-    let count = |status| {
-        plan.steps
-            .iter()
-            .filter(|step| step.status == status)
-            .count()
-    };
-    let settled = count(PlanStatus::Done) + count(PlanStatus::Skipped);
+    let steps = checked(arguments)?;
+    let settled = steps
+        .iter()
+        .filter(|step| {
+            matches!(
+                step.status,
+                ConversationPlanStatus::Done | ConversationPlanStatus::Skipped
+            )
+        })
+        .count();
     Ok(json!({
         "shown": true,
-        "steps": plan.steps.len(),
+        "steps": steps.len(),
         "settled": settled,
         "next": "The person sees this plan above the composer. Call update_plan again as soon as a step starts, finishes, fails or is dropped.",
     }))
@@ -114,6 +70,15 @@ mod tests {
 
     fn step(text: &str, status: &str) -> Value {
         json!({"text": text, "status": status})
+    }
+
+    #[test]
+    fn the_tool_is_served_where_the_view_looks_for_it() {
+        assert_eq!(
+            super::super::conversation_tools::SERVER_NAME,
+            plan::PLAN_SERVER
+        );
+        assert_eq!(definition()["name"], PLAN_TOOL);
     }
 
     #[test]
@@ -134,40 +99,11 @@ mod tests {
     }
 
     #[test]
-    fn refusals_name_what_to_fix() {
-        let too_many: Vec<Value> = (0..=MAX_PLAN_STEPS).map(|_| step("x", "pending")).collect();
-        assert_eq!(
-            run(json!({"steps": too_many})).unwrap_err(),
-            "plan_too_long"
-        );
-        let long = "x".repeat(MAX_PLAN_TEXT_CHARS + 1);
-        assert_eq!(
-            run(json!({"steps": [step(&long, "done")]})).unwrap_err(),
-            "plan_step_text"
-        );
+    fn refusals_are_the_plans_own() {
         assert_eq!(
             run(json!({"steps": [step("two\nlines", "done")]})).unwrap_err(),
             "plan_step_text"
         );
-        assert_eq!(
-            run(json!({"steps": [step("  ", "done")]})).unwrap_err(),
-            "plan_step_text"
-        );
-        assert_eq!(
-            run(json!({"steps": [{"text": "a", "status": "failed", "note": "a\nb"}]})).unwrap_err(),
-            "plan_step_note"
-        );
-        let edge = "é".repeat(MAX_PLAN_TEXT_CHARS);
-        assert!(run(json!({"steps": [step(&edge, "done")]})).is_ok());
-        for bad in [
-            json!({"steps": [step("a", "completed")]}),
-            json!({"steps": [{"text": "a"}]}),
-            json!({"steps": [{"text": "a", "status": "done", "extra": 1}]}),
-            json!({"steps": [{"text": "a", "status": "done", "note": null}]}),
-            json!({}),
-            json!([]),
-        ] {
-            assert_eq!(run(bad).unwrap_err(), "invalid_request");
-        }
+        assert_eq!(run(json!([])).unwrap_err(), "invalid_request");
     }
 }

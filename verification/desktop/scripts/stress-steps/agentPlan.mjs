@@ -15,10 +15,11 @@ export const plan = {
 
 /**
  * agentPlan: the agent keeps a plan with update_plan, one call refused;
- * the Plan pill reads the last good plan, its calls are not drawn as
- * steps, scroll-to-latest sits at the tray row's end, the panel shows
+ * the gateway's view gives the last good plan, the Plan pill reads it,
+ * its calls are not drawn as steps, scroll-to-latest sits at the tray row's end, the panel shows
  * done, skipped (with its note) and pending, Escape gives focus back to
- * the pill, and a pill removed with its × is back on the next visit
+ * the pill, a pill removed with its × leaves no empty band, and it is
+ * back on the next visit
  */
 export default async function agentPlanStep(run, step, failures) {
   const page = run.page
@@ -51,6 +52,12 @@ export default async function agentPlanStep(run, step, failures) {
     failures.push(
       `the gateway's view holds update_plan calls ${statuses}, not completed,failed,completed`,
     )
+  const shown = view?.plan
+  const shownStatuses = (shown?.steps ?? []).map((each) => each.status).join(",")
+  if (shownStatuses !== "done,skipped,pending")
+    failures.push(`the gateway's view plan is ${shownStatuses}, not done,skipped,pending`)
+  if (shown && !shown.version.startsWith(`${turn.executionId}/`))
+    failures.push(`the gateway's view plan ${shown.version} is not from the plan turn`)
   const until = (locator, state = "visible") =>
     locator
       .waitFor({ state, timeout: 15_000 })
@@ -109,6 +116,10 @@ export default async function agentPlanStep(run, step, failures) {
     failures.push("the plan pill's × did not take it off the tray")
     return
   }
+  if (!(await until(tray, "hidden")))
+    failures.push(
+      "the tray leaves an empty band above the composer once its last pill is removed",
+    )
   log(`plan pill removed in ${run.main.id}`)
 
   const otherId = randomUUID()

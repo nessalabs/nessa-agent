@@ -19,7 +19,6 @@
  * summary is unpinned and read. Its summaries name no model: the one passed
  * in is the adapter's best word for it (`modelFor`).
  */
-import { agentPlan, isPlanCall } from "../../model/agent-plan"
 import {
   clientDueAtMs,
   type ConversationAgentSource,
@@ -47,6 +46,7 @@ import {
   shownNote,
   usageLimitOnClientClock,
 } from "../../../../conversation"
+import { isPlanCall } from "../../model/agent-plan"
 import { agentForProvider, composerModels } from "../../../model/composer-options"
 import { retryCaption, retryChains, showsTerminal } from "../../model/retry"
 import { encodeId } from "../../../model/id-encoding"
@@ -870,17 +870,10 @@ export function transcriptFrom(
           },
         }
   })
-  const plan = agentPlan(
-    view.messages.map((turn) => ({
-      executionId: turn.executionId,
-      working: turn.status === "running" || turn.status === "queued",
-    })),
-    view.tools,
-  )
   return {
     sessionId: view.conversationId,
     messages,
-    ...(plan ? { plan } : {}),
+    ...(view.plan ? { plan: view.plan } : {}),
     activity,
     approvals,
     revision,

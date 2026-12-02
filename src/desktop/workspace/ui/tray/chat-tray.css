@@ -6,13 +6,17 @@
   display: none;
 }
 
+.workspace-tray:not(:has([data-slot="tray-item"])):not(
+    :has(.workspace-jump:not([data-hidden]))
+  ) {
+  display: none;
+}
+
 .desktop-icon-button.workspace-jump[data-placement="inline"] {
   position: relative;
   bottom: auto;
   left: auto;
   translate: none;
-  --icon-button-size: 28px;
-  --icon-button-glyph: 14px;
   box-shadow: none;
 }
 

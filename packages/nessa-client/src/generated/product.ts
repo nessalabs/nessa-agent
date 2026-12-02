@@ -1056,6 +1056,8 @@ export interface ConversationView {
   permissions: ConversationReviewEntry[]
   /** Recent tool states. */
   tools: ConversationTool[]
+  /** The agent's plan, as its newest accepted update_plan call on the nessa-agents server set it, however long ago. Those calls stay listed in tools (every tool part has its row); a reader draws them as this plan, not as steps. Sent whole, never given up for the view's size. Absent when the newest accepted call cleared the plan, when the plan is finished and a later turn the person started has begun, or before any. */
+  plan?: ConversationAgentPlan
   /** Agent operation support. */
   capabilities: ConversationCapabilities
   /** Current provider attachment lifecycle. */
@@ -3740,6 +3742,26 @@ export const ConversationMessageRetiredReason = {
 } as const
 export type ConversationMessageRetiredReason =
   (typeof ConversationMessageRetiredReason)[keyof typeof ConversationMessageRetiredReason]
+/** The plan a conversation shows. At most 64 steps, and at most 16384 bytes of steps encoded. */
+export interface ConversationAgentPlan {
+  /** The call that set the plan, as executionId/toolId. A new call is a new version: a reader that hid one version shows the next. */
+  version: string
+  /** The turn that set the plan. */
+  executionId: string
+  /** The plan's steps, in order. */
+  steps: ConversationPlanStep[]
+  /** The plan's turn, or a later one, is still running or queued. */
+  running: boolean
+}
+/** One step of an agent's plan, its text and note trimmed. */
+export interface ConversationPlanStep {
+  /** What the step is, one line. */
+  text: string
+  /** pending: not started. in_progress: being worked on. done. failed: could not be done. skipped: the agent decided not to do it. */
+  status: "pending" | "in_progress" | "done" | "failed" | "skipped"
+  /** Why the step failed or was skipped, one line. */
+  note?: string
+}
 /** One saved record this read could not apply. The transcript draws one line for it, after the turn named by afterExecutionId, and that line is where a future report action attaches. */
 export interface ConversationUnreadable {
   /** The record's physical position, as a decimal with no leading zero. */
