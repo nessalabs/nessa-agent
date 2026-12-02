@@ -81,8 +81,8 @@ describe("retryCaption, over every chain of up to four tries", () => {
         it(`${length} tries, last ${last}${owed ? ", owed" : ""}`, () => {
           const tries = chain(length, last, owed)
           const caption = retryCaption(tries, owed ? 10_000 : undefined)
-          // A first try that will not be sent again reads as it always has.
-          if (length === 1 && !owed) {
+          // A first try that did not fail and will not be sent again has no caption.
+          if (length === 1 && !owed && last !== "failed") {
             expect(caption).toBeUndefined()
             expect(showsTerminal(tries)).toBe(true)
             return
@@ -163,5 +163,6 @@ describe("retryCaptionText", () => {
     expect(retryCaptionText({ phase: "failed", tries: 4, errors: [] }, 0)).toBe(
       "Failed after 4 tries",
     )
+    expect(retryCaptionText({ phase: "failed", tries: 1, errors: [] }, 0)).toBe("Failed")
   })
 })
