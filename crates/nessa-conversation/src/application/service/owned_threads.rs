@@ -50,6 +50,8 @@ pub(super) struct Ownership {
     pub unstarted: std::sync::Mutex<std::collections::HashSet<ConversationId>>,
 }
 
+const AGENT_THREAD_ADMISSION_WAIT: std::time::Duration = std::time::Duration::from_secs(5);
+
 impl Ownership {
     fn unstarted(&self) -> std::sync::MutexGuard<'_, std::collections::HashSet<ConversationId>> {
         self.unstarted
@@ -204,6 +206,17 @@ impl ConversationService {
         Ok(receipt)
     }
 
+    async fn agent_thread_admission(
+        &self,
+    ) -> Result<tokio::sync::OwnedMutexGuard<()>, ConversationError> {
+        tokio::time::timeout(
+            AGENT_THREAD_ADMISSION_WAIT,
+            self.inner.thread_admission.clone().lock_owned(),
+        )
+        .await
+        .map_err(|_| ConversationError::Unavailable)
+    }
+
     async fn prepare_owned_thread(
         &self,
         source: AgentToolSource,
@@ -211,7 +224,10 @@ impl ConversationService {
         caller: ConversationCaller,
         preparation: Preparation,
     ) -> Result<CreationReceipt, CreationFailure<ConversationError>> {
-        let _admission = self.inner.thread_admission.clone().lock_owned().await;
+        let _admission = self
+            .agent_thread_admission()
+            .await
+            .map_err(CreationFailure::Target)?;
         let ownership = self
             .inner
             .ownership
@@ -1161,7 +1177,10 @@ impl ConversationService {
     ) -> Result<SubmittedCommand, MutationFailure<ConversationError>> {
         let service = self.clone();
         tokio::spawn(async move {
-            let _admission = service.inner.thread_admission.clone().lock_owned().await;
+            let _admission = service
+                .agent_thread_admission()
+                .await
+                .map_err(MutationFailure::Target)?;
             let caller = source.caller();
             let author = source.author().map_err(MutationFailure::Target)?;
             let live = service
