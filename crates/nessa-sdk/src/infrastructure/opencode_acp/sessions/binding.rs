@@ -59,7 +59,8 @@ pub const PROVIDER_NAME: &str = nessa_types::providers::OPENCODE_ACP;
 /// and URI. So reading data an MCP server holds waits for the person, once per
 /// call, and nothing that was allowed becomes wider. Opencode takes the last
 /// rule that matches, so `mcp:*` sits before the environment-file denials and
-/// they still win for a URI that ends in `.env`. Observed with the pinned
+/// they still win for a URI that ends in `.env`; `mcp:*.env.example` comes
+/// after the file-read exception so it does not let a resource skip the ask. Observed with the pinned
 /// 1.18.31 binary in `opencode_live_boundary.py`'s `resource-review` mode.
 ///
 /// # What this does not cover
@@ -132,7 +133,7 @@ pub const PROVIDER_NAME: &str = nessa_types::providers::OPENCODE_ACP;
 /// agent already denies that exact path. Narrow and its own scratch space, so
 /// it is left alone — but it does mean this policy is the last word among
 /// the permission rules rather than the last rule merged.
-pub(crate) const SESSION_POLICY: &str = r#"{"*":"deny","read":{"*":"allow","mcp:*":"ask","*.env":"deny","*.env.*":"deny","*.env.example":"allow"},"grep":"allow","glob":"allow","lsp":"allow","todowrite":"allow"}"#;
+pub(crate) const SESSION_POLICY: &str = r#"{"*":"deny","read":{"*":"allow","mcp:*":"ask","*.env":"deny","*.env.*":"deny","*.env.example":"allow","mcp:*.env.example":"ask"},"grep":"allow","glob":"allow","lsp":"allow","todowrite":"allow"}"#;
 
 /// Immutable composition factory; opening twice creates independent process scopes.
 #[derive(Clone)]

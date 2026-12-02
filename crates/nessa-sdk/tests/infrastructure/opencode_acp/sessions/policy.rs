@@ -208,7 +208,6 @@ fn an_mcp_resource_is_read_or_listed_only_after_a_person_allows_it() {
             "mcp:probe:file:///workspace/.env" | "mcp:probe:file:///workspace/.env.local" => {
                 Action::Deny
             }
-            "mcp:probe:file:///workspace/.env.example" => Action::Allow,
             _ => Action::Ask,
         };
         assert_eq!(

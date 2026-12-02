@@ -127,4 +127,5 @@ It requires one request naming the server and URI, correlated to the tool
 call; Allow once completes the read with the resource text; Reject and a
 withdrawn review fail the call and the server never sees a read; a URI ending
 in `.env` is denied without a request; a file read still completes without
-one. The same harness under the previous policy finds no request.
+one. A resource whose name ends in `.env.example` still asks. The same harness
+under the previous policy finds no request.

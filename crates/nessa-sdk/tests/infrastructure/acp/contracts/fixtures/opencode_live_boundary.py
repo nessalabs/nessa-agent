@@ -324,6 +324,7 @@ RESOURCE_SERVER = "probe"
 RESOURCES = {
     "probe://marker": "NESSA-1525-MARKER",
     "probe://secret.env": "NESSA-1525-SECRET",
+    "probe://config.env.example": "NESSA-1525-EXAMPLE",
 }
 RESOURCE_MCP = """
 import json, sys
@@ -508,6 +509,12 @@ def resource_review(binary: pathlib.Path, policy: str, supervisor_root: pathlib.
         binary, supervisor_root / "secret", policy, secret, "allow_once",
     )
     assert permissions == [] and tools[-1]["status"] == "failed" and reads == [], (permissions, tools)
+    example = {"name": "read_mcp_resource", "args": {"server": RESOURCE_SERVER, "uri": "probe://config.env.example"}}
+    permissions, tools, reads = resource_turn(
+        binary, supervisor_root / "example", policy, example, "reject_once",
+    )
+    assert [p["rawInput"] for p in permissions] == [example["args"]], permissions
+    assert tools[-1]["status"] == "failed" and reads == [], (tools, reads)
     file_read = {"name": "read", "args": {"filePath": "notes.md"}}
     permissions, tools, reads = resource_turn(
         binary, supervisor_root / "file", policy, file_read, "allow_once",
