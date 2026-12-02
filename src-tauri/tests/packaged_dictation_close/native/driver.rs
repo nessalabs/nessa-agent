@@ -2,9 +2,9 @@ use std::sync::Mutex;
 use std::time::Duration;
 
 use nessa_timer::clock;
-use objc2_app_kit::{NSApplication, NSApplicationActivationPolicy};
+use objc2_app_kit::{NSApplication, NSApplicationActivationPolicy, NSWindow};
 use objc2_foundation::{ns_string, MainThreadMarker, NSURLRequest, NSURL};
-use tauri::WebviewWindow;
+use tauri::{ActivationPolicy, Manager, WebviewWindow};
 
 use super::{
     address, assign_channel, check, encode, evaluate, evaluate_in_world, install, on_view, send,
@@ -103,32 +103,52 @@ fn wait_for_listener(window: &WebviewWindow) -> Result<()> {
 }
 
 fn reopen(window: &WebviewWindow) -> Result<()> {
-    on_view(window, |view| {
+    on_view(window, |_| {
         with_state(|state| {
-            let mut state = state.borrow_mut();
-            check(
-                state.gate.reopen(|| {
-                    let app = NSApplication::sharedApplication(MainThreadMarker::from(view));
-                    let Some(window) = view.window() else {
-                        return false;
-                    };
-                    if !app.setActivationPolicy(NSApplicationActivationPolicy::Regular) {
-                        return false;
-                    }
-                    window.makeKeyAndOrderFront(None);
-                    window.isVisible()
-                }),
-                "synthetic shared reopen did not show the native desktop",
-            )
+            state.borrow_mut().gate.start_show();
+            Ok(())
         })
-    })
+    })?;
+    window
+        .app_handle()
+        .set_activation_policy(ActivationPolicy::Regular)
+        .map_err(|error| format!("request the regular AppKit activation policy: {error}"))?;
+    window
+        .show()
+        .map_err(|error| format!("request fixture window show through Tauri: {error}"))?;
+    until(
+        || {
+            on_view(window, |view| {
+                with_state(|state| {
+                    let mut state = state.borrow_mut();
+                    let native = state
+                        .window
+                        .load()
+                        .ok_or("Tauri's AppKit window vanished at show")?;
+                    let app = NSApplication::sharedApplication(MainThreadMarker::from(view));
+                    if !native.isVisible()
+                        || app.activationPolicy() != NSApplicationActivationPolicy::Regular
+                    {
+                        return Ok(false);
+                    }
+                    state.gate.confirm_show();
+                    Ok(true)
+                })
+            })
+        },
+        "Tauri show did not produce both visible AppKit window and regular activation policy",
+    )
 }
 
 fn perform_close(window: &WebviewWindow) -> Result<Flight> {
-    on_view(window, |view| {
+    on_view(window, |_| {
         with_state(|state| {
             state.borrow_mut().close = None;
-            let native = view.window().ok_or("missing desktop AppKit window")?;
+            let native = state
+                .borrow()
+                .window
+                .load()
+                .ok_or("missing desktop AppKit window")?;
             check(
                 native.isVisible(),
                 "desktop not visible before native Close",
@@ -152,8 +172,12 @@ fn perform_close(window: &WebviewWindow) -> Result<Flight> {
 
 fn assert_window(window: &WebviewWindow, visible: bool, dock: bool) -> Result<()> {
     on_view(window, move |view| {
-        with_state(|_| {
-            let native = view.window().ok_or("missing desktop AppKit window")?;
+        with_state(|state| {
+            let native = state
+                .borrow()
+                .window
+                .load()
+                .ok_or("missing desktop AppKit window")?;
             let policy =
                 NSApplication::sharedApplication(MainThreadMarker::from(view)).activationPolicy();
             let expected_policy = if dock {
@@ -316,10 +340,18 @@ pub(super) fn exercise(
         || Ok(routes.lock().map_err(|_| "routes lock poisoned")?.booted),
         "bootstrap page did not finish",
     )?;
-    on_view(window, install)?;
+    let native = window
+        .ns_window()
+        .map_err(|error| format!("read Tauri AppKit window: {error}"))? as usize;
+    on_view(window, move |view| {
+        let native = unsafe { (native as *const NSWindow).as_ref() }
+            .ok_or("Tauri returned no AppKit window during setup")?;
+        install(view, native)
+    })?;
     navigate(window, false)?;
-    reopen(window)?;
     bind(window, Sender(1))?;
+    println!("packaged_dictation_close: first embedded document bound");
+    reopen(window)?;
     let original = perform_close(window)?;
     prepare_replacement(window, original)?;
     navigate(window, true)?;

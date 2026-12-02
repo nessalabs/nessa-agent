@@ -6,10 +6,10 @@ use std::time::Duration;
 
 use block2::{DynBlock, RcBlock};
 use nessa_timer::clock;
-use objc2::rc::Retained;
+use objc2::rc::{Retained, Weak};
 use objc2::runtime::{AnyObject, NSObject, ProtocolObject};
 use objc2::{define_class, DeclaredClass, MainThreadOnly};
-use objc2_app_kit::{NSApplication, NSApplicationActivationPolicy};
+use objc2_app_kit::{NSApplication, NSApplicationActivationPolicy, NSWindow};
 use objc2_foundation::{ns_string, MainThreadMarker, NSError, NSObjectProtocol, NSString};
 use objc2_web_kit::{
     WKContentWorld, WKNavigation, WKScriptMessage, WKScriptMessageHandlerWithReply,
@@ -68,6 +68,7 @@ struct Retired {
 
 struct State {
     view: usize,
+    window: Weak<NSWindow>,
     gate: Gate,
     document: Document,
     retired: Option<Retired>,
@@ -304,9 +305,10 @@ impl State {
             }
             if let Some(sender) = current {
                 let tray = self.tray;
+                let window = self.window.load();
                 let mut dock_settled = true;
                 let outcome = self.gate.ack(sender, flight, clock::os::now(), || {
-                    let Some(window) = view.window() else {
+                    let Some(window) = window else {
                         return false;
                     };
                     if !window.isVisible() {
@@ -467,9 +469,10 @@ fn assign_channel(view: &WKWebView, sender: Sender) -> Result<()> {
     })
 }
 
-fn install(view: &WKWebView) -> Result<()> {
+fn install(view: &WKWebView, window: &NSWindow) -> Result<()> {
     let state = Rc::new(RefCell::new(State {
         view: address(view),
+        window: Weak::new(window),
         gate: Gate::new(CLOSE_WAIT),
         document: Document::default(),
         retired: None,

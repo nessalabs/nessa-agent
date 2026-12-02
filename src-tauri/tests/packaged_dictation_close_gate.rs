@@ -11,7 +11,8 @@ use nessa_timer::clock;
 fn late_old_sender_and_wrong_handle_cannot_consume_current_flight() {
     let now = clock::os::now();
     let mut gate = Gate::new(Duration::from_secs(1));
-    assert!(gate.reopen(|| true));
+    gate.start_show();
+    gate.confirm_show();
     assert!(gate.bind(Sender(1)));
     let Admission::Waiting(old) = gate.request(now) else {
         panic!("old flight")
@@ -60,7 +61,8 @@ fn expiry_preserves_the_obligation_and_hide_failure_consumes_the_flight() {
     let now = clock::os::now();
     let delay = Duration::from_secs(1);
     let mut gate = Gate::new(delay);
-    assert!(gate.reopen(|| true));
+    gate.start_show();
+    gate.confirm_show();
     assert!(gate.bind(Sender(1)));
     assert!(gate.permission(1));
     let Admission::Waiting(first) = gate.request(now) else {
@@ -92,4 +94,29 @@ fn expiry_preserves_the_obligation_and_hide_failure_consumes_the_flight() {
         gate.ack(Sender(2), next, now + delay, || panic!("hide")),
         Settlement::Ignored
     );
+}
+
+#[test]
+fn reopened_window_needs_a_native_show_confirmation_for_a_new_flight() {
+    let now = clock::os::now();
+    let mut gate = Gate::new(Duration::from_secs(1));
+    assert!(gate.bind(Sender(1)));
+    gate.start_show();
+    assert_eq!(gate.request(now), Admission::Refused);
+    gate.confirm_show();
+    let Admission::Waiting(original) = gate.request(now) else {
+        panic!("first visible flight")
+    };
+    assert!(gate.prepared(Sender(1), original));
+    gate.start_show();
+    assert_eq!(gate.request(now), Admission::Refused);
+    assert_eq!(
+        gate.ack(Sender(1), original, now, || panic!("hide")),
+        Settlement::Ignored
+    );
+    gate.confirm_show();
+    let Admission::Waiting(replacement) = gate.request(now) else {
+        panic!("reopened visible flight")
+    };
+    assert_eq!(replacement.opened, original.opened + 1);
 }

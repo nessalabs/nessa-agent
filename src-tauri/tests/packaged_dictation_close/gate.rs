@@ -79,14 +79,15 @@ impl Gate {
         true
     }
 
-    pub(super) fn reopen(&mut self, show: impl FnOnce() -> bool) -> bool {
+    pub(super) fn start_show(&mut self) {
         self.pending = None;
         self.prepared = None;
-        self.shown = show();
-        if self.shown {
-            self.opened += 1;
-        }
-        self.shown
+        self.shown = false;
+    }
+
+    pub(super) fn confirm_show(&mut self) {
+        self.opened += 1;
+        self.shown = true;
     }
 
     pub(super) fn permission(&mut self, request: u32) -> bool {
