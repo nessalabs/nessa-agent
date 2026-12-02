@@ -6265,12 +6265,14 @@ const steps = {
     const view = await run.client.conversation.read(run.main.id)
     // A sign-in failure fails the same way however often it is sent: the
     // gateway does not resume it, so the person sees it once.
+    // A resume is a second copy of the message, marked retried, that comes
+    // after the first one fails; give the gateway time to start one.
     const resumed = await waitFor(
       async () =>
-        (await run.client.conversation.read(run.main.id)).messages.some(
-          (each) => each.retried && each.userText === text,
-        ),
-      3_000,
+        (await run.client.conversation.read(run.main.id)).messages.filter(
+          (each) => each.userText === text,
+        ).length > 1,
+      10_000,
     )
     if (resumed) failures.push("a sign-in refusal resumed the turn")
     const environment = view.lease?.environment
@@ -6281,6 +6283,12 @@ const steps = {
       failures.push(`the refused run's lease says it ran on ${environment}, not here`)
     const label = `Sign in to ${name}`
     await expectShown(run.page, `Your ${name} login expired`, failures)
+    if (run.evidence)
+      await run.page
+        .screenshot({
+          path: join(run.evidence, `sign-in-${run.engine}-r${step.index}.png`),
+        })
+        .catch((error) => log(`sign-in screenshot: ${error.message.split("\n")[0]}`))
     if ((await run.page.locator(".provider-sign-in").count()) !== 1)
       failures.push("the sign-in card is not shown exactly once")
     if (
