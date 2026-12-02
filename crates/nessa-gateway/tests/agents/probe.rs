@@ -66,6 +66,7 @@ fn agent_probe(
             SignIn {
                 credentials: credentials.map(Path::to_path_buf),
                 vendor_store,
+                vendor_version: None,
             },
         )]),
     }
@@ -398,6 +399,7 @@ fn readiness_and_launch_agree_on_every_canonical_source_state() {
                 SignIn {
                     credentials: None,
                     vendor_store: Some(signed_in),
+                    vendor_version: None,
                 },
             )]),
         };
@@ -440,6 +442,7 @@ fn readiness_and_agent_start_read_one_substituted_credential_port() {
             SignIn {
                 credentials: None,
                 vendor_store: None,
+                vendor_version: None,
             },
         )]),
     };
@@ -501,4 +504,29 @@ fn an_agent_composition_resolved_nothing_for_is_one_with_nothing_to_launch() {
     assert!(configured.configured(AgentId::Claude));
     assert!(!configured.configured(AgentId::Codex));
     assert!(!probe(None, None, None).configured(AgentId::Claude));
+}
+
+#[test]
+fn the_credentials_file_version_moves_when_the_person_signs_in_again() {
+    let home = tempfile::TempDir::new().unwrap();
+    let file = home.path().join(".credentials.json");
+    std::fs::write(&file, b"{\"token\":\"a\"}").unwrap();
+    let probe = agent_probe(AgentId::Codex, None, Some(&file), None, None);
+    let before = probe.sign_in_version(AgentId::Codex).unwrap();
+    std::fs::write(&file, b"{\"token\":\"new\"}").unwrap();
+    assert_ne!(probe.sign_in_version(AgentId::Codex).unwrap(), before);
+    std::fs::remove_file(&file).unwrap();
+    assert_eq!(probe.sign_in_version(AgentId::Codex), None);
+}
+
+#[test]
+fn a_credential_nessa_stores_is_versioned_by_its_digest() {
+    let first = agent_probe(AgentId::Claude, None, None, Some("one"), None)
+        .sign_in_version(AgentId::Claude)
+        .unwrap();
+    let second = agent_probe(AgentId::Claude, None, None, Some("two"), None)
+        .sign_in_version(AgentId::Claude)
+        .unwrap();
+    assert_ne!(first, second);
+    assert!(!format!("{first:?}").contains("one"));
 }
