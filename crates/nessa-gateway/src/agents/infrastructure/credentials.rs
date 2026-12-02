@@ -64,6 +64,19 @@ pub(super) fn credentials_file(path: &Path) -> Result<bool, ProbeFailure> {
     }
 }
 
+/// A mark of the credentials file at `path` that changes when it is rewritten:
+/// its modified time and length, never its contents.
+pub(super) fn file_version(path: &Path) -> Option<String> {
+    let file = path.metadata().ok()?;
+    let modified = file
+        .modified()
+        .ok()?
+        .duration_since(std::time::UNIX_EPOCH)
+        .ok()?
+        .as_nanos();
+    Some(format!("{modified}:{}", file.len()))
+}
+
 /// Whether these bytes are a JSON object with something in it.
 ///
 /// Parsed into an untyped [`serde_json::Value`] on purpose: a typed struct
