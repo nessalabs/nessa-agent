@@ -293,6 +293,8 @@ mod tests {
             access: None,
             summary: None,
             auto_pick: Some(AutoPick::Allowed),
+            background: None,
+            steps: Vec::new(),
         }
     }
 

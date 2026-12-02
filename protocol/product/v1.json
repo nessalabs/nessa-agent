@@ -3314,6 +3314,24 @@
           "type": "string",
           "enum": ["allowed", "never"],
           "description": "Whether the recommended choice may be picked for the person when nobody answers in time. Only allowed when that choice's undo is easy; absent is never."
+        },
+        "background": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 3000,
+          "x-utf8MaxBytes": 3000,
+          "description": "What the person needs to know to decide, in Markdown: what the agent found and the evidence. A client shows it folded under the question."
+        },
+        "steps": {
+          "type": "array",
+          "maxItems": 6,
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120,
+            "x-utf8MaxBytes": 120
+          },
+          "description": "What the agent did to get to the question, one line each, in order."
         }
       },
       "required": ["askId", "question", "choices", "recommended", "reason", "askedAtMs"]

@@ -1219,6 +1219,10 @@ export interface OwnerAsk {
   summary?: string
   /** Whether the recommended choice may be picked for the person when nobody answers in time. Only allowed when that choice's undo is easy; absent is never. */
   autoPick?: "allowed" | "never"
+  /** What the person needs to know to decide, in Markdown: what the agent found and the evidence. A client shows it folded under the question. */
+  background?: string
+  /** What the agent did to get to the question, one line each, in order. */
+  steps?: string[]
 }
 /** The access an agent asked to raise a chat to, and what approving allows. */
 export interface OwnerAskAccess {

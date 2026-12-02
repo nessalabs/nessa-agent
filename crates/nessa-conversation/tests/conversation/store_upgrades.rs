@@ -303,6 +303,8 @@ async fn a_version_10_file_gains_the_ask_on_its_summaries() {
         access: None,
         summary: None,
         auto_pick: None,
+        background: None,
+        steps: Vec::new(),
     };
     let asked = nessa_protocol::conversation::domain::ConversationSummary::after_asking(
         Some(&kept),
@@ -369,6 +371,8 @@ fn ask(ask_id: &str, at_ms: u64) -> nessa_protocol::conversation::view::OwnerAsk
         access: None,
         summary: None,
         auto_pick: None,
+        background: None,
+        steps: Vec::new(),
     }
 }
 

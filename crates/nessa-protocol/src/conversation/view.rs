@@ -862,6 +862,15 @@ pub const MAX_ASK_CHOICES: usize = 4;
 pub const MAX_ASK_DETAILS: usize = 2;
 /// Most bytes of one pro or con.
 pub const MAX_ASK_DETAIL_BYTES: usize = 120;
+/// Most bytes of an ask's background, in Markdown.
+pub const MAX_ASK_BACKGROUND_BYTES: usize = 3000;
+/// Most steps an ask lists, and most bytes of one.
+pub const MAX_ASK_STEPS: usize = 6;
+pub const MAX_ASK_STEP_BYTES: usize = 120;
+/// Most bytes a whole ask takes as JSON, the bound the store holds its
+/// `ask` columns to. Every part can be within its own bound and the whole,
+/// escaped, still past this: such an ask is refused as too detailed.
+pub const MAX_ASK_JSON_BYTES: usize = 8192;
 
 /// A question an agent asked the person who owns its conversation, with
 /// `ask_owner`: one short question, two to four choices that each say what
@@ -896,6 +905,14 @@ pub struct OwnerAsk {
     /// they do not answer in time. Absent is [`AutoPick::Never`].
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub auto_pick: Option<AutoPick>,
+    /// What the person needs to know to decide, in Markdown: what the agent
+    /// found, the evidence, what it would and would not do. A client shows
+    /// it folded under the question.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub background: Option<String>,
+    /// What the agent did to get to the question, one line each, in order.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub steps: Vec<String>,
 }
 
 /// Whether an ask may be answered with its recommended choice when nobody
@@ -1057,6 +1074,8 @@ impl RaisedAccess {
             access: Some(self),
             summary: None,
             auto_pick: None,
+            background: None,
+            steps: Vec::new(),
         }
     }
 }
@@ -1109,8 +1128,9 @@ pub enum OwnerAskRefusal {
     /// It names an access to raise, but its question or choices are not the
     /// ones Nessa writes for it: a damaged row, never an agent's mistake.
     Access,
-    /// The summary, or a choice's pros or cons, is empty, too long, or
-    /// more than [`MAX_ASK_DETAILS`] of them.
+    /// The summary, the background, a step, or a choice's pros or cons, is
+    /// empty, too long, or more than its bound allows; or the whole ask is
+    /// past [`MAX_ASK_JSON_BYTES`] as JSON.
     Details,
     /// It allows an auto-pick, but the recommended choice is not marked easy
     /// to undo.
@@ -1154,6 +1174,7 @@ impl OwnerAsk {
         };
         let mut parts = vec![self.question.as_str(), self.reason.as_str()];
         parts.extend(self.summary.as_deref());
+        parts.extend(self.steps.iter().map(String::as_str));
         for choice in &self.choices {
             parts.push(&choice.label);
             parts.push(&choice.consequence);
@@ -1195,12 +1216,26 @@ impl OwnerAsk {
             .summary
             .as_deref()
             .is_none_or(|text| line(text, MAX_ASK_LINE_BYTES));
+        let background = self.background.as_deref().is_none_or(|text| {
+            !text.trim().is_empty()
+                && text.len() <= MAX_ASK_BACKGROUND_BYTES
+                && !text
+                    .chars()
+                    .any(|character| character.is_control() && !matches!(character, '\n' | '\t'))
+        });
+        let steps = self.steps.len() <= MAX_ASK_STEPS
+            && self.steps.iter().all(|step| line(step, MAX_ASK_STEP_BYTES));
         if !summary
+            || !background
+            || !steps
             || !self
                 .choices
                 .iter()
                 .all(|choice| details(&choice.pros) && details(&choice.cons))
         {
+            return Err(OwnerAskRefusal::Details);
+        }
+        if serde_json::to_vec(self).map_or(true, |json| json.len() > MAX_ASK_JSON_BYTES) {
             return Err(OwnerAskRefusal::Details);
         }
         if self.auto_pick == Some(AutoPick::Allowed) && !self.recommended_is_easy_to_undo() {
