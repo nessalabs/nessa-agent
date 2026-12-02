@@ -299,6 +299,7 @@ test("the legacy seed preserves the existing non-model work's relative order", (
         deletes: "0",
         usageLimits: "0",
         signIns: "0",
+        retries: "0",
         issues: "0",
         issueDeliveries: "0",
         issueBoards: "0",
