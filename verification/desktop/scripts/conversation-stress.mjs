@@ -2243,6 +2243,28 @@ async function traceWhileLive(run, failures) {
  * conversation's pane menu, and waits for its transcript to say it is drawn
  * that way.
  */
+/**
+ * A step ends with no dialog open: one left behind covers the window, and the
+ * next step fails on a click it never got, far from the step that opened it.
+ */
+async function noDialogLeftOpen(page, failures) {
+  const open = page.locator('[data-slot="dialog-overlay"][data-state="open"]')
+  if (await waitFor(async () => (await open.count()) === 0, 3_000)) return
+  const named = await page
+    .locator(
+      '[role="dialog"][data-state="open"], [role="alertdialog"][data-state="open"]',
+    )
+    .first()
+    .evaluate(
+      (dialog) =>
+        dialog.getAttribute("aria-label") ??
+        dialog.querySelector('[data-slot="dialog-title"], h1, h2')?.textContent ??
+        dialog.className,
+    )
+    .catch(() => "unnamed")
+  failures.push(`the step left a dialog open: ${named}`)
+}
+
 async function chooseTranscriptView(run, label, failures) {
   const pane = run.page
     .locator(css.pane)
@@ -10412,6 +10434,11 @@ const steps = {
         failures.push(`opening a chat kept the Chats tab: ${JSON.stringify(opened)}`)
       if (!opened.includes(`chat:${opening}`))
         failures.push(`opening ${opening} left the tabs ${JSON.stringify(opened)}`)
+      await page
+        .locator(".project-chat .workspace-transcript")
+        .first()
+        .waitFor({ timeout: 10_000 })
+        .catch(() => {})
       const layout = await page.evaluate(() => {
         const box = (el) => el?.getBoundingClientRect() ?? null
         const sheet = box(document.querySelector(".project-tab-body"))
@@ -21798,8 +21825,14 @@ await main(
             continue
           }
           run.failureConversationId = null
-          const entry = await reportStressStep(rep, { name, ...base }, step, (failures) =>
-            steps[step.kind](run, step, failures),
+          const entry = await reportStressStep(
+            rep,
+            { name, ...base },
+            step,
+            async (failures) => {
+              await steps[step.kind](run, step, failures)
+              await noDialogLeftOpen(run.page, failures)
+            },
           )
           if (!entry.ok) {
             stopped = `${name} did not hold`
