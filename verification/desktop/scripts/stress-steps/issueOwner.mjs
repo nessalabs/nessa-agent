@@ -5,7 +5,7 @@ export const plan = {
   knob: "issueOwners",
   default: 1,
   what: "times the person opens three issues (one a sub-issue) and finds each by its number, owner-wide in issue.list and by number in issue.read: numbers are counted per owner, which is stored as its kind and id",
-  shuffled: 445,
+  after: 310,
 }
 
 /**
