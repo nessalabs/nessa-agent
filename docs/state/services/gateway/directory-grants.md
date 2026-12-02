@@ -83,9 +83,9 @@ stateDiagram-v2
 
 Every one of these goes through `decide_and_audit`: it takes the subject's read guard, asks Cedar, and writes the decision record before returning. Share and revoke take the write guard, so a revoke can never land between a decision and its effect. A record the log could not take is kept and written on the next use; the call is refused and says so. A file swapped for a symlink after the walk is refused at the open, and that refusal is decided and recorded too.
 
-A subject that never held a directory grant is unchanged: its turns keep today's Drive checks. For a constrained subject the directory tools are not also put to the Drive tool preset: the folder grant is what decides them. A call the harness ran without asking (Claude in Ask mode can read without asking) is outside this gate; it is recorded as refused after the turn, not prevented.
+A subject that never held a directory grant is unchanged: its turns keep today's Drive checks. For a constrained subject the directory tools are not also put to the Drive tool preset: the folder grant is what decides them. Only a Claude turn is admitted under a folder grant: Codex runs commands in its own sandbox without asking, so a constrained subject's turn on Codex, or on any other harness, is refused `drive_policy_unenforceable` before it starts. Claude in Ask mode can still read some files without asking; such a call is outside this gate, and it is recorded as refused after the turn, not prevented.
 
-The owner shares, revokes and lists with `directory.share`, `directory.revoke` and `directory.grants` (credential.manage, refused to a paired session). Share names a credential, and the grant's subject is that credential's paired receiver, the same id a turn it starts here carries.
+The owner shares, revokes and lists with `directory.share`, `directory.revoke` and `directory.grants` (credential.manage, refused to a paired session). Share names a credential, and the grant's subject is that credential's paired receiver, the same id a turn it starts here carries. Share needs the pairing active; revoke does not, so a grant can be taken back from a pairing that already ended.
 
 ## Model coverage
 

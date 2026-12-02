@@ -43,9 +43,12 @@ mod imp {
 
     fn refusal(error: std::io::Error) -> WalkRefusal {
         match error.raw_os_error() {
-            Some(libc::ELOOP | libc::ENOTDIR | libc::EMLINK) => WalkRefusal::Leaves,
+            Some(libc::ELOOP | libc::EMLINK) => WalkRefusal::Leaves,
+            Some(libc::ENOTDIR) => WalkRefusal::NotFolder,
             Some(libc::ENOENT) => WalkRefusal::Missing,
-            Some(libc::ENXIO | libc::EOPNOTSUPP | libc::ENODEV) => WalkRefusal::Special,
+            Some(libc::ENXIO | libc::EOPNOTSUPP | libc::ENODEV | libc::EISDIR) => {
+                WalkRefusal::Special
+            }
             _ => WalkRefusal::Io,
         }
     }
@@ -58,10 +61,31 @@ mod imp {
         // SAFETY: a valid directory descriptor and a NUL-terminated name.
         let fd = unsafe { libc::openat(parent.as_raw_fd(), name.as_ptr(), flags, 0o644) };
         if fd < 0 {
-            return Err(refusal(std::io::Error::last_os_error()));
+            return Err(match refusal(std::io::Error::last_os_error()) {
+                WalkRefusal::NotFolder if is_link(parent, name) => WalkRefusal::Leaves,
+                refused => refused,
+            });
         }
         // SAFETY: `fd` was just opened and is owned here.
         Ok(unsafe { OwnedFd::from_raw_fd(fd) })
+    }
+
+    /// Whether `name` in `parent` is a symlink. Some systems refuse a
+    /// no-follow folder open of one as "not a folder"; it still leads out.
+    fn is_link(parent: &OwnedFd, name: &CString) -> bool {
+        let mut stat = std::mem::MaybeUninit::<libc::stat>::uninit();
+        // SAFETY: a valid directory descriptor, a NUL-terminated name and
+        // space for one `stat`.
+        let found = unsafe {
+            libc::fstatat(
+                parent.as_raw_fd(),
+                name.as_ptr(),
+                stat.as_mut_ptr(),
+                libc::AT_SYMLINK_NOFOLLOW,
+            )
+        } == 0;
+        // SAFETY: fstatat succeeded and filled it.
+        found && unsafe { stat.assume_init() }.st_mode & libc::S_IFMT == libc::S_IFLNK
     }
 
     fn stat(fd: &OwnedFd) -> Result<libc::stat, WalkRefusal> {

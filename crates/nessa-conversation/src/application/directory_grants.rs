@@ -196,6 +196,8 @@ pub enum WalkRefusal {
     /// A symlink, `..` or absolute path would leave the folder.
     Leaves,
     Missing,
+    /// A path component that should be a folder is a file.
+    NotFolder,
     /// Not a regular file or folder: a FIFO, socket or device.
     Special,
     TooLarge,
@@ -220,6 +222,12 @@ pub trait WalkedPath: Send {
     fn write(&self, bytes: &[u8]) -> Result<(), WalkRefusal>;
 }
 
+/// Why a call refused for a changed grant was refused.
+pub const GRANT_CHANGED: &str = "the grant changed after the folder was walked";
+/// Why a kept record says it was refused: it could not be written when the
+/// call was decided, and is written late, at its own time.
+const NOT_RECORDED: &str = "refused: not recorded when decided";
+
 /// The most decision records kept while the store cannot take them. Past
 /// it the oldest is dropped, and the refusal still says it was not recorded.
 pub const MAX_PENDING_DIRECTORY_RECORDS: usize = 256;
@@ -231,6 +239,8 @@ pub struct Decided<'a> {
     _guard: RwLockReadGuard<'a, ()>,
     pub allowed: bool,
     pub recorded: bool,
+    /// The grant changed since the call's walk.
+    pub changed: bool,
     pub policy_ids: Vec<String>,
     pub constraint: Option<DirectoryConstraint>,
 }
@@ -241,16 +251,20 @@ impl Decided<'_> {
         if self.allowed {
             return None;
         }
+        if self.changed {
+            return Some("grant_changed".to_owned());
+        }
+        if !self.recorded {
+            return Some(
+                "not_recorded: the decision could not be recorded, so nothing ran".to_owned(),
+            );
+        }
         let rules = if self.policy_ids.is_empty() {
             "no rule allows it".to_owned()
         } else {
             self.policy_ids.join(", ")
         };
-        Some(if self.recorded {
-            format!("the folder grant does not allow this ({rules})")
-        } else {
-            format!("the folder grant does not allow this ({rules}); the refusal was not recorded")
-        })
+        Some(format!("the folder grant does not allow this ({rules})"))
     }
 }
 
@@ -291,12 +305,17 @@ impl DirectoryAccess {
     }
 
     /// Decide `operation` for `subject` and record it before answering.
+    /// `walked` is the live grant revision a folder walk used (`None`
+    /// inside: there was no live grant), when the call walked one: a grant
+    /// changed since may name another folder, so the call is refused
+    /// without asking Cedar.
     pub fn decide_and_audit(
         &self,
         subject: &DirectorySubject,
         operation: &DirectoryOperation,
         target: &str,
         call: &DirectoryCall,
+        walked: Option<Option<i64>>,
     ) -> Decided<'_> {
         let guard = self
             .guard
@@ -309,7 +328,13 @@ impl DirectoryAccess {
             }
             Err(_) => (None, Err(DirectoryPolicyError::Unavailable)),
         };
+        let live = match &constraint {
+            Some(DirectoryConstraint::Live { revision, .. }) => Some(*revision),
+            _ => None,
+        };
+        let changed = walked.is_some_and(|walked| walked != live);
         let (allowed, policy_ids, reason) = match answer {
+            _ if changed => (false, Vec::new(), Some(GRANT_CHANGED.to_owned())),
             Ok(DirectoryPolicyAnswer::Permit { policy_ids }) => (true, ids(policy_ids), None),
             Ok(DirectoryPolicyAnswer::Deny(DirectoryDenialReason::DefaultDeny)) => {
                 (false, Vec::new(), None)
@@ -333,6 +358,7 @@ impl DirectoryAccess {
             _guard: guard,
             allowed: allowed && recorded,
             recorded,
+            changed,
             policy_ids,
             constraint,
         }
@@ -377,7 +403,15 @@ impl DirectoryAccess {
         if pending.len() == MAX_PENDING_DIRECTORY_RECORDS {
             pending.pop_front();
         }
-        pending.push_back(record);
+        // Refused because it could not be recorded: kept as what happened.
+        pending.push_back(DirectoryDecisionRecord {
+            allowed: false,
+            reason: Some(match record.reason {
+                Some(reason) => format!("{NOT_RECORDED}; {reason}"),
+                None => NOT_RECORDED.to_owned(),
+            }),
+            ..record
+        });
         false
     }
 

@@ -44,6 +44,7 @@ use nessa_protocol::conversation::view::{
     ConversationReviewKind,
 };
 use nessa_protocol::product_contract::generated::MCP_APP_REVIEW_DEADLINE_MS;
+use nessa_sdk::domain::agent_execution::executions::{Initiation, Initiator};
 use nessa_sdk::domain::agent_execution::permissions::MAX_OPEN_REVIEWS;
 use nessa_sdk::domain::agent_execution::prompts::{AppModelContext, UserMessage};
 use std::{
@@ -596,8 +597,8 @@ impl AppReviews {
     /// The person's answer to the review `permission` of `execution`, which
     /// they were shown under the key `review`: one open under another key
     /// is a new review they were not shown, and is not answered. A folder
-    /// write is allowed only `by_owner`, this computer's owner; anyone may
-    /// deny it.
+    /// write is allowed only by an answer `initiation` names as this
+    /// computer's owner's; anyone may deny it.
     pub fn answer(
         &self,
         execution: &str,
@@ -605,8 +606,9 @@ impl AppReviews {
         review: &str,
         option: &str,
         by: ReviewAnswerer,
-        by_owner: bool,
+        initiation: &Initiation,
     ) -> ReviewAnswer {
+        let by_owner = matches!(initiation.initiator(), Initiator::Owner);
         let mut state = self.state.lock().expect("app reviews");
         let Some(key) = state.key(permission) else {
             return ReviewAnswer::NotAnAppReview;
@@ -643,7 +645,15 @@ impl AppReviews {
         review: &str,
         by: ReviewAnswerer,
     ) -> ReviewAnswer {
-        self.answer(execution, permission, review, DENY, by, false)
+        // A denial is anyone's to give.
+        self.answer(
+            execution,
+            permission,
+            review,
+            DENY,
+            by,
+            &Initiation::owner(),
+        )
     }
 
     /// Withdraw the review `permission` as its app's: its request went.

@@ -4196,6 +4196,11 @@ impl ConversationService {
         if live.tool_source.is_none() || non_default_mode {
             return refused;
         }
+        if self.inner.directory.get().is_some_and(|directory| {
+            super::drive_tools::folder_grant_unkept(directory, grant.grant(), live.tool_source)
+        }) {
+            return refused;
+        }
         // What the agent asks about is decided as it attaches: its approval
         // mode and whether its own hooks may answer first.
         let _ = live.join_attachment_owner().await;
@@ -5746,7 +5751,7 @@ impl ConversationService {
             review,
             option,
             permission_caller,
-            true,
+            Initiation::owner(),
         )
         .await
     }
@@ -5764,7 +5769,7 @@ impl ConversationService {
         review: String,
         option: String,
         permission_caller: PermissionCaller,
-        by_owner: bool,
+        initiation: Initiation,
     ) -> Result<(), ConversationError> {
         let service = self.clone();
         let caller = access;
@@ -5797,7 +5802,7 @@ impl ConversationService {
                 &review,
                 &option,
                 answered_by,
-                by_owner,
+                &initiation,
             ) {
                 ReviewAnswer::Ended => return Ok(()),
                 ReviewAnswer::Stale => return Err(AgentError::StalePermission.into()),

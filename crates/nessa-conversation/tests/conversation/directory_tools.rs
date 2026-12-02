@@ -145,22 +145,41 @@ fn a_write_needs_the_grant_and_the_owner() {
 
 #[test]
 fn nothing_runs_under_a_grant_changed_after_the_walk() {
-    let shared = shared(&[DirectoryCapability::Read]);
+    let shared = shared(&[DirectoryCapability::Read, DirectoryCapability::Write]);
     let walk = Walk::new(&shared.access, &LocalDirectoryFiles, &shared.peer, "a.txt").unwrap();
+    let change = |request: &str| DirectoryChange {
+        initiator: "owner".into(),
+        surface: "desktop".into(),
+        request: request.into(),
+    };
     shared
         .access
-        .revoke(
+        .revoke(&shared.peer, &change("revoke"))
+        .unwrap();
+    let elsewhere = std::path::Path::new(&shared.root).with_file_name("elsewhere");
+    std::fs::create_dir(&elsewhere).unwrap();
+    shared
+        .access
+        .share(
             &shared.peer,
-            &DirectoryChange {
-                initiator: "owner".into(),
-                surface: "desktop".into(),
-                request: "revoke".into(),
-            },
+            &DirectoryResource::from_canonical("local".into(), elsewhere.to_str().unwrap().into())
+                .unwrap(),
+            &DirectoryGrant::new(
+                DirectoryCapabilities::new(&[DirectoryCapability::Write]).unwrap(),
+                vec![],
+            )
+            .unwrap(),
+            &change("share again"),
         )
         .unwrap();
-    assert!(walk
-        .finish(&shared.access, &shared.peer, read("a.txt"), false, &call())
-        .is_err());
+    assert_eq!(
+        walk.finish(&shared.access, &shared.peer, write("a.txt"), true, &call()),
+        Err("grant_changed".to_owned())
+    );
+    assert_eq!(
+        std::fs::read(format!("{}/a.txt", shared.root)).unwrap(),
+        b"inside"
+    );
 }
 
 #[test]

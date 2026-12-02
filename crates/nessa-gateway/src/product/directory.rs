@@ -54,7 +54,7 @@ async fn answer(
     match frame.method.as_str() {
         "directory.share" => {
             let params: DirectoryShareParams = params(frame.params)?;
-            let receiver = receiver(state, session, &params.credential_id).await?;
+            let receiver = receiver(state, session, &params.credential_id, Pairing::Active).await?;
             let capabilities = params
                 .capabilities
                 .iter()
@@ -80,7 +80,7 @@ async fn answer(
         }
         "directory.revoke" => {
             let params: DirectoryRevokeParams = params(frame.params)?;
-            let receiver = receiver(state, session, &params.credential_id).await?;
+            let receiver = receiver(state, session, &params.credential_id, Pairing::Any).await?;
             let revision = service
                 .revoke_folder(&receiver, change(params.request_id))
                 .await?
@@ -132,10 +132,18 @@ fn wire(revision: i64) -> Result<u64, String> {
 
 /// The paired receiver of `credential`, an active device or peer of the
 /// caller: refused when it is not one.
+/// Whether a credential's pairing must still be active: a folder is shared
+/// only with a live pairing, and taken back from one that ended too.
+enum Pairing {
+    Active,
+    Any,
+}
+
 async fn receiver(
     state: &ProductRouteState,
     session: &AuthenticatedSession,
     credential: &str,
+    pairing: Pairing,
 ) -> Result<String, String> {
     let (receivers, _, _) = state
         .reads
@@ -145,7 +153,7 @@ async fn receiver(
     let credential = CredentialId::new(credential).map_err(|_| "invalid_request")?;
     match receivers.resolve(&credential).await {
         Ok(Some(binding))
-            if binding.active
+            if (binding.active || matches!(pairing, Pairing::Any))
                 && &binding.owner_id == session.context().principal_id()
                 && &binding.organization_id == session.context().organization_id() =>
         {

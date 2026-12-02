@@ -4984,9 +4984,10 @@ function peerExample(args, input) {
 }
 
 /**
- * The owner shares one folder with the paired peer. The peer's next turn
- * reads a file there, is refused the file beside the folder, and writes
- * once the owner allows it; then the grant is revoked and stays listed.
+ * The owner shares one folder with the paired peer. On Claude the peer's
+ * next turn reads a file there, is refused the file beside the folder, and
+ * writes once the owner allows it; then the grant is revoked and stays
+ * listed. Codex runs commands without asking, so its turn is refused.
  */
 async function sharedFolder(
   run,
@@ -5014,6 +5015,18 @@ async function sharedFolder(
   }
   const text = `${STRESS.folder} ${step.index}`
   const driven = peerExample(["drive", profile, conversationId, text])
+  if (run.stack.agent !== "claude") {
+    const refusal = JSON.stringify(driven.outcome?.refusal ?? driven.stderr)
+    if (driven.outcome?.successful || !refusal.includes("drive_policy_unenforceable"))
+      failures.push(
+        `a ${run.stack.agent} turn under a folder grant was not refused: ${refusal}`,
+      )
+    await run.client.wire.request("directory.revoke", {
+      requestId: `folder-revoke-${step.index}`,
+      credentialId: enrollment.credentialId,
+    })
+    return
+  }
   if (!driven.outcome?.successful) {
     failures.push(
       `the peer's folder turn was refused: ${driven.outcome?.refusal ?? driven.stderr ?? driven.status}`,
@@ -5042,13 +5055,15 @@ async function sharedFolder(
   const written = join(folder, "reply.txt")
   if (!existsSync(written) || readFileSync(written, "utf8") !== `written ${text}`)
     failures.push("the owner-approved write did not reach the shared folder")
+  const before = await run.client.wire.request("directory.grants", {})
+  const live = before.grants?.find((each) => each.path === realpathSync(folder))
   await run.client.wire.request("directory.revoke", {
     requestId: `folder-revoke-${step.index}`,
     credentialId: enrollment.credentialId,
   })
   const listed = await run.client.wire.request("directory.grants", {})
-  const kept = listed.grants?.find((each) => each.path === undefined)
-  if (!kept || kept.capabilities.length !== 0)
+  const kept = listed.grants?.find((each) => each.receiverId === live?.receiverId)
+  if (!live || !kept || kept.path !== undefined || kept.capabilities.length !== 0)
     failures.push(
       `a revoked folder grant is not listed as revoked: ${JSON.stringify(listed)}`,
     )

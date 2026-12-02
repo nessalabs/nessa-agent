@@ -53,6 +53,14 @@ fn never_leaves_the_folder() {
 }
 
 #[test]
+fn a_file_used_as_a_folder_is_not_a_folder() {
+    let (_dir, root) = folder();
+    assert_eq!(refused(&root, "a.txt/b"), WalkRefusal::NotFolder);
+    let listed = LocalDirectoryFiles.walk(&root, "a.txt").unwrap().list(10);
+    assert_eq!(listed.unwrap_err(), WalkRefusal::NotFolder);
+}
+
+#[test]
 fn a_symlinked_root_is_refused() {
     let (dir, root) = folder();
     let alias = dir.path().join("alias");

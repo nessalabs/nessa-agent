@@ -100,7 +100,7 @@ fn a_revoked_subject_stays_constrained_and_is_refused_with_a_record() {
     let read = DirectoryOperation::Read { within: true };
     assert!(
         access
-            .decide_and_audit(&peer, &read, "notes.md", &call())
+            .decide_and_audit(&peer, &read, "notes.md", &call(), None)
             .allowed
     );
     let revoked = access.revoke(&peer, &change("b")).unwrap().unwrap();
@@ -110,7 +110,7 @@ fn a_revoked_subject_stays_constrained_and_is_refused_with_a_record() {
         Ok(Some(DirectoryConstraint::Revoked { revision: revoked }))
     );
     assert!(access.constrained(&peer));
-    let refused = access.decide_and_audit(&peer, &read, "notes.md", &call());
+    let refused = access.decide_and_audit(&peer, &read, "notes.md", &call(), None);
     assert!(!refused.allowed && refused.recorded);
     drop(refused);
     // Revoking again changes nothing.
@@ -156,9 +156,17 @@ fn a_retried_request_answers_its_first_change_and_a_reused_id_conflicts() {
         .share(&receiver("a"), &folder("/x"), &read, &change("same"))
         .unwrap();
     let again = grants
-        .share(&receiver("a"), &folder("/y"), &read, &change("same"))
+        .share(&receiver("a"), &folder("/x"), &read, &change("same"))
         .unwrap();
     assert_eq!(first, again);
+    assert_eq!(
+        grants.share(&receiver("a"), &folder("/y"), &read, &change("same")),
+        Err(DirectoryStoreError::Conflict)
+    );
+    assert_eq!(
+        grants.revoke(&receiver("a"), &change("same")),
+        Err(DirectoryStoreError::Conflict)
+    );
     assert!(matches!(
         grants.constraint(&receiver("a")),
         Ok(Some(DirectoryConstraint::Live { resource, .. })) if resource.canonical_path() == "/x"
@@ -193,7 +201,7 @@ fn command_rules_survive_reopen_and_a_denied_program_names_its_matcher() {
         owner_approved: true,
         command: DirectoryCommand::new("rm".into(), vec!["-rf".into()]).unwrap(),
     };
-    let refused = access.decide_and_audit(&receiver("a"), &rm, "rm -rf", &call());
+    let refused = access.decide_and_audit(&receiver("a"), &rm, "rm -rf", &call(), None);
     assert!(!refused.allowed);
     assert_eq!(refused.policy_ids, ["directory.command.0.forbid"]);
     let recorded = decisions(root.path());
@@ -278,9 +286,9 @@ fn an_unrecorded_decision_refuses_and_is_written_later_with_its_initiator() {
         .unwrap();
     flaky.down.store(true, Ordering::SeqCst);
     let read = DirectoryOperation::Read { within: true };
-    let refused = access.decide_and_audit(&receiver("a"), &read, "a.md", &call());
+    let refused = access.decide_and_audit(&receiver("a"), &read, "a.md", &call(), None);
     assert!(!refused.allowed && !refused.recorded);
-    assert!(refused.refusal().unwrap().contains("not recorded"));
+    assert!(refused.refusal().unwrap().starts_with("not_recorded"));
     drop(refused);
     assert!(decisions(root.path()).is_empty());
     flaky.down.store(false, Ordering::SeqCst);
@@ -288,7 +296,7 @@ fn an_unrecorded_decision_refuses_and_is_written_later_with_its_initiator() {
     later.initiator = "someone-else".into();
     assert!(
         access
-            .decide_and_audit(&receiver("a"), &read, "b.md", &later)
+            .decide_and_audit(&receiver("a"), &read, "b.md", &later, None)
             .allowed
     );
     let recorded = decisions(root.path());
@@ -314,10 +322,17 @@ fn kept_records_are_bounded() {
             &DirectoryOperation::Tool,
             &index.to_string(),
             &call(),
+            None,
         );
     }
     flaky.down.store(false, Ordering::SeqCst);
-    let _ = access.decide_and_audit(&receiver("a"), &DirectoryOperation::Tool, "last", &call());
+    let _ = access.decide_and_audit(
+        &receiver("a"),
+        &DirectoryOperation::Tool,
+        "last",
+        &call(),
+        None,
+    );
     let recorded = decisions(root.path());
     assert_eq!(recorded.len(), MAX_PENDING_DIRECTORY_RECORDS + 1);
     assert_eq!(recorded[0].1, "3");
@@ -344,6 +359,7 @@ fn a_revoke_waits_for_a_decision_s_effect() {
         &DirectoryOperation::Read { within: true },
         "a.md",
         &call(),
+        None,
     );
     let done = Arc::new(AtomicBool::new(false));
     let revoking = {

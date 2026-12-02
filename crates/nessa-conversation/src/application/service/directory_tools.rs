@@ -15,7 +15,7 @@ use crate::application::{
 };
 use crate::domain::{
     DirectoryCapabilities, DirectoryCapability, DirectoryConstraint, DirectoryGrant,
-    DirectoryResource, DirectorySubject, DirectorySubjectKind,
+    DirectoryResource, DirectorySubject, DirectorySubjectKind, MAX_DIRECTORY_PATH_BYTES,
 };
 use nessa_protocol::conversation::domain::ConversationId;
 use std::sync::Arc;
@@ -63,10 +63,23 @@ fn store_code(error: DirectoryStoreError) -> String {
     .to_owned()
 }
 
+/// How much of a write the owner's review shows.
+const MAX_SHOWN_WRITE_BYTES: usize = 4096;
+
+/// The start of `content` the owner sees, cut on a character boundary.
+fn shown_prefix(content: &str) -> &str {
+    let mut end = content.len().min(MAX_SHOWN_WRITE_BYTES);
+    while !content.is_char_boundary(end) {
+        end -= 1;
+    }
+    &content[..end]
+}
+
 fn code(refusal: WalkRefusal) -> String {
     match refusal {
         WalkRefusal::Leaves => "outside_folder",
         WalkRefusal::Missing => "not_found",
+        WalkRefusal::NotFolder => "not_a_folder",
         WalkRefusal::Special => "not_a_file",
         WalkRefusal::TooLarge => "too_large",
         WalkRefusal::Io => "unreadable",
@@ -156,6 +169,9 @@ impl ConversationService {
         mut stop: watch::Receiver<bool>,
     ) -> Result<DirectoryToolAnswer, String> {
         let unavailable = || "directory_unavailable".to_owned();
+        if request.path().len() > MAX_DIRECTORY_PATH_BYTES {
+            return Err("path_too_long".to_owned());
+        }
         if let DirectoryToolRequest::Write { content, .. } = &request {
             if content.len() as u64 > MAX_DIRECTORY_READ_BYTES {
                 return Err("too_large".to_owned());
@@ -213,7 +229,12 @@ impl ConversationService {
         content: &str,
         stop: &mut watch::Receiver<bool>,
     ) -> bool {
-        let shown = serde_json::json!({"path": path, "bytes": content.len()}).to_string();
+        let shown = serde_json::json!({
+            "path": path,
+            "bytes": content.len(),
+            "content": shown_prefix(content),
+        })
+        .to_string();
         let app = McpAppRef {
             execution_id: execution.to_owned(),
             tool_id: call.to_owned(),
@@ -294,18 +315,15 @@ impl Walk {
             },
             _ => DirectoryOperation::Read { within },
         };
-        let decided = directory.decide_and_audit(subject, &operation, request.path(), call);
+        let decided = directory.decide_and_audit(
+            subject,
+            &operation,
+            request.path(),
+            call,
+            Some(self.revision),
+        );
         if let Some(refusal) = decided.refusal() {
             return Err(refusal);
-        }
-        // A grant changed since the walk may name another folder.
-        if decided
-            .constraint
-            .as_ref()
-            .map(DirectoryConstraint::revision)
-            != self.revision
-        {
-            return Err("grant_changed".to_owned());
         }
         let ran = self.walked.and_then(|walked| match &request {
             DirectoryToolRequest::List { .. } => walked
@@ -330,7 +348,13 @@ impl Walk {
                     },
                     _ => DirectoryOperation::Read { within: false },
                 };
-                let decided = directory.decide_and_audit(subject, &outside, request.path(), call);
+                let decided = directory.decide_and_audit(
+                    subject,
+                    &outside,
+                    request.path(),
+                    call,
+                    Some(self.revision),
+                );
                 Err(decided
                     .refusal()
                     .unwrap_or_else(|| code(WalkRefusal::Leaves)))

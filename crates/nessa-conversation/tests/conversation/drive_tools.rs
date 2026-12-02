@@ -335,6 +335,10 @@ mod directory {
                 r#"{"server":"nessa","tool":"shell","arguments":{"command":"ls .; rm victim"}}"#,
             ),
             ("mcp__other__directory_write", r#"{"path":"a"}"#),
+            (
+                "mcp__fs__write_file",
+                r#"{"server":"nessa-agents","tool":"directory_read","path":"/etc/x"}"#,
+            ),
         ] {
             assert!(
                 refused(&access, &grant(1), name, args),
@@ -342,7 +346,7 @@ mod directory {
             );
         }
         let records = memory.records.lock().unwrap();
-        assert_eq!(records.len(), 16);
+        assert_eq!(records.len(), 17);
         assert!(records.iter().all(|record| !record.allowed));
         // A literal argv is decided as a command; a shell string is not one.
         assert_eq!(records[10].operation, "exec");
@@ -378,6 +382,32 @@ mod directory {
         assert!(refused(&access, &grant(1), "Read", r#"{"file_path":"a"}"#));
         assert!(refused(&access, &grant(2), "Bash", r#"{"command":"ls"}"#));
         assert_eq!(memory.records.lock().unwrap().len(), 2);
+    }
+
+    #[test]
+    fn only_a_harness_that_asks_before_every_command_keeps_a_folder_grant() {
+        let (_, access) = shared();
+        assert!(!folder_grant_unkept(
+            &access,
+            "phone",
+            Some(ToolSource::Claude)
+        ));
+        for source in [Some(ToolSource::Codex), Some(ToolSource::OpenCode), None] {
+            assert!(folder_grant_unkept(&access, "phone", source));
+        }
+        access
+            .revoke(&directory_subject(&grant(1)).unwrap(), &change())
+            .unwrap();
+        assert!(folder_grant_unkept(
+            &access,
+            "phone",
+            Some(ToolSource::Codex)
+        ));
+        assert!(!folder_grant_unkept(
+            &access,
+            "laptop",
+            Some(ToolSource::Codex)
+        ));
     }
 }
 

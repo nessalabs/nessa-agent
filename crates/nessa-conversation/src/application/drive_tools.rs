@@ -344,11 +344,7 @@ pub fn unasked_calls(observations: &InvocationObservationWindow<'_>) -> Vec<(Str
             _ => {}
         }
     }
-    ran.retain(|(id, name)| {
-        let (server, tool, _) = unwrap_envelope(name, &serde_json::Value::Null);
-        !asked.contains(id)
-            && !(server == Some(DIRECTORY_TOOL_SERVER) && DIRECTORY_TOOLS.contains(&tool))
-    });
+    ran.retain(|(id, name)| !asked.contains(id) && !is_directory_tool(name));
     ran
 }
 
@@ -359,6 +355,20 @@ pub fn directory_subject(initiation: &Initiation) -> Option<DirectorySubject> {
         return None;
     };
     DirectorySubject::new(DirectorySubjectKind::Receiver, grant.grant().to_owned()).ok()
+}
+
+/// Whether a turn `grant` sends on `source` is held to a folder grant its
+/// harness cannot keep. Only Claude asks before every command; Codex runs
+/// commands in its own sandbox without asking, so a constrained subject's
+/// turn is refused on it, and on any other harness.
+pub fn folder_grant_unkept(
+    directory: &DirectoryAccess,
+    grant: &str,
+    source: Option<ToolSource>,
+) -> bool {
+    source != Some(ToolSource::Claude)
+        && DirectorySubject::new(DirectorySubjectKind::Receiver, grant.to_owned())
+            .map_or(true, |subject| directory.constrained(&subject))
 }
 
 /// The names of Nessa's directory tools, which open paths through the
@@ -384,12 +394,11 @@ pub fn directory_verdict(
     if !directory.constrained(&subject) {
         return None;
     }
-    let arguments: serde_json::Value = serde_json::from_str(arguments_json).unwrap_or_default();
-    let (server, tool, arguments) = unwrap_envelope(name, &arguments);
-    if server == Some(DIRECTORY_TOOL_SERVER) && DIRECTORY_TOOLS.contains(&tool) {
+    if is_directory_tool(name) {
         return Some(Ok(()));
     }
-    let (operation, target) = classify(tool, arguments);
+    let arguments: serde_json::Value = serde_json::from_str(arguments_json).unwrap_or_default();
+    let (operation, target) = classify(mcp_tool(name).1, &arguments);
     let decided = directory.decide_and_audit(
         &subject,
         &operation,
@@ -400,6 +409,7 @@ pub fn directory_verdict(
             initiator: subject.id().to_owned(),
             surface: "agent".to_owned(),
         },
+        None,
     );
     Some(Err(decided.refusal().unwrap_or_else(|| {
         // Cedar admits nothing here today; an allow would still not be
@@ -411,25 +421,26 @@ pub fn directory_verdict(
 /// The MCP server Nessa's directory tools are on.
 pub const DIRECTORY_TOOL_SERVER: &str = "nessa-agents";
 
-/// The server and tool a call names, and its arguments, through a Codex MCP
-/// envelope (`{"server":…,"tool":…,"arguments":{…}}`) and an MCP name
-/// (`mcp__server__tool`, `server.tool`, `server/tool`).
-fn unwrap_envelope<'a>(
-    name: &'a str,
-    arguments: &'a serde_json::Value,
-) -> (Option<&'a str>, &'a str, &'a serde_json::Value) {
-    if let (Some(tool), Some(server)) = (arguments["tool"].as_str(), arguments["server"].as_str()) {
-        return (Some(server), tool, &arguments["arguments"]);
-    }
-    if let Some(rest) = name.strip_prefix("mcp__") {
-        if let Some((server, tool)) = rest.split_once("__") {
-            return (Some(server), tool, arguments);
-        }
+/// The server and tool a call's name gives (`mcp__server__tool`,
+/// `server.tool`, `server/tool`). Only the name the harness gave is read:
+/// arguments are the agent's, and never say which tool is called.
+fn mcp_tool(name: &str) -> (Option<&str>, &str) {
+    if let Some((server, tool)) = name
+        .strip_prefix("mcp__")
+        .and_then(|rest| rest.split_once("__"))
+    {
+        return (Some(server), tool);
     }
     match name.split_once(['.', '/']) {
-        Some((server, tool)) => (Some(server), tool, arguments),
-        None => (None, name, arguments),
+        Some((server, tool)) => (Some(server), tool),
+        None => (None, name),
     }
+}
+
+/// Whether `name` is one of Nessa's directory tools.
+fn is_directory_tool(name: &str) -> bool {
+    let (server, tool) = mcp_tool(name);
+    server == Some(DIRECTORY_TOOL_SERVER) && DIRECTORY_TOOLS.contains(&tool)
 }
 
 /// A command tool's literal argv, or the tool as a tool.

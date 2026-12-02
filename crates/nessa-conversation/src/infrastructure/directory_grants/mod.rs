@@ -76,23 +76,27 @@ impl SqliteDirectoryGrants {
     }
 }
 
-/// The revision a request already made, if it was made for this subject;
-/// a request id reused for another subject is a conflict.
+/// The revision a request already made, if it made this same change
+/// (`after`) for this subject; a request id reused for any other change,
+/// a revoke after a share among them, is a conflict.
 fn replayed(
     transaction: &Transaction<'_>,
     subject: &DirectorySubject,
+    after: &str,
     change: &DirectoryChange,
 ) -> Result<Option<i64>, DirectoryStoreError> {
-    let found: Option<(i64, String, String)> = transaction
+    let found: Option<(i64, String, String, String)> = transaction
         .query_row(
-            "SELECT sequence, subject_kind, subject_id FROM directory_grant_changes WHERE initiator = ?1 AND surface = ?2 AND request = ?3",
+            "SELECT sequence, subject_kind, subject_id, after FROM directory_grant_changes WHERE initiator = ?1 AND surface = ?2 AND request = ?3",
             params![change.initiator, change.surface, change.request],
-            |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
+            |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?)),
         )
         .optional()
         .map_err(unavailable)?;
     match found {
-        Some((sequence, kind_text, id)) if kind_text == kind(subject) && id == subject.id() => {
+        Some((sequence, kind_text, id, made))
+            if kind_text == kind(subject) && id == subject.id() && made == after =>
+        {
             Ok(Some(sequence))
         }
         Some(_) => Err(DirectoryStoreError::Conflict),
@@ -116,8 +120,14 @@ impl DirectoryGrantStore for SqliteDirectoryGrants {
         grant: &DirectoryGrant,
         change: &DirectoryChange,
     ) -> Result<i64, DirectoryStoreError> {
+        let live = DirectoryConstraint::Live {
+            resource: resource.clone(),
+            grant: grant.clone(),
+            revision: 0,
+        };
+        let after = describe(&live);
         self.write(|transaction| {
-            if let Some(revision) = replayed(transaction, subject, change)? {
+            if let Some(revision) = replayed(transaction, subject, &after, change)? {
                 return Ok(revision);
             }
             transaction
@@ -133,12 +143,7 @@ impl DirectoryGrantStore for SqliteDirectoryGrants {
                     |row| row.get(0),
                 )
                 .map_err(unavailable)?;
-            let live = DirectoryConstraint::Live {
-                resource: resource.clone(),
-                grant: grant.clone(),
-                revision: 0,
-            };
-            let revision = self.change(transaction, subject, &describe(&live), change)?;
+            let revision = self.change(transaction, subject, &after, change)?;
             transaction
                 .execute(
                     "INSERT INTO directory_grants (subject_kind, subject_id, resource_id, capabilities, command_rules, revision) VALUES (?1, ?2, ?3, ?4, ?5, ?6)
@@ -156,13 +161,13 @@ impl DirectoryGrantStore for SqliteDirectoryGrants {
         change: &DirectoryChange,
     ) -> Result<Option<i64>, DirectoryStoreError> {
         self.write(|transaction| {
-            if let Some(revision) = replayed(transaction, subject, change)? {
+            if let Some(revision) = replayed(transaction, subject, REVOKED, change)? {
                 return Ok(Some(revision));
             }
             if !matches!(current(transaction, subject)?, Some(DirectoryConstraint::Live { .. })) {
                 return Ok(None);
             }
-            let revision = self.change(transaction, subject, "revoked", change)?;
+            let revision = self.change(transaction, subject, REVOKED, change)?;
             transaction
                 .execute(
                     "UPDATE directory_grants SET resource_id = NULL, capabilities = NULL, command_rules = NULL, revision = ?3 WHERE subject_kind = ?1 AND subject_id = ?2",
@@ -214,6 +219,9 @@ impl DirectoryGrantStore for SqliteDirectoryGrants {
         .collect()
     }
 }
+
+/// What a revoke's journal row says it set.
+const REVOKED: &str = "revoked";
 
 const SELECT: &str = "SELECT g.subject_kind, g.subject_id, g.revision, r.environment, r.canonical_path, g.capabilities, g.command_rules FROM directory_grants g LEFT JOIN directory_resources r ON r.id = g.resource_id";
 
@@ -291,7 +299,7 @@ fn rules_text(grant: &DirectoryGrant) -> String {
 
 fn describe(constraint: &DirectoryConstraint) -> String {
     match constraint {
-        DirectoryConstraint::Revoked { .. } => "revoked".to_owned(),
+        DirectoryConstraint::Revoked { .. } => REVOKED.to_owned(),
         DirectoryConstraint::Live {
             resource, grant, ..
         } => json!({
