@@ -3284,6 +3284,7 @@ async fn an_ask_auto_pick_will_answer_keeps_a_governed_chat_at_work_until_its_st
     assert_eq!(busy(service.clone()).await, 0);
 }
 
+#[cfg(unix)]
 #[tokio::test]
 async fn thread_tools_answer_temporarily_unavailable_while_thread_admission_stays_held() {
     let directory = tempfile::tempdir().unwrap();
