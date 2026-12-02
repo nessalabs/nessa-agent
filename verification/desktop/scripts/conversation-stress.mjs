@@ -13121,8 +13121,13 @@ const steps = {
     })
     if (!(await until(answered)))
       failures.push("Needs you does not list the answered question once it went")
-    if (await view.locator(`[data-decisions-decide="${first}"]`).count())
-      failures.push("Needs you still offers the question that was answered")
+    const offered = await view
+      .locator("[data-decisions-decide]")
+      .evaluateAll(
+        (all, id) => all.some((each) => each.dataset.decisionsDecide === id),
+        first,
+      )
+    if (offered) failures.push("Needs you still offers the question that was answered")
     await page.keyboard.press("Escape")
     await openStressConversation(page, run.main.id, run.main.title)
   },
