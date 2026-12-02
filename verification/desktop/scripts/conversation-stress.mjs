@@ -10427,6 +10427,11 @@ const steps = {
         failures.push(`opening a chat kept the Chats tab: ${JSON.stringify(opened)}`)
       if (!opened.includes(`chat:${opening}`))
         failures.push(`opening ${opening} left the tabs ${JSON.stringify(opened)}`)
+      await page
+        .locator(".project-chat .workspace-transcript")
+        .first()
+        .waitFor({ timeout: 10_000 })
+        .catch(() => {})
       const layout = await page.evaluate(() => {
         const box = (el) => el?.getBoundingClientRect() ?? null
         const sheet = box(document.querySelector(".project-tab-body"))
