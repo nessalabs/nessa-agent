@@ -834,6 +834,10 @@ describe("a transcript", () => {
     // Whole on the page, wrapped where it must be: nothing repeats it in a title.
     expect(author?.hasAttribute("title")).toBe(false)
     expect(author?.dataset.messageApp).toBe("charts/show")
+    // One sentence, one item of the caption's flex line: its words and names
+    // are not each spaced apart by the entry's gap.
+    expect(author?.children).toHaveLength(1)
+    expect(author?.children[0]?.textContent).toBe("Sent by show, from charts")
     // Each name isolated from the words around it, and from the other.
     expect(
       [...(author?.querySelectorAll("bdi") ?? [])].map((name) => name.textContent),
