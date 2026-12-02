@@ -5875,6 +5875,15 @@ const steps = {
       (await run.page.locator(".provider-sign-in").count()) > 0
     )
       failures.push("the sign-in card stayed after the next message")
+    // A turn that worked replaces the refusal, so setup says what the
+    // machine says again.
+    if (step.after === "signIn") {
+      const said = await waitForReadiness(run, run.readinessBaseline)
+      if (said !== run.readinessBaseline)
+        failures.push(
+          `after a turn worked setup said ${said}, not ${run.readinessBaseline} as before the refusal`,
+        )
+    }
   },
 
   async permission(run, step, failures) {
@@ -6388,16 +6397,23 @@ const steps = {
     const seen = await send(run, run.main.id, text, failures)
     // The first try fails for a passing reason: the gateway says it will send
     // it again, and when, and the window says so above the message.
+    let marked
     const owed = await waitFor(async () => {
       const view = await run.client.conversation.read(run.main.id)
-      return view.messages.find(
+      marked ??= view.messages.find(
         (each) => !seen.has(each.executionId) && each.userText === text && each.retryOwed,
       )
+      return view.messages.find(
+        (each) =>
+          !seen.has(each.executionId) &&
+          each.userText === text &&
+          each.retryOwed &&
+          each.retryAtMs !== undefined,
+      )
     }, 30_000)
-    if (!owed)
+    if (!marked)
       failures.push("the passing failure was never marked as a retry the gateway owes")
-    else if (owed.retryAtMs === undefined)
-      failures.push("the owed retry carries no due time")
+    else if (!owed) failures.push("the owed retry never carried a due time")
     const bubble = run.page.locator('[data-role="user"]', { hasText: text })
     const caption = bubble.locator("[data-retry]")
     if (owed && !(await shows(run.page, "Retrying", 10_000)))
@@ -6497,6 +6513,12 @@ const steps = {
   },
 
   async signIn(run, step, failures) {
+    // Background turns on the same agent would replace the refusal being
+    // checked, so they are drained and held for the whole step.
+    await run.exclusive(() => signInWithEvidence(run, step, failures))
+  },
+
+  async signInRefusal(run, step, failures) {
     const text = prompt(run, step.expired ? STRESS.loginExpired : STRESS.signIn, step)
     const seen = await send(run, run.main.id, text, failures)
     const settledTurn = await settled(run, run.main.id, seen, text, "failed", failures)
@@ -10512,6 +10534,11 @@ const steps = {
         failures.push(`opening a chat kept the Chats tab: ${JSON.stringify(opened)}`)
       if (!opened.includes(`chat:${opening}`))
         failures.push(`opening ${opening} left the tabs ${JSON.stringify(opened)}`)
+      await page
+        .locator(".project-chat .workspace-transcript")
+        .first()
+        .waitFor({ timeout: 10_000 })
+        .catch(() => {})
       const layout = await page.evaluate(() => {
         const box = (el) => el?.getBoundingClientRect() ?? null
         const sheet = box(document.querySelector(".project-tab-body"))
@@ -19117,6 +19144,69 @@ async function pickerOffers(page, failures) {
       `pointing at Claude after choosing Codex turned the picture to ${JSON.stringify(await cards())}`,
     )
   await page.mouse.move(1, 1)
+}
+
+/** The `signIn` step, run while no background turn is in flight. */
+async function signInWithEvidence(run, step, failures) {
+  // The machine holds a credential the agent then refuses, as an expired
+  // login does: setup says sign in until the credential changes or a turn
+  // works (docs/state/services/gateway/agent-sign-in-evidence.md).
+  run.readinessBaseline = await readiness(run)
+  const credential = agentCredentialsFile(run)
+  mkdirSync(dirname(credential), { recursive: true })
+  writeFileSync(credential, JSON.stringify({ stress: "refused" }))
+  try {
+    const before = await waitForReadiness(run, "ready")
+    if (before !== "ready")
+      failures.push(`with a credential on the machine setup said ${before}, not ready`)
+    await steps.signInRefusal(run, step, failures)
+    const refused = await waitForReadiness(run, "needs-authentication")
+    if (refused !== "needs-authentication")
+      failures.push(
+        `after a sign-in refusal setup said ${refused}, not needs-authentication`,
+      )
+    // Codex signs in with this file, so rewriting it is signing in again.
+    // Claude's turns here use the key the gateway holds, so a new file is
+    // not a new sign-in and the refusal still stands.
+    writeFileSync(credential, JSON.stringify({ stress: "signed in again" }))
+    const wanted = run.stack.agent === "codex" ? "ready" : "needs-authentication"
+    const again = await waitForReadiness(run, "ready")
+    if (again !== wanted)
+      failures.push(
+        `after the credentials file changed setup said ${again}, not ${wanted}`,
+      )
+  } finally {
+    rmSync(credential, { force: true })
+  }
+}
+
+/** Where the stack's agent keeps its credentials file under the gateway's home. */
+function agentCredentialsFile(run) {
+  const home = join(run.stack.gateway.directory, "home")
+  return run.stack.agent === "codex"
+    ? join(home, ".codex", "auth.json")
+    : join(home, ".claude", ".credentials.json")
+}
+
+/** What the gateway's own setup route says about the stack's agent now. */
+async function readiness(run) {
+  const response = await fetch(`${run.stack.gateway.url}/onboarding/agents`).catch(
+    (error) => ({ ok: false, status: error.message }),
+  )
+  return response.ok
+    ? (await response.json()).agents.find((each) => each.id === run.stack.agent)
+        ?.readiness
+    : `no answer (${response.status})`
+}
+
+/**
+ * The setup route's answer for the stack's agent, waited on until it says
+ * `wanted` or ten seconds pass. Returns the last answer.
+ */
+async function waitForReadiness(run, wanted) {
+  let said
+  await waitFor(async () => (said = await readiness(run)) === wanted, 10_000)
+  return said
 }
 
 /**
