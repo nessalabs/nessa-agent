@@ -84,7 +84,7 @@ it("selects a same-origin socket over HTTPS, or plain HTTP only on loopback", ()
     expect(browserSessionUrl(`https://${host}:1443/`)).toBe(
       `wss://${host}:1443/browser/session`,
     )
-    if (["127.0.0.1", "[::1]", "localhost"].includes(host))
+    if (["127.0.0.1", "[::1]"].includes(host))
       expect(browserSessionUrl(`http://${host}:1420/`)).toBe(
         `ws://${host}:1420/browser/session`,
       )

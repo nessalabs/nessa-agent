@@ -20,7 +20,19 @@ pub fn is_trusted_origin_value(origin: &str) -> bool {
 /// an optional numeric port) names, `Some(None)` when it names none, and
 /// `None` for any other authority.
 pub fn loopback_authority(authority: &str) -> Option<Option<u16>> {
-    ["127.0.0.1", "localhost", "[::1]"].iter().find_map(|host| {
+    authority_on(&["127.0.0.1", "localhost", "[::1]"], authority)
+}
+
+/// A numeric loopback authority, `127.0.0.1` or `[::1]` with an optional
+/// port: the hosts the SDK lets a browser's cookie session use plain WS on
+/// (`isLoopbackWebSocketUrl` in `@nessa/client`). A name such as
+/// `localhost` is left out, as it is there.
+pub fn numeric_loopback_authority(authority: &str) -> Option<Option<u16>> {
+    authority_on(&["127.0.0.1", "[::1]"], authority)
+}
+
+fn authority_on(hosts: &[&str], authority: &str) -> Option<Option<u16>> {
+    hosts.iter().find_map(|host| {
         if authority == *host {
             return Some(None);
         }

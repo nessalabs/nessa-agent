@@ -96,6 +96,8 @@ export default async function webLoginStep(run, step, failures) {
   const gateway = new URL(run.stack.gateway.url)
   if ((await hostRequest(gateway.origin, "/", `evil.example:${gateway.port}`)) !== 403)
     failures.push("the served window answered a request for a foreign Host")
+  if ((await hostRequest(gateway.origin, "/", `localhost:${gateway.port}`)) !== 303)
+    failures.push("the served window at localhost was not sent to 127.0.0.1")
   const browser = run.page.context().browser()
   const viewport = run.page.viewportSize()
   const contexts = []

@@ -1,4 +1,4 @@
-use crate::core::trusted_origin::loopback_authority;
+use crate::core::trusted_origin::numeric_loopback_authority;
 use axum::http::{header, HeaderMap};
 
 const SECURE_COOKIE: &str = "__Host-nessa-session";
@@ -24,7 +24,7 @@ impl PageOrigin {
         if authority != host {
             return None;
         }
-        let port = loopback_authority(host)?;
+        let port = numeric_loopback_authority(host)?;
         let (cookie, secure) = match scheme {
             "http" => (
                 format!("{LOCAL_COOKIE_PREFIX}{}", port.unwrap_or(80)),
@@ -73,12 +73,13 @@ impl PageOrigin {
     }
 }
 
-/// A static `GET` (the page and its assets) is answered only for a loopback
-/// `Host`, so a page whose own name was rebound to this address is not.
+/// A static `GET` (the page and its assets) is answered only for a numeric
+/// loopback `Host`, so a page whose own name was rebound to this address is
+/// not, and the page lives where its cookie session may connect.
 pub fn loopback_host(headers: &HeaderMap) -> bool {
     headers
         .get(header::HOST)
         .and_then(|host| host.to_str().ok())
-        .and_then(loopback_authority)
+        .and_then(numeric_loopback_authority)
         .is_some()
 }

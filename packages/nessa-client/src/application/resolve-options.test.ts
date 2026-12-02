@@ -82,7 +82,7 @@ describe("resolveConnectOptions", () => {
   })
 })
 
-it("allows cookie WS only on numeric loopback in dev/ci and the browser route", () => {
+it("allows cookie WS on numeric loopback in every stage, WSS elsewhere, and only the browser route", () => {
   for (const stage of ["dev", "ci", "alpha", "prod"] as const) {
     for (const host of [
       "127.0.0.1",
@@ -98,10 +98,7 @@ it("allows cookie WS only on numeric loopback in dev/ci and the browser route", 
           auth: { browserCookie: true as const },
           url: `${protocol}://${host}:1443/browser/session`,
         }
-        if (
-          protocol === "wss" ||
-          (["dev", "ci"].includes(stage) && ["127.0.0.1", "[::1]"].includes(host))
-        )
+        if (protocol === "wss" || ["127.0.0.1", "[::1]"].includes(host))
           expect(resolveConnectOptions(options, "").auth.credential).toBe("")
         else expect(() => resolveConnectOptions(options, "")).toThrow()
         expect(() =>

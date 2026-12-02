@@ -1043,7 +1043,7 @@ async fn check_returns_service_unavailable_when_admission_or_deadline_is_exhaust
 async fn loopback_http_cookie_is_named_for_the_port_and_bound_to_the_exact_page() {
     let (state, _) = fixture(MembershipRole::Admin);
     let state = state.with_browser_sessions(Arc::new(MemorySessions::default()));
-    for host in ["127.0.0.1:1420", "[::1]:1420", "localhost:1420"] {
+    for host in ["127.0.0.1:1420", "[::1]:1420"] {
         let origin = format!("http://{host}");
         let mut h = headers();
         h.insert(header::ORIGIN, origin.parse().unwrap());
@@ -1101,6 +1101,7 @@ async fn loopback_http_cookie_is_named_for_the_port_and_bound_to_the_exact_page(
     }
     for (origin, host) in [
         ("http://127.0.0.1:3000", "127.0.0.1:1420"),
+        ("http://localhost:1420", "localhost:1420"),
         ("http://evil:1420", "evil:1420"),
         ("https://evil.example", "127.0.0.1:1420"),
         ("http://192.168.1.2:1420", "192.168.1.2:1420"),

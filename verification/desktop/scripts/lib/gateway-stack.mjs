@@ -160,7 +160,7 @@ export function scriptedLaunch(
  * `scenario`, it runs that file. With `evidence`, the run's logs are written
  * there. With `others`, agents besides `options.agent`, each is configured
  * as the scripted agent too, speaking its own profile, so a conversation can
- * be switched to it. `executable` selects an explicit test-only gateway wrapper. `web` builds the desktop window first and has the gateway serve it at its own address (`nessa server --web`). `limits`, `native` and `webhooks` are the gateway config's sections (`startLocalGateway`); `environment` is more of the gateway's environment, and `servers` more stored MCP servers beside `mcptest`. `options.mode` `prod` previews a production build; the default is a
+ * be switched to it. `executable` selects an explicit test-only gateway wrapper. `web` builds the desktop window first, at the prod stage the packaged runtime ships, and has the gateway serve it at its own address (`nessa server --web`). `limits`, `native` and `webhooks` are the gateway config's sections (`startLocalGateway`); `environment` is more of the gateway's environment, and `servers` more stored MCP servers beside `mcptest`. `options.mode` `prod` previews a production build; the default is a
  * dev server. Resolves with `{ url, mode, close, client, gateway, timings,
  * token }`: `url` the desktop page, `token()` the owner token, `close()`
  * stops all three. A gateway that does not start is "could not run", with
@@ -236,7 +236,7 @@ export async function startGatewayStack(
   const timings = {}
   let started = Date.now()
   const webDirectory = web
-    ? await buildWindow(options, { NESSA_STAGE: stage, VITE_NESSA_STAGE: stage })
+    ? await buildWindow(options, { NESSA_STAGE: "prod", VITE_NESSA_STAGE: "prod" })
     : null
   if (webDirectory) timings.webBuildMs = Date.now() - started
   const removeWeb = () =>

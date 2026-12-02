@@ -26,7 +26,13 @@ async fn page(
     headers: HeaderMap,
 ) -> Response {
     let Some(host) = loopback(&headers) else {
-        return StatusCode::FORBIDDEN.into_response();
+        return match named_loopback(&headers) {
+            Some(port) => with_common(
+                Redirect::to(&format!("http://127.0.0.1{port}{WINDOW}")).into_response(),
+                "no-store",
+            ),
+            None => StatusCode::FORBIDDEN.into_response(),
+        };
     };
     if query.as_deref() != Some("gateway") {
         return with_common(Redirect::to(WINDOW).into_response(), "no-store");
@@ -67,6 +73,15 @@ fn loopback(headers: &HeaderMap) -> Option<&str> {
     loopback_host(headers)
         .then(|| headers.get(header::HOST)?.to_str().ok())
         .flatten()
+}
+
+/// The port part (`:PORT` or nothing) of a `localhost` Host: that page is
+/// sent to the same port on 127.0.0.1, keeping the address's fragment.
+fn named_loopback(headers: &HeaderMap) -> Option<String> {
+    let host = headers.get(header::HOST)?.to_str().ok()?;
+    let port = crate::core::trusted_origin::loopback_authority(host)?;
+    host.starts_with("localhost")
+        .then(|| port.map(|port| format!(":{port}")).unwrap_or_default())
 }
 
 fn with_common(mut response: Response, cache: &'static str) -> Response {

@@ -71,7 +71,7 @@ async fn the_window_is_served_uncached_under_a_policy_naming_its_own_scripts() {
 
 #[tokio::test]
 async fn hashed_assets_are_cached_for_good_and_typed_by_name() {
-    let response = get("/assets/desktop-abc.js", "localhost:51235").await;
+    let response = get("/assets/desktop-abc.js", "[::1]:51235").await;
     assert_eq!(response.status(), StatusCode::OK);
     assert_eq!(
         response.headers()[header::CACHE_CONTROL],
@@ -115,4 +115,24 @@ async fn a_page_or_asset_asked_for_by_another_name_is_refused() {
             );
         }
     }
+}
+
+#[tokio::test]
+async fn a_localhost_page_is_sent_to_the_same_port_on_127_0_0_1_and_its_assets_are_refused() {
+    for (host, location) in [
+        ("localhost:51235", "http://127.0.0.1:51235/?gateway"),
+        ("localhost", "http://127.0.0.1/?gateway"),
+    ] {
+        for path in ["/", "/?gateway"] {
+            let response = get(path, host).await;
+            assert_eq!(response.status(), StatusCode::SEE_OTHER, "{path} at {host}");
+            assert_eq!(response.headers()[header::LOCATION], location);
+        }
+    }
+    assert_eq!(
+        get("/assets/desktop-abc.js", "localhost:51235")
+            .await
+            .status(),
+        StatusCode::FORBIDDEN
+    );
 }

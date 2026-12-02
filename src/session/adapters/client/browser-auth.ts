@@ -1,4 +1,5 @@
 import {
+  isLoopbackWebSocketUrl,
   NessaRpcError,
   type NessaClient,
   type Stage,
@@ -88,20 +89,21 @@ export function createBrowserAuth(request: typeof fetch, storage: StoragePort) {
 }
 
 /**
- * Match the gateway's page rule before submitting any credential over HTTP:
- * HTTPS, or plain HTTP only on this machine's own loopback address, where
- * the bytes never leave it.
+ * The socket a page signs in over: the page's own host at `/browser/session`,
+ * over WSS, or over WS only where the SDK counts the host as this machine's
+ * numeric loopback address, where the bytes never leave it.
  */
 export function browserSessionUrl(pageUrl: string): string {
   const url = new URL(pageUrl)
-  const loopback = ["127.0.0.1", "[::1]", "localhost"].includes(url.hostname)
+  const socket = `${url.protocol === "https:" ? "wss:" : "ws:"}//${url.host}/browser/session`
   if (
     url.username ||
     url.password ||
-    (url.protocol !== "https:" && !(url.protocol === "http:" && loopback))
+    !["https:", "http:"].includes(url.protocol) ||
+    (url.protocol === "http:" && !isLoopbackWebSocketUrl(socket))
   )
     throw new Error("Use HTTPS, or HTTP on 127.0.0.1, to sign in.")
-  return `${url.protocol === "https:" ? "wss:" : "ws:"}//${url.host}/browser/session`
+  return socket
 }
 
 /**
