@@ -13,12 +13,12 @@ export const probes = [
   },
   {
     document,
-    name: "Forget a notice the system would not take back on a revoke",
+    name: "Forget a notice the system would not take back",
     expectedRules: ["UpIsOwnedWhileRunning"],
     mutate: (spec) =>
       spec.replace(
-        "/\\ owned' = owned \\ gone /\\ up' = up \\ gone\n              /\\ live' = {}",
-        "/\\ owned' = owned \\ live /\\ up' = up \\ gone\n              /\\ live' = {}",
+        "/\\ owned' = owned \\ {t} /\\ up' = up \\ {t}",
+        "/\\ owned' = owned \\ {t} /\\ up' = up",
       ),
   },
   {
@@ -60,7 +60,10 @@ export const probes = [
     name: "Make room in the list but leave the oldest notice up",
     expectedRules: ["UpIsOwnedWhileRunning"],
     mutate: (spec) =>
-      spec.replace("/\\ up' = (up \\ {e}) \\cup {t}", "/\\ up' = up \\cup {t}"),
+      spec.replace(
+        "Posted(t, owned \\ {e}, live \\ {e}, up \\ {e})",
+        "Posted(t, owned \\ {e}, live \\ {e}, up)",
+      ),
   },
   {
     document,

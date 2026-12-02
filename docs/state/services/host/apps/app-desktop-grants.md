@@ -26,9 +26,9 @@ model:
   config: tla/services/host/apps/AppDesktopGrants.cfg
 modelCheck:
   checker: tlc-1.7.4
-  date: 2026-12-02T09:33:40.240Z
+  date: 2026-12-02T10:04:56.963Z
   config: tla/services/host/apps/AppDesktopGrants.cfg
-  modelDigest: 73f0beb544341e7fb78cf6fab75a967bab4975ec0e7c2b118547e76e7b7fa24f
+  modelDigest: 5bfe5eb96b934e648c8e14b79c032b7b26a80fe5ea6d96d497ab2184f155476d
   states: 877
   held:
     - TypeOK
@@ -170,7 +170,10 @@ apps are installed, so one the audit could not take waits for the next. A
 click routed to the page is checked the same way but not recorded.
 
 A notice the system will not take back on a revoke stays the app's: it is
-tried again with each read of the grants, and as the app quits.
+tried again with each read of the grants, and as the app quits. So does a
+post the system did not confirm (on macOS, one whose answer did not come in
+time): the page is told `system`, but the notice may show, so the host keeps
+it, not live, and takes it back with the next read.
 
 ## What each platform does
 

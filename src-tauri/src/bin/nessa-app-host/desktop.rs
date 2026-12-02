@@ -362,22 +362,21 @@ impl AppDesktop {
                     }
                     state.up.remove(0);
                 }
-                if self
-                    .center
-                    .post(&Notice::new(id.clone(), notice.title(), notice.body()))
-                    .is_err()
-                {
-                    return refused("system");
-                }
-                // Posted again under its tag, a notice a revoke left up is
-                // this one now, and live.
+                // A post the system did not confirm may still show: it stays
+                // this app's, not live, until the system lets it go.
+                let posted =
+                    self.center
+                        .post(&Notice::new(id.clone(), notice.title(), notice.body()));
                 state.up.retain(|up| up.tag != tag);
                 state.up.push(Up {
                     tag,
                     id,
-                    live: true,
+                    live: posted.is_ok(),
                 });
-                done()
+                match posted {
+                    Ok(()) => done(),
+                    Err(_) => refused("system"),
+                }
             }
             DesktopCall::Withdraw(tag) => {
                 let Some(at) = state.up.iter().position(|up| up.tag == tag.as_str()) else {
@@ -494,6 +493,7 @@ mod tests {
         delivered: Mutex<Vec<Value>>,
         now: Mutex<Option<Instant>>,
         stuck: AtomicBool,
+        unconfirmed: AtomicBool,
         decisions: Mutex<Vec<Decision>>,
         unkept: AtomicBool,
     }
@@ -525,6 +525,9 @@ mod tests {
         fn post(&self, notice: &Notice) -> Result<(), String> {
             self.0
                 .record(format!("post {} {}", notice.id().target(), notice.title()));
+            if self.0.unconfirmed.load(Ordering::Relaxed) {
+                return Err("no answer".into());
+            }
             Ok(())
         }
         fn withdraw(&self, id: &NoticeId) -> Result<(), String> {
@@ -751,6 +754,18 @@ mod tests {
         assert_eq!(recorded.take(), ["withdraw 0"]);
         recorded.stuck.store(false, Ordering::Relaxed);
         assert_eq!(desktop.call(notify("new")), done());
+    }
+
+    #[test]
+    fn a_post_the_system_did_not_confirm_is_still_taken_back_on_a_revoke() {
+        let (desktop, recorded) = desktop();
+        desktop.apply(both());
+        recorded.unconfirmed.store(true, Ordering::Relaxed);
+        assert_eq!(desktop.call(notify("a")), refused("system"));
+        recorded.unconfirmed.store(false, Ordering::Relaxed);
+        recorded.take();
+        desktop.apply(None);
+        assert_eq!(recorded.take(), ["withdraw a"]);
     }
 
     #[test]

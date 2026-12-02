@@ -124,18 +124,22 @@ Retry(t) ==
 
 PostAllowed(t) == "notifications" \in applied
 
+\* The system takes a post (`o`, `l`, `u`: what is owned, live and up once
+\* room is made), or does not say. One it does not confirm may show anyway
+\* (the case drawn here, since one that does not show asks nothing more):
+\* it stays the host's, not live, until the system lets it go.
+Posted(t, o, l, u) ==
+  /\ owned' = o \cup {t} /\ up' = u \cup {t}
+  /\ live' \in {l \cup {t}, l \ {t}}
+
 \* The page asks for a notice. Refused unless granted. A full list makes
 \* room first by taking back the oldest; if the system keeps it, nothing is
 \* posted. Posted again under its tag, a straggler is live again.
 Post(t) ==
   /\ Running /\ PostAllowed(t)
   /\ IF t \in owned \/ Cardinality(owned) < MaxShown
-     THEN /\ owned' = owned \cup {t} /\ live' = live \cup {t}
-          /\ up' = up \cup {t}
-     ELSE \E e \in owned :
-            /\ owned' = (owned \ {e}) \cup {t}
-            /\ live' = (live \ {e}) \cup {t}
-            /\ up' = (up \ {e}) \cup {t}
+     THEN Posted(t, owned, live, up)
+     ELSE \E e \in owned : Posted(t, owned \ {e}, live \ {e}, up \ {e})
   /\ UNCHANGED <<written, applied, tray, trayClick, host, placed, clicks,
                  misroute, keptOnQuit>>
 
@@ -228,7 +232,7 @@ Spec == Init /\ [][Next]_vars /\ WF_vars(Apply)
 NoticesOnlyWhenGranted == live # {} => "notifications" \in applied
 TrayOnlyWhenGranted == tray => "tray" \in applied
 \* Nothing of the app's is on screen that its host has forgotten.
-UpIsOwnedWhileRunning == Running => up = owned
+UpIsOwnedWhileRunning == Running => up \subseteq owned
 WithinLimits == Cardinality(owned) <= MaxShown
 NothingAfterLeaving ==
   host = "stopped" => ((up = {} \/ keptOnQuit) /\ ~tray)
