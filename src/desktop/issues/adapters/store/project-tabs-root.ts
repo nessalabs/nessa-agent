@@ -190,8 +190,9 @@ function projectTabs(reducer: RootReducer): RootReducer {
       if (drawn !== null && stillShown(next, drawn)) return next
     } else if (movesTabs(action) || next !== reduced) {
       return drawn ? openDrawn(reducer, next, drawn, draftOf(action)) : next
-    } else if (!paneMoved || drawnBefore === null) return next
+    } else if (drawnBefore === null) return next
     else if (drawn !== null && stillShown(next, drawn)) return next
+    else if (!paneMoved && next.workspace.panes === state.workspace.panes) return next
     return withPlaces(
       next,
       followed(next.issues.places, session ? whereIs(next.workspace, session) : null),

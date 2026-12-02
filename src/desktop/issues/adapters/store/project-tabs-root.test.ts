@@ -96,7 +96,7 @@ describe("project tabs against random runs", () => {
         const here = shown.kind === "project" ? shown.project : project
         const tabs = tabsOf(store.getState().issues.places, here).tabs
         const some = tabs.length ? tabs[pick(tabs.length)]?.id : undefined
-        const move = pick(19)
+        const move = pick(20)
         const name = `seed ${seed} step ${step} move ${move}`
         if (move === 0) store.dispatch(showProject(project))
         else if (move === 1) store.dispatch(showLead(project))
@@ -157,6 +157,12 @@ describe("project tabs against random runs", () => {
           const keys = panes ? panesOf(panes).map((pane) => pane.key) : []
           const key = keys[pick(Math.max(1, keys.length))]
           if (key !== undefined) store.dispatch(workspaceActions.focusPane({ pane: key }))
+        } else if (move === 19) {
+          const panes = store.getState().workspace.panes
+          const keys = panes ? panesOf(panes).map((pane) => pane.key) : []
+          const key = keys[pick(Math.max(1, keys.length))]
+          if (key !== undefined && keys.length > 1)
+            store.dispatch(workspaceActions.paneClosed({ pane: key }))
         }
         check(store, name)
       }
@@ -197,12 +203,8 @@ describe("project tabs against random runs", () => {
     store.dispatch(showProject("desktop"))
     store.dispatch(showLead("desktop"))
     const other = "d"
-    store.dispatch(
-      workspaceActions.openedBeside({
-        sessionId: other,
-        room: { width: 1400, height: 900, spare: 240 },
-      }),
-    )
+    const room = { width: 1400, height: 900, spare: 240 }
+    store.dispatch(workspaceActions.openedBeside({ sessionId: other, room }))
     const panes = () => store.getState().workspace.panes
     expect(paneIds(panes())).toEqual(expect.arrayContaining([lead("desktop"), other]))
     expect(store.getState().issues.places.shown).toEqual({
@@ -218,7 +220,16 @@ describe("project tabs against random runs", () => {
       })
     }
     const leadPane = panesOf(panes()!).find((pane) => pane.item.includes(lead("desktop")))
-    store.dispatch(workspaceActions.focusPane({ pane: leadPane!.key }))
+    const besidePane = panesOf(panes()!).find((pane) => pane.item.includes(other))
+    store.dispatch(workspaceActions.focusPane({ pane: besidePane!.key }))
+    store.dispatch(workspaceActions.paneClosed({ pane: leadPane!.key }))
+    expect(paneIds(panes())).toEqual([other])
+    expect(store.getState().issues.places.shown).toEqual({
+      kind: "project",
+      project: "gateway",
+    })
+    store.dispatch(showLead("desktop"))
+    expect(paneIds(panes())).toEqual([lead("desktop")])
     store.dispatch(workspaceActions.openSession({ sessionId: "b" }))
     expect(paneIds(panes())).not.toContain(lead("desktop"))
     expect(tabsOf(store.getState().issues.places, "desktop").front).toBe("chat:b")
