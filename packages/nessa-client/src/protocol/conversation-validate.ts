@@ -1691,6 +1691,12 @@ function ownerAsk(value: unknown): OwnerAsk {
   }
 }
 
+/** A control character other than a tab or a line break. */
+function controlBesidesLines(character: string): boolean {
+  const code = character.charCodeAt(0)
+  return (code < 0x20 && code !== 0x09 && code !== 0x0a) || code === 0x7f
+}
+
 /** Text of 1 to `max` UTF-8 bytes that may run over lines, as Markdown does. */
 function multiline(item: Record<string, unknown>, key: string, max: number): string {
   const value = item[key]
@@ -1698,7 +1704,7 @@ function multiline(item: Record<string, unknown>, key: string, max: number): str
     typeof value !== "string" ||
     !value.trim().length ||
     utf8.encode(value).byteLength > max ||
-    /[\u0000-\u0008\u000b-\u001f\u007f]/.test(value)
+    [...value].some(controlBesidesLines)
   )
     throw new Error(`Invalid conversation ${key}`)
   return value
