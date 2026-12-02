@@ -1,3 +1,4 @@
+import type { RetryCaption } from "./retry"
 import type { ModelControl } from "./model-choice"
 import type { ModelRef } from "./workspace-index"
 import type { FailureDiagnostic } from "./failure"
@@ -123,6 +124,11 @@ export interface TurnTerminal {
   readonly status: TurnTerminalStatus
   /** The gateway's diagnostic, when it sent one. Shown as it arrived. */
   readonly error?: string
+  /**
+   * The person's words, when the gateway stopped retrying them: Try again
+   * sends them as a new message. Only for a message of text alone.
+   */
+  readonly resend?: string
 }
 
 /** The status word, for the mark beside a turn. The diagnostic stays `error`. */
@@ -227,11 +233,11 @@ export interface TurnMessage {
    */
   readonly setup?: MachineSetup
   /**
-   * Set on the person's message when the gateway sent it again after a
-   * restart or a failure cut its first try short. Its text is still the
-   * person's own words.
+   * On the person's message when the gateway is sending it again, or sent it
+   * again, after a restart or a failure cut a try short: every try is this
+   * one message, and this says where the retries stand (`model/retry.ts`).
    */
-  readonly retried?: true
+  readonly retry?: RetryCaption
   /**
    * How this turn ended, when the gateway said it ended other than by
    * finishing. On the agent's reply when there is one, otherwise on the

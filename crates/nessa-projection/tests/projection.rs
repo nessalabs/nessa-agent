@@ -2271,6 +2271,9 @@ fn a_bounded_view_keeps_every_question_and_review_it_lists() {
                 uploads: Vec::new(),
                 user_text: "y".repeat(8_000),
                 retried: None,
+                resumed_from: None,
+                retry_owed: None,
+                retry_at_ms: None,
                 ..message.clone()
             },
         )
@@ -4267,4 +4270,100 @@ fn publishing_model_without_a_selection_does_not_invent_one() {
     assert!(after.selection.is_none());
     assert!(after.model_change_effect.is_none());
     assert_eq!(after.revision, before.revision);
+}
+
+/// A queued turn the provider failed: queued, ran, then settled by the
+/// failure, with `error` as its result.
+fn failed_turn(id: &ExecutionId, error: AgentError) -> InvocationRecord {
+    let mut record = review_snapshot(Vec::new()).invocations.remove(0);
+    record.request.execution_id = id.clone();
+    record.submission = InvocationSubmissionMode::Queued;
+    let edge = |before, stage, cause| InvocationSchedulingEvent {
+        kind: InvocationKind::Queued,
+        target: None,
+        before,
+        stage,
+        cause,
+        actor: None,
+        at_ms: None,
+    };
+    record.scheduling = vec![
+        edge(None, InvocationStage::Queued, SchedulingCause::Submitted),
+        edge(
+            Some(InvocationStage::Queued),
+            InvocationStage::Running,
+            SchedulingCause::Dispatched,
+        ),
+        edge(
+            Some(InvocationStage::Running),
+            InvocationStage::Settled,
+            SchedulingCause::ExecutionFailed,
+        ),
+    ];
+    let report = ExecutionReport::new(Some(Err(error)), None, ProviderSessionState::Usable);
+    record.result = Some(report.clone().into_result());
+    record.provider_report = Some(report);
+    record
+}
+
+fn overloaded() -> AgentError {
+    AgentError::Provider {
+        code: -32603,
+        diagnostic: Some(ProviderDiagnostic::new("Provider overloaded (529).")),
+    }
+}
+
+fn projected(invocations: Vec<InvocationRecord>) -> ConversationView {
+    let mut snapshot = review_snapshot(Vec::new());
+    snapshot.invocations = invocations;
+    Projection::new(
+        "conversation".into(),
+        ConversationCapabilities::read_only(),
+        Some(&snapshot),
+    )
+    .read()
+}
+
+/// A failure a retry can fix is marked owed while its chain has a try left;
+/// the history's own resume rule decides, so the window never guesses.
+#[test]
+fn a_failed_turn_the_gateway_will_send_again_is_marked_owed() {
+    let id = ExecutionId::new("execution").unwrap();
+    let view = projected(vec![failed_turn(&id, overloaded())]);
+    assert_eq!(view.messages[0].status, ConversationMessageStatus::Failed);
+    assert_eq!(view.messages[0].retry_owed, Some(true));
+    assert_eq!(view.messages[0].resumed_from, None);
+    // The gateway adds when; the projection never does.
+    assert_eq!(view.messages[0].retry_at_ms, None);
+}
+
+/// A sign-in refusal is final, a spent chain has no successor left, and a
+/// person's next message moves past a failure: none is marked owed.
+#[test]
+fn a_failure_no_retry_follows_is_not_marked_owed() {
+    let id = ExecutionId::new("execution").unwrap();
+    let refused = projected(vec![failed_turn(
+        &id,
+        AgentError::AuthenticationRequired {
+            diagnostic: Some(ProviderDiagnostic::new("OAuth session expired")),
+        },
+    )]);
+    assert_eq!(refused.messages[0].retry_owed, None);
+
+    let mut last = Resumption::of(&id);
+    let mut spent = id.clone();
+    while let Some(next) = last.successor() {
+        spent = next;
+        last = Resumption::of(&spent);
+    }
+    let view = projected(vec![failed_turn(&spent, overloaded())]);
+    assert_eq!(view.messages[0].retry_owed, None);
+
+    let next = ExecutionId::new("next").unwrap();
+    let mut answered = failed_turn(&next, overloaded());
+    answered.result = Some(Ok(ExecutionOutcome::Completed));
+    answered.provider_report = None;
+    answered.scheduling[2].cause = SchedulingCause::ExecutionSettled;
+    let view = projected(vec![failed_turn(&id, overloaded()), answered]);
+    assert_eq!(view.messages[0].retry_owed, None);
 }

@@ -858,6 +858,13 @@ impl ConversationService {
         Ok(())
     }
 
+    /// When `id`'s next failure retry is due, in Unix milliseconds: the
+    /// instant [`Self::run_failure_retries`] waits for. `None` when no retry
+    /// waits, as once it is taken or before a restart's sweep reopens it.
+    pub fn failure_retry_at_ms(&self, id: &ConversationId) -> Option<u64> {
+        self.marked(id).and_then(|retry| retry.at_ms)
+    }
+
     /// `id`'s unfinished mark and retry, when this run has written or read one.
     pub(super) fn marked(&self, id: &ConversationId) -> Option<Retry> {
         self.inner

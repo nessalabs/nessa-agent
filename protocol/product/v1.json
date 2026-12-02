@@ -2135,6 +2135,23 @@
           "type": "boolean",
           "description": "Sent again for the person after a restart or a failure cut its first try short. userText is still the person's own words, never the notice the agent was given. Absent for a first try."
         },
+        "resumedFrom": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "The executionId of the turn this one carries on, for a turn the gateway sent again. A person's view folds the chain into one message. Absent for a first try."
+        },
+        "retryOwed": {
+          "type": "boolean",
+          "description": "True when this turn ended and the gateway will send it again: its history still owes the work and its chain has a try left. Absent once it was carried on, moved past or declined, and when the chain is spent."
+        },
+        "retryAtMs": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "When the gateway's next failure retry for this conversation is due, in Unix milliseconds, on the message whose retry is owed. Absent when no retry is scheduled, as after a restart until the gateway reopens the conversation."
+        },
         "attachments": {
           "type": "array",
           "maxItems": 10,

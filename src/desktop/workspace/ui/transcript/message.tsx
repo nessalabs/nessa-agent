@@ -9,7 +9,8 @@ import {
   UnreadableOverflowLine,
   UnreadablePartLine,
 } from "../../../../conversation"
-import { useWorkspaceSelector } from "../../adapters/store/hooks"
+import { sendMessage } from "../../adapters/store/commands"
+import { useWorkspaceDispatch, useWorkspaceSelector } from "../../adapters/store/hooks"
 import { selectWidgetOpenElsewhere } from "../../adapters/store/selectors"
 import { useInlineWidgetHost } from "../../adapters/store/widget-hosts"
 import { InlineWidget, type WidgetRef } from "../../../widgets"
@@ -21,10 +22,12 @@ import {
   terminalLabel,
   type Message as MessageValue,
   type MessageApp,
+  type TurnMessage,
   type TurnTerminal,
 } from "../../model/transcript"
 import { reportVerb, threadReportOf } from "../../model/thread-report"
 import { ChatPill } from "./chat-pill"
+import { MessageCaption, useRetryEntry, type CaptionEntry } from "./message-caption"
 import { AgentProse, RichText } from "./rich-text"
 import { named, Saying, type Said } from "./said"
 import { SetupTrace } from "./setup-trace"
@@ -141,21 +144,7 @@ export const Message = memo(function Message({
         data-sending={message.delivery?.state === "sending" || undefined}
         data-unsent={message.delivery?.state === "failed" || undefined}
       >
-        {message.agent ? (
-          <p
-            className="workspace-message-author"
-            data-message-agent={message.agent.conversationId}
-          >
-            Sent by an agent in <ChatPill sessionId={message.agent.conversationId} />
-          </p>
-        ) : message.app ? (
-          <p
-            className="workspace-message-author"
-            data-message-app={`${message.app.server}/${message.app.tool}`}
-          >
-            <Saying said={messageAuthor(message.app)} />
-          </p>
-        ) : null}
+        <UserCaption message={message} />
         <div className="workspace-bubble">
           {message.parts.map((part, index) =>
             part.kind === "text" && part.text ? (
@@ -174,15 +163,12 @@ export const Message = memo(function Message({
             <LocalImages images={message.localImages} />
           ) : null}
         </div>
-        {message.retried ? (
-          <p className="workspace-message-retried" data-retried="">
-            Retried
-          </p>
-        ) : null}
         {message.delivery?.state === "failed" ? (
           <UnsentRow sessionId={sessionId} message={message} />
         ) : null}
-        {message.terminal ? <TurnTerminalMark terminal={message.terminal} /> : null}
+        {message.terminal ? (
+          <TurnTerminalMark sessionId={sessionId} terminal={message.terminal} />
+        ) : null}
       </div>
     )
   }
@@ -273,7 +259,9 @@ export const Message = memo(function Message({
           return null
         })}
       </div>
-      {message.terminal ? <TurnTerminalMark terminal={message.terminal} /> : null}
+      {message.terminal ? (
+        <TurnTerminalMark sessionId={sessionId} terminal={message.terminal} />
+      ) : null}
     </div>
   )
 })
@@ -282,7 +270,42 @@ export const Message = memo(function Message({
  * How a turn ended, in the gateway's words: the status, and its diagnostic
  * when it sent one. Separate from a message this window could not deliver.
  */
-function TurnTerminalMark({ terminal }: { terminal: TurnTerminal }) {
+/**
+ * The line above the person's message (`MessageCaption`): which agent or app
+ * sent it, when not the person, and where the gateway's retries of it stand.
+ */
+function UserCaption({ message }: { message: TurnMessage }) {
+  const retry = useRetryEntry(message.retry)
+  const entries: CaptionEntry[] = []
+  if (message.agent)
+    entries.push({
+      key: "agent",
+      data: { "data-message-agent": message.agent.conversationId },
+      node: (
+        <>
+          Sent by an agent in <ChatPill sessionId={message.agent.conversationId} />
+        </>
+      ),
+    })
+  else if (message.app)
+    entries.push({
+      key: "app",
+      data: { "data-message-app": `${message.app.server}/${message.app.tool}` },
+      node: <Saying said={messageAuthor(message.app)} />,
+    })
+  if (retry.entry) entries.push(retry.entry)
+  return <MessageCaption entries={entries} details={retry.details} />
+}
+
+function TurnTerminalMark({
+  sessionId,
+  terminal,
+}: {
+  sessionId: string
+  terminal: TurnTerminal
+}) {
+  const dispatch = useWorkspaceDispatch()
+  const resend = terminal.resend
   return (
     <div
       className="workspace-turn-terminal"
@@ -295,6 +318,19 @@ function TurnTerminalMark({ terminal }: { terminal: TurnTerminal }) {
       </span>
       {terminal.error === undefined ? null : (
         <span className="workspace-turn-terminal-error">{terminal.error}</span>
+      )}
+      {resend === undefined ? null : (
+        // The gateway stopped retrying: the person's words go again as a new message.
+        <button
+          type="button"
+          className="workspace-turn-terminal-action"
+          data-turn-resend=""
+          onClick={() =>
+            void dispatch(sendMessage({ sessionId, text: resend, initiator: "person" }))
+          }
+        >
+          Try again
+        </button>
       )}
     </div>
   )

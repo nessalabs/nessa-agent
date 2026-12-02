@@ -53,6 +53,10 @@ export const KNOBS = {
     what: "parent turns stopped in the window with running owned child and grandchild",
   },
   fails: { default: 1, what: "turns that fail, each followed by another message" },
+  retries: {
+    default: 1,
+    what: "turns whose first try fails for a passing reason and whose retry completes, shown as one message",
+  },
   signIns: {
     default: 1,
     what: "turns the agent refuses for sign-in, alternately by the harness's own expired-login frame and by ACP's -32000, each showing the sign-in card once with no retry and followed by another message",
@@ -445,6 +449,7 @@ export function plan(knobs, accessScenario = "full", agent = "claude") {
   add(knobs.stops, () => ({ kind: "stop" }))
   add(knobs.parentstops, () => ({ kind: "parent-stop" }))
   add(knobs.fails, () => ({ kind: "fail" }))
+  add(knobs.retries, () => ({ kind: "retryRow" }))
   add(knobs.usageLimits, () => ({ kind: "usageLimit" }))
   let signIns = 0
   add(knobs.signIns, () => ({ kind: "signIn", expired: signIns++ % 2 === 0 }))

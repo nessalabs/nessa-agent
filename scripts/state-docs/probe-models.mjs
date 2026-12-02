@@ -22,6 +22,7 @@ import { probes as changesService } from "./probes/changes-service.mjs"
 import { probes as projectPlace } from "./probes/project-place.mjs"
 import { probes as harnessAgentChoice } from "./probes/harness-agent-choice.mjs"
 import { probes as signInRecovery } from "./probes/sign-in-recovery.mjs"
+import { probes as retryRow } from "./probes/retry-row.mjs"
 
 const probes = [
   ...desktop,
@@ -43,6 +44,7 @@ const probes = [
   ...projectPlace,
   ...harnessAgentChoice,
   ...signInRecovery,
+  ...retryRow,
 ]
 async function main() {
   const args = process.argv.slice(2)

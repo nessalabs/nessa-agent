@@ -1892,6 +1892,23 @@ async fn wire_view(
             ConversationId::new(&conversation_id).map_err(|_| ConversationError::InvalidInput)?;
         let snapshot = service.usage_limit_snapshot(&id).await?;
         fields.insert("usageLimitAutoContinue".into(), json!(snapshot.enabled));
+        // The retry loop's due time goes on the turn the projection says is
+        // owed a retry: the newest one, since only the newest chain waits.
+        if let Some(at_ms) = service.failure_retry_at_ms(&id) {
+            if let Some(message) = fields
+                .get_mut("messages")
+                .and_then(Value::as_array_mut)
+                .and_then(|messages| {
+                    messages
+                        .iter_mut()
+                        .rev()
+                        .find(|message| message.get("retryOwed") == Some(&Value::Bool(true)))
+                })
+                .and_then(Value::as_object_mut)
+            {
+                message.insert("retryAtMs".into(), json!(at_ms));
+            }
+        }
         if let Some(open) = snapshot.open {
             if let Some(messages) = fields.get_mut("messages").and_then(Value::as_array_mut) {
                 for message in messages {

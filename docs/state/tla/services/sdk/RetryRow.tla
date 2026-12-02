@@ -1,0 +1,86 @@
+---------------- MODULE RetryRow ----------------
+EXTENDS Naturals, Sequences
+\* One person's message and the chain of tries the gateway sends for it.
+\* Each try runs, then completes, fails for a passing reason (a retry can fix
+\* it), fails for good (sign-in, refusal), or is stopped by the person. A
+\* passing failure leaves the work owed while the chain has a successor left
+\* (Resumption::MAX_RESUMES) and nothing moved past it: the gateway sends the
+\* next try after its backoff. The person can send a new message, which moves
+\* past an owed failure; the host can decline an owed failure.
+\*
+\* The projection publishes, per try, its status, `resumedFrom` and
+\* `retryOwed` (the history's owed rule). The window folds the chain into one
+\* message and derives the caption and the failure mark from the newest try
+\* alone (`model/retry.ts`). The rules below hold that fold to the truth.
+CONSTANT MaxResumes
+VARIABLES tries, moved, declined
+vars == <<tries, moved, declined>>
+Status == {"running", "completed", "passing", "final", "stopped"}
+Latest == tries[Len(tries)]
+\* The history's owed rule (`owed_turn_ids` with a successor left).
+Owed ==
+  /\ Latest = "passing"
+  /\ Len(tries) <= MaxResumes
+  /\ ~moved /\ ~declined
+\* What the window draws, from the projection's facts only.
+RetryOwed == Owed
+ShowsTerminal == ~RetryOwed
+Caption ==
+  IF RetryOwed THEN "waiting"
+  ELSE IF Len(tries) = 1 THEN "none"
+  ELSE IF Latest = "running" THEN "running"
+  ELSE IF Latest = "completed" THEN "recovered"
+  ELSE IF Latest \in {"passing", "final"} THEN "failed"
+  ELSE "stopped"
+Ended == Latest \in {"completed", "passing", "final", "stopped"}
+\* How many failure marks the person sees for this message: the folded row
+\* shows its newest try's ending, and only once no retry waits.
+FailureMarks == IF ShowsTerminal /\ Latest \in {"passing", "final"} THEN 1 ELSE 0
+\* How many copies of the person's words are shown: the chain is one row.
+Bubbles == 1
+
+Init == tries = <<"running">> /\ moved = FALSE /\ declined = FALSE
+Settle(s) ==
+  /\ Latest = "running"
+  /\ tries' = [tries EXCEPT ![Len(tries)] = s]
+  /\ UNCHANGED <<moved, declined>>
+\* The gateway's retry loop: due, opened, the owed try is resumed.
+Resume ==
+  /\ Owed
+  /\ tries' = Append(tries, "running")
+  /\ UNCHANGED <<moved, declined>>
+\* A newer message from the person moves past an owed failure.
+MoveOn ==
+  /\ ~moved /\ Ended
+  /\ moved' = TRUE
+  /\ UNCHANGED <<tries, declined>>
+\* The host declines an owed failure (NotResumed).
+Decline ==
+  /\ Owed
+  /\ declined' = TRUE
+  /\ UNCHANGED <<tries, moved>>
+Next ==
+  \/ \E s \in {"completed", "passing", "final", "stopped"} : Settle(s)
+  \/ Resume \/ MoveOn \/ Decline
+Spec == Init /\ [][Next]_vars
+
+TypeOK ==
+  /\ tries \in Seq(Status) /\ Len(tries) \in 1..(MaxResumes + 1)
+  /\ \A i \in 1..(Len(tries) - 1) : tries[i] = "passing"
+  /\ moved \in BOOLEAN /\ declined \in BOOLEAN
+\* The chain never runs past its successors.
+TriesBounded == Len(tries) <= MaxResumes + 1
+\* One message, one bubble, at most one failure mark, however many tries.
+OneRow == Bubbles = 1 /\ FailureMarks <= 1
+\* The caption waits exactly when the gateway will send another try.
+WaitingIsOwed == (Caption = "waiting") <=> (Ended /\ Owed)
+\* A failure the gateway will retry is never drawn as the message's end.
+NoFailureWhileOwed == Owed => FailureMarks = 0
+\* Once no retry follows, a failed newest try is said once.
+FinalFailureShown ==
+  (Latest \in {"passing", "final"} /\ ~Owed) => FailureMarks = 1
+\* A first try that will not be retried reads as it always has.
+FirstTryQuiet == (Len(tries) = 1 /\ ~Owed) => Caption = "none"
+\* "Retried" is said only for a chain that had more than one try.
+RecoveredMeansRetried == Caption = "recovered" => Len(tries) > 1
+=============================================================================
