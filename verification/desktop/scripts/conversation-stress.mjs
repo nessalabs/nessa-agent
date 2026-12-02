@@ -10396,6 +10396,9 @@ const steps = {
         .first()
         .click({ timeout: 10_000 })
         .catch(() => {})
+      const closers = page.getByRole("button", { name: /^Close Pane/ })
+      for (let left = 4; left > 0 && (await closers.count()) > 1; left -= 1)
+        await closers.last().click({ timeout: 10_000 })
       await openStressConversation(page, run.main.id, run.main.title)
     }
   },
