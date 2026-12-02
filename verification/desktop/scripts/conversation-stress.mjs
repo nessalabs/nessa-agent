@@ -6307,6 +6307,44 @@ const steps = {
       failures.push(
         `the sign-in card offers "${said}" for a run in ${environment ?? "no lease"}, not "${label}"`,
       )
+    // Try again, pressed as the person presses it, sends the refused words
+    // once as a new message. The agent is still signed out, so that message
+    // is refused the same way: one new card for it, the old one retired, and
+    // still no resume.
+    const before = (await run.client.conversation.read(run.main.id)).messages
+    const firstId = before.find((each) => each.userText === text)?.executionId
+    await run.page.locator(".provider-sign-in button.is-quiet").click()
+    const again = await waitFor(async () => {
+      const copies = (await run.client.conversation.read(run.main.id)).messages.filter(
+        (each) => each.userText === text && each.executionId !== firstId,
+      )
+      return copies.length > 0 && ended(copies[0]) ? copies : undefined
+    }, 30_000)
+    if (!again) {
+      failures.push("Try again did not send the refused message as a settled new message")
+      return
+    }
+    if (again.length !== 1)
+      failures.push(`Try again sent the refused message ${again.length} times`)
+    if (again[0].retried) failures.push("Try again's message is marked as a resume")
+    if (again[0].authenticationRequired !== true)
+      failures.push("Try again's message was not refused for sign-in")
+    if (
+      await waitFor(
+        async () =>
+          (await run.client.conversation.read(run.main.id)).messages.filter(
+            (each) => each.userText === text,
+          ).length > 2,
+        10_000,
+      )
+    )
+      failures.push("Try again's refusal resumed the turn")
+    const shown = await waitFor(
+      async () => (await run.page.locator(".provider-sign-in").count()) === 1,
+      10_000,
+    )
+    if (!shown)
+      failures.push("the sign-in card is not shown exactly once after Try again")
   },
 
   async switch(run, step, failures) {
