@@ -46,6 +46,7 @@ as everything else.
 | The key: active or revoked | the gateway | the program hears `credential_revoked` |
 | What the key may do | its grants, fixed in Settings | the gateway refuses the rest; the program shows what it got |
 | The link | the program's reducer (`link`), stamped with a version | a handle for an older connect is closed unread |
+| Whether to open a connection | the reducer: only the connect that leaves Standalone says `open` | a connect while one is under way opens nothing, so each version is one attempt |
 | The client | the link that opened it, only | it is closed when the link turns off or stops |
 
 ## Statechart

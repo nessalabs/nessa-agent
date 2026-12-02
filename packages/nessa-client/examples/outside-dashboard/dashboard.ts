@@ -48,8 +48,7 @@ export class Dashboard {
   }
 
   async connect(key: string): Promise<void> {
-    this.#send({ type: "connect" })
-    if (this.#link.phase !== "connecting") return
+    if (!this.#send({ type: "connect" }).open) return
     const version = this.#link.version
     let client: DashboardClient
     try {

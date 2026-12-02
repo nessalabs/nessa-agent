@@ -50,6 +50,9 @@ describe("the link", () => {
           )
             expect(after.close).toBe(true)
           expect(after.link.version).toBeGreaterThanOrEqual(state.version)
+          expect(after.open).toBe(
+            after.link.phase === "connecting" && after.link.version > state.version,
+          )
           const key = JSON.stringify(after.link)
           if (!seen.has(key)) {
             seen.add(key)
@@ -131,5 +134,31 @@ describe("the dashboard", () => {
     )
     await dashboard.connect("key")
     expect(dashboard.link.phase).toBe("stopped")
+  })
+})
+
+describe("overlapping connects", () => {
+  it("open one connection, and a late failure of a second call cannot drop the first", async () => {
+    const healthy = client()
+    let opens = 0
+    let resolveFirst!: (value: DashboardClient) => void
+    const dashboard = new Dashboard(
+      () => {
+        opens += 1
+        return opens === 1
+          ? new Promise<DashboardClient>((resolve) => {
+              resolveFirst = resolve
+            })
+          : Promise.reject(new Error("refused"))
+      },
+      () => 3,
+    )
+    const first = dashboard.connect("key")
+    await dashboard.connect("key")
+    resolveFirst(healthy.fake)
+    await first
+    expect(opens).toBe(1)
+    expect(dashboard.link.phase).toBe("connected")
+    expect(healthy.fake.close).not.toHaveBeenCalled()
   })
 })

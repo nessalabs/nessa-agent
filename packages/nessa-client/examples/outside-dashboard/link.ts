@@ -21,28 +21,48 @@ export type LinkEvent =
 
 export const standalone: Link = { phase: "standalone", version: 0 }
 
-/** The next link, and whether a handle that just arrived must be closed unread. */
-export function link(state: Link, event: LinkEvent): { link: Link; close: boolean } {
-  const same = { link: state, close: false }
+/**
+ * The next link, whether this event starts a connection (only the connect that
+ * leaves standalone does, so each version names one attempt), and whether a
+ * handle that just arrived must be closed unread.
+ */
+export function link(
+  state: Link,
+  event: LinkEvent,
+): { link: Link; open: boolean; close: boolean } {
+  const same = { link: state, open: false, close: false }
   switch (event.type) {
     case "connect":
       return state.phase === "standalone"
-        ? { link: { phase: "connecting", version: state.version + 1 }, close: false }
+        ? {
+            link: { phase: "connecting", version: state.version + 1 },
+            open: true,
+            close: false,
+          }
         : same
     case "disconnect":
       return state.phase === "connecting" || state.phase === "connected"
-        ? { link: { phase: "standalone", version: state.version + 1 }, close: false }
+        ? {
+            link: { phase: "standalone", version: state.version + 1 },
+            open: false,
+            close: false,
+          }
         : same
     case "opened":
       return state.phase === "connecting" && state.version === event.version
-        ? { link: { phase: "connected", version: state.version }, close: false }
-        : { link: state, close: true }
+        ? {
+            link: { phase: "connected", version: state.version },
+            open: false,
+            close: false,
+          }
+        : { link: state, open: false, close: true }
     case "failed":
       if (state.phase !== "connecting" || state.version !== event.version) return same
       return {
         link: event.revoked
           ? { phase: "stopped", version: state.version, why: "the key was revoked" }
           : { phase: "standalone", version: state.version },
+        open: false,
         close: false,
       }
     case "revoked":
@@ -53,6 +73,7 @@ export function link(state: Link, event: LinkEvent): { link: Link; close: boolea
               version: state.version,
               why: "the key was revoked",
             },
+            open: false,
             close: false,
           }
         : same
