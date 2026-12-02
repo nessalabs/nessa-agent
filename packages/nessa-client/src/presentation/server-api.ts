@@ -2,6 +2,7 @@ import type { HealthResult } from "../protocol/index.js"
 import { Method } from "../generated/catalog.js"
 import { assertHealthResult } from "../protocol/validate.js"
 import type { RpcRequester } from "../application/session-port.js"
+import { checkedRequests } from "./checked-requests.js"
 
 /** Typed `server.*` RPC namespace on a connected client. */
 export type ServerApi = {
@@ -9,7 +10,8 @@ export type ServerApi = {
   health: () => Promise<HealthResult>
 }
 
-export function createServerApi(session: RpcRequester): ServerApi {
+export function createServerApi(port: RpcRequester): ServerApi {
+  const session = checkedRequests(port)
   return {
     health: async () =>
       assertHealthResult(await session.request(Method.ServerHealth, {})),

@@ -35,6 +35,7 @@ import {
   validResourceTicket,
 } from "../protocol/mcp-app-validate.js"
 import type { ConversationActionOptions } from "./conversation-api.js"
+import { checkedRequests } from "./checked-requests.js"
 
 /**
  * How long this client waits on each of {@link McpAppsApi}'s calls, in
@@ -298,11 +299,12 @@ function modelContextResult(
 }
 
 export function createMcpAppsApi(
-  session: RpcRequester,
+  port: RpcRequester,
   transport: McpResourceTransport,
   newId: () => string,
   timer: RequestTimer,
 ): McpAppsApi {
+  const session = checkedRequests(port)
   /**
    * The checked identities every call carries. The app, the server and the
    * request id are each read once, from the caller's own fields, and the

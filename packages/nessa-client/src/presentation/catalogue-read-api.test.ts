@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest"
-import { catalogueWireSchemas, passiveReadTiming } from "../generated/product.js"
+import { passiveReadTiming } from "../generated/product.js"
+import { productShapes } from "../generated/product-shapes.js"
 import { createCatalogueReadApi } from "./catalogue-read-api.js"
 import type {
   CatalogueManifestRequest,
@@ -120,15 +121,15 @@ describe("catalogue transport", () => {
       request: vi.fn().mockResolvedValue({
         request,
         entries: Array(
-          catalogueWireSchemas.ConversationCatalogueManifestResult.properties.entries
-            .maxItems + 1,
+          (productShapes.ConversationCatalogueManifestResult?.properties?.entries
+            ?.maxItems ?? 0) + 1,
         ).fill(descriptor),
         hasMore: true,
       }),
     }
     const api = createCatalogueReadApi(transport)
     await expect(api.manifest({ request, accessEpoch: "7" })).rejects.toThrow(
-      "transport shape",
+      "Invalid conversation.catalogueManifest answer",
     )
     transport.request.mockResolvedValue({
       request,

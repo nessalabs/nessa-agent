@@ -1,0 +1,153 @@
+import { describe, expect, it } from "vitest"
+import { bounds } from "../generated/product.js"
+import {
+  productEventPayloads,
+  productMethodResults,
+  productShapes,
+  type ProductShapeNode,
+} from "../generated/product-shapes.js"
+import {
+  checkedAnswer,
+  checkedEvent,
+  fitsProductShape,
+  mismatch,
+  NessaAnswerShapeError,
+} from "./product-shape.js"
+
+const fits = (value: unknown, node: ProductShapeNode) =>
+  mismatch(value, node, "v") === undefined
+
+function* nodes(node: ProductShapeNode): Generator<ProductShapeNode> {
+  yield node
+  for (const child of Object.values(node.properties ?? {})) yield* nodes(child)
+  for (const list of [node.allOf, node.anyOf, node.oneOf])
+    for (const child of list ?? []) yield* nodes(child)
+  for (const child of [node.items, node.not, node.if, node.then, node.else])
+    if (child) yield* nodes(child)
+}
+
+describe("the generated shape table", () => {
+  it("names a definition for every method result and event payload", () => {
+    const named = [
+      ...Object.values(productMethodResults),
+      ...Object.values(productEventPayloads),
+    ].flatMap((list) => list ?? [])
+    expect(named.length).toBeGreaterThan(150)
+    for (const name of named) expect(Object.hasOwn(productShapes, name), name).toBe(true)
+  })
+
+  it("compiles every pattern and resolves every reference", () => {
+    for (const shape of Object.values(productShapes))
+      for (const node of nodes(shape)) {
+        if (node.pattern !== undefined)
+          expect(() => new RegExp(node.pattern!, "u")).not.toThrow()
+        if (node.$ref !== undefined)
+          expect(Object.hasOwn(productShapes, node.$ref)).toBe(true)
+      }
+  })
+})
+
+describe("the shape checker", () => {
+  it("reads types, constants and members", () => {
+    expect(fits(1, { type: ["integer"] })).toBe(true)
+    expect(fits(1.5, { type: ["integer"] })).toBe(false)
+    expect(fits(null, { type: ["string", "null"] })).toBe(true)
+    expect(fits({ a: [1] }, { const: { a: [1] } })).toBe(true)
+    expect(fits("b", { enum: ["a"] })).toBe(false)
+  })
+
+  it("holds an object to its required and declared keys", () => {
+    const node: ProductShapeNode = {
+      type: ["object"],
+      properties: { a: { type: ["string"] }, b: { type: ["integer"] } },
+      required: ["a"],
+      additionalProperties: false,
+    }
+    expect(fits({ a: "x" }, node)).toBe(true)
+    expect(fits({ a: "x", b: undefined }, node)).toBe(true)
+    expect(fits({ b: 1 }, node)).toBe(false)
+    expect(fits({ a: "x", c: 1 }, node)).toBe(false)
+    expect(fits({ a: "x", b: "1" }, node)).toBe(false)
+  })
+
+  it("bounds lists, strings and numbers", () => {
+    const list: ProductShapeNode = {
+      items: { type: ["integer"] },
+      minItems: 1,
+      maxItems: 2,
+      uniqueItems: true,
+    }
+    expect(fits([1, 2], list)).toBe(true)
+    expect(fits([], list)).toBe(false)
+    expect(fits([1, 2, 3], list)).toBe(false)
+    expect(fits([1, 1], list)).toBe(false)
+    expect(fits(["1"], list)).toBe(false)
+    expect(fits("😀", { maxLength: 1 })).toBe(true)
+    expect(fits("😀", { "x-utf8MaxBytes": 3 })).toBe(false)
+    expect(fits("", { minLength: 1 })).toBe(false)
+    expect(fits(3, { minimum: 0, maximum: 2 })).toBe(false)
+  })
+
+  it("refuses text the gateway could not have written", () => {
+    expect(fits("a\ud800", { type: ["string"] })).toBe(false)
+  })
+
+  it("holds a decimal pattern to the u64 range", () => {
+    const node: ProductShapeNode = { pattern: bounds.decimalU64Pattern }
+    expect(fits("18446744073709551615", node)).toBe(true)
+    expect(fits("18446744073709551616", node)).toBe(false)
+  })
+
+  it("reads the combinators", () => {
+    const text: ProductShapeNode = { type: ["string"] }
+    const whole: ProductShapeNode = { type: ["integer"] }
+    expect(fits(1, { anyOf: [text, whole] })).toBe(true)
+    expect(fits(true, { anyOf: [text, whole] })).toBe(false)
+    expect(fits(1, { oneOf: [whole, { minimum: 0 }] })).toBe(false)
+    expect(fits(1, { allOf: [whole, { minimum: 2 }] })).toBe(false)
+    expect(fits("a", { not: text })).toBe(false)
+    const conditional: ProductShapeNode = {
+      if: { properties: { kind: { const: "a" } } },
+      then: { required: ["a"] },
+      else: { required: ["b"] },
+    }
+    expect(fits({ kind: "a", a: 1 }, conditional)).toBe(true)
+    expect(fits({ kind: "a", b: 1 }, conditional)).toBe(false)
+    expect(fits({ kind: "z", b: 1 }, conditional)).toBe(true)
+  })
+
+  it("follows a reference to a definition", () => {
+    expect(fitsProductShape({}, "EmptyResult")).toBe(true)
+    expect(fitsProductShape({ extra: 1 }, "EmptyResult")).toBe(false)
+    expect(fits({ extra: 1 }, { $ref: "EmptyResult" })).toBe(false)
+  })
+})
+
+describe("an answer at the boundary", () => {
+  it("is refused with the method and where it first differs", () => {
+    expect(() => checkedAnswer("terminal.focus", { extra: 1 })).toThrow(
+      NessaAnswerShapeError,
+    )
+    expect(() => checkedAnswer("terminal.focus", { extra: 1 })).toThrow(
+      "Invalid terminal.focus answer: EmptyResult: unexpected extra",
+    )
+  })
+
+  it("is a copy, so what was checked is what the caller reads", () => {
+    const answer = {}
+    const checked = checkedAnswer("terminal.focus", answer)
+    expect(checked).toEqual({})
+    expect(checked).not.toBe(answer)
+  })
+
+  it("passes through a method whose answer no definition describes", () => {
+    const answer = { anything: true }
+    expect(productMethodResults["server.health"]).toBeNull()
+    expect(checkedAnswer("server.health", answer)).toBe(answer)
+  })
+
+  it("holds an event to its payload", () => {
+    const [event] = Object.keys(productEventPayloads)
+    expect(() => checkedEvent(event!, "not an object")).toThrow(NessaAnswerShapeError)
+  })
+})

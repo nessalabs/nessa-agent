@@ -226,7 +226,7 @@ it("validates attachment lifecycle fields and their cross-field agreement", asyn
     () => "id",
   )
   await expect(oversizedUtf8.read(conversationId)).rejects.toThrow(
-    "Invalid conversation message",
+    "Invalid conversation.read answer",
   )
   const oversizedEvidenceUtf8 = createConversationApi(
     {
@@ -241,7 +241,7 @@ it("validates attachment lifecycle fields and their cross-field agreement", asyn
     () => "id",
   )
   await expect(oversizedEvidenceUtf8.read(conversationId)).rejects.toThrow(
-    "Invalid conversation message",
+    "Invalid conversation.read answer",
   )
 })
 
@@ -1155,7 +1155,7 @@ it("enforces UTF-8 byte limits on server response identities", async () => {
   })
   const api = createConversationApi({ request }, () => "request")
   await expect(api.read(conversationId)).rejects.toThrow(
-    "Invalid conversation executionId",
+    "Invalid conversation.read answer",
   )
 })
 
@@ -1605,7 +1605,7 @@ it("refuses a list row outside the schema, or one conversation listed twice", as
       { request: vi.fn().mockResolvedValue({ conversations: [summary], complete }) },
       () => "id",
     )
-    await expect(unsaid.list()).rejects.toThrow(/complete/)
+    await expect(unsaid.list()).rejects.toThrow("Invalid conversation.list answer")
   }
 })
 

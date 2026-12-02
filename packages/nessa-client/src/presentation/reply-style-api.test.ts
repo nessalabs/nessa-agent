@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest"
-import { createReplyStyleApi, replyStyles } from "./reply-style-api.js"
+import { createReplyStyleApi } from "./reply-style-api.js"
+
+const replyStyles = (answer: unknown) =>
+  createReplyStyleApi({ request: async () => answer }).read()
 
 const plain = { mode: "plain" } as const
 const answer = {
@@ -50,7 +53,7 @@ describe("replyStyle", () => {
     ])
   })
 
-  it("refuses an answer off its schema", () => {
+  it("refuses an answer off its schema", async () => {
     for (const bad of [
       { nessa: {} },
       { nessa: {}, effective: { coordinator: plain } },
@@ -78,6 +81,8 @@ describe("replyStyle", () => {
       },
       { nessa: {}, channel: {}, effective: { coordinator: plain, thread: plain } },
     ])
-      expect(() => replyStyles(bad)).toThrow("Invalid reply styles")
+      await expect(replyStyles(bad)).rejects.toThrow(
+        /Invalid reply styles|Invalid replyStyle.read answer/,
+      )
   })
 })

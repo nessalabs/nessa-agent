@@ -25,6 +25,7 @@ import {
   mcpServersRevokeResult,
   mcpServersWriteResult,
 } from "../protocol/mcp-servers-validate.js"
+import { checkedRequests } from "./checked-requests.js"
 
 // The methods this API calls, named by the published table rather than listed again.
 const mcpServersGrants = Object.entries(productMethodGrants).flatMap(([method, grant]) =>
@@ -124,7 +125,8 @@ export type McpServersApi = {
 
 const inspectDeadline: RequestDeadline = { atLeastMs: mcpServerInspect.requestDeadlineMs }
 
-export function createMcpServersApi(session: RpcRequester): McpServersApi {
+export function createMcpServersApi(port: RpcRequester): McpServersApi {
+  const session = checkedRequests(port)
   async function call<T>(
     method: McpServersMethod,
     params: unknown,

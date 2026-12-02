@@ -7,6 +7,7 @@ import {
   type BoatSignInState,
   type BoatStatus,
 } from "../generated/product.js"
+import { checkedRequests } from "./checked-requests.js"
 
 /** The saved infrastructure connection. Status never contains a token. */
 export type BoatApi = {
@@ -27,78 +28,31 @@ export type BoatApi = {
    * deleted by this command. Read status after an uncertain response. */
   disconnect(): Promise<BoatStatus>
 }
-const STATUS_KEYS = new Set([
-  "state",
-  "environment",
-  "image",
-  "via",
-  "login",
-  "signInAvailable",
-  "signIn",
-])
-/** Read a status: only the fields the schema names, each in the shape it
- * names, and connection facts only while connected. */
-export function boatStatus(value: unknown): BoatStatus {
-  const invalid = () => new TypeError("Invalid Boat status")
-  if (typeof value !== "object" || value === null || Array.isArray(value)) throw invalid()
-  const item = value as Record<string, unknown>
-  const own = (name: string) => (Object.hasOwn(item, name) ? item[name] : undefined)
-  if (Object.keys(item).some((key) => !STATUS_KEYS.has(key))) throw invalid()
-  const state = own("state")
-  const text = (field: unknown) => typeof field === "string" && field.length > 0
-  const status: BoatStatus = { state: "disconnected" }
-  if (state === "locked" || state === "disconnected") {
-    status.state = state
-    for (const name of ["environment", "image", "via", "login"])
-      if (Object.hasOwn(item, name)) throw invalid()
-  } else if (state === "connected") {
-    const environment = own("environment")
-    const image = own("image")
-    const via = own("via")
-    const login = own("login")
-    if (!text(environment) || !text(image)) throw invalid()
-    status.state = state
-    status.environment = environment as string
-    status.image = image as string
-    if (via !== undefined) {
-      if (via !== "signIn" && via !== "token") throw invalid()
-      status.via = via
-    }
-    if (login !== undefined) {
-      if (!text(login) || via !== "signIn") throw invalid()
-      status.login = login as string
-    }
-  } else throw invalid()
-  const available = own("signInAvailable")
-  if (available !== undefined) {
-    if (typeof available !== "boolean") throw invalid()
-    status.signInAvailable = available
-  }
-  const signIn = own("signIn")
-  if (signIn !== undefined) status.signIn = boatSignIn(signIn)
+/** What the schema cannot say about a status: connection facts only while
+ * connected, a login only from a sign-in, and a sign-in link a browser opens. */
+function boatStatus(value: unknown): BoatStatus {
+  const status = value as BoatStatus
+  const connected = status.state === "connected"
+  if (
+    connected !== Boolean(status.environment) ||
+    connected !== Boolean(status.image) ||
+    status.login === "" ||
+    (!connected && (status.via !== undefined || status.login !== undefined)) ||
+    (status.login !== undefined && status.via !== "signIn") ||
+    (status.signIn !== undefined && !boatSignIn(status.signIn))
+  )
+    throw new TypeError("Invalid Boat status")
   return status
 }
-function boatSignIn(value: unknown): BoatSignInState {
-  const invalid = () => new TypeError("Invalid Boat status")
-  if (typeof value !== "object" || value === null || Array.isArray(value)) throw invalid()
-  const item = value as Record<string, unknown>
-  const own = (name: string) => (Object.hasOwn(item, name) ? item[name] : undefined)
-  const state = own("state")
-  const url = own("url")
-  const cause = own("cause")
-  if (state === "waiting" && Object.keys(item).length === 2 && typeof url === "string") {
-    const parsed = URL.canParse(url) ? new URL(url) : null
-    if (parsed && (parsed.protocol === "https:" || parsed.protocol === "http:"))
-      return { state, url }
-  } else if (
-    state === "failed" &&
-    Object.keys(item).length === 2 &&
-    typeof cause === "string" &&
-    cause.length > 0 &&
-    cause.length <= 64
+function boatSignIn(signIn: BoatSignInState): boolean {
+  if (signIn.state === "failed") return Boolean(signIn.cause) && signIn.url === undefined
+  const url = signIn.url ?? ""
+  const parsed = URL.canParse(url) ? new URL(url) : null
+  return (
+    signIn.cause === undefined &&
+    parsed !== null &&
+    (parsed.protocol === "https:" || parsed.protocol === "http:")
   )
-    return { state, cause }
-  throw invalid()
 }
 /** Redacted Boat setup failure. Provider diagnostics and secret parameters are discarded. */
 export class NessaBoatError extends Error {
@@ -112,7 +66,8 @@ export class NessaBoatError extends Error {
     this.refusal = refusal
   }
 }
-export function createBoatApi(session: RpcRequester): BoatApi {
+export function createBoatApi(port: RpcRequester): BoatApi {
+  const session = checkedRequests(port)
   const call = async <T>(
     method: string,
     params: Record<string, unknown>,

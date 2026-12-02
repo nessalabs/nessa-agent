@@ -6333,6 +6333,9 @@ pub struct PreviewOpenParams {
     pub conversation_id: String,
     pub port: u64,
 }
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct EmptyResult {}
 pub const MAX_PEERS: usize = 64;
 pub const MAX_ISSUE_COUNTS_PROJECTS: usize = 1024;
 pub const MAX_CONNECTION_CONVERSATION_SUBSCRIPTIONS: usize = 8;
@@ -8452,6 +8455,221 @@ impl ProductMethod {
             ProductMethod::IssueSubscribe => ProductLane::Requests,
             ProductMethod::IssuePage => ProductLane::Requests,
             ProductMethod::IssueUnsubscribe => ProductLane::Requests,
+        }
+    }
+
+    /// The schema definitions a successful answer is one of, as the manifest
+    /// declares them; `None` when no definition describes the answer.
+    pub const fn result_schemas(self) -> Option<&'static [&'static str]> {
+        match self {
+            ProductMethod::SessionAuthenticate => Some(&["ProductSessionReady"]),
+            ProductMethod::AuthSession => Some(&["ProductSessionReady"]),
+            ProductMethod::ServerHealth => None,
+            ProductMethod::ServerReach => Some(&["ServerReachResult"]),
+            ProductMethod::ServerActivity => Some(&["ServerActivityResult"]),
+            ProductMethod::CredentialIssue => {
+                Some(&["IssuedCredentialResult", "ExistingCredentialResult"])
+            }
+            ProductMethod::CredentialList => Some(&["CredentialListResult"]),
+            ProductMethod::CredentialRevoke => Some(&["CredentialRevokeResult"]),
+            ProductMethod::ConversationCreate => Some(&["ConversationCreateResult"]),
+            ProductMethod::ConversationRead => Some(&["ConversationView"]),
+            ProductMethod::ConversationRecordsHead => Some(&["ConversationRecordsHeadResult"]),
+            ProductMethod::ConversationRecordsPage => Some(&["ConversationRecordsPageResult"]),
+            ProductMethod::ConversationList => Some(&["ConversationListResult"]),
+            ProductMethod::ConversationObserve => Some(&["ConversationObserveResult"]),
+            ProductMethod::ConversationSend => Some(&["ConversationReceipt"]),
+            ProductMethod::ConversationSteer => Some(&["ConversationReceipt"]),
+            ProductMethod::ConversationRemove => Some(&["ConversationMutationResult"]),
+            ProductMethod::ConversationStop => Some(&["ConversationCommandReceipt"]),
+            ProductMethod::ConversationReceipt => Some(&["ConversationReceiptResult"]),
+            ProductMethod::ConversationMessage => Some(&["ConversationMessageReceipt"]),
+            ProductMethod::ConversationMessageStatus => Some(&["ConversationMessageStatusResult"]),
+            ProductMethod::ConversationAnswer => Some(&["ConversationMutationResult"]),
+            ProductMethod::ConversationPermissionReview => {
+                Some(&["ConversationPermissionReviewResult"])
+            }
+            ProductMethod::ConversationQuestionReview => {
+                Some(&["ConversationQuestionReviewResult"])
+            }
+            ProductMethod::ConversationAnswerQuestion => Some(&["ConversationMutationResult"]),
+            ProductMethod::ConversationCancel => Some(&["ConversationMutationResult"]),
+            ProductMethod::ConversationClose => Some(&["ConversationMutationResult"]),
+            ProductMethod::ConversationArchive => Some(&["ConversationMutationResult"]),
+            ProductMethod::ConversationUnarchive => Some(&["ConversationMutationResult"]),
+            ProductMethod::ConversationRename => Some(&["ConversationMutationResult"]),
+            ProductMethod::ConversationDecisions => Some(&["ConversationDecisionsResult"]),
+            ProductMethod::ConversationDecisionSettings => Some(&["DecisionSettings"]),
+            ProductMethod::ConversationPauseAutoPick => Some(&["ConversationPauseAutoPickResult"]),
+            ProductMethod::ConversationSetDecisionSettings => Some(&["DecisionSettings"]),
+            ProductMethod::ConversationDelete => Some(&["ConversationMutationResult"]),
+            ProductMethod::ConversationReorder => Some(&["ConversationReorderResult"]),
+            ProductMethod::ArtifactRead => Some(&["ArtifactReadResult"]),
+            ProductMethod::ArtifactUnpublish => Some(&["ConversationMutationResult"]),
+            ProductMethod::AttachmentBegin => Some(&["AttachmentBeginResult"]),
+            ProductMethod::AttachmentWrite => Some(&["AttachmentWriteResult"]),
+            ProductMethod::AgentsList => Some(&["AgentsListResult"]),
+            ProductMethod::AgentsSetNativeHooks => Some(&["AgentsSetNativeHooksResult"]),
+            ProductMethod::AgentsSubscribe => Some(&["ConversationSubscribeResult"]),
+            ProductMethod::AgentsUnsubscribe => Some(&["ConversationSubscribeResult"]),
+            ProductMethod::ConversationSetApprovalMode => {
+                Some(&["ConversationSetApprovalModeResult"])
+            }
+            ProductMethod::ConversationSetUsageLimitAutoContinue => {
+                Some(&["ConversationSetUsageLimitAutoContinueResult"])
+            }
+            ProductMethod::AgentsInstallOptions => Some(&["AgentInstallOptionsResult"]),
+            ProductMethod::AgentsInstall => Some(&["AgentInstallResult"]),
+            ProductMethod::ConversationCatalogueHead => Some(&["ConversationCatalogueHeadResult"]),
+            ProductMethod::ConversationCatalogueManifest => {
+                Some(&["ConversationCatalogueManifestResult"])
+            }
+            ProductMethod::ConversationCatalogueResolve => {
+                Some(&["ConversationCatalogueResolveResult"])
+            }
+            ProductMethod::McpCallTool => Some(&["McpCallToolResult"]),
+            ProductMethod::McpReadResource => Some(&["McpReadResourceResult"]),
+            ProductMethod::McpReleaseApp => Some(&["ConversationMutationResult"]),
+            ProductMethod::McpSendMessage => Some(&["McpSendMessageResult"]),
+            ProductMethod::McpUpdateModelContext => Some(&["ConversationMutationResult"]),
+            ProductMethod::McpServersList => Some(&["McpServersListResult"]),
+            ProductMethod::McpServersSave => Some(&["McpServersWriteResult"]),
+            ProductMethod::McpServersRemove => Some(&["McpServersWriteResult"]),
+            ProductMethod::McpServersInspect => Some(&["McpServersInspectResult"]),
+            ProductMethod::McpServersAuthorize => Some(&["McpServersAuthorizeResult"]),
+            ProductMethod::McpServersRevoke => Some(&["McpServersRevokeResult"]),
+            ProductMethod::AppsTrusted => Some(&["AppsTrustedResult"]),
+            ProductMethod::AppsUntrust => Some(&["AppsUntrustResult"]),
+            ProductMethod::AppsStarter => Some(&["AppsPackageResult"]),
+            ProductMethod::AppsReview => Some(&["AppReview"]),
+            ProductMethod::AppsInstall => Some(&["AppsInstallResult"]),
+            ProductMethod::AppsInstalled => Some(&["AppsInstalledResult"]),
+            ProductMethod::AppsRead => Some(&["AppsPackageResult"]),
+            ProductMethod::AppsUninstall => Some(&["AppsUninstallResult"]),
+            ProductMethod::AppsIssueCredential => Some(&["AppsIssueCredentialResult"]),
+            ProductMethod::AppsRevokeCredentials => Some(&["AppsRevokeCredentialsResult"]),
+            ProductMethod::AppsStop => Some(&["AppsStopResult"]),
+            ProductMethod::PhoneEndpoint => Some(&["PhoneDiscovery"]),
+            ProductMethod::PhoneAuthorize => Some(&["PhoneAuthorizationStatus"]),
+            ProductMethod::PhoneStatus => Some(&["PhoneAuthorizationStatus"]),
+            ProductMethod::PairingCreate => Some(&["PairingCreateResult"]),
+            ProductMethod::PairingPending => Some(&["PairingPendingResult"]),
+            ProductMethod::PairingStatus => Some(&["PairingOwnerStatus"]),
+            ProductMethod::PairingApprove => Some(&["PairingApproveResult"]),
+            ProductMethod::PairingDeny => Some(&["PairingOwnerStatus"]),
+            ProductMethod::PairingCancel => Some(&["PairingOwnerStatus"]),
+            ProductMethod::PairingSetLinking => Some(&["PairingSetLinkingResult"]),
+            ProductMethod::PairingSetTunnel => Some(&["PairingSetTunnelResult"]),
+            ProductMethod::PairingTunnel => Some(&["PairingTunnelResult"]),
+            ProductMethod::GithubLiveEvents => Some(&["GithubConnection"]),
+            ProductMethod::GithubStatus => Some(&["GithubConnection"]),
+            ProductMethod::GithubConnect => Some(&["GithubConnection"]),
+            ProductMethod::DevicesList => Some(&["DevicesListResult"]),
+            ProductMethod::GithubCancel => Some(&["GithubConnection"]),
+            ProductMethod::GithubDisconnect => Some(&["GithubConnection"]),
+            ProductMethod::GithubRepositories => Some(&["GithubRepositoriesResult"]),
+            ProductMethod::PeerEnroll => Some(&["PeerGateway"]),
+            ProductMethod::PeerList => Some(&["PeerListResult"]),
+            ProductMethod::PeerForget => Some(&["PeerGateway"]),
+            ProductMethod::PeerRelay => Some(&["PeerGateway"]),
+            ProductMethod::PeerFollow => Some(&["PeerFollowResult"]),
+            ProductMethod::GrantsSubscribe => Some(&["ConversationSubscribeResult"]),
+            ProductMethod::GrantsPage => None,
+            ProductMethod::GrantsUnsubscribe => Some(&["ConversationSubscribeResult"]),
+            ProductMethod::ConversationSubscribe => Some(&["ConversationSubscribeResult"]),
+            ProductMethod::ConversationSubscribeList => Some(&["ConversationSubscribeResult"]),
+            ProductMethod::ConversationUnsubscribe => Some(&["ConversationSubscribeResult"]),
+            ProductMethod::ConversationShare => Some(&["ConversationShareResult"]),
+            ProductMethod::ConversationUnshare => Some(&["ConversationMutationResult"]),
+            ProductMethod::ConversationShares => Some(&["ConversationSharesResult"]),
+            ProductMethod::ConversationPermissionRules => {
+                Some(&["ConversationPermissionRulesResult"])
+            }
+            ProductMethod::ConversationRevokePermissionRule => {
+                Some(&["ConversationRevokePermissionRuleResult"])
+            }
+            ProductMethod::WorkspacePublish => Some(&["WorkspacePublishResult"]),
+            ProductMethod::WorkspaceAnswer => Some(&["WorkspaceAnswerResult"]),
+            ProductMethod::WorkspaceArrange => Some(&["WorkspaceControlResult"]),
+            ProductMethod::WorkspaceClosePane => Some(&["WorkspaceControlResult"]),
+            ProductMethod::ChannelCreate => Some(&["ChannelCreateResult"]),
+            ProductMethod::ChannelList => Some(&["ChannelListResult"]),
+            ProductMethod::ChannelSetCoordinator => Some(&["ChannelSetCoordinatorResult"]),
+            ProductMethod::ChannelSetHome => Some(&["ChannelSetHomeResult"]),
+            ProductMethod::ChannelFolderPack => Some(&["ChannelFolderPackResult"]),
+            ProductMethod::ChannelFolderRead => Some(&["ChannelFolderReadResult"]),
+            ProductMethod::ChannelFolderSeed => Some(&["ChannelFolderSeedResult"]),
+            ProductMethod::ReplyStyleRead => Some(&["ReplyStyles"]),
+            ProductMethod::ReplyStyleSet => Some(&["ReplyStyles"]),
+            ProductMethod::ConversationSubscribeEvents => Some(&["ConversationSubscribeResult"]),
+            ProductMethod::ConversationReadEarlier => Some(&["ConversationEarlier"]),
+            ProductMethod::ConversationPeek => Some(&["ConversationPeekResult"]),
+            ProductMethod::ConversationSetModel => Some(&["ConversationSetModelResult"]),
+            ProductMethod::ConversationSwitchAgent => Some(&["ConversationMutationResult"]),
+            ProductMethod::ConversationFork => Some(&["ConversationCreateResult"]),
+            ProductMethod::VaultStatus => Some(&["VaultStatus"]),
+            ProductMethod::VaultSetup => Some(&["VaultStatus"]),
+            ProductMethod::VaultUnlock => Some(&["VaultStatus"]),
+            ProductMethod::VaultChangePassphrase => Some(&["VaultPassphraseChangeStatus"]),
+            ProductMethod::VaultLock => Some(&["VaultStatus"]),
+            ProductMethod::BoatStatus => Some(&["BoatStatus"]),
+            ProductMethod::BoatSave => Some(&["BoatStatus"]),
+            ProductMethod::BoatSignIn => Some(&["BoatStatus"]),
+            ProductMethod::BoatCancelSignIn => Some(&["BoatStatus"]),
+            ProductMethod::BoatDisconnect => Some(&["BoatStatus"]),
+            ProductMethod::Agent37Status => Some(&["Agent37Status"]),
+            ProductMethod::Agent37Save => Some(&["Agent37Status"]),
+            ProductMethod::Agent37Disconnect => Some(&["Agent37Status"]),
+            ProductMethod::CloudRead => Some(&["CloudChoice"]),
+            ProductMethod::CloudChoose => Some(&["CloudChoice"]),
+            ProductMethod::PreviewOpen => None,
+            ProductMethod::CloudBoxesList => Some(&["CloudBoxesListResult"]),
+            ProductMethod::CloudBoxesCreate => Some(&["CloudBoxCreateResult"]),
+            ProductMethod::CloudBoxesEnsure => Some(&["CloudBoxCreateResult"]),
+            ProductMethod::CloudBoxesWake => Some(&["CloudBoxWakeResult"]),
+            ProductMethod::CloudBoxesSleep => Some(&["CloudBoxResult"]),
+            ProductMethod::CloudBoxesRename => Some(&["CloudBoxResult"]),
+            ProductMethod::CloudBoxesDelete => Some(&["CloudBoxDeleteResult"]),
+            ProductMethod::ConversationWebhookCursor => Some(&["ConversationWebhookCursorResult"]),
+            ProductMethod::ConversationWebhookReset => Some(&["ConversationWebhookResetResult"]),
+            ProductMethod::VoiceStatus => Some(&["VoiceStatus"]),
+            ProductMethod::VoiceSaveKey => Some(&["VoiceStatus"]),
+            ProductMethod::VoiceForgetKey => Some(&["VoiceStatus"]),
+            ProductMethod::VoiceStartCall => Some(&["VoiceCall"]),
+            ProductMethod::TerminalOpen => Some(&["TerminalOpenResult"]),
+            ProductMethod::TerminalList => Some(&["TerminalListResult"]),
+            ProductMethod::TerminalAttach => Some(&["EmptyResult"]),
+            ProductMethod::TerminalFocus => Some(&["EmptyResult"]),
+            ProductMethod::TerminalFit => Some(&["EmptyResult"]),
+            ProductMethod::TerminalDetach => Some(&["EmptyResult"]),
+            ProductMethod::TerminalInput => Some(&["EmptyResult"]),
+            ProductMethod::TerminalHistory => Some(&["EmptyResult"]),
+            ProductMethod::TerminalClose => Some(&["EmptyResult"]),
+            ProductMethod::TerminalRename => Some(&["EmptyResult"]),
+            ProductMethod::TerminalResumeSettings => Some(&["TerminalResumeState"]),
+            ProductMethod::TerminalSetResumeSettings => Some(&["TerminalResumeState"]),
+            ProductMethod::TerminalForgetSaved => Some(&["TerminalResumeState"]),
+            ProductMethod::IssueCreate => Some(&["IssueCreateResult"]),
+            ProductMethod::IssueList => Some(&["IssueListResult"]),
+            ProductMethod::IssueRead => Some(&["IssueReadResult"]),
+            ProductMethod::IssueReadText => Some(&["IssueReadTextResult"]),
+            ProductMethod::IssueUpdate => Some(&["IssueUpdateResult"]),
+            ProductMethod::IssueSetStatus => Some(&["IssueSetStatusResult"]),
+            ProductMethod::IssueHandOff => Some(&["IssueHandOffResult"]),
+            ProductMethod::IssueSetHelper => Some(&["IssueSetHelperResult"]),
+            ProductMethod::IssueComment => Some(&["IssueCommentResult"]),
+            ProductMethod::IssueLinkExternal => Some(&["IssueLinkExternalResult"]),
+            ProductMethod::ChangesRead => Some(&["ChangesReadResult"]),
+            ProductMethod::ChangesFile => Some(&["ChangesFileResult"]),
+            ProductMethod::ChangesGuideRead => Some(&["ChangesGuideReadResult"]),
+            ProductMethod::ChangesGuideSet => Some(&["ChangesGuideSetResult"]),
+            ProductMethod::IssueReadSource => Some(&["IssueSourceResult"]),
+            ProductMethod::IssueSetSource => Some(&["IssueSourceResult"]),
+            ProductMethod::IssueSync => Some(&["IssueSyncResult"]),
+            ProductMethod::IssueReadGithub => Some(&["IssueReadGithubResult"]),
+            ProductMethod::IssueSubscribe => Some(&["IssueSubscribeResult"]),
+            ProductMethod::IssuePage => Some(&["IssuePageResult"]),
+            ProductMethod::IssueUnsubscribe => Some(&["ConversationSubscribeResult"]),
         }
     }
 

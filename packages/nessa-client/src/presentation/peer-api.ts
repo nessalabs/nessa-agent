@@ -8,6 +8,7 @@ import type {
   PeerGateway,
   PeerListResult,
 } from "../generated/product.js"
+import { checkedRequests } from "./checked-requests.js"
 
 /**
  * This gateway's peers: enroll into one, choose which of its granted chats
@@ -25,7 +26,8 @@ export type PeerApi = {
   list(): Promise<PeerListResult>
 }
 
-export function createPeerApi(session: RpcRequester): PeerApi {
+export function createPeerApi(port: RpcRequester): PeerApi {
+  const session = checkedRequests(port)
   return {
     enroll: (params) =>
       session.request(ProductMethod.PeerEnroll, params).then(peerGateway),

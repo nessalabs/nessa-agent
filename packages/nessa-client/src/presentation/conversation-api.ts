@@ -96,6 +96,9 @@ import {
   permissionFields,
   type PermissionTarget,
 } from "../application/permission-target.js"
+import { checkedRequests } from "./checked-requests.js"
+import { checkedShape, fitsProductShape } from "../protocol/product-shape.js"
+import type { ProductShapeName } from "../generated/product-shapes.js"
 
 /** Which of the caller's conversations `list()` returns. */
 export type ConversationListOptions = {
@@ -818,9 +821,10 @@ function revokedRule(
 }
 
 export function createConversationApi(
-  session: RpcRequester,
+  port: RpcRequester,
   newId: () => string,
 ): ConversationApi {
+  const session = checkedRequests(port)
   function mutate<T>(
     method: string,
     params: { conversationId: string; requestId: string; executionId?: string } & Record<
@@ -902,6 +906,7 @@ export function createConversationApi(
     method: string,
     conversationId: string,
     key: { review: string } | { question: string },
+    shape: ProductShapeName,
     signal?: AbortSignal,
   ): Promise<unknown> {
     validConversationId(conversationId)
@@ -929,7 +934,11 @@ export function createConversationApi(
       whole.set(part, at)
       at += part.byteLength
     }
-    return JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(whole))
+    return checkedShape(
+      method,
+      JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(whole)),
+      shape,
+    )
   }
   return {
     create: (options = {}) => {
@@ -1221,6 +1230,7 @@ export function createConversationApi(
           ProductMethod.ConversationPermissionReview,
           conversationId,
           { review },
+          "ConversationPermission",
           options.signal,
         ),
       )
@@ -1233,6 +1243,7 @@ export function createConversationApi(
           ProductMethod.ConversationQuestionReview,
           conversationId,
           { question },
+          "ConversationQuestion",
           options.signal,
         ),
       )
@@ -1322,13 +1333,16 @@ export function createConversationApi(
       decisionSettings(
         await session.request(ProductMethod.ConversationDecisionSettings, {}),
       ),
-    setDecisionSettings: async (settings) =>
-      decisionSettings(
+    setDecisionSettings: async (settings) => {
+      if (!fitsProductShape(settings, "DecisionSettings"))
+        throw new TypeError("Invalid decision settings")
+      return decisionSettings(
         await session.request(
           ProductMethod.ConversationSetDecisionSettings,
           decisionSettings(settings),
         ),
-      ),
+      )
+    },
     pauseAutoPick: async (id, askId, paused) => {
       if (!/^[0-9a-f]{32}$/.test(askId)) throw new Error("Invalid ask ID")
       const answer = await session.request(ProductMethod.ConversationPauseAutoPick, {
@@ -1431,14 +1445,10 @@ function webhookCursorResult(
   const item = record(value)
   if (
     !item ||
-    Object.keys(item).length !== (includeSourceHead ? 5 : 4) ||
+    (item.observedSourceHead !== undefined) !== includeSourceHead ||
     !validRecordScope(item.scope) ||
     item.scope.stream !== conversation ||
-    !decimal(item.position) ||
-    typeof item.resetRequired !== "boolean" ||
-    (item.resetRequired
-      ? typeof item.requestId !== "string" || !conversationIdPattern.test(item.requestId)
-      : item.requestId !== null)
+    (item.resetRequired ? item.requestId === null : item.requestId !== null)
   ) {
     throw new TypeError("Invalid registered webhook checkpoint")
   }
@@ -1461,16 +1471,11 @@ function webhookResetResult(
   const item = record(value)
   if (
     !item ||
-    Object.keys(item).length !== 5 ||
     item.requestId !== requestId ||
-    typeof item.receiptId !== "string" ||
-    !conversationIdPattern.test(item.receiptId) ||
     item.receiptId === requestId ||
     !validRecordScope(item.scope) ||
     item.scope.stream !== conversation ||
-    item.position !== "0" ||
-    !Number.isSafeInteger(item.appliedAtMs) ||
-    (item.appliedAtMs as number) < 0
+    item.position !== "0"
   ) {
     throw new TypeError("Invalid observed-incarnation reset receipt")
   }
