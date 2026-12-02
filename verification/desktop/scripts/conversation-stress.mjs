@@ -643,6 +643,7 @@ import {
   clearStarredModels,
   chatIdentityTexts,
 } from "./lib/stress-conversation.mjs"
+import { readProjectChatLayout } from "./lib/stress-project-chats.mjs"
 import { phoneFilesVerifier, uploadedInputFiles } from "./lib/stress-input-files.mjs"
 import { observeGatewayRestarts } from "./lib/stress-restart.mjs"
 import {
@@ -10415,50 +10416,7 @@ const steps = {
         .click({ timeout: 10_000 })
       const layout = await page
         .waitForFunction(
-          ({ projectSelector, openedTab, said, css }) => {
-            const [project, ...otherProjects] = document.querySelectorAll(projectSelector)
-            if (!project || otherProjects.length) return false
-            const [selected, ...otherSelected] = project.querySelectorAll(
-              `${css.projectTab}[aria-selected="true"]`,
-            )
-            if (!selected || otherSelected.length || selected.dataset.tab !== openedTab)
-              return false
-            const sheet = project.querySelector(":scope > .project-tab-body")
-            if (!sheet || sheet.getAttribute("aria-labelledby") !== selected.id)
-              return false
-            const [pane, ...otherPanes] = sheet.querySelectorAll(
-              `:scope > .project-chat ${css.focusedPane}`,
-            )
-            if (!pane || otherPanes.length) return false
-            const [transcript, ...otherTranscripts] = pane.querySelectorAll(
-              css.transcript,
-            )
-            if (!transcript || otherTranscripts.length) return false
-            const bubble = [
-              ...transcript.querySelectorAll(
-                `${css.message}[data-role="user"] .workspace-bubble`,
-              ),
-            ].filter((each) => each.textContent?.trim() === said)
-            if (bubble.length !== 1 || !bubble[0].getClientRects().length) return false
-
-            const box = (el) => el?.getBoundingClientRect().toJSON() ?? null
-            const shown = (el) => !!el && el.getClientRects().length > 0
-            const rect = box(transcript)
-            if (
-              !rect.width ||
-              !rect.height ||
-              getComputedStyle(transcript).visibility !== "visible"
-            )
-              return false
-            return {
-              sheet: box(sheet),
-              nameShown: shown(pane.querySelector(".workspace-pane-name")),
-              closeShown: shown(pane.querySelector('[aria-label^="Close Pane"]')),
-              menu: box(pane.querySelector('[aria-label^="Pane Actions"]')),
-              transcript: rect,
-              tab: box(project.querySelector(css.projectTab)),
-            }
-          },
+          readProjectChatLayout,
           { projectSelector, openedTab, said, css },
           { timeout: 10_000 },
         )
@@ -10490,6 +10448,10 @@ const steps = {
         )
           failures.push(
             `the pane menu is not in the sheet's top-right corner: ${JSON.stringify(layout.menu)} in ${JSON.stringify(layout.sheet)}`,
+          )
+        if (layout.transcript.width <= 0 || layout.transcript.height <= 0)
+          failures.push(
+            `the transcript's box collapsed to ${layout.transcript.width} × ${layout.transcript.height} px`,
           )
         if (layout.transcript.top - layout.sheet.top > 24)
           failures.push(
