@@ -64,7 +64,9 @@ This page is how setup learns what that turn learned.
   changes when the person signs in again.
 - **What the newest turn on an agent said**: the gateway's sign-in evidence,
   one entry per agent, fed by the conversation service after every turn
-  settles. A turn is kept only if it settled later than the one already
+  settles. Each report names the settled execution and the agent whose
+  opening ran it, never the conversation's current agent, so a switch to
+  another agent cannot carry an old refusal over to it. A turn is kept only if it settled later than the one already
   kept, so a slow report about an older turn never replaces a newer one.
 - **What setup shows**: readiness, which is the probe's answer unless the
   kept turn is a sign-in refusal and the credential's version is the one read

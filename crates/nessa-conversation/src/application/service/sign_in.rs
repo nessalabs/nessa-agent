@@ -1,33 +1,30 @@
-use super::{ConversationId, ConversationService};
+use super::ConversationService;
 use crate::application::sign_in_reports::TurnSignIn;
+use nessa_protocol::agents::AgentId;
 use nessa_sdk::application::agent_execution::agents::AgentError;
-use nessa_sdk::application::agent_execution::sessions::InvocationRecord;
+use nessa_sdk::application::agent_execution::sessions::{InvocationRecord, SessionSnapshot};
 use nessa_sdk::domain::agent_execution::executions::ExecutionOutcome;
 
 impl ConversationService {
-    pub(super) async fn report_sign_in(&self, id: &ConversationId) {
-        let Some(reports) = self.inner.sign_in_reports.get().cloned() else {
+    /// Report what the settled `execution`, run by `agent`, said about sign-in.
+    pub(super) fn report_sign_in(
+        &self,
+        agent: AgentId,
+        snapshot: Option<&SessionSnapshot>,
+        execution: &str,
+    ) {
+        let Some(reports) = self.inner.sign_in_reports.get() else {
             return;
         };
-        let Ok(Some(record)) = super::load_conversation(self.inner.metadata.as_ref(), id).await
-        else {
+        let Some(invocation) = snapshot.and_then(|snapshot| {
+            snapshot
+                .invocations
+                .iter()
+                .find(|record| record.request.execution_id.as_str() == execution)
+        }) else {
             return;
         };
-        let Some(agent) = record.agent() else {
-            return;
-        };
-        let session = super::conversation_session(id);
-        let Ok(Some(committed)) = self.inner.storage.read_committed(session).await else {
-            return;
-        };
-        let Some(snapshot) = committed.snapshot() else {
-            return;
-        };
-        let Some((invocation, outcome)) =
-            snapshot.invocations.iter().rev().find_map(|invocation| {
-                sign_in_outcome(invocation).map(|outcome| (invocation, outcome))
-            })
-        else {
+        let Some(outcome) = sign_in_outcome(invocation) else {
             return;
         };
         let settled_at_ms = invocation

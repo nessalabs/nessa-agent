@@ -652,7 +652,6 @@ impl ConversationService {
     /// is decided after it returns, and an agent another holder of the lock
     /// closed or replaced meanwhile is left to it.
     pub(super) async fn after_settle(&self, id: &ConversationId, live: Arc<LiveConversation>) {
-        self.report_sign_in(id).await;
         // A usage limit owes nothing, so the retry below does not run. The
         // continuation, when the preference allows it, is a separate row.
         self.consider_usage_limit(

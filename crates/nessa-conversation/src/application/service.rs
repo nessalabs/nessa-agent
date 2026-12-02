@@ -953,6 +953,8 @@ struct LiveConversation {
     /// The reviews its last raise to Full could not answer
     /// (`raised_access.rs`), for a replay of that raise.
     unsettled_raise: raised_access::UnsettledRaise,
+    /// The agent this opening runs, which every turn it settles belongs to.
+    opened_agent: AgentId,
 }
 struct ModelBudget {
     identity: ProviderIdentity,
@@ -2346,6 +2348,7 @@ impl ConversationService {
                                 }
                             })?;
                             let agent = plan.agent;
+                            let opened_agent = agent;
                             *carried.lock().expect("carried switch") = plan.switch.clone();
                             let place = service.agent_brief(&id).await.map_err(|cause| {
                                 OpeningFailure {
@@ -2732,6 +2735,7 @@ impl ConversationService {
                                 tool_source,
                                 admitted_policies,
                                 unsettled_raise: raised_access::UnsettledRaise::default(),
+                                opened_agent,
                             });
                             Ok(live)
                         };
@@ -5134,6 +5138,7 @@ impl ConversationService {
         if let Some(_result) = completion.as_mut().now_or_never() {
             self.wake_thread_reports(conversation);
             let snapshot = live.agent.session_manager().snapshot().await;
+            self.report_sign_in(live.opened_agent, snapshot.as_ref(), &id);
             let reply = completed_reply(snapshot.as_ref(), &id).filter(|_| new_submission);
             // Decided once whoever submitted it lets the conversation go.
             let service = self.clone();
@@ -5160,6 +5165,7 @@ impl ConversationService {
             // Wake reports before summaries or resumption can wait on other work.
             service.wake_thread_reports(&conversation);
             let snapshot = live.agent.session_manager().snapshot().await;
+            service.report_sign_in(live.opened_agent, snapshot.as_ref(), &id);
             let reply = completed_reply(snapshot.as_ref(), &id);
             live.watched.lock().await.remove(&id);
             // As above: the agent is let go of before the summary lock is
