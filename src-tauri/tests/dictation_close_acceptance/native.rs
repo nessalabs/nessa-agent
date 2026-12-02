@@ -26,6 +26,35 @@ type ReplyBlock = DynBlock<dyn Fn(*mut AnyObject, *mut NSString)>;
 type HeldReply = RcBlock<dyn Fn(*mut AnyObject, *mut NSString)>;
 
 #[derive(Default)]
+enum ParkedReply {
+    #[default]
+    NotParked,
+    Held(HeldReply),
+    Released,
+    Confirmed,
+}
+
+impl ParkedReply {
+    fn release(&mut self) -> Option<HeldReply> {
+        if !matches!(self, Self::Held(_)) {
+            return None;
+        }
+        match std::mem::replace(self, Self::Released) {
+            Self::Held(reply) => Some(reply),
+            _ => unreachable!(),
+        }
+    }
+
+    fn confirm(&mut self) -> bool {
+        if !matches!(self, Self::Released) {
+            return false;
+        }
+        *self = Self::Confirmed;
+        true
+    }
+}
+
+#[derive(Default)]
 struct Round {
     epoch: u32,
     navigation: Option<usize>,
@@ -35,8 +64,7 @@ struct Round {
     acked: bool,
     subframe_marker: Option<String>,
     subframe_confirmed: bool,
-    parked: Option<HeldReply>,
-    parked_confirmed: bool,
+    parked: ParkedReply,
     stale_rejected: bool,
     stale_confirmed: bool,
 }
@@ -257,10 +285,9 @@ impl State {
                 if current
                     && epoch == self.round.epoch
                     && self.round.acked
-                    && self.round.parked.is_none()
-                    && !self.round.parked_confirmed =>
+                    && matches!(self.round.parked, ParkedReply::NotParked) =>
             {
-                self.round.parked = Some(reply.copy());
+                self.round.parked = ParkedReply::Held(reply.copy());
                 Response::Held
             }
             "park-acked"
@@ -277,10 +304,8 @@ impl State {
                 if current
                     && epoch == 2
                     && self.round.epoch == 2
-                    && self.round.parked.is_none()
-                    && !self.round.parked_confirmed =>
+                    && self.round.parked.confirm() =>
             {
-                self.round.parked_confirmed = true;
                 Response::Accepted
             }
             "park-wrong-value"
@@ -391,7 +416,11 @@ fn grant(
     send_epoch(held, epoch);
     wait(
         delegate,
-        |state| state.round.acked && state.round.subframe_confirmed && state.round.parked.is_some(),
+        |state| {
+            state.round.acked
+                && state.round.subframe_confirmed
+                && matches!(state.round.parked, ParkedReply::Held(_))
+        },
         "timed out waiting for exact Ack, same-URL subframe refusal, or parked reply",
     )
 }
@@ -466,7 +495,7 @@ fn exercise(view: &WKWebView, delegate: &FixtureDelegate, request_url: &NSURL) -
     {
         let mut state = delegate.ivars().borrow_mut();
         state.old_marker = state.round.marker.take();
-        state.old_reply = state.round.parked.take();
+        state.old_reply = state.round.parked.release();
         state.round = Round {
             epoch: 2,
             ..Round::default()
@@ -497,7 +526,7 @@ fn exercise(view: &WKWebView, delegate: &FixtureDelegate, request_url: &NSURL) -
         state
             .round
             .parked
-            .take()
+            .release()
             .ok_or("missing parked replacement-document reply")?
     };
     send_epoch(current_reply, 2);
@@ -508,7 +537,7 @@ fn exercise(view: &WKWebView, delegate: &FixtureDelegate, request_url: &NSURL) -
     )?;
     wait(
         delegate,
-        |state| state.round.stale_confirmed && state.round.parked_confirmed,
+        |state| state.round.stale_confirmed && matches!(state.round.parked, ParkedReply::Confirmed),
         "timed out confirming stale-epoch refusal and replacement's originating reply",
     )?;
     let state = delegate.ivars().borrow();
