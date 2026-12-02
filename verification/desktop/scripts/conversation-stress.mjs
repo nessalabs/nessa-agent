@@ -20966,6 +20966,14 @@ async function projectTabKeys(run, { front, frontIs, tabIds, tab }, failures) {
     .then(() => true)
     .catch(() => false)
   if (!offered) failures.push("typing an address in a New tab offered no Open row")
+  await page.evaluate(() =>
+    document.activeElement?.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "Enter", isComposing: true, bubbles: true }),
+    ),
+  )
+  await page.waitForTimeout(150)
+  if ((await front()) !== fresh)
+    failures.push("an IME's Enter, still composing, chose a New tab result")
   await page.keyboard.press("Enter")
   const became = await waitFor(async () => {
     const ids = await tabIds()

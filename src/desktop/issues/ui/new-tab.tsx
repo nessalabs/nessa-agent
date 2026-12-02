@@ -87,6 +87,7 @@ export function NewTab({
             setAt(0)
           }}
           onKeyDown={(event) => {
+            if (event.nativeEvent.isComposing || event.keyCode === 229) return
             if (event.key === "ArrowDown" || event.key === "ArrowUp") {
               if (rows.length === 0) return
               event.preventDefault()
