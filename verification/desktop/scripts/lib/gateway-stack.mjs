@@ -33,12 +33,19 @@ import {
   MODELS,
   SERVER,
   agentCommand,
+  GatewayStartupCleanupError,
   repoRoot,
   serverScript,
   startLocalGateway,
 } from "../../../../scripts/mcp-test-server/local-gateway.mjs"
 import { turnEnded } from "../../../../scripts/mcp-test-server/evidence.mjs"
-import { CannotRun, log } from "./cli.mjs"
+import {
+  CannotRun,
+  closeAfterFailure,
+  log,
+  reportSecondaryCleanup,
+  sanitizeEvidence,
+} from "./cli.mjs"
 import { freePort, startDevServer, startPreview } from "./server.mjs"
 import { readWithReviews } from "../../../../scripts/conversation-smoke/reviews.mjs"
 
@@ -75,8 +82,7 @@ export async function panelTarget(stack, fields = {}) {
       credential: panelCredential(stack.gateway),
     }
   } catch (error) {
-    await stack.close()
-    throw error
+    return closeAfterFailure(error, () => stack.close())
   }
 }
 
@@ -180,6 +186,7 @@ export async function startGatewayStack(
     environment,
     servers = [],
     beforeListen,
+    inspectFinalEvidence,
     model,
     stopChildrenOnParentStop,
     others = [],
@@ -254,13 +261,18 @@ export async function startGatewayStack(
     runtimes,
     evidence,
     beforeListen,
+    sanitizeEvidence,
+    inspectFinalEvidence,
   }).catch((error) => {
     // What it said as it failed, on stderr; the result keeps one line.
-    if (error.gatewayLog) log(error.gatewayLog.slice(-4000))
+    if (error.gatewayLog) log(sanitizeEvidence(error.gatewayLog).slice(-4000))
     // The gateway owner already attempted evidence retention before cleanup.
     // A second write here can erase both startup and retention failures.
+    const startup = error instanceof GatewayStartupCleanupError ? error.errors[0] : error
+    if (error instanceof GatewayStartupCleanupError)
+      reportSecondaryCleanup(error.errors[1])
     const failure = new CannotRun(
-      `the gateway did not start: ${error.message.split("\n")[0]}`,
+      `the gateway did not start: ${startup.message.split("\n")[0]}`,
     )
     failure.cause = error
     throw failure
@@ -272,23 +284,33 @@ export async function startGatewayStack(
   // The gateway stops, and its directory with the credentials goes, whatever
   // the client or the dev server did as they closed.
   const close = async () => {
-    try {
-      await protectedVault?.close()
-      client?.close()
-      await dev?.close()
-    } finally {
-      let stopped = false
+    const failures = []
+    for (const closeOwned of [
+      () => protectedVault?.close(),
+      () => client?.close(),
+      () => dev?.close(),
+    ]) {
       try {
-        stopped = await gateway.stop()
-      } finally {
-        if (
-          !stopped &&
-          gateway.server.exitCode === null &&
-          gateway.server.signalCode === null
-        )
-          log(`the gateway (pid ${gateway.server.pid}) did not exit`)
+        await closeOwned()
+      } catch (error) {
+        failures.push(error)
       }
     }
+    let stopped = false
+    try {
+      stopped = await gateway.stop()
+    } catch (error) {
+      failures.push(error)
+    }
+    if (
+      !stopped &&
+      gateway.server.exitCode === null &&
+      gateway.server.signalCode === null
+    )
+      log(`the gateway (pid ${gateway.server.pid}) did not exit`)
+    if (failures.length === 1) throw failures[0]
+    if (failures.length > 1)
+      throw new AggregateError(failures, "gateway stack cleanup failed")
   }
   const token = () => readFileSync(gateway.token, "utf8").trim()
   try {
@@ -324,8 +346,7 @@ export async function startGatewayStack(
       token,
     }
   } catch (error) {
-    await close()
-    throw error
+    return closeAfterFailure(error, close)
   }
 }
 

@@ -1,0 +1,303 @@
+import { SAYS, STRESS } from "../../../../scripts/mcp-test-server/scenarios/stress.mjs"
+import { css } from "../lib/selectors.mjs"
+import { log } from "../lib/cli.mjs"
+import { openStressConversation } from "../lib/stress-conversation.mjs"
+import { randomUUID } from "node:crypto"
+import { setTimeout as sleep } from "node:timers/promises"
+import { waitFor } from "../lib/gateway-stack.mjs"
+import {
+  LONG_CHUNKS,
+  LONG_CHUNK_BYTES,
+  OVERSIZED_CHUNKS,
+  ended,
+  expectShown,
+  prompt,
+  send,
+  settled,
+  titleOf,
+} from "../lib/stress-shared.mjs"
+
+/** How many times the plan runs this step, and where (`lib/stress-plan.mjs`). */
+export const plan = {
+  knob: "long",
+  default: 30,
+  what: "turns of long streamed answers one conversation takes before it is talked to in the window",
+  shuffled: 670,
+  make: (knobs) => (knobs.long > 0 ? [{ kind: "long", turns: knobs.long }] : []),
+}
+
+/**
+ * long: another conversation takes `--long` turns of long streamed
+ * answers through the gateway; the last answer is whole, and
+ * still whole after its agent is closed and its history opened
+ * again, no slower for its length than `reopenGrowthMs`
+ * allows; the message sent in the window after them is answered
+ */
+export default async function longStep(run, step, failures) {
+  const conversationId = randomUUID()
+  await run.client.conversation.create({ conversationId, agent: run.stack.agent })
+  run.checked.push(conversationId)
+  // Each answer streams LONG_CHUNKS chunks, so the history grows by about
+  // 12 KB a turn and every save comes after a long one.
+  const took = []
+  let text
+  for (let turn = 0; turn < step.turns; turn += 1) {
+    text = prompt(run, STRESS.long, step, ` t${turn}`)
+    const started = Date.now()
+    await run.client.conversation.submit(
+      run.client.conversation.prepare(conversationId, text),
+    )
+    const before = failures.length
+    const { turn: done } = await settled(
+      run,
+      conversationId,
+      new Set(),
+      text,
+      "completed",
+      failures,
+    )
+    took.push(Date.now() - started)
+    if (!done || failures.length > before) return
+  }
+  log(
+    `long conversation: ${step.turns} turns, first ${took[0]} ms, last ${took.at(-1)} ms`,
+  )
+  // The newest answer is whole: every chunk, in order, once.
+  const view = await run.client.conversation.read(conversationId)
+  const answer = view.messages.find((each) => each.userText === text)
+  const said = (answer?.parts ?? []).map((part) => part.text ?? "").join("")
+  const chunks = [
+    ...said.matchAll(new RegExp(` (\\d+) x{${LONG_CHUNK_BYTES}}`, "g")),
+  ].map((match) => Number(match[1]))
+  if (
+    !said.startsWith(`${SAYS.long}${text}`) ||
+    chunks.length !== LONG_CHUNKS ||
+    chunks.some((index, at) => index !== at)
+  )
+    failures.push(
+      `the last long answer came back with ${chunks.length} of ${LONG_CHUNKS} chunks: ${JSON.stringify(said.slice(0, 80))}`,
+    )
+  // Its agent is closed, so the next opening replays the whole saved
+  // history: that takes no longer for its length than the budget allows,
+  // and the answer read back after it is still whole.
+  const short = randomUUID()
+  await run.client.conversation.create({
+    conversationId: short,
+    agent: run.stack.agent,
+  })
+  run.checked.push(short)
+  const one = prompt(run, STRESS.long, step, " alone")
+  await run.client.conversation.submit(run.client.conversation.prepare(short, one))
+  await settled(run, short, new Set(), one, "completed", failures)
+  const alone = await reopened(run, short)
+  const again = await reopened(run, conversationId)
+  log(`long conversation reopened in ${again.ms} ms; one turn in ${alone.ms} ms`)
+  const growth = reopenGrowthMs(step.turns)
+  if (again.ms - alone.ms > growth)
+    failures.push(
+      `reopening ${step.turns} turns took ${again.ms} ms, one turn ${alone.ms} ms: over ${growth} ms more`,
+    )
+  if (again.view.transcriptState !== "complete")
+    failures.push(
+      `the reopened long conversation was read ${again.reads} times and is still ${again.view.transcriptState}`,
+    )
+  else {
+    const kept = again.view.messages.find((each) => each.userText === text)
+    if ((kept?.parts ?? []).map((part) => part.text ?? "").join("") !== said)
+      failures.push("the last long answer changed when the conversation was opened again")
+  }
+  // Last, an answer longer than one view's frame: the view starts partway
+  // through it, and its start is read back as earlier too.
+  // Its view no longer lists the person's message, so the turn is followed
+  // by its id.
+  const oversized = prompt(run, STRESS.oversized, step)
+  const { executionId } = await run.client.conversation.submit(
+    run.client.conversation.prepare(conversationId, oversized),
+  )
+  const answered = await waitFor(async () => {
+    const shown = await run.client.conversation.read(conversationId)
+    const turn = shown.messages.find((each) => each.executionId === executionId)
+    return turn && ended(turn) ? turn : undefined
+  }, 60_000)
+  if (answered?.status !== "completed")
+    failures.push(`the oversized answer ended ${answered?.status ?? "never"}`)
+  // A person opens the long conversation and writes in it.
+  await openStressConversation(
+    run.page,
+    conversationId,
+    await titleOf(run, conversationId),
+  )
+  // Its view lists only the newest answers. Scrolled back, the window reads
+  // the rest a page at a time until the first turn shows.
+  await readBackToStart(run, STRESS.long, step, failures)
+  // The oversized answer, joined from its pieces, is drawn whole.
+  const drawn = await run.page
+    .locator(".workspace-message")
+    .filter({ hasText: SAYS.oversized })
+    .first()
+    .textContent()
+    .catch(() => "")
+  const pieces = [
+    ...(drawn ?? "").matchAll(new RegExp(`(\\d+) x{${LONG_CHUNK_BYTES}}`, "g")),
+  ].map((match) => Number(match[1]))
+  if (pieces.length !== OVERSIZED_CHUNKS || pieces.some((index, at) => index !== at))
+    failures.push(
+      `the oversized answer is drawn with ${pieces.length} of ${OVERSIZED_CHUNKS} chunks in order`,
+    )
+  const last = prompt(run, STRESS.reply, step, " after the long answers")
+  const seen = await send(run, conversationId, last, failures)
+  await settled(run, conversationId, seen, last, "completed", failures)
+  await expectShown(run.page, `${SAYS.echo}${last}`, failures)
+  await openStressConversation(run.page, run.main.id, run.main.title)
+}
+
+/**
+ * How much longer opening the `long` conversation again may take than
+ * opening one of a single long turn, both closed first so their whole saved
+ * history is replayed: half a second of noise, and a little for each turn.
+ * Measured against the short one in the same run, so a loaded machine slows
+ * both. On a 4-core machine, replayed in pages each turn adds about 15 ms;
+ * replayed fact by fact (#1006) each added about 60 ms, past this.
+ */
+const reopenGrowthMs = (turns) => 500 + 20 * turns
+
+/**
+ * Scrolls the open conversation back to its top until its first turn shows:
+ * the window reads the turns before those its view lists a page at a time as
+ * the reader nears the top. Every turn of `step` (`phrase` … ` t<n>`) is then
+ * drawn once, in order. A page that arrives keeps the reader on what they
+ * were reading, and nothing says content was left out.
+ */
+async function readBackToStart(run, phrase, step, failures) {
+  // The pane showing this conversation: an earlier step can leave other
+  // panes open, a hidden one among them.
+  const scroller = run.page
+    .locator(`${css.transcript}:visible`)
+    .filter({ hasText: phrase })
+    .first()
+  const turns = () =>
+    scroller.evaluate((element, phrase) => {
+      const said = [...element.querySelectorAll('.workspace-message[data-role="user"]')]
+        .map((message) => message.textContent ?? "")
+        .filter((text) => text.includes(phrase))
+        .map((text) => Number(/ t(\d+) /.exec(`${text} `)?.[1] ?? -1))
+      return {
+        said,
+        // A page may only lengthen the first turn drawn, adding no message.
+        drawn: element.textContent?.length ?? 0,
+        loading: Boolean(element.querySelector("[data-history-earlier]")),
+        omitted: Boolean(element.querySelector('[data-history-extent="omitted"]')),
+      }
+    }, phrase)
+  if (!(await waitFor(async () => (await turns()).loading, 10_000))) {
+    const shown = await turns()
+    failures.push(
+      `a conversation longer than its view offers no earlier turns (shows ${JSON.stringify(shown.said)})`,
+    )
+    return
+  }
+  // At the top, the first message drawn: where its end is on screen before
+  // the next page arrives, and after. A page joins whole turns above it, or
+  // the start of its own turn inside it; either way, its end stays put.
+  const top = () =>
+    scroller.evaluate((element) => {
+      element.scrollTop = 0
+      const first = element.querySelector(".workspace-message")
+      first?.setAttribute("data-stress-anchor", "")
+      return first?.getBoundingClientRect().bottom ?? null
+    })
+  const anchored = () =>
+    scroller.evaluate(
+      (element) =>
+        element.querySelector("[data-stress-anchor]")?.getBoundingClientRect().bottom ??
+        null,
+    )
+  const end = Date.now() + 60_000
+  let pages = 0
+  let shown = await turns()
+  while (shown.loading && Date.now() < end) {
+    const before = await top()
+    const count = shown.drawn
+    if (!(await waitFor(async () => (await turns()).drawn > count, 15_000))) {
+      failures.push(`scrolled to the top, nothing earlier arrived after ${pages} pages`)
+      return
+    }
+    pages += 1
+    const after = await anchored()
+    if (before !== null && after !== null && Math.abs(after - before) > 2)
+      failures.push(
+        `a page of earlier turns moved what was being read by ${Math.round(after - before)}px`,
+      )
+    await scroller.evaluate((element) =>
+      element
+        .querySelector("[data-stress-anchor]")
+        ?.removeAttribute("data-stress-anchor"),
+    )
+    shown = await turns()
+  }
+  const expected = Array.from({ length: step.turns }, (_, turn) => turn)
+  if (shown.loading || JSON.stringify(shown.said) !== JSON.stringify(expected))
+    failures.push(
+      `read back over ${pages} pages, the window shows turns ${JSON.stringify(shown.said)}${shown.loading ? ", still loading" : ""}`,
+    )
+  if (shown.omitted) failures.push("the long conversation says some content is not shown")
+  log(`long conversation read back to its first turn in ${pages} pages`)
+  // Away from the end, the way back floats over words: solid at rest and
+  // under the pointer, so nothing shows through it.
+  const jump = scroller
+    .locator("xpath=..")
+    .getByRole("button", { name: "Jump to Latest" })
+  const faces = []
+  faces.push(await jump.evaluate((button) => getComputedStyle(button).backgroundColor))
+  await jump.hover()
+  // Its colour eases in, so wait for the hovered face rather than read mid-way.
+  await waitFor(
+    async () =>
+      (await jump.evaluate((button) => getComputedStyle(button).backgroundColor)) !==
+      faces[0],
+    2_000,
+  )
+  faces.push(await jump.evaluate((button) => getComputedStyle(button).backgroundColor))
+  await run.page.mouse.move(0, 0)
+  for (const [state, face] of [
+    ["at rest", faces[0]],
+    ["hovered", faces[1]],
+  ])
+    if (!opaque(face))
+      failures.push(`Jump to Latest shows the words through it ${state} (${face})`)
+  // Back at the end, where the person writes next.
+  await scroller.evaluate((element) => {
+    element.scrollTop = element.scrollHeight
+  })
+}
+
+/**
+ * Whether a computed colour has no transparency: `rgba(…, a)` or a modern
+ * `fn(… / a)` below 1, or `transparent`, lets what is behind show through.
+ */
+function opaque(color) {
+  if (color === "transparent") return false
+  const alpha =
+    /\/\s*([\d.]+%?)\s*\)$/.exec(color)?.[1] ??
+    /^rgba\([^)]*,\s*([\d.]+)\s*\)$/.exec(color)?.[1]
+  if (alpha === undefined) return true
+  return alpha.endsWith("%") ? Number.parseFloat(alpha) >= 100 : Number(alpha) >= 1
+}
+
+/**
+ * Close `conversationId`'s agent, then open it again with a read, timed;
+ * the view is read on to the head, as one read takes a bounded number of
+ * records.
+ */
+async function reopened(run, conversationId) {
+  await run.client.conversation.close(conversationId)
+  const started = Date.now()
+  let view = await run.client.conversation.read(conversationId)
+  const ms = Date.now() - started
+  let reads = 1
+  for (; view.transcriptState !== "complete" && reads < 20; reads += 1) {
+    await sleep(100)
+    view = await run.client.conversation.read(conversationId)
+  }
+  return { ms, view, reads }
+}

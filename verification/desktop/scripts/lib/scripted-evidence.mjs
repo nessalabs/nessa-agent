@@ -7,6 +7,8 @@
 import { mkdirSync, writeFileSync } from "node:fs"
 import { dirname, join } from "node:path"
 
+import { sanitizeEvidence } from "./cli.mjs"
+
 /** A page line `browser.mjs` recorded: a console error, a page error, or a failed request. */
 const PAGE_LINE = /^(?:pageerror: |console\.error: |requestfailed: )/
 
@@ -151,6 +153,6 @@ export function prSummary({ verdict, checks, lines }) {
 export function writeView(directory, name, view) {
   const path = join(directory, name)
   mkdirSync(dirname(path), { recursive: true })
-  writeFileSync(path, `${JSON.stringify(view, null, 2)}\n`)
+  writeFileSync(path, sanitizeEvidence(`${JSON.stringify(view, null, 2)}\n`))
   return path
 }

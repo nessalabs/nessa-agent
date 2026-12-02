@@ -1122,11 +1122,18 @@ failure is replayed by passing the same numbers again.
   hid the desktop's own send bug.
 - **Add a step for a new feature.** Give the agent's side a turn in
   `scripts/mcp-test-server/scenarios/stress.mjs` (a phrase in `STRESS`, what it
-  says in `SAYS`, and its steps), add the step kind and its count to `KNOBS`
-  and `plan` in `verification/desktop/scripts/lib/stress-plan.mjs`, and write
-  the step in `conversation-stress.mjs`: what the person does, then the end
-  state in both the window and the gateway's view. If the step needs the agent
-  to do something no scenario step can, add that step to `scripted-scenario.mjs`
+  says in `SAYS`, and its steps), then add one new file,
+  `verification/desktop/scripts/stress-steps/<kind>.mjs`. It opens with what
+  the step checks, exports `plan` (its knob, default, what it counts, and
+  `after:` a place past the existing ones, so no seed reshuffles) and exports
+  the step as its default function: what the person does, then the end state
+  in both the window and the gateway's view. Helpers only this step uses stay
+  in its file; import shared ones from `lib/stress-shared.mjs` and other steps
+  directly. A step file never imports `lib/stress-plan.mjs` or
+  `lib/stress-steps.mjs`, which load it. Two pull requests that each add a step
+  then share no line, and `lib/stress-steps.test.mjs` already checks the file
+  is found and that it reshuffles no seed. If the step needs the agent to do
+  something no scenario step can, add that step to `scripted-scenario.mjs`
   with its test. Run it at its default numbers and at a raised count of the new
   step before the pull request.
 - **Assert the end state, never a proxy.** A step waits for the turn's final
