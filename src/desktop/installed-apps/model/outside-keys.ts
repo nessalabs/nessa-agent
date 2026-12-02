@@ -1,0 +1,209 @@
+/**
+ * Settings › Apps › Outside apps: keys the person makes for programs outside
+ * Nessa. The gateway owns every key; this is the dialog that makes one, and
+ * the names and scopes read back from the gateway's list.
+ *
+ * Model: `docs/state/tla/services/desktop/workspace/OutsideAppKeys.tla`.
+ * Every issue carries the dialog's version. An answer for a dialog closed or
+ * opened again since changes nothing here; its key is listed by the next
+ * read. Only the first answer to a request carries the secret, and it is
+ * shown once: closing the dialog forgets it.
+ */
+import type { CredentialGrant, CredentialMetadata } from "@nessa/client"
+
+/** What a key may do. Each is a fixed set of gateway grants. */
+export type OutsideScope = "health" | "read"
+
+export const OUTSIDE_SCOPES: readonly OutsideScope[] = ["health", "read"]
+
+const ACTIONS: Record<OutsideScope, readonly string[]> = {
+  health: ["server.read"],
+  read: ["server.read", "conversation.read"],
+}
+
+/** Principals of outside keys start with this; nothing else does. */
+export const OUTSIDE_PRINCIPAL = "outside-app:"
+
+export const MAX_NAME_CHARS = 60
+
+/** A name as kept: control characters become spaces, trimmed, clipped. */
+export function cleanName(name: string): string {
+  return Array.from(name.replace(/\p{Cc}/gu, " ").trim())
+    .slice(0, MAX_NAME_CHARS)
+    .join("")
+    .trim()
+}
+
+/** The principal a new key authenticates: fresh, and carrying its name. */
+export function outsidePrincipal(id: string, name: string): string {
+  return `${OUTSIDE_PRINCIPAL}${id}:${cleanName(name)}`
+}
+
+export function isOutsidePrincipal(principalId: string): boolean {
+  return principalId.startsWith(OUTSIDE_PRINCIPAL)
+}
+
+export function grantsFor(
+  scope: OutsideScope,
+  organizationId: string,
+  gatewayId: string,
+): CredentialGrant[] {
+  return ACTIONS[scope].map((action) => ({
+    action,
+    resource: { organizationId, id: gatewayId },
+  }))
+}
+
+/** A key as Settings lists it. */
+export interface OutsideKey {
+  readonly credentialId: string
+  readonly name: string
+  readonly scope: OutsideScope | "other"
+  readonly issuedAt: number
+}
+
+/** The live outside keys in a credential list, newest first. */
+export function outsideKeysOf(credentials: readonly CredentialMetadata[]): OutsideKey[] {
+  return credentials
+    .filter(
+      (credential) =>
+        credential.revokedAt === null && isOutsidePrincipal(credential.principalId),
+    )
+    .map((credential): OutsideKey => {
+      const rest = credential.principalId.slice(OUTSIDE_PRINCIPAL.length)
+      const at = rest.indexOf(":")
+      const actions = credential.grants
+        .map((grant) => grant.action)
+        .sort()
+        .join(" ")
+      const scope =
+        OUTSIDE_SCOPES.find((each) => [...ACTIONS[each]].sort().join(" ") === actions) ??
+        "other"
+      return {
+        credentialId: credential.id,
+        name: at < 0 ? "" : rest.slice(at + 1),
+        scope,
+        issuedAt: credential.issuedAt,
+      }
+    })
+    .sort(
+      (a, b) => b.issuedAt - a.issuedAt || a.credentialId.localeCompare(b.credentialId),
+    )
+}
+
+/** The dialog that makes a key. */
+export type KeyDialog =
+  | { readonly phase: "closed"; readonly version: number }
+  | {
+      readonly phase: "naming"
+      readonly version: number
+      readonly name: string
+      readonly scope: OutsideScope
+      readonly failure?: string
+      /** The last request, kept so Make again retries it rather than making a second key. */
+      readonly requestId?: string
+    }
+  | {
+      readonly phase: "issuing"
+      readonly version: number
+      readonly name: string
+      readonly scope: OutsideScope
+      readonly requestId: string
+    }
+  | {
+      readonly phase: "showing"
+      readonly version: number
+      readonly name: string
+      /** Absent when the gateway had already answered this request once. */
+      readonly secret?: string
+    }
+
+export type KeyDialogEvent =
+  | { readonly type: "open" }
+  | { readonly type: "close" }
+  | { readonly type: "named"; readonly name: string }
+  | { readonly type: "scoped"; readonly scope: OutsideScope }
+  | { readonly type: "make"; readonly requestId: string }
+  | {
+      readonly type: "issued"
+      readonly version: number
+      readonly requestId: string
+      readonly secret?: string
+    }
+  | {
+      readonly type: "refused"
+      readonly version: number
+      readonly requestId: string
+      readonly words: string
+    }
+
+export const closedDialog: KeyDialog = { phase: "closed", version: 0 }
+
+export function keyDialog(state: KeyDialog, event: KeyDialogEvent): KeyDialog {
+  switch (event.type) {
+    case "open":
+      return state.phase === "closed"
+        ? { phase: "naming", version: state.version + 1, name: "", scope: "health" }
+        : state
+    case "close":
+      return state.phase === "closed"
+        ? state
+        : { phase: "closed", version: state.version + 1 }
+    case "named":
+      return state.phase === "naming"
+        ? {
+            phase: "naming",
+            version: state.version,
+            name: event.name,
+            scope: state.scope,
+          }
+        : state
+    case "scoped":
+      return state.phase === "naming"
+        ? {
+            phase: "naming",
+            version: state.version,
+            name: state.name,
+            scope: event.scope,
+          }
+        : state
+    case "make":
+      if (state.phase !== "naming" || cleanName(state.name) === "") return state
+      return {
+        phase: "issuing",
+        version: state.version,
+        name: cleanName(state.name),
+        scope: state.scope,
+        requestId: state.requestId ?? event.requestId,
+      }
+    case "issued":
+      if (!current(state, event)) return state
+      return {
+        phase: "showing",
+        version: state.version,
+        name: state.name,
+        ...(event.secret === undefined ? {} : { secret: event.secret }),
+      }
+    case "refused":
+      if (!current(state, event)) return state
+      return {
+        phase: "naming",
+        version: state.version,
+        name: state.name,
+        scope: state.scope,
+        failure: event.words,
+        requestId: state.requestId,
+      }
+  }
+}
+
+function current(
+  state: KeyDialog,
+  event: { readonly version: number; readonly requestId: string },
+): state is Extract<KeyDialog, { phase: "issuing" }> {
+  return (
+    state.phase === "issuing" &&
+    state.version === event.version &&
+    state.requestId === event.requestId
+  )
+}
