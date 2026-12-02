@@ -31,6 +31,8 @@ import { probes as outsideAppKeys } from "./probes/outside-app-keys.mjs"
 import { probes as appLocalCode } from "./probes/app-local-code.mjs"
 import { probes as appPackageTransfer } from "./probes/app-package-transfer.mjs"
 import { probes as groupAccess } from "./probes/group-access.mjs"
+import { probes as remoteHost } from "./probes/remote-host.mjs"
+import { probes as sshWeb } from "./probes/ssh-web.mjs"
 import { probes as tokenUsageLedger } from "./probes/token-usage-ledger.mjs"
 
 const probes = [
@@ -62,6 +64,8 @@ const probes = [
   ...appLocalCode,
   ...appPackageTransfer,
   ...groupAccess,
+  ...remoteHost,
+  ...sshWeb,
   ...tokenUsageLedger,
 ]
 async function main() {
