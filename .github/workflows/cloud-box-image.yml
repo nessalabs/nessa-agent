@@ -1,0 +1,44 @@
+name: Rebuild Cloud Box image
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+
+concurrency:
+  group: cloud-box-image
+  cancel-in-progress: false
+
+jobs:
+  rebuild:
+    name: Make the Cloud Box image on Boat and pin it
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Make the image
+        env:
+          BOAT_ACCESS_TOKEN: ${{ secrets.BOAT_ACCESS_TOKEN }}
+          GITHUB_TOKEN: ${{ github.token }}
+          REVISION: ${{ github.sha }}
+        run: node scripts/workspaces/cloud-box-image.mjs
+      - name: Open the pin pull request
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REVISION: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          branch="cloud-box-image/${REVISION:0:12}"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git switch -c "$branch"
+          git commit -am "Pin the Cloud Box image made at ${REVISION:0:12}"
+          git push origin "$branch"
+          gh pr create --base main --head "$branch" \
+            --title "Pin the Cloud Box image made at ${REVISION:0:12}" \
+            --body "Made by the Rebuild Cloud Box image workflow (run ${{ github.run_id }}): a Boat VM from the workspace image, install-cloud-box at ${REVISION}, then a named snapshot."
