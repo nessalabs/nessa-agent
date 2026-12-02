@@ -122,7 +122,7 @@ it("takes the login code out of the address before anything else reads it", () =
     ),
   ).toBeUndefined()
   expect(
-    takeLoginCode({ pathname: "/", search: "?gateway", hash: "#login=XYZ" }, (url) =>
+    takeLoginCode({ pathname: "/", search: "?gateway", hash: "#login=" }, (url) =>
       replaced.push(url),
     ),
   ).toBeUndefined()

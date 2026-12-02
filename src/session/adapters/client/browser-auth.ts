@@ -110,6 +110,7 @@ export function browserSessionUrl(pageUrl: string): string {
  * The one-time login code a sign-in link carries in its fragment
  * (`#login=<code>`), taken out of the address at once so it is not kept in
  * history or shown again. A page opened without one answers `undefined`.
+ * Whether the code is well formed is the gateway's to say when it is claimed.
  */
 export function takeLoginCode(
   location: Pick<Location, "hash" | "pathname" | "search">,
@@ -119,7 +120,7 @@ export function takeLoginCode(
   const code = fragment.get("login")
   if (code === null) return undefined
   replace(`${location.pathname}${location.search}`)
-  return /^[0-9a-f]{64}$/.test(code) ? code : undefined
+  return code || undefined
 }
 
 /**
