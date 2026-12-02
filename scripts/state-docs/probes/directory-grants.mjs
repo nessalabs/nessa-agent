@@ -13,12 +13,10 @@ export const probes = [
   },
   {
     document: grants,
-    name: "Let the peer answer the write review, and count any answer as approval",
+    name: "Count any answer to the write review as approval, a peer's among them",
     expectedRules: ["WriteApprovedByOwner"],
     mutate: (spec) =>
-      spec
-        .replace("PeerMayAnswer == FALSE", "PeerMayAnswer == TRUE")
-        .replace(`within /\\ approver = "owner"`, `within /\\ approver # "none"`),
+      spec.replace(`within /\\ approver = "owner"`, `within /\\ approver # "none"`),
   },
   {
     document: grants,
@@ -52,5 +50,18 @@ export const probes = [
     name: "Admit exec without a sandbox boundary",
     expectedRules: ["NoExecOrNativeWhenConstrained"],
     mutate: (spec) => spec.replace("Boundary == FALSE", "Boundary == TRUE"),
+  },
+  {
+    document: grants,
+    name: "Share without stopping a turn whose harness runs commands unasked",
+    expectedRules: ["NoUnaskedWhenConstrained"],
+    mutate: (spec) =>
+      spec.replace(`turn' = IF turn = "Unkept" THEN "None" ELSE turn`, "turn' = turn"),
+  },
+  {
+    document: grants,
+    name: "Admit any harness once the subject holds a grant",
+    expectedRules: ["NoUnaskedWhenConstrained"],
+    mutate: (spec) => spec.replace(`(grant = "None" \\/ h = "Kept")`, "TRUE"),
   },
 ]

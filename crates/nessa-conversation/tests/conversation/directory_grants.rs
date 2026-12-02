@@ -167,6 +167,18 @@ fn a_retried_request_answers_its_first_change_and_a_reused_id_conflicts() {
         grants.revoke(&receiver("a"), &change("same")),
         Err(DirectoryStoreError::Conflict)
     );
+    // A revoke that found nothing is kept: its retry after a later share
+    // answers the same and leaves that share live.
+    assert_eq!(grants.revoke(&receiver("b"), &change("nothing")), Ok(None));
+    assert_eq!(grants.constraint(&receiver("b")), Ok(None));
+    grants
+        .share(&receiver("b"), &folder("/z"), &read, &change("later"))
+        .unwrap();
+    assert_eq!(grants.revoke(&receiver("b"), &change("nothing")), Ok(None));
+    assert!(matches!(
+        grants.constraint(&receiver("b")),
+        Ok(Some(DirectoryConstraint::Live { .. }))
+    ));
     assert!(matches!(
         grants.constraint(&receiver("a")),
         Ok(Some(DirectoryConstraint::Live { resource, .. })) if resource.canonical_path() == "/x"

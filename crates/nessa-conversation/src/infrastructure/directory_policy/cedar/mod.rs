@@ -19,6 +19,7 @@ struct DirectoryPolicyFacts<'a> {
     enforced_exec_boundary: bool,
     approval: &'a str,
     approver: &'a str,
+    manage: (&'a str, bool, bool, bool),
     program: &'a str,
     argv: &'a [Box<str>],
 }
@@ -51,7 +52,18 @@ impl DirectoryPolicyEvaluator for CedarDirectoryPolicyEvaluator {
                 command.program(),
                 command.argv(),
             ),
-            DirectoryOperation::Tool => (false, false, "", none),
+            DirectoryOperation::Tool | DirectoryOperation::Manage { .. } => {
+                (false, false, "", none)
+            }
+        };
+        let manage = match operation {
+            DirectoryOperation::Manage {
+                action,
+                paired,
+                owns_target,
+                target_active,
+            } => (*action, *paired, *owns_target, *target_active),
+            _ => ("", true, false, false),
         };
         let approval = operation.approval();
         let approver = match approval.and_then(|approval| approval.answerer.as_ref()) {
@@ -67,6 +79,7 @@ impl DirectoryPolicyEvaluator for CedarDirectoryPolicyEvaluator {
                 enforced_exec_boundary,
                 approval: approval.map_or("not_asked", |approval| approval.answer),
                 approver,
+                manage,
                 program,
                 argv,
             },
@@ -145,6 +158,8 @@ fn evaluate(
     let mut context = json!({
         "live":live,"within":facts.within,"enforced_exec_boundary":facts.enforced_exec_boundary,
         "approval":facts.approval,"approver":facts.approver,
+        "manage":facts.manage.0,"paired":facts.manage.1,
+        "owns_target":facts.manage.2,"target_active":facts.manage.3,
         "read":capabilities[0],"write":capabilities[1],"exec":capabilities[2],
         "operation":facts.operation,"program":facts.program,"argc":facts.argv.len(),
     });

@@ -13,14 +13,16 @@ use crate::application::app_reviews::{
 use crate::application::drive_tools::{directory_subject, DIRECTORY_TOOL_SERVER};
 use crate::application::{
     DirectoryAccess, DirectoryAnswerer, DirectoryApproval, DirectoryCall, DirectoryChange,
-    DirectoryEntry, DirectoryFiles, DirectoryOperation, DirectoryStoreError, McpAppRef,
-    WalkRefusal, WalkedPath,
+    DirectoryEntry, DirectoryFiles, DirectoryOperation, DirectoryStoreError, DirectoryTarget,
+    McpAppRef, WalkRefusal, WalkedPath,
 };
+use crate::domain::ToolSource;
 use crate::domain::{
     DirectoryCapabilities, DirectoryCapability, DirectoryConstraint, DirectoryGrant,
     DirectoryResource, DirectorySubject, DirectorySubjectKind, MAX_DIRECTORY_PATH_BYTES,
 };
 use nessa_protocol::conversation::domain::ConversationId;
+use nessa_sdk::application::agent_execution::permissions::ActionContext;
 use std::sync::Arc;
 use tokio::sync::watch;
 
@@ -56,6 +58,36 @@ const LOCAL_ENVIRONMENT: &str = "local";
 fn receiver_subject(receiver: &str) -> Result<DirectorySubject, String> {
     DirectorySubject::new(DirectorySubjectKind::Receiver, receiver.to_owned())
         .map_err(|_| "invalid_request".to_owned())
+}
+
+/// Ask the folder policy whether `change`'s caller may `action` the grant
+/// of `subject`, and record the answer.
+fn manage(
+    directory: &DirectoryAccess,
+    subject: &DirectorySubject,
+    action: &'static str,
+    paired: bool,
+    target: DirectoryTarget,
+    change: &DirectoryChange,
+) -> Result<(), String> {
+    let operation = DirectoryOperation::Manage {
+        action,
+        paired,
+        owns_target: target.owned,
+        target_active: target.active,
+    };
+    let call = DirectoryCall {
+        conversation: String::new(),
+        call: change.request.clone(),
+        initiator: change.initiator.clone(),
+        surface: change.surface.clone(),
+    };
+    let decided = directory.decide_and_audit(subject, &operation, action, &call, None);
+    match (decided.allowed, decided.recorded) {
+        (true, _) => Ok(()),
+        (false, false) => Err("directory_unavailable".to_owned()),
+        (false, true) => Err("forbidden".to_owned()),
+    }
 }
 
 fn store_code(error: DirectoryStoreError) -> String {
@@ -114,20 +146,29 @@ impl ConversationService {
     }
 
     /// Share the folder at `path` with the paired `receiver`, replacing the
-    /// one it held. The answer is the grant's revision.
+    /// one it held, when the folder policy allows `change`'s caller to:
+    /// `paired` is whether that caller is a paired session, `target` what
+    /// the pairing it named is. Then every open conversation of `receiver`
+    /// whose agent cannot keep the grant is stopped. The answer is the
+    /// grant's revision.
     pub async fn share_folder(
         &self,
         receiver: &str,
         path: String,
         capabilities: Vec<DirectoryCapability>,
         change: DirectoryChange,
+        paired: bool,
+        target: DirectoryTarget,
     ) -> Result<i64, String> {
         let (directory, files) = self.directory()?;
         let subject = receiver_subject(receiver)?;
         let grant = DirectoryCapabilities::new(&capabilities)
             .and_then(|capabilities| DirectoryGrant::new(capabilities, Vec::new()))
             .map_err(|_| "invalid_request".to_owned())?;
-        tokio::task::spawn_blocking(move || {
+        let actor = ActionContext::new(&change.initiator, &change.surface, &change.request)
+            .map_err(|_| "invalid_request".to_owned())?;
+        let revision = tokio::task::spawn_blocking(move || {
+            manage(&directory, &subject, "share", paired, target, &change)?;
             let folder = files.folder(&path).map_err(code)?;
             let resource = DirectoryResource::from_canonical(LOCAL_ENVIRONMENT.into(), folder)
                 .map_err(|_| "invalid_request".to_owned())?;
@@ -136,30 +177,82 @@ impl ConversationService {
                 .map_err(store_code)
         })
         .await
-        .map_err(|_| "directory_unavailable".to_owned())?
+        .map_err(|_| "directory_unavailable".to_owned())??;
+        self.stop_unkept_turns(receiver, &actor).await;
+        Ok(revision)
     }
 
-    /// Revoke the folder `receiver` holds; `None` when it held none.
+    /// Stop each open conversation `receiver` holds a grant on whose agent
+    /// cannot keep a folder grant: a turn admitted there before the share
+    /// would run unbounded. Each closes under its submission lock, so a
+    /// message admitted on its way lands first and goes with it; one after
+    /// the share is refused at admission.
+    async fn stop_unkept_turns(&self, receiver: &str, actor: &ActionContext) {
+        let Some(drive) = self.inner.drive.get() else {
+            return;
+        };
+        let open: Vec<ConversationId> = {
+            let conversations = self.inner.conversations.lock().await;
+            conversations
+                .iter()
+                .filter(|(_, slot)| {
+                    slot.value
+                        .get()
+                        .and_then(|live| live.as_ref().ok())
+                        .is_some_and(|live| live.tool_source != Some(ToolSource::Claude))
+                })
+                .map(|(id, _)| id.clone())
+                .collect()
+        };
+        for id in open {
+            if !matches!(drive.grants.held_grant(&id, receiver).await, Ok(None)) {
+                if let Err(error) = self.stop_after_submissions(&id, actor).await {
+                    tracing::warn!(conversation = %id, ?error, "a turn a folder grant cannot hold is not confirmed stopped");
+                }
+            }
+        }
+    }
+
+    /// Revoke the folder `receiver` holds, when the folder policy allows
+    /// `change`'s caller to; `None` when it held none.
     pub async fn revoke_folder(
         &self,
         receiver: &str,
         change: DirectoryChange,
+        paired: bool,
+        target: DirectoryTarget,
     ) -> Result<Option<i64>, String> {
         let (directory, _) = self.directory()?;
         let subject = receiver_subject(receiver)?;
-        tokio::task::spawn_blocking(move || directory.revoke(&subject, &change).map_err(store_code))
-            .await
-            .map_err(|_| "directory_unavailable".to_owned())?
+        tokio::task::spawn_blocking(move || {
+            manage(&directory, &subject, "revoke", paired, target, &change)?;
+            directory.revoke(&subject, &change).map_err(store_code)
+        })
+        .await
+        .map_err(|_| "directory_unavailable".to_owned())?
     }
 
-    /// Every receiver that holds or held a folder.
+    /// Every receiver that holds or held a folder, when the folder policy
+    /// allows `change`'s caller to list them.
     pub async fn folder_grants(
         &self,
+        change: DirectoryChange,
+        paired: bool,
     ) -> Result<Vec<(DirectorySubject, DirectoryConstraint)>, String> {
         let (directory, _) = self.directory()?;
-        tokio::task::spawn_blocking(move || directory.list().map_err(store_code))
-            .await
-            .map_err(|_| "directory_unavailable".to_owned())?
+        let caller =
+            DirectorySubject::new(DirectorySubjectKind::Principal, change.initiator.clone())
+                .map_err(|_| "invalid_request".to_owned())?;
+        let anyone = DirectoryTarget {
+            owned: false,
+            active: false,
+        };
+        tokio::task::spawn_blocking(move || {
+            manage(&directory, &caller, "list", paired, anyone, &change)?;
+            directory.list().map_err(store_code)
+        })
+        .await
+        .map_err(|_| "directory_unavailable".to_owned())?
     }
 
     /// Run `request` for the subject whose running turn in `source` made

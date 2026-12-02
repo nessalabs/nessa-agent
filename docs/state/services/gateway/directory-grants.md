@@ -26,14 +26,19 @@ model:
   config: tla/services/gateway/DirectoryGrant.cfg
   steps:
     Init: The subject has never held a directory grant.
-    Share: The owner grants the subject one folder, under the write guard.
+    Share: The owner grants the subject one folder, under the write guard, and stops
+      a turn its harness cannot hold to it.
     Revoke: The owner takes the grant back; the subject's row stays, revoked.
     SinkDown: The decision log cannot be written.
     SinkUp: The decision log can be written again.
     Flush: A decision record kept while the log was down is written.
-    Start: A call of the subject's turn starts.
+    Admit: A turn of the subject is admitted, on a harness that keeps a folder grant
+      once it holds or held one.
+    Unasked: A turn whose harness runs commands unasked runs one.
+    EndTurn: The subject's turn ends.
+    Start: An asked call of the subject's turn starts.
     OwnerAllows: The laptop's owner allows a write's review.
-    PeerAllows: Someone other than the owner tries to allow it.
+    PeerAllows: Someone other than the owner allows it; Cedar does not count that allow.
     NoAnswer: The review is denied, expires or is withdrawn.
     Decide: Take the read guard, ask Cedar, record the decision.
     Swap: A path component is swapped for a symlink.
@@ -42,10 +47,10 @@ model:
 modelCheck:
   sourceRevision: "7d28b848dcc7dd71d8e3fc0710f61734f2fe8d5b"
   checker: tlc-1.7.4
-  date: 2026-12-02T17:54:17.122Z
+  date: 2026-12-02T20:13:29.033Z
   config: tla/services/gateway/DirectoryGrant.cfg
-  modelDigest: 1eb37b6c32afaf9127c41c305c9a8a49a42e80ddc40b519a28ecf3f5d4ffb364
-  states: 652
+  modelDigest: 4a24fd3dbc5e806652aaa1259de601df79a0231462ffaa4c9f7d3e09c8d36820
+  states: 840
   held:
     - TypeOK
     - RevokedStaysConstrained
@@ -54,6 +59,7 @@ modelCheck:
     - WriteApprovedByOwner
     - EffectInside
     - NoExecOrNativeWhenConstrained
+    - NoUnaskedWhenConstrained
   broke: []
   unchecked: []
 ---
@@ -85,11 +91,11 @@ Every one of these goes through `decide_and_audit`: it takes the subject's read 
 
 A subject that never held a directory grant is unchanged: its turns keep today's Drive checks. For a constrained subject the directory tools are not also put to the Drive tool preset: the folder grant is what decides them. Only a Claude turn is admitted under a folder grant: Codex runs commands in its own sandbox without asking, so a constrained subject's turn on Codex, or on any other harness, is refused `drive_policy_unenforceable` before it starts. Claude in Ask mode can still read some files without asking; such a call is outside this gate, and it is recorded as refused after the turn, not prevented.
 
-The owner shares, revokes and lists with `directory.share`, `directory.revoke` and `directory.grants` (credential.manage, refused to a paired session). Share names a credential, and the grant's subject is that credential's paired receiver, the same id a turn it starts here carries. Share needs the pairing active; revoke does not, so a grant can be taken back from a pairing that already ended.
+The owner shares, revokes and lists with `directory.share`, `directory.revoke` and `directory.grants` (credential.manage). Whether the caller may is decided by the same Cedar policy and recorded: never from a paired session, and a share or revoke only for the caller's own pairing. A share then stops every open conversation of that receiver whose agent cannot keep the grant, under its submission lock, so a message admitted on its way is stopped with it. A revoke that found nothing is kept with its request id, so its retry after a later share answers the same and revokes nothing. Share names a credential, and the grant's subject is that credential's paired receiver, the same id a turn it starts here carries. Share needs the pairing active; revoke does not, so a grant can be taken back from a pairing that already ended.
 
 ## Model coverage
 
-The model follows one subject and one call at a time through share, revoke, a review, the decision, a swapped path and the effect, with the decision log going down and up. Deadlock checking is off so a run may end after its last event. These are safety rules within those bounds; it does not model the file system walk itself or Cedar's text.
+The model follows one subject, its turn, and one call at a time through share, revoke, a review, the decision, a swapped path and the effect, with the decision log going down and up. A turn is on a harness that asks before every command (Claude) or one that runs commands unasked (Codex). Deadlock checking is off so a run may end after its last event. These are safety rules within those bounds; it does not model the file system walk itself or Cedar's text.
 
 | Invariant | Holds that |
 | --- | --- |
@@ -99,12 +105,15 @@ The model follows one subject and one call at a time through share, revoke, a re
 | `WriteApprovedByOwner` | A remote write happens only after this computer's owner allowed it. |
 | `EffectInside` | What is read or written is inside the folder when it is opened. |
 | `NoExecOrNativeWhenConstrained` | A constrained subject never runs a command or a native harness tool. |
+| `NoUnaskedWhenConstrained` | No command runs unasked while the subject holds or held a grant: a share stops such a turn, and none is admitted after. |
 
 Negative controls (`scripts/state-docs/probes/directory-grants.mjs`) each break the expected rule:
 
 - treat a revoked subject as one that never held a grant
-- let the peer answer the write review, and count any answer as approval
+- count any answer to the write review as approval, a peer's among them
 - act on a decision whose record could not be written
 - decide without the read guard, so a revoke lands before the effect
 - open by the walked path instead of the held handle
 - admit `exec` without a sandbox boundary
+- share without stopping a turn whose harness runs commands unasked
+- admit any harness once the subject holds a grant

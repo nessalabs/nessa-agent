@@ -196,3 +196,37 @@ fn cedar_matched_forbid_is_distinct_from_default_deny_in_both_rule_orders() {
         ));
     }
 }
+
+#[test]
+fn only_the_owners_own_session_manages_folder_grants() {
+    let evaluator = CedarDirectoryPolicyEvaluator;
+    let manage = |action, paired, owns_target, target_active| {
+        evaluator
+            .evaluate(
+                None,
+                &DirectoryOperation::Manage {
+                    action,
+                    paired,
+                    owns_target,
+                    target_active,
+                },
+            )
+            .unwrap()
+    };
+    let allowed = |answer| matches!(answer, DirectoryPolicyAnswer::Permit { .. });
+    assert!(allowed(manage("share", false, true, true)));
+    assert!(allowed(manage("revoke", false, true, false)));
+    assert!(allowed(manage("list", false, false, false)));
+    for (action, paired, owns, active) in [
+        ("share", true, true, true),
+        ("share", false, false, true),
+        ("share", false, true, false),
+        ("revoke", false, false, true),
+        ("list", true, true, true),
+    ] {
+        assert!(
+            !allowed(manage(action, paired, owns, active)),
+            "{action} {paired} {owns} {active}"
+        );
+    }
+}

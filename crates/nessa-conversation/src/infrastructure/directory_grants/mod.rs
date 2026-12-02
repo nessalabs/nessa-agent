@@ -77,15 +77,14 @@ impl SqliteDirectoryGrants {
     }
 }
 
-/// The revision a request already made, if it made this same change
-/// (`after`) for this subject; a request id reused for any other change,
-/// a revoke after a share among them, is a conflict.
-fn replayed(
+/// The revision and the change a request already made for this subject, if
+/// it made one; a request id reused for another subject is a conflict, and
+/// each caller refuses one reused for another change.
+fn earlier(
     transaction: &Transaction<'_>,
     subject: &DirectorySubject,
-    after: &str,
     change: &DirectoryChange,
-) -> Result<Option<i64>, DirectoryStoreError> {
+) -> Result<Option<(i64, String)>, DirectoryStoreError> {
     let found: Option<(i64, String, String, String)> = transaction
         .query_row(
             "SELECT sequence, subject_kind, subject_id, after FROM directory_grant_changes WHERE initiator = ?1 AND surface = ?2 AND request = ?3",
@@ -96,9 +95,9 @@ fn replayed(
         .map_err(unavailable)?;
     match found {
         Some((sequence, kind_text, id, made))
-            if kind_text == kind(subject) && id == subject.id() && made == after =>
+            if kind_text == kind(subject) && id == subject.id() =>
         {
-            Ok(Some(sequence))
+            Ok(Some((sequence, made)))
         }
         Some(_) => Err(DirectoryStoreError::Conflict),
         None => Ok(None),
@@ -128,8 +127,10 @@ impl DirectoryGrantStore for SqliteDirectoryGrants {
         };
         let after = describe(&live);
         self.write(|transaction| {
-            if let Some(revision) = replayed(transaction, subject, &after, change)? {
-                return Ok(revision);
+            match earlier(transaction, subject, change)? {
+                Some((revision, made)) if made == after => return Ok(revision),
+                Some(_) => return Err(DirectoryStoreError::Conflict),
+                None => {}
             }
             transaction
                 .execute(
@@ -162,10 +163,17 @@ impl DirectoryGrantStore for SqliteDirectoryGrants {
         change: &DirectoryChange,
     ) -> Result<Option<i64>, DirectoryStoreError> {
         self.write(|transaction| {
-            if let Some(revision) = replayed(transaction, subject, REVOKED, change)? {
-                return Ok(Some(revision));
+            match earlier(transaction, subject, change)? {
+                Some((revision, made)) if made == REVOKED => return Ok(Some(revision)),
+                Some((_, made)) if made == NOTHING_REVOKED => return Ok(None),
+                Some(_) => return Err(DirectoryStoreError::Conflict),
+                None => {}
             }
+            // Nothing live to revoke: the request is kept, so its retry
+            // answers the same after a later share, and the grant is left
+            // as it was.
             if !matches!(current(transaction, subject)?, Some(DirectoryConstraint::Live { .. })) {
+                self.change(transaction, subject, NOTHING_REVOKED, change)?;
                 return Ok(None);
             }
             let revision = self.change(transaction, subject, REVOKED, change)?;
@@ -224,6 +232,8 @@ impl DirectoryGrantStore for SqliteDirectoryGrants {
 
 /// What a revoke's journal row says it set.
 const REVOKED: &str = "revoked";
+/// What a revoke that found no live grant left: nothing changed.
+const NOTHING_REVOKED: &str = "nothing revoked";
 
 const SELECT: &str = "SELECT g.subject_kind, g.subject_id, g.revision, r.environment, r.canonical_path, g.capabilities, g.command_rules FROM directory_grants g LEFT JOIN directory_resources r ON r.id = g.resource_id";
 

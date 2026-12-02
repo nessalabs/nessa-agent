@@ -6466,9 +6466,15 @@ async fn the_owner_shares_and_revokes_one_folder_with_a_paired_device() {
         json!({"requestId": format!("share-{credential}"), "credentialId": credential, "path": path, "capabilities": ["read", "write"]})
     };
     let shown = folder.path().join(".").to_str().unwrap().to_owned();
-    for credential in ["stranger", "gone", "nobody"] {
+    // Another person's pairing, or one that ended, is the folder policy's
+    // to refuse; a credential with no pairing names no one.
+    for (credential, code) in [
+        ("stranger", "forbidden"),
+        ("gone", "forbidden"),
+        ("nobody", "share_target_not_paired"),
+    ] {
         let answer = fixture.call("directory.share", share(credential, &shown)).await;
-        assert_eq!(answer["error"]["code"], "share_target_not_paired", "{answer}");
+        assert_eq!(answer["error"]["code"], code, "{answer}");
     }
     let answer = fixture
         .call("directory.share", share("phone", "/no/such/folder"))

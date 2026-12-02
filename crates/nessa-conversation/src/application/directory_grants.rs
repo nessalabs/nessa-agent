@@ -99,6 +99,23 @@ pub enum DirectoryOperation {
     /// Any other tool a constrained turn asks for: a native file or search
     /// tool, or one this gate cannot bound.
     Tool,
+    /// A share, revoke or list of folder grants (`action`): whether the
+    /// caller is a paired session, and whether the pairing it names is the
+    /// caller's own and still active.
+    Manage {
+        action: &'static str,
+        paired: bool,
+        owns_target: bool,
+        target_active: bool,
+    },
+}
+
+/// The pairing a share or revoke names: whether it is the caller's own,
+/// in its organization, and whether it is still active.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct DirectoryTarget {
+    pub owned: bool,
+    pub active: bool,
 }
 
 impl DirectoryOperation {
@@ -108,13 +125,14 @@ impl DirectoryOperation {
             Self::Write { .. } => "write",
             Self::Exec { .. } => "exec",
             Self::Tool => "tool",
+            Self::Manage { .. } => "manage",
         }
     }
 
     pub fn approval(&self) -> Option<&DirectoryApproval> {
         match self {
             Self::Write { approval, .. } | Self::Exec { approval, .. } => Some(approval),
-            Self::Read { .. } | Self::Tool => None,
+            Self::Read { .. } | Self::Tool | Self::Manage { .. } => None,
         }
     }
 }

@@ -404,6 +404,6 @@ pub use directory_grants::{
     Decided, DirectoryAccess, DirectoryAnswerer, DirectoryApproval, DirectoryCall, DirectoryChange,
     DirectoryCommand, DirectoryDecisionRecord, DirectoryDenialReason, DirectoryEntry,
     DirectoryFiles, DirectoryGrantStore, DirectoryOperation, DirectoryPolicyAnswer,
-    DirectoryPolicyError, DirectoryPolicyEvaluator, DirectoryStoreError, WalkRefusal, WalkedPath,
-    MAX_PENDING_DIRECTORY_RECORDS,
+    DirectoryPolicyError, DirectoryPolicyEvaluator, DirectoryStoreError, DirectoryTarget,
+    WalkRefusal, WalkedPath, MAX_PENDING_DIRECTORY_RECORDS,
 };

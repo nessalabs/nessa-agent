@@ -13,3 +13,10 @@ when {
 forbid(principal, action, resource)
 when { context.operation == "exec" }
 unless { context.enforced_exec_boundary };
+@id("directory.manage")
+permit(principal, action, resource)
+when {
+    context.operation == "manage" && !context.paired &&
+    (context.manage == "list" ||
+     (context.owns_target && (context.manage == "revoke" || context.target_active)))
+};

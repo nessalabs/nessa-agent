@@ -46,7 +46,7 @@ CREATE TABLE directory_decisions (
     subject_kind TEXT NOT NULL,
     subject_id TEXT NOT NULL,
     revision INTEGER,
-    operation TEXT NOT NULL CHECK (operation IN ('read', 'write', 'exec', 'tool')),
+    operation TEXT NOT NULL CHECK (operation IN ('read', 'write', 'exec', 'tool', 'manage')),
     target TEXT NOT NULL,
     allowed INTEGER NOT NULL CHECK (allowed IN (0, 1)),
     policy_ids TEXT NOT NULL,
