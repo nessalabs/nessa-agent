@@ -175,7 +175,7 @@ post the system did not confirm (one whose answer did not come in time):
 the page is told `system`, but the notice may show, so the host keeps it,
 not live, and takes it back with the next read. macOS takes it back by its
 name. Linux names a notice only in its answer, so one never answered cannot
-be found: its withdrawal is refused for the rest of the run, and it keeps
+be found: its withdrawal, and posting its tag again (which could show a second), are refused for the rest of the run, and it keeps
 counting toward the limit until the app quits.
 
 ## What each platform does

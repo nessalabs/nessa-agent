@@ -11,8 +11,8 @@
 //! The service keeps no names across a restart of this app, so a notice a
 //! previous run left up cannot be found again: `withdraw_all` closes only this
 //! run's. Nor can a notice whose `Notify` got no answer in time: it may show,
-//! but its number is unknown, so taking it back is refused for the rest of
-//! the run rather than reported done. Each notice is posted to stay until it is closed, which its owner
+//! but its number is unknown, so taking it back, or posting it again, is
+//! refused for the rest of the run rather than reported done. Each notice is posted to stay until it is closed, which its owner
 //! does when what it says no longer holds.
 
 use std::collections::{HashMap, HashSet};
@@ -211,12 +211,15 @@ impl NoticeCenter for FreedesktopNotices {
 
     fn post(&self, notice: &Notice) -> Result<(), String> {
         // Replacing the number this notice already has keeps one notice per
-        // id, the way the macOS identifier does.
-        let replaces = lock(&self.shown)
-            .by_notice
-            .get(notice.id())
-            .copied()
-            .unwrap_or(0);
+        // id, the way the macOS identifier does. One posted with no answer
+        // has no number to replace, so posting it again could show a second.
+        let replaces = {
+            let shown = lock(&self.shown);
+            if shown.unconfirmed.contains(notice.id()) {
+                return Err(UNCONFIRMED.to_owned());
+            }
+            shown.by_notice.get(notice.id()).copied().unwrap_or(0)
+        };
         let hints: HashMap<&str, Value<'_>> = HashMap::new();
         let body = if self.body_markup().map_err(|error| error.to_string())? {
             escaped(notice.body())
@@ -479,6 +482,13 @@ mod tests {
         let fixture = fixture_with(true, Duration::from_secs(2), Duration::from_millis(300));
         assert!(fixture.notices.post(&notice("c", "p")).is_err());
         assert!(fixture.notices.withdraw(notice("c", "p").id()).is_err());
+        assert!(fixture.notices.post(&notice("c", "p")).is_err());
+        let notifies = fixture
+            .calls
+            .try_iter()
+            .filter(|call| matches!(call, Call::Notify { .. }))
+            .count();
+        assert_eq!(notifies, 1);
         assert!(fixture.notices.withdraw_all().is_err());
         assert!(fixture.notices.withdraw(notice("other", "p").id()).is_ok());
     }
