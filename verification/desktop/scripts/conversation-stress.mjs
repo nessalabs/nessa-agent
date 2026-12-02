@@ -541,6 +541,7 @@ import {
   PROVIDER_REVIEW,
   PROVIDER_TOOL,
   OPENCODE_REVIEW,
+  CODEX_REVIEW,
   PUBLISHED_PATH,
   streamWord,
   stressScenario,
@@ -5202,7 +5203,12 @@ const steps = {
     const action = prompt(run, STRESS.providerTool, step, ` ${run.engine}`)
     const seen = await send(run, id, action, failures)
     const opencode = step.agent === "opencode"
-    const reviewTitle = opencode ? OPENCODE_REVIEW : PROVIDER_REVIEW
+    const codex = step.agent === "codex"
+    const reviewTitle = opencode
+      ? OPENCODE_REVIEW
+      : codex
+        ? CODEX_REVIEW
+        : PROVIDER_REVIEW
     const matches = (review, turn) =>
       review.executionId === turn?.executionId && review.title === reviewTitle
     const waiting = await untilTurn(
@@ -5218,7 +5224,20 @@ const steps = {
       return
     }
     const reviewedToolId = review.toolId
-    const asked = opencode ? JSON.parse(review.argumentsJson ?? "null") : null
+    const asked = opencode || codex ? JSON.parse(review.argumentsJson ?? "null") : null
+    if (
+      codex &&
+      !(
+        review.toolName === "exec_command" &&
+        asked?.command === "node --version" &&
+        asked?.additionalPermissions?.network?.enabled === true
+      )
+    ) {
+      failures.push(
+        "the Codex review did not carry the command and the access it asks for",
+      )
+      return
+    }
     if (
       opencode &&
       !(
@@ -5251,7 +5270,9 @@ const steps = {
         tool.toolId === reviewedToolId &&
         (opencode
           ? tool.details.includes(OPENCODE_RESOURCE_TEXT)
-          : tool.mcp?.server === SERVER && tool.mcp.tool === PROVIDER_TOOL),
+          : codex
+            ? /\bv\d+\.\d+\.\d+\b/.test(tool.details)
+            : tool.mcp?.server === SERVER && tool.mcp.tool === PROVIDER_TOOL),
     )
     const toolReply = (toolTurn?.parts ?? []).map((part) => part.text ?? "").join("")
     if (done?.length !== 1 || before.permissions.length !== 0) {

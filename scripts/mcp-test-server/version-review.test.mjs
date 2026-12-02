@@ -57,15 +57,27 @@ test("native compact fixture keeps the actual command, without an MCP wrapper", 
   for (const agent of ["codex"]) {
     const call = versionReviewCall(agent, "native-call")
     assert.equal(call.update.kind, "execute")
-    assert.deepEqual(call.update.rawInput, { command: "node --version" })
+    assert.deepEqual(call.update.rawInput, {
+      command: "/bin/zsh -lc 'node --version'",
+      cwd: "/workspace",
+    })
     assert.equal(call.update._meta?.is_mcp_tool_call, undefined)
     assert.equal(
       call.update._meta?.claudeCode?.toolName,
       agent === "claude" ? "Bash" : undefined,
     )
-    const { sessionUpdate, ...toolCall } = call.update
+    const { sessionUpdate, rawInput, ...toolCall } = call.update
     assert.equal(sessionUpdate, "tool_call")
-    assert.deepEqual(call.request("session").toolCall, toolCall)
+    const asked = call.request("session").toolCall
+    assert.deepEqual(
+      { ...asked, rawInput: undefined },
+      { ...toolCall, rawInput: undefined },
+    )
+    assert.deepEqual(asked.rawInput, {
+      command: "node --version",
+      cwd: rawInput.cwd,
+      additionalPermissions: { network: { enabled: true } },
+    })
   }
 })
 test("only an acknowledged allow executes and completes the same native call", async () => {
