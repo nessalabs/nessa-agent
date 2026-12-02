@@ -1,8 +1,10 @@
+use super::page_origin::PageOrigin;
 use crate::browser_session::{
-    application::{invalidation_reason, BrowserSessionVerifier, ReadBrowserSession, SignIn},
-    domain::value_objects::RemovalReason,
+    application::{
+        invalidation_reason, BrowserSessionVerifier, ClaimLoginCode, ReadBrowserSession, SignIn,
+    },
+    domain::value_objects::{LoginCode, RemovalReason},
 };
-use crate::core::trusted_origin::is_trusted_origin_value;
 use crate::product::ProductRouteState;
 use axum::{
     extract::State,
@@ -32,52 +34,12 @@ fn new_session_id() -> Result<String, AccessError> {
     Ok(encode_session_id(bytes))
 }
 
-const COOKIE: &str = "__Host-nessa-session";
-const LOCAL_COOKIE: &str = "nessa-local-session";
-
-fn cookie_settings(headers: &HeaderMap) -> (&'static str, &'static str) {
-    if headers
-        .get(header::ORIGIN)
-        .and_then(|v| v.to_str().ok())
-        .is_some_and(|v| v.starts_with("http://"))
-    {
-        (LOCAL_COOKIE, "")
-    } else {
-        (COOKIE, "; Secure")
-    }
+pub fn new_login_code() -> Result<LoginCode, AccessError> {
+    LoginCode::new(&new_session_id()?).ok_or(AccessError::Unavailable)
 }
 
-pub fn origin(headers: &HeaderMap, allow_http: bool) -> Option<&str> {
-    let value = headers.get(header::ORIGIN)?.to_str().ok()?;
-    ((value.starts_with("https://")
-        || (allow_http
-            && (value.starts_with("http://127.0.0.1:")
-                || value == "http://127.0.0.1"
-                || value.starts_with("http://[::1]:")
-                || value == "http://[::1]")))
-        && is_trusted_origin_value(value))
-    .then_some(value)
-}
-pub fn cookie(headers: &HeaderMap) -> Option<&str> {
-    let mut matches = headers
-        .get(header::COOKIE)?
-        .to_str()
-        .ok()?
-        .split(';')
-        .filter_map(|pair| pair.trim().split_once('='))
-        .filter(|(name, _)| *name == cookie_settings(headers).0);
-    let (_, value) = matches.next()?;
-    if matches.next().is_some()
-        || value.len() != 64
-        || !value.bytes().all(|c| c.is_ascii_hexdigit())
-    {
-        return None;
-    }
-    Some(value)
-}
-fn allowed(headers: &HeaderMap, state: &ProductRouteState) -> bool {
-    origin(headers, state.browser.http_allowed).is_some()
-        && headers.get("x-nessa-browser").is_some_and(|v| v == "1")
+fn allowed(headers: &HeaderMap) -> Option<PageOrigin> {
+    PageOrigin::of(headers).filter(|_| headers.get("x-nessa-browser").is_some_and(|v| v == "1"))
 }
 fn response(status: StatusCode, value: Option<String>) -> Response {
     let mut response = status.into_response();
@@ -97,6 +59,12 @@ pub struct Login {
     token: String,
 }
 
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Claim {
+    code: String,
+}
+
 async fn operation_result<T>(
     deadline: std::time::Duration,
     result: oneshot::Receiver<Result<T, AccessError>>,
@@ -112,9 +80,42 @@ pub async fn login(
     headers: HeaderMap,
     Json(body): Json<Login>,
 ) -> Response {
-    if !allowed(&headers, &state) {
+    sign_in(state, headers, |_| async move { Ok(body.token) }).await
+}
+
+/// `POST /browser/claim`: spend a one-time login code, mint the browser
+/// credential it names, and sign in with it as a pasted token would.
+pub async fn claim(
+    State(state): State<ProductRouteState>,
+    headers: HeaderMap,
+    Json(body): Json<Claim>,
+) -> Response {
+    sign_in(state, headers, |state| async move {
+        let code = LoginCode::new(&body.code).ok_or(AccessError::InvalidCredential)?;
+        ClaimLoginCode {
+            codes: state.browser.login_codes.as_ref(),
+            admin: state
+                .accounts
+                .admin
+                .as_deref()
+                .ok_or(AccessError::Unavailable)?,
+            clock: state.clock.as_ref(),
+            audience: &state.audience,
+        }
+        .execute(&code)
+        .await
+    })
+    .await
+}
+
+async fn sign_in<F, T>(state: ProductRouteState, headers: HeaderMap, token: F) -> Response
+where
+    F: FnOnce(ProductRouteState) -> T + Send + 'static,
+    T: std::future::Future<Output = Result<String, AccessError>> + Send,
+{
+    let Some(page) = allowed(&headers) else {
         return response(StatusCode::FORBIDDEN, None);
-    }
+    };
     let Ok(permit) = state.admission.requests().clone().try_acquire_owned() else {
         return response(StatusCode::TOO_MANY_REQUESTS, None);
     };
@@ -124,10 +125,8 @@ pub async fn login(
     let Ok(id) = new_session_id() else {
         return response(StatusCode::SERVICE_UNAVAILABLE, None);
     };
-    let request_origin = origin(&headers, state.browser.http_allowed)
-        .expect("allowed browser request has an origin")
-        .to_owned();
-    let prior = cookie(&headers).map(str::to_owned);
+    let request_origin = page.as_str().to_owned();
+    let prior = page.cookie(&headers).map(str::to_owned);
     let operation_state = state.clone();
     let operation_store = store.clone();
     let operation_id = id.clone();
@@ -135,6 +134,7 @@ pub async fn login(
     tokio::spawn(async move {
         let _permit = permit;
         let outcome = async {
+            let token = token(operation_state.clone()).await?;
             let now = operation_state.clock.unix_seconds();
             let prior_id = match prior.as_deref() {
                 Some(id) => ReadBrowserSession {
@@ -157,7 +157,7 @@ pub async fn login(
                 audience: &operation_state.audience,
             }
             .execute(
-                body.token,
+                token,
                 request_origin,
                 operation_id.clone(),
                 prior_id.as_deref(),
@@ -201,23 +201,16 @@ pub async fn login(
         Err(AccessError::Unavailable) => return response(StatusCode::SERVICE_UNAVAILABLE, None),
         _ => return response(StatusCode::UNAUTHORIZED, None),
     };
-    let (name, secure) = cookie_settings(&headers);
-    response(
-        StatusCode::NO_CONTENT,
-        Some(format!(
-            "{name}={id}; Path=/; HttpOnly{secure}; SameSite=Strict; Max-Age={}",
-            lifetime
-        )),
-    )
+    response(StatusCode::NO_CONTENT, Some(page.set_cookie(&id, lifetime)))
 }
 pub async fn check(State(state): State<ProductRouteState>, headers: HeaderMap) -> Response {
-    if !allowed(&headers, &state) {
+    let Some(page) = allowed(&headers) else {
         return response(StatusCode::FORBIDDEN, None);
-    }
+    };
     let Some(store) = &state.browser.sessions else {
         return response(StatusCode::SERVICE_UNAVAILABLE, None);
     };
-    let Some(id) = cookie(&headers) else {
+    let Some(id) = page.cookie(&headers) else {
         return response(StatusCode::UNAUTHORIZED, None);
     };
     let Ok(permit) = state.admission.requests().clone().try_acquire_owned() else {
@@ -227,9 +220,7 @@ pub async fn check(State(state): State<ProductRouteState>, headers: HeaderMap) -
     let operation_store = store.clone();
     let id = id.to_owned();
     let operation_id = id.clone();
-    let request_origin = origin(&headers, state.browser.http_allowed)
-        .expect("allowed browser request has an origin")
-        .to_owned();
+    let request_origin = page.as_str().to_owned();
     let (reply, result) = oneshot::channel();
     tokio::spawn(async move {
         let _permit = permit;
@@ -290,13 +281,9 @@ pub async fn check(State(state): State<ProductRouteState>, headers: HeaderMap) -
     match result {
         Ok(Some(renewed)) => {
             let now = state.clock.unix_seconds();
-            let (name, secure) = cookie_settings(&headers);
             response(
                 StatusCode::NO_CONTENT,
-                Some(format!(
-                    "{name}={id}; Path=/; HttpOnly{secure}; SameSite=Strict; Max-Age={}",
-                    renewed.idle_expires_at().saturating_sub(now)
-                )),
+                Some(page.set_cookie(&id, renewed.idle_expires_at().saturating_sub(now))),
             )
         }
         Ok(None) => response(StatusCode::UNAUTHORIZED, None),
@@ -305,18 +292,16 @@ pub async fn check(State(state): State<ProductRouteState>, headers: HeaderMap) -
     }
 }
 pub async fn logout(State(state): State<ProductRouteState>, headers: HeaderMap) -> Response {
-    if !allowed(&headers, &state) {
+    let Some(page) = allowed(&headers) else {
         return response(StatusCode::FORBIDDEN, None);
-    }
+    };
     let Ok(permit) = state.admission.requests().clone().try_acquire_owned() else {
         return response(StatusCode::SERVICE_UNAVAILABLE, None);
     };
     let operation_state = state.clone();
     let operation_store = state.browser.sessions.clone();
-    let id = cookie(&headers).map(str::to_owned);
-    let request_origin = origin(&headers, state.browser.http_allowed)
-        .expect("allowed browser request has an origin")
-        .to_owned();
+    let id = page.cookie(&headers).map(str::to_owned);
+    let request_origin = page.as_str().to_owned();
     let (reply, removal) = oneshot::channel();
     tokio::spawn(async move {
         let _permit = permit;
@@ -374,11 +359,5 @@ pub async fn logout(State(state): State<ProductRouteState>, headers: HeaderMap) 
     {
         return response(StatusCode::SERVICE_UNAVAILABLE, None);
     }
-    let (name, secure) = cookie_settings(&headers);
-    response(
-        StatusCode::NO_CONTENT,
-        Some(format!(
-            "{name}=; Path=/; HttpOnly{secure}; SameSite=Strict; Max-Age=0"
-        )),
-    )
+    response(StatusCode::NO_CONTENT, Some(page.set_cookie("", 0)))
 }

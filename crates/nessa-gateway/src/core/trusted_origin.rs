@@ -9,22 +9,26 @@ pub fn is_trusted_origin_value(origin: &str) -> bool {
     if origin == "tauri://localhost" {
         return true;
     }
-    let Some(authority) = origin
+    origin
         .strip_prefix("http://")
         .or_else(|| origin.strip_prefix("https://"))
-    else {
-        return false;
-    };
-    ["127.0.0.1", "localhost", "[::1]"].iter().any(|host| {
-        authority == *host
-            || authority
-                .strip_prefix(host)
-                .and_then(|suffix| suffix.strip_prefix(':'))
-                .is_some_and(|port| {
-                    !port.is_empty()
-                        && port.bytes().all(|byte| byte.is_ascii_digit())
-                        && port.parse::<u16>().is_ok()
-                })
+        .and_then(loopback_authority)
+        .is_some()
+}
+
+/// The port a loopback authority (`127.0.0.1`, `localhost` or `[::1]`, with
+/// an optional numeric port) names, `Some(None)` when it names none, and
+/// `None` for any other authority.
+pub fn loopback_authority(authority: &str) -> Option<Option<u16>> {
+    ["127.0.0.1", "localhost", "[::1]"].iter().find_map(|host| {
+        if authority == *host {
+            return Some(None);
+        }
+        let port = authority.strip_prefix(host)?.strip_prefix(':')?;
+        if port.is_empty() || !port.bytes().all(|byte| byte.is_ascii_digit()) {
+            return None;
+        }
+        port.parse::<u16>().ok().map(Some)
     })
 }
 
@@ -44,6 +48,23 @@ mod tests {
             "null",
         ] {
             assert!(!is_trusted_origin_value(origin), "accepted {origin}");
+        }
+    }
+
+    #[test]
+    fn names_the_port_of_a_loopback_authority_only() {
+        assert_eq!(loopback_authority("127.0.0.1:51235"), Some(Some(51235)));
+        assert_eq!(loopback_authority("[::1]"), Some(None));
+        assert_eq!(loopback_authority("localhost:80"), Some(Some(80)));
+        for authority in [
+            "127.0.0.1:",
+            "127.0.0.1:65536",
+            "127.0.0.1.evil.example",
+            "evil:1",
+            "127.0.0.1:1@evil",
+            "",
+        ] {
+            assert_eq!(loopback_authority(authority), None, "{authority}");
         }
     }
 

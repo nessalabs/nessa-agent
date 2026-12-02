@@ -397,7 +397,24 @@ impl CompositionRoot {
                 super::github_relay::start(&config, live, sources, linked)
             });
         let shutdown_product = product.clone();
-        let mut router = http::router(product).layer(Extension(endpoint_identity));
+        let mut router = http::router(product);
+        if let Some(web) = options.web.clone().or_else(|| {
+            bundle
+                .map(|runtime| runtime.join("web"))
+                .filter(|web| web.is_dir())
+        }) {
+            match crate::web_app::infrastructure::open_web_app(&web) {
+                Ok(app) => {
+                    tracing::info!(bundle = %web.display(), "serving the desktop window to browsers");
+                    router =
+                        router.merge(crate::web_app::entrypoint::router(std::sync::Arc::new(app)));
+                }
+                Err(error) => {
+                    tracing::error!(bundle = %web.display(), %error, "the desktop window will not be served to browsers");
+                }
+            }
+        }
+        let mut router = router.layer(Extension(endpoint_identity));
         if let Some(identity) = &desktop_identity {
             router = router.layer(Extension(identity.clone()));
         }

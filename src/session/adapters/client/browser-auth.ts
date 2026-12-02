@@ -27,13 +27,13 @@ export function createBrowserAuth(request: typeof fetch, storage: StoragePort) {
       return logoutPending
     }
   }
-  async function send(path: string, token?: string) {
+  async function send(path: string, body?: { token: string } | { code: string }) {
     return request(`/browser/${path}`, {
       method: "POST",
       credentials: "same-origin",
       signal: AbortSignal.timeout(10_000),
       headers: { "Content-Type": "application/json", "X-Nessa-Browser": "1" },
-      ...(token === undefined ? {} : { body: JSON.stringify({ token }) }),
+      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
     })
   }
   async function logout() {
@@ -61,10 +61,23 @@ export function createBrowserAuth(request: typeof fetch, storage: StoragePort) {
       }
     },
     async login(token: string) {
-      const response = await send("login", token.trim())
+      const response = await send("login", { token: token.trim() })
       if (!response.ok)
         throw new Error(
           response.status === 401 ? "Access token was rejected." : "Unable to sign in.",
+        )
+      rememberLogout(false)
+    },
+    /**
+     * Spends a one-time login code from `nessa service login-code`. The
+     * gateway mints this browser's credential and sets its cookie; a code
+     * that is spent, unknown or expired signs nothing in.
+     */
+    async claim(code: string) {
+      const response = await send("claim", { code })
+      if (!response.ok)
+        throw new Error(
+          response.status === 401 ? "This sign-in link has expired." : "Unable to sign in.",
         )
       rememberLogout(false)
     },
@@ -72,21 +85,37 @@ export function createBrowserAuth(request: typeof fetch, storage: StoragePort) {
   }
 }
 
-/** Match the SDK transport policy before submitting any credential over HTTP. */
-export function browserSessionUrl(
-  pageUrl: string,
-  stage: "dev" | "ci" | "alpha" | "prod",
-): string {
+/**
+ * Match the gateway's page rule before submitting any credential over HTTP:
+ * HTTPS, or plain HTTP only on this machine's own loopback address, where
+ * the bytes never leave it.
+ */
+export function browserSessionUrl(pageUrl: string): string {
   const url = new URL(pageUrl)
-  const local =
-    (stage === "dev" || stage === "ci") && ["127.0.0.1", "[::1]"].includes(url.hostname)
+  const loopback = ["127.0.0.1", "[::1]", "localhost"].includes(url.hostname)
   if (
     url.username ||
     url.password ||
-    (url.protocol !== "https:" && !(url.protocol === "http:" && local))
+    (url.protocol !== "https:" && !(url.protocol === "http:" && loopback))
   )
-    throw new Error("Use HTTPS, or HTTP on 127.0.0.1 in development, to sign in.")
+    throw new Error("Use HTTPS, or HTTP on 127.0.0.1, to sign in.")
   return `${url.protocol === "https:" ? "wss:" : "ws:"}//${url.host}/browser/session`
+}
+
+/**
+ * The one-time login code a sign-in link carries in its fragment
+ * (`#login=<code>`), taken out of the address at once so it is not kept in
+ * history or shown again. A page opened without one answers `undefined`.
+ */
+export function takeLoginCode(
+  location: Pick<Location, "hash" | "pathname" | "search">,
+  replace: (url: string) => void,
+): string | undefined {
+  const fragment = new URLSearchParams(location.hash.replace(/^#/, ""))
+  const code = fragment.get("login")
+  if (code === null) return undefined
+  replace(`${location.pathname}${location.search}`)
+  return /^[0-9a-f]{64}$/.test(code) ? code : undefined
 }
 
 /**
@@ -111,6 +140,6 @@ export async function connectBrowserSession(deps: {
     stage: deps.stage,
     clientId: deps.clientId,
     surfaceKind: deps.surfaceKind,
-    browserUrl: browserSessionUrl(deps.pageUrl, deps.stage),
+    browserUrl: browserSessionUrl(deps.pageUrl),
   })
 }

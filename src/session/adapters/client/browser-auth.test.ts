@@ -3,6 +3,7 @@ import {
   connectBrowserSession,
   createBrowserAuth,
   browserSessionUrl,
+  takeLoginCode,
 } from "./browser-auth"
 it("restores through an HttpOnly cookie without requesting or storing a token", async () => {
   const request = vi
@@ -72,26 +73,61 @@ it("keeps unavailable session checks retryable instead of interpreting them as l
   ).rejects.toMatchObject({ code: "temporarily_unavailable" })
 })
 
-it("selects a same-origin socket and rejects insecure non-development locations", () => {
-  for (const stage of ["dev", "ci", "alpha", "prod"] as const) {
-    for (const host of [
-      "127.0.0.1",
-      "[::1]",
-      "localhost",
-      "example.com",
-      "127.0.0.1.evil.example",
-    ]) {
-      expect(browserSessionUrl(`https://${host}:1443/`, stage)).toBe(
-        `wss://${host}:1443/browser/session`,
+it("selects a same-origin socket over HTTPS, or plain HTTP only on loopback", () => {
+  for (const host of [
+    "127.0.0.1",
+    "[::1]",
+    "localhost",
+    "example.com",
+    "127.0.0.1.evil.example",
+  ]) {
+    expect(browserSessionUrl(`https://${host}:1443/`)).toBe(
+      `wss://${host}:1443/browser/session`,
+    )
+    if (["127.0.0.1", "[::1]", "localhost"].includes(host))
+      expect(browserSessionUrl(`http://${host}:1420/`)).toBe(
+        `ws://${host}:1420/browser/session`,
       )
-      if (["dev", "ci"].includes(stage) && ["127.0.0.1", "[::1]"].includes(host))
-        expect(browserSessionUrl(`http://${host}:1420/`, stage)).toBe(
-          `ws://${host}:1420/browser/session`,
-        )
-      else expect(() => browserSessionUrl(`http://${host}:1420/`, stage)).toThrow()
-    }
+    else expect(() => browserSessionUrl(`http://${host}:1420/`)).toThrow()
   }
-  expect(() => browserSessionUrl("file:///index.html", "dev")).toThrow()
+  expect(() => browserSessionUrl("file:///index.html")).toThrow()
+  expect(() => browserSessionUrl("http://user@127.0.0.1:1420/")).toThrow()
+})
+
+it("spends a sign-in link's code once through claim, never as a token", async () => {
+  const request = vi
+    .fn<typeof fetch>()
+    .mockResolvedValueOnce(new Response(null, { status: 204 }))
+    .mockResolvedValue(new Response(null, { status: 401 }))
+  const auth = createBrowserAuth(request, memoryStorage())
+  const code = "a".repeat(64)
+  await auth.claim(code)
+  expect(request.mock.calls[0]?.[0]).toBe("/browser/claim")
+  expect(request.mock.calls[0]?.[1]?.body).toBe(JSON.stringify({ code }))
+  await expect(auth.claim(code)).rejects.toThrow("expired")
+})
+
+it("takes the login code out of the address before anything else reads it", () => {
+  const replaced: string[] = []
+  const code = "0123456789abcdef".repeat(4)
+  expect(
+    takeLoginCode(
+      { pathname: "/", search: "?gateway", hash: `#login=${code}` },
+      (url) => replaced.push(url),
+    ),
+  ).toBe(code)
+  expect(replaced).toEqual(["/?gateway"])
+  expect(
+    takeLoginCode({ pathname: "/", search: "?gateway", hash: "" }, (url) =>
+      replaced.push(url),
+    ),
+  ).toBeUndefined()
+  expect(
+    takeLoginCode({ pathname: "/", search: "?gateway", hash: "#login=XYZ" }, (url) =>
+      replaced.push(url),
+    ),
+  ).toBeUndefined()
+  expect(replaced).toEqual(["/?gateway", "/?gateway"])
 })
 
 describe("connectBrowserSession", () => {

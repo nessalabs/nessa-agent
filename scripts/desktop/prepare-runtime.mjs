@@ -25,7 +25,12 @@ const HARNESSES = {
 }
 
 function validatePreparedRuntime(out, executables) {
-  for (const name of [...Object.values(executables), "models.json", "NODE-LICENSE"]) {
+  for (const name of [
+    ...Object.values(executables),
+    "models.json",
+    "NODE-LICENSE",
+    join("web", WEB_PAGE),
+  ]) {
     const path = join(out, name)
     const stat = lstatSync(path)
     if (!stat.isFile() || stat.size === 0)
@@ -49,6 +54,35 @@ function validatePreparedRuntime(out, executables) {
         throw new Error(`Desktop runtime harness launcher was not materialized: ${name}`)
     }
   }
+}
+
+const WEB_PAGE = "desktop.html"
+const WEB_ASSETS = "assets"
+
+/**
+ * Copy the built desktop window (`pnpm build`'s `dist/desktop.html` and the
+ * assets beside it) into the runtime's `web/`, which a gateway started with
+ * `--runtime` serves to a browser. A missing build is refused, never skipped,
+ * so a runtime that should serve the window always does.
+ */
+export function requireWebBundle(dist) {
+  const page = join(dist, WEB_PAGE)
+  if (!existsSync(page) || !lstatSync(page).isFile())
+    throw new Error(
+      `The desktop window is not built: ${page} is missing. Run \`pnpm build\` first.`,
+    )
+  const assets = join(dist, WEB_ASSETS)
+  if (!existsSync(assets) || !lstatSync(assets).isDirectory())
+    throw new Error(`The desktop window build has no ${WEB_ASSETS}/ directory`)
+  return { page, assets }
+}
+
+export function copyWebBundle({ dist, out }) {
+  const { page, assets } = requireWebBundle(dist)
+  const web = join(out, "web")
+  mkdirSync(web, { recursive: true })
+  cpSync(page, join(web, WEB_PAGE))
+  cpSync(assets, join(web, WEB_ASSETS), { recursive: true })
 }
 
 /** Read the native Rust target without guessing it from Node's platform names. */
@@ -82,6 +116,7 @@ export function assembleDesktopRuntime({
     throw new Error("Build the desktop runtime on the target architecture")
   if (existsSync(out) && !lstatSync(out).isDirectory())
     throw new Error("Desktop runtime output must be an owned directory")
+  requireWebBundle(join(root, "dist"))
 
   // From this point onward a failure belongs to this preparation attempt. An
   // earlier manifest must not make its old tree look like the result.
@@ -152,6 +187,7 @@ export function assembleDesktopRuntime({
       harnesses[name] = version
     }
     cpSync(join(root, "crates/nessa-sdk/data/models.json"), join(stage, "models.json"))
+    copyWebBundle({ dist: join(root, "dist"), out: stage })
 
     finalizeExecutables({ executables, out: stage })
     validatePreparedRuntime(stage, executables)

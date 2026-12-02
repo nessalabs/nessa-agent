@@ -70,6 +70,7 @@ function client(partial: Partial<LinkedDevicesClient> = {}): LinkedDevicesClient
       session: vi.fn(async () => ({
         version: 1 as const,
         gatewayId: "gateway",
+        buildVersion: "0.2.1",
         principalId: "owner",
         organizationId: "personal",
         membershipId: "membership",

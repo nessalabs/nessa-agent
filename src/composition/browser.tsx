@@ -143,7 +143,7 @@ export function BrowserApplication({ environment }: { environment: Environment }
     setBusy(true)
     setError(undefined)
     try {
-      browserSessionUrl(window.location.href, environment.stage)
+      browserSessionUrl(window.location.href)
     } catch (cause) {
       setError((cause as Error).message)
       setBusy(false)
@@ -217,7 +217,7 @@ export function BrowserApplication({ environment }: { environment: Environment }
     setBusy(true)
     setError(undefined)
     try {
-      browserSessionUrl(window.location.href, environment.stage)
+      browserSessionUrl(window.location.href)
       await auth.login(token)
       setScope(createScope(environment, auth))
     } catch (cause) {

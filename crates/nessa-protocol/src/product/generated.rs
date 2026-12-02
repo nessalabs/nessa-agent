@@ -64,6 +64,7 @@ pub struct SessionAuthenticateParams {
 pub struct ProductSessionReady {
     pub version: u64,
     pub gateway_id: String,
+    pub build_version: String,
     pub principal_id: String,
     pub organization_id: String,
     pub membership_id: String,
@@ -3439,6 +3440,13 @@ pub struct ServerDrainResult {
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct BrowserLoginCodeResult {
+    pub code: String,
+    pub credential_id: String,
+    pub expires_at: u64,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct ServerReachResult {
     #[serde(deserialize_with = "Option::deserialize")]
     pub tunnel: Option<String>,
@@ -6511,6 +6519,7 @@ pub mod product_method {
     pub const CREDENTIAL_ISSUE: &str = "credential.issue";
     pub const CREDENTIAL_LIST: &str = "credential.list";
     pub const CREDENTIAL_REVOKE: &str = "credential.revoke";
+    pub const BROWSER_LOGIN_CODE: &str = "browser.loginCode";
     pub const CONVERSATION_CREATE: &str = "conversation.create";
     pub const CONVERSATION_READ: &str = "conversation.read";
     pub const CONVERSATION_RECORDS_HEAD: &str = "conversation.recordsHead";
@@ -6858,6 +6867,11 @@ pub fn wire_shape_product_session_ready(value: &Value) -> bool {
             field
                 .as_str()
                 .is_some_and(|text| text.chars().count() >= 1 && text.chars().count() <= 256)
+        }) && object.get("buildVersion").is_some_and(|field| {
+            let _ = field;
+            field
+                .as_str()
+                .is_some_and(|text| text.chars().count() >= 1 && text.chars().count() <= 64)
         }) && object.get("principalId").is_some_and(|field| {
             let _ = field;
             field
@@ -6897,7 +6911,7 @@ pub fn wire_shape_product_session_ready(value: &Value) -> bool {
         }) && object.get("methods").is_some_and(|field| {
             let _ = field;
             field.as_array().is_some_and(|items| {
-                items.len() <= 194
+                items.len() <= 195
                     && items.iter().all(|item| {
                         let _ = item;
                         item.is_string()
@@ -6907,6 +6921,7 @@ pub fn wire_shape_product_session_ready(value: &Value) -> bool {
             [
                 "version",
                 "gatewayId",
+                "buildVersion",
                 "principalId",
                 "organizationId",
                 "membershipId",
@@ -6931,6 +6946,7 @@ pub const PRODUCT_READY_METHODS: &[&str] = &[
     "credential.issue",
     "credential.list",
     "credential.revoke",
+    "browser.loginCode",
     "conversation.create",
     "conversation.read",
     "conversation.recordsHead",
@@ -7203,6 +7219,8 @@ pub enum ProductMethod {
     CredentialList,
     /// `credential.revoke`
     CredentialRevoke,
+    /// `browser.loginCode`
+    BrowserLoginCode,
     /// `conversation.create`
     ConversationCreate,
     /// `conversation.read`
@@ -7588,6 +7606,7 @@ impl ProductMethod {
         ProductMethod::CredentialIssue,
         ProductMethod::CredentialList,
         ProductMethod::CredentialRevoke,
+        ProductMethod::BrowserLoginCode,
         ProductMethod::ConversationCreate,
         ProductMethod::ConversationRead,
         ProductMethod::ConversationRecordsHead,
@@ -7789,6 +7808,7 @@ impl ProductMethod {
             "credential.issue" => Some(ProductMethod::CredentialIssue),
             "credential.list" => Some(ProductMethod::CredentialList),
             "credential.revoke" => Some(ProductMethod::CredentialRevoke),
+            "browser.loginCode" => Some(ProductMethod::BrowserLoginCode),
             "conversation.create" => Some(ProductMethod::ConversationCreate),
             "conversation.read" => Some(ProductMethod::ConversationRead),
             "conversation.recordsHead" => Some(ProductMethod::ConversationRecordsHead),
@@ -7997,6 +8017,7 @@ impl ProductMethod {
             ProductMethod::CredentialIssue => "credential.issue",
             ProductMethod::CredentialList => "credential.list",
             ProductMethod::CredentialRevoke => "credential.revoke",
+            ProductMethod::BrowserLoginCode => "browser.loginCode",
             ProductMethod::ConversationCreate => "conversation.create",
             ProductMethod::ConversationRead => "conversation.read",
             ProductMethod::ConversationRecordsHead => "conversation.recordsHead",
@@ -8201,6 +8222,7 @@ impl ProductMethod {
             ProductMethod::CredentialIssue => Some("credential.manage"),
             ProductMethod::CredentialList => Some("credential.manage"),
             ProductMethod::CredentialRevoke => Some("credential.manage"),
+            ProductMethod::BrowserLoginCode => Some("credential.manage"),
             ProductMethod::ConversationCreate => Some("conversation.write"),
             ProductMethod::ConversationRead => Some("conversation.write"),
             ProductMethod::ConversationRecordsHead => Some("conversation.read"),
@@ -8402,6 +8424,7 @@ impl ProductMethod {
             ProductMethod::CredentialIssue => ProductLane::Requests,
             ProductMethod::CredentialList => ProductLane::Requests,
             ProductMethod::CredentialRevoke => ProductLane::Requests,
+            ProductMethod::BrowserLoginCode => ProductLane::Requests,
             ProductMethod::ConversationCreate => ProductLane::Requests,
             ProductMethod::ConversationRead => ProductLane::Requests,
             ProductMethod::ConversationRecordsHead => ProductLane::RecordReads,
@@ -8606,6 +8629,7 @@ impl ProductMethod {
             }
             ProductMethod::CredentialList => Some(&["CredentialListResult"]),
             ProductMethod::CredentialRevoke => Some(&["CredentialRevokeResult"]),
+            ProductMethod::BrowserLoginCode => Some(&["BrowserLoginCodeResult"]),
             ProductMethod::ConversationCreate => Some(&["ConversationCreateResult"]),
             ProductMethod::ConversationRead => Some(&["ConversationView"]),
             ProductMethod::ConversationRecordsHead => Some(&["ConversationRecordsHeadResult"]),
@@ -8851,6 +8875,10 @@ impl ProductMethod {
             ProductMethod::CredentialRevoke => ProductParams::CredentialRevoke(
                 serde_json::from_value(params).map_err(|_| ParamsRefused)?,
             ),
+            ProductMethod::BrowserLoginCode => match params {
+                Value::Object(fields) if fields.is_empty() => ProductParams::BrowserLoginCode,
+                _ => return Err(ParamsRefused),
+            },
             ProductMethod::ConversationCreate => ProductParams::ConversationCreate(
                 serde_json::from_value(params).map_err(|_| ParamsRefused)?,
             ),
@@ -9475,6 +9503,7 @@ pub enum ProductParams {
     CredentialIssue(CredentialIssueParams),
     CredentialList,
     CredentialRevoke(CredentialRevokeParams),
+    BrowserLoginCode,
     ConversationCreate(ConversationCreateParams),
     ConversationRead(ConversationReadParams),
     ConversationRecordsHead(ConversationRecordsHeadParams),
@@ -9676,6 +9705,7 @@ impl ProductParams {
             ProductParams::CredentialIssue(_) => ProductMethod::CredentialIssue,
             ProductParams::CredentialList => ProductMethod::CredentialList,
             ProductParams::CredentialRevoke(_) => ProductMethod::CredentialRevoke,
+            ProductParams::BrowserLoginCode => ProductMethod::BrowserLoginCode,
             ProductParams::ConversationCreate(_) => ProductMethod::ConversationCreate,
             ProductParams::ConversationRead(_) => ProductMethod::ConversationRead,
             ProductParams::ConversationRecordsHead(_) => ProductMethod::ConversationRecordsHead,

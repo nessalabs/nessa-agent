@@ -41,7 +41,7 @@ import {
 import { ClipboardProvider, HeldFilesProvider } from "../conversation"
 import { ClockProvider, monotonicElapsed } from "../clock"
 import { environmentFromVite } from "../env/vite"
-import { connectBrowserSession, createBrowserAuth } from "../session"
+import { connectBrowserSession, createBrowserAuth, takeLoginCode } from "../session"
 import { StartupMounted } from "../startup/ui/mounted-signal"
 import { createDesktopDependencies } from "./dependencies"
 import { faviconSiteIcon } from "./workspace/adapters/favicon-site-icon"
@@ -134,14 +134,22 @@ function windowGateway(
         setItem: (key, value) => window.sessionStorage.setItem(key, value),
         removeItem: (key) => window.sessionStorage.removeItem(key),
       })
-      return () =>
-        connectBrowserSession({
+      let loginCode = takeLoginCode(window.location, (url) =>
+        window.history.replaceState(window.history.state, "", url),
+      )
+      return async () => {
+        const code = loginCode
+        loginCode = undefined
+        if (code) await auth.claim(code).catch(() => undefined)
+        const session = await connectBrowserSession({
           auth,
           stage: environment.stage,
           clientId: "nessa-browser",
           surfaceKind: "desktop",
           pageUrl: window.location.href,
-        }).then((session) => session.client)
+        })
+        return session.client
+      }
     }
     case "sample":
     case "seeded":
