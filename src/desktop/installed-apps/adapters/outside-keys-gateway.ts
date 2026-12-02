@@ -3,7 +3,7 @@
  * (`client.credentials`). The gateway is the one authority on every key;
  * this asks it and reads its answers as they are.
  */
-import type { AuthApi, CredentialApi } from "@nessa/client"
+import { credentialBounds, type AuthApi, type CredentialApi } from "@nessa/client"
 import {
   grantsFor,
   outsideKeysOf,
@@ -40,7 +40,11 @@ export function outsideKeysGateway(
     async make(name, scope, requestId) {
       const client = await connected()
       const session = await client.auth.session()
-      const principalId = outsidePrincipal(requestId, name)
+      const principalId = outsidePrincipal(
+        requestId,
+        name,
+        credentialBounds.principalIdBytes,
+      )
       const result = await client.credentials.issue({
         requestId,
         principal: { id: principalId, kind: "integration" },

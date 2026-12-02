@@ -22,6 +22,6 @@ it("never takes an outside app's key for a linked device, whatever its grants", 
     fullAccess: true,
   })
   expect(
-    linkedDeviceOf(credential(outsidePrincipal("1", "Board"), phone), "mine"),
+    linkedDeviceOf(credential(outsidePrincipal("1", "Board", 256), phone), "mine"),
   ).toBeUndefined()
 })

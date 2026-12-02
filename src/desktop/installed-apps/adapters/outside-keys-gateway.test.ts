@@ -1,4 +1,5 @@
 import { expect, it, vi } from "vitest"
+import { credentialBounds } from "@nessa/client"
 import { outsideKeysGateway, type OutsideKeysClient } from "./outside-keys-gateway"
 
 function client(answer: object) {
@@ -57,6 +58,8 @@ it("keeps a long many-byte name inside the gateway's identifier limit", async ()
   const requestId = "0b4c8a52-1d7e-4f8a-9c3b-5e6f7a8b9c0d"
   await outsideKeysGateway(async () => fake).make("🦊".repeat(60), "health", requestId)
   const sent = issue.mock.calls[0]![0] as { principal: { id: string } }
-  expect(new TextEncoder().encode(sent.principal.id).length).toBeLessThanOrEqual(256)
+  expect(new TextEncoder().encode(sent.principal.id).length).toBeLessThanOrEqual(
+    credentialBounds.principalIdBytes,
+  )
   expect(sent.principal.id.startsWith(`outside-app:${requestId}:🦊`)).toBe(true)
 })

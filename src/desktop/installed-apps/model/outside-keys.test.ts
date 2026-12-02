@@ -140,19 +140,19 @@ describe("outside keys in the gateway's list", () => {
 
   it("lists only live outside principals, with their names and scopes, newest first", () => {
     const keys = outsideKeysOf([
-      credential("a", outsidePrincipal("1", "Board"), ["server.read"], 5),
+      credential("a", outsidePrincipal("1", "Board", 256), ["server.read"], 5),
       credential(
         "b",
-        outsidePrincipal("2", "Reader: two"),
+        outsidePrincipal("2", "Reader: two", 256),
         ["conversation.read", "conversation.write", "server.read"],
         9,
       ),
       credential("c", "phone", ["conversation.read"]),
       {
-        ...credential("d", outsidePrincipal("3", "Gone"), ["server.read"]),
+        ...credential("d", outsidePrincipal("3", "Gone", 256), ["server.read"]),
         revokedAt: 3,
       },
-      credential("e", outsidePrincipal("4", "Odd"), ["conversation.write"]),
+      credential("e", outsidePrincipal("4", "Odd", 256), ["conversation.write"]),
     ])
     expect(keys).toEqual([
       { credentialId: "b", name: "Reader: two", scope: "chats", issuedAt: 9 },

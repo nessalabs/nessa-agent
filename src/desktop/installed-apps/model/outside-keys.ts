@@ -47,18 +47,16 @@ export function cleanName(name: string): string {
     .trim()
 }
 
-/** The gateway refuses an identifier over this many UTF-8 bytes. */
-export const MAX_PRINCIPAL_BYTES = 256
-
 const bytes = (text: string) => new TextEncoder().encode(text).length
 
 /**
  * The principal a new key authenticates: its request's id and its name,
- * the name clipped so the whole id fits the gateway's byte limit.
+ * the name clipped so the whole id fits `maxBytes`, the limit the gateway
+ * publishes for a principal id.
  */
-export function outsidePrincipal(id: string, name: string): string {
+export function outsidePrincipal(id: string, name: string, maxBytes: number): string {
   const head = `${OUTSIDE_PRINCIPAL}${id}:`
-  let budget = MAX_PRINCIPAL_BYTES - bytes(head)
+  let budget = maxBytes - bytes(head)
   const kept: string[] = []
   for (const char of cleanName(name)) {
     budget -= bytes(char)
