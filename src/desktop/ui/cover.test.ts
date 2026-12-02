@@ -1,8 +1,4 @@
 // @vitest-environment jsdom
-/**
- * The cover writes a skipped box's size before the skip. Size containment
- * would otherwise drop the box, and lifting the cover would lay it out again.
- */
 import { afterEach, expect, it } from "vitest"
 import { coverRegion } from "./cover"
 

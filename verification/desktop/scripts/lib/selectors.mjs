@@ -1183,10 +1183,6 @@ export const composerControls = {
   signInRequired: "isn’t signed in where this chat runs",
 }
 
-/**
- * A session row by its id. Kept off `css` because that object is passed into
- * the page, and a function there cannot be serialized.
- */
 export function sessionRowById(id) {
   return `[data-session-row="${id}"]`
 }

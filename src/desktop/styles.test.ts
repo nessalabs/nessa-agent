@@ -431,9 +431,8 @@ it("keeps the list and the panes under the Agents overview laid out, and only wh
   // A pane command asked while the overview is open measures the panes' room:
   // it must be the room they have, so no box under the overview may leave the
   // layout or change its size. What the boxes hold — a pane's body, the
-  // list's rows — is skipped (`content-visibility`). Size containment would
-  // drop the box; `contain-intrinsic-size: auto` keeps the size it had.
-  // `visibility` would restyle every descendant.
+  // list's rows — is skipped (`content-visibility`), which keeps its layout to
+  // come back to and restyles no descendant, as visibility would.
   const sheet = readFileSync(
     new URL("./workspace/ui/layouts/layouts.css", import.meta.url),
     "utf8",

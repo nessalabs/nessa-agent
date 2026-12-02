@@ -116,12 +116,8 @@ export async function waitUntilSettled(page, timeout = 30_000) {
  * @param {(page: import("playwright").Page, context: import("playwright").BrowserContext) => Promise<void>} [o.preparePage]
  *        Runs after the page exists and before navigation, so a CDP session
  *        can disable the cache or enable performance metrics for that load.
- * @param {string} [o.videoDir] records the page into this directory. Playwright
- *        starts the recording when the context is created, so it cannot be
- *        turned on later. Omit it and the context is not recorded.
- * @param {boolean} [o.settle] when false, return once the ready selector
- *        matches and leave the font-and-motion wait to the caller. The
- *        default waits, as every other check does.
+ * @param {string} [o.videoDir]
+ * @param {boolean} [o.settle] false returns at the ready selector. The default waits.
  */
 export async function openPage(browser, o) {
   const lineBase = {
@@ -309,9 +305,7 @@ export async function openPage(browser, o) {
     )
   }
   // Ready once its fonts are in and its opening motion has run: a condition,
-  // not a guess at how long that takes. A caller that records shifts from
-  // the first byte waits itself, so a font that arrives late is still inside
-  // the recording when this returns early.
+  // not a guess at how long that takes.
   if (o.settle !== false) {
     try {
       await waitUntilSettled(page, o.readyTimeout ?? 30_000)

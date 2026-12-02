@@ -15,10 +15,8 @@
  *   marked here, inert and `data-under-cover`. A FLIP
  *   (`split-panes/adapters/dom/flip.tsx`) slides it with its cover — `inert`
  *   alone means a column that has folded away, which a FLIP leaves where it
- *   lands — and `layouts.css` skips painting what its panes and list hold.
- *   Size containment would drop those boxes, so each box's size is written
- *   first. What the skip does not lay out still resumes when the cover lifts;
- *   that resume is the close, and the boxes themselves stay put.
+ *   lands — and `layouts.css` skips painting what its panes and list hold,
+ *   while their boxes keep the room a pane command measures.
  *
  * The see-through sampler (`verification/desktop/scripts/lib/see-through.mjs`)
  * checks both on every frame in a real browser.
@@ -32,7 +30,6 @@ export const coveredAttribute = "data-under-cover"
 
 const covers = new WeakMap<HTMLElement, number>()
 
-/** The boxes `layouts.css` skips while covered. Their size has to be written before the skip. */
 const skippedBoxes = ".workspace-pane-body, .workspace-list-scroll"
 
 function rememberSkippedBoxes(region: HTMLElement) {

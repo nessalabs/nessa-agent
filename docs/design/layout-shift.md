@@ -46,7 +46,9 @@ What else the source suggested, and what the same run did with it:
 - The column title is the shift the run recorded. It is fixed by reading
   the row's widths before the first paint (`column-header.tsx`). The below
   row is still the state before that read, so a column that has not been
-  laid out keeps a title. The first painted frame is the measured row.
+  laid out keeps a title. The first painted frame is the measured row. An
+  empty box is not stored: recording "below" from it would make the first
+  real width a later change, and the column under the title would glide.
 - Geist and Geist Mono are imported with `font-display: swap` and no
   metric-matched fallback. On this dev server the module graph arrives
   after the font, and the run recorded no font swap. No override is added
@@ -89,10 +91,12 @@ What else the source suggested, and what the same run did with it:
    session score is above the threshold (default 0.1), or when an unexpected
    shift moves an interactive element by at least 8 px. It exits 2 when a page
    could not be measured and the threshold held. Chrome's score is the Layout
-   Instability session window. WebKit has no such API; it samples layout
-   boxes (offset, not transform) and scores those moves with the same session
-   window. The two numbers are not interchangeable, and the note says which
-   is which.
+   Instability session window. That API often names the container, so the
+   move limit reads the sampled position of the controls themselves
+   (buttons, links, fields, tabs, menu items). WebKit has no such API; it
+   samples layout boxes (offset, not transform) and scores those moves with
+   the same session window. The two numbers are not interchangeable, and the
+   note says which is which.
 6. The observer is installed before navigation. Shifts from the first byte
    until the first flow step are unexpected, including a font that swaps while
    the page is still settling. Waiting for fonts is not the start of the score.
@@ -102,9 +106,16 @@ What else the source suggested, and what the same run did with it:
    reply's first text arrives at 1600 ms, so the 500 ms bound does not apply
    to it. While that step is in progress, only growth inside the focused
    transcript and its activity line is expected, until the reply settles.
-   Opening or closing the overview pardons `.workspace-content`: the cover
-   skips layout of what the list and the panes hold, and that layout resumes
-   when the cover lifts. The sidebar is not in that region. The live-time
+   Opening or closing the overview pardons the overview layer and
+   `.workspace-content`. The layer is the surface the key just opened. The
+   content is what the cover skips, and that layout resumes when the cover
+   lifts. The cover writes each skipped box's size first,
+   because size containment would drop it, and the stylesheet's
+   `contain-intrinsic-size: auto none` keeps that size when nothing else
+   wrote one. The sidebar is not in that region. A node that has already
+   left the document is inside the region only when removal stamped that it
+   was. An empty box is not that stamp. A sidebar control that disappears
+   during the overview is still unexpected. The live-time
    step names no region. A glyph may change. Any
    element whose position changes stays unexpected. `hadRecentInput` does not
    pardon a shift.
@@ -163,8 +174,9 @@ The sample URL is `desktop.html` with an empty query: no `?gateway` and no
   closing pardon the list and the panes the cover stands over, for 500 ms.
   Choosing a row pardons the overview layer and the list and panes until the
   overview has left, or 500 ms when it stays. On a throttled phone the staged
-  leave outlasts 500 ms, and the rows are already detached when they report,
-  so an empty box during that leave is the click. The sidebar is not pardoned.
+  leave outlasts 500 ms, and the rows are already detached when they report.
+  Removal stamps the region they were in, and that stamp is what pardons
+  them. The sidebar is not pardoned.
 - A message is sent and the scripted reply streams. The region is the focused
   transcript and its activity line, until the reply settles.
 - A session row's menu opens. The region is that row and the menu, for

@@ -66,6 +66,14 @@ both applied:
 | Major. A zero-width first read stores "below", so the first real width glides instead of being the opening read. | An empty box returns before `now` is set. The first non-empty width is still the opening read and does not glide. |
 | Major. Pardoning `.workspace` hides a sidebar or panel move during the overview. The cover is an absolute layer. | Open and close pardon `.workspace-content` only, the list and the panes the cover skips. The sidebar is not pardoned. The cover writes each skipped box's size before the skip, because size containment would drop it. Descendant boxes the skip does not lay out resume when the cover lifts; that resume is the close, and the recording shows the columns in the same place on either side of it. |
 
+## Codex, on the pull request
+
+| Finding | Disposition |
+| --- | --- |
+| P1. New prose comments in the title, the cover, and the check. | The rationale is in this design. The new comments are gone. Tests keep the behavior. |
+| P2. An empty box during the overview step pardons a sidebar control that was never in the region. | Removal stamps the region a node was in. An empty box is not a pardon. |
+| P2. Chromium's move limit only sees the node the Layout Instability API names, so a container can carry a button past 8 px. | The session score stays the API. The move limit reads the sampled control positions. |
+
 ## Phone follow-up
 
 Measured after round 2, at 390×844. Choosing an overview row leaves the
@@ -74,6 +82,7 @@ rows are already detached when they report, so `closest` cannot stamp them,
 and the run scored 0.4007 unexpected. The step now stays open until the
 overview has left, or 500 ms when it stays, and an empty box during that
 streaming step is the click. A box that stays, and the sidebar, are not
-pardoned. Re-measured: unexpected score 0.0003, exit 0. The category list,
+pardoned. Re-measured: unexpected score 0.0003, exit 0. After removal stamps the
+region, the same width scored 0 and no control moved. The category list,
 the session-row menu, and the signing copy control are not on screen at this
 width, and the report names those misses.

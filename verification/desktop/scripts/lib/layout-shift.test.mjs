@@ -1,15 +1,23 @@
 import assert from "node:assert/strict"
 import { test } from "node:test"
 
+import { Script } from "node:vm"
+
+import { JSDOM } from "jsdom"
+
 import {
   SLOW_4G,
   approxShiftValue,
+  classifyRun,
   exitStatus,
   interactiveMoves,
   isExpected,
   markExpected,
   msUntilLengthChange,
+  observeShifts,
+  rememberRemoval,
   sessionScore,
+  stampedRegion,
 } from "./layout-shift.mjs"
 
 const source = (over = {}) => ({
@@ -83,7 +91,7 @@ test("streaming pardons the named region past 500 ms and not a neighbor", () => 
   assert.equal(isExpected(beside, steps), false)
 })
 
-test("a row that leaves the overview is the click, and a removed neighbor is not", () => {
+test("a detached row counts only when removal stamped the step's region", () => {
   const steps = [
     {
       at: 0,
@@ -92,14 +100,19 @@ test("a row that leaves the overview is the click, and a removed neighbor is not
       streaming: true,
     },
   ]
-  const gone = source({
+  const region = ".workspace-overview-layer, .workspace-content"
+  const stamped = source({
+    inRegion: true,
+    region,
+    to: { x: 0, y: 0, w: 0, h: 0 },
+  })
+  assert.equal(isExpected(shift({ t: 800, sources: [stamped] }), steps), true)
+  const sidebar = source({
     inRegion: false,
     region: "",
     to: { x: 0, y: 0, w: 0, h: 0 },
   })
-  assert.equal(isExpected(shift({ t: 800, sources: [gone] }), steps), true)
-  const stayed = source({ inRegion: false, region: "" })
-  assert.equal(isExpected(shift({ t: 800, sources: [stayed] }), steps), false)
+  assert.equal(isExpected(shift({ t: 800, sources: [sidebar] }), steps), false)
 })
 
 test("an empty region and recent input pardon nothing", () => {
@@ -153,4 +166,69 @@ test("the WebKit approximation is impact times distance", () => {
 test("Slow 4G keeps the latency the check throttles to", () => {
   assert.equal(SLOW_4G.latency, 562.5)
   assert.ok(SLOW_4G.downloadThroughput > 0)
+})
+
+test("removal stamps the subtree that was inside the region and not a sidebar control", () => {
+  const dom = new JSDOM(
+    `<div class="workspace-content"><ul><li id="row"><button id="inside"></button></li></ul></div><aside class="sidebar"><button id="side"></button></aside>`,
+  )
+  const doc = dom.window.document
+  const region = ".workspace-overview-layer, .workspace-content"
+  const row = doc.getElementById("row")
+  const list = row.parentElement
+  list.removeChild(row)
+  rememberRemoval(row, list, region)
+  assert.equal(stampedRegion(row, region).inRegion, true)
+  assert.equal(stampedRegion(doc.getElementById("inside"), region).region, region)
+  const side = doc.getElementById("side")
+  const aside = side.parentElement
+  aside.removeChild(side)
+  rememberRemoval(side, aside, region)
+  assert.equal(stampedRegion(side, region).inRegion, false)
+})
+
+test("Chromium's move limit reads sampled controls and its score reads layout entries", () => {
+  const layout = [
+    {
+      t: 10,
+      value: 0.0048,
+      sources: [
+        {
+          node: "section",
+          interactive: false,
+          inRegion: false,
+          region: "",
+          from: { x: 0, y: 172, w: 312, h: 728 },
+          to: { x: 0, y: 136, w: 312, h: 764 },
+        },
+      ],
+    },
+  ]
+  const sampled = [
+    {
+      t: 10,
+      value: 0,
+      sources: [
+        {
+          node: "button",
+          interactive: true,
+          inRegion: false,
+          region: "",
+          from: { x: 0, y: 172, w: 32, h: 32 },
+          to: { x: 0, y: 136, w: 32, h: 32 },
+        },
+      ],
+    },
+  ]
+  const chromium = classifyRun("chromium", layout, sampled, [])
+  assert.equal(chromium.scored[0].value, 0.0048)
+  assert.equal(interactiveMoves(chromium.sampled, 8).length, 1)
+  assert.equal(interactiveMoves(chromium.scored, 8).length, 0)
+  const webkit = classifyRun("webkit", sampled, sampled, [])
+  assert.equal(webkit.scored[0].sources[0].node, "button")
+  assert.equal(interactiveMoves(webkit.sampled, 8).length, 1)
+})
+
+test("the page script parses with the helpers it calls", () => {
+  new Script(`${rememberRemoval}\n${stampedRegion}\n${observeShifts}\nobserveShifts()\n`)
 })

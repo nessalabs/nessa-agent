@@ -67,10 +67,8 @@
  * really have. What their boxes hold is skipped while covered: not painted,
  * not laid out again as a transcript streams, so nothing under the cover can
  * show through it and the window does no work for what cannot be seen.
- * `content-visibility` skips what the boxes hold, and touches no descendant's
- * style; `visibility` would restyle every one. Size containment would then
- * drop the box. The cover writes the box's size onto it before the skip
- * (`cover.ts`); `auto` uses that size when the stylesheet is all that remains.
+ * `content-visibility` keeps the skipped part's layout to come back to, and
+ * touches no descendant's style; `visibility` would restyle every one.
  */
 [data-under-cover] .workspace-pane-body,
 [data-under-cover] .workspace-list-scroll {

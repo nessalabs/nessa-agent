@@ -1,14 +1,4 @@
 #!/usr/bin/env node
-/**
- * Manual layout-shift check. Slow 4G, cache off, 390 and 1440 and the
- * shipped window, then the desktop flows. Not part of CI or run-all.
- *
- *   pnpm check:layout-shift
- *   pnpm check:layout-shift -- --label before --engine chromium --pages desktop
- *   node verification/desktop/scripts/layout-shift.mjs compare before after
- *
- * The rule for what counts is docs/design/layout-shift.md.
- */
 import { spawnSync } from "node:child_process"
 import { mkdirSync, readdirSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
@@ -19,13 +9,15 @@ import {
   INPUT_PARDON_MS,
   SLOW_4G,
   approxShiftValue,
+  classifyRun,
   exitStatus,
   interactiveMoves,
   markdownReport,
-  markExpected,
   msUntilLengthChange,
   observeShifts,
+  rememberRemoval,
   sessionScore,
+  stampedRegion,
 } from "./lib/layout-shift.mjs"
 import { repoRoot, target } from "./lib/server.mjs"
 import { css, keys, names, sessionRowById } from "./lib/selectors.mjs"
@@ -119,7 +111,9 @@ function runsDir(label) {
 
 async function prepareThrottle(page, context, { engine, phone }) {
   await context.grantPermissions(["clipboard-read", "clipboard-write"]).catch(() => {})
-  await page.addInitScript(observeShifts)
+  await page.addInitScript(
+    `${rememberRemoval}\n${stampedRegion}\n${observeShifts}\nobserveShifts()\n`,
+  )
   if (engine !== "chromium") {
     await page.route("**/*", async (route) => {
       await new Promise((resolve) => setTimeout(resolve, SLOW_4G.latency))
@@ -220,15 +214,14 @@ async function desktopFlows(page, steps, missed) {
   }
 
   try {
-    await pardoned(page, steps, "overview", css.workspaceContent, () =>
+    const overviewRegion = `${css.overviewLayer}, ${css.workspaceContent}`
+    await pardoned(page, steps, "overview", overviewRegion, () =>
       page.keyboard.press(keys.overview),
     )
     await page.locator(css.overview).waitFor({ timeout: 5000 })
-    const rowRegion = `${css.overviewLayer}, ${css.workspaceContent}`
+    const rowRegion = overviewRegion
     const rowAt = await begin(page, "overview-row", rowRegion)
     await page.locator(`${css.overview} [data-overview-item]`).first().click()
-    // At a phone width the row leaves the overview, and a throttled CPU
-    // takes the staged leave past 500 ms. A wide window keeps the overview.
     await page
       .locator(css.overview)
       .waitFor({ state: "detached", timeout: 2000 })
@@ -241,7 +234,7 @@ async function desktopFlows(page, steps, missed) {
       region: rowRegion,
       streaming: true,
     })
-    await pardoned(page, steps, "overview-close", css.workspaceContent, () =>
+    await pardoned(page, steps, "overview-close", overviewRegion, () =>
       page.keyboard.press(keys.escape),
     )
   } catch (error) {
@@ -399,7 +392,12 @@ async function measure(browser, base, pageSpec, widthName, engine, options, dir)
       approxShiftValue(shift.sources[0]?.from, shift.sources[0]?.to, viewport).toFixed(4),
     ),
   }))
-  const scored = markExpected(engine === "chromium" ? raw.shifts : boxes, steps)
+  const classified = classifyRun(
+    engine,
+    engine === "chromium" ? raw.shifts : boxes,
+    boxes,
+    steps,
+  )
   const movePx = Number(options.move)
   return {
     name: pageSpec.name,
@@ -415,9 +413,9 @@ async function measure(browser, base, pageSpec, widthName, engine, options, dir)
         ? "WebKit score is the layout-box approximation. Throughput was not limited; each request waited 562.5 ms."
         : "",
     video: options.video ? `${pageSpec.name}-${widthName}-${engine}.webm` : "",
-    unexpectedCls: sessionScore(scored),
-    shifts: scored,
-    moves: interactiveMoves(scored, movePx),
+    unexpectedCls: sessionScore(classified.scored),
+    shifts: classified.scored,
+    moves: interactiveMoves(classified.sampled, movePx),
     boxes: engine === "chromium" ? boxes.length : undefined,
   }
 }
