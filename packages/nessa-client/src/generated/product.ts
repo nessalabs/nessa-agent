@@ -5073,6 +5073,8 @@ export interface Issue {
   parentId?: string
   /** Outside issues linked to it. */
   external: IssueExternal[]
+  /** Present on a mirror: the outside issue it stands for, which is also in external. Its tracker keeps it; it is not linked work of its own. */
+  mirrorOf?: IssueExternal
   /** Who opened it. */
   createdBy: IssueActor
   /** When it was opened, in Unix milliseconds. */
@@ -5479,6 +5481,8 @@ export interface IssueCard {
   parentId?: string
   /** Outside issues linked to it. */
   external: IssueExternal[]
+  /** Present on a mirror: the outside issue it stands for, which is also in external. Its tracker keeps it; it is not linked work of its own. */
+  mirrorOf?: IssueExternal
   /** Who opened it. */
   createdBy: IssueActor
   /** When it was opened, in Unix milliseconds. */

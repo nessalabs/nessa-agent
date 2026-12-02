@@ -43,6 +43,7 @@ struct Github {
     changed_calls: AtomicUsize,
     hold: Mutex<Option<(oneshot::Sender<()>, oneshot::Receiver<()>)>>,
     clock: AtomicI64,
+    dated: Mutex<bool>,
     touch_after_page: Mutex<Option<u64>>,
     delete_after_page: Mutex<Option<u64>>,
 }
@@ -59,6 +60,7 @@ impl Github {
             changed_calls: AtomicUsize::new(0),
             hold: Mutex::new(None),
             clock: AtomicI64::new(1_700_000_000),
+            dated: Mutex::new(true),
             touch_after_page: Mutex::new(None),
             delete_after_page: Mutex::new(None),
         })
@@ -192,6 +194,8 @@ impl ExternalIssues for Github {
                 listed: count,
                 last,
                 full,
+                server_time: (*self.dated.lock().unwrap())
+                    .then(|| self.clock.load(Ordering::SeqCst)),
             })
         })
     }
@@ -1012,7 +1016,7 @@ async fn an_edit_is_followed_while_github_runs_minutes_behind_this_clock() {
     world
         .clock
         .0
-        .store((github_now + 240) * 1000, Ordering::SeqCst);
+        .store((github_now + 600) * 1000, Ordering::SeqCst);
     world.a.open(1, "Fix export");
     world.track("nessalabs/alpha").await;
     world.run().await;
@@ -1023,6 +1027,24 @@ async fn an_edit_is_followed_while_github_runs_minutes_behind_this_clock() {
     });
     let report = world.run().await;
     assert_eq!((report.closed, report.renamed), (1, 1), "{report:?}");
+}
+
+#[tokio::test]
+async fn a_scan_starts_on_this_clock_only_when_github_names_no_time() {
+    let world = world();
+    *world.a.dated.lock().unwrap() = false;
+    let github_now = world.a.clock.load(Ordering::SeqCst);
+    world
+        .clock
+        .0
+        .store((github_now + 600) * 1000, Ordering::SeqCst);
+    world.a.open(1, "Fix export");
+    world.track("nessalabs/alpha").await;
+    world.run().await;
+    assert_eq!(
+        world.row().await.watermark,
+        Some(github_now + 600 - SCAN_MARGIN_SECONDS)
+    );
 }
 
 #[tokio::test]
