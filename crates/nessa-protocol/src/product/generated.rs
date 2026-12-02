@@ -6452,6 +6452,7 @@ pub const TRANSCRIPT_STATES: &[&str] = &[
 ];
 pub const MAX_APP_TRANSFER_BYTES: u64 = 3145728;
 pub const MAX_APP_TRANSFER_PART_BYTES: usize = 32768;
+pub const MAX_PRINCIPAL_ID_BYTES: usize = 256;
 /// Published bound from the product schema.
 pub const MAX_AUTH_CREDENTIAL_CHARACTERS: usize = 16384;
 /// Published bound from the product schema.

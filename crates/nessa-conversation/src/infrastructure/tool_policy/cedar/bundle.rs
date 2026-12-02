@@ -60,9 +60,7 @@ impl Bundle {
         &self.schema
     }
 
-    /// The bundle's policies with `extra` added, validated together. The
-    /// whole set is validated on each call; a caller that evaluates one
-    /// grant's rules often may keep the result for that grant and revision.
+    /// The bundle's policies with `extra` added, validated together.
     pub(super) fn with(&self, extra: Vec<Policy>) -> Result<PolicySet, ToolPolicyUnavailable> {
         let mut policies = self.policies.clone();
         for policy in extra {

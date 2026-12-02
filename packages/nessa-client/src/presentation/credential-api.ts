@@ -12,7 +12,13 @@ import type {
   ProductPrincipal,
 } from "../protocol/product-types.js"
 import type { RpcRequester } from "../application/session-port.js"
+import { bounds } from "../generated/product.js"
 import { checkedRequests } from "./checked-requests.js"
+
+/** Limits the gateway publishes for credentials: a principal id is at most this many UTF-8 bytes. */
+export const credentialBounds = {
+  principalIdBytes: bounds.maxPrincipalIdBytes,
+} as const
 
 /** SDK alias for {@link ProductGrant}: an action restricted to an organization-scoped resource. */
 export type CredentialGrant = ProductGrant

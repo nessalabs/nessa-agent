@@ -38,6 +38,8 @@ import {
   refusalWords,
   type InstalledAppsGateway,
 } from "../adapters/installed-apps-gateway"
+import type { OutsideKeysGateway } from "../adapters/outside-keys-gateway"
+import { OutsideApps } from "./outside-apps"
 
 /**
  * Settings › Workspace › Apps: one row per installed app, with its tile, its
@@ -66,6 +68,7 @@ import {
  */
 interface InstalledAppsContextValue {
   readonly gateway: InstalledAppsGateway | undefined
+  readonly outsideKeys: OutsideKeysGateway | undefined
   /** Whether this host can place an installed app: the desktop app, unless composition says. */
   readonly installable: boolean
   /** A fresh request id per change, so a retried change is the same one. */
@@ -74,17 +77,20 @@ interface InstalledAppsContextValue {
 
 const InstalledAppsContext = createContext<InstalledAppsContextValue>({
   gateway: undefined,
+  outsideKeys: undefined,
   installable: false,
   requestId: () => crypto.randomUUID(),
 })
 
 export function InstalledAppsProvider({
   gateway,
+  outsideKeys,
   requestId,
   installable,
   children,
 }: {
   gateway: InstalledAppsGateway | undefined
+  outsideKeys?: OutsideKeysGateway
   requestId?: () => string
   installable?: boolean
   children: ReactNode
@@ -93,6 +99,7 @@ export function InstalledAppsProvider({
     <InstalledAppsContext.Provider
       value={{
         gateway,
+        outsideKeys,
         installable: installable ?? canInstallApps(),
         requestId: requestId ?? (() => crypto.randomUUID()),
       }}
@@ -147,7 +154,7 @@ function signsIn(review: AppReview): boolean {
 type Said = { readonly tone: "problem"; readonly words: string }
 
 export function InstalledAppsTab() {
-  const { gateway, requestId } = useContext(InstalledAppsContext)
+  const { gateway, outsideKeys, requestId } = useContext(InstalledAppsContext)
   const [listing, setListing] = useState<Listing>({ kind: "reading" })
   const [running, setRunning] = useState<readonly string[]>([])
   const [busy, setBusy] = useState<string>()
@@ -347,126 +354,127 @@ export function InstalledAppsTab() {
         : undefined
 
   return (
-    <Group>
-      {apps.length === 0 && (
+    <>
+      <Group>
+        {apps.length === 0 && (
+          <ItemRow
+            label={status ?? "No apps yet"}
+            unavailable={!ready}
+            control={
+              listing.kind === "unread" ? (
+                <RowAction onClick={reread}>Try again</RowAction>
+              ) : undefined
+            }
+          />
+        )}
+        {apps.map((app) => {
+          const open_ = running.includes(app.appId)
+          const running_ = open_ || !!app.running
+          return (
+            <ItemRow
+              key={app.appId}
+              leading={<AppTile name={app.appId} />}
+              label={app.appId}
+              detail={chats(app)}
+              data-installed-app={app.appId}
+              data-installed-app-running={running_ ? "" : undefined}
+              data-installed-app-chats={app.conversations?.toString()}
+              data-installed-app-chats-running={app.running?.toString()}
+              control={
+                <span className="settings-installed-app-actions">
+                  <AppGrants
+                    appId={app.appId}
+                    settled={settled}
+                    busy={!!busy}
+                    turn={(request, on) =>
+                      void run(`grant:${app.appId}`, async () => {
+                        await turnGrant(app.appId, request, on)
+                      })
+                    }
+                  />
+                  {running_ ? (
+                    <RowAction
+                      disabled={!!busy}
+                      onClick={() => void stop(app)}
+                      data-installed-app-stop={app.appId}
+                    >
+                      {busy === `stop:${app.appId}` ? "Stopping…" : "Stop"}
+                    </RowAction>
+                  ) : (
+                    <RowAction
+                      disabled={!!busy}
+                      onClick={() => void open(app.appId)}
+                      data-installed-app-open={app.appId}
+                    >
+                      {busy === `open:${app.appId}` ? "Opening…" : "Open"}
+                    </RowAction>
+                  )}
+                  <RowAction
+                    icon="delete"
+                    disabled={!!busy}
+                    onClick={() => void uninstall(app.appId)}
+                    data-installed-app-uninstall={app.appId}
+                  >
+                    Uninstall
+                  </RowAction>
+                </span>
+              }
+            />
+          )
+        })}
         <ItemRow
-          label={status ?? "No apps yet"}
+          label={
+            <Input
+              className="settings-terminal-rule-field settings-new-app-field"
+              type="text"
+              aria-label="New app"
+              placeholder="New app, such as my-notes"
+              data-create-app-id=""
+              disabled={!ready}
+              value={draft}
+              onChange={(event) => setDraft(event.target.value)}
+              onKeyDown={(event) => {
+                if (event.key !== "Enter") return
+                event.preventDefault()
+                void create()
+              }}
+            />
+          }
+          setting="create-app"
           unavailable={!ready}
           control={
-            listing.kind === "unread" ? (
-              <RowAction onClick={reread}>Try again</RowAction>
-            ) : undefined
+            <span className="settings-installed-app-actions">
+              <Choice
+                key="kind"
+                label="Kind of app"
+                value={kind}
+                options={KINDS}
+                onChange={setKind}
+                data-create-app-kind=""
+              />
+              <RowAction
+                disabled={!!busy || draft.trim() === ""}
+                onClick={() => void create()}
+                data-create-app=""
+              >
+                {busy === "create" ? "Creating…" : "Create"}
+              </RowAction>
+            </span>
           }
         />
-      )}
-      {apps.map((app) => {
-        const open_ = running.includes(app.appId)
-        const running_ = open_ || !!app.running
-        return (
-          <ItemRow
-            key={app.appId}
-            leading={<AppTile name={app.appId} />}
-            label={app.appId}
-            detail={chats(app)}
-            data-installed-app={app.appId}
-            data-installed-app-running={running_ ? "" : undefined}
-            data-installed-app-chats={app.conversations?.toString()}
-            data-installed-app-chats-running={app.running?.toString()}
-            children={
-              <AppGrants
-                appId={app.appId}
-                settled={settled}
-                busy={!!busy}
-                turn={(request, on) =>
-                  void run(`grant:${app.appId}`, async () => {
-                    await turnGrant(app.appId, request, on)
-                  })
-                }
-              />
-            }
-            control={
-              <span className="settings-installed-app-actions">
-                {running_ ? (
-                  <RowAction
-                    disabled={!!busy}
-                    onClick={() => void stop(app)}
-                    data-installed-app-stop={app.appId}
-                  >
-                    {busy === `stop:${app.appId}` ? "Stopping…" : "Stop"}
-                  </RowAction>
-                ) : (
-                  <RowAction
-                    disabled={!!busy}
-                    onClick={() => void open(app.appId)}
-                    data-installed-app-open={app.appId}
-                  >
-                    {busy === `open:${app.appId}` ? "Opening…" : "Open"}
-                  </RowAction>
-                )}
-                <RowAction
-                  icon="delete"
-                  disabled={!!busy}
-                  onClick={() => void uninstall(app.appId)}
-                  data-installed-app-uninstall={app.appId}
-                >
-                  Uninstall
-                </RowAction>
-              </span>
-            }
-          />
-        )
-      })}
-      <ItemRow
-        label={
-          <Input
-            className="settings-terminal-rule-field settings-new-app-field"
-            type="text"
-            aria-label="New app"
-            placeholder="New app, such as my-notes"
-            data-create-app-id=""
-            disabled={!ready}
-            value={draft}
-            onChange={(event) => setDraft(event.target.value)}
-            onKeyDown={(event) => {
-              if (event.key !== "Enter") return
-              event.preventDefault()
-              void create()
-            }}
-          />
-        }
-        setting="create-app"
-        unavailable={!ready}
-        control={
-          <span className="settings-installed-app-actions">
-            <Choice
-              key="kind"
-              label="Kind of app"
-              value={kind}
-              options={KINDS}
-              onChange={setKind}
-              data-create-app-kind=""
-            />
-            <RowAction
-              disabled={!!busy || draft.trim() === ""}
-              onClick={() => void create()}
-              data-create-app=""
-            >
-              {busy === "create" ? "Creating…" : "Create"}
-            </RowAction>
-          </span>
-        }
-      />
-      {said && (
-        <p
-          id={saidId}
-          role="alert"
-          className="settings-boat-note"
-          data-installed-apps-said={said.tone}
-        >
-          {said.words}
-        </p>
-      )}
-    </Group>
+        {said && (
+          <p
+            id={saidId}
+            role="alert"
+            className="settings-boat-note"
+            data-installed-apps-said={said.tone}
+          >
+            {said.words}
+          </p>
+        )}
+      </Group>
+      <OutsideApps gateway={outsideKeys} requestId={requestId} />
+    </>
   )
 }
 

@@ -399,6 +399,9 @@ function DesktopRoot() {
                                                         gateway={
                                                           dependencies.installedApps
                                                         }
+                                                        outsideKeys={
+                                                          dependencies.outsideKeys
+                                                        }
                                                       >
                                                         <Agent37Provider
                                                           gateway={dependencies.agent37}
