@@ -382,7 +382,7 @@ describe("a conversation view as a transcript", () => {
     expect(users[0]?.retry).toMatchObject({ phase: "running", tries: 2 })
   })
 
-  it("says a spent chain's failure once, with Try again for words alone", () => {
+  it("says a spent chain's failure once, under the message, with Send again for words alone", () => {
     const failed = (executionId: string, resumedFrom?: string, resumeAttempt?: number) =>
       turn({
         executionId,
@@ -404,6 +404,14 @@ describe("a conversation view as a transcript", () => {
       at,
       GATEWAY_NOW_MS,
     )
+    const [user] = transcript.messages as TurnMessage[]
+    expect(user?.retry).toEqual({
+      phase: "failed",
+      tries: 4,
+      errors: ["Provider overloaded (529)."],
+      resend: "Refactor the parser",
+    })
+    // The reply keeps how it ended for other readers, marked as said above it.
     const marked = transcript.messages.filter(
       (message) => "terminal" in message && message.terminal,
     ) as TurnMessage[]
@@ -411,10 +419,35 @@ describe("a conversation view as a transcript", () => {
     expect(marked[0]?.terminal).toEqual({
       status: "failed",
       error: "Provider overloaded (529).",
+      onMessage: true,
+    })
+  })
+
+  it("says a first try's failure under the message too, unless its own card says it", () => {
+    const plain = transcriptFrom(
+      view("c", {
+        messages: [
+          turn({
+            executionId: "e1",
+            userText: "Refactor the parser",
+            status: "failed",
+            error: "The agent provider reported an error.",
+            parts: [textPart("Before the failure.", 0)],
+          }),
+        ],
+      }),
+      1,
+      at,
+      GATEWAY_NOW_MS,
+    )
+    const [user, reply] = plain.messages as TurnMessage[]
+    expect(user?.retry).toEqual({
+      phase: "failed",
+      tries: 1,
+      errors: ["The agent provider reported an error."],
       resend: "Refactor the parser",
     })
-    const [user] = transcript.messages as TurnMessage[]
-    expect(user?.retry).toMatchObject({ phase: "failed", tries: 4 })
+    expect(reply?.terminal?.onMessage).toBe(true)
   })
 
   it("never gives two messages one id, whatever the execution ids", () => {
