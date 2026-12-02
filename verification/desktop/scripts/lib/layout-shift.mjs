@@ -99,6 +99,21 @@ export function msUntilLengthChange(text, cap = 50_000) {
   return Math.min(cap, boundary * 1000 + 1500)
 }
 
+export function keepSampledMove(recorded, dx, dy, limit) {
+  if (recorded < 400) return true
+  return dx >= limit || dy >= limit
+}
+
+export function cannotMeasure(engine, truncated, error) {
+  return Boolean(error) || (engine === "webkit" && Boolean(truncated))
+}
+
+export function pageScript(movePx = 8) {
+  const limit = Number(movePx)
+  const safe = Number.isFinite(limit) ? limit : 8
+  return `window.__shiftMoveLimit = ${safe}\n${rememberRemoval}\n${stampedRegion}\n${keepSampledMove}\n${observeShifts}\nobserveShifts()\n`
+}
+
 export function exitStatus(targets, threshold) {
   if (targets.length === 0) return 2
   const failed = targets.some(
@@ -311,7 +326,13 @@ export function observeShifts() {
       seen.set(id, box)
       if (!previous) continue
       if (previous.x === box.x && previous.y === box.y) continue
-      if (window.__boxes.length >= 400) continue
+      const dx = Math.abs(box.x - previous.x)
+      const dy = Math.abs(box.y - previous.y)
+      const limit = window.__shiftMoveLimit || 8
+      if (!keepSampledMove(window.__boxes.length, dx, dy, limit)) {
+        window.__boxesTruncated = true
+        continue
+      }
       window.__boxes.push({
         t: Math.round(performance.now()),
         phase: window.__shiftPhase,

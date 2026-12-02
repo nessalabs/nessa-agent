@@ -9,16 +9,14 @@ import {
   INPUT_PARDON_MS,
   SLOW_4G,
   approxShiftValue,
+  cannotMeasure,
   classifyRun,
   controlMoves,
   exitStatus,
-  interactiveMoves,
   markdownReport,
   msUntilLengthChange,
-  observeShifts,
-  rememberRemoval,
+  pageScript,
   sessionScore,
-  stampedRegion,
 } from "./lib/layout-shift.mjs"
 import { repoRoot, target } from "./lib/server.mjs"
 import { css, keys, names, sessionRowById } from "./lib/selectors.mjs"
@@ -110,11 +108,9 @@ function runsDir(label) {
   return join(RUNS, label.replace(/[^a-z0-9-]+/gi, "-").toLowerCase() || "run")
 }
 
-async function prepareThrottle(page, context, { engine, phone }) {
+async function prepareThrottle(page, context, { engine, phone, movePx }) {
   await context.grantPermissions(["clipboard-read", "clipboard-write"]).catch(() => {})
-  await page.addInitScript(
-    `${rememberRemoval}\n${stampedRegion}\n${observeShifts}\nobserveShifts()\n`,
-  )
+  await page.addInitScript(pageScript(movePx))
   if (engine !== "chromium") {
     await page.route("**/*", async (route) => {
       await new Promise((resolve) => setTimeout(resolve, SLOW_4G.latency))
@@ -361,7 +357,11 @@ async function measure(browser, base, pageSpec, widthName, engine, options, dir)
       settle: false,
       videoDir: options.video ? videoDir : undefined,
       preparePage: (page, context) =>
-        prepareThrottle(page, context, { engine, phone: widthName === "phone" }),
+        prepareThrottle(page, context, {
+          engine,
+          phone: widthName === "phone",
+          movePx: Number(options.move),
+        }),
     })
     const page = opened.page
     await waitUntilSettled(page, 180_000).catch(() => {})
@@ -376,7 +376,11 @@ async function measure(browser, base, pageSpec, widthName, engine, options, dir)
   let raw = { shifts: [], boxes: [] }
   if (opened) {
     raw = await opened.page
-      .evaluate(() => ({ shifts: window.__shifts || [], boxes: window.__boxes || [] }))
+      .evaluate(() => ({
+        shifts: window.__shifts || [],
+        boxes: window.__boxes || [],
+        truncated: Boolean(window.__boxesTruncated),
+      }))
       .catch(() => raw)
     const video = opened.page.video()
     await opened.close()
@@ -407,12 +411,18 @@ async function measure(browser, base, pageSpec, widthName, engine, options, dir)
     viewport: [width, height],
     engine,
     error,
-    cannotRun: Boolean(error),
+    cannotRun: cannotMeasure(engine, raw.truncated, error),
     missed,
+    truncated: Boolean(raw.truncated),
     note:
       engine === "webkit"
-        ? "WebKit score is the layout-box approximation. Throughput was not limited; each request waited 562.5 ms."
-        : "",
+        ? "WebKit score is the layout-box approximation. Throughput was not limited; each request waited 562.5 ms." +
+          (raw.truncated
+            ? " Position changes under the movement limit were dropped after 400, so this score is incomplete."
+            : "")
+        : raw.truncated
+          ? "Position changes under the movement limit were dropped after 400. A change at or above that limit is still recorded."
+          : "",
     video: options.video ? `${pageSpec.name}-${widthName}-${engine}.webm` : "",
     unexpectedCls: sessionScore(classified.scored),
     shifts: classified.scored,

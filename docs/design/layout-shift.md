@@ -99,7 +99,10 @@ What else the source suggested, and what the same run did with it:
    recorded. WebKit has no such API; it
    samples layout boxes (offset, not transform) and scores those moves with
    the same session window. The two numbers are not interchangeable, and the
-   note says which is which.
+   note says which is which. The diagnostic log keeps 400 position changes.
+   A later change at or above the movement limit is still recorded. Dropping
+   a smaller change after that makes the WebKit score incomplete, and that
+   run exits 2.
 6. The observer is installed before navigation. Shifts from the first byte
    until the first flow step are unexpected, including a font that swaps while
    the page is still settling. Waiting for fonts is not the start of the score.

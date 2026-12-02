@@ -8,9 +8,12 @@ import { JSDOM } from "jsdom"
 import {
   SLOW_4G,
   approxShiftValue,
+  cannotMeasure,
   classifyRun,
   controlMoves,
   exitStatus,
+  keepSampledMove,
+  pageScript,
   interactiveMoves,
   isExpected,
   markExpected,
@@ -285,9 +288,7 @@ test("the removal observer watches document before the root exists", () => {
     requestAnimationFrame() {},
     MutationObserver: RecordingObserver,
   })
-  new Script(
-    `${rememberRemoval}\n${stampedRegion}\n${observeShifts}\nobserveShifts()\n`,
-  ).runInContext(context)
+  new Script(pageScript()).runInContext(context)
   assert.equal(observers.length, 1)
   assert.equal(observers[0].target, document)
   context.window.__shiftWatch.region = ".workspace-content"
@@ -304,6 +305,67 @@ test("the removal observer watches document before the root exists", () => {
   assert.equal(row.attrs["data-shift-was-in-region"], ".workspace-content")
 })
 
+test("a move at the limit is kept after the diagnostic log is full", () => {
+  assert.equal(keepSampledMove(399, 1, 2, 8), true)
+  assert.equal(keepSampledMove(400, 1, 2, 8), false)
+  assert.equal(keepSampledMove(400, 0, 38, 8), true)
+  assert.equal(cannotMeasure("webkit", true, ""), true)
+  assert.equal(cannotMeasure("chromium", true, ""), false)
+  assert.equal(cannotMeasure("chromium", false, "closed"), true)
+})
+
+test("the sampler still records a large move after 400 small ones", () => {
+  let frame = () => {}
+  const button = {
+    tagName: "BUTTON",
+    id: "",
+    classList: [],
+    dataset: {},
+    parentElement: null,
+    offsetLeft: 0,
+    offsetTop: 0,
+    offsetParent: null,
+    offsetWidth: 20,
+    offsetHeight: 20,
+    closest(selector) {
+      return String(selector).includes("data-shift-outline") ? null : button
+    },
+    getAttribute() {
+      return ""
+    },
+  }
+  const context = createContext({
+    document: {
+      documentElement: {},
+      querySelectorAll() {
+        return [button]
+      },
+    },
+    window: {},
+    performance: { now: () => button.offsetTop },
+    requestAnimationFrame(callback) {
+      frame = callback
+    },
+    MutationObserver: class {
+      observe() {}
+    },
+  })
+  new Script(pageScript(8)).runInContext(context)
+  frame()
+  for (let step = 0; step < 500 && !context.window.__boxesTruncated; step += 1) {
+    button.offsetTop += 1
+    frame()
+  }
+  assert.equal(context.window.__boxesTruncated, true)
+  const kept = context.window.__boxes.length
+  button.offsetTop += 38
+  frame()
+  assert.equal(context.window.__boxes.length, kept + 1)
+  const move = context.window.__boxes.at(-1).sources[0]
+  assert.equal(move.to.y - move.from.y, 38)
+  assert.equal(move.interactive, true)
+})
+
 test("the page script parses with the helpers it calls", () => {
-  new Script(`${rememberRemoval}\n${stampedRegion}\n${observeShifts}\nobserveShifts()\n`)
+  new Script(pageScript())
 })
