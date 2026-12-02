@@ -242,6 +242,7 @@ test("the legacy seed preserves the existing non-model work's relative order", (
         mcpServers: "0",
         rails: "0",
         browserTabs: "0",
+        questions: "0",
         panels: "0",
         waitingRows: "0",
         streams: "0",

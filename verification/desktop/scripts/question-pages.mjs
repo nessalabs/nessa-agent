@@ -20,6 +20,9 @@ Checks, per engine:
               reads "You decided" with Change, and nothing is sent
   change      Change gives the pick back to the radios
   whole       deciding the last page sends one answer and the pages leave
+  layout      the question, Your answer and its card share one left edge, the
+              page never scrolls sideways, and Decide stays in the window,
+              at 1200×820 and at 720×560
   side        ⌘\\ hides the list and shows it again
   full        an ask with a background folds it under Description, and its
               steps under "What … did"
@@ -98,6 +101,43 @@ await main(meta, async ({ options, rep, url }) => {
       const text = await on(page1).innerText()
       if (!text.includes("1 of 3")) throw new Error(`the page reads ${text}`)
       await shoot(page, "page-1")
+    })
+    await attempt(rep, { ...base, name: "layout" }, async () => {
+      for (const size of [null, { width: 720, height: 560 }]) {
+        if (size) await page.setViewportSize(size)
+        await page.waitForTimeout(250)
+        const read = await on(page1).evaluate((frame) => {
+          const left = (element) => {
+            const range = document.createRange()
+            range.selectNodeContents(element)
+            return range.getBoundingClientRect().left
+          }
+          const scroll = frame.closest(".decisions-view-scroll")
+          const send = frame
+            .querySelector("[data-decisions-send]")
+            .getBoundingClientRect()
+          return {
+            edges: [
+              left(frame.querySelector("[data-decisions-question]")),
+              left(frame.querySelector(".decisions-view-label")),
+              frame.querySelector(".decisions-view-card").getBoundingClientRect().left,
+            ],
+            sideways: scroll.scrollWidth - scroll.clientWidth,
+            send: { right: send.right, bottom: send.bottom },
+            viewport: { width: innerWidth, height: innerHeight },
+          }
+        })
+        const at = size ? `${size.width}×${size.height}` : "1200×820"
+        if (Math.max(...read.edges) - Math.min(...read.edges) > 1)
+          throw new Error(`at ${at} the edges are ${read.edges.join(", ")}`)
+        if (read.sideways > 1) throw new Error(`at ${at} the page scrolls sideways`)
+        if (
+          read.send.right > read.viewport.width ||
+          read.send.bottom > read.viewport.height
+        )
+          throw new Error(`at ${at} Decide is outside the window`)
+      }
+      await page.setViewportSize({ width: 1200, height: 820 })
     })
     await attempt(rep, { ...base, name: "decide" }, async () => {
       await on(page1).locator("[data-decisions-choice='Staging'] input").click()

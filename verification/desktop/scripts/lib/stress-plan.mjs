@@ -369,6 +369,10 @@ export const KNOBS = {
     default: 1,
     what: "typed turns checked in the turn-origin audit (person, the window's client, not spoken) and as a turn span exported to a fake OpenTelemetry collector, with none of the message's words",
   },
+  questions: {
+    default: 1,
+    what: "times an agent asks a native two-field question: the chat shows one card that says it asks 2 questions, Answer opens Needs you on the first page, each page is decided alone and nothing goes before the last, one answer then carries both picks, and the list row stops listing it; an agent whose binding takes no questions fails the turn instead",
+  },
   raises: {
     default: 1,
     what: "times the shield raises the main chat from Ask to Full while its turn waits on a review: the agent takes Full mid-turn, the open review is allowed by the raise, and the turn asks nothing more",
@@ -573,6 +577,8 @@ export function plan(knobs, accessScenario = "full", agent = "claude") {
   }))
   // Browser tabs share the window without changing what an existing seed replays.
   add(knobs.browserTabs, () => ({ kind: "browserTab" }))
+  // After the shuffle, so the new knob does not reshuffle a seed.
+  add(knobs.questions, () => ({ kind: "question" }))
   // Preset checks keep their original model. Positive model changes (a
   // `model` step, a `picker` step's bar, and the model an `appMode` step picks
   // under Simple's +) follow that work, using Ask before their review; chaos

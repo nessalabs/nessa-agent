@@ -25,6 +25,8 @@
  * | waiting | outcome cancelled, a `cancelled` branch, turn not cancelled | that branch |
  * | waiting | outcome cancelled, no branch, or the turn is cancelled | stop `cancelled` |
  * | waiting | an answer that is not a selection or a cancellation | the turn fails |
+ * | running | question | ACP's form elicitation is sent, one field per thing asked, waiting |
+ * | waiting, question | accepted, declined or cancelled | the result is kept under `save` when given, then the steps after |
  * | running | fail | the turn fails; chunks and calls already sent stay sent |
  * | running | usage-limit | the selected harness's terminal usage-limit RPC error; no successful completion |
  * | running | auth-required | ACP's `-32000` Authentication required, as a signed-out harness answers; no successful completion |
@@ -118,6 +120,7 @@ const FIELDS = {
   "sign-in-expired": ["do"],
   "wait-cancel": ["do"],
   end: ["do"],
+  question: ["do", "message", "fields"],
 }
 
 /** What an ACP plan entry's status may say, and how long a scripted plan may be. */
@@ -128,7 +131,12 @@ const MAX_PLAN_STEPS = 256
 const OPTIONAL = {
   text: ["continues"],
   tool: ["server", "save", "times", "title", "keepErrors"],
+  question: ["save"],
 }
+
+/** The most things one scripted question asks, and options one field offers. */
+const MAX_QUESTION_FIELDS = 4
+const MAX_QUESTION_OPTIONS = 6
 
 /** The modes, by harness, in which the harness asks for nothing. */
 export const FULL_ACCESS = { claude: "bypassPermissions", codex: "agent-full-access" }
@@ -284,8 +292,88 @@ function parseStep(step, branch) {
     case "version-review":
     case "opencode-resource-review":
       return { do: step.do, on: answers(step.on) }
+    case "question":
+      return questionStep(step)
     default:
       return { do: step.do }
+  }
+}
+
+function questionStep(step) {
+  if (typeof step.message !== "string" || step.message === "")
+    throw new Error("a question needs a message")
+  if (
+    !Array.isArray(step.fields) ||
+    step.fields.length === 0 ||
+    step.fields.length > MAX_QUESTION_FIELDS
+  )
+    throw new Error(`a question asks 1 to ${MAX_QUESTION_FIELDS} fields`)
+  const keys = new Set()
+  const fields = step.fields.map((field) => {
+    if (!plain(field) || typeof field.key !== "string" || field.key === "")
+      throw new Error("a question field has a key")
+    if (keys.has(field.key)) throw new Error(`two question fields are ${field.key}`)
+    keys.add(field.key)
+    if (typeof field.prompt !== "string" || field.prompt === "")
+      throw new Error("a question field has a prompt")
+    if (
+      !Array.isArray(field.options) ||
+      field.options.length === 0 ||
+      field.options.length > MAX_QUESTION_OPTIONS ||
+      field.options.some(
+        (option) =>
+          !plain(option) ||
+          typeof option.value !== "string" ||
+          option.value === "" ||
+          typeof option.label !== "string" ||
+          option.label === "",
+      )
+    )
+      throw new Error(
+        `a question field offers 1 to ${MAX_QUESTION_OPTIONS} options with a value and label`,
+      )
+    return {
+      key: field.key,
+      prompt: field.prompt,
+      options: field.options.map(({ value, label }) => ({ value, label })),
+    }
+  })
+  return {
+    do: "question",
+    message: step.message,
+    fields,
+    ...(Object.hasOwn(step, "save") ? { save: saveName(step.save) } : {}),
+  }
+}
+
+function saveName(name) {
+  if (typeof name !== "string" || !/^[A-Za-z0-9_-]+$/.test(name))
+    throw new Error("a saved name is letters, digits, - and _")
+  return name
+}
+
+/** ACP's form elicitation for a scripted question: one field per thing asked. */
+export function questionParams(step, sessionId) {
+  return {
+    sessionId,
+    mode: "form",
+    message: step.message,
+    requestedSchema: {
+      type: "object",
+      properties: Object.fromEntries(
+        step.fields.map((field) => [
+          field.key,
+          {
+            type: "string",
+            description: field.prompt,
+            oneOf: field.options.map((option) => ({
+              const: option.value,
+              title: option.label,
+            })),
+          },
+        ]),
+      ),
+    },
   }
 }
 
@@ -829,6 +917,20 @@ async function runStep(step, ctx) {
       return { stopReason: "cancelled" }
     case "end":
       return { stopReason: "end_turn" }
+    case "question": {
+      if (ctx.cancelled()) return { stopReason: "cancelled" }
+      if (!ctx.requestQuestion) return { fail: "this agent cannot ask a question" }
+      let result
+      try {
+        result = await ctx.requestQuestion(questionParams(step, ctx.sessionId))
+      } catch (error) {
+        if (ctx.cancelled()) return { stopReason: "cancelled" }
+        return { fail: error.message }
+      }
+      if (ctx.cancelled()) return { stopReason: "cancelled" }
+      if (step.save) ctx.saved.set(step.save, result)
+      return null
+    }
     default:
       return { fail: `unknown step ${step.do}` }
   }
