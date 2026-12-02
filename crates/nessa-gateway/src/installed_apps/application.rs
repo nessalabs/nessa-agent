@@ -318,6 +318,8 @@ pub struct InstalledApps {
     /// One install or uninstall at a time, from its first read to its last
     /// record: what a change read is still there when it changes it.
     changes: tokio::sync::Mutex<()>,
+    /// The room every connection's held transfers share.
+    transfer_room: Arc<super::transfer::TransferRoom>,
 }
 
 /// A package and what the verifier found in it.
@@ -333,7 +335,13 @@ impl InstalledApps {
             audit,
             credentials: None,
             changes: tokio::sync::Mutex::new(()),
+            transfer_room: Arc::default(),
         }
+    }
+
+    /// The transfers of one new connection, in the gateway's shared room.
+    pub fn connection_transfers(&self) -> super::transfer::Transfers {
+        super::transfer::Transfers::new(Arc::clone(&self.transfer_room))
     }
 
     /// Issue and revoke app credentials through `credentials`. Without it,
