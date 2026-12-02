@@ -10312,7 +10312,7 @@ const steps = {
       name: `stress-chats-r${step.index ?? 0}-s${run.knobs.seed}`,
     })
     if (!made) return
-    const chats = []
+    const chats = new Map()
     for (const word of ["Beta", "Alpha"]) {
       const id = randomUUID()
       run.checked.push(id)
@@ -10324,51 +10324,49 @@ const steps = {
       const said = prompt(run, STRESS.reply, step, ` ${word}`)
       await run.client.conversation.submit(run.client.conversation.prepare(id, said))
       await settled(run, id, new Set(), said, "completed", failures)
-      chats.push(id)
+      chats.set(id, said)
     }
     if (failures.length) return
     await chooseLayout(page, "Issues")
     try {
       await page.locator(".issues-side").waitFor({ timeout: 15_000 })
+      const projectSelector = `${css.projectPage}[data-project="${made.channelId}"]`
+      const project = page.locator(projectSelector)
+      const tabs = project.locator(css.projectTab)
       const tabIds = () =>
-        page
-          .locator(css.projectTab)
-          .evaluateAll((tabs) => tabs.map((each) => each.getAttribute("data-tab")))
+        tabs.evaluateAll((tabs) => tabs.map((each) => each.getAttribute("data-tab")))
       const front = () =>
-        page
+        project
           .locator(`${css.projectTab}[aria-selected="true"]`)
           .getAttribute("data-tab", { timeout: 2_000 })
           .catch(() => null)
-      const frontIs = (want) =>
-        waitFor(async () => {
-          const at = await front()
-          return typeof want === "function" ? want(at) : at === want
-        }, 10_000)
+      const frontIs = (want) => waitFor(async () => (await front()) === want, 10_000)
       await page
-        .locator(css.issuesProjectRow, { hasText: made.name })
-        .first()
+        .locator(css.issuesProjectRow, {
+          has: page.getByText(made.name, { exact: true }),
+        })
         .click({ timeout: 10_000 })
-      await page.locator(css.projectPage).waitFor({ timeout: 10_000 })
+      await project.waitFor({ timeout: 10_000 })
       if (await page.locator(".project-tabs-name").count())
         failures.push("the tab strip still names the project")
       await openProjectTab(page, "Chats")
       if (!(await frontIs("chats")))
         failures.push(`+ Chats left ${await front()} in front`)
-      const rows = page.locator(".project-chats-row")
+      const rows = project.locator(".project-chats-row")
       const listed = await waitFor(async () => (await rows.count()) >= 2, 15_000)
       if (!listed) {
         failures.push(`the Chats tab lists ${await rows.count()} chats, not the 2 made`)
         return
       }
-      const heading = await page.locator(".project-chats-title").innerText()
+      const heading = await project.locator(".project-chats-title").innerText()
       if (heading.trim() !== "Chats")
         failures.push(`the Chats heading reads ${JSON.stringify(heading)}, not "Chats"`)
       await projectChatsShot(run, "list")
-      const earlier = page.locator(
+      const earlier = project.locator(
         '.project-chats-group[data-group="earlier"] .project-chats-row',
       )
       await earlier.first().click()
-      const peek = page.locator(".project-peek")
+      const peek = project.locator(".project-peek")
       const peeked = await peek
         .waitFor({ timeout: 10_000 })
         .then(() => true)
@@ -10401,37 +10399,87 @@ const steps = {
       if (!shut) failures.push("Escape did not close the peek")
       if ((await front()) !== "chats")
         failures.push(`closing the peek left ${await front()} in front`)
-      await earlier.first().click()
-      await peek.waitFor({ timeout: 10_000 })
-      const opening = await peek.getAttribute("data-peek")
-      await page.getByRole("button", { name: "Open as a tab", exact: true }).click()
-      if (!(await frontIs((at) => at?.startsWith("chat:") ?? false)))
-        failures.push(`Open as a tab fronted ${await front()}, not a chat tab`)
+      const opening = await earlier.first().getAttribute("data-chat", { timeout: 10_000 })
+      const said = chats.get(opening)
+      if (said === undefined) {
+        failures.push(
+          `the chat picked for expansion was not made by this step: ${opening}`,
+        )
+        return
+      }
+      await earlier.and(project.locator(`[data-chat="${opening}"]`)).click()
+      const openedTab = `chat:${opening}`
+      await project
+        .locator(`.project-peek[data-peek="${opening}"]`)
+        .getByRole("button", { name: "Open as a tab", exact: true })
+        .click({ timeout: 10_000 })
+      const layout = await page
+        .waitForFunction(
+          ({ projectSelector, openedTab, said, css }) => {
+            const [project, ...otherProjects] = document.querySelectorAll(projectSelector)
+            if (!project || otherProjects.length) return false
+            const [selected, ...otherSelected] = project.querySelectorAll(
+              `${css.projectTab}[aria-selected="true"]`,
+            )
+            if (!selected || otherSelected.length || selected.dataset.tab !== openedTab)
+              return false
+            const sheet = project.querySelector(":scope > .project-tab-body")
+            if (!sheet || sheet.getAttribute("aria-labelledby") !== selected.id)
+              return false
+            const [pane, ...otherPanes] = sheet.querySelectorAll(
+              `:scope > .project-chat ${css.focusedPane}`,
+            )
+            if (!pane || otherPanes.length) return false
+            const [transcript, ...otherTranscripts] = pane.querySelectorAll(
+              css.transcript,
+            )
+            if (!transcript || otherTranscripts.length) return false
+            const bubble = [
+              ...transcript.querySelectorAll(
+                `${css.message}[data-role="user"] .workspace-bubble`,
+              ),
+            ].filter((each) => each.textContent?.trim() === said)
+            if (bubble.length !== 1 || !bubble[0].getClientRects().length) return false
+
+            const box = (el) => el?.getBoundingClientRect().toJSON() ?? null
+            const shown = (el) => !!el && el.getClientRects().length > 0
+            const rect = box(transcript)
+            if (
+              !rect.width ||
+              !rect.height ||
+              getComputedStyle(transcript).visibility !== "visible"
+            )
+              return false
+            return {
+              sheet: box(sheet),
+              nameShown: shown(pane.querySelector(".workspace-pane-name")),
+              closeShown: shown(pane.querySelector('[aria-label^="Close Pane"]')),
+              menu: box(pane.querySelector('[aria-label^="Pane Actions"]')),
+              transcript: rect,
+              tab: box(project.querySelector(css.projectTab)),
+            }
+          },
+          { projectSelector, openedTab, said, css },
+          { timeout: 10_000 },
+        )
+        .then(async (handle) => {
+          const value = await handle.jsonValue()
+          await handle.dispose()
+          return value
+        })
+        .catch((error) => {
+          if (error.name !== "TimeoutError") throw error
+          return null
+        })
       const opened = await tabIds()
       if (opened.includes("chats"))
         failures.push(`opening a chat kept the Chats tab: ${JSON.stringify(opened)}`)
-      if (!opened.includes(`chat:${opening}`))
+      if (!opened.includes(openedTab))
         failures.push(`opening ${opening} left the tabs ${JSON.stringify(opened)}`)
-      const layout = await page.evaluate(() => {
-        const box = (el) => el?.getBoundingClientRect() ?? null
-        const sheet = box(document.querySelector(".project-tab-body"))
-        const chat = document.querySelector(".project-chat")
-        const name = chat?.querySelector(".workspace-pane-name")
-        const close = chat?.querySelector('[aria-label^="Close Pane"]')
-        const menu = box(chat?.querySelector('[aria-label^="Pane Actions"]'))
-        const transcript = box(chat?.querySelector(".workspace-transcript"))
-        const tab = box(document.querySelector(".project-tab"))
-        const shown = (el) => !!el && el.getClientRects().length > 0
-        return {
-          sheet,
-          nameShown: shown(name),
-          closeShown: shown(close),
-          menu,
-          transcript,
-          tab,
-        }
-      })
-      if (!layout.sheet) failures.push("the chat tab's sheet is missing")
+      if (!layout)
+        failures.push(
+          `Open as a tab did not render the transcript for ${openedTab} in its focused pane (front: ${await front()})`,
+        )
       else {
         if (layout.nameShown) failures.push("a chat tab still shows its pane name")
         if (layout.closeShown) failures.push("a chat tab still shows the pane ×")
@@ -10443,9 +10491,9 @@ const steps = {
           failures.push(
             `the pane menu is not in the sheet's top-right corner: ${JSON.stringify(layout.menu)} in ${JSON.stringify(layout.sheet)}`,
           )
-        if (!layout.transcript || layout.transcript.top - layout.sheet.top > 24)
+        if (layout.transcript.top - layout.sheet.top > 24)
           failures.push(
-            `the transcript starts ${layout.transcript ? Math.round(layout.transcript.top - layout.sheet.top) : "?"} px below the sheet's top`,
+            `the transcript starts ${Math.round(layout.transcript.top - layout.sheet.top)} px below the sheet's top`,
           )
         if (!layout.tab || Math.abs(layout.tab.left - layout.sheet.left) > 1)
           failures.push(
