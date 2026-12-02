@@ -250,7 +250,8 @@
           "type": "string",
           "minLength": 1,
           "maxLength": 256,
-          "description": "Stable identifier for this identity."
+          "x-utf8MaxBytes": 256,
+          "description": "Stable identifier for this identity, at most 256 UTF-8 bytes. `x-utf8MaxBytes` is the gateway's identifier limit."
         },
         "kind": {
           "$ref": "#/$defs/PrincipalKind",

@@ -8,12 +8,13 @@ use cedar_policy::{
 use serde_json::{json, Value};
 use std::collections::{HashMap, HashSet};
 use std::str::FromStr;
-use std::sync::LazyLock;
+use std::sync::{Arc, LazyLock};
 
 use crate::application::{
     PermissionRulePolicyEvaluator, PermissionRuleUnavailable, RuleChange, RulePrincipal,
     RuleSettlement, StoredPermissionRule,
 };
+use crate::infrastructure::validated::Validated;
 use nessa_sdk::domain::agent_execution::permissions::PermissionEffect;
 
 const SCHEMA: &str = include_str!("schema.json");
@@ -61,6 +62,11 @@ fn validate(schema: &Schema, policies: &PolicySet) -> Result<(), PermissionRuleU
 
 static BUNDLE: LazyLock<Result<Bundle, PermissionRuleUnavailable>> = LazyLock::new(load);
 
+type RuleSets =
+    Validated<(), Vec<StoredPermissionRule>, Result<Arc<PolicySet>, PermissionRuleUnavailable>>;
+
+static RULE_SETS: LazyLock<RuleSets> = LazyLock::new(Validated::new);
+
 /// The Cedar evaluator for remembered permission rules.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct CedarPermissionRuleEvaluator;
@@ -92,13 +98,16 @@ impl PermissionRulePolicyEvaluator for CedarPermissionRuleEvaluator {
             return Ok(RuleSettlement::Ask);
         }
         let bundle = BUNDLE.as_ref().map_err(|_| PermissionRuleUnavailable)?;
-        let mut policies = bundle.policies.clone();
-        for rule in rules {
-            policies
-                .add(rule_policy(rule)?)
-                .map_err(|_| PermissionRuleUnavailable)?;
-        }
-        validate(&bundle.schema, &policies)?;
+        let policies = RULE_SETS.get(&(), rules, || {
+            let mut policies = bundle.policies.clone();
+            for rule in rules {
+                policies
+                    .add(rule_policy(rule)?)
+                    .map_err(|_| PermissionRuleUnavailable)?;
+            }
+            validate(&bundle.schema, &policies)?;
+            Ok(Arc::new(policies))
+        })?;
         let response = authorized(
             bundle,
             &policies,
@@ -356,6 +365,32 @@ mod tests {
                 .unwrap(),
             RuleSettlement::Ask
         );
+    }
+
+    #[test]
+    fn a_changed_rule_set_settles_by_its_own_rows() {
+        let evaluator = CedarPermissionRuleEvaluator;
+        let allow = [rule("rule-a", PermissionEffect::Allow, "Bash", "/work")];
+        let deny = [rule("rule-d", PermissionEffect::Deny, "Bash", "/work")];
+        let settle = |rules: &[StoredPermissionRule]| {
+            evaluator
+                .settle(RulePrincipal::Owner, "/work", "claude", "Bash", rules)
+                .unwrap()
+        };
+        for _ in 0..2 {
+            assert_eq!(
+                settle(&allow),
+                RuleSettlement::Allow {
+                    rule_id: "rule-a".to_owned()
+                }
+            );
+            assert_eq!(
+                settle(&deny),
+                RuleSettlement::Deny {
+                    rule_id: "rule-d".to_owned()
+                }
+            );
+        }
     }
 
     #[test]

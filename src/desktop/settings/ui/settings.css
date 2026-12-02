@@ -1709,11 +1709,13 @@ html:not(.dark) :is(.settings, .settings-surface) .settings-card {
 /* Apps: an app row's buttons side by side. */
 .settings-installed-app-actions {
   display: inline-flex;
+  align-items: center;
   gap: 6px;
 }
 .settings-installed-app-grants {
-  display: flex;
+  display: inline-flex;
   gap: 16px;
+  margin-inline-end: 10px;
   color: var(--desktop-muted, currentColor);
   font-size: var(--desktop-text-footnote);
 }

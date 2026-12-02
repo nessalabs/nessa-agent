@@ -1,7 +1,8 @@
 import { strict as assert } from "node:assert"
 import { test } from "node:test"
 
-import { KNOBS, describe, knobsFrom, plan, random, selectedPlan } from "./stress-plan.mjs"
+import { random } from "./seeded-random.mjs"
+import { KNOBS, describe, knobsFrom, plan, selectedPlan } from "./stress-plan.mjs"
 
 test("the same numbers and seed give the same plan, and another seed another", () => {
   const knobs = knobsFrom({}, {})
@@ -274,6 +275,7 @@ test("the legacy seed preserves the existing non-model work's relative order", (
         zooms: "0",
         dynamicApps: "0",
         appDesktops: "0",
+        outsideKeys: "0",
         chatDetails: "0",
         publishes: "0",
         seeThroughs: "0",

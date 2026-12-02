@@ -705,8 +705,15 @@ const appTransfer = (() => {
 })()
 rs += `pub const MAX_APP_TRANSFER_BYTES: u64 = ${appTransfer.maxBytes};\n`
 rs += `pub const MAX_APP_TRANSFER_PART_BYTES: usize = ${appTransfer.partBytes};\n`
+// The gateway refuses a principal id over this many UTF-8 bytes; a caller that
+// builds one (an outside app's key) clips to it.
+const maxPrincipalIdBytes = schema.$defs.ProductPrincipal.properties.id["x-utf8MaxBytes"]
+if (!Number.isSafeInteger(maxPrincipalIdBytes) || maxPrincipalIdBytes <= 0)
+  throw new Error("Invalid principal id bound")
+rs += `pub const MAX_PRINCIPAL_ID_BYTES: usize = ${maxPrincipalIdBytes};\n`
 const bounds = {
   maxOrdinaryResponseBytes,
+  maxPrincipalIdBytes,
   maxAppTransferBytes: appTransfer.maxBytes,
   maxAppTransferPartBytes: appTransfer.partBytes,
   maxPlanSteps: planSteps,

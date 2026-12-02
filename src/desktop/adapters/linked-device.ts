@@ -11,6 +11,7 @@
  * (`share_target_not_paired`); this only decides what is offered.
  */
 import type { CredentialMetadata } from "@nessa/client"
+import { isOutsidePrincipal } from "../installed-apps/model/outside-keys"
 import type { LinkedDevice } from "../model/linked-device"
 
 /** `credential` as a linked device, or nothing. The session's own is never one. */
@@ -18,7 +19,12 @@ export function linkedDeviceOf(
   credential: CredentialMetadata,
   sessionId: string,
 ): LinkedDevice | undefined {
-  if (credential.revokedAt !== null || credential.id === sessionId) return undefined
+  if (
+    credential.revokedAt !== null ||
+    credential.id === sessionId ||
+    isOutsidePrincipal(credential.principalId)
+  )
+    return undefined
   const actions = credential.grants.map((grant) => grant.action).join(" ")
   const fullAccess = actions === OWNER_PHONE_ACTIONS
   if (!fullAccess && actions !== "conversation.read") return undefined
