@@ -6,8 +6,7 @@ use nessa_protocol::conversation::domain::{
     ConversationApprovalMode, ConversationId, LATEST_TIME_MS,
 };
 use nessa_protocol::conversation::plan::{
-    checked, finished, is_plan_call, plan_arguments, ConversationAgentPlan, ConversationPlanStep,
-    PLAN_SERVER, PLAN_TOOL,
+    checked, finished, ConversationAgentPlan, ConversationPlanStep,
 };
 use nessa_protocol::conversation::view::{
     ConversationAnswerOption, ConversationApprovalModeChangeView, ConversationArtifact,
@@ -343,40 +342,44 @@ pub struct Projection {
     /// clipped tool id, so a call's later updates find it without a scan.
     /// Rows only leave with their message, and the map is rebuilt then.
     tool_rows: HashMap<(String, String), usize>,
-    /// Each `update_plan` call heard, by execution and clipped tool id, in
-    /// the order first heard. Kept when the call's row is let go, so a plan
-    /// outlives the turns the view lists and a replayed older call does not
-    /// pass a newer one.
-    plan_calls: HashMap<(String, String), u64>,
-    /// The newest plan call accepted: completed, with a plan
-    /// `nessa_protocol::conversation::plan::checked` accepts. Read into
-    /// [`ConversationView::plan`] when the view is read.
-    plan: Option<AcceptedPlan>,
+    /// The plan the conversation's history holds ([`SessionSnapshot::plan`]),
+    /// as `update_plan` recorded it. Read into [`ConversationView::plan`]
+    /// when the view is read; the projection never makes one.
+    plan: Option<SavedPlan>,
     /// The turns folded here that the person started ([`starts_turn`]), read
     /// from their records, which the view's messages do not carry.
     person_turns: HashSet<String>,
-    /// What the turns before the window said of the plan, as far as they
-    /// were read. A replacement from the same history carries it, so only
-    /// the turns that have since left the window are read again.
-    plan_seed: PlanSeed,
-}
-
-/// The plan as the first `scanned` turns of a history left it.
-#[derive(Clone, Debug, Default)]
-struct PlanSeed {
-    scanned: usize,
-    plan: Option<AcceptedPlan>,
 }
 
 #[derive(Clone, Debug)]
-struct AcceptedPlan {
-    order: u64,
+struct SavedPlan {
     execution_id: String,
-    tool_id: String,
+    sequence: u64,
     steps: Vec<ConversationPlanStep>,
     /// A turn the person started came after the plan's own. Kept here, not
     /// read off the listed turns alone, which may have let that turn go.
     superseded: bool,
+}
+
+/// The history's plan, with whether a turn the person started came after
+/// its own: the turns are read from the newest back to the plan's, and
+/// stop at the first such turn.
+fn saved_plan(snapshot: &SessionSnapshot) -> Option<SavedPlan> {
+    let record = snapshot.plan.as_ref()?;
+    let value = serde_json::from_str::<serde_json::Value>(record.steps.as_str()).ok()?;
+    let steps = checked(serde_json::json!({ "steps": value })).ok()?;
+    let superseded = snapshot
+        .invocations
+        .iter()
+        .rev()
+        .take_while(|invocation| invocation.request.execution_id != record.turn)
+        .any(starts_turn);
+    Some(SavedPlan {
+        execution_id: record.turn.as_str().to_owned(),
+        sequence: record.sequence,
+        steps,
+        superseded,
+    })
 }
 
 /// A turn the person started, themselves or through an app on their behalf:
@@ -750,7 +753,6 @@ pub fn retained_view(
         HashSet::new(),
         revision,
         None,
-        None,
     );
     projection.transcript_state(status.view_state().into_view());
     // The fold records the provider the conversation was opened under. A
@@ -835,7 +837,7 @@ impl Projection {
         capabilities: ConversationCapabilities,
         snapshot: Option<&SessionSnapshot>,
     ) -> Self {
-        Self::from_snapshot(id, capabilities, snapshot, HashSet::new(), None, None)
+        Self::from_snapshot(id, capabilities, snapshot, HashSet::new(), None)
     }
 
     fn from_snapshot(
@@ -844,7 +846,6 @@ impl Projection {
         snapshot: Option<&SessionSnapshot>,
         live_here: HashSet<String>,
         carried_unfinished: Option<HashSet<String>>,
-        carried_seed: Option<PlanSeed>,
     ) -> Self {
         Self::from_snapshot_with_epoch(
             id,
@@ -853,7 +854,6 @@ impl Projection {
             live_here,
             Uuid::new_v4(),
             carried_unfinished,
-            carried_seed,
         )
     }
 
@@ -864,7 +864,6 @@ impl Projection {
         live_here: HashSet<String>,
         epoch: Uuid,
         carried_unfinished: Option<HashSet<String>>,
-        carried_seed: Option<PlanSeed>,
     ) -> Self {
         let history_accepted = carried_unfinished.is_some() || snapshot.is_some();
         let unfinished_at_fold = match carried_unfinished {
@@ -893,10 +892,8 @@ impl Projection {
                 .map(|snapshot| steering_points(&snapshot.invocations))
                 .unwrap_or_default(),
             tool_rows: HashMap::new(),
-            plan_calls: HashMap::new(),
-            plan: None,
+            plan: snapshot.and_then(saved_plan),
             person_turns: HashSet::new(),
-            plan_seed: PlanSeed::default(),
             view: ConversationView {
                 selection: None,
                 approval_mode_change: None,
@@ -964,10 +961,6 @@ impl Projection {
         if let Some(snapshot) = snapshot {
             // The turns before the window are read as earlier turns.
             projection.view.earlier = snapshot.invocations.len() > MAX_MESSAGES;
-            projection.seed_plan(
-                &snapshot.invocations[..snapshot.invocations.len().saturating_sub(MAX_MESSAGES)],
-                carried_seed,
-            );
             // The turn running here is listed however many turns came after
             // it: it is the one a person stops, and a queue longer than the
             // window would otherwise hide it (`ensure_message` never drops it).
@@ -1092,18 +1085,12 @@ impl Projection {
             .into_iter()
             .collect();
         let carried = self.continued_unfinished(active);
-        let seed = self
-            .committed_position
-            .as_ref()
-            .filter(|(current, ..)| current == incarnation)
-            .map(|_| self.plan_seed.clone());
         let mut next = Self::from_snapshot(
             self.view.conversation_id.clone(),
             self.view.capabilities.clone(),
             snapshot,
             active_set,
             carried,
-            seed,
         )
         .with_tool_uis(self.tool_uis.clone());
         next.epoch = self.epoch;
@@ -2019,99 +2006,10 @@ impl Projection {
                         ToolStatus::Pending | ToolStatus::Running => tool.ended_at_ms = None,
                     }
                 }
-                if is_plan_call(tool.mcp.as_ref()) {
-                    let accepted = (tool.status == "completed")
-                        .then(|| plan_arguments(tool))
-                        .flatten()
-                        .and_then(|arguments| checked(arguments).ok());
-                    let call = (tool.execution_id.clone(), tool.tool_id.clone());
-                    self.observe_plan(call, accepted);
-                }
             }
         }
         self.bump();
     }
-    /// A plan call's newest report: `accepted` holds its plan once it
-    /// completed with one the plan's own check accepts. The newest call
-    /// heard that was accepted is the plan; when that call is reported again
-    /// and no longer accepted, there is none until another is.
-    fn observe_plan(
-        &mut self,
-        call: (String, String),
-        accepted: Option<Vec<ConversationPlanStep>>,
-    ) {
-        let next = self.plan_calls.len() as u64;
-        let order = *self.plan_calls.entry(call.clone()).or_insert(next);
-        let current = self.plan.as_ref().map(|plan| plan.order);
-        match accepted {
-            Some(steps) if current.is_none_or(|current| order >= current) => {
-                let superseded = current == Some(order)
-                    && self.plan.as_ref().is_some_and(|plan| plan.superseded);
-                self.plan = Some(AcceptedPlan {
-                    order,
-                    execution_id: call.0,
-                    tool_id: call.1,
-                    steps,
-                    superseded,
-                });
-            }
-            None if current == Some(order) => self.plan = None,
-            _ => {}
-        }
-    }
-
-    /// The plan as the turns before the window left it: the newest of them
-    /// with an accepted plan call, read alone. Only a turn that made a plan
-    /// call is read, and only the turns `carried` has not read already, so
-    /// each turn's events are read once while the history grows.
-    fn seed_plan(&mut self, records: &[InvocationRecord], carried: Option<PlanSeed>) {
-        let plans = |record: &InvocationRecord| {
-            record.events.iter().any(|event| match event.update() {
-                ExecutionUpdate::Tool(update) => update
-                    .mcp_tool()
-                    .is_some_and(|tool| tool.server() == PLAN_SERVER && tool.tool() == PLAN_TOOL),
-                _ => false,
-            })
-        };
-        let mut seed = carried
-            .filter(|seed| seed.scanned <= records.len())
-            .unwrap_or_default();
-        let fresh = &records[seed.scanned..];
-        let found = fresh
-            .iter()
-            .enumerate()
-            .rev()
-            .filter(|(_, record)| plans(record))
-            .find_map(|(at, record)| {
-                let mut alone = Projection::new(
-                    self.view.conversation_id.clone(),
-                    ConversationCapabilities::read_only(),
-                    None,
-                );
-                alone.record(record, false);
-                alone.plan.map(|plan| (at, plan))
-            });
-        match found {
-            Some((at, mut plan)) => {
-                plan.order = 0;
-                plan.superseded = fresh[at + 1..].iter().any(starts_turn);
-                seed.plan = Some(plan);
-            }
-            None => {
-                if let Some(plan) = seed.plan.as_mut() {
-                    plan.superseded |= fresh.iter().any(starts_turn);
-                }
-            }
-        }
-        seed.scanned = records.len();
-        if let Some(plan) = seed.plan.clone() {
-            self.plan_calls
-                .insert((plan.execution_id.clone(), plan.tool_id.clone()), 0);
-            self.plan = Some(plan);
-        }
-        self.plan_seed = seed;
-    }
-
     /// The listed message at `leaving` is let go: if it started a turn after
     /// the plan's, the plan keeps that it was superseded.
     fn note_leaving(&mut self, leaving: usize) {
@@ -2156,7 +2054,7 @@ impl Projection {
             )
         });
         Some(ConversationAgentPlan {
-            version: format!("{}/{}", plan.execution_id, plan.tool_id),
+            version: format!("{}/{}", plan.execution_id, plan.sequence),
             execution_id: plan.execution_id.clone(),
             steps: plan.steps.clone(),
             running,

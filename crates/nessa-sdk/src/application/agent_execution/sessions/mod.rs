@@ -97,6 +97,7 @@ mod leases;
 mod manager;
 mod message_commit_clock;
 mod notes;
+mod plans;
 pub use committed_changes::{ChangeWatchError, ChangeWatchState, CommittedChangeWatch};
 pub(crate) mod records;
 mod retained;
@@ -130,6 +131,7 @@ pub use notes::{
     HostMark, NoteCandidates, NoteDelivery, NoteId, NoteIdentity, NoteRecord, NoteRequest,
     NoteRetiredRecord, NoteRetirement, NoteRetirementReason, NoteState, NoteText, NoteValueError,
 };
+pub use plans::{PlanRecord, PlanRecordError, PlanSteps, PlanValueError};
 pub use storage::{
     CancellationDecision, CommittedSession, DeclineDecision, InvocationCancellationEvent,
     InvocationRecord, InvocationSchedulingEvent, ProviderContext, QueueHistoryRecord,

@@ -176,11 +176,14 @@ pub enum AccessAction {
     /// Write the guide for that change: the owner, or a turn of the owner's
     /// agent (`set_change_guide`).
     ChangesGuideWrite,
+    /// Record the agent's plan for its own conversation (`update_plan`):
+    /// any turn of the owner's agent. A person never writes it.
+    PlanWrite,
 }
 
 impl AccessAction {
     /// Every action, in declaration order.
-    pub const ALL: [Self; 32] = [
+    pub const ALL: [Self; 33] = [
         Self::AgentTools,
         Self::ReadTurns,
         Self::CloseCreated,
@@ -213,6 +216,7 @@ impl AccessAction {
         Self::TerminalUse,
         Self::ChangesRead,
         Self::ChangesGuideWrite,
+        Self::PlanWrite,
     ];
 
     /// The action's name, as the policy spells it.
@@ -250,6 +254,7 @@ impl AccessAction {
             Self::TerminalUse => "terminal.use",
             Self::ChangesRead => "changes.read",
             Self::ChangesGuideWrite => "changes.guide_write",
+            Self::PlanWrite => "plan.write",
         }
     }
 }

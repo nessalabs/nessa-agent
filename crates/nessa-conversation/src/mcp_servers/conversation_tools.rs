@@ -367,7 +367,7 @@ Use this server to coordinate multi-thread work and desktop layout.\n\n\
             };
             let mut delivered = None;
             let result = if super::plan_tool::is_plan_tool(&tool) {
-                match super::plan_tool::run(arguments) {
+                match super::plan_tool::run(service, source, call, arguments, stop).await {
                     Ok(value) => answer(value),
                     Err(code) => failed(&code),
                 }

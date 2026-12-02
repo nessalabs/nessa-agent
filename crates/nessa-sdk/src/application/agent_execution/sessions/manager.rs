@@ -1953,6 +1953,35 @@ impl SessionManager {
             .map_err(NoteRecordError::Storage)?;
         Ok(record)
     }
+    /// Record the agent's plan for `turn`, replacing the one before, under
+    /// the lock every other fact of the conversation is recorded under. The
+    /// host decides what a valid plan is and passes only plans it accepted.
+    ///
+    /// A retained plan is written at once, and a write that fails leaves it
+    /// retained for the next save: [`PlanRecordError::Storage`].
+    ///
+    /// # Errors
+    /// [`PlanRecordError::NotLoaded`] before the conversation is loaded;
+    /// [`PlanRecordError::UnknownTurn`] for a turn it does not hold;
+    /// [`PlanRecordError::Storage`] when retained but not saved.
+    pub async fn record_plan(
+        &self,
+        turn: ExecutionId,
+        steps: super::PlanSteps,
+    ) -> Result<super::PlanRecord, super::PlanRecordError> {
+        let mut evidence = self.evidence.lock().await;
+        let snapshot = evidence
+            .observed()
+            .ok_or(super::PlanRecordError::NotLoaded)?;
+        let record = super::plans::next(snapshot, turn, steps)?;
+        evidence
+            .record(vec![SessionChange::Plan(record.clone())])
+            .map_err(super::PlanRecordError::Storage)?;
+        self.save_observed(&mut evidence)
+            .await
+            .map_err(super::PlanRecordError::Storage)?;
+        Ok(record)
+    }
     /// Ask back the note the host left under `mark`, under the lock a turn's
     /// admission takes its notes under, so a take and a withdraw never both
     /// happen: one of them is first.

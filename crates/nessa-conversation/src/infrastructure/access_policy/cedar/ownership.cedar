@@ -428,3 +428,18 @@ when {
     principal.id == resource.owner &&
     !resource.deleted
 };
+
+// Any turn of the owner's agent records the plan it keeps for its own
+// conversation (`update_plan`): it shows the person the work, and changes
+// nothing else.
+@id("agent.plan_write")
+permit (
+    principal is NessaConversation::AgentTurn,
+    action == NessaConversation::Action::"plan.write",
+    resource is NessaConversation::Conversation
+)
+when {
+    principal.organization == resource.organization &&
+    principal.id == resource.owner &&
+    !resource.deleted
+};

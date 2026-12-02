@@ -6,7 +6,7 @@ use crate::application::agent_execution::executions::{
 };
 use crate::application::agent_execution::sessions::{
     ArtifactName, ArtifactRecord, CurrentLease, HandoffId, HandoffRecord, HostMark,
-    LeaseRecord as SavedLeaseRecord, NoteId, NoteRecord, NoteText, QueueHistoryRecord,
+    LeaseRecord as SavedLeaseRecord, NoteId, NoteRecord, NoteText, PlanSteps, QueueHistoryRecord,
     SessionSnapshot,
 };
 use crate::domain::agent_execution::{
@@ -80,6 +80,7 @@ pub(super) enum Shape {
     NoteMark,
     Handoffs,
     Handoff,
+    Plan,
     HandoffKind,
     HandoffFork,
     HandoffSwitch,
@@ -220,6 +221,10 @@ impl Shape {
             (NoteMark, "key") => Text(HostMark::MAX_KEY_BYTES),
             (Metadata, "notes") => NoteIds,
             (Metadata, "handoff") => Text(HandoffId::MAX_BYTES),
+            (Snapshot, "plan") | (Semantic, "Plan") => Plan,
+            (Plan, "turn") => Text(ExecutionId::MAX_BYTES),
+            (Plan, "sequence") => Number,
+            (Plan, "steps") => Text(PlanSteps::MAX_BYTES),
             (Snapshot, "handoffs") => Handoffs,
             (Semantic, "Handoff") => Handoff,
             (Handoff, "id") => Text(HandoffId::MAX_BYTES),
@@ -421,6 +426,7 @@ impl Shape {
             NoteRetired => matches!(key, "id" | "retirement"),
             Handoff => matches!(key, "id" | "kind" | "actor" | "at_ms" | "after_execution"),
             HandoffKind => matches!(key, "Switch" | "Fork"),
+            Plan => matches!(key, "turn" | "sequence" | "steps"),
             HandoffFork => matches!(key, "source" | "history"),
             Carried => matches!(key, "turns" | "omitted"),
             HandoffSwitch => matches!(key, "before" | "after"),

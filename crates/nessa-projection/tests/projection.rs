@@ -420,6 +420,7 @@ fn review_snapshot(events: Vec<ExecutionEvent>) -> SessionSnapshot {
         lease: None,
         artifacts: Vec::new(),
         handoffs: Vec::new(),
+        plan: None,
         unreleased: Vec::new(),
         notes: Vec::new(),
     }
