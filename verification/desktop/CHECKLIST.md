@@ -1016,7 +1016,9 @@ in its sandbox". Every row of the bridge's design table is a jsdom test
   the app's names short and each as long as the gateway allows, is whole in
   a message column of 280–900 px and in an 800×480 window: no ellipsis, no
   title, no glyph outside it nor past its column, wrapped onto more lines at
-  280 px, each name in its own `<bdi>`. With names carrying bidi controls —
+  280 px, each name in its own `<bdi>`. With short left-to-right names, and
+  with the long-name fixture at a 280 px column, the comma is within 1 px of
+  the tool's final glyph on the same line. With names carrying bidi controls —
   a stray PDI then an embedding (`a`, PDI, RLO, `b` and `c`, PDI, PDI, RLE,
   `d`), and an override (`evil`, RLO, `gnp.exe`) — the card's head, the
   gateway's title on the card (each name in its own `<bdi>`), the command's

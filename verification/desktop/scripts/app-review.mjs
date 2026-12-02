@@ -24,6 +24,7 @@
  * this script runs against the dev server only.
  */
 import { attempt, CannotRun } from "./lib/cli.mjs"
+import { readAppCaption } from "./lib/app-caption.mjs"
 import { need, openPage, withEngines } from "./lib/browser.mjs"
 import { main } from "./lib/run.mjs"
 import {
@@ -989,11 +990,6 @@ Object.assign(checks, {
           continue
         }
         const expected = names.sentBy(labelled.tool, labelled.server)
-        const text = (await author.innerText().catch(() => null)) ?? ""
-        if (text !== expected) failures.push(`${tag}: the label says "${text}"`)
-        const isolated = await labelNames(author)
-        if (JSON.stringify(isolated) !== JSON.stringify([labelled.tool, labelled.server]))
-          failures.push(`${tag}: the label isolates ${JSON.stringify(isolated)}`)
         const sizes = [
           ...[280, 340, 420, 600, 900].map((width) => ({ width, window: null })),
           { width: null, window: { width: 800, height: 480 } },
@@ -1003,11 +999,29 @@ Object.assign(checks, {
           await columnWidth(page, size.width)
           await settled(page)
           const r = await labelFits(author)
+          const caption = await author.evaluate(readAppCaption)
           const at = size.window
             ? `${size.window.width}×${size.window.height} window`
             : `${size.width}px column`
-          seen.push({ at, long, ...r })
+          seen.push({ at, long, ...r, commaGap: caption?.commaGap ?? null })
           const where = `${tag}, ${at}`
+          if (!caption) failures.push(`${where}: no visible caption`)
+          else {
+            if (caption.text !== expected)
+              failures.push(`${where}: the label says "${caption.text}"`)
+            if (
+              caption.names.length !== 2 ||
+              caption.names[0] !== labelled.tool ||
+              caption.names[1] !== labelled.server
+            )
+              failures.push(
+                `${where}: the label isolates ${JSON.stringify(caption.names)}`,
+              )
+            if ((!long || size.width === 280) && !caption.commaAttached)
+              failures.push(
+                `${where}: the comma is ${caption.commaGap === null ? "not on the tool's final line" : `${caption.commaGap}px from the tool`}`,
+              )
+          }
           if (r.cut) failures.push(`${where}: the label is cut to one line`)
           if (r.overflow) failures.push(`${where}: the label overflows its box`)
           if (r.outside)

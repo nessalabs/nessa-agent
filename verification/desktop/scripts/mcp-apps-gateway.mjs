@@ -51,6 +51,7 @@ import { join } from "node:path"
 import { setTimeout as sleep } from "node:timers/promises"
 
 import { SERVER, toolPrompt } from "../../../scripts/mcp-test-server/local-gateway.mjs"
+import { readAppCaption } from "./lib/app-caption.mjs"
 import {
   appFrame,
   approvalGone,
@@ -1035,47 +1036,7 @@ const checks = {
         await settled(page)
         const author = mine.locator(selectorFor.appMessageAuthor(SERVER, tool))
         caption = await author
-          .evaluate(
-            (element) => {
-              if (
-                !element.checkVisibility({
-                  opacityProperty: true,
-                  visibilityProperty: true,
-                })
-              )
-                return null
-              const isolated = [...element.querySelectorAll("bdi")]
-              const toolName = isolated[0]?.lastChild
-              const comma = isolated[0]?.nextSibling
-              const range = document.createRange()
-              let commaGap = null
-              if (
-                toolName instanceof Text &&
-                toolName.length &&
-                comma instanceof Text &&
-                comma.data.startsWith(",")
-              ) {
-                range.setStart(toolName, toolName.length - 1)
-                range.setEnd(toolName, toolName.length)
-                const toolGlyph = range.getBoundingClientRect()
-                range.setStart(comma, 0)
-                range.setEnd(comma, 1)
-                const commaGlyph = range.getBoundingClientRect()
-                if (
-                  toolGlyph.bottom > commaGlyph.top &&
-                  commaGlyph.bottom > toolGlyph.top
-                )
-                  commaGap = Math.abs(commaGlyph.left - toolGlyph.right)
-              }
-              return {
-                text: element.innerText,
-                names: isolated.map((name) => name.textContent),
-                commaGap,
-              }
-            },
-            undefined,
-            { timeout: 5000 },
-          )
+          .evaluate(readAppCaption, undefined, { timeout: 5000 })
           .catch(() => null)
         const want = names.sentBy(tool, SERVER)
         if (caption === null) failures.push("this send has no visible app caption")
@@ -1090,7 +1051,7 @@ const checks = {
             failures.push(
               `this send's caption isolates ${JSON.stringify(caption.names)}, not ${JSON.stringify([tool, SERVER])}`,
             )
-          if (caption.commaGap === null || caption.commaGap > 1)
+          if (!caption.commaAttached)
             failures.push(
               `this send's caption comma is ${caption.commaGap === null ? "not next to the tool" : `${caption.commaGap}px from the tool`}`,
             )
