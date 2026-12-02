@@ -204,6 +204,13 @@ impl Provider for Valid {
     ) -> Result<(), Failure> {
         unreachable!()
     }
+    async fn rest(
+        &self,
+        _account: &CloudAccount,
+        _vm: &str,
+    ) -> Result<crate::workspaces::domain::BoxRest, Failure> {
+        unreachable!()
+    }
     async fn publish(
         &self,
         _account: &CloudAccount,

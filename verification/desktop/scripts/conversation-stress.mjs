@@ -617,7 +617,9 @@ import {
   prepareCloudBoxHost,
   publishBoxes,
   publishedAddress,
+  quickStops,
   seedBoxConfig,
+  slowStops,
   stopPublishing,
 } from "./lib/cloud-box-host.mjs"
 import { FAKE_BOAT_LOGIN, startFakeBoat } from "./lib/fake-boat.mjs"
@@ -7397,6 +7399,61 @@ const steps = {
             `the cloud was not asked for the box's address on each wake: ${boxEvents(root).join("; ")}`,
           )
         await shot("stable")
+        // A stop the cloud takes seconds to apply, and a wake asked for while
+        // it is under way (cloud-box-sleep.md): the wake waits until the VM
+        // reads at rest, so the earlier stop never lands on the woken box.
+        const listed = await run.client.wire.request("cloud.boxes.list", {})
+        const boxId = listed.boxes?.[0]?.boxId
+        if (!boxId) {
+          failures.push(`cloud.boxes.list named no box: ${JSON.stringify(listed)}`)
+          return
+        }
+        slowStops(root)
+        try {
+          const asleep = run.client.wire.request("cloud.boxes.sleep", { boxId })
+          if (
+            !(await waitFor(
+              async () => boxEvents(root).includes(`stop ${vm} asked`),
+              60_000,
+            ))
+          ) {
+            failures.push(
+              `the slow stop was never asked for: ${boxEvents(root).join("; ")}`,
+            )
+            return
+          }
+          const woken = run.client.wire.request("cloud.boxes.wake", { boxId })
+          const [slept, woke] = await Promise.allSettled([asleep, woken])
+          if (slept.status !== "fulfilled")
+            failures.push(`the slow sleep was refused: ${explain(slept.reason)}`)
+          if (woke.status !== "fulfilled")
+            failures.push(
+              `the wake during a slow stop was refused: ${explain(woke.reason)}`,
+            )
+        } finally {
+          quickStops(root)
+        }
+        const raced = boxEvents(root)
+        const applied = raced.lastIndexOf(`stop ${vm}`)
+        const reconnected = raced.lastIndexOf(`connect ${vm}`)
+        if (applied < 0 || reconnected < applied)
+          failures.push(
+            `the wake did not wait for the stop to take effect: ${raced.join("; ")}`,
+          )
+        // Past the time the slow stop takes: the woken box still runs.
+        await sleep(6_000)
+        if (!boxGatewayRunning(root, vm))
+          failures.push("the earlier stop landed on the woken box")
+        if (
+          !(await waitFor(
+            async () => (await status()) === "connected" && (await address()) === stable,
+            120_000,
+          ))
+        )
+          failures.push(
+            `after the slow stop and wake the box is ${await status()} at ${await address()}: ${await detail()}`,
+          )
+        await shot("slow-stop-woken")
         // The project goes back to this Mac first: a box a project starts on
         // is not deleted.
         await closeSettings(page)

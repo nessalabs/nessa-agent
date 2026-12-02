@@ -10,12 +10,13 @@
 //! connect:  machines.ready ─► attach ─► connection (+ relay socket)
 //!           ─► config.json ─► runtime
 //! stop:     machines.stop      remove: machines.delete
+//! rest:     machines.rest
 //! ```
 use crate::workspaces::{
     application::{Provider, RestCause, WorkspaceReceipt, WorkspaceRuntime},
     domain::{
-        AdmissionRefusal, AdmissionRejection, Admitted, Agent37Account, CloudAccount, Failure,
-        ObservedEnvironment, PublicOrigin, RefusalDisposition, TemplateRelease, VmSpec,
+        AdmissionRefusal, AdmissionRejection, Admitted, Agent37Account, BoxRest, CloudAccount,
+        Failure, ObservedEnvironment, PublicOrigin, RefusalDisposition, TemplateRelease, VmSpec,
     },
 };
 use async_trait::async_trait;
@@ -277,6 +278,14 @@ impl Provider for Agent37Provider {
             .stop(vm)
             .await
             .map_err(failure)
+    }
+    async fn rest(&self, account: &CloudAccount, vm: &str) -> Result<BoxRest, Failure> {
+        let rest = self
+            .machines(agent37(account)?)?
+            .rest(vm)
+            .await
+            .map_err(failure)?;
+        Ok(super::boat::box_rest(rest))
     }
     /// Agent37's own tunnel to an instance needs the account's API key, so
     /// no client of a box could open it: Agent37 has no address to give.

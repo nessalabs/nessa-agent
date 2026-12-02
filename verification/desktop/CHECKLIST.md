@@ -2067,6 +2067,10 @@ says why where the conversations would be.
   and switching back asks nothing. `cloudbox` makes its box the same way,
   and Settings › Gateways offers no Create Cloud Box. The switch itself is
   modelled in [project place](../../docs/state/services/desktop/workspace/project-place.md).
+  `cloudbox` then makes the stand-in cloud's stops slow and asks for a wake
+  while one is under way: the wake waits until the VM reads at rest, and the
+  woken box still runs after the earlier stop's time has passed
+  ([cloud box sleep](../../docs/state/services/gateway/cloud-box-sleep.md)).
 
 ## Restored local tab lifetimes
 
