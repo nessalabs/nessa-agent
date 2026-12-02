@@ -1,0 +1,87 @@
+---
+id: "gateway-directory-grants"
+title: "Let a remote agent use one folder on this computer"
+kind: "operation"
+status: "implemented"
+summary: "The owner grants a paired peer one folder. Every read, write, command
+  and native tool of that peer's turns is decided by this computer's Cedar
+  and recorded first. A write waits for the owner, and commands stay refused
+  until there is an OS sandbox."
+parent: "gateway"
+sourceRevision: "7d28b848dcc7dd71d8e3fc0710f61734f2fe8d5b"
+sources:
+  - "crates/nessa-conversation/src/domain/directory_grants.rs"
+  - "crates/nessa-conversation/src/application/directory_grants.rs"
+  - "crates/nessa-conversation/src/infrastructure/directory_policy/cedar/mod.rs"
+  - "crates/nessa-conversation/src/infrastructure/directory_policy/cedar/policy.cedar"
+  - "crates/nessa-conversation/src/application/drive_tools.rs"
+  - "crates/nessa-conversation/src/application/app_reviews.rs"
+diagramLinks: {}
+model:
+  spec: tla/services/gateway/DirectoryGrant.tla
+  config: tla/services/gateway/DirectoryGrant.cfg
+  steps:
+    Init: The subject has never held a directory grant.
+    Share: The owner grants the subject one folder, under the write guard.
+    Revoke: The owner takes the grant back; the subject's row stays, revoked.
+    SinkDown: The decision log cannot be written.
+    SinkUp: The decision log can be written again.
+    Flush: A decision record kept while the log was down is written.
+    Start: A call of the subject's turn starts.
+    OwnerAllows: The laptop's owner allows a write's review.
+    PeerAllows: Someone other than the owner tries to allow it.
+    NoAnswer: The review is denied, expires or is withdrawn.
+    Decide: Take the read guard, ask Cedar, record the decision.
+    Swap: A path component is swapped for a symlink.
+    Act: Open through the held handle and act, or refuse a late leave.
+    Refuse: A denied call ends with no effect.
+---
+# Let a remote agent use one folder on this computer
+
+A paired peer that drives a chat on this computer can be given one folder here: a directory grant. The grant is a row in this computer's grant store, keyed by the peer's receiver, naming the folder's environment and canonical path, its capabilities (`read`, `write`, `exec`) and an ordered list of command rules. There is no marker file in the folder. This computer's Cedar is the only thing that decides, and every decision is recorded before anything happens.
+
+A subject is one of three things: it never held a directory grant, it holds a live one, or it held one that was revoked. A revoked subject keeps its row, so it never goes back to being unconstrained.
+
+## Current behavior
+
+~~~mermaid card=lifecycle
+stateDiagram-v2
+    [*] --> Unconstrained
+    Unconstrained --> Live: owner shares a folder
+    Live --> Live: owner changes it
+    Live --> Revoked: owner revokes
+    Revoked --> Live: owner shares again
+~~~
+
+| Call in a constrained turn | What happens |
+| --- | --- |
+| Nessa `directory_read` / `directory_list` | Walked from a handle on the granted folder, no-follow, one component at a time. Cedar allows it only inside a live grant with `read`. |
+| Nessa `directory_write` | A review is shown in the chat that only this computer's owner can answer. Allowed, the walk runs and Cedar allows it only inside a live grant with `write` and the owner's approval. The file is opened through the parent's handle, no-follow. |
+| A command (`Bash`, Codex `shell`, `exec_command`, a Codex MCP envelope) | Parsed to a literal argv where it can be. Cedar refuses it: `exec` needs an enforced sandbox boundary, which no host has yet. |
+| Any native file or search tool (`Read`, `Write`, `Edit`, `Grep`, `apply_patch`, …) and any other tool | Refused by Cedar. The harness cannot be bounded to the folder. |
+
+Every one of these goes through `decide_and_audit`: it takes the subject's read guard, asks Cedar, and writes the decision record before returning. Share and revoke take the write guard, so a revoke can never land between a decision and its effect. A record the log could not take is kept and written on the next use; the call is refused and says so. A file swapped for a symlink after the walk is refused at the open, and that refusal is decided and recorded too.
+
+A subject that never held a directory grant is unchanged: its turns keep today's Drive checks.
+
+## Model coverage
+
+The model follows one subject and one call at a time through share, revoke, a review, the decision, a swapped path and the effect, with the decision log going down and up. Deadlock checking is off so a run may end after its last event. These are safety rules within those bounds; it does not model the file system walk itself or Cedar's text.
+
+| Invariant | Holds that |
+| --- | --- |
+| `RevokedStaysConstrained` | Once a subject held a directory grant it is never treated as one that never did. |
+| `EffectRecorded` | Every effect was allowed by a decision that was recorded first. |
+| `FileEffectUnderLiveGrant` | A directory read or write happens only under a live grant. |
+| `WriteApprovedByOwner` | A remote write happens only after this computer's owner allowed it. |
+| `EffectInside` | What is read or written is inside the folder when it is opened. |
+| `NoExecOrNativeWhenConstrained` | A constrained subject never runs a command or a native harness tool. |
+
+Negative controls (`scripts/state-docs/probes/directory-grants.mjs`) each break the expected rule:
+
+- treat a revoked subject as one that never held a grant
+- let the peer answer the write review, and count any answer as approval
+- act on a decision whose record could not be written
+- decide without the read guard, so a revoke lands before the effect
+- open by the walked path instead of the held handle
+- admit `exec` without a sandbox boundary
