@@ -48,6 +48,7 @@ pub(super) enum Settlement {
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
 pub(super) struct SavedUsage {
     prompt_id: i64,
+    at_ms: u64,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     input: Option<u64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -61,6 +62,7 @@ impl From<&PromptUsage> for SavedUsage {
     fn from(value: &PromptUsage) -> Self {
         Self {
             prompt_id: value.prompt_id(),
+            at_ms: value.at_ms(),
             input: value.input(),
             output: value.output(),
             reasoning: value.reasoning(),
@@ -74,6 +76,7 @@ impl TryFrom<SavedUsage> for PromptUsage {
     fn try_from(value: SavedUsage) -> Result<Self, Self::Error> {
         Self::new(
             value.prompt_id,
+            value.at_ms,
             value.input,
             value.output,
             value.reasoning,
@@ -341,7 +344,7 @@ mod tests {
     /// with, whichever way the turn settled, and read back as they were.
     #[test]
     fn a_settlements_counts_are_saved_with_it() {
-        let usage = PromptUsage::new(7, Some(120), Some(30), None, Some(64));
+        let usage = PromptUsage::new(7, 1_700, Some(120), Some(30), None, Some(64));
         for report in [
             ExecutionReport::new(
                 Some(Ok(ExecutionOutcome::Completed)),
@@ -376,7 +379,7 @@ mod tests {
     fn saved_counts_with_nothing_in_them_are_refused() {
         let saved = serde_json::json!({"Provider": {
             "result": null, "failure": null, "attachment": "Usable",
-            "usage": {"promptId": 3}
+            "usage": {"promptId": 3, "atMs": 1}
         }});
         let settlement: Settlement = serde_json::from_value(saved).unwrap();
         assert!(ExecutionReport::try_from(settlement).is_err());

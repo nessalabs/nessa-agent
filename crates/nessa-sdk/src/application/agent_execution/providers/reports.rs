@@ -360,15 +360,18 @@ type FinalizedExecutionParts<'a> = (
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct PromptUsage {
     prompt_id: i64,
+    at_ms: u64,
     input: Option<u64>,
     output: Option<u64>,
     reasoning: Option<u64>,
     cache_read: Option<u64>,
 }
 impl PromptUsage {
-    /// The counts of prompt `prompt_id`, or `None` when it reported none.
+    /// The counts prompt `prompt_id`'s result reported when it arrived at
+    /// `at_ms` (Unix milliseconds), or `None` when it reported none.
     pub fn new(
         prompt_id: i64,
+        at_ms: u64,
         input: Option<u64>,
         output: Option<u64>,
         reasoning: Option<u64>,
@@ -377,6 +380,7 @@ impl PromptUsage {
         (input.is_some() || output.is_some() || reasoning.is_some() || cache_read.is_some())
             .then_some(Self {
                 prompt_id,
+                at_ms,
                 input,
                 output,
                 reasoning,
@@ -386,6 +390,10 @@ impl PromptUsage {
     /// The prompt request this result answered.
     pub fn prompt_id(&self) -> i64 {
         self.prompt_id
+    }
+    /// When the result arrived, in Unix milliseconds.
+    pub fn at_ms(&self) -> u64 {
+        self.at_ms
     }
     /// Model input tokens.
     pub fn input(&self) -> Option<u64> {

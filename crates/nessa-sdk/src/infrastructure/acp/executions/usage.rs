@@ -7,10 +7,16 @@
 use crate::application::agent_execution::{providers::PromptUsage, traces::ReportedUsage};
 use serde_json::Value;
 
-/// The tokens prompt `prompt_id`'s result reported, for its settlement.
-pub(crate) fn prompt_usage(prompt_id: i64, reported: &ReportedUsage) -> Option<PromptUsage> {
+/// The tokens prompt `prompt_id`'s result reported at `at_ms`, for its
+/// settlement.
+pub(crate) fn prompt_usage(
+    prompt_id: i64,
+    at_ms: u64,
+    reported: &ReportedUsage,
+) -> Option<PromptUsage> {
     PromptUsage::new(
         prompt_id,
+        at_ms,
         reported.input_tokens(),
         reported.output_tokens(),
         reported.reasoning_tokens(),

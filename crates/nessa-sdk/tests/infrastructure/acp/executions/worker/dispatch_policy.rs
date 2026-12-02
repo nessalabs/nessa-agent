@@ -1018,11 +1018,11 @@ async fn a_prompt_results_counts_settle_with_its_report() {
     for (result, expected) in [
         (
             json!({"stopReason":"end_turn","usage":{"inputTokens":120,"outputTokens":30,"thoughtTokens":7,"cachedReadTokens":64}}),
-            PromptUsage::new(99, Some(120), Some(30), Some(7), Some(64)),
+            Some((Some(120), Some(30), Some(7), Some(64))),
         ),
         (
             json!({"stopReason":"end_turn","usage":{"outputTokens":5}}),
-            PromptUsage::new(99, None, Some(5), None, None),
+            Some((None, Some(5), None, None)),
         ),
         (json!({"stopReason":"end_turn"}), None),
     ] {
@@ -1071,7 +1071,11 @@ async fn a_prompt_results_counts_settle_with_its_report() {
             report.provider_result(),
             Some(&Ok(ExecutionOutcome::Completed))
         );
-        assert_eq!(report.usage(), expected.as_ref());
+        let counts = report.usage().map(|usage| {
+            assert_eq!(usage.prompt_id(), 99);
+            (usage.input(), usage.output(), usage.reasoning(), usage.cache_read())
+        });
+        assert_eq!(counts, expected);
         assert!(worker.provider_usage.is_none());
     }
 }

@@ -2742,10 +2742,11 @@ impl<P: AcpProfile> Worker<P> {
             }
             PromptReply::Outcome(result) => {
                 let prompt_id = active.id;
+                let at_ms = self.config.clock.unix_ms_at(self.config.clock.now());
                 let reported = message.result.as_ref().map(super::usage::reported_usage);
                 self.provider_usage = reported
                     .as_ref()
-                    .and_then(|reported| super::usage::prompt_usage(prompt_id, reported));
+                    .and_then(|reported| super::usage::prompt_usage(prompt_id, at_ms, reported));
                 if let Some(reported) = reported {
                     self.traces.usage(reported);
                 }
@@ -3824,8 +3825,13 @@ impl<P: AcpProfile> Worker<P> {
             ProviderSessionState::Usable
         };
         // A stopped prompt's own result still says what it spent.
+        let at_ms = self.config.clock.unix_ms_at(self.config.clock.now());
         let usage = message.result.as_ref().and_then(|value| {
-            super::usage::prompt_usage(stopped.prompt_id, &super::usage::reported_usage(value))
+            super::usage::prompt_usage(
+                stopped.prompt_id,
+                at_ms,
+                &super::usage::reported_usage(value),
+            )
         });
         let _ = stopped.reply.send(ProviderExecutionReply::Finished(
             ExecutionReport::stopped_by_policy(session_state).with_usage(usage),

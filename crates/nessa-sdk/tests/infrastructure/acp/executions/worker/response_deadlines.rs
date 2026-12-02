@@ -807,16 +807,10 @@ async fn a_stopped_prompts_counts_settle_with_the_stop() {
     let ProviderExecutionReply::Finished(report) = reply_rx.try_recv().unwrap() else {
         panic!("stopped reply missing");
     };
+    let usage = report.usage().expect("the stop carries the counts");
     assert_eq!(
-        report.usage(),
-        crate::application::agent_execution::providers::PromptUsage::new(
-            4,
-            Some(40),
-            Some(2),
-            None,
-            None
-        )
-        .as_ref()
+        (usage.prompt_id(), usage.input(), usage.output(), usage.reasoning()),
+        (4, Some(40), Some(2), None)
     );
 }
 
