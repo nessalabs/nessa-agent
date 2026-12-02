@@ -9219,6 +9219,7 @@ const steps = {
       const overview = { view: "tasks", tasksHidden: false, cover: null }
       want("after the Agents overview", await settled(overview), overview)
       await page.keyboard.press("Escape")
+      await showTasks(page)
       await openStressConversation(page, run.main.id, run.main.title)
       if (failures.length) return
       await steps.reply(run, step, failures)
