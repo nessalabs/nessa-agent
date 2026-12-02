@@ -574,10 +574,21 @@ import {
   CHANGE_GUIDE,
 } from "../../../scripts/mcp-test-server/scenarios/stress.mjs"
 import { appConnectPolicy, assertPolicyHolds, POLICY_PROBE } from "./lib/app-policy.mjs"
+import {
+  checkVoiceReceipts,
+  inspectVoiceShutdown,
+  voiceAuditFiles,
+  voiceFixtureEvidence,
+} from "./lib/voice-fixture-evidence.mjs"
 import { appFrame } from "./lib/apps.mjs"
 import { browse } from "./lib/mdns-probe.mjs"
-import { noteLiveMountResourceAbort, openPage, withEngines } from "./lib/browser.mjs"
-import { CannotRun, log } from "./lib/cli.mjs"
+import {
+  noteLiveMountResourceAbort,
+  openPage,
+  withCleanup,
+  withEngines,
+} from "./lib/browser.mjs"
+import { CannotRun, closeAfterFailure, log } from "./lib/cli.mjs"
 import { gatewayHost, STARTING } from "./lib/fake-host.mjs"
 import windowZoom from "../../../src/host/window-zoom.json" with { type: "json" }
 import {
@@ -634,7 +645,7 @@ import {
   stopPublishing,
 } from "./lib/cloud-box-host.mjs"
 import { FAKE_BOAT_LOGIN, startFakeBoat } from "./lib/fake-boat.mjs"
-import { startFakeRealtime } from "./lib/fake-realtime.mjs"
+import { FAKE_VOICE_KEY, startFakeRealtime } from "./lib/fake-realtime.mjs"
 import { otelIds, startFakeOtlp } from "./lib/fake-otlp.mjs"
 import { freePort } from "./lib/server.mjs"
 import { startLocalGateway } from "../../../scripts/mcp-test-server/local-gateway.mjs"
@@ -8006,7 +8017,12 @@ const steps = {
       failures.push("the stack was started without the fake realtime provider")
       return
     }
-    const namespace = join(run.stack.gateway.directory, "ci", "instances", INSTANCE)
+    const auditFiles = () => voiceAuditFiles(run.stack.gateway.directory, INSTANCE)
+    const priorRecords = new Set(auditFiles())
+    const priorEvents = realtime.received.length
+    const priorMints = realtime.minted.length
+    const priorMessages = realtime.told().length
+    const messages = () => realtime.told().slice(priorMessages)
     const shot = (name) =>
       run.evidence
         ? run.page
@@ -8200,7 +8216,7 @@ const steps = {
     }
     await shot("listening")
     // The gateway asked for the call as the coordinator, with both tools.
-    const session = realtime.minted.at(-1)?.session
+    const session = realtime.minted[priorMints]?.session
     const tools = (session?.tools ?? []).map((tool) => tool.name).sort()
     if (JSON.stringify(tools) !== JSON.stringify(["send_to_agent", "stop_agent"]))
       failures.push(`the call was minted with tools ${JSON.stringify(tools)}`)
@@ -8209,7 +8225,7 @@ const steps = {
     if (
       (run.sent.get(run.main.id) ?? 0) > 0 &&
       !(await waitFor(
-        () => realtime.told().some((text) => text.startsWith("Chat so far:\n")),
+        () => messages().some((text) => text.startsWith("Chat so far:\n")),
         5_000,
       ))
     )
@@ -8218,6 +8234,7 @@ const steps = {
     // Said with a filler and a word twice: sent as the person said it, tidied.
     const text = prompt(run, `Please ${STRESS.reply}`, step, " voice")
     const seen = await seenTurns(run, run.main.id)
+    const priorOutputs = realtime.outputs().length
     realtime.say(
       `Um, please ${STRESS.reply} reply r${step.index} voice s${run.knobs.seed}`,
     )
@@ -8240,12 +8257,13 @@ const steps = {
     }
     await expectShown(run.page, `${SAYS.echo}${text}`, failures)
     const handed = await waitFor(
-      () => realtime.told().some((told) => told === `Agent reply:\n${SAYS.echo}${text}`),
+      () => messages().includes(`Agent reply:\n${SAYS.echo}${text}`),
       15_000,
     )
     if (!handed) failures.push("the agent's reply was not handed to the voice")
-    if (!realtime.outputs().includes("sent"))
-      failures.push(`send_to_agent answered ${JSON.stringify(realtime.outputs())}`)
+    const outputs = realtime.outputs().slice(priorOutputs)
+    if (!outputs.includes("sent"))
+      failures.push(`send_to_agent answered ${JSON.stringify(outputs)}`)
     // The voice's spoken line is the bubble's while it speaks; then it listens.
     if (!(await waitFor(async () => (await phase()) === "listening", 10_000)))
       failures.push(
@@ -8481,7 +8499,7 @@ const steps = {
         failures.push(
           "the composer does not offer Resume for the call paused on the pill",
         )
-      const toldBeforeResume = realtime.told().length
+      const toldBeforeResume = messages().length
       await face.getByRole("button", { name: "Resume call", exact: true }).click()
       if (
         !(await waitFor(
@@ -8496,8 +8514,7 @@ const steps = {
         failures.push("the resumed call's pill does not say Listening")
       const recapped = await waitFor(
         () =>
-          realtime
-            .told()
+          messages()
             .slice(toldBeforeResume)
             .some(
               (told) =>
@@ -8558,7 +8575,7 @@ const steps = {
         )
       const away = prompt(run, `Again ${STRESS.reply}`, step, " voice away")
       const awaySeen = await seenTurns(run, run.main.id)
-      const awayTold = realtime.told().length
+      const awayTold = messages().length
       const awayOutputs = realtime.outputs().length
       realtime.say(away)
       run.sent.set(run.main.id, (run.sent.get(run.main.id) ?? 0) + 1)
@@ -8566,8 +8583,7 @@ const steps = {
       if (
         !(await waitFor(
           () =>
-            realtime
-              .told()
+            messages()
               .slice(awayTold)
               .some((told) => told === `Agent reply:\n${SAYS.echo}${away}`),
           15_000,
@@ -8773,7 +8789,7 @@ const steps = {
     // A follow-up said while the agent works goes as a second message,
     // queued behind the running turn: the call works on until both end.
     const follow = prompt(run, `Also ${STRESS.reply}`, step, " voice")
-    const told = realtime.told().length
+    const told = messages().length
     // Outputs since a point, so an earlier "sent" never stands for this one.
     const since = (from) => realtime.outputs().slice(from)
     const beforeFollow = realtime.outputs().length
@@ -8790,8 +8806,7 @@ const steps = {
     // handed over once, and the call listens again.
     const handedOnce = await waitFor(
       async () =>
-        realtime
-          .told()
+        messages()
           .slice(told)
           .filter((text) => text.startsWith("Agent reply:")).length === 1 &&
         (await phase()) === "listening",
@@ -8799,7 +8814,7 @@ const steps = {
     )
     if (!handedOnce)
       failures.push(
-        `after the stop the call is ${await phase()} and was told ${JSON.stringify(realtime.told().slice(told))}`,
+        `after the stop the call is ${await phase()} and was told ${JSON.stringify(messages().slice(told))}`,
       )
 
     // End on the pill ends the call, as End in the composer does, and with
@@ -8829,7 +8844,11 @@ const steps = {
       failures.push("Talk is not offered again after End call")
     if ((await run.page.locator(".voice-dock").count()) > 0)
       failures.push("the call's line and glow stay after End call")
-    if (!realtime.received.some((event) => event.type === "response.create"))
+    if (
+      !realtime.received
+        .slice(priorEvents)
+        .some((event) => event.type === "response.create")
+    )
       failures.push("the voice was never asked to speak")
 
     // A new chat's home offers Talk: the first thing said starts the chat,
@@ -8904,7 +8923,7 @@ const steps = {
           )
         if (
           !(await waitFor(
-            () => realtime.told().includes(`Agent reply:\n${SAYS.echo}${first}`),
+            () => messages().includes(`Agent reply:\n${SAYS.echo}${first}`),
             15_000,
           ))
         )
@@ -8923,17 +8942,24 @@ const steps = {
     }
     await openStressConversation(run.page, run.main.id, run.main.title)
 
-    // The key never left the gateway's vault: not in its log, nor its audit.
-    if (run.stack.gateway.log().includes(realtime.key))
-      failures.push("the gateway logged the voice key")
-    const audit = join(namespace, "conversations", "audit", "voice")
-    const records = existsSync(audit) ? readdirSync(audit) : []
-    const kinds = records.map((name) => readFileSync(join(audit, name), "utf8"))
-    for (const kind of ["voice_key_save", "voice_call"])
-      if (!kinds.some((record) => record.includes(`"${kind}"`)))
-        failures.push(`the voice audit has no ${kind} record`)
-    if (kinds.some((record) => record.includes(realtime.key)))
-      failures.push("a voice audit record holds the key")
+    const current = auditFiles()
+      .filter((name) => !priorRecords.has(name))
+      .map((file) => JSON.parse(readFileSync(file, "utf8")))
+    checkVoiceReceipts(current, run.main.id, failures)
+    if (!failures.length)
+      await run.exclusive(async () => {
+        await openAccounts(run.page)
+        await unlockRequestedVault(run.client, run.page)
+        await row.getByRole("button", { name: "Remove", exact: true }).click({
+          timeout: 15_000,
+        })
+        await row.getByRole("button", { name: "Connect…", exact: true }).waitFor({
+          timeout: 15_000,
+        })
+        if ((await run.client.voice.status()).keySaved)
+          failures.push("the gateway still reports the fake voice key after removal")
+        await closeSettings(run.page)
+      })
   },
 
   async upgrade(run, step, failures) {
@@ -21716,6 +21742,21 @@ async function startStack(options) {
   // The `telemetry` step's collector. With it the gateway exports for the
   // whole run, so every other step also runs with telemetry on.
   const collector = knobs.telemetries > 0 ? await startFakeOtlp() : null
+  const closeFixtures = async () => {
+    const outcomes = await Promise.allSettled([
+      github?.close(),
+      boat?.close(),
+      realtime?.close(),
+      collector?.close(),
+    ])
+    if (cloudBoxHost) endBoxes(cloudBoxHost)
+    rmSync(directory, { recursive: true, force: true })
+    const failures = outcomes
+      .filter((entry) => entry.status === "rejected")
+      .map((entry) => entry.reason)
+    if (failures.length)
+      throw new AggregateError(failures, "stress fixture cleanup failed")
+  }
   const environment = {
     ...(profile.agent === "opencode"
       ? { OPENCODE_API_KEY: "stress-fixture-placeholder" }
@@ -21778,6 +21819,10 @@ async function startStack(options) {
               restoreReport = JSON.parse(line)
             }
           : undefined,
+      inspectFinalEvidence:
+        realtime && selected.some((step) => step.kind === "voice")
+          ? (gateway) => inspectVoiceShutdown(gateway, realtime, INSTANCE)
+          : undefined,
       environment,
       servers,
       telemetry: collector
@@ -21827,28 +21872,19 @@ async function startStack(options) {
     stack.gatewayPath = environment.PATH ?? process.env.PATH ?? ""
     stack.restore = restoreReport
   } catch (error) {
-    await stack?.close()
-    await github?.close()
-    await boat?.close()
-    await realtime?.close()
-    await collector?.close()
-    if (cloudBoxHost) endBoxes(cloudBoxHost)
-    rmSync(directory, { recursive: true, force: true })
-    throw error
+    return closeAfterFailure(error, () =>
+      stack ? closeStack(stack.close) : closeFixtures(),
+    )
   }
   const close = stack.close
-  stack.close = async () => {
+  stack.close = () => closeStack(close)
+  async function closeStack(close) {
     try {
       await close()
-    } finally {
-      await github?.close()
-      await boat?.close()
-      await realtime?.close()
-      await collector?.close()
-      // A box a failed step left running ends with the stack.
-      if (cloudBoxHost) endBoxes(cloudBoxHost)
-      rmSync(directory, { recursive: true, force: true })
+    } catch (error) {
+      return closeAfterFailure(error, closeFixtures)
     }
+    await closeFixtures()
   }
   return panelTarget(stack, () => ({
     knobs,
@@ -21888,7 +21924,25 @@ await main(
       const layout = options.layouts[0]
       // Each engine opens a fresh simulated app. Re-establish its owned
       // disposable vault session after the prior engine's gateway restarts.
-      await stack.vault.unlock()
+      if (stack.realtime && planned.some((step) => step.kind === "voice")) {
+        const fixture = await reportStressStep(
+          rep,
+          { name: "voice fixture", engine, layout },
+          { kind: "voice fixture" },
+          (failures) =>
+            voiceFixtureEvidence(stack, INSTANCE, failures, async () => {
+              await stack.vault.unlock()
+              if (!(await waitFor(() => !stack.realtime.open(), 10_000)))
+                throw new Error("the prior engine left a fake voice call open")
+              if (
+                (await stack.client.voice.status()).keySaved &&
+                (await stack.client.voice.forgetKey()).keySaved
+              )
+                throw new Error("the prior engine left a fake voice key saved")
+            }),
+        )
+        if (!fixture.ok) return
+      } else await stack.vault.unlock()
       let restartConsole
       let reviewAnswers
       let accessRefusals
@@ -21931,7 +21985,6 @@ await main(
       })
       // The probe's own refusal is the console line it is expected to leave.
       opened.noteHarmless(new RegExp(escapeRegExp(POLICY_PROBE)))
-      await assertPolicyHolds(opened.page, contentPolicy)
       const run = new Run(stack, opened, knobs, restartConsole, waitFor)
       run.reviewAnswers = reviewAnswers
       run.reviewAnswerEvidence = []
@@ -21945,7 +21998,8 @@ await main(
         scope: options.only ? `selected:${options.only}` : "full",
       }
       let followers = []
-      try {
+      const execute = async () => {
+        await assertPolicyHolds(opened.page, contentPolicy)
         const id = randomUUID()
         const first = `${STRESS.reply} main s${knobs.seed} ${engine}`
         const setup = []
@@ -22001,7 +22055,10 @@ await main(
             step,
             async (failures) => {
               const restarts = run.restarts
-              await steps[step.kind](run, step, failures)
+              const action = () => steps[step.kind](run, step, failures)
+              await (step.kind === "voice" && stack.realtime
+                ? voiceFixtureEvidence(stack, INSTANCE, failures, action)
+                : action())
               if (run.restarts !== restarts) await unlockAfterRestart(run)
               await noDialogLeftOpen(run.page, failures)
             },
@@ -22057,7 +22114,8 @@ await main(
           const view = await readWithReviews(run.client, run.main.id).catch(() => null)
           if (view) writeView(options.evidence, `views/${engine}-main.json`, view)
         }
-      } finally {
+      }
+      const closeEngine = async () => {
         await Promise.allSettled(run.background)
         await Promise.allSettled(followers.map((each) => each.close()))
         stack.client = run.client
@@ -22069,7 +22127,9 @@ await main(
           accessRefusals.dispose()
         }
       }
+      await withCleanup(execute, closeEngine)
     })
   },
   startStack,
+  (text) => text.replaceAll(FAKE_VOICE_KEY, "[fake key omitted]"),
 )

@@ -68,6 +68,50 @@ Raise the same scenario with `--rounds 66 --reviews 30 --switches 9
 profile, requirements, review ACKs and typed access refusals. Availability
 comes from the product; these examples do not enable additional presets.
 
+The counted `voice` step uses a disposable gateway and fake realtime provider.
+The first step starts with the empty fixture vault; a later step starts with
+what the preceding step left in that same vault and window. Keep the reset
+after the positive call and audit checks so it cannot satisfy or interrupt
+them. The fixture checks the captured log and audit on exit from both engine
+preparation and the browser step, including a skipped or failed reset:
+
+| When | Harness action | Evidence |
+| --- | --- | --- |
+| An engine is about to open its window | Check the disposable vault after unlock; if a prior engine left a key, remove it before opening the renderer | No prior call is still open and the gateway reports no key |
+| Talk starts with no key | Press Talk, then save the fake key from its prompt | The prompt precedes any call UI or provider connection |
+| The last call ends and the voice checks hold | Remove the key in the same window's Settings | The step has its own provider and audit evidence; Settings offers Connect again and the gateway reports no key |
+| A step or reset fails | Preserve its original failure and inspect both evidence sources before reporting | A leak or unreadable evidence is reported alongside the original failure |
+| The next Talk starts | Press Talk without replacing the window or vault | The original no-key prompt checks still hold |
+
+### Publishing stress evidence
+
+The harness keeps complete observations for assertions and sanitizes only the
+copies it publishes. An evidence owner can report an assertion during a step
+or during final inspection. The CLI chooses a verdict only after both
+admission cleanup and normal shutdown have had a chance to report.
+
+```mermaid
+stateDiagram-v2
+    [*] --> Collecting
+    Collecting --> Closing: admission or execution finishes or is refused
+    Closing --> Inspecting: collect trailing gateway output and keep private records readable
+    Inspecting --> Reporting: inspect original evidence and dispose owned resources
+    Reporting --> Failed: an assertion or unexpected error was recorded
+    Reporting --> CouldNotRun: only setup was refused or nothing ran
+    Reporting --> Held: all counted checks held
+```
+
+| Ordering | Expected published evidence and verdict |
+| --- | --- |
+| Renderer lines arrive with a result, on failed admission, or at page close | Classify full raw text; sanitize the published copy before clipping it for the report and stderr |
+| A gateway stream splits a line while another stream writes | Reassemble each stream's lines before combining them; the raw detector and the sanitizer both receive an intact line |
+| Gateway output or audit arrives during shutdown | After the streams drain, inspect both raw sources before private data is removed; publish only a sanitized log |
+| Evidence fails and setup also throws `CannotRun` | Both causes are reported; the assertion determines exit 1 |
+| Evidence holds and setup throws `CannotRun` | Setup remains visible and determines exit 2 |
+| Cleanup adds an error after a failed or refused step | Both causes are reported before the final verdict; a cleanup fault cannot be reported as success |
+| Admission fails and its owner cannot close a partial page or stack | Preserve the typed admission outcome and the cleanup failure, including when the outer runner never received an owned target |
+| Talk writes fresh audit records | Require a completed save and a mint for the conversation the step drove; requests, unrelated conversations and older records do not qualify |
+
 A large-workspace measurement is specified in
 [UI workspace load](../docs/design/ui-workspace-load.md). The seeded page is
 opt-in (`workspace-load.mjs`). Startup, the pane cap, and one long transcript

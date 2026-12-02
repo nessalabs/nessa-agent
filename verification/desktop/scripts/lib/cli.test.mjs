@@ -263,6 +263,23 @@ describe("resultOfThrown", () => {
     }
     assert.equal(result.cannotRun, false)
   })
+
+  it("retains a typed setup refusal and the nested cleanup failures", async () => {
+    const setup = new CannotRun("setup refused")
+    const cleanup = new AggregateError([
+      new Error("close first"),
+      new Error("close second"),
+    ])
+    const fault = new AggregateError([setup, cleanup], "setup and cleanup failed")
+    let result
+    const written = await stderrOf(() => (result = resultOfThrown({ name: "s" }, fault)))
+    assert.equal(result.cannotRun, false)
+    assert.match(result.error, /could not run: setup refused/)
+    for (const text of ["close first", "close second"]) {
+      assert.ok(result.error.includes(text))
+      assert.ok(written.includes(text))
+    }
+  })
 })
 
 describe("run-all's sum", () => {

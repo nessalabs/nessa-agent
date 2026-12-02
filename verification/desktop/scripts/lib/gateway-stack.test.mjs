@@ -23,6 +23,8 @@ import { once } from "node:events"
 import { Worker } from "node:worker_threads"
 
 import { TEXT_REPLY_SCENARIO } from "../../../../scripts/mcp-test-server/scenarios.mjs"
+import { CannotRun, resultOfThrown, statusOf } from "./cli.mjs"
+import { bindReporter } from "./page-lines.mjs"
 import {
   panelTarget,
   scriptedLaunch,
@@ -140,6 +142,28 @@ function credentialStack(directory) {
     closed: () => closed,
   }
 }
+
+test("failed panel admission retains typed setup and rejected cleanup", async () => {
+  const setup = new CannotRun("no test panel")
+  const cleanup = new Error("stack rejected cleanup")
+  await assert.rejects(
+    panelTarget(
+      {
+        close: async () => {
+          throw cleanup
+        },
+      },
+      () => {
+        throw setup
+      },
+    ),
+    (error) => {
+      assert.ok(error instanceof AggregateError)
+      assert.deepEqual(error.errors, [setup, cleanup])
+      return true
+    },
+  )
+})
 
 test("a missing panel credential closes the stack before it escapes", async () => {
   const directory = mkdtempSync(join(tmpdir(), "panel-target-"))
@@ -315,7 +339,10 @@ test("the stack preserves startup and retention causes instead of rewriting fail
   const evidence = join(scratch, "evidence")
   const owned = join(scratch, "owned-directory.txt")
   const previous = process.env.MCP_LIVE_NESSA
+  const results = []
+  bindReporter({ add: (entry) => results.push(entry) })
   t.after(() => {
+    bindReporter(null)
     if (previous === undefined) delete process.env.MCP_LIVE_NESSA
     else process.env.MCP_LIVE_NESSA = previous
     rmSync(scratch, { recursive: true, force: true })
@@ -349,8 +376,13 @@ process.stderr.write("original-start-failure\\n", () => process.exit(3))
       assert.equal(error.cause.errors[1].code, "EEXIST")
       assert.equal(error.cause.gatewayLog, "original-start-failure\n")
       assert.match(error.cause.errors[0].message, /gateway|exit|start/)
+      results.push(resultOfThrown({ name: "startup" }, error))
       return true
     },
   )
+  assert.equal(results.length, 2)
+  assert.match(results[0].error, /EEXIST/)
+  assert.equal(results[1].cannotRun, true)
+  assert.equal(statusOf(results), 1)
   assert.equal(existsSync(readFileSync(owned, "utf8")), false)
 })

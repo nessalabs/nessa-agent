@@ -10,7 +10,7 @@
 import { chromium, webkit } from "playwright"
 
 import { enforcePolicy } from "./app-policy.mjs"
-import { CannotRun, log } from "./cli.mjs"
+import { CannotRun, reportSecondaryCleanup } from "./cli.mjs"
 import { attachLines, reportDetached, reporterBound, watchLines } from "./page-lines.mjs"
 import { harmlessConsole, css, storage } from "./selectors.mjs"
 import {
@@ -171,7 +171,7 @@ export async function openPage(browser, o) {
     if (message.type() !== "error") return
     const text = message.text()
     const url = message.location()?.url ?? ""
-    const entry = `console.error: ${text.slice(0, 300)}${url ? ` (${url})` : ""}`
+    const entry = `console.error: ${text}${url ? ` (${url})` : ""}`
     lines.keep(
       entry,
       harmlessConsole.some((h) => h.text.test(text) && h.url.test(url)),
@@ -260,9 +260,13 @@ export async function openPage(browser, o) {
   const abandon = async (message, includeErrors) => {
     // A size report can still move a full-body abort before the lines are
     // reported. Closing first would drop that report.
-    await closeLines()
     await withCleanup(
       async () => {
+        try {
+          await closeLines()
+        } catch (error) {
+          reportSecondaryCleanup(error)
+        }
         if (reporterBound()) {
           reportDetached(lineBase, lines.errors, lines.harmless)
           throw new CannotRun(message)
@@ -570,22 +574,6 @@ export async function need(page, selector, what, timeout = 5000) {
   }
 }
 
-const failureDescription = (error) => {
-  try {
-    return String(error?.message ?? error)
-  } catch {
-    return "unprintable cleanup failure"
-  }
-}
-
-const logSecondaryCleanupFailure = (error) => {
-  try {
-    log("secondary cleanup fault:", failureDescription(error))
-  } catch {
-    // Diagnostics must not replace the operation's primary outcome.
-  }
-}
-
 /**
  * Runs `body`, then always runs `close`. A body failure stays primary and a
  * close failure is logged; if the body succeeds, a close failure is thrown.
@@ -609,7 +597,11 @@ export async function withCleanup(body, close) {
     await close()
   } catch (error) {
     if (!bodyFailed) throw error
-    logSecondaryCleanupFailure(error)
+    try {
+      reportSecondaryCleanup(error)
+    } catch {
+      // Diagnostics must not replace the operation's primary outcome.
+    }
   }
 
   if (bodyFailed) throw bodyOutcome
