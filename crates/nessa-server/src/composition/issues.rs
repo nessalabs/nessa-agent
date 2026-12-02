@@ -147,15 +147,21 @@ mod github_source {
             repository: &GithubRepository,
             since: Option<i64>,
             offset: u32,
-        ) -> Result<(Vec<Value>, u32), SourceError> {
+        ) -> Result<(Vec<Value>, u32, Option<i64>), SourceError> {
             for per_page in sizes_at(offset) {
                 let kind = GithubReadKind::IssuesSince {
                     since,
                     page: offset / per_page + 1,
                     per_page,
                 };
-                match self.read(repository, kind).await {
-                    Ok(Value::Array(entries)) => return Ok((entries, per_page)),
+                let (_running, stop) = watch::channel(false);
+                let read = self
+                    .connections
+                    .read_dated(repository, kind, stop)
+                    .await
+                    .map(|read| (read.value, read.date));
+                match read {
+                    Ok((Value::Array(entries), date)) => return Ok((entries, per_page, date)),
                     Ok(_) => return Err(SourceError::Unreachable),
                     Err(GithubReadError::Api(GithubReadFailure::TooLarge)) => continue,
                     Err(error) => return Err(source_error(error)),
@@ -243,6 +249,7 @@ mod github_source {
     pub(super) fn changed_page(
         entries: &[Value],
         per_page: usize,
+        server_time: Option<i64>,
     ) -> Result<ChangedPage, SourceError> {
         let issues = entries
             .iter()
@@ -254,6 +261,7 @@ mod github_source {
             listed: u32::try_from(entries.len()).map_err(|_| SourceError::Unreachable)?,
             last: entries.last().map(number).transpose()?,
             full: entries.len() >= per_page,
+            server_time,
         })
     }
 
@@ -291,8 +299,8 @@ mod github_source {
         ) -> SourceFuture<'_, ChangedPage> {
             Box::pin(async move {
                 let repository = GithubRepository::by_id(id).map_err(|_| SourceError::NotFound)?;
-                let (entries, per_page) = self.page_at(&repository, since, offset).await?;
-                changed_page(&entries, per_page as usize)
+                let (entries, per_page, date) = self.page_at(&repository, since, offset).await?;
+                changed_page(&entries, per_page as usize, date)
             })
         }
 
@@ -366,7 +374,7 @@ mod tests {
             {"number": 5, "title": "No body", "body": null, "state": "closed",
              "state_reason": "not_planned", "updated_at": "2026-11-29T22:11:31Z"},
         ]);
-        let page = changed_page(answer.as_array().unwrap(), 3).unwrap();
+        let page = changed_page(answer.as_array().unwrap(), 3, Some(7)).unwrap();
         assert!(page.full, "the pull request counts toward a full page");
         let numbers: Vec<_> = page.issues.iter().map(|issue| issue.number).collect();
         assert_eq!(numbers, [3, 5]);
@@ -375,21 +383,26 @@ mod tests {
         assert_eq!(page.issues[0].updated_at, 1_795_990_289);
         assert_eq!(page.listed, 3, "the pull request counts toward the offset");
         assert_eq!(page.last, Some(5));
+        assert_eq!(page.server_time, Some(7));
         let only_pulls = json!([
             {"number": 4, "pull_request": {}, "updated_at": "2026-11-29T22:11:30Z"},
         ]);
-        let page = changed_page(only_pulls.as_array().unwrap(), 1).unwrap();
+        let page = changed_page(only_pulls.as_array().unwrap(), 1, None).unwrap();
         assert!(page.issues.is_empty());
         assert_eq!((page.listed, page.full), (1, true));
         assert_eq!(page.last, Some(4), "a pull request can be the last entry");
-        assert!(!changed_page(answer.as_array().unwrap(), 50).unwrap().full);
+        assert!(
+            !changed_page(answer.as_array().unwrap(), 50, None)
+                .unwrap()
+                .full
+        );
         for bad in [
             json!([{"number": 0, "title": "x", "state": "open", "updated_at": "2026-11-29T22:11:29Z"}]),
             json!([{"number": 1, "title": "x", "state": "open", "updated_at": "yesterday"}]),
             json!([{"number": 1, "title": "x", "state": "merged", "updated_at": "2026-11-29T22:11:29Z"}]),
         ] {
             assert_eq!(
-                changed_page(bad.as_array().unwrap(), 50),
+                changed_page(bad.as_array().unwrap(), 50, None),
                 Err(SourceError::Unreachable)
             );
         }

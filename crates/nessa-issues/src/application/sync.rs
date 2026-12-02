@@ -542,6 +542,7 @@ impl Run<'_> {
         row: &SourceRow,
         report: &mut SyncReport,
     ) -> bool {
+        let mut starting = row.scan.is_none();
         let mut scan = row.scan.unwrap_or(Scan {
             since: row.watermark,
             began: self.now() / 1000 - SCAN_MARGIN_SECONDS,
@@ -571,6 +572,11 @@ impl Run<'_> {
                     return false;
                 }
             };
+            if std::mem::take(&mut starting) {
+                if let Some(server_time) = changed.server_time {
+                    scan.began = server_time - SCAN_MARGIN_SECONDS;
+                }
+            }
             let moved = match scan.last {
                 None => false,
                 Some(last) => match tracker

@@ -33,7 +33,7 @@ export function GithubChip({ project, card }: { project: string; card: IssueCard
   }, [issues, linked, project, card.issueId])
   const mine = sheet.target?.project === project && sheet.target.issueId === card.issueId
   const read = mine ? sheet.read : null
-  const shown = chipShown(links, read)
+  const shown = chipShown(links, read, card.mirrorOf?.reference)
   if (!shown) return null
   return (
     <>

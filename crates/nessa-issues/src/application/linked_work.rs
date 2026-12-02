@@ -11,6 +11,15 @@ pub const RATE_LIMIT_PAUSE_MS: i64 = 60_000;
 pub const MAX_FETCHES: usize = 4;
 pub const MAX_HELD: usize = 256;
 pub const MAX_CHANGES: usize = 64;
+pub const MAX_MARKED_REPOSITORIES: usize = 64;
+
+pub const LINKED_WORK_EVENTS: [&str; 5] = [
+    "pull_request",
+    "check_run",
+    "check_suite",
+    "workflow_run",
+    "pull_request_review",
+];
 
 pub type SignInMark = (u64, u64);
 
@@ -48,11 +57,17 @@ pub enum LinkedError {
 type Key = (String, String, String);
 
 struct Held {
+    owner: Owner,
     project: ProjectId,
     links: Vec<GithubIssueRef>,
     work: LinkedWork,
     read_at: i64,
     generation: SignInMark,
+    mark: u64,
+}
+
+fn repository_key(owner: &str, repository: &str) -> String {
+    format!("{owner}/{repository}").to_ascii_lowercase()
 }
 
 #[derive(Default)]
@@ -63,6 +78,32 @@ struct State {
     limited_until: i64,
     seq: u64,
     changes: HashMap<(String, String, String), VecDeque<(u64, IssueId)>>,
+    hooks: u64,
+    marks: HashMap<String, u64>,
+    marks_floor: u64,
+}
+
+impl State {
+    fn marked(&self, held: &Held) -> bool {
+        held.links.iter().any(|link| {
+            let mark = self
+                .marks
+                .get(&repository_key(link.owner(), link.repository()))
+                .copied()
+                .unwrap_or(self.marks_floor);
+            mark > held.mark
+        })
+    }
+
+    fn record_change(&mut self, owner: &Owner, project: &ProjectId, issue: IssueId) {
+        self.seq += 1;
+        let seq = self.seq;
+        let changes = self.changes.entry(project_key(owner, project)).or_default();
+        changes.push_back((seq, issue));
+        while changes.len() > MAX_CHANGES {
+            changes.pop_front();
+        }
+    }
 }
 
 pub struct LinkedWorkReads {
@@ -127,6 +168,56 @@ impl LinkedWorkReads {
         self.lock().seq
     }
 
+    pub fn github_event(&self, owner: &str, repository: &str) {
+        let repo = repository_key(owner, repository);
+        let mut told: Vec<(Owner, ProjectId)> = Vec::new();
+        {
+            let mut state = self.lock();
+            let newly: Vec<(Owner, ProjectId, IssueId)> = state
+                .held
+                .iter()
+                .filter(|(_, held)| {
+                    !state.marked(held)
+                        && held
+                            .links
+                            .iter()
+                            .any(|link| repository_key(link.owner(), link.repository()) == repo)
+                })
+                .filter_map(|((_, _, issue), held)| {
+                    Some((
+                        held.owner.clone(),
+                        held.project.clone(),
+                        IssueId::new(issue).ok()?,
+                    ))
+                })
+                .collect();
+            state.hooks += 1;
+            let mark = state.hooks;
+            state.marks.insert(repo, mark);
+            while state.marks.len() > MAX_MARKED_REPOSITORIES {
+                let Some((oldest, at)) = state
+                    .marks
+                    .iter()
+                    .min_by_key(|(_, at)| **at)
+                    .map(|(name, at)| (name.clone(), *at))
+                else {
+                    break;
+                };
+                state.marks.remove(&oldest);
+                state.marks_floor = state.marks_floor.max(at);
+            }
+            for (owner, project, issue) in newly {
+                state.record_change(&owner, &project, issue);
+                if !told.contains(&(owner.clone(), project.clone())) {
+                    told.push((owner, project));
+                }
+            }
+        }
+        for (owner, project) in told {
+            self.notifier.changed(&owner, &project);
+        }
+    }
+
     pub fn changed_since(
         &self,
         owner: &Owner,
@@ -189,7 +280,7 @@ impl LinkedWorkReads {
             return Look::SignedOut;
         }
         let held = state.held.get(key).filter(|held| held.links == links);
-        if let Some(held) = held {
+        if let Some(held) = held.filter(|held| !state.marked(held)) {
             let age = now.saturating_sub(held.read_at);
             let window = match refresh {
                 Refresh::Now => REFRESH_FLOOR_MS,
@@ -280,8 +371,10 @@ impl LinkedWorkReads {
                 Look::SignedOut => return Err(LinkedError::NotConnected),
                 Look::Answer(_) | Look::Fetch => {}
             }
-            self.source.read(links).await
+            let began = self.lock().hooks;
+            (self.source.read(links).await, began)
         };
+        let (read, began) = read;
         if self.source.generation() != Some(generation) {
             Self::fence(&mut self.lock(), self.source.generation());
             return Err(LinkedError::NotConnected);
@@ -297,6 +390,7 @@ impl LinkedWorkReads {
                 },
                 work,
                 generation,
+                began,
             ),
             Err(SourceError::RateLimited) => {
                 let now = self.clock.now_millis();
@@ -329,6 +423,7 @@ impl LinkedWorkReads {
         asked: Asked<'_>,
         work: LinkedWork,
         generation: SignInMark,
+        began: u64,
     ) -> Result<LinkedRead, LinkedError> {
         let Asked {
             owner,
@@ -351,11 +446,13 @@ impl LinkedWorkReads {
             state.held.insert(
                 key.clone(),
                 Held {
+                    owner: owner.clone(),
                     project: project.clone(),
                     links: links.to_vec(),
                     work: work.clone(),
                     read_at,
                     generation,
+                    mark: began,
                 },
             );
             state.order.retain(|known| known != &key);
@@ -366,16 +463,7 @@ impl LinkedWorkReads {
                 }
             }
             if changed {
-                state.seq += 1;
-                let seq = state.seq;
-                let changes = state
-                    .changes
-                    .entry(project_key(owner, project))
-                    .or_default();
-                changes.push_back((seq, issue.clone()));
-                while changes.len() > MAX_CHANGES {
-                    changes.pop_front();
-                }
+                state.record_change(owner, project, issue.clone());
             }
             changed
         };
@@ -730,5 +818,66 @@ mod tests {
         assert_eq!(w.reads.changed_since(&w.owner, &w.project, now).0, vec![]);
         let other = ProjectId::new("other").unwrap();
         assert_eq!(w.reads.changed_since(&w.owner, &other, head).0, vec![]);
+    }
+
+    #[tokio::test]
+    async fn a_webhook_makes_the_held_read_stale_and_tells_the_feed_once() {
+        let w = world(vec![Ok(work("a")), Ok(work("b"))]);
+        w.read(Refresh::Cached).await.unwrap();
+        assert_eq!(w.told.0.load(Ordering::SeqCst), 1);
+        let head = w.reads.head();
+        w.reads.github_event("other", "repo");
+        assert_eq!(w.read(Refresh::Cached).await.unwrap().work, work("a"));
+        assert_eq!(
+            w.fetched(),
+            1,
+            "another repository's webhook changes nothing"
+        );
+        w.reads.github_event("NessaLabs", "Nessa-Agent");
+        w.reads.github_event("nessalabs", "nessa-agent");
+        assert_eq!(
+            w.told.0.load(Ordering::SeqCst),
+            2,
+            "told once, not per webhook"
+        );
+        let (changed, _) = w.reads.changed_since(&w.owner, &w.project, head);
+        assert_eq!(changed, vec![w.issue.clone()]);
+        assert_eq!(w.fetched(), 1, "a webhook reads nothing");
+        assert_eq!(w.read(Refresh::Cached).await.unwrap().work, work("b"));
+        assert_eq!(w.fetched(), 2);
+        assert_eq!(w.read(Refresh::Cached).await.unwrap().work, work("b"));
+        assert_eq!(w.fetched(), 2, "the new read is fresh again");
+    }
+
+    #[tokio::test]
+    async fn a_fetch_running_when_a_webhook_lands_is_held_but_not_fresh() {
+        let w = Arc::new(world(vec![Ok(work("a")), Ok(work("b"))]));
+        let gate = Arc::new(Notify::new());
+        *w.source.gate.lock().unwrap() = Some(gate.clone());
+        let ask = {
+            let w = w.clone();
+            tokio::spawn(async move { w.read(Refresh::Cached).await })
+        };
+        while w.fetched() == 0 {
+            tokio::task::yield_now().await;
+        }
+        w.reads.github_event("nessalabs", "nessa-agent");
+        gate.notify_one();
+        assert_eq!(ask.await.unwrap().unwrap().work, work("a"));
+        *w.source.gate.lock().unwrap() = None;
+        assert_eq!(w.read(Refresh::Cached).await.unwrap().work, work("b"));
+        assert_eq!(w.fetched(), 2);
+    }
+
+    #[tokio::test]
+    async fn forgetting_old_marks_never_makes_a_read_fresh() {
+        let w = world(vec![Ok(work("a")), Ok(work("b"))]);
+        w.read(Refresh::Cached).await.unwrap();
+        w.reads.github_event("nessalabs", "nessa-agent");
+        for n in 0..MAX_MARKED_REPOSITORIES {
+            w.reads.github_event("other", &format!("repo{n}"));
+        }
+        assert!(!w.reads.lock().marks.contains_key("nessalabs/nessa-agent"));
+        assert_eq!(w.read(Refresh::Cached).await.unwrap().work, work("b"));
     }
 }

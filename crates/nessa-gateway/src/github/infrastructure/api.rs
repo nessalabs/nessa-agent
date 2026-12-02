@@ -12,7 +12,8 @@ use serde_json::Value;
 
 use super::app::GithubApp;
 use crate::github::application::{
-    ApiFailure, DeviceAuthorization, DeviceCode, GithubApi, GithubReadFailure, PollAnswer,
+    ApiFailure, DeviceAuthorization, DeviceCode, GithubAnswerMeta, GithubApi, GithubBody,
+    GithubReadFailure, GithubResponse, PollAnswer,
 };
 use crate::github::domain::{
     AccessToken, GithubAccount, GithubReadKind, GithubRepository, GithubUserRead,
@@ -38,6 +39,7 @@ const MAX_URI_BYTES: usize = 2048;
 const MAX_LOGIN_BYTES: usize = 256;
 /// Never shown; bounded so the poll's form stays small.
 const MAX_DEVICE_CODE_BYTES: usize = 1024;
+const MAX_ETAG_BYTES: usize = 256;
 const DEVICE_GRANT: &str = "urn:ietf:params:oauth:grant-type:device_code";
 
 pub struct GithubHttps {
@@ -91,6 +93,7 @@ impl GithubHttps {
             .get("x-ratelimit-remaining")
             .is_some_and(|value| value.as_bytes() == b"0")
             || headers.contains_key(reqwest::header::RETRY_AFTER);
+        let meta = meta(headers);
         let mut body = Vec::new();
         while let Some(chunk) = response
             .chunk()
@@ -106,7 +109,25 @@ impl GithubHttps {
             status,
             rate_limited,
             body,
+            meta,
         })
+    }
+}
+
+fn meta(headers: &reqwest::header::HeaderMap) -> GithubAnswerMeta {
+    let text = |name: &str| headers.get(name).and_then(|value| value.to_str().ok());
+    let number = |name: &str| text(name).and_then(|value| value.trim().parse::<u64>().ok());
+    GithubAnswerMeta {
+        date: text("date")
+            .and_then(|value| httpdate::parse_http_date(value).ok())
+            .and_then(|time| time.duration_since(std::time::UNIX_EPOCH).ok())
+            .and_then(|since| i64::try_from(since.as_secs()).ok()),
+        etag: text("etag")
+            .filter(|value| !value.is_empty() && value.len() <= MAX_ETAG_BYTES)
+            .map(str::to_owned),
+        remaining: number("x-ratelimit-remaining"),
+        reset: number("x-ratelimit-reset").and_then(|reset| i64::try_from(reset).ok()),
+        retry_after: number("retry-after"),
     }
 }
 
@@ -117,6 +138,7 @@ pub(super) struct Answer {
     /// before the next.
     pub(super) rate_limited: bool,
     pub(super) body: Vec<u8>,
+    pub(super) meta: GithubAnswerMeta,
 }
 
 #[async_trait]
@@ -161,26 +183,57 @@ impl GithubApi for GithubHttps {
         repository: &GithubRepository,
         kind: GithubReadKind,
     ) -> Result<Value, GithubReadFailure> {
-        let path = repository
-            .path(kind)
-            .map_err(|_| GithubReadFailure::InvalidAnswer)?;
+        match self
+            .read_conditional(token, repository, kind, None)
+            .await
+            .body
+        {
+            Ok(GithubBody::Fresh { value, .. }) => Ok(value),
+            Ok(GithubBody::NotModified) => Err(GithubReadFailure::InvalidAnswer),
+            Err(failure) => Err(failure),
+        }
+    }
+
+    async fn read_conditional(
+        &self,
+        token: &AccessToken,
+        repository: &GithubRepository,
+        kind: GithubReadKind,
+        etag: Option<&str>,
+    ) -> GithubResponse {
+        let Ok(path) = repository.path(kind) else {
+            return GithubResponse {
+                meta: GithubAnswerMeta::default(),
+                body: Err(GithubReadFailure::InvalidAnswer),
+            };
+        };
         let url = self.app.at(&self.app.api_url, &path);
-        let request = self
+        let mut request = self
             .client
             .get(url)
             .header(reqwest::header::ACCEPT, "application/vnd.github+json")
             .header("X-GitHub-Api-Version", "2022-11-28")
             .bearer_auth(token.expose());
-        let answer = self
-            .send_within(request, kind.answer_limit())
-            .await
-            .map_err(|failure| match failure {
-                ApiFailure::Unreachable => GithubReadFailure::Unreachable,
-                ApiFailure::TooLarge => GithubReadFailure::TooLarge,
-                ApiFailure::Malformed => GithubReadFailure::InvalidAnswer,
-                ApiFailure::Rejected | ApiFailure::Unauthorized => GithubReadFailure::Unauthorized,
-            })?;
-        repository_answer(&answer)
+        if let Some(etag) = etag {
+            request = request.header(reqwest::header::IF_NONE_MATCH, etag);
+        }
+        match self.send_within(request, kind.answer_limit()).await {
+            Ok(answer) => GithubResponse {
+                body: conditional_answer(&answer, etag.is_some()),
+                meta: answer.meta,
+            },
+            Err(failure) => GithubResponse {
+                meta: GithubAnswerMeta::default(),
+                body: Err(match failure {
+                    ApiFailure::Unreachable => GithubReadFailure::Unreachable,
+                    ApiFailure::TooLarge => GithubReadFailure::TooLarge,
+                    ApiFailure::Malformed => GithubReadFailure::InvalidAnswer,
+                    ApiFailure::Rejected | ApiFailure::Unauthorized => {
+                        GithubReadFailure::Unauthorized
+                    }
+                }),
+            },
+        }
     }
 
     async fn read_user(
@@ -206,6 +259,16 @@ impl GithubApi for GithubHttps {
             })?;
         repository_answer(&answer)
     }
+}
+
+fn conditional_answer(answer: &Answer, sent_etag: bool) -> Result<GithubBody, GithubReadFailure> {
+    if answer.status == 304 && sent_etag {
+        return Ok(GithubBody::NotModified);
+    }
+    repository_answer(answer).map(|value| GithubBody::Fresh {
+        value,
+        bytes: answer.body.len(),
+    })
 }
 
 /// What a repository read's answer means. A 403 is a rate limit when
@@ -342,6 +405,7 @@ mod tests {
             status,
             rate_limited: false,
             body: serde_json::to_vec(&body).unwrap(),
+            meta: GithubAnswerMeta::default(),
         }
     }
 
@@ -516,6 +580,38 @@ mod tests {
                 ..answer(200, json!({}))
             }),
             Err(GithubReadFailure::InvalidAnswer)
+        );
+    }
+
+    #[test]
+    fn a_304_is_not_modified_only_when_an_etag_was_sent() {
+        assert_eq!(
+            conditional_answer(&answer(304, json!({})), true),
+            Ok(GithubBody::NotModified)
+        );
+        assert_eq!(
+            conditional_answer(&answer(304, json!({})), false),
+            Err(GithubReadFailure::InvalidAnswer)
+        );
+    }
+
+    #[test]
+    fn the_headers_a_read_keeps_are_read_as_github_sends_them() {
+        let mut headers = reqwest::header::HeaderMap::new();
+        headers.insert("date", "Wed, 02 Dec 2026 07:02:03 GMT".parse().unwrap());
+        headers.insert("etag", "W/\"abc\"".parse().unwrap());
+        headers.insert("x-ratelimit-remaining", "41".parse().unwrap());
+        headers.insert("x-ratelimit-reset", "1796197323".parse().unwrap());
+        headers.insert("retry-after", "not a number".parse().unwrap());
+        let read = meta(&headers);
+        assert_eq!(read.date, Some(1_796_194_923));
+        assert_eq!(read.etag.as_deref(), Some("W/\"abc\""));
+        assert_eq!(read.remaining, Some(41));
+        assert_eq!(read.reset, Some(1_796_197_323));
+        assert_eq!(read.retry_after, None);
+        assert_eq!(
+            meta(&reqwest::header::HeaderMap::new()),
+            GithubAnswerMeta::default()
         );
     }
 }

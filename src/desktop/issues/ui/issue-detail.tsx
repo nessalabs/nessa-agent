@@ -2,7 +2,6 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react"
 import { Button } from "@nessa-ui/react/button"
 import { Meter } from "@nessa-ui/react/meter"
 import { RandomAvatar } from "@nessa-ui/react/random-avatar"
-import { ReplyMarkdown } from "@nessa-ui/react/reply-markdown"
 import {
   SegmentedControl,
   SegmentedControlOption,
@@ -28,6 +27,7 @@ import { planShare, runTime } from "../model/run-time"
 import { useNow } from "../../../clock"
 import { NeedsYouMark, PriorityMark, StatusRing, priorityLabels } from "./issue-glyphs"
 import { GithubChip } from "./sections/github-chip"
+import { IssueMarkdown } from "./issue-markdown"
 import {
   IssueAnswering,
   QuestionEntry,
@@ -200,7 +200,12 @@ export function IssueDetail({
       <h2 className="issue-detail-title">{card.title}</h2>
       <Properties project={project} card={card} />
       <Owner project={project} card={card} onOpenThread={onOpenThread} />
-      <Description data={data} title={card.title} clamp={variant === "page"} />
+      <Description
+        project={project}
+        data={data}
+        title={card.title}
+        clamp={variant === "page"}
+      />
       <SubIssues
         project={project}
         card={card}
@@ -584,10 +589,12 @@ function Helpers({
 }
 
 function Description({
+  project,
   data,
   title,
   clamp,
 }: {
+  project: string
   data: { description: string; descriptionCut?: boolean } | undefined
   title: string
   clamp: boolean
@@ -610,7 +617,7 @@ function Description({
         className="issue-detail-description"
         data-clamped={(clamp && long && !open) || undefined}
       >
-        <ReplyMarkdown>{text}</ReplyMarkdown>
+        <IssueMarkdown project={project}>{text}</IssueMarkdown>
       </div>
       {data.descriptionCut ? (
         <p className="issue-detail-quiet">Cut here. GitHub has the whole description.</p>
@@ -767,7 +774,7 @@ function TimelineEntry({
               preview={entry.body ?? ""}
             />
           ) : (
-            <ReplyMarkdown>{entry.body ?? ""}</ReplyMarkdown>
+            <IssueMarkdown project={project}>{entry.body ?? ""}</IssueMarkdown>
           )}
         </div>
         {entry.decision ? (
@@ -813,10 +820,11 @@ function WholeComment({
       setWhole({ state: "failed" })
     }
   }
-  if (whole.state === "read") return <ReplyMarkdown>{whole.text}</ReplyMarkdown>
+  if (whole.state === "read")
+    return <IssueMarkdown project={project}>{whole.text}</IssueMarkdown>
   return (
     <>
-      <ReplyMarkdown>{preview}</ReplyMarkdown>
+      <IssueMarkdown project={project}>{preview}</IssueMarkdown>
       <p className="issue-detail-quiet">
         {whole.state === "failed" ? "The rest could not be read. " : null}
         <Button

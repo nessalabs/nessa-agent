@@ -87,6 +87,27 @@ pub enum GithubReadFailure {
     InvalidAnswer,
 }
 
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct GithubAnswerMeta {
+    pub date: Option<i64>,
+    pub etag: Option<String>,
+    pub remaining: Option<u64>,
+    pub reset: Option<i64>,
+    pub retry_after: Option<u64>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum GithubBody {
+    Fresh { value: Value, bytes: usize },
+    NotModified,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct GithubResponse {
+    pub meta: GithubAnswerMeta,
+    pub body: Result<GithubBody, GithubReadFailure>,
+}
+
 /// The three calls of a device-flow sign-in, for the Nessa GitHub App the
 /// adapter was built for.
 #[async_trait]
@@ -102,6 +123,21 @@ pub trait GithubApi: Send + Sync {
         repository: &GithubRepository,
         kind: GithubReadKind,
     ) -> Result<Value, GithubReadFailure>;
+    async fn read_conditional(
+        &self,
+        token: &AccessToken,
+        repository: &GithubRepository,
+        kind: GithubReadKind,
+        _etag: Option<&str>,
+    ) -> GithubResponse {
+        GithubResponse {
+            meta: GithubAnswerMeta::default(),
+            body: self
+                .read_repository(token, repository, kind)
+                .await
+                .map(|value| GithubBody::Fresh { value, bytes: 0 }),
+        }
+    }
     /// One bounded GET of the signed-in person's own installations. An
     /// adapter that cannot make it answers `InvalidAnswer`.
     async fn read_user(

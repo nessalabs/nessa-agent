@@ -274,3 +274,29 @@ async fn cancellation_wins_when_the_adapter_answer_is_also_ready() {
         assert_eq!(fixture.github.reads.lock().unwrap().len(), 1);
     }
 }
+
+#[tokio::test]
+async fn a_rate_limit_holds_every_later_read_back_without_asking_github() {
+    use crate::github::application::{GithubReadError, GithubReadFailure};
+
+    let fixture = Fixture::new();
+    let repository = GithubRepository::new("nessalabs", "nessa-agent").unwrap();
+    let connections = signed_in(&fixture).await;
+    *fixture.github.read_answer.lock().unwrap() = Err(GithubReadFailure::RateLimited);
+    let limited = Err(GithubReadError::Api(GithubReadFailure::RateLimited));
+    assert_eq!(
+        connections
+            .read_repository(&repository, GithubReadKind::Repository, never_stopped())
+            .await,
+        limited
+    );
+    *fixture.github.read_answer.lock().unwrap() = Ok(serde_json::json!({"id": 1}));
+    assert_eq!(
+        connections
+            .read_dated(&repository, GithubReadKind::Issue(7), never_stopped())
+            .await
+            .map(|read| read.value),
+        limited
+    );
+    assert_eq!(fixture.github.reads.lock().unwrap().len(), 1);
+}

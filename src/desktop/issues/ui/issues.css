@@ -1830,6 +1830,30 @@ button.issue-git-chip:focus-visible {
   text-wrap: pretty;
 }
 
+.issue-git-ref {
+  display: inline;
+  white-space: nowrap;
+  color: inherit;
+  text-decoration: underline;
+  text-decoration-color: var(--desktop-faint);
+  text-underline-offset: 2px;
+  transition: text-decoration-color var(--desktop-fast) ease;
+}
+
+.issue-git-ref .issue-github-mark {
+  display: inline-block;
+  width: 12px;
+  height: 12px;
+  margin-right: 3px;
+  vertical-align: -1px;
+}
+
+@media (hover: hover) {
+  .issue-git-ref:hover {
+    text-decoration-color: currentColor;
+  }
+}
+
 .issue-git-open {
   padding: 0 2px;
   color: var(--desktop-faint);
