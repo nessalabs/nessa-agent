@@ -275,6 +275,7 @@ test("the legacy seed preserves the existing non-model work's relative order", (
         zooms: "0",
         dynamicApps: "0",
         appDesktops: "0",
+        outsideKeys: "0",
         chatDetails: "0",
         publishes: "0",
         agentPlans: "0",
