@@ -113,8 +113,8 @@ use nessa_sdk::application::agent_execution::{
         ProviderIdentity, ProviderOperationStage, SessionConfigurationKind,
     },
     sessions::{
-        CommittedSession, InvocationRecord, LeaseRecordError, MessageCommitClock, SessionManager,
-        SessionSnapshot, SessionStorage, SessionStorageLease, StorageError,
+        CommittedSession, InvocationRecord, LeaseRecordError, MessageCommitClock, PublishedFile,
+        SessionManager, SessionSnapshot, SessionStorage, SessionStorageLease, StorageError,
     },
 };
 use nessa_sdk::domain::agent_execution::{
@@ -1195,6 +1195,9 @@ struct Inner {
     creating: AtomicUsize,
     retirement: OnceLock<ActionContext>,
     admission: Arc<RwLock<()>>,
+    /// Releases the admission a drain holds closed (`server.drain`), while
+    /// one does.
+    drain: std::sync::Mutex<Option<oneshot::Sender<()>>>,
     // Counts stop passes, bumped the moment one is decided and before it waits
     // for anything. An opening parked waiting for the runtime has to learn about
     // teardown from something other than the lock it is blocking, and a count
@@ -1749,6 +1752,7 @@ impl ConversationService {
                 creating: AtomicUsize::new(0),
                 retirement: OnceLock::new(),
                 admission: Arc::new(RwLock::new(())),
+                drain: std::sync::Mutex::new(None),
                 stops: watch::channel(0).0,
                 retired: watch::channel(false).0,
                 agents_asked: Arc::new(Semaphore::new(MAX_AGENTS_ASKED_AT_ONCE)),
@@ -7597,16 +7601,46 @@ impl ConversationService {
         let Some(attachments) = &self.inner.attachments else {
             return Ok(());
         };
+        let listed = self.published_files(id).await?;
         attachments
-            .release(AttachmentRelease {
-                organization_id: caller.organization_id.clone(),
-                conversation_id: id.clone(),
-                cause: AttachmentReleaseCause::ConversationClosed,
-                initiator_principal_id: caller.principal_id.clone(),
-                initiator_surface_id: caller.surface_id.clone(),
-                correlation_id: caller.action_id.clone(),
-            })
+            .release_all_but(
+                AttachmentRelease {
+                    organization_id: caller.organization_id.clone(),
+                    conversation_id: id.clone(),
+                    cause: AttachmentReleaseCause::ConversationClosed,
+                    initiator_principal_id: caller.principal_id.clone(),
+                    initiator_surface_id: caller.surface_id.clone(),
+                    correlation_id: caller.action_id.clone(),
+                },
+                &listed,
+            )
             .await
+    }
+
+    async fn published_files(
+        &self,
+        id: &ConversationId,
+    ) -> Result<Vec<PublishedFile>, ConversationError> {
+        let Some((committed, _)) = self.committed_if_present_with_order(id).await? else {
+            return Ok(Vec::new());
+        };
+        if !matches!(
+            committed.state(),
+            nessa_sdk::application::agent_execution::sessions::CommittedViewState::Complete
+                | nessa_sdk::application::agent_execution::sessions::CommittedViewState::CompleteEmpty
+        ) {
+            return Err(ConversationError::Unavailable);
+        }
+        Ok(committed
+            .snapshot()
+            .map(|snapshot| {
+                snapshot
+                    .artifacts
+                    .iter()
+                    .map(|record| record.file.clone())
+                    .collect()
+            })
+            .unwrap_or_default())
     }
 
     /// Join `stop` for at most the owner's stop budget. Past that, this
@@ -8529,7 +8563,7 @@ mod raised_access;
 use parking::ParkWhen;
 mod resumption;
 mod unpublish;
-pub use activity::GatewayActivity;
+pub use activity::{Drain, GatewayActivity};
 pub use event_read::{
     event_error_code, project_events, validate_event_cursor, ConversationEventError, EventProgress,
     ThreadEvent,
@@ -8553,6 +8587,10 @@ mod offers_notes_tests;
 #[cfg(test)]
 #[path = "../../tests/conversation/retirement.rs"]
 mod retirement_tests;
+
+#[cfg(test)]
+#[path = "../../tests/conversation/drain.rs"]
+mod drain_tests;
 
 #[cfg(test)]
 #[path = "../../tests/conversation/resumption.rs"]

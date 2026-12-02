@@ -6,7 +6,7 @@ import {
 } from "@nessa/client"
 import {
   channelIdFrom,
-  gatewayChannelId,
+  gatewayChannelRef,
 } from "../../../workspace/adapters/gateway/gateway-views"
 import { parseQualifiedId, qualifyEntityId } from "../../../workspace/model/gateway-id"
 import { IssuesNotOffered, type IssuesGateway } from "../../application/ports"
@@ -19,7 +19,7 @@ export interface IssueClient {
 }
 
 export function gatewayProjectId(project: string): string {
-  return gatewayChannelId(parseQualifiedId(project).rawId) ?? "default"
+  return gatewayChannelRef(parseQualifiedId(project).rawId)
 }
 
 export function issueGateway(

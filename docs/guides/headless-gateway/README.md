@@ -97,8 +97,9 @@ it runs `/opt/nessa/bin/nessa-gateway-bootstrap` in the box:
 | Command | Prints |
 | --- | --- |
 | `create` | Starts the gateway (`nessa server --provision-local`, with the runtime's agents) and an app tunnel, then `{"url":"wss://…","credential":"…"}`: the tunnel address Desktop connects to and the box's desktop credential |
-| `status` | `{"url":"wss://…"}`, starting either process again if it ended |
-| `busy` | `{"busy":false}` only when `server.activity` says plainly that nothing runs |
+| `status` | `{"url":"wss://…"}`, starting either process again if it ended and admitting work again on a gateway left drained |
+| `drain` | `{"drained":true}` only when `server.drain` closed the gateway to new work because nothing ran; the box is stopped only after it |
+| `reopen` | `{"reopened":true}` once a drained gateway admits work again, after a stop that did not happen |
 
 To make the image, start a VM from Nessa's Boat image, check this repository
 out in it, prepare the Linux desktop runtime with terminals, and install:

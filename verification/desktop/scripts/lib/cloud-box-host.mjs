@@ -105,6 +105,19 @@ export function publishBoxes(root) {
   writeFileSync(join(root, "publishes"), "")
 }
 
+/**
+ * From now on a stop answers at once and takes effect a few seconds later,
+ * as a cloud's stop does: what a wake asked for meanwhile has to wait for.
+ */
+export function slowStops(root) {
+  writeFileSync(join(root, "slow-stops"), "")
+}
+
+/** Stops take effect as they are asked for again. */
+export function quickStops(root) {
+  rmSync(join(root, "slow-stops"), { force: true })
+}
+
 /** Stop the stand-in cloud publishing ports, as a cloud without hosting would. */
 export function stopPublishing(root) {
   rmSync(join(root, "publishes"), { force: true })

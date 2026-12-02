@@ -6,6 +6,7 @@ import {
   type GithubRepositoriesResult,
 } from "../generated/product.js"
 import { githubConnection, githubRepositories } from "../protocol/github-validate.js"
+import { checkedRequests } from "./checked-requests.js"
 
 /**
  * The gateway's GitHub sign-in through the Nessa GitHub App: read it, start
@@ -35,7 +36,8 @@ export type GithubApi = {
   repositories(): Promise<GithubRepositoriesResult>
 }
 
-export function createGithubApi(session: RpcRequester): GithubApi {
+export function createGithubApi(port: RpcRequester): GithubApi {
+  const session = checkedRequests(port)
   async function call(
     method: GithubMethod,
     params: Record<string, unknown> = {},

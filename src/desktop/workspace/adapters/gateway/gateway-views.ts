@@ -106,6 +106,11 @@ export function gatewayChannelId(channelId: string): string | undefined {
   return channelId === gatewayChannel.id ? undefined : channelId
 }
 
+/** The gateway's id for a channel the index names, its default one included: what a method that always names a channel takes. */
+export function gatewayChannelRef(channelId: string): string {
+  return gatewayChannelId(channelId) ?? defaultChannelId
+}
+
 /** The catalogue's entry for a gateway agent's model, if the catalogue lists it. */
 function catalogueModel(agent: string, modelId: string): ModelRef | undefined {
   const listed = composerModels.find(

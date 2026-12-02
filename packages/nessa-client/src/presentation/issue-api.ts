@@ -34,6 +34,7 @@ import {
   issueReadText,
   issueSourceChangedFrame,
 } from "../protocol/issue-validate.js"
+import { checkedRequests } from "./checked-requests.js"
 
 export const issueBounds = {
   titleBytes: bounds.maxIssueTitleBytes,
@@ -66,7 +67,8 @@ function sourceResult(value: unknown): IssueSourceResult {
   return value as IssueSourceResult
 }
 
-export function createIssueApi(session: RpcRequester): IssueApi {
+export function createIssueApi(port: RpcRequester): IssueApi {
+  const session = checkedRequests(port)
   const write = async (method: string, params: object) =>
     issueAnswer(await session.request(method, params))
   return {

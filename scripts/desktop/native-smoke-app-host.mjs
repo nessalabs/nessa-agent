@@ -9,10 +9,11 @@
  *   a second launch leaves at once, and SIGTERM (Stop) ends it and frees the
  *   lock;
  * - a launcher whose bytes changed opens nothing;
- * - a dynamic app's server is run with node beside it, its page reaches that
+ * - a dynamic app's server is run with node beside it only once its grants
+ *   file allows its bytes to run their own program; its page reaches that
  *   server with the launch's token and still reaches nothing else, and the
- *   server ends with the host; one whose launcher holds no credential says
- *   so in its window.
+ *   server ends with the host; turned off while it runs, the app ends. One whose launcher holds no credential, or
+ *   no grant, says so in its window and runs nothing.
  *
  * The launcher is written here as `nessa-app-package`'s `launcher_record`
  * writes it; that crate's tests hold the writer to the reader.
@@ -95,17 +96,15 @@ createServer((request, response) => {
 async function dynamicApp({ host, directory, env, signal, leak, hits }) {
   const folder = join(directory, "dynamic")
   mkdirSync(folder)
-  writeFileSync(
-    join(folder, "app.json"),
-    launcherRecord(
-      "smoke-dynamic",
-      {
-        "index.html": Buffer.from(DYNAMIC_PAGE),
-        "server/main.mjs": Buffer.from(DYNAMIC_SERVER),
-      },
-      { entry: "server/main.mjs", runtime: "node" },
-    ),
+  const record = launcherRecord(
+    "smoke-dynamic",
+    {
+      "index.html": Buffer.from(DYNAMIC_PAGE),
+      "server/main.mjs": Buffer.from(DYNAMIC_SERVER),
+    },
+    { entry: "server/main.mjs", runtime: "node" },
   )
+  writeFileSync(join(folder, "app.json"), record)
   const probe = async () => {
     const probed = await runOwnedCommand(host, ["--app", folder], {
       cwd: directory,
@@ -131,8 +130,36 @@ async function dynamicApp({ host, directory, env, signal, leak, hits }) {
     JSON.stringify({ credential: "unused-here", stage: "dev" }),
     { mode: 0o600 },
   )
+  // A credential, but this computer never let it run: still nothing runs.
+  const ungranted = await probe()
+  assert.equal(ungranted.heading, "smoke-dynamic could not start")
+  assert.throws(
+    () => readFileSync(join(folder, "server", "pid")),
+    "a server ran ungranted",
+  )
+  console.log("app host smoke: a dynamic app this computer never allowed ran nothing")
+
+  writeFileSync(
+    join(folder, "grants.json"),
+    JSON.stringify({
+      recordVersion: 1,
+      digest: JSON.parse(record).digest,
+      granted: ["localCode"],
+    }),
+  )
   const seen = await probe()
   assert.equal(seen.heading, "answered by smoke-dynamic", JSON.stringify(seen))
+  assert.deepEqual(
+    decisions(folder)
+      .filter(({ action }) => action === "runLocalCode")
+      .map(({ outcome, digest }) => [outcome, digest]),
+    [
+      ["deny", JSON.parse(record).digest],
+      ["deny", JSON.parse(record).digest],
+      ["allow", JSON.parse(record).digest],
+    ],
+    "the program's starts were not kept as decisions",
+  )
   assert.equal(seen.reached, false, "the dynamic app's page reached past its server")
   assert.equal(hits(), 0, "a request from the dynamic app reached the local server")
   // Its server ended with the host.
@@ -148,6 +175,54 @@ async function dynamicApp({ host, directory, env, signal, leak, hits }) {
   console.log(
     "app host smoke: a dynamic app's page reached its own server, and nothing else",
   )
+
+  // Turned off while it runs: the app ends, and its program with it.
+  rmSync(join(folder, "server", "pid"), { force: true })
+  const running = spawn(host, ["--app", folder], { cwd: directory, env, stdio: "ignore" })
+  const exited = once(running, "exit")
+  try {
+    await until(() => {
+      try {
+        return readFileSync(join(folder, "server", "pid"), "utf8").length > 0
+      } catch {
+        return false
+      }
+    }, "the app's server to start")
+    const program = Number(readFileSync(join(folder, "server", "pid"), "utf8"))
+    writeFileSync(
+      join(folder, "grants.json"),
+      JSON.stringify({
+        recordVersion: 1,
+        digest: JSON.parse(record).digest,
+        granted: [],
+      }),
+    )
+    await until(() => {
+      try {
+        process.kill(program, 0)
+        return false
+      } catch {
+        return true
+      }
+    }, "the program to end once it was turned off")
+    await Promise.race([
+      exited,
+      delay(90_000).then(() => {
+        throw new Error("the app ran on after its program was turned off")
+      }),
+    ])
+  } finally {
+    if (running.exitCode === null) running.kill("SIGKILL")
+  }
+  console.log("app host smoke: turning its program off ended a running dynamic app")
+}
+
+/** The decisions the host kept in `folder`, one per line. */
+function decisions(folder) {
+  return readFileSync(join(folder, "decisions.jsonl"), "utf8")
+    .trim()
+    .split("\n")
+    .map((line) => JSON.parse(line))
 }
 
 /** Whether another process holds `lock` (util-linux `flock`). */
@@ -230,7 +305,7 @@ export async function runAppHostSmoke(root) {
       .split("\n")
       .find((each) => each.startsWith("nessa-app-host probe: "))
     assert.ok(line, `the host reported no probe: ${probed}`)
-    const seen = JSON.parse(line.slice("nessa-app-host probe: ".length))
+    const { granted, ...seen } = JSON.parse(line.slice("nessa-app-host probe: ".length))
     assert.deepEqual(seen, {
       title: "Smoke app",
       heading: HEADING,
@@ -238,10 +313,25 @@ export async function runAppHostSmoke(root) {
       own: true,
       rtc: false,
       opened: false,
+      api: true,
+      notify: { refused: "not_granted" },
     })
+    assert.equal(
+      granted?.notifications,
+      false,
+      "an app with no grants file was granted notices",
+    )
+    assert.equal(granted?.tray, false, "an app with no grants file was granted the tray")
     assert.equal(hits, 0, "a request from the app reached the local server")
+    assert.deepEqual(
+      decisions(folder).map(({ action, outcome, cause }) => [action, outcome, cause]),
+      [["notify", "deny", "pageAsked"]],
+      "the refused notice was not kept as a decision",
+    )
     assert.equal(held(join(folder, "running.lock")), false, "the lock outlived the app")
-    console.log("app host smoke: drew its own bytes, read its own file, reached nothing")
+    console.log(
+      "app host smoke: drew its own bytes, read its own file, reached nothing, was granted nothing",
+    )
 
     // Running holds the lock and names its process; a second launch leaves.
     running = spawn(host, ["--app", folder], { cwd: directory, env, stdio: "ignore" })

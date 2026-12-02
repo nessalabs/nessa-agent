@@ -956,6 +956,13 @@ pub trait ConversationAttachments: Send + Sync {
     /// the release with its cause and initiator; an `Err` reports that some of
     /// it, or its evidence, could not be completed after every part was tried.
     fn release(&self, release: AttachmentRelease) -> ConversationFuture<'_, ()>;
+    /// [`Self::release`], keeping the holds on `kept`: the files the
+    /// conversation's records still list, which a close leaves listed.
+    fn release_all_but<'a>(
+        &'a self,
+        release: AttachmentRelease,
+        kept: &'a [PublishedFile],
+    ) -> ConversationFuture<'a, ()>;
     /// Let go of the conversation's hold on exactly `file`, recorded as
     /// [`Self::release`] records, and whether there was one to let go of.
     fn release_file<'a>(

@@ -40,6 +40,8 @@ import {
   issueSubscribeResult,
 } from "../protocol/issue-validate.js"
 import { createSubscriptionGate } from "./subscription-gate.js"
+import { checkedRequests } from "./checked-requests.js"
+import { checkedEvent } from "../protocol/product-shape.js"
 
 /** @internal Batches retained while opening or waiting for an async consumer. */
 export const eventSubscriptionBufferBatches = 16
@@ -216,7 +218,12 @@ const sideEvents: ReadonlySet<string> = new Set([
   ProductEvent.IssueGithubChanged,
 ])
 
-export function createSubscriptionApi(session: SubscriptionPort): SubscriptionApi {
+export function createSubscriptionApi(port: SubscriptionPort): SubscriptionApi {
+  const session = {
+    ...checkedRequests(port),
+    onEvent: port.onEvent.bind(port),
+    onState: port.onState.bind(port),
+  }
   // The first read can take the passive delivery budget before the reply.
   const deadline = { atLeastMs: passiveReadTiming.minRequestTimeoutMs }
   const live = new Map<string, Live>()
@@ -298,6 +305,7 @@ export function createSubscriptionApi(session: SubscriptionPort): SubscriptionAp
         try {
           // Check before retaining: an unanswered open has no live owner to
           // validate a frame later, and malformed payloads cannot consume its budget.
+          checkedEvent(event, payload)
           batch =
             event === ProductEvent.IssueChanged
               ? issueChangedFrame(payload)
@@ -334,7 +342,7 @@ export function createSubscriptionApi(session: SubscriptionPort): SubscriptionAp
     if (!check) return
     let deliver: () => void
     try {
-      deliver = check(payload)
+      deliver = check(checkedEvent(event, payload))
     } catch {
       live.delete(id)
       void unsubscribe(id, entry.stop)
@@ -370,7 +378,9 @@ export function createSubscriptionApi(session: SubscriptionPort): SubscriptionAp
   const onEnded = (payload: unknown) => {
     let ended: ConversationSubscriptionEnded
     try {
-      ended = endedFrame(payload)
+      ended = endedFrame(
+        checkedEvent(ProductEvent.ConversationSubscriptionEnded, payload),
+      )
     } catch {
       const id = framedSubscription(payload)
       if (id !== undefined) finish(id, { reason: "invalid_frame" })

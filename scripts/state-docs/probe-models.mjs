@@ -26,6 +26,8 @@ import { probes as harnessAgentChoice } from "./probes/harness-agent-choice.mjs"
 import { probes as agentSignInEvidence } from "./probes/agent-sign-in-evidence.mjs"
 import { probes as signInRecovery } from "./probes/sign-in-recovery.mjs"
 import { probes as retryRow } from "./probes/retry-row.mjs"
+import { probes as appDesktopGrants } from "./probes/app-desktop-grants.mjs"
+import { probes as appLocalCode } from "./probes/app-local-code.mjs"
 import { probes as appPackageTransfer } from "./probes/app-package-transfer.mjs"
 
 const probes = [
@@ -52,6 +54,8 @@ const probes = [
   ...agentSignInEvidence,
   ...signInRecovery,
   ...retryRow,
+  ...appDesktopGrants,
+  ...appLocalCode,
   ...appPackageTransfer,
 ]
 async function main() {

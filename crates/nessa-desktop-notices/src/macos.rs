@@ -1,15 +1,16 @@
 //! macOS: the User Notifications framework.
 //!
-//! A notice is a `UNNotificationRequest` named by the review's identifier, so
-//! the same review replaces itself and `removeDeliveredNotificationsWithIdentifiers`
-//! takes exactly it back. Its thread identifier is the conversation, which
-//! groups a conversation's notices in Notification Center and is how a click
-//! finds where to go.
+//! A notice is a `UNNotificationRequest` named by its identifier, so the same
+//! notice replaces itself and `removeDeliveredNotificationsWithIdentifiers`
+//! takes exactly it back. Its thread identifier is its target, which groups
+//! a target's notices in Notification Center and is how a click finds where
+//! to go. Notices appear under the running bundle's own name and icon: Nessa's,
+//! or an installed app's own launcher.
 //!
 //! The framework refuses a process that is not an app bundle with an
 //! identifier by raising an Objective-C exception, which aborts. `tauri dev`
 //! runs the bare binary, so outside a bundle this center is never touched and
-//! the host answers `unsupported`.
+//! the caller answers `unsupported`.
 
 use std::path::Path;
 use std::ptr::NonNull;
@@ -29,8 +30,8 @@ use objc2_user_notifications::{
     UNUserNotificationCenter, UNUserNotificationCenterDelegate,
 };
 
-use crate::review_notices::application::{NoticeCenter, NoticeOpened};
-use crate::review_notices::domain::{NoticeAccess, NoticeId, ReviewNotice};
+use crate::center::{NoticeCenter, NoticeOpened};
+use crate::domain::{Notice, NoticeAccess, NoticeId};
 
 /// How long a settings read or a post may take. The framework answers these
 /// from a local daemon in milliseconds.
@@ -46,15 +47,15 @@ define_class!(
     // SAFETY: NSObject has no subclassing requirements, and this class does
     // not implement `Drop`.
     #[unsafe(super(NSObject))]
-    #[name = "NessaReviewNoticeDelegate"]
+    #[name = "NessaNoticeDelegate"]
     #[ivars = DelegateIvars]
     struct NoticeDelegate;
 
     unsafe impl NSObjectProtocol for NoticeDelegate {}
 
     unsafe impl UNUserNotificationCenterDelegate for NoticeDelegate {
-        /// A review waiting while Nessa is frontmost still shows: the person
-        /// may be in another conversation.
+        /// A notice posted while its app is frontmost still shows: the
+        /// person may be looking at something else in it.
         #[unsafe(method(userNotificationCenter:willPresentNotification:withCompletionHandler:))]
         fn will_present(
             &self,
@@ -78,9 +79,9 @@ define_class!(
             let default = unsafe { UNNotificationDefaultActionIdentifier };
             if response.actionIdentifier().isEqualToString(default) {
                 let content = response.notification().request().content();
-                let conversation = content.threadIdentifier().to_string();
-                if !conversation.is_empty() {
-                    self.ivars().opened.opened(&conversation);
+                let target = content.threadIdentifier().to_string();
+                if !target.is_empty() {
+                    self.ivars().opened.opened(&target);
                 }
             }
             completion.call(());
@@ -103,14 +104,14 @@ impl NoticeDelegate {
 }
 
 /// The User Notifications center, for an app run from its bundle.
-pub(crate) struct UserNotificationCenter {
+pub struct UserNotificationCenter {
     // The center holds its delegate weakly; this keeps it alive.
     _delegate: Retained<NoticeDelegate>,
 }
 
 impl UserNotificationCenter {
     /// The center, when this process is an app bundle's executable.
-    pub(crate) fn for_bundle(opened: Arc<dyn NoticeOpened>) -> Option<Self> {
+    pub fn for_bundle(opened: Arc<dyn NoticeOpened>) -> Option<Self> {
         let executable = std::env::current_exe().ok()?;
         // The framework's own condition is a bundle with an identifier.
         if !inside_app_bundle(&executable) || NSBundle::mainBundle().bundleIdentifier().is_none() {
@@ -125,7 +126,7 @@ impl UserNotificationCenter {
 }
 
 /// `…/Name.app/Contents/MacOS/name`.
-pub(crate) fn inside_app_bundle(executable: &Path) -> bool {
+pub fn inside_app_bundle(executable: &Path) -> bool {
     let mut up = executable.ancestors().skip(1);
     let (Some(macos), Some(contents), Some(bundle)) = (up.next(), up.next(), up.next()) else {
         return false;
@@ -165,7 +166,7 @@ impl NoticeCenter for UserNotificationCenter {
         });
         center().getNotificationSettingsWithCompletionHandler(&block);
         receive.recv_timeout(ANSWER).unwrap_or_else(|_| {
-            crate::host_log::warn("the notification settings did not answer");
+            tracing::warn!(target: "nessa.notices", "the notification settings did not answer");
             NoticeAccess::Unsupported
         })
     }
@@ -181,23 +182,25 @@ impl NoticeCenter for UserNotificationCenter {
         );
         match receive.recv_timeout(PROMPT) {
             Ok(Some(error)) => {
-                crate::host_log::warn(format!("asking to allow notifications failed: {error}"))
+                tracing::warn!(target: "nessa.notices", "asking to allow notifications failed: {error}")
             }
             Ok(None) => {}
-            Err(_) => crate::host_log::warn("the allow-notifications prompt did not answer"),
+            Err(_) => {
+                tracing::warn!(target: "nessa.notices", "the allow-notifications prompt did not answer")
+            }
         }
         // What the person chose, read back rather than taken from the prompt.
         self.access()
     }
 
-    fn post(&self, notice: &ReviewNotice) -> Result<(), String> {
+    fn post(&self, notice: &Notice) -> Result<(), String> {
         let content = UNMutableNotificationContent::new();
-        content.setTitle(&NSString::from_str(&notice.title));
-        content.setBody(&NSString::from_str(&notice.body));
-        content.setThreadIdentifier(&NSString::from_str(notice.id.conversation()));
+        content.setTitle(&NSString::from_str(notice.title()));
+        content.setBody(&NSString::from_str(notice.body()));
+        content.setThreadIdentifier(&NSString::from_str(notice.id().target()));
         content.setSound(Some(&UNNotificationSound::defaultSound()));
         let request = UNNotificationRequest::requestWithIdentifier_content_trigger(
-            &NSString::from_str(notice.id.identifier()),
+            &NSString::from_str(notice.id().identifier()),
             &content,
             None,
         );
@@ -221,10 +224,11 @@ impl NoticeCenter for UserNotificationCenter {
         Ok(())
     }
 
-    fn withdraw_all(&self) {
+    fn withdraw_all(&self) -> Result<(), String> {
         let center = center();
         center.removeAllPendingNotificationRequests();
         center.removeAllDeliveredNotifications();
+        Ok(())
     }
 }
 

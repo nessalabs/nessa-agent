@@ -16,6 +16,7 @@ import {
   agentsSetNativeHooks,
   nativeHooksRequestId,
 } from "../protocol/agents-validate.js"
+import { checkedRequests } from "./checked-requests.js"
 
 /** Configured agent and model choices published by the authenticated gateway. */
 export type AgentsApi = {
@@ -47,7 +48,8 @@ export type AgentsApi = {
   ): Promise<AgentsSetNativeHooksResult>
 }
 
-export function createAgentsApi(session: RpcRequester): AgentsApi {
+export function createAgentsApi(port: RpcRequester): AgentsApi {
+  const session = checkedRequests(port)
   return {
     installOptions: async () =>
       agentInstallOptions(await session.request(ProductMethod.AgentsInstallOptions, {})),

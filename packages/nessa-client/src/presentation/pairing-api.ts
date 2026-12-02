@@ -21,6 +21,7 @@ import {
   pairingSetTunnelResult,
   pairingTunnelResult,
 } from "../protocol/pairing-validate.js"
+import { checkedRequests } from "./checked-requests.js"
 
 /**
  * The owner's pairing methods: create a one-use code, list what is still
@@ -72,7 +73,8 @@ export type PairingApi = {
   tunnel(): Promise<PairingTunnelResult>
 }
 
-export function createPairingApi(session: RpcRequester): PairingApi {
+export function createPairingApi(port: RpcRequester): PairingApi {
+  const session = checkedRequests(port)
   async function call<T>(
     method: PairingMethod,
     params: unknown,

@@ -1,15 +1,27 @@
 import type { RpcRequester } from "../application/session-port.js"
 import {
-  AppCapability,
-  AppServerRuntime,
   bounds,
   ProductMethod,
   type AppPackage,
   type AppReview,
+  type AppServerRuntime,
+  type AppsInstallResult,
+  type AppsInstalledResult,
   type AppsIssueCredentialResult,
+  type AppsPackageResult,
+  type AppsRevokeCredentialsResult,
+  type AppsStopResult,
+  type AppsTransferBeginResult,
+  type AppsTransferReadResult,
+  type AppsTransferWriteResult,
+  type AppsTrustedResult,
+  type AppsUninstallResult,
+  type AppsUntrustResult,
   type AppTransfer,
   type InstalledApp,
 } from "../generated/product.js"
+import { checkedShape } from "../protocol/product-shape.js"
+import { checkedRequests } from "./checked-requests.js"
 
 /**
  * The apps the person always allows: every MCP server whose app was answered
@@ -97,36 +109,33 @@ export type CheckedAppPackage = {
   readonly review: AppReview
 }
 
-const MAX_TRUSTED = 256
-
-export function createAppsApi(session: RpcRequester): AppsApi {
+export function createAppsApi(port: RpcRequester): AppsApi {
+  const session = checkedRequests(port)
+  /** The gateway answers for the request it was sent: an answer naming another is not this one's. */
+  const echoed = <T extends { requestId: string; appId?: string }>(
+    answer: T,
+    requestId: string,
+    appId: string | undefined,
+    invalid: string,
+  ): T => {
+    if (answer.requestId !== requestId || (appId !== undefined && answer.appId !== appId))
+      throw new Error(invalid)
+    return answer
+  }
   return {
-    trusted: async () => {
-      const answer = await session.request(ProductMethod.AppsTrusted, {})
-      if (
-        !isRecord(answer) ||
-        Object.keys(answer).length !== 1 ||
-        !Array.isArray(answer.servers) ||
-        answer.servers.length > MAX_TRUSTED ||
-        !answer.servers.every((server) => typeof server === "string" && server !== "")
-      )
-        throw new Error("Invalid trusted apps response")
-      return answer.servers as string[]
-    },
-    untrust: async (server, requestId) => {
-      const answer = await session.request(ProductMethod.AppsUntrust, {
+    trusted: async () =>
+      ((await session.request(ProductMethod.AppsTrusted, {})) as AppsTrustedResult)
+        .servers,
+    untrust: async (server, requestId) =>
+      echoed(
+        (await session.request(ProductMethod.AppsUntrust, {
+          requestId,
+          server,
+        })) as AppsUntrustResult,
         requestId,
-        server,
-      })
-      if (
-        !isRecord(answer) ||
-        Object.keys(answer).length !== 2 ||
-        answer.requestId !== requestId ||
-        typeof answer.applied !== "boolean"
-      )
-        throw new Error("Invalid untrust app response")
-      return answer.applied
-    },
+        undefined,
+        "Invalid untrust app response",
+      ).applied,
     starter: async (appId, packageVersion, server) =>
       checkedPackage(
         session,
@@ -149,36 +158,26 @@ export function createAppsApi(session: RpcRequester): AppsApi {
       )
     },
     review: async (pkg) =>
-      appReview(
-        await session.request(ProductMethod.AppsReview, {
-          transfer: await sendTransfer(session, packageBytes(pkg)),
-        }),
-      ),
-    install: async (pkg, reviewedDigest, requestId) => {
-      const answer = await session.request(ProductMethod.AppsInstall, {
-        requestId,
+      (await session.request(ProductMethod.AppsReview, {
         transfer: await sendTransfer(session, packageBytes(pkg)),
-        reviewedDigest,
-      })
-      if (
-        !isRecord(answer) ||
-        !exactKeys(answer, ["requestId", "app"]) ||
-        answer.requestId !== requestId
-      )
-        throw new Error("Invalid app install response")
-      return installedApp(answer.app)
-    },
-    installed: async () => {
-      const answer = await session.request(ProductMethod.AppsInstalled, {})
-      if (
-        !isRecord(answer) ||
-        !exactKeys(answer, ["apps"]) ||
-        !Array.isArray(answer.apps) ||
-        answer.apps.length > MAX_INSTALLED
-      )
-        throw new Error("Invalid installed apps response")
-      return answer.apps.map(installedApp)
-    },
+      })) as AppReview,
+    install: async (pkg, reviewedDigest, requestId) =>
+      installedApp(
+        echoed(
+          (await session.request(ProductMethod.AppsInstall, {
+            requestId,
+            transfer: await sendTransfer(session, packageBytes(pkg)),
+            reviewedDigest,
+          })) as AppsInstallResult,
+          requestId,
+          undefined,
+          "Invalid app install response",
+        ).app,
+      ),
+    installed: async () =>
+      (
+        (await session.request(ProductMethod.AppsInstalled, {})) as AppsInstalledResult
+      ).apps.map(installedApp),
     read: async (appId) => {
       const checked = await checkedPackage(
         session,
@@ -188,263 +187,83 @@ export function createAppsApi(session: RpcRequester): AppsApi {
       return checked
     },
     uninstall: async (appId, requestId) => {
-      const answer = await session.request(ProductMethod.AppsUninstall, {
+      echoed(
+        (await session.request(ProductMethod.AppsUninstall, {
+          requestId,
+          appId,
+        })) as AppsUninstallResult,
         requestId,
         appId,
-      })
-      if (
-        !isRecord(answer) ||
-        !exactKeys(answer, ["requestId", "appId"]) ||
-        answer.requestId !== requestId ||
-        answer.appId !== appId
+        "Invalid app uninstall response",
       )
-        throw new Error("Invalid app uninstall response")
     },
-    issueCredential: async (appId, requestId) => {
-      const answer = await session.request(ProductMethod.AppsIssueCredential, {
+    issueCredential: async (appId, requestId) =>
+      echoed(
+        (await session.request(ProductMethod.AppsIssueCredential, {
+          requestId,
+          appId,
+        })) as AppsIssueCredentialResult,
         requestId,
         appId,
-      })
-      if (
-        !isRecord(answer) ||
-        !exactKeys(answer, [
-          "requestId",
-          "appId",
-          "credentialId",
-          "credential",
-          "expiresAt",
-          "capabilities",
-        ]) ||
-        answer.requestId !== requestId ||
-        answer.appId !== appId ||
-        !text(answer.credentialId) ||
-        !text(answer.credential) ||
-        !Number.isSafeInteger(answer.expiresAt) ||
-        (answer.expiresAt as number) < 0
-      )
-        throw new Error("Invalid app credential response")
-      const capabilities = capabilityList(answer.capabilities)
-      if (capabilities.length === 0) throw new Error("Invalid app credential response")
-      return {
+        "Invalid app credential response",
+      ),
+    revokeCredentials: async (appId, requestId) =>
+      echoed(
+        (await session.request(ProductMethod.AppsRevokeCredentials, {
+          requestId,
+          appId,
+        })) as AppsRevokeCredentialsResult,
         requestId,
         appId,
-        credentialId: answer.credentialId,
-        credential: answer.credential,
-        expiresAt: answer.expiresAt as number,
-        capabilities,
-      }
-    },
-    revokeCredentials: async (appId, requestId) => {
-      const answer = await session.request(ProductMethod.AppsRevokeCredentials, {
+        "Invalid app credential revoke response",
+      ).revoked,
+    stop: async (appId, requestId) =>
+      echoed(
+        (await session.request(ProductMethod.AppsStop, {
+          requestId,
+          appId,
+        })) as AppsStopResult,
         requestId,
         appId,
-      })
-      if (
-        !isRecord(answer) ||
-        !exactKeys(answer, ["requestId", "appId", "revoked"]) ||
-        answer.requestId !== requestId ||
-        answer.appId !== appId ||
-        !Number.isSafeInteger(answer.revoked) ||
-        (answer.revoked as number) < 0
-      )
-        throw new Error("Invalid app credential revoke response")
-      return answer.revoked as number
-    },
-    stop: async (appId, requestId) => {
-      const answer = await session.request(ProductMethod.AppsStop, { requestId, appId })
-      if (
-        !isRecord(answer) ||
-        !exactKeys(answer, ["requestId", "appId", "stopped"]) ||
-        answer.requestId !== requestId ||
-        answer.appId !== appId ||
-        !count(answer.stopped)
-      )
-        throw new Error("Invalid app stop response")
-      return answer.stopped as number
-    },
+        "Invalid app stop response",
+      ).stopped,
   }
 }
 
-const CAPABILITIES: readonly string[] = Object.values(AppCapability)
-
-/** A capability list as the gateway answers it: known names, none twice. */
-function capabilityList(value: unknown): AppCapability[] {
-  if (
-    !Array.isArray(value) ||
-    value.length > CAPABILITIES.length ||
-    !value.every((item) => typeof item === "string" && CAPABILITIES.includes(item)) ||
-    new Set(value).size !== value.length
-  )
-    throw new Error("Invalid app capabilities")
-  return value as AppCapability[]
-}
-
-const MAX_INSTALLED = 256
-const MAX_ASSETS = 8
-const DIGEST = /^[0-9a-f]{64}$/
-
-function exactKeys(value: Record<string, unknown>, keys: readonly string[]): boolean {
-  const own = Object.keys(value)
-  return own.length === keys.length && keys.every((key) => Object.hasOwn(value, key))
-}
-
-function text(value: unknown): value is string {
-  return typeof value === "string" && value !== ""
-}
-
-const INSTALLED_KEYS = ["appId", "packageVersion"] as const
-const ACTIVITY_KEYS = ["conversations", "running"] as const
-
-function installedApp(value: unknown): InstalledApp {
-  if (!isRecord(value) || !text(value.appId) || !text(value.packageVersion))
+/** What the schema cannot say about an installed app: its activity is answered whole or not at all, absent when it could not be counted. */
+function installedApp(app: InstalledApp): InstalledApp {
+  if ((app.conversations === undefined) !== (app.running === undefined))
     throw new Error("Invalid installed app")
-  // Its activity is answered whole or not at all: absent when it could not
-  // be counted.
-  const counted = ACTIVITY_KEYS.every((key) => Object.hasOwn(value, key))
-  if (
-    !exactKeys(value, counted ? [...INSTALLED_KEYS, ...ACTIVITY_KEYS] : INSTALLED_KEYS) ||
-    (counted && !ACTIVITY_KEYS.every((key) => count(value[key])))
-  )
-    throw new Error("Invalid installed app")
-  return counted
-    ? {
-        appId: value.appId,
-        packageVersion: value.packageVersion,
-        conversations: value.conversations as number,
-        running: value.running as number,
-      }
-    : { appId: value.appId, packageVersion: value.packageVersion }
-}
-
-function count(value: unknown): boolean {
-  return Number.isSafeInteger(value) && (value as number) >= 0
-}
-
-const RUNTIMES: readonly string[] = Object.values(AppServerRuntime)
-
-/** A dynamic app's program as the gateway names it, or undefined for none. */
-function appServer(value: unknown): AppReview["server"] {
-  if (value === undefined) return undefined
-  if (
-    !isRecord(value) ||
-    !exactKeys(value, ["entry", "runtime"]) ||
-    !text(value.entry) ||
-    typeof value.runtime !== "string" ||
-    !RUNTIMES.includes(value.runtime)
-  )
-    throw new Error("Invalid app server")
-  return { entry: value.entry, runtime: value.runtime as AppServerRuntime }
-}
-
-const REVIEW_KEYS = [
-  "appId",
-  "packageVersion",
-  "entrypoint",
-  "assetCount",
-  "digest",
-  "requestedCapabilities",
-] as const
-
-function appReview(value: unknown): AppReview {
-  if (
-    !isRecord(value) ||
-    !exactKeys(
-      value,
-      Object.hasOwn(value, "server") ? [...REVIEW_KEYS, "server"] : REVIEW_KEYS,
-    ) ||
-    !text(value.appId) ||
-    !text(value.packageVersion) ||
-    !text(value.entrypoint) ||
-    !Number.isInteger(value.assetCount) ||
-    (value.assetCount as number) < 1 ||
-    (value.assetCount as number) > MAX_ASSETS ||
-    typeof value.digest !== "string" ||
-    !DIGEST.test(value.digest)
-  )
-    throw new Error("Invalid app review")
-  return {
-    appId: value.appId,
-    packageVersion: value.packageVersion,
-    entrypoint: value.entrypoint,
-    assetCount: value.assetCount as number,
-    digest: value.digest,
-    requestedCapabilities: capabilityList(value.requestedCapabilities),
-    ...(Object.hasOwn(value, "server") ? { server: appServer(value.server) } : {}),
-  }
-}
-
-function appPackage(value: unknown): AppPackage {
-  if (
-    !isRecord(value) ||
-    !exactKeys(value, ["manifest", "assets"]) ||
-    typeof value.manifest !== "string" ||
-    !Array.isArray(value.assets) ||
-    value.assets.length > MAX_ASSETS
-  )
-    throw new Error("Invalid app package")
-  return {
-    manifest: value.manifest,
-    assets: value.assets.map((asset: unknown) => {
-      if (
-        !isRecord(asset) ||
-        !exactKeys(asset, ["path", "bytes"]) ||
-        !text(asset.path) ||
-        typeof asset.bytes !== "string"
-      )
-        throw new Error("Invalid app package asset")
-      return { path: asset.path, bytes: asset.bytes }
-    }),
-  }
+  return app
 }
 
 /**
  * A checked package as the gateway answered it: inline, or held as a
- * transfer of its JSON, read back in parts and checked against its size
- * and SHA-256 first.
+ * transfer of its JSON, read back in parts and checked against its size,
+ * SHA-256 and the schema's AppPackage first. Exactly one of the two is there.
  */
 async function checkedPackage(
   session: RpcRequester,
   value: unknown,
 ): Promise<CheckedAppPackage> {
-  if (!isRecord(value)) throw new Error("Invalid app package response")
-  if (exactKeys(value, ["package", "review"]))
-    return { package: appPackage(value.package), review: appReview(value.review) }
-  if (!exactKeys(value, ["transfer", "review"]))
-    throw new Error("Invalid app package response")
-  const review = appReview(value.review)
-  const bytes = await readTransfer(session, appTransfer(value.transfer))
+  const { package: inline, transfer, review } = value as AppsPackageResult
+  if (inline && !transfer) return { package: inline, review }
+  if (inline || !transfer) throw new Error("Invalid app package response")
+  const bytes = await readTransfer(session, transfer)
   let parsed: unknown
   try {
     parsed = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes))
   } catch {
     throw new Error("Invalid app package response")
   }
-  return { package: appPackage(parsed), review }
+  return {
+    package: checkedShape("apps.transferRead", parsed, "AppPackage") as AppPackage,
+    review,
+  }
 }
 
 /** The most bytes one part of a transfer carries, as the schema publishes it. */
 export const APP_TRANSFER_PART_BYTES = bounds.maxAppTransferPartBytes
-const TRANSFER_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
-
-function appTransfer(value: unknown): AppTransfer {
-  if (
-    !isRecord(value) ||
-    !exactKeys(value, ["transferId", "size", "digest"]) ||
-    typeof value.transferId !== "string" ||
-    !TRANSFER_ID.test(value.transferId) ||
-    !Number.isSafeInteger(value.size) ||
-    (value.size as number) < 1 ||
-    (value.size as number) > bounds.maxAppTransferBytes ||
-    typeof value.digest !== "string" ||
-    !DIGEST.test(value.digest)
-  )
-    throw new Error("Invalid app transfer")
-  return {
-    transferId: value.transferId,
-    size: value.size as number,
-    digest: value.digest,
-  }
-}
 
 /** A package as a transfer carries it: its JSON. */
 function packageBytes(pkg: AppPackage): Uint8Array<ArrayBuffer> {
@@ -453,41 +272,29 @@ function packageBytes(pkg: AppPackage): Uint8Array<ArrayBuffer> {
 
 /**
  * Send `bytes` to the gateway in order, part by part, and answer the
- * transfer's id once the last part completed it.
+ * transfer's id once the last part completed it. Each answer must say the
+ * gateway took exactly this part.
  */
 async function sendTransfer(
   session: RpcRequester,
   bytes: Uint8Array<ArrayBuffer>,
 ): Promise<string> {
-  const begun = await session.request(ProductMethod.AppsTransferBegin, {
+  const { transferId } = (await session.request(ProductMethod.AppsTransferBegin, {
     size: bytes.length,
     digest: await sha256(bytes),
-  })
-  if (
-    !isRecord(begun) ||
-    !exactKeys(begun, ["transferId"]) ||
-    typeof begun.transferId !== "string" ||
-    !TRANSFER_ID.test(begun.transferId)
-  )
-    throw new Error("Invalid app transfer response")
-  const transferId = begun.transferId
+  })) as AppsTransferBeginResult
   let offset = 0
   do {
     const part = bytes.subarray(offset, offset + APP_TRANSFER_PART_BYTES)
     const last = offset + part.length === bytes.length
-    const written = await session.request(ProductMethod.AppsTransferWrite, {
+    const written = (await session.request(ProductMethod.AppsTransferWrite, {
       transferId,
       offset,
       data: toBase64(part),
       last,
-    })
+    })) as AppsTransferWriteResult
     offset += part.length
-    if (
-      !isRecord(written) ||
-      !exactKeys(written, ["received", "complete"]) ||
-      written.received !== offset ||
-      written.complete !== last
-    )
+    if (written.received !== offset || written.complete !== last)
       throw new Error("Invalid app transfer response")
   } while (offset < bytes.length)
   return transferId
@@ -501,18 +308,12 @@ async function readTransfer(
   const bytes = new Uint8Array(transfer.size)
   let offset = 0
   while (offset < transfer.size) {
-    const answer = await session.request(ProductMethod.AppsTransferRead, {
+    const answer = (await session.request(ProductMethod.AppsTransferRead, {
       transferId: transfer.transferId,
       offset,
       maxBytes: Math.min(APP_TRANSFER_PART_BYTES, transfer.size - offset),
-    })
-    if (
-      !isRecord(answer) ||
-      !exactKeys(answer, ["offset", "data"]) ||
-      answer.offset !== offset ||
-      typeof answer.data !== "string"
-    )
-      throw new Error("Invalid app transfer response")
+    })) as AppsTransferReadResult
+    if (answer.offset !== offset) throw new Error("Invalid app transfer response")
     const part = fromBase64(answer.data)
     if (part.length === 0 || offset + part.length > transfer.size)
       throw new Error("Invalid app transfer response")
@@ -544,8 +345,4 @@ function fromBase64(text: string): Uint8Array<ArrayBuffer> {
     throw new Error("Invalid base64")
   }
   return Uint8Array.from(binary, (char) => char.charCodeAt(0))
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return value !== null && typeof value === "object" && !Array.isArray(value)
 }

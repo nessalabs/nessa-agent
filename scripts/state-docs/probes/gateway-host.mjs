@@ -309,26 +309,40 @@ export const probes = [
   },
   {
     document: "gateway-cloud-box-sleep",
-    name: "Report success when receipt persistence fails",
-    expectedRules: ["SuccessRequiresReceipt"],
+    name: "Drain while work runs",
+    expectedRules: ["NoWorkAtStop"],
     mutate: (spec) =>
-      spec.replace('THEN "Auditing" ELSE "Unrecorded"', 'THEN "Auditing" ELSE "Done"'),
+      spec.replace("IF work\n              THEN", "IF FALSE\n              THEN"),
   },
   {
     document: "gateway-cloud-box-sleep",
-    name: "Persist sleep after provider failure",
-    expectedRules: ["AcknowledgementBeforeReceipt"],
+    name: "Start the box gateway again outside the box service",
+    expectedRules: ["StopOnlyWhileDrained", "NoWorkAtStop"],
+    mutate: (spec) =>
+      spec.replace(`gw' = "Down" /\\ work' = FALSE`, `gw' = "Open" /\\ work' = FALSE`),
+  },
+  {
+    document: "gateway-cloud-box-sleep",
+    name: "Wake a box whose stop has not settled",
+    expectedRules: ["StopOnlyWhileDrained", "NoEarlierStopAfterWake"],
+    mutate: (spec) => spec.replace('/\\ ~woke /\\ receipt # "Stopping"', "/\\ ~woke"),
+  },
+  {
+    document: "gateway-cloud-box-sleep",
+    name: "Record sleep when the provider answers",
+    expectedRules: ["PhysicalStopBeforeReceipt"],
     mutate: (spec) =>
       spec.replace(
-        'ProviderError == /\\ phase = "AwaitingReply" /\\ phase\' = "Failed"',
-        'ProviderError == /\\ phase = "AwaitingReply" /\\ phase\' = "Recording"',
+        'req\' = "Live" /\\ phase\' = "Settling"\n           /\\ UNCHANGED <<gw, work, lost, vm, receipt, woke>>',
+        'req\' = "Live" /\\ phase\' = "Settling" /\\ receipt\' = "Sleeping"\n           /\\ UNCHANGED <<gw, work, lost, vm, woke>>',
       ),
   },
   {
     document: "gateway-cloud-box-sleep",
-    name: "Treat an unknown observation as idle",
-    expectedRules: ["IdleEvidenceBeforeStop"],
-    mutate: (spec) => spec.replace('IF evidence\' = "Idle"', 'IF evidence\' # "Busy"'),
+    name: "Settle a stop before its deadline",
+    expectedRules: ["StopOnlyWhileDrained", "NoEarlierStopAfterWake"],
+    mutate: (spec) =>
+      spec.replace('/\\ phase = "Settling" /\\ req # "Live"', '/\\ phase = "Settling"'),
   },
   {
     document: "host-startup-save-provider-credentials-and-download-a-runtime",
@@ -853,5 +867,21 @@ export const probes = [
         "/\\ owed' = owed \\cup {g \\in {FileOf[p] : p \\in Removed(f)} :",
         "/\\ owed' = owed \\cap {g \\in {FileOf[p] : p \\in Removed(f)} :",
       ),
+  },
+  {
+    document: "gateway-model-change-settle",
+    name: "Open an agent without settling a pending model change",
+    expectedRules: ["NoWrongModelOpen"],
+    mutate: (spec) =>
+      spec.replace(
+        '  /\\ LET settled == IF req = "pending" THEN sdk ELSE meta',
+        "  /\\ LET settled == meta",
+      ),
+  },
+  {
+    document: "gateway-model-change-settle",
+    name: "Answer uncertain on the first refused usage-limit claim",
+    expectedRules: ["AppliedIsAnsweredApplied"],
+    mutate: (spec) => spec.replace("  /\\ tries = Attempts\n", "  /\\ tries >= 1\n"),
   },
 ]

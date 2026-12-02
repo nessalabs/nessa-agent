@@ -150,16 +150,29 @@ impl ConversationAttachments for ConversationHolds {
                 .map_err(release_error)
         })
     }
+    fn release_all_but<'a>(
+        &'a self,
+        release: AttachmentRelease,
+        kept: &'a [PublishedFile],
+    ) -> ConversationFuture<'a, ()> {
+        Box::pin(async move {
+            let kept = kept
+                .iter()
+                .map(stored_file)
+                .collect::<Result<Vec<_>, _>>()?;
+            self.service
+                .release_all_but(release_request(release), &kept)
+                .await
+                .map_err(release_error)
+        })
+    }
     fn release_file<'a>(
         &'a self,
         release: AttachmentRelease,
         file: &'a PublishedFile,
     ) -> ConversationFuture<'a, bool> {
         Box::pin(async move {
-            let media = MediaType::parse(file.media_type().as_str())
-                .map_err(|_| ConversationError::InvalidInput)?;
-            let attachment = Attachment::new(*file.digest(), media, file.size())
-                .map_err(|_| ConversationError::InvalidInput)?;
+            let attachment = stored_file(file)?;
             self.service
                 .release_file(release_request(release), &attachment)
                 .await
@@ -207,6 +220,12 @@ impl ConversationAttachments for ConversationHolds {
                 })
         })
     }
+}
+
+fn stored_file(file: &PublishedFile) -> Result<Attachment, ConversationError> {
+    let media = MediaType::parse(file.media_type().as_str())
+        .map_err(|_| ConversationError::InvalidInput)?;
+    Attachment::new(*file.digest(), media, file.size()).map_err(|_| ConversationError::InvalidInput)
 }
 
 fn release_request(release: AttachmentRelease) -> ReleaseRequest {

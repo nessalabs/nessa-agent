@@ -25,6 +25,9 @@ pub enum CloudBoxError {
     NotActive,
     BoxRefused,
     ActiveWorkInFlight,
+    /// The box was asked to stop and its cloud does not yet say whether the
+    /// stop took effect: nothing was changed, and asking again settles it.
+    StopUnsettled,
     InUse,
     AccountDisconnected,
     VaultLocked,
@@ -53,6 +56,9 @@ impl fmt::Display for CloudBoxError {
             Self::BoxRefused => f.write_str("cloud box was previously refused and cannot reopen"),
             Self::ActiveWorkInFlight => {
                 f.write_str("cloud box has active conversations or terminals and cannot sleep")
+            }
+            Self::StopUnsettled => {
+                f.write_str("cloud box was asked to stop and has not settled yet")
             }
             Self::InUse => f.write_str("a project's new sessions start on this cloud box"),
             Self::AccountDisconnected => f.write_str("cloud provider account is not connected"),
@@ -163,9 +169,27 @@ impl fmt::Display for CloudBoxUrl {
 pub enum CloudBoxState {
     Provisioning,
     Running,
+    /// Its gateway was drained and its VM asked to stop, and the stop has
+    /// not settled: whatever next sleeps or wakes it reads the VM first
+    /// (docs/state/services/gateway/cloud-box-sleep.md).
+    Stopping,
     Sleeping,
     Refused,
     Deleted,
+}
+
+/// Whether a box's VM is at rest, as its cloud reads it now.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BoxRest {
+    /// Not at rest: running, starting, or in a state the cloud may still
+    /// move on from.
+    Running,
+    /// On its way to rest.
+    Stopping,
+    /// Stopped or asleep: nothing runs on it.
+    Resting,
+    /// Deleted, or unknown to its cloud: nothing runs on it.
+    Gone,
 }
 
 /// Where the gateway inside a cloud box can be reached, as the VM's own
@@ -237,6 +261,36 @@ pub enum CloudBoxRecord {
 }
 
 impl CloudBoxRecord {
+    /// This active record in `state` as of `at_ms`; `None` for any other.
+    pub fn moved_to(&self, state: CloudBoxState, at_ms: u64) -> Option<Self> {
+        let Self::Active {
+            box_id,
+            name,
+            cloud,
+            vm,
+            image,
+            admission,
+            url,
+            created_at_ms,
+            ..
+        } = self
+        else {
+            return None;
+        };
+        Some(Self::Active {
+            box_id: box_id.clone(),
+            name: name.clone(),
+            cloud: *cloud,
+            vm: vm.clone(),
+            image: image.clone(),
+            admission: admission.clone(),
+            url: url.clone(),
+            state,
+            created_at_ms: *created_at_ms,
+            updated_at_ms: at_ms,
+        })
+    }
+
     pub fn box_id(&self) -> &CloudBoxId {
         match self {
             Self::Provisioning { box_id, .. }
@@ -318,9 +372,12 @@ impl CloudBoxRecord {
                             "active receipt requires a non-empty vm".into(),
                         ));
                     }
-                    if !matches!(state, CloudBoxState::Running | CloudBoxState::Sleeping) {
+                    if !matches!(
+                        state,
+                        CloudBoxState::Running | CloudBoxState::Stopping | CloudBoxState::Sleeping
+                    ) {
                         return Err(CloudBoxError::ReceiptUnavailable(
-                            "active receipt must have running or sleeping state".into(),
+                            "active receipt must have running, stopping or sleeping state".into(),
                         ));
                     }
                     if let Some(prev_vm) = pinned_vm {

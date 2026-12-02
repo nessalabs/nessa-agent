@@ -2,18 +2,55 @@ import { readFileSync } from "node:fs"
 import { describe, expect, it } from "vitest"
 
 import {
-  conversationId,
-  conversationMutation,
-  conversationReceipt,
-  conversationReorder,
-  conversationView,
+  conversationId as readConversationId,
+  conversationMutation as readConversationMutation,
+  conversationReceipt as readConversationReceipt,
+  conversationReorder as readConversationReorder,
+  conversationView as readConversationView,
   maxPolicyRevision,
   minExpectedPolicyRevision,
   minPolicyRevision,
-  conversationPermission,
-  conversationQuestion,
-  permissionReviewRange,
+  conversationPermission as readConversationPermission,
+  conversationQuestion as readConversationQuestion,
+  permissionReviewRange as readPermissionReviewRange,
 } from "./conversation-validate.js"
+import { checkedShape } from "./product-shape.js"
+import type { ProductShapeName } from "../generated/product-shapes.js"
+
+const CONVERSATION = "c0000000-0000-4000-8000-000000000000"
+
+// Refused by the validator's own rule, or already by the schema at the boundary.
+const refusedFor = (reason: string | RegExp) =>
+  new RegExp(
+    `${typeof reason === "string" ? reason.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") : reason.source}|^Invalid [A-Za-z]+ answer: `,
+  )
+
+// What the client does with an answer: the schema's check at the boundary,
+// then the validator's own rules.
+const shaped =
+  <A extends unknown[], R>(
+    shape: ProductShapeName,
+    read: (value: unknown, ...rest: A) => R,
+  ) =>
+  (value: unknown, ...rest: A): R =>
+    read(checkedShape(shape, value, shape), ...rest)
+const conversationId = shaped("ConversationCreateResult", readConversationId)
+const conversationMutation = shaped(
+  "ConversationMutationResult",
+  readConversationMutation,
+)
+const conversationReceipt = shaped("ConversationReceipt", readConversationReceipt)
+const conversationReorder = shaped("ConversationReorderResult", readConversationReorder)
+const conversationView = shaped("ConversationView", readConversationView)
+const conversationPermission = shaped(
+  "ConversationPermission",
+  readConversationPermission,
+)
+const conversationQuestion = shaped("ConversationQuestion", readConversationQuestion)
+const permissionReviewRange = shaped(
+  "ConversationPermissionReviewResult",
+  readPermissionReviewRange,
+)
 import { bounds } from "../generated/product.js"
 
 const DIGEST = `sha256:${"0".repeat(64)}`
@@ -37,7 +74,7 @@ function messageParts(value: ReturnType<typeof view>) {
 
 function view() {
   return {
-    conversationId: "conversation",
+    conversationId: CONVERSATION,
     title: null,
     revision: "1",
     serverNowMs: 1_700_000_000_000,
@@ -130,7 +167,7 @@ describe("conversation view agreement", () => {
     const base = view() as { messages: Record<string, unknown>[] }
     const retried = { ...base.messages[0], retried: true }
     expect(
-      conversationView({ ...base, messages: [retried, base.messages[1]] }, "conversation")
+      conversationView({ ...base, messages: [retried, base.messages[1]] }, CONVERSATION)
         .messages[0].retried,
     ).toBe(true)
     expect(() =>
@@ -139,24 +176,23 @@ describe("conversation view agreement", () => {
           ...base,
           messages: [{ ...base.messages[0], retried: false }, base.messages[1]],
         },
-        "conversation",
+        CONVERSATION,
       ),
-    ).toThrow("Conversation retried mark is not true")
+    ).toThrow(refusedFor("Conversation retried mark is not true"))
   })
 
   it("accepts a tool with no recorded hooks choice and refuses an unknown one", () => {
     const base = view() as { tools: Record<string, unknown>[] }
     const { nativeHooks: _, ...unmarked } = base.tools[0]
     expect(
-      conversationView({ ...base, tools: [unmarked] }, "conversation").tools[0]
-        .nativeHooks,
+      conversationView({ ...base, tools: [unmarked] }, CONVERSATION).tools[0].nativeHooks,
     ).toBeUndefined()
     expect(() =>
       conversationView(
         { ...base, tools: [{ ...base.tools[0], nativeHooks: "yes" }] },
-        "conversation",
+        CONVERSATION,
       ),
-    ).toThrow("Invalid native hooks choice")
+    ).toThrow(refusedFor("Invalid native hooks choice"))
   })
 
   it("refuses two hooks choices for one execution", () => {
@@ -175,28 +211,28 @@ describe("conversation view agreement", () => {
     expect(
       conversationView(
         { ...base, tools: [base.tools[0], { ...second, nativeHooks: "off" }] },
-        "conversation",
+        CONVERSATION,
       ).tools,
     ).toHaveLength(2)
     expect(() =>
       conversationView(
         { ...base, tools: [base.tools[0], { ...second, nativeHooks: "on" }] },
-        "conversation",
+        CONVERSATION,
       ),
-    ).toThrow("An execution names two native hooks choices")
+    ).toThrow(refusedFor("An execution names two native hooks choices"))
   })
 
   it("requires a current transcript state and refuses unconfirmed controls", () => {
     const missing: Record<string, unknown> = view()
     delete missing.transcriptState
-    expect(() => conversationView(missing, "conversation")).toThrow()
+    expect(() => conversationView(missing, CONVERSATION)).toThrow()
     expect(() =>
-      conversationView({ ...view(), transcriptState: "future" }, "conversation"),
+      conversationView({ ...view(), transcriptState: "future" }, CONVERSATION),
     ).toThrow()
     for (const transcriptState of ["not_loaded", "partial", "stale", "unknown"]) {
       expect(() =>
-        conversationView({ ...view(), transcriptState }, "conversation"),
-      ).toThrow(/Unconfirmed/)
+        conversationView({ ...view(), transcriptState }, CONVERSATION),
+      ).toThrow(refusedFor(/Unconfirmed/))
       const sample = view()
       const safe = {
         ...sample,
@@ -212,11 +248,11 @@ describe("conversation view agreement", () => {
           permissions: false,
         },
       }
-      expect(conversationView(safe, "conversation").transcriptState).toBe(transcriptState)
+      expect(conversationView(safe, CONVERSATION).transcriptState).toBe(transcriptState)
     }
     expect(() =>
-      conversationView({ ...view(), transcriptState: "complete_empty" }, "conversation"),
-    ).toThrow(/Empty conversation/)
+      conversationView({ ...view(), transcriptState: "complete_empty" }, CONVERSATION),
+    ).toThrow(refusedFor(/Empty conversation/))
   })
 
   it("keeps each handoff a view lists, in the shape its kind has", () => {
@@ -247,21 +283,21 @@ describe("conversation view agreement", () => {
       omittedTurns: 3,
     }
     expect(
-      conversationView({ ...sample, handoffs: [forked, switched] }, "conversation")
+      conversationView({ ...sample, handoffs: [forked, switched] }, CONVERSATION)
         .handoffs,
     ).toEqual([forked, switched])
     // A switch from a provider this gateway has no agent for names only its model.
     expect(() =>
       conversationView(
         { ...sample, handoffs: [{ ...switched, from: { model: "old" } }] },
-        "conversation",
+        CONVERSATION,
       ),
     ).not.toThrow()
     // The schema's floor: a count of none, though the gateway leaves it out.
     expect(() =>
       conversationView(
         { ...sample, handoffs: [{ ...forked, omittedTurns: 0 }] },
-        "conversation",
+        CONVERSATION,
       ),
     ).not.toThrow()
     for (const wrong of [
@@ -290,14 +326,14 @@ describe("conversation view agreement", () => {
       { ...forked, extra: true },
     ])
       expect(() =>
-        conversationView({ ...sample, handoffs: [wrong] }, "conversation"),
+        conversationView({ ...sample, handoffs: [wrong] }, CONVERSATION),
       ).toThrow()
     expect(() =>
-      conversationView({ ...sample, handoffs: [forked, forked] }, "conversation"),
-    ).toThrow(/Repeated conversation handoff id/)
+      conversationView({ ...sample, handoffs: [forked, forked] }, CONVERSATION),
+    ).toThrow(refusedFor(/Repeated conversation handoff id/))
     expect(() =>
-      conversationView({ ...sample, handoffs: undefined }, "conversation"),
-    ).toThrow(/handoffs/)
+      conversationView({ ...sample, handoffs: undefined }, CONVERSATION),
+    ).toThrow(refusedFor(/handoffs/))
   })
 
   it("keeps a line for a record it could not read, including when the chat is otherwise empty", () => {
@@ -310,37 +346,37 @@ describe("conversation view agreement", () => {
       transcriptState: "complete_empty",
       unreadable: [{ id: "4" }, { id: "12", afterExecutionId: "run-1" }],
     }
-    expect(conversationView(empty, "conversation").unreadable).toEqual([
+    expect(conversationView(empty, CONVERSATION).unreadable).toEqual([
       { id: "4" },
       { id: "12", afterExecutionId: "run-1" },
     ])
-    expect(conversationView(empty, "conversation").unreadableTruncated).toBe(false)
+    expect(conversationView(empty, CONVERSATION).unreadableTruncated).toBe(false)
     expect(
-      conversationView({ ...empty, unreadableTruncated: true }, "conversation")
+      conversationView({ ...empty, unreadableTruncated: true }, CONVERSATION)
         .unreadableTruncated,
     ).toBe(true)
     expect(() =>
-      conversationView({ ...empty, unreadableTruncated: "yes" }, "conversation"),
-    ).toThrow(/unreadableTruncated/)
+      conversationView({ ...empty, unreadableTruncated: "yes" }, CONVERSATION),
+    ).toThrow(refusedFor(/unreadableTruncated/))
     expect(() =>
-      conversationView({ ...empty, unreadable: [{ id: "01" }] }, "conversation"),
-    ).toThrow(/unreadable id/)
+      conversationView({ ...empty, unreadable: [{ id: "01" }] }, CONVERSATION),
+    ).toThrow(refusedFor(/unreadable id/))
     expect(() =>
       conversationView(
         { ...empty, unreadable: [{ id: "4" }, { id: "4" }] },
-        "conversation",
+        CONVERSATION,
       ),
-    ).toThrow(/Repeated conversation unreadable id/)
+    ).toThrow(refusedFor(/Repeated conversation unreadable id/))
     expect(() =>
       conversationView(
         { ...empty, unreadable: [{ id: "4", report: true }] },
-        "conversation",
+        CONVERSATION,
       ),
-    ).toThrow(/unknown fields/)
+    ).toThrow(refusedFor(/unknown fields/))
     const tooMany = Array.from({ length: 33 }, (_, index) => ({ id: String(index) }))
     expect(() =>
-      conversationView({ ...empty, unreadable: tooMany }, "conversation"),
-    ).toThrow(/unreadable/)
+      conversationView({ ...empty, unreadable: tooMany }, CONVERSATION),
+    ).toThrow(refusedFor(/unreadable/))
   })
 
   it("lists the product fixture's question by its entry", () => {
@@ -361,7 +397,7 @@ describe("conversation view agreement", () => {
   it("retains a background task association and rejects malformed identities", () => {
     const value = view()
     Object.assign(value.tools[0]!, { backgroundTaskId: "background-1" })
-    expect(conversationView(value, "conversation").tools[0]?.backgroundTaskId).toBe(
+    expect(conversationView(value, CONVERSATION).tools[0]?.backgroundTaskId).toBe(
       "background-1",
     )
     for (const invalid of [
@@ -371,12 +407,12 @@ describe("conversation view agreement", () => {
       null,
     ]) {
       Object.assign(value.tools[0]!, { backgroundTaskId: invalid })
-      expect(() => conversationView(value, "conversation")).toThrow()
+      expect(() => conversationView(value, CONVERSATION)).toThrow()
     }
   })
 
   it("accepts complete matching pending and tool evidence", () => {
-    expect(conversationView(view(), "conversation").revision).toBe("1")
+    expect(conversationView(view(), CONVERSATION).revision).toBe("1")
   })
 
   it("accepts a tool's MCP identity and structured result within the published bounds", () => {
@@ -391,11 +427,11 @@ describe("conversation view agreement", () => {
       },
       structuredContent: "a".repeat(bounds.maxToolStructuredContentBytes),
     })
-    expect(conversationView(value, "conversation").tools[0]).toMatchObject({
+    expect(conversationView(value, CONVERSATION).tools[0]).toMatchObject({
       mcp: { tool: "show", argumentsJson: atBound },
     })
     // Without them the tool reads as it always has.
-    expect(conversationView(view(), "conversation").tools[0]?.mcp).toBeUndefined()
+    expect(conversationView(view(), CONVERSATION).tools[0]?.mcp).toBeUndefined()
   })
 
   it("accepts a tool's start and end times, and a tool without them", () => {
@@ -404,11 +440,11 @@ describe("conversation view agreement", () => {
       startedAtMs: 1_700_000_000_000,
       endedAtMs: 1_700_000_000_420,
     })
-    expect(conversationView(value, "conversation").tools[0]).toMatchObject({
+    expect(conversationView(value, CONVERSATION).tools[0]).toMatchObject({
       startedAtMs: 1_700_000_000_000,
       endedAtMs: 1_700_000_000_420,
     })
-    expect(conversationView(view(), "conversation").tools[0]?.startedAtMs).toBeUndefined()
+    expect(conversationView(view(), CONVERSATION).tools[0]?.startedAtMs).toBeUndefined()
     for (const mutation of [
       { startedAtMs: -1 },
       { endedAtMs: 1.5 },
@@ -417,7 +453,7 @@ describe("conversation view agreement", () => {
       const value = view()
       Object.assign(value.tools[0]!, mutation)
       expect(
-        () => conversationView(value, "conversation"),
+        () => conversationView(value, CONVERSATION),
         JSON.stringify(mutation),
       ).toThrow()
     }
@@ -430,13 +466,13 @@ describe("conversation view agreement", () => {
       { path: "big.ts", before: "a", after: "b", cut: true },
     ]
     Object.assign(value.tools[0]!, { changes })
-    expect(conversationView(value, "conversation").tools[0]?.changes).toEqual(changes)
+    expect(conversationView(value, CONVERSATION).tools[0]?.changes).toEqual(changes)
     Object.assign(value.tools[0]!, { changesCut: true })
-    expect(conversationView(value, "conversation").tools[0]?.changesCut).toBe(true)
+    expect(conversationView(value, CONVERSATION).tools[0]?.changesCut).toBe(true)
     for (const changesCut of ["yes", 1]) {
       const value = view()
       Object.assign(value.tools[0]!, { changes, changesCut })
-      expect(() => conversationView(value, "conversation")).toThrow()
+      expect(() => conversationView(value, CONVERSATION)).toThrow()
     }
     for (const changes of [
       [{ path: "", after: "", cut: false }],
@@ -449,7 +485,7 @@ describe("conversation view agreement", () => {
       const value = view()
       Object.assign(value.tools[0]!, { changes })
       expect(
-        () => conversationView(value, "conversation"),
+        () => conversationView(value, CONVERSATION),
         JSON.stringify(changes).slice(0, 80),
       ).toThrow()
     }
@@ -486,7 +522,7 @@ describe("conversation view agreement", () => {
       const value = view()
       Object.assign(value.tools[0]!, mutation)
       expect(
-        () => conversationView(value, "conversation"),
+        () => conversationView(value, CONVERSATION),
         JSON.stringify(mutation),
       ).toThrow()
     }
@@ -505,12 +541,12 @@ describe("conversation view agreement", () => {
         status: "recovery_required",
       },
     }
-    const parsed = conversationView(value, "conversation")
+    const parsed = conversationView(value, CONVERSATION)
     expect(parsed.approvalMode).toBe("ask")
     expect(parsed.approvalModeChange?.requestedMode).toBe("auto")
     value.approvalModeChange.status = "complete"
-    expect(() => conversationView(value, "conversation")).toThrow(
-      "Invalid conversation state",
+    expect(() => conversationView(value, CONVERSATION)).toThrow(
+      refusedFor("Invalid conversation state"),
     )
   })
 
@@ -524,7 +560,7 @@ describe("conversation view agreement", () => {
       noticeId: "1",
       noticeKind: "review",
     })
-    expect(conversationView(value, "conversation").messages[1]!.parts[1]!.noticeId).toBe(
+    expect(conversationView(value, CONVERSATION).messages[1]!.parts[1]!.noticeId).toBe(
       "1",
     )
     messageParts(value).push({
@@ -535,14 +571,14 @@ describe("conversation view agreement", () => {
       noticeId: "1",
       noticeKind: "review",
     })
-    expect(() => conversationView(value, "conversation")).toThrow(
-      "repeats a local notice identity",
+    expect(() => conversationView(value, CONVERSATION)).toThrow(
+      refusedFor("repeats a local notice identity"),
     )
   })
 
   it("accepts a tool call as one part and rejects a second part for it", () => {
     const value = view()
-    expect(conversationView(value, "conversation").messages[1]!.parts).toHaveLength(1)
+    expect(conversationView(value, CONVERSATION).messages[1]!.parts).toHaveLength(1)
     value.messages[1]!.parts.push({
       offset: 1,
       kind: "tool",
@@ -550,8 +586,8 @@ describe("conversation view agreement", () => {
       toolId: "tool",
       noticeId: "",
     })
-    expect(() => conversationView(value, "conversation")).toThrow(
-      "repeats a tool call part",
+    expect(() => conversationView(value, CONVERSATION)).toThrow(
+      refusedFor("repeats a tool call part"),
     )
   })
 
@@ -577,7 +613,7 @@ describe("conversation view agreement", () => {
       },
     )
     expect(
-      conversationView(value, "conversation").messages[1]!.parts.map(
+      conversationView(value, CONVERSATION).messages[1]!.parts.map(
         (part) => part.noticeKind,
       ),
     ).toEqual([undefined, "review", "hook"])
@@ -590,7 +626,7 @@ describe("conversation view agreement", () => {
       noticeKind: "deadline",
     })
     expect(
-      conversationView(value, "conversation").messages[1]!.parts.map(
+      conversationView(value, CONVERSATION).messages[1]!.parts.map(
         (part) => part.noticeKind,
       ),
     ).toEqual([undefined, "review", "hook", "deadline"])
@@ -602,8 +638,8 @@ describe("conversation view agreement", () => {
       noticeId: "7",
       noticeKind: "deadline",
     })
-    expect(() => conversationView(value, "conversation")).toThrow(
-      "repeats a local notice identity",
+    expect(() => conversationView(value, CONVERSATION)).toThrow(
+      refusedFor("repeats a local notice identity"),
     )
     parts.pop()
     parts.push({
@@ -614,18 +650,18 @@ describe("conversation view agreement", () => {
       noticeId: "7",
       noticeKind: "hook",
     })
-    expect(() => conversationView(value, "conversation")).toThrow(
-      "repeats a local notice identity",
+    expect(() => conversationView(value, CONVERSATION)).toThrow(
+      refusedFor("repeats a local notice identity"),
     )
     parts.pop()
     delete parts[1]!.noticeKind
-    expect(() => conversationView(value, "conversation")).toThrow(
-      "local notice has no source",
+    expect(() => conversationView(value, CONVERSATION)).toThrow(
+      refusedFor("local notice has no source"),
     )
     parts[1]!.noticeKind = "review"
     parts[0]!.noticeKind = "review"
-    expect(() => conversationView(value, "conversation")).toThrow(
-      "non-notice part has a notice identity",
+    expect(() => conversationView(value, CONVERSATION)).toThrow(
+      refusedFor("non-notice part has a notice identity"),
     )
   })
 
@@ -639,16 +675,16 @@ describe("conversation view agreement", () => {
       noticeId: "18446744073709551616",
       noticeKind: "review",
     })
-    expect(() => conversationView(value, "conversation")).toThrow(
-      "local notice has no valid identity",
+    expect(() => conversationView(value, CONVERSATION)).toThrow(
+      refusedFor("local notice has no valid identity"),
     )
   })
 
   it("rejects contradictory pending text when queue evidence is complete", () => {
     const value = view()
     value.pending[0]!.text = "different"
-    expect(() => conversationView(value, "conversation")).toThrow(
-      "Pending execution contradicts",
+    expect(() => conversationView(value, CONVERSATION)).toThrow(
+      refusedFor("Pending execution contradicts"),
     )
   })
 
@@ -659,7 +695,7 @@ describe("conversation view agreement", () => {
     value.pending[0]!.text = text
 
     expect(new TextEncoder().encode(text)).toHaveLength(8192)
-    expect(() => conversationView(value, "conversation")).not.toThrow()
+    expect(() => conversationView(value, CONVERSATION)).not.toThrow()
   })
 
   it("K10: reads who wrote a turn, and holds the waiting input to the same author", () => {
@@ -675,19 +711,19 @@ describe("conversation view agreement", () => {
     }
     value.messages[0]!.app = written
     value.pending[0]!.app = written
-    expect(conversationView(value, "conversation").messages[0]!.app).toEqual(written)
+    expect(conversationView(value, CONVERSATION).messages[0]!.app).toEqual(written)
 
     // One submission seen twice: an app's turn waiting as the person's is
     // as contradictory as different text.
     const person = structuredClone(value)
     delete person.pending[0]!.app
-    expect(() => conversationView(person, "conversation")).toThrow(
-      "Pending execution contradicts",
+    expect(() => conversationView(person, CONVERSATION)).toThrow(
+      refusedFor("Pending execution contradicts"),
     )
     const other = structuredClone(value)
     other.pending[0]!.app = { ...written, toolId: "other" }
-    expect(() => conversationView(other, "conversation")).toThrow(
-      "Pending execution contradicts",
+    expect(() => conversationView(other, CONVERSATION)).toThrow(
+      refusedFor("Pending execution contradicts"),
     )
     for (const app of [
       { ...written, extra: 1 },
@@ -700,10 +736,7 @@ describe("conversation view agreement", () => {
     ]) {
       const invalid = structuredClone(value)
       invalid.messages[0]!.app = app
-      expect(
-        () => conversationView(invalid, "conversation"),
-        JSON.stringify(app),
-      ).toThrow()
+      expect(() => conversationView(invalid, CONVERSATION), JSON.stringify(app)).toThrow()
     }
   })
 
@@ -730,7 +763,7 @@ describe("conversation view agreement", () => {
       deliveryState: "recorded",
       author: { kind: "agent", surface: "panel", agent: origin },
     })
-    expect(conversationView(value, "conversation").messages[0]!.agent).toEqual(origin)
+    expect(conversationView(value, CONVERSATION).messages[0]!.agent).toEqual(origin)
     for (const change of [
       (copy: typeof value) => {
         copy.pending[0]!.agent = { ...origin, executionId: "other" }
@@ -755,7 +788,7 @@ describe("conversation view agreement", () => {
     ]) {
       const copy = structuredClone(value)
       change(copy)
-      expect(() => conversationView(copy, "conversation")).toThrow()
+      expect(() => conversationView(copy, CONVERSATION)).toThrow()
     }
   })
 
@@ -763,24 +796,24 @@ describe("conversation view agreement", () => {
     const value = view()
     value.truncated = true
     value.pending[0]!.text = "bounded preview"
-    expect(() => conversationView(value, "conversation")).not.toThrow()
+    expect(() => conversationView(value, CONVERSATION)).not.toThrow()
   })
 
   it("rejects orphan and cross-execution tool state in complete views", () => {
     const orphan = view()
     orphan.messages[1]!.parts = []
-    expect(() => conversationView(orphan, "conversation")).toThrow("orphaned")
+    expect(() => conversationView(orphan, CONVERSATION)).toThrow(refusedFor("orphaned"))
 
     const mismatch = view()
     mismatch.tools[0]!.executionId = "queued"
-    expect(() => conversationView(mismatch, "conversation")).toThrow()
+    expect(() => conversationView(mismatch, CONVERSATION)).toThrow()
   })
 
   it("allows bounded tool omissions only when the view says it is truncated", () => {
     const value = view()
     value.truncated = true
     value.tools = []
-    expect(() => conversationView(value, "conversation")).not.toThrow()
+    expect(() => conversationView(value, CONVERSATION)).not.toThrow()
   })
 
   it("reads who asked for a review: the agent, or an app naming the tool it asked for", () => {
@@ -840,17 +873,17 @@ describe("conversation view agreement", () => {
     // A review says only what it shows: no account of a part left out.
     expect(() =>
       conversationPermission({ ...withInput("{}"), argumentsComplete: true }),
-    ).toThrow("unknown fields")
+    ).toThrow(refusedFor("unknown fields"))
     expect(() =>
       conversationPermission({ ...withInput("{}"), argumentsBytes: 2 }),
-    ).toThrow("unknown fields")
+    ).toThrow(refusedFor("unknown fields"))
   })
 
   it("lists each waiting question by a small entry under its key, and reads it whole apart", () => {
     const listing = (questions: unknown[]) => {
       const value: Record<string, unknown> = view()
       value.questions = questions
-      return () => conversationView(value, "conversation")
+      return () => conversationView(value, CONVERSATION)
     }
     const entry = (index: number) => ({
       question: index.toString(16).padStart(32, "0"),
@@ -861,10 +894,14 @@ describe("conversation view agreement", () => {
     )
     expect(listing(most)()).toMatchObject({ questions: most })
     expect(listing([...most, entry(most.length)])).toThrow()
-    expect(listing([entry(1), entry(1)])).toThrow("repeats a question")
-    expect(listing([{ ...entry(1), question: "Q".repeat(32) }])).toThrow("question key")
+    expect(listing([entry(1), entry(1)])).toThrow(refusedFor("repeats a question"))
+    expect(listing([{ ...entry(1), question: "Q".repeat(32) }])).toThrow(
+      refusedFor("question key"),
+    )
     expect(listing([{ ...entry(1), message: "x".repeat(49) }])).toThrow()
-    expect(listing([{ ...entry(1), executionId: "running" }])).toThrow("unknown fields")
+    expect(listing([{ ...entry(1), executionId: "running" }])).toThrow(
+      refusedFor("unknown fields"),
+    )
     const asked = {
       question: "0".repeat(32),
       executionId: "running",
@@ -884,10 +921,10 @@ describe("conversation view agreement", () => {
     }
     expect(conversationQuestion(asked)).toEqual(asked)
     expect(() => conversationQuestion({ ...asked, question: "ask" })).toThrow(
-      "question key",
+      refusedFor("question key"),
     )
     expect(() => conversationQuestion({ ...asked, questions: [] })).toThrow(
-      "asks nothing",
+      refusedFor("asks nothing"),
     )
     const { question: _key, ...unkeyed } = asked
     expect(() => conversationQuestion(unkeyed)).toThrow()
@@ -910,7 +947,7 @@ describe("conversation view agreement", () => {
     const { review: _key, ...unkeyed } = shown
     expect(() => conversationPermission(unkeyed)).toThrow()
     expect(() => conversationPermission({ ...shown, review: "permission" })).toThrow(
-      "review key",
+      refusedFor("review key"),
     )
   })
 
@@ -1020,13 +1057,13 @@ describe("conversation view agreement", () => {
   })
 
   it("reads the gateway's time the view was sent at, and refuses a view without a usable one", () => {
-    expect(conversationView(view(), "conversation").serverNowMs).toBe(1_700_000_000_000)
+    expect(conversationView(view(), CONVERSATION).serverNowMs).toBe(1_700_000_000_000)
     for (const broken of [undefined, 0, -1, 1.5, "1700000000000", 2 ** 53]) {
       const value: Record<string, unknown> = view()
       if (broken === undefined) delete value.serverNowMs
       else value.serverNowMs = broken
-      expect(() => conversationView(value, "conversation"), String(broken)).toThrow(
-        "Invalid conversation serverNowMs",
+      expect(() => conversationView(value, CONVERSATION), String(broken)).toThrow(
+        refusedFor("Invalid conversation serverNowMs"),
       )
     }
   })
@@ -1054,7 +1091,7 @@ describe("conversation view agreement", () => {
       ["App_Delete_Rows", "app_delete_rows"],
     ])
       expect(() => conversationPermission(withTools(tool, toolName))).toThrow(
-        "An app's review names a tool other than the one it reviews",
+        refusedFor("An app's review names a tool other than the one it reviews"),
       )
   })
 
@@ -1097,7 +1134,7 @@ describe("conversation view agreement", () => {
     }
     expect(conversationPermission(withOrigin("tool")).ask).toBe("tool")
     expect(() => conversationPermission(withOrigin("message"))).toThrow(
-      "A review the agent asked for asks to send a message",
+      refusedFor("A review the agent asked for asks to send a message"),
     )
   })
 
@@ -1144,14 +1181,18 @@ describe("conversation view agreement", () => {
     for (const mutate of mutations) {
       const value = view()
       mutate(value)
-      expect(() => conversationView(value, "conversation")).toThrow("unknown fields")
+      expect(() => conversationView(value, CONVERSATION)).toThrow(
+        refusedFor("unknown fields"),
+      )
     }
 
     const permission = view()
     Object.assign(permission, {
       permissions: [{ ...entry(), extra: true }],
     })
-    expect(() => conversationView(permission, "conversation")).toThrow("unknown fields")
+    expect(() => conversationView(permission, CONVERSATION)).toThrow(
+      refusedFor("unknown fields"),
+    )
     expect(() =>
       conversationPermission({
         review: "0".repeat(32),
@@ -1165,7 +1206,7 @@ describe("conversation view agreement", () => {
         ask: "tool",
         options: [{ id: "allow", label: "Allow", effect: "allow", extra: true }],
       }),
-    ).toThrow("unknown fields")
+    ).toThrow(refusedFor("unknown fields"))
   })
 
   it("lists each waiting review by its key alone, whatever is confirmed of the transcript", () => {
@@ -1187,9 +1228,9 @@ describe("conversation view agreement", () => {
     const most = Array.from({ length: bounds.maxListedReviews }, (_, index) =>
       entry(index, index % 9 === 0 ? "app" : "harness", "\u{1F600}".repeat(16)),
     )
-    expect(conversationView(listing(most), "conversation").permissions).toEqual(most)
+    expect(conversationView(listing(most), CONVERSATION).permissions).toEqual(most)
     expect(() =>
-      conversationView(listing([entry()], "partial"), "conversation"),
+      conversationView(listing([entry()], "partial"), CONVERSATION),
     ).not.toThrow()
     for (const broken of [
       [...most, entry(bounds.maxListedReviews)],
@@ -1200,7 +1241,7 @@ describe("conversation view agreement", () => {
       [{ ...entry(), toolName: "x".repeat(bounds.maxReviewEntryToolNameBytes + 1) }],
       [{ review: entry().review, origin: "harness" }],
     ])
-      expect(() => conversationView(listing(broken), "conversation")).toThrow()
+      expect(() => conversationView(listing(broken), CONVERSATION)).toThrow()
   })
 
   it("accepts an image-only message whose waiting input names the same images", () => {
@@ -1213,7 +1254,7 @@ describe("conversation view agreement", () => {
       attachments: [{ size: 3, mimeType: "image/png", digest: DIGEST }],
       files: [],
     })
-    const checked = conversationView(value, "conversation")
+    const checked = conversationView(value, CONVERSATION)
     expect(checked.messages[0]!.attachments).toEqual([image()])
   })
 
@@ -1221,13 +1262,13 @@ describe("conversation view agreement", () => {
     const value = view()
     Object.assign(value.messages[0]!, { attachments: [image()] })
     Object.assign(value.pending[0]!, { attachments: [image({ size: 4 })] })
-    expect(() => conversationView(value, "conversation")).toThrow(
-      "Pending execution contradicts",
+    expect(() => conversationView(value, CONVERSATION)).toThrow(
+      refusedFor("Pending execution contradicts"),
     )
     const bounded = view()
     bounded.truncated = true
     Object.assign(bounded.pending[0]!, { attachments: [image()] })
-    expect(() => conversationView(bounded, "conversation")).not.toThrow()
+    expect(() => conversationView(bounded, CONVERSATION)).not.toThrow()
   })
 
   it.each([
@@ -1245,7 +1286,9 @@ describe("conversation view agreement", () => {
       const value = view()
       value.truncated = true
       Object.assign(value[where][0]!, { attachments: [{ ...image(), ...change }] })
-      expect(() => conversationView(value, "conversation")).toThrow("attachments")
+      expect(() => conversationView(value, CONVERSATION)).toThrow(
+        refusedFor("attachments"),
+      )
     }
   })
 
@@ -1255,52 +1298,60 @@ describe("conversation view agreement", () => {
     Object.assign(eleven.messages[0]!, {
       attachments: Array.from({ length: 11 }, () => image()),
     })
-    expect(() => conversationView(eleven, "conversation")).toThrow("at most 10")
+    expect(() => conversationView(eleven, CONVERSATION)).toThrow(refusedFor("at most 10"))
 
     const heavy = view()
     heavy.truncated = true
     Object.assign(heavy.messages[0]!, {
       attachments: Array.from({ length: 3 }, () => image({ size: 4 * 1024 * 1024 })),
     })
-    expect(() => conversationView(heavy, "conversation")).toThrow("bytes of images")
+    expect(() => conversationView(heavy, CONVERSATION)).toThrow(
+      refusedFor("bytes of images"),
+    )
 
     const exact = view()
     exact.truncated = true
     Object.assign(exact.messages[0]!, {
       attachments: Array.from({ length: 2 }, () => image({ size: 5 * 1024 * 1024 })),
     })
-    expect(() => conversationView(exact, "conversation")).not.toThrow()
+    expect(() => conversationView(exact, CONVERSATION)).not.toThrow()
   })
 
   it("requires attachments and the image capability rather than assuming them", () => {
     const message = view()
     delete (message.messages[0] as { attachments?: unknown }).attachments
-    expect(() => conversationView(message, "conversation")).toThrow("attachments")
+    expect(() => conversationView(message, CONVERSATION)).toThrow(
+      refusedFor("attachments"),
+    )
 
     const pending = view()
     delete (pending.pending[0] as { attachments?: unknown }).attachments
-    expect(() => conversationView(pending, "conversation")).toThrow("attachments")
+    expect(() => conversationView(pending, CONVERSATION)).toThrow(
+      refusedFor("attachments"),
+    )
 
     const capability = view()
     delete (capability.capabilities as { imageInput?: boolean }).imageInput
-    expect(() => conversationView(capability, "conversation")).toThrow("imageInput")
+    expect(() => conversationView(capability, CONVERSATION)).toThrow(
+      refusedFor("imageInput"),
+    )
 
     const truthy = view()
     Object.assign(truthy.capabilities, { imageInput: "true" })
-    expect(() => conversationView(truthy, "conversation")).toThrow("imageInput")
+    expect(() => conversationView(truthy, CONVERSATION)).toThrow(refusedFor("imageInput"))
 
     const missingFeatures = view()
     delete (missingFeatures.capabilities as { agentFeatures?: unknown }).agentFeatures
-    expect(() => conversationView(missingFeatures, "conversation")).toThrow(
-      "Invalid conversation response",
+    expect(() => conversationView(missingFeatures, CONVERSATION)).toThrow(
+      refusedFor("Invalid conversation response"),
     )
 
     const contradictoryFeature = view()
     Object.assign(contradictoryFeature.capabilities.agentFeatures, {
       preToolPolicy: "supported_for_offered_permission_reviews",
     })
-    expect(() => conversationView(contradictoryFeature, "conversation")).toThrow(
-      "Invalid conversation state",
+    expect(() => conversationView(contradictoryFeature, CONVERSATION)).toThrow(
+      refusedFor("Invalid conversation state"),
     )
   })
 
@@ -1309,11 +1360,11 @@ describe("conversation view agreement", () => {
       ...view(),
       interactionViewError: "Use Stop to cancel pending interactions.",
     }
-    expect(conversationView(value, "conversation").interactionViewError).toBe(
+    expect(conversationView(value, CONVERSATION).interactionViewError).toBe(
       value.interactionViewError,
     )
     expect(() =>
-      conversationView({ ...view(), permissionViewError: "old field" }, "conversation"),
+      conversationView({ ...view(), permissionViewError: "old field" }, CONVERSATION),
     ).toThrow()
   })
 
@@ -1341,14 +1392,14 @@ describe("a tool's kind", () => {
   it.each(["", "read", "edit", "search", "execute", "switch_mode", "other"])(
     "accepts the provider's category %j",
     (kind) => {
-      expect(() => conversationView(withKind(kind), "conversation")).not.toThrow()
+      expect(() => conversationView(withKind(kind), CONVERSATION)).not.toThrow()
     },
   )
 
   it.each([["guess"], [7], [null]])(
     "rejects %j, which the schema does not name",
     (kind) => {
-      expect(() => conversationView(withKind(kind), "conversation")).toThrow()
+      expect(() => conversationView(withKind(kind), CONVERSATION)).toThrow()
     },
   )
 
@@ -1357,8 +1408,8 @@ describe("a tool's kind", () => {
     const { kind: _kind, ...tool } = value.tools[0]!
     value.tools = [tool as (typeof value.tools)[number]]
     // Required, not optional: a gateway that stopped sending it has changed shape.
-    expect(() => conversationView(value, "conversation")).toThrow(
-      "Invalid conversation kind",
+    expect(() => conversationView(value, CONVERSATION)).toThrow(
+      refusedFor("Invalid conversation kind"),
     )
   })
 })
@@ -1380,24 +1431,24 @@ it("accepts typed authentication only on a failed turn and rejects untyped value
     questions: [],
     tools: [],
   }
-  expect(
-    conversationView(refused, "conversation").messages[0].authenticationRequired,
-  ).toBe(true)
+  expect(conversationView(refused, CONVERSATION).messages[0].authenticationRequired).toBe(
+    true,
+  )
   expect(() =>
     conversationView(
       { ...refused, messages: [{ ...refused.messages[0], status: "completed" }] },
-      "conversation",
+      CONVERSATION,
     ),
-  ).toThrow(/authentication refusal/)
+  ).toThrow(refusedFor(/authentication refusal/))
   expect(() =>
     conversationView(
       {
         ...refused,
         messages: [{ ...refused.messages[0], authenticationRequired: "true" }],
       },
-      "conversation",
+      CONVERSATION,
     ),
-  ).toThrow(/authenticationRequired/)
+  ).toThrow(refusedFor(/authenticationRequired/))
   const independent = {
     ...refused,
     messages: [
@@ -1408,36 +1459,36 @@ it("accepts typed authentication only on a failed turn and rejects untyped value
       },
     ],
   }
-  expect(
-    conversationView(independent, "conversation").messages[0].requiredWorkFailed,
-  ).toBe(true)
+  expect(conversationView(independent, CONVERSATION).messages[0].requiredWorkFailed).toBe(
+    true,
+  )
   expect(() =>
     conversationView(
       {
         ...independent,
         messages: [{ ...independent.messages[0], requiredWorkFailed: "true" }],
       },
-      "conversation",
+      CONVERSATION,
     ),
-  ).toThrow(/requiredWorkFailed/)
+  ).toThrow(refusedFor(/requiredWorkFailed/))
   expect(() =>
     conversationView(
       {
         ...independent,
         messages: [{ ...independent.messages[0], authenticationRequired: undefined }],
       },
-      "conversation",
+      CONVERSATION,
     ),
-  ).toThrow(/required-work failure/)
+  ).toThrow(refusedFor(/required-work failure/))
   expect(() =>
     conversationView(
       {
         ...independent,
         messages: [{ ...independent.messages[0], error: undefined }],
       },
-      "conversation",
+      CONVERSATION,
     ),
-  ).toThrow(/required-work failure/)
+  ).toThrow(refusedFor(/required-work failure/))
 })
 
 it("accepts required work beside a usage limit on a failed turn", () => {
@@ -1463,7 +1514,7 @@ it("accepts required work beside a usage limit on a failed turn", () => {
     questions: [],
     tools: [],
   }
-  const message = conversationView(limited, "conversation").messages[0]
+  const message = conversationView(limited, CONVERSATION).messages[0]
   expect(message?.requiredWorkFailed).toBe(true)
   expect(message?.usageLimit).toMatchObject({
     provider: "claude",
@@ -1477,9 +1528,9 @@ it("accepts required work beside a usage limit on a failed turn", () => {
         ...limited,
         messages: [{ ...limited.messages[0], error: undefined }],
       },
-      "conversation",
+      CONVERSATION,
     ),
-  ).toThrow(/required-work failure/)
+  ).toThrow(refusedFor(/required-work failure/))
   expect(() =>
     conversationView(
       {
@@ -1491,9 +1542,9 @@ it("accepts required work beside a usage limit on a failed turn", () => {
           },
         ],
       },
-      "conversation",
+      CONVERSATION,
     ),
-  ).toThrow(/required-work failure/)
+  ).toThrow(refusedFor(/required-work failure/))
 })
 
 it("accepts a joined reply, a long message and many calls up to the frame's own bound", () => {
@@ -1524,7 +1575,7 @@ it("accepts a joined reply, a long message and many calls up to the frame's own 
     pending: [],
     tools: [],
   }
-  const read = conversationView(long, "conversation").messages[0]!
+  const read = conversationView(long, CONVERSATION).messages[0]!
   expect(read.parts[0]?.text).toBe(reply)
   expect(read.parts).toHaveLength(601)
   expect(read.userText).toHaveLength(40_000)
@@ -1553,18 +1604,18 @@ it("accepts the inclusive reset bound the schema publishes", () => {
     tools: [],
   })
   expect(
-    conversationView(limited(4_102_444_800_000), "conversation").messages[0]?.usageLimit
+    conversationView(limited(4_102_444_800_000), CONVERSATION).messages[0]?.usageLimit
       ?.resetsAtMs,
   ).toBe(4_102_444_800_000)
   expect(
-    conversationView(limited(1_704_067_200_000), "conversation").messages[0]?.usageLimit
+    conversationView(limited(1_704_067_200_000), CONVERSATION).messages[0]?.usageLimit
       ?.resetsAtMs,
   ).toBe(1_704_067_200_000)
-  expect(() => conversationView(limited(4_102_444_800_001), "conversation")).toThrow(
-    /reset instant/,
+  expect(() => conversationView(limited(4_102_444_800_001), CONVERSATION)).toThrow(
+    refusedFor(/reset instant/),
   )
-  expect(() => conversationView(limited(1_704_067_199_999), "conversation")).toThrow(
-    /reset instant/,
+  expect(() => conversationView(limited(1_704_067_199_999), CONVERSATION)).toThrow(
+    refusedFor(/reset instant/),
   )
 })
 
@@ -1652,8 +1703,8 @@ describe("the view's lease", () => {
       { state: "unreadable", droppedEvents: 0 },
     ]
     for (const lease of leases)
-      expect(conversationView(withLease(lease), "conversation").lease).toEqual(lease)
-    expect(conversationView(view(), "conversation").lease).toBeUndefined()
+      expect(conversationView(withLease(lease), CONVERSATION).lease).toEqual(lease)
+    expect(conversationView(view(), CONVERSATION).lease).toBeUndefined()
   })
 
   const live = {
@@ -1672,8 +1723,8 @@ describe("the view's lease", () => {
 
   it("refuses anything outside the published shape", () => {
     expect(() =>
-      conversationView(withLease({ ...live, holder: "elsewhere" }), "conversation"),
-    ).toThrow(/unknown fields/)
+      conversationView(withLease({ ...live, holder: "elsewhere" }), CONVERSATION),
+    ).toThrow(refusedFor(/unknown fields/))
     const refused: [unknown, RegExp][] = [
       [{ state: "paused", droppedEvents: 0 }, /lease state/],
       [{ droppedEvents: 0 }, /lease state/],
@@ -1693,7 +1744,9 @@ describe("the view's lease", () => {
       [null, /Invalid conversation response/],
     ]
     for (const [lease, error] of refused)
-      expect(() => conversationView(withLease(lease), "conversation")).toThrow(error)
+      expect(() => conversationView(withLease(lease), CONVERSATION)).toThrow(
+        refusedFor(error),
+      )
   })
 
   it("refuses a lease whose fields contradict its state", () => {
@@ -1733,9 +1786,9 @@ describe("the view's lease", () => {
     ]
     for (const [lease, error] of contradictions)
       expect(
-        () => conversationView(withLease(lease), "conversation"),
+        () => conversationView(withLease(lease), CONVERSATION),
         JSON.stringify(lease),
-      ).toThrow(error)
+      ).toThrow(refusedFor(error))
   })
 
   it("knows every field and value the schema gives a view and its lease", () => {
@@ -1745,16 +1798,16 @@ describe("the view's lease", () => {
     for (const key of Object.keys(defs.ConversationView.properties)) {
       let error: unknown
       try {
-        conversationView({ ...view(), [key]: undefined }, "conversation")
+        conversationView({ ...view(), [key]: undefined }, CONVERSATION)
       } catch (caught) {
         error = caught
       }
       expect(String(error), key).not.toMatch(/unknown fields/)
     }
-    expect(conversationView(view(), "conversation").model).toBe("claude-sonnet-5")
+    expect(conversationView(view(), CONVERSATION).model).toBe("claude-sonnet-5")
     const { model: _omitted, ...withoutModel } = view()
-    expect(() => conversationView(withoutModel, "conversation")).toThrow(
-      /Invalid conversation model/,
+    expect(() => conversationView(withoutModel, CONVERSATION)).toThrow(
+      refusedFor(/Invalid conversation model/),
     )
     const properties = defs.ConversationLease.properties as Record<
       string,
@@ -1788,16 +1841,16 @@ describe("the view's lease", () => {
             ? states[value]
             : { ...(carriers[key] ?? live), [key]: value, ...host }
         expect(sample, value).toBeDefined()
-        expect(conversationView(withLease(sample), "conversation").lease).toEqual(sample)
+        expect(conversationView(withLease(sample), CONVERSATION).lease).toEqual(sample)
       }
     }
   })
 
   it("holds a lease's host to its SSH or paired environment", () => {
     const there = { ...live, environment: "ssh", host: "me@devbox" }
-    expect(conversationView(withLease(there), "conversation").lease).toEqual(there)
+    expect(conversationView(withLease(there), CONVERSATION).lease).toEqual(there)
     const paired = { ...live, environment: "peer", host: `peer:${"ab".repeat(32)}` }
-    expect(conversationView(withLease(paired), "conversation").lease).toEqual(paired)
+    expect(conversationView(withLease(paired), CONVERSATION).lease).toEqual(paired)
     for (const contradiction of [
       { ...live, environment: "ssh" },
       { ...live, environment: "ssh", host: "" },
@@ -1811,7 +1864,7 @@ describe("the view's lease", () => {
       { ...live, environment: "peer", host: `peer:${"ab".repeat(33)}` },
       { ...live, environment: "peer", host: `${"ab".repeat(32)}` },
     ])
-      expect(() => conversationView(withLease(contradiction), "conversation")).toThrow()
+      expect(() => conversationView(withLease(contradiction), CONVERSATION)).toThrow()
   })
 
   it("accepts the view a real gateway serves for a leased conversation", () => {
@@ -1840,12 +1893,12 @@ describe("the view's artifacts", () => {
 
   it("carries how many were published in all, never fewer than it lists", () => {
     expect(
-      conversationView(withArtifacts([artifact], 200), "conversation").artifactsTotal,
+      conversationView(withArtifacts([artifact], 200), CONVERSATION).artifactsTotal,
     ).toBe(200)
     for (const total of [0, -1, 1.5, 2 ** 32])
       expect(() =>
-        conversationView(withArtifacts([artifact, artifact], total), "conversation"),
-      ).toThrow(/artifacts total/)
+        conversationView(withArtifacts([artifact, artifact], total), CONVERSATION),
+      ).toThrow(refusedFor(/artifacts total/))
   })
 
   it("accepts the published shape, the newest 64 at most", () => {
@@ -1854,21 +1907,21 @@ describe("the view's artifacts", () => {
       { ...artifact, executionId: undefined },
       { ...artifact, name: "😀".repeat(63) + "abc", size: 64 * 1024 * 1024 },
     ]
-    expect(conversationView(withArtifacts(listed), "conversation").artifacts).toEqual(
+    expect(conversationView(withArtifacts(listed), CONVERSATION).artifacts).toEqual(
       listed,
     )
     expect(
-      conversationView(withArtifacts(Array(64).fill(artifact)), "conversation").artifacts,
+      conversationView(withArtifacts(Array(64).fill(artifact)), CONVERSATION).artifacts,
     ).toHaveLength(64)
   })
 
   it("refuses a view without its list, or a list past its bound", () => {
-    expect(() => conversationView(withArtifacts(undefined), "conversation")).toThrow(
-      /conversation artifacts/,
+    expect(() => conversationView(withArtifacts(undefined), CONVERSATION)).toThrow(
+      refusedFor(/conversation artifacts/),
     )
     expect(() =>
-      conversationView(withArtifacts(Array(65).fill(artifact)), "conversation"),
-    ).toThrow(/conversation artifacts/)
+      conversationView(withArtifacts(Array(65).fill(artifact)), CONVERSATION),
+    ).toThrow(refusedFor(/conversation artifacts/))
   })
 
   it("refuses an artifact outside the published shape", () => {
@@ -1888,9 +1941,9 @@ describe("the view's artifacts", () => {
     ]
     for (const [item, error] of refused)
       expect(
-        () => conversationView(withArtifacts([item]), "conversation"),
+        () => conversationView(withArtifacts([item]), CONVERSATION),
         JSON.stringify(item),
-      ).toThrow(error)
+      ).toThrow(refusedFor(error))
   })
 
   it("knows every field the schema gives an artifact", () => {
@@ -1939,7 +1992,7 @@ it("correlates pending uploaded input across every original fact and ignores JSO
       { name: file.name, size: file.size, mimeType: file.mimeType, digest: file.digest },
     ],
   })
-  expect(() => conversationView(value, "conversation")).not.toThrow()
+  expect(() => conversationView(value, CONVERSATION)).not.toThrow()
   for (const replacement of [
     { name: "other.pdf" },
     { size: 13 },
@@ -1948,13 +2001,13 @@ it("correlates pending uploaded input across every original fact and ignores JSO
   ]) {
     const changed = structuredClone(value)
     Object.assign(changed.pending[0]!, { uploads: [{ ...file, ...replacement }] })
-    expect(() => conversationView(changed, "conversation")).toThrow(
-      "Pending execution contradicts",
+    expect(() => conversationView(changed, CONVERSATION)).toThrow(
+      refusedFor("Pending execution contradicts"),
     )
   }
   const bad = structuredClone(value)
   Object.assign(bad.messages[0]!, { uploads: [{ ...file, name: "../escape" }] })
-  expect(() => conversationView(bad, "conversation")).toThrow("filename")
+  expect(() => conversationView(bad, CONVERSATION)).toThrow(refusedFor("filename"))
 })
 
 it("keeps a non-whitespace Unicode filename accepted by phone and SDK", () => {
@@ -1965,7 +2018,7 @@ it("keeps a non-whitespace Unicode filename accepted by phone and SDK", () => {
   Object.assign(value.pending[0]!, {
     uploads: [{ digest: DIGEST, mimeType: "text/plain", size: 1, name: "\uFEFF" }],
   })
-  expect(conversationView(value, "conversation").messages[0]?.uploads?.[0]?.name).toBe(
+  expect(conversationView(value, CONVERSATION).messages[0]?.uploads?.[0]?.name).toBe(
     "\uFEFF",
   )
 })
@@ -1986,11 +2039,11 @@ describe("the view's machine setup", () => {
       state: "ready",
       steps: [{ step: "creating", startedAtMs: 1, endedAtMs: 9 }],
     }
-    expect(conversationView(withSetup([ready, running]), "conversation").setup).toEqual([
+    expect(conversationView(withSetup([ready, running]), CONVERSATION).setup).toEqual([
       ready,
       running,
     ])
-    expect(conversationView(view(), "conversation").setup).toBeUndefined()
+    expect(conversationView(view(), CONVERSATION).setup).toBeUndefined()
   })
 
   it("refuses a setup that is not one the gateway can say", () => {
@@ -2007,6 +2060,8 @@ describe("the view's machine setup", () => {
       [[{ ...running, extra: 1 }], /unknown fields/],
     ]
     for (const [setup, error] of refused)
-      expect(() => conversationView(withSetup(setup), "conversation")).toThrow(error)
+      expect(() => conversationView(withSetup(setup), CONVERSATION)).toThrow(
+        refusedFor(error),
+      )
   })
 })

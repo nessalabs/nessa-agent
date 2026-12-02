@@ -171,6 +171,20 @@
       "destructive": false
     },
     {
+      "name": "server.drain",
+      "params": null,
+      "grant": "credential.manage",
+      "readOnly": false,
+      "destructive": false
+    },
+    {
+      "name": "server.reopen",
+      "params": null,
+      "grant": "credential.manage",
+      "readOnly": false,
+      "destructive": false
+    },
+    {
       "name": "credential.issue",
       "params": "CredentialIssueParams",
       "grant": "credential.manage",

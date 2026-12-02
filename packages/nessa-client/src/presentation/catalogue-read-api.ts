@@ -14,6 +14,7 @@ import {
   checkedCatalogueShape,
   type DecodedCatalogueResolve,
 } from "../protocol/catalogue-read-validate.js"
+import { checkedRequests } from "./checked-requests.js"
 
 /** Current owner catalogue reads over the authenticated product session. */
 export interface CatalogueReadApi {
@@ -28,7 +29,8 @@ export interface CatalogueReadApi {
 }
 
 /** Build passive catalogue calls without opening a conversation or provider. */
-export function createCatalogueReadApi(session: RpcRequester): CatalogueReadApi {
+export function createCatalogueReadApi(port: RpcRequester): CatalogueReadApi {
+  const session = checkedRequests(port)
   return {
     head: async (params) => {
       checkedCatalogueShape(params, "ConversationCatalogueHeadParams")

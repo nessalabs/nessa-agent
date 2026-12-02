@@ -11,7 +11,7 @@ use tauri::State;
 
 use crate::composition::HostDependencies;
 use crate::review_notices::application::ReviewNotices;
-use crate::review_notices::domain::{NoticeAccess, NoticeId, ReviewNotice};
+use crate::review_notices::domain::{review_notice_id, NoticeAccess, ReviewNotice};
 
 #[derive(Debug, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "kebab-case")]
@@ -47,7 +47,7 @@ pub(crate) struct ReviewWire {
 
 impl ReviewWire {
     fn notice(&self) -> Result<ReviewNotice, String> {
-        let id = NoticeId::new(
+        let id = review_notice_id(
             &self.conversation_id,
             &self.execution_id,
             &self.permission_id,
@@ -137,8 +137,8 @@ mod tests {
         )
         .unwrap();
         let notice = wire.notice().unwrap();
-        assert_eq!(notice.id, NoticeId::new("c", "e", "p").unwrap());
-        assert_eq!((notice.title.as_str(), notice.body.as_str()), ("t", "b"));
+        assert_eq!(notice.id(), &review_notice_id("c", "e", "p").unwrap());
+        assert_eq!((notice.title(), notice.body()), ("t", "b"));
         assert!(serde_json::from_str::<ReviewWire>(
             r#"{"conversationId":"c","executionId":"e","permissionId":"p","title":"t","body":"b","tool":"x"}"#,
         )

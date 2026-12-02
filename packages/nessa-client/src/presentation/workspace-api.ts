@@ -6,6 +6,7 @@ import type {
   WorkspaceWindow,
 } from "../generated/product.js"
 import type { RpcRequester } from "../application/session-port.js"
+import { checkedRequests } from "./checked-requests.js"
 
 /**
  * What the window shows, told to the gateway so the person's agents can read
@@ -35,7 +36,8 @@ export type WorkspaceApi = {
   answer(answer: WorkspaceAnswerParams): Promise<WorkspaceAnswerResult>
 }
 
-export function createWorkspaceApi(session: RpcRequester): WorkspaceApi {
+export function createWorkspaceApi(port: RpcRequester): WorkspaceApi {
+  const session = checkedRequests(port)
   return {
     publish: async (windowId, revision, window) =>
       workspacePublishResult(
@@ -49,30 +51,10 @@ export function createWorkspaceApi(session: RpcRequester): WorkspaceApi {
   }
 }
 
-/** The gateway's answer to `workspace.answer`, checked before a caller reads it. */
 function workspaceAnswerResult(value: unknown): WorkspaceAnswerResult {
-  if (
-    value === null ||
-    typeof value !== "object" ||
-    Array.isArray(value) ||
-    Object.keys(value).some((key) => key !== "settled") ||
-    typeof (value as { settled?: unknown }).settled !== "boolean"
-  )
-    throw new Error("Invalid workspace answer response")
-  return { settled: (value as { settled: boolean }).settled }
+  return value as WorkspaceAnswerResult
 }
 
-/** The gateway's answer, checked before a caller reads it. */
 function workspacePublishResult(value: unknown): WorkspacePublishResult {
-  if (value === null || typeof value !== "object" || Array.isArray(value))
-    throw new Error("Invalid workspace publish response")
-  const result = value as Record<string, unknown>
-  if (
-    Object.keys(result).some((key) => key !== "revision" && key !== "applied") ||
-    !Number.isSafeInteger(result.revision) ||
-    (result.revision as number) < 0 ||
-    typeof result.applied !== "boolean"
-  )
-    throw new Error("Invalid workspace publish response")
-  return { revision: result.revision as number, applied: result.applied }
+  return value as WorkspacePublishResult
 }

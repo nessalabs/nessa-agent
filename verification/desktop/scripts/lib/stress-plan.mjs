@@ -349,6 +349,10 @@ export const KNOBS = {
     default: 1,
     what: "installed apps that sign in with their own credential: the owner issues it after install with exactly the capabilities the package requests; the app connects with @nessa/client and sees, creates and runs only its own conversations, never the owner's; every method outside its capabilities is forbidden; uninstalling revokes it and its open session is closed",
   },
+  appDesktops: {
+    default: 1,
+    what: "an installed app that asks for notifications and a tray item: installed without this computer's Install dialog it is granted neither, Settings shows a switch for each and nothing else, the host is asked to turn one on and off, and uninstalling leaves no grant",
+  },
   largeApps: {
     default: 1,
     what: "an HTML page past one socket frame made into an app through @nessa/client: the page goes to the gateway in parts, the starter answers the package as a transfer read back whole, a part swapped after review installs nothing, and the reviewed package installs and reads back byte for byte",
@@ -582,6 +586,7 @@ export function plan(knobs, accessScenario = "full", agent = "claude") {
   // Browser tabs share the window without changing what an existing seed replays.
   add(knobs.browserTabs, () => ({ kind: "browserTab" }))
   // After the shuffle, so the new knob does not reshuffle a seed.
+  add(knobs.appDesktops, () => ({ kind: "appDesktop" }))
   add(knobs.largeApps, () => ({ kind: "largeApp" }))
   // After the shuffle, so the new knob does not reshuffle a seed.
   add(knobs.questions, () => ({ kind: "question" }))

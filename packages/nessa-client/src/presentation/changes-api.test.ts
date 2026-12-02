@@ -1,10 +1,5 @@
 import { describe, expect, it } from "vitest"
-import {
-  changesFileResult,
-  changesGuideReadResult,
-  changesReadResult,
-  createChangesApi,
-} from "./changes-api.js"
+import { createChangesApi } from "./changes-api.js"
 
 const version = "a".repeat(64)
 const conversationId = "11111111-2222-4333-8444-555555555555"
@@ -48,6 +43,18 @@ function recording(reply: unknown) {
   return { api, asked }
 }
 
+const fileParams = {
+  conversationId,
+  version,
+  path: "a.txt",
+  side: "new" as const,
+  oldBlob: null,
+  newBlob: "c".repeat(40),
+  offset: 0,
+  maxBytes: 32768,
+}
+const guideRead = (answer: unknown) => recording(answer).api.guideRead({ conversationId })
+
 describe("changes", () => {
   it("reads a page and sends each method its own params", async () => {
     const { api, asked } = recording(ready)
@@ -82,11 +89,11 @@ describe("changes", () => {
       root: "/repo",
       version,
     })
-    expect(changesGuideReadResult({})).toEqual({})
-    expect(changesGuideReadResult({ root: "/repo" })).toEqual({ root: "/repo" })
+    expect(await guideRead({})).toEqual({})
+    expect(await guideRead({ root: "/repo" })).toEqual({ root: "/repo" })
   })
 
-  it("refuses answers off their schema", () => {
+  it("refuses answers off their schema", async () => {
     for (const bad of [
       { state: "ready" },
       { ...ready, version: "short" },
@@ -95,19 +102,19 @@ describe("changes", () => {
       { state: "moved", files: [] },
       { state: "gone" },
     ])
-      expect(() => changesReadResult(bad)).toThrow(TypeError)
+      await expect(recording(bad).api.read({ conversationId })).rejects.toThrow(TypeError)
     for (const bad of [
       { state: "ready", size: 3, offset: 0 },
       { state: "tooLarge" },
       { state: "changed", data: "" },
       { state: "other" },
     ])
-      expect(() => changesFileResult(bad)).toThrow(TypeError)
+      await expect(recording(bad).api.file(fileParams)).rejects.toThrow(TypeError)
     for (const bad of [{ guide: {} }, { root: "/r", version }, { root: 1 }])
-      expect(() => changesGuideReadResult(bad)).toThrow(TypeError)
+      await expect(guideRead(bad)).rejects.toThrow(TypeError)
   })
 
-  it("reads a whole guide and refuses one off the ChangeGuide shape", () => {
+  it("reads a whole guide and refuses one off the ChangeGuide shape", async () => {
     const sequence = {
       actors: [
         { id: "a", label: "App" },
@@ -132,12 +139,12 @@ describe("changes", () => {
       smaller: { summary: "Rest.", groups: [], rest: { label: "Other files" } },
     }
     const kept = { root: "/repo", version, guide }
-    expect(changesGuideReadResult(kept)).toEqual(kept)
+    expect(await guideRead(kept)).toEqual(kept)
     const unchanged = {
       ...guide,
       overview: { ...guide.overview, flow: { unchanged: "No flow." } },
     }
-    expect(changesGuideReadResult({ ...kept, guide: unchanged })).toEqual({
+    expect(await guideRead({ ...kept, guide: unchanged })).toEqual({
       ...kept,
       guide: unchanged,
     })
@@ -169,6 +176,6 @@ describe("changes", () => {
         },
       },
     ])
-      expect(() => changesGuideReadResult({ ...kept, guide: broken })).toThrow(TypeError)
+      await expect(guideRead({ ...kept, guide: broken })).rejects.toThrow(TypeError)
   })
 })

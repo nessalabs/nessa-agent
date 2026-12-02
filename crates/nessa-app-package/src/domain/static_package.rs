@@ -3,6 +3,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use nessa_types::app_identity::{ExtensionAppId, ExtensionAppIdError};
 
 use super::asset_integrity::{verify_asset, AssetIntegrityError};
+use super::desktop::DesktopRequest;
 
 /// Maximum JSON manifest size before decoding.
 pub const MAX_MANIFEST_BYTES: usize = 64 * 1024;
@@ -32,6 +33,8 @@ pub enum PackageError {
     /// or the package asks for nothing in Nessa, so its server could never
     /// sign in.
     InvalidServer,
+    /// A `desktop` request Nessa does not know, or one named twice.
+    InvalidDesktopRequests,
     InvalidDigest,
     MissingAsset,
     UndeclaredAsset,
@@ -136,6 +139,7 @@ pub struct PackageManifest {
     icon: Option<String>,
     server: Option<AppServer>,
     requested_capabilities: BTreeSet<RequestedCapability>,
+    desktop: BTreeSet<DesktopRequest>,
     assets: BTreeMap<String, AssetIntegrity>,
     json: Vec<u8>,
 }
@@ -175,6 +179,13 @@ impl PackageManifest {
     /// The capabilities the package declares it would like to use.
     pub fn requested_capabilities(&self) -> &BTreeSet<RequestedCapability> {
         &self.requested_capabilities
+    }
+
+    /// What the package asks for on this computer: notifications, a tray
+    /// item, and running its program when it has a server. Asking grants
+    /// nothing (`DesktopGrants`).
+    pub fn desktop(&self) -> &BTreeSet<DesktopRequest> {
+        &self.desktop
     }
 
     /// The original validated JSON, preserved for later revalidation.
@@ -268,6 +279,7 @@ pub(crate) struct ManifestDeclarations {
     /// `(entry, runtime)` as declared.
     pub server: Option<(String, String)>,
     pub requested_capabilities: Vec<String>,
+    pub desktop: Vec<String>,
     pub assets: Vec<AssetDeclaration>,
 }
 
@@ -290,6 +302,14 @@ pub(crate) fn validate_declarations(
             .ok_or(PackageError::InvalidRequestedCapabilities)?;
         if !requested_capabilities.insert(capability) {
             return Err(PackageError::InvalidRequestedCapabilities);
+        }
+    }
+    let mut desktop = BTreeSet::new();
+    for name in &input.desktop {
+        let request =
+            DesktopRequest::from_declaration(name).ok_or(PackageError::InvalidDesktopRequests)?;
+        if !desktop.insert(request) {
+            return Err(PackageError::InvalidDesktopRequests);
         }
     }
 
@@ -350,6 +370,9 @@ pub(crate) fn validate_declarations(
             Some(AppServer { entry, runtime })
         }
     };
+    if server.is_some() {
+        desktop.insert(DesktopRequest::LocalCode);
+    }
 
     Ok(PackageManifest {
         app_id: input.app_id,
@@ -358,6 +381,7 @@ pub(crate) fn validate_declarations(
         icon: input.icon,
         server,
         requested_capabilities,
+        desktop,
         assets,
         json,
     })
