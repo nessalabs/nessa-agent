@@ -6,7 +6,7 @@ use super::*;
 use crate::installed_apps::application::{
     AppsAudit, AppsRecord, AuditUnavailable, InstalledApps,
 };
-use crate::installed_apps::infrastructure::SqliteAppStore;
+use crate::installed_apps::infrastructure::{CedarTransferPolicyEvaluator, SqliteAppStore};
 
 /// The apps audit; refuses every record while `.1` is set.
 #[derive(Default)]
@@ -22,6 +22,10 @@ impl AppsAudit for Kept {
     }
 }
 
+fn transfer_policy() -> Arc<CedarTransferPolicyEvaluator> {
+    Arc::new(CedarTransferPolicyEvaluator::new().unwrap())
+}
+
 fn apps() -> (tempfile::TempDir, Arc<InstalledApps>, Arc<Kept>) {
     let folder = tempfile::tempdir().unwrap();
     let root = folder.path().join("private");
@@ -30,7 +34,7 @@ fn apps() -> (tempfile::TempDir, Arc<InstalledApps>, Arc<Kept>) {
     let kept = Arc::new(Kept::default());
     (
         folder,
-        Arc::new(InstalledApps::new(Box::new(store), kept.clone())),
+        Arc::new(InstalledApps::new(Box::new(store), kept.clone(), transfer_policy())),
         kept,
     )
 }
@@ -591,6 +595,7 @@ mod credentials {
         let apps = InstalledApps::new(
             Box::new(SqliteAppStore::open(&root.join("apps.sqlite3")).unwrap()),
             kept.clone(),
+            transfer_policy(),
         )
         .with_credentials(store.clone());
         let (state, authority) = super::fixture(MembershipRole::Admin);

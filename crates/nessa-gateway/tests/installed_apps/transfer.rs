@@ -6,12 +6,34 @@ use tokio::time::Instant;
 
 use sha2::{Digest, Sha256};
 
+use std::sync::Arc;
+
 use super::*;
+use crate::installed_apps::infrastructure::CedarTransferPolicyEvaluator;
 
 fn owner(principal: &str) -> TransferOwner {
     TransferOwner {
         organization_id: "org".into(),
         principal_id: principal.into(),
+    }
+}
+
+/// The store as composition builds it: every ownership check goes through
+/// the Cedar policy.
+fn store() -> Transfers {
+    Transfers::new(Arc::new(CedarTransferPolicyEvaluator::new().unwrap()))
+}
+
+/// A policy that cannot answer.
+struct Unavailable;
+
+impl TransferPolicyEvaluator for Unavailable {
+    fn may_use(
+        &self,
+        _caller: &TransferOwner,
+        _owner: &TransferOwner,
+    ) -> Result<TransferAnswer, TransferPolicyUnavailable> {
+        Err(TransferPolicyUnavailable)
     }
 }
 
@@ -28,7 +50,7 @@ fn begun(transfers: &mut Transfers, bytes: &[u8], now: Instant) -> String {
 #[test]
 fn parts_in_order_complete_and_are_used_once() {
     let now = Instant::now();
-    let mut transfers = Transfers::default();
+    let mut transfers = store();
     let bytes: Vec<u8> = (0..(MAX_TRANSFER_PART_BYTES * 2 + 7))
         .map(|index| index as u8)
         .collect();
@@ -68,7 +90,7 @@ fn parts_in_order_complete_and_are_used_once() {
 #[test]
 fn a_held_answer_reads_back_whole_and_ends_at_its_last_range() {
     let now = Instant::now();
-    let mut transfers = Transfers::default();
+    let mut transfers = store();
     let bytes: Vec<u8> = (0..(MAX_TRANSFER_PART_BYTES + 5))
         .map(|index| index as u8)
         .collect();
@@ -113,7 +135,7 @@ fn a_held_answer_reads_back_whole_and_ends_at_its_last_range() {
 #[test]
 fn a_part_out_of_order_or_past_the_size_ends_the_transfer() {
     let now = Instant::now();
-    let mut transfers = Transfers::default();
+    let mut transfers = store();
     for (offset, part) in [(1, &b"bc"[..]), (0, &b"abcd"[..])] {
         let id = begun(&mut transfers, b"abc", now);
         assert_eq!(
@@ -131,7 +153,7 @@ fn a_part_out_of_order_or_past_the_size_ends_the_transfer() {
 #[test]
 fn a_whole_of_another_digest_or_size_ends_the_transfer() {
     let now = Instant::now();
-    let mut transfers = Transfers::default();
+    let mut transfers = store();
     let id = begun(&mut transfers, b"abc", now);
     assert_eq!(
         transfers.write(&owner("a"), &id, 0, b"abd", true, now),
@@ -155,7 +177,7 @@ fn a_whole_of_another_digest_or_size_ends_the_transfer() {
 #[test]
 fn only_its_owner_reaches_a_transfer_and_only_once_complete() {
     let now = Instant::now();
-    let mut transfers = Transfers::default();
+    let mut transfers = store();
     let id = begun(&mut transfers, b"abc", now);
     assert_eq!(
         transfers.take(&owner("a"), &id, now),
@@ -191,7 +213,7 @@ fn only_its_owner_reaches_a_transfer_and_only_once_complete() {
 #[test]
 fn room_is_bounded_and_freed_by_a_use_or_by_idleness() {
     let start = Instant::now();
-    let mut transfers = Transfers::default();
+    let mut transfers = store();
     let ids: Vec<_> = (0..MAX_TRANSFERS)
         .map(|_| begun(&mut transfers, b"abc", start))
         .collect();
@@ -227,7 +249,7 @@ fn room_is_bounded_and_freed_by_a_use_or_by_idleness() {
 #[test]
 fn refuses_malformed_requests_without_holding_anything() {
     let now = Instant::now();
-    let mut transfers = Transfers::default();
+    let mut transfers = store();
     assert_eq!(
         transfers.begin(owner("a"), 0, &digest(b""), now),
         Err(TransferError::Invalid)
@@ -266,5 +288,16 @@ fn refuses_malformed_requests_without_holding_anything() {
     assert_eq!(
         transfers.read(&owner("a"), &id, 0, 0, now),
         Err(TransferError::Invalid)
+    );
+}
+
+#[test]
+fn a_policy_that_cannot_answer_refuses_even_the_owner() {
+    let now = Instant::now();
+    let mut transfers = Transfers::new(Arc::new(Unavailable));
+    let id = begun(&mut transfers, b"abc", now);
+    assert_eq!(
+        transfers.write(&owner("a"), &id, 0, b"abc", true, now),
+        Err(TransferError::NotFound)
     );
 }

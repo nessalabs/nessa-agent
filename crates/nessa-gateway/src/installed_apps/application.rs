@@ -329,13 +329,17 @@ pub struct Checked {
 }
 
 impl InstalledApps {
-    pub fn new(store: Box<dyn AppStore>, audit: Arc<dyn AppsAudit>) -> Self {
+    pub fn new(
+        store: Box<dyn AppStore>,
+        audit: Arc<dyn AppsAudit>,
+        transfer_policy: Arc<dyn super::transfer::TransferPolicyEvaluator>,
+    ) -> Self {
         Self {
             store: Arc::new(Mutex::new(store)),
             audit,
             credentials: None,
             changes: tokio::sync::Mutex::new(()),
-            transfers: Mutex::default(),
+            transfers: Mutex::new(super::transfer::Transfers::new(transfer_policy)),
         }
     }
 

@@ -12,14 +12,16 @@
 //! ```
 //!
 //! The model is docs/state/services/gateway/app-package-transfer.md. A
-//! transfer is its owner's alone: any other caller hears `NotFound`, as for
-//! an id that never existed. Only a complete transfer is read or used, so
+//! transfer is its owner's alone, and [`TransferPolicyEvaluator`] (Cedar)
+//! decides who that is: any caller it refuses, or every caller when it cannot
+//! answer, hears `NotFound`, as for an id that never existed. Only a complete transfer is read or used, so
 //! every byte handed on is the size and digest begun. Each transfer has one
 //! consumer and ends at that use, so the room it took is free again at once
 //! and only abandoned transfers wait out the idle time. The digest proves only
 //! that the parts arrived whole; what they decode to is verified again by
 //! whatever uses them.
 use std::collections::HashMap;
+use std::sync::Arc;
 use std::time::Duration;
 
 use tokio::time::Instant;
@@ -47,6 +49,26 @@ const _: () = assert!(MAX_ENCODED_BYTES + 256 * 1024 <= MAX_TRANSFER_BYTES as us
 pub struct TransferOwner {
     pub organization_id: String,
     pub principal_id: String,
+}
+
+/// What the policy answered, with the ids of the rules that decided it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum TransferAnswer {
+    Permit { policy_ids: Box<[Box<str>]> },
+    Deny { policy_ids: Box<[Box<str>]> },
+}
+
+/// The policy could not answer; the caller is refused.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct TransferPolicyUnavailable;
+
+/// May `caller` write, read or use a transfer that `owner` holds?
+pub trait TransferPolicyEvaluator: Send + Sync {
+    fn may_use(
+        &self,
+        caller: &TransferOwner,
+        owner: &TransferOwner,
+    ) -> Result<TransferAnswer, TransferPolicyUnavailable>;
 }
 
 /// A complete transfer, as an answer names it.
@@ -97,12 +119,19 @@ struct Held {
 
 /// Every transfer the gateway holds. One instance, behind one lock, so each
 /// step sees what the last one left.
-#[derive(Default)]
 pub struct Transfers {
     held: HashMap<String, Held>,
+    policy: Arc<dyn TransferPolicyEvaluator>,
 }
 
 impl Transfers {
+    pub fn new(policy: Arc<dyn TransferPolicyEvaluator>) -> Self {
+        Self {
+            held: HashMap::new(),
+            policy,
+        }
+    }
+
     /// Open a transfer of `size` bytes whose SHA-256 is `digest`.
     pub fn begin(
         &mut self,
@@ -284,10 +313,21 @@ impl Transfers {
         Ok(&held.bytes)
     }
 
-    fn owned(&mut self, owner: &TransferOwner, id: &str) -> Result<&mut Held, TransferError> {
+    fn owned(&mut self, caller: &TransferOwner, id: &str) -> Result<&mut Held, TransferError> {
+        let policy = &self.policy;
         self.held
             .get_mut(id)
-            .filter(|held| &held.owner == owner)
+            .filter(|held| match policy.may_use(caller, &held.owner) {
+                Ok(TransferAnswer::Permit { .. }) => true,
+                Ok(TransferAnswer::Deny { policy_ids }) => {
+                    tracing::debug!(?policy_ids, "an app transfer was refused to its caller");
+                    false
+                }
+                Err(TransferPolicyUnavailable) => {
+                    tracing::warn!("the app transfer policy could not answer");
+                    false
+                }
+            })
             .ok_or(TransferError::NotFound)
     }
 

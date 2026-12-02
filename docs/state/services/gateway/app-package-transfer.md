@@ -62,9 +62,11 @@ stateDiagram-v2
 ## What each transfer holds
 
 - **One owner.** A transfer is the principal's that began it (or the one
-  whose answer made it). Every write, read and use checks the caller's
-  organization and principal; any other caller hears
-  `app_transfer_not_found`, as for an id that never existed. Only the
+  whose answer made it). Every write, read and use asks the Cedar policy
+  `apps.transfer.owner` (behind `TransferPolicyEvaluator`), given the
+  caller's and the owner's organization and principal; a caller it refuses,
+  or every caller when it cannot answer, hears `app_transfer_not_found`, as
+  for an id that never existed. Only the
   owner's own window reaches the apps methods (`credential.manage`).
 - **Whole or nothing.** Parts are taken in order; a part at any other
   offset ends the transfer. The last part checks the declared size and

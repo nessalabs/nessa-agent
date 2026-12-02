@@ -1,0 +1,12 @@
+entity Principal;
+entity Transfer;
+action "use" appliesTo {
+    principal: Principal,
+    resource: Transfer,
+    context: {
+        callerOrganization: String,
+        callerPrincipal: String,
+        ownerOrganization: String,
+        ownerPrincipal: String
+    }
+};
