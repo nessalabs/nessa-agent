@@ -352,6 +352,9 @@ pub struct Projection {
     /// `nessa_protocol::conversation::plan::checked` accepts. Read into
     /// [`ConversationView::plan`] when the view is read.
     plan: Option<AcceptedPlan>,
+    /// The turns folded here that the person started ([`starts_turn`]), read
+    /// from their records, which the view's messages do not carry.
+    person_turns: HashSet<String>,
 }
 
 #[derive(Clone, Debug)]
@@ -365,14 +368,14 @@ struct AcceptedPlan {
     superseded: bool,
 }
 
-/// A message the person started a new turn with: not a steering message
-/// into a running turn, and not a turn sent again.
-fn starts_turn(message: &ConversationMessage) -> bool {
-    message.steering_target.is_none() && message.resumed_from.is_none()
-}
-
-fn record_starts_turn(record: &InvocationRecord) -> bool {
-    record.resumed_from.is_none()
+/// A turn the person started, themselves or through an app on their behalf:
+/// not Nessa's own continuation, not another agent's message, not a steering
+/// message into a running turn, and not a turn sent again.
+fn starts_turn(record: &InvocationRecord) -> bool {
+    matches!(
+        record.request.user_message.sender(),
+        MessageSender::Person | MessageSender::App(_)
+    ) && record.resumed_from.is_none()
         && !record
             .scheduling
             .iter()
@@ -877,6 +880,7 @@ impl Projection {
             tool_rows: HashMap::new(),
             plan_calls: HashMap::new(),
             plan: None,
+            person_turns: HashSet::new(),
             view: ConversationView {
                 selection: None,
                 approval_mode_change: None,
@@ -2059,7 +2063,7 @@ impl Projection {
             alone.record(record, false);
             if let Some(mut plan) = alone.plan {
                 plan.order = 0;
-                plan.superseded = records[at + 1..].iter().any(record_starts_turn);
+                plan.superseded = records[at + 1..].iter().any(starts_turn);
                 self.plan_calls
                     .insert((plan.execution_id.clone(), plan.tool_id.clone()), 0);
                 self.plan = Some(plan);
@@ -2078,7 +2082,9 @@ impl Projection {
         let own = messages
             .iter()
             .position(|message| message.execution_id == plan.execution_id);
-        if own.is_none_or(|own| own < leaving) && starts_turn(&messages[leaving]) {
+        if own.is_none_or(|own| own < leaving)
+            && self.person_turns.contains(&messages[leaving].execution_id)
+        {
             plan.superseded = true;
         }
     }
@@ -2096,7 +2102,10 @@ impl Projection {
             Some(at) => &messages[at + 1..],
             None => messages,
         };
-        let later = plan.superseded || after.iter().any(starts_turn);
+        let later = plan.superseded
+            || after
+                .iter()
+                .any(|message| self.person_turns.contains(&message.execution_id));
         if finished(&plan.steps) && later {
             return None;
         }
@@ -2121,6 +2130,11 @@ impl Projection {
             if !points.contains(&offset) {
                 points.push(offset);
             }
+        }
+        if starts_turn(record) {
+            self.person_turns.insert(id.to_owned());
+        } else {
+            self.person_turns.remove(id);
         }
         let index = self.ensure_message(id);
         self.view.messages[index].steering_target = record

@@ -8,7 +8,7 @@ use nessa_protocol::conversation::view::ConversationView;
 use nessa_sdk::application::agent_execution::executions::{ExecutionEvent, ExecutionUpdate};
 use nessa_sdk::application::agent_execution::sessions::SessionSnapshot;
 use nessa_sdk::domain::agent_execution::executions::{ExecutionId, InvocationStage, MessageChunk};
-use nessa_sdk::domain::agent_execution::prompts::{PromptText, UserMessage};
+use nessa_sdk::domain::agent_execution::prompts::{MessageSender, PromptText, UserMessage};
 use nessa_sdk::domain::agent_execution::tools::{
     McpCallArguments, McpTool, ToolCallId, ToolCallInput, ToolCallUpdate, ToolStatus,
 };
@@ -217,6 +217,16 @@ fn a_finished_plan_goes_when_a_later_turn_starts_and_an_open_one_stays() {
     let mut resumed = later.clone();
     resumed.invocations[1].resumed_from = Some(ExecutionId::new("turn-0").unwrap());
     assert!(view_of(&resumed).plan.is_some());
+    let mut continued = later.clone();
+    continued.invocations[1].request.user_message = continued.invocations[1]
+        .request
+        .user_message
+        .clone()
+        .sent_by(MessageSender::Internal);
+    assert!(
+        view_of(&continued).plan.is_some(),
+        "Nessa's own continuation"
+    );
 }
 
 #[test]
@@ -242,7 +252,11 @@ fn the_plan_outlives_the_turns_the_view_lists() {
 #[test]
 fn a_finished_plan_stays_hidden_when_the_turn_after_it_leaves_the_window() {
     let done = r#"{"steps":[{"text":"a","status":"done"}]}"#;
-    for (into, shown) in [("turn-1", false), ("turn-0", true)] {
+    for (into, internal, shown) in [
+        ("turn-1", false, false),
+        ("turn-1", true, true),
+        ("turn-0", false, true),
+    ] {
         let mut snapshot = if into == "turn-1" {
             chat(&[
                 ("turn-0", vec![call("p", ToolStatus::Completed, done)]),
@@ -251,6 +265,13 @@ fn a_finished_plan_stays_hidden_when_the_turn_after_it_leaves_the_window() {
         } else {
             chat(&[("turn-0", vec![call("p", ToolStatus::Completed, done)])])
         };
+        if internal {
+            snapshot.invocations[1].request.user_message = snapshot.invocations[1]
+                .request
+                .user_message
+                .clone()
+                .sent_by(MessageSender::Internal);
+        }
         for index in 0..30 {
             snapshot.invocations.push(scheduled(
                 &format!("steer-{index}"),
@@ -263,7 +284,11 @@ fn a_finished_plan_stays_hidden_when_the_turn_after_it_leaves_the_window() {
             .messages
             .iter()
             .all(|message| message.steering_target.is_some()));
-        assert_eq!(view.plan.is_some(), shown, "steering into {into}");
+        assert_eq!(
+            view.plan.is_some(),
+            shown,
+            "steering into {into}, internal {internal}"
+        );
     }
 }
 

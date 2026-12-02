@@ -47,8 +47,11 @@ refuses anything else by name (`plan_too_long`, `plan_step_text`,
   built (`seed_plan`). The view carries it as `plan`. Plan calls stay listed
   in `tools`, since every tool part has its row; the window draws them as the
   plan, never as steps. An empty plan, or a finished
-  plan once the person has started another turn (not a steering message or a
-  retry), shows nothing. Whether such a turn came is kept with the plan
+  plan once the person has started another turn, shows nothing. Which turns
+  count is one rule read from each turn's record (`starts_turn`): the person
+  wrote it, or an app did on their behalf, and it is not a steering message,
+  a retry, Nessa's own continuation (a background task's result) or another
+  agent's message. Whether such a turn came is kept with the plan
   (`superseded`), set from the history when the plan is seeded and when a
   listed turn is let go, so it holds after that turn leaves the window.
 - **Whether a step spins** is the turn's: the plan is `running` while its
@@ -109,7 +112,8 @@ removed pill stays removed only while the plan is the same call.
   and `running` holds exactly while the last turn runs. Dropping the finished rule, or letting an empty plan be skipped,
   fails it. Other tests cover the plan outliving the listed turns, a finished
   plan staying hidden when the turn after it leaves the window behind
-  steering messages, Codex's wrapped input, and a resumed turn.
+  steering messages, Codex's wrapped input, a resumed turn and Nessa's own
+  continuation.
 - nessa_ui's `composer-tray-model.test.ts` checks the removal rule (gone
   exactly while the version is the one removed) and the row's fit, and the
   Storybook play tests cover opening, closing, the "+N" stack and removal.
