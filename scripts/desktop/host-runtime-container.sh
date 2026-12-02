@@ -14,9 +14,17 @@ curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs |
   sh -s -- -y --profile minimal --default-toolchain stable
 rustc -vV
 
-python_bin="$(mktemp -d)"
-ln -s /usr/bin/python3.9 "$python_bin/python3"
-export PATH="$python_bin:$PATH"
+tools="$(mktemp -d)"
+ln -s /usr/bin/python3.9 "$tools/python3"
+cat > "$tools/cc" <<'SHIM'
+#!/bin/sh
+for argument in "$@"; do
+  case "$argument" in -c | -E | -S | -M | -MM) exec /usr/bin/cc "$@" ;; esac
+done
+exec /usr/bin/cc "$@" -lrt
+SHIM
+chmod +x "$tools/cc"
+export PATH="$tools:$PATH"
 
 restore_ownership() {
   chown -R "$HOST_UID:$HOST_GID" target src-tauri/runtime .vendor 2>/dev/null || true

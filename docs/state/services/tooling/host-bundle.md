@@ -90,6 +90,9 @@ can lack), so a client can probe the host for them before uploading.
 
 The container is AlmaLinux 8 (glibc 2.28), pinned by digest, with the same
 `prepare-linux.mjs` the desktop build uses and terminals built in.
+glibc before 2.34 keeps `shm_open` in `librt`, and pty-runtime's Ghostty
+bootstrap links its check programs without `-lrt`, so the container's `cc`
+adds `-lrt` to link steps (compile-only steps are left alone).
 
 ## Checking it the way a client will
 
