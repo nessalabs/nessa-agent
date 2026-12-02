@@ -224,3 +224,16 @@
 .project-tab-body:has(> .project-chats) {
   contain: layout;
 }
+
+.project-page .project-chat .workspace-pane-header {
+  position: absolute;
+  top: 0;
+  right: 0;
+  margin-top: var(--workspace-pane-top);
+  padding-left: var(--desktop-control-inset);
+}
+
+.project-page .project-chat .workspace-pane-name,
+.project-page .project-chat .workspace-pane-actions [aria-label^="Close Pane"] {
+  display: none;
+}
