@@ -9,12 +9,7 @@ use std::net::{SocketAddr, TcpStream};
 use std::path::PathBuf;
 use std::time::Duration;
 
-const PANEL_GRANTS: [&str; 4] = [
-    "server.read",
-    "conversation.read",
-    "conversation.write",
-    "credential.manage",
-];
+const CLIENT_GRANTS: [&str; 3] = ["server.read", "conversation.read", "conversation.write"];
 
 pub struct LocalRunningGateway {
     namespace: PathBuf,
@@ -94,12 +89,12 @@ impl RunningGateway for LocalRunningGateway {
     }
 
     fn drain(&self, record: &ListenRecord) -> Result<bool, HostFailure> {
-        let answer = self.call(record, "server.drain", Value::Null)?;
+        let answer = self.call(record, "server.drain", json!({}))?;
         Ok(answer.get("drained") == Some(&Value::Bool(true)))
     }
 
     fn reopen(&self, record: &ListenRecord) -> Result<(), HostFailure> {
-        self.call(record, "server.reopen", Value::Null).map(drop)
+        self.call(record, "server.reopen", json!({})).map(drop)
     }
 
     fn issue_credential(
@@ -122,10 +117,10 @@ impl RunningGateway for LocalRunningGateway {
                         "id": principal,
                         "principalId": principal,
                         "organizationId": organization,
-                        "role": "admin",
+                        "role": "member",
                         "state": "active",
                     },
-                    "grants": PANEL_GRANTS.iter().map(|action| json!({
+                    "grants": CLIENT_GRANTS.iter().map(|action| json!({
                         "action": action,
                         "resource": {"organizationId": organization, "id": gateway},
                     })).collect::<Vec<_>>(),
@@ -155,6 +150,10 @@ impl RunningGateway for LocalRunningGateway {
             json!({"requestId": uuid::Uuid::new_v4().to_string(), "credentialId": credential_id}),
         )
         .map(drop)
+    }
+
+    fn login_code(&self, record: &ListenRecord) -> Result<Value, HostFailure> {
+        self.call(record, "browser.loginCode", json!({}))
     }
 }
 

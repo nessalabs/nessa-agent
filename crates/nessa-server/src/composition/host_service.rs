@@ -22,7 +22,7 @@ pub(super) fn execute(invocation: ServiceInvocation) -> Result<(), RunError> {
     if invocation.action.mutates() {
         if let Some(home) = crate::env::home_folder_from_system() {
             let disk = FileHostDisk::new(host_paths(&home));
-            if let Err(error) = disk.write_receipt(invocation.nonce.as_str(), receipt.body()) {
+            if let Err(error) = disk.write_receipt(invocation.nonce.as_str(), &receipt.kept()) {
                 tracing::warn!(error = %error.0, "nessa service receipt could not be kept");
             }
         }
@@ -101,6 +101,7 @@ fn receipt_for(invocation: &ServiceInvocation) -> Receipt {
         ServiceAction::Reopen => service.reopen(),
         ServiceAction::Credential { gateway, client } => service.credential(gateway, client),
         ServiceAction::Identity => service.identity(),
+        ServiceAction::LoginCode => service.login_code(),
         ServiceAction::Prune => service.prune(),
         ServiceAction::Uninstall { purge } => service.uninstall(*purge),
     };

@@ -36,6 +36,7 @@ pub enum ServiceAction {
         client: String,
     },
     Identity,
+    LoginCode,
     Prune,
     Uninstall {
         purge: bool,
@@ -54,7 +55,7 @@ pub struct ServiceInvocation {
     pub action: ServiceAction,
 }
 
-pub const USAGE: &str = "service takes stage --archive PATH --sha256 HEX --version V | activate --version NAME | status | repair | drain | reopen | credential --gateway ID --client KEY | identity | prune | uninstall [--purge], and --nonce N";
+pub const USAGE: &str = "service takes stage --archive PATH --sha256 HEX --version V | activate --version NAME | status | repair | drain | reopen | credential --gateway ID --client KEY | identity | login-code | prune | uninstall [--purge], and --nonce N";
 
 pub fn parse(args: &[String]) -> Result<ServiceInvocation, String> {
     let [verb, rest @ ..] = args else {
@@ -90,7 +91,9 @@ pub fn parse(args: &[String]) -> Result<ServiceInvocation, String> {
         "activate" => &["--nonce", "--version"],
         "credential" => &["--nonce", "--gateway", "--client"],
         "uninstall" => &["--nonce", "--purge"],
-        "status" | "repair" | "drain" | "reopen" | "identity" | "prune" => &["--nonce"],
+        "status" | "repair" | "drain" | "reopen" | "identity" | "login-code" | "prune" => {
+            &["--nonce"]
+        }
         _ => return Err(USAGE.into()),
     };
     if let Some((flag, _)) = options.iter().find(|(flag, _)| !allowed.contains(flag)) {
@@ -140,6 +143,7 @@ pub fn parse(args: &[String]) -> Result<ServiceInvocation, String> {
         "drain" => ServiceAction::Drain,
         "reopen" => ServiceAction::Reopen,
         "identity" => ServiceAction::Identity,
+        "login-code" => ServiceAction::LoginCode,
         _ => ServiceAction::Prune,
     };
     Ok(ServiceInvocation { nonce, action })
@@ -188,6 +192,10 @@ mod tests {
         for verb in ["status", "repair", "drain", "reopen", "identity", "prune"] {
             parse(&words(&format!("{verb} --nonce 12345678"))).unwrap();
         }
+        assert_eq!(
+            parse(&words("login-code --nonce 12345678")).unwrap().action,
+            ServiceAction::LoginCode
+        );
     }
 
     #[test]

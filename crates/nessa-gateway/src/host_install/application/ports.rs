@@ -99,6 +99,7 @@ pub trait RunningGateway {
         record: &ListenRecord,
         credential_id: &str,
     ) -> Result<(), HostFailure>;
+    fn login_code(&self, record: &ListenRecord) -> Result<Value, HostFailure>;
 }
 
 pub trait Pause {

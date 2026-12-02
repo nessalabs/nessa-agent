@@ -6,7 +6,7 @@ use crate::host_install::application::{
 use crate::host_install::domain::{Data, HostState, Refusal, VersionName};
 use crate::host_install::infrastructure::{FileHostDisk, HostPaths};
 use crate::server::listen_record::ListenRecord;
-use serde_json::Value;
+use serde_json::{json, Value};
 use std::cell::{Cell, RefCell};
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
@@ -48,7 +48,9 @@ impl Machine {
         paths.machine_id = home.path().join("machine-id");
         std::fs::write(&paths.machine_id, "m1\n").unwrap();
         Self {
-            _serial: SERIAL.lock().unwrap_or_else(std::sync::PoisonError::into_inner),
+            _serial: SERIAL
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner),
             _home: home,
             paths,
             crash_after: Cell::new(None),
@@ -371,6 +373,10 @@ impl RunningGateway for Machine {
         self.clients.borrow_mut().insert(id.to_owned(), false);
         Ok(())
     }
+    fn login_code(&self, _: &ListenRecord) -> Result<Value, HostFailure> {
+        self.step()?;
+        Ok(json!({"code": "c0de", "credentialId": "browser-1", "expiresAt": 120}))
+    }
 }
 
 impl Pause for Machine {
@@ -647,8 +653,8 @@ fn a_client_key_minted_again_revokes_its_earlier_credential() {
     .unwrap();
     assert_ne!(first["credentialId"], second["credentialId"]);
     let clients = machine.clients.borrow();
-    assert_eq!(clients[first["credentialId"].as_str().unwrap()], false);
-    assert_eq!(clients[second["credentialId"].as_str().unwrap()], true);
+    assert!(!clients[first["credentialId"].as_str().unwrap()]);
+    assert!(clients[second["credentialId"].as_str().unwrap()]);
     drop(clients);
     assert_eq!(
         with_service(&machine, |service| service
@@ -657,6 +663,23 @@ fn a_client_key_minted_again_revokes_its_earlier_credential() {
         .0,
         Refusal::WrongGateway
     );
+}
+
+#[test]
+fn a_login_code_comes_only_from_the_serving_gateway() {
+    let machine = Machine::new(&[]);
+    assert_eq!(
+        with_service(&machine, |service| service.login_code())
+            .unwrap_err()
+            .0,
+        Refusal::NotInstalled
+    );
+    drop(machine);
+    let machine = installed(&[]);
+    let code = with_service(&machine, |service| service.login_code()).unwrap();
+    assert_eq!(code["gatewayId"], "gateway-1");
+    assert_eq!(code["code"], "c0de");
+    assert_eq!(code["credentialId"], "browser-1");
 }
 
 #[test]

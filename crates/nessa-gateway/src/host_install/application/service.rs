@@ -6,6 +6,7 @@ use crate::host_install::domain::{
     activate_start, repair_plan, retained_versions, ActivateStart, Data, HostState, Refusal,
     VersionName,
 };
+use crate::server::listen_record::ListenRecord;
 use serde_json::{json, Value};
 use std::path::Path;
 
@@ -336,17 +337,32 @@ impl HostService<'_> {
         Ok(json!({"uninstalled": true, "purged": purge}))
     }
 
-    pub fn credential(&self, gateway_id: &str, client: &str) -> Outcome {
-        let call = self.begin()?;
+    fn serving(&self, call: &Call) -> Result<ListenRecord, (Refusal, String)> {
         let Some(current) = &call.state.current else {
             return Err(refused(Refusal::NotInstalled, "no version is installed"));
         };
-        let record = self
-            .gateway
+        self.gateway
             .listening()
             .map_err(io)?
             .filter(|record| self.gateway.serves(record, current))
-            .ok_or_else(|| refused(Refusal::GatewayNotRunning, "the gateway is not answering"))?;
+            .ok_or_else(|| refused(Refusal::GatewayNotRunning, "the gateway is not answering"))
+    }
+
+    pub fn login_code(&self) -> Outcome {
+        let call = self.begin()?;
+        let record = self.serving(&call)?;
+        let answer = self.gateway.login_code(&record).map_err(io)?;
+        Ok(json!({
+            "gatewayId": record.gateway_id,
+            "code": answer["code"],
+            "credentialId": answer["credentialId"],
+            "expiresAt": answer["expiresAt"],
+        }))
+    }
+
+    pub fn credential(&self, gateway_id: &str, client: &str) -> Outcome {
+        let call = self.begin()?;
+        let record = self.serving(&call)?;
         if record.gateway_id != gateway_id {
             return Err(refused(
                 Refusal::WrongGateway,

@@ -2,7 +2,7 @@
 id: host-remote-host-install
 title: Install a version on the host
 kind: statechart
-status: proposed
+status: implemented
 summary: nessa service on a remote Linux host stages a version, copies the data
   cold, swaps the current symlink and restarts the gateway under one flock, and
   rolls code and data back by renames. Every step that touches the data
@@ -11,9 +11,14 @@ summary: nessa service on a remote Linux host stages a version, copies the data
 parent: host-remote
 sourceRevision: "f77badd841e430d3c09dbcd446e3c2f23ddbf0c2"
 sources:
-  - docs/guides/headless-gateway/nessa-gateway-bootstrap
-  - docs/guides/headless-gateway/nessa-server.service
-  - docs/guides/headless-gateway/README.md
+  - crates/nessa-gateway/src/host_install/application/service.rs
+  - crates/nessa-gateway/src/host_install/domain/plan.rs
+  - crates/nessa-gateway/src/host_install/infrastructure/files.rs
+  - crates/nessa-gateway/src/host_install/infrastructure/systemd.rs
+  - crates/nessa-gateway/src/env/namespace_lock.rs
+  - crates/nessa-gateway/src/server/listen_record.rs
+  - crates/nessa-gateway/tests/host_install/service.rs
+  - verification/host-service/host-service.mjs
 diagramLinks: {}
 diagramDetails:
   - diagram: 0
@@ -127,9 +132,14 @@ install keeps under `~/.nessa/host/`:
   by rename;
 - `host.lock`, a `flock` every mutating subcommand takes first.
 
-Beside the gateway's data directory it keeps `data.before-<version>`, a cold
-copy taken before each update, and `data.failed-<version>`, live data a
-rollback set aside.
+The gateway's data directory is `~/.nessa/host/data`, set by the unit as
+`NESSA_DATA_DIR`, so the namespace is exactly the directory the install copies
+and renames. It cannot be `~/.nessa` itself, which holds the install. A desktop
+gateway on the same machine uses its own namespace; its unit file still makes
+every change refuse `desktop_managed`. Beside the data directory the install
+keeps `data.before-<version>`, a cold copy taken before each update,
+`data.failed-<version>`, live data a rollback set aside, and
+`data/host-version`, the version that data was last made live for.
 
 The gateway is a `systemd --user` unit (linger is required) whose
 `ExecStart` runs `current/nessa server`. It runs whatever `current` named when
@@ -139,7 +149,9 @@ gateway refuses to start with no data directory, and every gateway takes an
 exclusive flock on its namespace at startup, refusing `namespace_in_use`. The
 drain lives in the gateway's memory, so any restart admits work again.
 
-The unit sets `NESSA_SOCKET_DIR=%t/nessa` and `NESSA_PORT=0`: the gateway's
+The unit sets `NESSA_SOCKET_DIR=%t/nessa` and `NESSA_PORT=0` (the desktop
+Linux unit sets its socket directory under its own data root, because it
+writes literal paths): the gateway's
 unix socket sits in a 0700 directory, and its loopback TCP port is whatever
 the kernel gives, since forwards target the socket and a fixed port on a
 shared host can be taken by another user. The gateway writes the socket path

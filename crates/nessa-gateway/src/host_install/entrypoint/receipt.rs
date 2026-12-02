@@ -3,6 +3,8 @@ use crate::host_install::domain::Refusal;
 use serde_json::{json, Value};
 use std::io::Write;
 
+const SECRET_FIELDS: [&str; 2] = ["credential", "code"];
+
 #[derive(Debug, Clone, PartialEq)]
 pub struct Receipt(Value);
 
@@ -25,6 +27,16 @@ impl Receipt {
 
     pub fn body(&self) -> &Value {
         &self.0
+    }
+
+    pub fn kept(&self) -> Value {
+        let mut kept = self.0.clone();
+        if let Some(fields) = kept.as_object_mut() {
+            for field in SECRET_FIELDS {
+                fields.remove(field);
+            }
+        }
+        kept
     }
 
     pub fn line(&self, nonce: &ReceiptNonce) -> String {
@@ -60,5 +72,12 @@ mod tests {
             serde_json::to_value(Refusal::WrongGateway).unwrap(),
             json!("wrongGateway")
         );
+    }
+
+    #[test]
+    fn a_kept_receipt_holds_no_secret() {
+        let issued = Receipt::ok(json!({"credentialId": "c1", "credential": "s", "code": "x"}));
+        assert_eq!(issued.kept(), json!({"ok": true, "credentialId": "c1"}));
+        assert_eq!(issued.body()["credential"], json!("s"));
     }
 }
