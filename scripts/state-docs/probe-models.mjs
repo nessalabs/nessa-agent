@@ -29,6 +29,7 @@ import { probes as retryRow } from "./probes/retry-row.mjs"
 import { probes as appDesktopGrants } from "./probes/app-desktop-grants.mjs"
 import { probes as appLocalCode } from "./probes/app-local-code.mjs"
 import { probes as appPackageTransfer } from "./probes/app-package-transfer.mjs"
+import { probes as groupAccess } from "./probes/group-access.mjs"
 
 const probes = [
   ...desktop,
@@ -57,6 +58,7 @@ const probes = [
   ...appDesktopGrants,
   ...appLocalCode,
   ...appPackageTransfer,
+  ...groupAccess,
 ]
 async function main() {
   const args = process.argv.slice(2)
