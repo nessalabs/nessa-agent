@@ -23,6 +23,7 @@ const smallChoices: OwnerAsk["choices"] = [
 function waiting(sessionId: string, askId: string, at = 0): WaitingDecision {
   return {
     sessionId,
+    item: askId,
     title: `Chat ${sessionId}`,
     agent: "Codex",
     ask: ask(askId),
@@ -124,7 +125,7 @@ function run(seed: number, steps: number) {
         apply({
           type: "send",
           sessionId: chat,
-          askId,
+          item: askId,
           message: sent,
           listed: world.listed,
         })
@@ -151,7 +152,7 @@ function run(seed: number, steps: number) {
         apply({
           type: "settled",
           sessionId: chat,
-          askId,
+          item: askId,
           outcome,
           listed: world.listed,
         })
@@ -199,14 +200,14 @@ describe("Needs you viewer (NeedsYouViewer.tla)", () => {
     state = viewerReducer(state, {
       type: "send",
       sessionId: "c2",
-      askId: "a2",
+      item: "a2",
       message: sent,
       listed,
     })
     state = viewerReducer(state, {
       type: "settled",
       sessionId: "c2",
-      askId: "a2",
+      item: "a2",
       outcome: "sent",
       listed,
     })
@@ -221,7 +222,7 @@ describe("Needs you viewer (NeedsYouViewer.tla)", () => {
     state = viewerReducer(state, {
       type: "send",
       sessionId: "c1",
-      askId: "a1",
+      item: "a1",
       message: sent,
       listed,
     })
@@ -229,7 +230,7 @@ describe("Needs you viewer (NeedsYouViewer.tla)", () => {
     state = viewerReducer(state, {
       type: "settled",
       sessionId: "c1",
-      askId: "a1",
+      item: "a1",
       outcome: "sent",
       listed,
     })
@@ -243,7 +244,7 @@ describe("Needs you viewer (NeedsYouViewer.tla)", () => {
     state = viewerReducer(state, {
       type: "send",
       sessionId: "c1",
-      askId: "a1",
+      item: "a1",
       message: sent,
       listed: first,
     })
@@ -251,7 +252,7 @@ describe("Needs you viewer (NeedsYouViewer.tla)", () => {
     state = viewerReducer(state, {
       type: "settled",
       sessionId: "c1",
-      askId: "a1",
+      item: "a1",
       outcome: "sent",
       listed: replaced,
     })
@@ -265,7 +266,7 @@ describe("Needs you viewer (NeedsYouViewer.tla)", () => {
     state = viewerReducer(state, {
       type: "send",
       sessionId: "c1",
-      askId: "a1",
+      item: "a1",
       message: sent,
       listed,
     })
@@ -273,7 +274,7 @@ describe("Needs you viewer (NeedsYouViewer.tla)", () => {
     state = viewerReducer(state, {
       type: "settled",
       sessionId: "c1",
-      askId: "a1",
+      item: "a1",
       outcome: "sent",
       listed,
     })
@@ -287,14 +288,14 @@ describe("Needs you viewer (NeedsYouViewer.tla)", () => {
     state = viewerReducer(state, {
       type: "send",
       sessionId: "c1",
-      askId: "a1",
+      item: "a1",
       message: sent,
       listed,
     })
     state = viewerReducer(state, {
       type: "settled",
       sessionId: "c1",
-      askId: "a1",
+      item: "a1",
       outcome: "failed",
       listed,
     })
@@ -354,14 +355,14 @@ it("keeps an answer whose fate is unknown from being sent again", () => {
   state = viewerReducer(state, {
     type: "send",
     sessionId: "c1",
-    askId: "a1",
+    item: "a1",
     message: sent,
     listed,
   })
   state = viewerReducer(state, {
     type: "settled",
     sessionId: "c1",
-    askId: "a1",
+    item: "a1",
     outcome: "unknown",
     listed,
   })
@@ -383,7 +384,7 @@ it("pins the front when the list changes, so a chat that asks again does not tak
 it("opens on the first decision when the named chat asks nothing", () => {
   const listed = [waiting("c1", "a1")]
   const state = openViewer(listed, { sessionId: "c9" })
-  expect(state.front).toBe("c1")
+  expect(state.front).toBe("a1")
 })
 
 it("keeps what was answered, going and unsure when the viewer opens again", () => {
@@ -397,21 +398,21 @@ it("keeps what was answered, going and unsure when the viewer opens again", () =
     state = viewerReducer(state, {
       type: "send",
       sessionId,
-      askId,
+      item: askId,
       message: sent,
       listed,
     })
   state = viewerReducer(state, {
     type: "settled",
     sessionId: "c1",
-    askId: "a1",
+    item: "a1",
     outcome: "sent",
     listed,
   })
   state = viewerReducer(state, {
     type: "settled",
     sessionId: "c2",
-    askId: "a2",
+    item: "a2",
     outcome: "unknown",
     listed,
   })
@@ -429,7 +430,7 @@ it("remembers the message each ask's send created, for Send again", () => {
   state = viewerReducer(state, {
     type: "send",
     sessionId: "c1",
-    askId: "a1",
+    item: "a1",
     message: { id: "m7", text: "Ship" },
     listed,
   })

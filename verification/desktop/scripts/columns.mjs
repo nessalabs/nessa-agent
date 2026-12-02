@@ -1,37 +1,22 @@
 #!/usr/bin/env node
 /**
- * Columns: the window's columns never overlap, and the side rail's corner
- * holds still.
+ * Columns: the window's columns never overlap, and the window draws no side
+ * rail.
  *
- *   no-overlap       in each layout, at each size, with the side rail open and
- *                    closed, the sidebar and session list shown and hidden, and
- *                    the Agents overview open and closed, every drawn column —
- *                    the rail, the sidebar, the session list, then the chat
- *                    area or the overview — stands left to right, each
- *                    beginning where the one before it ends or later, none past
- *                    the window's edges. A column placed from the window's edge
- *                    without counting a column beside it (the overview that
- *                    slid under the sidebar once the rail opened) breaks it.
+ *   no-overlap       in each layout, at each size, with the sidebar and session
+ *                    list shown and hidden, and the Agents overview open and
+ *                    closed, every drawn column — the sidebar, the session
+ *                    list, then the chat area or the overview — stands left to
+ *                    right, each beginning where the one before it ends or
+ *                    later, none past the window's edges.
  *   chat-layout      the chats have no tabs: with the side columns folded and
- *                    two panes side by side, with the rail open and closed, no
- *                    tab strip is drawn; each pane has one header, in the
- *                    titlebar's row, its controls clear of the window's own
- *                    (the cluster on the left, the panel's toggle on the
- *                    right); each pane's picture runs up to the window's top
- *                    edge; and the left pane's composer starts past the
- *                    corner mark when the rail is closed.
+ *                    two panes side by side, no tab strip is drawn; each pane
+ *                    has one header, in the titlebar's row, its controls clear
+ *                    of the window's own (the cluster on the left, the panel's
+ *                    toggle on the right); each pane's picture runs up to the
+ *                    window's top edge.
  *   pane-clipping    focusing an overflowing fixture cannot scroll the pane
  *                    root or move its header; the transcript owns scrolling.
- *   rail-corner      the toggle holds one bottom-left place in the rail's
- *                    column, rail open or closed; with the rail closed it is
- *                    the footer's mark, right before "nessa Studio". Agents
- *                    keeps those words clear of the toggle. Devices leaves
- *                    that corner empty, and the toggle does not move.
- *   rail-view-inert  under an item's full view the workspace takes no keys:
- *                    ⌘B, ⇧⌘A and ⌥⌘S change nothing behind it, and coming back
- *                    to Agents finds it as it was left. The view covers the
- *                    workspace to the window's edges. The titlebar's free
- *                    room is the window's drag region, not a workspace card.
  *   quiet-composer   three stacked panes: in a short window a pane you are not
  *                    in has a one-line composer, Stop alone while its turn
  *                    runs, and a circle alone while nothing is typed; going
@@ -56,30 +41,19 @@
  *                    over several frames, one way, to where they rest; the
  *                    new pane slides in at its size; with reduced motion
  *                    each change lands at once.
- *   titlebar-steady  every frame of a rail toggle draws the titlebar's controls
- *                    between where they were and where they land.
  *   titlebar-row     the titlebar's controls are centred 24px below the window's
  *                    top, the line the host centres the traffic lights on
  *                    (`src-tauri/src/platform/macos/traffic_lights.rs`), in
- *                    every frame of a sidebar toggle, with the rail open and closed.
- *   rail-off         the rail is a preview, off until Settings › Advanced ›
- *                    Experimental turns it on: off, there is no rail and no
- *                    toggle, nothing sits where the rail would, and "nessa
- *                    Studio" is in the sidebar's foot as without the rail.
- *
- * Every check but rail-off runs with the rail turned on.
+ *                    every frame of a sidebar toggle.
+ *   no-rail          the side rail is gone: no rail, no toggle, no `data-rail`
+ *                    on the frame, the workspace starts at the window's edge,
+ *                    and "nessa Studio" is in the sidebar's foot.
  */
 import { sessionRowForRemoval } from "./lib/session-row-target.mjs"
 import { attempt, CannotRun } from "./lib/cli.mjs"
 import { need, openPage, withEngines } from "./lib/browser.mjs"
 import { main } from "./lib/run.mjs"
-import {
-  agentsStudioMissingFailure,
-  devicesCornerFailures,
-  railViewCoverFailures,
-  studioUnderToggleFailure,
-} from "./lib/rail-view-contract.mjs"
-import { css, keys, names, selectorFor, storage } from "./lib/selectors.mjs"
+import { css, keys, names } from "./lib/selectors.mjs"
 import {
   flatSurfaceFailures,
   frames,
@@ -104,14 +78,9 @@ const checks = [
   "no-overlap",
   "content-visible",
   "pane-level",
-  "rail-corner",
-  "rail-view-inert",
-  "rail-loading",
-  "titlebar-steady",
   "titlebar-row",
-  "rail-off",
+  "no-rail",
   "overview-covers",
-  "rail-fold-focus",
   "draft-held",
   "reply-held",
   "stop-held",
@@ -119,7 +88,7 @@ const checks = [
 
 const meta = {
   name: "columns",
-  summary: "no two columns overlap; the side rail's corner holds still",
+  summary: "no two columns overlap; the window draws no side rail",
   defaults: { engine: "chromium,webkit" },
   options: {
     only: { type: "string" },
@@ -149,26 +118,14 @@ Checks, per engine, layout and size:
                   changes no pane's fill or elevation, in both themes, beside and
                   stacked
   content-visible pane bodies and fill stay visible through toggles and a new pane mounts fully opaque at unit scale
-  no-overlap       every combination of the rail, the sidebar, the session list
+  no-overlap       every combination of the sidebar, the session list
                    (columns layout) and the overview leaves the drawn columns in
                    order, none overlapping the next, none past the window's edges
-  rail-corner      the bottom-left toggle never moves as the rail or sidebar
-                   toggles; "nessa Studio" stays clear of it in Agents; Devices
-                   leaves that corner empty
-  rail-view-inert  ⌘B, ⇧⌘A and ⌥⌘S under a full view change nothing behind it;
-                   the view covers the workspace, and the titlebar's free room
-                   is the window's drag region
-  rail-loading     Devices opens with no loader; still loading at 3 s it shows
-                   only the kit's sweeping text, with no panel or border
-  titlebar-steady  through a rail toggle the titlebar's controls stay between
-                   where they were and where they land, every frame
   titlebar-row     the titlebar's controls are centred 24px down, on the traffic
                    lights' line, in every frame of ⌘B closing and opening the sidebar
-  rail-off         with the preview off (the default): no rail, no toggle
+  no-rail          no side rail, no toggle, the workspace at the window's edge
   overview-covers  with the Agents overview open, the session list and the
                    panes under it are inert
-  rail-fold-focus  a rail button with the keyboard on it, folded away for
-                   room, hands the keyboard to the toggle
   draft-held       closing a new session that is not the last pane keeps its
                    home and unsent text on the next frame, until the box goes
   reply-held       the source removing an established session that is not the
@@ -180,7 +137,6 @@ Checks, per engine, layout and size:
 
 /** The columns in the order they stand; the chat area and the overview share the last place. */
 const columnSelectors = [
-  ["rail", css.sideRail],
   ["sidebar", css.sidebar],
   ["list", css.sessionList],
   ["chat", css.chat],
@@ -235,40 +191,6 @@ function faults({ drawn, width }) {
 /** What is drawn, named as it is — not as it was asked for. */
 const describe = ({ drawn }) => drawn.map((c) => c.name).join(" | ") || "nothing"
 
-/**
- * Asks for the rail open or closed. Where the window has no room for it the
- * toggle says so (aria-disabled) or, with no column to sit in, is not drawn;
- * then nothing is asked, and the state measured says what was reached.
- */
-async function setRail(page, open) {
-  const toggle = page.locator(css.sideRailToggle)
-  if (!(await toggle.isVisible())) return
-  if ((await toggle.getAttribute("aria-disabled")) === "true") return
-  if ((await expanded(page, css.sideRailToggle)) !== open) await toggle.click()
-}
-
-const expanded = (page, selector) =>
-  page.evaluate(
-    (s) => document.querySelector(s)?.getAttribute("aria-expanded") === "true",
-    selector,
-  )
-
-/** A visible element's rounded box, or null when it is hidden or absent. */
-const boxOf = (page, selector) =>
-  page.evaluate((s) => {
-    const element = [...document.querySelectorAll(s)].find((e) => {
-      const style = getComputedStyle(e)
-      return (
-        e.getClientRects().length > 0 &&
-        style.visibility !== "hidden" &&
-        !e.closest("[inert]")
-      )
-    })
-    if (!element) return null
-    const b = element.getBoundingClientRect()
-    return [Math.round(b.x), Math.round(b.y), Math.round(b.width), Math.round(b.height)]
-  }, selector)
-
 /** Waits out a change's motion, the pointer parked where it reveals nothing. */
 async function rest(page, size) {
   await page.mouse.move(size.width - 40, size.height / 2)
@@ -276,12 +198,11 @@ async function rest(page, size) {
   await page.waitForTimeout(450)
 }
 
-/** Sets the rail and the sidebar; the rail first, then the sidebar. */
-async function arrange(page, size, { rail, sidebar }) {
+/** Shows or hides the sidebar. */
+async function arrange(page, size, { sidebar }) {
   if (!(await page.locator(css.sidebar).isVisible()))
     await page.keyboard.press(keys.toggleSidebar)
   await settled(page)
-  await setRail(page, rail)
   if (!sidebar) await page.keyboard.press(keys.toggleSidebar)
   await rest(page, size)
 }
@@ -359,8 +280,8 @@ const body = {
   "chat-layout": async ({ page, size }) => {
     const failures = []
     const states = []
-    for (const rail of [true, false]) {
-      await arrange(page, size, { rail, sidebar: false })
+    {
+      await arrange(page, size, { sidebar: false })
       if (await page.locator(css.sessionList).isVisible())
         await page.keyboard.press(keys.toggleSessionList)
       await openPanes(page, 2)
@@ -398,9 +319,7 @@ const body = {
               return c ? box(c) : null
             })(),
           }))
-          const mark = document.querySelector(sel.sideRailToggle)
           return {
-            rail: document.querySelector(".workspace-window")?.dataset.rail,
             bar,
             // Any tab list outside the right panel would be tabs for the chats.
             tabStrip: [...document.querySelectorAll('[role="tablist"]')].filter(
@@ -408,7 +327,6 @@ const body = {
             ).length,
             controls,
             panes,
-            mark: mark && mark.getClientRects().length ? box(mark) : null,
           }
         },
         {
@@ -416,11 +334,10 @@ const body = {
           pane: css.pane,
           paneHeader: css.paneHeader,
           composer: css.composer,
-          sideRailToggle: css.sideRailToggle,
         },
       )
       states.push(state)
-      const when = `rail ${state.rail}`
+      const when = "two panes"
       if (state.tabStrip) failures.push(`${when}: a tab strip is drawn for the chats`)
       const overlaps = (a, b) =>
         a.left < b.right - 1 &&
@@ -452,17 +369,6 @@ const body = {
             `${when}: pane ${index + 1}'s picture does not reach the window's top and its pane's left: ${JSON.stringify({ picture: pane.picture, pane: pane.box })}`,
           )
       }
-      const left = state.panes.toSorted(
-        (a, b) => (a.composer?.left ?? 0) - (b.composer?.left ?? 0),
-      )[0]
-      if (state.rail === "closed" && (!state.mark || !left?.composer))
-        failures.push(
-          `${when}: no corner mark or left composer to measure: ${JSON.stringify({ mark: state.mark, composer: left?.composer })}`,
-        )
-      else if (state.mark && left?.composer && overlaps(left.composer, state.mark))
-        failures.push(
-          `${when}: the corner mark sits on the left pane's composer: ${JSON.stringify({ mark: state.mark, composer: left.composer })}`,
-        )
     }
     return { states, failures }
   },
@@ -470,107 +376,55 @@ const body = {
   "shell-chrome": async ({ page, layout, size }) => {
     const failures = []
     const states = []
-    let firstToggle = null
-    for (const rail of [false, true])
-      for (const sidebar of [true, false]) {
-        await arrange(page, size, { rail, sidebar })
-        const state = await page.evaluate((sel) => {
-          const rect = (e) => {
-            const b = e?.getBoundingClientRect()
-            return b
-              ? {
-                  x: b.x,
-                  y: b.y,
-                  right: b.right,
-                  bottom: b.bottom,
-                  width: b.width,
-                  height: b.height,
-                }
-              : null
-          }
-          const titlebar = document.querySelector(sel.titlebar)
-          const toggle = document.querySelector(sel.sideRailToggle)
-          const sidebar = document.querySelector(sel.sidebar)
-          const identity = sidebar?.querySelector(".workspace-identity")
-          return {
-            titlebar: rect(titlebar),
-            // The pane runs up behind the titlebar; its header is that row.
-            pane: rect(document.querySelector(`${sel.pane} ${sel.paneHeader}`)),
-            toggle: rect(toggle),
-            newSessionControl:
-              titlebar.querySelector('[aria-label^="New Session"]') !== null,
-            sidebar:
-              sidebar?.getAttribute("aria-hidden") === "true" ? null : rect(sidebar),
-            // Where "nessa Studio" begins, from the sidebar's content edge:
-            // the sidebar reaches the window's edge with its gutter inside it.
-            footerInset:
-              identity && sidebar
-                ? identity.getBoundingClientRect().left +
-                  parseFloat(getComputedStyle(identity).paddingLeft) -
-                  (sidebar.getBoundingClientRect().left +
-                    parseFloat(getComputedStyle(sidebar).paddingLeft))
-                : null,
-            sidebarContent: sidebar
-              ? sidebar.getBoundingClientRect().left +
-                parseFloat(getComputedStyle(sidebar).paddingLeft)
-              : null,
-
-            controlInset: parseFloat(
-              getComputedStyle(
-                document.querySelector(sel.workspaceWindow),
-              ).getPropertyValue("--desktop-control-inset"),
-            ),
-            rail: rect(document.querySelector(sel.sideRail)),
-            drawnRail:
-              document.querySelector(sel.workspaceWindow).dataset.rail === "open",
-            drawnSidebar:
-              document.querySelector(sel.workspaceWindow).dataset.sidebar === "open",
-          }
-        }, css)
-        states.push({ requestedRail: rail, requestedSidebar: sidebar, ...state })
-        const label = `rail ${rail}, sidebar ${sidebar}`
-        // New Session is in the window's top row only where no session list
-        // has it at its head.
-        if (state.newSessionControl !== (layout !== "columns"))
-          failures.push(
-            `${label}: New Session ${state.newSessionControl ? "is" : "is not"} in the window toolbar in ${layout}`,
-          )
-        if (state.titlebar?.x !== 0 || state.titlebar?.right !== size.width)
-          failures.push(`${label}: titlebar does not span the window`)
-        if (state.sidebar && state.sidebar.y !== 0)
-          failures.push(`${label}: sidebar has an extra top row (${state.sidebar.y}px)`)
-        if (
-          state.pane &&
-          (state.pane.y < state.titlebar.y ||
-            state.pane.bottom > state.titlebar.bottom + 1)
-        )
-          failures.push(`${label}: a pane's header is not in the window's top row`)
-        // The toggle holds one place in every state (`side-rail.css`): the
-        // rail's column, on the footer row's line, its foot 13px above the
-        // row's — toggling the rail or the sidebar moves what is beside it,
-        // never the toggle. The footer keeps one 10px inset, rail open or
-        // closed, so its mark slot is on the rail's column (the sidebar's
-        // icon column) and toggling the rail never reflows it; closed, the
-        // toggle stands in that slot (`rail-corner` checks the slot).
-        if (state.toggle) {
-          firstToggle ??= state.toggle
-          if (
-            state.toggle.x !== firstToggle.x ||
-            state.toggle.bottom !== size.height - 21
-          )
-            failures.push(
-              `${label}: rail toggle at x ${state.toggle.x}, foot ${state.toggle.bottom}, not at x ${firstToggle.x} on the footer's line`,
-            )
+    for (const sidebar of [true, false]) {
+      await arrange(page, size, { sidebar })
+      const state = await page.evaluate((sel) => {
+        const rect = (e) => {
+          const b = e?.getBoundingClientRect()
+          return b
+            ? {
+                x: b.x,
+                y: b.y,
+                right: b.right,
+                bottom: b.bottom,
+                width: b.width,
+                height: b.height,
+              }
+            : null
         }
-        if (state.sidebar && state.drawnRail && state.footerInset !== 10)
-          failures.push(
-            `${label}: footer inset ${state.footerInset}, not the rail column's 10px`,
-          )
-        if (state.rail?.width && state.rail.width !== 64)
-          failures.push(`${label}: rail width ${state.rail.width}, expected 64`)
-      }
+        const titlebar = document.querySelector(sel.titlebar)
+        const sidebar = document.querySelector(sel.sidebar)
+        return {
+          titlebar: rect(titlebar),
+          // The pane runs up behind the titlebar; its header is that row.
+          pane: rect(document.querySelector(`${sel.pane} ${sel.paneHeader}`)),
+          newSessionControl:
+            titlebar.querySelector('[aria-label^="New Session"]') !== null,
+          sidebar: sidebar?.getAttribute("aria-hidden") === "true" ? null : rect(sidebar),
+          drawnSidebar:
+            document.querySelector(sel.workspaceWindow).dataset.sidebar === "open",
+        }
+      }, css)
+      states.push({ requestedSidebar: sidebar, ...state })
+      const label = `sidebar ${sidebar}`
+      // New Session is in the window's top row only where no session list
+      // has it at its head.
+      if (state.newSessionControl !== (layout !== "columns"))
+        failures.push(
+          `${label}: New Session ${state.newSessionControl ? "is" : "is not"} in the window toolbar in ${layout}`,
+        )
+      if (state.titlebar?.x !== 0 || state.titlebar?.right !== size.width)
+        failures.push(`${label}: titlebar does not span the window`)
+      if (state.sidebar && state.sidebar.y !== 0)
+        failures.push(`${label}: sidebar has an extra top row (${state.sidebar.y}px)`)
+      if (
+        state.pane &&
+        (state.pane.y < state.titlebar.y || state.pane.bottom > state.titlebar.bottom + 1)
+      )
+        failures.push(`${label}: a pane's header is not in the window's top row`)
+    }
     if (failures.length) return { states, failures }
-    await arrange(page, size, { rail: false, sidebar: true })
+    await arrange(page, size, { sidebar: true })
     // The window can fold the sidebar for room; only a drawn footer can be clicked.
     const footerDrawn = await page.locator(css.studio).isVisible()
     if (footerDrawn) {
@@ -588,129 +442,34 @@ const body = {
     const failures = []
     const states = []
     const lists = layout === "columns" ? [true, false] : [true]
-    for (const rail of [true, false])
-      for (const list of lists)
-        for (const sidebar of [true, false])
-          for (const overview of [false, true]) {
-            if (!(await page.locator(css.sidebar).isVisible()))
-              await page.keyboard.press(keys.toggleSidebar)
-            await settled(page)
-            await setRail(page, rail)
-            if (layout === "columns") {
-              const shown = await page.locator(css.sessionList).isVisible()
-              if (shown !== list) await page.keyboard.press(keys.toggleSessionList)
-            }
-            if (!sidebar) await page.keyboard.press(keys.toggleSidebar)
-            if (overview) {
-              // Focused, not clicked: at narrow sizes a click lands on what covers it.
-              await page.locator(css.composer).first().focus()
-              await page.keyboard.press(keys.overview)
-              await need(page, css.overview, "the Agents overview")
-            }
-            await rest(page, size)
-            const seen = await page.evaluate(measure, columnSelectors)
-            const label = describe(seen)
-            states.push({ label, drawn: seen.drawn })
-            for (const f of faults(seen)) failures.push(`${label}: ${f}`)
-            if (overview) {
-              await page.keyboard.press(keys.escape)
-              await settled(page)
-            }
+    for (const list of lists)
+      for (const sidebar of [true, false])
+        for (const overview of [false, true]) {
+          if (!(await page.locator(css.sidebar).isVisible()))
+            await page.keyboard.press(keys.toggleSidebar)
+          await settled(page)
+          if (layout === "columns") {
+            const shown = await page.locator(css.sessionList).isVisible()
+            if (shown !== list) await page.keyboard.press(keys.toggleSessionList)
           }
-    return { states: states.length, failures, detail: states }
-  },
-
-  "rail-corner": async ({ page, size }) => {
-    // The visible footer's mark slot, as the toggle's box would be in it.
-    const markSlot = (page) =>
-      page.evaluate((toggleSelector) => {
-        const slot = [
-          ...document.querySelectorAll(".workspace-identity .desktop-identity-mark"),
-        ]
-          .filter(
-            (each) =>
-              getComputedStyle(each).visibility !== "hidden" && !each.closest("[inert]"),
-          )
-          .map((each) => each.getBoundingClientRect())
-          .find((r) => r.width > 0 && r.left >= 0 && r.left < window.innerWidth)
-        const toggle = document.querySelector(toggleSelector)?.getBoundingClientRect()
-        if (!slot || !toggle) return null
-        const x = slot.left + (slot.width - toggle.width) / 2
-        const y = slot.top + (slot.height - toggle.height) / 2
-        return [x, y, toggle.width, toggle.height].map(Math.round)
-      }, css.sideRailToggle)
-    const squareShown = (page) =>
-      page.evaluate(() =>
-        [...document.querySelectorAll(".workspace-identity .desktop-mark")].some(
-          (each) =>
-            getComputedStyle(each).visibility === "visible" &&
-            each.getBoundingClientRect().width > 0,
-        ),
-      )
-    const failures = []
-    const seen = []
-    let toggle = null
-    const reached = () =>
-      page.evaluate((frame) => {
-        const window = document.querySelector(frame)
-        return {
-          rail: window?.dataset.rail === "open",
-          sidebar: window?.dataset.sidebar === "open",
+          if (!sidebar) await page.keyboard.press(keys.toggleSidebar)
+          if (overview) {
+            // Focused, not clicked: at narrow sizes a click lands on what covers it.
+            await page.locator(css.composer).first().focus()
+            await page.keyboard.press(keys.overview)
+            await need(page, css.overview, "the Agents overview")
+          }
+          await rest(page, size)
+          const seen = await page.evaluate(measure, columnSelectors)
+          const label = describe(seen)
+          states.push({ label, drawn: seen.drawn })
+          for (const f of faults(seen)) failures.push(`${label}: ${f}`)
+          if (overview) {
+            await page.keyboard.press(keys.escape)
+            await settled(page)
+          }
         }
-      }, css.workspaceWindow)
-    for (const rail of [true, false])
-      for (const sidebar of [true, false]) {
-        await arrange(page, size, { rail, sidebar })
-        // Named as reached: where the window has no room the rail stays closed.
-        const now = await reached()
-        const label = `rail ${now.rail ? "open" : "closed"}, sidebar ${now.sidebar ? "shown" : "hidden"}`
-        const at = await boxOf(page, css.sideRailToggle)
-        const studio = await boxOf(page, css.studio)
-        seen.push({ label, toggle: at, studio })
-        if (!at) failures.push(`${label}: the toggle is not drawn`)
-        if (!at) continue
-        // One place in every state: toggling the rail or the sidebar moves
-        // what is beside the toggle, never the toggle under the pointer.
-        toggle ??= at
-        if (at.join() !== toggle.join())
-          failures.push(`${label}: the toggle is at [${at}], not [${toggle}]`)
-        // In the rail's column: the rail's items stand over it.
-        const item = now.rail ? await boxOf(page, selectorFor.railItem("agents")) : null
-        if (item && item[0] !== at[0])
-          failures.push(
-            `${label}: the toggle is at x ${at[0]}, the rail's items at ${item[0]}`,
-          )
-        // Where the footer keeps a mark slot (the rail closed), the toggle is
-        // in it, right before "nessa Studio".
-        const slot = await markSlot(page)
-        if (slot && at.join() !== slot.join())
-          failures.push(
-            `${label}: the toggle is at [${at}], not in the mark slot [${slot}]`,
-          )
-        failures.push(...studioUnderToggleFailure(label, studio, at))
-        if (await squareShown(page))
-          failures.push(`${label}: Studio's square is drawn beside the toggle`)
-        // Agents keeps the words, and Devices keeps them in the same place.
-        if (!now.sidebar) continue
-        failures.push(...agentsStudioMissingFailure(label, studio))
-        const roomy =
-          (await page.locator(css.sideRailToggle).getAttribute("aria-disabled")) !==
-          "true"
-        if (!now.rail && !roomy) continue
-        if (!now.rail) await setRail(page, true)
-        await page.locator(selectorFor.railItem("devices")).click()
-        if (!now.rail) await setRail(page, false)
-        await rest(page, size)
-        const inView = await boxOf(page, css.studio)
-        const viewToggle = await boxOf(page, css.sideRailToggle)
-        seen.push({ label: `${label}, Devices`, toggle: viewToggle, studio: inView })
-        failures.push(...devicesCornerFailures(label, inView, studio, viewToggle, toggle))
-        if (!now.rail) await setRail(page, true)
-        await page.locator(selectorFor.railItem("agents")).click()
-        if (!now.rail) await setRail(page, false)
-        await rest(page, size)
-      }
-    return { failures, detail: seen }
+    return { states: states.length, failures, detail: states }
   },
 
   "quiet-composer": async ({ page }) => {
@@ -1221,45 +980,6 @@ const body = {
     return { runs, failures }
   },
 
-  "titlebar-steady": async ({ page, size }) => {
-    await arrange(page, size, { rail: true, sidebar: true })
-    const railDrawn = await page.evaluate(
-      (frame) => document.querySelector(frame)?.dataset.rail === "open",
-      css.workspaceWindow,
-    )
-    if (!railDrawn) throw new CannotRun("no room for the side rail at this size")
-    const failures = []
-    const runs = []
-    for (const step of ["close", "open"]) {
-      await page.evaluate((sel) => {
-        window.__titlebarFrames = []
-        const start = performance.now()
-        const tick = () => {
-          const control = document.querySelector(sel)
-          window.__titlebarFrames.push(control?.getBoundingClientRect().left ?? null)
-          if (performance.now() - start < 700) requestAnimationFrame(tick)
-        }
-        requestAnimationFrame(tick)
-      }, css.titlebarSidebarToggle)
-      await page.locator(css.sideRailToggle).click()
-      await rest(page, size)
-      const frames = await page.evaluate(() => window.__titlebarFrames)
-      if (!frames.length || frames.some((x) => typeof x !== "number"))
-        throw new Error(`${step}: the titlebar's sidebar toggle was not measured`)
-      const from = frames[0]
-      const to = frames.at(-1)
-      const low = Math.min(from, to) - 1
-      const high = Math.max(from, to) + 1
-      const strays = frames.filter((x) => x < low || x > high)
-      runs.push({ step, from, to, frames: frames.length })
-      if (strays.length)
-        failures.push(
-          `${step}: ${strays.length} frame(s) drew the controls at ${strays.map(Math.round)} — outside ${Math.round(from)}…${Math.round(to)}`,
-        )
-    }
-    return { runs, failures }
-  },
-
   "pane-level": async ({ page }) => {
     await openPanes(page, 2)
     const failures = []
@@ -1560,8 +1280,8 @@ const body = {
   "titlebar-row": async ({ page, size }) => {
     const failures = []
     const runs = []
-    for (const rail of [true, false]) {
-      await arrange(page, size, { rail, sidebar: true })
+    {
+      await arrange(page, size, { sidebar: true })
       for (const step of ["close", "open"]) {
         await page.evaluate(
           (sel) => {
@@ -1593,62 +1313,55 @@ const body = {
         await rest(page, size)
         const frames = await page.evaluate(() => window.__titlebarRows)
         if (!frames.length || frames.some((frame) => frame.centres.length === 0))
-          throw new Error(
-            `rail ${rail ? "open" : "closed"}, ${step}: no titlebar control measured`,
-          )
-        runs.push({ rail, step, frames: frames.length })
+          throw new Error(`${step}: no titlebar control measured`)
+        runs.push({ step, frames: frames.length })
         // 24px is the native row centre too: the host reads the same height
         // from styles.css (`src-tauri/titlebar_geometry.rs`).
         for (const frame of frames) {
           if (frame.half !== 24)
             failures.push(
-              `rail ${rail ? "open" : "closed"}, ${step}: ` +
+              `${step}: ` +
                 (frame.half === null
                   ? "no titlebar"
                   : `the titlebar is ${frame.half * 2}px tall, not 48`),
             )
           for (const { name, y } of frame.centres)
             if (Math.abs(y - 24) > 0.5)
-              failures.push(
-                `rail ${rail ? "open" : "closed"}, ${step}: ${name} centred at ${y.toFixed(1)}px, not 24`,
-              )
+              failures.push(`${step}: ${name} centred at ${y.toFixed(1)}px, not 24`)
         }
       }
     }
     return { runs, failures: [...new Set(failures)] }
   },
 
-  "rail-off": async ({ page }) => {
+  "no-rail": async ({ page }) => {
     const seen = await page.evaluate(
-      ({ rail, toggle, frame, workspace, identity }) => ({
-        rail: document.querySelector(rail) !== null,
-        toggle: document.querySelector(toggle) !== null,
-        mode: document.querySelector(frame)?.dataset.rail,
+      ({ frame, workspace }) => ({
+        rail:
+          document.querySelector(".side-rail, .side-rail-toggle, .side-rail-studio") !==
+          null,
+        mode: document.querySelector(frame)?.dataset.rail ?? null,
         workspaceLeft: document.querySelector(workspace)?.getBoundingClientRect().left,
-        footerPadding: getComputedStyle(document.querySelector(identity)).paddingLeft,
+        studio:
+          document.querySelector(
+            ".workspace-sidebar .workspace-identity .desktop-identity-button",
+          ) !== null,
       }),
-      {
-        rail: css.sideRail,
-        toggle: css.sideRailToggle,
-        frame: css.workspaceWindow,
-        workspace: css.workspace,
-        identity: ".workspace-identity",
-      },
+      { frame: css.workspaceWindow, workspace: css.workspace },
     )
     const failures = []
-    if (seen.rail) failures.push("the rail is drawn with the preview off")
-    if (seen.toggle) failures.push("the rail's toggle is drawn with the preview off")
-    if (seen.mode !== "off")
-      failures.push(`the frame says data-rail=${seen.mode}, not off`)
+    if (seen.rail) failures.push("the window draws a side rail or its toggle")
+    if (seen.mode !== null) failures.push(`the frame says data-rail=${seen.mode}`)
     if (seen.workspaceLeft !== 0)
       failures.push(
         `the workspace begins at ${seen.workspaceLeft}, not the window's edge`,
       )
+    if (!seen.studio) failures.push(`"nessa Studio" is not in the sidebar's foot`)
     return { ...seen, failures }
   },
 
   "overview-covers": async ({ page, size }) => {
-    await arrange(page, size, { rail: true, sidebar: true })
+    await arrange(page, size, { sidebar: true })
     await page.locator(css.composer).first().focus()
     await page.keyboard.press(keys.overview)
     await need(page, css.overview, "the Agents overview")
@@ -1675,197 +1388,6 @@ const body = {
     return { reachable, cardTop, toolbarBottom, failures }
   },
 
-  "rail-fold-focus": async ({ page, size }) => {
-    await arrange(page, size, { rail: true, sidebar: true })
-    const railDrawn = await page.evaluate(
-      (frame) => document.querySelector(frame)?.dataset.rail === "open",
-      css.workspaceWindow,
-    )
-    if (!railDrawn) throw new CannotRun("no room for the side rail at this size")
-    await page.locator(selectorFor.railItem("devices")).focus()
-    // Narrowed until the rail is the column that gives way (`railFits`).
-    const railAt = () =>
-      page.evaluate(
-        (frame) => document.querySelector(frame)?.dataset.rail,
-        css.workspaceWindow,
-      )
-    let width = size.width
-    while ((await railAt()) === "open" && width > 400) {
-      width -= 20
-      await page.setViewportSize({ width, height: size.height })
-      await frames(page)
-      await settled(page)
-    }
-    await rest(page, { ...size, width })
-    const now = await page.evaluate(
-      ([frame, rail, toggle]) => ({
-        rail: document.querySelector(frame)?.dataset.rail,
-        inRail: document.querySelector(rail)?.contains(document.activeElement) ?? false,
-        onToggle: document.activeElement === document.querySelector(toggle),
-      }),
-      [css.workspaceWindow, css.sideRail, css.sideRailToggle],
-    )
-    await page.setViewportSize(size)
-    if (now.rail === "open")
-      throw new CannotRun(`the rail kept its room down to ${width}px`)
-    const failures = []
-    if (now.inRail) failures.push("folded away, the rail still holds the keyboard")
-    else if (!now.onToggle)
-      failures.push("folded away, the keyboard did not go to the toggle")
-    return { width, now, failures }
-  },
-
-  "rail-view-inert": async ({ page, size }) => {
-    await arrange(page, size, { rail: true, sidebar: true })
-    const railDrawn = await page.evaluate(
-      (frame) => document.querySelector(frame)?.dataset.rail === "open",
-      css.workspaceWindow,
-    )
-    if (!railDrawn) throw new CannotRun("no room for the side rail at this size")
-    const state = () =>
-      page.evaluate(
-        ([workspace, overview]) => ({
-          sidebar: document.querySelector(workspace)?.dataset.sidebar,
-          list: document.querySelector(workspace)?.dataset.list,
-          overview: document.querySelector(overview) !== null,
-        }),
-        [css.workspace, css.overview],
-      )
-    const before = await state()
-    await page.locator(selectorFor.railItem("devices")).click()
-    await rest(page, size)
-    for (const key of [keys.toggleSidebar, keys.overview, keys.toggleSessionList])
-      await page.keyboard.press(key)
-    await rest(page, size)
-    const under = await state()
-    const pluginChrome = await page.evaluate(() => {
-      const view = document.querySelector(".rail-view")
-      if (!view) return { view: false }
-      const bounds = view.getBoundingClientRect()
-      const rail = document.querySelector(".side-rail")?.getBoundingClientRect()
-      const bar = document.querySelector(".workspace-titlebar")?.getBoundingClientRect()
-      const x = bounds.left + bounds.width / 2
-      // y=12 is inside the titlebar. Under a full view that hit is the drag
-      // region, recorded so the verdict can leave it out (`railViewCoverFailures`).
-      const titlebarHit = document.elementFromPoint(x, 12)
-      const contentHit = document.elementFromPoint(x, (bar?.bottom ?? 0) + 8)
-      const workspace = document.querySelector(".workspace")
-      const inside = (element, target) =>
-        element !== null &&
-        target !== null &&
-        (target === element || target.contains(element))
-      return {
-        view: true,
-        top: bounds.top,
-        left: bounds.left,
-        right: bounds.right,
-        bottom: bounds.bottom,
-        windowWidth: window.innerWidth,
-        windowHeight: window.innerHeight,
-        railRight: rail?.right ?? 0,
-        coversContent: inside(contentHit, view),
-        hitWorkspace: inside(contentHit, workspace),
-        titlebarHit: {
-          inView: inside(titlebarHit, view),
-          drag: titlebarHit?.closest("[data-tauri-drag-region]") !== null,
-        },
-        navigation: [...document.querySelectorAll(".workspace-titlebar button")].map(
-          (e) => e.getAttribute("aria-controls"),
-        ),
-      }
-    })
-    const pluginToggles = []
-    for (const id of ["devices"]) {
-      await page.locator(selectorFor.railItem(id)).click()
-      const topToggle = page.locator(".workspace-titlebar button")
-      await topToggle.click()
-      const closed = await expanded(page, css.sideRailToggle)
-      await topToggle.click()
-      const reopened = await expanded(page, css.sideRailToggle)
-      pluginToggles.push({ id, closed, reopened })
-    }
-    await page.locator(selectorFor.railItem("agents")).click()
-    await rest(page, size)
-    const after = await state()
-    const failures = []
-    for (const toggle of pluginToggles)
-      if (toggle.closed || !toggle.reopened)
-        failures.push(
-          `${toggle.id}: top sidebar toggle does not fold and reopen the rail`,
-        )
-    failures.push(...railViewCoverFailures(pluginChrome))
-    for (const [name, value] of Object.entries(before)) {
-      if (under[name] !== value)
-        failures.push(`under Devices, ${name} became ${under[name]} (was ${value})`)
-      if (after[name] !== value)
-        failures.push(`back in Agents, ${name} is ${after[name]} (was ${value})`)
-    }
-    return { before, under, after, pluginChrome, failures }
-  },
-
-  "rail-loading": async ({ page, size }) => {
-    await arrange(page, size, { rail: true, sidebar: true })
-    const railDrawn = await page.evaluate(
-      (frame) => document.querySelector(frame)?.dataset.rail === "open",
-      css.workspaceWindow,
-    )
-    if (!railDrawn) throw new CannotRun("no room for the side rail at this size")
-    const shown = () =>
-      page.evaluate(() => {
-        const view = document.querySelector(".rail-view")
-        if (!view) return { view: false }
-        const page = view.querySelector("[data-devices-page]")
-        const text = view.querySelector(".rail-view-loading")
-        // Every box from the loader up to the view: none may draw a frame.
-        const framed = []
-        for (let el = text; el && el !== view; el = el.parentElement) {
-          const style = getComputedStyle(el)
-          if (
-            parseFloat(style.borderTopWidth) > 0 ||
-            style.backgroundColor !== "rgba(0, 0, 0, 0)"
-          )
-            framed.push(el.className || el.tagName)
-        }
-        return {
-          view: true,
-          page: page?.getAttribute("data-devices-page") ?? null,
-          text: text?.textContent ?? null,
-          slot: text?.getAttribute("data-slot") ?? null,
-          framed,
-          sweeping: text?.firstElementChild
-            ? text.firstElementChild.getAnimations().length > 0
-            : false,
-          reduced: matchMedia("(prefers-reduced-motion: reduce)").matches,
-        }
-      })
-    await page.locator(selectorFor.railItem("devices")).click()
-    const opened = await shown()
-    await page.waitForTimeout(3300)
-    const late = await shown()
-    // Back to Agents, so any sweep stops before the next check.
-    await page.locator(selectorFor.railItem("agents")).click()
-    const failures = []
-    if (!opened.view) failures.push("choosing Devices drew no view")
-    if (opened.page === null) failures.push("the Devices view drew no page")
-    if (opened.text !== null)
-      failures.push(`the view opened with a loader already: "${opened.text}"`)
-    // Still loading at 3 s, it says so with the kit's text, unframed.
-    if (late.text !== null) {
-      if (late.slot !== "loading-text")
-        failures.push(`the loader is ${late.slot}, not the kit's LoadingText`)
-      if (!late.text.includes("Loading Devices"))
-        failures.push(`the loader reads "${late.text}"`)
-      if (late.framed.length)
-        failures.push(`boxes around the text: ${late.framed.join(", ")}`)
-      if (!late.reduced && !late.sweeping) failures.push("the text is not sweeping")
-    }
-    return { opened, late, failures }
-  },
-
-  /**
-   * A non-last draft is dropped in the close, and the box stays three
-   * frames. The next frame still shows that home and the unsent text.
-   */
   "draft-held": async ({ page, layout }) => {
     await hideColumns(page, layout)
     const text = "unsent line"
@@ -2116,12 +1638,9 @@ await main(meta, async ({ options, rep, url }) => {
               url,
               layout,
               ...size,
-              prefs: name === "rail-off" ? {} : { [storage.sideRail]: "on" },
             })
             try {
               await need(opened.page, css.pane, "a pane")
-              if (name !== "rail-off")
-                await need(opened.page, css.sideRailToggle, "the side rail's toggle")
               return await body[name]({ page: opened.page, layout, size })
             } finally {
               await opened.close()

@@ -850,6 +850,8 @@ policy: &nessa_auth::adapters::cedar::CedarPolicyEvaluator::new().unwrap(),
                 access: None,
                 summary: None,
                 auto_pick: Some(AutoPick::Allowed),
+                background: None,
+                steps: Vec::new(),
             },
         )
         .await

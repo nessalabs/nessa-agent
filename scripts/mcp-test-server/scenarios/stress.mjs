@@ -24,6 +24,8 @@ export const STRESS = {
   webhook: "stress webhook witness",
   model: "stress model witness",
   permission: "stress permission",
+  /** Asks the person a native two-field question, then says what came back. */
+  question: "stress question",
   providerStart: "stress provider start",
   providerTool: "stress provider tool",
   providerReopen: "stress provider reopen",
@@ -275,6 +277,8 @@ export const SAYS = {
   allowed: "Allowed.",
   denied: "Denied.",
   reviewed: "All reviews answered.",
+  /** The answer a native question came back with, as the agent read it. */
+  questionAnswer: "Question answer: ",
   raised: "Finished at the raised access.",
   waiting: "Working until stopped.",
   pausing: "Pausing.",
@@ -496,6 +500,29 @@ export const RAISE_REVIEWS = 3
 const TOOL = "report_rows"
 export const PROVIDER_REVIEW = "Report the rows"
 export const PROVIDER_TOOL = TOOL
+/** The native question the question turn asks: two things, one page each. */
+export const QUESTION = {
+  message: "Two things before I publish the notes",
+  fields: [
+    {
+      key: "where",
+      prompt: "Where should the notes go?",
+      options: [
+        { value: "staging", label: "Staging" },
+        { value: "production", label: "Production" },
+      ],
+    },
+    {
+      key: "when",
+      prompt: "When should they go out?",
+      options: [
+        { value: "today", label: "Today" },
+        { value: "tomorrow", label: "Tomorrow" },
+      ],
+    },
+  ],
+}
+
 export const OPENCODE_REVIEW = "read"
 export const CODEX_REVIEW = "Node version"
 
@@ -884,6 +911,14 @@ export function stressScenario({
             SAYS.allowed + " ${prompt.text}",
             SAYS.denied + " ${prompt.text}",
           ),
+          { do: "end" },
+        ],
+      },
+      {
+        when: STRESS.question,
+        steps: [
+          { do: "question", ...QUESTION, save: "asked" },
+          { do: "text", chunks: [SAYS.questionAnswer, "${asked}"] },
           { do: "end" },
         ],
       },

@@ -1,0 +1,74 @@
+/*
+ * The sidebar's two views (`sidebar-view.tsx`): Tasks, the layout's own
+ * sidebar, kept mounted while Places shows; Places, one row per place; and
+ * the place's page over the content beside the sidebar.
+ */
+
+.workspace-sidebar-tasks:not([hidden]) {
+  display: contents;
+}
+
+.sidebar-places-head {
+  padding: 0 var(--desktop-row-pad);
+  color: var(--desktop-faint);
+  font-size: var(--desktop-row-label-text);
+}
+
+/* The mark: its lit tile shows the side, top-right on Tasks, bottom-left on Places. */
+.sidebar-view-toggle rect {
+  transform-box: fill-box;
+  transform-origin: center;
+  transition:
+    transform 280ms var(--desktop-out),
+    fill var(--desktop-medium) ease,
+    stroke var(--desktop-medium) ease;
+}
+
+.sidebar-view-toggle[data-view="tasks"] .tile-b,
+.sidebar-view-toggle[data-view="places"] .tile-c {
+  fill: var(--foreground);
+  stroke: var(--foreground);
+}
+
+/* Its four tiles breathe apart under the pointer. */
+.sidebar-view-toggle:hover .tile-a {
+  transform: translate(-0.6px, -0.6px);
+}
+.sidebar-view-toggle:hover .tile-b {
+  transform: translate(0.6px, -0.6px);
+}
+.sidebar-view-toggle:hover .tile-c {
+  transform: translate(-0.6px, 0.6px);
+}
+.sidebar-view-toggle:hover .tile-d {
+  transform: translate(0.6px, 0.6px);
+}
+
+:root[data-motion="reduced"] .sidebar-view-toggle rect {
+  transition: none;
+}
+
+/*
+ * The place's page: placed as the New channel flow is, beside the sidebar,
+ * opaque from its first frame (`ui/cover.ts`).
+ */
+.place-view {
+  position: absolute;
+  z-index: 4;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: calc(2 * var(--desktop-gutter) + var(--workspace-sidebar-width));
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border-radius: var(--desktop-radius);
+  margin: var(--desktop-gutter) var(--desktop-gutter) var(--desktop-gutter) 0;
+  background: var(--background);
+  color: var(--foreground);
+}
+
+.workspace[data-sidebar="closed"] .place-view {
+  left: 0;
+  margin-left: var(--desktop-gutter);
+}

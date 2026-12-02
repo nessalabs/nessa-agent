@@ -926,6 +926,50 @@ describe("conversations", () => {
     ])
   })
 
+  it("reads a question once for the chat and the list row, and answers it from that read", async () => {
+    const { gateway, source, follow } = started()
+    const question = {
+      executionId: "turn",
+      questionId: "q1",
+      message: "Where should this land?",
+      questions: [
+        {
+          key: "where",
+          prompt: "Pick a place",
+          multiSelect: false,
+          freeText: false,
+          required: true,
+          options: [{ value: "here", label: "Here" }],
+        },
+      ],
+    }
+    const key = questionKey(question)
+    gateway.rows.set(
+      "a",
+      row("a", {
+        running: true,
+        questions: [{ question: key, message: question.message }],
+      }),
+    )
+    gateway.views.set("a", view("a", { messages: [running()], questions: [question] }))
+    await source.index()
+    follow()
+    await flush()
+    // The chat is opened: what it shows is the read the list row began.
+    await source.transcript("a")
+    await flush()
+    expect(gateway.count("questionReview")).toBe(1)
+    await source.answerQuestion(
+      "a",
+      "turn",
+      "q1",
+      [{ key: "where", values: ["here"] }],
+      "person",
+      key,
+    )
+    expect(gateway.count("answerQuestion")).toBe(1)
+  })
+
   it("declines a question with a null answer and refuses one the view does not list", async () => {
     const { gateway, source } = started()
     const asked = {

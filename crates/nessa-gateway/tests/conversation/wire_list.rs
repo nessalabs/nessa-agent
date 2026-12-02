@@ -22,6 +22,7 @@ fn a_cut_list_says_so_on_the_wire() {
         ask: None,
         running_since_ms: None,
         plan: None,
+        questions: Vec::new(),
     };
     for complete in [true, false] {
         let wire = serde_json::to_value(list_result(
@@ -52,6 +53,7 @@ fn an_observation_page_keeps_complete_and_its_cursor_on_the_wire() {
         ask: None,
         running_since_ms: None,
         plan: None,
+        questions: Vec::new(),
     };
     let unfinished = serde_json::to_value(observe_result(ConversationObservation {
         conversations: vec![entry.clone()],
@@ -91,6 +93,7 @@ fn a_list_longer_than_a_frame_is_cut_and_says_so() {
         ask: None,
         running_since_ms: None,
         plan: None,
+        questions: Vec::new(),
     };
     let long = list_result(
         ConversationList {

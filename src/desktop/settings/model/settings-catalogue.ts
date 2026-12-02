@@ -382,13 +382,6 @@ export const settingsEntries = [
     keywords: "delegation children agents panel",
   },
   {
-    id: "side-rail",
-    tab: "experimental",
-    label: "Side rail",
-    detail: "A strip at the window's edge for places beside Agents.",
-    keywords: "rail plugins places apps strip",
-  },
-  {
     id: "replay-onboarding",
     tab: "setup",
     label: "Replay onboarding",

@@ -137,9 +137,9 @@ export const KNOBS = {
     default: 1,
     what: "turns where an agent changes the window with its tools: another conversation opened beside, the sidebar and right panel closed and opened, the Agents overview and back, a missing panel tab refused, a pane focused, then closed, and closed again refused; each change on record in the window-control audit",
   },
-  rails: {
+  sidebarViews: {
     default: 1,
-    what: 'times the side rail is turned on in Settings and opened around the traffic lights, a message sent, then closed and turned off, its toggle never moving; "nessa Studio" stays while a column holds the corner and goes over the panes alone; the chat\'s title never strays past either end of a toggle, and with the panes alone stands still',
+    what: "times the window is checked for no side rail (no rail, toggle or data-rail, the workspace at the window's edge, the titlebar's controls past the lights, no switch in Settings) and nessa's mark flips the sidebar to Places — Tasks hidden but mounted, Devices the one row, its page covering the inert content, the lit tile moved, \"nessa Studio\" unchanged — and back; the Agents overview from Places turns it back to Tasks; a message is still answered",
   },
   waitingRows: {
     default: 1,
@@ -377,6 +377,10 @@ export const KNOBS = {
     default: 1,
     what: "typed turns checked in the turn-origin audit (person, the window's client, not spoken) and as a turn span exported to a fake OpenTelemetry collector, with none of the message's words",
   },
+  questions: {
+    default: 1,
+    what: "times an agent asks a native two-field question: the chat shows one card that says it asks 2 questions, Answer opens Needs you on the first page, each page is decided alone and nothing goes before the last, one answer then carries both picks, and the list row stops listing it; an agent whose binding takes no questions fails the turn instead",
+  },
   raises: {
     default: 1,
     what: "times the shield raises the main chat from Ask to Full while its turn waits on a review: the agent takes Full mid-turn, the open review is allowed by the raise, and the turn asks nothing more",
@@ -486,7 +490,7 @@ export function plan(knobs, accessScenario = "full", agent = "claude") {
   add(knobs.fresh, () => ({ kind: "fresh" }))
   add(knobs.windows, () => ({ kind: "window" }))
   add(knobs.controls, () => ({ kind: "control" }))
-  add(knobs.rails, () => ({ kind: "rail" }))
+  add(knobs.sidebarViews, () => ({ kind: "sidebarView" }))
   add(knobs.panels, () => ({ kind: "panel" }))
   add(knobs.waitingRows, () => ({ kind: "waitingRow" }))
   add(knobs.streams, () => ({ kind: "stream" }))
@@ -584,6 +588,8 @@ export function plan(knobs, accessScenario = "full", agent = "claude") {
   // After the shuffle, so the new knob does not reshuffle a seed.
   add(knobs.appDesktops, () => ({ kind: "appDesktop" }))
   add(knobs.largeApps, () => ({ kind: "largeApp" }))
+  // After the shuffle, so the new knob does not reshuffle a seed.
+  add(knobs.questions, () => ({ kind: "question" }))
   // Preset checks keep their original model. Positive model changes (a
   // `model` step, a `picker` step's bar, and the model an `appMode` step picks
   // under Simple's +) follow that work, using Ask before their review; chaos
