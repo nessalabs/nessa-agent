@@ -439,6 +439,11 @@ struct DirectoryPath {
 }
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct DirectoryFile {
+    path: String,
+}
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct DirectoryWrite {
     path: String,
     content: String,
@@ -1237,7 +1242,7 @@ async fn run(
                     path: parse::<DirectoryPath>(arguments)?.path,
                 },
                 "directory_read" => DirectoryToolRequest::Read {
-                    path: parse::<DirectoryPath>(arguments)?.path,
+                    path: parse::<DirectoryFile>(arguments)?.path,
                 },
                 _ => {
                     let args: DirectoryWrite = parse(arguments)?;
@@ -2137,9 +2142,8 @@ mod tests {
                     parse::<super::super::change_tools::SetGuide>(arguments).map(|_| ())
                 }
                 "publish_file" => parse::<Publish>(arguments).map(|_| ()),
-                "directory_list" | "directory_read" => {
-                    parse::<DirectoryPath>(arguments).map(|_| ())
-                }
+                "directory_list" => parse::<DirectoryPath>(arguments).map(|_| ()),
+                "directory_read" => parse::<DirectoryFile>(arguments).map(|_| ()),
                 "directory_write" => parse::<DirectoryWrite>(arguments).map(|_| ()),
                 _ => panic!("uncovered published tool: {tool}"),
             }
