@@ -1,16 +1,15 @@
 import {
   type NessaConnectionClosedError,
-  type ConnectionState,
   type HealthResult,
   type NessaClient,
 } from "@nessa/client"
 import { link, standalone, type Link, type LinkEvent } from "./link.js"
 
 /** What the dashboard needs of a connected client. */
-export type DashboardClient = Pick<NessaClient, "server" | "conversation" | "close"> & {
-  readonly connectionState: ConnectionState
-  onConnectionStateChange(listener: (state: ConnectionState) => void): () => void
-}
+export type DashboardClient = Pick<
+  NessaClient,
+  "server" | "conversation" | "close" | "onClose"
+>
 
 /** What the dashboard shows: its own count, and Nessa's when linked. */
 export interface Summary {
@@ -63,9 +62,13 @@ export class Dashboard {
       return
     }
     this.#client = client
-    this.#off = client.onConnectionStateChange((state) => {
-      if (state.status === "closed" && revokedError(state.error)) this.#revoked()
+    const off = client.onClose((error) => {
+      if (this.#client !== client) return
+      if (revokedError(error)) this.#revoked()
+      else this.disconnect()
     })
+    if (this.#client === client) this.#off = off
+    else off()
   }
 
   disconnect(): void {

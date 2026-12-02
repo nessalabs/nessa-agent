@@ -1,23 +1,26 @@
 import { describe, expect, it, vi } from "vitest"
-import { NessaConnectionClosedError, type ConnectionState } from "@nessa/client"
+import { NessaConnectionClosedError } from "@nessa/client"
 import { Dashboard, type DashboardClient } from "./dashboard.js"
 import { link, standalone, type Link, type LinkEvent } from "./link.js"
 
 const revoked = () => new NessaConnectionClosedError(4002, "credential_revoked")
 
-function client(health: () => Promise<{ ok: boolean }> = async () => ({ ok: true })) {
-  let listener: (state: ConnectionState) => void = () => {}
+function client(
+  health: () => Promise<{ ok: boolean }> = async () => ({ ok: true }),
+  closedWith?: Error,
+) {
+  let listener: (error: Error) => void = () => {}
   const fake = {
     server: { health: vi.fn(health) },
     conversation: { list: vi.fn(async () => ({ conversations: [{}, {}] })) },
     close: vi.fn(),
-    connectionState: { status: "connected" },
-    onConnectionStateChange: (next: (state: ConnectionState) => void) => {
+    onClose: (next: (error: Error) => void) => {
       listener = next
+      if (closedWith) next(closedWith)
       return () => {}
     },
   } as unknown as DashboardClient
-  return { fake, closeSocket: (state: ConnectionState) => listener(state) }
+  return { fake, closeSocket: (error: Error) => listener(error) }
 }
 
 describe("the link", () => {
@@ -102,7 +105,7 @@ describe("the dashboard", () => {
     const open = vi.fn(async () => fake)
     const dashboard = new Dashboard(open, () => 1)
     await dashboard.connect("key")
-    closeSocket({ status: "closed", error: revoked() })
+    closeSocket(revoked())
     expect(await dashboard.summary()).toEqual({
       link: "stopped",
       tasks: 1,
@@ -160,5 +163,29 @@ describe("overlapping connects", () => {
     expect(opens).toBe(1)
     expect(dashboard.link.phase).toBe("connected")
     expect(healthy.fake.close).not.toHaveBeenCalled()
+  })
+})
+
+describe("a client closed before the dashboard listened", () => {
+  it("stops on a revoke it was told late, and releases the client", async () => {
+    const closed = client(undefined, revoked())
+    const dashboard = new Dashboard(
+      async () => closed.fake,
+      () => 3,
+    )
+    await dashboard.connect("key")
+    expect(dashboard.link.phase).toBe("stopped")
+    expect(closed.fake.close).toHaveBeenCalled()
+  })
+
+  it("goes back to standalone when it closed for another reason", async () => {
+    const closed = client(undefined, new Error("retries exhausted"))
+    const dashboard = new Dashboard(
+      async () => closed.fake,
+      () => 3,
+    )
+    await dashboard.connect("key")
+    expect(dashboard.link.phase).toBe("standalone")
+    expect(closed.fake.close).toHaveBeenCalled()
   })
 })

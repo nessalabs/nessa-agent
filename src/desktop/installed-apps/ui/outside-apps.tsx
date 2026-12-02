@@ -1,5 +1,6 @@
 import { Input } from "@nessa-ui/react/input"
 import { useEffect, useReducer, useRef, useState } from "react"
+import { useClipboardWrite } from "../../../conversation"
 import { Choice, Group, ItemRow, RowAction } from "../../settings/ui/settings-controls"
 import type { OutsideKeysGateway } from "../adapters/outside-keys-gateway"
 import {
@@ -49,6 +50,7 @@ export function OutsideApps({
   const [revoking, setRevoking] = useState<string>()
   const [problem, setProblem] = useState<string>()
   const [copied, setCopied] = useState(false)
+  const writeClipboard = useClipboardWrite()
   const listed = useRef(0)
 
   useEffect(() => {
@@ -230,14 +232,16 @@ export function OutsideApps({
           }
           control={
             <span className="settings-installed-app-actions">
-              {dialog.secret && (
+              {dialog.secret && writeClipboard && (
                 <RowAction
                   onClick={() => {
                     const secret = dialog.secret
                     if (secret)
-                      void navigator.clipboard
-                        .writeText(secret)
-                        .then(() => setCopied(true))
+                      void writeClipboard(secret).then(
+                        () => setCopied(true),
+                        (error: unknown) =>
+                          setProblem(`Couldn’t copy the key: ${words(error)}`),
+                      )
                   }}
                   data-outside-key-copy=""
                 >

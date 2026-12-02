@@ -4,6 +4,7 @@ import { createRoot, type Root } from "react-dom/client"
 import { afterEach, beforeEach, expect, it, vi } from "vitest"
 import type { MadeKey, OutsideKeysGateway } from "../adapters/outside-keys-gateway"
 import type { OutsideKey } from "../model/outside-keys"
+import { ClipboardProvider } from "../../../conversation"
 import { OutsideApps } from "./outside-apps"
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
@@ -51,10 +52,17 @@ function fake(keys: OutsideKey[] = []) {
 }
 
 let ids = 0
-async function show(gateway: OutsideKeysGateway) {
+async function show(
+  gateway: OutsideKeysGateway,
+  write: (text: string) => Promise<void> = async () => {},
+) {
   ids = 0
   await act(async () => {
-    root.render(<OutsideApps gateway={gateway} requestId={() => `req-${++ids}`} />)
+    root.render(
+      <ClipboardProvider write={write}>
+        <OutsideApps gateway={gateway} requestId={() => `req-${++ids}`} />
+      </ClipboardProvider>,
+    )
   })
 }
 
@@ -138,4 +146,24 @@ it("revokes a key and reads the list again", async () => {
   await click('[data-outside-key-revoke="c4"]')
   expect(gateway.revoke).toHaveBeenCalledWith("c4", "req-1")
   expect(q('[data-outside-key="c4"]')).toBeNull()
+})
+
+it("copies the secret through the host's clipboard, and says when it is refused", async () => {
+  const { gateway, answers } = fake()
+  const written: string[] = []
+  let refuse = false
+  await show(gateway, async (text) => {
+    if (refuse) throw new Error("no clipboard here")
+    written.push(text)
+  })
+  await click("[data-outside-key-open]")
+  await type("Board")
+  await click("[data-outside-key-make]")
+  await act(async () => must(answers[0]).resolve({ credentialId: "c5", secret: "k5" }))
+  await click("[data-outside-key-copy]")
+  expect(written).toEqual(["k5"])
+  expect(q("[data-outside-key-copy]")?.textContent).toBe("Copied")
+  refuse = true
+  await click("[data-outside-key-copy]")
+  expect(q("[data-outside-key-problem]")?.textContent).toContain("no clipboard here")
 })
