@@ -5,7 +5,15 @@
  * `WorkspaceLayout`, which renders it. See
  * `docs/design/workspace-shell-split.md`.
  */
-import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from "react"
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type RefObject,
+} from "react"
 import type { HostKind } from "../../../../host/features"
 import { reducedMotion } from "../../../adapters/motion-preference"
 import { useThemePreference } from "../../../adapters/theme-preference"
@@ -650,6 +658,9 @@ export function useWorkspaceWindow({
     [sidebarViewDispatch],
   )
   useShownPanel(chrome.panelOpen)
+  useLayoutEffect(() => {
+    if (chrome.panelMaximized) leavePlaces()
+  }, [chrome.panelMaximized, leavePlaces])
   const dragging = useColumnDrag(region, root, chrome.listOpen, chrome.sidebarWidth)
   const switching = useWorkspaceSwitcher(
     region,

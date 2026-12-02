@@ -728,6 +728,21 @@ describe("the sidebar's Places view", () => {
         store.dispatch(showContent({ content: "panes" }))
       })
       expect(mark()?.dataset.view).toBe("tasks")
+      // The panel expanded from the titlebar while a place shows comes up in reach.
+      const button = (label: string) =>
+        [
+          ...host.querySelectorAll<HTMLButtonElement>(
+            ".workspace-titlebar-trailing button",
+          ),
+        ].find((each) => each.getAttribute("aria-label")?.startsWith(label))
+      const panel = () => host.querySelector<HTMLElement>("#workspace-panel")
+      await act(async () => button("Show Panel")?.click())
+      await act(async () => mark()?.click())
+      expect(panel()?.hasAttribute("inert")).toBe(true)
+      await act(async () => button("Expand Panel")?.click())
+      expect(panel()?.dataset.maximized).toBe("true")
+      expect(mark()?.dataset.view).toBe("tasks")
+      expect(panel()?.closest("[inert]")).toBeNull()
       await act(async () => root.unmount())
     })
 })
