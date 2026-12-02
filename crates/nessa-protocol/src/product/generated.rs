@@ -8593,6 +8593,8 @@ impl ProductMethod {
             ProductMethod::ServerHealth => None,
             ProductMethod::ServerReach => Some(&["ServerReachResult"]),
             ProductMethod::ServerActivity => Some(&["ServerActivityResult"]),
+            ProductMethod::ServerDrain => Some(&["ServerDrainResult"]),
+            ProductMethod::ServerReopen => Some(&["EmptyResult"]),
             ProductMethod::CredentialIssue => {
                 Some(&["IssuedCredentialResult", "ExistingCredentialResult"])
             }
