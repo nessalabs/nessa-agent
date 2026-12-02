@@ -316,7 +316,7 @@ pub use service::{
     AgentBrief, AgentPlace, AwaitedTurn, ChannelError, ChannelFolders, ChannelListing,
     ChannelStore, ConversationAgent, ConversationAgentFuture, ConversationAgentSource,
     ConversationAgents, ConversationCaller, ConversationDeletionBudgets, ConversationDependencies,
-    ConversationLimits, ConversationService, CopyRefusal, DefaultChannel, DeletionsLeft,
+    ConversationLimits, ConversationService, CopyRefusal, DefaultChannel, DeletionsLeft, Drain,
     FailureBackoff, FailureRetry, FolderPack, FolderRefusal, GatewayActivity, HistoryGeneration,
     HomeBoxHold, HomeBoxes, HostNoteError, HostNoteGate, HostNoteVerdicts, McpAppCall,
     McpAppContextUpdate, McpAppMessage, McpAppRead, McpAppResource, PendingReport, PinnedStart,

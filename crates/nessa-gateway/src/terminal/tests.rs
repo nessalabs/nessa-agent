@@ -116,6 +116,30 @@ fn a_build_without_an_engine_refuses_every_open() {
     );
 }
 
+/// A drain closes the hub only when nothing is open, in the same step that
+/// counts, and a closed hub opens nothing until it is reopened.
+#[test]
+fn a_hub_closes_only_when_idle_and_opens_nothing_until_reopened() {
+    let (hub, _engine) = setup();
+    let (link, _out) = hub.connect(owner("p"));
+    let id = link
+        .open(request(&owner("p"), "r1"), "/bin/sh".into())
+        .unwrap()
+        .id;
+    assert!(!hub.close_if_idle());
+    link.close(&id).unwrap();
+    assert!(hub.close_if_idle());
+    assert_eq!(
+        link.open(request(&owner("p"), "r2"), "/bin/sh".into()),
+        Err(TerminalError::Unavailable)
+    );
+    assert_eq!(hub.open_count(), 0);
+    hub.reopen();
+    link.open(request(&owner("p"), "r2"), "/bin/sh".into())
+        .unwrap();
+    assert_eq!(hub.open_count(), 1);
+}
+
 #[test]
 fn a_retried_open_answers_the_first_terminal() {
     let (hub, _engine) = setup();

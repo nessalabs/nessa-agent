@@ -300,7 +300,11 @@ function UserCaption({ message }: { message: TurnMessage }) {
     entries.push({
       key: "app",
       data: { "data-message-app": `${message.app.server}/${message.app.tool}` },
-      node: <Saying said={messageAuthor(message.app)} />,
+      node: (
+        <span>
+          <Saying said={messageAuthor(message.app)} />
+        </span>
+      ),
     })
   if (retry.entry) entries.push(retry.entry)
   return <MessageCaption entries={entries} details={retry.details} />

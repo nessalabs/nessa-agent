@@ -94,12 +94,12 @@ describe("the person's channels", () => {
       const api = createChannelApi({ request: vi.fn().mockResolvedValue(answer) })
       await expect(
         api.create({ requestId: "r", name: "x", agent: "codex", model: "m" }),
-      ).rejects.toThrow("Invalid channel create response")
+      ).rejects.toThrow(/Invalid channel/)
     }
     const api = createChannelApi({
       request: vi.fn().mockResolvedValue({ channels: [made] }),
     })
-    await expect(api.list()).rejects.toThrow("Invalid channel list response")
+    await expect(api.list()).rejects.toThrow(/Invalid channel/)
   })
 
   it("reads every page of a list the gateway cut, and refuses a cursor that goes nowhere", async () => {
@@ -133,7 +133,7 @@ describe("the person's channels", () => {
       const answers = vi.fn()
       for (const page of pages) answers.mockResolvedValueOnce(page)
       await expect(createChannelApi({ request: answers }).list()).rejects.toThrow(
-        "Invalid channel list response",
+        /Invalid channel/,
       )
     }
   })
@@ -209,7 +209,7 @@ describe("the person's channels", () => {
           expectedVersion: 0,
           home: null,
         }),
-      ).rejects.toThrow("Invalid channel home response")
+      ).rejects.toThrow(/Invalid channel/)
     }
     const ordered = {
       ...made,
@@ -247,7 +247,7 @@ describe("the person's channels", () => {
     })
     await expect(
       wrong.create({ requestId: "r", name: "n", agent: "codex", model: "m" }),
-    ).rejects.toThrow("Invalid channel create response")
+    ).rejects.toThrow(/Invalid channel/)
   })
 
   it("copies a folder in pieces: packs it, reads it, and seeds the twin", async () => {
@@ -296,13 +296,13 @@ describe("the person's channels", () => {
       const api = createChannelApi({ request: vi.fn().mockResolvedValue({ pack }) })
       await expect(
         api.folderPack({ requestId: "r", channelId: "default" }),
-      ).rejects.toThrow("Invalid channel pack response")
+      ).rejects.toThrow(/Invalid channel/)
     }
     for (const data of ["AQI", "AQID=", 3]) {
       const api = createChannelApi({ request: vi.fn().mockResolvedValue({ data }) })
       await expect(
         api.folderRead({ channelId: "default", digest, offset: 0 }),
-      ).rejects.toThrow("Invalid channel read response")
+      ).rejects.toThrow(/Invalid channel/)
     }
     const past = createChannelApi({
       request: vi.fn().mockResolvedValue({ received: 4, seeded: false }),
@@ -316,7 +316,7 @@ describe("the person's channels", () => {
         offset: 0,
         data: new Uint8Array(),
       }),
-    ).rejects.toThrow("Invalid channel seed response")
+    ).rejects.toThrow(/Invalid channel/)
   })
 
   it("reads a refusal's code when this build knows it", () => {

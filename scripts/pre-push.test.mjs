@@ -181,6 +181,7 @@ test("git push runs the checked-in hook: a failing check or a dirty checkout is 
   git("config", "user.email", "pre-push@localhost")
   for (const name of [
     "pre-push.mjs",
+    "pre-push-reaper.py",
     "check-changed.mjs",
     "check-frontend-inputs.mjs",
     "documentation-only.mjs",

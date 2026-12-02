@@ -13,6 +13,7 @@ import {
   type CloudBoxWakeResult,
   type CloudBoxDeleteResult,
 } from "../generated/product.js"
+import { checkedRequests } from "./checked-requests.js"
 
 /** Persistent cloud gateway VM lifecycle operations. */
 export type CloudBoxesApi = {
@@ -50,16 +51,6 @@ export type CloudApi = {
   choose(cloud: Cloud): Promise<CloudChoice>
   /** Manage persistent cloud gateway VMs (`cloud.boxes.*`). */
   readonly boxes: CloudBoxesApi
-}
-
-export function cloudChoice(value: unknown): CloudChoice {
-  if (typeof value !== "object" || value === null || Array.isArray(value))
-    throw new TypeError("Invalid cloud choice")
-  const item = value as Record<string, unknown>
-  const cloud = Object.hasOwn(item, "cloud") ? item.cloud : undefined
-  if (Object.keys(item).length === 1 && (cloud === "boat" || cloud === "agent37"))
-    return { cloud }
-  throw new TypeError("Invalid cloud choice")
 }
 
 const CLOUD_BOX_STATES = new Set<string>(Object.values(CloudBoxState))
@@ -150,10 +141,11 @@ export const CLOUD_BOX_WAKE_TIMEOUT_MS = 150_000
 /** Minimum RPC deadline for sleeping or deleting a persistent Cloud Box VM. */
 export const CLOUD_BOX_MUTATION_TIMEOUT_MS = 60_000
 
-export function createCloudApi(session: RpcRequester): CloudApi {
+export function createCloudApi(port: RpcRequester): CloudApi {
+  const session = checkedRequests(port)
   const callChoice = async (method: string, params: Record<string, unknown>) => {
     try {
-      return cloudChoice(await session.request(method, params))
+      return (await session.request(method, params)) as CloudChoice
     } catch (cause) {
       throw new NessaCloudError(cause)
     }

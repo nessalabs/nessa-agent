@@ -1,15 +1,8 @@
-//! The system notification centers, the commands the window calls, and
-//! where opening a notice goes.
-//!
-//! Unit tests reach no system center. The Linux tests start a private bus
-//! with a fake notification service on it.
+//! The commands the window calls, where opening a notice goes, and the
+//! system notification centers (`nessa-desktop-notices`).
 
 mod commands;
-#[cfg(target_os = "linux")]
-mod freedesktop;
 mod leave;
-#[cfg(target_os = "macos")]
-mod macos;
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 mod opened;
 
@@ -19,10 +12,10 @@ pub(crate) use commands::{
     __tauri_command_name_review_notice_sync, review_notice_access, review_notice_ask,
     review_notice_sync,
 };
-#[cfg(target_os = "linux")]
-pub(crate) use freedesktop::FreedesktopNotices;
 pub(crate) use leave::leave_before_exit;
+#[cfg(target_os = "linux")]
+pub(crate) use nessa_desktop_notices::FreedesktopNotices;
 #[cfg(target_os = "macos")]
-pub(crate) use macos::UserNotificationCenter;
+pub(crate) use nessa_desktop_notices::UserNotificationCenter;
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 pub(crate) use opened::OpenInDesktopWindow;

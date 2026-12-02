@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest"
-import { createDevicesApi, devicesList } from "./devices-api.js"
+import { createDevicesApi } from "./devices-api.js"
+
+const devicesList = (answer: unknown) =>
+  createDevicesApi({ request: async () => answer }).list()
 
 const machine = {
   hostname: "build-box",
@@ -28,11 +31,11 @@ describe("devices.list", () => {
     expect(asked).toEqual([["devices.list", {}]])
   })
 
-  it("reads a hub it could not read as nothing", () => {
-    expect(devicesList({})).toEqual({})
+  it("reads a hub it could not read as nothing", async () => {
+    expect(await devicesList({})).toEqual({})
   })
 
-  it("refuses an answer off its schema, workers and SSH hosts included", () => {
+  it("refuses an answer off its schema, workers and SSH hosts included", async () => {
     const bad = [
       null,
       { omitted: 0 },
@@ -57,6 +60,6 @@ describe("devices.list", () => {
       { hub: { ...machine, disks: [{ mount: "/", totalBytes: 1 }] } },
     ]
     for (const value of bad)
-      expect(() => devicesList(value), JSON.stringify(value)).toThrow()
+      await expect(devicesList(value), JSON.stringify(value)).rejects.toThrow()
   })
 })

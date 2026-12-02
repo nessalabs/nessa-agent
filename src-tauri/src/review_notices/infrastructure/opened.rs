@@ -5,7 +5,7 @@ use tauri::{AppHandle, Emitter};
 
 use crate::desktop_window::{self, DESKTOP_WINDOW};
 use crate::host;
-use crate::review_notices::application::NoticeOpened;
+use nessa_desktop_notices::NoticeOpened;
 
 pub(crate) struct OpenInDesktopWindow {
     app: AppHandle,

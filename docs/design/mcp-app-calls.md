@@ -953,9 +953,10 @@ bounds — stays the gateway's and the client's to say.
   such a mount was never released does not hold on today's bridge).
 - **D-H. The label.** `Message.app` (`{server, tool}`) is set from a view's
   `messages[].app` and `pending[].app`. Above the person's bubble, a line
-  "Sent by `<tool>`, from `<server>`" (`.workspace-message-author`,
-  `data-message-app` `<server>/<tool>`), plain text in reading order. It
-  wraps rather than being cut, so both names are always whole and no `title`
+  "Sent by `<tool>`, from `<server>`" (`data-message-app`
+  `<server>/<tool>`), plain text in reading order. The sentence flows as one
+  item, so the caption does not insert a gap before the comma. It wraps
+  rather than being cut, so both names are always whole and no `title`
   repeats them; each name is in its own `<bdi>` (`said.tsx`), so a name
   written right to left cannot reorder the line. A name cannot end its own
   isolation nor turn its letters round: `said.tsx`, the one owner of showing

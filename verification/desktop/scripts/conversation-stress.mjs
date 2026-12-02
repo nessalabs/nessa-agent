@@ -414,6 +414,14 @@ import {
  *               line; Diff opens with its sidebar hidden, draws a side read
  *               in ranges and counts a Reviewed mark that holds until the
  *               file changes on disk
+ *   appDesktop  an installed app that asks for notifications and a tray
+ *               item, installed without this computer's dialog: it is
+ *               granted neither; Settings shows a switch for each, the host
+ *               is asked to turn one on and then off, and uninstalling
+ *               leaves no grant. Then a dynamic app installed the same way:
+ *               its program may not run and Open hands it no credential;
+ *               Cancel in its own dialog leaves it off, Allow hands one, and
+ *               off drops it
  *   dynamicApps a dynamic app made in Settings with a Node server: the
  *               Install dialog names its runtime, the gateway issues its
  *               credential once it is installed and the host is handed it.
@@ -619,7 +627,9 @@ import {
   prepareCloudBoxHost,
   publishBoxes,
   publishedAddress,
+  quickStops,
   seedBoxConfig,
+  slowStops,
   stopPublishing,
 } from "./lib/cloud-box-host.mjs"
 import { FAKE_BOAT_LOGIN, startFakeBoat } from "./lib/fake-boat.mjs"
@@ -1859,6 +1869,37 @@ async function traceWhileLive(run, failures) {
  * conversation's pane menu, and waits for its transcript to say it is drawn
  * that way.
  */
+async function unlockAfterRestart(run) {
+  const state = await run.client.vault
+    .status()
+    .then((status) => status.state)
+    .catch(() => null)
+  if (state !== "locked") return
+  await run.page
+    .locator('[data-vault-dialog="unlock"]')
+    .waitFor({ timeout: 15_000 })
+    .catch(() => {})
+  await unlockVault(run.page)
+}
+
+async function noDialogLeftOpen(page, failures) {
+  const open = page.locator('[data-slot="dialog-overlay"][data-state="open"]')
+  if (await waitFor(async () => (await open.count()) === 0, 3_000)) return
+  const named = await page
+    .locator(
+      '[role="dialog"][data-state="open"], [role="alertdialog"][data-state="open"]',
+    )
+    .first()
+    .evaluate(
+      (dialog) =>
+        dialog.getAttribute("aria-label") ??
+        dialog.querySelector('[data-slot="dialog-title"], h1, h2')?.textContent ??
+        dialog.className,
+    )
+    .catch(() => "unnamed")
+  failures.push(`the step left a dialog open: ${named}`)
+}
+
 async function chooseTranscriptView(run, label, failures) {
   const pane = run.page
     .locator(css.pane)
@@ -2038,6 +2079,98 @@ async function foldsItsOutput(block, failures, shot) {
   await fold.click()
   if (!(await waitFor(async () => (await output.count()) === 1, 3_000)))
     failures.push("the Run bar's chevron did not bring the output back")
+}
+
+/**
+ * A dynamic app installed from outside this computer's dialog may not run
+ * its program here: Settings shows "Runs its own program" off, Open hands no
+ * credential, turning it on asks first and then hands one, and turning it
+ * off drops the credential and ends the app's credentials at the gateway.
+ */
+async function appLocalCode(run, appId, failures) {
+  const page = run.page
+  const made = await run.client.apps.starter(appId, "1.0.0", "node")
+  const review = await run.client.apps.review(made.package)
+  await run.client.apps.install(made.package, review.digest, randomUUID())
+  const program = page.locator(`[data-installed-app-grants="${appId}"] [role="switch"]`)
+  const on = async () => (await program.getAttribute("aria-checked")) === "true"
+  const handed = () =>
+    page.evaluate(
+      (id) => window.__fakeHostAppCredentials.filter((each) => each.appId === id).length,
+      appId,
+    )
+  await run.exclusive(async () => {
+    if (!(await page.$(css.settings))) await page.keyboard.press(keys.settings)
+    await page.locator(css.settingsCategory, { hasText: names.workspaceSettings }).click()
+    await page.locator(css.settingsTab, { hasText: names.installedApps }).click()
+    await page.locator(`[data-installed-app-open="${appId}"]`).click({ timeout: 10_000 })
+    await program
+      .waitFor({ timeout: 10_000 })
+      .catch(() =>
+        failures.push("Settings shows no switch for running the app's program"),
+      )
+    if (await on())
+      failures.push("a program installed without this computer's dialog may run")
+    if ((await handed()) > 0)
+      failures.push("Open handed a credential to a program this computer never allowed")
+    if ((await program.count()) !== 1) {
+      await closeSettings(page)
+      return
+    }
+
+    // Cancel in its dialog leaves it off.
+    await page.evaluate(() => window.__fakeHostAppAnswers.push(false))
+    await program.click()
+    await new Promise((settled) => setTimeout(settled, 300))
+    if (await on()) failures.push("running the app's program turned on after Cancel")
+
+    await page.evaluate(() => window.__fakeHostAppAnswers.push(true))
+    await program.click()
+    if (!(await waitFor(on, 10_000)))
+      failures.push("running the app's program never showed on after Allow")
+    if (!(await waitFor(async () => (await handed()) === 1, 10_000)))
+      failures.push("allowing the app's program handed it no credential")
+    if (run.evidence)
+      await page.screenshot({
+        path: join(run.evidence, `app-local-code-${run.engine}-allowed.png`),
+      })
+
+    await program.click()
+    if (!(await waitFor(async () => !(await on()), 10_000)))
+      failures.push("running the app's program never showed off")
+    const kept = await page.evaluate(
+      (id) =>
+        window.__TAURI_INTERNALS__.invoke("installed_app_has_credential", { appId: id }),
+      appId,
+    )
+    if (kept) failures.push("turning the app's program off left its credential")
+    const asked = await page.evaluate(
+      (id) =>
+        window.__fakeHostAppGrantChanges
+          .filter((each) => each.appId === id)
+          .map((each) => [each.request, each.on]),
+      appId,
+    )
+    if (
+      JSON.stringify(asked) !==
+      JSON.stringify([
+        ["localCode", true],
+        ["localCode", false],
+      ])
+    )
+      failures.push(`the host was asked ${JSON.stringify(asked)}`)
+
+    await page
+      .locator(`[data-installed-app-stop="${appId}"]`)
+      .click({ timeout: 2_000 })
+      .catch(() => undefined)
+    await page.locator(`[data-installed-app-uninstall="${appId}"]`).click()
+    await page
+      .locator(`[data-installed-app="${appId}"]`)
+      .waitFor({ state: "detached", timeout: 10_000 })
+      .catch(() => failures.push("the uninstalled dynamic app is still listed"))
+    await closeSettings(page)
+  })
 }
 
 async function terminalsBuilt(run, failures) {
@@ -7013,6 +7146,61 @@ const steps = {
             `the cloud was not asked for the box's address on each wake: ${boxEvents(root).join("; ")}`,
           )
         await shot("stable")
+        // A stop the cloud takes seconds to apply, and a wake asked for while
+        // it is under way (cloud-box-sleep.md): the wake waits until the VM
+        // reads at rest, so the earlier stop never lands on the woken box.
+        const listed = await run.client.wire.request("cloud.boxes.list", {})
+        const boxId = listed.boxes?.[0]?.boxId
+        if (!boxId) {
+          failures.push(`cloud.boxes.list named no box: ${JSON.stringify(listed)}`)
+          return
+        }
+        slowStops(root)
+        try {
+          const asleep = run.client.wire.request("cloud.boxes.sleep", { boxId })
+          if (
+            !(await waitFor(
+              async () => boxEvents(root).includes(`stop ${vm} asked`),
+              60_000,
+            ))
+          ) {
+            failures.push(
+              `the slow stop was never asked for: ${boxEvents(root).join("; ")}`,
+            )
+            return
+          }
+          const woken = run.client.wire.request("cloud.boxes.wake", { boxId })
+          const [slept, woke] = await Promise.allSettled([asleep, woken])
+          if (slept.status !== "fulfilled")
+            failures.push(`the slow sleep was refused: ${explain(slept.reason)}`)
+          if (woke.status !== "fulfilled")
+            failures.push(
+              `the wake during a slow stop was refused: ${explain(woke.reason)}`,
+            )
+        } finally {
+          quickStops(root)
+        }
+        const raced = boxEvents(root)
+        const applied = raced.lastIndexOf(`stop ${vm}`)
+        const reconnected = raced.lastIndexOf(`connect ${vm}`)
+        if (applied < 0 || reconnected < applied)
+          failures.push(
+            `the wake did not wait for the stop to take effect: ${raced.join("; ")}`,
+          )
+        // Past the time the slow stop takes: the woken box still runs.
+        await sleep(6_000)
+        if (!boxGatewayRunning(root, vm))
+          failures.push("the earlier stop landed on the woken box")
+        if (
+          !(await waitFor(
+            async () => (await status()) === "connected" && (await address()) === stable,
+            120_000,
+          ))
+        )
+          failures.push(
+            `after the slow stop and wake the box is ${await status()} at ${await address()}: ${await detail()}`,
+          )
+        await shot("slow-stop-woken")
         // The project goes back to this Mac first: a box a project starts on
         // is not deleted.
         await closeSettings(page)
@@ -15121,6 +15309,91 @@ const steps = {
     await changeReview(run, step, failures)
   },
 
+  async appDesktop(run, step, failures) {
+    const appId = `stress-d${step.index}-s${run.knobs.seed}`
+    const page = run.page
+    // Installed by the owner from outside Settings, as a CLI or agent does:
+    // the package asks for notifications and a tray item.
+    const made = await run.client.apps.starter(appId, "1.0.0")
+    const manifest = JSON.parse(Buffer.from(made.package.manifest, "base64").toString())
+    manifest.desktop = ["notifications", "tray"]
+    const pkg = {
+      ...made.package,
+      manifest: Buffer.from(JSON.stringify(manifest)).toString("base64"),
+    }
+    const review = await run.client.apps.review(pkg)
+    await run.client.apps.install(pkg, review.digest, randomUUID())
+    const grantsSwitch = (n) =>
+      page.locator(`[data-installed-app-grants="${appId}"] [role="switch"]`).nth(n)
+    const checked = async (n) =>
+      (await grantsSwitch(n).getAttribute("aria-checked")) === "true"
+    await run.exclusive(async () => {
+      if (!(await page.$(css.settings))) await page.keyboard.press(keys.settings)
+      await page
+        .locator(css.settingsCategory, { hasText: names.workspaceSettings })
+        .click()
+      await page.locator(css.settingsTab, { hasText: names.installedApps }).click()
+      await page
+        .locator(`[data-installed-app-open="${appId}"]`)
+        .click({ timeout: 10_000 })
+      await page
+        .locator(`[data-installed-app-grants="${appId}"] [role="switch"]`)
+        .nth(1)
+        .waitFor({ timeout: 10_000 })
+        .catch(() => failures.push("Settings shows no switch for what the app asks for"))
+      const switches = await page
+        .locator(`[data-installed-app-grants="${appId}"] [role="switch"]`)
+        .count()
+      if (switches !== 2)
+        failures.push(`Settings shows ${switches} switches for an app that asks for two`)
+      if ((await checked(0)) || (await checked(1)))
+        failures.push(
+          "an app installed without this computer's dialog was granted something",
+        )
+      if (run.evidence)
+        await page.screenshot({
+          path: join(run.evidence, `app-desktop-${run.engine}-settings.png`),
+        })
+      await grantsSwitch(0).click()
+      if (!(await waitFor(() => checked(0), 10_000)))
+        failures.push("turning notifications on never showed on")
+      await grantsSwitch(0).click()
+      if (!(await waitFor(async () => !(await checked(0)), 10_000)))
+        failures.push("turning notifications off never showed off")
+      const changes = await page.evaluate(
+        (id) => window.__fakeHostAppGrantChanges.filter((each) => each.appId === id),
+        appId,
+      )
+      if (
+        JSON.stringify(changes.map((each) => [each.request, each.on])) !==
+        JSON.stringify([
+          ["notifications", true],
+          ["notifications", false],
+        ])
+      )
+        failures.push(`the host was asked ${JSON.stringify(changes)}`)
+
+      await page.locator(`[data-installed-app-stop="${appId}"]`).click()
+      await page
+        .locator(`[data-installed-app-open="${appId}"]`)
+        .waitFor({ timeout: 10_000 })
+        .catch(() => failures.push("the app never stopped"))
+      await page.locator(`[data-installed-app-uninstall="${appId}"]`).click()
+      await page
+        .locator(`[data-installed-app="${appId}"]`)
+        .waitFor({ state: "detached", timeout: 10_000 })
+        .catch(() => failures.push("the uninstalled app is still listed"))
+      const left = await page.evaluate(
+        (id) => window.__TAURI_INTERNALS__.invoke("installed_app_grants", { appId: id }),
+        appId,
+      )
+      if (left.requested.length > 0 || left.granted.length > 0)
+        failures.push(`uninstalling left grants ${JSON.stringify(left)}`)
+      await closeSettings(page)
+    })
+    await appLocalCode(run, `${appId}-code`, failures)
+  },
+
   async dynamicApps(run, step, failures) {
     const appId = `stress-d${step.index}-s${run.knobs.seed}`
     const page = run.page
@@ -21598,8 +21871,16 @@ await main(
             continue
           }
           run.failureConversationId = null
-          const entry = await reportStressStep(rep, { name, ...base }, step, (failures) =>
-            steps[step.kind](run, step, failures),
+          const entry = await reportStressStep(
+            rep,
+            { name, ...base },
+            step,
+            async (failures) => {
+              const restarts = run.restarts
+              await steps[step.kind](run, step, failures)
+              if (run.restarts !== restarts) await unlockAfterRestart(run)
+              await noDialogLeftOpen(run.page, failures)
+            },
           )
           if (!entry.ok) {
             stopped = `${name} did not hold`

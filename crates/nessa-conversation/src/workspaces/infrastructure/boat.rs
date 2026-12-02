@@ -9,11 +9,12 @@
 //! connect:  machines.ready ─► attach ─► connection (+ relay socket)
 //!           ─► config.json ─► runtime
 //! stop:     machines.stop      remove: machines.roll_back
+//! rest:     machines.rest
 //! ```
 use crate::workspaces::{
     application::{Provider, RestCause, WorkspaceReceipt, WorkspaceRuntime},
     domain::{
-        AdmissionRefusal, AdmissionRejection, Admitted, BoatAccount, CloudAccount,
+        AdmissionRefusal, AdmissionRejection, Admitted, BoatAccount, BoxRest, CloudAccount,
         EnvironmentIdentity, Failure, ObservedEnvironment, PublicOrigin, RefusalDisposition,
         VmSpec,
     },
@@ -200,6 +201,14 @@ impl Provider for BoatProvider {
             .await
             .map_err(failure)
     }
+    async fn rest(&self, account: &CloudAccount, vm: &str) -> Result<BoxRest, Failure> {
+        let rest = self
+            .machines(boat(account)?)?
+            .rest(vm)
+            .await
+            .map_err(failure)?;
+        Ok(box_rest(rest))
+    }
     async fn remove(
         &self,
         account: &CloudAccount,
@@ -315,6 +324,17 @@ fn boat_origin(authority: &str) -> Result<PublicOrigin, Failure> {
         return Err(Failure::InvalidInput);
     }
     PublicOrigin::secure(&host)
+}
+
+/// What the SDK read of a machine's rest means to a box.
+pub(super) fn box_rest(rest: workspace_sdk::domain::machines::Rest) -> BoxRest {
+    use workspace_sdk::domain::machines::Rest;
+    match rest {
+        Rest::Running => BoxRest::Running,
+        Rest::Stopping => BoxRest::Stopping,
+        Rest::Resting => BoxRest::Resting,
+        Rest::Gone => BoxRest::Gone,
+    }
 }
 
 fn failure(failure: MachineFailure) -> Failure {

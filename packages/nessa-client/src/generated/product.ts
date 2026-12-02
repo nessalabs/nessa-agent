@@ -3358,8 +3358,16 @@ export interface ServerActivityResult {
   runningConversations: number
   /** Background commands an agent started that have not ended. */
   backgroundCommands: number
+  /** MCP App tool calls under way, whatever their agent is doing. */
+  appCalls: number
   /** Terminals open, or still starting, whose program has not ended. */
   openTerminals: number
+}
+/** Result of server.drain: whether this gateway stopped admitting work because nothing ran. A Cloud Box is stopped only after a drained answer, and reopened (server.reopen) when the stop does not happen. Drained, it refuses or holds every new command and terminal until server.reopen or until it stops. */
+export interface ServerDrainResult {
+  /** True when nothing ran and admission is now closed; false when something ran, and nothing changed. */
+  drained: boolean
+  activity: ServerActivityResult
 }
 /** Result of server.reach: the addresses this gateway can be reached at beyond the local network, for a paired device to keep. */
 export interface ServerReachResult {
@@ -4686,7 +4694,7 @@ export interface CloudBoxDeleteResult {
   /** True once the cloud box VM has been destroyed and marked deleted. */
   deleted: boolean
 }
-/** Typed refusal codes for persistent cloud gateway VM lifecycle operations. cloud_box_in_use: cloud.boxes.delete named a box some channel's new sessions start on (channel.setHome); nothing was deleted. */
+/** Typed refusal codes for persistent cloud gateway VM lifecycle operations. cloud_box_in_use: cloud.boxes.delete named a box some channel's new sessions start on (channel.setHome); nothing was deleted. cloud_box_stopping: the box was asked to stop and its cloud does not yet say whether it did; nothing was changed, and asking again shortly settles it. */
 export const CloudBoxErrorCode = {
   InvalidRequest: "invalid_request",
   VaultLocked: "vault_locked",
@@ -4696,6 +4704,7 @@ export const CloudBoxErrorCode = {
   CloudBoxNotActive: "cloud_box_not_active",
   CloudBoxActiveWork: "cloud_box_active_work",
   CloudBoxInUse: "cloud_box_in_use",
+  CloudBoxStopping: "cloud_box_stopping",
   CloudBoxAdmissionRefused: "cloud_box_admission_refused",
   CloudBoxBootstrapFailed: "cloud_box_bootstrap_failed",
   CloudBoxProviderFailed: "cloud_box_provider_failed",
@@ -5793,6 +5802,8 @@ export interface PreviewOpenParams {
   conversationId: string
   port: number
 }
+/** An answer that carries nothing: the call was done. The terminal view and input methods answer with it. */
+export interface EmptyResult {}
 export const vmLifetimeSeconds = { minimum: 1, maximum: 4294967295 } as const
 export const maxIssueCountsProjects = 1024 as const
 export const subscriptionLimits = {
@@ -5864,7 +5875,7 @@ export const bounds = {
   maxAppTransferPartBytes: 32768,
   maxPlanSteps: 256,
   maxRequestFrameBytes: 65536,
-  maxReadyMethods: 192,
+  maxReadyMethods: 194,
   maxAuthCredentialCharacters: 16384,
   maxProductClientIdCharacters: 256,
   maxProductSurfaceInstanceCharacters: 256,
@@ -6090,6 +6101,8 @@ export const ProductMethod = {
   ServerHealth: "server.health",
   ServerReach: "server.reach",
   ServerActivity: "server.activity",
+  ServerDrain: "server.drain",
+  ServerReopen: "server.reopen",
   CredentialIssue: "credential.issue",
   CredentialList: "credential.list",
   CredentialRevoke: "credential.revoke",
@@ -6305,6 +6318,8 @@ export const productReadyMethods = [
   "server.health",
   "server.reach",
   "server.activity",
+  "server.drain",
+  "server.reopen",
   "credential.issue",
   "credential.list",
   "credential.revoke",
@@ -6501,6 +6516,8 @@ export const productMethodGrants = {
   "server.health": "server.read",
   "server.reach": "server.read",
   "server.activity": "credential.manage",
+  "server.drain": "credential.manage",
+  "server.reopen": "credential.manage",
   "credential.issue": "credential.manage",
   "credential.list": "credential.manage",
   "credential.revoke": "credential.manage",
@@ -6689,223 +6706,4 @@ export const productMethodGrants = {
   "issue.subscribe": "conversation.write",
   "issue.page": "conversation.write",
   "issue.unsubscribe": "conversation.write",
-} as const
-export const catalogueWireSchemas = {
-  RecordScope: {
-    type: "object",
-    additionalProperties: false,
-    properties: {
-      receiver: {
-        type: "string",
-        "x-core-utf8-bound": "id_max_utf8_bytes",
-        "x-utf8MaxBytes": 128,
-      },
-      origin: {
-        type: "string",
-        "x-core-utf8-bound": "id_max_utf8_bytes",
-        "x-utf8MaxBytes": 128,
-      },
-      stream: {
-        type: "string",
-        "x-core-utf8-bound": "id_max_utf8_bytes",
-        "x-utf8MaxBytes": 128,
-      },
-      incarnation: {
-        type: "string",
-        "x-core-utf8-bound": "id_max_utf8_bytes",
-        "x-utf8MaxBytes": 128,
-      },
-      schema: {
-        type: "string",
-        "x-core-utf8-bound": "id_max_utf8_bytes",
-        "x-utf8MaxBytes": 128,
-      },
-      accessEpoch: {
-        type: "string",
-        "x-core-utf8-bound": "id_max_utf8_bytes",
-        "x-utf8MaxBytes": 128,
-      },
-    },
-    required: ["receiver", "origin", "stream", "incarnation", "schema", "accessEpoch"],
-  },
-  CatalogueEntryKey: {
-    type: "object",
-    additionalProperties: false,
-    properties: {
-      creation: {
-        type: "string",
-        minLength: 1,
-        maxLength: 20,
-        pattern: "^(0|[1-9][0-9]{0,19})$",
-      },
-      id: {
-        type: "string",
-        minLength: 1,
-        "x-core-utf8-bound": "id_max_utf8_bytes",
-        "x-utf8MaxBytes": 128,
-      },
-    },
-    required: ["creation", "id"],
-  },
-  CatalogueDescriptor: {
-    type: "object",
-    additionalProperties: false,
-    properties: {
-      key: { $ref: "#/$defs/CatalogueEntryKey" },
-      revision: {
-        type: "string",
-        minLength: 1,
-        maxLength: 20,
-        pattern: "^(0|[1-9][0-9]{0,19})$",
-      },
-      deleted: { type: "boolean" },
-    },
-    required: ["key", "revision", "deleted"],
-  },
-  CataloguePass: {
-    type: "object",
-    additionalProperties: false,
-    properties: {
-      scope: { $ref: "#/$defs/RecordScope" },
-      completed: {
-        type: "string",
-        minLength: 1,
-        maxLength: 20,
-        pattern: "^(0|[1-9][0-9]{0,19})$",
-      },
-      boundary: {
-        type: "string",
-        minLength: 1,
-        maxLength: 20,
-        pattern: "^(0|[1-9][0-9]{0,19})$",
-      },
-      cursor: { $ref: "#/$defs/CatalogueEntryKey" },
-      generation: {
-        type: "string",
-        minLength: 1,
-        maxLength: 20,
-        pattern: "^(0|[1-9][0-9]{0,19})$",
-      },
-    },
-    required: ["scope", "completed", "boundary", "generation"],
-  },
-  CatalogueManifestRequest: {
-    type: "object",
-    additionalProperties: false,
-    properties: {
-      pass: { $ref: "#/$defs/CataloguePass" },
-      maxEntries: {
-        type: "integer",
-        minimum: 1,
-        "x-core-maximum-bound": "catalogue_max_entries",
-        maximum: 256,
-      },
-    },
-    required: ["pass", "maxEntries"],
-  },
-  ConversationCatalogueHeadParams: {
-    type: "object",
-    additionalProperties: false,
-    properties: {
-      receiverId: {
-        type: "string",
-        minLength: 1,
-        "x-core-utf8-bound": "id_max_utf8_bytes",
-        "x-utf8MaxBytes": 128,
-      },
-      accessEpoch: { type: "string", pattern: "^[1-9][0-9]{0,19}$", maxLength: 20 },
-    },
-    required: ["receiverId", "accessEpoch"],
-  },
-  ConversationCatalogueHeadResult: {
-    type: "object",
-    additionalProperties: false,
-    properties: {
-      scope: { $ref: "#/$defs/RecordScope" },
-      head: {
-        type: "string",
-        minLength: 1,
-        maxLength: 20,
-        pattern: "^(0|[1-9][0-9]{0,19})$",
-      },
-    },
-    required: ["scope", "head"],
-    "x-maxEncodedBytes": 131072,
-  },
-  ConversationCatalogueManifestParams: {
-    type: "object",
-    additionalProperties: false,
-    properties: {
-      request: { $ref: "#/$defs/CatalogueManifestRequest" },
-      accessEpoch: { type: "string", pattern: "^[1-9][0-9]{0,19}$", maxLength: 20 },
-    },
-    required: ["request", "accessEpoch"],
-  },
-  ConversationCatalogueManifestResult: {
-    type: "object",
-    additionalProperties: false,
-    properties: {
-      request: { $ref: "#/$defs/CatalogueManifestRequest" },
-      entries: {
-        type: "array",
-        items: { $ref: "#/$defs/CatalogueDescriptor" },
-        "x-core-max-items-bound": "catalogue_max_entries",
-        maxItems: 256,
-      },
-      hasMore: { type: "boolean" },
-    },
-    required: ["request", "entries", "hasMore"],
-    "x-maxEncodedBytes": 131072,
-  },
-  ConversationCatalogueResolveParams: {
-    type: "object",
-    additionalProperties: false,
-    properties: {
-      pass: { $ref: "#/$defs/CataloguePass" },
-      descriptor: { $ref: "#/$defs/CatalogueDescriptor" },
-      maxPayloadBytes: {
-        type: "integer",
-        minimum: 1,
-        "x-core-maximum-bound": "catalogue_max_payload_bytes",
-        maximum: 1048576,
-      },
-      accessEpoch: { type: "string", pattern: "^[1-9][0-9]{0,19}$", maxLength: 20 },
-    },
-    required: ["pass", "descriptor", "maxPayloadBytes", "accessEpoch"],
-  },
-  ConversationCatalogueResolveResult: {
-    type: "object",
-    additionalProperties: false,
-    properties: {
-      pass: { $ref: "#/$defs/CataloguePass" },
-      descriptor: { $ref: "#/$defs/CatalogueDescriptor" },
-      entry: { $ref: "#/$defs/CatalogueDescriptor" },
-      payload: {
-        type: "string",
-        "x-core-base64-bound": "catalogue_max_payload_bytes",
-        pattern: "^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$",
-        maxLength: 1398104,
-      },
-    },
-    required: ["pass", "descriptor", "entry", "payload"],
-    "x-maxEncodedBytes": 131072,
-  },
-  CatalogueReadErrorCode: {
-    type: "string",
-    enum: [
-      "invalid_request",
-      "unauthorized",
-      "forbidden",
-      "wrong_owner",
-      "wrong_receiver",
-      "stale_epoch",
-      "unverifiable",
-      "identity_changed",
-      "source_unavailable",
-      "oversized_entry",
-      "read_timeout",
-      "response_too_large",
-      "server_busy",
-    ],
-  },
 } as const

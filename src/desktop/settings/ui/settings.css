@@ -1711,6 +1711,17 @@ html:not(.dark) :is(.settings, .settings-surface) .settings-card {
   display: inline-flex;
   gap: 6px;
 }
+.settings-installed-app-grants {
+  display: flex;
+  gap: 16px;
+  color: var(--desktop-muted, currentColor);
+  font-size: var(--desktop-text-footnote);
+}
+.settings-installed-app-grant {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
 .settings-app-tile {
   display: grid;
   place-items: center;

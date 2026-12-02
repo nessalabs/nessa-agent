@@ -167,6 +167,28 @@ test("a method with no declared grant is refused before any artifact is written"
     assert.match(result.stderr, /mcpServers\.list has no declared grant/)
   }))
 
+test("a method that does not name its answer is refused before any artifact is written", () =>
+  fixture((path) => {
+    edit(path, "protocol/product/manifest.json", (manifest) => {
+      delete manifest.methods["server.health"].result
+    })
+    const result = unchanged(path, productOutputs, () =>
+      generate(path, "generate-product-protocol"),
+    )
+    assert.match(result.stderr, /Product method server\.health must declare its result/)
+  }))
+
+test("a method whose answer names no definition is refused before any artifact is written", () =>
+  fixture((path) => {
+    edit(path, "protocol/product/manifest.json", (manifest) => {
+      manifest.methods["server.health"].result = "NoSuchDefinition"
+    })
+    const result = unchanged(path, productOutputs, () =>
+      generate(path, "generate-product-protocol"),
+    )
+    assert.match(result.stderr, /NoSuchDefinition: unknown schema/)
+  }))
+
 test("a method with no surface entry is refused before any artifact is written", () =>
   fixture((path) => {
     edit(path, "protocol/product/manifest.json", (manifest) => {
@@ -174,6 +196,7 @@ test("a method with no surface entry is refused before any artifact is written",
         params: null,
         grant: "server.read",
         lane: "requests",
+        result: null,
       }
     })
     const result = unchanged(path, productOutputs, () =>

@@ -11,7 +11,7 @@ import { ChannelErrorCode, channelRefusal, type ChannelApi } from "@nessa/client
 import { agentForProvider } from "../../../model/composer-options"
 import { ChannelCreationError, type ChannelSource } from "../../application/ports"
 import { channelName, type ChannelFailure } from "../../model/channel-draft"
-import { channelFrom, gatewayChannelId } from "./gateway-views"
+import { channelFrom, gatewayChannelRef } from "./gateway-views"
 
 /** What making a channel asks of the window's gateway client. */
 export interface ChannelClient {
@@ -92,7 +92,7 @@ export function channelGateway(options: {
             ? {
                 twinOf: {
                   gateway: draft.twinOf.gateway,
-                  channel: gatewayChannelId(draft.twinOf.channel) ?? "default",
+                  channel: gatewayChannelRef(draft.twinOf.channel),
                   ...(draft.twinOf.coordinator === undefined
                     ? {}
                     : { coordinator: draft.twinOf.coordinator }),
@@ -109,7 +109,7 @@ export function channelGateway(options: {
       }
     },
     async setHome(channelId, expectedVersion, home, requestId) {
-      const id = gatewayChannelId(channelId) ?? "default"
+      const id = gatewayChannelRef(channelId)
       try {
         const { channels } = await options.connected()
         if (!channels.setHome) throw new ChannelCreationError("unavailable")
@@ -119,7 +119,7 @@ export function channelGateway(options: {
             channelId: id,
             expectedVersion,
             home: home
-              ? { box: home.box, channel: gatewayChannelId(home.channel) ?? "default" }
+              ? { box: home.box, channel: gatewayChannelRef(home.channel) }
               : null,
           }),
         )
@@ -139,7 +139,7 @@ export function channelGateway(options: {
         if (!channels.folderPack) throw new ChannelCreationError("unavailable")
         const pack = await channels.folderPack({
           requestId,
-          channelId: gatewayChannelId(channelId) ?? "default",
+          channelId: gatewayChannelRef(channelId),
         })
         return { size: pack.size, digest: pack.digest }
       })
@@ -148,7 +148,7 @@ export function channelGateway(options: {
       return answered("Reading a project's pack", async ({ channels }) => {
         if (!channels.folderRead) throw new ChannelCreationError("unavailable")
         return channels.folderRead({
-          channelId: gatewayChannelId(channelId) ?? "default",
+          channelId: gatewayChannelRef(channelId),
           digest,
           offset,
         })
@@ -159,7 +159,7 @@ export function channelGateway(options: {
         if (!channels.folderSeed) throw new ChannelCreationError("unavailable")
         return channels.folderSeed({
           requestId,
-          channelId: gatewayChannelId(channelId) ?? "default",
+          channelId: gatewayChannelRef(channelId),
           digest: piece.digest,
           size: piece.size,
           offset: piece.offset,
@@ -169,7 +169,7 @@ export function channelGateway(options: {
     },
     async setCoordinator(channelId, on, requestId) {
       // The default channel has a coordinator too, named by its own id here.
-      const id = gatewayChannelId(channelId) ?? "default"
+      const id = gatewayChannelRef(channelId)
       try {
         const { channels } = await options.connected()
         if (!channels.setCoordinator) throw new ChannelCreationError("unavailable")

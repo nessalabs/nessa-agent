@@ -5,8 +5,8 @@ import {
   VaultPassphraseChangeState,
   type VaultStatus,
   type VaultPassphraseChangeStatus,
-  VaultState,
 } from "../generated/product.js"
+import { checkedRequests } from "./checked-requests.js"
 /** Local vault controls. The connection that unlocks owns the lease. Closing it
  * locks the vault; no method returns credentials or keys. Calls are not replayed.
  * Keep passphrases transient and out of logs, settings and persisted UI state. */
@@ -24,23 +24,11 @@ export type VaultApi = {
   /** Clear this connection's retained unlock; does not delete stored data. */
   lock(): Promise<VaultStatus>
 }
-/** Validate a secret-free lifecycle projection, including its complete shape. */
-export function vaultStatus(value: unknown): VaultStatus {
-  if (typeof value !== "object" || value === null || Array.isArray(value))
-    throw new Error("Invalid vault status")
-  const item = value as Record<string, unknown>
-  const state = Object.hasOwn(item, "state") ? item.state : undefined
-  if (
-    Object.keys(item).length !== 1 ||
-    !Object.values(VaultState).some((known) => known === state)
-  )
-    throw new Error("Invalid vault state")
-  return { state: state as VaultState }
-}
-export function createVaultApi(session: RpcRequester): VaultApi {
+export function createVaultApi(port: RpcRequester): VaultApi {
+  const session = checkedRequests(port)
   async function call(method: string, params: Record<string, unknown> = {}) {
     try {
-      const status = vaultStatus(await session.request(method, params))
+      const status = (await session.request(method, params)) as VaultStatus
       if (
         method === ProductMethod.VaultChangePassphrase &&
         status.state !== VaultPassphraseChangeState.Locked

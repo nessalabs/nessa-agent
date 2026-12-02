@@ -43,10 +43,10 @@ function sandbox(t) {
   return { root, bin, box, program, run }
 }
 
-test("a gateway that is not answering is idle only when no process of it runs", (t) => {
+test("a gateway that is not answering is drained only when no process of it runs", (t) => {
   const { box, program, run } = sandbox(t)
   program("curl", "exit 1")
-  assert.deepEqual(JSON.parse(run("busy").stdout), { busy: false }, "never started")
+  assert.deepEqual(JSON.parse(run("drain").stdout), { drained: true }, "never started")
 
   mkdirSync(box, { recursive: true })
   const sleeper = spawnSync("sh", ["-c", "sleep 30 >/dev/null 2>&1 & echo $!"], {
@@ -62,50 +62,71 @@ test("a gateway that is not answering is idle only when no process of it runs", 
   })
   writeFileSync(join(box, "gateway.pid"), pid + "\n")
   assert.deepEqual(
-    JSON.parse(run("busy").stdout),
-    { busy: true },
+    JSON.parse(run("drain").stdout),
+    { drained: false },
     "started, not answering",
   )
 
   writeFileSync(join(box, "gateway.pid"), "not-a-pid\n")
-  assert.deepEqual(JSON.parse(run("busy").stdout), { busy: false }, "unreadable pid")
+  assert.deepEqual(JSON.parse(run("drain").stdout), { drained: true }, "unreadable pid")
 })
 
-test("a healthy gateway is busy unless server.activity says plainly that it is not", (t) => {
+test("a healthy gateway is drained only when server.drain says plainly that it is", (t) => {
   const { program, run } = sandbox(t)
   program("curl", "exit 0")
   program(
     "nessa",
-    `[ "$1 $2" = "call server.activity" ] || exit 9
+    `[ "$1 $2" = "call server.drain" ] || exit 9
 [ -n "$FAIL" ] && exit 1
-echo "$ACTIVITY"`,
+echo "$ANSWER"`,
   )
-  for (const [activity, busy, fail = ""] of [
+  const idle = {
+    busy: false,
+    runningConversations: 0,
+    backgroundCommands: 0,
+    appCalls: 0,
+    openTerminals: 0,
+  }
+  for (const [answer, drained, fail = ""] of [
+    [{ drained: true, activity: idle }, true],
     [
-      { busy: false, runningConversations: 0, backgroundCommands: 0, openTerminals: 0 },
+      { drained: false, activity: { ...idle, busy: true, runningConversations: 1 } },
       false,
     ],
-    [
-      { busy: true, runningConversations: 1, backgroundCommands: 0, openTerminals: 0 },
-      true,
-    ],
-    [
-      { busy: true, runningConversations: 0, backgroundCommands: 0, openTerminals: 2 },
-      true,
-    ],
-    [{ busy: "false" }, true],
-    [{}, true],
-    ["not json", true],
-    [{ busy: false }, true, "1"],
+    [{ drained: false, activity: { ...idle, busy: true, openTerminals: 2 } }, false],
+    [{ drained: "true" }, false],
+    [{}, false],
+    ["not json", false],
+    [{ drained: true }, false, "1"],
   ]) {
-    const result = run("busy", { ACTIVITY: JSON.stringify(activity), FAIL: fail })
+    const result = run("drain", { ANSWER: JSON.stringify(answer), FAIL: fail })
     assert.equal(result.status, 0, result.stderr)
     assert.deepEqual(
       JSON.parse(result.stdout),
-      { busy },
-      JSON.stringify([activity, fail]),
+      { drained },
+      JSON.stringify([answer, fail]),
     )
   }
+})
+
+test("reopen asks a healthy gateway to admit work again, and has nothing to do otherwise", (t) => {
+  const { root, program, run } = sandbox(t)
+  program(
+    "nessa",
+    `[ "$1 $2" = "call server.reopen" ] || exit 9
+touch "${root}/reopened"
+echo '{}'`,
+  )
+  program("curl", "exit 1")
+  let result = run("reopen")
+  assert.equal(result.status, 0, result.stderr)
+  assert.deepEqual(JSON.parse(result.stdout), { reopened: true })
+  assert.throws(() => statSync(join(root, "reopened")))
+  program("curl", "exit 0")
+  result = run("reopen")
+  assert.equal(result.status, 0, result.stderr)
+  assert.deepEqual(JSON.parse(result.stdout), { reopened: true })
+  assert.ok(statSync(join(root, "reopened")).isFile())
 })
 
 test("create starts both processes and prints the app tunnel and the desktop credential", (t) => {
@@ -115,7 +136,8 @@ test("create starts both processes and prints the app tunnel and the desktop cre
   // as `nessa server --provision-local` does, and records how it was started.
   program(
     "nessa",
-    `[ "$1" = server ] || exit 9
+    `[ "$1 $2" = "call server.reopen" ] && { touch "${root}/reopened"; exit 0; }
+[ "$1" = server ] || exit 9
 mkdir -p "$NESSA_DATA_DIR/auth/surfaces"
 printf 'desktop-secret\\n' > "$NESSA_DATA_DIR/auth/surfaces/nessa-panel.token"
 printf '%s\\n' "$*" > "${root}/server-args"
@@ -155,6 +177,8 @@ esac`,
   const status = run("status")
   assert.equal(status.status, 0, status.stderr)
   assert.deepEqual(JSON.parse(status.stdout), { url: "wss://box-1.trycloudflare.com" })
+  // A running gateway may be one a sleep drained and left running.
+  assert.ok(statSync(join(root, "reopened")).isFile())
 })
 
 test("create fails, printing nothing, when the tunnel never serves the gateway", (t) => {

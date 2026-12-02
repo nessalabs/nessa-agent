@@ -438,6 +438,9 @@ export const localLifetimeRoles = {
   finish: ["button", { name: "Finish original close", exact: true }],
 }
 
+export const owningTranscriptMessage =
+  "xpath=ancestor::*[@data-role and contains(concat(' ', normalize-space(@class), ' '), ' workspace-message ')][1]"
+
 /** Parameterized selectors, built before passing their strings to the page. */
 export const selectorFor = {
   /** A row in the open Settings tab, by its catalogue id. */
@@ -454,6 +457,8 @@ export const selectorFor = {
   linkedCredential: (id) => `[data-credential="${id}"]`,
   linkedAction: (action) => `[data-linked-action="${action}"]`,
   transcriptMessageFrom: (role) => `${css.message}[data-role="${role}"]`,
+  appMessageAuthor: (server, tool) =>
+    `${css.messageAuthor}[data-message-app=${JSON.stringify(`${server}/${tool}`)}]`,
   completedTranscriptStepFor: (id) =>
     `${css.transcriptStep}[data-status="completed"][data-step-id=${JSON.stringify(id)}]`,
   sessionListRowFor: (id) => `.workspace-list [data-session-row="${id}"]`, // one session's row in the session list
