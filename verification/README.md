@@ -82,6 +82,7 @@ verification/
       conversation-unread/  screenshots the pull request shows for that check
     fixtures/
       settings-action-owners/ production native-hook/notice rows with controlled pending sources
+      style-writer/         production How agents talk control over an in-memory gateway
       sandbox-probes/      labelled host for visible isolation and navigation probes
       attachments-races/    real panel with controlled attachment host and scenario gateway effects
       onboarding-readiness/ real setup with stalled HTTP response and retry cases
@@ -91,6 +92,7 @@ verification/
       clock-snapshots/      public ClockProvider/useNow with injected time crossing a bucket between React reads
     scripts/
       settings-action-owners.mjs pending settings admission, rereads and source retirement
+      style-writer.mjs      the style writer types like the composer; a long style scrolls
       page-load-regression/ synthetic host diagnostic reproduction; see its README (#916)
       provider-sign-in.mjs compact login recovery geometry, keyboard launch and replacement
       attachments-races.mjs pending image admission and concurrent URL-drop refusals
