@@ -6297,16 +6297,23 @@ const steps = {
     const seen = await send(run, run.main.id, text, failures)
     // The first try fails for a passing reason: the gateway says it will send
     // it again, and when, and the window says so above the message.
+    let marked
     const owed = await waitFor(async () => {
       const view = await run.client.conversation.read(run.main.id)
-      return view.messages.find(
+      marked ??= view.messages.find(
         (each) => !seen.has(each.executionId) && each.userText === text && each.retryOwed,
       )
+      return view.messages.find(
+        (each) =>
+          !seen.has(each.executionId) &&
+          each.userText === text &&
+          each.retryOwed &&
+          each.retryAtMs !== undefined,
+      )
     }, 30_000)
-    if (!owed)
+    if (!marked)
       failures.push("the passing failure was never marked as a retry the gateway owes")
-    else if (owed.retryAtMs === undefined)
-      failures.push("the owed retry carries no due time")
+    else if (!owed) failures.push("the owed retry never carried a due time")
     const bubble = run.page.locator('[data-role="user"]', { hasText: text })
     const caption = bubble.locator("[data-retry]")
     if (owed && !(await shows(run.page, "Retrying", 10_000)))
