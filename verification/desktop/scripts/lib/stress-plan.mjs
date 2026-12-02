@@ -353,6 +353,10 @@ export const KNOBS = {
     default: 1,
     what: "an installed app that asks for notifications and a tray item: installed without this computer's Install dialog it is granted neither, Settings shows a switch for each and nothing else, the host is asked to turn one on and off, and uninstalling leaves no grant",
   },
+  largeApps: {
+    default: 1,
+    what: "an HTML page past one socket frame made into an app through @nessa/client: the page goes to the gateway in parts, the starter answers the package as a transfer read back whole, a part swapped after review installs nothing, and the reviewed package installs and reads back byte for byte",
+  },
   dynamicApps: {
     default: 1,
     what: "dynamic apps made in Settings with a Node server: the Install dialog says it runs its own program, the gateway issues its credential and the host is handed it; the app's server, run as its app host runs it with Nessa's own @nessa/client, refuses a call without its launch token, starts a chat that runs in Nessa, and lists only its own chats",
@@ -579,6 +583,7 @@ export function plan(knobs, accessScenario = "full", agent = "claude") {
   add(knobs.browserTabs, () => ({ kind: "browserTab" }))
   // After the shuffle, so the new knob does not reshuffle a seed.
   add(knobs.appDesktops, () => ({ kind: "appDesktop" }))
+  add(knobs.largeApps, () => ({ kind: "largeApp" }))
   // Preset checks keep their original model. Positive model changes (a
   // `model` step, a `picker` step's bar, and the model an `appMode` step picks
   // under Simple's +) follow that work, using Ask before their review; chaos

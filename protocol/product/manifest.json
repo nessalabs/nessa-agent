@@ -367,6 +367,21 @@
       "grant": "credential.manage",
       "lane": "requests"
     },
+    "apps.transferBegin": {
+      "params": "AppsTransferBeginParams",
+      "grant": "credential.manage",
+      "lane": "requests"
+    },
+    "apps.transferWrite": {
+      "params": "AppsTransferWriteParams",
+      "grant": "credential.manage",
+      "lane": "requests"
+    },
+    "apps.transferRead": {
+      "params": "AppsTransferReadParams",
+      "grant": "credential.manage",
+      "lane": "requests"
+    },
     "phone.endpoint": {
       "params": "PhoneEndpointParams",
       "grant": "server.read",

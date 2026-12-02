@@ -27,6 +27,7 @@ import { probes as signInRecovery } from "./probes/sign-in-recovery.mjs"
 import { probes as retryRow } from "./probes/retry-row.mjs"
 import { probes as appDesktopGrants } from "./probes/app-desktop-grants.mjs"
 import { probes as appLocalCode } from "./probes/app-local-code.mjs"
+import { probes as appPackageTransfer } from "./probes/app-package-transfer.mjs"
 
 const probes = [
   ...desktop,
@@ -53,6 +54,7 @@ const probes = [
   ...retryRow,
   ...appDesktopGrants,
   ...appLocalCode,
+  ...appPackageTransfer,
 ]
 async function main() {
   const args = process.argv.slice(2)

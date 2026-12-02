@@ -274,6 +274,9 @@ pub struct AccountRoutes {
     /// The owner's installed apps (`apps.starter` … `apps.uninstall`).
     /// `None` answers `apps_not_configured`.
     pub apps: Option<Arc<crate::installed_apps::application::InstalledApps>>,
+    /// This socket's held app transfers (`apps.transfer*`), attached when
+    /// the connection opens and ended with it. `None` holds none.
+    pub app_transfers: Option<Arc<std::sync::Mutex<crate::installed_apps::transfer::Transfers>>>,
     /// Shared vault; each socket attaches a distinct non-owning lease.
     pub vault: Option<Arc<super::VaultRoutes>>,
     pub vault_lease: Option<nessa_vault::application::Lease>,
