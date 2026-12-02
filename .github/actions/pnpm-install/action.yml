@@ -14,9 +14,6 @@ inputs:
 runs:
   using: composite
   steps:
-    # Corepack fetches the pinned pnpm from the registry on first use. A cut
-    # download (UND_ERR_BODY_TIMEOUT, run 46821241688) is a network blip, so
-    # the fetch is tried again before anything reads pnpm.
     - name: Enable pinned pnpm
       shell: bash
       run: |

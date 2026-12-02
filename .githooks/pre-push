@@ -2,11 +2,6 @@
 # Runs the local checks that own what this push changes. `pnpm install` turns
 # this directory on (scripts/install-git-hooks.mjs); scripts/pre-push.mjs is
 # the hook. `git push --no-verify` skips it.
-#
-# As root on Linux (a cloud sandbox) the checks run as CI runs them: without
-# the capabilities that let root ignore file permissions, so a test that
-# expects a refused write still sees one, and under a subreaper, so processes
-# a test orphans are reaped as CI's init reaps them.
 hook="$(git rev-parse --show-toplevel)/scripts/pre-push.mjs"
 if [ "$(id -u)" = 0 ] && [ "$(uname -s)" = Linux ] && command -v setpriv >/dev/null 2>&1; then
   caps=-dac_override,-dac_read_search,-fowner

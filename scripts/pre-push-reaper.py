@@ -1,10 +1,3 @@
-"""Run the pre-push hook as a child subreaper, the way CI's init does.
-
-Some checks start processes that outlive their parent and assert they are
-gone. A cloud sandbox's PID 1 does not reap orphans, so there they linger as
-zombies; adopting and reaping them here keeps those checks honest.
-"""
-
 import ctypes
 import os
 import sys
