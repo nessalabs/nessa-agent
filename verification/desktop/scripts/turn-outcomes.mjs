@@ -71,8 +71,20 @@ const checks = {
             label: node.querySelector("span")?.textContent ?? "",
           })),
         )
+      const failedRows = await page
+        .locator(`${ui.desktop} [data-message-failed]`)
+        .evaluateAll((nodes) =>
+          nodes.map((node) => ({
+            word: node.querySelector(".workspace-message-failed-word")?.textContent,
+            title: node.getAttribute("title"),
+          })),
+        )
+      if (
+        JSON.stringify(failedRows) !==
+        JSON.stringify([{ word: "Failed", title: "Provider connection lost" }])
+      )
+        failures.push(`desktop failed rows ${JSON.stringify(failedRows)}`)
       const expected = [
-        { status: "failed", error: "Provider connection lost", label: "Failed" },
         { status: "cancelled", error: "Stopped", label: "Cancelled" },
         { status: "unresolved", error: null, label: "Unresolved" },
       ]
@@ -177,7 +189,10 @@ const checks = {
           if (text.includes(line)) failures.push(`${surface} still shows ${line}`)
       }
       const kept = await textOf(page, ui.desktop)
-      if (!kept.includes("Provider connection lost") || !kept.includes("Halfway"))
+      const failedRow = await page
+        .locator(`${ui.desktop} [data-message-failed][title="Provider connection lost"]`)
+        .count()
+      if (failedRow !== 1 || !kept.includes("Halfway"))
         failures.push("answering a question dropped the turn outcomes")
       await opened.settleRequests()
       return { failures }

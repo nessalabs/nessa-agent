@@ -36,11 +36,12 @@
 //! not the same and the difference decides how much to trust this module:
 //! `initialize` and `session/new` were recorded off 1.18.31 by running it with
 //! an empty home. That observation establishes protocol shape, not account or
-//! model-call eligibility. Everything that happens during a model turn — tool
-//! calls, permission requests, a mid-turn mode change — was not, because
-//! reaching a turn needs OpenCode Zen's host and this was written where the
-//! network policy does not allow it. Those shapes come from the ACP
-//! specification. Each module that reads one says so, and every session is
+//! model-call eligibility. The tool call and permission request for an MCP
+//! resource read were recorded off the same binary driven by a scripted local
+//! model (`opencode_live_boundary.py`, `resource-review`). Other turn shapes —
+//! a mid-turn mode change, other tools — were not, because reaching a real
+//! turn needs OpenCode Zen's host. Those come from the ACP specification. Each
+//! module that reads one says so, and every session is
 //! launched under a policy that denies everything but reading and searching.
 //! That makes shipping on an assumption tolerable rather than reckless: an
 //! assumption about how a tool call is framed costs less when no tool call can

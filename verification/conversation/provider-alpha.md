@@ -9,10 +9,12 @@ run. A scripted provider response does not count toward live acceptance.
 The `providerConversation` step creates a conversation in the desktop window
 with the selected model, waits for its first completed reply, then sends a
 tool request. Codex and Claude request a review and complete that same tool
-after the person clicks Allow once. The OpenCode fixture emits a read in plan
-mode and sends no ACP permission request. The browser check verifies that the
-read settles without a human answer and leaves no open review; it does not
-observe whether a review appeared transiently. The completed tool must appear
+after the person clicks Allow once. The OpenCode fixture replays the frames
+the pinned OpenCode 1.18.31 sends for a read of one MCP resource in plan
+mode: the call is announced with no input, the permission request names the
+server and URI, and the read completes only after the person clicks Allow
+once. The browser check requires the review to name that server and URI.
+The completed tool must appear
 in its own transcript turn, and the fixture must report the native session ID
 from the first reply. The window reopens the original conversation after the test gateway restarts.
 The gateway must retain the earlier turns and the ACP fixture must report the
@@ -68,9 +70,12 @@ login URLs, credentials, or raw provider logs.
    roots, where its sandbox must request escalation. Check the card names the
    intended path and approve once. Require a completed tool row and verify the
    marker file. An automatic allow, or a tool refusal with no card, is not a
-   pass. OpenCode's fixed plan policy denies shell, writes and MCP calls and
-   allows ordinary reads without asking. Record its approval step as blocked;
-   an allowed scratch read may still be recorded separately.
+   pass. OpenCode's fixed plan policy denies shell, writes and MCP tools and
+   allows file reads without asking; it asks before reading an MCP resource.
+   Ask OpenCode to read one named resource from an MCP server the
+   conversation has, with its `read_mcp_resource` tool. Check the card names
+   the server and URI, approve once, and require a completed tool row holding
+   the resource's text.
 4. Close the window and reopen the existing conversation from the sidebar in
    the same profile. To qualify a cold reopen, also restart the owning gateway
    through its supported service control and wait for it to become ready;
@@ -100,4 +105,27 @@ resources. The catalog listed all three, the install offers reported
 | --- | --- | --- |
 | Codex | Passed, `0.154.0-linux-x64` | Blocked: authorized Codex account and native sign-in needed. |
 | Claude | Passed, `0.3.257` | Blocked: authorized Claude account and native sign-in needed. |
-| OpenCode | Passed, `1.18.31` | Blocked: authorized Zen key needed for a live turn; the shipped fixed plan profile also cannot exercise explicit approval. |
+| OpenCode | Passed, `1.18.31` | Blocked: authorized Zen key needed for a live turn. |
+
+### OpenCode's MCP resource review
+
+The shipped policy (`SESSION_POLICY` in
+`crates/nessa-sdk/src/infrastructure/opencode_acp/sessions/binding.rs`) asks
+before `read` of any `mcp:<server>:<uri>` pattern, which is how OpenCode
+checks `list_mcp_resources` and `read_mcp_resource`. The opt-in
+`pinned_binary_asks_before_an_mcp_resource_read_under_the_shipped_policy`
+test drives the pinned binary with a scripted local model and a local MCP
+server under that exact policy:
+
+```bash
+NESSA_PINNED_OPENCODE_BINARY=/path/to/opencode-1.18.31 \
+  cargo test -p nessa-sdk --lib -- --ignored \
+  pinned_binary_asks_before_an_mcp_resource_read_under_the_shipped_policy
+```
+
+It requires one request naming the server and URI, correlated to the tool
+call; Allow once completes the read with the resource text; Reject and a
+withdrawn review fail the call and the server never sees a read; a URI ending
+in `.env` is denied without a request; a file read still completes without
+one. A resource whose name ends in `.env.example` still asks. The same harness
+under the previous policy finds no request.

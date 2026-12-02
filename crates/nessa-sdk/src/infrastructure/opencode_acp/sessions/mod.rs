@@ -17,4 +17,6 @@
 mod binding;
 mod deletion;
 mod profile;
+#[cfg(test)]
+pub(crate) use binding::SESSION_POLICY;
 pub use binding::{OpencodeAcpProvider, PROVIDER_NAME};

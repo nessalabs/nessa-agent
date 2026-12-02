@@ -200,6 +200,13 @@ async fn pinned_binary_cannot_load_caller_config_tools_mcp_or_native_hooks() {
     run_live_opencode_harness("boundary", &[]).await;
 }
 
+#[tokio::test]
+#[ignore = "requires NESSA_PINNED_OPENCODE_BINARY from the audited installer"]
+async fn pinned_binary_asks_before_an_mcp_resource_read_under_the_shipped_policy() {
+    let policy = crate::infrastructure::opencode_acp::sessions::SESSION_POLICY;
+    run_live_opencode_harness("resource-review", &[PathBuf::from(policy)]).await;
+}
+
 /// The production launch disables remote model refresh, so this compares the
 /// shipped catalogue with the pinned binary's embedded, credentialed options.
 #[tokio::test]
