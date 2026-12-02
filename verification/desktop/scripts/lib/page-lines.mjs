@@ -32,6 +32,10 @@ export function reporterBound() {
   return reporter !== null
 }
 
+export function reportAuxiliary(result) {
+  return reporter?.add({ ...result, [skipLineDrain]: true })
+}
+
 /**
  * The arrays a page pushes lines onto, and the ways a script reclassifies a
  * line it already knows is not a failure. `noteHarmless` is a pattern that

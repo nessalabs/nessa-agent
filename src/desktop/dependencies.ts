@@ -193,7 +193,7 @@ export interface DesktopDependencies extends WorkspaceDependencies {
   readonly mcpServers: McpServersGateway | undefined
   /** Pairing and linked devices, for Settings; absent without a gateway. Provided by `main.tsx`. */
   readonly linkedDevices: LinkedDevicesGateway | undefined
-  /** The hub's machines, for the side rail's Devices; absent without a gateway. Provided by `main.tsx`. */
+  /** The hub's machines, for the sidebar's Places › Devices; absent without a gateway. Provided by `main.tsx`. */
   readonly devices: DevicesGateway | undefined
   /** Claude and Codex native-hook choices, for Settings; absent without a gateway. Provided by `main.tsx`. */
   readonly nativeHooks: NativeHooksGateway | undefined

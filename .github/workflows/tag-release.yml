@@ -1,0 +1,76 @@
+# Tag a release from main once main is green, so cutting one needs nobody with
+# git and the right to push tags: merging a version bump is the act.
+#
+#   version bump merged ─▶ "Local authentication platforms" green on that commit
+#                       ─▶ tag: tauri.conf.json there says X.Y.Z, and no vX.Y.Z yet
+#                       ─▶ vX.Y.Z made at that commit
+#                       ─▶ release.yml (called) ─▶ draft release with latest.json
+#
+# Only a green run of main's required checks tags anything, and only the commit
+# that run checked. A version that already has its tag is left alone, so every
+# commit after a bump passes through without tagging. The tag is made with this
+# workflow's own token, and a tag made that way starts no workflow, which is why
+# release.yml is called from here rather than left to its own tag trigger.
+# Publishing the draft stays a person's act, as release.yml explains.
+name: Tag release
+on:
+  workflow_run:
+    workflows: ["Local authentication platforms"]
+    types: [completed]
+    branches: [main]
+
+permissions:
+  contents: read
+
+# Two green runs finishing together must not both decide the tag is missing.
+concurrency:
+  group: tag-release
+  cancel-in-progress: false
+
+jobs:
+  tag:
+    name: Tag a new version
+    if: github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    outputs:
+      tag: ${{ steps.tag.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - id: tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHA: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          set -euo pipefail
+          version="$(node -p 'require("./src-tauri/tauri.conf.json").version')"
+          tag="v${version}"
+          if gh api "repos/${GITHUB_REPOSITORY}/git/ref/tags/${tag}" >/dev/null 2>&1; then
+            echo "${tag} is already tagged; nothing to release."
+            exit 0
+          fi
+          # The same agreement release.yml checks first, so a bump that missed
+          # one of the three files fails here and makes no tag at all.
+          node scripts/desktop/release-version.mjs --tag "$tag" >/dev/null
+          gh api "repos/${GITHUB_REPOSITORY}/git/refs" \
+            -f ref="refs/tags/${tag}" -f sha="$SHA" >/dev/null
+          echo "Tagged ${SHA} as ${tag}."
+          printf 'tag=%s\n' "$tag" >> "$GITHUB_OUTPUT"
+
+  release:
+    name: Release
+    needs: tag
+    if: needs.tag.outputs.tag != ''
+    permissions:
+      contents: write
+    uses: ./.github/workflows/release.yml
+    with:
+      tag: ${{ needs.tag.outputs.tag }}
+    secrets: inherit

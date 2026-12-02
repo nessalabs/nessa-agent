@@ -180,7 +180,14 @@ export const productMethodResults: Readonly<Record<string, readonly string[] | n
 /** The schema definition each product event carries. */
 export const productEventPayloads: Readonly<Record<string, readonly string[] | null>> = ${JSON.stringify(eventPayloads)}
 /** Every schema definition, annotations left out; references name a definition. */
-export const productShapes: Readonly<Record<ProductShapeName, ProductShapeNode>> = JSON.parse(${JSON.stringify(JSON.stringify(shapes))})
+export const productShapes: Readonly<Record<ProductShapeName, ProductShapeNode>> = {
+${Object.entries(shapes)
+  .map(
+    ([name, shape]) =>
+      `  ${JSON.stringify(name)}: JSON.parse(${JSON.stringify(JSON.stringify(shape))}),`,
+  )
+  .join("\n")}
+}
 /** One schema node in productShapes. */
 export type ProductShapeNode = {
   readonly $ref?: string
