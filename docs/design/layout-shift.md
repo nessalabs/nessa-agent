@@ -117,7 +117,8 @@ What else the source suggested, and what the same run did with it:
    `contain-intrinsic-size: auto none` keeps that size when nothing else
    wrote one. The sidebar is not in that region. A node that has already
    left the document is inside the region only when removal stamped that it
-   was. An empty box is not that stamp. A sidebar control that disappears
+   was. The removal observer watches `document`, so it is installed before
+   `<html>` exists. An empty box is not that stamp. A sidebar control that disappears
    during the overview is still unexpected. The live-time
    step names no region. A glyph may change. Any
    element whose position changes stays unexpected. `hadRecentInput` does not

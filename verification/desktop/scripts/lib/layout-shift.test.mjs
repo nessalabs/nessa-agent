@@ -1,7 +1,7 @@
 import assert from "node:assert/strict"
 import { test } from "node:test"
 
-import { Script } from "node:vm"
+import { Script, createContext } from "node:vm"
 
 import { JSDOM } from "jsdom"
 
@@ -251,6 +251,57 @@ test("Chromium counts a control move only beside an unexpected layout entry", ()
     0,
   )
   assert.equal(controlMoves("webkit", [button], [], 8).length, 1)
+})
+
+test("the removal observer watches document before the root exists", () => {
+  const observers = []
+  class RecordingObserver {
+    constructor(callback) {
+      this.callback = callback
+      observers.push(this)
+    }
+    observe(target) {
+      this.target = target
+    }
+  }
+  const document = { documentElement: null }
+  const row = {
+    nodeType: 1,
+    attrs: {},
+    children: [],
+    closest(selector) {
+      return selector.includes("workspace-content") ? row : null
+    },
+    setAttribute(name, value) {
+      this.attrs[name] = value
+    },
+    getAttribute(name) {
+      return this.attrs[name] || ""
+    },
+  }
+  const context = createContext({
+    document,
+    window: {},
+    requestAnimationFrame() {},
+    MutationObserver: RecordingObserver,
+  })
+  new Script(
+    `${rememberRemoval}\n${stampedRegion}\n${observeShifts}\nobserveShifts()\n`,
+  ).runInContext(context)
+  assert.equal(observers.length, 1)
+  assert.equal(observers[0].target, document)
+  context.window.__shiftWatch.region = ".workspace-content"
+  observers[0].callback([
+    {
+      target: {
+        closest() {
+          return null
+        },
+      },
+      removedNodes: [row],
+    },
+  ])
+  assert.equal(row.attrs["data-shift-was-in-region"], ".workspace-content")
 })
 
 test("the page script parses with the helpers it calls", () => {

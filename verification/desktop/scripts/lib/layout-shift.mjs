@@ -235,15 +235,12 @@ export function observeShifts() {
   window.__boxes = []
   window.__shiftPhase = "load"
   window.__shiftWatch = { region: "", streaming: false, at: 0 }
-  if (document.documentElement) {
-    new MutationObserver((records) => {
-      const region = watch().region
-      if (!region) return
-      for (const record of records)
-        for (const node of record.removedNodes)
-          rememberRemoval(node, record.target, region)
-    }).observe(document.documentElement, { childList: true, subtree: true })
-  }
+  new MutationObserver((records) => {
+    const region = watch().region
+    if (!region) return
+    for (const record of records)
+      for (const node of record.removedNodes) rememberRemoval(node, record.target, region)
+  }).observe(document, { childList: true, subtree: true })
   if (
     typeof PerformanceObserver === "function" &&
     PerformanceObserver.supportedEntryTypes?.includes("layout-shift")
