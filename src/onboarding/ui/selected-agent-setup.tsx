@@ -213,9 +213,6 @@ function SelectedSetup({
         }
       >
         {downloads.outcome ? <p>{installationOutcomeText(downloads.outcome)}</p> : null}
-        {downloads.unavailable && readiness === "not-installed" ? (
-          <p>Couldn’t check downloads.</p>
-        ) : null}
         {readiness === "needs-authentication" && source.apiKeys && keyAgent ? (
           <AgentApiKeyForm
             agent={keyAgent}
