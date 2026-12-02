@@ -494,7 +494,7 @@ function DecisionPage({
   const ownField = useRef<HTMLInputElement>(null)
   const choicesRef = useRef<HTMLDivElement>(null)
   const ownAllowed = page ? page.field.freeText && !page.field.required : true
-  const [ownOpen, setOwnOpen] = useState(draft !== undefined && "own" in draft)
+  const ownOpen = draft !== undefined && "own" in draft
 
   const text = !page && draft ? answerTextOf(decision, draft) : undefined
   const ready = page
@@ -531,7 +531,6 @@ function DecisionPage({
         : [String(draft.choice)]
   const pick = (value: readonly string[]) => {
     if (sending && answering) return
-    setOwnOpen(false)
     if (multiple) setDraft({ picks: value.map(Number) })
     else if (value[0] !== undefined) setDraft({ choice: Number(value[0]) })
   }
@@ -679,10 +678,7 @@ function DecisionPage({
                       data-decisions-choice-own=""
                       onClick={() => {
                         if (ownOpen) ownField.current?.focus()
-                        else {
-                          setOwnOpen(true)
-                          setDraft({ own: "" })
-                        }
+                        else setDraft({ own: "" })
                       }}
                     >
                       Something else? Write it below.

@@ -341,3 +341,71 @@ it("lists each choice's facts under it, and says what the agent suggests and why
     "Claude suggests Yes two: Why yes on two.",
   )
 })
+
+it("gives a kept answer in the person's own words back in its field on Change", async () => {
+  const index = testIndex()
+  const field = (key: string) => ({
+    key,
+    prompt: `Which ${key}?`,
+    multiSelect: false,
+    freeText: true,
+    required: false,
+    options: [{ value: `${key}-a`, label: `${key} A` }],
+  })
+  const source = fakeSource({
+    ...index,
+    sessions: index.sessions.map((session) =>
+      session.id === "a"
+        ? summary("a", "desktop", 100, "needs-you", {
+            questions: [
+              {
+                key: "k1",
+                executionId: "e1",
+                questionId: "q1",
+                message: "Two things",
+                questions: [field("scope"), field("when")],
+              },
+            ],
+          })
+        : session,
+    ),
+  })
+  const store = testStore(source)
+  await store.dispatch(loadWorkspace())
+  store.dispatch(followWorkspace())
+  await settle()
+  await act(async () =>
+    root.render(
+      <Provider store={store}>
+        <ClockProvider now={() => 1_000} elapsed={() => 1_000}>
+          <DecisionsProvider source={undefined}>
+            <DecisionAnswersProvider>
+              <DecisionsHost open on={{ sessionId: "a" }} onClose={() => {}} />
+            </DecisionAnswersProvider>
+          </DecisionsProvider>
+        </ClockProvider>
+      </Provider>,
+    ),
+  )
+  const first = JSON.stringify(["k1", "scope"])
+  const page = () => find(`[data-decisions-decide='${first}']`, view())
+  await act(async () => find<HTMLElement>("[data-decisions-choice-own]", page()).click())
+  const input = find<HTMLInputElement>("[data-decisions-own]", page())
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set?.call(
+      input,
+      "Only the API",
+    )
+    input.dispatchEvent(new Event("input", { bubbles: true }))
+  })
+  await act(async () => find<HTMLButtonElement>("[data-decisions-send]", page()).click())
+  await act(async () =>
+    find<HTMLElement>(`[data-decisions-row='${first}']`, view()).click(),
+  )
+  await act(async () =>
+    find<HTMLButtonElement>("[data-decisions-change]", page()).click(),
+  )
+  expect(find<HTMLInputElement>("[data-decisions-own]", page()).value).toBe(
+    "Only the API",
+  )
+})
