@@ -71,7 +71,6 @@ const checks = {
             label: node.querySelector("span")?.textContent ?? "",
           })),
         )
-      // A failure is said under the person's message, not as a mark here.
       const failedRows = await page
         .locator(`${ui.desktop} [data-message-failed]`)
         .evaluateAll((nodes) =>

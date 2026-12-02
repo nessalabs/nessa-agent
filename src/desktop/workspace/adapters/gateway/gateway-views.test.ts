@@ -411,7 +411,6 @@ describe("a conversation view as a transcript", () => {
       errors: ["Provider overloaded (529)."],
       resend: "Refactor the parser",
     })
-    // The reply keeps how it ended for other readers, marked as said above it.
     const marked = transcript.messages.filter(
       (message) => "terminal" in message && message.terminal,
     ) as TurnMessage[]
@@ -446,6 +445,33 @@ describe("a conversation view as a transcript", () => {
       tries: 1,
       errors: ["The agent provider reported an error."],
       resend: "Refactor the parser",
+    })
+    expect(reply?.terminal?.onMessage).toBe(true)
+  })
+
+  it("offers Send again only for the person's own words", () => {
+    const fromAgent = transcriptFrom(
+      view("c", {
+        messages: [
+          turn({
+            executionId: "e1",
+            userText: "Report from a thread",
+            agent: { conversationId: "t", executionId: "x" },
+            status: "failed",
+            error: "The agent provider reported an error.",
+            parts: [textPart("Before the failure.", 0)],
+          }),
+        ],
+      }),
+      1,
+      at,
+      GATEWAY_NOW_MS,
+    )
+    const [user, reply] = fromAgent.messages as TurnMessage[]
+    expect(user?.retry).toEqual({
+      phase: "failed",
+      tries: 1,
+      errors: ["The agent provider reported an error."],
     })
     expect(reply?.terminal?.onMessage).toBe(true)
   })

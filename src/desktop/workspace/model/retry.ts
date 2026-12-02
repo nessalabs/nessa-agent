@@ -26,10 +26,6 @@ export interface RetryCaption {
   readonly atMs?: number
   /** Each different reason a try failed, once, oldest first. */
   readonly errors: readonly string[]
-  /**
-   * `failed` only: the person's words, which Send again sends as a new
-   * message. Absent when the message held more than text.
-   */
   readonly resend?: string
 }
 
@@ -97,7 +93,6 @@ export function retryCaption(
       ...(atMs === undefined ? {} : { atMs }),
       errors,
     }
-  // A failure is said under the person's message whether or not it was retried.
   if (latest.status === "failed") return { phase: "failed", tries, errors }
   if (tries === 1) return undefined
   switch (latest.status) {

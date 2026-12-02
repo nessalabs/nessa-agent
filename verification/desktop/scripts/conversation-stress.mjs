@@ -6215,10 +6215,6 @@ const steps = {
     const seen = await send(run, run.main.id, text, failures)
     await settled(run, run.main.id, seen, text, "failed", failures)
     await expectShown(run.page, SAYS.beforeFailure, failures)
-    // The scripted failure is a passing one, so the gateway sends it again
-    // (5 s, 10 s, 20 s) until the chain is spent. Then the failure is said
-    // once, under the person's message, in one row with Send again; the
-    // gateway's words are its tooltip, not drawn.
     const bubble = run.page.locator('[data-role="user"]', { hasText: text }).last()
     const row = bubble.locator("[data-message-failed]")
     const said = await row

@@ -626,12 +626,12 @@ export function transcriptFrom(
         ? undefined
         : clientDueAtMs(turn.retryAtMs, view.serverNowMs, receivedAtMs),
     )
-    // A sign-in refusal or a usage limit on a first try has its own card,
-    // which is its notice; a failure is said under the message otherwise.
     const ownCard =
       chain.length === 1 &&
       (turn.authenticationRequired !== undefined || turn.usageLimit !== undefined)
     const wordsAlone =
+      first.app === undefined &&
+      first.agent === undefined &&
       first.userText.trim() !== "" &&
       first.attachments.length === 0 &&
       first.files.length === 0 &&
@@ -692,9 +692,6 @@ export function transcriptFrom(
         ...(published.byExecution.get(attempt.executionId) ?? []).map(publishedPart),
       )
     }
-    // A try the gateway will send again has not ended for the person. A
-    // failure the person's message says (under its bubble) is not said again
-    // under the reply; the mark is kept for whoever else reads how it ended.
     const ended = showsTerminal(chain) ? turnTerminal(turn) : undefined
     const terminal =
       ended && retry?.phase === "failed" && user.parts.length > 0

@@ -135,6 +135,9 @@ export const Message = memo(function Message({
             <ChatPill sessionId={report.thread} />
             <span> {reportVerb(report.outcome)}</span>
           </p>
+          {message.retry?.phase === "failed" ? (
+            <FailedRow sessionId={sessionId} failed={message.retry} />
+          ) : null}
         </div>
       )
     return (
@@ -279,7 +282,6 @@ export const Message = memo(function Message({
  * sent it, when not the person, and where the gateway's retries of it stand.
  */
 function UserCaption({ message }: { message: TurnMessage }) {
-  // A failure is said under the bubble (`FailedRow`), not on this line.
   const retry = useRetryEntry(
     message.retry?.phase === "failed" ? undefined : message.retry,
   )
@@ -322,11 +324,6 @@ function TurnTerminalMark({ terminal }: { terminal: TurnTerminal }) {
   )
 }
 
-/**
- * Under the person's message, at its edge, when its turn failed: one word or
- * how many tries it took, and Send again on the same row. The gateway's words
- * are the row's tooltip, not part of it.
- */
 function FailedRow({ sessionId, failed }: { sessionId: string; failed: RetryCaption }) {
   const dispatch = useWorkspaceDispatch()
   const resend = failed.resend
