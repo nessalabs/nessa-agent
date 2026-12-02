@@ -625,12 +625,30 @@ export function transcriptFrom(
     if (!first || !turn) continue
     const input = inputId(first.executionId)
     const working = turn.status === "running" || turn.status === "queued"
-    const retry = retryCaption(
+    const stood = retryCaption(
       chain,
       turn.retryAtMs === undefined
         ? undefined
         : clientDueAtMs(turn.retryAtMs, view.serverNowMs, receivedAtMs),
     )
+    const ownCard =
+      chain.length === 1 &&
+      (turn.authenticationRequired !== undefined || turn.usageLimit !== undefined)
+    const wordsAlone =
+      first.app === undefined &&
+      first.agent === undefined &&
+      first.userText.trim() !== "" &&
+      first.attachments.length === 0 &&
+      first.files.length === 0 &&
+      (first.uploads ?? []).length === 0
+    const retry =
+      stood?.phase !== "failed"
+        ? stood
+        : ownCard
+          ? undefined
+          : wordsAlone
+            ? { ...stood, resend: first.userText }
+            : stood
     const user: TurnMessage = {
       id: input,
       role: "user",
@@ -679,17 +697,10 @@ export function transcriptFrom(
         ...(published.byExecution.get(attempt.executionId) ?? []).map(publishedPart),
       )
     }
-    // A try the gateway will send again has not ended for the person: its
-    // failure is said once, in the caption, until no retry waits.
     const ended = showsTerminal(chain) ? turnTerminal(turn) : undefined
     const terminal =
-      ended &&
-      retry?.phase === "failed" &&
-      first.userText.trim() &&
-      first.attachments.length === 0 &&
-      first.files.length === 0 &&
-      (first.uploads ?? []).length === 0
-        ? { ...ended, resend: first.userText }
+      ended && retry?.phase === "failed" && user.parts.length > 0
+        ? { ...ended, onMessage: true as const }
         : ended
     const usageLimit =
       turn.usageLimit === undefined

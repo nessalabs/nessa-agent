@@ -1488,6 +1488,68 @@ async fn a_person_choosing_codex_cancel_ends_the_turn_and_leaves_the_session_ope
 }
 
 #[tokio::test]
+async fn a_codex_review_declined_with_cancel_ends_the_turn_and_leaves_the_session_open() {
+    let _slot = process_test_slot().await;
+    let (root, mut config, model) = codex_configuration("declined-cancel-only", 16);
+    config.execution_timeout = None;
+    let clock = manual_clock(&mut config);
+    let binding = CodexAcpProvider::new(
+        config,
+        &model,
+        TokenLimits::new(900, 100).unwrap(),
+        Arc::new(RecordingAudit::default()),
+    )
+    .unwrap();
+    let mut opened = binding
+        .open(ProviderOpenRequest::without_startup_control(None))
+        .await
+        .unwrap();
+    let active = start(&opened, "write").await;
+    let updates = until_finished(&mut opened).await;
+    assert!(
+        updates
+            .iter()
+            .all(|update| !matches!(update, ExecutionUpdate::PermissionRequested { .. })),
+        "an unreadable review is declined without a card: {updates:?}"
+    );
+    assert!(
+        matches!(
+            updates.last(),
+            Some(ExecutionUpdate::Finished(ExecutionOutcome::Cancelled))
+        ),
+        "the declining cancel ends the turn: {updates:?}"
+    );
+    assert_eq!(
+        promptly(active).await.unwrap(),
+        Ok(ExecutionOutcome::Cancelled)
+    );
+    let wire: serde_json::Value = serde_json::from_str(
+        &std::fs::read_to_string(root.path().join("permission-outcome")).unwrap(),
+    )
+    .unwrap();
+    assert_eq!(wire["outcome"]["optionId"], "cancel");
+    let again = start(&opened, "again").await;
+    let second = next_until_finished(
+        &mut opened,
+        "the session stayed open after a declining cancel",
+    )
+    .await;
+    assert!(
+        second.iter().any(|update| matches!(
+            update,
+            ExecutionUpdate::Message(chunk) if chunk.as_str() == "turn-2-open"
+        )),
+        "the session stayed open after a declining cancel: {second:?}"
+    );
+    assert_eq!(
+        promptly(again).await.unwrap(),
+        Ok(ExecutionOutcome::Completed)
+    );
+    close(&clock, &opened).await;
+    assert_gone(&root, "pid");
+}
+
+#[tokio::test]
 async fn a_person_choosing_codex_decline_then_an_unasked_cancel_ends_the_session() {
     let _slot = process_test_slot().await;
     let (root, mut config, model) = codex_configuration("deadline-decline-unasked-cancel", 16);

@@ -14,6 +14,7 @@ use tokio::{sync::watch, task::AbortHandle};
 use uuid::Uuid;
 
 #[cfg(any(unix, test))]
+use super::budget::{GithubBudget, GithubRead};
 use super::ports::StoreUnavailable;
 use super::ports::{
     ApiFailure, AuditUnavailable, DeviceCode, EndCause, GithubAccess, GithubApi, GithubAudit,
@@ -65,6 +66,7 @@ struct Inner {
     changes: Mutex<Option<(u64, Arc<tokio::sync::Mutex<()>>)>>,
     sign_ins: AtomicU64,
     state: Mutex<State>,
+    budget: GithubBudget,
 }
 
 enum State {
@@ -170,6 +172,7 @@ impl GithubConnections {
                 changes: Mutex::new(None),
                 sign_ins: AtomicU64::new(1),
                 state: Mutex::new(state),
+                budget: GithubBudget::default(),
             }),
         }
     }
@@ -222,8 +225,19 @@ impl GithubConnections {
         &self,
         repository: &GithubRepository,
         kind: GithubReadKind,
-        mut stop: watch::Receiver<bool>,
+        stop: watch::Receiver<bool>,
     ) -> Result<Value, GithubReadError> {
+        self.read_dated(repository, kind, stop)
+            .await
+            .map(|read| read.value)
+    }
+
+    pub async fn read_dated(
+        &self,
+        repository: &GithubRepository,
+        kind: GithubReadKind,
+        mut stop: watch::Receiver<bool>,
+    ) -> Result<GithubRead, GithubReadError> {
         let generation = self
             .inner
             .access
@@ -251,17 +265,33 @@ impl GithubConnections {
             }
             _ => return Err(GithubReadError::NotConnected),
         };
-        let answer = tokio::select! {
+        let key = repository.path(kind).ok();
+        let sent = self
+            .inner
+            .budget
+            .begin(&token, key.as_deref(), self.inner.timer.now())
+            .map_err(GithubReadError::Api)?;
+        let etag = sent.as_ref().map(|sent| sent.etag().to_owned());
+        let response = tokio::select! {
             biased;
             _ = stop.wait_for(|stopped| *stopped) => return Err(GithubReadError::Cancelled),
-            answer = self.inner.api.read_repository(&token, repository, kind) => answer,
+            response = self.inner.api.read_repository(&token, repository, kind, etag.as_deref()) => response,
         };
         // A new unlock has an independent change gate. Its progress does not
         // make this departed generation's response available to the agent.
         if self.inner.access.generation() != Some(generation) {
             return Err(GithubReadError::NotConnected);
         }
-        answer.map_err(GithubReadError::Api)
+        self.inner
+            .budget
+            .land(
+                &token,
+                key.as_deref(),
+                sent,
+                response,
+                self.inner.timer.now(),
+            )
+            .map_err(GithubReadError::Api)
     }
 
     /// Read the signed-in person's own installations within the vault
@@ -287,11 +317,19 @@ impl GithubConnections {
             }
             _ => return Err(GithubReadError::NotConnected),
         };
-        let answer = self.inner.api.read_user(&token, read).await;
+        self.inner
+            .budget
+            .begin(&token, None, self.inner.timer.now())
+            .map_err(GithubReadError::Api)?;
+        let response = self.inner.api.read_user(&token, read).await;
         if self.inner.access.generation() != Some(generation) {
             return Err(GithubReadError::NotConnected);
         }
-        answer.map_err(GithubReadError::Api)
+        self.inner
+            .budget
+            .land(&token, None, None, response, self.inner.timer.now())
+            .map(|read| read.value)
+            .map_err(GithubReadError::Api)
     }
 
     /// Restore encrypted persistence after an explicit vault unlock. No provider call.

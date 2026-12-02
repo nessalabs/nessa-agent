@@ -9,8 +9,8 @@ mod sync;
 pub use briefs::{BriefRow, BriefState, LeadBriefs};
 pub use linked_work::{
     LinkedError, LinkedRead, LinkedWorkNotifier, LinkedWorkReads, LinkedWorkSource, Refresh,
-    SignInMark, FRESH_MS, FRESH_WHILE_RUNNING_MS, MAX_FETCHES, RATE_LIMIT_PAUSE_MS,
-    REFRESH_FLOOR_MS,
+    SignInMark, FRESH_MS, FRESH_WHILE_RUNNING_MS, LINKED_WORK_EVENTS, MAX_FETCHES,
+    RATE_LIMIT_PAUSE_MS, REFRESH_FLOOR_MS,
 };
 pub use outbox::{NoteOutbox, OpenLead, OutboxRow, OutboxState, Reowed};
 pub use ports::{

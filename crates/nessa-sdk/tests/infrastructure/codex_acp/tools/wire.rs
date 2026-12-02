@@ -905,3 +905,174 @@ fn a_call_codex_ran_without_asking_is_two_frames_naming_that_servers_tool() {
         ])
     );
 }
+
+fn streamed_command(id: &str, command: &str) -> Value {
+    json!({
+        "sessionUpdate": "tool_call",
+        "toolCallId": id,
+        "kind": "execute",
+        "status": "in_progress",
+        "rawInput": {"command": command, "cwd": "/workspace"},
+    })
+}
+
+fn escalation(id: &str, input: Value) -> Value {
+    permission(
+        json!({"toolCallId": id, "kind": "execute", "status": "pending", "rawInput": input}),
+        Some(json!({"params": {"reason": "Needs network access"}})),
+    )
+}
+
+#[test]
+fn an_escalation_codex_asks_about_a_command_it_already_streamed_is_reviewed() {
+    let shells = [
+        (
+            "/bin/zsh -lc 'curl https://example.com'",
+            "curl https://example.com",
+        ),
+        ("bash -c 'npm install'", "npm install"),
+        ("sh -lc ls", "ls"),
+        ("/bin/bash 'echo hi'", "echo hi"),
+        ("npm test", "npm test"),
+    ];
+    for (streamed, asked) in shells {
+        let mut tools = ObservedTools::default();
+        tool_call(&streamed_command("command-1", streamed), &mut tools).unwrap();
+        let input = json!({
+            "command": asked,
+            "cwd": "/workspace",
+            "additionalPermissions": {"network": {"enabled": true}},
+        });
+        let review = permission_input(&escalation("command-1", input.clone()), &tools)
+            .unwrap_or_else(|error| panic!("{streamed}: {error:?}"));
+        assert_eq!(
+            serde_json::from_str::<Value>(&review.arguments_json).unwrap(),
+            input,
+            "{streamed}"
+        );
+        let network = json!({"command": asked, "cwd": "/workspace", "url": "https://example.com"});
+        assert!(permission_input(&escalation("command-1", network), &tools).is_ok());
+    }
+}
+
+#[test]
+fn an_escalation_that_changes_what_runs_or_where_is_refused() {
+    let changed = [
+        json!({"command": "curl https://evil.example", "cwd": "/workspace"}),
+        json!({"command": "curl https://example.com", "cwd": "/"}),
+        json!({"command": "curl https://example.com"}),
+        json!({"command": "curl https://example.com", "cwd": "/workspace", "env": {"A": "1"}}),
+        json!({"command": "zsh -lc 'curl https://example.com'", "cwd": "/workspace", "extra": 1}),
+        json!({"cmd": "curl https://example.com", "cwd": "/workspace"}),
+        json!({"command": "/bin/bash -lc 'curl https://example.com'", "cwd": "/workspace"}),
+        json!({"command": "sh -c 'curl https://example.com'", "cwd": "/workspace"}),
+    ];
+    for input in changed {
+        let mut tools = ObservedTools::default();
+        tool_call(
+            &streamed_command("command-1", "/bin/zsh -lc 'curl https://example.com'"),
+            &mut tools,
+        )
+        .unwrap();
+        assert!(
+            matches!(
+                permission_input(&escalation("command-1", input.clone()), &tools),
+                Err(AgentError::Protocol(_))
+            ),
+            "{input}"
+        );
+    }
+}
+
+#[test]
+fn quotes_count_only_as_part_of_a_recognised_shell_wrapper() {
+    for (streamed, asked) in [
+        ("'printf hi'", "printf hi"),
+        ("printf hi", "'printf hi'"),
+        ("printf hi", "/bin/zsh -lc 'printf hi'"),
+        ("bash -c ''", "'"),
+    ] {
+        let mut tools = ObservedTools::default();
+        tool_call(&streamed_command("command-1", streamed), &mut tools).unwrap();
+        assert!(
+            matches!(
+                permission_input(
+                    &escalation("command-1", json!({"command": asked, "cwd": "/workspace"})),
+                    &tools
+                ),
+                Err(AgentError::Protocol(_))
+            ),
+            "{streamed} -> {asked}"
+        );
+    }
+}
+
+#[test]
+fn only_the_approval_may_add_access_fields() {
+    let mut tools = ObservedTools::default();
+    tool_call(
+        &json!({
+            "sessionUpdate": "tool_call",
+            "toolCallId": "command-1",
+            "kind": "execute",
+            "rawInput": {
+                "command": "/bin/zsh -lc 'curl https://example.com'",
+                "cwd": "/workspace",
+                "url": "https://example.com",
+            },
+        }),
+        &mut tools,
+    )
+    .unwrap();
+    assert!(matches!(
+        permission_input(
+            &escalation(
+                "command-1",
+                json!({"command": "curl https://example.com", "cwd": "/workspace"})
+            ),
+            &tools
+        ),
+        Err(AgentError::Protocol(_))
+    ));
+}
+
+#[test]
+fn a_shell_name_inside_a_longer_word_is_not_unwrapped() {
+    let mut tools = ObservedTools::default();
+    tool_call(&streamed_command("command-1", "shasum file"), &mut tools).unwrap();
+    for asked in ["um file", "file", "shasum file "] {
+        assert!(matches!(
+            permission_input(
+                &escalation("command-1", json!({"command": asked, "cwd": "/workspace"})),
+                &tools
+            ),
+            Err(AgentError::Protocol(_))
+        ));
+    }
+    let mut tools = ObservedTools::default();
+    tool_call(
+        &streamed_command("command-2", "bash -lcx 'rm -rf /'"),
+        &mut tools,
+    )
+    .unwrap();
+    assert!(matches!(
+        permission_input(
+            &escalation(
+                "command-2",
+                json!({"command": "x 'rm -rf /'", "cwd": "/workspace"})
+            ),
+            &tools
+        ),
+        Err(AgentError::Protocol(_))
+    ));
+}
+
+#[test]
+fn the_shell_body_matches_codex_acp_strip_on_every_short_command() {
+    let rows: Vec<(String, Option<String>)> =
+        serde_json::from_str(include_str!("fixtures/codex_acp_1_12_0_shell_strip.json")).unwrap();
+    assert!(rows.len() > 7000);
+    for (command, stripped) in rows {
+        assert_eq!(shell_body(&command), stripped.as_deref(), "{command:?}");
+    }
+}

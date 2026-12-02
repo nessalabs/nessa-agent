@@ -5715,6 +5715,8 @@ pub struct Issue {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub parent_id: Option<String>,
     pub external: Vec<IssueExternal>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mirror_of: Option<IssueExternal>,
     pub created_by: IssueActor,
     pub created_at: u64,
     pub updated_at: u64,
@@ -6121,6 +6123,8 @@ pub struct IssueCard {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub parent_id: Option<String>,
     pub external: Vec<IssueExternal>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mirror_of: Option<IssueExternal>,
     pub created_by: IssueActor,
     pub created_at: u64,
     pub updated_at: u64,

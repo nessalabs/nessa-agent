@@ -98,10 +98,66 @@ const MAX_RETAINED_INPUT_BYTES: usize = 1024 * 1024;
 fn same_input(retained: &str, incoming: &Value) -> Result<(), AgentError> {
     let original: Value =
         serde_json::from_str(retained).map_err(|_| protocol("invalid retained tool input"))?;
-    if original != *incoming {
-        return Err(protocol("tool input changed"));
+    if original == *incoming || same_command(&original, incoming) {
+        return Ok(());
     }
-    Ok(())
+    Err(protocol("tool input changed"))
+}
+
+const COMMAND_ACCESS_FIELDS: [&str; 2] = ["additionalPermissions", "url"];
+
+fn same_command(streamed: &Value, asked: &Value) -> bool {
+    let (Some(streamed), Some(asked)) = (streamed.as_object(), asked.as_object()) else {
+        return false;
+    };
+    let (Some(ran), Some(named)) = (
+        streamed.get("command").and_then(Value::as_str),
+        asked.get("command").and_then(Value::as_str),
+    ) else {
+        return false;
+    };
+    if ran != named && shell_body(ran) != Some(named) {
+        return false;
+    }
+    streamed
+        .iter()
+        .all(|(field, value)| field == "command" || asked.get(field) == Some(value))
+        && asked.keys().all(|field| {
+            streamed.contains_key(field) || COMMAND_ACCESS_FIELDS.contains(&field.as_str())
+        })
+}
+
+fn shell_body(command: &str) -> Option<&str> {
+    let rest = without_shell(command)?;
+    if rest.starts_with('\'') && rest.ends_with('\'') {
+        Some(rest.get(1..rest.len() - 1).unwrap_or(""))
+    } else {
+        Some(rest)
+    }
+}
+
+fn without_shell(command: &str) -> Option<&str> {
+    let path = command.strip_prefix("/bin/").unwrap_or(command);
+    let after_shell = ["bash", "zsh", "sh"]
+        .iter()
+        .find_map(|shell| path.strip_prefix(shell))?;
+    let arguments = after_shell.trim_start();
+    if arguments.len() == after_shell.len() {
+        return None;
+    }
+    let Some(flags) = arguments.strip_prefix('-') else {
+        return Some(arguments);
+    };
+    let end = flags
+        .find(|letter| letter != 'l' && letter != 'c')
+        .unwrap_or(flags.len());
+    let after_flags = &flags[end..];
+    let rest = after_flags.trim_start();
+    if end > 0 && rest.len() < after_flags.len() {
+        Some(rest)
+    } else {
+        Some(arguments)
+    }
 }
 
 fn new_input(

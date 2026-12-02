@@ -491,6 +491,8 @@ export const RAISE_REVIEWS = 3
 const TOOL = "report_rows"
 export const PROVIDER_REVIEW = "Report the rows"
 export const PROVIDER_TOOL = TOOL
+export const OPENCODE_REVIEW = "read"
+export const CODEX_REVIEW = "Node version"
 
 const review = (title, args, allowedText, deniedText = SAYS.denied) => ({
   do: "permission",
@@ -618,8 +620,26 @@ export function stressScenario({
         when: STRESS.providerTool,
         steps: [
           ...(agent === "opencode"
-            ? [{ do: "opencode-read" }, { do: "text", chunks: [providerToolReply] }]
-            : [review(PROVIDER_REVIEW, {}, providerToolReply)]),
+            ? [
+                {
+                  do: "opencode-resource-review",
+                  on: {
+                    "allow-once": [{ do: "text", chunks: [providerToolReply] }],
+                    "deny-once": [{ do: "text", chunks: [SAYS.denied] }],
+                  },
+                },
+              ]
+            : agent === "codex"
+              ? [
+                  {
+                    do: "version-review",
+                    on: {
+                      "allow-once": [{ do: "text", chunks: [providerToolReply] }],
+                      "deny-once": [{ do: "text", chunks: [SAYS.denied] }],
+                    },
+                  },
+                ]
+              : [review(PROVIDER_REVIEW, {}, providerToolReply)]),
           { do: "end" },
         ],
       },
