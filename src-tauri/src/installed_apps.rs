@@ -507,8 +507,9 @@ impl InstalledApps {
     /// Grant `app_id` the `request` it asks for, or take it away. Its host,
     /// running or not, reads the change from its launcher. Running its own
     /// program is granted only for the bytes `consented` names, the ones the
-    /// person said yes to, and the app is stopped before that grant moves
-    /// either way; taking it away also removes the app's credential.
+    /// person said yes to, and the app is stopped before that grant is
+    /// given. Taking it away is written first, so a running host ends its
+    /// program on its own, then the app's credential goes and it is stopped.
     pub fn set_grant(
         &self,
         app_id: &str,
@@ -530,16 +531,14 @@ impl InstalledApps {
                 return Err(format!("{app_id} does not ask for {}", request.as_str()));
             }
             let digest = package.digest();
-            if request == DesktopRequest::LocalCode {
-                if on && consented != Some(digest.as_str()) {
+            let local_code = request == DesktopRequest::LocalCode;
+            if local_code && on {
+                if consented != Some(digest.as_str()) {
                     return Err(format!(
                         "{app_id} changed while you were asked; turn it on again"
                     ));
                 }
                 self.launchers.stop(app_id)?;
-                if !on {
-                    self.launchers.forget_credential(app_id)?;
-                }
             }
             let mut granted = self
                 .held_grants(app_id)
@@ -556,9 +555,14 @@ impl InstalledApps {
                 Some(DesktopGrants::new(digest, granted)),
                 GrantCause::Settings,
             )?;
-        }
-        if request == DesktopRequest::LocalCode {
-            self.system.changed();
+            if local_code && !on {
+                let forgotten = self.launchers.forget_credential(app_id);
+                let stopped = self.launchers.stop(app_id);
+                self.system.changed();
+                forgotten.and(stopped)?;
+            } else if local_code {
+                self.system.changed();
+            }
         }
         self.grants(app_id)
     }
@@ -1523,6 +1527,90 @@ mod tests {
             clock,
         );
         (dir, system, apps)
+    }
+
+    /// Real launchers whose `stop` never finishes in time.
+    struct StopTimesOut(AppLaunchers);
+
+    impl Launchers for StopTimesOut {
+        fn place(&self, package: &VerifiedPackage) -> Result<(), String> {
+            self.0.place(package)
+        }
+        fn launch(&self, app: &str) -> Result<(), String> {
+            self.0.launch(app)
+        }
+        fn stop(&self, app: &str) -> Result<(), String> {
+            Err(format!("{app} did not stop in time"))
+        }
+        fn remove(&self, app: &str) -> Result<(), String> {
+            self.0.remove(app)
+        }
+        fn placed(&self) -> Vec<String> {
+            self.0.placed()
+        }
+        fn running(&self) -> Vec<String> {
+            self.0.running()
+        }
+        fn keep_credential(&self, app: &str, record: &[u8]) -> Result<(), String> {
+            self.0.keep_credential(app, record)
+        }
+        fn credential(&self, app: &str) -> Option<Vec<u8>> {
+            self.0.credential(app)
+        }
+        fn record(&self, app: &str) -> Option<VerifiedPackage> {
+            self.0.record(app)
+        }
+        fn forget_credential(&self, app: &str) -> Result<(), String> {
+            self.0.forget_credential(app)
+        }
+        fn keep_grants(&self, app: &str, grants: &[u8]) -> Result<(), String> {
+            self.0.keep_grants(app, grants)
+        }
+        fn grants(&self, app: &str) -> Option<Vec<u8>> {
+            self.0.grants(app)
+        }
+        fn set_aside_decisions(&self, app: &str) -> Result<(), String> {
+            self.0.set_aside_decisions(app)
+        }
+        fn aside_decisions(&self) -> Result<Vec<(String, Vec<u8>)>, String> {
+            self.0.aside_decisions()
+        }
+        fn forget_aside_decisions(&self, app: &str) -> Result<(), String> {
+            self.0.forget_aside_decisions(app)
+        }
+    }
+
+    #[test]
+    fn turning_local_code_off_is_written_even_when_the_app_will_not_stop() {
+        let (dir, system, apps) = host();
+        let (package, digest) = starter_with("notes", Some(ServerRuntime::Node));
+        apps.place("notes", package, &digest).unwrap();
+        apps.set_grant("notes", "localCode", true, Some(&digest))
+            .unwrap();
+        apps.hand_credential("notes", "secret".into(), None)
+            .unwrap();
+        drop(apps);
+        let launchers = AppLaunchers::new(
+            Layout::Folder,
+            dir.path().join("apps"),
+            None,
+            dir.path().join("nessa-app-host"),
+            None,
+        );
+        let apps = InstalledApps::new(
+            Arc::new(StopTimesOut(launchers)),
+            system,
+            policy(),
+            Arc::new(Kept::default()),
+            place(),
+            clock(),
+        );
+        assert!(apps.set_grant("notes", "localCode", false, None).is_err());
+        assert!(apps.grants("notes").unwrap().granted.is_empty());
+        assert!(!dir.path().join("apps/notes/credential.json").exists());
+        assert!(apps
+            .set_grant("notes", "localCode", true, Some(&digest))
+            .is_err());
     }
 
     #[test]
