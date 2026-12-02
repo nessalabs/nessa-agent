@@ -145,6 +145,7 @@ invocations: [
                     failure: None,
                     session_state: Usable,
                 },
+                usage: None,
             },
         ),
         local_cancellation: None,
