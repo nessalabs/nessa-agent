@@ -1,17 +1,71 @@
+import { createHash, randomUUID } from "node:crypto"
 import { expect, it } from "vitest"
-import { createAppsApi } from "./apps-api.js"
+import { APP_TRANSFER_PART_BYTES, createAppsApi } from "./apps-api.js"
 
+/**
+ * A gateway that answers each method from `answers` in turn, except the
+ * transfer methods, which it serves itself as the gateway does: parts in
+ * order, the whole checked against the begin. `sent` holds each completed
+ * upload's bytes by id; `held` is what a read serves.
+ */
 function requester(answers: unknown[]) {
   const asked: [string, unknown][] = []
+  const parts: { method: string; params: Record<string, unknown> }[] = []
+  const open = new Map<string, { size: number; digest: string; bytes: Buffer }>()
+  const sent = new Map<string, Buffer>()
+  const held = new Map<string, Buffer>()
   return {
     asked,
+    parts,
+    sent,
+    held,
     session: {
-      request: async (method: string, params: unknown) => {
+      request: async (method: string, params: Record<string, unknown>) => {
+        if (method.startsWith("apps.transfer")) {
+          parts.push({ method, params })
+          if (method === "apps.transferBegin") {
+            const transferId = randomUUID()
+            open.set(transferId, {
+              size: params.size as number,
+              digest: params.digest as string,
+              bytes: Buffer.alloc(0),
+            })
+            return { transferId }
+          }
+          if (method === "apps.transferWrite") {
+            const upload = open.get(params.transferId as string)!
+            expect(params.offset).toBe(upload.bytes.length)
+            const data = Buffer.from(params.data as string, "base64")
+            expect(data.length).toBeLessThanOrEqual(APP_TRANSFER_PART_BYTES)
+            upload.bytes = Buffer.concat([upload.bytes, data])
+            if (params.last) {
+              expect(upload.bytes.length).toBe(upload.size)
+              expect(createHash("sha256").update(upload.bytes).digest("hex")).toBe(
+                upload.digest,
+              )
+              sent.set(params.transferId as string, upload.bytes)
+            }
+            return { received: upload.bytes.length, complete: params.last }
+          }
+          const bytes = held.get(params.transferId as string)!
+          const offset = params.offset as number
+          return {
+            offset,
+            data: bytes
+              .subarray(offset, offset + (params.maxBytes as number))
+              .toString("base64"),
+          }
+        }
         asked.push([method, params])
         return answers.shift()
       },
     },
   }
+}
+
+/** The bytes a transfer named in `params[key]` carried, as text. */
+function carried(sent: Map<string, Buffer>, params: unknown, key: string): string {
+  return sent.get((params as Record<string, string>)[key])!.toString()
 }
 
 it("lists and untrusts apps on their own methods", async () => {
@@ -52,7 +106,7 @@ const review = {
 const pkg = { manifest: "e30=", assets: [{ path: "index.html", bytes: "PHA+" }] }
 
 it("makes, reviews, installs, lists, reads and removes installed apps", async () => {
-  const { asked, session } = requester([
+  const { asked, sent, session } = requester([
     { package: pkg, review },
     review,
     { requestId: "r1", app: { appId: "notes", packageVersion: "1.0.0" } },
@@ -74,12 +128,51 @@ it("makes, reviews, installs, lists, reads and removes installed apps", async ()
   await expect(apps.uninstall("notes", "r2")).resolves.toBeUndefined()
   expect(asked).toEqual([
     ["apps.starter", { appId: "notes", packageVersion: "1.0.0" }],
-    ["apps.review", { package: pkg }],
-    ["apps.install", { requestId: "r1", package: pkg, reviewedDigest: digest }],
+    ["apps.review", { transfer: expect.any(String) }],
+    [
+      "apps.install",
+      { requestId: "r1", transfer: expect.any(String), reviewedDigest: digest },
+    ],
     ["apps.installed", {}],
     ["apps.read", { appId: "notes" }],
     ["apps.uninstall", { requestId: "r2", appId: "notes" }],
   ])
+  // Review and install send the package itself, as its JSON, in parts.
+  expect(JSON.parse(carried(sent, asked[1]![1], "transfer"))).toEqual(pkg)
+  expect(JSON.parse(carried(sent, asked[2]![1], "transfer"))).toEqual(pkg)
+})
+
+it("sends a package past one part in order and reads a held answer back whole", async () => {
+  const large = {
+    manifest: "e30=",
+    assets: [{ path: "index.html", bytes: Buffer.alloc(100_000, 7).toString("base64") }],
+  }
+  const json = Buffer.from(JSON.stringify(large))
+  const answer = {
+    transfer: {
+      transferId: randomUUID(),
+      size: json.length,
+      digest: createHash("sha256").update(json).digest("hex"),
+    },
+    review,
+  }
+  const { asked, parts, sent, held, session } = requester([
+    { requestId: "r1", app: { appId: "notes", packageVersion: "1.0.0" } },
+    answer,
+    { ...answer, transfer: { ...answer.transfer, digest: "b".repeat(64) } },
+  ])
+  held.set(answer.transfer.transferId, json)
+  const apps = createAppsApi(session as never)
+  await apps.install(large, digest, "r1")
+  expect(JSON.parse(carried(sent, asked[0]![1], "transfer"))).toEqual(large)
+  const writes = parts.filter((part) => part.method === "apps.transferWrite")
+  expect(writes.length).toBe(Math.ceil(json.length / APP_TRANSFER_PART_BYTES))
+  expect(writes.map((part) => part.params.last)).toEqual(
+    writes.map((_, index) => index === writes.length - 1),
+  )
+  await expect(apps.read("notes")).resolves.toEqual({ package: large, review })
+  // Bytes that are not the digest named are refused.
+  await expect(apps.read("notes")).rejects.toThrow()
 })
 
 it("refuses installed-app answers that are not the documented shape", async () => {
@@ -168,7 +261,7 @@ it("asks for a dynamic starter and reads the server its review names", async () 
 })
 
 it("asks for a page's starter with the page and checks the answer", async () => {
-  const { asked, session } = requester([{ package: pkg, review }, { package: pkg }])
+  const { asked, sent, session } = requester([{ package: pkg, review }, { package: pkg }])
   const apps = createAppsApi(session as never)
   await expect(apps.pageStarter("notes", "1.0.0", "PGgxPg==")).resolves.toEqual({
     package: pkg,
@@ -176,8 +269,9 @@ it("asks for a page's starter with the page and checks the answer", async () => 
   })
   expect(asked[0]).toEqual([
     "apps.starter",
-    { appId: "notes", packageVersion: "1.0.0", page: "PGgxPg==" },
+    { appId: "notes", packageVersion: "1.0.0", pageTransfer: expect.any(String) },
   ])
+  expect(carried(sent, asked[0]![1], "pageTransfer")).toBe("<h1>")
   await expect(apps.pageStarter("notes", "1.0.0", "PGgxPg==")).rejects.toThrow()
 })
 

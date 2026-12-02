@@ -383,10 +383,13 @@ async fn an_uninstall_and_a_reinstall_at_once_never_remove_what_was_not_named() 
 }
 
 #[tokio::test]
-async fn a_package_outside_the_inline_limits_is_too_large() {
+async fn a_package_outside_the_profile_is_too_large() {
     let (_folder, apps, _audit) = apps();
     let starter = apps.starter("notes".into(), "1.0.0".into(), None).unwrap();
-    let big = edited(&starter.package, &vec![b'a'; 45 * 1024]);
+    let big = edited(
+        &starter.package,
+        &vec![b'a'; nessa_app_package::MAX_PACKAGE_BYTES],
+    );
     assert_eq!(apps.review(&big), Err(AppsError::PackageTooLarge));
 }
 
@@ -904,11 +907,12 @@ async fn uninstalling_an_app_deletes_its_conversations_before_it_goes() {
 }
 
 #[tokio::test]
-async fn a_published_page_becomes_a_static_app_within_the_inline_limit() {
+async fn a_published_page_becomes_a_static_app_within_the_profile() {
     let (_folder, apps, _audit) = apps();
+    // Past one socket frame, so it travels in parts, and installs.
     let page = format!(
         "<!doctype html><title>Report</title>{}",
-        "x".repeat(40 * 1024)
+        "x".repeat(512 * 1024)
     );
     let checked = apps
         .page_starter("report".into(), "1.0.0".into(), page.as_bytes())
@@ -916,8 +920,28 @@ async fn a_published_page_becomes_a_static_app_within_the_inline_limit() {
     assert_eq!(apps.review(&checked.package), Ok(checked.review.clone()));
     assert!(checked.review.server.is_none());
     assert_eq!(
-        apps.page_starter("report".into(), "1.0.0".into(), &vec![b'a'; 45 * 1024])
-            .map(|checked| checked.review),
+        apps.install(
+            owner(),
+            "r".into(),
+            &checked.package,
+            &checked.review.digest
+        )
+        .await
+        .map(|app| app.app_id),
+        Ok("report".to_owned())
+    );
+    let read = apps
+        .read(ExtensionAppId::new("report").unwrap())
+        .await
+        .unwrap();
+    assert_eq!(read.review, checked.review);
+    assert_eq!(
+        apps.page_starter(
+            "report".into(),
+            "1.0.0".into(),
+            &vec![b'a'; nessa_app_package::MAX_PACKAGE_BYTES]
+        )
+        .map(|checked| checked.review),
         Err(AppsError::PackageTooLarge)
     );
 }

@@ -1,4 +1,6 @@
-//! Bounded inline authoring exchange. The package verifier still owns the bytes.
+//! The package profile: how large an app package may be, and the smaller cut
+//! that travels inline in one socket frame. The package verifier still owns
+//! the bytes.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -9,14 +11,23 @@ use crate::{
     ServerRuntime, VerifiedPackage, MAX_PATH_BYTES,
 };
 
-const MAX_INLINE_BYTES: usize = 44 * 1024;
-const MAX_INLINE_ASSETS: usize = 8;
+/// The most decoded bytes one app package holds, manifest and files
+/// together: the one owner of how large an app may be. A package past one
+/// socket frame travels in parts.
+pub const MAX_PACKAGE_BYTES: usize = 2 * 1024 * 1024;
+/// The most files one package holds.
+pub const MAX_PACKAGE_ASSETS: usize = 8;
+/// The most decoded bytes of a package that travels inline, in one 64 KiB
+/// socket frame with the rest of its request. Larger ones travel in parts.
+pub const MAX_INLINE_BYTES: usize = 44 * 1024;
 /// The largest page [`scaffold_inline_page_package`] takes under any app id
-/// of up to 64 bytes and a version of up to 16: the inline profile less what
-/// the starter adds around the page. A client offers to install a page only
-/// up to this size.
-pub const MAX_INLINE_PAGE_BYTES: usize = 40 * 1024;
-const MAX_ENCODED_BYTES: usize = MAX_INLINE_BYTES.div_ceil(3) * 4;
+/// of up to 64 bytes and a version of up to 16: the profile less what the
+/// starter adds around the page. A client offers to install a page only up
+/// to this size.
+pub const MAX_PAGE_BYTES: usize = MAX_PACKAGE_BYTES - 4 * 1024;
+/// The longest base64 field of a package in the profile.
+pub const MAX_ENCODED_BYTES: usize = MAX_PACKAGE_BYTES.div_ceil(3) * 4;
+const MAX_INLINE_ENCODED_BYTES: usize = MAX_INLINE_BYTES.div_ceil(3) * 4;
 
 /// One held asset in the inline authoring profile.
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -25,7 +36,8 @@ pub struct InlineAsset {
     pub bytes_base64: String,
 }
 
-/// Held bytes for a small static app. This is not an installed app or a grant.
+/// Held bytes for an app, base64 as the wire carries them. This is not an
+/// installed app or a grant.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct InlinePackage {
     pub manifest_base64: String,
@@ -120,7 +132,7 @@ pub fn encode_inline_package(package: &VerifiedPackage) -> Result<InlinePackage,
         total = checked_total(total, bytes.len())?;
         count += 1;
     }
-    if count > MAX_INLINE_ASSETS {
+    if count > MAX_PACKAGE_ASSETS {
         return Err(InlineRefusal::InlineLimit);
     }
     Ok(InlinePackage {
@@ -160,7 +172,7 @@ pub fn validate_inline_package(input: &InlinePackage) -> Result<ValidationReceip
 }
 
 fn verify_inline(input: &InlinePackage) -> Result<VerifiedPackage, InlineRefusal> {
-    if input.assets.len() > MAX_INLINE_ASSETS {
+    if input.assets.len() > MAX_PACKAGE_ASSETS {
         return Err(InlineRefusal::InlineLimit);
     }
     let mut total = decoded_size(&input.manifest_base64)?;
@@ -180,9 +192,20 @@ fn verify_inline(input: &InlinePackage) -> Result<VerifiedPackage, InlineRefusal
     Ok(verify_package(manifest, held)?)
 }
 
+/// Whether `package`, already in the profile, travels inline: its decoded
+/// bytes fit one socket frame with the rest of a request.
+pub fn fits_inline(package: &InlinePackage) -> bool {
+    package
+        .assets
+        .iter()
+        .map(|asset| asset.bytes_base64.len())
+        .try_fold(package.manifest_base64.len(), usize::checked_add)
+        .is_some_and(|encoded| encoded <= MAX_INLINE_ENCODED_BYTES)
+}
+
 fn checked_total(left: usize, right: usize) -> Result<usize, InlineRefusal> {
     left.checked_add(right)
-        .filter(|sum| *sum <= MAX_INLINE_BYTES)
+        .filter(|sum| *sum <= MAX_PACKAGE_BYTES)
         .ok_or(InlineRefusal::InlineLimit)
 }
 
@@ -218,7 +241,7 @@ mod tests {
     }
 
     #[test]
-    fn the_schema_bounds_are_the_inline_profile_and_an_install_fits_one_frame() {
+    fn the_schema_bounds_are_the_profile_and_an_inline_install_fits_one_frame() {
         let schema: serde_json::Value =
             serde_json::from_str(include_str!("../../../../protocol/product/v1.json")).unwrap();
         let defs = &schema["$defs"];
@@ -230,9 +253,9 @@ mod tests {
             assert_eq!(bound.as_u64(), Some(MAX_ENCODED_BYTES as u64));
         }
         let frame = schema["x-frameBytes"]["maxPayloadBytes"].as_u64().unwrap() as usize;
-        let padding = (MAX_INLINE_ASSETS + 1) * 4;
-        let paths = MAX_INLINE_ASSETS * (MAX_PATH_BYTES + 32);
-        assert!(MAX_ENCODED_BYTES + padding + paths + 1024 <= frame);
+        let padding = (MAX_PACKAGE_ASSETS + 1) * 4;
+        let paths = MAX_PACKAGE_ASSETS * (MAX_PATH_BYTES + 32);
+        assert!(MAX_INLINE_ENCODED_BYTES + padding + paths + 1024 <= frame);
     }
 
     #[test]
@@ -249,17 +272,27 @@ mod tests {
             scaffold_inline_page_package(
                 "report".to_owned(),
                 "1.0.0".to_owned(),
-                &vec![b'a'; MAX_INLINE_BYTES]
+                &vec![b'a'; MAX_PACKAGE_BYTES]
             ),
             Err(InlineRefusal::InlineLimit)
         );
-        let largest = vec![b'a'; MAX_INLINE_PAGE_BYTES];
+        let largest = vec![b'a'; MAX_PAGE_BYTES];
         assert!(scaffold_inline_page_package(
             "a".repeat(64),
             "9999.9999.99999".to_owned(),
             &largest
         )
         .is_ok());
+    }
+
+    #[test]
+    fn only_a_package_within_one_frame_travels_inline() {
+        assert!(fits_inline(&starter()));
+        let page = vec![b'a'; MAX_INLINE_BYTES];
+        let large =
+            scaffold_inline_page_package("report".to_owned(), "1.0.0".to_owned(), &page).unwrap();
+        assert!(verify_inline_package(&large).is_ok());
+        assert!(!fits_inline(&large));
     }
 
     #[test]
@@ -365,13 +398,13 @@ mod tests {
     #[test]
     fn bounds_aggregate_decoded_bytes_and_number_of_assets() {
         let mut input = starter();
-        input.manifest_base64 = STANDARD.encode(vec![0; MAX_INLINE_BYTES]);
+        input.manifest_base64 = STANDARD.encode(vec![0; MAX_PACKAGE_BYTES]);
         assert_eq!(
             validate_inline_package(&input),
             Err(InlineRefusal::InlineLimit)
         );
         input.manifest_base64.clear();
-        input.assets = (0..=MAX_INLINE_ASSETS)
+        input.assets = (0..=MAX_PACKAGE_ASSETS)
             .map(|index| InlineAsset {
                 path: format!("{index}.html"),
                 bytes_base64: String::new(),
@@ -382,7 +415,7 @@ mod tests {
             Err(InlineRefusal::InlineLimit)
         );
         assert_eq!(
-            scaffold_inline_package("sample-app".to_owned(), "v".repeat(MAX_INLINE_BYTES), None,),
+            scaffold_inline_package("sample-app".to_owned(), "v".repeat(MAX_PACKAGE_BYTES), None,),
             Err(InlineRefusal::InlineLimit)
         );
     }
