@@ -14,7 +14,12 @@ await main(
   async ({ options, rep, url }) => {
     await withEngines(options, rep, async (engine, browser) => {
       for (const surface of ["desktop", "panel"]) {
-        for (const provider of ["claude", "codex"]) {
+        for (const [provider, name] of [
+          ["claude", "Claude"],
+          ["codex", "Codex"],
+          ["opencode", "OpenCode"],
+          ["kiro", "Kiro"],
+        ]) {
           for (const width of [360, 1000]) {
             const target = new URL(
               surface === "panel" ? selectors.panelPage : selectors.page,
@@ -44,8 +49,33 @@ await main(
                 throw new Error(
                   `recovery card does not fit: ${JSON.stringify({ rect, buttonRect })}`,
                 )
-              if ((await card.locator("h3").textContent()) !== "Your login expired")
+              if (
+                (await card.locator("h3").textContent()) !== `Your ${name} login expired`
+              )
                 throw new Error("heading changed")
+              const retries = await page.locator(selectors.retry).allTextContents()
+              if (surface === "desktop" ? retries.join() !== "Try again" : retries.length)
+                throw new Error(`Try again on ${surface}: ${JSON.stringify(retries)}`)
+              if (surface === "desktop" && width === 1000) {
+                const light = page.locator(".provider-sign-in-light")
+                const drifts = async () => {
+                  const first = await light.screenshot()
+                  await page.waitForTimeout(700)
+                  return !first.equals(await light.screenshot())
+                }
+                if (!(await drifts())) throw new Error("the light field does not drift")
+                await page.evaluate(
+                  () => (document.documentElement.dataset.motion = "reduced"),
+                )
+                await page.waitForTimeout(100)
+                if (await drifts())
+                  throw new Error("the light field keeps moving under reduced motion")
+                await page.evaluate(
+                  () => (document.documentElement.dataset.motion = "full"),
+                )
+                if (!(await drifts()))
+                  throw new Error("the light field does not resume with motion back on")
+              }
               if (options.shots) {
                 mkdirSync(options.shots, { recursive: true })
                 await page.screenshot({
@@ -80,7 +110,8 @@ await main(
                 window.__providerSignIn.release()
               })
               await page.waitForFunction(
-                () => !document.querySelector(".provider-sign-in button")?.disabled,
+                (selector) => !document.querySelector(selector)?.disabled,
+                selectors.button,
               )
               if ((await card.count()) !== 1)
                 throw new Error("launch falsely dismissed refusal")

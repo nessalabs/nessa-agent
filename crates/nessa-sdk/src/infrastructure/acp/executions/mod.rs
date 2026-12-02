@@ -43,6 +43,7 @@
 //! not failed by the one second meant for small frames.
 //! Steering waits for a correlated acknowledgement before admitting another prompt;
 //! an ambiguous result retires the worker and is never treated as unconsumed input.
+mod authentication;
 pub(in crate::infrastructure::acp) mod event_queue;
 mod failure;
 mod gen_ai;

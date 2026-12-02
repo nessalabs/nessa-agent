@@ -1322,6 +1322,24 @@ describe("provider authentication recovery", () => {
     source.messages = [turn({ status: "failed", error: "OAuth session expired" })]
     expect(recovery(transcriptFrom(source, 3, at, GATEWAY_NOW_MS))).toBe(false)
   })
+
+  it("offers Try again only for a refused turn its words alone can send again", () => {
+    const source = view("auth")
+    source.messages = [turn({ status: "failed", authenticationRequired: true })]
+    expect(transcriptFrom(source, 1, at, GATEWAY_NOW_MS)?.authenticationRefusalText).toBe(
+      "Chart the sales",
+    )
+    source.messages = [
+      turn({
+        status: "failed",
+        authenticationRequired: true,
+        files: [{ path: "/tmp/sales.csv" } as ConversationMessage["files"][number]],
+      }),
+    ]
+    expect(
+      transcriptFrom(source, 2, at, GATEWAY_NOW_MS)?.authenticationRefusalText,
+    ).toBeUndefined()
+  })
 })
 
 it("shows auth recovery without duplicating its diagnostic and preserves unrelated notices", () => {

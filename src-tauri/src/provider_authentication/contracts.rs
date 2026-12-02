@@ -5,6 +5,8 @@ use serde::{Deserialize, Serialize};
 pub enum Provider {
     Claude,
     Codex,
+    Opencode,
+    Kiro,
 }
 
 #[derive(Clone, Copy, Debug, Serialize, PartialEq, Eq)]

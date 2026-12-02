@@ -26,6 +26,12 @@ fn script(provider: Provider) -> &'static str {
         Provider::Codex => {
             "tell application \"Terminal\"\nactivate\ndo script \"codex login\"\nend tell"
         }
+        Provider::Opencode => {
+            "tell application \"Terminal\"\nactivate\ndo script \"opencode auth login\"\nend tell"
+        }
+        Provider::Kiro => {
+            "tell application \"Terminal\"\nactivate\ndo script \"kiro-cli login\"\nend tell"
+        }
     }
 }
 

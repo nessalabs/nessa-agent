@@ -55,7 +55,7 @@ export const KNOBS = {
   fails: { default: 1, what: "turns that fail, each followed by another message" },
   signIns: {
     default: 1,
-    what: "turns the agent refuses for sign-in, each showing the sign-in card for where it ran and followed by another message",
+    what: "turns the agent refuses for sign-in, alternately by the harness's own expired-login frame and by ACP's -32000, each showing the sign-in card once with no retry and followed by another message",
   },
   usageLimits: {
     default: 1,
@@ -446,7 +446,8 @@ export function plan(knobs, accessScenario = "full", agent = "claude") {
   add(knobs.parentstops, () => ({ kind: "parent-stop" }))
   add(knobs.fails, () => ({ kind: "fail" }))
   add(knobs.usageLimits, () => ({ kind: "usageLimit" }))
-  add(knobs.signIns, () => ({ kind: "signIn" }))
+  let signIns = 0
+  add(knobs.signIns, () => ({ kind: "signIn", expired: signIns++ % 2 === 0 }))
   add(knobs.restarts, () => ({ kind: "restart" }))
   add(knobs.backgroundTasks, () => ({ kind: "background" }))
   add(knobs.threads, () => ({ kind: "delegate" }))

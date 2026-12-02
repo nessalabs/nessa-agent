@@ -112,6 +112,7 @@ import {
   turnFor,
   parseScenario,
   ScriptedAuthenticationRequired,
+  ScriptedSignInExpired,
   ScriptedUsageLimitError,
 } from "./scripted-scenario.mjs"
 import { SERVER } from "./local-gateway.mjs"
@@ -852,7 +853,9 @@ createInterface({ input: process.stdin })
             ? -32002
             : -32603,
         error.message,
-        error instanceof ScriptedUsageLimitError ? error.data : undefined,
+        error instanceof ScriptedUsageLimitError || error instanceof ScriptedSignInExpired
+          ? error.data
+          : undefined,
       )
     }
   })

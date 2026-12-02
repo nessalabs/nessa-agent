@@ -20,14 +20,15 @@ import {
 } from "../../../../src/desktop/workspace/adapters/gateway/fake-gateway"
 import { emptyTranscript } from "../../../../src/desktop/workspace/model/transcript"
 import { Transcript } from "../../../../src/desktop/workspace/ui/transcript/transcript"
+import { signInProvider } from "../../../../src/provider-authentication/model/recovery"
 import "@fontsource-variable/geist"
 import "../../../../src/desktop/styles.css"
 import "../../../../src/desktop/workspace/ui/chrome/chrome.css"
 
 const provider =
-  new URLSearchParams(window.location.search).get("provider") === "codex"
-    ? "codex"
-    : "claude"
+  signInProvider(
+    new URLSearchParams(window.location.search).get("provider") ?? undefined,
+  ) ?? "claude"
 const index = testIndex()
 const source = fakeSource({
   ...index,

@@ -1,3 +1,4 @@
+import type { SignInAgent } from "../../provider-authentication/model/recovery"
 import type { AgentInstallations } from "../../onboarding"
 import { ComposerDeliveryMode } from "@nessa-ui/react/composer-queue"
 import type { FollowConversationChoices } from "../adapters/agent-choices"
@@ -136,7 +137,7 @@ export function App({
   onSignOut?: () => void
   sessionError?: string
   followConversationChoices: FollowConversationChoices
-  onProviderSignIn?: (provider: "claude" | "codex") => Promise<void>
+  onProviderSignIn?: (provider: SignInAgent) => Promise<void>
   canSignInToProvider?: () => Promise<boolean>
   agentInstallations?: AgentInstallations
 }) {

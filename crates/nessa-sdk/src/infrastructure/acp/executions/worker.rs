@@ -133,7 +133,7 @@ pub(in crate::infrastructure::acp) fn provider_failure_with(
     phase: &str,
     error: RpcError,
     observed: Option<&super::usage_limit::ObservedRateLimit>,
-    wire: Option<crate::infrastructure::acp::profile::UsageLimitWire>,
+    wire: Option<crate::infrastructure::acp::profile::ErrorWire>,
 ) -> AgentError {
     let diagnostic = error
         .message
@@ -155,9 +155,10 @@ pub(in crate::infrastructure::acp) fn provider_failure_with(
         ),
     }
     // ACP protocol 1 assigns -32000 to Authentication required (the pinned
-    // ACP schema), unlike a generic JSON-RPC provider code. Keep that meaning
-    // at this adapter boundary; custom providers keep their generic errors.
-    if error.code == -32000 {
+    // ACP schema), unlike a generic JSON-RPC provider code. A pinned harness
+    // that reports a sign-in failure by a structured field instead is read by
+    // its own wire; custom providers keep their generic errors.
+    if super::authentication::requires_sign_in(wire, error.code, error.data.as_ref()) {
         return AgentError::AuthenticationRequired { diagnostic };
     }
     if let Some(limit) = super::usage_limit::classify(
@@ -359,7 +360,7 @@ enum PromptReply {
 fn prompt_reply(
     message: &Envelope,
     observed: Option<&super::usage_limit::ObservedRateLimit>,
-    wire: Option<crate::infrastructure::acp::profile::UsageLimitWire>,
+    wire: Option<crate::infrastructure::acp::profile::ErrorWire>,
 ) -> Result<PromptReply, AgentError> {
     if let Some(error) = message.error.as_ref() {
         return Ok(PromptReply::Failed(provider_failure_with(
@@ -2734,7 +2735,7 @@ impl<P: AcpProfile> Worker<P> {
         match prompt_reply(
             &message,
             Some(&self.observed_rate_limit),
-            self.profile.usage_limit_wire(),
+            self.profile.error_wire(),
         )? {
             PromptReply::Failed(error) => {
                 // Keep the reply until teardown has recorded pending cancellations.
@@ -3785,7 +3786,7 @@ impl<P: AcpProfile> Worker<P> {
         let reply = match prompt_reply(
             message,
             Some(&self.observed_rate_limit),
-            self.profile.usage_limit_wire(),
+            self.profile.error_wire(),
         ) {
             Ok(reply) => reply,
             Err(error) => {
@@ -3874,7 +3875,7 @@ impl<P: AcpProfile> Worker<P> {
         let reply = prompt_reply(
             message,
             Some(&self.observed_rate_limit),
-            self.profile.usage_limit_wire(),
+            self.profile.error_wire(),
         )?;
         self.record_parsed_late_reply(session_id, execution_id, reply)
             .await

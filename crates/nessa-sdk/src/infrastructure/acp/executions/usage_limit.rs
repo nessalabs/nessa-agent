@@ -8,7 +8,7 @@
 use crate::application::agent_execution::agents::{
     ProviderDiagnostic, UsageLimit, UsageLimitKind, UsageLimitProvider,
 };
-use crate::infrastructure::acp::profile::UsageLimitWire;
+use crate::infrastructure::acp::profile::ErrorWire;
 use serde_json::Value;
 
 /// Unix milliseconds for 2024-01-01T00:00:00Z.
@@ -66,13 +66,13 @@ pub(in crate::infrastructure::acp) struct UsageLimitFrame<'a> {
 /// usage limit for that harness. `None` is every other profile, including
 /// OpenCode and a custom ACP agent. Auth (`-32000`) is not asked here.
 pub(in crate::infrastructure::acp) fn classify(
-    wire: Option<UsageLimitWire>,
+    wire: Option<ErrorWire>,
     frame: UsageLimitFrame<'_>,
 ) -> Option<UsageLimit> {
     let diagnostic = frame.message.map(ProviderDiagnostic::new);
     match wire {
-        Some(UsageLimitWire::Codex) => codex_limit(frame.data, diagnostic),
-        Some(UsageLimitWire::Claude) => claude_limit(
+        Some(ErrorWire::Codex) => codex_limit(frame.data, diagnostic),
+        Some(ErrorWire::Claude) => claude_limit(
             frame.code,
             frame.message,
             frame.data,
@@ -256,11 +256,11 @@ mod tests {
     }
 
     fn claude(frame: UsageLimitFrame<'_>) -> Option<UsageLimit> {
-        classify(Some(UsageLimitWire::Claude), frame)
+        classify(Some(ErrorWire::Claude), frame)
     }
 
     fn codex(frame: UsageLimitFrame<'_>) -> Option<UsageLimit> {
-        classify(Some(UsageLimitWire::Codex), frame)
+        classify(Some(ErrorWire::Codex), frame)
     }
 
     #[test]

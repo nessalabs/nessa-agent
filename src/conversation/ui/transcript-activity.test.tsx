@@ -693,7 +693,7 @@ it("replaces only the typed authentication error divider with provider sign-in",
   }
   await render(typed)
   expect(container.querySelector(".provider-sign-in")?.textContent).toContain(
-    "Your login expired",
+    "Your Claude login expired",
   )
   expect(container.querySelector("[data-slot=transcript-divider]")).toBeNull()
   expect(container.querySelectorAll(".provider-sign-in")).toHaveLength(1)

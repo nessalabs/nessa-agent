@@ -1,3 +1,4 @@
+import type { SignInAgent } from "../../../provider-authentication/model/recovery"
 import type { OutputPin } from "../model/output-pins"
 import type { TerminalEntry } from "../model/terminal"
 import type { ModelReceipt } from "../model/model-choice"
@@ -576,7 +577,7 @@ export interface DroppedPath {
 export interface WorkspaceDependencies {
   /** Opens the provider login flow; resolution confirms launch, not sign-in. */
   readonly providerLoginAvailable?: () => Promise<boolean>
-  readonly signInToProvider?: (provider: "claude" | "codex") => Promise<void>
+  readonly signInToProvider?: (provider: SignInAgent) => Promise<void>
   readonly workspace: WorkspaceSource
   readonly now: () => number
   readonly newId: () => string
