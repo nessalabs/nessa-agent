@@ -10263,6 +10263,46 @@ const steps = {
         failures.push(`opening a chat kept the Chats tab: ${JSON.stringify(opened)}`)
       if (!opened.includes(`chat:${opening}`))
         failures.push(`opening ${opening} left the tabs ${JSON.stringify(opened)}`)
+      const layout = await page.evaluate(() => {
+        const box = (el) => el?.getBoundingClientRect() ?? null
+        const sheet = box(document.querySelector(".project-tab-body"))
+        const chat = document.querySelector(".project-chat")
+        const name = chat?.querySelector(".workspace-pane-name")
+        const close = chat?.querySelector('[aria-label^="Close Pane"]')
+        const menu = box(chat?.querySelector('[aria-label^="Pane Actions"]'))
+        const transcript = box(chat?.querySelector(".workspace-transcript"))
+        const tab = box(document.querySelector(".project-tab"))
+        const shown = (el) => !!el && el.getClientRects().length > 0
+        return {
+          sheet,
+          nameShown: shown(name),
+          closeShown: shown(close),
+          menu,
+          transcript,
+          tab,
+        }
+      })
+      if (!layout.sheet) failures.push("the chat tab's sheet is missing")
+      else {
+        if (layout.nameShown) failures.push("a chat tab still shows its pane name")
+        if (layout.closeShown) failures.push("a chat tab still shows the pane ×")
+        if (
+          !layout.menu ||
+          layout.sheet.right - layout.menu.right > 64 ||
+          layout.menu.top - layout.sheet.top > 32
+        )
+          failures.push(
+            `the pane menu is not in the sheet's top-right corner: ${JSON.stringify(layout.menu)} in ${JSON.stringify(layout.sheet)}`,
+          )
+        if (!layout.transcript || layout.transcript.top - layout.sheet.top > 24)
+          failures.push(
+            `the transcript starts ${layout.transcript ? Math.round(layout.transcript.top - layout.sheet.top) : "?"} px below the sheet's top`,
+          )
+        if (!layout.tab || Math.abs(layout.tab.left - layout.sheet.left) > 1)
+          failures.push(
+            `the first tab starts at ${layout.tab?.left}, the sheet at ${layout.sheet.left}`,
+          )
+      }
       await openProjectTab(page, "Chats")
       await frontIs("chats")
       const behindId = await page
