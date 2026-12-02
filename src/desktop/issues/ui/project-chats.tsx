@@ -102,7 +102,7 @@ export function ProjectChats({
       className="project-chats"
       data-project={project}
       onKeyDown={onListKey}
-      ref={(node) => setSurface(node?.closest<HTMLElement>("[data-surface]") ?? null)}
+      ref={(node) => setSurface(node?.closest<HTMLElement>(".project-tab-body") ?? null)}
     >
       <div className="project-chats-in">
         <div className="project-chats-head">

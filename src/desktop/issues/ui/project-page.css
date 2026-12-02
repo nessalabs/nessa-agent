@@ -220,3 +220,7 @@
   align-self: stretch;
   min-width: 24px;
 }
+
+.project-tab-body:has(> .project-chats) {
+  contain: layout;
+}
