@@ -1,0 +1,300 @@
+const install = "host-remote-host-install"
+const operation = "host-remote-remote-operation"
+
+export const probes = [
+  {
+    document: install,
+    // Bounded to fit the state limit: the other machine's call is let in
+    // only as a prune while this machine's activate waits for health.
+    name: "Let a machine that shares the home in (no machine check)",
+    expectedRules: ["OneCall"],
+    mutate: (spec) =>
+      spec.replace(
+        "  /\\ st.machine = Machine(p)\n",
+        '  /\\ (st.machine = Machine(p) \\/ (c = "prune" /\\ pc["a"] = "act.health"))\n',
+      ),
+  },
+  {
+    document: install,
+    // Bounded to fit the state limit: only an activate gets past.
+    name: "Update a namespace the desktop app manages",
+    expectedRules: ["DesktopManagedUntouched"],
+    mutate: (spec) =>
+      spec.replace(
+        '  /\\ desk = "none"\n  /\\ lock[Machine(p)]',
+        '  /\\ (desk = "none" \\/ (c = "activate" /\\ desk = "running"))\n  /\\ lock[Machine(p)]',
+      ),
+  },
+  {
+    document: install,
+    name: "Start the desktop gateway while this install's gateway runs",
+    expectedRules: ["OneWriter"],
+    mutate: (spec) =>
+      spec.replace(
+        '  /\\ desk = "stopped" /\\ svc.ver = None /\\ ns = None\n',
+        '  /\\ desk = "stopped" /\\ ns = None\n',
+      ),
+  },
+  {
+    document: install,
+    name: "Copy the data directory without the namespace flock",
+    expectedRules: ["DataStepsExclusive"],
+    mutate: (spec) =>
+      spec
+        .replace(
+          '     ELSE IF desk = "running"\n     THEN Done(p) /\\ UNCHANGED <<svc, live, copy, ns, clash>>\n',
+          "",
+        )
+        .replace("ELSE Take(p) /\\ copy' = live", "ELSE UNCHANGED ns /\\ copy' = live"),
+  },
+  {
+    document: install,
+    name: "Refuse insufficient_space and leave the gateway drained",
+    expectedRules: ["DrainOwned"],
+    mutate: (spec) =>
+      spec.replace(
+        "     THEN \\/ svc' = [svc EXCEPT !.drained = FALSE] /\\ Done(p)",
+        "     THEN \\/ UNCHANGED svc /\\ Done(p)",
+      ),
+  },
+  {
+    document: install,
+    name: "Prune a version the current symlink still names",
+    expectedRules: ["CurrentStaged"],
+    mutate: (spec) =>
+      spec.replace(
+        'IF v \\in {st.cur, st.prev, st.pend, link} /\\ dir[v] = "staged"',
+        'IF v \\in {st.cur, st.prev, st.pend} /\\ dir[v] = "staged"',
+      ),
+  },
+  {
+    document: install,
+    name: "Answer rolled back when the desktop gateway took the namespace",
+    expectedRules: ["RollbackExact"],
+    mutate: (spec) =>
+      spec.replace("  /\\ seen' = IF ~Starts(link) THEN", "  /\\ seen' = IF FALSE THEN"),
+  },
+  {
+    document: install,
+    name: "Prune everything but current",
+    expectedRules: ["PreviousKept", "PendingKept"],
+    mutate: (spec) =>
+      spec.replace(
+        'IF v \\in {st.cur, st.prev, st.pend, link} /\\ dir[v] = "staged"',
+        'IF v \\in {st.cur, link} /\\ dir[v] = "staged"',
+      ),
+  },
+  {
+    document: install,
+    name: "Commit on any health answer, whichever gateway gave it",
+    expectedRules: ["ActivatedRuns"],
+    mutate: (spec) =>
+      spec.replace(
+        '       IF ans.gid = "ours" /\\ ans.ver = arg[p]\n',
+        "       IF ans.ver = arg[p]\n",
+      ),
+  },
+  {
+    document: install,
+    name: "Activate without the pending fence",
+    expectedRules: ["SchemaMatches"],
+    mutate: (spec) =>
+      spec.replace(
+        '  /\\ IF st.pend = arg[p] /\\ dir[arg[p]] = "staged" /\\ link = st.cur /\\ live = st.cur\n',
+        '  /\\ IF dir[arg[p]] = "staged" /\\ link = st.cur /\\ live = st.cur\n',
+      ),
+  },
+  {
+    document: install,
+    name: "Activate over a store a rollback left half done",
+    expectedRules: ["DataKept"],
+    mutate: (spec) =>
+      spec.replace(
+        '  /\\ IF st.pend = arg[p] /\\ dir[arg[p]] = "staged" /\\ link = st.cur /\\ live = st.cur\n',
+        '  /\\ IF st.pend = arg[p] /\\ dir[arg[p]] = "staged" /\\ link = st.cur\n',
+      ),
+  },
+  {
+    document: install,
+    name: "Rename the copy in before pointing current back",
+    expectedRules: ["DataKept"],
+    mutate: (spec) =>
+      spec
+        .replace(
+          '/\\ Touch\n          /\\ Go(p, "act.relink")',
+          '/\\ Touch\n          /\\ Go(p, "act.copyin")',
+        )
+        .replace(
+          '  /\\ link\' = from[p].cur /\\ Go(p, "act.copyin")',
+          '  /\\ link\' = from[p].cur /\\ Go(p, "act.back")',
+        )
+        .replace(
+          'ns\' = None /\\ Go(p, "act.back")',
+          'ns\' = None /\\ Go(p, "act.relink")',
+        ),
+  },
+  {
+    document: install,
+    name: "Repair ignores the aside directory and provisions a new store",
+    expectedRules: ["DataKept"],
+    mutate: (spec) =>
+      spec.replace(
+        "  /\\ IF live = None /\\ copy = st.cur\n     THEN live' = copy /\\ copy' = None /\\ Touch\n",
+        "  /\\ IF live = None\n     THEN live' = \"fresh\" /\\ copy' = copy /\\ Touch\n",
+      ),
+  },
+  {
+    document: install,
+    name: "Repair trusts the symlink a dead activate left",
+    expectedRules: ["RepairSettles"],
+    mutate: (spec) =>
+      spec.replace("Relink == link' = st.cur", "Relink == UNCHANGED link"),
+  },
+  {
+    document: install,
+    name: "Repair leaves a running gateway drained",
+    expectedRules: ["RepairSettles"],
+    mutate: (spec) =>
+      spec.replace(
+        "     ELSE svc' = [svc EXCEPT !.drained = FALSE] /\\ UNCHANGED live\n",
+        "     ELSE UNCHANGED <<svc, live>>\n",
+      ),
+  },
+  {
+    document: install,
+    // Bounded to fit the state limit: status reopens only while an
+    // update holds its drain, which is the harm (it takes the drain away).
+    name: "Status reopens a drained gateway as it reads",
+    expectedRules: ["StatusReadOnly"],
+    mutate: (spec) =>
+      spec.replace(
+        "Status ==\n  /\\ UNCHANGED host\n",
+        'Status ==\n  /\\ pc["a"] = "act.copy"\n  /\\ svc\' = [svc EXCEPT !.drained = FALSE]\n  /\\ UNCHANGED <<dir, link, st, Store, desk>>\n',
+      ),
+  },
+  {
+    document: install,
+    name: "Reserve the version in pending before it is renamed into place",
+    expectedRules: ["PendingKept"],
+    mutate: (spec) =>
+      spec
+        .replace(
+          '  /\\ IF dir[arg[p]] = "staged" THEN Go(p, "stage.reserve") /\\ UNCHANGED dir\n' +
+            '     ELSE dir\' = [dir EXCEPT ![arg[p]] = "partial"] /\\ Go(p, "stage.rename")\n' +
+            "  /\\ UNCHANGED <<link, st, svc, Store, desk, ns, lock, from, clash>>",
+          '  /\\ IF dir[arg[p]] = "staged" THEN Go(p, "stage.reserve") /\\ UNCHANGED <<dir, st>>\n' +
+            '     ELSE dir\' = [dir EXCEPT ![arg[p]] = "partial"] /\\ Go(p, "stage.rename")\n' +
+            "          /\\ st' = [st EXCEPT !.pend = arg[p]]\n" +
+            "  /\\ UNCHANGED <<link, svc, Store, desk, ns, lock, from, clash>>",
+        )
+        .replace(
+          '  /\\ dir\' = [dir EXCEPT ![arg[p]] = "staged"] /\\ Go(p, "stage.reserve")\n' +
+            "  /\\ UNCHANGED <<link, st, svc, Store, desk, ns, lock, from, clash>>",
+          '  /\\ dir\' = [dir EXCEPT ![arg[p]] = "staged"] /\\ Done(p)\n' +
+            "  /\\ UNCHANGED <<link, st, svc, Store, desk, ns, clash>>",
+        ),
+  },
+  {
+    document: operation,
+    name: "Probe goes on while an earlier call still holds the flock",
+    expectedRules: ["CallsNeverCollide"],
+    mutate: (spec) =>
+      spec.replace(
+        '  /\\ CASE hbusy # None -> phase\' = "Waiting" /\\ UNCHANGED seenCommit\n       [] hrun # hcur ->',
+        "  /\\ CASE hrun # hcur ->",
+      ),
+  },
+  {
+    document: operation,
+    name: "Accept a ready reply of any version",
+    expectedRules: ["RegisterAfterHealth", "DoneAfterCommit"],
+    mutate: (spec) =>
+      spec.replace(
+        '             [] hrun # Target -> Refuse("health_mismatch") /\\ UNCHANGED conf\n',
+        "",
+      ),
+  },
+  {
+    document: operation,
+    // The status check alone is older than the mint: a reinstall can fall
+    // in between, so the mint call itself names the pinned gateway.
+    name: "Mint on the status check alone, without naming the pinned gateway",
+    expectedRules: ["MintOnPinned"],
+    mutate: (spec) =>
+      spec.replace(
+        '  /\\ IF hgid = pin\n     THEN /\\ Effect("mint")',
+        '  /\\ IF TRUE\n     THEN /\\ Effect("mint")',
+      ),
+  },
+  {
+    document: operation,
+    name: "Check the gateway id neither at the mint nor in the ready reply",
+    expectedRules: ["MintOnPinned", "CredentialOfIdentity"],
+    mutate: (spec) =>
+      spec
+        .replace(
+          '  /\\ IF hgid = pin\n     THEN /\\ Effect("mint")',
+          '  /\\ IF TRUE\n     THEN /\\ Effect("mint")',
+        )
+        .replace(
+          '             [] hgid # pin -> Refuse("wrongGateway") /\\ UNCHANGED conf\n',
+          "",
+        ),
+  },
+  {
+    document: operation,
+    // The credential is sent before the ready reply, so the reply's id
+    // check cannot protect it: only an endpoint nobody else can bind does.
+    name: "Forward the ready check to a port on the host's shared loopback",
+    expectedRules: ["CredentialStaysHome"],
+    mutate: (spec) =>
+      spec.replace('Peers == {"gateway"}', 'Peers == {"gateway", "other"}'),
+  },
+  {
+    document: operation,
+    name: "Mint a new credential on every run, update included",
+    expectedRules: ["RegisteredCredentialLive"],
+    mutate: (spec) =>
+      spec
+        .replace(
+          '  /\\ phase = "Registering" /\\ cred = NoCred /\\ reg = NoReg /\\ hbusy = None\n',
+          '  /\\ phase = "Registering" /\\ cred = NoCred /\\ hbusy = None\n',
+        )
+        .replace(
+          '       /\\ c = "mint" => cred = NoCred /\\ reg = NoReg\n',
+          '       /\\ c = "mint" => cred = NoCred\n',
+        ),
+  },
+  {
+    document: operation,
+    name: "Mint without revoking the key's earlier credential",
+    expectedRules: ["OneLiveCredential"],
+    mutate: (spec) =>
+      spec.replace(
+        "hcreds' = {Cred(hgid, mints + 1)}",
+        "hcreds' = hcreds \\cup {Cred(hgid, mints + 1)}",
+      ),
+  },
+  {
+    document: operation,
+    name: "Resume a re-run at the status check after a dropped activate",
+    expectedRules: ["DoneAfterCommit"],
+    mutate: (spec) =>
+      spec
+        .replace(
+          "  /\\ run' = run + 1 /\\ phase' = \"Probing\" /\\ cause' = None",
+          '  /\\ run\' = run + 1 /\\ phase\' = (IF hpend THEN "StatusChecking" ELSE "Probing") /\\ cause\' = None',
+        )
+        .replace("regs' = 0 /\\ pin' = None", "regs' = 0 /\\ pin' = pin"),
+  },
+  {
+    document: operation,
+    name: "Plan wording: Done means the host is current now",
+    expectedRules: ["DoneAfterCommit"],
+    mutate: (spec) =>
+      spec.replace(
+        'DoneAfterCommit == phase = "Done" => seenCommit /\\ conf # NoConf /\\ conf.ver = Target',
+        'DoneAfterCommit == phase = "Done" => hcur = Target',
+      ),
+  },
+]
