@@ -44,7 +44,8 @@ refuses anything else by name (`plan_too_long`, `plan_step_text`,
   still-running call never replaces the plan before it. The state is kept
   apart from the turns the view lists, so a plan older than the listed turns
   still shows; turns before the window are read for it when the projection is
-  built (`seed_plan`). The view carries it as `plan`. Plan calls stay listed
+  built (`seed_plan`). A replacement from the same history carries what
+  those turns said (`PlanSeed`), so each turn's events are read for it once. The view carries it as `plan`. Plan calls stay listed
   in `tools`, since every tool part has its row; the window draws them as the
   plan, never as steps. An empty plan, or a finished
   plan once the person has started another turn, shows nothing. Which turns

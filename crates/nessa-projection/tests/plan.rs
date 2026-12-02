@@ -2,7 +2,7 @@
 //! the plan's own check, and kept past the turns the view lists.
 
 use super::tests::{completed_snapshot, projection, scheduled};
-use crate::projection::{bound_view, Projection};
+use crate::projection::{bound_view, PlanSeed, Projection};
 use nessa_protocol::conversation::plan::{ConversationPlanStatus, PLAN_SERVER, PLAN_TOOL};
 use nessa_protocol::conversation::view::ConversationView;
 use nessa_sdk::application::agent_execution::executions::{ExecutionEvent, ExecutionUpdate};
@@ -292,6 +292,47 @@ fn a_finished_plan_stays_hidden_when_the_turn_after_it_leaves_the_window() {
     }
 }
 
+/// A replacement from the same, longer history reads only the turns that
+/// left the window since: the seed it carries stands for the rest.
+#[test]
+fn a_replacement_reads_only_the_turns_that_left_the_window_since() {
+    let open = r#"{"steps":[{"text":"first","status":"in_progress"}]}"#;
+    let first = vec![call("p", ToolStatus::Completed, open)];
+    let none = vec![];
+    let history = |turns: usize| {
+        let mut list = vec![("turn-0".to_owned(), &first)];
+        for index in 1..turns {
+            list.push((format!("turn-{index}"), &none));
+        }
+        owned_chat(&list)
+    };
+    let fold = |snapshot: &SessionSnapshot, seed: Option<PlanSeed>| {
+        Projection::from_snapshot(
+            "conversation".into(),
+            projection().read().capabilities,
+            Some(snapshot),
+            HashSet::new(),
+            None,
+            seed,
+        )
+    };
+    let before = fold(&history(30), None);
+    assert_eq!(before.plan_seed.scanned, 6);
+    let after = fold(&history(40), Some(before.plan_seed.clone()));
+    assert_eq!(after.plan_seed.scanned, 16);
+    assert_eq!(after.read().plan.unwrap().version, "turn-0/p");
+    let unread = PlanSeed {
+        scanned: 6,
+        plan: None,
+    };
+    assert_eq!(fold(&history(40), Some(unread)).read().plan, None);
+    let shorter = PlanSeed {
+        scanned: 100,
+        plan: None,
+    };
+    assert!(fold(&history(40), Some(shorter)).read().plan.is_some());
+}
+
 #[derive(Clone, Copy, Debug)]
 enum Kind {
     Open,
@@ -368,6 +409,7 @@ fn the_plan_shown_is_the_newest_accepted_call_in_every_small_conversation() {
                                 projection().read().capabilities,
                                 Some(&snapshot),
                                 live,
+                                None,
                                 None,
                             )
                             .read(),
