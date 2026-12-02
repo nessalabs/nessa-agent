@@ -30,6 +30,8 @@ use super::keyed_profile::{is_keyed, keyed, EffectiveKeyedProfile, KeyedProfile}
 #[cfg(unix)]
 use super::warm_up::{CurrentOpenCodeWarmUp, PreparedRuntime};
 #[cfg(unix)]
+use crate::agents::application::{RefusedSignIns, SignInEvidenceStore, SignInObserver};
+#[cfg(unix)]
 use crate::conversation::infrastructure::NessaRecordWatches;
 #[cfg(unix)]
 use crate::mcp_servers::application::BuiltInServer;
@@ -1885,6 +1887,11 @@ async fn conversations(
         nessa_conversation::infrastructure::LocalFolderFiles,
     ));
     service.bind_setup_steps(setup_steps);
+    let sign_in_evidence = Arc::new(SignInEvidenceStore::default());
+    service.bind_sign_in_reports(Arc::new(SignInObserver::new(
+        resolver.clone(),
+        sign_in_evidence.clone(),
+    )));
     if warm_current_opencode {
         warm_ups.push(StartupWarmUp::Current(resolver.clone()));
     }
@@ -1900,7 +1907,7 @@ async fn conversations(
         catalogue_reader,
         record_watches,
         catalogue_watches,
-        agent_probe: resolver,
+        agent_probe: Arc::new(RefusedSignIns::new(resolver, sign_in_evidence)),
         warm_ups,
         mcp,
         mcp_server_settings,

@@ -20,6 +20,7 @@ mod records;
 mod reply_styles;
 mod running;
 mod scheduled_messages;
+mod sign_in;
 mod terminals;
 mod thread_report_admission;
 mod thread_reports;
@@ -952,6 +953,8 @@ struct LiveConversation {
     /// The reviews its last raise to Full could not answer
     /// (`raised_access.rs`), for a replay of that raise.
     unsettled_raise: raised_access::UnsettledRaise,
+    /// The agent this opening runs, which every turn it settles belongs to.
+    opened_agent: AgentId,
 }
 struct ModelBudget {
     identity: ProviderIdentity,
@@ -1147,6 +1150,8 @@ struct Inner {
     /// What each credential was issued to, for telling which device sent a
     /// turn. Unbound reads every device as unknown.
     credential_devices: OnceLock<Arc<dyn nessa_auth::application::pairing::CredentialDeviceSource>>,
+    /// Where each settled turn's sign-in outcome goes. Unbound reports nothing.
+    sign_in_reports: OnceLock<Arc<dyn super::sign_in_reports::AgentSignInReports>>,
     /// Cedar for the gateway usage-limit preference. Unbound refuses the change.
     preference_policy:
         OnceLock<Arc<dyn super::usage_limit_policy::UsageLimitPreferencePolicyEvaluator>>,
@@ -1728,6 +1733,7 @@ impl ConversationService {
                 credential_devices: OnceLock::new(),
                 telemetry: OnceLock::new(),
                 preference_policy: OnceLock::new(),
+                sign_in_reports: OnceLock::new(),
                 schedule_wakeup: Arc::new(Notify::new()),
                 auto_pick_wakeup: Notify::new(),
                 auto_pick_failures: std::sync::Mutex::default(),
@@ -2342,6 +2348,7 @@ impl ConversationService {
                                 }
                             })?;
                             let agent = plan.agent;
+                            let opened_agent = agent;
                             *carried.lock().expect("carried switch") = plan.switch.clone();
                             let place = service.agent_brief(&id).await.map_err(|cause| {
                                 OpeningFailure {
@@ -2728,6 +2735,7 @@ impl ConversationService {
                                 tool_source,
                                 admitted_policies,
                                 unsettled_raise: raised_access::UnsettledRaise::default(),
+                                opened_agent,
                             });
                             Ok(live)
                         };
@@ -5114,8 +5122,8 @@ impl ConversationService {
         (asked, outcome)
     }
     /// `new_submission` is false for a retry of a submission the agent already
-    /// had. One found already settled then says nothing new, so its reply is
-    /// not recorded as if it had just been said.
+    /// had. One found already settled then says nothing new, so neither its
+    /// reply nor its sign-in outcome is reported as if it had just happened.
     async fn watch_receipt(
         &self,
         conversation: &ConversationId,
@@ -5130,6 +5138,9 @@ impl ConversationService {
         if let Some(_result) = completion.as_mut().now_or_never() {
             self.wake_thread_reports(conversation);
             let snapshot = live.agent.session_manager().snapshot().await;
+            if new_submission {
+                self.report_sign_in(live.opened_agent, snapshot.as_ref(), &id);
+            }
             let reply = completed_reply(snapshot.as_ref(), &id).filter(|_| new_submission);
             // Decided once whoever submitted it lets the conversation go.
             let service = self.clone();
@@ -5156,6 +5167,7 @@ impl ConversationService {
             // Wake reports before summaries or resumption can wait on other work.
             service.wake_thread_reports(&conversation);
             let snapshot = live.agent.session_manager().snapshot().await;
+            service.report_sign_in(live.opened_agent, snapshot.as_ref(), &id);
             let reply = completed_reply(snapshot.as_ref(), &id);
             live.watched.lock().await.remove(&id);
             // As above: the agent is let go of before the summary lock is
