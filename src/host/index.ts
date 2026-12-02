@@ -27,6 +27,7 @@ export {
   canInstallApps,
   confirmAppInstall,
   handInstalledAppCredential,
+  installedAppGrants,
   installedAppHasCredential,
   keepOnlyInstalledApps,
   onInstalledAppsChanged,
@@ -34,8 +35,11 @@ export {
   placeInstalledApp,
   removeInstalledApp,
   runningInstalledApps,
+  setInstalledAppGrant,
   stopInstalledApp,
+  type DesktopGrant,
   type HostAppPackage,
+  type InstalledAppGrants,
 } from "./window"
 export {
   dragCallPill,

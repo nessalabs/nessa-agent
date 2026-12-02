@@ -29,6 +29,14 @@ const host = vi.hoisted(() => ({
   onInstalledAppsChanged: vi.fn(async (_handler: () => void) => () => undefined),
   handInstalledAppCredential: vi.fn(async (..._args: unknown[]) => undefined),
   installedAppHasCredential: vi.fn(async (_appId: string) => false),
+  installedAppGrants: vi.fn(async (_appId: string) => ({
+    requested: [] as string[],
+    granted: [] as string[],
+  })),
+  setInstalledAppGrant: vi.fn(async (_appId: string, request: string, on: boolean) => ({
+    requested: ["notifications", "tray"],
+    granted: on ? [request] : [],
+  })),
 }))
 vi.mock("../../../host", () => host)
 
@@ -50,6 +58,12 @@ beforeEach(() => {
   host.runningInstalledApps.mockReset().mockResolvedValue([])
   host.handInstalledAppCredential.mockReset().mockResolvedValue(undefined)
   host.installedAppHasCredential.mockReset().mockResolvedValue(false)
+  // Dynamic apps here were installed with this computer's yes: their
+  // program may run, so they are handed a credential.
+  host.installedAppGrants
+    .mockReset()
+    .mockResolvedValue({ requested: [], granted: ["localCode"] })
+  host.setInstalledAppGrant.mockClear()
 })
 
 afterEach(() => {
@@ -112,6 +126,7 @@ function keeping() {
       capabilities: ["list", "read", "create", "send"] as AppCapability[],
       expiresAt: 1,
     })),
+    revokeCredentials: vi.fn(async () => 1),
     stop: vi.fn(async (appId: string) => {
       const app = installed.get(appId)
       if (!app) return 0
@@ -120,7 +135,7 @@ function keeping() {
       return stopped
     }),
   } satisfies InstalledAppsGateway
-  return Object.assign(gateway, { installed_: installed })
+  return Object.assign(gateway, { installed_: installed, servers_: servers })
 }
 
 async function settle() {
@@ -454,4 +469,127 @@ it("installs a published page through the same steps as New app, and nothing on 
     ),
   )
   expect(install).toBeUndefined()
+})
+
+it("shows switches only for what an app asks for on this computer, and turns them through the host", async () => {
+  const gateway = keeping()
+  gateway.installed_.set("notes", { appId: "notes", packageVersion: "1.0.0" })
+  gateway.installed_.set("todo", { appId: "todo", packageVersion: "1.0.0" })
+  let granted = ["notifications", "tray"]
+  host.installedAppGrants.mockImplementation(async (appId: string) =>
+    appId === "notes"
+      ? { requested: ["notifications", "tray"], granted }
+      : { requested: [], granted: [] },
+  )
+  host.setInstalledAppGrant.mockImplementation(
+    async (_appId: string, request: string, on: boolean) => {
+      granted = on ? [...granted, request] : granted.filter((each) => each !== request)
+      return { requested: ["notifications", "tray"], granted }
+    },
+  )
+  draw(gateway)
+  await settle()
+  expect(container.querySelector('[data-installed-app-grants="todo"]')).toBeNull()
+  const switches = container.querySelectorAll<HTMLElement>(
+    '[data-installed-app-grants="notes"] [role="switch"]',
+  )
+  expect(switches).toHaveLength(2)
+  expect(switches[0]?.getAttribute("aria-checked")).toBe("true")
+  await act(async () => switches[0]?.click())
+  await settle()
+  expect(host.setInstalledAppGrant).toHaveBeenCalledWith("notes", "notifications", false)
+  const after = container.querySelectorAll<HTMLElement>(
+    '[data-installed-app-grants="notes"] [role="switch"]',
+  )
+  expect(after[0]?.getAttribute("aria-checked")).toBe("false")
+})
+
+it("says why a switch did not turn, and shows what the host holds after", async () => {
+  const gateway = keeping()
+  gateway.installed_.set("notes", { appId: "notes", packageVersion: "1.0.0" })
+  // The host took the grant away but could not keep its audit line.
+  let granted = ["notifications"]
+  host.installedAppGrants.mockImplementation(async () => ({
+    requested: ["notifications"],
+    granted,
+  }))
+  host.setInstalledAppGrant.mockImplementation(async () => {
+    granted = []
+    throw new Error("the change was made but not recorded")
+  })
+  draw(gateway)
+  await settle()
+  const notices = () =>
+    container.querySelector<HTMLElement>(
+      '[data-installed-app-grants="notes"] [role="switch"]',
+    )
+  expect(notices()?.getAttribute("aria-checked")).toBe("true")
+  await act(async () => notices()?.click())
+  await settle()
+  expect(
+    container.querySelector('[data-installed-apps-said="problem"]')?.textContent,
+  ).toBeTruthy()
+  expect(notices()?.getAttribute("aria-checked")).toBe("false")
+})
+
+it("hands no credential to a program this computer has not let run, and asks before it does", async () => {
+  const gateway = keeping()
+  gateway.installed_.set("notes", { appId: "notes", packageVersion: "1.0.0" })
+  gateway.servers_.set("notes", "node")
+  let granted: string[] = []
+  host.installedAppGrants.mockImplementation(async () => ({
+    requested: ["localCode"],
+    granted,
+  }))
+  host.setInstalledAppGrant.mockImplementation(
+    async (_appId: string, request: string, on: boolean) => {
+      granted = on ? [request] : []
+      return { requested: ["localCode"], granted }
+    },
+  )
+  draw(gateway)
+  await settle()
+  // Installed from another client: Open runs it without a credential.
+  await press('[data-installed-app-open="notes"]')
+  expect(gateway.issueCredential).not.toHaveBeenCalled()
+  expect(host.openInstalledApp).toHaveBeenCalledTimes(1)
+
+  const program = () =>
+    container.querySelector<HTMLElement>(
+      '[data-installed-app-grants="notes"] [role="switch"]',
+    )
+  expect(program()?.getAttribute("aria-checked")).toBe("false")
+  await act(async () => program()?.click())
+  await settle()
+  expect(host.setInstalledAppGrant).toHaveBeenCalledWith("notes", "localCode", true)
+  expect(gateway.issueCredential).toHaveBeenCalledTimes(1)
+  expect(host.handInstalledAppCredential).toHaveBeenCalledWith(
+    "notes",
+    "secret-for-notes",
+    1,
+  )
+
+  await act(async () => program()?.click())
+  await settle()
+  expect(host.setInstalledAppGrant).toHaveBeenLastCalledWith("notes", "localCode", false)
+  expect(gateway.revokeCredentials).toHaveBeenCalledWith("notes", expect.any(String))
+  expect(program()?.getAttribute("aria-checked")).toBe("false")
+
+  // Turned off but not recorded: the credentials still go, and it is said.
+  granted = ["localCode"]
+  await act(async () => gateway.revokeCredentials.mockClear())
+  host.setInstalledAppGrant.mockImplementationOnce(async () => {
+    granted = []
+    throw new Error("the change was made but not recorded")
+  })
+  await press('[data-installed-app-open="notes"]')
+  expect(program()?.getAttribute("aria-checked")).toBe("true")
+  await act(async () => program()?.click())
+  await settle()
+  expect(host.setInstalledAppGrant).toHaveBeenLastCalledWith("notes", "localCode", false)
+  expect(gateway.revokeCredentials).toHaveBeenCalledWith("notes", expect.any(String))
+  expect(
+    container.querySelector('[data-installed-apps-said="problem"]')?.textContent,
+  ).toBeTruthy()
+  expect(program()?.getAttribute("aria-checked")).toBe("false")
 })

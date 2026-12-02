@@ -1,0 +1,48 @@
+{
+  "NessaApp": {
+    "entityTypes": {
+      "App": {
+        "shape": {
+          "type": "Record",
+          "attributes": {
+            "asks": { "type": "Set", "element": { "type": "String" } },
+            "granted": { "type": "Set", "element": { "type": "String" } },
+            "grantedFor": { "type": "String" }
+          }
+        }
+      }
+    },
+    "actions": {
+      "notify": {
+        "appliesTo": {
+          "principalTypes": ["App"],
+          "resourceTypes": ["App"],
+          "context": {
+            "type": "Record",
+            "attributes": { "digest": { "type": "String" } }
+          }
+        }
+      },
+      "showTray": {
+        "appliesTo": {
+          "principalTypes": ["App"],
+          "resourceTypes": ["App"],
+          "context": {
+            "type": "Record",
+            "attributes": { "digest": { "type": "String" } }
+          }
+        }
+      },
+      "runLocalCode": {
+        "appliesTo": {
+          "principalTypes": ["App"],
+          "resourceTypes": ["App"],
+          "context": {
+            "type": "Record",
+            "attributes": { "digest": { "type": "String" } }
+          }
+        }
+      }
+    }
+  }
+}
