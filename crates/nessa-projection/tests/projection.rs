@@ -1405,7 +1405,11 @@ fn a_committed_result_is_the_turn_status_while_nothing_is_active() {
     }
 }
 
-fn scheduled(id: &str, stage: InvocationStage, target: Option<&str>) -> InvocationRecord {
+pub(super) fn scheduled(
+    id: &str,
+    stage: InvocationStage,
+    target: Option<&str>,
+) -> InvocationRecord {
     let mut record = review_snapshot(Vec::new()).invocations.remove(0);
     record.request.execution_id = ExecutionId::new(id).unwrap();
     let target_id = target.map(|value| ExecutionId::new(value).unwrap());

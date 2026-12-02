@@ -48,7 +48,9 @@ refuses anything else by name (`plan_too_long`, `plan_step_text`,
   in `tools`, since every tool part has its row; the window draws them as the
   plan, never as steps. An empty plan, or a finished
   plan once the person has started another turn (not a steering message or a
-  retry), shows nothing.
+  retry), shows nothing. Whether such a turn came is kept with the plan
+  (`superseded`), set from the history when the plan is seeded and when a
+  listed turn is let go, so it holds after that turn leaves the window.
 - **Whether a step spins** is the turn's: the plan is `running` while its
   turn, or a later one, is queued or running. Once the agent stops, a step
   left in progress is drawn as waiting.
@@ -88,6 +90,9 @@ stateDiagram-v2
   Accepted --> Accepted: an older call is reported again (ignored)
   Accepted --> NoPlan: the accepted call is reported again, no longer accepted
   Accepted --> Accepted: its turn leaves the listed window (kept)
+  Accepted --> Superseded: a turn the person started comes after it
+  Superseded --> Superseded: that turn leaves the listed window (kept)
+  Superseded --> Accepted: a later plan call is accepted
 ```
 
 A pill's `version` is the call that made the plan (`executionId/toolId`), so a
@@ -102,8 +107,9 @@ removed pill stays removed only while the plan is the same call.
   another tool): the plan shown is always the newest accepted call, nothing
   shows for an empty plan or for a finished one a later turn followed,
   and `running` holds exactly while the last turn runs. Dropping the finished rule, or letting an empty plan be skipped,
-  fails it. Other tests cover the plan outliving the listed turns, Codex's
-  wrapped input, and a resumed turn.
+  fails it. Other tests cover the plan outliving the listed turns, a finished
+  plan staying hidden when the turn after it leaves the window behind
+  steering messages, Codex's wrapped input, and a resumed turn.
 - nessa_ui's `composer-tray-model.test.ts` checks the removal rule (gone
   exactly while the version is the one removed) and the row's fit, and the
   Storybook play tests cover opening, closing, the "+N" stack and removal.

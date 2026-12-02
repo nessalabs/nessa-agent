@@ -1,13 +1,13 @@
 //! The plan a view shows: the newest accepted `update_plan` call, read with
 //! the plan's own check, and kept past the turns the view lists.
 
-use super::tests::{completed_snapshot, projection};
+use super::tests::{completed_snapshot, projection, scheduled};
 use crate::projection::{bound_view, Projection};
 use nessa_protocol::conversation::plan::{ConversationPlanStatus, PLAN_SERVER, PLAN_TOOL};
 use nessa_protocol::conversation::view::ConversationView;
 use nessa_sdk::application::agent_execution::executions::{ExecutionEvent, ExecutionUpdate};
 use nessa_sdk::application::agent_execution::sessions::SessionSnapshot;
-use nessa_sdk::domain::agent_execution::executions::{ExecutionId, MessageChunk};
+use nessa_sdk::domain::agent_execution::executions::{ExecutionId, InvocationStage, MessageChunk};
 use nessa_sdk::domain::agent_execution::prompts::{PromptText, UserMessage};
 use nessa_sdk::domain::agent_execution::tools::{
     McpCallArguments, McpTool, ToolCallId, ToolCallInput, ToolCallUpdate, ToolStatus,
@@ -235,6 +235,36 @@ fn the_plan_outlives_the_turns_the_view_lists() {
         .all(|message| message.execution_id != "turn-0"));
     assert_eq!(texts(&view), ["first"]);
     assert_eq!(view.plan.as_ref().unwrap().version, "turn-0/p");
+}
+
+/// A finished plan, then turns past the window: steering messages into the
+/// turn after it keep it hidden, and into its own turn keep it shown.
+#[test]
+fn a_finished_plan_stays_hidden_when_the_turn_after_it_leaves_the_window() {
+    let done = r#"{"steps":[{"text":"a","status":"done"}]}"#;
+    for (into, shown) in [("turn-1", false), ("turn-0", true)] {
+        let mut snapshot = if into == "turn-1" {
+            chat(&[
+                ("turn-0", vec![call("p", ToolStatus::Completed, done)]),
+                ("turn-1", vec![]),
+            ])
+        } else {
+            chat(&[("turn-0", vec![call("p", ToolStatus::Completed, done)])])
+        };
+        for index in 0..30 {
+            snapshot.invocations.push(scheduled(
+                &format!("steer-{index}"),
+                InvocationStage::Injected,
+                Some(into),
+            ));
+        }
+        let view = view_of(&snapshot);
+        assert!(view
+            .messages
+            .iter()
+            .all(|message| message.steering_target.is_some()));
+        assert_eq!(view.plan.is_some(), shown, "steering into {into}");
+    }
 }
 
 #[derive(Clone, Copy, Debug)]

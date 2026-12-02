@@ -360,6 +360,23 @@ struct AcceptedPlan {
     execution_id: String,
     tool_id: String,
     steps: Vec<ConversationPlanStep>,
+    /// A turn the person started came after the plan's own. Kept here, not
+    /// read off the listed turns alone, which may have let that turn go.
+    superseded: bool,
+}
+
+/// A message the person started a new turn with: not a steering message
+/// into a running turn, and not a turn sent again.
+fn starts_turn(message: &ConversationMessage) -> bool {
+    message.steering_target.is_none() && message.resumed_from.is_none()
+}
+
+fn record_starts_turn(record: &InvocationRecord) -> bool {
+    record.resumed_from.is_none()
+        && !record
+            .scheduling
+            .iter()
+            .any(|event| event.stage == InvocationStage::Injected && event.target.is_some())
 }
 pub fn clipped(value: &str, bytes: usize) -> String {
     let mut end = value.len().min(bytes);
@@ -1328,6 +1345,7 @@ impl Projection {
                 .iter()
                 .position(|message| !self.live_here.contains(&message.execution_id))
                 .unwrap_or(0);
+            self.note_leaving(oldest);
             let evicted = self.view.messages.remove(oldest);
             self.tool_parts.remove(&evicted.execution_id);
             self.execution_hooks.remove(&evicted.execution_id);
@@ -2000,11 +2018,14 @@ impl Projection {
         let current = self.plan.as_ref().map(|plan| plan.order);
         match accepted {
             Some(steps) if current.is_none_or(|current| order >= current) => {
+                let superseded = current == Some(order)
+                    && self.plan.as_ref().is_some_and(|plan| plan.superseded);
                 self.plan = Some(AcceptedPlan {
                     order,
                     execution_id: call.0,
                     tool_id: call.1,
                     steps,
+                    superseded,
                 });
             }
             None if current == Some(order) => self.plan = None,
@@ -2024,7 +2045,12 @@ impl Projection {
                 _ => false,
             })
         };
-        for record in records.iter().rev().filter(|record| plans(record)) {
+        for (at, record) in records
+            .iter()
+            .enumerate()
+            .rev()
+            .filter(|(_, record)| plans(record))
+        {
             let mut alone = Projection::new(
                 self.view.conversation_id.clone(),
                 ConversationCapabilities::read_only(),
@@ -2033,11 +2059,27 @@ impl Projection {
             alone.record(record, false);
             if let Some(mut plan) = alone.plan {
                 plan.order = 0;
+                plan.superseded = records[at + 1..].iter().any(record_starts_turn);
                 self.plan_calls
                     .insert((plan.execution_id.clone(), plan.tool_id.clone()), 0);
                 self.plan = Some(plan);
                 return;
             }
+        }
+    }
+
+    /// The listed message at `leaving` is let go: if it started a turn after
+    /// the plan's, the plan keeps that it was superseded.
+    fn note_leaving(&mut self, leaving: usize) {
+        let messages = &self.view.messages;
+        let Some(plan) = self.plan.as_mut() else {
+            return;
+        };
+        let own = messages
+            .iter()
+            .position(|message| message.execution_id == plan.execution_id);
+        if own.is_none_or(|own| own < leaving) && starts_turn(&messages[leaving]) {
+            plan.superseded = true;
         }
     }
 
@@ -2054,9 +2096,7 @@ impl Projection {
             Some(at) => &messages[at + 1..],
             None => messages,
         };
-        let later = after
-            .iter()
-            .any(|message| message.steering_target.is_none() && message.resumed_from.is_none());
+        let later = plan.superseded || after.iter().any(starts_turn);
         if finished(&plan.steps) && later {
             return None;
         }
