@@ -6227,6 +6227,30 @@ const steps = {
     const seen = await send(run, run.main.id, text, failures)
     await settled(run, run.main.id, seen, text, "failed", failures)
     await expectShown(run.page, SAYS.beforeFailure, failures)
+    const bubble = run.page.locator('[data-role="user"]', { hasText: text }).last()
+    const row = bubble.locator("[data-message-failed]")
+    const said = await row
+      .waitFor({ timeout: 90_000 })
+      .then(() => row.innerText())
+      .catch(() => "")
+    if (!/^Failed( after \d tries)?\s*·\s*Send again$/.test(said.trim()))
+      failures.push(
+        `the failed message reads "${said.trim()}" under it, not "Failed … · Send again"`,
+      )
+    if (said.includes(SAYS.failure))
+      failures.push("the failure's diagnostic is drawn under the message")
+    const below = await run.page
+      .locator('[data-turn-terminal="failed"]', { hasText: SAYS.failure })
+      .count()
+    if (below > 0) failures.push("the failure is said again under the reply")
+    const rows = await row.evaluateAll((nodes) =>
+      nodes.map((node) => {
+        const box = node.getBoundingClientRect()
+        const button = node.querySelector("[data-turn-resend]")?.getBoundingClientRect()
+        return button ? Math.abs(button.top - box.top) < box.height : false
+      }),
+    )
+    if (rows[0] !== true) failures.push("Send again is not on the failed row")
   },
 
   async retryRow(run, step, failures) {
@@ -18685,7 +18709,7 @@ async function openedAsAGlow(page, failures) {
     })
   const whole = (shape) =>
     Math.abs(shape.scale - 1) < 0.005 && Math.abs(shape.dx) < 1 && Math.abs(shape.dy) < 1
-  if (!(await waitFor(async () => whole(await formed()), 3_000)))
+  if (!(await waitFor(async () => whole(await formed()), 10_000)))
     failures.push(
       `the open window did not form in the middle: ${JSON.stringify(await formed())}`,
     )

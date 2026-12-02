@@ -705,7 +705,11 @@ pub fn retained_view(
     if let Some(selection) = snapshot.and_then(selection_of_snapshot) {
         projection.selection(selection);
     }
-    bound_view(projection.read())
+    let mut view = projection.read();
+    for message in &mut view.messages {
+        message.retry_owed = None;
+    }
+    bound_view(view)
 }
 
 /// When the retained fold was created and last updated, from the times saved

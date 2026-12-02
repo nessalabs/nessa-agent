@@ -23,9 +23,9 @@ model:
   config: tla/services/sdk/RetryRow.cfg
 modelCheck:
   checker: tlc-1.7.4
-  date: 2026-12-02T06:19:55.573Z
+  date: 2026-12-02T07:13:53.901Z
   config: tla/services/sdk/RetryRow.cfg
-  modelDigest: 19c0725ab28864435e899b2edd0b9e451c049f9a0ca47f61b9110300c735829b
+  modelDigest: 503d7cb34d0de3d232e0b8fec6d5d4c56615ed6052fd5ee2ff86c086911e89fb
   states: 48
   held:
     - TypeOK
@@ -78,17 +78,21 @@ stateDiagram-v2
     Failed --> Waiting: the next opening takes the owed work up again
 ```
 
-| State | Caption above the message | Under the reply |
+| State | Caption above the message | Under the message |
 | --- | --- | --- |
-| Running, first try | none | the reply as it streams |
+| Running, first try | none | nothing |
 | Waiting | Retrying in 5 s · try 2 | nothing: the failure is not the end yet |
-| Running, a retry | Retrying · try 2 | the reply, every try's parts in order |
-| Recovered | Retried 1 time | the reply |
-| Failed, first try | none | Failed, the gateway's words |
-| Failed, after retries | Failed after 4 tries | Failed, the last words, Try again |
-| Stopped, after retries | Retried 2 times | Cancelled |
+| Running, a retry | Retrying · try 2 | nothing |
+| Recovered | Retried 1 time | nothing |
+| Failed, first try | none | Failed · Send again |
+| Failed, after retries | none | Failed after 4 tries · Send again |
+| Stopped, after retries | Retried 2 times | nothing (Cancelled stays under the reply) |
 
-Pressing the caption lists each different reason a try failed, once. The line
+A failure is said once, under the person's message, in one row with Send
+again (Saurav, 2026-12-02); the reply draws no Failed line, and the gateway's
+words are the row's tooltip. A sign-in refusal or a usage limit on a first try
+keeps its own card instead. Pressing the caption lists each different reason a
+try failed, once. The line
 above the message is one slot (`MessageCaption`): "Sent by an agent in…" and
 "Sent by an app" sit in it too, joined by a dot.
 

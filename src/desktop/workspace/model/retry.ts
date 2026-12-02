@@ -26,6 +26,7 @@ export interface RetryCaption {
   readonly atMs?: number
   /** Each different reason a try failed, once, oldest first. */
   readonly errors: readonly string[]
+  readonly resend?: string
 }
 
 /** What the fold reads of one attempt in a chain. */
@@ -65,8 +66,9 @@ export function retryChains<T extends RetryAttempt>(turns: readonly T[]): T[][] 
 }
 
 /**
- * The caption for one chain, or none when nothing was retried and nothing
- * will be: a first try reads as it always has. `atMs` is the gateway's due
+ * Where one chain stands, or nothing for a first try that did not fail and
+ * will not be sent again. A failure, retried or not, is `failed`: the window
+ * says it once, under the person's message. `atMs` is the gateway's due
  * time already moved onto this window's clock.
  */
 export function retryCaption(
@@ -91,6 +93,7 @@ export function retryCaption(
       ...(atMs === undefined ? {} : { atMs }),
       errors,
     }
+  if (latest.status === "failed") return { phase: "failed", tries, errors }
   if (tries === 1) return undefined
   switch (latest.status) {
     case "queued":
@@ -99,8 +102,6 @@ export function retryCaption(
     case "completed":
     case "injected":
       return { phase: "recovered", tries, errors }
-    case "failed":
-      return { phase: "failed", tries, errors }
     case "cancelled":
     case "unresolved":
       return { phase: "stopped", tries, errors }
@@ -127,7 +128,7 @@ export function retryCaptionText(caption: RetryCaption, nowMs: number): string {
     case "stopped":
       return caption.tries === 2 ? "Retried 1 time" : `Retried ${caption.tries - 1} times`
     case "failed":
-      return `Failed after ${caption.tries} tries`
+      return caption.tries === 1 ? "Failed" : `Failed after ${caption.tries} tries`
   }
 }
 

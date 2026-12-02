@@ -125,10 +125,10 @@ export interface TurnTerminal {
   /** The gateway's diagnostic, when it sent one. Shown as it arrived. */
   readonly error?: string
   /**
-   * The person's words, when the gateway stopped retrying them: Try again
-   * sends them as a new message. Only for a message of text alone.
+   * Said under the person's message (`retry` phase `failed`), so the reply
+   * draws no mark of its own for it.
    */
-  readonly resend?: string
+  readonly onMessage?: true
 }
 
 /** The status word, for the mark beside a turn. The diagnostic stays `error`. */

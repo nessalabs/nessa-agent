@@ -30,18 +30,21 @@ Owed == HistoryOwed /\ ~spent
 \* What the gateway publishes: the history's mark, kept only while the
 \* retry loop holds it.
 RetryOwed == HistoryOwed /\ ~spent
-ShowsTerminal == ~RetryOwed
 Caption ==
   IF RetryOwed THEN "waiting"
+  ELSE IF Latest \in {"passing", "final"} THEN "failed"
   ELSE IF Len(tries) = 1 THEN "none"
   ELSE IF Latest = "running" THEN "running"
   ELSE IF Latest = "completed" THEN "recovered"
-  ELSE IF Latest \in {"passing", "final"} THEN "failed"
   ELSE "stopped"
 Ended == Latest \in {"completed", "passing", "final", "stopped"}
-\* How many failure marks the person sees for this message: the folded row
-\* shows its newest try's ending, and only once no retry waits.
-FailureMarks == IF ShowsTerminal /\ Latest \in {"passing", "final"} THEN 1 ELSE 0
+\* A failure is said in one place, the caption above the person's message
+\* (Saurav, 2026-12-02): the reply under it draws no Failed line of its own.
+FailedInCaption == Caption = "failed"
+FailedUnderReply == FALSE
+\* How many failure marks the person sees for this message.
+FailureMarks ==
+  (IF FailedInCaption THEN 1 ELSE 0) + (IF FailedUnderReply THEN 1 ELSE 0)
 \* How many copies of the person's words are shown: the chain is one row.
 Bubbles == 1
 
@@ -95,8 +98,9 @@ NoFailureWhileOwed == Owed => FailureMarks = 0
 \* Once no retry follows, a failed newest try is said once.
 FinalFailureShown ==
   (Latest \in {"passing", "final"} /\ ~Owed) => FailureMarks = 1
-\* A first try that will not be retried reads as it always has.
-FirstTryQuiet == (Len(tries) = 1 /\ ~Owed) => Caption = "none"
+\* A first try that did not fail and will not be retried has no caption.
+FirstTryQuiet ==
+  (Len(tries) = 1 /\ ~Owed /\ Latest \notin {"passing", "final"}) => Caption = "none"
 \* "Retried" is said only for a chain that had more than one try.
 RecoveredMeansRetried == Caption = "recovered" => Len(tries) > 1
 =============================================================================

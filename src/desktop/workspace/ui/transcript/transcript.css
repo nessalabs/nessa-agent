@@ -333,6 +333,17 @@
   background: color-mix(in oklab, var(--foreground) 12%, transparent);
 }
 
+/* A turn that failed, said once, under the person's message, in the same
+   row as Send again. */
+.workspace-message-failed-word {
+  color: var(--desktop-needs);
+}
+
+.workspace-message-failed-dot {
+  margin: 0 4px;
+  color: var(--desktop-faint);
+}
+
 /* How the gateway said a turn ended. The diagnostic is its own words. */
 .workspace-turn-terminal {
   display: flex;

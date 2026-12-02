@@ -133,9 +133,7 @@ it("does not infer installation need from an absent managed record when readines
   expect(container.textContent).toContain("Ready.")
   expect(container.textContent).not.toContain("Download Claude")
   await render(source("not-configured"))
-  expect(container.textContent).toContain(
-    "Downloading a runtime alone will not change that",
-  )
+  expect(container.textContent).toContain("Claude can’t run on this gateway.")
   expect(container.textContent).not.toContain("Download Claude")
   expect(value.installations.install).not.toHaveBeenCalled()
 })
@@ -154,7 +152,7 @@ it("does not turn unknown readiness into a missing runtime or show native setup 
   const value = source()
   value.readiness.read.mockResolvedValue({ ok: false, reason: "unreachable" })
   await render(value)
-  expect(container.textContent).toContain("could not check this agent")
+  expect(container.textContent).toContain("Couldn’t check")
   expect(container.textContent).not.toContain("Download Claude")
   await render(undefined)
   expect(container.textContent).toBe("")
