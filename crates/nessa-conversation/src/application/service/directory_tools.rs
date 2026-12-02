@@ -8,7 +8,7 @@
 use super::running::running_turn;
 use super::ConversationService;
 use crate::application::app_reviews::{
-    new_review_id, ReviewAnswerer, ReviewAsk, ReviewEnd, APP_REVIEW_DEADLINE,
+    fits, new_review_id, ReviewAnswerer, ReviewAsk, ReviewEnd, APP_REVIEW_DEADLINE,
 };
 use crate::application::drive_tools::{directory_subject, DIRECTORY_TOOL_SERVER};
 use crate::application::{
@@ -105,13 +105,33 @@ fn store_code(error: DirectoryStoreError) -> String {
 /// How much of a write the owner's review shows.
 const MAX_SHOWN_WRITE_BYTES: usize = 4096;
 
-/// The start of `content` the owner sees, cut on a character boundary.
-fn shown_prefix(content: &str) -> &str {
-    let mut end = content.len().min(MAX_SHOWN_WRITE_BYTES);
-    while !content.is_char_boundary(end) {
-        end -= 1;
-    }
-    &content[..end]
+/// What the owner's review of a write shows: its path, its size and the
+/// longest start of `content`, cut on a character boundary and at most
+/// [`MAX_SHOWN_WRITE_BYTES`], whose review fits once encoded. `None` when
+/// not even the path fits.
+fn shown_write(review: &str, app: &McpAppRef, path: &str, content: &str) -> Option<String> {
+    let shown = |end: usize| {
+        serde_json::json!({"path": path, "bytes": content.len(), "content": &content[..end]})
+            .to_string()
+    };
+    let fitting = |end: usize| {
+        fits(
+            review,
+            ReviewAsk::WriteFolder,
+            app,
+            DIRECTORY_TOOL_SERVER,
+            "directory_write",
+            &shown(end),
+        )
+    };
+    let ends: Vec<usize> = content
+        .char_indices()
+        .map(|(at, _)| at)
+        .chain([content.len()])
+        .take_while(|end| *end <= MAX_SHOWN_WRITE_BYTES)
+        .collect();
+    let fitting_ends = ends.partition_point(|end| fitting(*end));
+    fitting_ends.checked_sub(1).map(|last| shown(ends[last]))
 }
 
 fn code(refusal: WalkRefusal) -> String {
@@ -330,12 +350,6 @@ impl ConversationService {
         content: &str,
         stop: &mut watch::Receiver<bool>,
     ) -> DirectoryApproval {
-        let shown = serde_json::json!({
-            "path": path,
-            "bytes": content.len(),
-            "content": shown_prefix(content),
-        })
-        .to_string();
         let app = McpAppRef {
             execution_id: execution.to_owned(),
             tool_id: call.to_owned(),
@@ -349,6 +363,9 @@ impl ConversationService {
                 principal: by.principal_id.as_str().to_owned(),
                 owner: by.owner,
             }),
+        };
+        let Some(shown) = shown_write(&review, &app, path, content) else {
+            return ended("not_asked", None);
         };
         let Ok(waiting) = live.app_reviews.open(
             live.app_epoch,

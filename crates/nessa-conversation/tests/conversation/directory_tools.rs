@@ -223,3 +223,35 @@ fn a_subject_never_granted_is_refused() {
         )
         .is_err());
 }
+
+#[test]
+fn the_owner_is_shown_as_much_of_a_write_as_the_review_holds_once_escaped() {
+    let app = McpAppRef {
+        execution_id: "execution".into(),
+        tool_id: "call".into(),
+        instance_id: DIRECTORY_TOOL_SERVER.into(),
+    };
+    let review = new_review_id();
+    let shown = |content: &str| {
+        let shown = shown_write(&review, &app, "notes.txt", content).expect("shown");
+        assert!(fits(
+            &review,
+            ReviewAsk::WriteFolder,
+            &app,
+            DIRECTORY_TOOL_SERVER,
+            "directory_write",
+            &shown
+        ));
+        let shown: serde_json::Value = serde_json::from_str(&shown).unwrap();
+        assert_eq!(shown["bytes"], content.len());
+        shown["content"].as_str().unwrap().len()
+    };
+    assert_eq!(shown(&"a".repeat(10_000)), MAX_SHOWN_WRITE_BYTES);
+    let escaped = shown(&"\\".repeat(MAX_SHOWN_WRITE_BYTES));
+    assert!(
+        escaped > 0 && escaped < MAX_SHOWN_WRITE_BYTES,
+        "backslashes are cut to what fits, not refused"
+    );
+    assert_eq!(shown(&"é".repeat(3000)) % 2, 0, "cut on a character");
+    assert!(shown_write(&review, &app, &"\u{1}".repeat(4096), "").is_none());
+}
