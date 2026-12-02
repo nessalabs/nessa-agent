@@ -330,13 +330,15 @@ pub use service::{
 };
 pub use service::{ChangesFailure, ConversationChanges};
 pub use service::{ConversationFolder, TerminalOrigin, TerminalPlace};
+pub use service::{
+    DirectoryToolAnswer, DirectoryToolRequest, PublishFileError, PublishedFileAnswer,
+};
 pub use service::{ExportAdmission, ExportHoldFailure, OpenPreparation, FENCE_LEASE_MS};
 pub use service::{
     PaneConversation, WindowControlError, WindowControlled, WindowReading, WindowTarget,
     WINDOW_ANSWER_TIMEOUT,
 };
 pub use service::{PrincipalActivity, PrincipalAdmission, PrincipalUsage};
-pub use service::{PublishFileError, PublishedFileAnswer};
 pub use session_key::conversation_session;
 pub use share_grants::{
     binding_of, note_candidates, paired_facts, GrantLogEntry, GrantSnapshotEntry, GrantStream,

@@ -276,7 +276,16 @@ impl DirectoryAccess {
     /// Whether `subject` holds or held a directory grant. A store that
     /// cannot answer is treated as constrained.
     pub fn constrained(&self, subject: &DirectorySubject) -> bool {
-        !matches!(self.store.constraint(subject), Ok(None))
+        !matches!(self.constraint(subject), Ok(None))
+    }
+
+    /// `subject`'s grant as the store holds it now. A decision reads it
+    /// again under its guard; this one only says where to look.
+    pub fn constraint(
+        &self,
+        subject: &DirectorySubject,
+    ) -> Result<Option<DirectoryConstraint>, DirectoryStoreError> {
+        self.store.constraint(subject)
     }
 
     /// Decide `operation` for `subject` and record it before answering.

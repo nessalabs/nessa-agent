@@ -7,9 +7,9 @@ use crate::application::{
     WindowControlError, WindowControlVia, WindowReading, WindowTarget, MAX_EVENT_READERS,
 };
 use crate::application::{
-    AccessRequestOutcome, ChainEnd, PublishKept, TurnChain, TurnOrigin, TurnReading,
-    ASK_OWNER_TOOL, MAX_EARLIER_TURNS, MAX_TURN_HOPS, PUBLISH_FILE_TOOL, READ_TURN_TOOL,
-    REQUEST_ACCESS_TOOL,
+    AccessRequestOutcome, ChainEnd, DirectoryToolAnswer, DirectoryToolRequest, PublishKept,
+    TurnChain, TurnOrigin, TurnReading, ASK_OWNER_TOOL, MAX_EARLIER_TURNS, MAX_TURN_HOPS,
+    PUBLISH_FILE_TOOL, READ_TURN_TOOL, REQUEST_ACCESS_TOOL,
 };
 use crate::domain::{
     OpenPlace, PaneContent, WidgetRef, WindowAction, WindowPanel, WindowShowing, WindowSide,
@@ -114,6 +114,8 @@ Use this server to coordinate multi-thread work and desktop layout.\n\n\
 - Call `read_changes` for what changed in this conversation's repository and its version, then `set_change_guide` with that version to write the guide a reviewer reads. On `guide_stale`, read the changes again.\n\n\
 ## Showing the person your work\n\
 - Call `publish_file` with a file's path when you made a deliverable the person should see (a report, a plan, a page, an image). It appears in the chat's Outputs. Publish deliverables only, not every file you touch; publishing the same name again replaces it.\n\n\
+## A folder shared with you\n\
+- In a turn started by someone a computer's owner shared one folder with, only `directory_list`, `directory_read` and `directory_write` work, and only inside that folder. Each write asks the folder's owner first.\n\n\
 ## Concurrency limits\n\
 - If `create_thread` returns `thread_limit_reached`, finish your turn; a child thread's completion wakes you to spawn the next one.\n",
                     ),
@@ -321,6 +323,45 @@ Use this server to coordinate multi-thread work and desktop layout.\n\n\
                 "annotations": {"readOnlyHint": false, "destructiveHint": false, "idempotentHint": true, "openWorldHint": false},
             }),
             json!({
+                "name": "directory_list",
+                "description": "List a folder inside the one folder its owner shared with the person who started this turn. Only such a turn can use it (no_folder_grant). path is relative to the shared folder; leave it empty for the folder itself. A path or link that leads outside is refused (outside_folder). Answers each entry's name and whether it is a folder or a file, at most 1000.",
+                "inputSchema": {
+                    "type": "object",
+                    "properties": {
+                        "path": {"type": "string", "maxLength": 4096, "description": "Relative to the shared folder."},
+                    },
+                    "additionalProperties": false,
+                },
+                "annotations": {"readOnlyHint": true, "destructiveHint": false, "openWorldHint": false},
+            }),
+            json!({
+                "name": "directory_read",
+                "description": "Read a UTF-8 text file inside the folder shared with the person who started this turn (no_folder_grant otherwise). path is relative to the shared folder. Refused: outside_folder, not_found, not_a_file, too_large (over 1 MiB), not_text.",
+                "inputSchema": {
+                    "type": "object",
+                    "properties": {
+                        "path": {"type": "string", "minLength": 1, "maxLength": 4096, "description": "Relative to the shared folder."},
+                    },
+                    "required": ["path"],
+                    "additionalProperties": false,
+                },
+                "annotations": {"readOnlyHint": true, "destructiveHint": false, "openWorldHint": false},
+            }),
+            json!({
+                "name": "directory_write",
+                "description": "Create or replace a file inside the folder shared with the person who started this turn (no_folder_grant otherwise). The folder's owner is asked first and must allow it; if they do not, it is refused. The file's folder must already exist (not_found). Refused: outside_folder, not_a_file, and a grant that does not allow writing.",
+                "inputSchema": {
+                    "type": "object",
+                    "properties": {
+                        "path": {"type": "string", "minLength": 1, "maxLength": 4096, "description": "Relative to the shared folder."},
+                        "content": {"type": "string", "maxLength": 1048576, "description": "The whole file, as UTF-8 text."},
+                    },
+                    "required": ["path", "content"],
+                    "additionalProperties": false,
+                },
+                "annotations": {"readOnlyHint": false, "destructiveHint": true, "idempotentHint": true, "openWorldHint": false},
+            }),
+            json!({
                 "name": "close_thread",
                 "description": "Close a thread once its work is done and nothing it started needs to keep running. Without threadId it closes this thread: when this turn ends, its agent stops. With threadId it closes a thread this thread created with create_thread (any other is refused with not_your_thread): idle, it stops now; at work, it stops once its turn ends. A thread in the cloud also stops its VM, keeping its files. The thread stays: the person's next message to it opens it again where it left off. Do not call it while a background command should keep running.",
                 "inputSchema": {
@@ -389,6 +430,18 @@ struct Publish {
     name: Option<String>,
     #[serde(default, deserialize_with = "supplied")]
     media_type: Option<String>,
+}
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct DirectoryPath {
+    #[serde(default)]
+    path: String,
+}
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct DirectoryWrite {
+    path: String,
+    content: String,
 }
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -1177,6 +1230,41 @@ async fn run(
                     PublishKept::AlreadyHeld => "alreadyHeld",
                 },
             }))
+        }
+        "directory_list" | "directory_read" | "directory_write" => {
+            let request = match tool.as_str() {
+                "directory_list" => DirectoryToolRequest::List {
+                    path: parse::<DirectoryPath>(arguments)?.path,
+                },
+                "directory_read" => DirectoryToolRequest::Read {
+                    path: parse::<DirectoryPath>(arguments)?.path,
+                },
+                _ => {
+                    let args: DirectoryWrite = parse(arguments)?;
+                    DirectoryToolRequest::Write {
+                        path: args.path,
+                        content: args.content,
+                    }
+                }
+            };
+            match service
+                .directory_tool(&source, &call, request, stop)
+                .await?
+            {
+                DirectoryToolAnswer::Listed(entries) => Ok(json!({
+                    "entries": entries
+                        .iter()
+                        .map(|entry| json!({
+                            "name": entry.name,
+                            "kind": if entry.directory { "folder" } else if entry.file { "file" } else { "other" },
+                        }))
+                        .collect::<Vec<_>>(),
+                })),
+                DirectoryToolAnswer::Read(bytes) => Ok(json!({
+                    "content": String::from_utf8(bytes).map_err(|_| "not_text".to_owned())?,
+                })),
+                DirectoryToolAnswer::Written => Ok(json!({"written": true})),
+            }
         }
         "close_thread" => {
             let args: Close = parse(arguments)?;
@@ -2049,6 +2137,10 @@ mod tests {
                     parse::<super::super::change_tools::SetGuide>(arguments).map(|_| ())
                 }
                 "publish_file" => parse::<Publish>(arguments).map(|_| ()),
+                "directory_list" | "directory_read" => {
+                    parse::<DirectoryPath>(arguments).map(|_| ())
+                }
+                "directory_write" => parse::<DirectoryWrite>(arguments).map(|_| ()),
                 _ => panic!("uncovered published tool: {tool}"),
             }
         }
@@ -2331,6 +2423,9 @@ mod tests {
                 "ask_owner",
                 "request_access",
                 "publish_file",
+                "directory_list",
+                "directory_read",
+                "directory_write",
                 "close_thread",
                 "read_changes",
                 "set_change_guide"

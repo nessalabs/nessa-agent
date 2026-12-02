@@ -6,6 +6,7 @@ mod changes;
 mod channels;
 mod creation;
 mod decision_traces;
+mod directory_tools;
 mod folder_copies;
 mod model_changes;
 mod mutation;
@@ -68,6 +69,7 @@ pub use channels::{
     CopyRefusal, DefaultChannel, FolderPack, FolderRefusal, HomeBoxHold, HomeBoxes, PlaceWrite,
     PlacedChannel, SeedChunk, SeedState,
 };
+pub use directory_tools::{DirectoryToolAnswer, DirectoryToolRequest};
 use futures_util::{future::join_all, FutureExt};
 use nessa_auth::application::ports::Clock;
 use nessa_auth::domain::{AppNamespace, AuthContext, OrganizationId, PrincipalId};
@@ -1253,6 +1255,7 @@ struct Inner {
     drive: Arc<OnceLock<DriveTools>>,
     /// This computer's directory grants (`bind_directory_access`).
     directory: Arc<OnceLock<Arc<super::DirectoryAccess>>>,
+    directory_files: OnceLock<Arc<dyn super::DirectoryFiles>>,
     folder_files: OnceLock<Arc<dyn super::FolderFiles>>,
     /// What getting each conversation's cloud machine ready is doing
     /// (`bind_setup_steps`); unbound, no view lists any.
@@ -1772,6 +1775,7 @@ impl ConversationService {
                 retry_scheduled: tokio::sync::Notify::new(),
                 drive: Arc::new(OnceLock::new()),
                 directory: Arc::new(OnceLock::new()),
+                directory_files: OnceLock::new(),
                 folder_files: OnceLock::new(),
                 setup: OnceLock::new(),
                 permission_rules: Arc::new(OnceLock::new()),
@@ -4218,12 +4222,6 @@ impl ConversationService {
     /// unbound, no Drive turn is admitted.
     pub fn bind_drive_tools(&self, drive: DriveTools) {
         let _ = self.inner.drive.set(drive);
-    }
-
-    /// Bind this computer's directory grants: every call of a constrained
-    /// subject's turn is then decided by them.
-    pub fn bind_directory_access(&self, directory: Arc<super::DirectoryAccess>) {
-        let _ = self.inner.directory.set(directory);
     }
 
     /// Bind what tells each conversation's view how its cloud machine is
