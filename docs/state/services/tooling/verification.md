@@ -21,6 +21,8 @@ sources:
   - scripts/check-protocol.mjs
   - scripts/desktop/ci-harness.test.mjs
   - .github/workflows/local-auth.yml
+  - scripts/ci-plan.mjs
+  - scripts/ci-result.mjs
   - scripts/state-docs/check.mjs
   - scripts/state-docs/check.test.mjs
   - scripts/state-docs/coverage.mjs
@@ -174,6 +176,36 @@ In CI, `.github/actions/pnpm-install` fetches the pinned pnpm with
 registry download is a network fault, not a failed install, and a lazy fetch
 inside a command substitution hid it until the cache step reported a missing
 path.
+
+## Merge queue
+
+A pull request's checks run on its branch merged with `main` as it was when
+the run started. Two pull requests can each pass that way and still break
+`main` together: one adds a rule every product method must follow, the other
+adds a method that does not follow it. Every branch then inherits the break,
+and its pre-push hook refuses until someone patches `main`.
+
+`main` therefore takes changes through a GitHub merge queue. The queue builds
+each entry on top of the newest `main` (and the entries ahead of it) and runs
+`local-auth.yml` on that exact commit as a `merge_group` event. Only a commit
+that passed lands.
+
+The queue run checks what combining can break, not what the pull request
+already proved. `scripts/ci-plan.mjs` gives a `merge_group` event its own plan:
+every crate is linted (`cargo clippy` with `-D warnings` in the
+`gateway-contract` job), the frontend job runs `pnpm frontend:check` (format,
+lint, protocol and generated-file checks, type checks, unit tests, build), and
+the state models and workflow lint run as always. The long behaviour suites
+(conversation stress, scripted and chaos, the native desktop job, the platform
+`local-auth` legs, Windows and SDK coverage) say `full=false` and are skipped
+there. They ran on the pull request and run again on the push to `main`.
+`scripts/ci-result.mjs` accepts those skips only when the plan output says
+`false`, and its tests try every combination of skipped jobs for a queue
+entry.
+
+To merge, a thread enables auto-merge (squash) on its ready pull request
+instead of merging it directly. The queue picks it up once its own checks and
+review are clean. The required check is `Required checks passed`.
 
 ## What to run next
 

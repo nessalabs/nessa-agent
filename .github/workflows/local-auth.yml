@@ -1,6 +1,7 @@
 name: Local authentication platforms
 on:
   pull_request:
+  merge_group:
   push:
     branches: [main]
   workflow_dispatch:
@@ -117,6 +118,7 @@ jobs:
       rust_packages: ${{ steps.decide.outputs.rust_packages }}
       sdk: ${{ steps.decide.outputs.sdk }}
       platform_tests: ${{ steps.decide.outputs.platform_tests }}
+      full: ${{ steps.decide.outputs.full }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -188,6 +190,9 @@ jobs:
         run: node scripts/check-runtime-dependencies.mjs --verify-fixture
       - run: node --test scripts/cargo-test-parallel/e2e.test.mjs scripts/cargo-test-parallel/diagnostics.test.mjs
       - run: cargo fmt --all -- --check
+      - name: Lint every crate as it builds on the newest main
+        if: github.event_name == 'merge_group'
+        run: cargo clippy --locked ${{ needs.changes.outputs.rust_packages }} --all-targets -- -D warnings
       # This pure shared domain is small enough to report denied warnings
       # before its tests without paying a second workspace compile.
       - run: cargo clippy -p nessa-agent-credentials --all-targets -- -D warnings
@@ -308,7 +313,7 @@ jobs:
   conversation-stress:
     name: Conversation stress check
     needs: changes
-    if: ${{ !cancelled() && needs.changes.outputs.code != 'false' }}
+    if: ${{ !cancelled() && needs.changes.outputs.code != 'false' && needs.changes.outputs.full != 'false' }}
     runs-on: ubuntu-latest
     # Planning bound: a cold gateway build, the browser install, the stress
     # check, and the chaos check's seeds (with a shrink if one fails).
@@ -409,7 +414,7 @@ jobs:
   conversation-checks:
     name: Conversation scripted, WebKit and chaos checks
     needs: changes
-    if: ${{ !cancelled() && needs.changes.outputs.code != 'false' }}
+    if: ${{ !cancelled() && needs.changes.outputs.code != 'false' && needs.changes.outputs.full != 'false' }}
     runs-on: ubuntu-latest
     # The browser install may use 45 minutes (run 42079903038 was still
     # fetching at 30); everything after it took at most 16 minutes in the
@@ -690,7 +695,7 @@ jobs:
   linux-desktop:
     name: Linux desktop host and native window
     needs: changes
-    if: ${{ !cancelled() && needs.changes.outputs.code != 'false' }}
+    if: ${{ !cancelled() && needs.changes.outputs.code != 'false' && needs.changes.outputs.full != 'false' }}
     runs-on: ubuntu-22.04
     # The apt step can run 65 minutes. Every other step together took at most
     # 17 minutes warm (run 43811777001), and the runtime assembly compiles the
@@ -784,7 +789,7 @@ jobs:
 
   local-auth:
     needs: changes
-    if: ${{ !cancelled() && needs.changes.outputs.code != 'false' }}
+    if: ${{ !cancelled() && needs.changes.outputs.code != 'false' && needs.changes.outputs.full != 'false' }}
     strategy:
       fail-fast: false
       # The Linux leg uses the shipping Linux baseline, the same image as

@@ -3,7 +3,12 @@ import { spawnSync } from "node:child_process"
 import { readFileSync } from "node:fs"
 import test from "node:test"
 
-import { RUST_TEST_PACKAGES, packageArguments } from "./ci-plan.mjs"
+import {
+  RUST_TEST_PACKAGES,
+  githubOutput,
+  packageArguments,
+  planChange,
+} from "./ci-plan.mjs"
 import { ALWAYS_RUN, PLANNED_SKIPS, evaluateChecks } from "./ci-result.mjs"
 
 function needs(code, jobs, plan = {}) {
@@ -227,7 +232,7 @@ test("the Windows split preserves full build flags, platform coverage, guards, c
       assert.match(
         block,
         block === local
-          ? /if: \$\{\{ !cancelled\(\) && needs\.changes\.outputs\.code != 'false' \}\}/
+          ? /if: \$\{\{ !cancelled\(\) && needs\.changes\.outputs\.code != 'false' && needs\.changes\.outputs\.full != 'false' \}\}/
           : /if: \$\{\{ !cancelled\(\) && needs\.changes\.outputs\.code != 'false' && needs\.changes\.outputs\.platform_tests != 'false' \}\}/,
       )
       assert.match(
@@ -337,4 +342,62 @@ test("each planned skip names an output the changes job declares and a job guard
     const block = blocks.find((candidate) => candidate.id === job).text
     assert.ok(block.includes(`needs.changes.outputs.${output} != 'false'`), job)
   }
+})
+
+test("a merge queue entry passes with every long suite skipped and nothing else", () => {
+  const merge = planChange([], null, { event: "merge_group" })
+  const outputs = Object.fromEntries(
+    githubOutput(merge)
+      .trim()
+      .split("\n")
+      .map((line) => line.split(/=(.*)/s).slice(0, 2)),
+  )
+  const workflow = readFileSync(
+    new URL("../.github/workflows/local-auth.yml", import.meta.url),
+    "utf8",
+  )
+  const jobs = jobBlocks(workflow)
+    .map((block) => block.id)
+    .filter((id) => id !== "required-checks" && id !== "changes")
+  const skippable = jobs.filter(
+    (job) => Object.hasOwn(PLANNED_SKIPS, job) && outputs[PLANNED_SKIPS[job]] === "false",
+  )
+  assert.deepEqual(skippable.toSorted(), [
+    "conversation-checks",
+    "conversation-stress",
+    "linux-desktop",
+    "local-auth",
+    "sdk-domain-coverage",
+    "windows-server-tests",
+  ])
+  for (let mask = 0; mask < 1 << jobs.length; mask += 1) {
+    const results = Object.fromEntries(
+      jobs.map((job, index) => [job, mask & (1 << index) ? "skipped" : "success"]),
+    )
+    const evaluated = evaluateChecks(needs(outputs.code, results, outputs))
+    const wrongSkips = jobs.filter(
+      (job) => results[job] === "skipped" && !skippable.includes(job),
+    )
+    assert.equal(evaluated.ok, wrongSkips.length === 0, JSON.stringify(results))
+    assert.deepEqual(
+      evaluated.failures.map((item) => item.job).toSorted(),
+      wrongSkips.toSorted(),
+    )
+  }
+})
+
+test("a merge queue entry lints every crate in the job that always compiles", () => {
+  const workflow = readFileSync(
+    new URL("../.github/workflows/local-auth.yml", import.meta.url),
+    "utf8",
+  )
+  assert.match(workflow, /^ {2}merge_group:\r?$/m)
+  const contract = jobBlocks(workflow).find(
+    (block) => block.id === "gateway-contract",
+  ).text
+  assert.ok(!contract.includes("needs.changes.outputs.full"))
+  assert.match(
+    contract,
+    /if: github\.event_name == 'merge_group'\r?\n\s+run: cargo clippy --locked \$\{\{ needs\.changes\.outputs\.rust_packages \}\} --all-targets -- -D warnings/,
+  )
 })
