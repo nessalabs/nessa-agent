@@ -34,11 +34,13 @@
     },
     "server.drain": {
       "params": null,
+      "result": "ServerDrainResult",
       "grant": "credential.manage",
       "lane": "requests"
     },
     "server.reopen": {
       "params": null,
+      "result": "EmptyResult",
       "grant": "credential.manage",
       "lane": "requests"
     },

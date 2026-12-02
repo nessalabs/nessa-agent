@@ -105,8 +105,8 @@ it("opens on the named chat's decision, with its brief beside it", async () => {
   const brief = find("[data-decisions-brief]", view())
   expect(brief.textContent).toContain("What two is about.")
   expect(brief.textContent).toContain("Why yes on two.")
-  // Undo differs between its choices, so the options compare on it.
-  expect(brief.querySelector('[data-fact="undo"]')).not.toBeNull()
+  // Its suggestion can't be undone, so that choice says so.
+  expect(brief.querySelector("[data-decisions-facts]")?.textContent).toBeTruthy()
 })
 
 it("opens on a named ask, and goes to the issue it was asked on, closing first", async () => {
@@ -154,7 +154,7 @@ it("sends nothing on a pick, and the picked label on Decide, then shows the next
       .querySelector("[data-decisions-decide]")
       ?.getAttribute("data-decisions-decide"),
   ).toBe("two")
-  expect(view().querySelector("[data-decisions-count]")?.textContent).toContain("1 / 1")
+  expect(view().querySelector("[data-decisions-of]")?.textContent).toContain("1 / 1")
 })
 
 it("sends the person's own words for Something else", async () => {
@@ -302,13 +302,13 @@ const inFrontAsk = () =>
 
 it("counts k / n and steps with J and K, without wrapping", async () => {
   await open({ sessionId: "a" }, undefined, { title: "Needs you" })
-  expect(find("[data-decisions-count]", view()).textContent).toBe("Needs you1 / 2")
+  expect(find("[data-decisions-of]", view()).textContent).toBe("1 / 2")
   expect(
     find<HTMLButtonElement>('[data-decisions-step="previous"]', view()).disabled,
   ).toBe(true)
   await press("j")
   expect(inFrontAsk()).toBe("two")
-  expect(find("[data-decisions-count]", view()).textContent).toContain("2 / 2")
+  expect(find("[data-decisions-of]", view()).textContent).toContain("2 / 2")
   expect(find<HTMLButtonElement>('[data-decisions-step="next"]', view()).disabled).toBe(
     true,
   )
@@ -332,11 +332,80 @@ it("picks a choice with its number key and sends with ⌘↵", async () => {
   expect(sends(source)[0]?.[1]).toMatchObject({ sessionId: "a", text: "No one" })
 })
 
-it("puts a decision with facts beyond what happens in a table, with the choices along the footer", async () => {
+it("lists each choice's facts under it, and says what the agent suggests and why", async () => {
   await open({ sessionId: "b" })
-  expect(view().querySelector("[data-decisions-options]")).not.toBeNull()
   expect(
-    view().querySelector('.decisions-view-foot [data-decisions-choice="Yes two"]'),
+    view().querySelector('[data-decisions-choice="Yes two"] [data-decisions-facts]'),
   ).not.toBeNull()
-  expect(find("[data-decisions-reason]", view()).textContent).toBe("Why yes on two.")
+  expect(find("[data-decisions-reason]", view()).textContent).toBe(
+    "Claude suggests Yes two: Why yes on two.",
+  )
+})
+
+it("gives a kept answer in the person's own words back in its field on Change", async () => {
+  const index = testIndex()
+  const field = (key: string) => ({
+    key,
+    prompt: `Which ${key}?`,
+    multiSelect: false,
+    freeText: true,
+    required: false,
+    options: [{ value: `${key}-a`, label: `${key} A` }],
+  })
+  const source = fakeSource({
+    ...index,
+    sessions: index.sessions.map((session) =>
+      session.id === "a"
+        ? summary("a", "desktop", 100, "needs-you", {
+            questions: [
+              {
+                key: "k1",
+                executionId: "e1",
+                questionId: "q1",
+                message: "Two things",
+                questions: [field("scope"), field("when")],
+              },
+            ],
+          })
+        : session,
+    ),
+  })
+  const store = testStore(source)
+  await store.dispatch(loadWorkspace())
+  store.dispatch(followWorkspace())
+  await settle()
+  await act(async () =>
+    root.render(
+      <Provider store={store}>
+        <ClockProvider now={() => 1_000} elapsed={() => 1_000}>
+          <DecisionsProvider source={undefined}>
+            <DecisionAnswersProvider>
+              <DecisionsHost open on={{ sessionId: "a" }} onClose={() => {}} />
+            </DecisionAnswersProvider>
+          </DecisionsProvider>
+        </ClockProvider>
+      </Provider>,
+    ),
+  )
+  const first = JSON.stringify(["k1", "scope"])
+  const page = () => find(`[data-decisions-decide='${first}']`, view())
+  await act(async () => find<HTMLElement>("[data-decisions-choice-own]", page()).click())
+  const input = find<HTMLInputElement>("[data-decisions-own]", page())
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set?.call(
+      input,
+      "Only the API",
+    )
+    input.dispatchEvent(new Event("input", { bubbles: true }))
+  })
+  await act(async () => find<HTMLButtonElement>("[data-decisions-send]", page()).click())
+  await act(async () =>
+    find<HTMLElement>(`[data-decisions-row='${first}']`, view()).click(),
+  )
+  await act(async () =>
+    find<HTMLButtonElement>("[data-decisions-change]", page()).click(),
+  )
+  expect(find<HTMLInputElement>("[data-decisions-own]", page()).value).toBe(
+    "Only the API",
+  )
 })

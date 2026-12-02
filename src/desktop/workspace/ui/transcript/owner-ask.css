@@ -14,3 +14,37 @@
   color: var(--muted-foreground);
   font-size: var(--nessa-font-size-2);
 }
+
+.decision-pointer-list {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  counter-reset: question;
+}
+
+.decision-pointer-list > li {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  counter-increment: question;
+}
+
+.decision-pointer-list > li::before {
+  min-width: 8px;
+  color: var(--muted-foreground);
+  font-size: var(--nessa-font-size-2);
+  content: counter(question);
+}
+
+.decision-pointer-list > li[data-answered] {
+  color: var(--muted-foreground);
+}
+
+.decision-pointer-a {
+  margin-left: auto;
+  padding-left: 16px;
+  color: var(--muted-foreground);
+}

@@ -5,6 +5,7 @@ const children = "desktop-workspace-issues-sub-issues"
 const counts = "desktop-workspace-issues-counts"
 const viewer = "desktop-workspace-needs-you-viewer"
 const answer = "desktop-workspace-issue-decision-answer"
+const pages = "desktop-workspace-question-pages"
 
 export const probes = [
   {
@@ -410,5 +411,59 @@ export const probes = [
     expectedRules: ["CardsAgree"],
     mutate: (spec) =>
       spec.replace("Regranted == \\E p \\in hidden : allowed[p]", "Regranted == FALSE"),
+  },
+  {
+    document: pages,
+    name: "Send a question's answer before every page is decided",
+    expectedRules: ["WholeAnswer"],
+    mutate: (spec) =>
+      spec.replace(
+        "/\\ Shown /\\ flight = 0 /\\ listed \\notin unsure /\\ Whole(listed)",
+        "/\\ Shown /\\ flight = 0 /\\ listed \\notin unsure",
+      ),
+  },
+  {
+    document: pages,
+    name: "Let Change take a page back while the answer is going",
+    expectedRules: ["WholeAnswer"],
+    mutate: (spec) =>
+      spec.replace(
+        "/\\ Shown /\\ flight # listed /\\ <<listed, p>> \\in locks",
+        "/\\ Shown /\\ <<listed, p>> \\in locks",
+      ),
+  },
+  {
+    document: pages,
+    name: "Let go of a going answer's pages when the list moves",
+    expectedRules: ["WholeAnswer"],
+    mutate: (spec) =>
+      spec.replace("l[1] = waiting \\/ l[1] = flight}", "l[1] = waiting}"),
+  },
+  {
+    document: pages,
+    name: "Keep offering an answered question",
+    expectedRules: ["AnsweredOnce"],
+    mutate: (spec) =>
+      spec.replace("/\\ decided' = decided \\cup {flight}", "/\\ decided' = decided"),
+  },
+  {
+    document: pages,
+    name: "Skip a question after an answer to it may have arrived",
+    expectedRules: ["AnsweredOnce"],
+    mutate: (spec) =>
+      spec.replace(
+        "/\\ Shown /\\ flight = 0 /\\ listed \\notin unsure\n  /\\ flight' = listed /\\ skip' = TRUE",
+        "/\\ Shown /\\ flight = 0\n  /\\ flight' = listed /\\ skip' = TRUE",
+      ),
+  },
+  {
+    document: pages,
+    name: "Send again after an unknown outcome",
+    expectedRules: ["AnsweredOnce"],
+    mutate: (spec) =>
+      spec.replace(
+        "/\\ Shown /\\ flight = 0 /\\ listed \\notin unsure /\\ Whole(listed)",
+        "/\\ Shown /\\ flight = 0 /\\ Whole(listed)",
+      ),
   },
 ]

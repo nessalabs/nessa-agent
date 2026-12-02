@@ -551,6 +551,7 @@ import {
   SHELL_REASON,
   WATCH_CALLS,
   ASK,
+  QUESTION,
   ACCESS,
   RAISE_REVIEWS,
   PROVIDER_REVIEW,
@@ -10994,14 +10995,15 @@ const steps = {
       await openStressConversation(page, run.main.id, run.main.title)
       return
     }
+    const counter = view.locator("[data-decisions-of]")
     const counted = async () =>
-      /^Needs you(\d+) \/ (\d+)$/.exec(
-        ((await view.locator("[data-decisions-count]").textContent()) ?? "").trim(),
+      /^(\d+) \/ (\d+)$/.exec(
+        ((await counter.textContent().catch(() => "")) ?? "").replace(/\s+/g, " ").trim(),
       )
     const count = await counted()
     if (!count || Number(count[1]) < 1 || Number(count[1]) > Number(count[2]))
       failures.push(
-        `Needs you counts ${JSON.stringify(await view.locator("[data-decisions-count]").textContent())}`,
+        `Needs you counts ${JSON.stringify(await counter.textContent().catch(() => null))}`,
       )
     await measureDecisions(page, asked.askId, "in the Issues layout", failures)
     const total = Number(count?.[2] ?? 0)
@@ -11014,7 +11016,8 @@ const steps = {
       if (!(await waitFor(async () => (await onAsk.count()) === 1, 5_000)))
         failures.push("stepping back did not return to the issue's question")
     }
-    const link = onAsk.locator("[data-decisions-issue]")
+    // The issue link sits in the bar above the page in front.
+    const link = view.locator("[data-decisions-issue]")
     const linked = await waitFor(
       async () => (await link.textContent().catch(() => null)) === `Open task #${number}`,
       10_000,
@@ -11158,7 +11161,8 @@ const steps = {
       if (!shown && (await view.count())) await page.keyboard.press("Escape")
       return shown
     }, 20_000)
-    const link = onAsk.locator("[data-decisions-issue]")
+    // The issue link sits in the bar above the page in front.
+    const link = view.locator("[data-decisions-issue]")
     if (!reached || !(await link.count())) {
       failures.push("Needs you did not open on the issue's question with its issue link")
       await back()
@@ -13225,6 +13229,134 @@ const steps = {
     log(
       `issueDelivery step ${JSON.stringify({ issueId, old, next, delay, markers, asked })}`,
     )
+  },
+
+  /**
+   * An agent's own native question: the chat shows it as one card that says
+   * how many things it asks, Answer opens Needs you on its first page, each
+   * page is decided on its own and nothing goes until the last, then one
+   * answer carries every pick and the list row stops listing the question.
+   * An agent whose binding takes no questions is never offered them.
+   */
+  async question(run, step, failures) {
+    const conversationId = randomUUID()
+    run.checked.push(conversationId)
+    await run.client.conversation.create({ conversationId, agent: run.stack.agent })
+    const naming = prompt(run, STRESS.reply, step, " question")
+    await run.client.conversation.submit(
+      run.client.conversation.prepare(conversationId, naming),
+    )
+    const { view: named } = await settled(
+      run,
+      conversationId,
+      new Set(),
+      naming,
+      "completed",
+      failures,
+    )
+    if (failures.length) return
+    const seen = new Set(named?.messages.map((each) => each.executionId) ?? [])
+    const asking = prompt(run, STRESS.question, step)
+    await run.client.conversation.submit(
+      run.client.conversation.prepare(conversationId, asking),
+    )
+    if (run.stack.agent !== "claude") {
+      await settled(run, conversationId, seen, asking, "failed", failures)
+      return
+    }
+    const until = (locator, state = "visible") =>
+      locator
+        .waitFor({ state, timeout: 15_000 })
+        .then(() => true)
+        .catch(() => false)
+    const rowQuestions = async () => {
+      const { conversations } = await run.client.conversation.list({})
+      return conversations.find((each) => each.conversationId === conversationId)
+        ?.questions
+    }
+    const listed = await waitFor(async () => (await rowQuestions())?.length, 30_000)
+    if (!listed) {
+      failures.push("the list row does not list the agent's question")
+      return
+    }
+    const { page } = run
+    await openStressConversation(page, conversationId, await titleOf(run, conversationId))
+    const card = page.locator(".decision-pointer[data-question]")
+    if (!(await until(card))) {
+      failures.push("the chat does not show the agent's question as a card")
+      return
+    }
+    const said = (await card.innerText()).replace(/\s+/g, " ")
+    if (!said.includes(`is asking you ${QUESTION.fields.length} questions`))
+      failures.push(`the question card reads ${JSON.stringify(said)}`)
+    if ((await card.locator("input").count()) !== 0)
+      failures.push("the question card still holds a form")
+    for (const field of QUESTION.fields)
+      if (!said.includes(field.prompt))
+        failures.push(`the question card does not list ${JSON.stringify(field.prompt)}`)
+    await card.locator("[data-question-answer]").click()
+    const view = page.locator("[data-decisions-view]")
+    const pages = QUESTION.fields.map((field) =>
+      view.locator(`[data-decisions-decide]`, {
+        has: page.getByText(field.prompt, { exact: true }),
+      }),
+    )
+    if (!(await until(pages[0]))) {
+      failures.push("Answer did not open Needs you on the question's first page")
+      return
+    }
+    const first = await pages[0].getAttribute("data-decisions-decide")
+    await measureDecisions(page, first, "on a question's page", failures)
+    const picks = QUESTION.fields.map(
+      (field, index) => field.options[index % field.options.length],
+    )
+    for (const [index, field] of QUESTION.fields.entries()) {
+      const shown = pages[index]
+      if (!(await until(shown))) {
+        failures.push(`Needs you did not move on to ${JSON.stringify(field.prompt)}`)
+        return
+      }
+      const of = ((await shown.innerText()) ?? "").replace(/\s+/g, " ")
+      if (!of.includes(`${index + 1} of ${QUESTION.fields.length}`))
+        failures.push(
+          `the page for ${JSON.stringify(field.prompt)} does not say ${index + 1} of ${QUESTION.fields.length}`,
+        )
+      await shown.locator(`[data-decisions-choice="${picks[index].label}"] input`).click()
+      await shown.locator("[data-decisions-send]").click()
+      if (index < QUESTION.fields.length - 1) {
+        await sleep(300)
+        if (!(await rowQuestions())?.length)
+          failures.push("deciding one page sent the question before the last")
+      }
+    }
+    const { turn } = await settled(
+      run,
+      conversationId,
+      seen,
+      asking,
+      "completed",
+      failures,
+    )
+    const reply = turn ? JSON.stringify(turn) : ""
+    for (const pick of picks)
+      if (!reply.includes(pick.value))
+        failures.push(`the agent's answer does not carry ${JSON.stringify(pick.value)}`)
+    if (!(await waitFor(async () => !(await rowQuestions())?.length, 15_000)))
+      failures.push("the list row still lists the answered question")
+    const answered = view.locator("[data-decisions-answered]", {
+      hasText: picks.at(-1).label,
+    })
+    if (!(await until(answered)))
+      failures.push("Needs you does not list the answered question once it went")
+    const offered = await view
+      .locator("[data-decisions-decide]")
+      .evaluateAll(
+        (all, id) => all.some((each) => each.dataset.decisionsDecide === id),
+        first,
+      )
+    if (offered) failures.push("Needs you still offers the question that was answered")
+    await page.keyboard.press("Escape")
+    await openStressConversation(page, run.main.id, run.main.title)
   },
 
   async accessRequest(run, step, failures) {
@@ -21469,25 +21601,21 @@ async function noticePosted(run, conversationId, failures, not = null) {
 
 /** Waits for the host to take `notice` back once its review was `how`. */
 /**
- * The Needs you viewer's layout contract, by its rects: who asked, the
- * question and the first choice's radio start at one left edge (within a
- * pixel) when the choices are in the body; a table's choice columns are at
- * least 120px wide; and Send is inside the dialog and the window.
+ * The Needs you page's layout contract, by its rects: the question, the
+ * answer label and the first choice's radio start at one left edge (within a
+ * pixel), the page never scrolls sideways, and Decide is inside the view and
+ * the window.
  */
 async function measureDecisions(page, askId, when, failures) {
   const read = await page.evaluate((id) => {
-    const frame = document.querySelector(`[data-decisions-decide="${id}"]`)
-    const panel = frame?.closest('[role="dialog"]')
-    const meta = frame?.querySelector(".decisions-view-meta")
+    const frame = document.querySelector(`[data-decisions-decide="${CSS.escape(id)}"]`)
+    const panel = frame?.closest("[data-decisions-view]")
     const question = frame?.querySelector("[data-decisions-question]")
-    const radio = frame?.querySelector(
-      '.decisions-view-choices[data-placement="body"] input[type="radio"]',
-    )
+    const label = frame?.querySelector(".decisions-view-label")
+    const radio = frame?.querySelector('.decisions-view-choice input[type="radio"]')
     const send = frame?.querySelector("[data-decisions-send]")
-    const heads = [
-      ...(panel?.querySelectorAll("[data-decisions-options] thead th") ?? []),
-    ].slice(1)
-    if (!frame || !panel || !meta || !question || !send) return null
+    const scroll = frame?.closest(".decisions-view-scroll")
+    if (!frame || !panel || !question || !send) return null
     const textLeft = (element) => {
       const range = document.createRange()
       range.selectNodeContents(element)
@@ -21496,16 +21624,15 @@ async function measureDecisions(page, askId, when, failures) {
     const box = (element) => element.getBoundingClientRect().toJSON()
     return {
       edges: [
-        meta.getBoundingClientRect().left,
         textLeft(question),
-        ...(radio ? [radio.getBoundingClientRect().left] : []),
+        ...(label ? [textLeft(label)] : []),
+        ...(radio
+          ? [radio.closest(".decisions-view-card").getBoundingClientRect().left]
+          : []),
       ],
+      sideways: scroll ? scroll.scrollWidth - scroll.clientWidth : 0,
       panel: box(panel),
       send: box(send),
-      choiceWidths: heads.map((each) => each.getBoundingClientRect().width),
-      foot: Boolean(
-        panel.querySelector('.decisions-view-choices[data-placement="foot"]'),
-      ),
       viewport: { width: innerWidth, height: innerHeight },
     }
   }, askId)
@@ -21515,16 +21642,10 @@ async function measureDecisions(page, askId, when, failures) {
   }
   if (Math.max(...read.edges) - Math.min(...read.edges) > 1)
     failures.push(
-      `Needs you ${when}: who asked, the question and the radios start at ${read.edges.map((each) => each.toFixed(1)).join(", ")}, not one edge`,
+      `Needs you ${when}: the question, Your answer and its card start at ${read.edges.map((each) => each.toFixed(1)).join(", ")}, not one edge`,
     )
-  if (read.foot && read.choiceWidths.length === 0)
-    failures.push(
-      `Needs you ${when}: the choices sit in the footer with no table to compare them`,
-    )
-  if (read.choiceWidths.length && Math.min(...read.choiceWidths) < 120)
-    failures.push(
-      `Needs you ${when}: the table's choice columns are ${read.choiceWidths.map((each) => Math.round(each)).join(", ")}px wide, under 120px`,
-    )
+  if (read.sideways > 1)
+    failures.push(`Needs you ${when}: the page scrolls ${read.sideways}px sideways`)
   const { send, panel, viewport } = read
   if (
     send.left < panel.left ||
@@ -21534,7 +21655,7 @@ async function measureDecisions(page, askId, when, failures) {
     send.right > viewport.width
   )
     failures.push(
-      `Needs you ${when}: Send is at ${JSON.stringify(send)}, outside the dialog or window (${viewport.width}×${viewport.height})`,
+      `Needs you ${when}: Decide is at ${JSON.stringify(send)}, outside the view or window (${viewport.width}×${viewport.height})`,
     )
 }
 
