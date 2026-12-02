@@ -6,7 +6,10 @@ export const probes = [
     name: "Treat a revoked subject as one that never held a grant",
     expectedRules: ["RevokedStaysConstrained"],
     mutate: (spec) =>
-      spec.replace(`grant = "Live" /\\ grant' = "Revoked"`, `grant = "Live" /\\ grant' = "None"`),
+      spec.replace(
+        `grant = "Live" /\\ grant' = "Revoked"`,
+        `grant = "Live" /\\ grant' = "None"`,
+      ),
   },
   {
     document: grants,
@@ -31,13 +34,18 @@ export const probes = [
     document: grants,
     name: "Decide without the read guard, so a revoke lands before the effect",
     expectedRules: ["FileEffectUnderLiveGrant"],
-    mutate: (spec) => spec.replace(`Revoke == /\\ ~held /\\ grant = "Live"`, `Revoke == /\\ grant = "Live"`),
+    mutate: (spec) =>
+      spec.replace(
+        `Revoke == /\\ ~held /\\ grant = "Live"`,
+        `Revoke == /\\ grant = "Live"`,
+      ),
   },
   {
     document: grants,
     name: "Open by the walked path instead of the held handle",
     expectedRules: ["EffectInside"],
-    mutate: (spec) => spec.replace(`IF within \\/ kind \\in {"Native", "Exec"}`, "IF TRUE"),
+    mutate: (spec) =>
+      spec.replace(`IF within \\/ kind \\in {"Native", "Exec"}`, "IF TRUE"),
   },
   {
     document: grants,
