@@ -14,6 +14,7 @@ use tokio::{sync::watch, task::AbortHandle};
 use uuid::Uuid;
 
 use super::budget::{GithubBudget, GithubRead};
+#[cfg(any(unix, test))]
 use super::ports::StoreUnavailable;
 use super::ports::{
     ApiFailure, AuditUnavailable, DeviceCode, EndCause, GithubAccess, GithubApi, GithubAudit,
