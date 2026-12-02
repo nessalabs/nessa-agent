@@ -29,6 +29,7 @@ import {
   inFront,
   locked,
   pageReady,
+  blankDraft,
   pickWords,
   whole,
   type SendOutcomeWord,
@@ -523,7 +524,7 @@ function DecisionPage({
 
   const multiple = page?.field.multiSelect === true
   const picked =
-    draft === undefined || "own" in draft
+    draft === undefined || "own" in draft || "none" in draft
       ? []
       : "picks" in draft
         ? draft.picks.map(String)
@@ -705,7 +706,11 @@ function DecisionPage({
                     data-decisions-send=""
                     onClick={decide}
                   >
-                    {answering && !page ? "Sending" : "Decide"}
+                    {answering && !page
+                      ? "Sending"
+                      : page && blankDraft(page, draft)
+                        ? "Leave it"
+                        : "Decide"}
                   </Button>
                 </div>
               </div>
@@ -747,7 +752,7 @@ function DecisionPage({
 }
 
 function answerTextOf(decision: WaitingDecision, draft: ViewerDraft): string | undefined {
-  if ("picks" in draft) return undefined
+  if ("picks" in draft || "none" in draft) return undefined
   return answerText(decision.ask, draft)
 }
 

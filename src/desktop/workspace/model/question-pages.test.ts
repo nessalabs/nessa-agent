@@ -14,7 +14,11 @@ import type { TranscriptQuestion } from "./transcript"
 import { waitingDecisions, type WaitingDecision } from "./waiting-decisions"
 import type { SessionSummary } from "./workspace-index"
 
-function question(key: string, fields = ["scope", "when"]): TranscriptQuestion {
+function question(
+  key: string,
+  fields = ["scope", "when"],
+  required: readonly string[] = [],
+): TranscriptQuestion {
   return {
     key,
     executionId: "e1",
@@ -25,7 +29,7 @@ function question(key: string, fields = ["scope", "when"]): TranscriptQuestion {
       prompt: `Which ${field}?`,
       multiSelect: false,
       freeText: true,
-      required: false,
+      required: required.includes(field),
       options: [
         { value: `${field}-a`, label: `${field} A` },
         { value: `${field}-b`, label: `${field} B` },
@@ -102,12 +106,19 @@ function run(seed: number, steps: number) {
       const { shown, index } = inFront(viewer, listed)
       const front = shown[index]
       if (front) {
-        apply({
-          type: "draft",
-          askId: front.ask.askId,
-          draft: random() < 0.8 ? { choice: Math.floor(random() * 2) } : { own: "x" },
-        })
+        // Every field here is optional, so a page may be left unanswered, and
+        // a pick made on a page that is already decided must not undo it.
+        const kept = viewer.locks[front.ask.askId]
+        const draw = random()
+        if (draw < 0.8)
+          apply({
+            type: "draft",
+            askId: front.ask.askId,
+            draft: draw < 0.65 ? { choice: Math.floor(random() * 2) } : { own: "x" },
+          })
         apply({ type: "lock", askId: front.ask.askId, listed })
+        if (kept && viewer.locks[front.ask.askId] !== kept)
+          throw new Error(`a decided page changed without Change at ${where}`)
       }
     } else if (roll < 0.58) {
       const { shown } = inFront(viewer, listed)
@@ -130,7 +141,10 @@ function run(seed: number, steps: number) {
         apply({ type: "send", sessionId: "c1", item, listed })
         if (viewer !== before) {
           if (flight) throw new Error(`OneFlightPerChat broke at ${where}`)
-          if (!whole(before, listed, item) || answer.length !== 2)
+          const said = Object.values(before.locks).filter(
+            (each) => each.item === item && !("none" in each.draft),
+          ).length
+          if (!whole(before, listed, item) || answer.length !== said)
             throw new Error(`WholeAnswer broke at ${where}`)
           flight = { item, answer }
         }
@@ -243,5 +257,36 @@ describe("Question pages (QuestionPages.tla)", () => {
     state = viewerReducer(state, { type: "unlock", askId: first.ask.askId, listed })
     expect(locked(state, first)).toBe(false)
     expect(state.drafts[first.ask.askId]).toEqual({ choice: 1 })
+  })
+
+  it("leaves an optional page unanswered and out of the answer, never a required one", () => {
+    const listed = waitingDecisions([
+      session("c1", [question("k1", ["scope", "when"], ["scope"])]),
+    ])
+    const [first, second] = listed as [WaitingDecision, WaitingDecision]
+    let state = openViewer(listed, undefined)
+    state = viewerReducer(state, { type: "lock", askId: first.ask.askId, listed })
+    expect(locked(state, first)).toBe(false)
+    state = viewerReducer(state, { type: "lock", askId: second.ask.askId, listed })
+    expect(locked(state, second)).toBe(true)
+    expect(state.locks[second.ask.askId]?.draft).toEqual({ none: true })
+    state = viewerReducer(state, {
+      type: "draft",
+      askId: first.ask.askId,
+      draft: { choice: 0 },
+    })
+    state = viewerReducer(state, { type: "lock", askId: first.ask.askId, listed })
+    expect(canSend(state, listed, "c1", "k1")).toBe(true)
+    expect(questionAnswer(state, listed, "k1")).toEqual([
+      { key: "scope", values: ["scope-a"] },
+    ])
+    state = viewerReducer(state, { type: "unlock", askId: second.ask.askId, listed })
+    state = viewerReducer(state, {
+      type: "draft",
+      askId: second.ask.askId,
+      draft: { own: "  " },
+    })
+    state = viewerReducer(state, { type: "lock", askId: second.ask.askId, listed })
+    expect(state.locks[second.ask.askId]?.draft).toEqual({ none: true })
   })
 })

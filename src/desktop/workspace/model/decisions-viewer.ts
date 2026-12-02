@@ -5,6 +5,7 @@ export type ViewerDraft =
   | { readonly choice: number }
   | { readonly picks: readonly number[] }
   | { readonly own: string }
+  | { readonly none: true }
 
 export type SendOutcomeWord = "sent" | "not-asked" | "failed" | "unknown"
 
@@ -238,13 +239,30 @@ function changeable(
 }
 
 /** Whether a draft says enough to decide a page. */
-export function pageReady(page: QuestionPage, draft: ViewerDraft | undefined): boolean {
-  if (draft === undefined) return false
-  if ("own" in draft)
-    return page.field.freeText && !page.field.required && draft.own.trim() !== ""
+/** Whether `draft` says nothing yet: no pick, or own words still blank. */
+export function blankDraft(page: QuestionPage, draft: ViewerDraft | undefined): boolean {
+  if (draft === undefined || "none" in draft) return true
+  if ("own" in draft) return draft.own.trim() === ""
   if ("picks" in draft)
-    return draft.picks.some((at) => page.field.options[at] !== undefined)
-  return page.field.options[draft.choice] !== undefined
+    return !draft.picks.some((at) => page.field.options[at] !== undefined)
+  return page.field.options[draft.choice] === undefined
+}
+
+/**
+ * Whether a page can be decided as drafted. A field the agent does not
+ * require can be decided with nothing in it: it is left unanswered, and the
+ * answer leaves it out.
+ */
+export function pageReady(page: QuestionPage, draft: ViewerDraft | undefined): boolean {
+  if (blankDraft(page, draft)) return !page.field.required
+  if (draft !== undefined && "own" in draft)
+    return page.field.freeText && !page.field.required
+  return true
+}
+
+/** What a page keeps once it is decided as `draft`. */
+function keptDraft(page: QuestionPage, draft: ViewerDraft | undefined): ViewerDraft {
+  return draft === undefined || blankDraft(page, draft) ? { none: true } : draft
 }
 
 /** The one answer a whole question's kept pages make, page by page. */
@@ -255,7 +273,7 @@ export function questionAnswer(
 ): readonly QuestionChoice[] {
   return pagesOf(listed, item).flatMap(({ ask, page }) => {
     const draft = entryOf(state.locks, ask.askId)?.draft
-    if (draft === undefined) return []
+    if (draft === undefined || "none" in draft) return []
     if ("own" in draft)
       return [{ key: page.field.key, values: [], ownWords: draft.own.trim() }]
     const at = "picks" in draft ? draft.picks : [draft.choice]
@@ -269,6 +287,7 @@ export function questionAnswer(
 
 /** A kept or drafted pick in words, as the decided card and the All done page say it. */
 export function pickWords(decision: WaitingDecision, draft: ViewerDraft): string {
+  if ("none" in draft) return "Left unanswered"
   if ("own" in draft) return draft.own.trim()
   const at = "picks" in draft ? draft.picks : [draft.choice]
   return at.flatMap((index) => decision.ask.choices[index]?.label ?? []).join(", ")
@@ -402,8 +421,12 @@ export function viewerReducer(state: ViewerState, event: ViewerEvent): ViewerSta
     case "lock": {
       const page = changeable(state, event.listed, event.askId)
       const draft = draftOf(state, event.askId)
-      if (!page?.page || !pageReady(page.page, draft) || draft === undefined) return state
-      const locks = { ...state.locks, [event.askId]: { item: page.item, draft } }
+      if (!page?.page || Object.hasOwn(state.locks, event.askId)) return state
+      if (!pageReady(page.page, draft)) return state
+      const locks = {
+        ...state.locks,
+        [event.askId]: { item: page.item, draft: keptDraft(page.page, draft) },
+      }
       return onward(
         {
           ...pinned(state, event.listed),

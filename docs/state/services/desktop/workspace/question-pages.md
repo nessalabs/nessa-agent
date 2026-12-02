@@ -77,6 +77,12 @@ stateDiagram-v2
    at once; an answer that may have arrived is never sent again.
 3. **Decided pages belong to their question.** They are kept under its key and
    let go once the list stops naming it, unless its answer is going.
+4. **Only Change undoes a decided page.** Deciding a page that is already
+   decided does nothing. A page the agent does not require can be decided
+   with nothing picked ("Leave it"): it counts as decided, reads "Left
+   unanswered", and the answer leaves that field out. A required page needs a
+   pick. The model treats both kinds of decided page alike; which picks a page
+   accepts is checked by the property test.
 
 ## Bounded rule model
 
