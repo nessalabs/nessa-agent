@@ -6298,7 +6298,7 @@ const steps = {
         .catch(() => null)) !== "Try again"
     )
       failures.push("the sign-in card offers no Try again")
-    const button = run.page.locator(".provider-sign-in button:first-of-type")
+    const button = run.page.locator(".provider-sign-in [data-action=sign-in]")
     const said = await button
       .first()
       .textContent({ timeout: 10_000 })

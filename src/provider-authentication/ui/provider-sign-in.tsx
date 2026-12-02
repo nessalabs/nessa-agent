@@ -1,6 +1,9 @@
-import { useEffect, useRef, useState } from "react"
+import { type CSSProperties, useEffect, useRef, useState } from "react"
+import { AgentMark } from "../../onboarding/ui/agent-mark"
 import { SIGN_IN_AGENTS, type SignInAgent } from "../model/recovery"
-import { AgentActionButton, AgentActionCard } from "./agent-action-card"
+import { AgentActionButton } from "./agent-action-card"
+import { SignInLight } from "./sign-in-light"
+import "./provider-sign-in.css"
 
 /**
  * The agent's login expired, so its turn was refused and not retried. Sign in
@@ -79,33 +82,56 @@ export function ProviderSignInCard({
       setRetryPending(false)
     }
   }
+  const light = SIGN_IN_LIGHT[provider]
   return (
-    <AgentActionCard
+    <div
       className="provider-sign-in"
-      label={`Your ${name} login expired`}
-      title={`Your ${name} login expired`}
-      actions={
-        <>
-          <AgentActionButton
-            disabled={pending || !available}
-            title={!available ? "Sign-in is unavailable on this host" : undefined}
-            onClick={() => void signIn()}
-          >
-            {`Sign in to ${name}`}
-          </AgentActionButton>
-          {onRetry ? (
-            <AgentActionButton quiet disabled={retryPending} onClick={() => void retry()}>
-              Try again
-            </AgentActionButton>
-          ) : null}
-        </>
-      }
+      role="group"
+      aria-label={`Your ${name} login expired`}
     >
-      {failed ? (
-        <p role="status">Could not open sign-in. Try again.</p>
-      ) : (
-        <p>Sign in again, then try your message once more.</p>
-      )}
-    </AgentActionCard>
+      <SignInLight tint={light.tint} tint2={light.tint2} />
+      <span
+        className="provider-sign-in-mark"
+        style={{ "--sign-in-halo": light.halo } as CSSProperties}
+      >
+        <AgentMark id={provider} name={name} />
+      </span>
+      <div className="provider-sign-in-text">
+        <h3>{`Your ${name} login expired`}</h3>
+        {failed ? (
+          <p role="status">Could not open sign-in. Try again.</p>
+        ) : (
+          <p>Sign in again, then try your message once more.</p>
+        )}
+      </div>
+      <div className="provider-sign-in-actions">
+        {onRetry ? (
+          <AgentActionButton quiet disabled={retryPending} onClick={() => void retry()}>
+            Try again
+          </AgentActionButton>
+        ) : null}
+        <AgentActionButton
+          data-action="sign-in"
+          className="is-primary"
+          disabled={pending || !available}
+          title={!available ? "Sign-in is unavailable on this host" : undefined}
+          onClick={() => void signIn()}
+        >
+          {`Sign in to ${name}`}
+        </AgentActionButton>
+      </div>
+    </div>
   )
+}
+
+type Rgb = readonly [number, number, number]
+
+/** Each agent's light: the two shades it drifts between, and its tile's halo. */
+const SIGN_IN_LIGHT: Readonly<
+  Record<SignInAgent, { readonly tint: Rgb; readonly tint2: Rgb; readonly halo: string }>
+> = {
+  claude: { tint: [0.851, 0.467, 0.341], tint2: [0.91, 0.64, 0.42], halo: "#D9775714" },
+  codex: { tint: [0.478, 0.616, 1], tint2: [0.694, 0.655, 1], halo: "#7A9DFF14" },
+  opencode: { tint: [0.86, 0.87, 0.9], tint2: [0.52, 0.56, 0.66], halo: "#DCDEE614" },
+  kiro: { tint: [0.565, 0.275, 1], tint2: [0.76, 0.56, 1], halo: "#9046FF14" },
 }

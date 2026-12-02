@@ -1001,7 +1001,7 @@ export const providerSignIn = {
   page: "verification/desktop/fixtures/provider-sign-in/index.html",
   panelPage: "verification/desktop/fixtures/provider-sign-in/panel.html",
   card: ".provider-sign-in",
-  button: ".provider-sign-in button:first-of-type",
+  button: ".provider-sign-in [data-action=sign-in]",
   retry: ".provider-sign-in button.is-quiet",
   failure: ".provider-sign-in [role=status]",
 }

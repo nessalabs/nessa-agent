@@ -14,7 +14,12 @@ await main(
   async ({ options, rep, url }) => {
     await withEngines(options, rep, async (engine, browser) => {
       for (const surface of ["desktop", "panel"]) {
-        for (const provider of ["claude", "codex"]) {
+        for (const [provider, name] of [
+          ["claude", "Claude"],
+          ["codex", "Codex"],
+          ["opencode", "OpenCode"],
+          ["kiro", "Kiro"],
+        ]) {
           for (const width of [360, 1000]) {
             const target = new URL(
               surface === "panel" ? selectors.panelPage : selectors.page,
@@ -44,7 +49,6 @@ await main(
                 throw new Error(
                   `recovery card does not fit: ${JSON.stringify({ rect, buttonRect })}`,
                 )
-              const name = provider === "claude" ? "Claude" : "Codex"
               if (
                 (await card.locator("h3").textContent()) !== `Your ${name} login expired`
               )

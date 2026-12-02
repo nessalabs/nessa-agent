@@ -1,0 +1,90 @@
+/* The sign-in card: the agent's mark on a slow light field of its own colour,
+ * one line on what to do, then Try again and Sign in. */
+.provider-sign-in {
+  position: relative;
+  container-type: inline-size;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px 16px;
+  min-height: 80px;
+  padding: 16px 18px;
+  overflow: hidden;
+  border: 1px solid
+    var(--desktop-rim, color-mix(in oklab, var(--foreground) 7%, transparent));
+  border-radius: var(--desktop-radius-lg, 16px);
+  background: color-mix(in oklab, var(--foreground) 3%, var(--background));
+  color: var(--foreground);
+  text-align: start;
+  isolation: isolate;
+}
+.provider-sign-in-light {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+.provider-sign-in-mark {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border: 1px solid color-mix(in oklab, var(--foreground) 9%, transparent);
+  border-radius: 12px;
+  background: color-mix(in oklab, var(--foreground) 6%, transparent);
+  box-shadow: 0 0 0 4px var(--sign-in-halo, transparent);
+}
+.provider-sign-in-mark svg {
+  width: 22px;
+  height: 22px;
+}
+.provider-sign-in-text {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+.provider-sign-in-text h3 {
+  margin: 0;
+  font-size: var(--desktop-text-callout, 14px);
+  font-weight: 500;
+  letter-spacing: -0.01em;
+}
+.provider-sign-in-text p {
+  margin: 0;
+  line-height: 1.3;
+  color: var(--desktop-muted, color-mix(in oklab, var(--foreground) 56%, transparent));
+  font-size: var(--desktop-text-footnote, 12px);
+}
+.provider-sign-in-actions {
+  display: flex;
+  gap: 6px;
+}
+.provider-sign-in .agent-action-card-button {
+  height: 30px;
+  padding: 0 14px;
+}
+.provider-sign-in .agent-action-card-button.is-primary {
+  background: color-mix(in oklab, var(--foreground) 92%, transparent);
+  color: var(--background);
+}
+@media (hover: hover) and (pointer: fine) {
+  .provider-sign-in .agent-action-card-button.is-primary:not(:disabled):hover {
+    background: var(--foreground);
+  }
+}
+/* A narrow card puts its actions on their own line under the text. */
+@container (max-width: 460px) {
+  .provider-sign-in-actions {
+    grid-column: 1 / -1;
+    justify-content: flex-end;
+  }
+}
+@media (max-width: 460px) {
+  .provider-sign-in {
+    gap: 10px 12px;
+    padding: 12px 14px;
+  }
+}

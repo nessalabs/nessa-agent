@@ -20,7 +20,7 @@ it("keeps unsupported and superseded capability checks from enabling login", asy
       confirmNext = resolve
     })
   const button = () => {
-    const found = container.querySelector("button")
+    const found = container.querySelector<HTMLButtonElement>("[data-action=sign-in]")
     if (!found) throw new Error("Missing provider login button")
     return found
   }
@@ -74,7 +74,7 @@ it("says when sign-in could not open, and offers it again", async () => {
   ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
   const container = document.createElement("div")
   const root = createRoot(container)
-  const button = () => container.querySelector("button")
+  const button = () => container.querySelector<HTMLButtonElement>("[data-action=sign-in]")
   try {
     await React.act(async () =>
       root.render(
