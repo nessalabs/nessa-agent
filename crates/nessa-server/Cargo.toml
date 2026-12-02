@@ -90,7 +90,7 @@ rustls = { version = "0.23", default-features = false, features = ["ring", "std"
 sha2 = "0.10"
 
 [target.'cfg(unix)'.dependencies]
-workspace_sdk = { git = "https://github.com/nessalabs/workspace-sdk", rev = "f90a010a87ea1bc7b062c4c77c49f77278fa2c5d" }
+workspace_sdk = { git = "https://github.com/nessalabs/workspace-sdk", rev = "228c65ce651c9a223ab5efb87e1aff075a0d8f50" }
 # Opening the gateway log without following a link where it should be.
 libc = "0.2"
 # `nessa env serve` runs command leases' commands in process scopes of their
