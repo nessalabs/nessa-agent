@@ -108,17 +108,17 @@ it("names every agent's own login and sends the refused message once on Try agai
   )
   const retry = () => container.querySelector<HTMLButtonElement>("button.is-quiet")
   try {
-    for (const [provider, title, command] of [
-      ["claude", "Your Claude login expired", "claude auth login"],
-      ["codex", "Your Codex login expired", "codex login"],
-      ["opencode", "Your OpenCode login expired", "opencode auth login"],
-      ["kiro", "Your Kiro login expired", "kiro-cli login"],
+    for (const [provider, title] of [
+      ["claude", "Your Claude login expired"],
+      ["codex", "Your Codex login expired"],
+      ["opencode", "Your OpenCode login expired"],
+      ["kiro", "Your Kiro login expired"],
     ] as const) {
       await React.act(async () =>
         root.render(<ProviderSignInCard provider={provider} onRetry={onRetry} />),
       )
       expect(container.querySelector("h3")?.textContent).toBe(title)
-      expect(container.querySelector("code")?.textContent).toBe(command)
+      expect(container.querySelector("code")).toBeNull()
     }
     await React.act(async () => retry()?.click())
     expect(retry()?.disabled).toBe(true)

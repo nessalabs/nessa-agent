@@ -52,7 +52,7 @@ export function ProviderSignInCard({
   const [failed, setFailed] = useState(false)
   const retrying = useRef(false)
   const [retryPending, setRetryPending] = useState(false)
-  const { name, command } = SIGN_IN_AGENTS[provider]
+  const { name } = SIGN_IN_AGENTS[provider]
   const signIn = async () => {
     if (!available || inFlight.current) return
     inFlight.current = true
@@ -104,9 +104,7 @@ export function ProviderSignInCard({
       {failed ? (
         <p role="status">Could not open sign-in. Try again.</p>
       ) : (
-        <p>
-          Or run <code>{command}</code> where it runs.
-        </p>
+        <p>Sign in again, then try your message once more.</p>
       )}
     </AgentActionCard>
   )

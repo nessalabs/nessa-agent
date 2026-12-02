@@ -63,14 +63,6 @@
   opacity: 0.5;
   cursor: wait;
 }
-.agent-action-card code {
-  padding: 1px 5px;
-  border-radius: 5px;
-  background: color-mix(in oklab, var(--foreground) 6%, transparent);
-  color: color-mix(in oklab, var(--foreground) 82%, transparent);
-  font-family: var(--font-mono, ui-monospace, monospace);
-  font-size: 11.5px;
-}
 .agent-action-card-button {
   transition:
     background-color 120ms ease,

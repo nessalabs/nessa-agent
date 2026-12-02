@@ -5,16 +5,14 @@ export type ObservedInput = string | null
 export type SignInAgent = "claude" | "codex" | "opencode" | "kiro"
 
 /**
- * The one table of what the card says for each agent: its name and the
- * command that signs it in again where it runs.
+ * The name the card shows for each agent. The command that signs it in is
+ * owned by the native login launcher alone.
  */
-export const SIGN_IN_AGENTS: Readonly<
-  Record<SignInAgent, { readonly name: string; readonly command: string }>
-> = {
-  claude: { name: "Claude", command: "claude auth login" },
-  codex: { name: "Codex", command: "codex login" },
-  opencode: { name: "OpenCode", command: "opencode auth login" },
-  kiro: { name: "Kiro", command: "kiro-cli login" },
+export const SIGN_IN_AGENTS: Readonly<Record<SignInAgent, { readonly name: string }>> = {
+  claude: { name: "Claude" },
+  codex: { name: "Codex" },
+  opencode: { name: "OpenCode" },
+  kiro: { name: "Kiro" },
 }
 
 /** The agent the sign-in card is for; any other agent, or none, has no card. */
