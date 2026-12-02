@@ -985,10 +985,62 @@ fn an_escalation_that_changes_what_runs_or_where_is_refused() {
 }
 
 #[test]
+fn quotes_count_only_as_part_of_a_recognised_shell_wrapper() {
+    for (streamed, asked) in [
+        ("'printf hi'", "printf hi"),
+        ("printf hi", "'printf hi'"),
+        ("printf hi", "/bin/zsh -lc 'printf hi'"),
+        ("bash -c ''", "'"),
+    ] {
+        let mut tools = ObservedTools::default();
+        tool_call(&streamed_command("command-1", streamed), &mut tools).unwrap();
+        assert!(
+            matches!(
+                permission_input(
+                    &escalation("command-1", json!({"command": asked, "cwd": "/workspace"})),
+                    &tools
+                ),
+                Err(AgentError::Protocol(_))
+            ),
+            "{streamed} -> {asked}"
+        );
+    }
+}
+
+#[test]
+fn only_the_approval_may_add_access_fields() {
+    let mut tools = ObservedTools::default();
+    tool_call(
+        &json!({
+            "sessionUpdate": "tool_call",
+            "toolCallId": "command-1",
+            "kind": "execute",
+            "rawInput": {
+                "command": "/bin/zsh -lc 'curl https://example.com'",
+                "cwd": "/workspace",
+                "url": "https://example.com",
+            },
+        }),
+        &mut tools,
+    )
+    .unwrap();
+    assert!(matches!(
+        permission_input(
+            &escalation(
+                "command-1",
+                json!({"command": "curl https://example.com", "cwd": "/workspace"})
+            ),
+            &tools
+        ),
+        Err(AgentError::Protocol(_))
+    ));
+}
+
+#[test]
 fn a_shell_name_inside_a_longer_word_is_not_unwrapped() {
     let mut tools = ObservedTools::default();
     tool_call(&streamed_command("command-1", "shasum file"), &mut tools).unwrap();
-    for asked in ["um file", "file"] {
+    for asked in ["um file", "file", "shasum file "] {
         assert!(matches!(
             permission_input(
                 &escalation("command-1", json!({"command": asked, "cwd": "/workspace"})),
@@ -1013,4 +1065,14 @@ fn a_shell_name_inside_a_longer_word_is_not_unwrapped() {
         ),
         Err(AgentError::Protocol(_))
     ));
+}
+
+#[test]
+fn the_shell_body_matches_codex_acp_strip_on_every_short_command() {
+    let rows: Vec<(String, Option<String>)> =
+        serde_json::from_str(include_str!("fixtures/codex_acp_1_12_0_shell_strip.json")).unwrap();
+    assert!(rows.len() > 7000);
+    for (command, stripped) in rows {
+        assert_eq!(shell_body(&command), stripped.as_deref(), "{command:?}");
+    }
 }

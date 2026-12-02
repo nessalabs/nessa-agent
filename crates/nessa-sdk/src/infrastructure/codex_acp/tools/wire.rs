@@ -106,34 +106,33 @@ fn same_input(retained: &str, incoming: &Value) -> Result<(), AgentError> {
 
 const COMMAND_ACCESS_FIELDS: [&str; 2] = ["additionalPermissions", "url"];
 
-fn same_command(original: &Value, incoming: &Value) -> bool {
-    let (Some(original), Some(incoming)) = (original.as_object(), incoming.as_object()) else {
+fn same_command(streamed: &Value, asked: &Value) -> bool {
+    let (Some(streamed), Some(asked)) = (streamed.as_object(), asked.as_object()) else {
         return false;
     };
-    let (Some(first), Some(second)) = (
-        original.get("command").and_then(Value::as_str),
-        incoming.get("command").and_then(Value::as_str),
+    let (Some(ran), Some(named)) = (
+        streamed.get("command").and_then(Value::as_str),
+        asked.get("command").and_then(Value::as_str),
     ) else {
         return false;
     };
-    if unwrapped_command(first) != second && first != unwrapped_command(second) {
+    if ran != named && shell_body(ran) != Some(named) {
         return false;
     }
-    let fields = original.keys().chain(incoming.keys());
-    fields.filter(|field| *field != "command").all(|field| {
-        match (original.get(field), incoming.get(field)) {
-            (Some(one), Some(other)) => one == other,
-            _ => COMMAND_ACCESS_FIELDS.contains(&field.as_str()),
-        }
-    })
+    streamed
+        .iter()
+        .all(|(field, value)| field == "command" || asked.get(field) == Some(value))
+        && asked.keys().all(|field| {
+            streamed.contains_key(field) || COMMAND_ACCESS_FIELDS.contains(&field.as_str())
+        })
 }
 
-fn unwrapped_command(command: &str) -> &str {
-    let rest = without_shell(command).unwrap_or(command);
+fn shell_body(command: &str) -> Option<&str> {
+    let rest = without_shell(command)?;
     if rest.starts_with('\'') && rest.ends_with('\'') {
-        rest.get(1..rest.len() - 1).unwrap_or("")
+        Some(rest.get(1..rest.len() - 1).unwrap_or(""))
     } else {
-        rest
+        Some(rest)
     }
 }
 
