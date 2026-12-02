@@ -317,3 +317,79 @@ fn a_stored_registry_that_breaks_a_group_rule_is_refused() {
         })
     ));
 }
+
+#[test]
+fn a_transition_keeps_the_group_before_and_after_and_the_members_a_delete_took() {
+    let directory = tempfile::tempdir().unwrap();
+    let (store, root, base) = store(&directory);
+    let revision = change(&store, base, create("design", &root)).unwrap();
+    let revision = change(&store, revision, create("research", &root)).unwrap();
+    let revision = change(
+        &store,
+        revision,
+        GroupChange::Rename {
+            id: id("design"),
+            name: GroupName::new("Product").unwrap(),
+        },
+    )
+    .unwrap();
+    let revision = change(
+        &store,
+        revision,
+        GroupChange::Move {
+            id: id("design"),
+            parent: id("research"),
+        },
+    )
+    .unwrap();
+    let revision = change(
+        &store,
+        revision,
+        GroupChange::AddMember {
+            id: id("design"),
+            membership: MembershipId::new("reader-membership").unwrap(),
+        },
+    )
+    .unwrap();
+    change(&store, revision, GroupChange::Delete { id: id("design") }).unwrap();
+    let registry = store.registry().unwrap();
+    let transitions = &registry.as_ref().unwrap().group_transitions;
+    let json = |index: usize| serde_json::to_value(&transitions[index]).unwrap();
+    assert_eq!(json(0)["before"], serde_json::Value::Null);
+    assert_eq!(json(0)["after"]["name"], "design");
+    assert_eq!(json(2)["before"]["name"], "design");
+    assert_eq!(json(2)["after"]["name"], "Product");
+    assert_eq!(json(3)["before"]["parentId"], root.as_str());
+    assert_eq!(json(3)["after"]["parentId"], "research");
+    assert_eq!(json(5)["before"]["deleted"], false);
+    assert_eq!(json(5)["after"]["deleted"], true);
+    assert_eq!(
+        json(5)["change"]["membershipIds"],
+        serde_json::json!(["reader-membership"])
+    );
+}
+
+/// A surface id is the registry's binding to the owner, so only offline
+/// provisioning mints one: an ordinary member issued under that prefix would
+/// otherwise count as the owner and could never be put in a group.
+#[test]
+fn only_surface_provisioning_mints_a_surface_id() {
+    let directory = tempfile::tempdir().unwrap();
+    let (store, _, _) = store(&directory);
+    let mut by_membership = member_issue("surface-member", "surface-member-credential");
+    by_membership.principal.id = "surface-reader".into();
+    by_membership.membership.principal_id = "surface-reader".into();
+    by_membership.membership.id = "surface:reader".into();
+    assert!(matches!(
+        store.issue_sync(by_membership),
+        Err(LocalStoreError::Conflict)
+    ));
+    let mut by_principal = member_issue("surface-principal", "surface-principal-credential");
+    by_principal.principal.id = "surface:reader".into();
+    by_principal.membership.principal_id = "surface:reader".into();
+    by_principal.membership.id = "surface-reader-membership".into();
+    assert!(matches!(
+        store.issue_sync(by_principal),
+        Err(LocalStoreError::Conflict)
+    ));
+}

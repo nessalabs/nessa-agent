@@ -53,18 +53,61 @@ pub(super) struct StoredGroupMember {
 }
 
 #[derive(Clone, Serialize, Deserialize)]
-#[serde(deny_unknown_fields, rename_all = "camelCase", tag = "kind")]
+#[serde(
+    deny_unknown_fields,
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase",
+    tag = "kind"
+)]
 enum StoredGroupChange {
-    Create { parent_id: String, name: String },
-    Rename { name: String },
-    Move { parent_id: String },
-    Delete,
-    AddMember { membership_id: String },
-    RemoveMember { membership_id: String },
+    Create {
+        parent_id: String,
+        name: String,
+    },
+    Rename {
+        name: String,
+    },
+    Move {
+        parent_id: String,
+    },
+    /// The memberships the delete took out with the group.
+    Delete {
+        membership_ids: Vec<String>,
+    },
+    AddMember {
+        membership_id: String,
+    },
+    RemoveMember {
+        membership_id: String,
+    },
 }
 
-/// One saved group change: what changed, who made it, and the revision that
-/// saved it. Sequences count up from the first change ever made.
+/// A group's own fields at one side of a change.
+#[derive(Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+struct StoredGroupState {
+    parent_id: Option<String>,
+    name: String,
+    deleted: bool,
+}
+
+impl StoredGroupState {
+    fn of(tree: &GroupTree, id: &GroupId) -> Option<Self> {
+        let group = tree.groups().iter().find(|group| &group.id == id)?;
+        Some(Self {
+            parent_id: group
+                .parent
+                .as_ref()
+                .map(|parent| parent.as_str().to_owned()),
+            name: group.name.as_str().to_owned(),
+            deleted: group.status == GroupStatus::Deleted,
+        })
+    }
+}
+
+/// One saved group change: what was asked, the group before and after it,
+/// who made it, and the revision that saved it. Sequences count up from the
+/// first change ever made.
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
 pub(super) struct StoredGroupTransition {
@@ -73,12 +116,15 @@ pub(super) struct StoredGroupTransition {
     organization_id: String,
     group_id: String,
     change: StoredGroupChange,
+    /// `None` for a create.
+    before: Option<StoredGroupState>,
+    after: StoredGroupState,
     initiator: InitiatorDto,
     at: u64,
 }
 
 impl StoredGroupChange {
-    fn of(change: &GroupChange) -> Self {
+    fn of(change: &GroupChange, before: &GroupTree) -> Self {
         match change {
             GroupChange::Create { parent, name, .. } => Self::Create {
                 parent_id: parent.as_str().to_owned(),
@@ -90,7 +136,14 @@ impl StoredGroupChange {
             GroupChange::Move { parent, .. } => Self::Move {
                 parent_id: parent.as_str().to_owned(),
             },
-            GroupChange::Delete { .. } => Self::Delete,
+            GroupChange::Delete { id } => Self::Delete {
+                membership_ids: before
+                    .members()
+                    .iter()
+                    .filter(|(group, _)| group == id)
+                    .map(|(_, membership)| membership.as_str().to_owned())
+                    .collect(),
+            },
             GroupChange::AddMember { membership, .. } => Self::AddMember {
                 membership_id: membership.as_str().to_owned(),
             },
@@ -199,10 +252,11 @@ fn membership_of<'a>(
     })
 }
 
-/// The person a membership stands for. A surface is the owner's own window
-/// (only the owner provisions one), so it stands for the owner.
+/// The person a membership stands for. A surface is the owner's own window,
+/// and only offline provisioning mints a surface id, so it stands for the
+/// owner.
 fn person_of<'a>(registry: &'a Registry, membership: &'a str) -> &'a str {
-    if membership.starts_with("surface:") {
+    if membership.starts_with(super::SURFACE_PREFIX) {
         &registry.owner_membership_id
     } else {
         membership
@@ -341,7 +395,10 @@ impl LocalCredentialStore {
             revision: registry.revision,
             organization_id: request.organization.as_str().to_owned(),
             group_id: request.change.group().as_str().to_owned(),
-            change: StoredGroupChange::of(&request.change),
+            change: StoredGroupChange::of(&request.change, &before),
+            before: StoredGroupState::of(&before, request.change.group()),
+            after: StoredGroupState::of(&next, request.change.group())
+                .ok_or(GroupAdminError::Unavailable)?,
             initiator: InitiatorDto::Principal {
                 id: request.initiator.as_str().to_owned(),
             },

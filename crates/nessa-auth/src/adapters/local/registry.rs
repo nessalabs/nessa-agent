@@ -322,6 +322,10 @@ impl Drop for RegistryLock {
         let _ = self.0.unlock();
     }
 }
+/// The id prefix only offline surface provisioning mints, for the principal
+/// and the membership alike. A surface is the owner's own window, so this
+/// prefix is the registry's binding from a membership to the owner.
+pub(crate) const SURFACE_PREFIX: &str = "surface:";
 /// The principal the desktop window signs in as: the owner's own surface.
 pub(crate) const PANEL_PRINCIPAL: &str = "surface:nessa-panel";
 
@@ -937,7 +941,7 @@ impl LocalCredentialStore {
             return Err(LocalStoreError::Conflict);
         }
         let issuer_principal_id = principal.id.clone();
-        principal.id = format!("surface:{surface_id}");
+        principal.id = format!("{SURFACE_PREFIX}{surface_id}");
         principal.kind = PrincipalKindDto::Integration;
         membership.role = if actions.iter().any(|action| action == "credential.manage") {
             MembershipRoleDto::Admin
@@ -945,7 +949,7 @@ impl LocalCredentialStore {
             MembershipRoleDto::Member
         };
         membership.principal_id = principal.id.clone();
-        membership.id = format!("surface:{surface_id}");
+        membership.id = format!("{SURFACE_PREFIX}{surface_id}");
         let grants = actions
             .into_iter()
             .map(|action| CredentialGrantDto {
@@ -2282,6 +2286,9 @@ fn validate_issue(
     // the kind itself is refused by the policy.
     if request.audience_id != registry.gateway_id
         || request.principal.id.starts_with(PEER_PRINCIPAL_PREFIX)
+        || (path != IssuePath::SurfaceProvision
+            && (request.principal.id.starts_with(SURFACE_PREFIX)
+                || request.membership.id.starts_with(SURFACE_PREFIX)))
         || request.request_id.trim().is_empty()
         || request.request_id.len() > 200
         || request.issuer_principal_id.trim().is_empty()
