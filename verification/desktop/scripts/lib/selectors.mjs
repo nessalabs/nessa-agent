@@ -202,12 +202,14 @@ export const css = {
   sessionList: ".workspace-list", // class
   chat: ".workspace-chat", // class: the chat area, the panes' column
   paneEdge: ".split-panes-pane-edge", // class: the edge between two panes; data-axis, its hairline is ::after
-  sideRail: ".side-rail", // class: the rail beside the workspace
-  workspaceWindow: ".workspace-window", // class: the frame holding the rail and the workspace; data-rail, data-sidebar
+  workspaceWindow: ".workspace-window", // class: the frame holding the workspace; data-sidebar
   titlebar: ".workspace-titlebar", // class: the window's titlebar row, 48px tall
   titlebarSidebarToggle: '.workspace-titlebar [aria-controls="workspace-sidebar"]', // the titlebar's Show/Hide Sidebar
-  sideRailToggle: ".side-rail-toggle", // class: shows or hides the rail; aria-expanded
   studio: '.desktop-identity-button[aria-label="nessa Studio Settings"]', // "nessa Studio", which opens Settings, in every layout
+  sidebarViewToggle: ".sidebar-view-toggle", // nessa's mark at the sidebar's foot: flips Tasks and Places; data-view, aria-pressed
+  sidebarTasks: ".workspace-sidebar-tasks", // class: the layout's own sidebar, hidden (still mounted) while Places shows
+  sidebarPlace: ".sidebar-place", // class: a row in the sidebar's Places view
+  placeView: '[data-cover="place-view"]', // a place's page over the content beside the sidebar; data-place
   peekEdge: ".desktop-peek-edge", // class: the strip at the folded sidebar's edge a hover reveals it from
   listSearch: ".workspace-list .workspace-search", // class: the session list's search field
   listScroll: ".workspace-list-scroll", // class: the session list's scroller
@@ -441,7 +443,6 @@ export const selectorFor = {
   /** A row in the open Settings tab, by its catalogue id. */
   settingRow: (id) => `#settings-panel [data-setting="${id}"]`,
   appFeature: (id) => `#settings-panel [data-feature="${id}"]`, // a feature's row under Advanced › Mode, listed only in Advanced
-  railItem: (id) => `[data-rail-item="${id}"]`, // a place on the side rail: agents, notes, …
   appFrameIn: (place) => `[data-app-frame="${place}"]`, // the app's frame in one place: inline, panel, window
   fixtureControl: (name) => `[data-fixture="${name}"]`, // a control inside the fixture app's own document
   fixtureState: (state) => `body[data-fixture-state="${state}"]`, // the fixture app saying where it is
@@ -524,7 +525,6 @@ export const storage = {
   theme: "nessa.desktop.theme",
   pictureInConversations: "nessa.desktop.picture-in-conversations",
   greeting: "nessa.desktop.greeting",
-  sideRail: "nessa.desktop.side-rail", // "on" offers the side rail (Advanced › Experimental)
   overviewFilter: "nessa.desktop.workspace.overview-filter", // the Agents overview's filter, as JSON (`remembered-filter.ts`)
   starredModels: "nessa.desktop.starred-models", // the model picker's stars, as JSON (`starred-models-preference.ts`)
   appMode: "nessa.desktop.app-mode", // Simple or Advanced and the features picked, as JSON (`app-mode-preference.ts`)
@@ -658,6 +658,8 @@ export const names = {
   connections: "Connections",
   integrations: "MCP servers",
   linkedDevices: "Linked devices",
+  /** The sidebar's Places row for the hub's machines and Add device. */
+  devicesPlace: "Devices",
   /** Settings' category and tab holding the installed apps. */
   workspaceSettings: "Workspace",
   installedApps: "Apps",
@@ -670,7 +672,7 @@ export const names = {
   /** Settings' category and tab holding remembered rules and the apps always allowed. */
   privacy: "Privacy & Permissions",
   accessTab: "Access",
-  /** Settings' category and tab holding the previews, the side rail's switch among them. */
+  /** Settings' category and tab holding the previews. */
   advanced: "Advanced",
   experimental: "Experimental",
   /** Settings › Advanced's tab holding first-run setup, and its row's button. */

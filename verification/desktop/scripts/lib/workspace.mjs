@@ -574,7 +574,7 @@ export function paneDropFailure(before, after) {
 
 /**
  * Hover where the folded sidebar is revealed from: the middle of its edge
- * strip, wherever that stands — the window's edge, or beside the side rail.
+ * strip, wherever that stands — the window's edge.
  * `within` names the surface whose sidebar it is (the workspace, or
  * Settings over it), since both can draw a strip at once. With no strip
  * drawn there, the window's edge.

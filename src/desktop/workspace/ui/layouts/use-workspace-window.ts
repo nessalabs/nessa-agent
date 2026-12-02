@@ -1,6 +1,6 @@
 /**
  * The workspace window's orchestration: reviews, the arrangement the agents
- * are told, the rail and the side columns, keys, the switcher, focus, drag,
+ * are told, the side columns, keys, the switcher, focus, drag,
  * and Escape. `WorkspaceShell` calls this and passes the result to
  * `WorkspaceLayout`, which renders it. See
  * `docs/design/workspace-shell-split.md`.
@@ -11,10 +11,7 @@ import { reducedMotion } from "../../../adapters/motion-preference"
 import { useThemePreference } from "../../../adapters/theme-preference"
 import { useEdgePeek, type EdgePeekControls } from "../../../adapters/use-edge-peek"
 import { useWindowWidth } from "../../../adapters/window-width"
-import {
-  usePanelPreference,
-  useSideRailPreference,
-} from "../../../adapters/window-preferences"
+import { usePanelPreference } from "../../../adapters/window-preferences"
 import {
   clampPanel,
   PANEL_MAX_WIDTH,
@@ -67,7 +64,6 @@ import { paneBoxFrame, usePaintedWithPanes } from "../../adapters/store/paint-wi
 import {
   selectWorkspaceKeysSuspended,
   selectChrome,
-  selectColumnCount,
   selectDraft,
   selectFocusedPaneKey,
   selectInFront,
@@ -80,11 +76,11 @@ import {
   selectView,
 } from "../../adapters/store/selectors"
 import { workspaceSplitPanes } from "../../adapters/store/split-panes-source"
+import { useSidebarViewState, type SidebarView } from "../chrome/sidebar-view"
 import { panesOf, type Direction } from "../../../split-panes/model/pane-layout"
 import { sameContent } from "../../application/workspace-state"
 import type { SwitcherRow } from "../../model/session-search"
-import { columnWidth, railFits, sessionListLimits } from "../../model/window-fit"
-import { railItems, SIDE_RAIL_WIDTH, type RailItem } from "../chrome/side-rail"
+import { columnWidth, sessionListLimits } from "../../model/window-fit"
 import type { SwitcherMode } from "../quick-switcher/quick-switcher"
 import { type ShortcutCommand, type WorkspaceFrame } from "../workspace-frame"
 import { workspaceShortcuts } from "./shortcuts"
@@ -293,22 +289,10 @@ function useWorkspaceChrome(region: SidebarRegion) {
   // (`FoldMark`), while the spare hold is on. A person's toggle still paints
   // in the turn: it does not change the column count.
   const chrome = usePaintedWithPanes(selectChrome, paneBoxFrame)
-  const columns = usePaintedWithPanes(selectColumnCount, paneBoxFrame)
   const sidebarOpen = drawn(chrome.sidebar)
   const listDrawn = useWorkspaceSelector(selectSessionListOpen)
   const listOpen = region.sessionList && listDrawn
   const view = useWorkspaceSelector(selectView)
-  const [railOpen, setRailOpen] = useState(true)
-  const [railItem, setRailItem] = useState("agents")
-  // A preview, off until turned on in Settings › Advanced › Experimental.
-  const [railFlag] = useSideRailPreference()
-  const railOffered = railFlag === "on"
-  // Turned off, it forgets the place it had open: turned on again, it opens on Agents.
-  if (!railOffered && railItem !== "agents") setRailItem("agents")
-  // An item other than Agents has the window: the workspace under it is inert.
-  const shownRailItem = railOffered
-    ? railItems.find((each) => each.id === railItem && each.id !== "agents")
-    : undefined
   const fullWidth = useWindowWidth()
   const sidebarWidth = columnWidth(
     chrome.sidebarWidth ?? region.sidebar.defaultWidth,
@@ -318,41 +302,20 @@ function useWorkspaceChrome(region: SidebarRegion) {
   const listWidth = region.sessionList
     ? columnWidth(chrome.sessionListWidth, sessionListLimits, fullWidth)
     : 0
-  // One width for fitting and drawing the compact rail below the top bar.
-  const rail = SIDE_RAIL_WIDTH
-  // The rail is the first column to give way for room (`railFits`): it is drawn
-  // only where it folds nothing the person has open. A full view has no columns.
-  const railRoom =
-    shownRailItem !== undefined ||
-    railFits(
-      {
-        sidebarOpen: chrome.sidebar.open,
-        sessionListOpen: region.sessionList && chrome.sessionList.open,
-        sidebarWidth,
-        sessionListWidth: listWidth,
-      },
-      fullWidth,
-      columns,
-      rail,
-    )
-  const railDrawn = railOffered && railOpen && railRoom
   // The right panel, beside the panes. Maximized, it covers the
-  // workspace until Escape or its button; a full view hides it.
+  // workspace until Escape or its button.
   const [panelPlace, setPanelPlace] = usePanelPreference()
   const [panelMaximized, setPanelMaximized] = useState(false)
-  const panelOpen =
-    region.rightPanel !== false && panelPlace.open && shownRailItem === undefined
+  const panelOpen = region.rightPanel !== false && panelPlace.open
   if (!panelOpen && panelMaximized) setPanelMaximized(false)
   usePanelHeldByChat(panelMaximized, setPanelMaximized)
   usePanelAsked(panelPlace, setPanelPlace)
   usePanelSet(panelPlace, setPanelPlace)
   const panelDrawnWidth = panelWidth(panelPlace.width, fullWidth)
-  // The rail and the panel stand beside the workspace's columns, not among
+  // The panel stands beside the workspace's columns, not among
   // them: the columns fit what is left. The fit itself is `ColumnFit`, so
   // this count does not render the window.
-  const windowWidth =
-    fullWidth - (railDrawn ? rail : 0) - (panelOpen ? panelDrawnWidth : 0)
-  const toggleRail = useCallback(() => setRailOpen((open) => !open), [])
+  const windowWidth = fullWidth - (panelOpen ? panelDrawnWidth : 0)
   const panelRef = useRef(panelPlace)
   panelRef.current = panelPlace
   const togglePanel = useCallback(() => {
@@ -380,14 +343,6 @@ function useWorkspaceChrome(region: SidebarRegion) {
     sidebarWidth,
     listWidth,
     windowWidth,
-    railOffered,
-    railDrawn,
-    railRoom,
-    railWidth: rail,
-    railItem,
-    shownRailItem,
-    setRailItem,
-    toggleRail,
     panelOpen,
     panelMaximized,
     panelWidth: panelDrawnWidth,
@@ -499,7 +454,6 @@ function useColumnDrag(
 function useWorkspaceSwitcher(
   region: SidebarRegion,
   root: RefObject<HTMLDivElement | null>,
-  shownRailItem: RailItem | undefined,
   togglePanel: () => void,
   /** Docks the expanded right panel, which a window command brings the workspace back from. */
   dockPanel: () => void,
@@ -508,11 +462,11 @@ function useWorkspaceSwitcher(
   const [switcher, setSwitcher] = useState<SwitcherMode | null>(null)
   const frame = useWindowFrame(root, workspaceShortcuts, setSwitcher)
   // While the switcher is up it has the keyboard, but for ⌘K, which closes it.
-  // Under an item's full view the workspace answers no keys at all. Any window
+  // Any window
   // key docks the expanded panel first, one it declines included: a key is
   // the person turning back to the workspace, and what it opens is seen.
   const viewOpen = useWorkspaceSelector(selectWorkspaceKeysSuspended)
-  const inert = shownRailItem !== undefined || viewOpen
+  const inert = viewOpen
   useWorkspaceKeys(
     inert
       ? {}
@@ -613,23 +567,16 @@ export interface WorkspaceWindowModel {
   /** Which side columns are open: a change of these alone is a drawer (`FlipScope`). */
   openColumns: string
   splitPanes: SplitPanesSource
-  railOffered: boolean
-  railDrawn: boolean
-  railRoom: boolean
-  /** Pixels the open rail takes, the same width the columns were fitted less of. */
-  railWidth: number
-  railItem: string
-  shownRailItem: RailItem | undefined
+  /** Tasks or Places, which nessa's mark flips (`sidebar-view.tsx`). */
+  sidebarView: SidebarView
   sidebarOpen: boolean
   listOpen: boolean
   listedChannel: string | null
   sidebarWidth: number
   listWidth: number
-  /** The width the side columns are fitted to: the window, less an open rail. */
+  /** The width the side columns are fitted to: the window, less an open right panel. */
   windowWidth: number
   switcher: SwitcherMode | null
-  onPickRail: (id: string) => void
-  onToggleRail: () => void
   onToggleSidebar: () => void
   onToggleSessionList: () => void
   onRevealSidebar: () => void
@@ -665,12 +612,12 @@ export function useWorkspaceWindow({
   const [theme] = useThemePreference()
   const store = useWorkspaceStore()
   const chrome = useWorkspaceChrome(region)
+  const sidebarView = useSidebarViewState()
   useShownPanel(chrome.panelOpen)
   const dragging = useColumnDrag(region, root, chrome.listOpen, chrome.sidebarWidth)
   const switching = useWorkspaceSwitcher(
     region,
     root,
-    chrome.shownRailItem,
     chrome.togglePanel,
     chrome.dockPanel,
   )
@@ -688,7 +635,6 @@ export function useWorkspaceWindow({
   const { shape, columns: openColumns } = useMotionShape(
     chrome.sidebarOpen,
     chrome.listOpen,
-    chrome.railDrawn,
     chrome.panelOpen,
   )
   const dispatch = useWorkspaceDispatch()
@@ -700,16 +646,7 @@ export function useWorkspaceWindow({
     [dispatch],
   )
   const { setSwitcher } = switching
-  const { setRailItem } = chrome
   const onCloseSwitcher = useCallback(() => setSwitcher(null), [setSwitcher])
-  const onPickRail = useCallback(
-    (id: string) => {
-      // Picking a place is leaving whatever had the keyboard here.
-      setSwitcher(null)
-      setRailItem(id)
-    },
-    [setRailItem, setSwitcher],
-  )
   return {
     region,
     hostKind,
@@ -723,12 +660,7 @@ export function useWorkspaceWindow({
     shape,
     openColumns,
     splitPanes,
-    railOffered: chrome.railOffered,
-    railDrawn: chrome.railDrawn,
-    railRoom: chrome.railRoom,
-    railWidth: chrome.railWidth,
-    railItem: chrome.railItem,
-    shownRailItem: chrome.shownRailItem,
+    sidebarView,
     sidebarOpen: chrome.sidebarOpen,
     listOpen: chrome.listOpen,
     listedChannel: chrome.listedChannel,
@@ -736,8 +668,6 @@ export function useWorkspaceWindow({
     listWidth: chrome.listWidth,
     windowWidth: chrome.windowWidth,
     switcher: switching.switcher,
-    onPickRail,
-    onToggleRail: chrome.toggleRail,
     onToggleSidebar,
     onToggleSessionList,
     onRevealSidebar,

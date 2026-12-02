@@ -1,4 +1,4 @@
-import { css, names, preferenceEvents, selectorFor, storage } from "./selectors.mjs"
+import { css, keys, names, preferenceEvents, selectorFor, storage } from "./selectors.mjs"
 
 /** Read semantic chat identities even after the renderer replaces UUIDs with titles. */
 export function chatIdentityTexts(nodes) {
@@ -59,6 +59,7 @@ export async function selectedStressConversation(page, title) {
 
 /** Opens a stress conversation, awaiting its selection and a composer together. */
 export async function openStressConversation(page, conversationId, title) {
+  await showTasks(page)
   const columns = await page.locator(css.sessionList).count()
   const row = () =>
     page.locator(
@@ -114,4 +115,33 @@ export async function openStressConversation(page, conversationId, title) {
     },
     { timeout: 15_000 },
   )
+}
+
+/**
+ * The sidebar back on Tasks, by nessa's mark, when a step left it on Places:
+ * the chats are under a place's page there, out of reach.
+ */
+export async function showTasks(page) {
+  const mark = page.locator(css.sidebarViewToggle).first()
+  if ((await mark.count()) && (await mark.getAttribute("data-view")) === "places") {
+    await mark.click()
+    await page.locator(css.placeView).waitFor({ state: "detached", timeout: 5_000 })
+  }
+}
+
+/**
+ * A place's page, as a person opens it: the sidebar shown, nessa's mark
+ * flipped to Places, then the place's row. Resolves once its page covers
+ * the content.
+ */
+export async function openPlace(page, name) {
+  const sidebar = await page.evaluate(
+    (workspace) => document.querySelector(workspace)?.dataset.sidebar,
+    css.workspace,
+  )
+  if (sidebar !== "open") await page.keyboard.press(keys.toggleSidebar)
+  const mark = page.locator(css.sidebarViewToggle).first()
+  if ((await mark.getAttribute("data-view")) !== "places") await mark.click()
+  await page.locator(css.sidebarPlace, { hasText: name }).click()
+  await page.locator(css.placeView).waitFor({ timeout: 5_000 })
 }

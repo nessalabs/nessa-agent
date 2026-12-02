@@ -2,7 +2,7 @@
  * Where a floating thing sits beside the control it belongs to — a tooltip by
  * the control it names: on the
  * side the control prefers (below for the window's own controls, above for
- * the composer's chips, beside for the side rail's icons), flipped to the
+ * the composer's chips, beside for a column of icons), flipped to the
  * opposite side when it will not fit there or
  * would cover `avoid` — the window's traffic lights — and shifted along to
  * stay inside the window with a margin. Along the control it is centred, or

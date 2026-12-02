@@ -171,24 +171,8 @@
   container: workspace-docked / inline-size;
 }
 
-/*
- * While the panes are alone at the window's left edge, the window's corner
- * mark — the side rail's toggle, closed rail (`side-rail.css`) — stands over
- * the bottom-left pane's foot. That pane's dock keeps clear of it: its
- * composer starts one gutter past the mark, never under it. `--ci` 0 and the
- * last row is that pane; every other pane's clearance is nothing.
- */
-.workspace-window[data-rail="closed"] .workspace[data-panes-alone] .workspace-pane {
-  --workspace-corner-mark: calc(
-    max(0, 1 - var(--ci)) * max(0, 1 - (var(--rn) - 1 - var(--ri))) *
-      (var(--rail-column) + var(--desktop-control-size) + var(--desktop-gutter))
-  );
-}
-
 @container workspace-docked (width >= 0) {
-  /* The composer sits at the foot of the pane, a little tighter than on home.
-     A centred dock already stands that far in; a narrow one steps past the
-     corner mark (above). */
+  /* The composer sits at the foot of the pane, a little tighter than on home. */
   .workspace-dock {
     width: 100%;
     max-width: 752px;
@@ -196,10 +180,6 @@
     margin: 0 auto;
     /* One gutter in every pane, narrow or wide (`--workspace-dock-gutter`). */
     padding: 0 var(--workspace-dock-gutter) var(--workspace-dock-gutter);
-    padding-left: max(
-      var(--workspace-dock-gutter),
-      var(--workspace-corner-mark, 0px) - max(0px, (100cqw - 752px) / 2)
-    );
   }
 
   .workspace-dock .desktop-composer {
@@ -242,7 +222,6 @@
   @container workspace-pane (max-height: 219px) {
     .workspace-dock {
       padding: 0 6px 6px;
-      padding-left: max(6px, var(--workspace-corner-mark, 0px));
     }
 
     .workspace-dock .desktop-composer {

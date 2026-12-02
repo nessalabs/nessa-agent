@@ -22,7 +22,8 @@ import {
   waitFor,
 } from "./lib/gateway-stack.mjs"
 import { freePort } from "./lib/server.mjs"
-import { css, selectorFor, storage } from "./lib/selectors.mjs"
+import { css, names, selectorFor } from "./lib/selectors.mjs"
+import { openPlace } from "./lib/stress-conversation.mjs"
 import { main } from "./lib/run.mjs"
 
 const meta = {
@@ -49,7 +50,7 @@ async function focusHeld(locator, message) {
 }
 async function enter(page) {
   if (!(await page.locator(css.devicesAddAction).count()))
-    await page.locator(selectorFor.railItem("devices")).click()
+    await openPlace(page, names.devicesPlace)
   await page.locator(css.devicesAddAction).click()
   await page.locator(css.devicesGatewayTile).click()
   await page.locator(css.gatewayPairingPage).waitFor()
@@ -241,7 +242,6 @@ await main(
                 opened = await openPage(browser, {
                   url: `${new URL(stack.url).origin}/desktop.html`,
                   layout,
-                  prefs: { [storage.sideRail]: "on" },
                   initScripts: [
                     [
                       gatewayHost,

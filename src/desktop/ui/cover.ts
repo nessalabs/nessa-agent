@@ -1,7 +1,7 @@
 /**
  * A cover is a surface that stands over part of the window and hides it:
- * Settings, the Agents overview, the New channel flow, an item's full view
- * beside the rail, and the splash while the window connects. What it hides
+ * Settings, the Agents overview, the New channel flow, a place's page
+ * beside the sidebar, and the splash while the window connects. What it hides
  * stays mounted underneath — laid out, scrolled and typed into as it was — so
  * leaving the cover lays nothing out again.
  *

@@ -1,0 +1,195 @@
+import {
+  createContext,
+  useContext,
+  useEffect,
+  useLayoutEffect,
+  useReducer,
+  useRef,
+  type Dispatch,
+  type ReactNode,
+} from "react"
+import { coverRegion } from "../../../ui/cover"
+import { IconButton } from "../../../ui/icon-button"
+import type { DesktopIconRole } from "../../../ui/icons"
+import { useWorkspaceStore } from "../../adapters/store/hooks"
+import { selectChannelCreation, selectInFront } from "../../adapters/store/selectors"
+import { sameContent } from "../../application/workspace-state"
+import {
+  initialSidebarView,
+  nextSidebarView,
+  sidebarPlaces,
+  type SidebarPlaceId,
+  type SidebarViewEvent,
+  type SidebarViewState,
+} from "../../model/sidebar-view"
+import { SidebarRow } from "../source-list/sidebar-row"
+import "./sidebar-view.css"
+
+/**
+ * Which view the sidebar shows (`model/sidebar-view.ts`), for the window
+ * that draws it. Held here and nowhere else: the sidebar, the mark and the
+ * place's page all read it. Whatever brings something else in front of the
+ * workspace while a place shows — a chat opened by a key, a notice or an
+ * agent, the Agents overview, a new channel — turns the sidebar back to
+ * Tasks, so nothing opens out of sight under the place.
+ */
+export function useSidebarViewState(): SidebarView {
+  const [state, dispatch] = useReducer(nextSidebarView, initialSidebarView)
+  const store = useWorkspaceStore()
+  const places = state.view === "places"
+  useEffect(() => {
+    if (!places) return
+    const held = store.getState()
+    return store.subscribe(() => {
+      const now = store.getState()
+      if (
+        selectInFront(now) !== selectInFront(held) ||
+        !sameContent(now.workspace.content, held.workspace.content) ||
+        selectChannelCreation(now) !== selectChannelCreation(held)
+      )
+        dispatch({ type: "workspaceMoved" })
+    })
+  }, [store, places])
+  return { state, dispatch }
+}
+
+export interface SidebarView {
+  readonly state: SidebarViewState
+  readonly dispatch: Dispatch<SidebarViewEvent>
+}
+
+const SidebarViewContext = createContext<SidebarView | null>(null)
+
+export function SidebarViewProvider({
+  value,
+  children,
+}: {
+  value: SidebarView
+  children: ReactNode
+}) {
+  return (
+    <SidebarViewContext.Provider value={value}>{children}</SidebarViewContext.Provider>
+  )
+}
+
+/** The sidebar's view, or null outside a workspace window (Settings' own sidebar). */
+export function useSidebarView(): SidebarView | null {
+  return useContext(SidebarViewContext)
+}
+
+const PlaceContent = createContext<Readonly<Partial<Record<SidebarPlaceId, ReactNode>>>>(
+  {},
+)
+
+/** What each place's page shows, from the window that composes the features. */
+export function PlaceContentProvider({
+  views,
+  children,
+}: {
+  views: Readonly<Partial<Record<SidebarPlaceId, ReactNode>>>
+  children: ReactNode
+}) {
+  return <PlaceContent.Provider value={views}>{children}</PlaceContent.Provider>
+}
+
+const placeIcons: Record<SidebarPlaceId, DesktopIconRole> = { devices: "device" }
+
+/**
+ * nessa's mark, which flips the sidebar: four tiles, the top-right one lit
+ * on Tasks and the bottom-left one on Places. It stands in the mark's slot
+ * before "nessa Studio", which never changes.
+ */
+export function SidebarViewToggle({ view }: { view: SidebarView }) {
+  const places = view.state.view === "places"
+  return (
+    <IconButton
+      className="sidebar-view-toggle"
+      data-view={view.state.view}
+      tooltipSide="above"
+      label={places ? "Show Tasks" : "Show Places"}
+      aria-pressed={places}
+      onClick={() => view.dispatch({ type: "flip" })}
+      icon={
+        <svg
+          viewBox="0 0 24 24"
+          width="16"
+          height="16"
+          aria-hidden="true"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="1.6"
+          strokeLinejoin="round"
+        >
+          <rect className="tile-a" x="4" y="4" width="6.5" height="6.5" rx="1.8" />
+          <rect className="tile-b" x="13.5" y="4" width="6.5" height="6.5" rx="1.8" />
+          <rect className="tile-c" x="4" y="13.5" width="6.5" height="6.5" rx="1.8" />
+          <rect className="tile-d" x="13.5" y="13.5" width="6.5" height="6.5" rx="1.8" />
+        </svg>
+      }
+    />
+  )
+}
+
+/** The sidebar's Places view: one row for each place, as many as there are. */
+export function PlacesList({ view }: { view: SidebarView }) {
+  return (
+    <div className="workspace-sidebar-scroll sidebar-places">
+      <nav aria-label="Places">
+        <div className="workspace-section-head">
+          <span className="sidebar-places-head">Places</span>
+        </div>
+        <ul role="list">
+          {sidebarPlaces.map((place) => (
+            <SidebarRow
+              key={place.id}
+              className="sidebar-place"
+              icon={placeIcons[place.id]}
+              label={place.name}
+              active={view.state.place === place.id}
+              current={view.state.place === place.id}
+              onClick={() => view.dispatch({ type: "pick", place: place.id })}
+            />
+          ))}
+        </ul>
+      </nav>
+    </div>
+  )
+}
+
+/**
+ * The place's page, over the content beside the sidebar while Places
+ * shows: a cover (`ui/cover.ts`), so the chats under it stay laid out and
+ * out of reach until Tasks comes back.
+ */
+export function PlaceView() {
+  const view = useSidebarView()
+  const views = useContext(PlaceContent)
+  if (view?.state.view !== "places") return null
+  return <PlacePage place={view.state.place}>{views[view.state.place]}</PlacePage>
+}
+
+function PlacePage({ place, children }: { place: SidebarPlaceId; children: ReactNode }) {
+  const layer = useRef<HTMLElement>(null)
+  useLayoutEffect(() => {
+    const content = layer.current
+      ?.closest(".workspace")
+      ?.querySelector<HTMLElement>(".workspace-content")
+    if (!content) return
+    const covering = coverRegion(content)
+    return () => covering.release()
+  }, [])
+  const name = sidebarPlaces.find((entry) => entry.id === place)?.name ?? place
+  return (
+    <section
+      ref={layer}
+      className="place-view"
+      data-cover="place-view"
+      data-flip="slide"
+      data-flip-id="place-view"
+      data-place={place}
+      aria-label={name}
+    >
+      {children}
+    </section>
+  )
+}
