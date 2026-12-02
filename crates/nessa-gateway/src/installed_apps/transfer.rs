@@ -13,14 +13,15 @@
 //! ```
 //!
 //! The model is docs/state/services/gateway/app-package-transfer.md. A
-//! transfer is framing, not a resource: it lives in the [`Transfers`] of the
-//! connection that made it and no other connection can name it, so there is
-//! no question of who may reach it. Any id this connection does not hold is
+//! transfer is framing, not a resource: it is named by the connection that
+//! made it, through that connection's [`Transfers`], and no other connection
+//! can name it, so there is no question of who may reach it. Any id this connection does not hold is
 //! `NotFound`. Only a complete transfer is read or used, so every byte
 //! handed on is the size and digest begun. Each transfer has one consumer and
 //! ends at that use, so the room it took is free again at once. The room is
-//! the gateway's, shared by every connection, and a transfer gives its share
-//! back when it ends however it ends, a closed connection included. The
+//! the gateway's, shared by every connection: it keeps every transfer's bytes
+//! and touch time, so however a transfer ends, idle on a connection still
+//! open or with its connection closed, its bytes and room go together. The
 //! digest proves only that the parts arrived whole; what they decode to is
 //! verified again by whatever uses them.
 use std::collections::HashMap;
@@ -50,82 +51,38 @@ pub const TRANSFER_IDLE: Duration = Duration::from_secs(600);
 
 const _: () = assert!(MAX_ENCODED_BYTES + 256 * 1024 <= MAX_TRANSFER_BYTES as usize);
 
-/// The gateway's room for held transfers, shared by every connection. It is
-/// the one authority on when each transfer was last touched, so a transfer
-/// left idle on a connection that stays open still gives its share back to
-/// the next connection that asks for room.
+/// The gateway's room for held transfers, shared by every connection. It
+/// holds every transfer's bytes and when each was last touched, so a
+/// transfer left idle on a connection that stays open ends, bytes and all,
+/// as soon as any connection next steps, and its room is free again.
 #[derive(Default)]
 pub struct TransferRoom {
-    slots: Mutex<HashMap<u64, Instant>>,
-    next: AtomicU64,
+    held: Mutex<HashMap<Key, Held>>,
+    connections: AtomicU64,
 }
 
 impl TransferRoom {
-    fn slots(&self) -> MutexGuard<'_, HashMap<u64, Instant>> {
-        self.slots.lock().unwrap_or_else(PoisonError::into_inner)
+    /// The held transfers, every one untouched for [`TRANSFER_IDLE`] ended
+    /// first, whichever connection holds it.
+    fn held(&self, now: Instant) -> MutexGuard<'_, HashMap<Key, Held>> {
+        let mut held = self.held.lock().unwrap_or_else(PoisonError::into_inner);
+        held.retain(|_, held| now.saturating_duration_since(held.touched) < TRANSFER_IDLE);
+        held
     }
 
-    /// A share of the room for a transfer begun `now`, once every share
-    /// untouched for [`TRANSFER_IDLE`] is reclaimed, whichever connection
-    /// holds it.
-    fn take(self: &Arc<Self>, now: Instant) -> Option<Slot> {
-        let mut slots = self.slots();
-        slots.retain(|_, touched| live(*touched, now));
-        if slots.len() >= MAX_TRANSFERS {
-            return None;
-        }
-        let id = self.next.fetch_add(1, Ordering::Relaxed);
-        slots.insert(id, now);
-        Some(Slot {
-            room: Arc::clone(self),
-            id,
-        })
-    }
-
-    /// Mark `slot` touched `now`; false, and its share is reclaimed, when it
-    /// was already idle past [`TRANSFER_IDLE`] or reclaimed.
-    fn touch(&self, slot: &Slot, now: Instant) -> bool {
-        let mut slots = self.slots();
-        match slots.get_mut(&slot.id) {
-            Some(touched) if live(*touched, now) => {
-                *touched = now;
-                true
-            }
-            _ => {
-                slots.remove(&slot.id);
-                false
-            }
-        }
-    }
-
-    /// Whether `slot` still holds its share `now`.
-    fn holds(&self, slot: &Slot, now: Instant) -> bool {
-        self.slots()
-            .get(&slot.id)
-            .is_some_and(|touched| live(*touched, now))
-    }
-
-    /// How many transfers the gateway holds now.
-    pub fn held(&self) -> usize {
-        self.slots().len()
+    /// How many transfers the gateway holds, and how many bytes they keep.
+    pub fn holding(&self) -> (usize, usize) {
+        let held = self.held.lock().unwrap_or_else(PoisonError::into_inner);
+        (
+            held.len(),
+            held.values().map(|held| held.bytes.capacity()).sum(),
+        )
     }
 }
 
-fn live(touched: Instant, now: Instant) -> bool {
-    now.saturating_duration_since(touched) < TRANSFER_IDLE
-}
-
-/// One transfer's share of the room, given back when the transfer ends.
-struct Slot {
-    room: Arc<TransferRoom>,
-    id: u64,
-}
-
-impl Drop for Slot {
-    fn drop(&mut self) {
-        self.room.slots().remove(&self.id);
-    }
-}
+/// A transfer is named by the connection that holds it and its id: a
+/// connection looks up only its own, so it can never reach another's.
+type Key = (u64, String);
 
 /// A complete transfer, as an answer names it.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -169,31 +126,50 @@ struct Held {
     digest: [u8; 32],
     bytes: Vec<u8>,
     stage: Stage,
-    slot: Slot,
+    touched: Instant,
 }
 
-/// Every transfer one connection holds. One instance per connection, behind
-/// one lock, so each step sees what the last one left; dropped with the
-/// connection, which ends them all.
+/// One connection's handle on the transfers it holds in the gateway's room.
+/// Dropped with the connection, which ends them all.
 pub struct Transfers {
-    held: HashMap<String, Held>,
     room: Arc<TransferRoom>,
+    connection: u64,
+}
+
+impl Drop for Transfers {
+    fn drop(&mut self) {
+        let connection = self.connection;
+        self.room
+            .held
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .retain(|(holder, _), _| *holder != connection);
+    }
 }
 
 impl Transfers {
     pub fn new(room: Arc<TransferRoom>) -> Self {
-        Self {
-            held: HashMap::new(),
-            room,
-        }
+        let connection = room.connections.fetch_add(1, Ordering::Relaxed);
+        Self { room, connection }
     }
 
-    fn slot(&mut self, now: Instant) -> Result<Slot, TransferError> {
-        self.sweep(now);
-        if self.held.len() >= MAX_CONNECTION_TRANSFERS {
+    fn key(&self, id: &str) -> Key {
+        (self.connection, id.to_owned())
+    }
+
+    /// Keep `held` as a new transfer of this connection, room allowing.
+    fn add(&self, held: Held, now: Instant) -> Result<String, TransferError> {
+        let mut all = self.room.held(now);
+        let mine = all
+            .keys()
+            .filter(|(holder, _)| *holder == self.connection)
+            .count();
+        if mine >= MAX_CONNECTION_TRANSFERS || all.len() >= MAX_TRANSFERS {
             return Err(TransferError::Capacity);
         }
-        self.room.take(now).ok_or(TransferError::Capacity)
+        let id = Uuid::new_v4().to_string();
+        all.insert(self.key(&id), held);
+        Ok(id)
     }
 
     /// Open a transfer of `size` bytes whose SHA-256 is `digest`.
@@ -210,19 +186,16 @@ impl Transfers {
         if size > MAX_TRANSFER_BYTES {
             return Err(TransferError::TooLarge);
         }
-        let slot = self.slot(now)?;
-        let id = Uuid::new_v4().to_string();
-        self.held.insert(
-            id.clone(),
+        self.add(
             Held {
                 size,
                 digest,
                 bytes: Vec::new(),
                 stage: Stage::Receiving(Box::default()),
-                slot,
+                touched: now,
             },
-        );
-        Ok(id)
+            now,
+        )
     }
 
     /// Hold `bytes` the gateway made, complete, for this connection to read
@@ -235,21 +208,19 @@ impl Transfers {
         if size > MAX_TRANSFER_BYTES {
             return Err(TransferError::TooLarge);
         }
-        let slot = self.slot(now)?;
         let digest: [u8; 32] = Sha256::digest(&bytes).into();
-        let id = Uuid::new_v4().to_string();
-        self.held.insert(
-            id.clone(),
+        let transfer_id = self.add(
             Held {
                 size,
                 digest,
                 bytes,
                 stage: Stage::Complete,
-                slot,
+                touched: now,
             },
-        );
+            now,
+        )?;
         Ok(HeldTransfer {
-            transfer_id: id,
+            transfer_id,
             size,
             digest: hex::encode(digest),
         })
@@ -268,7 +239,10 @@ impl Transfers {
         if data.len() > MAX_TRANSFER_PART_BYTES || (data.is_empty() && !last) {
             return Err(TransferError::Invalid);
         }
-        let held = self.touched(id, now)?;
+        let key = self.key(id);
+        let mut all = self.room.held(now);
+        let held = all.get_mut(&key).ok_or(TransferError::NotFound)?;
+        held.touched = now;
         let received = held.bytes.len() as u64;
         // A part after the last changes nothing: the bytes stay as checked.
         let Stage::Receiving(hasher) = &mut held.stage else {
@@ -279,7 +253,7 @@ impl Transfers {
                 .checked_add(data.len() as u64)
                 .is_some_and(|end| end <= held.size);
         if !fits {
-            self.held.remove(id);
+            all.remove(&key);
             return Err(TransferError::Mismatch);
         }
         hasher.update(data);
@@ -296,7 +270,7 @@ impl Transfers {
             <[u8; 32]>::from((*hasher).finalize()) == held.digest
         };
         if !whole {
-            self.held.remove(id);
+            all.remove(&key);
             return Err(TransferError::Mismatch);
         }
         held.stage = Stage::Complete;
@@ -318,12 +292,14 @@ impl Transfers {
         if max_bytes == 0 || max_bytes > MAX_TRANSFER_PART_BYTES {
             return Err(TransferError::Invalid);
         }
-        let bytes = self.complete(id, now)?;
+        let key = self.key(id);
+        let mut all = self.room.held(now);
+        let bytes = &complete(&mut all, &key, now)?.bytes;
         let start = usize::try_from(offset).map_or(bytes.len(), |start| start.min(bytes.len()));
         let end = start.saturating_add(max_bytes).min(bytes.len());
         let range = bytes[start..end].to_vec();
         if end == bytes.len() {
-            self.held.remove(id);
+            all.remove(&key);
         }
         Ok(range)
     }
@@ -332,40 +308,25 @@ impl Transfers {
     /// It ends here, whatever that method then answers: a retry sends the
     /// bytes again.
     pub fn take(&mut self, id: &str, now: Instant) -> Result<Vec<u8>, TransferError> {
-        self.complete(id, now)?;
-        Ok(self
-            .held
-            .remove(id)
-            .map(|held| held.bytes)
-            .unwrap_or_default())
+        let key = self.key(id);
+        let mut all = self.room.held(now);
+        complete(&mut all, &key, now)?;
+        Ok(all.remove(&key).map(|held| held.bytes).unwrap_or_default())
     }
+}
 
-    fn complete(&mut self, id: &str, now: Instant) -> Result<&[u8], TransferError> {
-        if !matches!(
-            self.held.get(id).map(|held| &held.stage),
-            Some(Stage::Complete)
-        ) {
-            return Err(TransferError::NotFound);
-        }
-        Ok(&self.touched(id, now)?.bytes)
-    }
-
-    /// The transfer `id`, touched `now`; one the room reclaimed as idle ends.
-    fn touched(&mut self, id: &str, now: Instant) -> Result<&mut Held, TransferError> {
-        let held = self.held.get(id).ok_or(TransferError::NotFound)?;
-        if !self.room.touch(&held.slot, now) {
-            self.held.remove(id);
-            return Err(TransferError::NotFound);
-        }
-        self.held.get_mut(id).ok_or(TransferError::NotFound)
-    }
-
-    /// End every transfer of this connection whose share the room no longer
-    /// holds: untouched for [`TRANSFER_IDLE`].
-    fn sweep(&mut self, now: Instant) {
-        let room = &self.room;
-        self.held.retain(|_, held| room.holds(&held.slot, now));
-    }
+/// This connection's complete transfer under `key`, touched `now`.
+fn complete<'a>(
+    all: &'a mut HashMap<Key, Held>,
+    key: &Key,
+    now: Instant,
+) -> Result<&'a mut Held, TransferError> {
+    let held = all
+        .get_mut(key)
+        .filter(|held| matches!(held.stage, Stage::Complete))
+        .ok_or(TransferError::NotFound)?;
+    held.touched = now;
+    Ok(held)
 }
 
 fn parse_digest(text: &str) -> Option<[u8; 32]> {

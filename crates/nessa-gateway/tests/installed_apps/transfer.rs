@@ -194,7 +194,7 @@ fn the_room_is_the_gateways_and_freed_by_a_use_idleness_or_a_closed_connection()
                 .collect()
         })
         .collect();
-    assert_eq!(room.held(), MAX_TRANSFERS);
+    assert_eq!(room.holding().0, MAX_TRANSFERS);
     let mut late = Transfers::new(Arc::clone(&room));
     assert_eq!(
         late.begin(3, &digest(b"abc"), start),
@@ -211,7 +211,10 @@ fn the_room_is_the_gateways_and_freed_by_a_use_idleness_or_a_closed_connection()
 
     // A closed connection gives back all of its shares.
     connections.remove(0);
-    assert_eq!(room.held(), MAX_TRANSFERS - MAX_CONNECTION_TRANSFERS + 1);
+    assert_eq!(
+        room.holding().0,
+        MAX_TRANSFERS - MAX_CONNECTION_TRANSFERS + 1
+    );
 
     // Touched just before the others go idle, one stays.
     let later = start + TRANSFER_IDLE - Duration::from_secs(1);
@@ -266,10 +269,18 @@ fn transfers_left_idle_on_open_connections_give_their_room_to_another() {
         .iter_mut()
         .map(|transfers| {
             (0..MAX_CONNECTION_TRANSFERS)
-                .map(|_| begun(transfers, b"abc", start))
+                .map(|_| {
+                    let id = begun(transfers, b"abc", start);
+                    transfers.write(&id, 0, b"ab", false, start).unwrap();
+                    id
+                })
                 .collect()
         })
         .collect();
+    assert!(
+        room.holding().1 >= MAX_TRANSFERS * 2,
+        "their parts are kept"
+    );
     let mut another = Transfers::new(Arc::clone(&room));
     assert_eq!(
         another.begin(
@@ -281,7 +292,11 @@ fn transfers_left_idle_on_open_connections_give_their_room_to_another() {
     );
     // Nothing touches the open connections; their transfers still go idle.
     let id = begun(&mut another, b"abc", start + TRANSFER_IDLE);
-    assert_eq!(room.held(), 1, "every idle share was reclaimed");
+    assert_eq!(
+        room.holding(),
+        (1, 0),
+        "every idle transfer ended with its bytes, though its connection is open",
+    );
     another
         .write(&id, 0, b"abc", true, start + TRANSFER_IDLE)
         .unwrap();
@@ -291,5 +306,5 @@ fn transfers_left_idle_on_open_connections_give_their_room_to_another() {
         "a reclaimed transfer has ended on its own connection too",
     );
     drop(idle);
-    assert_eq!(room.held(), 1, "ending them gives back nothing twice");
+    assert_eq!(room.holding().0, 1, "ending them gives back nothing twice");
 }
