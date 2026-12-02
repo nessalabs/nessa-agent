@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest"
-import { NessaConnectionClosedError, type ConnectionState } from "../../src/index.js"
+import { NessaConnectionClosedError, type ConnectionState } from "@nessa/client"
 import { Dashboard, type DashboardClient } from "./dashboard.js"
 import { link, standalone, type Link, type LinkEvent } from "./link.js"
 

@@ -1,9 +1,9 @@
 import {
-  NessaConnectionClosedError,
+  type NessaConnectionClosedError,
   type ConnectionState,
   type HealthResult,
   type NessaClient,
-} from "../../src/index.js"
+} from "@nessa/client"
 import { link, standalone, type Link, type LinkEvent } from "./link.js"
 
 /** What the dashboard needs of a connected client. */
@@ -20,11 +20,13 @@ export interface Summary {
   readonly why?: string
 }
 
+/** Read by its close reason, so a second copy of the client in a bundle still counts. */
 export function revokedError(error: unknown): boolean {
-  return (
-    error instanceof NessaConnectionClosedError &&
-    error.closeReason === "credential_revoked"
-  )
+  const reason: NessaConnectionClosedError["closeReason"] | undefined =
+    typeof error === "object" && error !== null && "closeReason" in error
+      ? (error as NessaConnectionClosedError).closeReason
+      : undefined
+  return reason === "credential_revoked"
 }
 
 /**

@@ -1,6 +1,6 @@
 /**
  * The outside dashboard's one link to Nessa, as a reducer. The program owns
- * it; the gateway owns the key. Model: OutsideAppKeys.tla in docs/state.
+ * it; the gateway owns the key. Model: docs/state/tla/services/client/OutsideAppLink.tla.
  *
  * Every connect carries the link's version. A handle that arrives for an
  * older connect, after the person turned the link off or on again, is closed
