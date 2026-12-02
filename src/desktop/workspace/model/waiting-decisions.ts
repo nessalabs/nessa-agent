@@ -125,7 +125,9 @@ function pageAsk(page: QuestionPage): OwnerAsk {
     })),
     recommended: -1,
     reason: "",
-    ...(page.of > 1 || page.field.header === undefined ? {} : { summary: page.message }),
+    ...(page.message.trim() === page.field.prompt.trim()
+      ? {}
+      : { summary: page.message }),
   }
 }
 

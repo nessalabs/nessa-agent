@@ -2034,9 +2034,13 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
         // Or shown in the Decisions queue, from the list row that names it:
         // the row is then what says it still waits.
         const held = key === undefined ? undefined : questions.get(sessionId)?.get(key)
-        const queued = key === undefined ? undefined : rowQuestions.get(sessionId)?.get(key)
+        const queued =
+          key === undefined ? undefined : rowQuestions.get(sessionId)?.get(key)
         const fromRow = !held && queued?.state === "loaded"
-        if (key === undefined || (!held && !fromRow && !readBefore.get(sessionId)?.has(key)))
+        if (
+          key === undefined ||
+          (!held && !fromRow && !readBefore.get(sessionId)?.has(key))
+        )
           throw new WorkspaceSourceError("not-waiting")
         if (!fromRow) await transcriptOf(sessionId, "person")
         const listed = fromRow

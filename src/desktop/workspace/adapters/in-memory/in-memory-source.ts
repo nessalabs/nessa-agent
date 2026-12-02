@@ -288,6 +288,19 @@ export function inMemorySource(
     }
     transcripts.set(transcript.sessionId, transcript)
     emit({ kind: "transcript", transcript })
+    // The session's summary lists what its agent waits on, as a gateway's
+    // list row does: the transcript's questions are the one record of it.
+    const session = sessions.get(transcript.sessionId)
+    const asked = transcript.questions ?? []
+    const listed = session?.questions ?? []
+    if (
+      session &&
+      (asked.length !== listed.length ||
+        asked.some((question, at) => question.key !== listed[at]?.key))
+    ) {
+      const { questions: _questions, ...rest } = session
+      putSession({ ...rest, ...(asked.length ? { questions: asked } : {}) })
+    }
     return transcript
   }
 

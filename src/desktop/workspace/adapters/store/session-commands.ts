@@ -531,8 +531,7 @@ export function answerQuestion({
     const shown =
       onScreen(state, sessionId) &&
       entry(state.transcripts, sessionId)?.questions?.some(same) === true
-    const queued =
-      entry(state.sessions, sessionId)?.questions?.some(same) === true
+    const queued = entry(state.sessions, sessionId)?.questions?.some(same) === true
     if (!shown && !queued) return { status: "not-asked" }
     const flight = JSON.stringify([sessionId, executionId, questionId, key])
     const stamp = JSON.stringify([choices, initiator])

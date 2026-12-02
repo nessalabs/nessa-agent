@@ -37,6 +37,8 @@ export interface ViewerState {
   readonly unsure: readonly string[]
   /** The questions whose answer going (or gone) declines them. */
   readonly skips: readonly string[]
+  /** What each answer going says, kept from its send for the All done page. */
+  readonly going: Readonly<Record<string, ViewerAnswered>>
   readonly answered: readonly ViewerAnswered[]
 }
 
@@ -114,6 +116,7 @@ const unopened: ViewerState = {
   decided: [],
   unsure: [],
   skips: [],
+  going: {},
   answered: [],
 }
 
@@ -428,15 +431,24 @@ export function viewerReducer(state: ViewerState, event: ViewerEvent): ViewerSta
           : !canSend(state, event.listed, event.sessionId, event.item)
       )
         return state
+      const skips = event.skip
+        ? [...state.skips, event.item]
+        : state.skips.filter((each) => each !== event.item)
+      const messages = event.message
+        ? { ...state.messages, [event.item]: event.message }
+        : state.messages
+      const record = answeredRows(
+        { ...state, skips, messages },
+        event.listed,
+        event.sessionId,
+        event.item,
+      )
       return {
         ...state,
-        skips: event.skip
-          ? [...state.skips, event.item]
-          : state.skips.filter((each) => each !== event.item),
+        skips,
+        going: record ? { ...state.going, [event.item]: record } : state.going,
         flights: { ...state.flights, [event.sessionId]: event.item },
-        messages: event.message
-          ? { ...state.messages, [event.item]: event.message }
-          : state.messages,
+        messages,
         failures: without(state.failures, event.item),
       }
     case "settled": {
@@ -451,6 +463,7 @@ export function viewerReducer(state: ViewerState, event: ViewerEvent): ViewerSta
           {
             ...at,
             flights,
+            going: without(at.going, event.item),
             failures: { ...at.failures, [event.item]: event.outcome },
             unsure: event.outcome === "unknown" ? [...at.unsure, event.item] : at.unsure,
           },
@@ -458,9 +471,13 @@ export function viewerReducer(state: ViewerState, event: ViewerEvent): ViewerSta
         )
       const stillListed = event.listed.some((each) => each.item === event.item)
       const decided = stillListed ? [...at.decided, event.item] : at.decided
-      const record = answeredRows(at, event.listed, event.sessionId, event.item)
+      const record = entryOf(at.going, event.item)
       const answered = record ? [...at.answered, record] : at.answered
-      const after = heldWhileListed({ ...at, flights, decided, answered }, event.listed)
+      const going = without(at.going, event.item)
+      const after = heldWhileListed(
+        { ...at, flights, decided, answered, going },
+        event.listed,
+      )
       if (!onIt) return pinned(after, event.listed)
       const left = shownOf(after, event.listed)
       const next = Math.min(index, left.length - 1)

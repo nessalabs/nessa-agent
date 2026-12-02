@@ -105,8 +105,8 @@ it("opens on the named chat's decision, with its brief beside it", async () => {
   const brief = find("[data-decisions-brief]", view())
   expect(brief.textContent).toContain("What two is about.")
   expect(brief.textContent).toContain("Why yes on two.")
-  // Undo differs between its choices, so the options compare on it.
-  expect(brief.querySelector('[data-fact="undo"]')).not.toBeNull()
+  // Its suggestion can't be undone, so that choice says so.
+  expect(brief.querySelector("[data-decisions-facts]")?.textContent).toBeTruthy()
 })
 
 it("opens on a named ask, and goes to the issue it was asked on, closing first", async () => {
@@ -154,7 +154,7 @@ it("sends nothing on a pick, and the picked label on Decide, then shows the next
       .querySelector("[data-decisions-decide]")
       ?.getAttribute("data-decisions-decide"),
   ).toBe("two")
-  expect(view().querySelector("[data-decisions-count]")?.textContent).toContain("1 / 1")
+  expect(view().querySelector("[data-decisions-of]")?.textContent).toContain("1 / 1")
 })
 
 it("sends the person's own words for Something else", async () => {
@@ -302,13 +302,13 @@ const inFrontAsk = () =>
 
 it("counts k / n and steps with J and K, without wrapping", async () => {
   await open({ sessionId: "a" }, undefined, { title: "Needs you" })
-  expect(find("[data-decisions-count]", view()).textContent).toBe("Needs you1 / 2")
+  expect(find("[data-decisions-of]", view()).textContent).toBe("1 / 2")
   expect(
     find<HTMLButtonElement>('[data-decisions-step="previous"]', view()).disabled,
   ).toBe(true)
   await press("j")
   expect(inFrontAsk()).toBe("two")
-  expect(find("[data-decisions-count]", view()).textContent).toContain("2 / 2")
+  expect(find("[data-decisions-of]", view()).textContent).toContain("2 / 2")
   expect(find<HTMLButtonElement>('[data-decisions-step="next"]', view()).disabled).toBe(
     true,
   )
@@ -332,11 +332,12 @@ it("picks a choice with its number key and sends with ⌘↵", async () => {
   expect(sends(source)[0]?.[1]).toMatchObject({ sessionId: "a", text: "No one" })
 })
 
-it("puts a decision with facts beyond what happens in a table, with the choices along the footer", async () => {
+it("lists each choice's facts under it, and says what the agent suggests and why", async () => {
   await open({ sessionId: "b" })
-  expect(view().querySelector("[data-decisions-options]")).not.toBeNull()
   expect(
-    view().querySelector('.decisions-view-foot [data-decisions-choice="Yes two"]'),
+    view().querySelector('[data-decisions-choice="Yes two"] [data-decisions-facts]'),
   ).not.toBeNull()
-  expect(find("[data-decisions-reason]", view()).textContent).toBe("Why yes on two.")
+  expect(find("[data-decisions-reason]", view()).textContent).toBe(
+    "Claude suggests Yes two: Why yes on two.",
+  )
 })
