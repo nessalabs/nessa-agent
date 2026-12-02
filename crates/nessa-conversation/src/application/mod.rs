@@ -292,7 +292,7 @@ pub use ports::{
     ConversationRepository, ConversationSummaries, HeldRange, HeldRangeError, ListedConversation,
     ListedConversations, ObservationCursor, ObservedConversations, RuntimeReadiness, SentFrom,
     SubmittedFile, SubmittedImage, SubmittedMessage, SubmittedUpload, UnfinishedDeletions,
-    UnfinishedMark, UnfinishedTurns, WaitingAutoPick,
+    TurnUsage, UnfinishedMark, UnfinishedTurns, UsageLedger, WaitingAutoPick,
 };
 pub use ports::{ConversationTurnOriginAudit, ConversationTurnOriginAuditRecord};
 pub use provider_sessions::{
