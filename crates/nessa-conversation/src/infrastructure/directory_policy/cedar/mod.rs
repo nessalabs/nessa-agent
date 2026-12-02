@@ -5,13 +5,14 @@ use cedar_policy::{
     Schema, ValidationMode, Validator,
 };
 use serde_json::{json, Value};
+use std::sync::{Arc, LazyLock};
 
 use crate::application::{
     DirectoryDenialReason, DirectoryOperation, DirectoryPolicyAnswer, DirectoryPolicyError,
     DirectoryPolicyEvaluator,
 };
-use crate::domain::{DirectoryConstraint, DirectoryRuleEffect};
-use std::sync::OnceLock;
+use crate::domain::{DirectoryCommandRule, DirectoryConstraint, DirectoryRuleEffect};
+use crate::infrastructure::validated::Validated;
 
 struct DirectoryPolicyFacts<'a> {
     operation: &'a str,
@@ -88,73 +89,31 @@ impl DirectoryPolicyEvaluator for CedarDirectoryPolicyEvaluator {
     }
 }
 
-/// The schema and the fixed policies, parsed and validated once.
-fn base() -> Result<&'static (Schema, PolicySet), ()> {
-    static BASE: OnceLock<Option<(Schema, PolicySet)>> = OnceLock::new();
-    BASE.get_or_init(|| {
-        let (schema, _) = Schema::from_cedarschema_str(include_str!("schema.cedarschema")).ok()?;
-        let policies: PolicySet = include_str!("policy.cedar").parse().ok()?;
-        Validator::new(schema.clone())
-            .validate(&policies, ValidationMode::Strict)
-            .validation_passed()
-            .then_some((schema, policies))
-    })
-    .as_ref()
-    .ok_or(())
-}
+type RuleSets = Validated<(), Vec<DirectoryCommandRule>, Result<Arc<PolicySet>, ()>>;
+
+static BASE: LazyLock<Result<(Schema, PolicySet), ()>> = LazyLock::new(|| {
+    let (schema, _) =
+        Schema::from_cedarschema_str(include_str!("schema.cedarschema")).map_err(|_| ())?;
+    Ok((
+        schema,
+        include_str!("policy.cedar").parse().map_err(|_| ())?,
+    ))
+});
+
+static RULE_SETS: LazyLock<RuleSets> = LazyLock::new(Validated::new);
 
 fn evaluate(
     constraint: Option<&DirectoryConstraint>,
     facts: &DirectoryPolicyFacts<'_>,
 ) -> Result<DirectoryPolicyAnswer, ()> {
-    let (schema, base) = base()?;
-    let mut policies = base.clone();
-    let mut capabilities = [false; 3];
-    let live = if let Some(DirectoryConstraint::Live { grant, .. }) = constraint {
-        capabilities = grant.capabilities().facts();
-        for (index, rule) in grant.command_rules().iter().enumerate() {
-            let effect = match rule.effect() {
-                DirectoryRuleEffect::Allow => "permit",
-                DirectoryRuleEffect::Deny => "forbid",
-            };
-            let id = PolicyId::new(format!("directory.command.{index}.{effect}"));
-            let mut conditions = vec![
-                json!({"==":{"left":attr("operation"),"right":{"Value":"exec"}}}),
-                json!({"==":{"left":attr("program"),"right":{"Value":rule.program()}}}),
-                attr("live"),
-                attr("within"),
-                attr("exec"),
-                attr("enforced_exec_boundary"),
-                json!({"==":{"left":attr("approval"),"right":{"Value":"allowed"}}}),
-                json!({"==":{"left":attr("approver"),"right":{"Value":"owner"}}}),
-            ];
-            if !rule.argv().is_empty() {
-                conditions
-                    .push(json!({"==":{"left":attr("argc"),"right":{"Value":rule.argv().len()}}}));
-                for (position, pattern) in rule.argv().iter().enumerate() {
-                    conditions.push(json!({"like":{
-                        "left":attr(&format!("arg{position}")),
-                        "pattern":like(pattern)
-                    }}));
-                }
-            }
-            let policy = Policy::from_json(Some(id), json!({
-                "effect": effect,
-                "principal": {"op":"All"}, "action": {"op":"All"}, "resource": {"op":"All"},
-                "conditions":conditions.into_iter().map(|body|json!({"kind":"when","body":body})).collect::<Vec<_>>()
-            })).map_err(|_| ())?;
-            policies.add(policy).map_err(|_| ())?;
+    let (schema, base) = BASE.as_ref().map_err(|_| ())?;
+    let (live, capabilities, rules) = match constraint {
+        Some(DirectoryConstraint::Live { grant, .. }) => {
+            (true, grant.capabilities().facts(), grant.command_rules())
         }
-        true
-    } else {
-        false
+        _ => (false, [false; 3], &[][..]),
     };
-    if !Validator::new(schema.clone())
-        .validate(&policies, ValidationMode::Strict)
-        .validation_passed()
-    {
-        return Err(());
-    }
+    let policies = RULE_SETS.get(&(), rules, || command_policies(schema, base, rules))?;
     let mut context = json!({
         "live":live,"within":facts.within,"enforced_exec_boundary":facts.enforced_exec_boundary,
         "approval":facts.approval,"approver":facts.approver,
@@ -204,6 +163,54 @@ fn evaluate(
             DirectoryPolicyAnswer::Deny(DirectoryDenialReason::MatchedForbids { policy_ids })
         }
     })
+}
+
+fn command_policies(
+    schema: &Schema,
+    base: &PolicySet,
+    rules: &[DirectoryCommandRule],
+) -> Result<Arc<PolicySet>, ()> {
+    let mut policies = base.clone();
+    for (index, rule) in rules.iter().enumerate() {
+        let effect = match rule.effect() {
+            DirectoryRuleEffect::Allow => "permit",
+            DirectoryRuleEffect::Deny => "forbid",
+        };
+        let id = PolicyId::new(format!("directory.command.{index}.{effect}"));
+        let mut conditions = vec![
+            json!({"==":{"left":attr("operation"),"right":{"Value":"exec"}}}),
+            json!({"==":{"left":attr("program"),"right":{"Value":rule.program()}}}),
+            attr("live"),
+            attr("within"),
+            attr("exec"),
+            attr("enforced_exec_boundary"),
+            json!({"==":{"left":attr("approval"),"right":{"Value":"allowed"}}}),
+            json!({"==":{"left":attr("approver"),"right":{"Value":"owner"}}}),
+        ];
+        if !rule.argv().is_empty() {
+            conditions
+                .push(json!({"==":{"left":attr("argc"),"right":{"Value":rule.argv().len()}}}));
+            for (position, pattern) in rule.argv().iter().enumerate() {
+                conditions.push(json!({"like":{
+                    "left":attr(&format!("arg{position}")),
+                    "pattern":like(pattern)
+                }}));
+            }
+        }
+        let policy = Policy::from_json(Some(id), json!({
+            "effect": effect,
+            "principal": {"op":"All"}, "action": {"op":"All"}, "resource": {"op":"All"},
+            "conditions":conditions.into_iter().map(|body|json!({"kind":"when","body":body})).collect::<Vec<_>>()
+        })).map_err(|_| ())?;
+        policies.add(policy).map_err(|_| ())?;
+    }
+    if !Validator::new(schema.clone())
+        .validate(&policies, ValidationMode::Strict)
+        .validation_passed()
+    {
+        return Err(());
+    }
+    Ok(Arc::new(policies))
 }
 
 fn attr(name: &str) -> Value {

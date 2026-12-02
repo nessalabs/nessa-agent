@@ -101,8 +101,15 @@ it runs `/opt/nessa/bin/nessa-gateway-bootstrap` in the box:
 | `drain` | `{"drained":true}` only when `server.drain` closed the gateway to new work because nothing ran; the box is stopped only after it |
 | `reopen` | `{"reopened":true}` once a drained gateway admits work again, after a stop that did not happen |
 
-To make the image, start a VM from Nessa's Boat image, check this repository
-out in it, prepare the Linux desktop runtime with terminals, and install:
+The **Rebuild Cloud Box image** workflow (Actions, run it from `main`) makes
+the image and opens a pull request pinning it. It needs the
+`BOAT_ACCESS_TOKEN` repository secret, a Boat token for the account that owns
+the images. It runs `scripts/workspaces/cloud-box-image.mjs`, which does what
+follows on a fresh Boat VM.
+
+To make the image by hand, start a VM from Nessa's Boat image, check this
+repository out in it, prepare the Linux desktop runtime with terminals, and
+install:
 
 ```bash
 eval "$(scripts/terminal/ghostty.sh)"

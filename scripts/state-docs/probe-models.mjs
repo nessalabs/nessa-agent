@@ -27,9 +27,11 @@ import { probes as agentSignInEvidence } from "./probes/agent-sign-in-evidence.m
 import { probes as signInRecovery } from "./probes/sign-in-recovery.mjs"
 import { probes as retryRow } from "./probes/retry-row.mjs"
 import { probes as appDesktopGrants } from "./probes/app-desktop-grants.mjs"
+import { probes as outsideAppKeys } from "./probes/outside-app-keys.mjs"
 import { probes as appLocalCode } from "./probes/app-local-code.mjs"
 import { probes as appPackageTransfer } from "./probes/app-package-transfer.mjs"
 import { probes as directoryGrants } from "./probes/directory-grants.mjs"
+import { probes as groupAccess } from "./probes/group-access.mjs"
 
 const probes = [
   ...desktop,
@@ -56,9 +58,11 @@ const probes = [
   ...signInRecovery,
   ...retryRow,
   ...appDesktopGrants,
+  ...outsideAppKeys,
   ...appLocalCode,
   ...appPackageTransfer,
   ...directoryGrants,
+  ...groupAccess,
 ]
 async function main() {
   const args = process.argv.slice(2)
