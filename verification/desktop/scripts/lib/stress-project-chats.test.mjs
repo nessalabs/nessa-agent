@@ -2,7 +2,7 @@ import assert from "node:assert/strict"
 import { test } from "node:test"
 import { JSDOM } from "jsdom"
 import { css } from "./selectors.mjs"
-import { readProjectChatLayout } from "./stress-project-chats.mjs"
+import { projectChatWitness } from "./stress-project-chats.mjs"
 
 function fixture(t) {
   const dom = new JSDOM(
@@ -32,8 +32,15 @@ function fixture(t) {
   dom.window.CSS = { escape: (value) => value }
   document.elementFromPoint = () =>
     document.querySelector("[data-covering]") ?? document.getElementById("message")
-  HTMLElement.prototype.checkVisibility = function ({ opacityProperty }) {
-    return !opacityProperty || !this.closest('[style*="opacity: 0"]')
+  HTMLElement.prototype.checkVisibility = function ({
+    opacityProperty,
+    visibilityProperty,
+  }) {
+    return (
+      Boolean(this.getClientRects().length) &&
+      (!opacityProperty || !this.closest('[style*="opacity: 0"]')) &&
+      (!visibilityProperty || dom.window.getComputedStyle(this).visibility === "visible")
+    )
   }
   HTMLElement.prototype.getBoundingClientRect = function () {
     return new DOMRect(
@@ -48,15 +55,16 @@ function fixture(t) {
       ? [this.getBoundingClientRect()]
       : []
   }
-  const readLayout = dom.window.eval(`(${readProjectChatLayout})`)
+  const witness = dom.window.eval(`(${projectChatWitness})`)
   return {
     at: (selector) => document.querySelector(selector),
-    read: () =>
-      readLayout({
+    read: (captured) =>
+      witness({
         projectSelector: '.project-page[data-project="target"]',
         openedTab: "chat:mine",
         said: "fixture message",
         css,
+        captured,
       }),
   }
 }
@@ -108,48 +116,66 @@ test("a foreign, ambiguously linked, or unfocused transcript cannot witness the 
 
 test("a missing, hidden, covered, or duplicate message cannot supply transcript readiness", (t) => {
   const { at, read } = fixture(t)
+  const { transcript } = read()
+  const exposed = () => read(transcript)
   const message = at("#message")
   message.textContent = "some other conversation's message"
-  assert.equal(read(), false)
+  assert.equal(exposed(), false)
   message.textContent = "fixture message"
   message.style.visibility = "hidden"
-  assert.equal(read(), false)
+  assert.equal(exposed(), false)
   message.style.visibility = ""
   at("main").setAttribute("inert", "")
-  assert.equal(read(), false)
+  assert.equal(exposed(), false)
   at("main").removeAttribute("inert")
+  at("main").setAttribute("aria-hidden", "true")
+  assert.equal(exposed(), false)
+  at("main").removeAttribute("aria-hidden")
   const duplicate = message.cloneNode(true)
   message.after(duplicate)
-  assert.equal(read(), false)
+  assert.equal(exposed(), false)
   duplicate.remove()
-  assert.ok(read())
+  assert.equal(exposed(), true)
 })
 
-test("a good layout still waits while the fixture message is unpainted or covered", (t) => {
+test("confirmation waits for the same transcript even after its geometry was sampled", (t) => {
   const { at, read } = fixture(t)
-  const transcript = at("#transcript")
+  const { transcript, failures } = read()
+  assert.equal(failures.length, 0)
+  const message = at("#message")
+  const row = message.parentElement
+  message.remove()
+  assert.equal(read(transcript), false)
+  row.append(message)
   transcript.style.opacity = "0"
-  assert.equal(read(), false)
+  assert.equal(read(transcript), false)
   transcript.style.opacity = ""
   at("main").setAttribute("data-covering", "")
-  assert.equal(read(), false)
+  assert.equal(read(transcript), false)
   at("main").removeAttribute("data-covering")
-  assert.equal(read().failures.length, 0)
+  assert.equal(read(transcript), true)
+  transcript.replaceWith(transcript.cloneNode(true))
+  assert.equal(read(transcript), false)
 })
 
-test("bad geometry is returned even if it prevents the fixture message from painting", (t) => {
+test("the first mounted geometry is retained independently of later visibility or repairs", (t) => {
   const { at, read } = fixture(t)
   const transcript = at("#transcript")
-  at("main").setAttribute("data-covering", "")
+  const pane = at("#pane")
+  transcript.remove()
+  assert.equal(read(), false)
+  transcript.style.visibility = "hidden"
   transcript.dataset.height = "0"
   transcript.dataset.top = "49"
+  pane.append(transcript)
   const bad = read()
   assert.equal(bad.failures.length, 2)
   assert.match(bad.failures[0], /box collapsed to 100 × 0 px/)
   assert.match(bad.failures[1], /starts 49 px below/)
   transcript.dataset.height = "20"
   transcript.dataset.top = "1"
-  assert.equal(read(), false)
-  at("main").removeAttribute("data-covering")
+  transcript.style.visibility = ""
+  assert.equal(read(bad.transcript), true)
   assert.equal(read().failures.length, 0)
+  assert.match(bad.failures[1], /starts 49 px below/)
 })

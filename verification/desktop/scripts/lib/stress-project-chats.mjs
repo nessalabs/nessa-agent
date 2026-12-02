@@ -1,4 +1,4 @@
-export function readProjectChatLayout({ projectSelector, openedTab, said, css }) {
+export function projectChatWitness({ projectSelector, openedTab, said, css, captured }) {
   const [project, ...otherProjects] = document.querySelectorAll(projectSelector)
   if (!project || otherProjects.length) return false
   const [selected, ...otherSelected] = project.querySelectorAll(
@@ -26,14 +26,26 @@ export function readProjectChatLayout({ projectSelector, openedTab, said, css })
     `${css.transcript}[data-transcript-view]`,
   )
   if (!transcript || otherTranscripts.length) return false
-  const [bubble, ...otherBubbles] = [
-    ...transcript.querySelectorAll(`${css.message}[data-role="user"] .workspace-bubble`),
-  ].filter((each) => each.textContent?.trim() === said)
-  const laidOut = (el) => Boolean(el?.getClientRects().length)
-  const visible = (el) =>
-    laidOut(el) && !el.closest("[inert]") && getComputedStyle(el).visibility === "visible"
-  if (otherBubbles.length || ![selected, transcript, bubble].every(visible)) return false
+  if (captured) {
+    if (transcript !== captured) return false
+    const [bubble, ...otherBubbles] = [
+      ...transcript.querySelectorAll(
+        `${css.message}[data-role="user"] .workspace-bubble`,
+      ),
+    ].filter((each) => each.textContent?.trim() === said)
+    const exposed = (el) =>
+      el &&
+      !el.closest('[inert], [aria-hidden="true"]') &&
+      el.checkVisibility({ opacityProperty: true, visibilityProperty: true })
+    if (otherBubbles.length || ![selected, transcript, bubble].every(exposed))
+      return false
+    const box = bubble.getBoundingClientRect()
+    return bubble.contains(
+      document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2),
+    )
+  }
 
+  const laidOut = (el) => Boolean(el?.getClientRects().length)
   const sheetBox = sheet.getBoundingClientRect()
   const transcriptBox = transcript.getBoundingClientRect()
   const transcriptTop = transcriptBox.top - sheetBox.top
@@ -58,14 +70,5 @@ export function readProjectChatLayout({ projectSelector, openedTab, said, css })
     )
   if (!tab || Math.abs(tab.left - sheetBox.left) > 1)
     failures.push(`the first tab starts at ${tab?.left}, the sheet at ${sheetBox.left}`)
-  if (failures.length) return { failures }
-
-  const messageBox = bubble.getBoundingClientRect()
-  const hit = document.elementFromPoint(
-    messageBox.left + messageBox.width / 2,
-    messageBox.top + messageBox.height / 2,
-  )
-  return bubble.checkVisibility({ opacityProperty: true }) && bubble.contains(hit)
-    ? { failures }
-    : false
+  return { failures, transcript }
 }

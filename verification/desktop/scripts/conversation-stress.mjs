@@ -643,7 +643,7 @@ import {
   clearStarredModels,
   chatIdentityTexts,
 } from "./lib/stress-conversation.mjs"
-import { readProjectChatLayout } from "./lib/stress-project-chats.mjs"
+import { projectChatWitness } from "./lib/stress-project-chats.mjs"
 import { phoneFilesVerifier, uploadedInputFiles } from "./lib/stress-input-files.mjs"
 import { observeGatewayRestarts } from "./lib/stress-restart.mjs"
 import {
@@ -10414,31 +10414,48 @@ const steps = {
         .locator(`.project-peek[data-peek="${opening}"]`)
         .getByRole("button", { name: "Open as a tab", exact: true })
         .click({ timeout: 10_000 })
-      const layout = await page
-        .waitForFunction(
-          readProjectChatLayout,
-          { projectSelector, openedTab, said, css },
-          { timeout: 10_000 },
+      const target = { projectSelector, openedTab, said, css }
+      const deadline = performance.now() + 10_000
+      let layout
+      let captured
+      let exposed
+      try {
+        layout = await page.waitForFunction(projectChatWitness, target, {
+          timeout: 10_000,
+        })
+        const geometry = await layout.evaluate((sample) => sample.failures)
+        failures.push(...geometry)
+        if (!geometry.length) {
+          captured = await layout.getProperty("transcript")
+          const remaining = deadline - performance.now()
+          if (remaining > 0)
+            exposed = await page.waitForFunction(
+              projectChatWitness,
+              { ...target, captured },
+              { timeout: remaining },
+            )
+          if (!exposed)
+            failures.push(
+              `the transcript for ${openedTab} did not expose its fixture message`,
+            )
+        }
+      } catch (error) {
+        if (error.name !== "TimeoutError") throw error
+        failures.push(
+          layout
+            ? `the transcript for ${openedTab} did not expose its fixture message`
+            : `Open as a tab did not render the transcript for ${openedTab} in its focused pane (front: ${await front()})`,
         )
-        .then(async (handle) => {
-          const value = await handle.jsonValue()
-          await handle.dispose()
-          return value
-        })
-        .catch((error) => {
-          if (error.name !== "TimeoutError") throw error
-          return null
-        })
+      } finally {
+        await exposed?.dispose()
+        await captured?.dispose()
+        await layout?.dispose()
+      }
       const opened = await tabIds()
       if (opened.includes("chats"))
         failures.push(`opening a chat kept the Chats tab: ${JSON.stringify(opened)}`)
       if (!opened.includes(openedTab))
         failures.push(`opening ${opening} left the tabs ${JSON.stringify(opened)}`)
-      if (!layout)
-        failures.push(
-          `Open as a tab did not render the transcript for ${openedTab} in its focused pane (front: ${await front()})`,
-        )
-      else failures.push(...layout.failures)
       await openProjectTab(page, "Chats")
       await frontIs("chats")
       const behindId = await page
