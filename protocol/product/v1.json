@@ -2142,9 +2142,15 @@
           "x-utf8MaxBytes": 256,
           "description": "The executionId of the turn this one carries on, for a turn the gateway sent again. A person's view folds the chain into one message. Absent for a first try."
         },
+        "resumeAttempt": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 255,
+          "description": "How many tries came before this one in its chain, read from its own identity, for a turn the gateway sent again (with resumedFrom). A view that lists only part of a chain still counts its tries. Absent for a first try."
+        },
         "retryOwed": {
           "type": "boolean",
-          "description": "True when this turn ended and the gateway will send it again: its history still owes the work and its chain has a try left. Absent once it was carried on, moved past or declined, and when the chain is spent."
+          "description": "True when this turn ended and the gateway's retry loop will send it again by itself: its history still owes the work, its chain has a try left, and the loop has not left it to the next opening. Absent otherwise."
         },
         "retryAtMs": {
           "type": "integer",

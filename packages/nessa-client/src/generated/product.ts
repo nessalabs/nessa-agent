@@ -814,7 +814,9 @@ export interface ConversationMessage {
   retried?: boolean
   /** The executionId of the turn this one carries on, for a turn the gateway sent again. A person's view folds the chain into one message. Absent for a first try. */
   resumedFrom?: string
-  /** True when this turn ended and the gateway will send it again: its history still owes the work and its chain has a try left. Absent once it was carried on, moved past or declined, and when the chain is spent. */
+  /** How many tries came before this one in its chain, read from its own identity, for a turn the gateway sent again (with resumedFrom). A view that lists only part of a chain still counts its tries. Absent for a first try. */
+  resumeAttempt?: number
+  /** True when this turn ended and the gateway's retry loop will send it again by itself: its history still owes the work, its chain has a try left, and the loop has not left it to the next opening. Absent otherwise. */
   retryOwed?: boolean
   /** When the gateway's next failure retry for this conversation is due, in Unix milliseconds, on the message whose retry is owed. Absent when no retry is scheduled, as after a restart until the gateway reopens the conversation. */
   retryAtMs?: number

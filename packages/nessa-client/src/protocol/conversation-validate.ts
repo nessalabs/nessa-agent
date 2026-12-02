@@ -482,6 +482,7 @@ function transcriptTurns(item: Record<string, unknown>, targetsListed: boolean) 
       "userText",
       "retried",
       "resumedFrom",
+      "resumeAttempt",
       "retryOwed",
       "retryAtMs",
       "attachments",
@@ -626,6 +627,15 @@ function transcriptTurns(item: Record<string, unknown>, targetsListed: boolean) 
         throw new Error("Conversation resumedFrom is on a first try")
       identity(message, "resumedFrom")
     }
+    if (
+      message.resumeAttempt !== undefined &&
+      (message.resumedFrom === undefined ||
+        typeof message.resumeAttempt !== "number" ||
+        !Number.isSafeInteger(message.resumeAttempt) ||
+        message.resumeAttempt < 1 ||
+        message.resumeAttempt > 255)
+    )
+      throw new Error("Conversation resumeAttempt is invalid")
     if (message.retryOwed !== undefined && message.retryOwed !== true)
       throw new Error("Conversation retryOwed mark is not true")
     if (

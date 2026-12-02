@@ -5,8 +5,10 @@
  * (`docs/state/services/desktop/chat/retry-a-failed-turn.md`).
  *
  * The gateway owns every fact here: which turn carries on which
- * (`resumedFrom`), whether an ended turn will be sent again (`retryOwed`),
- * and when (`retryAtMs`). This only reads the newest attempt of a chain.
+ * (`resumedFrom`), how many tries came before one (`resumeAttempt`), whether
+ * an ended turn will be sent again (`retryOwed`), and when (`retryAtMs`).
+ * This only reads the newest attempt of a chain, so a view that lists only
+ * part of a chain still reads right.
  */
 
 /** Where a chain's retries stand, as the caption says it. */
@@ -30,6 +32,7 @@ export interface RetryCaption {
 export interface RetryAttempt {
   readonly executionId: string
   readonly resumedFrom?: string
+  readonly resumeAttempt?: number
   readonly status:
     | "queued"
     | "running"
@@ -79,26 +82,28 @@ export function retryCaption(
       ),
     ),
   ]
+  // The newest try's own number, not how many tries the view lists.
+  const tries = (latest.resumeAttempt ?? 0) + 1
   if (latest.retryOwed === true)
     return {
       phase: "waiting",
-      tries: chain.length + 1,
+      tries: tries + 1,
       ...(atMs === undefined ? {} : { atMs }),
       errors,
     }
-  if (chain.length === 1) return undefined
+  if (tries === 1) return undefined
   switch (latest.status) {
     case "queued":
     case "running":
-      return { phase: "running", tries: chain.length, errors }
+      return { phase: "running", tries, errors }
     case "completed":
     case "injected":
-      return { phase: "recovered", tries: chain.length, errors }
+      return { phase: "recovered", tries, errors }
     case "failed":
-      return { phase: "failed", tries: chain.length, errors }
+      return { phase: "failed", tries, errors }
     case "cancelled":
     case "unresolved":
-      return { phase: "stopped", tries: chain.length, errors }
+      return { phase: "stopped", tries, errors }
   }
 }
 

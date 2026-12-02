@@ -2272,6 +2272,7 @@ fn a_bounded_view_keeps_every_question_and_review_it_lists() {
                 user_text: "y".repeat(8_000),
                 retried: None,
                 resumed_from: None,
+                resume_attempt: None,
                 retry_owed: None,
                 retry_at_ms: None,
                 ..message.clone()

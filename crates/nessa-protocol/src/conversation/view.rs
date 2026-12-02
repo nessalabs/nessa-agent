@@ -246,6 +246,11 @@ pub struct ConversationMessage {
     /// (`retried`). A person's view folds a chain of these into one message.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub resumed_from: Option<String>,
+    /// How many tries came before this one in its chain, from its own
+    /// identity, for a turn the gateway sent again: a view listing only part
+    /// of a chain still counts its tries.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub resume_attempt: Option<u32>,
     /// This turn ended, and the gateway will send it again: its history still
     /// owes the work and its chain has a successor left. Absent once it was
     /// carried on, moved past, declined, or when the chain is spent.

@@ -56,8 +56,9 @@ four Failed lines. The chat now folds the chain into one message.
 | Fact | Owner | Rule |
 | --- | --- | --- |
 | Which turn carries on which | the SDK's resume (`InvocationRecord::resumed_from`) | published as `resumedFrom` on the successor |
+| Which try a turn is | the successor's own identity (`Resumption::attempt`) | published as `resumeAttempt`, so a view listing only part of a chain still counts its tries |
 | Which ended turn is owed | the history's owed rule (`owed_turn_ids`), with a successor left in the chain | marked by the projection; a usage limit or a sign-in refusal is never marked |
-| Whether a try will follow, and when | the gateway's retry loop (`failure_retry`: its unfinished mark, not given up after `FailureBackoff.attempts`) | the gateway keeps `retryOwed` only while this holds, adds `retryAtMs`, and publishes a live change whenever it schedules or gives up |
+| Whether a try will follow, and when | the gateway's retry loop (`failure_retry`: its unfinished mark, not left to the next opening, which the loop records when it gives up) | the gateway keeps `retryOwed` only while this holds, adds `retryAtMs`, and publishes a live change whenever it schedules or gives up |
 | What the row says | the window (`model/retry.ts`) | read from the chain's newest try alone; never kept |
 
 The window keeps nothing of its own: every view is folded again from what the

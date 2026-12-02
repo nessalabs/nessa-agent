@@ -36,6 +36,7 @@ fn blank(text: &str) -> ConversationView {
             user_text: text.into(),
             retried: None,
             resumed_from: None,
+            resume_attempt: None,
             retry_owed: None,
             retry_at_ms: None,
             attachments: Vec::new(),

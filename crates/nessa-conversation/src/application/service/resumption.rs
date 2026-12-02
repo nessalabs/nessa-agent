@@ -100,6 +100,16 @@ pub(super) struct Retry {
     failures: u32,
     /// When the next is due, in Unix milliseconds; `None` when none waits.
     at_ms: Option<u64>,
+    /// The loop gave up after `attempts` in a row: the work is left to the
+    /// conversation's next opening, and no try follows by itself.
+    left: bool,
+}
+
+impl Retry {
+    /// The loop gives up: the work waits for the conversation's next opening.
+    pub(super) fn leave(&mut self) {
+        self.left = true;
+    }
 }
 
 /// What [`ConversationService::resume_conversation`] could do.
@@ -253,6 +263,7 @@ impl ConversationService {
                         kept.unfinished = Some(Retry {
                             failures: mark.failures,
                             at_ms: waiting,
+                            left: false,
                         });
                     });
                     if waiting.is_none() {
@@ -283,6 +294,11 @@ impl ConversationService {
         });
         if spent {
             tracing::warn!(conversation_id = %id, "a conversation that cannot take its retry is left to its next opening");
+            self.inner.records.with(id, |kept| {
+                if let Some(retry) = kept.unfinished.as_mut() {
+                    retry.leave();
+                }
+            });
             // No try follows now: a window waiting on one says the failure.
             self.inner.live_changes.publish(id);
         }
@@ -797,6 +813,7 @@ impl ConversationService {
                 *retry = Retry {
                     failures,
                     at_ms: Some(at_ms),
+                    left: false,
                 };
             }
         });
@@ -872,16 +889,17 @@ impl ConversationService {
 
     /// Whether the retry loop will still send `id` its owed work by itself,
     /// and when. `None` once it will not: no mark, no loop, the gateway
-    /// retiring, or a conversation that could not take its retry
-    /// `attempts` times in a row and is left to its next opening. The
-    /// history says which turn is owed; only this says a try will follow.
+    /// retiring, or a conversation the loop gave up on and left to its next
+    /// opening. A try scheduled or being sent, the last one included, still
+    /// follows. The history says which turn is owed; only this says a try
+    /// will follow.
     pub fn failure_retry(&self, id: &ConversationId) -> Option<FailureRetry> {
-        let backoff = self.inner.failure_backoff.get()?;
+        self.inner.failure_backoff.get()?;
         if self.inner.retirement.get().is_some() {
             return None;
         }
         self.marked(id)
-            .filter(|retry| retry.failures < backoff.attempts)
+            .filter(|retry| !retry.left)
             .map(|retry| FailureRetry { at_ms: retry.at_ms })
     }
 

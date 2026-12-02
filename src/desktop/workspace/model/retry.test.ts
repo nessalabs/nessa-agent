@@ -27,7 +27,12 @@ function chain(
 ): RetryAttempt[] {
   return Array.from({ length }, (_, index) => ({
     executionId: index === 0 ? "root" : `resume-${index}`,
-    ...(index === 0 ? {} : { resumedFrom: index === 1 ? "root" : `resume-${index - 1}` }),
+    ...(index === 0
+      ? {}
+      : {
+          resumedFrom: index === 1 ? "root" : `resume-${index - 1}`,
+          resumeAttempt: index,
+        }),
     status: index === length - 1 ? last : "failed",
     ...(index === length - 1 && owed ? { retryOwed: true } : {}),
     error,
@@ -110,6 +115,13 @@ describe("retryCaption, over every chain of up to four tries", () => {
           expect(caption).toMatchObject({ phase, tries: length })
         })
       }
+
+  it("counts a chain's tries from its newest try when the view lists only part of it", () => {
+    const tries = chain(4, "failed", false).slice(2)
+    expect(retryCaption(tries)).toMatchObject({ phase: "failed", tries: 4 })
+    expect(retryCaption(tries.slice(1))).toMatchObject({ phase: "failed", tries: 4 })
+    expect(showsTerminal(tries.slice(1))).toBe(true)
+  })
 
   it("lists two different reasons once each, oldest first", () => {
     const tries = chain(3, "failed", false)

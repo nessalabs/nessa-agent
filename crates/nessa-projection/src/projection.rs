@@ -1331,6 +1331,7 @@ impl Projection {
             user_text: String::new(),
             retried: None,
             resumed_from: None,
+            resume_attempt: None,
             retry_owed: None,
             retry_at_ms: None,
             attachments: Vec::new(),
@@ -1972,6 +1973,10 @@ impl Projection {
             .resumed_from
             .as_ref()
             .map(|source| source.as_str().to_owned());
+        self.view.messages[index].resume_attempt = record.resumed_from.as_ref().and_then(|_| {
+            let attempt = Resumption::of(&record.request.execution_id).attempt();
+            (attempt > 0).then_some(attempt)
+        });
         self.view.messages[index].user_text = if internal {
             String::new()
         } else {

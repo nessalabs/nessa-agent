@@ -924,6 +924,8 @@ pub struct ConversationMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub resumed_from: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub resume_attempt: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub retry_owed: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub retry_at_ms: Option<u64>,

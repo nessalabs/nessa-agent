@@ -277,6 +277,7 @@ describe("a conversation view as a transcript", () => {
             userText: "Refactor the parser",
             retried: true,
             resumedFrom: "e1",
+            resumeAttempt: 1,
             status: "completed",
             parts: [textPart("Done", 0)],
           }),
@@ -356,6 +357,7 @@ describe("a conversation view as a transcript", () => {
             userText: "Refactor the parser",
             retried: true,
             resumedFrom: "e1",
+            resumeAttempt: 1,
             status: "queued",
           }),
         ],
@@ -381,21 +383,21 @@ describe("a conversation view as a transcript", () => {
   })
 
   it("says a spent chain's failure once, with Try again for words alone", () => {
-    const failed = (executionId: string, resumedFrom?: string) =>
+    const failed = (executionId: string, resumedFrom?: string, resumeAttempt?: number) =>
       turn({
         executionId,
         userText: "Refactor the parser",
         status: "failed",
         error: "Provider overloaded (529).",
-        ...(resumedFrom ? { retried: true, resumedFrom } : {}),
+        ...(resumedFrom ? { retried: true, resumedFrom, resumeAttempt } : {}),
       })
     const transcript = transcriptFrom(
       view("c", {
         messages: [
           failed("e1"),
-          failed("r1", "e1"),
-          failed("r2", "r1"),
-          failed("r3", "r2"),
+          failed("r1", "e1", 1),
+          failed("r2", "r1", 2),
+          failed("r3", "r2", 3),
         ],
       }),
       1,

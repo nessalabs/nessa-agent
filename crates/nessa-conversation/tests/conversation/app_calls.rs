@@ -1636,6 +1636,7 @@ async fn overfull(fixture: &Fixture) -> ConversationView {
             user_text: "y".repeat(8_000),
             retried: None,
             resumed_from: None,
+            resume_attempt: None,
             retry_owed: None,
             retry_at_ms: None,
             ..message.clone()

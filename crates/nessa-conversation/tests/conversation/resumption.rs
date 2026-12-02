@@ -546,22 +546,35 @@ async fn a_failed_turn_waits_for_a_retry_only_while_the_loop_will_send_one() {
     .await;
     service.shutdown().await.unwrap();
 
+    // The last try the loop allows still follows while it is scheduled.
     let durable = Durable::new();
     let service = durable.start_with(FailureBackoff {
-        first: Duration::from_secs(3_600),
-        most: Duration::from_secs(3_600),
-        attempts: 0,
+        first: Duration::ZERO,
+        most: Duration::ZERO,
+        attempts: 1,
     });
+    let (release, gate) = tokio::sync::oneshot::channel();
+    *durable.provider.execution_gate.lock().unwrap() = Some(gate);
     let id = failed_turn(
         &service,
         &durable,
         AgentError::Transport("pipe closed".into()),
-        ProviderSessionState::CleanupReported(CleanupReport::confirmed(CloseOutcome {
-            forced: false,
-        })),
+        ProviderSessionState::CleanupRequired,
     )
     .await;
-    until(|| durable.marks.holds(&id)).await;
+    release.send(()).unwrap();
+    until(|| {
+        service
+            .failure_retry(&id)
+            .is_some_and(|retry| retry.at_ms.is_some())
+    })
+    .await;
+    // Once the loop leaves the work to the next opening, nothing is promised.
+    service.inner.records.with(&id, |kept| {
+        if let Some(retry) = kept.unfinished.as_mut() {
+            retry.leave();
+        }
+    });
     assert_eq!(service.failure_retry(&id), None);
     service.shutdown().await.unwrap();
 }
