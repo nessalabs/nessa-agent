@@ -91,10 +91,10 @@ model:
 modelCheck:
   sourceRevision: "f77badd841e430d3c09dbcd446e3c2f23ddbf0c2"
   checker: tlc-1.7.4
-  date: 2026-12-02T21:01:12.584Z
+  date: 2026-12-02T22:52:09.845Z
   config: tla/services/host/remote/HostInstall.cfg
-  modelDigest: 83bf4c6e1ab349cde658f8bc2a8cac143b701279ae46977cdcb1411b5b535a92
-  states: 1526
+  modelDigest: addc07abbefdd5c262635f406e7231d36a816861a833fad23c980dd2a98d3bc3
+  states: 1589
   held:
     - TypeOK
     - CurrentStaged
@@ -348,7 +348,9 @@ stage is live.
 with v1 running and v2 reserved by an earlier run; v2 never answers health and
 v3 does. Calls may stage v3 and activate v2 or v3, three calls in all, with
 one crash anywhere: killed, or rebooted with either gateway getting the
-namespace. A second machine shares the home. The desktop app may be installed
+namespace. Two calls run on the owning machine, one of them only ever a
+prune (to fit the checker's 2,000-state limit), and a third runs on a second
+machine that shares the home. The desktop app may be installed
 in the middle of any call except a stage or a prune (which touch neither the
 data nor the service; left out to fit the checker's 2,000-state limit), and
 its gateway tries to start at every step. The aside directory is not
@@ -380,12 +382,12 @@ guard, which is what shows the rule checks something:
 | `DesktopManagedUntouched` | the desktop-unit check in every call's start | an update let through on a desktop-managed namespace |
 | `DataStepsExclusive` | each data step takes the namespace flock, which needs no gateway running | the copy taken without the flock |
 | `OneWriter` | the desktop gateway starts only with no gateway running and the flock free | the desktop gateway started while this install's runs |
-| `OneCall` | the machine check, then `host.lock` | another machine on the shared home let in |
+| `OneCall` | `host.lock` on one machine, the machine check across machines | a second call on the owning machine let in without `host.lock`; another machine on the shared home let in |
 | `CurrentStaged` | prune keeps whatever the link names | a prune that forgets the link |
 | `StagingKept` | prune and stage share `host.lock` | the same shared-home control (prune runs beside a stage) |
 
-Seventeen negative controls each remove one guard and break their rule: no
-machine check, an update on a desktop-managed namespace, the desktop gateway
+Eighteen negative controls each remove one guard and break their rule: no
+`host.lock` on the owning machine, no machine check, an update on a desktop-managed namespace, the desktop gateway
 started while this install's runs, the copy taken without the namespace
 flock, `insufficient_space` that leaves the gateway drained, a prune that
 forgets the link, a rollback answered as such when the desktop gateway took
@@ -394,10 +396,13 @@ no pending fence, an activate over half-rolled-back data, renaming the copy in
 before pointing current back, a repair that ignores the aside directory and
 provisions a new store, a repair that trusts the symlink, a repair that leaves
 the drain, a status that reopens, and a pending written before the rename.
-Three are bounded to fit the state limit: the other machine joins only as a
-prune while an activate waits for health, the desktop-managed control lets
+Four are bounded to fit the state limit: the second call on the owning
+machine gets past `host.lock` only while an activate waits for health, the
+other machine joins only as a prune at that same moment (the harm in both is
+a second call beside a live update), the desktop-managed control lets
 only an activate through while the desktop gateway runs, and the reopening
-status acts only while an update holds its drain.
+status acts only while an update holds its drain, which is the harm: it takes
+the drain away.
 
 The model makes no progress claim; timing is left to tests. It assumes the
 kernel releases a flock when its holder dies, that `rename(2)` is atomic, and

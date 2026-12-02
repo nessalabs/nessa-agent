@@ -51,11 +51,11 @@ None == "none"
 Versions == {"v1", "v2", "v3"}
 Targets == {"v2", "v3"}
 Rank(v) == CASE v = "v1" -> 1 [] v = "v2" -> 2 [] v = "v3" -> 3 [] OTHER -> 0
-Procs == {"a", "b"}
+Procs == {"a", "c", "b"}
 Machines == {"m1", "m2"}
-\* Call a runs on the owning machine, call b on another machine that shares
-\* the home directory.
-Machine(p) == IF p = "a" THEN "m1" ELSE "m2"
+\* Calls a and c run on the owning machine, call b on another machine that
+\* shares the home directory. To fit the state limit, c only prunes.
+Machine(p) == IF p = "b" THEN "m2" ELSE "m1"
 Commands == {"stage", "activate", "repair", "prune"}
 ActSteps == {"act.check", "act.copy", "act.swap", "act.start", "act.health",
              "act.aside", "act.relink", "act.copyin", "act.back"}
@@ -121,6 +121,7 @@ Start(p, c, v) ==
   /\ c = "stage" => v = "v3" /\ Rank(v) > Rank(st.cur)
   /\ lateStart' = (desk # "none")
   /\ c \in {"repair", "prune"} => v = "v2"
+  /\ p = "c" => c = "prune"
   /\ arg' = [arg EXCEPT ![p] = IF c \in {"stage", "activate"} THEN v ELSE None]
   /\ Go(p, CASE c = "stage" -> "stage.unpack"
              [] c = "activate" -> "act.check"
