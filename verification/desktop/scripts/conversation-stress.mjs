@@ -6406,36 +6406,9 @@ const steps = {
   },
 
   async signIn(run, step, failures) {
-    // The machine holds a credential the agent then refuses, as an expired
-    // login does: setup says sign in until the credential changes or a turn
-    // works (docs/state/services/gateway/agent-sign-in-evidence.md).
-    run.readinessBaseline = await readiness(run)
-    const credential = agentCredentialsFile(run)
-    mkdirSync(dirname(credential), { recursive: true })
-    writeFileSync(credential, JSON.stringify({ stress: "refused" }))
-    try {
-      const before = await waitForReadiness(run, "ready")
-      if (before !== "ready")
-        failures.push(`with a credential on the machine setup said ${before}, not ready`)
-      await steps.signInRefusal(run, step, failures)
-      const refused = await waitForReadiness(run, "needs-authentication")
-      if (refused !== "needs-authentication")
-        failures.push(
-          `after a sign-in refusal setup said ${refused}, not needs-authentication`,
-        )
-      // Codex signs in with this file, so rewriting it is signing in again.
-      // Claude's turns here use the key the gateway holds, so a new file is
-      // not a new sign-in and the refusal still stands.
-      writeFileSync(credential, JSON.stringify({ stress: "signed in again" }))
-      const wanted = run.stack.agent === "codex" ? "ready" : "needs-authentication"
-      const again = await waitForReadiness(run, "ready")
-      if (again !== wanted)
-        failures.push(
-          `after the credentials file changed setup said ${again}, not ${wanted}`,
-        )
-    } finally {
-      rmSync(credential, { force: true })
-    }
+    // Background turns on the same agent would replace the refusal being
+    // checked, so they are drained and held for the whole step.
+    await run.exclusive(() => signInWithEvidence(run, step, failures))
   },
 
   async signInRefusal(run, step, failures) {
@@ -18974,6 +18947,40 @@ async function pickerOffers(page, failures) {
       `pointing at Claude after choosing Codex turned the picture to ${JSON.stringify(await cards())}`,
     )
   await page.mouse.move(1, 1)
+}
+
+/** The `signIn` step, run while no background turn is in flight. */
+async function signInWithEvidence(run, step, failures) {
+  // The machine holds a credential the agent then refuses, as an expired
+  // login does: setup says sign in until the credential changes or a turn
+  // works (docs/state/services/gateway/agent-sign-in-evidence.md).
+  run.readinessBaseline = await readiness(run)
+  const credential = agentCredentialsFile(run)
+  mkdirSync(dirname(credential), { recursive: true })
+  writeFileSync(credential, JSON.stringify({ stress: "refused" }))
+  try {
+    const before = await waitForReadiness(run, "ready")
+    if (before !== "ready")
+      failures.push(`with a credential on the machine setup said ${before}, not ready`)
+    await steps.signInRefusal(run, step, failures)
+    const refused = await waitForReadiness(run, "needs-authentication")
+    if (refused !== "needs-authentication")
+      failures.push(
+        `after a sign-in refusal setup said ${refused}, not needs-authentication`,
+      )
+    // Codex signs in with this file, so rewriting it is signing in again.
+    // Claude's turns here use the key the gateway holds, so a new file is
+    // not a new sign-in and the refusal still stands.
+    writeFileSync(credential, JSON.stringify({ stress: "signed in again" }))
+    const wanted = run.stack.agent === "codex" ? "ready" : "needs-authentication"
+    const again = await waitForReadiness(run, "ready")
+    if (again !== wanted)
+      failures.push(
+        `after the credentials file changed setup said ${again}, not ${wanted}`,
+      )
+  } finally {
+    rmSync(credential, { force: true })
+  }
 }
 
 /** Where the stack's agent keeps its credentials file under the gateway's home. */
