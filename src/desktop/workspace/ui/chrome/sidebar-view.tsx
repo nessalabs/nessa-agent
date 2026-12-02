@@ -157,6 +157,14 @@ export function PlacesList({ view }: { view: SidebarView }) {
 }
 
 /**
+ * Everything a place's page stands over: the panes and list, the Agents
+ * overview left open under it, and the docked right panel. All of it stays
+ * mounted and out of reach, so nothing hidden takes a key or a click.
+ */
+const besideTheSidebar =
+  ".workspace-content, .workspace-overview-layer, .workspace-panel:not([data-maximized])"
+
+/**
  * The place's page, over the content beside the sidebar while Places
  * shows: a cover (`ui/cover.ts`), so the chats under it stay laid out and
  * out of reach until Tasks comes back.
@@ -171,12 +179,12 @@ export function PlaceView() {
 function PlacePage({ place, children }: { place: SidebarPlaceId; children: ReactNode }) {
   const layer = useRef<HTMLElement>(null)
   useLayoutEffect(() => {
-    const content = layer.current
-      ?.closest(".workspace")
-      ?.querySelector<HTMLElement>(".workspace-content")
-    if (!content) return
-    const covering = coverRegion(content)
-    return () => covering.release()
+    const workspace = layer.current?.closest(".workspace")
+    if (!workspace) return
+    const coverings = [...workspace.querySelectorAll<HTMLElement>(besideTheSidebar)].map(
+      (region) => coverRegion(region),
+    )
+    return () => coverings.forEach((covering) => covering.release())
   }, [])
   const name = sidebarPlaces.find((entry) => entry.id === place)?.name ?? place
   return (

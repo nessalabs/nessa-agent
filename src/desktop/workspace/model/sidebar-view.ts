@@ -27,9 +27,11 @@ export type SidebarViewEvent =
   /** A row in Places. */
   | { readonly type: "pick"; readonly place: SidebarPlaceId }
   /**
-   * The workspace went somewhere — a chat opened or focused, the Agents
-   * overview, a new channel — by a key, a notice or an agent. What it shows
-   * is under the place's page, so Tasks comes back to show it.
+   * The workspace was asked to go somewhere — a workspace key or a switcher
+   * pick, even one asking for what is already in front — or went somewhere
+   * by a notice or an agent: a chat opened or focused, the Agents overview,
+   * a new channel. What it shows is under the place's page, so Tasks comes
+   * back to show it.
    */
   | { readonly type: "workspaceMoved" }
 

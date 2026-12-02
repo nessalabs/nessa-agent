@@ -457,6 +457,8 @@ function useWorkspaceSwitcher(
   togglePanel: () => void,
   /** Docks the expanded right panel, which a window command brings the workspace back from. */
   dockPanel: () => void,
+  /** Turns the sidebar back to Tasks: every command here brings the workspace in front. */
+  leavePlaces: () => void,
 ) {
   const dispatch = useWorkspaceDispatch()
   const [switcher, setSwitcher] = useState<SwitcherMode | null>(null)
@@ -471,42 +473,48 @@ function useWorkspaceSwitcher(
     inert
       ? {}
       : {
+          // The switcher only asks: its pick is what brings the workspace in front.
           switcher: () => setSwitcher((open) => (open ? null : "open")),
           // Offered as "beside" only where a pane could open there; else it is a jump.
           openBeside: () =>
             switcher ? false : setSwitcher(dispatch(canOpenBeside()) ? "split" : "open"),
-          toggleSessionList: () => {
-            if (!region.sessionList) return false
-            dispatch(toggleSessionList())
-          },
-          togglePanel: () => {
-            if (switcher || region.rightPanel === false) return false
-            togglePanel()
-          },
-          // A place to go, as the sidebar's entry is: asked again, it stays; Escape in it leaves.
-          showOverview: () => {
-            if (switcher) return false
-            dispatch(region.showAgents?.() ?? showContent({ content: "agents" }))
-          },
-          ...(region.newItem
-            ? {
-                newSession: () => {
-                  if (switcher || !region.newItem) return false
-                  dispatch(region.newItem())
-                },
-              }
-            : {}),
-          // Searching the list brings it back first; with no list, it is a jump.
-          search: () => {
-            if (switcher) return false
-            if (!region.sessionList) return setSwitcher("open")
-            dispatch(toggleSessionList({ open: true }))
-            requestAnimationFrame(() =>
-              root.current
-                ?.querySelector<HTMLInputElement>(".workspace-search input")
-                ?.focus(),
-            )
-          },
+          ...inFront(
+            {
+              toggleSessionList: () => {
+                if (!region.sessionList) return false
+                dispatch(toggleSessionList())
+              },
+              togglePanel: () => {
+                if (switcher || region.rightPanel === false) return false
+                togglePanel()
+              },
+              // A place to go, as the sidebar's entry is: asked again, it stays; Escape in it leaves.
+              showOverview: () => {
+                if (switcher) return false
+                dispatch(region.showAgents?.() ?? showContent({ content: "agents" }))
+              },
+              ...(region.newItem
+                ? {
+                    newSession: () => {
+                      if (switcher || !region.newItem) return false
+                      dispatch(region.newItem())
+                    },
+                  }
+                : {}),
+              // Searching the list brings it back first; with no list, it is a jump.
+              search: () => {
+                if (switcher) return false
+                if (!region.sessionList) return setSwitcher("open")
+                dispatch(toggleSessionList({ open: true }))
+                requestAnimationFrame(() =>
+                  root.current
+                    ?.querySelector<HTMLInputElement>(".workspace-search input")
+                    ?.focus(),
+                )
+              },
+            },
+            leavePlaces,
+          ),
         },
     switcher !== null || inert,
     inert ? undefined : dockPanel,
@@ -516,6 +524,7 @@ function useWorkspaceSwitcher(
   // never lost.
   const onPickSwitcher = (row: SwitcherRow, asked: boolean) => {
     setSwitcher(null)
+    leavePlaces()
     const beside = asked && dispatch(canOpenBeside())
     if (row.kind === "session") {
       dispatch(
@@ -551,6 +560,28 @@ function useWorkspaceSwitcher(
     }
   }
   return { switcher, setSwitcher, frame, onPickSwitcher }
+}
+
+/**
+ * The workspace's own commands, each turning the sidebar back to Tasks
+ * before it acts, so what it brings is never left under a place's page —
+ * even when it changes nothing the window can see, such as the chat already
+ * in front asked for again. A command that declines (`false`) leaves it.
+ */
+function inFront<K extends string>(
+  bindings: Partial<Record<K, () => boolean | void>>,
+  leavePlaces: () => void,
+): Partial<Record<K, () => boolean | void>> {
+  return Object.fromEntries(
+    Object.entries(bindings).map(([name, run]) => [
+      name,
+      () => {
+        const done = (run as () => boolean | void)()
+        if (done !== false) leavePlaces()
+        return done
+      },
+    ]),
+  ) as Partial<Record<K, () => boolean | void>>
 }
 
 export interface WorkspaceWindowModel {
@@ -613,6 +644,11 @@ export function useWorkspaceWindow({
   const store = useWorkspaceStore()
   const chrome = useWorkspaceChrome(region)
   const sidebarView = useSidebarViewState()
+  const { dispatch: sidebarViewDispatch } = sidebarView
+  const leavePlaces = useCallback(
+    () => sidebarViewDispatch({ type: "workspaceMoved" }),
+    [sidebarViewDispatch],
+  )
   useShownPanel(chrome.panelOpen)
   const dragging = useColumnDrag(region, root, chrome.listOpen, chrome.sidebarWidth)
   const switching = useWorkspaceSwitcher(
@@ -620,6 +656,7 @@ export function useWorkspaceWindow({
     root,
     chrome.togglePanel,
     chrome.dockPanel,
+    leavePlaces,
   )
   usePanelEscape(root, chrome.panelMaximized, chrome.setPanelMaximized)
   const panelDrag = usePanelDrag(chrome.panelWidth, chrome.resizePanel, chrome.closePanel)
