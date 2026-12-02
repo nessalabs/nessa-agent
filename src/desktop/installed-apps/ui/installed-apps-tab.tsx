@@ -265,15 +265,27 @@ export function InstalledAppsTab() {
   // A switch answered by the host. Letting an app run its own program asks
   // first (the host's own dialog), then hands it a credential; stopping it
   // ends every credential the app was issued.
+  // Turning it off takes the credentials back even when the host's step
+  // failed: a revoke the host could not record is still a revoke.
   const turnGrant = async (appId: string, request: DesktopGrant, on: boolean) => {
+    if (request === "localCode" && !on && gateway) {
+      const turned = await setInstalledAppGrant(appId, request, on).then(
+        () => undefined,
+        (cause: unknown) => cause,
+      )
+      const revoked = await gateway.revokeCredentials(appId, requestId()).then(
+        () => undefined,
+        (cause: unknown) => cause,
+      )
+      const failed = turned ?? revoked
+      if (failed !== undefined) throw failed
+      return
+    }
     const view = await setInstalledAppGrant(appId, request, on)
-    if (request !== "localCode" || !gateway) return view
-    if (on && view.granted.includes("localCode")) {
+    if (request === "localCode" && on && gateway && view.granted.includes("localCode")) {
       const { package: pkg, review } = await gateway.read(appId)
       if (signsIn(review)) await handCredential(appId, pkg, review.digest)
     }
-    if (!on) await gateway.revokeCredentials(appId, requestId())
-    return view
   }
 
   const open = (appId: string) =>

@@ -574,4 +574,22 @@ it("hands no credential to a program this computer has not let run, and asks bef
   expect(host.setInstalledAppGrant).toHaveBeenLastCalledWith("notes", "localCode", false)
   expect(gateway.revokeCredentials).toHaveBeenCalledWith("notes", expect.any(String))
   expect(program()?.getAttribute("aria-checked")).toBe("false")
+
+  // Turned off but not recorded: the credentials still go, and it is said.
+  granted = ["localCode"]
+  await act(async () => gateway.revokeCredentials.mockClear())
+  host.setInstalledAppGrant.mockImplementationOnce(async () => {
+    granted = []
+    throw new Error("the change was made but not recorded")
+  })
+  await press('[data-installed-app-open="notes"]')
+  expect(program()?.getAttribute("aria-checked")).toBe("true")
+  await act(async () => program()?.click())
+  await settle()
+  expect(host.setInstalledAppGrant).toHaveBeenLastCalledWith("notes", "localCode", false)
+  expect(gateway.revokeCredentials).toHaveBeenCalledWith("notes", expect.any(String))
+  expect(
+    container.querySelector('[data-installed-apps-said="problem"]')?.textContent,
+  ).toBeTruthy()
+  expect(program()?.getAttribute("aria-checked")).toBe("false")
 })
