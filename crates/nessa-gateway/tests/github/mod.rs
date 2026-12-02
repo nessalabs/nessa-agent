@@ -10,9 +10,10 @@ use serde_json::Value;
 use tokio::sync::Notify;
 
 use crate::github::application::{
-    ApiFailure, AuditUnavailable, DeviceAuthorization, DeviceCode, EndCause, GithubApi,
-    GithubAudit, GithubAuditEvent, GithubAuditRecord, GithubCaller, GithubConnections, GithubError,
-    GithubReadError, GithubReadFailure, GithubTokenStore, PollAnswer, StoreUnavailable,
+    ApiFailure, AuditUnavailable, DeviceAuthorization, DeviceCode, EndCause, GithubAnswerMeta,
+    GithubApi, GithubAudit, GithubAuditEvent, GithubAuditRecord, GithubBody, GithubCaller,
+    GithubConnections, GithubError, GithubReadError, GithubReadFailure, GithubResponse,
+    GithubTokenStore, PollAnswer, StoreUnavailable,
 };
 use crate::github::domain::{
     AccessToken, ConnectEnd, GithubAccount, GithubReadKind, GithubRepository, GithubSignIn,
@@ -55,6 +56,8 @@ struct ScriptedGithub {
     accounts: Mutex<VecDeque<Result<GithubAccount, ApiFailure>>>,
     reads: Mutex<Vec<(AccessToken, GithubRepository, GithubReadKind)>>,
     read_answer: Mutex<Result<Value, GithubReadFailure>>,
+    read_meta: Mutex<GithubAnswerMeta>,
+    sent_etags: Mutex<Vec<Option<String>>>,
     read_started: Notify,
     hold_reads: Mutex<Option<Arc<Notify>>>,
 }
@@ -78,6 +81,8 @@ impl Default for ScriptedGithub {
             accounts: Mutex::default(),
             reads: Mutex::default(),
             read_answer: Mutex::new(Err(GithubReadFailure::NotFound)),
+            read_meta: Mutex::default(),
+            sent_etags: Mutex::default(),
             read_started: Notify::new(),
             hold_reads: Mutex::new(None),
         }
@@ -126,17 +131,31 @@ impl GithubApi for ScriptedGithub {
         token: &AccessToken,
         repository: &GithubRepository,
         kind: GithubReadKind,
-    ) -> Result<Value, GithubReadFailure> {
+        etag: Option<&str>,
+    ) -> GithubResponse {
         self.reads
             .lock()
             .unwrap()
             .push((token.clone(), repository.clone(), kind));
+        self.sent_etags
+            .lock()
+            .unwrap()
+            .push(etag.map(str::to_owned));
         self.read_started.notify_one();
         let hold = self.hold_reads.lock().unwrap().clone();
         if let Some(hold) = hold {
             hold.notified().await;
         }
-        self.read_answer.lock().unwrap().clone()
+        let meta = self.read_meta.lock().unwrap().clone();
+        let body = match self.read_answer.lock().unwrap().clone() {
+            Ok(_) if etag.is_some() && etag == meta.etag.as_deref() => Ok(GithubBody::NotModified),
+            Ok(value) => Ok(GithubBody::Fresh {
+                bytes: value.to_string().len(),
+                value,
+            }),
+            Err(failure) => Err(failure),
+        };
+        GithubResponse { meta, body }
     }
 }
 

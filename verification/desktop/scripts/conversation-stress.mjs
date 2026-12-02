@@ -19476,14 +19476,21 @@ function treeBytes(folder) {
 }
 
 /**
+ * How far the fake GitHub's clock runs behind this machine's: past the issue
+ * sync's five-minute margin, so a scan that started on this machine's clock
+ * would miss an edit (nessa-agent#1557).
+ */
+const GITHUB_CLOCK_BEHIND = 600
+
+/**
  * A project that takes its issues from GitHub (nessa-agent#1540): made by
  * `channel.create` naming the fake repository, armed once the channel is
  * made, and synced with no window open on it. Its issues are the
  * repository's, read-only: only open ones are mirrored (a pull request and
  * an issue already closed are not), a person's own top-level issue is
  * refused, and a title changed and a close on GitHub are followed after
- * `issue.sync`. The picker's `github.repositories`
- * lists what the installation reaches.
+ * `issue.sync`, with GitHub's clock ten minutes behind this machine's. The
+ * picker's `github.repositories` lists what the installation reaches.
  */
 async function githubIssueSource(run, step, failures) {
   const github = run.stack.github
@@ -19584,10 +19591,12 @@ async function githubIssueSource(run, step, failures) {
 
 /**
  * The issue's linked GitHub work (`issue.readGithub`): the mirrored issue,
- * the pull request its timeline names, that pull request's checks and
- * review. A second cached read asks GitHub nothing; once the running check
- * passes, a read that asks GitHub now shows it, and the project's feed
- * says the issue's GitHub work changed (`issue.githubChanged`).
+ * the pull request its timeline names, that pull request's check runs, its
+ * commit status and review. A second cached read asks GitHub nothing; once
+ * the running check passes, a read that asks GitHub now shows it, sending
+ * back the ETag of each part it holds (GitHub answers the unchanged ones
+ * 304), and the project's feed says the issue's GitHub work changed
+ * (`issue.githubChanged`).
  */
 async function githubLinkedWork(run, project, issueId, failures) {
   const github = run.stack.github
@@ -19608,7 +19617,10 @@ async function githubLinkedWork(run, project, issueId, failures) {
       pull?.review !== "approved" ||
       pull?.reviewers?.[0] !== "stress-reviewer" ||
       pull?.conflicts !== false ||
-      pull?.checks?.length !== 2
+      pull?.checks?.length !== 3 ||
+      !pull?.checks?.some(
+        (check) => check.name === "ci/legacy" && check.state === "passed",
+      )
     )
       failures.push(
         `issue.readGithub answered the pull requests ${JSON.stringify(first.pullRequests)}`,
@@ -19633,7 +19645,12 @@ async function githubLinkedWork(run, project, issueId, failures) {
       failures.push("a cached read did not answer the held read")
     github.finishChecks()
     await new Promise((resolve) => setTimeout(resolve, 10_500))
+    const unchanged = github.calls.notModified
     const now = await read("now")
+    if (github.calls.notModified === unchanged)
+      failures.push(
+        "a read now sent no ETag back: GitHub answered every unchanged part in full",
+      )
     if (now.pullRequests?.[0]?.roll !== "passed")
       failures.push(
         `after the check passed, a read now shows ${JSON.stringify(now.pullRequests?.[0])}`,
@@ -21336,7 +21353,10 @@ async function startStack(options) {
     rmSync(directory, { recursive: true, force: true })
     throw error
   }
-  const github = knobs.githubs > 0 ? await startFakeGithub() : null
+  const github =
+    knobs.githubs > 0
+      ? await startFakeGithub({ clockBehindSeconds: GITHUB_CLOCK_BEHIND })
+      : null
   // The `boatSignIn` step's Boat. Its access tokens last a minute, inside
   // the gateway's five-minute renewal margin, so every read of the
   // connection after sign-in renews it through the fake.

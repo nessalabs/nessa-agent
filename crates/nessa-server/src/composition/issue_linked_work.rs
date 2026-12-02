@@ -103,6 +103,10 @@ impl GithubLinkedWork {
                     break;
                 }
             }
+            let statuses = self
+                .optional(reference, GithubReadKind::CombinedStatus { sha })
+                .await?;
+            runs.take_statuses(statuses)?;
             let (checks, truncated, summary) = checks_of(&runs);
             pull.checks = checks;
             pull.checks_truncated = truncated;
@@ -293,6 +297,46 @@ impl Runs {
     }
 }
 
+impl Runs {
+    pub(super) fn take_statuses(&mut self, answer: Option<Value>) -> Result<(), SourceError> {
+        let Some(answer) = answer else {
+            return Ok(());
+        };
+        let Some(Value::Array(statuses)) = answer.get("statuses") else {
+            return Err(SourceError::Unreachable);
+        };
+        let listed = statuses.len() as u64;
+        let total = answer
+            .get("total_count")
+            .and_then(Value::as_u64)
+            .unwrap_or(listed)
+            .max(listed);
+        if listed < total {
+            self.whole = false;
+        }
+        self.total = self.total.max(self.runs.len() as u64) + total;
+        self.runs.extend(statuses.iter().filter_map(status_run));
+        Ok(())
+    }
+}
+
+fn status_run(status: &Value) -> Option<Value> {
+    let name = status.get("context")?.as_str()?;
+    let (state, conclusion) = match status.get("state")?.as_str()? {
+        "success" => ("completed", Some("success")),
+        "failure" | "error" => ("completed", Some("failure")),
+        "pending" => ("in_progress", None),
+        _ => return None,
+    };
+    Some(serde_json::json!({
+        "name": name,
+        "status": state,
+        "conclusion": conclusion,
+        "started_at": status.get("created_at"),
+        "completed_at": (state == "completed").then(|| status.get("updated_at")).flatten(),
+    }))
+}
+
 pub(super) fn checks_of(runs: &Runs) -> (Vec<Check>, bool, CheckSummary) {
     let state_of = |run: &Value| {
         Some(check_state(
@@ -402,6 +446,52 @@ mod tests {
         assert_eq!(checks[1].state, CheckState::Running);
         assert_eq!(checks[1].seconds, None);
         assert!(truncated);
+    }
+
+    #[test]
+    fn commit_statuses_count_as_checks_beside_the_runs() {
+        let mut runs = Runs::default();
+        runs.take(Some(json!({"total_count": 1, "check_runs": [
+            {"name": "Unit tests", "status": "completed", "conclusion": "success"}
+        ]})))
+        .unwrap();
+        runs.take_statuses(Some(
+            json!({"state": "failure", "total_count": 3, "statuses": [
+                {"context": "ci/legacy", "state": "success",
+                 "created_at": "2026-11-30T10:00:00Z", "updated_at": "2026-11-30T10:01:05Z"},
+                {"context": "deploy", "state": "error"},
+                {"context": "lint", "state": "pending"}
+            ]}),
+        ))
+        .unwrap();
+        let (checks, truncated, summary) = checks_of(&runs);
+        let states: Vec<_> = checks
+            .iter()
+            .map(|check| (check.name.as_str(), check.state))
+            .collect();
+        assert_eq!(
+            states,
+            [
+                ("Unit tests", CheckState::Passed),
+                ("ci/legacy", CheckState::Passed),
+                ("deploy", CheckState::Failed),
+                ("lint", CheckState::Running),
+            ]
+        );
+        assert_eq!(checks[1].seconds, Some(65));
+        assert!(summary.failed && !truncated);
+        let mut only = Runs::default();
+        only.take(None).unwrap();
+        only.take_statuses(Some(json!({"total_count": 2, "statuses": [
+            {"context": "ci/legacy", "state": "success"}
+        ]})))
+        .unwrap();
+        let (_, truncated, _) = checks_of(&only);
+        assert!(truncated, "fewer listed than GitHub counts");
+        assert_eq!(
+            Runs::default().take_statuses(Some(json!({"state": "success"}))),
+            Err(SourceError::Unreachable)
+        );
     }
 
     #[test]
