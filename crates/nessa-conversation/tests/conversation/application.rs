@@ -22,8 +22,8 @@ use crate::{
 use nessa_protocol::conversation::domain::{ConversationApprovalMode, ConversationModelId};
 use nessa_protocol::conversation::view::{
     ConversationApprovalModeChangeStatus, ConversationDisposition, ConversationLifecyclePhase,
-    ConversationMessageStatus, ConversationStartupFailureCode, ConversationTranscriptState,
-    ConversationView,
+    ConversationList, ConversationMessageStatus, ConversationStartupFailureCode,
+    ConversationTranscriptState, ConversationView,
 };
 use nessa_protocol::{
     agents::AgentId,
@@ -2349,6 +2349,17 @@ async fn every_question_the_agent_may_hold_open_is_listed_read_whole_and_answere
     .await
     .unwrap();
     assert_eq!(view.interaction_view_error, None);
+    // The owner's list row lists the same entries, so a window learns what
+    // waits on the person without following the conversation.
+    let row = |listed: ConversationList| {
+        listed
+            .conversations
+            .into_iter()
+            .find(|row| row.conversation_id == id.to_string())
+            .unwrap()
+    };
+    let listed = row(service.list(caller("panel", "list"), false).await.unwrap());
+    assert_eq!(listed.questions, view.questions);
     let mut keys = std::collections::HashSet::new();
     for (index, entry) in view.questions.iter().enumerate() {
         assert!(keys.insert(entry.question.clone()));
@@ -2415,6 +2426,11 @@ async fn every_question_the_agent_may_hold_open_is_listed_read_whole_and_answere
         .await
         .unwrap();
     assert_eq!(after.questions, view.questions[1..]);
+    assert_eq!(
+        row(service.list(caller("panel", "list"), false).await.unwrap()).questions,
+        view.questions[1..],
+        "an answered question leaves the list row with the view"
+    );
     assert!(matches!(
         service
             .question_review(

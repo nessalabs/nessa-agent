@@ -5,6 +5,7 @@
  */
 import { agentChoice, type AgentId } from "../../../onboarding/model/onboarding"
 import type { AccessMode } from "./access"
+import type { TranscriptQuestion } from "./transcript"
 import {
   agentForProvider,
   composerModels,
@@ -131,6 +132,10 @@ export interface OwnerAsk {
   readonly summary?: string
   /** Whether the agent let the recommended choice be picked for the person. */
   readonly autoPick?: "allowed" | "never"
+  /** What the person needs to know to decide, in Markdown, folded under the question. */
+  readonly background?: string
+  /** What the agent did to get to the question, one line each. */
+  readonly steps?: readonly string[]
   /**
    * Set when the agent asked to raise the session's access: the red card,
    * whose first choice is Approve and whose words are Nessa's.
@@ -173,6 +178,13 @@ export interface SessionSummary {
    * have not written in it since: the session waits on them.
    */
   readonly ask?: OwnerAsk
+  /**
+   * The questions its agent asked with its own question tool and waits on,
+   * oldest first. The row lists each by key; all it asks is read from the
+   * live agent (`conversation.questionReview`), and until then it is
+   * `loading` and offers no answer. Present only while some wait.
+   */
+  readonly questions?: readonly TranscriptQuestion[]
   /**
    * When its running turn started, on this window's clock: present exactly
    * while `status` says it runs and the source knows the start.

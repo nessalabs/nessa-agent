@@ -5,6 +5,7 @@
  * give, so the view is seen at each depth. A chat listed here waits on the
  * person (`needs-you`), as a chat whose agent asked does.
  */
+import type { TranscriptQuestion } from "../../model/transcript"
 import type { OwnerAsk } from "../../model/workspace-index"
 
 export const sampleAsks: Readonly<Record<string, OwnerAsk>> = {
@@ -43,6 +44,14 @@ export const sampleAsks: Readonly<Record<string, OwnerAsk>> = {
     recommended: 0,
     reason:
       "There is one gateway per install today, and a restart forgetting the count only ever lets a client in early. Moving it later is a single function.",
+    background:
+      "Clients that hit the limit get a bare `429` today, so the SDK retries at once and hits it again.\n\nThe RateLimit header draft asks for three headers:\n\n- `RateLimit-Limit`, the requests allowed in the window\n- `RateLimit-Remaining`, what is left\n- `RateLimit-Reset`, seconds until the window resets\n\nAll three must come from the same count, or a client is told it has room it does not have.",
+    steps: [
+      "Read the 429 path in the gateway",
+      "Found three places that could own the count",
+      "Checked which of them survive a restart",
+      "Drafted the headers for the gateway option",
+    ],
     autoPick: "never",
   },
   "tauri-bump": {
@@ -101,5 +110,87 @@ export const sampleAsks: Readonly<Record<string, OwnerAsk>> = {
     recommended: 0,
     reason:
       "Every file in 2023 is also in the 2024 snapshots, and the cap went up twice this year already.",
+  },
+}
+
+/**
+ * The questions agents in the sample workspace asked with their own question
+ * tool, by chat: each thing asked is its own page in the Decisions view.
+ */
+export const sampleQuestions: Readonly<Record<string, TranscriptQuestion>> = {
+  "release-notes": {
+    key: "sample-release-notes",
+    executionId: "release-notes-turn",
+    questionId: "release-notes-ask",
+    message: "Before I publish the 0.9 notes I need three answers from you.",
+    questions: [
+      {
+        key: "where",
+        prompt: "Where should the notes land first?",
+        header: "Where",
+        multiSelect: false,
+        freeText: true,
+        required: false,
+        options: [
+          {
+            value: "staging",
+            label: "Staging",
+            description: "The staging docs site first",
+          },
+          {
+            value: "production",
+            label: "Production",
+            description: "Straight to the public changelog",
+          },
+          {
+            value: "both",
+            label: "Both",
+            description: "Staging now, production after a look",
+          },
+        ],
+      },
+      {
+        key: "when",
+        prompt: "When should they ship?",
+        header: "When",
+        multiSelect: false,
+        freeText: true,
+        required: false,
+        options: [
+          {
+            value: "today",
+            label: "Today",
+            description: "Goes out with this afternoon's build",
+          },
+          {
+            value: "tomorrow",
+            label: "Tomorrow",
+            description: "Leaves a day for review",
+          },
+          {
+            value: "patch",
+            label: "With 0.9.1",
+            description: "Bundled with the next patch",
+          },
+        ],
+      },
+      {
+        key: "who",
+        prompt: "Who should hear about it?",
+        header: "Who",
+        multiSelect: false,
+        freeText: true,
+        required: false,
+        options: [
+          { value: "ops", label: "Ops", description: "Posted in #ops only" },
+          {
+            value: "everyone",
+            label: "Everyone",
+            description: "Posted in #general and emailed",
+          },
+          { value: "nobody", label: "Nobody yet", description: "Published quietly" },
+        ],
+      },
+    ],
   },
 }
