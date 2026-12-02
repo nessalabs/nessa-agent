@@ -199,7 +199,7 @@ export const KNOBS = {
   },
   projectTabs: {
     default: 1,
-    what: "times a project's page is walked in the Issues layout: a click opens its lead tab, the + menu opens Tasks, a ⌘-clicked row opens a task tab behind, that tab shows the task and Back the Tasks tab, closing it shows its neighbour, New chat and Browser open their tabs, another project and back keeps the front tab, a double click puts the caret in the lead's composer, a board column holds its cards and a click on a card opens it, ⌘N opens New task, and a lead reads as its thread's name, never its brief",
+    what: "times a project's page is walked in the Issues layout: a click opens its lead tab, a New tab's Tasks tile opens Tasks, a ⌘-clicked row opens a task tab behind, that tab shows the task and Back the Tasks tab, closing it shows its neighbour, New chat and Browser open their tabs, another project and back keeps the front tab, a double click puts the caret in the lead's composer, a board column holds its cards and a click on a card opens it, ⌘N opens New task, and a lead reads as its thread's name, never its brief; ⌘L selects a browser's address, ⌘T opens a New tab with the caret in its field, an address typed there turns it into a browser tab in place, tabs share one width and closing one never widens the rest",
   },
   projectChats: {
     default: 1,

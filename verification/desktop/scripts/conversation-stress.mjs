@@ -9932,7 +9932,7 @@ const steps = {
         await run.client.issues.create({ projectId: made.channelId, title })
       await openProjectTab(page, "Tasks")
       if (!(await frontIs("tasks")))
-        failures.push(`the + menu's Tasks left ${await front()} in front`)
+        failures.push(`a New tab's Tasks left ${await front()} in front`)
       const listRow = page.locator(".issues-list-row", { hasText: names[0] }).first()
       await listRow.waitFor({ timeout: 15_000 })
       await listRow.click({ modifiers: ["ControlOrMeta"] })

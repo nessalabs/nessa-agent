@@ -16,7 +16,7 @@ Checks, per engine:
   list         the Issues layout opens on Tasks, grouped, with tab counts,
                and no right-panel toggle in the titlebar;
                j/k move the active row
-  project      a project row opens its page on the lead tab; the + menu's
+  project      a project row opens its page on the lead tab; a New tab's
                Tasks opens that project's Tasks tab; the sidebar has no
                Agents row and offers New project
   create       New task is one prompt; ⌘↵ creates it, which starts the
