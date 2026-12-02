@@ -113,6 +113,77 @@ await main(
             await opened.close()
           }
         }
+      // A downloads list that could not be read: the line about it shows
+      // only where a download is the fix, and a gateway that cannot run the
+      // agent says so in one sentence.
+      for (const readiness of ["not-installed", "not-configured"]) {
+        const target = new URL(
+          "/verification/desktop/fixtures/send-failure/index.html",
+          url,
+        )
+        target.searchParams.set("surface", "setup")
+        target.searchParams.set("offers", "failed")
+        target.searchParams.set("readiness", readiness)
+        const opened = await openPage(browser, {
+          url: target.href,
+          width: 360,
+          height: 800,
+        })
+        try {
+          const page = opened.page
+          const setup = page.getByRole("region", { name: "Claude setup" })
+          const title =
+            readiness === "not-installed"
+              ? "Download Claude to use it in Nessa."
+              : "Claude can’t run on this gateway."
+          await setup.getByText(title, { exact: true }).waitFor()
+          const warning = setup.getByText("Couldn’t check downloads.", { exact: true })
+          if (readiness === "not-installed") await warning.waitFor()
+          const shown = await warning.count()
+          if (shown !== (readiness === "not-installed" ? 1 : 0))
+            throw new Error(
+              `downloads line ${shown ? "shown" : "missing"} for ${readiness}`,
+            )
+          const text = await setup.innerText()
+          if (/Downloading a runtime|Retry to check|not configured to run/.test(text))
+            throw new Error(`setup card is verbose: ${text}`)
+          const geometry = await setup.evaluate((region) => {
+            const card = region.querySelector(".agent-action-card") ?? region
+            const box = card.getBoundingClientRect()
+            if (box.left < 0 || box.right > innerWidth + 1) return "card leaves viewport"
+            for (const element of card.querySelectorAll("button, p")) {
+              const own = element.getBoundingClientRect()
+              if (own.left < box.left - 1 || own.right > box.right + 1)
+                return `"${element.textContent}" leaves the card`
+            }
+            return card.scrollWidth > card.clientWidth + 1 ? "card overflows" : null
+          })
+          if (geometry) throw new Error(`setup card geometry: ${geometry}`)
+          await setup.getByRole("button", { name: "Retry", exact: true }).waitFor()
+          if (options.shots) {
+            mkdirSync(options.shots, { recursive: true })
+            await setup.screenshot({
+              path: resolve(
+                options.shots,
+                `${engine}-setup-${readiness}-offers-failed.png`,
+              ),
+            })
+          }
+          rep.add({
+            name: "setup-downloads-unread",
+            engine,
+            readiness,
+            width: 360,
+            failures: [],
+            detail:
+              readiness === "not-installed"
+                ? "one short downloads line beside the download advice; Retry"
+                : "one sentence; no downloads line; Retry",
+          })
+        } finally {
+          await opened.close()
+        }
+      }
       for (const surface of ["setup", "first-use", "downloads"]) {
         const downloads = surface === "downloads"
         const firstUse = surface === "first-use"

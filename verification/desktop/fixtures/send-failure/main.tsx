@@ -26,11 +26,15 @@ import "../../../../src/desktop/styles.css"
 import "../../../../src/desktop/workspace/ui/chrome/chrome.css"
 import "../../../../src/desktop/workspace/ui/panes/panes.css"
 
-const surface = new URLSearchParams(location.search).get("surface")
+const params = new URLSearchParams(location.search)
+const surface = params.get("surface")
 const firstUse = surface === "first-use"
 const downloads = surface === "downloads"
 const setupCase = surface === "setup" || firstUse || downloads
-let readiness: "not-installed" | "needs-authentication" | "ready" = "not-installed"
+// `offers=failed`: the gateway could not list downloads.
+const offersFail = params.get("offers") === "failed"
+let readiness: "not-installed" | "not-configured" | "needs-authentication" | "ready" =
+  params.get("readiness") === "not-configured" ? "not-configured" : "not-installed"
 const state = {
   attempts: 0,
   copied: "",
@@ -62,9 +66,12 @@ const setup: AgentSetupSource | undefined = setupCase
       readiness: { read: async () => ({ ok: true, agents: { claude: readiness } }) },
       installations: {
         subscribe: () => () => {},
-        offers: async () => [
-          { agent: "claude", installed: state.installed, archiveBytes: 117_000_000 },
-        ],
+        offers: async () => {
+          if (offersFail) throw new Error("downloads could not be listed")
+          return [
+            { agent: "claude", installed: state.installed, archiveBytes: 117_000_000 },
+          ]
+        },
         install: async (agent) => {
           state.installs.push(agent)
           await new Promise<void>((resolve) => {
