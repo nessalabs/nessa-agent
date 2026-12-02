@@ -5122,8 +5122,8 @@ impl ConversationService {
         (asked, outcome)
     }
     /// `new_submission` is false for a retry of a submission the agent already
-    /// had. One found already settled then says nothing new, so its reply is
-    /// not recorded as if it had just been said.
+    /// had. One found already settled then says nothing new, so neither its
+    /// reply nor its sign-in outcome is reported as if it had just happened.
     async fn watch_receipt(
         &self,
         conversation: &ConversationId,
@@ -5138,7 +5138,9 @@ impl ConversationService {
         if let Some(_result) = completion.as_mut().now_or_never() {
             self.wake_thread_reports(conversation);
             let snapshot = live.agent.session_manager().snapshot().await;
-            self.report_sign_in(live.opened_agent, snapshot.as_ref(), &id);
+            if new_submission {
+                self.report_sign_in(live.opened_agent, snapshot.as_ref(), &id);
+            }
             let reply = completed_reply(snapshot.as_ref(), &id).filter(|_| new_submission);
             // Decided once whoever submitted it lets the conversation go.
             let service = self.clone();
