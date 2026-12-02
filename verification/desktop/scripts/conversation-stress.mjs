@@ -4978,7 +4978,6 @@ async function drivenUnderChangedRules(
   enrollment,
   failures,
 ) {
-  const { permissionTargets } = await import("@nessa/client")
   for (const [deny, asked] of [
     [["*"], false],
     [["no_such_tool"], true],
@@ -5010,24 +5009,14 @@ async function drivenUnderChangedRules(
           `revision ${policyRevision}, which denies every tool, asked the owner`,
         )
     } else {
-      let view
-      const waiting = await waitFor(async () => {
-        view = await readWithReviews(run.client, conversationId)
-        return view.permissions.length === 1
-      }, 30_000)
-      if (!waiting) {
-        failures.push(`revision ${policyRevision}, which denies no tool, asked nobody`)
-        return
-      }
-      const allow = view.permissions[0].options.find(
-        (each) =>
-          each.effect === "allow" && offeredLabel([each], "allow") === "Allow once",
-      )
-      if (!allow) {
-        failures.push(`revision ${policyRevision}'s review offers no Allow once`)
-        return
-      }
-      await run.client.conversation.answer(permissionTargets(view)[0], allow.id)
+      await run.exclusive(async () => {
+        await openStressConversation(
+          run.page,
+          conversationId,
+          await titleOf(run, conversationId),
+        )
+        await answerCard(run, conversationId, "allow", failures, "Report the rows")
+      })
     }
     const { turn, view } = await settled(
       run,
@@ -5045,6 +5034,14 @@ async function drivenUnderChangedRules(
       )
     if (view?.permissions?.length)
       failures.push(`a review is still open after revision ${policyRevision}'s turn`)
+    await run.exclusive(async () => {
+      await openStressConversation(
+        run.page,
+        conversationId,
+        await titleOf(run, conversationId),
+      )
+      await expectShown(run.page, expected, failures)
+    })
   }
 }
 
