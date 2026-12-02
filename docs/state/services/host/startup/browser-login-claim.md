@@ -50,14 +50,14 @@ model:
     LoadPage: The browser loads the web app with a GET that carries no Origin.
     BearerConnect: A client of today (the CLI, the desktop app, a loopback page)
       opens /session with its bearer token.
-    PortReused: The gateway is removed and another gateway's listener later gets the
-      port the browser's origin names.
+    PortReused: The nessa host open process ends and another gateway's browser
+      listener later gets the port the browser's origin names.
     Revoke: The browser credential is revoked.
     Tick: Time passes.
 modelCheck:
   sourceRevision: "f77badd841e430d3c09dbcd446e3c2f23ddbf0c2"
   checker: tlc-1.7.4
-  date: 2026-12-02T20:39:16.564Z
+  date: 2026-12-02T21:07:26.121Z
   config: tla/services/host/startup/BrowserLoginClaim.cfg
   modelDigest: 203a199be43b50be026c2dedc1ab2e752836b0028adc5fd153af2cbd3fa39c42
   states: 469
@@ -77,7 +77,7 @@ modelCheck:
 ---
 # Sign in a browser with a one-time login link
 
-`nessa host open <ssh-name>` asks the desktop host for the gateway's browser listener, which exists only from then on ([the forward page](../../desktop/workspace/ssh-forward.md#the-listener-stays-bound)), and opens the web app with a one-time login link: `http://127.0.0.1:<pB>/#login=<code>`. It asks the gateway over SSH, through the internal `nessa service` command, for a login code. The code lives two minutes, works once, and carries no credential. The link reaches the browser through a temporary 0600 html file that redirects, so the code is never in a command line. The page posts the code to `POST /browser/claim`, which consumes it, mints a browser credential, and sets a cookie session as [browser sign-in](sign-in-restore-renew-and-sign-out-in-the-browser.md) does after a pasted token. The code is in the fragment, so it never reaches a server log, and the page removes it from history. Pasting a token from `nessa auth token` still works.
+`nessa host open <ssh-name>` binds the gateway's browser listener and opens the web app with a one-time login link: `http://127.0.0.1:<pB>/#login=<code>`. The listener has one owner, the `nessa host open` process, for as long as it runs; the app does not open browser listeners. It joins connections through its own master to the gateway's unix socket, as [the app's forward](../../desktop/workspace/ssh-forward.md) does, using the same `nessa-ssh-forward` module, so both ends are sockets only it or the gateway can bind. Its port is freed when the gateway is removed, when the process exits (the person stops it, or the app that started it quits), and on reboot. It asks the gateway over SSH, through the internal `nessa service` command, for a login code. The code lives two minutes, works once, and carries no credential. The link is opened directly, so the code is briefly in the opener's command line; it is single-use and short-lived, and the earlier temporary html redirect is cut. The page posts the code to `POST /browser/claim`, which consumes it, mints a browser credential, and sets a cookie session as [browser sign-in](sign-in-restore-renew-and-sign-out-in-the-browser.md) does after a pasted token. The code is in the fragment, so it never reaches a server log, and the page removes it from history. Pasting a token from `nessa auth token` still works.
 
 Nothing here is built yet. The claim reuses today's sign-in path (`browser_session/entrypoint/http.rs`): the session store's insert and its abandoned-login cleanup, and the credential check on every use.
 
@@ -117,15 +117,15 @@ Consuming is one store step: it checks that the code is unused and unexpired, by
 
 ## Sessions and cookies
 
-A session lives in the store of the gateway that made it. Cookies are not separated by port, so the cookie's name carries the port (`nessa-local-session-<port>`): two gateways open in one browser on different ports do not overwrite each other's cookie. When a gateway is removed and another gateway's listener later gets the same port, the browser sends the old cookie to the new gateway; its store has no such session, so it refuses it. Each use also verifies the credential again, so revoking the browser credential ends its session at the next use. A revocation between the claim's mint and its insert can leave a session row for a moment; its first use removes it, and nothing is served on it.
+A session lives in the store of the gateway that made it. Cookies are not separated by port, so the cookie's name carries the port (`nessa-local-session-<port>`): two gateways open in one browser on different ports do not overwrite each other's cookie. When a `nessa host open` process ends and another gateway's browser listener later gets the same port, the browser sends the old cookie to the new gateway; its store has no such session, so it refuses it. Each use also verifies the credential again, so revoking the browser credential ends its session at the next use. A revocation between the claim's mint and its insert can leave a session row for a moment; its first use removes it, and nothing is served on it.
 
 ## Known risk: the laptop's loopback
 
-The browser's listener is plain http on the laptop's loopback, as with Jupyter or code-server over `ssh -L`. The desktop host holds it for as long as the gateway is registered, so no other program can take its port and read a code or a cookie sent to it ([the listener stays bound](../../desktop/workspace/ssh-forward.md#the-listener-stays-bound)). Two gaps remain. Any program running as the person can connect to the listener, as to any local server; it still needs a credential. After the gateway is removed the port is free, and a program that takes it can read the old cookie when the browser sends it; that cookie is good only at the gateway, which the program reaches only through access it already has. The model leaves such programs out.
+The browser's listener is plain http on the laptop's loopback, as with Jupyter or code-server over `ssh -L`. The `nessa host open` process holds it while it runs, and its forward ends at the gateway's unix socket on the host, so no other program, on the laptop or on the host, can take either end and read a code or a cookie sent through it. Two gaps remain. Any program running as the person can connect to the listener, as to any local server; it still needs a credential. After the process exits the port is free, and a program that takes it can read the old cookie when an open tab sends it; that cookie is good only at the gateway, which the program reaches only through access it already has. The model leaves such programs out.
 
 ## Example
 
-The person runs `nessa host open lab`. The desktop host binds `lab`'s browser listener at 51235, and the browser opens `http://127.0.0.1:51235/#login=…`. The page and its assets load with no `Origin`. The page posts the code with `Origin: http://127.0.0.1:51235` and `Host: 127.0.0.1:51235`. The claim is admitted, the code is consumed, a credential is minted, and the response sets `nessa-local-session-51235`. A second tab opened from the same link posts the same code and gets 401. A page on `http://127.0.0.1:3000` that posts to 51235 gets 403, and so does a page on `https://example.com`. The desktop app's `/session` connection with `Origin: tauri://localhost` and its bearer token is admitted as today. Days later the person removes `lab`, and another gateway's listener gets 51235; the old tab's next request carries `lab`'s cookie to that gateway, which does not know it.
+The person runs `nessa host open lab`. The command binds `lab`'s browser listener at 51235, and the browser opens `http://127.0.0.1:51235/#login=…`. The page and its assets load with no `Origin`. The page posts the code with `Origin: http://127.0.0.1:51235` and `Host: 127.0.0.1:51235`. The claim is admitted, the code is consumed, a credential is minted, and the response sets `nessa-local-session-51235`. A second tab opened from the same link posts the same code and gets 401. A page on `http://127.0.0.1:3000` that posts to 51235 gets 403, and so does a page on `https://example.com`. The desktop app's `/session` connection with `Origin: tauri://localhost` and its bearer token is admitted as today. The person stops the command; days later `nessa host open` for another gateway gets 51235; the old tab's next request carries `lab`'s cookie to that gateway, which does not know it.
 
 ## Failures
 
@@ -139,7 +139,7 @@ The person runs `nessa host open lab`. The desktop host binds `lab`'s browser li
 | The link is never opened | The code expires; no credential exists |
 | The credential is revoked after the session is made | Its next use removes it with reason `CredentialRevoked` |
 | Another gateway now answers at the browser's port | It refuses the cookie; the page asks for a new link |
-| A program on the laptop takes the browser's port after Remove | Known risk: it can read the old cookie |
+| A program on the laptop takes the browser's port after `nessa host open` exits | Known risk: it can read the old cookie |
 | The store is unavailable | 503; the page asks for a new link |
 | The reply cannot be sent | The session is removed as an abandoned login |
 

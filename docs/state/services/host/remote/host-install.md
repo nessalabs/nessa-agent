@@ -91,7 +91,7 @@ model:
 modelCheck:
   sourceRevision: "f77badd841e430d3c09dbcd446e3c2f23ddbf0c2"
   checker: tlc-1.7.4
-  date: 2026-12-02T20:49:37.389Z
+  date: 2026-12-02T21:01:12.584Z
   config: tla/services/host/remote/HostInstall.cfg
   modelDigest: 83bf4c6e1ab349cde658f8bc2a8cac143b701279ae46977cdcb1411b5b535a92
   states: 1526
@@ -198,8 +198,8 @@ step under the flock, and writes its receipt under `~/.nessa/host/receipts/`.
 A call still dies when it is killed or the machine reboots; the kernel then
 drops its flock.
 
-`nessa host add` also refuses `forwarding_disabled` (a real test forward
-fails) and `linger_disabled` (with the `sudo loginctl enable-linger $USER`
+`nessa host add` also refuses `forwarding_disabled` (a real test forward to
+a unix socket fails, which includes `AllowStreamLocalForwarding no`) and `linger_disabled` (with the `sudo loginctl enable-linger $USER`
 command) before it changes anything; the model leaves them out because they
 happen before the first `nessa service` call.
 
@@ -236,7 +236,10 @@ migrates the live data. The copy stays until the next successful update.
 ## The namespace flock
 
 One flock per namespace decides who may write the data directory (R18, R31).
-A running gateway holds it, and so does a `nessa service` call for every step
+It is the gateway's own flock: every gateway takes it at startup, the
+laptop's and the desktop app's as well as this one, and refuses
+`namespace_in_use` without it (R39: built in phase B, owned by
+`env/paths.rs`). A running gateway holds it, and so does a `nessa service` call for every step
 that copies or renames there: the cold copy, the rename aside, the copy-in.
 The desktop gateway, or a `nessa server` someone runs by hand, may try to
 start at any moment, and is refused `namespace_in_use` while anything holds

@@ -210,7 +210,7 @@ export const probes = [
     expectedRules: ["RegisterAfterHealth", "DoneAfterCommit"],
     mutate: (spec) =>
       spec.replace(
-        '          [] hrun # Target -> Refuse("health_mismatch") /\\ UNCHANGED conf\n',
+        '             [] hrun # Target -> Refuse("health_mismatch") /\\ UNCHANGED conf\n',
         "",
       ),
   },
@@ -221,7 +221,10 @@ export const probes = [
     name: "Mint on the status check alone, without naming the pinned gateway",
     expectedRules: ["MintOnPinned"],
     mutate: (spec) =>
-      spec.replace('  /\\ IF hgid = pin\n     THEN /\\ Effect("mint")', '  /\\ IF TRUE\n     THEN /\\ Effect("mint")'),
+      spec.replace(
+        '  /\\ IF hgid = pin\n     THEN /\\ Effect("mint")',
+        '  /\\ IF TRUE\n     THEN /\\ Effect("mint")',
+      ),
   },
   {
     document: operation,
@@ -229,8 +232,23 @@ export const probes = [
     expectedRules: ["MintOnPinned", "CredentialOfIdentity"],
     mutate: (spec) =>
       spec
-        .replace('  /\\ IF hgid = pin\n     THEN /\\ Effect("mint")', '  /\\ IF TRUE\n     THEN /\\ Effect("mint")')
-        .replace('          [] hgid # pin -> Refuse("identity_changed") /\\ UNCHANGED conf\n', ""),
+        .replace(
+          '  /\\ IF hgid = pin\n     THEN /\\ Effect("mint")',
+          '  /\\ IF TRUE\n     THEN /\\ Effect("mint")',
+        )
+        .replace(
+          '             [] hgid # pin -> Refuse("wrongGateway") /\\ UNCHANGED conf\n',
+          "",
+        ),
+  },
+  {
+    document: operation,
+    // The credential is sent before the ready reply, so the reply's id
+    // check cannot protect it: only an endpoint nobody else can bind does.
+    name: "Forward the ready check to a port on the host's shared loopback",
+    expectedRules: ["CredentialStaysHome"],
+    mutate: (spec) =>
+      spec.replace('Peers == {"gateway"}', 'Peers == {"gateway", "other"}'),
   },
   {
     document: operation,

@@ -8,9 +8,15 @@ export const probes = [
   {
     document: forward,
     name: "Unbind the listener while the master is down, as a forward owned by ssh does",
-    expectedRules: ["PortHeld", "RefusalIsReal"],
+    expectedRules: ["PortHeld", "CredentialStaysHome"],
     mutate: (spec) =>
       spec.replace(`ListenerFollowsMaster == FALSE`, `ListenerFollowsMaster == TRUE`),
+  },
+  {
+    document: forward,
+    name: "Forward to the gateway's TCP port on the host, which another user can bind while the gateway is down",
+    expectedRules: ["CredentialStaysHome"],
+    mutate: (spec) => spec.replace(`Target == "unix"`, `Target == "tcp"`),
   },
   {
     document: forward,
@@ -38,8 +44,8 @@ export const probes = [
     expectedRules: ["RemoveEndsAll"],
     mutate: (spec) =>
       spec.replace(
-        `  /\\ bound' = FALSE\n  /\\ entry' = "Gone"\n  /\\ UNCHANGED <<gen,`,
-        `  /\\ entry' = "Gone"\n  /\\ UNCHANGED <<bound, gen,`,
+        `  /\\ bound' = FALSE\n  /\\ Close(Conns)\n  /\\ UNCHANGED <<gen,`,
+        `  /\\ Close(Conns)\n  /\\ UNCHANGED <<bound, gen,`,
       ),
   },
   {
@@ -57,26 +63,49 @@ export const probes = [
     name: "Never stop after repeated fast failures",
     expectedRules: ["NoRetryWhileStopped"],
     mutate: (spec) =>
-      spec.replace(`           ELSE IF current /\\ fails + 1 >= K\n`, `           ELSE IF FALSE\n`),
-  },
-  {
-    document: forward,
-    name: "Retry after identity_changed",
-    expectedRules: ["IdentityChangedHolds"],
-    mutate: (spec) =>
       spec.replace(
-        `     ELSE entry' = "IdentityChanged" /\\ idSeen' = TRUE`,
-        `     ELSE entry' = "Idle" /\\ idSeen' = TRUE`,
+        `           ELSE IF current /\\ fails + 1 >= K\n`,
+        `           ELSE IF FALSE\n`,
       ),
   },
   {
     document: forward,
-    name: "Witness: a reinstalled host reaches identity_changed (rule replaced by its negation)",
+    name: "Connect again after authRefused or wrongGateway",
+    expectedRules: ["RefusalHolds"],
+    mutate: (spec) =>
+      spec.replace(
+        `  /\\ conn[c] = "idle" /\\ ~removed /\\ refusal = "none"`,
+        `  /\\ conn[c] = "idle" /\\ ~removed`,
+      ),
+  },
+  {
+    document: forward,
+    name: "Read the id before the credential, so a reinstalled host reads as wrongGateway",
     expectedRules: ["RefusalIsReal"],
     mutate: (spec) =>
       spec.replace(
-        `RefusalIsReal == entry = "IdentityChanged" => answeredBy = "gateway" /\\ hostId = "other"`,
-        `RefusalIsReal == entry # "IdentityChanged"`,
+        `              THEN {CASE hostGw = "fresh" -> "authRefused"`,
+        `              THEN {CASE hostGw = "fresh" -> "wrongGateway"`,
+      ),
+  },
+  {
+    document: forward,
+    name: "Witness: a reinstalled host reaches authRefused (rule replaced by its negation)",
+    expectedRules: ["RefusalIsReal"],
+    mutate: (spec) =>
+      spec.replace(
+        `RefusalIsReal == /\\ refusal = "authRefused" => hostGw = "fresh"`,
+        `RefusalIsReal == /\\ refusal # "authRefused"`,
+      ),
+  },
+  {
+    document: forward,
+    name: "Witness: a gateway with another id reaches wrongGateway (rule replaced by its negation)",
+    expectedRules: ["RefusalIsReal"],
+    mutate: (spec) =>
+      spec.replace(
+        `                 /\\ refusal = "wrongGateway" => hostGw = "copied"`,
+        `                 /\\ refusal # "wrongGateway"`,
       ),
   },
 ]

@@ -58,10 +58,11 @@ model:
       client checks both before any credential.
     Mint: nessa service credential, naming the pinned gateway, mints a credential
       for the client's key and revokes the key's earlier one, or refuses
-      identity_changed.
+      wrongGateway.
     Keeps: An update keeps the credential it already holds.
-    Ready: Through the listener, the gateway's authenticated ready reply names its
-      id and version; the client checks both.
+    Ready: Through the CLI's forward to the host gateway's socket, the client sends
+      its credential, then the gateway's ready reply names its id and version;
+      the client checks both.
     Register: The client registers the gateway under the pinned id.
     Rerun: The command runs again after a drop or a wait that ran out.
     Drop: The connection drops during a call, which never started or keeps running
@@ -75,9 +76,9 @@ model:
 modelCheck:
   sourceRevision: "f77badd841e430d3c09dbcd446e3c2f23ddbf0c2"
   checker: tlc-1.7.4
-  date: 2026-12-02T20:49:38.740Z
+  date: 2026-12-02T21:01:13.903Z
   config: tla/services/host/remote/RemoteOperation.cfg
-  modelDigest: 030c0234a938873fcc4613ac9e9c1120f3f05ec7d10e00235bc98ff88610c982
+  modelDigest: 279c38988d50fbe43811d458e6b6544f113ab546d264acb618700b4395d9b9cf
   states: 900
   held:
     - TypeOK
@@ -85,6 +86,7 @@ modelCheck:
     - RegisterAfterHealth
     - CredentialOfIdentity
     - MintOnPinned
+    - CredentialStaysHome
     - IdentityKept
     - OncePerRun
     - RegisteredCredentialLive
@@ -119,13 +121,13 @@ stateDiagram-v2
     Activating --> RolledBack: health_failed_rolled_back
     Activating --> Refused: busy
     StatusChecking --> Registering: pinned id runs the target
-    StatusChecking --> Refused: another id / identity_changed
+    StatusChecking --> Refused: another id / wrongGateway
     StatusChecking --> Refused: another version / health_mismatch
     Registering --> ReadyChecking: minted (add) or kept (update)
-    Registering --> Refused: mint finds another gateway / identity_changed
+    Registering --> Refused: mint finds another gateway / wrongGateway
     ReadyChecking --> Registering: pinned id at the target accepts the credential
-    ReadyChecking --> Refused: credential not held / credential_rejected
-    ReadyChecking --> Refused: another id / identity_changed, another version / health_mismatch
+    ReadyChecking --> Refused: credential not held / authRefused
+    ReadyChecking --> Refused: another id / wrongGateway, another version / health_mismatch
     Registering --> Done: registered under the pinned id
     Staging --> Refused: connection dropped / ssh_failed
     Activating --> Refused: connection dropped / ssh_failed
@@ -175,17 +177,25 @@ old version runs again on its own store, exactly as before).
 
 After activate, before any credential exists, the client runs `nessa service
 status` over ssh (R30). It gives the running version and the gateway id.
-Another id than the pin is `identity_changed` (a reinstalled host); another
+Another id than the pin is `wrongGateway` (a reinstalled host); another
 version is `health_mismatch` (another client rolled the host back meanwhile).
 Nothing is minted for a gateway that fails this.
 
-Then, with the credential, the client opens the gateway's listener through
-its forward and reads the authenticated ready reply, which again names the
-gateway id and version. A credential the gateway does not hold is
-`credential_rejected`; another id is `identity_changed`; another version is
-`health_mismatch`. This reply replaces a health check over pinned TLS: the
-credential proves the client to the gateway, and the reply shows the gateway
-is the pinned one at the target at this moment, not only at the status check.
+Then, with the credential, the CLI connects through its own forward (R38: a
+temporary ssh master it holds for the life of the command, from the same
+`nessa-ssh-forward` module the app uses). The forward targets the host
+gateway's unix socket, `$XDG_RUNTIME_DIR/nessa/<namespace>/gateway.sock`, in
+a 0700 directory (R34), never a TCP port on the host's loopback, which every
+user there shares. The client sends the credential first and only then reads
+the ready reply, so the id check cannot protect the credential: only an
+endpoint nobody else can bind does. The model has this as `Peers`, the one
+peer the forward can reach.
+
+The ready reply names the gateway id and version. Credential first, then id
+(R37): a credential the gateway does not hold is `authRefused` (a reinstalled
+host); another id is `wrongGateway`; another version is `health_mismatch`.
+This replaces a health check over pinned TLS, and shows the gateway is the
+pinned one at the target at this moment, not only at the status check.
 
 ## One credential, from the gateway it names
 
@@ -193,7 +203,7 @@ is the pinned one at the target at this moment, not only at the status check.
 <client> --gateway <id>` mints one for this client's key and revokes the
 key's earlier one, so a credential minted on a connection that then dropped
 never stays live. The call names the pinned id and the host checks it under
-its flock, refusing `identity_changed`: the status check came earlier, and a
+its flock, refusing `wrongGateway`: the status check came earlier, and a
 reinstall can fall in between. `nessa host update` mints nothing: it keeps
 the credential the client already holds, so an update that drops cannot
 revoke the credential the app uses.
@@ -212,7 +222,7 @@ connection drops; the run says `ssh_failed`. Activate goes on and commits v2.
 The person runs the command again while activate still waits for health: the
 probe finds the flock held and waits. The flock frees, the probe finds v2
 current, status shows the pinned id running v2, the run keeps its credential,
-the gateway's ready reply through the listener names the pinned id at v2, the
+the gateway's ready reply through the CLI's forward names the pinned id at v2, the
 run updates the registration to v2, and says Done.
 
 ## What Done means
@@ -231,8 +241,8 @@ still at that version now: another client can roll it back a moment later.
 | Work running at the drain | `busy` | run again later, or `--wait` |
 | New version unhealthy | `health_failed_rolled_back` | the old version runs as before |
 | Another version in status or the ready reply | `health_mismatch` | nothing registered |
-| Host reinstalled before the mint or the ready reply | `identity_changed` | remove the host and add it again |
-| Host reinstalled after the mint | `credential_rejected` | remove the host and add it again |
+| Host reinstalled before the mint or the ready reply | `wrongGateway` | remove the host and add it again |
+| Host reinstalled after the mint | `authRefused` | remove the host and add it again |
 
 ## What the model checks
 
@@ -245,15 +255,17 @@ two faults (drops or wait timeouts), and one act by someone else: a reinstall
 or another client's rollback. Fetch and upload refusals that never touch the
 host, `shared_home`, registering a desktop-managed gateway already on the
 host (`desktop_gateway_present`), and the prerequisite refusals at add
-(`forwarding_disabled`, `linger_disabled`, which come before any change) are
-left out.
+(`forwarding_disabled`, which also covers `AllowStreamLocalForwarding no`
+since the forward targets a unix socket, and `linger_disabled`, which come
+before any change) are left out.
 
 | Rule | What it means |
 | --- | --- |
 | `CallsNeverCollide` | A call is sent only when no earlier call holds the flock. |
 | `RegisterAfterHealth` | A registration for the target follows a ready reply that answered exactly the target. |
 | `CredentialOfIdentity` | The pinned id is the gateway whose ready reply was confirmed, and that gateway minted the registered credential. |
-| `MintOnPinned` | Nothing is minted on a gateway other than the pinned one. |
+| `MintOnPinned` | The client never holds a credential minted by a gateway other than the one it pinned. |
+| `CredentialStaysHome` | The credential is only ever sent to the gateway that owns the namespace. |
 | `IdentityKept` | A host registered for one gateway is never re-registered for another. |
 | `OncePerRun` | A run registers at most once. |
 | `RegisteredCredentialLive` | While the host keeps its identity, the credential the client holds stays live. |
@@ -268,21 +280,22 @@ the last run must outwait the call it finds. If the person's wait bound is
 shorter than the longest step, every run can time out, and nothing converges
 until a run outwaits it.
 
-Several rules hold by construction, from a guard on one step. Each has a
-control that removes the guard, except two, said below:
+Several rules hold by construction, from a guard on one step or a fixed
+endpoint. Each has a control that removes it, except two, said below:
 
 | Rule | Held by | Control |
 | --- | --- | --- |
 | `CallsNeverCollide` | the probe waits while the flock is held | a probe that goes on |
 | `MintOnPinned` | the mint call names the pinned id and the host checks it | minting on the status check alone |
+| `CredentialStaysHome` | the forward targets the owned socket | forwarding to a port on the host's shared loopback |
 | `OncePerRun` | register ends the run | none: no other step registers |
 | `IdentityKept` | the ready reply authenticates with the held credential | none: with the pin taken from status instead of the registry, a reinstalled gateway still rejects the update's credential, so this check alone holds it |
 
-Eight negative controls each remove one guard and break their rule: a probe
+Nine negative controls each remove one guard and break their rule: a probe
 that goes on while a call holds the flock, accepting a ready reply of any
 version, minting on the status check alone (a reinstall between status and
 the mint), checking the gateway id neither at the mint nor in the ready reply,
-minting on update, minting without revoking, resuming a re-run at the status
+forwarding the ready check to a loopback port, minting on update, minting without revoking, resuming a re-run at the status
 check, and replacing `DoneAfterCommit` with "the host is current now", the
 plan's first wording; another client's rollback breaks it, which is why Done
 is a receipt. A control for `Converges` (a stage that refuses a version
