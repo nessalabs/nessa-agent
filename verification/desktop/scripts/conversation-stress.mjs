@@ -2243,12 +2243,6 @@ async function traceWhileLive(run, failures) {
  * conversation's pane menu, and waits for its transcript to say it is drawn
  * that way.
  */
-/**
- * A restarted gateway starts with its vault locked, and the window asks to
- * unlock it once it is back, as at launch. A person types the passphrase
- * then, so the step that restarted it does too, and the next step is not
- * covered by the prompt.
- */
 async function unlockAfterRestart(run) {
   const state = await run.client.vault
     .status()
@@ -2262,10 +2256,6 @@ async function unlockAfterRestart(run) {
   await unlockVault(run.page)
 }
 
-/**
- * A step ends with no dialog open: one left behind covers the window, and the
- * next step fails on a click it never got, far from the step that opened it.
- */
 async function noDialogLeftOpen(page, failures) {
   const open = page.locator('[data-slot="dialog-overlay"][data-state="open"]')
   if (await waitFor(async () => (await open.count()) === 0, 3_000)) return

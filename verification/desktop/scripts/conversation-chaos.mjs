@@ -174,9 +174,6 @@ const EXPECTED_FOR = {
   mode: new Set(["approval_mode_not_applied", "approval_mode_unavailable"]),
   answer: new Set(["conversation_closed"]),
   stop: new Set(["conversation_closed"]),
-  // A read that meets an owner the gateway is closing, or keeps after a
-  // selection change it could not confirm, is refused as closed until that
-  // cleanup is confirmed. The final reads must still open every conversation.
   read: new Set(["conversation_closed"]),
   // Another client deleted the same file first.
   unpublish: new Set([

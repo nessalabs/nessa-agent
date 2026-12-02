@@ -1,4 +1,11 @@
+import { tsImport } from "tsx/esm/api"
+
 import { css, names, preferenceEvents, selectorFor, storage } from "./selectors.mjs"
+
+const { bounds } = await tsImport(
+  "../../../../packages/nessa-client/src/generated/product.ts",
+  import.meta.url,
+)
 
 /** Read semantic chat identities even after the renderer replaces UUIDs with titles. */
 export function chatIdentityTexts(nodes) {
@@ -48,13 +55,8 @@ export async function clearStarredModels(page) {
   )
 }
 
-/**
- * The title the gateway lists for a chat whose first message is `text`: its
- * first 48 characters (`ConversationTitle::MAX_CHARS`), so a row is found by
- * a message longer than that too.
- */
 export function listedTitle(text) {
-  return [...text].slice(0, 48).join("").trimEnd()
+  return [...text].slice(0, bounds.maxConversationRenameCharacters).join("").trimEnd()
 }
 
 /** Reads the focused window conversation's identity, once its row is published. */
