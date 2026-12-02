@@ -517,6 +517,10 @@ import {
 } from "../../../scripts/mcp-test-server/local-gateway.mjs"
 import { turnEnded } from "../../../scripts/mcp-test-server/evidence.mjs"
 import {
+  OPENCODE_RESOURCE,
+  OPENCODE_RESOURCE_TEXT,
+} from "../../../scripts/mcp-test-server/scripted-scenario.mjs"
+import {
   SAYS,
   STREAM_HOLD_MS,
   STREAM_WORDS,
@@ -536,6 +540,7 @@ import {
   RAISE_REVIEWS,
   PROVIDER_REVIEW,
   PROVIDER_TOOL,
+  OPENCODE_REVIEW,
   PUBLISHED_PATH,
   streamWord,
   stressScenario,
@@ -5196,31 +5201,41 @@ const steps = {
 
     const action = prompt(run, STRESS.providerTool, step, ` ${run.engine}`)
     const seen = await send(run, id, action, failures)
-    const needsApproval = step.agent !== "opencode"
-    let reviewedToolId
-    if (needsApproval) {
-      const matches = (review, turn) =>
-        review.executionId === turn?.executionId && review.title === PROVIDER_REVIEW
-      const waiting = await untilTurn(
-        run,
-        id,
-        { text: action },
-        (turn, view) => view.permissions.some((review) => matches(review, turn)),
-        30,
-      )
-      const review = waiting.view?.permissions.find((each) => matches(each, waiting.turn))
-      if (!review) {
-        failures.push("the tool request did not open a review on its execution")
-        return
-      }
-      reviewedToolId = review.toolId
-      if (
-        !(await answerCard(run, id, "allow", failures, PROVIDER_REVIEW, {
-          review: review.review,
-        }))
-      )
-        return
+    const opencode = step.agent === "opencode"
+    const reviewTitle = opencode ? OPENCODE_REVIEW : PROVIDER_REVIEW
+    const matches = (review, turn) =>
+      review.executionId === turn?.executionId && review.title === reviewTitle
+    const waiting = await untilTurn(
+      run,
+      id,
+      { text: action },
+      (turn, view) => view.permissions.some((review) => matches(review, turn)),
+      30,
+    )
+    const review = waiting.view?.permissions.find((each) => matches(each, waiting.turn))
+    if (!review) {
+      failures.push("the tool request did not open a review on its execution")
+      return
     }
+    const reviewedToolId = review.toolId
+    const asked = opencode ? JSON.parse(review.argumentsJson ?? "null") : null
+    if (
+      opencode &&
+      !(
+        review.toolName === OPENCODE_REVIEW &&
+        asked?.server === OPENCODE_RESOURCE.server &&
+        asked?.uri === OPENCODE_RESOURCE.uri
+      )
+    ) {
+      failures.push("the OpenCode review did not name the MCP server and resource")
+      return
+    }
+    if (
+      !(await answerCard(run, id, "allow", failures, reviewTitle, {
+        review: review.review,
+      }))
+    )
+      return
     const { view: before, turn: toolTurn } = await settled(
       run,
       id,
@@ -5233,13 +5248,10 @@ const steps = {
       (tool) =>
         tool.executionId === toolTurn?.executionId &&
         tool.status === "completed" &&
-        (needsApproval
-          ? tool.toolId === reviewedToolId &&
-            tool.mcp?.server === SERVER &&
-            tool.mcp.tool === PROVIDER_TOOL
-          : tool.kind === "read" &&
-            tool.title === "Read stress-fixture.txt" &&
-            tool.details.includes("OpenCode stress fixture read.")),
+        tool.toolId === reviewedToolId &&
+        (opencode
+          ? tool.details.includes(OPENCODE_RESOURCE_TEXT)
+          : tool.mcp?.server === SERVER && tool.mcp.tool === PROVIDER_TOOL),
     )
     const toolReply = (toolTurn?.parts ?? []).map((part) => part.text ?? "").join("")
     if (done?.length !== 1 || before.permissions.length !== 0) {
