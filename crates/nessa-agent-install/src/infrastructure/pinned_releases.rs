@@ -144,10 +144,10 @@ pub enum PinFileError {
         platform: ReleasePlatform,
         requirements: ReleaseRequirements,
     },
-    /// One agent has two releases naming the same archive. One archive is one
-    /// build, so the two disagree about something that cannot differ — and the
-    /// store keys an installation by that digest, so it could not keep them
-    /// apart if it tried.
+    /// One agent has two releases naming the same archive but describing it
+    /// differently. One archive is one build, so the two disagree about
+    /// something that cannot differ — and the store keys an installation by
+    /// that digest, so it could not keep them apart if it tried.
     ArchivePinnedTwice { agent: String, digest: String },
 }
 
@@ -287,13 +287,13 @@ fn releases_in(document: &str, agent: &AgentName) -> Result<Vec<PinnedRelease>, 
             });
         }
         // The digest is the identity of a build, and the store keys an
-        // installation by it: two releases naming one archive would be two
-        // descriptions of the same bytes, with one directory between them and
-        // nothing to say which description the file there belongs to.
-        if releases[..index]
-            .iter()
-            .any(|earlier| earlier.archive_digest() == release.archive_digest())
-        {
+        // installation by it. One archive may serve several platforms (a
+        // universal macOS build runs on both architectures), so two releases
+        // may name it only when they describe it the same way apart from the
+        // platform: then the directory's files belong to either description.
+        if releases[..index].iter().any(|earlier| {
+            earlier.archive_digest() == release.archive_digest() && !same_build(earlier, release)
+        }) {
             return Err(PinFileError::ArchivePinnedTwice {
                 agent: agent.to_string(),
                 digest: release.archive_digest().as_str().to_owned(),
@@ -301,6 +301,16 @@ fn releases_in(document: &str, agent: &AgentName) -> Result<Vec<PinnedRelease>, 
         }
     }
     Ok(releases)
+}
+
+/// Whether two releases describe one build, differing only in the platform
+/// they are offered to.
+fn same_build(a: &PinnedRelease, b: &PinnedRelease) -> bool {
+    a.version() == b.version()
+        && a.requirements() == b.requirements()
+        && a.archive_url() == b.archive_url()
+        && a.archive_size() == b.archive_size()
+        && a.contents() == b.contents()
 }
 
 /// Turn one documented release into a pin, applying the domain's rules.
