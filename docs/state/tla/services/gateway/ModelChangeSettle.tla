@@ -6,8 +6,8 @@
 \* The change is a request kept in metadata: pending from before the native
 \* call until it is finished, applied or not. Between the native call and the
 \* finish the two facts differ, so a pending request must be settled before
-\* any agent opens. Finishing an applied change also claims the conversation's
-\* usage-limit plan; that claim is optimistic, and a turn moving the history
+\* any agent opens: every opening path recovers it first. Finishing an
+\* applied change also claims the conversation's usage-limit plan; that claim is optimistic, and a turn moving the history
 \* in between makes it refuse. A refused claim is read again and asked again
 \* up to Attempts times; a turn moves the history at most Moves times.
 EXTENDS Naturals
@@ -83,12 +83,21 @@ Recover ==
   /\ req' = IF sdk = "new" THEN "applied" ELSE "notApplied"
   /\ UNCHANGED <<sdk, native, tries, moved, answer, opened>>
 
-\* An agent opens from metadata's model: never while a change is pending.
+\* An agent opens from metadata's model. Every opening path (a send, a
+\* read, a selection change, startup resumption) runs recovery first, so a
+\* change still pending once its command answered is settled before the
+\* agent is prepared. While its command is still running, that command holds
+\* the live agent and nothing opens another.
 Open ==
   /\ opened = "none"
-  /\ req # "pending"
-  /\ opened' = IF meta = sdk THEN "ok" ELSE "refused"
-  /\ UNCHANGED <<meta, sdk, req, native, tries, moved, answer>>
+  /\ req = "pending" => answer # "none"
+  /\ LET settled == IF req = "pending" THEN sdk ELSE meta
+     IN /\ meta' = settled
+        /\ req' = IF req = "pending"
+                     THEN IF sdk = "new" THEN "applied" ELSE "notApplied"
+                     ELSE req
+        /\ opened' = IF settled = sdk THEN "ok" ELSE "refused"
+  /\ UNCHANGED <<sdk, native, tries, moved, answer>>
 
 Next ==
   \/ Begin \/ Native \/ Claim \/ GiveUp \/ Refused \/ Lost

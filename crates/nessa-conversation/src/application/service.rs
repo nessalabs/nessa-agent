@@ -2171,15 +2171,6 @@ impl ConversationService {
         if self.inner.metadata.pending_mode_change(id).await?.is_some() {
             return Err(ConversationError::ApprovalModeUncertain.into());
         }
-        if self
-            .inner
-            .metadata
-            .pending_model_change(id)
-            .await?
-            .is_some()
-        {
-            return Err(ConversationError::ModelChangeUncertain.into());
-        }
         self.resolve_unchecked_opening(id, caller, open).await
     }
     async fn resolve_unchecked(

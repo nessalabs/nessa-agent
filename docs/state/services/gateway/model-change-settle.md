@@ -19,9 +19,9 @@ model:
   config: tla/services/gateway/ModelChangeSettle.cfg
 modelCheck:
   checker: tlc-1.7.4
-  date: 2026-12-02T08:55:47.554Z
+  date: 2026-12-02T09:08:31.576Z
   config: tla/services/gateway/ModelChangeSettle.cfg
-  modelDigest: 06bccafe1673b461606ca547c8cb27abed9d67b9db9c4b37b5d2deb8b57b6ae3
+  modelDigest: 5ec68abc361f42cad409aa9a4aeaf9e1635fa0704335ddbcbb9c6f908adbfae7
   states: 32
   held:
     - TypeOK
@@ -56,13 +56,13 @@ stateDiagram-v2
 
 ## Why each step is there
 
-- **Nothing opens while a change is pending.** Between the native call and
-  the finish, the history may already hold the new model while metadata still
-  names the old one. Every opening that goes through the checked path is
-  refused `model_change_uncertain` until the change is settled, exactly as a
-  pending access-mode change refuses one. Sends, steers, notes, reads and
-  selection changes run recovery first, under the conversation's selection
-  lock, so they settle it rather than meet the refusal.
+- **Recovery runs before an opening.** Between the native call and the
+  finish, the history may already hold the new model while metadata still
+  names the old one. Sends, steers, notes, reads, selection changes and
+  startup resumption run recovery first, under the conversation's selection
+  lock, so a change whose command has answered is settled before an agent is
+  prepared. While the command is still running it holds the live agent, so
+  nothing opens another.
 - **A lost race is not an uncertain change.** Applying a model invalidates the
   conversation's usage-limit plan with an optimistic claim on its history
   fence. A turn that moved the history between the read and the claim makes
@@ -80,4 +80,4 @@ agent applied is answered applied while the history moved fewer times than
 the attempts allow, and that a settled change leaves metadata naming the
 history's model. The negative controls are in
 [gateway-host.mjs](../../../../scripts/state-docs/probes/gateway-host.mjs):
-opening while a change is pending, and giving up on the first refused claim.
+opening without settling a pending change, and giving up on the first refused claim.

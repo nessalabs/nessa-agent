@@ -856,12 +856,12 @@ export const probes = [
   },
   {
     document: "gateway-model-change-settle",
-    name: "Open an agent while a model change is pending",
+    name: "Open an agent without settling a pending model change",
     expectedRules: ["NoWrongModelOpen"],
     mutate: (spec) =>
       spec.replace(
-        '  /\\ opened = "none"\n  /\\ req # "pending"\n',
-        '  /\\ opened = "none"\n',
+        '  /\\ LET settled == IF req = "pending" THEN sdk ELSE meta',
+        "  /\\ LET settled == meta",
       ),
   },
   {
