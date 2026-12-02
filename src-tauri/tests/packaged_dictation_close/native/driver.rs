@@ -433,7 +433,7 @@ pub(super) fn exercise(
     assert_window(window, true, true)?;
     check(
         evaluate(window, "window.fixtureMarker()")? == marker,
-        "routed reopen changed document unexpectedly",
+        "shared show changed the document unexpectedly",
     )?;
     Ok(())
 }

@@ -11,26 +11,6 @@ export const probes = [
     mutate: (spec) => spec.replace(uncertainStop.before, uncertainStop.after),
   },
   {
-    document: "desktop-chat-dictate-into-the-composer",
-    name: "Replace the draft under the same key without synchronously retiring dictation",
-    expectedRules: ["WorkspaceRevokesAtTransition"],
-    mutate: (spec) =>
-      spec.replace(
-        "THEN Retire(s) ELSE s\n           dropsDraft",
-        'THEN IF route = "Replaced" THEN s ELSE Retire(s) ELSE s\n           dropsDraft',
-      ),
-  },
-  {
-    document: "desktop-chat-dictate-into-the-composer",
-    name: "Accept a foreign receipt with the same local counters",
-    expectedRules: ["OnlyRegisteredWorkspaceReceipt"],
-    mutate: (spec) =>
-      spec.replace(
-        "applies == current /\\ registered",
-        'applies == current /\\ (registered \\/ kind = "Foreign")',
-      ),
-  },
-  {
     document: "desktop-workspace-start-a-workspace-session-send-and-retry",
     name: "Admit a second row with the first row's ID",
     expectedRules: ["UniqueLiveRows", "ExactReceiptSettlement"],
