@@ -40,9 +40,15 @@ impl SignInEvidence {
         }
     }
 
-    /// Whether this replaces `kept`: only a turn settled later does.
+    /// Whether this replaces `kept`: a turn settled later does, and of two
+    /// settled in the same millisecond one that worked outranks a refusal,
+    /// whichever arrives first.
     pub fn replaces(&self, kept: Option<&Self>) -> bool {
-        kept.is_none_or(|kept| self.settled_at_ms > kept.settled_at_ms)
+        kept.is_none_or(|kept| self.rank() > kept.rank())
+    }
+
+    fn rank(&self) -> (u64, bool) {
+        (self.settled_at_ms, self.refusal.is_none())
     }
 
     /// Whether the kept turn was refused for sign-in and the credential is

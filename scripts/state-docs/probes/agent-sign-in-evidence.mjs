@@ -1,11 +1,21 @@
 export const probes = [
   {
     document: "gateway-agent-sign-in-evidence",
+    name: "Let whichever same-moment report arrives first stand",
+    expectedRules: ["SameMomentWorkedWins"],
+    mutate: (spec) =>
+      spec.replace(
+        '    \\/ o.at = e.at /\\ o.kind = "worked" /\\ e.kind = "refused"',
+        "    \\/ FALSE",
+      ),
+  },
+  {
+    document: "gateway-agent-sign-in-evidence",
     name: "Let an older turn's report replace a newer one",
     expectedRules: ["KeepsNewest"],
     mutate: (spec) =>
       spec.replace(
-        "    /\\ evidence' = IF o.at > evidence.at",
+        "    /\\ evidence' = IF Outranks(o, evidence)",
         "    /\\ evidence' = IF TRUE",
       ),
   },

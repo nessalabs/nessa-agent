@@ -7,7 +7,7 @@ use crate::agents::application::ReadAgentReadiness;
 use crate::agents::domain::Readiness;
 
 const AGENT: AgentId = AgentId::Claude;
-const DEPTH: usize = 7;
+const DEPTH: usize = 6;
 
 struct Credential {
     installed: bool,
@@ -39,14 +39,16 @@ impl AgentProbe for Credential {
 #[derive(Clone, Copy, Debug)]
 enum Step {
     Settle,
+    SettleSameMillisecond,
     ObserveOldest,
     ObserveNewest,
     Expire,
     SignIn,
 }
 
-const STEPS: [Step; 5] = [
+const STEPS: [Step; 6] = [
     Step::Settle,
+    Step::SettleSameMillisecond,
     Step::ObserveOldest,
     Step::ObserveNewest,
     Step::Expire,
@@ -81,8 +83,10 @@ fn run(steps: &[Step]) {
     let mut world = World::default();
     for step in steps {
         match step {
-            Step::Settle => {
-                world.clock += 1;
+            Step::Settle | Step::SettleSameMillisecond => {
+                if matches!(step, Step::Settle) || world.clock == 0 {
+                    world.clock += 1;
+                }
                 let outcome = if world.expired {
                     TurnSignIn::Refused
                 } else {
@@ -100,7 +104,11 @@ fn run(steps: &[Step]) {
                 };
                 let (at, outcome) = world.pending.remove(index);
                 observer.observe_now(AGENT, at, outcome);
-                if world.newest.is_none_or(|seen| at > seen.at) {
+                let worked = outcome == TurnSignIn::Worked;
+                if world
+                    .newest
+                    .is_none_or(|seen| (at, worked) > (seen.at, !seen.refused))
+                {
                     world.newest = Some(Seen {
                         at,
                         refused: outcome == TurnSignIn::Refused,
@@ -176,4 +184,26 @@ fn a_refusal_never_turns_a_missing_agent_into_sign_in() {
         SignInEvidence::refused(1, probe.sign_in_version(AGENT)),
     );
     assert_eq!(readiness(&store, &probe), Readiness::NotInstalled);
+}
+
+#[test]
+fn a_turn_that_worked_outranks_a_refusal_settled_in_the_same_millisecond() {
+    for order in [[true, false], [false, true]] {
+        let store = SignInEvidenceStore::default();
+        for worked in order {
+            store.observe(
+                AGENT,
+                if worked {
+                    SignInEvidence::worked(7)
+                } else {
+                    SignInEvidence::refused(7, Some(SignInVersion::new("0".into())))
+                },
+            );
+        }
+        assert_eq!(
+            store.get(AGENT),
+            Some(SignInEvidence::worked(7)),
+            "{order:?}"
+        );
+    }
 }

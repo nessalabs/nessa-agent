@@ -27,17 +27,20 @@ model:
       already kept replaces it.
     Expire: The credential stops working without changing, as an expired OAuth login
       that cannot be refreshed does.
+    SettleSameMoment: Another turn on the agent settles in the same millisecond as
+      the last one, as two conversations can.
     SignIn: The person signs in again, which writes a new credential version.
 diagramLinks: {}
 modelCheck:
   checker: tlc-1.7.4
-  date: 2026-12-02T08:44:50.418Z
+  date: 2026-12-02T09:22:03.776Z
   config: tla/services/gateway/AgentSignInEvidence.cfg
-  modelDigest: 3e427ba58662e53f82946c86dd3799daa965602e142a1d71875403d531d9efd5
-  states: 1242
+  modelDigest: d93a6010fed011c8ac4fe300cdb84033137045e57edbb4f3126b1e32d7fa8704
+  states: 822
   held:
     - TypeOK
     - KeepsNewest
+    - SameMomentWorkedWins
     - WorkedMeansReady
     - RefusedUnchangedMeansNeeds
     - SignInClears
@@ -95,6 +98,9 @@ stateDiagram-v2
 
 - **KeepsNewest**: the kept turn is the newest one observed, whatever order
   the reports arrived in.
+- **SameMomentWorkedWins**: of turns settled in the same millisecond, one
+  that worked outranks a refusal, whichever report arrives first, so a tie
+  never leaves setup saying sign in after a turn worked.
 - **WorkedMeansReady**: after a turn that ran, the evidence never says sign in.
 - **RefusedUnchangedMeansNeeds**: after a sign-in refusal, setup says sign in
   until the credential changes.
