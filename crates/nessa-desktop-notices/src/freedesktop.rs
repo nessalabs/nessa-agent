@@ -10,10 +10,12 @@
 //!
 //! The service keeps no names across a restart of this app, so a notice a
 //! previous run left up cannot be found again: `withdraw_all` closes only this
-//! run's. Each notice is posted to stay until it is closed, which its owner
+//! run's. Nor can a notice whose `Notify` got no answer in time: it may show,
+//! but its number is unknown, so taking it back is refused for the rest of
+//! the run rather than reported done. Each notice is posted to stay until it is closed, which its owner
 //! does when what it says no longer holds.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
@@ -38,6 +40,8 @@ type Connect = dyn Fn() -> zbus::Result<Connection> + Send + Sync;
 struct Shown {
     by_notice: HashMap<NoticeId, u32>,
     target_by_number: HashMap<u32, String>,
+    /// Posted with no answer: may show under a number never learned.
+    unconfirmed: HashSet<NoticeId>,
 }
 
 impl Shown {
@@ -219,23 +223,30 @@ impl NoticeCenter for FreedesktopNotices {
         } else {
             notice.body().to_owned()
         };
-        let number = self
-            .call(|proxy| {
-                proxy.call::<_, _, u32>(
-                    "Notify",
-                    &(
-                        self.app_name.as_str(),
-                        replaces,
-                        self.icon.as_str(),
-                        notice.title(),
-                        body,
-                        vec![DEFAULT_ACTION, "Open"],
-                        hints,
-                        NEVER_EXPIRES,
-                    ),
-                )
-            })
-            .map_err(|error| error.to_string())?;
+        let posted = self.call(|proxy| {
+            proxy.call::<_, _, u32>(
+                "Notify",
+                &(
+                    self.app_name.as_str(),
+                    replaces,
+                    self.icon.as_str(),
+                    notice.title(),
+                    body,
+                    vec![DEFAULT_ACTION, "Open"],
+                    hints,
+                    NEVER_EXPIRES,
+                ),
+            )
+        });
+        let number = match posted {
+            Ok(number) => number,
+            Err(error) => {
+                if !matches!(error, zbus::Error::MethodError(..) | zbus::Error::FDO(_)) {
+                    lock(&self.shown).unconfirmed.insert(notice.id().clone());
+                }
+                return Err(error.to_string());
+            }
+        };
         let mut shown = lock(&self.shown);
         if let Some(previous) = shown.by_notice.insert(notice.id().clone(), number) {
             shown.target_by_number.remove(&previous);
@@ -247,14 +258,16 @@ impl NoticeCenter for FreedesktopNotices {
     }
 
     fn withdraw(&self, id: &NoticeId) -> Result<(), String> {
-        let Some(number) = lock(&self.shown).by_notice.get(id).copied() else {
-            // Never shown, or the person already dismissed it.
-            return Ok(());
-        };
-        self.call(|proxy| proxy.call::<_, _, ()>("CloseNotification", &(number,)))
-            .map_err(|error| error.to_string())?;
-        // Forgotten only once it is closed, so a failed close is tried again.
-        lock(&self.shown).forget_number(number);
+        let number = lock(&self.shown).by_notice.get(id).copied();
+        if let Some(number) = number {
+            self.call(|proxy| proxy.call::<_, _, ()>("CloseNotification", &(number,)))
+                .map_err(|error| error.to_string())?;
+            // Forgotten only once it is closed, so a failed close is tried again.
+            lock(&self.shown).forget_number(number);
+        }
+        if lock(&self.shown).unconfirmed.contains(id) {
+            return Err(UNCONFIRMED.to_owned());
+        }
         Ok(())
     }
 
@@ -269,9 +282,15 @@ impl NoticeCenter for FreedesktopNotices {
                 Err(error) => missed = Some(error.to_string()),
             }
         }
+        if missed.is_none() && !lock(&self.shown).unconfirmed.is_empty() {
+            missed = Some(UNCONFIRMED.to_owned());
+        }
         missed.map_or(Ok(()), Err)
     }
 }
+
+const UNCONFIRMED: &str =
+    "the notification service never answered a post, so that notice may still show";
 
 #[cfg(test)]
 mod tests {
@@ -301,6 +320,7 @@ mod tests {
         next: u32,
         markup: bool,
         calls: mpsc::Sender<Call>,
+        answer_after: Duration,
     }
 
     #[interface(name = "org.freedesktop.Notifications")]
@@ -323,6 +343,7 @@ mod tests {
                 body,
                 expires: expire_timeout,
             });
+            std::thread::sleep(self.answer_after);
             if replaces_id != 0 {
                 return replaces_id;
             }
@@ -395,6 +416,10 @@ mod tests {
     }
 
     fn fixture_reading_markup(markup: bool) -> Fixture {
+        fixture_with(markup, Duration::ZERO, CALL_TIMEOUT)
+    }
+
+    fn fixture_with(markup: bool, answer_after: Duration, timeout: Duration) -> Fixture {
         let bus = private_bus();
         let (calls_send, calls) = mpsc::channel();
         let service = ConnectionBuilder::address(bus.address.as_str())
@@ -407,6 +432,7 @@ mod tests {
                     next: 0,
                     markup,
                     calls: calls_send,
+                    answer_after,
                 },
             )
             .unwrap()
@@ -417,7 +443,7 @@ mod tests {
         let notices = FreedesktopNotices::new(
             Box::new(move || {
                 ConnectionBuilder::address(address.as_str())?
-                    .method_timeout(CALL_TIMEOUT)
+                    .method_timeout(timeout)
                     .build()
             }),
             "Nessa",
@@ -447,6 +473,15 @@ mod tests {
     }
 
     const WAIT: Duration = Duration::from_secs(5);
+
+    #[test]
+    fn a_post_with_no_answer_is_never_reported_taken_back() {
+        let fixture = fixture_with(true, Duration::from_secs(2), Duration::from_millis(300));
+        assert!(fixture.notices.post(&notice("c", "p")).is_err());
+        assert!(fixture.notices.withdraw(notice("c", "p").id()).is_err());
+        assert!(fixture.notices.withdraw_all().is_err());
+        assert!(fixture.notices.withdraw(notice("other", "p").id()).is_ok());
+    }
 
     #[test]
     fn a_running_service_allows_notices() {
