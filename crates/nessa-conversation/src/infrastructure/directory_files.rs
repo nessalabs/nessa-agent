@@ -4,7 +4,7 @@
 //! the walk cannot lead outside: the open through the held parent refuses
 //! it. Special files are refused without blocking. This adapter returns
 //! facts and I/O errors; every allow and deny is the application's.
-use crate::application::{DirectoryEntry, DirectoryFiles, WalkRefusal, WalkedPath};
+use crate::application::{DirectoryFiles, WalkRefusal, WalkedPath};
 
 pub struct LocalDirectoryFiles;
 
@@ -28,6 +28,7 @@ impl DirectoryFiles for LocalDirectoryFiles {
 #[cfg(unix)]
 mod imp {
     use super::*;
+    use crate::application::DirectoryEntry;
     use std::ffi::CString;
     use std::io::{Read, Write};
     use std::os::fd::{AsRawFd, FromRawFd, OwnedFd};
