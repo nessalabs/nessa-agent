@@ -15,14 +15,22 @@ impl Clock for TestClock {
 }
 
 /// A private directory, as the store's opener requires.
-fn private() -> tempfile::TempDir {
-    let root = tempfile::tempdir().unwrap();
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        std::fs::set_permissions(root.path(), std::fs::Permissions::from_mode(0o700)).unwrap();
+struct Private {
+    _dir: tempfile::TempDir,
+    path: std::path::PathBuf,
+}
+
+impl Private {
+    fn path(&self) -> &Path {
+        &self.path
     }
-    root
+}
+
+fn private() -> Private {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("store");
+    nessa_local_storage::create_directory(&path).unwrap();
+    Private { _dir: dir, path }
 }
 
 fn store(root: &Path) -> SqliteDirectoryGrants {
