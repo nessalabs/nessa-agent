@@ -1,7 +1,3 @@
-// Negative controls for the SSH forward the desktop host owns (SshForward.tla)
-// and the gateway's one-time browser login code (BrowserLoginClaim.tla).
-// Each mutation removes one guard the design relies on; the harness checks
-// that the named rule breaks.
 const forward = "desktop-ssh-forward"
 
 export const probes = [
