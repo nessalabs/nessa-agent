@@ -96,7 +96,7 @@
   overflow: hidden;
   transition:
     width 220ms var(--decisions-ease),
-    opacity 160ms ease;
+    opacity var(--desktop-medium) ease;
 }
 
 .decisions-view-frame[data-side="closed"] .decisions-view-side {
@@ -330,7 +330,7 @@ button.decisions-view-row {
 }
 
 .decisions-view-brief {
-  animation: decisions-view-in 160ms var(--decisions-ease);
+  animation: decisions-view-in var(--desktop-medium) var(--decisions-ease);
 }
 
 @keyframes decisions-view-in {
@@ -414,7 +414,7 @@ button.decisions-view-row {
   width: 12px;
   height: 12px;
   color: var(--decisions-faint);
-  transition: transform 160ms var(--decisions-ease);
+  transition: transform var(--desktop-medium) var(--decisions-ease);
 }
 
 .decisions-view-block[open] > summary svg {

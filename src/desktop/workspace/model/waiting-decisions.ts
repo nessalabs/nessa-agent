@@ -24,8 +24,10 @@ import {
 
 /** One thing a question asks, as its own page. */
 export interface QuestionPage {
-  /** The question's own key: what its one answer names. */
+  /** The question's identity here: its own key, else its execution and ask. */
   readonly key: string
+  /** The source's own key for it, which its answer names, when it gave one. */
+  readonly sourceKey?: string
   readonly executionId: string
   readonly questionId: string
   /** The agent's message the question came with. */
@@ -97,10 +99,11 @@ export function waitingDecisions(
 
 /** A question's pages, once all it asks is read; none while it loads. */
 export function questionPages(question: TranscriptQuestion): readonly QuestionPage[] {
-  const key = question.key
-  if (question.loading !== undefined || key === undefined) return []
+  if (question.loading !== undefined) return []
+  const key = question.key ?? JSON.stringify([question.executionId, question.questionId])
   return question.questions.map((field, at) => ({
     key,
+    ...(question.key === undefined ? {} : { sourceKey: question.key }),
     executionId: question.executionId,
     questionId: question.questionId,
     message: question.message,

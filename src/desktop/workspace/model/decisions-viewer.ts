@@ -423,7 +423,7 @@ export function viewerReducer(state: ViewerState, event: ViewerEvent): ViewerSta
         drafts: { ...state.drafts, [event.askId]: lock.draft },
       }
     }
-    case "send":
+    case "send": {
       if (
         event.skip
           ? !canDecline(state, event.listed, event.sessionId, event.item) ||
@@ -451,6 +451,7 @@ export function viewerReducer(state: ViewerState, event: ViewerEvent): ViewerSta
         messages,
         failures: without(state.failures, event.item),
       }
+    }
     case "settled": {
       if (entryOf(state.flights, event.sessionId) !== event.item) return state
       const at = pinned(state, event.listed)

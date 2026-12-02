@@ -177,7 +177,7 @@ export function DecisionAnswersProvider({ children }: { children: ReactNode }) {
           questionId: page.questionId,
           choices,
           initiator: "person",
-          key: page.key,
+          ...(page.sourceKey === undefined ? {} : { key: page.sourceKey }),
         }),
       ).then((outcome) => {
         const word = questionWord(outcome)
@@ -199,6 +199,11 @@ export function DecisionAnswersProvider({ children }: { children: ReactNode }) {
     [viewer, change, read, send, answer],
   )
   return <AnswersContext.Provider value={answers}>{children}</AnswersContext.Provider>
+}
+
+/** The window's answers, or null where no provider holds them (a test, a lone panel). */
+export function useDecisionAnswersIfAny(): DecisionAnswers | null {
+  return useContext(AnswersContext)
 }
 
 export function useDecisionAnswers(): DecisionAnswers {

@@ -2,6 +2,7 @@
 import { attempt } from "./lib/cli.mjs"
 import { openPage, withEngines } from "./lib/browser.mjs"
 import { main } from "./lib/run.mjs"
+import { openStressConversation } from "./lib/stress-conversation.mjs"
 
 const meta = {
   name: "question-pages",
@@ -11,6 +12,8 @@ const meta = {
 Usage: node verification/desktop/scripts/question-pages.mjs [options] [--shots <dir>]
 
 Checks, per engine:
+  card        the chat shows the question as one card, "… is asking you 3
+              questions", with the list, Skip and Answer, and no form
   pages       the sample release-notes question shows as three pages in the
               list beside the page, under its agent, with "1 of 3"
   decide      Decide keeps a page's pick and moves to the next; the page then
@@ -65,8 +68,27 @@ await main(meta, async ({ options, rep, url }) => {
     })
     const view = page.locator("[data-decisions-view]")
     const on = (askId) => view.locator(`[data-decisions-decide='${askId}']`)
+    await attempt(rep, { ...base, name: "card" }, async () => {
+      await page
+        .getByRole("button", { name: /^release/ })
+        .first()
+        .click()
+      await openStressConversation(page, "release-notes", "Draft 0.9 release notes")
+      const card = page.locator(".decision-pointer[data-question]")
+      await card.waitFor({ timeout: 10_000 })
+      const text = await card.innerText()
+      if (!text.includes("is asking you 3 questions"))
+        throw new Error(`the card reads ${text}`)
+      if ((await card.locator("input").count()) !== 0)
+        throw new Error("the card still holds a form")
+      if (shots) {
+        await card.scrollIntoViewIfNeeded()
+        await shoot(page, "card")
+      }
+      await card.locator("[data-question-answer]").click()
+    })
     await attempt(rep, { ...base, name: "pages" }, async () => {
-      await open(page, { sessionId: "release-notes" })
+      if ((await view.count()) === 0) await open(page, { sessionId: "release-notes" })
       await on(page1).waitFor({ timeout: 10_000 })
       const rows = await view
         .locator("[data-decisions-row]")

@@ -464,7 +464,8 @@ describe("the in-memory source", () => {
     })
     expect(declinedAudit?.after).toBe(declined.revision)
     expect(declinedAudit?.after).toBe(answered.revision + 1)
-    expect(declinedAudit?.before?.revision).toBe(summaryBefore.revision)
+    // Answering the first question took it off the summary's list: one more revision.
+    expect(declinedAudit?.before?.revision).toBe(summaryBefore.revision + 1)
     expect(declinedAudit?.question).toMatchObject({ questionId: "q2" })
     expect(declinedAudit).not.toHaveProperty("choices")
     await expect(
