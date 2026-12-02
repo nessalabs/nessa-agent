@@ -174,6 +174,10 @@ const EXPECTED_FOR = {
   mode: new Set(["approval_mode_not_applied", "approval_mode_unavailable"]),
   answer: new Set(["conversation_closed"]),
   stop: new Set(["conversation_closed"]),
+  // A read that meets an owner the gateway is closing, or keeps after a
+  // selection change it could not confirm, is refused as closed until that
+  // cleanup is confirmed. The final reads must still open every conversation.
+  read: new Set(["conversation_closed"]),
   // Another client deleted the same file first.
   unpublish: new Set([
     "attachment_not_found",
@@ -246,11 +250,11 @@ class Run {
     const code = error?.code ?? "no code"
     this.codes.set(code, (this.codes.get(code) ?? 0) + 1)
     if (restarted || EXPECTED.has(code) || EXPECTED_FOR[action.kind]?.has(code)) return
-    // A read or a reorder that meets a close of its conversation is refused
-    // as closed rather than held up by the close: the close declines the
-    // queue a reorder would change, and the next read opens it again.
+    // A reorder that meets a close of its conversation is refused as closed
+    // rather than held up by the close: the close declines the queue a
+    // reorder would change, and the next read opens it again.
     if (
-      (action.kind === "read" || action.kind === "reorder") &&
+      action.kind === "reorder" &&
       code === "conversation_closed" &&
       this.closing?.has(action.slot)
     )
