@@ -51,3 +51,12 @@ it("sends the same issue for a retry of the same request", async () => {
   await gateway.make("Board", "chats", "req")
   expect(issue.mock.calls[1]).toEqual(issue.mock.calls[0])
 })
+
+it("keeps a long many-byte name inside the gateway's identifier limit", async () => {
+  const { fake, issue } = client({ credential: { id: "c1" }, secret: "s" })
+  const requestId = "0b4c8a52-1d7e-4f8a-9c3b-5e6f7a8b9c0d"
+  await outsideKeysGateway(async () => fake).make("🦊".repeat(60), "health", requestId)
+  const sent = issue.mock.calls[0]![0] as { principal: { id: string } }
+  expect(new TextEncoder().encode(sent.principal.id).length).toBeLessThanOrEqual(256)
+  expect(sent.principal.id.startsWith(`outside-app:${requestId}:🦊`)).toBe(true)
+})

@@ -34,9 +34,25 @@ export function cleanName(name: string): string {
     .trim()
 }
 
-/** The principal a new key authenticates: fresh, and carrying its name. */
+/** The gateway refuses an identifier over this many UTF-8 bytes. */
+export const MAX_PRINCIPAL_BYTES = 256
+
+const bytes = (text: string) => new TextEncoder().encode(text).length
+
+/**
+ * The principal a new key authenticates: its request's id and its name,
+ * the name clipped so the whole id fits the gateway's byte limit.
+ */
 export function outsidePrincipal(id: string, name: string): string {
-  return `${OUTSIDE_PRINCIPAL}${id}:${cleanName(name)}`
+  const head = `${OUTSIDE_PRINCIPAL}${id}:`
+  let budget = MAX_PRINCIPAL_BYTES - bytes(head)
+  const kept: string[] = []
+  for (const char of cleanName(name)) {
+    budget -= bytes(char)
+    if (budget < 0) break
+    kept.push(char)
+  }
+  return `${head}${kept.join("").trim()}`
 }
 
 export function isOutsidePrincipal(principalId: string): boolean {

@@ -15609,7 +15609,8 @@ const steps = {
 
   async outsideKey(run, step, failures) {
     const page = run.page
-    const name = `stress-o${step.index}-s${run.knobs.seed}`
+    const name = `o${step.index}s${run.knobs.seed}`
+    const typed = `${name} ${"🦊".repeat(60)}`
     const { register } = await import("tsx/esm/api")
     register()
     const { Dashboard } =
@@ -15622,7 +15623,7 @@ const steps = {
         .click()
       await page.locator(css.settingsTab, { hasText: names.installedApps }).click()
       await page.locator("[data-outside-key-open]").click({ timeout: 10_000 })
-      await page.locator("[data-outside-key-name]").fill(name)
+      await page.locator("[data-outside-key-name]").fill(typed)
       await page.locator("[data-outside-key-make]").click()
       const shown = page.locator("[data-outside-key-secret]")
       secret = await shown
