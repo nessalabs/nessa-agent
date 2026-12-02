@@ -42,7 +42,7 @@ modelCheck:
 # Find a project's chats again from its Chats tab
 
 A chat started in a project shows in a tab. Once its tab closes, the **Chats**
-tab is how the person finds it again. The + menu opens it, and like Tasks there
+tab is how the person finds it again. A New tab's Chats tile opens it, and like Tasks there
 is only ever one per project.
 
 The tab is a list, with no composer. Its header reads "Chats", then a search
@@ -62,7 +62,7 @@ thing it said, and how long ago.
   place in the row, so browsing never piles up tabs. The peek ends.
 - **Command-click.** The chat opens in a tab just right of Chats, behind it,
   and the list stays in front. An open chat's tab is left where it is.
-- **New chat.** Starts a fresh chat in the project, as + New chat does.
+- **New chat.** Starts a fresh chat in the project, as a New tab's New chat tile does.
 - **Sort.** Last activity (the default), name A to Z, or date created. It
   orders every group except Working, which keeps the newest first. Each
   project keeps its own sort while the window is open.

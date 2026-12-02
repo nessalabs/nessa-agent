@@ -29,7 +29,8 @@ const movesTabs = isAnyOf(
   placesActions.leadShown,
   placesActions.tabSelected,
   placesActions.tabClosed,
-  placesActions.chatsAdded,
+  placesActions.newTabAdded,
+  placesActions.newTabChosen,
   placesActions.chatPicked,
   placesActions.chatPeeked,
 )

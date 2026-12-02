@@ -590,6 +590,8 @@ export const keys = {
   toggleSessionList: "Meta+Alt+KeyS",
   togglePanel: "Meta+Alt+KeyB",
   newSession: "Meta+KeyN",
+  newTab: "Meta+KeyT",
+  focusAddress: "Meta+KeyL",
   newSessionBeside: "Meta+Shift+KeyN",
   newTerminal: "Meta+KeyJ",
   splitRight: "Meta+KeyD",

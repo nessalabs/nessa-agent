@@ -117,6 +117,7 @@ const desktopRoles = [
   // Menu rows: a pane's, a session's, the header's, the overview filter's
   "open",
   "openBeside",
+  "newTab",
   "closePane",
   "moveLeft",
   "moveRight",
