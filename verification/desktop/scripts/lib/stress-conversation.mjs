@@ -48,10 +48,19 @@ export async function clearStarredModels(page) {
   )
 }
 
+/**
+ * The title the gateway lists for a chat whose first message is `text`: its
+ * first 48 characters (`ConversationTitle::MAX_CHARS`), so a row is found by
+ * a message longer than that too.
+ */
+export function listedTitle(text) {
+  return [...text].slice(0, 48).join("").trimEnd()
+}
+
 /** Reads the focused window conversation's identity, once its row is published. */
 export async function selectedStressConversation(page, title) {
   return page
-    .locator(css.stressSelectedSessionRow, { hasText: title })
+    .locator(css.stressSelectedSessionRow, { hasText: listedTitle(title) })
     .evaluateAll((rows) =>
       rows.length === 1 ? rows[0].getAttribute("data-session-row") : null,
     )
@@ -65,7 +74,7 @@ export async function openStressConversation(page, conversationId, title) {
       columns
         ? selectorFor.sessionListRowFor(conversationId)
         : selectorFor.stressTreeSessionFor(conversationId),
-      { hasText: title },
+      { hasText: listedTitle(title) },
     )
   if (!columns && !(await row().count())) {
     // Sessions-in-sidebar has no workspace-list. Disclose the actual tree,
