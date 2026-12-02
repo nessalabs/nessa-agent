@@ -1,0 +1,285 @@
+---- MODULE RemoteOperation ----
+\* The client side of one `nessa host add <ssh-name>` or
+\* `nessa host update <ssh-name>` run (plan D6, R5), from a laptop over the
+\* person's own ssh. The host is an abstraction of HostInstall: each
+\* `nessa service` call takes the host's flock and has one effect. What the
+\* client can learn of the host:
+\*   hcur   the committed current version (state.json);
+\*   hrun   the version the service runs. It differs from hcur only after
+\*          the machine rebooted during an activate; `repair` puts the
+\*          committed one back;
+\*   hpend  the target is staged and reserved;
+\*   hgid   the gateway identity, made when its data directory was made;
+\*   hcreds the live desktop credentials minted for this client's key;
+\*   hbusy  a call still running, holding the flock.
+\* The SSH connection can drop during any remote call. The call does not
+\* end with it (R5): it either never reached the host, or keeps running,
+\* holding the flock, and finishes later with its effect; its answer is
+\* lost. The run ends with ssh_failed and the command is run again from the
+\* start. A probe that finds the flock held waits for it, up to a bound, and
+\* then answers locked. Drops and wait timeouts together are faults.
+\* Someone else can act on the host once: reinstall it (a new gateway
+\* identity, its credentials gone) or roll it back to v1 (another client).
+\* The fetch and upload refusals that never touch the host
+\* (unsupported_platform, digest_mismatch), shared_home, and the
+\* desktop_gateway_present path are left out.
+EXTENDS Naturals, FiniteSets
+CONSTANTS MaxRuns, Faults, Others
+
+None == "none"
+Target == "v2"
+Versions == {"v1", "v2"}
+Gids == {"g1", "g2"}
+Calls == {"stage", "activate", "repair", "mint"}
+CallPhases == {"Repairing", "Staging", "Activating", "Registering"}
+Phases == {"Probing", "Waiting", "Repairing", "Fetching", "Uploading", "Staging",
+           "Activating", "HealthChecking", "Registering", "Done", "Refused",
+           "RolledBack"}
+Causes == {None, "ssh_failed", "locked", "busy", "health_mismatch", "identity_changed"}
+Cred(g, n) == [gid |-> g, n |-> n]
+\* "Nothing" for the record-valued variables.
+NoCred == Cred(None, 0)
+NoConf == [ver |-> None, gid |-> None]
+NoReg == [gid |-> None, cred |-> NoCred, ver |-> None, hver |-> None, hgid |-> None]
+
+VARIABLES phase, cause, run, seenCommit, conf, cred, reg, firstGid, regs, pin,
+          hcur, hrun, hpend, hgid, hcreds, mints, hbusy, faults, others
+client == <<phase, cause, run, seenCommit, conf, cred, reg, firstGid, regs, pin>>
+host == <<hcur, hrun, hpend, hgid, hcreds, mints, hbusy>>
+vars == <<client, host, faults, others>>
+
+Init ==
+  /\ \/ \* A fresh install: nothing on the host, nothing registered.
+        /\ hcur = None /\ hrun = None /\ hcreds = {}
+        /\ reg = NoReg /\ firstGid = None
+     \/ \* An update: v1 runs and the client holds its credential.
+        /\ hcur = "v1" /\ hrun = "v1" /\ hcreds = {Cred("g1", 0)}
+        /\ reg = [gid |-> "g1", cred |-> Cred("g1", 0), ver |-> "v1",
+                  hver |-> "v1", hgid |-> "g1"]
+        /\ firstGid = "g1"
+  /\ hpend = FALSE /\ hgid = "g1" /\ mints = 0 /\ hbusy = None
+  /\ phase = "Probing" /\ cause = None /\ run = 1 /\ seenCommit = FALSE
+  /\ conf = NoConf /\ cred = NoCred /\ regs = 0 /\ pin = None
+  /\ faults = Faults /\ others = Others
+
+Refuse(c) == phase' = "Refused" /\ cause' = c
+Keep == UNCHANGED <<run, seenCommit, conf, cred, reg, firstGid, regs, pin>>
+
+----------------------------------------------------------------------------
+\* The effects of each call on the host, as one step under the flock.
+\* activate: commit, or nothing changed (busy, or health failed and rolled
+\* back); a call that finishes unseen may also have been cut by a reboot
+\* after it started the target, which then runs uncommitted.
+Effect(c) ==
+  CASE c = "stage" -> hpend' = TRUE /\ UNCHANGED <<hcur, hrun, hcreds, mints>>
+    [] c = "activate" ->
+         /\ \/ hcur' = Target /\ hrun' = Target /\ hpend' = FALSE
+            \/ UNCHANGED <<hcur, hrun, hpend>>
+            \/ hrun' = Target /\ UNCHANGED <<hcur, hpend>>
+         /\ UNCHANGED <<hcreds, mints>>
+    [] c = "repair" -> hrun' = hcur /\ UNCHANGED <<hcur, hpend, hcreds, mints>>
+    [] c = "mint" ->
+         /\ mints' = mints + 1 /\ hcreds' = {Cred(hgid, mints + 1)}
+         /\ UNCHANGED <<hcur, hrun, hpend>>
+
+\* The connection drops during call c. The call never reached the host, or
+\* keeps running under the flock.
+Drop(c) ==
+  /\ faults > 0 /\ faults' = faults - 1
+  /\ Refuse("ssh_failed") /\ Keep
+  /\ hbusy' \in IF hbusy = None THEN {None, c} ELSE {hbusy}
+  /\ UNCHANGED <<hcur, hrun, hpend, hgid, hcreds, mints>>
+
+\* The connection drops during a step that is not a `nessa service` call
+\* (status reads, the upload, the client's own health check).
+ReadDrop ==
+  /\ phase \in {"Probing", "Uploading", "HealthChecking"}
+  /\ faults > 0 /\ faults' = faults - 1
+  /\ Refuse("ssh_failed") /\ Keep /\ UNCHANGED host
+
+\* A call that lost its client finishes and releases the flock.
+Finish ==
+  /\ hbusy # None /\ Effect(hbusy) /\ hbusy' = None
+  /\ UNCHANGED <<hgid, faults>> /\ UNCHANGED client
+
+----------------------------------------------------------------------------
+\* `nessa service status` and `nessa service identity` read and change
+\* nothing. The client pins the gateway's identity key: the one it read,
+\* on add, or the one already registered, on update. A call holding the
+\* flock means wait. A service not running the committed current means
+\* repair first. A host already current at the target skips to the health
+\* check: a re-run after a lost answer does not activate again.
+Probe ==
+  /\ phase = "Probing"
+  /\ CASE hbusy # None -> phase' = "Waiting" /\ UNCHANGED seenCommit
+       [] hrun # hcur -> phase' = "Repairing" /\ UNCHANGED seenCommit
+       [] hcur = Target -> phase' = "HealthChecking" /\ seenCommit' = TRUE
+       [] OTHER -> phase' = "Fetching" /\ UNCHANGED seenCommit
+  /\ pin' = IF reg = NoReg THEN hgid ELSE reg.gid
+  /\ UNCHANGED <<cause, run, conf, cred, reg, firstGid, regs, faults>> /\ UNCHANGED host
+
+\* Wait for the flock, then probe again.
+Recheck ==
+  /\ phase = "Waiting" /\ hbusy = None /\ phase' = "Probing"
+  /\ UNCHANGED <<cause, faults>> /\ Keep /\ UNCHANGED host
+
+\* The wait's bound runs out first: locked.
+Timeout ==
+  /\ phase = "Waiting" /\ faults > 0 /\ faults' = faults - 1
+  /\ Refuse("locked") /\ Keep /\ UNCHANGED host
+
+\* A call that finds the flock held answers locked and changes nothing;
+\* the client waits as after a probe. The probe's own wait makes this rare.
+LockedAnswer ==
+  /\ phase \in CallPhases /\ hbusy # None /\ phase' = "Waiting"
+  /\ UNCHANGED <<cause, faults>> /\ Keep /\ UNCHANGED host
+
+\* `nessa service repair`, then probe again.
+Repair ==
+  /\ phase = "Repairing" /\ hbusy = None /\ Effect("repair") /\ phase' = "Probing"
+  /\ UNCHANGED <<cause, faults, hgid, hbusy>> /\ Keep
+
+\* Download and verify the bundle locally; upload into a private temp
+\* directory on the host. Neither changes what is modeled.
+Fetch ==
+  /\ phase = "Fetching" /\ phase' = "Uploading"
+  /\ UNCHANGED <<cause, faults>> /\ Keep /\ UNCHANGED host
+Upload ==
+  /\ phase = "Uploading" /\ phase' = "Staging"
+  /\ UNCHANGED <<cause, faults>> /\ Keep /\ UNCHANGED host
+
+\* `nessa service stage` is idempotent: a staged target is only reserved.
+Stage ==
+  /\ phase = "Staging" /\ hbusy = None /\ Effect("stage") /\ phase' = "Activating"
+  /\ UNCHANGED <<cause, faults, hgid, hbusy>> /\ Keep
+
+\* `nessa service activate` drains, backs up, swaps, restarts and waits for
+\* its own gateway's health, then commits or rolls back (code and data).
+\* Its answer: activated, busy, or health_failed_rolled_back.
+Activate ==
+  /\ phase = "Activating" /\ hbusy = None /\ hpend
+  /\ \/ /\ hcur' = Target /\ hrun' = Target /\ hpend' = FALSE
+        /\ phase' = "HealthChecking" /\ seenCommit' = TRUE /\ UNCHANGED cause
+     \/ Refuse("busy") /\ UNCHANGED <<hcur, hrun, hpend, seenCommit>>
+     \/ phase' = "RolledBack" /\ UNCHANGED <<cause, hcur, hrun, hpend, seenCommit>>
+  /\ UNCHANGED <<run, conf, cred, reg, firstGid, regs, pin>>
+  /\ UNCHANGED <<hgid, hcreds, mints, hbusy, faults>>
+
+\* The client's own health check over its forward, inside TLS that
+\* verifies the pinned key (R16): a gateway with another key fails the
+\* handshake (identity_changed). Only the target version counts.
+Health ==
+  /\ phase = "HealthChecking"
+  /\ CASE hgid # pin -> Refuse("identity_changed") /\ UNCHANGED conf
+       [] hrun = Target ->
+            /\ conf' = [ver |-> hrun, gid |-> hgid] /\ phase' = "Registering"
+            /\ UNCHANGED cause
+       [] OTHER -> Refuse("health_mismatch") /\ UNCHANGED conf
+  /\ UNCHANGED <<run, seenCommit, cred, reg, firstGid, regs, pin, faults>> /\ UNCHANGED host
+
+\* `nessa service credential --key <client>` only when the client holds no
+\* credential for this host. Minting for a key revokes the key's earlier
+\* credential, so one lost to a drop does not stay live. An update keeps
+\* the credential the client already uses.
+Mint ==
+  /\ phase = "Registering" /\ cred = NoCred /\ reg = NoReg /\ hbusy = None
+  /\ Effect("mint") /\ cred' = Cred(hgid, mints + 1)
+  /\ UNCHANGED <<phase, cause, run, seenCommit, conf, reg, firstGid, regs, pin>>
+  /\ UNCHANGED <<hgid, hbusy, faults>>
+
+\* Register locally (GatewayRegistry) with the pinned key. The credential,
+\* newly minted or the one already registered, must come from the gateway
+\* whose health was confirmed; otherwise identity_changed.
+Register ==
+  /\ phase = "Registering" /\ (cred # NoCred \/ reg # NoReg)
+  /\ LET c == IF cred # NoCred THEN cred ELSE reg.cred
+     IN IF c.gid = conf.gid
+        THEN /\ reg' = [gid |-> pin, cred |-> c, ver |-> Target,
+                        hver |-> conf.ver, hgid |-> conf.gid]
+             /\ regs' = regs + 1 /\ phase' = "Done" /\ UNCHANGED cause
+             /\ firstGid' = IF firstGid = None THEN pin ELSE firstGid
+        ELSE Refuse("identity_changed") /\ UNCHANGED <<reg, regs, firstGid>>
+  /\ UNCHANGED <<run, seenCommit, conf, cred, pin, faults>> /\ UNCHANGED host
+
+\* Run the command again after a drop or a wait that ran out, from the start.
+Rerun ==
+  /\ phase = "Refused" /\ cause \in {"ssh_failed", "locked"} /\ run < MaxRuns
+  /\ run' = run + 1 /\ phase' = "Probing" /\ cause' = None
+  /\ seenCommit' = FALSE /\ conf' = NoConf /\ cred' = NoCred /\ regs' = 0 /\ pin' = None
+  /\ UNCHANGED <<reg, firstGid, faults>> /\ UNCHANGED host
+
+\* Someone else reinstalls the host (new identity, credentials gone) or
+\* rolls it back to v1 (another client), between calls.
+Other ==
+  /\ others > 0 /\ others' = others - 1 /\ hbusy = None
+  /\ \/ hgid = "g1" /\ hgid' = "g2" /\ hcreds' = {}
+        /\ UNCHANGED <<hcur, hrun>>
+     \/ hcur = Target /\ hcur' = "v1" /\ hrun' = "v1"
+        /\ UNCHANGED <<hgid, hcreds>>
+  /\ UNCHANGED <<hpend, mints, hbusy, faults>> /\ UNCHANGED client
+
+Progress == Probe \/ Recheck \/ LockedAnswer \/ Repair \/ Fetch \/ Upload \/ Stage \/ Activate
+            \/ Health \/ Mint \/ Register \/ Rerun
+Next ==
+  \/ (Progress \/ Finish \/ Timeout \/ ReadDrop) /\ UNCHANGED others
+  \/ \E c \in Calls:
+       /\ phase = CASE c = "repair" -> "Repairing" [] c = "stage" -> "Staging"
+                    [] c = "activate" -> "Activating" [] c = "mint" -> "Registering"
+       /\ c = "mint" => cred = NoCred /\ reg = NoReg
+       /\ c = "activate" => hpend
+       /\ Drop(c) /\ UNCHANGED others
+  \/ Other
+
+\* The client keeps going and a running call finishes; drops, timeouts and
+\* the other actor may never happen.
+Spec == Init /\ [][Next]_vars
+        /\ WF_vars(Progress /\ UNCHANGED others) /\ WF_vars(Finish /\ UNCHANGED others)
+
+----------------------------------------------------------------------------
+TypeOK ==
+  /\ phase \in Phases /\ cause \in Causes /\ run \in 1..MaxRuns
+  /\ hcur \in Versions \cup {None} /\ hrun \in Versions \cup {None}
+  /\ hgid \in Gids /\ hpend \in BOOLEAN /\ seenCommit \in BOOLEAN
+  /\ hbusy \in Calls \cup {None}
+  /\ conf \in {NoConf} \cup [ver : Versions, gid : Gids] /\ pin \in Gids \cup {None}
+  /\ hcreds \subseteq [gid : Gids, n : 0..MaxRuns]
+
+\* A call is sent only when no earlier call holds the flock: the probe's
+\* wait is enough, and no call of this run is refused locked.
+CallsNeverCollide == phase \in CallPhases => hbusy = None
+
+\* A registration names the target only after the client's own health
+\* check answered with exactly the target.
+RegisterAfterHealth == reg # NoReg /\ reg.ver = Target => reg.hver = Target
+
+\* The pinned key is the identity of the gateway whose health was
+\* confirmed, and that gateway minted the registered credential.
+CredentialOfIdentity == reg # NoReg => reg.cred.gid = reg.gid /\ reg.hgid = reg.gid
+
+\* A host registered for one gateway is never silently re-registered for
+\* another (a reinstalled host is refused).
+IdentityKept == reg # NoReg => reg.gid = firstGid
+
+\* A run registers at most once.
+OncePerRun == regs <= 1
+
+\* While the host keeps its identity, the credential the client holds is
+\* live: an update never revokes it, and a re-run's mint replaces only a
+\* credential the client never registered.
+RegisteredCredentialLive == reg # NoReg /\ reg.gid = hgid => reg.cred \in hcreds
+
+\* A dropped mint leaves no second live credential for the client's key.
+OneLiveCredential == Cardinality(hcreds) <= 1
+
+\* Done means this run saw the target committed as current (activate's
+\* answer, or status before skipping) and then running at the target.
+\* It is a receipt as of that check, not a claim about the host now.
+DoneAfterCommit == phase = "Done" => seenCommit /\ conf # NoConf /\ conf.ver = Target
+
+\* Re-running converges: with fewer faults (drops and wait timeouts) than
+\* runs, and every call finishing, the operation ends registered, rolled
+\* back, or refused for a cause the host or the person owns.
+Converges ==
+  <>(\/ phase \in {"Done", "RolledBack"}
+     \/ phase = "Refused" /\ cause \in {"busy", "health_mismatch", "identity_changed"})
+====
