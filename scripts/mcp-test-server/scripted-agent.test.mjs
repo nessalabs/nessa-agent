@@ -92,7 +92,7 @@ function start(agent, env = {}, tool = "review_rows", extraArguments = [], onReq
   }
 }
 
-test("OpenCode scenario reports a completed native read without permission or an MCP call", async (t) => {
+test("OpenCode scenario asks before reading an MCP resource and follows the answer", async (t) => {
   const root = mkdtempSync(join(tmpdir(), "scripted-opencode-"))
   t.after(() => rmSync(root, { recursive: true, force: true }))
   const scenario = join(root, "scenario.json")
@@ -102,7 +102,15 @@ test("OpenCode scenario reports a completed native read without permission or an
       turns: [
         {
           when: "read",
-          steps: [{ do: "opencode-read" }, { do: "text", chunks: ["Read complete."] }],
+          steps: [
+            {
+              do: "opencode-resource-review",
+              on: {
+                "allow-once": [{ do: "text", chunks: ["Read complete."] }],
+                "deny-once": [{ do: "text", chunks: ["Not read."] }],
+              },
+            },
+          ],
         },
         {
           when: "permission",
@@ -121,9 +129,14 @@ test("OpenCode scenario reports a completed native read without permission or an
     }),
   )
   const requests = []
+  const answers = [
+    { outcome: { outcome: "selected", optionId: "once" } },
+    { outcome: { outcome: "selected", optionId: "reject" } },
+    { outcome: { outcome: "cancelled" } },
+  ]
   const agent = start("opencode", {}, "--scenario", [scenario], (request, reply) => {
     requests.push(request)
-    reply({ outcome: { outcome: "cancelled" } })
+    reply(answers.shift())
   })
   const { result } = await agent.request("initialize", { protocolVersion: 1 })
   assert.deepEqual(result.agentInfo, { name: "OpenCode", version: "1.18.31" })
@@ -160,44 +173,89 @@ test("OpenCode scenario reports a completed native read without permission or an
   const prompt = (text) =>
     agent.request("session/prompt", { sessionId, prompt: [{ type: "text", text }] })
   const beforePlan = await prompt("read")
-  assert.match(beforePlan.error?.message ?? "", /native read requires plan mode/)
+  assert.match(beforePlan.error?.message ?? "", /resource review requires plan mode/)
   assert.deepEqual(beforePlan.notes, [])
   assert.equal((await set("mode", "plan")).result.configOptions[1].currentValue, "plan")
   assert.equal((await set("mode", "full-access")).error?.code, -32603)
   assert.equal((await set("model", "unknown")).error?.code, -32603)
+  const resource = { server: "mcptest", uri: "stress://provider-alpha" }
+  const announced = {
+    title: "read_mcp_resource",
+    kind: "other",
+    status: "pending",
+    locations: [],
+  }
   const turn = await prompt("read")
   assert.deepEqual(turn.result, { stopReason: "end_turn" })
-  assert.equal(turn.notes.length, 3)
-  const [call, done, text] = turn.notes.map(({ params }) => params.update)
+  const [call, running, done, text] = turn.notes.map(({ params }) => params.update)
   assert.ok(call.toolCallId)
   assert.deepEqual(call, {
     sessionUpdate: "tool_call",
     toolCallId: call.toolCallId,
-    title: "Read stress-fixture.txt",
+    ...announced,
+    rawInput: {},
+  })
+  assert.equal(requests.length, 1)
+  assert.deepEqual(requests[0].method, "session/request_permission")
+  assert.deepEqual(requests[0].params.toolCall, {
+    toolCallId: call.toolCallId,
+    title: "read",
     kind: "read",
     status: "pending",
-    rawInput: { filePath: "stress-fixture.txt" },
+    locations: [],
+    rawInput: resource,
+  })
+  assert.deepEqual(
+    requests[0].params.options.map(({ optionId, kind }) => [optionId, kind]),
+    [
+      ["once", "allow_once"],
+      ["always", "allow_always"],
+      ["reject", "reject_once"],
+    ],
+  )
+  assert.deepEqual(running, {
+    sessionUpdate: "tool_call_update",
+    toolCallId: call.toolCallId,
+    ...announced,
+    status: "in_progress",
+    rawInput: resource,
   })
   assert.deepEqual(done, {
     sessionUpdate: "tool_call_update",
     toolCallId: call.toolCallId,
+    title: "MCP resource: stress://provider-alpha",
     status: "completed",
     content: [
       {
         type: "content",
-        content: { type: "text", text: "OpenCode stress fixture read." },
+        content: {
+          type: "text",
+          text: "Resource: stress://provider-alpha\nMIME: text/plain\nOpenCode stress fixture resource.",
+        },
       },
     ],
   })
   assert.equal(text.sessionUpdate, "agent_message_chunk")
   assert.deepEqual(text.content, { type: "text", text: "Read complete." })
-  assert.equal(existsSync(join(root, "stress-fixture.txt")), false)
+  for (const answer of ["reject", "cancelled"]) {
+    const refused = await prompt("read")
+    assert.deepEqual(refused.result, { stopReason: "end_turn" }, answer)
+    const updates = refused.notes.map(({ params }) => params.update)
+    assert.deepEqual(
+      updates.map((update) => update.status ?? update.sessionUpdate),
+      ["pending", "in_progress", "failed", "agent_message_chunk"],
+      answer,
+    )
+    assert.equal(updates[2].content[0].content.text.includes("rejected permission"), true)
+    assert.deepEqual(updates[3].content, { type: "text", text: "Not read." })
+  }
+  assert.equal(requests.length, 3)
   for (const name of ["direct MCP call", "permission"]) {
     const refused = await prompt(name)
     assert.match(refused.error?.message ?? "", /fixed policy denies MCP tools/)
     assert.deepEqual(refused.notes, [])
   }
-  assert.deepEqual(requests, [])
+  assert.equal(requests.length, 3)
   agent.child.stdin.end()
   assert.equal(await exited(agent.child, 5000), true)
 
@@ -209,7 +267,7 @@ test("OpenCode scenario reports a completed native read without permission or an
     sessionId: other.result.sessionId,
     prompt: [{ type: "text", text: "read" }],
   })
-  assert.match(refused.error?.message ?? "", /native read requires OpenCode/)
+  assert.match(refused.error?.message ?? "", /resource review requires OpenCode/)
   assert.deepEqual(refused.notes, [])
   codex.child.stdin.end()
   assert.equal(await exited(codex.child, 5000), true)

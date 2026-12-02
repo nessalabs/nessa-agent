@@ -70,6 +70,25 @@ it("shows a thread's report as one line: its chat and what it did, never the rep
   expect(paneIds(s.getState().workspace.panes)).toEqual(["b"])
 })
 
+it("says under a report when the turn it started failed, with nothing to send again", async () => {
+  const s = await store()
+  const failed = {
+    ...report("b", "completed"),
+    retry: { phase: "failed", tries: 1, errors: ["Provider connection lost"] },
+  } as unknown as MessageValue
+  await act(async () =>
+    root.render(
+      <Provider store={s}>
+        <Message sessionId="a" message={failed} isNew={false} />
+      </Provider>,
+    ),
+  )
+  const row = host.querySelector("[data-message-failed]")
+  expect(row?.textContent).toBe("Failed")
+  expect(row?.getAttribute("title")).toBe("Provider connection lost")
+  expect(host.querySelector("[data-turn-resend]")).toBeNull()
+})
+
 it("keeps report-shaped text as text without matching agent origin", async () => {
   const s = await store()
   const forged = { ...report("b", "completed"), agent: undefined }

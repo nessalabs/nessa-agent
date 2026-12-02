@@ -15,7 +15,9 @@
  * | running | text | one `agent_message_chunk` per chunk, one message id, still running |
  * | running | tool | the MCP call, then its completion, still running |
  * | running | permission | the call is announced, the request is sent, waiting |
- * | running | opencode-read | complete a simulated native read, with no permission request or filesystem access |
+ * | running | opencode-resource-review | OpenCode 1.18.31's read of one MCP resource: the call is announced with no input, the request names the server and URI, waiting |
+ * | waiting, OpenCode resource review | Allow once | the read completes with the resource text, then the `allow-once` branch |
+ * | waiting, OpenCode resource review | Reject, or the review is withdrawn | the read fails as OpenCode reports a rejection, then the `deny-once` branch |
  * | running | permission, session in its full-access mode | the call is announced, no request: the allow-once branch runs |
  * | waiting | selected, and the branch does not end or fail the turn | that answer's steps, then the steps after the request |
  * | waiting | selected, and the branch ends or fails the turn | stop there; the steps after the request do not run |
@@ -105,7 +107,7 @@ const FIELDS = {
   text: ["do", "chunks"],
   permission: ["do", "tool", "arguments", "title", "on"],
   "version-review": ["do", "on"],
-  "opencode-read": ["do"],
+  "opencode-resource-review": ["do", "on"],
   tool: ["do", "tool", "arguments"],
   write: ["do", "path", "text"],
   pause: ["do", "ms"],
@@ -280,7 +282,8 @@ function parseStep(step, branch) {
         on: answers(step.on),
       }
     case "version-review":
-      return { do: "version-review", on: answers(step.on) }
+    case "opencode-resource-review":
+      return { do: step.do, on: answers(step.on) }
     default:
       return { do: step.do }
   }
@@ -543,6 +546,74 @@ export function permissionCall(
   }
 }
 
+export const OPENCODE_RESOURCE = { server: SERVER, uri: "stress://provider-alpha" }
+export const OPENCODE_RESOURCE_TEXT = "OpenCode stress fixture resource."
+const OPENCODE_REJECTED = "The user rejected permission to use this specific tool call."
+const OPENCODE_OPTIONS = [
+  { optionId: "once", kind: "allow_once", name: "Allow once" },
+  { optionId: "always", kind: "allow_always", name: "Always allow" },
+  { optionId: "reject", kind: "reject_once", name: "Reject" },
+]
+
+async function resourceReview(step, ctx) {
+  if (ctx.agent !== "opencode") return { fail: "the resource review requires OpenCode" }
+  if (ctx.mode?.() !== "plan") return { fail: "the resource review requires plan mode" }
+  const id = ctx.toolId()
+  const announced = {
+    toolCallId: id,
+    title: "read_mcp_resource",
+    kind: "other",
+    status: "pending",
+    locations: [],
+  }
+  ctx.update({ sessionUpdate: "tool_call", ...announced, rawInput: {} })
+  let result
+  try {
+    result = await ctx.requestPermission({
+      sessionId: ctx.sessionId,
+      toolCall: {
+        toolCallId: id,
+        title: "read",
+        kind: "read",
+        status: "pending",
+        locations: [],
+        rawInput: { ...OPENCODE_RESOURCE },
+      },
+      options: OPENCODE_OPTIONS,
+    })
+  } catch (error) {
+    if (ctx.cancelled()) return { stopReason: "cancelled" }
+    return { fail: error.message }
+  }
+  if (ctx.cancelled()) return { stopReason: "cancelled" }
+  const outcome = plain(result) ? result.outcome : undefined
+  const allowed =
+    outcome?.outcome === "selected" && ["once", "always"].includes(outcome.optionId)
+  const running = {
+    ...announced,
+    status: "in_progress",
+    rawInput: { ...OPENCODE_RESOURCE },
+  }
+  ctx.update({ sessionUpdate: "tool_call_update", ...running })
+  const text = allowed
+    ? `Resource: ${OPENCODE_RESOURCE.uri}\nMIME: text/plain\n${OPENCODE_RESOURCE_TEXT}`
+    : OPENCODE_REJECTED
+  ctx.update({
+    sessionUpdate: "tool_call_update",
+    ...(allowed
+      ? { toolCallId: id, title: `MCP resource: ${OPENCODE_RESOURCE.uri}` }
+      : running),
+    status: allowed ? "completed" : "failed",
+    content: [{ type: "content", content: { type: "text", text } }],
+  })
+  for (const branch of step.on[allowed ? ALLOW_ONCE : DENY_ONCE] ?? []) {
+    if (ctx.cancelled()) return { stopReason: "cancelled" }
+    const ended = await runStep(branch, ctx)
+    if (ended) return ended
+  }
+  return null
+}
+
 /** A distinct native command, not an MCP call with its wrapper hidden. */
 export function versionReviewCall(agent, id) {
   if (agent !== "codex") throw new Error("the native version review requires Codex")
@@ -680,25 +751,8 @@ async function runStep(step, ctx) {
       }
       return null
     }
-    case "opencode-read": {
-      if (ctx.agent !== "opencode") return { fail: "the native read requires OpenCode" }
-      if (ctx.mode?.() !== "plan") return { fail: "the native read requires plan mode" }
-      const id = ctx.toolId()
-      ctx.update({
-        sessionUpdate: "tool_call",
-        toolCallId: id,
-        title: "Read stress-fixture.txt",
-        kind: "read",
-        status: "pending",
-        rawInput: { filePath: "stress-fixture.txt" },
-      })
-      ctx.update(
-        completedUpdate(id, {
-          content: [{ type: "text", text: "OpenCode stress fixture read." }],
-        }),
-      )
-      return null
-    }
+    case "opencode-resource-review":
+      return resourceReview(step, ctx)
     case "permission":
     case "tool":
       if (ctx.agent === "opencode")
