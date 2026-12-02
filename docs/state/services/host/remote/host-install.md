@@ -5,8 +5,9 @@ kind: statechart
 status: proposed
 summary: nessa service on a remote Linux host stages a version, copies the data
   cold, swaps the current symlink and restarts the gateway under one flock, and
-  rolls code and data back by renames. status only reads; repair recognizes
-  every point a crash can leave and converges. One gateway writes a namespace.
+  rolls code and data back by renames. Every step that touches the data
+  directory holds the namespace flock. status only reads; repair recognizes
+  every point a crash can leave and converges. One writer per namespace.
 parent: host-remote
 sourceRevision: "f77badd841e430d3c09dbcd446e3c2f23ddbf0c2"
 sources:
@@ -27,6 +28,9 @@ diagramDetails:
   - diagram: 0
     node: Copying
     section: A cold copy before the new version starts
+  - diagram: 0
+    node: Swapping
+    section: The namespace flock
   - diagram: 0
     node: HealthWait
     section: Health names the gateway
@@ -55,35 +59,42 @@ model:
     StageReserve: stage writes the version into pending and answers.
     ActCheck: activate checks its version is the one reserved and the link and data
       are at current, then drains the gateway, or answers busy.
-    ActCopy: activate stops the service, checks free space and copies the data cold,
-      or starts the old version again and answers insufficient_space.
-    ActSwap: activate renames the current symlink to the target, or the swap fails
-      and the old version starts again.
+    ActCopy: activate checks free space (else reopens and answers
+      insufficient_space), stops the service, takes the namespace flock (else
+      namespace_in_use) and copies the data cold.
+    ActSwap: activate renames the current symlink to the target and releases the
+      namespace flock, or the swap fails and the old version starts again.
     ActStart: activate starts the target, which migrates the data.
     ActHealth: activate waits for health from its own gateway at the target and
       commits, or goes to roll back.
-    ActAside: activate stops the service and renames the live data aside.
+    ActAside: activate stops the service, takes the namespace flock (else
+      namespace_in_use) and renames the live data aside.
     ActRelink: activate points current back.
-    ActCopyIn: activate renames the copy in as the live data.
-    ActBack: activate starts the old version and answers health_failed_rolled_back.
-    RepairAside: repair stops the service and renames aside live data that is not at
-      current's schema.
-    RepairRelink: repair points current back at the committed current.
-    RepairCopyIn: repair renames the copy in when there is no live data.
+    ActCopyIn: activate renames the copy in as the live data and releases the
+      namespace flock.
+    ActBack: activate starts the old version and answers health_failed_rolled_back,
+      or namespace_in_use when the desktop gateway got the namespace first.
+    RepairAside: repair points current back; when the data needs work it first stops
+      the service, takes the namespace flock (else namespace_in_use) and renames
+      aside live data not at current's schema.
+    RepairCopyIn: repair renames the copy in when there is no live data, and
+      releases the namespace flock.
     RepairFix: repair starts or reopens the service.
     PruneDelete: prune removes every version it does not keep.
     Status: status reads and answers.
-    DeskInstall: The Linux desktop app is installed on the same namespace.
-    DeskStart: The desktop gateway starts when it gets the namespace flock.
+    DeskInstall: The Linux desktop app is installed on the same namespace, even
+      while a call runs.
+    DeskStart: The desktop gateway, or a hand-run nessa server, starts when it gets
+      the namespace flock.
     Crash: A call is killed, or the machine reboots and one gateway gets the
       namespace.
 modelCheck:
   sourceRevision: "f77badd841e430d3c09dbcd446e3c2f23ddbf0c2"
   checker: tlc-1.7.4
-  date: 2026-12-02T20:22:19.987Z
+  date: 2026-12-02T20:49:37.389Z
   config: tla/services/host/remote/HostInstall.cfg
-  modelDigest: cc62cfc7981de6e141b7ee2f9faeda91bfb4f618930e8e518c4526df3065eae7
-  states: 1358
+  modelDigest: 83bf4c6e1ab349cde658f8bc2a8cac143b701279ae46977cdcb1411b5b535a92
+  states: 1526
   held:
     - TypeOK
     - CurrentStaged
@@ -93,6 +104,7 @@ modelCheck:
     - OneCall
     - OneWriter
     - DesktopManagedUntouched
+    - DataStepsExclusive
     - SchemaMatches
     - DataKept
     - DrainOwned
@@ -138,25 +150,29 @@ stateDiagram-v2
     Checking --> Idle: not the reserved version, or link or data not at current / refuse
     Checking --> Idle: work running / busy
     Checking --> Copying: drained
-    Copying --> Idle: no room / old version started, insufficient_space
-    Copying --> Swapping: stopped and data copied
-    Swapping --> Idle: swap failed / old version started
-    Swapping --> Starting: link names the target
-    Starting --> HealthWait: target started, data migrated
+    Copying --> Idle: no room / reopened, insufficient_space
+    Copying --> Idle: stopped, desktop gateway got the namespace / namespace_in_use
+    Copying --> Swapping: stopped, namespace flock taken, data copied
+    Swapping --> Idle: swap failed / flock released, old version started
+    Swapping --> Starting: link names the target, flock released
+    Starting --> HealthWait: target started and migrated, or refused namespace_in_use
     HealthWait --> Idle: own gateway at the target answers / commit, answer activated
     HealthWait --> Aside: no answer, or another gateway answered
-    Aside --> Relinking: stopped, live data renamed aside
+    Aside --> Idle: stopped, desktop gateway got the namespace / namespace_in_use
+    Aside --> Relinking: stopped, namespace flock taken, live data renamed aside
     Relinking --> CopyIn: current points back
-    CopyIn --> StartingOld: copy renamed in
-    StartingOld --> Idle: old version started / answer health_failed_rolled_back
+    CopyIn --> StartingOld: copy renamed in, flock released
+    StartingOld --> Idle: old version started / answer health_failed_rolled_back, or namespace_in_use
     Idle --> Repairing: repair
     Repairing --> Idle: committed current runs, open, on its own data / ok, or a typed failure
     Idle --> Pruning: prune
     Pruning --> Idle: kept current, previous, pending and the link
 ~~~
 
-Every state but Idle and Refused holds the flock. `status` is not drawn: it
-takes no flock and changes nothing. A killed call, or a reboot, returns to
+Every state but Idle and Refused holds `host.lock`; Swapping and Relinking
+also hold the namespace flock, entered when the data is copied or renamed
+aside and left once the copy is in. `status` is not drawn: it takes no flock
+and changes nothing. A killed call, or a reboot, returns to
 Idle with the host as the last durable step left it.
 
 ## Who may change the install
@@ -174,9 +190,8 @@ anything:
 - The `flock` on `host.lock`, non-blocking: `locked` at once.
 
 On one machine the flock alone keeps calls apart; across machines only the
-machine check does. Independently, the gateway's own namespace flock keeps
-two gateways from ever writing one store, even when the desktop app is
-installed after the host was added.
+machine check does. The desktop app may still be installed in the middle of a
+call; the call finishes, and the namespace flock below keeps the two apart.
 
 An ssh drop does not end a call. It ignores SIGHUP and SIGPIPE, finishes its
 step under the flock, and writes its receipt under `~/.nessa/host/receipts/`.
@@ -211,11 +226,37 @@ would start on v3's data.
 
 ## A cold copy before the new version starts
 
-With the gateway drained, activate stops the service, checks free space
-(`insufficient_space`, after which the old version starts again), and copies
-the data directory with `cp -a --reflink=auto` into a temp name renamed to
-`data.before-<version>`. Then it swaps `current` and starts the target, which
+With the gateway drained, activate checks free space (without room it
+reopens the gateway and answers `insufficient_space`), stops the service,
+takes the namespace flock, and copies the data directory with
+`cp -a --reflink=auto` into a temp name renamed to `data.before-<version>`.
+Then it swaps `current`, releases the flock and starts the target, which
 migrates the live data. The copy stays until the next successful update.
+
+## The namespace flock
+
+One flock per namespace decides who may write the data directory (R18, R31).
+A running gateway holds it, and so does a `nessa service` call for every step
+that copies or renames there: the cold copy, the rename aside, the copy-in.
+The desktop gateway, or a `nessa server` someone runs by hand, may try to
+start at any moment, and is refused `namespace_in_use` while anything holds
+it.
+
+A call cannot take the flock while its own gateway runs, so it stops the
+gateway first, then takes it. In that moment the desktop gateway can win; the
+call then answers `namespace_in_use` and leaves its own gateway stopped. The
+same is true when the call releases the flock to start a gateway: the desktop
+gateway can win, and the start is refused.
+
+### Example
+
+The person installs the Linux desktop app while `nessa host update` runs on
+the box. activate drains and stops the gateway, and in that moment the desktop
+gateway starts. activate cannot take the flock, so it copies nothing and
+answers `namespace_in_use`; the desktop gateway keeps running on the data,
+which nothing renamed under it. Without the flock, the copy would be taken
+while the desktop gateway writes, and a later rollback would rename that torn
+copy in.
 
 ## Health names the gateway
 
@@ -230,10 +271,15 @@ current, and clears `pending`.
 When health does not answer, activate rolls back one rename at a time, each
 of which a crash can stop after:
 
-1. stop the service and rename the live data aside to `data.failed-<version>`;
+1. stop the service, take the namespace flock, and rename the live data aside
+   to `data.failed-<version>`;
 2. point `current` back;
-3. rename the copy in as the live data;
+3. rename the copy in as the live data, and release the flock;
 4. start the old version, and answer `health_failed_rolled_back`.
+
+If the desktop gateway gets the namespace at step 1, the call answers
+`namespace_in_use` and renames nothing; at step 4, the old version is refused
+and the call answers `namespace_in_use`, with the data already restored.
 
 With no live data nothing can start, so a reboot during steps 1 to 3 starts
 nothing. The order of 2 and 3 matters: renaming the copy in while `current`
@@ -248,11 +294,13 @@ the host is exactly as before.
 the newest receipt, and answers. It takes no flock and changes nothing.
 
 `repair` takes the flock and converges from any point a rollback, an update or
-a reboot can leave, in the rollback's order. Live data not at the committed
-current's schema (an uncommitted version started, perhaps by systemd after a
-reboot) is stopped and renamed aside. `current` is pointed back. Missing live
-data, with the copy present, gets the copy renamed in. Then the service
-starts, or is reopened when drained. It answers ok only when `/health`
+a reboot can leave, in the rollback's order. When the data needs work it
+stops the service and takes the namespace flock (or answers
+`namespace_in_use`). Live data not at the committed current's schema (an
+uncommitted version started, perhaps by systemd after a reboot) is renamed
+aside. `current` is pointed back. Missing live data, with the copy present,
+gets the copy renamed in, and the namespace flock is released. Then the
+service starts, or is reopened when drained. It answers ok only when `/health`
 answers, otherwise a typed failure. After an ok, the committed current runs,
 open, healthy and on its own data: the old version or the new one, never
 neither.
@@ -272,11 +320,12 @@ stage is live.
 | Another call holds the flock | unchanged | `locked`; the caller waits or retries |
 | ssh drops during a call | the call finishes and writes its receipt | the client runs again |
 | Work running at the drain | unchanged, open | `busy` |
-| No room for the copy | old version started again | `insufficient_space` |
+| No room for the copy | gateway reopened | `insufficient_space` |
+| Desktop gateway gets the namespace while the call stopped its own | nothing copied or renamed; desktop gateway runs | `namespace_in_use` |
 | Swap fails | old version started again | typed failure |
 | New version unhealthy, or another gateway answers | live data aside, copy in, old version started | `health_failed_rolled_back` |
 | Killed or rebooted mid-update or mid-rollback | any point above | `repair` |
-| A second gateway on the namespace | it refuses to start | `namespace_in_use` |
+| A second gateway tries to start while the namespace flock is held | it refuses to start | `namespace_in_use` |
 | Stale activate | unchanged | refused |
 
 ## What the model checks
@@ -285,8 +334,11 @@ stage is live.
 with v1 running and v2 reserved by an earlier run; v2 never answers health and
 v3 does. Calls may stage v3 and activate v2 or v3, three calls in all, with
 one crash anywhere: killed, or rebooted with either gateway getting the
-namespace. A second machine shares the home, and the desktop app may be
-installed between calls.
+namespace. A second machine shares the home. The desktop app may be installed
+in the middle of any call except a stage or a prune (which touch neither the
+data nor the service; left out to fit the checker's 2,000-state limit), and
+its gateway tries to start at every step. The aside directory is not
+tracked, since nothing reads it again.
 
 | Rule | What it means |
 | --- | --- |
@@ -294,31 +346,51 @@ installed between calls.
 | `PreviousKept`, `PendingKept`, `StagingKept` | prune never deletes previous, the reserved version, or one being renamed into place. |
 | `OneCall` | One call past its flock at a time, across machines too. |
 | `OneWriter` | Never two gateways running on one namespace. |
-| `DesktopManagedUntouched` | Once the desktop app manages the namespace, no call changes it. |
+| `DesktopManagedUntouched` | Once the desktop unit is there, no new call starts on the namespace. |
+| `DataStepsExclusive` | Nothing copies or renames in the data directory while a gateway can write it. |
 | `SchemaMatches` | The running version always matches the live data's schema. |
 | `DataKept` | The committed current's data is always live or in the copy, never replaced by a new store. |
 | `DrainOwned` | A gateway is drained only while its activate holds the flock, or after it died and until repair. |
 | `RepairSettles` | After repair answers ok, the committed current runs, open, healthy, on its own data, linked. |
 | `StatusReadOnly` | status changes nothing. |
 | `ActivatedRuns` | When activate answers activated, the target is current, linked, running, open, healthy and on its data. |
-| `RollbackExact` | A rollback leaves current, previous, the link, the running version and the data as before. |
+| `RollbackExact` | A rollback that answers rolled back leaves current, previous, the link, the running version and the data as before. |
 
-Fourteen negative controls each remove one guard and break their rule: no
-machine check, an update on a desktop-managed namespace, a desktop gateway
-started without the namespace flock, `insufficient_space` that leaves the
-gateway drained, a prune that keeps only current, a commit on any health
-answer, no pending fence, an activate over half-rolled-back data, renaming the
-copy in before pointing current back, a repair that ignores the aside
-directory and provisions a new store, a repair that trusts the symlink, a
-repair that leaves the drain, a status that reopens, and a pending written
-before the rename. Three are bounded to fit the checker's 2,000-state limit:
-the other machine joins only as a prune while an activate waits for health,
-the desktop-managed control lets only an activate through while the desktop
-gateway runs, and the reopening status acts only while an update holds its
-drain.
+Several rules hold by construction: a guard on one step makes them true, so
+no interleaving is needed to keep them. Each has a control that removes that
+guard, which is what shows the rule checks something:
+
+| Rule | Held by | Control |
+| --- | --- | --- |
+| `StatusReadOnly` | status changes no host variable | a status that reopens the drained gateway |
+| `DesktopManagedUntouched` | the desktop-unit check in every call's start | an update let through on a desktop-managed namespace |
+| `DataStepsExclusive` | each data step takes the namespace flock, which needs no gateway running | the copy taken without the flock |
+| `OneWriter` | the desktop gateway starts only with no gateway running and the flock free | the desktop gateway started while this install's runs |
+| `OneCall` | the machine check, then `host.lock` | another machine on the shared home let in |
+| `CurrentStaged` | prune keeps whatever the link names | a prune that forgets the link |
+| `StagingKept` | prune and stage share `host.lock` | the same shared-home control (prune runs beside a stage) |
+
+Seventeen negative controls each remove one guard and break their rule: no
+machine check, an update on a desktop-managed namespace, the desktop gateway
+started while this install's runs, the copy taken without the namespace
+flock, `insufficient_space` that leaves the gateway drained, a prune that
+forgets the link, a rollback answered as such when the desktop gateway took
+the namespace, a prune that keeps only current, a commit on any health answer,
+no pending fence, an activate over half-rolled-back data, renaming the copy in
+before pointing current back, a repair that ignores the aside directory and
+provisions a new store, a repair that trusts the symlink, a repair that leaves
+the drain, a status that reopens, and a pending written before the rename.
+Three are bounded to fit the state limit: the other machine joins only as a
+prune while an activate waits for health, the desktop-managed control lets
+only an activate through while the desktop gateway runs, and the reopening
+status acts only while an update holds its drain.
 
 The model makes no progress claim; timing is left to tests. It assumes the
 kernel releases a flock when its holder dies, that `rename(2)` is atomic, and
 that the cold copy appears atomically (copied under a temp name, then
-renamed). Fresh install is the same path with nothing to drain or copy, and is
-not modeled separately.
+renamed). Where a call releases the namespace flock and starts its gateway in
+one branch (after a failed swap) the model takes the two as one step; the desktop gateway winning in between ends the same way as
+the modeled `namespace_in_use`. repair renames aside and points `current`
+back in one step: with no live data, nothing can start in between. Fresh
+install is the same path with nothing to drain or copy, and is not modeled
+separately.

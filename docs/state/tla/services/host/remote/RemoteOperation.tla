@@ -9,7 +9,9 @@
 \*          the machine rebooted during an activate; `repair` puts the
 \*          committed one back;
 \*   hpend  the target is staged and reserved;
-\*   hgid   the gateway identity, made when its data directory was made;
+\*   hgid   the gateway id, made when its data directory was made. The
+\*          client pins it in its registry: the id it read on add, or the
+\*          one already registered on update;
 \*   hcreds the live desktop credentials minted for this client's key;
 \*   hbusy  a call still running, holding the flock.
 \* The SSH connection can drop during any remote call. The call does not
@@ -22,7 +24,9 @@
 \* identity, its credentials gone) or roll it back to v1 (another client).
 \* The fetch and upload refusals that never touch the host
 \* (unsupported_platform, digest_mismatch), shared_home, and the
-\* desktop_gateway_present path are left out.
+\* desktop_gateway_present path are left out. On a desktop-managed host,
+\* `host add` registers the desktop's gateway the same way and never edits
+\* the desktop's config.
 EXTENDS Naturals, FiniteSets
 CONSTANTS MaxRuns, Faults, Others
 
@@ -33,20 +37,21 @@ Gids == {"g1", "g2"}
 Calls == {"stage", "activate", "repair", "mint"}
 CallPhases == {"Repairing", "Staging", "Activating", "Registering"}
 Phases == {"Probing", "Waiting", "Repairing", "Fetching", "Uploading", "Staging",
-           "Activating", "HealthChecking", "Registering", "Done", "Refused",
-           "RolledBack"}
-Causes == {None, "ssh_failed", "locked", "busy", "health_mismatch", "identity_changed"}
+           "Activating", "StatusChecking", "Registering", "ReadyChecking", "Done",
+           "Refused", "RolledBack"}
+Causes == {None, "ssh_failed", "locked", "busy", "health_mismatch", "identity_changed",
+           "credential_rejected"}
 Cred(g, n) == [gid |-> g, n |-> n]
 \* "Nothing" for the record-valued variables.
 NoCred == Cred(None, 0)
-NoConf == [ver |-> None, gid |-> None]
+NoConf == [ver |-> None, gid |-> None, cred |-> NoCred]
 NoReg == [gid |-> None, cred |-> NoCred, ver |-> None, hver |-> None, hgid |-> None]
 
 VARIABLES phase, cause, run, seenCommit, conf, cred, reg, firstGid, regs, pin,
-          hcur, hrun, hpend, hgid, hcreds, mints, hbusy, faults, others
+          hcur, hrun, hpend, hgid, hcreds, mints, hbusy, faults, others, stray
 client == <<phase, cause, run, seenCommit, conf, cred, reg, firstGid, regs, pin>>
 host == <<hcur, hrun, hpend, hgid, hcreds, mints, hbusy>>
-vars == <<client, host, faults, others>>
+vars == <<client, host, faults, others, stray>>
 
 Init ==
   /\ \/ \* A fresh install: nothing on the host, nothing registered.
@@ -60,7 +65,7 @@ Init ==
   /\ hpend = FALSE /\ hgid = "g1" /\ mints = 0 /\ hbusy = None
   /\ phase = "Probing" /\ cause = None /\ run = 1 /\ seenCommit = FALSE
   /\ conf = NoConf /\ cred = NoCred /\ regs = 0 /\ pin = None
-  /\ faults = Faults /\ others = Others
+  /\ faults = Faults /\ others = Others /\ stray = FALSE
 
 Refuse(c) == phase' = "Refused" /\ cause' = c
 Keep == UNCHANGED <<run, seenCommit, conf, cred, reg, firstGid, regs, pin>>
@@ -83,17 +88,18 @@ Effect(c) ==
          /\ UNCHANGED <<hcur, hrun, hpend>>
 
 \* The connection drops during call c. The call never reached the host, or
-\* keeps running under the flock.
+\* keeps running under the flock. A mint that names another gateway than
+\* the one running is refused at the host and has no effect.
 Drop(c) ==
   /\ faults > 0 /\ faults' = faults - 1
   /\ Refuse("ssh_failed") /\ Keep
-  /\ hbusy' \in IF hbusy = None THEN {None, c} ELSE {hbusy}
+  /\ hbusy' \in IF hbusy = None /\ (c = "mint" => hgid = pin) THEN {None, c} ELSE {hbusy}
   /\ UNCHANGED <<hcur, hrun, hpend, hgid, hcreds, mints>>
 
 \* The connection drops during a step that is not a `nessa service` call
 \* (status reads, the upload, the client's own health check).
 ReadDrop ==
-  /\ phase \in {"Probing", "Uploading", "HealthChecking"}
+  /\ phase \in {"Probing", "Uploading", "StatusChecking", "ReadyChecking"}
   /\ faults > 0 /\ faults' = faults - 1
   /\ Refuse("ssh_failed") /\ Keep /\ UNCHANGED host
 
@@ -103,17 +109,16 @@ Finish ==
   /\ UNCHANGED <<hgid, faults>> /\ UNCHANGED client
 
 ----------------------------------------------------------------------------
-\* `nessa service status` and `nessa service identity` read and change
-\* nothing. The client pins the gateway's identity key: the one it read,
-\* on add, or the one already registered, on update. A call holding the
-\* flock means wait. A service not running the committed current means
+\* `nessa service status` reads and changes nothing. The client pins the
+\* gateway id: the one status shows, on add, or the one already
+\* registered, on update. A call holding the flock means wait. A service not running the committed current means
 \* repair first. A host already current at the target skips to the health
 \* check: a re-run after a lost answer does not activate again.
 Probe ==
   /\ phase = "Probing"
   /\ CASE hbusy # None -> phase' = "Waiting" /\ UNCHANGED seenCommit
        [] hrun # hcur -> phase' = "Repairing" /\ UNCHANGED seenCommit
-       [] hcur = Target -> phase' = "HealthChecking" /\ seenCommit' = TRUE
+       [] hcur = Target -> phase' = "StatusChecking" /\ seenCommit' = TRUE
        [] OTHER -> phase' = "Fetching" /\ UNCHANGED seenCommit
   /\ pin' = IF reg = NoReg THEN hgid ELSE reg.gid
   /\ UNCHANGED <<cause, run, conf, cred, reg, firstGid, regs, faults>> /\ UNCHANGED host
@@ -159,46 +164,69 @@ Stage ==
 Activate ==
   /\ phase = "Activating" /\ hbusy = None /\ hpend
   /\ \/ /\ hcur' = Target /\ hrun' = Target /\ hpend' = FALSE
-        /\ phase' = "HealthChecking" /\ seenCommit' = TRUE /\ UNCHANGED cause
+        /\ phase' = "StatusChecking" /\ seenCommit' = TRUE /\ UNCHANGED cause
      \/ Refuse("busy") /\ UNCHANGED <<hcur, hrun, hpend, seenCommit>>
      \/ phase' = "RolledBack" /\ UNCHANGED <<cause, hcur, hrun, hpend, seenCommit>>
   /\ UNCHANGED <<run, conf, cred, reg, firstGid, regs, pin>>
   /\ UNCHANGED <<hgid, hcreds, mints, hbusy, faults>>
 
-\* The client's own health check over its forward, inside TLS that
-\* verifies the pinned key (R16): a gateway with another key fails the
-\* handshake (identity_changed). Only the target version counts.
-Health ==
-  /\ phase = "HealthChecking"
-  /\ CASE hgid # pin -> Refuse("identity_changed") /\ UNCHANGED conf
-       [] hrun = Target ->
-            /\ conf' = [ver |-> hrun, gid |-> hgid] /\ phase' = "Registering"
-            /\ UNCHANGED cause
-       [] OTHER -> Refuse("health_mismatch") /\ UNCHANGED conf
-  /\ UNCHANGED <<run, seenCommit, cred, reg, firstGid, regs, pin, faults>> /\ UNCHANGED host
+\* Before any credential: `nessa service status` over ssh gives the
+\* running version and the gateway id (R30). Another id than the pin is
+\* identity_changed; another version is health_mismatch.
+StatusCheck ==
+  /\ phase = "StatusChecking"
+  /\ CASE hgid # pin -> Refuse("identity_changed")
+       [] hrun # Target -> Refuse("health_mismatch")
+       [] OTHER -> phase' = "Registering" /\ UNCHANGED cause
+  /\ UNCHANGED <<run, seenCommit, conf, cred, reg, firstGid, regs, pin, faults>>
+  /\ UNCHANGED host
 
-\* `nessa service credential --key <client>` only when the client holds no
-\* credential for this host. Minting for a key revokes the key's earlier
-\* credential, so one lost to a drop does not stay live. An update keeps
-\* the credential the client already uses.
+\* `nessa service credential --key <client> --gateway <pin>` only when the
+\* client holds no credential for this host. The host checks the gateway
+\* id under its flock and refuses identity_changed: the status check above
+\* is older than this call, and a reinstall can fall in between. Minting
+\* for a key revokes the key's earlier credential, so one lost to a drop
+\* does not stay live. An update keeps the credential it already uses.
 Mint ==
   /\ phase = "Registering" /\ cred = NoCred /\ reg = NoReg /\ hbusy = None
-  /\ Effect("mint") /\ cred' = Cred(hgid, mints + 1)
-  /\ UNCHANGED <<phase, cause, run, seenCommit, conf, reg, firstGid, regs, pin>>
+  /\ IF hgid = pin
+     THEN /\ Effect("mint") /\ cred' = Cred(hgid, mints + 1) /\ phase' = "ReadyChecking"
+          /\ UNCHANGED cause
+     ELSE Refuse("identity_changed") /\ UNCHANGED <<cred, hcur, hrun, hpend, hcreds, mints>>
+  /\ stray' = (stray \/ (cred' # NoCred /\ hgid # pin))
+  /\ UNCHANGED <<run, seenCommit, conf, reg, firstGid, regs, pin>>
   /\ UNCHANGED <<hgid, hbusy, faults>>
 
-\* Register locally (GatewayRegistry) with the pinned key. The credential,
-\* newly minted or the one already registered, must come from the gateway
-\* whose health was confirmed; otherwise identity_changed.
-Register ==
-  /\ phase = "Registering" /\ (cred # NoCred \/ reg # NoReg)
+\* An update goes straight to the ready check with its registered
+\* credential.
+Keeps ==
+  /\ phase = "Registering" /\ reg # NoReg /\ conf = NoConf /\ phase' = "ReadyChecking"
+  /\ UNCHANGED <<cause, faults>> /\ Keep /\ UNCHANGED host
+
+\* Through the forward to the listener, the client sends the credential
+\* and reads the authenticated ready reply: the gateway's id and version.
+\* A credential the gateway does not hold is credential_rejected; another id
+\* than the pin is identity_changed; another version is health_mismatch.
+\* This replaces a health check over pinned TLS.
+Ready ==
+  /\ phase = "ReadyChecking"
   /\ LET c == IF cred # NoCred THEN cred ELSE reg.cred
-     IN IF c.gid = conf.gid
-        THEN /\ reg' = [gid |-> pin, cred |-> c, ver |-> Target,
-                        hver |-> conf.ver, hgid |-> conf.gid]
-             /\ regs' = regs + 1 /\ phase' = "Done" /\ UNCHANGED cause
-             /\ firstGid' = IF firstGid = None THEN pin ELSE firstGid
-        ELSE Refuse("identity_changed") /\ UNCHANGED <<reg, regs, firstGid>>
+     IN CASE c \notin hcreds -> Refuse("credential_rejected") /\ UNCHANGED conf
+          [] hgid # pin -> Refuse("identity_changed") /\ UNCHANGED conf
+          [] hrun # Target -> Refuse("health_mismatch") /\ UNCHANGED conf
+          [] OTHER -> /\ conf' = [ver |-> hrun, gid |-> hgid, cred |-> c]
+                      /\ phase' = "Registering" /\ UNCHANGED cause
+  /\ UNCHANGED <<run, seenCommit, cred, reg, firstGid, regs, pin, faults>>
+  /\ UNCHANGED host
+
+\* Register locally (GatewayRegistry) under the pinned gateway id, with the
+\* credential the ready reply accepted.
+Register ==
+  /\ phase = "Registering" /\ conf # NoConf
+  /\ reg' = [gid |-> pin, cred |-> conf.cred, ver |-> Target,
+             hver |-> conf.ver, hgid |-> conf.gid]
+  /\ regs' = regs + 1 /\ phase' = "Done" /\ UNCHANGED cause
+  /\ firstGid' = IF firstGid = None THEN pin ELSE firstGid
   /\ UNCHANGED <<run, seenCommit, conf, cred, pin, faults>> /\ UNCHANGED host
 
 \* Run the command again after a drop or a wait that ran out, from the start.
@@ -219,21 +247,23 @@ Other ==
   /\ UNCHANGED <<hpend, mints, hbusy, faults>> /\ UNCHANGED client
 
 Progress == Probe \/ Recheck \/ LockedAnswer \/ Repair \/ Fetch \/ Upload \/ Stage \/ Activate
-            \/ Health \/ Mint \/ Register \/ Rerun
+            \/ StatusCheck \/ Keeps \/ Ready \/ Register \/ Rerun
 Next ==
-  \/ (Progress \/ Finish \/ Timeout \/ ReadDrop) /\ UNCHANGED others
+  \/ (Progress \/ Finish \/ Timeout \/ ReadDrop) /\ UNCHANGED <<others, stray>>
+  \/ Mint /\ UNCHANGED others
   \/ \E c \in Calls:
        /\ phase = CASE c = "repair" -> "Repairing" [] c = "stage" -> "Staging"
                     [] c = "activate" -> "Activating" [] c = "mint" -> "Registering"
        /\ c = "mint" => cred = NoCred /\ reg = NoReg
        /\ c = "activate" => hpend
-       /\ Drop(c) /\ UNCHANGED others
-  \/ Other
+       /\ Drop(c) /\ UNCHANGED <<others, stray>>
+  \/ Other /\ UNCHANGED stray
 
 \* The client keeps going and a running call finishes; drops, timeouts and
 \* the other actor may never happen.
 Spec == Init /\ [][Next]_vars
-        /\ WF_vars(Progress /\ UNCHANGED others) /\ WF_vars(Finish /\ UNCHANGED others)
+        /\ WF_vars(((Progress /\ UNCHANGED stray) \/ Mint) /\ UNCHANGED others)
+        /\ WF_vars(Finish /\ UNCHANGED <<others, stray>>)
 
 ----------------------------------------------------------------------------
 TypeOK ==
@@ -241,20 +271,24 @@ TypeOK ==
   /\ hcur \in Versions \cup {None} /\ hrun \in Versions \cup {None}
   /\ hgid \in Gids /\ hpend \in BOOLEAN /\ seenCommit \in BOOLEAN
   /\ hbusy \in Calls \cup {None}
-  /\ conf \in {NoConf} \cup [ver : Versions, gid : Gids] /\ pin \in Gids \cup {None}
+  /\ conf \in {NoConf} \cup [ver : Versions, gid : Gids, cred : [gid : Gids, n : 0..MaxRuns]]
+  /\ pin \in Gids \cup {None}
   /\ hcreds \subseteq [gid : Gids, n : 0..MaxRuns]
 
 \* A call is sent only when no earlier call holds the flock: the probe's
 \* wait is enough, and no call of this run is refused locked.
 CallsNeverCollide == phase \in CallPhases => hbusy = None
 
-\* A registration names the target only after the client's own health
-\* check answered with exactly the target.
+\* A registration names the target only after the gateway's own ready
+\* reply answered with exactly the target.
 RegisterAfterHealth == reg # NoReg /\ reg.ver = Target => reg.hver = Target
 
-\* The pinned key is the identity of the gateway whose health was
-\* confirmed, and that gateway minted the registered credential.
+\* The pinned id is the gateway whose ready reply was confirmed, and that
+\* gateway minted the registered credential.
 CredentialOfIdentity == reg # NoReg => reg.cred.gid = reg.gid /\ reg.hgid = reg.gid
+
+\* Nothing is minted on a gateway other than the pinned one.
+MintOnPinned == ~stray
 
 \* A host registered for one gateway is never silently re-registered for
 \* another (a reinstalled host is refused).
@@ -272,7 +306,8 @@ RegisteredCredentialLive == reg # NoReg /\ reg.gid = hgid => reg.cred \in hcreds
 OneLiveCredential == Cardinality(hcreds) <= 1
 
 \* Done means this run saw the target committed as current (activate's
-\* answer, or status before skipping) and then running at the target.
+\* answer, or status before skipping) and then the pinned gateway, holding
+\* the credential, answered ready at the target.
 \* It is a receipt as of that check, not a claim about the host now.
 DoneAfterCommit == phase = "Done" => seenCommit /\ conf # NoConf /\ conf.ver = Target
 
@@ -281,5 +316,6 @@ DoneAfterCommit == phase = "Done" => seenCommit /\ conf # NoConf /\ conf.ver = T
 \* back, or refused for a cause the host or the person owns.
 Converges ==
   <>(\/ phase \in {"Done", "RolledBack"}
-     \/ phase = "Refused" /\ cause \in {"busy", "health_mismatch", "identity_changed"})
+     \/ phase = "Refused"
+        /\ cause \in {"busy", "health_mismatch", "identity_changed", "credential_rejected"})
 ====

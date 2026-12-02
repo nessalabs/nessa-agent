@@ -5,8 +5,8 @@ kind: statechart
 status: proposed
 summary: The gateway mints a two-minute, single-use login code with no
   credential. The web app posts it to /browser/claim, which checks the request's
-  Origin and Host, consumes the code once, mints the browser credential and sets
-  a session.
+  Origin and Host by the cookie rule, consumes the code once, mints the browser
+  credential and sets a session. Bearer clients keep today's Origin rule.
 parent: host-startup
 sourceRevision: "f77badd841e430d3c09dbcd446e3c2f23ddbf0c2"
 sources:
@@ -30,7 +30,7 @@ diagramDetails:
       from: Minted
       to: Minted
       label: Claim from another page / 403, code untouched
-    section: Origin and Host rules by route
+    section: Origin and Host rules by kind of authentication
   - diagram: 0
     node: Active
     section: Sessions and cookies
@@ -39,7 +39,8 @@ model:
   config: tla/services/host/startup/BrowserLoginClaim.cfg
   steps:
     Init: Gateway A minted the code, unused; no browser credential exists yet.
-    Send: A page posts the code; its Origin and Host are checked as it arrives.
+    Send: A page posts the code; its Origin and Host are checked by the cookie rule
+      as it arrives.
     Consume: An admitted request takes the code if it is unused and unexpired, by
       the clock read in the same store step, at gateway A.
     Mint: The claim that took the code mints the browser credential.
@@ -47,16 +48,19 @@ model:
       be sent.
     Use: A page sends a request with the cookie to a mutating route or an upgrade.
     LoadPage: The browser loads the web app with a GET that carries no Origin.
-    PortReused: Another gateway's forward gets the port the browser's origin names.
+    BearerConnect: A client of today (the CLI, the desktop app, a loopback page)
+      opens /session with its bearer token.
+    PortReused: The gateway is removed and another gateway's listener later gets the
+      port the browser's origin names.
     Revoke: The browser credential is revoked.
     Tick: Time passes.
 modelCheck:
   sourceRevision: "f77badd841e430d3c09dbcd446e3c2f23ddbf0c2"
   checker: tlc-1.7.4
-  date: 2026-12-02T20:13:34.582Z
+  date: 2026-12-02T20:39:16.564Z
   config: tla/services/host/startup/BrowserLoginClaim.cfg
-  modelDigest: c2b014d76d01d6f603e0b71b5bd621927f7718077f90a022f5930fd28ab97027
-  states: 371
+  modelDigest: 203a199be43b50be026c2dedc1ab2e752836b0028adc5fd153af2cbd3fa39c42
+  states: 469
   held:
     - TypeOK
     - OneSessionPerCode
@@ -67,12 +71,13 @@ modelCheck:
     - RefusedOriginKeepsCode
     - OriginExactEverywhere
     - PageLoads
+    - ClientsConnect
   broke: []
   unchecked: []
 ---
 # Sign in a browser with a one-time login link
 
-`nessa host open <ssh-name>` makes sure an SSH forward to the gateway is up (the app's, when the app has one) and opens the web app with a one-time login link: `http://127.0.0.1:<pW>/#login=<code>`. It asks the gateway over SSH, through the internal `nessa service` command, for a login code. The code lives two minutes, works once, and carries no credential. The link reaches the browser through a temporary 0600 html file that redirects, so the code is never in a command line. The page posts the code to `POST /browser/claim`, which consumes it, mints a browser credential, and sets a cookie session as [browser sign-in](sign-in-restore-renew-and-sign-out-in-the-browser.md) does after a pasted token. The code is in the fragment, so it never reaches a server log, and the page removes it from history. Pasting a token from `nessa auth token` still works.
+`nessa host open <ssh-name>` asks the desktop host for the gateway's browser listener, which exists only from then on ([the forward page](../../desktop/workspace/ssh-forward.md#the-listener-stays-bound)), and opens the web app with a one-time login link: `http://127.0.0.1:<pB>/#login=<code>`. It asks the gateway over SSH, through the internal `nessa service` command, for a login code. The code lives two minutes, works once, and carries no credential. The link reaches the browser through a temporary 0600 html file that redirects, so the code is never in a command line. The page posts the code to `POST /browser/claim`, which consumes it, mints a browser credential, and sets a cookie session as [browser sign-in](sign-in-restore-renew-and-sign-out-in-the-browser.md) does after a pasted token. The code is in the fragment, so it never reaches a server log, and the page removes it from history. Pasting a token from `nessa auth token` still works.
 
 Nothing here is built yet. The claim reuses today's sign-in path (`browser_session/entrypoint/http.rs`): the session store's insert and its abandoned-login cleanup, and the credential check on every use.
 
@@ -94,14 +99,17 @@ stateDiagram-v2
 
 The gateway stores a random code with its expiry, and only the code's digest. No credential is made yet, so a link nobody opens leaves nothing that could sign in. Minting runs on the gateway, asked by `nessa host open` over SSH, so only someone who can already run commands as the gateway's user can mint one.
 
-## Origin and Host rules by route
+## Origin and Host rules by kind of authentication
 
-A browser sets `Origin` from the page that sends a request, and `Host` from where the request goes. The gateway sees only those two headers. Its rule depends on the route:
+A browser sets `Origin` from the page that sends a request, and `Host` from where the request goes. The gateway sees only those two headers. Which rule applies depends on what authenticates the request:
 
-- A static `GET` (the page and its hashed assets) needs only a loopback `Host`. The page's own GETs carry no `Origin`, so requiring one would stop the app from loading.
-- Every mutating route and every WebSocket upgrade (`/browser/*` and `/session`) needs `Origin` to be exactly `http://` followed by `Host`, with `Host` a loopback address and port, or an https loopback origin as today. `/session` is tightened to match: today it admits any loopback port (`server/entrypoint/origin.rs`).
+| Request | Rule |
+| --- | --- |
+| A static `GET` (the page and its hashed assets) | A loopback `Host`. The page's own GETs carry no `Origin`, so requiring one would stop the app from loading. |
+| Authenticated by the cookie: every mutating `/browser/*` route, the cookie upgrade (`/browser/session`), and `/browser/claim`, which sets the cookie | `Origin` is exactly `scheme://` followed by `Host`; for `http`, `Host` must also be loopback. |
+| Authenticated by a bearer token: `/session` | Today's rule, unchanged: no `Origin` (the CLI), `tauri://localhost` (the desktop app), or any loopback origin. |
 
-The gateway sees the laptop's forwarded port in `Host`, not its own, so an exact match is the only test that ties the request to the page this gateway served. A loopback prefix is not enough: another local page (`http://127.0.0.1:3000`) would pass it, and the browser attaches the cookie to that page's requests too. A loopback `Host` stops a page whose own name was rebound to `127.0.0.1`. Headers are checked when the request arrives, before the code is read, so a refused request cannot spend it.
+The browser attaches the cookie to a request whatever page sends it, so a cookie request must prove it came from the page this gateway served. The gateway sees the laptop's port in `Host`, not its own, so an exact match is the only test that does that. A loopback prefix is not enough: another local page (`http://127.0.0.1:3000`) would pass it. An `https` origin is not enough either: a remote https page that sends to `127.0.0.1` would pass. A loopback `Host` stops a page whose own name was rebound to `127.0.0.1`. A bearer token is different: a page cannot read it, so the browser cannot ride it, and the clients that use it today keep working. Headers are checked when the request arrives, before the code is read, so a refused request cannot spend it.
 
 ## One claim takes the code
 
@@ -109,34 +117,35 @@ Consuming is one store step: it checks that the code is unused and unexpired, by
 
 ## Sessions and cookies
 
-A session lives in the store of the gateway that made it. Cookies are not separated by port, so the cookie's name carries the port (`nessa-local-session-<port>`): two gateways open in one browser on different ports do not overwrite each other's cookie. When a gateway's forward moves and another gateway's forward later gets the same port, the browser sends the old cookie to the new gateway; its store has no such session, so it refuses it. Each use also verifies the credential again, so revoking the browser credential ends its session at the next use. A revocation between the claim's mint and its insert can leave a session row for a moment; its first use removes it, and nothing is served on it.
+A session lives in the store of the gateway that made it. Cookies are not separated by port, so the cookie's name carries the port (`nessa-local-session-<port>`): two gateways open in one browser on different ports do not overwrite each other's cookie. When a gateway is removed and another gateway's listener later gets the same port, the browser sends the old cookie to the new gateway; its store has no such session, so it refuses it. Each use also verifies the credential again, so revoking the browser credential ends its session at the next use. A revocation between the claim's mint and its insert can leave a session row for a moment; its first use removes it, and nothing is served on it.
 
 ## Known risk: the laptop's loopback
 
-The browser's forward is plain http on the laptop's loopback, as with Jupyter or code-server over `ssh -L`. A program on the laptop that takes the browser's port, for example after the forward dies, can read a login code posted to it or a cookie sent to it, and can relay them to the gateway. Origin checks do not help, since the program is not a browser page. The app's own channel is protected by pinned TLS ([the forward page](../../desktop/workspace/ssh-forward.md#the-credential-crosses-only-inside-pinned-tls)); the browser's is not. The browser path is opt-in: it exists only while someone uses `nessa host open`. The model leaves this program out.
+The browser's listener is plain http on the laptop's loopback, as with Jupyter or code-server over `ssh -L`. The desktop host holds it for as long as the gateway is registered, so no other program can take its port and read a code or a cookie sent to it ([the listener stays bound](../../desktop/workspace/ssh-forward.md#the-listener-stays-bound)). Two gaps remain. Any program running as the person can connect to the listener, as to any local server; it still needs a credential. After the gateway is removed the port is free, and a program that takes it can read the old cookie when the browser sends it; that cookie is good only at the gateway, which the program reaches only through access it already has. The model leaves such programs out.
 
 ## Example
 
-The person runs `nessa host open lab`. The app's forward for `lab` is up with its web port at 51235, and the browser opens `http://127.0.0.1:51235/#login=…`. The page and its assets load with no `Origin`. The page posts the code with `Origin: http://127.0.0.1:51235` and `Host: 127.0.0.1:51235`. The claim is admitted, the code is consumed, a credential is minted, and the response sets `nessa-local-session-51235`. A second tab opened from the same link posts the same code and gets 401. A page on `http://127.0.0.1:3000` that posts to 51235 gets 403. Days later `lab`'s forward takes a new port and another gateway's forward gets 51235; the old tab's next request carries `lab`'s cookie to that gateway, which does not know it.
+The person runs `nessa host open lab`. The desktop host binds `lab`'s browser listener at 51235, and the browser opens `http://127.0.0.1:51235/#login=…`. The page and its assets load with no `Origin`. The page posts the code with `Origin: http://127.0.0.1:51235` and `Host: 127.0.0.1:51235`. The claim is admitted, the code is consumed, a credential is minted, and the response sets `nessa-local-session-51235`. A second tab opened from the same link posts the same code and gets 401. A page on `http://127.0.0.1:3000` that posts to 51235 gets 403, and so does a page on `https://example.com`. The desktop app's `/session` connection with `Origin: tauri://localhost` and its bearer token is admitted as today. Days later the person removes `lab`, and another gateway's listener gets 51235; the old tab's next request carries `lab`'s cookie to that gateway, which does not know it.
 
 ## Failures
 
 | What happens | Outcome |
 | --- | --- |
 | A static GET with a non-loopback Host | 403 |
-| A mutating request or upgrade whose Origin is not exactly `http://` + Host on loopback | 403; the code is still unused |
+| A cookie request whose Origin is not exactly `scheme://` + Host (loopback for http) | 403; the code is still unused |
+| A bearer request from the CLI, the desktop app or a loopback page | Admitted as today |
 | The code is used, unknown or expired | 401; nothing changes |
 | Two claims of one code at once | One session; the other gets 401 |
 | The link is never opened | The code expires; no credential exists |
 | The credential is revoked after the session is made | Its next use removes it with reason `CredentialRevoked` |
 | Another gateway now answers at the browser's port | It refuses the cookie; the page asks for a new link |
-| A program on the laptop takes the browser's port | Known risk: it can read the code or the cookie |
+| A program on the laptop takes the browser's port after Remove | Known risk: it can read the old cookie |
 | The store is unavailable | 503; the page asks for a new link |
 | The reply cannot be sent | The session is removed as an abandoned login |
 
 ## What the model checks
 
-[BrowserLoginClaim.tla](../../../tla/services/host/startup/BrowserLoginClaim.tla) follows one code with two concurrent claims. Each request comes from one of three pages: the web app itself, another local page, or a page whose name was rebound to `127.0.0.1`. The page decides the request's `Origin` and `Host` strings. The gateway's rule is computed from those strings alone, and the rules below are stated about the pages, so a rule that admitted the wrong page would break them. The clock, a revocation and a reused port can land between any two steps. It checks:
+[BrowserLoginClaim.tla](../../../tla/services/host/startup/BrowserLoginClaim.tla) follows one code with two concurrent claims. Each browser request comes from one of four pages: the web app itself, another local page, a page whose name was rebound to `127.0.0.1`, or a remote https page that sends to `127.0.0.1`. Bearer requests come from the clients of today: no Origin, `tauri://localhost`, and a loopback page. The page decides the request's `Origin` and `Host` strings. The gateway's rule is computed from those strings alone, and the rules below are stated about the pages, so a rule that admitted the wrong page would break them. The clock, a revocation and a reused port can land between any two steps. It checks:
 
 | Rule | What it means |
 | --- | --- |
@@ -146,13 +155,16 @@ The person runs `nessa host open lab`. The app's forward for `lab` is up with it
 | `RevokedNeverServes` | A session is never used while its credential is revoked. |
 | `SessionStaysWithGateway` | A session is never served by another gateway that reused its port. |
 | `RefusedOriginKeepsCode` | Only the web app's own page can spend the code. |
-| `OriginExactEverywhere` | No mutating route or upgrade is served for a request another page sent, although the browser attaches the cookie to it. |
+| `OriginExactEverywhere` | No cookie request is served for a request another page sent, although the browser attaches the cookie to it. |
 | `PageLoads` | The web app's own GET, with no Origin, is admitted. |
+| `ClientsConnect` | The clients that open `/session` with a bearer token today still connect. |
 
-The canonical run has 371 states. Seven negative controls in `scripts/state-docs/probes/ssh-web.mjs` each remove one guard, and each breaks its rule:
+Nine negative controls in `scripts/state-docs/probes/ssh-web.mjs` each remove one guard, and each breaks its rule:
 
 - the store lookup on a reused port;
 - the exact Origin test, replaced by a loopback prefix;
+- the exact Origin test, replaced by letting any `https` origin through;
+- the bearer rule, replaced by the exact cookie rule (`ClientsConnect`);
 - the static-GET exception, by requiring an Origin everywhere;
 - minting the credential at claim;
 - consuming in the same step as the read;

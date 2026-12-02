@@ -27,13 +27,25 @@ export const probes = [
   },
   {
     document: install,
-    name: "Start the desktop gateway without the namespace flock",
+    name: "Start the desktop gateway while this install's gateway runs",
     expectedRules: ["OneWriter"],
     mutate: (spec) =>
       spec.replace(
-        '  /\\ desk = "stopped" /\\ svc.ver = None\n',
-        '  /\\ desk = "stopped"\n',
+        '  /\\ desk = "stopped" /\\ svc.ver = None /\\ ns = None\n',
+        '  /\\ desk = "stopped" /\\ ns = None\n',
       ),
+  },
+  {
+    document: install,
+    name: "Copy the data directory without the namespace flock",
+    expectedRules: ["DataStepsExclusive"],
+    mutate: (spec) =>
+      spec
+        .replace(
+          '     ELSE IF desk = "running"\n     THEN Done(p) /\\ UNCHANGED <<svc, live, copy, ns, clash>>\n',
+          "",
+        )
+        .replace("ELSE Take(p) /\\ copy' = live", "ELSE UNCHANGED ns /\\ copy' = live"),
   },
   {
     document: install,
@@ -41,9 +53,26 @@ export const probes = [
     expectedRules: ["DrainOwned"],
     mutate: (spec) =>
       spec.replace(
-        "  /\\ \\/ Run(link) /\\ Done(p) /\\ UNCHANGED <<copy, aside>>\n",
-        "  /\\ \\/ UNCHANGED <<svc, live>> /\\ Done(p) /\\ UNCHANGED <<copy, aside>>\n",
+        "     THEN \\/ svc' = [svc EXCEPT !.drained = FALSE] /\\ Done(p)",
+        "     THEN \\/ UNCHANGED svc /\\ Done(p)",
       ),
+  },
+  {
+    document: install,
+    name: "Prune a version the current symlink still names",
+    expectedRules: ["CurrentStaged"],
+    mutate: (spec) =>
+      spec.replace(
+        'IF v \\in {st.cur, st.prev, st.pend, link} /\\ dir[v] = "staged"',
+        'IF v \\in {st.cur, st.prev, st.pend} /\\ dir[v] = "staged"',
+      ),
+  },
+  {
+    document: install,
+    name: "Answer rolled back when the desktop gateway took the namespace",
+    expectedRules: ["RollbackExact"],
+    mutate: (spec) =>
+      spec.replace("  /\\ seen' = IF ~Starts(link) THEN", "  /\\ seen' = IF FALSE THEN"),
   },
   {
     document: install,
@@ -92,16 +121,16 @@ export const probes = [
     mutate: (spec) =>
       spec
         .replace(
-          '/\\ live\' = None /\\ Go(p, "act.relink")',
-          '/\\ live\' = None /\\ Go(p, "act.copyin")',
+          '/\\ Touch\n          /\\ Go(p, "act.relink")',
+          '/\\ Touch\n          /\\ Go(p, "act.copyin")',
         )
         .replace(
           '  /\\ link\' = from[p].cur /\\ Go(p, "act.copyin")',
           '  /\\ link\' = from[p].cur /\\ Go(p, "act.back")',
         )
         .replace(
-          "  /\\ live' = copy /\\ copy' = None /\\ Go(p, \"act.back\")",
-          "  /\\ live' = copy /\\ copy' = None /\\ Go(p, \"act.relink\")",
+          'ns\' = None /\\ Go(p, "act.back")',
+          'ns\' = None /\\ Go(p, "act.relink")',
         ),
   },
   {
@@ -110,8 +139,8 @@ export const probes = [
     expectedRules: ["DataKept"],
     mutate: (spec) =>
       spec.replace(
-        "  /\\ IF live = None /\\ copy = st.cur\n     THEN live' = copy /\\ copy' = None\n",
-        "  /\\ IF live = None\n     THEN live' = \"fresh\" /\\ copy' = copy\n",
+        "  /\\ IF live = None /\\ copy = st.cur\n     THEN live' = copy /\\ copy' = None /\\ Touch\n",
+        "  /\\ IF live = None\n     THEN live' = \"fresh\" /\\ copy' = copy /\\ Touch\n",
       ),
   },
   {
@@ -119,10 +148,7 @@ export const probes = [
     name: "Repair trusts the symlink a dead activate left",
     expectedRules: ["RepairSettles"],
     mutate: (spec) =>
-      spec.replace(
-        '  /\\ link\' = st.cur /\\ Go(p, "repair.copyin")',
-        '  /\\ UNCHANGED link /\\ Go(p, "repair.copyin")',
-      ),
+      spec.replace("Relink == link' = st.cur", "Relink == UNCHANGED link"),
   },
   {
     document: install,
@@ -155,17 +181,17 @@ export const probes = [
         .replace(
           '  /\\ IF dir[arg[p]] = "staged" THEN Go(p, "stage.reserve") /\\ UNCHANGED dir\n' +
             '     ELSE dir\' = [dir EXCEPT ![arg[p]] = "partial"] /\\ Go(p, "stage.rename")\n' +
-            "  /\\ UNCHANGED <<link, st, svc, Store, desk, lock, from>>",
+            "  /\\ UNCHANGED <<link, st, svc, Store, desk, ns, lock, from, clash>>",
           '  /\\ IF dir[arg[p]] = "staged" THEN Go(p, "stage.reserve") /\\ UNCHANGED <<dir, st>>\n' +
             '     ELSE dir\' = [dir EXCEPT ![arg[p]] = "partial"] /\\ Go(p, "stage.rename")\n' +
             "          /\\ st' = [st EXCEPT !.pend = arg[p]]\n" +
-            "  /\\ UNCHANGED <<link, svc, Store, desk, lock, from>>",
+            "  /\\ UNCHANGED <<link, svc, Store, desk, ns, lock, from, clash>>",
         )
         .replace(
           '  /\\ dir\' = [dir EXCEPT ![arg[p]] = "staged"] /\\ Go(p, "stage.reserve")\n' +
-            "  /\\ UNCHANGED <<link, st, svc, Store, desk, lock, from>>",
+            "  /\\ UNCHANGED <<link, st, svc, Store, desk, ns, lock, from, clash>>",
           '  /\\ dir\' = [dir EXCEPT ![arg[p]] = "staged"] /\\ Done(p)\n' +
-            "  /\\ UNCHANGED <<link, st, svc, Store, desk>>",
+            "  /\\ UNCHANGED <<link, st, svc, Store, desk, ns, clash>>",
         ),
   },
   {
@@ -180,29 +206,31 @@ export const probes = [
   },
   {
     document: operation,
-    name: "Accept a healthy gateway of any version",
+    name: "Accept a ready reply of any version",
     expectedRules: ["RegisterAfterHealth", "DoneAfterCommit"],
     mutate: (spec) =>
       spec.replace(
-        '       [] OTHER -> Refuse("health_mismatch") /\\ UNCHANGED conf\n',
-        "       [] OTHER -> conf' = [ver |-> hrun, gid |-> hgid] /\\ phase' = \"Registering\" /\\ UNCHANGED cause\n",
+        '          [] hrun # Target -> Refuse("health_mismatch") /\\ UNCHANGED conf\n',
+        "",
       ),
   },
   {
     document: operation,
-    name: "Health over a connection that does not verify the pinned key",
-    expectedRules: ["CredentialOfIdentity"],
+    // The status check alone is older than the mint: a reinstall can fall
+    // in between, so the mint call itself names the pinned gateway.
+    name: "Mint on the status check alone, without naming the pinned gateway",
+    expectedRules: ["MintOnPinned"],
     mutate: (spec) =>
-      spec.replace(
-        '  /\\ CASE hgid # pin -> Refuse("identity_changed") /\\ UNCHANGED conf\n       [] hrun = Target ->',
-        "  /\\ CASE hrun = Target ->",
-      ),
+      spec.replace('  /\\ IF hgid = pin\n     THEN /\\ Effect("mint")', '  /\\ IF TRUE\n     THEN /\\ Effect("mint")'),
   },
   {
     document: operation,
-    name: "Register a credential without checking which gateway minted it",
-    expectedRules: ["CredentialOfIdentity"],
-    mutate: (spec) => spec.replace("     IN IF c.gid = conf.gid\n", "     IN IF TRUE\n"),
+    name: "Check the gateway id neither at the mint nor in the ready reply",
+    expectedRules: ["MintOnPinned", "CredentialOfIdentity"],
+    mutate: (spec) =>
+      spec
+        .replace('  /\\ IF hgid = pin\n     THEN /\\ Effect("mint")', '  /\\ IF TRUE\n     THEN /\\ Effect("mint")')
+        .replace('          [] hgid # pin -> Refuse("identity_changed") /\\ UNCHANGED conf\n', ""),
   },
   {
     document: operation,
@@ -217,10 +245,6 @@ export const probes = [
         .replace(
           '       /\\ c = "mint" => cred = NoCred /\\ reg = NoReg\n',
           '       /\\ c = "mint" => cred = NoCred\n',
-        )
-        .replace(
-          '  /\\ phase = "Registering" /\\ (cred # NoCred \\/ reg # NoReg)',
-          '  /\\ phase = "Registering" /\\ cred # NoCred',
         ),
   },
   {
@@ -235,13 +259,13 @@ export const probes = [
   },
   {
     document: operation,
-    name: "Resume a re-run at the health check after a dropped activate",
+    name: "Resume a re-run at the status check after a dropped activate",
     expectedRules: ["DoneAfterCommit"],
     mutate: (spec) =>
       spec
         .replace(
           "  /\\ run' = run + 1 /\\ phase' = \"Probing\" /\\ cause' = None",
-          '  /\\ run\' = run + 1 /\\ phase\' = (IF hpend THEN "HealthChecking" ELSE "Probing") /\\ cause\' = None',
+          '  /\\ run\' = run + 1 /\\ phase\' = (IF hpend THEN "StatusChecking" ELSE "Probing") /\\ cause\' = None',
         )
         .replace("regs' = 0 /\\ pin' = None", "regs' = 0 /\\ pin' = pin"),
   },

@@ -7,58 +7,49 @@ const forward = "desktop-ssh-forward"
 export const probes = [
   {
     document: forward,
-    name: "Apply a late ready from an older forward",
+    name: "Unbind the listener while the master is down, as a forward owned by ssh does",
+    expectedRules: ["PortHeld", "RefusalIsReal"],
+    mutate: (spec) =>
+      spec.replace(`ListenerFollowsMaster == FALSE`, `ListenerFollowsMaster == TRUE`),
+  },
+  {
+    document: forward,
+    name: "Apply a late ready from an older master",
     expectedRules: ["UpIsCurrent"],
     mutate: (spec) =>
       spec.replace(
-        `  /\\ IF g = gen /\\ phase = "Starting"\n     THEN phase' = "Up"`,
-        `  /\\ IF phase = "Starting"\n     THEN phase' = "Up"`,
+        `  /\\ IF g = gen /\\ phase = "Starting"\n     THEN /\\ phase' = "Up"`,
+        `  /\\ IF phase = "Starting"\n     THEN /\\ phase' = "Up"`,
       ),
   },
   {
     document: forward,
     name: "Arm the backoff when a start times out, without waiting for its exit",
-    expectedRules: ["OneLive"],
+    expectedRules: ["OneMaster"],
     mutate: (spec) =>
       spec.replace(
-        `  /\\ phase = "Starting" /\\ phase' = "Lost"\n  /\\ UNCHANGED <<gen, upPort, timer,`,
-        `  /\\ phase = "Starting" /\\ phase' = "Lost" /\\ timer' = TRUE\n  /\\ UNCHANGED <<gen, upPort,`,
+        `  /\\ phase = "Starting" /\\ phase' = "Lost"\n  /\\ UNCHANGED <<gen, timer, fails,`,
+        `  /\\ phase = "Starting" /\\ phase' = "Lost" /\\ timer' = TRUE\n  /\\ UNCHANGED <<gen, fails,`,
       ),
   },
   {
     document: forward,
-    name: "Leave the backoff timer armed when the gateway is removed",
-    expectedRules: ["RemovedStaysDown"],
+    name: "Keep the listener bound after Remove",
+    expectedRules: ["RemoveEndsAll"],
     mutate: (spec) =>
       spec.replace(
-        `  /\\ upPort' = 0 /\\ timer' = FALSE /\\ removed' = TRUE`,
-        `  /\\ upPort' = 0 /\\ timer' = timer /\\ removed' = TRUE`,
+        `  /\\ bound' = FALSE\n  /\\ entry' = "Gone"\n  /\\ UNCHANGED <<gen,`,
+        `  /\\ entry' = "Gone"\n  /\\ UNCHANGED <<bound, gen,`,
       ),
   },
   {
     document: forward,
-    name: "Retry the entry's last URL instead of asking the owner",
-    expectedRules: ["HandedIsCurrent"],
-    mutate: (spec) =>
-      spec.replace(
-        `  /\\ entry = "Waiting" /\\ phase = "Up"\n  /\\ entry' = "Connecting" /\\ via' = upPort`,
-        `  /\\ entry = "Waiting" /\\ (phase = "Up" \\/ via # 0)\n  /\\ entry' = "Connecting" /\\ via' = IF phase = "Up" THEN upPort ELSE via`,
-      ),
-  },
-  {
-    document: forward,
-    name: "Send the credential over plain ws through the forward",
-    expectedRules: ["CredentialStaysHome"],
-    mutate: (spec) => spec.replace(`UsesTls == TRUE`, `UsesTls == FALSE`),
-  },
-  {
-    document: forward,
-    name: "Back off and retry a forward that needed interactive auth",
+    name: "Back off and retry a master that needed interactive auth",
     expectedRules: ["NoRetryWhileStopped"],
     mutate: (spec) =>
       spec.replace(
-        `           THEN phase' = "NeedsAuth" /\\ timer' = FALSE /\\ upPort' = 0 /\\ UNCHANGED fails`,
-        `           THEN phase' = "Backoff" /\\ timer' = TRUE /\\ upPort' = 0 /\\ UNCHANGED fails`,
+        `           THEN phase' = "NeedsAuth" /\\ timer' = FALSE /\\ UNCHANGED fails`,
+        `           THEN phase' = "Backoff" /\\ timer' = TRUE /\\ UNCHANGED fails`,
       ),
   },
   {
@@ -70,12 +61,22 @@ export const probes = [
   },
   {
     document: forward,
-    name: "Call a key that does not match at the owner's current URL a wrong gateway",
+    name: "Retry after identity_changed",
+    expectedRules: ["IdentityChangedHolds"],
+    mutate: (spec) =>
+      spec.replace(
+        `     ELSE entry' = "IdentityChanged" /\\ idSeen' = TRUE`,
+        `     ELSE entry' = "Idle" /\\ idSeen' = TRUE`,
+      ),
+  },
+  {
+    document: forward,
+    name: "Witness: a reinstalled host reaches identity_changed (rule replaced by its negation)",
     expectedRules: ["RefusalIsReal"],
     mutate: (spec) =>
       spec.replace(
-        `             [] at = "relay" -> entry' = "Waiting"`,
-        `             [] at = "relay" -> entry' = IF phase = "Up" /\\ upPort = via THEN "WrongGateway" ELSE "Waiting"`,
+        `RefusalIsReal == entry = "IdentityChanged" => answeredBy = "gateway" /\\ hostId = "other"`,
+        `RefusalIsReal == entry # "IdentityChanged"`,
       ),
   },
 ]
@@ -95,8 +96,8 @@ probes.push(
     expectedRules: ["RefusedOriginKeepsCode", "OriginExactEverywhere"],
     mutate: (spec) =>
       spec.replace(
-        `  /\\ (route = "static" \\/ origin = "http://" \\o host)`,
-        `  /\\ (route = "static" \\/ (Len(origin) >= 17 /\\ SubSeq(origin, 1, 17) = "http://127.0.0.1:"))`,
+        `                          \\/ LoopbackHost(host) /\\ origin = "http://" \\o host`,
+        `                          \\/ LoopbackOrigin(origin)`,
       ),
   },
   {
@@ -105,8 +106,8 @@ probes.push(
     expectedRules: ["PageLoads"],
     mutate: (spec) =>
       spec.replace(
-        `  /\\ (route = "static" \\/ origin = "http://" \\o host)`,
-        `  /\\ origin = "http://" \\o host`,
+        `  CASE kind = "static" -> LoopbackHost(host)`,
+        `  CASE kind = "static" -> LoopbackHost(host) /\\ origin = "http://" \\o host`,
       ),
   },
   {
@@ -145,5 +146,25 @@ probes.push(
     expectedRules: ["RevokedNeverServes"],
     mutate: (spec) =>
       spec.replace(`VerifiesCredential == TRUE`, `VerifiesCredential == FALSE`),
+  },
+  {
+    document: claim,
+    name: "Apply the exact cookie rule to bearer /session as well",
+    expectedRules: ["ClientsConnect"],
+    mutate: (spec) =>
+      spec.replace(
+        `    [] kind = "bearer" -> origin \\in {"none", "tauri://localhost"} \\/ LoopbackOrigin(origin)`,
+        `    [] kind = "bearer" -> LoopbackHost(host) /\\ origin = "http://" \\o host`,
+      ),
+  },
+  {
+    document: claim,
+    name: "Let an https Origin through from any host",
+    expectedRules: ["RefusedOriginKeepsCode", "OriginExactEverywhere"],
+    mutate: (spec) =>
+      spec.replace(
+        `    [] kind = "cookie" -> \\/ origin = "https://" \\o host`,
+        `    [] kind = "cookie" -> \\/ (Len(origin) >= 8 /\\ SubSeq(origin, 1, 8) = "https://")`,
+      ),
   },
 )

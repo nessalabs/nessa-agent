@@ -11,9 +11,13 @@
 \* browser then sends A's cookie to B.
 \* Pages are the ground truth here. A browser sets Origin from the page
 \* that sends a request and Host from where the request goes; the gateway
-\* sees only those two headers. Its rule, computed from them: a static GET
-\* needs a loopback Host; a mutating route or an upgrade needs Origin to be
-\* exactly "http://" + Host, with Host loopback.
+\* sees only those two headers, and the rule depends on how the request
+\* is authenticated. A static GET needs a loopback Host. A request the
+\* cookie authenticates (a mutating route, the cookie upgrade, and the
+\* claim that sets the cookie) needs Origin to be exactly scheme://Host,
+\* with Host loopback when the scheme is http. A bearer request keeps
+\* today's rule: no Origin, tauri://localhost, or any loopback origin; the
+\* page cannot read the token, so the browser cannot ride it.
 EXTENDS Naturals, Sequences, FiniteSets
 CONSTANTS Claims, Expiry, MaxTime
 
@@ -21,19 +25,28 @@ CONSTANTS Claims, Expiry, MaxTime
 \*   ours       the web app, served by the gateway at 127.0.0.1:1
 \*   otherPort  another local page, at 127.0.0.1:2
 \*   rebound    a remote page at evil:1, whose name was rebound to 127.0.0.1
-Pages == {"ours", "otherPort", "rebound"}
+\*   remote     a remote https page that sends to 127.0.0.1:1 directly
+Pages == {"ours", "otherPort", "rebound", "remote"}
 OriginOf(pg) == CASE pg = "ours" -> "http://127.0.0.1:1"
                   [] pg = "otherPort" -> "http://127.0.0.1:2"
                   [] pg = "rebound" -> "http://evil:1"
+                  [] pg = "remote" -> "https://evil"
 HostOf(pg) == IF pg = "rebound" THEN "evil:1" ELSE "127.0.0.1:1"
-Routes == {"static", "mutate"}
+
+\* The clients that use a bearer token today: the CLI (no Origin), the
+\* desktop app (tauri://localhost), and a page served from loopback, such
+\* as a dev server.
+BearerClients == {"none", "tauri://localhost", "http://127.0.0.1:2"}
 
 \* The gateway's check, from the request's headers only. "none" is a
 \* request without an Origin header, as a page's own GET sends.
 LoopbackHost(h) == Len(h) >= 10 /\ SubSeq(h, 1, 10) = "127.0.0.1:"
-Allowed(route, origin, host) ==
-  /\ LoopbackHost(host)
-  /\ (route = "static" \/ origin = "http://" \o host)
+LoopbackOrigin(o) == Len(o) >= 17 /\ SubSeq(o, 1, 17) \in {"http://127.0.0.1:", "http://localhost:"}
+Allowed(kind, origin, host) ==
+  CASE kind = "static" -> LoopbackHost(host)
+    [] kind = "bearer" -> origin \in {"none", "tauri://localhost"} \/ LoopbackOrigin(origin)
+    [] kind = "cookie" -> \/ origin = "https://" \o host
+                          \/ LoopbackHost(host) /\ origin = "http://" \o host
 
 Steps == {"idle", "admitted", "consumed", "minted", "done", "refused"}
 
@@ -44,12 +57,12 @@ Steps == {"idle", "admitted", "consumed", "minted", "done", "refused"}
 \* takenBy and takenAt (the claim that consumed the code, and the clock it
 \* read), servedRevoked, servedElsewhere, servedForeign (a mutating
 \* request served for another page), pageRefused (the web app's own GET
-\* was refused).
+\* was refused), bearerRefused (a bearer client of today was refused).
 VARIABLES now, code, cred, atPort, req, page, sess, takenBy, takenAt,
-          servedRevoked, servedElsewhere, servedForeign, pageRefused
+          servedRevoked, servedElsewhere, servedForeign, pageRefused, bearerRefused
 vars == <<now, code, cred, atPort, req, page, sess, takenBy, takenAt,
-          servedRevoked, servedElsewhere, servedForeign, pageRefused>>
-ghosts == <<servedRevoked, servedElsewhere, servedForeign, pageRefused>>
+          servedRevoked, servedElsewhere, servedForeign, pageRefused, bearerRefused>>
+ghosts == <<servedRevoked, servedElsewhere, servedForeign, pageRefused, bearerRefused>>
 
 None == "none"
 
@@ -58,13 +71,13 @@ Init == /\ now = 0 /\ code = "unused" /\ cred = "none" /\ atPort = "A"
         /\ sess = [c \in Claims |-> "none"]
         /\ takenBy = None /\ takenAt = 0
         /\ servedRevoked = FALSE /\ servedElsewhere = FALSE /\ servedForeign = FALSE
-        /\ pageRefused = FALSE
+        /\ pageRefused = FALSE /\ bearerRefused = FALSE
 
 \* A page posts the code. Its headers are checked as the request arrives,
-\* before the code is read.
+\* before the code is read, by the cookie rule: the reply sets the cookie.
 Send(c) == \E pg \in Pages:
   /\ req[c] = "idle" /\ page' = [page EXCEPT ![c] = pg]
-  /\ req' = [req EXCEPT ![c] = IF Allowed("mutate", OriginOf(pg), HostOf(pg))
+  /\ req' = [req EXCEPT ![c] = IF Allowed("cookie", OriginOf(pg), HostOf(pg))
                                 THEN "admitted" ELSE "refused"]
   /\ UNCHANGED <<now, code, cred, atPort, sess, takenBy, takenAt, ghosts>>
 
@@ -106,14 +119,14 @@ VerifiesCredential == TRUE
 \* headers, the store and the credential are checked on every one.
 Use(c) == \E pg \in Pages:
   /\ sess[c] = "active"
-  /\ IF ~Allowed("mutate", OriginOf(pg), HostOf(pg)) \/ ~InStore
+  /\ IF ~Allowed("cookie", OriginOf(pg), HostOf(pg)) \/ ~InStore
      THEN UNCHANGED <<sess, ghosts>>
      ELSE IF cred = "revoked" /\ VerifiesCredential
      THEN sess' = [sess EXCEPT ![c] = "ended"] /\ UNCHANGED ghosts
      ELSE /\ servedRevoked' = (servedRevoked \/ cred = "revoked")
           /\ servedElsewhere' = (servedElsewhere \/ atPort # "A")
           /\ servedForeign' = (servedForeign \/ pg # "ours")
-          /\ UNCHANGED <<sess, pageRefused>>
+          /\ UNCHANGED <<sess, pageRefused, bearerRefused>>
   /\ UNCHANGED <<now, code, cred, atPort, req, page, takenBy, takenAt>>
 
 \* The browser loads the web app: a GET for the page or an asset, which
@@ -121,7 +134,13 @@ Use(c) == \E pg \in Pages:
 LoadPage ==
   /\ ~pageRefused /\ ~Allowed("static", None, HostOf("ours")) /\ pageRefused' = TRUE
   /\ UNCHANGED <<now, code, cred, atPort, req, page, sess, takenBy, takenAt,
-                 servedRevoked, servedElsewhere, servedForeign>>
+                 servedRevoked, servedElsewhere, servedForeign, bearerRefused>>
+
+\* A client of today opens /session with its bearer token.
+BearerConnect == \E o \in BearerClients:
+  /\ ~bearerRefused /\ ~Allowed("bearer", o, "127.0.0.1:1") /\ bearerRefused' = TRUE
+  /\ UNCHANGED <<now, code, cred, atPort, req, page, sess, takenBy, takenAt,
+                 servedRevoked, servedElsewhere, servedForeign, pageRefused>>
 
 \* A's forward moves, and another gateway's forward gets the port.
 PortReused == atPort = "A" /\ atPort' = "B"
@@ -133,7 +152,7 @@ Revoke == cred = "live" /\ cred' = "revoked"
 Tick == now < MaxTime /\ now' = now + 1
   /\ UNCHANGED <<code, cred, atPort, req, page, sess, takenBy, takenAt, ghosts>>
 
-Next == Revoke \/ Tick \/ PortReused \/ LoadPage
+Next == Revoke \/ Tick \/ PortReused \/ LoadPage \/ BearerConnect
         \/ \E c \in Claims: Send(c) \/ Consume(c) \/ Mint(c) \/ Insert(c) \/ Use(c)
 
 Spec == Init /\ [][Next]_vars
@@ -146,6 +165,7 @@ TypeOK == /\ now \in 0..MaxTime /\ code \in {"unused", "consumed"}
           /\ takenBy \in Claims \cup {None} /\ takenAt \in 0..MaxTime
           /\ servedRevoked \in BOOLEAN /\ servedElsewhere \in BOOLEAN
           /\ servedForeign \in BOOLEAN /\ pageRefused \in BOOLEAN
+          /\ bearerRefused \in BOOLEAN
 
 \* At most one session is ever made from the code, and only by the claim
 \* that consumed it.
@@ -175,4 +195,7 @@ OriginExactEverywhere == ~servedForeign
 
 \* The web app loads: its own GET, which carries no Origin, is admitted.
 PageLoads == ~pageRefused
+
+\* The clients that connect with a bearer token today still connect.
+ClientsConnect == ~bearerRefused
 ====
