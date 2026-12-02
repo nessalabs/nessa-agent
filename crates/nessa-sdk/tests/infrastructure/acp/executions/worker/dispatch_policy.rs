@@ -6,8 +6,7 @@ use crate::application::agent_execution::{
     executions::{ExecutionRequest, SubmissionMode},
     permissions::ActionContext,
     providers::{
-        CloseOutcome, FinalizedExecutionProjection, FinalizedFailureComponent, PromptUsage,
-        ProviderIdentity,
+        CloseOutcome, FinalizedExecutionProjection, FinalizedFailureComponent, ProviderIdentity,
     },
     sessions::storage::{
         InvocationRecord, ProviderContext, SessionChange, SessionSaveUnit, SessionSnapshot,
