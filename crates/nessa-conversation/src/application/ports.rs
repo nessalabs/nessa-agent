@@ -962,10 +962,7 @@ pub trait ConversationAttachments: Send + Sync {
         &'a self,
         release: AttachmentRelease,
         kept: &'a [PublishedFile],
-    ) -> ConversationFuture<'a, ()> {
-        let _ = kept;
-        self.release(release)
-    }
+    ) -> ConversationFuture<'a, ()>;
     /// Let go of the conversation's hold on exactly `file`, recorded as
     /// [`Self::release`] records, and whether there was one to let go of.
     fn release_file<'a>(
