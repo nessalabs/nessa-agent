@@ -9,6 +9,7 @@ import {
   SLOW_4G,
   approxShiftValue,
   classifyRun,
+  controlMoves,
   exitStatus,
   interactiveMoves,
   isExpected,
@@ -227,6 +228,29 @@ test("Chromium's move limit reads sampled controls and its score reads layout en
   const webkit = classifyRun("webkit", sampled, sampled, [])
   assert.equal(webkit.scored[0].sources[0].node, "button")
   assert.equal(interactiveMoves(webkit.sampled, 8).length, 1)
+})
+
+test("Chromium counts a control move only beside an unexpected layout entry", () => {
+  const button = {
+    t: 100,
+    sources: [
+      {
+        node: "button",
+        interactive: true,
+        from: { x: 0, y: 0, w: 20, h: 20 },
+        to: { x: 0, y: 23, w: 20, h: 20 },
+      },
+    ],
+  }
+  const layout = [{ t: 100, value: 0.0048, expected: false }]
+  assert.equal(controlMoves("chromium", [button], layout, 8).length, 1)
+  assert.equal(controlMoves("chromium", [button], [], 8).length, 0)
+  assert.equal(
+    controlMoves("chromium", [button], [{ t: 100, value: 0.2, expected: true }], 8)
+      .length,
+    0,
+  )
+  assert.equal(controlMoves("webkit", [button], [], 8).length, 1)
 })
 
 test("the page script parses with the helpers it calls", () => {

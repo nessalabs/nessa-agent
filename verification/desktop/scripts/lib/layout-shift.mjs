@@ -65,6 +65,8 @@ export function approxShiftValue(from, to, viewport) {
   return impact * Math.min(1, distance)
 }
 
+const MOVE_WITH_SHIFT_MS = 100
+
 export function interactiveMoves(shifts, limit) {
   const hits = []
   for (const shift of shifts) {
@@ -77,6 +79,15 @@ export function interactiveMoves(shifts, limit) {
     }
   }
   return hits
+}
+
+export function controlMoves(engine, sampled, layout, limit) {
+  const hits = interactiveMoves(sampled, limit)
+  if (engine !== "chromium") return hits
+  const anchors = (layout ?? []).filter((shift) => !shift.expected)
+  return hits.filter((hit) =>
+    anchors.some((shift) => Math.abs(shift.t - hit.t) <= MOVE_WITH_SHIFT_MS),
+  )
 }
 
 export function msUntilLengthChange(text, cap = 50_000) {

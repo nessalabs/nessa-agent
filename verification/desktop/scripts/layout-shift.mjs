@@ -10,6 +10,7 @@ import {
   SLOW_4G,
   approxShiftValue,
   classifyRun,
+  controlMoves,
   exitStatus,
   interactiveMoves,
   markdownReport,
@@ -415,7 +416,7 @@ async function measure(browser, base, pageSpec, widthName, engine, options, dir)
     video: options.video ? `${pageSpec.name}-${widthName}-${engine}.webm` : "",
     unexpectedCls: sessionScore(classified.scored),
     shifts: classified.scored,
-    moves: interactiveMoves(classified.sampled, movePx),
+    moves: controlMoves(engine, classified.sampled, classified.scored, movePx),
     boxes: engine === "chromium" ? boxes.length : undefined,
   }
 }

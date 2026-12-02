@@ -93,7 +93,10 @@ What else the source suggested, and what the same run did with it:
    could not be measured and the threshold held. Chrome's score is the Layout
    Instability session window. That API often names the container, so the
    move limit reads the sampled position of the controls themselves
-   (buttons, links, fields, tabs, menu items). WebKit has no such API; it
+   (buttons, links, fields, tabs, menu items), and only when that sample is
+   within 100 ms of an unexpected Layout Instability entry. A sample with
+   no such entry is the offset chain settling, not a shift the browser
+   recorded. WebKit has no such API; it
    samples layout boxes (offset, not transform) and scores those moves with
    the same session window. The two numbers are not interchangeable, and the
    note says which is which.
