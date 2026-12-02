@@ -19,7 +19,7 @@ ln -s /usr/bin/python3.9 "$tools/python3"
 cat > "$tools/cc" <<'SHIM'
 #!/bin/sh
 for argument in "$@"; do
-  case "$argument" in -c | -E | -S | -M | -MM) exec /usr/bin/cc "$@" ;; esac
+  case "$argument" in -c | -E | -S | -M | -MM) exec /usr/bin/cc -fPIC "$@" ;; esac
 done
 exec /usr/bin/cc "$@" -lrt
 SHIM
