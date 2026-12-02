@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest"
+import { describe, expect, it, vi } from "vitest"
 import { bounds } from "../generated/product.js"
 import {
   productEventPayloads,
@@ -131,6 +131,19 @@ describe("an answer at the boundary", () => {
     expect(() => checkedAnswer("terminal.focus", { extra: 1 })).toThrow(
       "Invalid terminal.focus answer: EmptyResult: unexpected extra",
     )
+  })
+
+  it("says so on the console, where the app's end-to-end checks read it", () => {
+    const said = vi.spyOn(console, "error").mockImplementation(() => {})
+    try {
+      expect(() => checkedAnswer("terminal.focus", { secret: "hunter2" })).toThrow()
+      expect(said).toHaveBeenCalledWith(
+        "Invalid terminal.focus answer: EmptyResult: unexpected secret",
+      )
+      expect(JSON.stringify(said.mock.calls)).not.toContain("hunter2")
+    } finally {
+      said.mockRestore()
+    }
   })
 
   it("is a copy, so what was checked is what the caller reads", () => {

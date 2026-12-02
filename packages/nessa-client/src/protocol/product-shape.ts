@@ -184,7 +184,12 @@ function fitting(
     if (miss === undefined) return value
     misses.push(miss)
   }
-  throw new NessaAnswerShapeError(name, misses.join("; "))
+  const error = new NessaAnswerShapeError(name, misses.join("; "))
+  // A gateway answer the schema does not describe is a broken contract, not a
+  // refusal: say it where every check of the running app reads it. It names
+  // where the answer differs, never what it holds.
+  console.error(error.message)
+  throw error
 }
 
 /** Whether `value` fits the named schema definition. */
