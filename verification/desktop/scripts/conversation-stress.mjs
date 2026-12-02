@@ -2244,6 +2244,25 @@ async function traceWhileLive(run, failures) {
  * that way.
  */
 /**
+ * A restarted gateway starts with its vault locked, and the window asks to
+ * unlock it once it is back, as at launch. A person types the passphrase
+ * then, so the step that restarted it does too, and the next step is not
+ * covered by the prompt.
+ */
+async function unlockAfterRestart(run) {
+  const state = await run.client.vault
+    .status()
+    .then((status) => status.state)
+    .catch(() => null)
+  if (state !== "locked") return
+  await run.page
+    .locator('[data-vault-dialog="unlock"]')
+    .waitFor({ timeout: 15_000 })
+    .catch(() => {})
+  await unlockVault(run.page)
+}
+
+/**
  * A step ends with no dialog open: one left behind covers the window, and the
  * next step fails on a click it never got, far from the step that opened it.
  */
@@ -10434,11 +10453,6 @@ const steps = {
         failures.push(`opening a chat kept the Chats tab: ${JSON.stringify(opened)}`)
       if (!opened.includes(`chat:${opening}`))
         failures.push(`opening ${opening} left the tabs ${JSON.stringify(opened)}`)
-      await page
-        .locator(".project-chat .workspace-transcript")
-        .first()
-        .waitFor({ timeout: 10_000 })
-        .catch(() => {})
       const layout = await page.evaluate(() => {
         const box = (el) => el?.getBoundingClientRect() ?? null
         const sheet = box(document.querySelector(".project-tab-body"))
@@ -21830,7 +21844,9 @@ await main(
             { name, ...base },
             step,
             async (failures) => {
+              const restarts = run.restarts
               await steps[step.kind](run, step, failures)
+              if (run.restarts !== restarts) await unlockAfterRestart(run)
               await noDialogLeftOpen(run.page, failures)
             },
           )
