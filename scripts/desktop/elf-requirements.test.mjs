@@ -44,6 +44,12 @@ test("reads needed libraries and symbol versions the loader would ask for", (t) 
   assert.equal(newestRequired([found], "GLIBCXX"), undefined)
 })
 
+test("a library named like an Object property gets its own entry", (t) => {
+  const file = join(scratch(t), "odd")
+  writeFileSync(file, elfBytes({ versions: { constructor: ["GLIBC_2.17"] } }))
+  assert.deepEqual(elfRequirements(file).versions.constructor, ["GLIBC_2.17"])
+})
+
 test("a static executable needs nothing, and says so", (t) => {
   const file = join(scratch(t), "static")
   writeFileSync(file, elfBytes())

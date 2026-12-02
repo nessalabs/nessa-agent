@@ -78,7 +78,9 @@ function requiredVersions(records, strings, entryCount, versions) {
   let at = 0
   for (let entry = 0; entry < entryCount; entry += 1) {
     const count = records.readUInt16LE(at + 2)
-    const names = (versions[cString(strings, records.readUInt32LE(at + 4))] ??= [])
+    const file = cString(strings, records.readUInt32LE(at + 4))
+    if (!Object.hasOwn(versions, file)) versions[file] = []
+    const names = versions[file]
     let auxiliary = at + records.readUInt32LE(at + 8)
     for (let index = 0; index < count; index += 1) {
       names.push(cString(strings, records.readUInt32LE(auxiliary + 8)))
@@ -100,7 +102,7 @@ export function elfRequirements(path) {
     if (header[4] !== ELFCLASS64 || header[5] !== ELFDATA2LSB)
       throw new Error("is not 64-bit little-endian ELF")
     const code = header.readUInt16LE(0x12)
-    const machine = MACHINES[code] ?? `machine-${code}`
+    const machine = Object.hasOwn(MACHINES, code) ? MACHINES[code] : `machine-${code}`
     const sections = sectionHeaders(fd, header)
     const contents = (section) => readAt(fd, section.offset, section.size)
     const linkedStrings = (section) => {

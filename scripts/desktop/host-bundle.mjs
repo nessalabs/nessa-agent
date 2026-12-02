@@ -13,7 +13,7 @@ import {
   writeFileSync,
 } from "node:fs"
 import { tmpdir } from "node:os"
-import { join, resolve } from "node:path"
+import { basename, join, resolve } from "node:path"
 import { pipeline } from "node:stream/promises"
 import { pathToFileURL } from "node:url"
 import { constants, createZstdCompress, createZstdDecompress } from "node:zlib"
@@ -54,6 +54,8 @@ export const COMPILER_RUNTIMES = new Set([
   "libstdc++.so.6",
   "libatomic.so.1",
 ])
+
+const COMPRESSION_CHUNK_BYTES = 1 << 20
 
 export const CXX_FLOORS = { GLIBCXX: "3.4.25", CXXABI: "1.3.11" }
 
@@ -134,9 +136,9 @@ export function inspectHostRuntime(directory, target) {
   }
 }
 
-function run(command, args, { stdin = false, stdout = false } = {}) {
+function run(command, args, { stdout = false } = {}) {
   const child = spawn(command, args, {
-    stdio: [stdin ? "pipe" : "ignore", stdout ? "pipe" : "ignore", "inherit"],
+    stdio: ["ignore", stdout ? "pipe" : "ignore", "inherit"],
   })
   const exited = new Promise((resolveExit, rejectExit) => {
     child.on("error", rejectExit)
@@ -150,12 +152,12 @@ function run(command, args, { stdin = false, stdout = false } = {}) {
 }
 
 export async function packArchive({ directory, archive, mtime }) {
+  const tarPath = `${archive}.tar.partial`
   const temporary = `${archive}.partial`
-  const tar = run(
-    "tar",
-    [
+  try {
+    const tar = run("tar", [
       "--create",
-      "--file=-",
+      `--file=${tarPath}`,
       "--format=posix",
       "--pax-option=exthdr.name=%d/PaxHeaders/%f,delete=atime,delete=ctime",
       "--sort=name",
@@ -166,32 +168,28 @@ export async function packArchive({ directory, archive, mtime }) {
       "--mode=go-w",
       `--directory=${directory}`,
       ".",
-    ],
-    { stdout: true },
-  )
-  try {
-    await Promise.all([
-      pipeline(
-        tar.child.stdout,
-        createZstdCompress({ params: { [constants.ZSTD_c_compressionLevel]: 19 } }),
-        createWriteStream(temporary),
-      ),
-      tar.exited,
     ])
+    await tar.exited
+    await pipeline(
+      createReadStream(tarPath, { highWaterMark: COMPRESSION_CHUNK_BYTES }),
+      createZstdCompress({
+        chunkSize: COMPRESSION_CHUNK_BYTES,
+        params: { [constants.ZSTD_c_compressionLevel]: 19 },
+      }),
+      createWriteStream(temporary),
+    )
     renameSync(temporary, archive)
   } finally {
+    rmSync(tarPath, { force: true })
     rmSync(temporary, { force: true })
   }
 }
 
-async function archiveMembers(archive) {
-  const tar = run("tar", ["--list", "--file=-"], { stdin: true, stdout: true })
+async function archiveMembers(tarPath) {
+  const tar = run("tar", ["--list", `--file=${tarPath}`], { stdout: true })
   const chunks = []
   tar.child.stdout.on("data", (chunk) => chunks.push(chunk))
-  await Promise.all([
-    pipeline(createReadStream(archive), createZstdDecompress(), tar.child.stdin),
-    tar.exited,
-  ])
+  await tar.exited
   return Buffer.concat(chunks).toString("utf8").split("\n").filter(Boolean)
 }
 
@@ -201,21 +199,26 @@ export function memberStaysInRoot(member) {
 }
 
 export async function unpackArchive(archive, into) {
-  for (const member of await archiveMembers(archive))
-    if (!memberStaysInRoot(member))
-      throw new Error(`${archive} has a member outside its root: ${member}`)
-  const tar = run(
-    "tar",
-    ["--extract", "--file=-", "--no-same-owner", `--directory=${into}`],
-    {
-      stdin: true,
-    },
-  )
-  await Promise.all([
-    pipeline(createReadStream(archive), createZstdDecompress(), tar.child.stdin),
-    tar.exited,
-  ])
-  return into
+  const tarPath = join(into, "..", `${basename(into)}.tar`)
+  try {
+    await pipeline(
+      createReadStream(archive),
+      createZstdDecompress(),
+      createWriteStream(tarPath),
+    )
+    for (const member of await archiveMembers(tarPath))
+      if (!memberStaysInRoot(member))
+        throw new Error(`${archive} has a member outside its root: ${member}`)
+    await run("tar", [
+      "--extract",
+      `--file=${tarPath}`,
+      "--no-same-owner",
+      `--directory=${into}`,
+    ]).exited
+    return into
+  } finally {
+    rmSync(tarPath, { force: true })
+  }
 }
 
 async function sha256File(path) {

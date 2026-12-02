@@ -26,6 +26,9 @@ import { HOST_MANIFEST, hostBundleName } from "./release-assets.mjs"
 import { runtimeFingerprint } from "./runtime-fingerprint.mjs"
 
 const TARGET = "x86_64-unknown-linux-gnu"
+const GNU_TAR = {
+  skip: process.platform !== "linux" && "host bundles are packed with GNU tar on Linux",
+}
 const VERSION = "0.3.0"
 const GLIBC_228 = {
   needed: ["libc.so.6", "libgcc_s.so.1"],
@@ -101,36 +104,40 @@ function sha256(path) {
   return createHash("sha256").update(readFileSync(path)).digest("hex")
 }
 
-test("packs, describes, signs and verifies a release the way a client checks it", async (t) => {
-  const { directory, key, archive } = await release(t)
-  const manifest = await verifyHostRelease({
-    directory,
-    version: VERSION,
-    publicKeyText: key.publicKeyText,
-  })
-  assert.deepEqual(manifest, {
-    schema: 1,
-    version: VERSION,
-    bundles: {
-      "linux-x86_64": {
-        file: `nessa-host-${VERSION}-linux-x86_64.tar.zst`,
-        sha256: sha256(archive),
-        size: readFileSync(archive).length,
-        glibc: "2.28",
-        libraries: ["libgcc_s.so.1", "libstdc++.so.6"],
+test(
+  "packs, describes, signs and verifies a release the way a client checks it",
+  GNU_TAR,
+  async (t) => {
+    const { directory, key, archive } = await release(t)
+    const manifest = await verifyHostRelease({
+      directory,
+      version: VERSION,
+      publicKeyText: key.publicKeyText,
+    })
+    assert.deepEqual(manifest, {
+      schema: 1,
+      version: VERSION,
+      bundles: {
+        "linux-x86_64": {
+          file: `nessa-host-${VERSION}-linux-x86_64.tar.zst`,
+          sha256: sha256(archive),
+          size: readFileSync(archive).length,
+          glibc: "2.28",
+          libraries: ["libgcc_s.so.1", "libstdc++.so.6"],
+        },
       },
-    },
-  })
-})
+    })
+  },
+)
 
-test("the same runtime packs to the same bytes", async (t) => {
+test("the same runtime packs to the same bytes", GNU_TAR, async (t) => {
   const root = runtime(t)
   const first = await release(t, root)
   const second = await release(t, root)
   assert.equal(sha256(first.archive), sha256(second.archive))
 })
 
-test("the archive's root is the runtime itself", async (t) => {
+test("the archive's root is the runtime itself", GNU_TAR, async (t) => {
   const { archive } = await release(t)
   const { spawnSync } = await import("node:child_process")
   const { zstdDecompressSync } = await import("node:zlib")
@@ -148,48 +155,64 @@ test("the archive's root is the runtime itself", async (t) => {
   assert.doesNotMatch(listing, /PaxHeaders.*atime/)
 })
 
-test("refuses to publish a manifest that does not describe the archive beside it", async (t) => {
-  const { directory, key, archive } = await release(t)
-  const bytes = readFileSync(archive)
-  bytes[bytes.length - 1] ^= 0xff
-  writeFileSync(archive, bytes)
-  await assert.rejects(
-    verifyHostRelease({ directory, version: VERSION, publicKeyText: key.publicKeyText }),
-    /has sha256 .* says/,
-  )
-  writeFileSync(archive, Buffer.concat([bytes, Buffer.from([0])]))
-  await assert.rejects(
-    verifyHostRelease({ directory, version: VERSION, publicKeyText: key.publicKeyText }),
-    /bytes; host-manifest\.json says/,
-  )
-})
+test(
+  "refuses to publish a manifest that does not describe the archive beside it",
+  GNU_TAR,
+  async (t) => {
+    const { directory, key, archive } = await release(t)
+    const bytes = readFileSync(archive)
+    bytes[bytes.length - 1] ^= 0xff
+    writeFileSync(archive, bytes)
+    await assert.rejects(
+      verifyHostRelease({
+        directory,
+        version: VERSION,
+        publicKeyText: key.publicKeyText,
+      }),
+      /has sha256 .* says/,
+    )
+    writeFileSync(archive, Buffer.concat([bytes, Buffer.from([0])]))
+    await assert.rejects(
+      verifyHostRelease({
+        directory,
+        version: VERSION,
+        publicKeyText: key.publicKeyText,
+      }),
+      /bytes; host-manifest\.json says/,
+    )
+  },
+)
 
-test("refuses a manifest the client's key did not sign as it stands", async (t) => {
-  const { directory, key, manifestPath } = await release(t)
-  const publicKeyText = key.publicKeyText
-  const manifest = JSON.parse(readFileSync(manifestPath, "utf8"))
-  manifest.bundles["linux-x86_64"].glibc = "2.17"
-  writeFileSync(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`)
-  await assert.rejects(
-    verifyHostRelease({ directory, version: VERSION, publicKeyText }),
-    /does not match/,
-  )
-  await assert.rejects(
-    verifyHostRelease({
-      directory,
-      version: VERSION,
-      publicKeyText: minisignKeyPair().publicKeyText,
-    }),
-    /client trusts key/,
-  )
-  rmSync(`${manifestPath}.sig`)
-  await assert.rejects(
-    verifyHostRelease({ directory, version: VERSION, publicKeyText }),
-    /nothing signed/,
-  )
-})
+test(
+  "refuses a manifest the client's key did not sign as it stands",
+  GNU_TAR,
+  async (t) => {
+    const { directory, key, manifestPath } = await release(t)
+    const publicKeyText = key.publicKeyText
+    const manifest = JSON.parse(readFileSync(manifestPath, "utf8"))
+    manifest.bundles["linux-x86_64"].glibc = "2.17"
+    writeFileSync(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`)
+    await assert.rejects(
+      verifyHostRelease({ directory, version: VERSION, publicKeyText }),
+      /does not match/,
+    )
+    await assert.rejects(
+      verifyHostRelease({
+        directory,
+        version: VERSION,
+        publicKeyText: minisignKeyPair().publicKeyText,
+      }),
+      /client trusts key/,
+    )
+    rmSync(`${manifestPath}.sig`)
+    await assert.rejects(
+      verifyHostRelease({ directory, version: VERSION, publicKeyText }),
+      /nothing signed/,
+    )
+  },
+)
 
-test("refuses a signed manifest for another version", async (t) => {
+test("refuses a signed manifest for another version", GNU_TAR, async (t) => {
   const { directory, key } = await release(t)
   await assert.rejects(
     verifyHostRelease({ directory, version: "0.3.1", publicKeyText: key.publicKeyText }),
