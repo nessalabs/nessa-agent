@@ -76,6 +76,16 @@ export const probes = [
   },
   {
     document: gateway,
+    name: "Tell the ask that waited on a fetch it is fresh even when a webhook came while it ran",
+    expectedRules: ["AnswerHonoursWebhook"],
+    mutate: (spec) =>
+      spec.replace(
+        "answered' = [fresh |-> cache'.fresh, mark |-> f.mark]",
+        "answered' = [fresh |-> TRUE, mark |-> f.mark]",
+      ),
+  },
+  {
+    document: gateway,
     name: "Let a webhook leave the held read fresh",
     expectedRules: ["WebhookHonoured"],
     mutate: (spec) =>

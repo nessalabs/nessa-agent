@@ -140,12 +140,11 @@ pub trait GithubApi: Send + Sync {
     }
     /// One bounded GET of the signed-in person's own installations. An
     /// adapter that cannot make it answers `InvalidAnswer`.
-    async fn read_user(
-        &self,
-        _token: &AccessToken,
-        _read: GithubUserRead,
-    ) -> Result<Value, GithubReadFailure> {
-        Err(GithubReadFailure::InvalidAnswer)
+    async fn read_user(&self, _token: &AccessToken, _read: GithubUserRead) -> GithubResponse {
+        GithubResponse {
+            meta: GithubAnswerMeta::default(),
+            body: Err(GithubReadFailure::InvalidAnswer),
+        }
     }
 }
 

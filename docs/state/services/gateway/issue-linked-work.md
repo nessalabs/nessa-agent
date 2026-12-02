@@ -24,16 +24,17 @@ model:
   config: tla/services/gateway/IssueLinkedWork.cfg
 modelCheck:
   checker: tlc-1.7.4
-  date: 2026-12-02T07:12:39.652Z
+  date: 2026-12-02T08:11:47.019Z
   config: tla/services/gateway/IssueLinkedWork.cfg
-  modelDigest: 3e2c41bd5eb2c2cb5c0071f28fa9a046f95db36a44971d45c8c72a1bbc6bf1b9
-  states: 363
+  modelDigest: abc197a86c24baa7630ea24ea560001f4eb2270d1518b3e535f8dd6b2303d793
+  states: 427
   held:
     - SingleFlight
     - GenerationFence
     - BudgetRespected
     - NoLostInvalidation
     - WebhookHonoured
+    - AnswerHonoursWebhook
   broke: []
   unchecked: []
 ---
@@ -105,10 +106,13 @@ stateDiagram-v2
 - **A webhook is a speed-up.** A `pull_request`, `check_run`,
   `check_suite`, `workflow_run` or `pull_request_review` event for a
   repository bound to the gateway's GitHub inbox makes every held read that
-  links that repository stale, and tells the feeds showing it once with
-  `issue.githubChanged`. It reads nothing itself; the next ask fetches. A
-  fetch takes the webhook count when it starts, so what a fetch running
-  when a webhook lands reads is held but not fresh. Polls stay the
+  depends on that repository stale, and tells the feeds showing it once with
+  `issue.githubChanged`. A held read depends on the issue's links and on the
+  repositories of the pull requests and issues it found, so a pull request
+  opened from another repository counts. It reads nothing itself; the next
+  ask fetches. A fetch takes the webhook count when it starts, so what a
+  fetch running when a webhook lands reads is held but not fresh, and the
+  ask waiting on that fetch is answered not fresh too. Polls stay the
   freshness authority: a webhook that never comes only leaves the read to
   go stale on time.
 - **Every read shares one budget.** The reads go through the token's
@@ -160,5 +164,6 @@ fail or hit the limit, and open sheets taking notices. It checks:
 | BudgetRespected | No fetch starts while the rate limit holds reads back. |
 | NoLostInvalidation | When the held read differs from what open sheets were last told, a notice is on its way. |
 | WebhookHonoured | A held read taken before the last webhook is never fresh. |
+| AnswerHonoursWebhook | The ask that waited on a fetch is never told fresh past a webhook. |
 
 Negative controls are in `scripts/state-docs/probes/issues-github.mjs`.

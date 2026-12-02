@@ -321,14 +321,10 @@ impl GithubConnections {
             .budget
             .begin(&token, None, self.inner.timer.now())
             .map_err(GithubReadError::Api)?;
-        let answer = self.inner.api.read_user(&token, read).await;
+        let response = self.inner.api.read_user(&token, read).await;
         if self.inner.access.generation() != Some(generation) {
             return Err(GithubReadError::NotConnected);
         }
-        let response = super::ports::GithubResponse {
-            meta: super::ports::GithubAnswerMeta::default(),
-            body: answer.map(|value| super::ports::GithubBody::Fresh { value, bytes: 0 }),
-        };
         self.inner
             .budget
             .land(&token, None, None, response, self.inner.timer.now())

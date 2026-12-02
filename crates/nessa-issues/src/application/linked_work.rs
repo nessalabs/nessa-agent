@@ -64,10 +64,26 @@ struct Held {
     read_at: i64,
     generation: SignInMark,
     mark: u64,
+    repositories: Vec<String>,
 }
 
 fn repository_key(owner: &str, repository: &str) -> String {
     format!("{owner}/{repository}").to_ascii_lowercase()
+}
+
+fn repositories_of(links: &[GithubIssueRef], work: &LinkedWork) -> Vec<String> {
+    let mut repositories: Vec<String> = Vec::new();
+    let references = links
+        .iter()
+        .chain(work.pulls.iter().map(|pull| &pull.reference))
+        .chain(work.issues.iter().map(|issue| &issue.reference));
+    for reference in references {
+        let repository = repository_key(reference.owner(), reference.repository());
+        if !repositories.contains(&repository) {
+            repositories.push(repository);
+        }
+    }
+    repositories
 }
 
 #[derive(Default)]
@@ -85,10 +101,10 @@ struct State {
 
 impl State {
     fn marked(&self, held: &Held) -> bool {
-        held.links.iter().any(|link| {
+        held.repositories.iter().any(|repository| {
             let mark = self
                 .marks
-                .get(&repository_key(link.owner(), link.repository()))
+                .get(repository)
                 .copied()
                 .unwrap_or(self.marks_floor);
             mark > held.mark
@@ -176,13 +192,7 @@ impl LinkedWorkReads {
             let newly: Vec<(Owner, ProjectId, IssueId)> = state
                 .held
                 .iter()
-                .filter(|(_, held)| {
-                    !state.marked(held)
-                        && held
-                            .links
-                            .iter()
-                            .any(|link| repository_key(link.owner(), link.repository()) == repo)
-                })
+                .filter(|(_, held)| !state.marked(held) && held.repositories.contains(&repo))
                 .filter_map(|((_, _, issue), held)| {
                     Some((
                         held.owner.clone(),
@@ -433,7 +443,7 @@ impl LinkedWorkReads {
             links,
         } = asked;
         let read_at = self.clock.now_millis();
-        let changed = {
+        let (changed, fresh) = {
             let mut state = self.lock();
             if self.source.generation() != Some(generation) {
                 Self::fence(&mut state, self.source.generation());
@@ -443,18 +453,18 @@ impl LinkedWorkReads {
                 .held
                 .get(&key)
                 .is_none_or(|held| held.work != work || held.links != links);
-            state.held.insert(
-                key.clone(),
-                Held {
-                    owner: owner.clone(),
-                    project: project.clone(),
-                    links: links.to_vec(),
-                    work: work.clone(),
-                    read_at,
-                    generation,
-                    mark: began,
-                },
-            );
+            let held = Held {
+                owner: owner.clone(),
+                project: project.clone(),
+                links: links.to_vec(),
+                repositories: repositories_of(links, &work),
+                work: work.clone(),
+                read_at,
+                generation,
+                mark: began,
+            };
+            let fresh = !state.marked(&held);
+            state.held.insert(key.clone(), held);
             state.order.retain(|known| known != &key);
             state.order.push_back(key);
             while state.order.len() > MAX_HELD {
@@ -465,7 +475,7 @@ impl LinkedWorkReads {
             if changed {
                 state.record_change(owner, project, issue.clone());
             }
-            changed
+            (changed, fresh)
         };
         if changed {
             self.notifier.changed(owner, project);
@@ -473,7 +483,7 @@ impl LinkedWorkReads {
         Ok(LinkedRead {
             work,
             read_at,
-            fresh: true,
+            fresh,
             retry_at: None,
         })
     }
@@ -482,7 +492,7 @@ impl LinkedWorkReads {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::domain::LinkedIssue;
+    use crate::domain::{CheckSummary, LinkedIssue, PullRequest, PullState, ReviewState};
     use nessa_auth::domain::{OrganizationId, PrincipalId};
     use std::sync::atomic::{AtomicI64, AtomicUsize, Ordering};
     use tokio::sync::Notify;
@@ -863,8 +873,39 @@ mod tests {
         }
         w.reads.github_event("nessalabs", "nessa-agent");
         gate.notify_one();
-        assert_eq!(ask.await.unwrap().unwrap().work, work("a"));
+        let overtaken = ask.await.unwrap().unwrap();
+        assert_eq!(overtaken.work, work("a"));
+        assert!(
+            !overtaken.fresh,
+            "a webhook that overtook the fetch makes its answer stale"
+        );
         *w.source.gate.lock().unwrap() = None;
+        assert_eq!(w.read(Refresh::Cached).await.unwrap().work, work("b"));
+        assert_eq!(w.fetched(), 2);
+    }
+
+    #[tokio::test]
+    async fn a_webhook_from_a_linked_pull_requests_repository_makes_the_read_stale() {
+        let mut across = work("a");
+        across.pulls.push(PullRequest {
+            reference: GithubIssueRef::parse("other/fork#3").unwrap(),
+            title: "Fix it".into(),
+            state: PullState::Open,
+            commits: 1,
+            base: "main".into(),
+            merged_by: None,
+            conflicts: None,
+            reviewers: Vec::new(),
+            review: ReviewState::None,
+            checks: Vec::new(),
+            checks_truncated: false,
+            summary: CheckSummary::default(),
+        });
+        let w = world(vec![Ok(across), Ok(work("b"))]);
+        w.read(Refresh::Cached).await.unwrap();
+        let before = w.told.0.load(Ordering::SeqCst);
+        w.reads.github_event("Other", "Fork");
+        assert_eq!(w.told.0.load(Ordering::SeqCst), before + 1);
         assert_eq!(w.read(Refresh::Cached).await.unwrap().work, work("b"));
         assert_eq!(w.fetched(), 2);
     }

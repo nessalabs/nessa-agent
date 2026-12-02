@@ -217,30 +217,13 @@ impl GithubApi for GithubHttps {
         if let Some(etag) = etag {
             request = request.header(reqwest::header::IF_NONE_MATCH, etag);
         }
-        match self.send_within(request, kind.answer_limit()).await {
-            Ok(answer) => GithubResponse {
-                body: conditional_answer(&answer, etag.is_some()),
-                meta: answer.meta,
-            },
-            Err(failure) => GithubResponse {
-                meta: GithubAnswerMeta::default(),
-                body: Err(match failure {
-                    ApiFailure::Unreachable => GithubReadFailure::Unreachable,
-                    ApiFailure::TooLarge => GithubReadFailure::TooLarge,
-                    ApiFailure::Malformed => GithubReadFailure::InvalidAnswer,
-                    ApiFailure::Rejected | ApiFailure::Unauthorized => {
-                        GithubReadFailure::Unauthorized
-                    }
-                }),
-            },
-        }
+        read_response(
+            self.send_within(request, kind.answer_limit()).await,
+            etag.is_some(),
+        )
     }
 
-    async fn read_user(
-        &self,
-        token: &AccessToken,
-        read: GithubUserRead,
-    ) -> Result<Value, GithubReadFailure> {
+    async fn read_user(&self, token: &AccessToken, read: GithubUserRead) -> GithubResponse {
         let url = self.app.at(&self.app.api_url, &read.path());
         let request = self
             .client
@@ -248,16 +231,29 @@ impl GithubApi for GithubHttps {
             .header(reqwest::header::ACCEPT, "application/vnd.github+json")
             .header("X-GitHub-Api-Version", "2022-11-28")
             .bearer_auth(token.expose());
-        let answer = self
-            .send_within(request, GithubUserRead::ANSWER_LIMIT)
-            .await
-            .map_err(|failure| match failure {
+        read_response(
+            self.send_within(request, GithubUserRead::ANSWER_LIMIT)
+                .await,
+            false,
+        )
+    }
+}
+
+fn read_response(sent: Result<Answer, ApiFailure>, sent_etag: bool) -> GithubResponse {
+    match sent {
+        Ok(answer) => GithubResponse {
+            body: conditional_answer(&answer, sent_etag),
+            meta: answer.meta,
+        },
+        Err(failure) => GithubResponse {
+            meta: GithubAnswerMeta::default(),
+            body: Err(match failure {
                 ApiFailure::Unreachable => GithubReadFailure::Unreachable,
                 ApiFailure::TooLarge => GithubReadFailure::TooLarge,
                 ApiFailure::Malformed => GithubReadFailure::InvalidAnswer,
                 ApiFailure::Rejected | ApiFailure::Unauthorized => GithubReadFailure::Unauthorized,
-            })?;
-        repository_answer(&answer)
+            }),
+        },
     }
 }
 
@@ -592,6 +588,27 @@ mod tests {
         assert_eq!(
             conditional_answer(&answer(304, json!({})), false),
             Err(GithubReadFailure::InvalidAnswer)
+        );
+    }
+
+    #[test]
+    fn every_read_keeps_what_github_said_about_the_budget() {
+        let spent = GithubAnswerMeta {
+            remaining: Some(0),
+            retry_after: Some(90),
+            ..GithubAnswerMeta::default()
+        };
+        let response = read_response(
+            Ok(Answer {
+                meta: spent.clone(),
+                ..answer(200, json!([]))
+            }),
+            false,
+        );
+        assert_eq!(response.meta, spent);
+        assert_eq!(
+            read_response(Err(ApiFailure::Unreachable), false).body,
+            Err(GithubReadFailure::Unreachable)
         );
     }
 
