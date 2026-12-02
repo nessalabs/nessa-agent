@@ -9,7 +9,7 @@ import { test } from "node:test"
  */
 test("the tunnel restart returns success only after its own checks", () => {
   const source = readFileSync(
-    new URL("../conversation-stress.mjs", import.meta.url),
+    new URL("../stress-steps/tunnel.mjs", import.meta.url),
     "utf8",
   )
   const marker = "the window did not regain a readable session after tunnel restart"
