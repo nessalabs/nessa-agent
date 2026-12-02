@@ -15,8 +15,10 @@
  *   marked here, inert and `data-under-cover`. A FLIP
  *   (`split-panes/adapters/dom/flip.tsx`) slides it with its cover — `inert`
  *   alone means a column that has folded away, which a FLIP leaves where it
- *   lands — and `layouts.css` skips painting what its panes and list hold,
- *   while their boxes keep the room a pane command measures.
+ *   lands — and `layouts.css` skips painting what its panes and list hold.
+ *   Size containment would drop those boxes, so each box's size is written
+ *   first. What the skip does not lay out still resumes when the cover lifts;
+ *   that resume is the close, and the boxes themselves stay put.
  *
  * The see-through sampler (`verification/desktop/scripts/lib/see-through.mjs`)
  * checks both on every frame in a real browser.
@@ -29,6 +31,31 @@ export const coverAttribute = "data-cover"
 export const coveredAttribute = "data-under-cover"
 
 const covers = new WeakMap<HTMLElement, number>()
+
+/** The boxes `layouts.css` skips while covered. Their size has to be written before the skip. */
+const skippedBoxes = ".workspace-pane-body, .workspace-list-scroll"
+
+function rememberSkippedBoxes(region: HTMLElement) {
+  for (const element of region.querySelectorAll<HTMLElement>(skippedBoxes)) {
+    if (element.dataset.coverSize === "held") continue
+    const width = element.offsetWidth
+    const height = element.offsetHeight
+    if (width <= 0 || height <= 0) continue
+    element.dataset.coverSize = "held"
+    element.style.containIntrinsicInlineSize = `${width}px`
+    element.style.containIntrinsicBlockSize = `${height}px`
+  }
+}
+
+function forgetSkippedBoxes(region: HTMLElement) {
+  for (const element of region.querySelectorAll<HTMLElement>(
+    `${skippedBoxes}[data-cover-size="held"]`,
+  )) {
+    element.style.containIntrinsicInlineSize = ""
+    element.style.containIntrinsicBlockSize = ""
+    delete element.dataset.coverSize
+  }
+}
 
 /**
  * Whether `element` is under a cover now. A surface that listens on the
@@ -58,6 +85,7 @@ export interface Covering {
  */
 export function coverRegion(region: HTMLElement): Covering {
   covers.set(region, (covers.get(region) ?? 0) + 1)
+  rememberSkippedBoxes(region)
   region.setAttribute("inert", "")
   region.setAttribute(coveredAttribute, "")
   let revealed = false
@@ -67,7 +95,9 @@ export function coverRegion(region: HTMLElement): Covering {
     reveal() {
       if (revealed) return
       revealed = true
-      if (last()) region.removeAttribute(coveredAttribute)
+      if (!last()) return
+      forgetSkippedBoxes(region)
+      region.removeAttribute(coveredAttribute)
     },
     release() {
       if (released) return

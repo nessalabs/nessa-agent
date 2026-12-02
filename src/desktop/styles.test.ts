@@ -431,8 +431,9 @@ it("keeps the list and the panes under the Agents overview laid out, and only wh
   // A pane command asked while the overview is open measures the panes' room:
   // it must be the room they have, so no box under the overview may leave the
   // layout or change its size. What the boxes hold — a pane's body, the
-  // list's rows — is skipped (`content-visibility`), which keeps its layout to
-  // come back to and restyles no descendant, as visibility would.
+  // list's rows — is skipped (`content-visibility`). Size containment would
+  // drop the box; `contain-intrinsic-size: auto` keeps the size it had.
+  // `visibility` would restyle every descendant.
   const sheet = readFileSync(
     new URL("./workspace/ui/layouts/layouts.css", import.meta.url),
     "utf8",
@@ -475,7 +476,9 @@ it("keeps the list and the panes under the Agents overview laid out, and only wh
   ).toEqual([
     "[data-under-cover] .workspace-pane-body, [data-under-cover] .workspace-list-scroll",
   ])
-  expect(underCover[0]?.[2].trim()).toBe("content-visibility: hidden;")
+  expect(underCover[0]?.[2].replace(/\s+/g, " ").trim()).toBe(
+    "content-visibility: hidden; contain-intrinsic-size: auto none;",
+  )
   // The overview's own sheet sets nothing on what is under it.
   expect(overview).not.toMatch(/\.workspace-(?:list|chat)\b/)
 })
