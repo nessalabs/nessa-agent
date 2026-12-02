@@ -51,9 +51,17 @@ pub const PROVIDER_NAME: &str = nessa_types::providers::OPENCODE_ACP;
 /// shape is Opencode's own: its built-in `explore` agent is written the same
 /// way.
 ///
-/// This is not `ask`. An `ask` is a bound a person can lift one call at a time,
-/// and the profile's claim is that these sessions do not act at all, so there
-/// is nothing here for a host to approve.
+/// Acting tools are denied, not `ask`: an `ask` is a bound a person can lift
+/// one call at a time, and the profile's claim is that these sessions do not
+/// act. The one `ask` is a read. Opencode checks its MCP resource tools
+/// (`list_mcp_resources`, `read_mcp_resource`) under `read` with the pattern
+/// `mcp:<server>:<uri>`, and the permission request it sends names that server
+/// and URI. So reading data an MCP server holds waits for the person, once per
+/// call, and nothing that was allowed becomes wider. Opencode takes the last
+/// rule that matches, so `mcp:*` sits before the environment-file denials and
+/// they still win for a URI that ends in `.env`; `mcp:*.env.example` comes
+/// after the file-read exception so it does not let a resource skip the ask. Observed with the pinned
+/// 1.18.31 binary in `opencode_live_boundary.py`'s `resource-review` mode.
 ///
 /// # What this does not cover
 ///
@@ -125,7 +133,7 @@ pub const PROVIDER_NAME: &str = nessa_types::providers::OPENCODE_ACP;
 /// agent already denies that exact path. Narrow and its own scratch space, so
 /// it is left alone — but it does mean this policy is the last word among
 /// the permission rules rather than the last rule merged.
-const SESSION_POLICY: &str = r#"{"*":"deny","read":{"*":"allow","*.env":"deny","*.env.*":"deny","*.env.example":"allow"},"grep":"allow","glob":"allow","lsp":"allow","todowrite":"allow"}"#;
+pub(crate) const SESSION_POLICY: &str = r#"{"*":"deny","read":{"*":"allow","mcp:*":"ask","*.env":"deny","*.env.*":"deny","*.env.example":"allow","mcp:*.env.example":"ask"},"grep":"allow","glob":"allow","lsp":"allow","todowrite":"allow"}"#;
 
 /// Immutable composition factory; opening twice creates independent process scopes.
 #[derive(Clone)]
@@ -160,7 +168,7 @@ impl OpencodeAcpProvider {
             id: ApprovalMode::Ask,
             name: "Fixed plan policy",
             description:
-                "OpenCode's fixed plan policy may deny operations instead of offering approval.",
+                "OpenCode reads and plans. It asks before reading an MCP resource and denies edits, commands and MCP tools.",
         };
         &[FIXED]
     }
@@ -325,7 +333,8 @@ impl OpencodeAcpProvider {
     // What this costs: Opencode runs under its own default instructions, not
     // Nessa's. The MCP servers are still handed over at `session/new`, but
     // under `SESSION_POLICY` their tools are denied, so what is offered is a
-    // list Opencode can see and not call. That is deliberate while the profile
+    // list Opencode can see and not call, and whose resources it reads only
+    // after a person allows that one read. That is deliberate while the profile
     // reads and plans — Nessa's own server exposes a shell, which is exactly
     // what this policy is for — and it is the second thing to solve, with the
     // prompt, before Opencode is given a mode that acts.
@@ -616,3 +625,7 @@ fn isolated_config(mut config: AcpConfig) -> AcpConfig {
     }
     config
 }
+
+#[cfg(test)]
+#[path = "../../../../tests/infrastructure/opencode_acp/sessions/policy.rs"]
+mod policy_tests;

@@ -354,7 +354,8 @@ ACP permissions apply only when Opencode's policy first chooses `ask`. Its
 [permission bridge](https://github.com/anomalyco/opencode/blob/014614d35b397775e5d397a490fc72368c894ec2/packages/opencode/src/acp/permission.ts#L51-L96)
 rejects a failed client call and any reply other than `once` or `always`.
 Current Nessa configuration is deny-first with selected tools allowed, not an
-ask gate for every tool. Native argument and result transforms are unavailable
+ask gate for every tool. Its one `ask` is a read of an MCP resource
+(`mcp:<server>:<uri>`), whose request names the server and URI. Native argument and result transforms are unavailable
 over that ACP boundary.
 
 [#147](https://github.com/nessalabs/nessa-agent/issues/147) no longer tracks

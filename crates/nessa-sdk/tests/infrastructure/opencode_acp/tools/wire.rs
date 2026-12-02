@@ -114,7 +114,7 @@ fn an_update_does_not_forget_the_kind_the_announcement_gave() {
     .unwrap();
 
     let input = permission_input(
-        &permission(json!({"toolCallId":"read-1","rawInput":{}})),
+        &permission(json!({"toolCallId":"read-1","rawInput":{"filePath":"src/main.rs"}})),
         &tools,
     )
     .unwrap();
@@ -133,7 +133,7 @@ fn a_call_that_was_never_named_is_refused_rather_than_reviewed_under_its_identif
     tool_call(&call("read-1", None), &mut tools).unwrap();
 
     let refused = permission_input(
-        &permission(json!({"toolCallId":"read-1","rawInput":{}})),
+        &permission(json!({"toolCallId":"read-1","rawInput":{"filePath":"src/main.rs"}})),
         &tools,
     );
     assert!(refused.is_err());
@@ -152,9 +152,9 @@ fn a_request_naming_nothing_but_the_kind_that_says_nothing_is_refused() {
 
     for request in [
         // Retained from the announcement.
-        json!({"toolCallId": "shell-1", "rawInput": {}}),
+        json!({"toolCallId": "shell-1", "rawInput": {"command": "ls"}}),
         // And on the request's own frame.
-        json!({"toolCallId": "shell-1", "kind": "other", "rawInput": {}}),
+        json!({"toolCallId": "shell-1", "kind": "other", "rawInput": {"command": "ls"}}),
     ] {
         assert!(
             permission_input(&permission(request.clone()), &tools).is_err(),
@@ -207,7 +207,7 @@ fn a_title_does_not_stand_in_where_upstream_named_no_kind_at_all() {
         &permission(json!({
             "toolCallId": "read-1",
             "title": "src/main.rs",
-            "rawInput": {},
+            "rawInput": {"filePath": "src/main.rs"},
         })),
         &tools,
     );
@@ -219,8 +219,8 @@ fn a_request_with_no_arguments_is_refused_rather_than_reviewed_on_its_name_alone
     let tools = HashMap::new();
     for tool in [
         json!({"toolCallId": "edit-1", "kind": "edit", "title": "Edit src/main.rs"}),
-        // Present but not an object: not the action's arguments either.
         json!({"toolCallId": "edit-1", "kind": "edit", "rawInput": "src/main.rs"}),
+        json!({"toolCallId": "read-1", "kind": "read", "title": "read", "rawInput": {}}),
     ] {
         let refused = permission_input(&permission(tool.clone()), &tools);
         assert!(refused.is_err(), "{tool} was reviewed on nothing");
@@ -240,7 +240,7 @@ fn an_execution_cannot_decide_how_many_identities_to_keep() {
     assert!(tool_call(&call("read-one-too-many", Some("read")), &mut tools).is_err());
     // And the ones already there are still answerable.
     let input = permission_input(
-        &permission(json!({"toolCallId":"read-0","rawInput":{}})),
+        &permission(json!({"toolCallId":"read-0","rawInput":{"filePath":"src/main.rs"}})),
         &tools,
     )
     .unwrap();
@@ -268,5 +268,25 @@ fn an_mcp_call_names_no_server_or_tool_and_keeps_its_text_result() {
         &Some(vec![
             crate::domain::agent_execution::tools::ToolContent::text("{\"rows\":2}")
         ])
+    );
+}
+
+#[test]
+fn an_mcp_resource_read_is_reviewed_with_its_server_and_uri() {
+    let mut tools = HashMap::new();
+    let announced = json!({"sessionUpdate":"tool_call","toolCallId":"call_1",
+        "title":"read_mcp_resource","kind":"other","status":"pending","locations":[],"rawInput":{}});
+    tool_call(&announced, &mut tools).unwrap();
+    let request = json!({"sessionId":"ses_1","toolCall":{"toolCallId":"call_1","title":"read",
+        "kind":"read","status":"pending","locations":[],
+        "rawInput":{"server":"probe","uri":"probe://marker"}},
+        "options":[{"optionId":"once","kind":"allow_once","name":"Allow once"},
+            {"optionId":"always","kind":"allow_always","name":"Always allow"},
+            {"optionId":"reject","kind":"reject_once","name":"Reject"}]});
+    let input = permission_input(&request, &tools).unwrap();
+    assert_eq!(input.name, "read");
+    assert_eq!(
+        input.arguments_json,
+        r#"{"server":"probe","uri":"probe://marker"}"#
     );
 }

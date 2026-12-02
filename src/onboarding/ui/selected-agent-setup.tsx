@@ -41,10 +41,9 @@ const readinessText = (name: string): Record<AgentReadiness, string> => ({
   ready: "Ready. Send your message when you are ready.",
   "needs-authentication": "The runtime is installed. Sign in to your agent account next.",
   "not-installed": `Download ${name} to use it in Nessa.`,
-  "not-configured":
-    "This gateway is not configured to run this agent. Downloading a runtime alone will not change that.",
-  "not-supported": "This agent is not supported by this gateway.",
-  unknown: "Nessa could not check this agent. Retry before sending.",
+  "not-configured": `${name} can’t run on this gateway.`,
+  "not-supported": `${name} can’t run on this gateway.`,
+  unknown: `Couldn’t check ${name}.`,
 })
 
 const keyHints: Partial<Record<ApiKeyAgent, string>> = {
@@ -214,9 +213,6 @@ function SelectedSetup({
         }
       >
         {downloads.outcome ? <p>{installationOutcomeText(downloads.outcome)}</p> : null}
-        {downloads.unavailable ? (
-          <p>Downloads could not be checked. Retry to check them again.</p>
-        ) : null}
         {readiness === "needs-authentication" && source.apiKeys && keyAgent ? (
           <AgentApiKeyForm
             agent={keyAgent}

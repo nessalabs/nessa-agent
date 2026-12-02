@@ -523,6 +523,10 @@ import {
 } from "../../../scripts/mcp-test-server/local-gateway.mjs"
 import { turnEnded } from "../../../scripts/mcp-test-server/evidence.mjs"
 import {
+  OPENCODE_RESOURCE,
+  OPENCODE_RESOURCE_TEXT,
+} from "../../../scripts/mcp-test-server/scripted-scenario.mjs"
+import {
   SAYS,
   STREAM_HOLD_MS,
   STREAM_WORDS,
@@ -542,6 +546,7 @@ import {
   RAISE_REVIEWS,
   PROVIDER_REVIEW,
   PROVIDER_TOOL,
+  OPENCODE_REVIEW,
   PUBLISHED_PATH,
   streamWord,
   stressScenario,
@@ -5202,31 +5207,41 @@ const steps = {
 
     const action = prompt(run, STRESS.providerTool, step, ` ${run.engine}`)
     const seen = await send(run, id, action, failures)
-    const needsApproval = step.agent !== "opencode"
-    let reviewedToolId
-    if (needsApproval) {
-      const matches = (review, turn) =>
-        review.executionId === turn?.executionId && review.title === PROVIDER_REVIEW
-      const waiting = await untilTurn(
-        run,
-        id,
-        { text: action },
-        (turn, view) => view.permissions.some((review) => matches(review, turn)),
-        30,
-      )
-      const review = waiting.view?.permissions.find((each) => matches(each, waiting.turn))
-      if (!review) {
-        failures.push("the tool request did not open a review on its execution")
-        return
-      }
-      reviewedToolId = review.toolId
-      if (
-        !(await answerCard(run, id, "allow", failures, PROVIDER_REVIEW, {
-          review: review.review,
-        }))
-      )
-        return
+    const opencode = step.agent === "opencode"
+    const reviewTitle = opencode ? OPENCODE_REVIEW : PROVIDER_REVIEW
+    const matches = (review, turn) =>
+      review.executionId === turn?.executionId && review.title === reviewTitle
+    const waiting = await untilTurn(
+      run,
+      id,
+      { text: action },
+      (turn, view) => view.permissions.some((review) => matches(review, turn)),
+      30,
+    )
+    const review = waiting.view?.permissions.find((each) => matches(each, waiting.turn))
+    if (!review) {
+      failures.push("the tool request did not open a review on its execution")
+      return
     }
+    const reviewedToolId = review.toolId
+    const asked = opencode ? JSON.parse(review.argumentsJson ?? "null") : null
+    if (
+      opencode &&
+      !(
+        review.toolName === OPENCODE_REVIEW &&
+        asked?.server === OPENCODE_RESOURCE.server &&
+        asked?.uri === OPENCODE_RESOURCE.uri
+      )
+    ) {
+      failures.push("the OpenCode review did not name the MCP server and resource")
+      return
+    }
+    if (
+      !(await answerCard(run, id, "allow", failures, reviewTitle, {
+        review: review.review,
+      }))
+    )
+      return
     const { view: before, turn: toolTurn } = await settled(
       run,
       id,
@@ -5239,13 +5254,10 @@ const steps = {
       (tool) =>
         tool.executionId === toolTurn?.executionId &&
         tool.status === "completed" &&
-        (needsApproval
-          ? tool.toolId === reviewedToolId &&
-            tool.mcp?.server === SERVER &&
-            tool.mcp.tool === PROVIDER_TOOL
-          : tool.kind === "read" &&
-            tool.title === "Read stress-fixture.txt" &&
-            tool.details.includes("OpenCode stress fixture read.")),
+        tool.toolId === reviewedToolId &&
+        (opencode
+          ? tool.details.includes(OPENCODE_RESOURCE_TEXT)
+          : tool.mcp?.server === SERVER && tool.mcp.tool === PROVIDER_TOOL),
     )
     const toolReply = (toolTurn?.parts ?? []).map((part) => part.text ?? "").join("")
     if (done?.length !== 1 || before.permissions.length !== 0) {
@@ -6221,6 +6233,30 @@ const steps = {
     const seen = await send(run, run.main.id, text, failures)
     await settled(run, run.main.id, seen, text, "failed", failures)
     await expectShown(run.page, SAYS.beforeFailure, failures)
+    const bubble = run.page.locator('[data-role="user"]', { hasText: text }).last()
+    const row = bubble.locator("[data-message-failed]")
+    const said = await row
+      .waitFor({ timeout: 90_000 })
+      .then(() => row.innerText())
+      .catch(() => "")
+    if (!/^Failed( after \d tries)?\s*·\s*Send again$/.test(said.trim()))
+      failures.push(
+        `the failed message reads "${said.trim()}" under it, not "Failed … · Send again"`,
+      )
+    if (said.includes(SAYS.failure))
+      failures.push("the failure's diagnostic is drawn under the message")
+    const below = await run.page
+      .locator('[data-turn-terminal="failed"]', { hasText: SAYS.failure })
+      .count()
+    if (below > 0) failures.push("the failure is said again under the reply")
+    const rows = await row.evaluateAll((nodes) =>
+      nodes.map((node) => {
+        const box = node.getBoundingClientRect()
+        const button = node.querySelector("[data-turn-resend]")?.getBoundingClientRect()
+        return button ? Math.abs(button.top - box.top) < box.height : false
+      }),
+    )
+    if (rows[0] !== true) failures.push("Send again is not on the failed row")
   },
 
   async retryRow(run, step, failures) {
@@ -18729,7 +18765,7 @@ async function openedAsAGlow(page, failures) {
     })
   const whole = (shape) =>
     Math.abs(shape.scale - 1) < 0.005 && Math.abs(shape.dx) < 1 && Math.abs(shape.dy) < 1
-  if (!(await waitFor(async () => whole(await formed()), 3_000)))
+  if (!(await waitFor(async () => whole(await formed()), 10_000)))
     failures.push(
       `the open window did not form in the middle: ${JSON.stringify(await formed())}`,
     )

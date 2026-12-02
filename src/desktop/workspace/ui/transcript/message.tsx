@@ -26,6 +26,7 @@ import {
   type TurnTerminal,
 } from "../../model/transcript"
 import { reportVerb, threadReportOf } from "../../model/thread-report"
+import { retryCaptionText, type RetryCaption } from "../../model/retry"
 import { ChatPill } from "./chat-pill"
 import { MessageCaption, useRetryEntry, type CaptionEntry } from "./message-caption"
 import { AgentProse, RichText } from "./rich-text"
@@ -134,6 +135,9 @@ export const Message = memo(function Message({
             <ChatPill sessionId={report.thread} />
             <span> {reportVerb(report.outcome)}</span>
           </p>
+          {message.retry?.phase === "failed" ? (
+            <FailedRow sessionId={sessionId} failed={message.retry} />
+          ) : null}
         </div>
       )
     return (
@@ -166,8 +170,11 @@ export const Message = memo(function Message({
         {message.delivery?.state === "failed" ? (
           <UnsentRow sessionId={sessionId} message={message} />
         ) : null}
-        {message.terminal ? (
-          <TurnTerminalMark sessionId={sessionId} terminal={message.terminal} />
+        {message.retry?.phase === "failed" ? (
+          <FailedRow sessionId={sessionId} failed={message.retry} />
+        ) : null}
+        {message.terminal && !message.terminal.onMessage ? (
+          <TurnTerminalMark terminal={message.terminal} />
         ) : null}
       </div>
     )
@@ -182,7 +189,7 @@ export const Message = memo(function Message({
     groups.every(
       (group) => !Array.isArray(group) && group.kind === "text" && !group.text,
     ) &&
-    !message.terminal
+    (!message.terminal || message.terminal.onMessage)
   )
     return null
   return (
@@ -259,8 +266,8 @@ export const Message = memo(function Message({
           return null
         })}
       </div>
-      {message.terminal ? (
-        <TurnTerminalMark sessionId={sessionId} terminal={message.terminal} />
+      {message.terminal && !message.terminal.onMessage ? (
+        <TurnTerminalMark terminal={message.terminal} />
       ) : null}
     </div>
   )
@@ -275,7 +282,9 @@ export const Message = memo(function Message({
  * sent it, when not the person, and where the gateway's retries of it stand.
  */
 function UserCaption({ message }: { message: TurnMessage }) {
-  const retry = useRetryEntry(message.retry)
+  const retry = useRetryEntry(
+    message.retry?.phase === "failed" ? undefined : message.retry,
+  )
   const entries: CaptionEntry[] = []
   if (message.agent)
     entries.push({
@@ -297,15 +306,7 @@ function UserCaption({ message }: { message: TurnMessage }) {
   return <MessageCaption entries={entries} details={retry.details} />
 }
 
-function TurnTerminalMark({
-  sessionId,
-  terminal,
-}: {
-  sessionId: string
-  terminal: TurnTerminal
-}) {
-  const dispatch = useWorkspaceDispatch()
-  const resend = terminal.resend
+function TurnTerminalMark({ terminal }: { terminal: TurnTerminal }) {
   return (
     <div
       className="workspace-turn-terminal"
@@ -319,18 +320,38 @@ function TurnTerminalMark({
       {terminal.error === undefined ? null : (
         <span className="workspace-turn-terminal-error">{terminal.error}</span>
       )}
+    </div>
+  )
+}
+
+function FailedRow({ sessionId, failed }: { sessionId: string; failed: RetryCaption }) {
+  const dispatch = useWorkspaceDispatch()
+  const resend = failed.resend
+  return (
+    <div
+      className="workspace-unsent workspace-message-failed"
+      role="status"
+      data-message-failed={failed.tries}
+      {...(failed.errors.length === 0 ? {} : { title: failed.errors.join("\n") })}
+    >
+      <span className="workspace-message-failed-word">{retryCaptionText(failed, 0)}</span>
       {resend === undefined ? null : (
-        // The gateway stopped retrying: the person's words go again as a new message.
-        <button
-          type="button"
-          className="workspace-turn-terminal-action"
-          data-turn-resend=""
-          onClick={() =>
-            void dispatch(sendMessage({ sessionId, text: resend, initiator: "person" }))
-          }
-        >
-          Try again
-        </button>
+        <>
+          <span className="workspace-message-failed-dot" aria-hidden="true">
+            ·
+          </span>
+          <button
+            type="button"
+            className="workspace-unsent-action"
+            data-unsent-retry=""
+            data-turn-resend=""
+            onClick={() =>
+              void dispatch(sendMessage({ sessionId, text: resend, initiator: "person" }))
+            }
+          >
+            Send again
+          </button>
+        </>
       )}
     </div>
   )
