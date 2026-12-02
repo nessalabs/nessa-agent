@@ -36,6 +36,9 @@ host holds the Ready reply, matches the document's closure-local marker against
 an independent native main-frame evaluation after commit, and grants the host's
 epoch through the originating WebKit Promise. A real native message from that
 document must acknowledge its exact marker and epoch.
+Before the replacement acknowledges, its page submits a premature Park
+receipt with its correct marker and epoch. The host must refuse it before
+accepting the replacement's normal Ack and subsequent Park.
 
 Before reload the host clears authority for epoch 1, but keeps a test-only
 copy of a second outstanding reply block from that document. After epoch 2

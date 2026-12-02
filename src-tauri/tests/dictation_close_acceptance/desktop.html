@@ -22,6 +22,13 @@
       ),
     })
     post("ready", marker).then(async (epoch) => {
+      if (epoch === 2) {
+        const refused = await post("park-acked", marker, epoch).then(
+          () => false,
+          () => true,
+        )
+        if (!refused) return post("early-park-unexpectedly-accepted", marker, epoch)
+      }
       await post("ack", marker, epoch)
       post("park", marker, epoch).then(
         (received) => {

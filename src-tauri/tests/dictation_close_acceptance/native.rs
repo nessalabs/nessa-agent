@@ -65,6 +65,7 @@ struct Round {
     subframe_marker: Option<String>,
     subframe_confirmed: bool,
     parked: ParkedReply,
+    premature_receipt_refused: bool,
     stale_rejected: bool,
     stale_confirmed: bool,
 }
@@ -262,7 +263,12 @@ impl State {
                 self.round.ready = Some((marker.into(), reply.copy()));
                 Response::Held
             }
-            "ack" if current && epoch == self.round.epoch && !self.round.acked => {
+            "ack"
+                if current
+                    && epoch == self.round.epoch
+                    && !self.round.acked
+                    && (epoch == 1 || self.round.premature_receipt_refused) =>
+            {
                 self.round.acked = true;
                 Response::Accepted
             }
@@ -308,11 +314,26 @@ impl State {
             {
                 Response::Accepted
             }
-            "park-wrong-value"
+            "park-acked"
+                if current
+                    && epoch == 2
+                    && self.round.epoch == 2
+                    && !self.round.acked
+                    && !self.round.premature_receipt_refused
+                    && matches!(self.round.parked, ParkedReply::NotParked) =>
+            {
+                self.round.premature_receipt_refused = true;
+                Response::Refused("premature-park-receipt")
+            }
+            "early-park-unexpectedly-accepted"
+            | "park-wrong-value"
             | "park-unexpectedly-rejected"
             | "stale-unexpectedly-accepted"
             | "initial-grant-rejected" => {
                 self.failure = Some(match kind {
+                    "early-park-unexpectedly-accepted" => {
+                        "a parked receipt was accepted before Park"
+                    }
                     "park-wrong-value" => "a parked Promise received another document's epoch",
                     "park-unexpectedly-rejected" => "a parked Promise was unexpectedly rejected",
                     "stale-unexpectedly-accepted" => "the replacement's stale Ack resolved",
@@ -507,7 +528,7 @@ fn exercise(view: &WKWebView, delegate: &FixtureDelegate, request_url: &NSURL) -
     }
     grant(view, delegate, &next_navigation, 2)?;
     println!(
-        "dictation_close_acceptance: epoch=2 same-view same-url fresh-marker originating-reply-acked same-url-subframe-refused"
+        "dictation_close_acceptance: epoch=2 same-view same-url fresh-marker originating-reply-acked same-url-subframe-refused premature-park-receipt-refused"
     );
 
     let old_reply = delegate
