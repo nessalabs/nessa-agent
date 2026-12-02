@@ -37,6 +37,10 @@ import {
  *               keeps the draft
  *   usageLimit  the turn ends in a usage limit; the card shows, the project
  *               preference is turned on and back off, and the turn is not resumed
+ *   retryRow    the first try fails for a passing reason; the window says it
+ *               is retrying above the message, the gateway's second try
+ *               completes, and the window shows the message once with
+ *               "Retried 1 time" and no failure
  *   signIn      the agent refuses the turn for sign-in, by its harness's own
  *               expired-login frame or ACP's -32000; the turn fails once and
  *               is not resumed, the run was on this computer, every run is
@@ -6213,6 +6217,81 @@ const steps = {
     await expectShown(run.page, SAYS.beforeFailure, failures)
   },
 
+  async retryRow(run, step, failures) {
+    const text = prompt(run, STRESS.retryOnce, step)
+    const seen = await send(run, run.main.id, text, failures)
+    // The first try fails for a passing reason: the gateway says it will send
+    // it again, and when, and the window says so above the message.
+    const owed = await waitFor(async () => {
+      const view = await run.client.conversation.read(run.main.id)
+      return view.messages.find(
+        (each) => !seen.has(each.executionId) && each.userText === text && each.retryOwed,
+      )
+    }, 30_000)
+    if (!owed)
+      failures.push("the passing failure was never marked as a retry the gateway owes")
+    else if (owed.retryAtMs === undefined)
+      failures.push("the owed retry carries no due time")
+    const bubble = run.page.locator('[data-role="user"]', { hasText: text })
+    const caption = bubble.locator("[data-retry]")
+    if (owed && !(await shows(run.page, "Retrying", 10_000)))
+      failures.push("the window did not say it is retrying above the message")
+    if (owed && run.evidence)
+      await run.page
+        .screenshot({
+          path: join(run.evidence, `retry-waiting-${run.engine}-r${step.index}.png`),
+        })
+        .catch((error) => log(`retry screenshot: ${error.message.split("\n")[0]}`))
+    // The gateway's second try completes: one chain, one row.
+    const done = await waitFor(async () => {
+      const view = await run.client.conversation.read(run.main.id)
+      const tries = view.messages.filter(
+        (each) => !seen.has(each.executionId) && each.userText === text,
+      )
+      return tries.length >= 2 && tries.at(-1).status === "completed" ? tries : undefined
+    }, 90_000)
+    if (!done) {
+      failures.push("the gateway's retry of the passing failure did not complete")
+      return
+    }
+    if (done.length !== 2) failures.push(`the turn took ${done.length} tries, not 2`)
+    if (done[1].resumedFrom !== done[0].executionId)
+      failures.push("the retry does not name the try it carries on")
+    if (done.some((each) => each.retryOwed))
+      failures.push("a retry is still marked owed once the chain completed")
+    const recovered = await waitFor(
+      async () =>
+        (await caption.getAttribute("data-retry").catch(() => null)) === "recovered",
+      30_000,
+    )
+    if (!recovered)
+      failures.push("the caption over the message does not say it recovered")
+    const said = (await caption.innerText().catch(() => "")).trim()
+    if (said !== "Retried 1 time")
+      failures.push(`the caption says ${JSON.stringify(said)}`)
+    const copies = await bubble.locator(".workspace-bubble").count()
+    if (copies !== 1) failures.push(`the window shows the message ${copies} times`)
+    await expectShown(run.page, SAYS.recovered, failures)
+    if (
+      await run.page
+        .locator('[data-turn-terminal="failed"]', { hasText: SAYS.overloaded })
+        .count()
+    )
+      failures.push("the window shows the retried try's failure")
+    // Pressed, the caption names the reason once.
+    await caption.locator("button").click()
+    const reasons = await bubble.locator("[data-retry-errors] li").allInnerTexts()
+    if (reasons.length !== 1 || !reasons[0].includes("Provider overloaded"))
+      failures.push(`the caption lists ${JSON.stringify(reasons)} as why`)
+    if (run.evidence)
+      await run.page
+        .screenshot({
+          path: join(run.evidence, `retry-recovered-${run.engine}-r${step.index}.png`),
+        })
+        .catch((error) => log(`retry screenshot: ${error.message.split("\n")[0]}`))
+    await caption.locator("button").click()
+  },
+
   async usageLimit(run, step, failures) {
     const text = prompt(run, STRESS.limit, step)
     const seen = await send(run, run.main.id, text, failures)
@@ -6613,7 +6692,7 @@ const steps = {
           return (
             text.includes(fold(resumed.userText)) &&
             text.includes(fold(SAYS.resumed)) &&
-            (await run.page.locator('[data-role="user"] [data-retried]').count()) > 0
+            (await run.page.locator('[data-role="user"] [data-retry]').count()) > 0
           )
         }, 60_000)
         const notices = await run.page
@@ -9932,7 +10011,7 @@ const steps = {
         await run.client.issues.create({ projectId: made.channelId, title })
       await openProjectTab(page, "Tasks")
       if (!(await frontIs("tasks")))
-        failures.push(`the + menu's Tasks left ${await front()} in front`)
+        failures.push(`a New tab's Tasks left ${await front()} in front`)
       const listRow = page.locator(".issues-list-row", { hasText: names[0] }).first()
       await listRow.waitFor({ timeout: 15_000 })
       await listRow.click({ modifiers: ["ControlOrMeta"] })
@@ -10008,9 +10087,12 @@ const steps = {
         .catch(() => failures.push("the new chat tab shows no composer"))
       await projectShot(run, "new-chat")
       if (run.evidence) {
-        await page.getByRole("button", { name: "Open a tab", exact: true }).click()
-        await projectShot(run, "add-menu")
-        await page.keyboard.press("Escape")
+        await page.getByRole("button", { name: "New tab", exact: true }).click()
+        await page.locator(".project-new-tab").waitFor({ timeout: 10_000 })
+        await projectShot(run, "new-tab")
+        await page
+          .locator(`${css.projectTab}[aria-selected="true"] .project-tab-close`)
+          .click()
         await page.locator(".issues-side-head").hover()
         await projectShot(run, "projects-head")
       }
@@ -10018,6 +10100,7 @@ const steps = {
       await projectShot(run, "browser")
       if (!(await frontIs((at) => at?.startsWith("web:") ?? false)))
         failures.push(`Browser fronted ${await front()}, not a browser tab`)
+      await projectTabKeys(run, { front, frontIs, tabIds, tab }, failures)
       const kept = await front()
       const other = page
         .locator(css.issuesProjectRow)
@@ -20907,9 +20990,171 @@ async function projectChatsShot(run, name) {
   await run.page.screenshot({ path: join(run.evidence, `project-chats-${name}.png`) })
 }
 
+/**
+ * The tab keys and widths of a project page (`src/desktop/issues/ui/tab-keys.ts`,
+ * `model/tab-width.ts`): ⌘L in a browser tab selects its address; ⌘T opens a
+ * New tab from any tab, with the caret in its field; an address typed there
+ * turns that tab into a browser tab in its place, and a tile turns it into
+ * Tasks. Every tab is one width, and closing one never widens the rest.
+ */
+async function projectTabKeys(run, { front, frontIs, tabIds, tab }, failures) {
+  const page = run.page
+  const address = page.locator(
+    `${css.projectPage} .project-tab-body .workspace-browser:not([hidden]) input[aria-label="Web address"]`,
+  )
+  const field = page.locator(
+    `${css.projectPage} .project-new-tab-field input, ${css.projectPage} input.project-new-tab-field`,
+  )
+  const browser = await front()
+  if (!(await address.count())) {
+    failures.push("the browser tab in front shows no address bar")
+    return
+  }
+  await address.fill("example.test")
+  await tab(browser).focus()
+  await page.keyboard.press(keys.focusAddress)
+  const selected = await waitFor(
+    () =>
+      address.evaluate(
+        (input) =>
+          document.activeElement === input &&
+          input.value.length > 0 &&
+          input.selectionStart === 0 &&
+          input.selectionEnd === input.value.length,
+      ),
+    5_000,
+  )
+  if (!selected) failures.push("⌘L in a browser tab did not select its address")
+  await page.keyboard.press(keys.escape)
+  const before = await tabIds()
+  await page.keyboard.press(keys.newTab)
+  const opened = await frontIs((at) => at?.startsWith("new:") ?? false)
+  if (!opened)
+    failures.push(`⌘T in a browser tab fronted ${await front()}, not a New tab`)
+  const typing = await waitFor(
+    () => field.first().evaluate((input) => document.activeElement === input),
+    5_000,
+  )
+  if (!typing) failures.push("a New tab opened with ⌘T left the caret off its field")
+  await projectShot(run, "new-tab-key")
+  const fresh = await front()
+  await page.keyboard.type("example.com")
+  const offered = await page
+    .getByRole("option", { name: /Open example\.com/ })
+    .waitFor({ timeout: 5_000 })
+    .then(() => true)
+    .catch(() => false)
+  if (!offered) failures.push("typing an address in a New tab offered no Open row")
+  await tab("lead").click()
+  await frontIs("lead")
+  await tab(fresh).click()
+  await frontIs(fresh)
+  const kept = await page.locator(".project-new-tab-field input").inputValue()
+  if (kept !== "example.com")
+    failures.push(`leaving a New tab and coming back left "${kept}" in its field`)
+  await page.locator(".project-new-tab-field input").focus()
+  await page.evaluate(() =>
+    document.activeElement?.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "Enter", isComposing: true, bubbles: true }),
+    ),
+  )
+  await page.waitForTimeout(150)
+  if ((await front()) !== fresh)
+    failures.push("an IME's Enter, still composing, chose a New tab result")
+  await page.keyboard.press("Enter")
+  const became = await waitFor(async () => {
+    const ids = await tabIds()
+    const at = await front()
+    return (
+      !ids.includes(fresh) && at?.startsWith("web:") && ids.indexOf(at) === before.length
+    )
+  }, 10_000)
+  if (!became)
+    failures.push(
+      `Enter on an address left ${JSON.stringify(await tabIds())} with ${await front()} in front`,
+    )
+  await tab("lead").click()
+  await frontIs("lead")
+  await page.keyboard.press(keys.focusAddress)
+  if ((await front()) !== "lead") failures.push("⌘L on the lead tab moved the front")
+  await page.keyboard.press(keys.newTab)
+  if (!(await frontIs((at) => at?.startsWith("new:") ?? false)))
+    failures.push(`⌘T on the lead fronted ${await front()}, not a New tab`)
+  await page
+    .locator(".project-new-tab-tile", { hasText: "Tasks" })
+    .click()
+    .catch(() => failures.push("the New tab shows no Tasks tile"))
+  if (!(await frontIs("tasks"))) failures.push(`the Tasks tile fronted ${await front()}`)
+  if ((await tabIds()).some((id) => id.startsWith("new:")))
+    failures.push("choosing Tasks left a New tab open")
+  for (let more = 0; more < 4; more += 1) await page.keyboard.press(keys.newTab)
+  await page.waitForTimeout(400)
+  const widths = () =>
+    page
+      .locator(css.projectTab)
+      .evaluateAll((tabs) =>
+        tabs.map((each) => Math.round(each.getBoundingClientRect().width)),
+      )
+  const wide = await widths()
+  if (new Set(wide).size !== 1)
+    failures.push(`the tabs are not one width: ${wide.join(", ")}`)
+  const middle = page.locator(css.projectTab).nth(Math.floor(wide.length / 2))
+  await middle.click()
+  const widest = page.evaluate(
+    (selector) =>
+      new Promise((done) => {
+        let most = 0
+        const started = performance.now()
+        const frame = () => {
+          for (const each of document.querySelectorAll(selector))
+            most = Math.max(most, each.getBoundingClientRect().width)
+          if (performance.now() - started < 500) requestAnimationFrame(frame)
+          else done(Math.round(most))
+        }
+        requestAnimationFrame(frame)
+      }),
+    css.projectTab,
+  )
+  await middle.locator(".project-tab-close").click()
+  const peak = await widest
+  const after = await widths()
+  if (new Set(after).size !== 1 || after[0] !== wide[0] || peak > wide[0])
+    failures.push(
+      `closing a middle tab resized the rest: ${wide[0]} to ${after.join(", ")}, widest ${peak} on the way`,
+    )
+  const right = await page.locator(css.projectTab).last().boundingBox()
+  await page.locator(css.projectTab).last().hover()
+  await page.locator(css.projectTab).last().locator(".project-tab-close").click()
+  await page.waitForTimeout(400)
+  const end = await page.locator(css.projectTab).last().boundingBox()
+  const rest = await widths()
+  if (new Set(rest).size !== 1 || rest[0] < after[0])
+    failures.push(
+      `closing the rightmost tab shrank the rest: ${after[0]} to ${rest.join(", ")}`,
+    )
+  if (right && end && Math.abs(right.x + right.width - (end.x + end.width)) > rest.length)
+    failures.push(
+      `closing the rightmost tab moved the strip's end from ${Math.round(right.x + right.width)} to ${Math.round(end.x + end.width)} (widths ${after.join(", ")} then ${rest.join(", ")})`,
+    )
+  await projectShot(run, "tab-widths")
+  for (const id of await tabIds())
+    if (id.startsWith("new:"))
+      await tab(id)
+        .click()
+        .then(() => page.keyboard.press("Delete"))
+  await tab(browser).click()
+  await frontIs(browser)
+}
+
 async function openProjectTab(page, item) {
-  await page.getByRole("button", { name: "Open a tab", exact: true }).click()
-  await page.getByRole("menuitem", { name: new RegExp(`^${item}`) }).click()
+  await page.getByRole("button", { name: "New tab", exact: true }).click()
+  await page
+    .locator(".project-new-tab-tile", {
+      has: page.locator(".project-new-tab-tile-label", {
+        hasText: new RegExp(`^${item}$`),
+      }),
+    })
+    .click()
 }
 
 async function openProjectTasksList(page) {

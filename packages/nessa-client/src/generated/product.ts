@@ -812,6 +812,14 @@ export interface ConversationMessage {
   userText: string
   /** Sent again for the person after a restart or a failure cut its first try short. userText is still the person's own words, never the notice the agent was given. Absent for a first try. */
   retried?: boolean
+  /** The executionId of the turn this one carries on, for a turn the gateway sent again. A person's view folds the chain into one message. Absent for a first try. */
+  resumedFrom?: string
+  /** How many tries came before this one in its chain, read from its own identity, for a turn the gateway sent again (with resumedFrom). A view that lists only part of a chain still counts its tries. Absent for a first try. */
+  resumeAttempt?: number
+  /** True when this turn ended and the gateway's retry loop will send it again by itself: its history still owes the work, its chain has a try left, and the loop has not left it to the next opening. Absent otherwise. */
+  retryOwed?: boolean
+  /** When the gateway's next failure retry for this conversation is due, in Unix milliseconds, on the message whose retry is owed. Absent when no retry is scheduled, as after a restart until the gateway reopens the conversation. */
+  retryAtMs?: number
   /** Images the user sent with this turn, in attachment order. */
   attachments: ImageAttachment[]
   /** Original stored file inputs, in order; at most 64 MiB together. Omitted means none. */

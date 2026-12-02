@@ -1232,7 +1232,7 @@ in its sandbox". Every row of the bridge's design table is a jsdom test
   when something waits, and Projects with a New project + on hover; no Agents
   row. _Check:_ `issues-board.mjs` `project`, `conversation-stress.mjs` step
   `projectTabs`.
-- [ ] **The + menu opens Tasks, Chats, a new chat or a browser as tabs.**
+- [ ] **+ or ⌘T opens a New tab whose field or tiles turn it into Tasks, Chats, a new chat, a chat or a browser; ⌘L selects a browser's address.**
   Each is its own tab; closing the front tab shows its neighbour. The tab
   strip names no project and starts clear of the window's controls.
   _Check:_ stress step `projectTabs`.

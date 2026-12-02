@@ -1,0 +1,47 @@
+import type { Binding } from "../../adapters/key-bindings"
+import type { Chord } from "../../model/keyboard"
+import type { ProjectTab } from "../model/project-tabs"
+
+export type TabKind = ProjectTab["kind"] | "lead"
+
+export type TabCommand = "newTab" | "focusAddress"
+
+const bind = (chord: Chord, command: TabCommand): Binding<TabCommand> => ({
+  chord,
+  command,
+})
+
+export const pageKeys: readonly Binding<TabCommand>[] = [
+  bind({ code: "KeyT", command: true }, "newTab"),
+]
+
+export const tabKeys: Readonly<Record<TabKind, readonly Binding<TabCommand>[]>> = {
+  lead: [],
+  tasks: [],
+  task: [],
+  chats: [],
+  chat: [],
+  browser: [bind({ code: "KeyL", command: true }, "focusAddress")],
+  new: [bind({ code: "KeyL", command: true }, "focusAddress")],
+}
+
+const sameChord = (a: Chord, b: Chord) =>
+  a.code === b.code &&
+  Boolean(a.command) === Boolean(b.command) &&
+  Boolean(a.shift) === Boolean(b.shift) &&
+  Boolean(a.alt) === Boolean(b.alt) &&
+  Boolean(a.control) === Boolean(b.control)
+
+const resolved = new Map<TabKind, readonly Binding<TabCommand>[]>()
+
+export function keysFor(kind: TabKind): readonly Binding<TabCommand>[] {
+  const known = resolved.get(kind)
+  if (known) return known
+  const own = tabKeys[kind]
+  const keys = [
+    ...own,
+    ...pageKeys.filter((page) => !own.some((each) => sameChord(each.chord, page.chord))),
+  ]
+  resolved.set(kind, keys)
+  return keys
+}

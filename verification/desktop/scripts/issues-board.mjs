@@ -16,7 +16,7 @@ Checks, per engine:
   list         the Issues layout opens on Tasks, grouped, with tab counts,
                and no right-panel toggle in the titlebar;
                j/k move the active row
-  project      a project row opens its page on the lead tab; the + menu's
+  project      a project row opens its page on the lead tab; a New tab's
                Tasks opens that project's Tasks tab; the sidebar has no
                Agents row and offers New project
   create       New task is one prompt; ⌘↵ creates it, which starts the
@@ -111,8 +111,8 @@ await main(meta, async ({ options, rep, url }) => {
         .locator(".project-tabs [role=tab][aria-selected=true]")
         .getAttribute("data-tab")
       if (front !== "lead") throw new Error(`a project opens on its ${front} tab`)
-      await page.getByRole("button", { name: "Open a tab" }).click()
-      await page.getByRole("menuitem", { name: /^Tasks/ }).click()
+      await page.getByRole("button", { name: "New tab", exact: true }).click()
+      await page.locator(".project-new-tab-tile", { hasText: "Tasks" }).click()
       await need(page, ".project-page .issues-view[data-project]", "the Tasks tab")
       await page.waitForFunction(
         () => document.querySelectorAll(".issues-list-row").length > 0,

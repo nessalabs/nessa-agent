@@ -40,6 +40,8 @@ export const STRESS = {
   pause: "stress pause",
   cut: "stress cut",
   fail: "stress fail",
+  /** Fails its first try for a passing reason; the gateway's retry of it completes. */
+  retryOnce: "stress retry once",
   limit: "stress usage limit",
   signIn: "stress sign in",
   /** The harness's own frame for a login that expired mid-turn (not ACP's -32000). */
@@ -274,6 +276,10 @@ export const SAYS = {
   resumed: "Finished after the pause.",
   beforeFailure: "Before the failure.",
   failure: "the stress scenario failed this turn",
+  /** What the retried turn says once the gateway sends it again. */
+  recovered: "Recovered on the second try.",
+  /** The passing failure of the retry-once turn's first try. */
+  overloaded: "Provider overloaded (529). Try again shortly.",
   delegated: "Delegated to ",
   /** The first and second digests, the second's `kept`, and the outside file's refusal. */
   published: "Published: ",
@@ -1021,6 +1027,16 @@ export function stressScenario({
       {
         when: STRESS.loginExpired,
         steps: [{ do: "sign-in-expired" }],
+      },
+      {
+        // The gateway's retry of the retry-once turn: its notice, then the
+        // request. Listed first, as the first match answers.
+        when: "The request was:\n\n" + STRESS.retryOnce,
+        steps: [{ do: "text", chunks: [SAYS.recovered] }, { do: "end" }],
+      },
+      {
+        when: STRESS.retryOnce,
+        steps: [{ do: "fail", message: SAYS.overloaded }],
       },
       {
         when: STRESS.fail,

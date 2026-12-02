@@ -481,6 +481,10 @@ function transcriptTurns(item: Record<string, unknown>, targetsListed: boolean) 
       "executionId",
       "userText",
       "retried",
+      "resumedFrom",
+      "resumeAttempt",
+      "retryOwed",
+      "retryAtMs",
       "attachments",
       "uploads",
       "files",
@@ -617,6 +621,31 @@ function transcriptTurns(item: Record<string, unknown>, targetsListed: boolean) 
     // Present only on a turn the gateway sent again for the person, and then true.
     if (message.retried !== undefined && message.retried !== true)
       throw new Error("Conversation retried mark is not true")
+    // A turn sent again names the turn it carries on; only such a turn does.
+    if (message.resumedFrom !== undefined) {
+      if (message.retried !== true)
+        throw new Error("Conversation resumedFrom is on a first try")
+      identity(message, "resumedFrom")
+    }
+    if (
+      message.resumeAttempt !== undefined &&
+      (message.resumedFrom === undefined ||
+        typeof message.resumeAttempt !== "number" ||
+        !Number.isSafeInteger(message.resumeAttempt) ||
+        message.resumeAttempt < 1 ||
+        message.resumeAttempt > 255)
+    )
+      throw new Error("Conversation resumeAttempt is invalid")
+    if (message.retryOwed !== undefined && message.retryOwed !== true)
+      throw new Error("Conversation retryOwed mark is not true")
+    if (
+      message.retryAtMs !== undefined &&
+      (message.retryOwed !== true ||
+        typeof message.retryAtMs !== "number" ||
+        !Number.isSafeInteger(message.retryAtMs) ||
+        message.retryAtMs < 0)
+    )
+      throw new Error("Conversation retryAtMs is invalid")
     const status = text(message, "status")
     oneOf(status, [
       "queued",

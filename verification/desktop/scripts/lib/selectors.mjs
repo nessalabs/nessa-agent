@@ -239,7 +239,7 @@ export const css = {
   approvalDisclose: ".workspace-approval-disclose", // class: Show All, which unfolds an agent's long script past its first lines
 
   // A message of the person's that an MCP App wrote (#390)
-  messageAuthor: ".workspace-message-author", // class: which app wrote it, above its bubble
+  messageAuthor: ".workspace-message-caption-entry[data-message-app]", // which app wrote it, on the line above its bubble
   bubble: ".workspace-bubble", // class: a message of the person's
 
   // Agents overview (always offered: the sidebar's entry and ⇧⌘A)
@@ -590,6 +590,8 @@ export const keys = {
   toggleSessionList: "Meta+Alt+KeyS",
   togglePanel: "Meta+Alt+KeyB",
   newSession: "Meta+KeyN",
+  newTab: "Meta+KeyT",
+  focusAddress: "Meta+KeyL",
   newSessionBeside: "Meta+Shift+KeyN",
   newTerminal: "Meta+KeyJ",
   splitRight: "Meta+KeyD",

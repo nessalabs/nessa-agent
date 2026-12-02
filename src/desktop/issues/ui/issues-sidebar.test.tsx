@@ -17,9 +17,26 @@ import {
   type InMemoryIssues,
 } from "../adapters/in-memory/in-memory-issues"
 import { issuesActions, selectIssuesShown } from "../adapters/store/issues-store"
+import { tabsOf, type PlacesState } from "../adapters/store/places-slice"
+import { chooseInNewTab } from "../adapters/store/project-tabs-commands"
+import type { NewTabChoice } from "../model/project-tabs"
 import { DecisionAnswersProvider } from "../../workspace/ui/decisions/decision-answers"
 import { IssuesProvider } from "./issues-context"
 import { IssuesLayout } from "./issues-layout"
+
+function fromNewTab(
+  store: {
+    dispatch: (action: never) => unknown
+    getState: () => { issues: { places: PlacesState } }
+  },
+  project: string,
+  choice: NewTabChoice,
+) {
+  const dispatch = store.dispatch as (action: unknown) => unknown
+  dispatch(issuesActions.newTabAdded({ project }))
+  const tab = tabsOf(store.getState().issues.places, project).front
+  dispatch(chooseInNewTab(project, tab, choice))
+}
 
 let host: HTMLDivElement
 
@@ -253,7 +270,7 @@ describe("a project's tabs", () => {
     const { store, root } = await render()
     await act(async () => row("desktop")?.click())
     await act(async () => {
-      store.dispatch(issuesActions.tasksAdded({ project: "desktop" }))
+      fromNewTab(store, "desktop", { kind: "tasks" })
       await settle(20)
     })
     expect(tabs()).toEqual([
@@ -288,7 +305,7 @@ describe("a project's tabs", () => {
     const { store, root } = await render()
     await act(async () => row("desktop")?.click())
     await act(async () => {
-      store.dispatch(issuesActions.tasksAdded({ project: "desktop" }))
+      fromNewTab(store, "desktop", { kind: "tasks" })
       await settle(20)
     })
     await act(async () => row("gateway")?.click())

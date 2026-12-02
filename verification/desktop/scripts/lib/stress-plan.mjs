@@ -53,6 +53,10 @@ export const KNOBS = {
     what: "parent turns stopped in the window with running owned child and grandchild",
   },
   fails: { default: 1, what: "turns that fail, each followed by another message" },
+  retries: {
+    default: 1,
+    what: "turns whose first try fails for a passing reason and whose retry completes, shown as one message",
+  },
   signIns: {
     default: 1,
     what: "turns the agent refuses for sign-in, alternately by the harness's own expired-login frame and by ACP's -32000, each showing the sign-in card once with no retry and followed by another message",
@@ -199,7 +203,7 @@ export const KNOBS = {
   },
   projectTabs: {
     default: 1,
-    what: "times a project's page is walked in the Issues layout: a click opens its lead tab, the + menu opens Tasks, a ⌘-clicked row opens a task tab behind, that tab shows the task and Back the Tasks tab, closing it shows its neighbour, New chat and Browser open their tabs, another project and back keeps the front tab, a double click puts the caret in the lead's composer, a board column holds its cards and a click on a card opens it, ⌘N opens New task, and a lead reads as its thread's name, never its brief",
+    what: "times a project's page is walked in the Issues layout: a click opens its lead tab, a New tab's Tasks tile opens Tasks, a ⌘-clicked row opens a task tab behind, that tab shows the task and Back the Tasks tab, closing it shows its neighbour, New chat and Browser open their tabs, another project and back keeps the front tab, a double click puts the caret in the lead's composer, a board column holds its cards and a click on a card opens it, ⌘N opens New task, and a lead reads as its thread's name, never its brief; ⌘L selects a browser's address, ⌘T opens a New tab with the caret in its field, an address typed there turns it into a browser tab in place, tabs share one width and closing one never widens the rest",
   },
   projectChats: {
     default: 1,
@@ -449,6 +453,7 @@ export function plan(knobs, accessScenario = "full", agent = "claude") {
   add(knobs.stops, () => ({ kind: "stop" }))
   add(knobs.parentstops, () => ({ kind: "parent-stop" }))
   add(knobs.fails, () => ({ kind: "fail" }))
+  add(knobs.retries, () => ({ kind: "retryRow" }))
   add(knobs.usageLimits, () => ({ kind: "usageLimit" }))
   let signIns = 0
   add(knobs.signIns, () => ({ kind: "signIn", expired: signIns++ % 2 === 0 }))

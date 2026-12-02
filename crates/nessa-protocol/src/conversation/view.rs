@@ -242,6 +242,25 @@ pub struct ConversationMessage {
     /// given is never shown as theirs.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub retried: Option<bool>,
+    /// The turn this one carries on, for a turn the gateway sent again
+    /// (`retried`). A person's view folds a chain of these into one message.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub resumed_from: Option<String>,
+    /// How many tries came before this one in its chain, from its own
+    /// identity, for a turn the gateway sent again: a view listing only part
+    /// of a chain still counts its tries.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub resume_attempt: Option<u32>,
+    /// This turn ended, and the gateway will send it again: its history still
+    /// owes the work and its chain has a successor left. Absent once it was
+    /// carried on, moved past, declined, or when the chain is spent.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub retry_owed: Option<bool>,
+    /// When the gateway's next failure retry for this conversation is due, in
+    /// Unix milliseconds. Set by the gateway when it publishes the view, on
+    /// the message whose retry is owed; absent on the projection.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub retry_at_ms: Option<u64>,
     pub attachments: Vec<ConversationAttachment>,
     pub files: Vec<ConversationLinkedFile>,
     #[serde(skip_serializing_if = "Vec::is_empty")]

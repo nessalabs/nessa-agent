@@ -8515,7 +8515,7 @@ pub use event_read::{
     event_error_code, project_events, validate_event_cursor, ConversationEventError, EventProgress,
     ThreadEvent,
 };
-pub use resumption::FailureBackoff;
+pub use resumption::{FailureBackoff, FailureRetry};
 
 mod app_calls;
 pub use app_calls::{

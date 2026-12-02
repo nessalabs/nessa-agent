@@ -821,7 +821,11 @@ describe("a transcript", () => {
         },
       ],
     })
-    const authors = [...host.querySelectorAll<HTMLElement>(".workspace-message-author")]
+    const authors = [
+      ...host.querySelectorAll<HTMLElement>(
+        ".workspace-message-caption-entry[data-message-app]",
+      ),
+    ]
     // Named as the app's own view names it: its tool, from its server; once.
     expect(authors.map((author) => author.textContent)).toEqual([
       "Sent by show, from charts",
@@ -837,7 +841,11 @@ describe("a transcript", () => {
     const message = author?.closest<HTMLElement>(".workspace-message")
     expect(message?.dataset.role).toBe("user")
     // Plain text in reading order: the label, then the bubble it names.
-    expect(author?.nextElementSibling?.classList.contains("workspace-bubble")).toBe(true)
+    expect(
+      author
+        ?.closest(".workspace-message-caption")
+        ?.nextElementSibling?.classList.contains("workspace-bubble"),
+    ).toBe(true)
     expect(message?.querySelector(".workspace-bubble")?.textContent).toBe("Plot May")
     // The person's own messages carry none.
     expect(host.querySelectorAll('.workspace-message[data-role="user"]').length).toBe(
@@ -882,7 +890,11 @@ describe("a transcript", () => {
         },
       ],
     })
-    const authors = [...host.querySelectorAll<HTMLElement>(".workspace-message-author")]
+    const authors = [
+      ...host.querySelectorAll<HTMLElement>(
+        ".workspace-message-caption-entry[data-message-app]",
+      ),
+    ]
     expect(authors.map((author) => author.textContent)).toEqual([
       "Sent by c\uFFFD\uFFFD\uFFFDd, from a\uFFFD\uFFFDb",
       "Sent by show, from evil\uFFFDgnp.exe",
