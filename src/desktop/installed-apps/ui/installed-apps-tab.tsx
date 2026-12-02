@@ -372,20 +372,18 @@ export function InstalledAppsTab() {
             data-installed-app-running={running_ ? "" : undefined}
             data-installed-app-chats={app.conversations?.toString()}
             data-installed-app-chats-running={app.running?.toString()}
-            children={
-              <AppGrants
-                appId={app.appId}
-                settled={settled}
-                busy={!!busy}
-                turn={(request, on) =>
-                  void run(`grant:${app.appId}`, async () => {
-                    await turnGrant(app.appId, request, on)
-                  })
-                }
-              />
-            }
             control={
               <span className="settings-installed-app-actions">
+                <AppGrants
+                  appId={app.appId}
+                  settled={settled}
+                  busy={!!busy}
+                  turn={(request, on) =>
+                    void run(`grant:${app.appId}`, async () => {
+                      await turnGrant(app.appId, request, on)
+                    })
+                  }
+                />
                 {running_ ? (
                   <RowAction
                     disabled={!!busy}
