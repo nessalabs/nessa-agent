@@ -24,8 +24,15 @@ export const probes = [
     expectedRules: ["FinalFailureShown"],
     mutate: (spec) =>
       spec.replace(
-        "RetryOwed == Owed",
-        'RetryOwed == Latest = "passing" /\\ Len(tries) <= MaxResumes /\\ ~declined',
+        "RetryOwed == HistoryOwed /\\ ~spent",
+        'RetryOwed == Latest = "passing" /\\ Len(tries) <= MaxResumes /\\ ~declined /\\ ~spent',
       ),
+  },
+  {
+    document,
+    name: "Publish the history's owed mark after the retry loop gave up",
+    expectedRules: ["WaitingIsOwed"],
+    mutate: (spec) =>
+      spec.replace("RetryOwed == HistoryOwed /\\ ~spent", "RetryOwed == HistoryOwed"),
   },
 ]

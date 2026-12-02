@@ -23,10 +23,10 @@ model:
   config: tla/services/sdk/RetryRow.cfg
 modelCheck:
   checker: tlc-1.7.4
-  date: 2026-12-02T05:40:02.843Z
+  date: 2026-12-02T06:19:55.573Z
   config: tla/services/sdk/RetryRow.cfg
-  modelDigest: 2e54208cd34e43c78f50507028fdb507105caf55c9975c669dc3898f28a13a0e
-  states: 42
+  modelDigest: 19c0725ab28864435e899b2edd0b9e451c049f9a0ca47f61b9110300c735829b
+  states: 48
   held:
     - TypeOK
     - TriesBounded
@@ -56,8 +56,8 @@ four Failed lines. The chat now folds the chain into one message.
 | Fact | Owner | Rule |
 | --- | --- | --- |
 | Which turn carries on which | the SDK's resume (`InvocationRecord::resumed_from`) | published as `resumedFrom` on the successor |
-| Whether an ended turn will be sent again | the history's owed rule (`owed_turn_ids`), with a successor left in the chain | published as `retryOwed`; a usage limit or a sign-in refusal is never marked |
-| When the next try is due | the gateway's retry loop (`FailureBackoff`, the unfinished mark) | added as `retryAtMs` on the owed turn when the view is published |
+| Which ended turn is owed | the history's owed rule (`owed_turn_ids`), with a successor left in the chain | marked by the projection; a usage limit or a sign-in refusal is never marked |
+| Whether a try will follow, and when | the gateway's retry loop (`failure_retry`: its unfinished mark, not given up after `FailureBackoff.attempts`) | the gateway keeps `retryOwed` only while this holds, adds `retryAtMs`, and publishes a live change whenever it schedules or gives up |
 | What the row says | the window (`model/retry.ts`) | read from the chain's newest try alone; never kept |
 
 The window keeps nothing of its own: every view is folded again from what the
@@ -73,7 +73,8 @@ stateDiagram-v2
     Running --> Failed: fails for good, or no try is left
     Running --> Stopped: the person stops it
     Waiting --> Running: the gateway sends the next try
-    Waiting --> Failed: the person sends a new message, or the host declines
+    Waiting --> Failed: the person sends a new message, the host declines, or the loop gives up
+    Failed --> Waiting: the next opening takes the owed work up again
 ```
 
 | State | Caption above the message | Under the reply |
@@ -94,7 +95,8 @@ above the message is one slot (`MessageCaption`): "Sent by an agent in…" and
 
 [RetryRow.tla](../../tla/services/sdk/RetryRow.tla) runs every chain of up to
 four tries through every ending, with a newer message or a decline at any
-point. It checks that the chain never runs past its successors
+point, and with the retry loop giving up and an opening taking it up again.
+It checks that the chain never runs past its successors
 (`TriesBounded`), is one bubble with at most one failure (`OneRow`), waits
 exactly when the gateway will send again (`WaitingIsOwed`), never shows a
 failure that will be retried (`NoFailureWhileOwed`), says a failure once no
@@ -102,14 +104,17 @@ retry follows (`FinalFailureShown`), and leaves a first try that will not be
 retried as it always read (`FirstTryQuiet`, `RecoveredMeansRetried`).
 
 Negative controls in `scripts/state-docs/probes/retry-row.mjs` show the
-failure while a retry waits, forget the chain's bound, and wait on a failure a
-newer message moved past. Each breaks its rule.
+failure while a retry waits, forget the chain's bound, wait on a failure a
+newer message moved past, and publish the history's mark after the loop gave
+up. Each breaks its rule.
 
 ## Where it is tested
 
 - `crates/nessa-projection/tests/projection.rs`: a passing failure is marked
   owed; a sign-in refusal, a spent chain and a failure a newer message moved
   past are not.
+- `crates/nessa-conversation/tests/conversation/resumption.rs`: a failure
+  waits only while the loop will send a try, with its due time.
 - `src/desktop/workspace/model/retry.test.ts`: every chain of up to four tries,
   every ending, owed or not.
 - `src/desktop/workspace/adapters/gateway/gateway-views.test.ts`: the fold

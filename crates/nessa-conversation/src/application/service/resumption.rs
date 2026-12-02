@@ -41,6 +41,14 @@ use nessa_sdk::domain::agent_execution::executions::Initiator;
 use std::sync::Arc;
 use std::time::Duration;
 
+/// A retry the loop will send ([`ConversationService::failure_retry`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct FailureRetry {
+    /// When it is due, in Unix milliseconds; `None` while it is not yet
+    /// scheduled or is being sent now.
+    pub at_ms: Option<u64>,
+}
+
 /// The marks read once after a start ([`ConversationService::load_unfinished_marks`]).
 #[derive(Default)]
 pub(super) struct LoadedMarks {
@@ -275,6 +283,8 @@ impl ConversationService {
         });
         if spent {
             tracing::warn!(conversation_id = %id, "a conversation that cannot take its retry is left to its next opening");
+            // No try follows now: a window waiting on one says the failure.
+            self.inner.live_changes.publish(id);
         }
         if spent || self.inner.retirement.get().is_some() || self.marked(id).is_none() {
             return;
@@ -791,6 +801,8 @@ impl ConversationService {
             }
         });
         self.inner.retry_scheduled.notify_one();
+        // A window already showing the failure learns when the try is due.
+        self.inner.live_changes.publish(id);
     }
 
     /// Run each failure retry when it is due, until the gateway retires:
@@ -858,11 +870,19 @@ impl ConversationService {
         Ok(())
     }
 
-    /// When `id`'s next failure retry is due, in Unix milliseconds: the
-    /// instant [`Self::run_failure_retries`] waits for. `None` when no retry
-    /// waits, as once it is taken or before a restart's sweep reopens it.
-    pub fn failure_retry_at_ms(&self, id: &ConversationId) -> Option<u64> {
-        self.marked(id).and_then(|retry| retry.at_ms)
+    /// Whether the retry loop will still send `id` its owed work by itself,
+    /// and when. `None` once it will not: no mark, no loop, the gateway
+    /// retiring, or a conversation that could not take its retry
+    /// `attempts` times in a row and is left to its next opening. The
+    /// history says which turn is owed; only this says a try will follow.
+    pub fn failure_retry(&self, id: &ConversationId) -> Option<FailureRetry> {
+        let backoff = self.inner.failure_backoff.get()?;
+        if self.inner.retirement.get().is_some() {
+            return None;
+        }
+        self.marked(id)
+            .filter(|retry| retry.failures < backoff.attempts)
+            .map(|retry| FailureRetry { at_ms: retry.at_ms })
     }
 
     /// `id`'s unfinished mark and retry, when this run has written or read one.

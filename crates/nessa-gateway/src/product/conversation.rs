@@ -7,10 +7,10 @@ use super::{
 };
 use crate::conversation::application::{
     binding_of, error_code, rule_principal, CatalogueHead, ConversationCaller, ConversationError,
-    ConversationService, ListedPermissionRule, PermissionRuleCatalog, PreferenceUpdate,
-    QuestionChoiceInput, ReadOpening, Reader, RequestedAgent, RequestedConversation,
-    RuleCatalogError, RuleChange, RulePrincipal, SentFrom, SubmissionMode, SubmittedFile,
-    SubmittedImage, SubmittedMessage, SubmittedUpload, UsageLimitPreferenceFacts,
+    ConversationService, FailureRetry, ListedPermissionRule, PermissionRuleCatalog,
+    PreferenceUpdate, QuestionChoiceInput, ReadOpening, Reader, RequestedAgent,
+    RequestedConversation, RuleCatalogError, RuleChange, RulePrincipal, SentFrom, SubmissionMode,
+    SubmittedFile, SubmittedImage, SubmittedMessage, SubmittedUpload, UsageLimitPreferenceFacts,
     UsageLimitPreferenceGrant,
 };
 use base64::Engine as _;
@@ -1892,23 +1892,7 @@ async fn wire_view(
             ConversationId::new(&conversation_id).map_err(|_| ConversationError::InvalidInput)?;
         let snapshot = service.usage_limit_snapshot(&id).await?;
         fields.insert("usageLimitAutoContinue".into(), json!(snapshot.enabled));
-        // The retry loop's due time goes on the turn the projection says is
-        // owed a retry: the newest one, since only the newest chain waits.
-        if let Some(at_ms) = service.failure_retry_at_ms(&id) {
-            if let Some(message) = fields
-                .get_mut("messages")
-                .and_then(Value::as_array_mut)
-                .and_then(|messages| {
-                    messages
-                        .iter_mut()
-                        .rev()
-                        .find(|message| message.get("retryOwed") == Some(&Value::Bool(true)))
-                })
-                .and_then(Value::as_object_mut)
-            {
-                message.insert("retryAtMs".into(), json!(at_ms));
-            }
-        }
+        publish_retry(fields, service.failure_retry(&id));
         if let Some(open) = snapshot.open {
             if let Some(messages) = fields.get_mut("messages").and_then(Value::as_array_mut) {
                 for message in messages {
@@ -1927,8 +1911,38 @@ async fn wire_view(
                 }
             }
         }
+    } else {
+        publish_retry(fields, None);
     }
     serde_json::from_value(value).map_err(|_| ConversationError::Unavailable)
+}
+
+/// Says a failure waits for a retry only while the retry loop will send it
+/// (`failure_retry`), on the turn the history says is owed: the newest one,
+/// since only the newest chain waits. Any other owed mark is the history's
+/// eligibility alone, which promises nothing, so it is taken off.
+fn publish_retry(fields: &mut serde_json::Map<String, Value>, retry: Option<FailureRetry>) {
+    let Some(messages) = fields.get_mut("messages").and_then(Value::as_array_mut) else {
+        return;
+    };
+    let mut waiting = retry;
+    for message in messages.iter_mut().rev() {
+        let Some(object) = message.as_object_mut() else {
+            continue;
+        };
+        if object.get("retryOwed") != Some(&Value::Bool(true)) {
+            continue;
+        }
+        match waiting.take() {
+            Some(FailureRetry { at_ms: Some(at_ms) }) => {
+                object.insert("retryAtMs".into(), json!(at_ms));
+            }
+            Some(FailureRetry { at_ms: None }) => {}
+            None => {
+                object.remove("retryOwed");
+            }
+        }
+    }
 }
 
 /// A shared transcript whose agent or model is not in this gateway's catalog.
@@ -1966,6 +1980,9 @@ async fn passive_shared_view(
             ConversationId::new(&conversation_id).map_err(|_| ConversationError::InvalidInput)?;
         let snapshot = service.usage_limit_snapshot(&id).await?;
         fields.insert("usageLimitAutoContinue".into(), json!(snapshot.enabled));
+        publish_retry(fields, service.failure_retry(&id));
+    } else {
+        publish_retry(fields, None);
     }
     serde_json::from_value(value).map_err(|_| ConversationError::Unavailable)
 }

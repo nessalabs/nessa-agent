@@ -6,24 +6,30 @@ EXTENDS Naturals, Sequences
 \* passing failure leaves the work owed while the chain has a successor left
 \* (Resumption::MAX_RESUMES) and nothing moved past it: the gateway sends the
 \* next try after its backoff. The person can send a new message, which moves
-\* past an owed failure; the host can decline an owed failure.
+\* past an owed failure; the host can decline an owed failure. The retry
+\* loop can give up on a conversation it could not open `attempts` times in
+\* a row (`spent`), leaving it to its next opening, which takes it up again.
 \*
-\* The projection publishes, per try, its status, `resumedFrom` and
-\* `retryOwed` (the history's owed rule). The window folds the chain into one
-\* message and derives the caption and the failure mark from the newest try
-\* alone (`model/retry.ts`). The rules below hold that fold to the truth.
+\* The projection publishes, per try, its status, `resumedFrom` and the
+\* history's owed rule; the gateway keeps `retryOwed` only while the retry
+\* loop will send the try (`failure_retry`). The window folds the chain into
+\* one message and derives the caption and the failure mark from the newest
+\* try alone (`model/retry.ts`). The rules below hold that fold to the truth.
 CONSTANT MaxResumes
-VARIABLES tries, moved, declined
-vars == <<tries, moved, declined>>
+VARIABLES tries, moved, declined, spent
+vars == <<tries, moved, declined, spent>>
 Status == {"running", "completed", "passing", "final", "stopped"}
 Latest == tries[Len(tries)]
 \* The history's owed rule (`owed_turn_ids` with a successor left).
-Owed ==
+HistoryOwed ==
   /\ Latest = "passing"
   /\ Len(tries) <= MaxResumes
   /\ ~moved /\ ~declined
-\* What the window draws, from the projection's facts only.
-RetryOwed == Owed
+\* The truth: a try will follow by itself.
+Owed == HistoryOwed /\ ~spent
+\* What the gateway publishes: the history's mark, kept only while the
+\* retry loop holds it.
+RetryOwed == HistoryOwed /\ ~spent
 ShowsTerminal == ~RetryOwed
 Caption ==
   IF RetryOwed THEN "waiting"
@@ -39,35 +45,45 @@ FailureMarks == IF ShowsTerminal /\ Latest \in {"passing", "final"} THEN 1 ELSE 
 \* How many copies of the person's words are shown: the chain is one row.
 Bubbles == 1
 
-Init == tries = <<"running">> /\ moved = FALSE /\ declined = FALSE
+Init == tries = <<"running">> /\ moved = FALSE /\ declined = FALSE /\ spent = FALSE
 Settle(s) ==
   /\ Latest = "running"
   /\ tries' = [tries EXCEPT ![Len(tries)] = s]
-  /\ UNCHANGED <<moved, declined>>
+  /\ UNCHANGED <<moved, declined, spent>>
 \* The gateway's retry loop: due, opened, the owed try is resumed.
 Resume ==
   /\ Owed
   /\ tries' = Append(tries, "running")
-  /\ UNCHANGED <<moved, declined>>
+  /\ UNCHANGED <<moved, declined, spent>>
 \* A newer message from the person moves past an owed failure.
 MoveOn ==
   /\ ~moved /\ Ended
   /\ moved' = TRUE
-  /\ UNCHANGED <<tries, declined>>
+  /\ UNCHANGED <<tries, declined, spent>>
 \* The host declines an owed failure (NotResumed).
 Decline ==
   /\ Owed
   /\ declined' = TRUE
-  /\ UNCHANGED <<tries, moved>>
+  /\ UNCHANGED <<tries, moved, spent>>
+\* The retry loop could not open the conversation `attempts` times in a row.
+GiveUp ==
+  /\ Owed
+  /\ spent' = TRUE
+  /\ UNCHANGED <<tries, moved, declined>>
+\* The conversation's next opening takes the owed work up again.
+Reopen ==
+  /\ spent /\ HistoryOwed
+  /\ spent' = FALSE
+  /\ UNCHANGED <<tries, moved, declined>>
 Next ==
   \/ \E s \in {"completed", "passing", "final", "stopped"} : Settle(s)
-  \/ Resume \/ MoveOn \/ Decline
+  \/ Resume \/ MoveOn \/ Decline \/ GiveUp \/ Reopen
 Spec == Init /\ [][Next]_vars
 
 TypeOK ==
   /\ tries \in Seq(Status) /\ Len(tries) \in 1..(MaxResumes + 1)
   /\ \A i \in 1..(Len(tries) - 1) : tries[i] = "passing"
-  /\ moved \in BOOLEAN /\ declined \in BOOLEAN
+  /\ moved \in BOOLEAN /\ declined \in BOOLEAN /\ spent \in BOOLEAN
 \* The chain never runs past its successors.
 TriesBounded == Len(tries) <= MaxResumes + 1
 \* One message, one bubble, at most one failure mark, however many tries.
