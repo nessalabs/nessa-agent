@@ -1,7 +1,7 @@
 //! `HeldReads` over the real store: a conversation reads back exactly the
 //! files it keeps, by range, and nothing once it lets one go.
 use super::*;
-use crate::application::{ArtifactBytes, HeldReadError, HeldReads};
+use crate::application::{ArtifactBytes, HeldReadError, HeldReads, ReleaseScope};
 use crate::test_support::{organization as organization_of, FixedOwnership};
 
 /// Reads over `store`, for conversations the organization `org`'s `owner`
@@ -161,7 +161,7 @@ async fn a_release_between_two_ranges_stops_the_read() {
         .release(
             hold.organization_id(),
             hold.conversation_id(),
-            None,
+            ReleaseScope::AllBut(&[]),
             &release_evidence(),
         )
         .await

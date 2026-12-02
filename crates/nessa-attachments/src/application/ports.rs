@@ -251,6 +251,26 @@ pub trait StagedUpload: Send {
     fn keep(self: Box<Self>, hold: Hold) -> PortFuture<'static, Kept, StoreUnavailable>;
 }
 
+/// Which of one conversation's holds a release lets go of.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ReleaseScope<'a> {
+    /// Every hold except those on these files: the files the conversation's
+    /// own records still name, which stay held while it keeps them.
+    AllBut(&'a [Attachment]),
+    /// The hold on exactly this file.
+    Only(&'a Attachment),
+}
+
+impl ReleaseScope<'_> {
+    /// Whether a hold on `file` is let go of.
+    pub fn covers(&self, file: &Attachment) -> bool {
+        match self {
+            Self::AllBut(kept) => !kept.contains(file),
+            Self::Only(only) => *only == file,
+        }
+    }
+}
+
 /// Content-addressed bytes and the conversations holding them.
 pub trait AttachmentStore: Send + Sync {
     /// Whether the conversation keeps exactly this stored file, usably, bytes
@@ -293,13 +313,14 @@ pub trait AttachmentStore: Send + Sync {
         claim: &'a HoldClaim,
         cause: RevertCause,
     ) -> PortFuture<'a, Discard, StoreUnavailable>;
-    /// Retire each active hold with actual release evidence, retaining identity
-    /// metadata, then clean up bytes no active hold remains on.
+    /// Retire each active hold in `scope` with actual release evidence,
+    /// retaining identity metadata, then clean up bytes no active hold
+    /// remains on.
     fn release<'a>(
         &'a self,
         organization_id: &'a OrganizationId,
         conversation_id: &'a ConversationId,
-        only: Option<&'a Attachment>,
+        scope: ReleaseScope<'a>,
         evidence: &'a ReleaseEvidence,
     ) -> PortFuture<'a, ReleaseReport, StoreUnavailable>;
     /// At most `limit` bytes of the stored file with this digest, by content

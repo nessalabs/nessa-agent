@@ -854,4 +854,20 @@ export const probes = [
         "/\\ owed' = owed \\cap {g \\in {FileOf[p] : p \\in Removed(f)} :",
       ),
   },
+  {
+    document: "gateway-model-change-settle",
+    name: "Open an agent while a model change is pending",
+    expectedRules: ["NoWrongModelOpen"],
+    mutate: (spec) =>
+      spec.replace(
+        '  /\\ opened = "none"\n  /\\ req # "pending"\n',
+        '  /\\ opened = "none"\n',
+      ),
+  },
+  {
+    document: "gateway-model-change-settle",
+    name: "Answer uncertain on the first refused usage-limit claim",
+    expectedRules: ["AppliedIsAnsweredApplied"],
+    mutate: (spec) => spec.replace("  /\\ tries = Attempts\n", "  /\\ tries >= 1\n"),
+  },
 ]

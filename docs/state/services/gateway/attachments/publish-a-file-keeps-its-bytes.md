@@ -17,10 +17,10 @@ model:
   config: tla/services/gateway/attachments/PublishHold.cfg
 modelCheck:
   checker: tlc-1.7.4
-  date: 2026-11-30T10:14:39.622Z
+  date: 2026-12-02T08:55:53.844Z
   config: tla/services/gateway/attachments/PublishHold.cfg
-  modelDigest: 36c2330c3d594a6a4111e646733a74aaa36198b5b978c1cc79644b094d02f6a8
-  states: 322
+  modelDigest: 4f0cceabf300b133a2f5591d3a05a335f1d21b64c8d7ae9ffed0be309a641138
+  states: 364
   held:
     - HeldOnlyIfRecorded
     - RecordedIsHeld
@@ -56,6 +56,11 @@ take back its own claim without ever taking a hold another call is about to
 share. A file that changes while it is read fails its size or digest check
 and is refused with nothing held.
 
+Closing the conversation is not an unpublish. A close lets go of the holds
+on uploads nothing lists any more, and keeps the hold on every file the
+conversation's records still list, so Outputs never shows a file whose bytes
+are gone. Only a delete or an unpublish of that record lets its bytes go.
+
 ## Rules the model checks
 
 | Rule | Meaning |
@@ -71,6 +76,7 @@ and is refused with nothing held.
 | Keep the bytes when the record is refused | `HeldOnlyIfRecorded` |
 | Keep the slot when a call is abandoned | `SlotFreed` |
 | Hold new bytes after a delete | `NothingAfterDelete` |
+| Let go of every hold when the conversation closes | `RecordedIsHeld` |
 
 The controls are in
 [`scripts/state-docs/probes/publish-file.mjs`](../../../../../scripts/state-docs/probes/publish-file.mjs).
