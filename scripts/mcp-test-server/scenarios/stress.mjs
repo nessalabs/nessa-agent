@@ -491,7 +491,6 @@ export const RAISE_REVIEWS = 3
 const TOOL = "report_rows"
 export const PROVIDER_REVIEW = "Report the rows"
 export const PROVIDER_TOOL = TOOL
-/** The title the gateway gives OpenCode's review of an MCP resource read. */
 export const OPENCODE_REVIEW = "read"
 
 const review = (title, args, allowedText, deniedText = SAYS.denied) => ({

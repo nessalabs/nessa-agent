@@ -546,7 +546,6 @@ export function permissionCall(
   }
 }
 
-/** The MCP resource the OpenCode fixture reads, and the text it holds. */
 export const OPENCODE_RESOURCE = { server: SERVER, uri: "stress://provider-alpha" }
 export const OPENCODE_RESOURCE_TEXT = "OpenCode stress fixture resource."
 const OPENCODE_REJECTED = "The user rejected permission to use this specific tool call."
