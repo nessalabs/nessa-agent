@@ -44,6 +44,10 @@ pub(super) fn render(input: UnitDefinition<'_>) -> Result<RenderedUnit, String> 
         ("NESSA_HOST", "127.0.0.1".into()),
         ("NESSA_PORT", configuration.port().to_string()),
         ("NESSA_DATA_DIR", path(configuration.data_root())?),
+        (
+            "NESSA_SOCKET_DIR",
+            path(&configuration.data_root().join("run").join("sockets"))?,
+        ),
         ("NESSA_AGENT_PATH", agent_path.as_str().to_owned()),
         ("NESSA_RUNTIME_FINGERPRINT", fingerprint.to_owned()),
         ("NESSA_SERVICE_GENERATION", generation.to_owned()),
@@ -320,6 +324,7 @@ mod tests {
                 "NESSA_HOST",
                 "NESSA_PORT",
                 "NESSA_DATA_DIR",
+                "NESSA_SOCKET_DIR",
                 "NESSA_AGENT_PATH",
                 "NESSA_RUNTIME_FINGERPRINT",
                 "NESSA_SERVICE_GENERATION",

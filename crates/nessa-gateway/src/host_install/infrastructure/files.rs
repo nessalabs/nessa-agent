@@ -1,0 +1,497 @@
+#![allow(clippy::disallowed_types)]
+use super::unpack;
+use crate::env::{MissingNamespace, NamespaceLock, NamespaceLockError};
+use crate::host_install::application::{Held, HostDisk, HostFailure, LockRefusal, StageFailure};
+use crate::host_install::domain::{Data, HostState, VersionName};
+use fs2::FileExt;
+use serde_json::Value;
+use std::collections::BTreeMap;
+use std::fs::{self, File, OpenOptions};
+use std::io::Write;
+use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
+use std::path::{Path, PathBuf};
+
+const MARKER: &str = "host-version";
+const BEFORE: &str = "data.before-";
+const FAILED: &str = "data.failed-";
+
+#[derive(Debug, Clone)]
+pub struct HostPaths {
+    pub root: PathBuf,
+    pub data: PathBuf,
+    pub machine_id: PathBuf,
+    pub desktop_units: PathBuf,
+}
+
+impl HostPaths {
+    pub fn for_home(home: &Path) -> Self {
+        Self {
+            root: crate::env::host_install_root(home),
+            data: crate::env::host_data_root(home),
+            machine_id: PathBuf::from("/etc/machine-id"),
+            desktop_units: home.join(".config/systemd/user"),
+        }
+    }
+
+    fn versions(&self) -> PathBuf {
+        self.root.join("versions")
+    }
+
+    fn current(&self) -> PathBuf {
+        self.root.join("current")
+    }
+
+    fn state(&self) -> PathBuf {
+        self.root.join("state.json")
+    }
+
+    fn receipts(&self) -> PathBuf {
+        self.root.join("receipts")
+    }
+
+    fn clients(&self) -> PathBuf {
+        self.root.join("clients.json")
+    }
+
+    fn sibling(&self, name: &str) -> PathBuf {
+        self.root.join(name)
+    }
+}
+
+pub struct FileHostDisk {
+    paths: HostPaths,
+}
+
+struct HeldFile(#[allow(dead_code)] File);
+impl Held for HeldFile {}
+struct HeldNamespace(#[allow(dead_code)] NamespaceLock);
+impl Held for HeldNamespace {}
+
+fn private_dir(path: &Path) -> std::io::Result<()> {
+    fs::DirBuilder::new()
+        .recursive(true)
+        .mode(0o700)
+        .create(path)
+}
+
+fn sync_dir(path: &Path) -> std::io::Result<()> {
+    File::open(path)?.sync_all()
+}
+
+fn write_atomic(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
+    let directory = path
+        .parent()
+        .ok_or_else(|| std::io::Error::other("no parent"))?;
+    private_dir(directory)?;
+    let temporary = directory.join(format!(".tmp-{}", uuid::Uuid::new_v4()));
+    let result = (|| {
+        let mut file = OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .mode(0o600)
+            .open(&temporary)?;
+        file.write_all(bytes)?;
+        file.sync_all()?;
+        fs::rename(&temporary, path)?;
+        sync_dir(directory)
+    })();
+    if result.is_err() {
+        let _ = fs::remove_file(&temporary);
+    }
+    result
+}
+
+fn read_marker(directory: &Path) -> std::io::Result<Data> {
+    if !directory.is_dir() {
+        return Ok(Data::Absent);
+    }
+    match fs::read_to_string(directory.join(MARKER)) {
+        Ok(text) => Ok(VersionName::parse(text.trim()).map_or(Data::Unmarked, Data::At)),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(Data::Unmarked),
+        Err(error) => Err(error),
+    }
+}
+
+fn tree_bytes(path: &Path) -> std::io::Result<u64> {
+    let metadata = fs::symlink_metadata(path)?;
+    if !metadata.is_dir() {
+        return Ok(metadata.len());
+    }
+    let mut total = 0;
+    for entry in fs::read_dir(path)? {
+        total += tree_bytes(&entry?.path())?;
+    }
+    Ok(total)
+}
+
+fn remove_tree(path: &Path) -> std::io::Result<()> {
+    match fs::symlink_metadata(path) {
+        Ok(metadata) if metadata.is_dir() => fs::remove_dir_all(path),
+        Ok(_) => fs::remove_file(path),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
+        Err(error) => Err(error),
+    }
+}
+
+impl FileHostDisk {
+    pub fn new(paths: HostPaths) -> Self {
+        Self { paths }
+    }
+
+    fn free_name(&self, prefix: &str, name: &str) -> PathBuf {
+        let first = self.paths.sibling(&format!("{prefix}{name}"));
+        if !first.exists() {
+            return first;
+        }
+        self.paths
+            .sibling(&format!("{prefix}{name}.{}", uuid::Uuid::new_v4().simple()))
+    }
+
+    fn read_clients(&self) -> Result<BTreeMap<String, String>, HostFailure> {
+        match fs::read(self.paths.clients()) {
+            Ok(bytes) => Ok(serde_json::from_slice(&bytes)?),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(BTreeMap::new()),
+            Err(error) => Err(error.into()),
+        }
+    }
+}
+
+impl HostDisk for FileHostDisk {
+    fn state(&self) -> Result<Option<HostState>, HostFailure> {
+        match fs::read(self.paths.state()) {
+            Ok(bytes) => Ok(Some(serde_json::from_slice(&bytes)?)),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
+            Err(error) => Err(error.into()),
+        }
+    }
+
+    fn write_state(&self, state: &HostState) -> Result<(), HostFailure> {
+        Ok(write_atomic(
+            &self.paths.state(),
+            &serde_json::to_vec_pretty(state)?,
+        )?)
+    }
+
+    fn link(&self) -> Result<Option<VersionName>, HostFailure> {
+        match fs::read_link(self.paths.current()) {
+            Ok(target) => {
+                let name = target
+                    .file_name()
+                    .and_then(|name| name.to_str())
+                    .ok_or_else(|| HostFailure("current names no version".into()))?;
+                Ok(Some(VersionName::parse(name)?))
+            }
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
+            Err(error) => Err(error.into()),
+        }
+    }
+
+    fn set_link(&self, target: Option<&VersionName>) -> Result<(), HostFailure> {
+        let current = self.paths.current();
+        match target {
+            Some(version) => {
+                let temporary = self
+                    .paths
+                    .sibling(&format!(".current-{}", uuid::Uuid::new_v4().simple()));
+                std::os::unix::fs::symlink(
+                    Path::new("versions").join(version.as_str()),
+                    &temporary,
+                )?;
+                if let Err(error) = fs::rename(&temporary, &current) {
+                    let _ = fs::remove_file(&temporary);
+                    return Err(error.into());
+                }
+            }
+            None => match fs::remove_file(&current) {
+                Ok(()) => {}
+                Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+                Err(error) => return Err(error.into()),
+            },
+        }
+        Ok(sync_dir(&self.paths.root)?)
+    }
+
+    fn is_staged(&self, version: &VersionName) -> Result<bool, HostFailure> {
+        Ok(self.paths.versions().join(version.as_str()).is_dir())
+    }
+
+    fn stage(
+        &self,
+        archive: &Path,
+        sha256: &str,
+        version: &VersionName,
+    ) -> Result<(), StageFailure> {
+        let digest =
+            unpack::sha256_file(archive).map_err(|error| StageFailure::Io(error.into()))?;
+        if digest != sha256 {
+            return Err(StageFailure::DigestMismatch);
+        }
+        let versions = self.paths.versions();
+        private_dir(&versions).map_err(|error| StageFailure::Io(error.into()))?;
+        let temporary = self
+            .paths
+            .sibling(&format!(".stage-{}", uuid::Uuid::new_v4().simple()));
+        private_dir(&temporary).map_err(|error| StageFailure::Io(error.into()))?;
+        let unpacked = unpack::unpack(archive, &temporary).and_then(|()| {
+            fs::rename(&temporary, versions.join(version.as_str()))
+                .and_then(|()| sync_dir(&versions))
+                .map_err(|error| StageFailure::Io(error.into()))
+        });
+        if unpacked.is_err() {
+            let _ = fs::remove_dir_all(&temporary);
+        } else {
+            let _ = fs::remove_file(archive);
+        }
+        unpacked
+    }
+
+    fn versions(&self) -> Result<Vec<VersionName>, HostFailure> {
+        let mut found = Vec::new();
+        match fs::read_dir(self.paths.versions()) {
+            Ok(entries) => {
+                for entry in entries {
+                    if let Some(name) = entry?.file_name().to_str() {
+                        if let Ok(version) = VersionName::parse(name) {
+                            found.push(version);
+                        }
+                    }
+                }
+            }
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+            Err(error) => return Err(error.into()),
+        }
+        found.sort();
+        Ok(found)
+    }
+
+    fn remove_version(&self, version: &VersionName) -> Result<(), HostFailure> {
+        Ok(remove_tree(&self.paths.versions().join(version.as_str()))?)
+    }
+
+    fn remove_leftovers(&self) -> Result<(), HostFailure> {
+        for entry in fs::read_dir(&self.paths.root)? {
+            let entry = entry?;
+            let name = entry.file_name();
+            let name = name.to_string_lossy();
+            if name.starts_with(".stage-")
+                || name.starts_with(".copy-")
+                || name.starts_with(".current-")
+                || name.starts_with("uploads")
+            {
+                remove_tree(&entry.path())?;
+            }
+        }
+        Ok(())
+    }
+
+    fn live(&self) -> Result<Data, HostFailure> {
+        Ok(read_marker(&self.paths.data)?)
+    }
+
+    fn copies(&self) -> Result<Vec<(VersionName, Data)>, HostFailure> {
+        let mut found = Vec::new();
+        for entry in fs::read_dir(&self.paths.root)? {
+            let entry = entry?;
+            let name = entry.file_name();
+            let Some(version) = name.to_str().and_then(|name| name.strip_prefix(BEFORE)) else {
+                continue;
+            };
+            if let Ok(version) = VersionName::parse(version) {
+                found.push((version, read_marker(&entry.path())?));
+            }
+        }
+        found.sort_by(|a, b| a.0.cmp(&b.0));
+        Ok(found)
+    }
+
+    fn create_live(&self) -> Result<(), HostFailure> {
+        private_dir(&self.paths.data)?;
+        Ok(sync_dir(&self.paths.root)?)
+    }
+
+    fn mark_live(&self, version: &VersionName) -> Result<(), HostFailure> {
+        Ok(write_atomic(
+            &self.paths.data.join(MARKER),
+            format!("{version}\n").as_bytes(),
+        )?)
+    }
+
+    fn room_for_copy(&self) -> Result<bool, HostFailure> {
+        let needed = tree_bytes(&self.paths.data)?;
+        let available = fs2::available_space(&self.paths.root)?;
+        Ok(available > needed.saturating_add(needed / 10).saturating_add(64 << 20))
+    }
+
+    fn copy_live(&self, before: &VersionName) -> Result<(), HostFailure> {
+        let target = self.paths.sibling(&format!("{BEFORE}{before}"));
+        remove_tree(&target)?;
+        let temporary = self
+            .paths
+            .sibling(&format!(".copy-{}", uuid::Uuid::new_v4().simple()));
+        let status = std::process::Command::new("cp")
+            .arg("-a")
+            .arg("--reflink=auto")
+            .arg("--")
+            .arg(&self.paths.data)
+            .arg(&temporary)
+            .status()?;
+        if !status.success() {
+            let _ = remove_tree(&temporary);
+            return Err(HostFailure(format!("cp exited with {status}")));
+        }
+        fs::rename(&temporary, &target)?;
+        Ok(sync_dir(&self.paths.root)?)
+    }
+
+    fn set_live_aside(&self, failed: &str) -> Result<(), HostFailure> {
+        let aside = self.free_name(FAILED, failed);
+        fs::rename(&self.paths.data, aside)?;
+        Ok(sync_dir(&self.paths.root)?)
+    }
+
+    fn copy_in(&self, before: &VersionName) -> Result<(), HostFailure> {
+        fs::rename(
+            self.paths.sibling(&format!("{BEFORE}{before}")),
+            &self.paths.data,
+        )?;
+        Ok(sync_dir(&self.paths.root)?)
+    }
+
+    fn drop_copies_except(&self, keep: &VersionName) -> Result<(), HostFailure> {
+        for (version, _) in self.copies()? {
+            if &version != keep {
+                remove_tree(&self.paths.sibling(&format!("{BEFORE}{version}")))?;
+            }
+        }
+        Ok(())
+    }
+
+    fn remove_install(&self, purge: bool) -> Result<(), HostFailure> {
+        remove_tree(&self.paths.current())?;
+        remove_tree(&self.paths.versions())?;
+        remove_tree(&self.paths.state())?;
+        remove_tree(&self.paths.clients())?;
+        self.remove_leftovers()?;
+        if purge {
+            for entry in fs::read_dir(&self.paths.root)? {
+                let entry = entry?;
+                let name = entry.file_name();
+                let name = name.to_string_lossy();
+                if name.starts_with(BEFORE)
+                    || name.starts_with(FAILED)
+                    || name == "vault-passphrase"
+                {
+                    remove_tree(&entry.path())?;
+                }
+            }
+            remove_tree(&self.paths.data)?;
+        }
+        Ok(())
+    }
+
+    fn lock_host(&self) -> Result<Box<dyn Held>, LockRefusal> {
+        private_dir(&self.paths.root).map_err(|_| LockRefusal::Failed)?;
+        let file = OpenOptions::new()
+            .read(true)
+            .write(true)
+            .create(true)
+            .truncate(false)
+            .mode(0o600)
+            .open(self.paths.root.join("host.lock"))
+            .map_err(|_| LockRefusal::Failed)?;
+        match file.try_lock_exclusive() {
+            Ok(()) => Ok(Box::new(HeldFile(file))),
+            Err(error) if error.raw_os_error() == fs2::lock_contended_error().raw_os_error() => {
+                Err(LockRefusal::Held)
+            }
+            Err(_) => Err(LockRefusal::Failed),
+        }
+    }
+
+    fn lock_namespace(&self, create: bool) -> Result<Box<dyn Held>, LockRefusal> {
+        let missing = if create {
+            MissingNamespace::Create
+        } else {
+            MissingNamespace::Refuse
+        };
+        match NamespaceLock::acquire(&self.paths.data, missing) {
+            Ok(lock) => Ok(Box::new(HeldNamespace(lock))),
+            Err(NamespaceLockError::InUse(_)) => Err(LockRefusal::Held),
+            Err(NamespaceLockError::Missing(_)) => Err(LockRefusal::Missing),
+            Err(NamespaceLockError::Io(..)) => Err(LockRefusal::Failed),
+        }
+    }
+
+    fn machine_id(&self) -> Result<String, HostFailure> {
+        let text = fs::read_to_string(&self.paths.machine_id)?;
+        let id = text.trim();
+        if id.is_empty() {
+            return Err(HostFailure("machine id is empty".into()));
+        }
+        Ok(id.to_owned())
+    }
+
+    fn desktop_unit_present(&self) -> Result<bool, HostFailure> {
+        match fs::read_dir(&self.paths.desktop_units) {
+            Ok(entries) => {
+                for entry in entries {
+                    let name = entry?.file_name();
+                    let name = name.to_string_lossy();
+                    if name.starts_with("nessa-gateway-") && name.ends_with(".service") {
+                        return Ok(true);
+                    }
+                }
+                Ok(false)
+            }
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(false),
+            Err(error) => Err(error.into()),
+        }
+    }
+
+    fn client_credential(&self, client: &str) -> Result<Option<String>, HostFailure> {
+        Ok(self.read_clients()?.get(client).cloned())
+    }
+
+    fn set_client_credential(&self, client: &str, credential_id: &str) -> Result<(), HostFailure> {
+        let mut clients = self.read_clients()?;
+        clients.insert(client.to_owned(), credential_id.to_owned());
+        Ok(write_atomic(
+            &self.paths.clients(),
+            &serde_json::to_vec(&clients)?,
+        )?)
+    }
+
+    fn write_receipt(&self, nonce: &str, receipt: &Value) -> Result<(), HostFailure> {
+        Ok(write_atomic(
+            &self.paths.receipts().join(format!("{nonce}.json")),
+            &serde_json::to_vec(receipt)?,
+        )?)
+    }
+
+    fn latest_receipt(&self) -> Result<Option<Value>, HostFailure> {
+        let entries = match fs::read_dir(self.paths.receipts()) {
+            Ok(entries) => entries,
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+            Err(error) => return Err(error.into()),
+        };
+        let mut newest: Option<(std::time::SystemTime, PathBuf)> = None;
+        for entry in entries {
+            let entry = entry?;
+            if entry
+                .path()
+                .extension()
+                .is_none_or(|extension| extension != "json")
+            {
+                continue;
+            }
+            let modified = entry.metadata()?.modified()?;
+            if newest.as_ref().is_none_or(|(at, _)| modified > *at) {
+                newest = Some((modified, entry.path()));
+            }
+        }
+        match newest {
+            Some((_, path)) => Ok(Some(serde_json::from_slice(&fs::read(path)?)?)),
+            None => Ok(None),
+        }
+    }
+}

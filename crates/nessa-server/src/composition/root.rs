@@ -148,13 +148,25 @@ impl CompositionRoot {
                 Err(RunError::Agent("MCP stand-ins require Unix sockets".into()))
             }
             Command::RelayServe { listen } => super::relay_command::execute(&listen).await,
+            Command::Service(invocation) => {
+                tokio::task::spawn_blocking(move || super::host_service::execute(invocation))
+                    .await
+                    .map_err(|error| RunError::Runtime(error.to_string()))?
+            }
         }
     }
 
     pub async fn serve(options: ServerOptions, launch: &Launch) -> Result<(), RunError> {
         // A headless gateway given `--runtime` runs that runtime's agents
         // but is no desktop service: it has no registration to identify.
-        let runtime = options.runtime.clone();
+        let runtime = options
+            .runtime
+            .as_deref()
+            .map(std::fs::canonicalize)
+            .transpose()
+            .map_err(|error| {
+                RunError::Runtime(format!("--runtime could not be resolved: {error}"))
+            })?;
         Self::serve_runtime(runtime.as_deref(), Service::Headless, options, launch).await
     }
 
@@ -184,6 +196,16 @@ impl CompositionRoot {
         // can be holding this generation while this one starts.
         launch.forget_startup_failure();
         let config = Environment::from_system()?;
+        let _namespace_lock = config
+            .namespace()
+            .map(|namespace| {
+                crate::env::NamespaceLock::acquire(namespace, crate::env::MissingNamespace::Create)
+            })
+            .transpose()
+            .map_err(|error| match error {
+                crate::env::NamespaceLockError::InUse(lock) => RunError::NamespaceInUse(lock),
+                other => RunError::Serve(std::io::Error::other(other.to_string())),
+            })?;
         let namespace = config
             .auth_directory
             .as_ref()
@@ -320,6 +342,11 @@ impl CompositionRoot {
             );
             RunError::Serve(error)
         })?;
+        #[cfg(unix)]
+        let socket = match config.gateway_socket() {
+            Some(path) => Some(GatewaySocket::bind(path).map_err(RunError::Serve)?),
+            None => None,
+        };
         // After the browser bind and before anything is advertised: a native
         // bind failure drops the browser listener unserved (design row S10).
         let native = match native {
@@ -379,6 +406,29 @@ impl CompositionRoot {
         .await
         .map_err(|error| RunError::Serve(std::io::Error::other(error.to_string())))?
         .map_err(RunError::Serve)?;
+        let listen_record = config.namespace().map(crate::env::listen_record);
+        if let Some(path) = &listen_record {
+            let record = crate::server::listen_record::ListenRecord {
+                gateway_id: product.gateway_id().as_str().to_owned(),
+                build_version: crate::env::VERSION.to_owned(),
+                #[cfg(unix)]
+                socket: socket.as_ref().map(|socket| socket.path().to_path_buf()),
+                #[cfg(not(unix))]
+                socket: None,
+                tcp: bound_address.to_string(),
+                pid: std::process::id(),
+                started_at: nessa_auth::application::ports::Clock::unix_milliseconds(
+                    &super::local_auth::SystemClock,
+                ),
+            };
+            let path = path.clone();
+            tokio::task::spawn_blocking(move || {
+                crate::server::listen_record::publish(&path, &record)
+            })
+            .await
+            .map_err(|error| RunError::Serve(std::io::Error::other(error.to_string())))?
+            .map_err(RunError::Serve)?;
+        }
 
         let _github_relay = product
             .accounts
@@ -592,88 +642,104 @@ impl CompositionRoot {
                     RunError::Agent(format!("webhook delivery unavailable: {error:?}"))
                 })?;
         }
-        let (served, cleanup) = serve_with_cleanup(listener, router, stop, async move {
-            // Terminals end with the gateway; that is not the person ending
-            // their programs, so the ones kept to come back stay kept.
-            if let Some(terminals) = &shutdown_product.terminals.hub {
-                terminals.freeze();
-            }
-            // Native peers are woken before anything else is waited on;
-            // their drain is joined last, into the same report (row S12).
-            if let Some(native) = native.as_mut() {
-                native.signal_stop();
-            }
-            // Then admission closes before any physical cleanup is polled
-            // (cleanup_product), and every outcome joins one report.
-            cleanup_product(
-                &slot,
-                &shutdown_product,
-                async {
-                    match record_reader {
-                        Some(reader) => reader.shutdown().await,
-                        None => Ok(()),
-                    }
-                },
-                async {
-                    match catalogue_reader {
-                        Some(reader) => reader.shutdown().await,
-                        None => Ok(()),
-                    }
-                },
-                conversations.map(|service| {
-                    let held_reads = shutdown_product.files.held_reads.clone();
-                    let slot = &slot;
-                    async move {
-                        let drained = service.shutdown().await;
-                        // A held file's ranges are read for surfaces, not for
-                        // conversations, but end with them: fenced, and the
-                        // read under way finished, before the store goes. A
-                        // drain that failed joins the report beside them.
-                        if let Some(reads) = held_reads {
-                            let result = reads.shutdown().await;
-                            update_report(slot, |report| report.observe_held_reads(result));
-                        }
-                        drained
-                    }
-                }),
-                async {
-                    // After agents, whose stand-ins end with their servers.
-                    #[cfg(unix)]
-                    if let Some((servers, tickets, drops)) = mcp_servers {
-                        let stopped = super::mcp_servers::stop(
-                            shutdown_product.mcp.settings.as_deref(),
-                            &servers,
-                        )
-                        .await;
-                        // Last: the conversations' ends released their
-                        // tickets and dropped their apps' contexts, and each
-                        // end and each drop is recorded before exit, both
-                        // recorders together under one bound.
-                        super::mcp_servers::finish_recorders(
-                            [tickets, drops].into_iter().flatten(),
-                            super::mcp_servers::RECORDERS_FINISH,
-                        )
-                        .await;
-                        return stopped;
-                    }
-                    Ok(())
-                },
-                async {
-                    match native {
-                        Some(native) => native.join().await,
-                        None => Ok(()),
-                    }
-                },
-                Duration::from_secs(30),
-            )
-            .await;
-            if let Some(mut session) = headless_vault_session.take() {
-                if let Err(error) = session.close() {
-                    tracing::warn!(?error, "headless vault session close failed");
+        #[cfg(unix)]
+        let unix_listener = socket
+            .as_ref()
+            .map(GatewaySocket::listener)
+            .transpose()
+            .map_err(RunError::Serve)?;
+        #[cfg(not(unix))]
+        let unix_listener = None;
+        let (served, cleanup) =
+            serve_with_cleanup(listener, unix_listener, router, stop, async move {
+                // Terminals end with the gateway; that is not the person ending
+                // their programs, so the ones kept to come back stay kept.
+                if let Some(terminals) = &shutdown_product.terminals.hub {
+                    terminals.freeze();
                 }
+                // Native peers are woken before anything else is waited on;
+                // their drain is joined last, into the same report (row S12).
+                if let Some(native) = native.as_mut() {
+                    native.signal_stop();
+                }
+                // Then admission closes before any physical cleanup is polled
+                // (cleanup_product), and every outcome joins one report.
+                cleanup_product(
+                    &slot,
+                    &shutdown_product,
+                    async {
+                        match record_reader {
+                            Some(reader) => reader.shutdown().await,
+                            None => Ok(()),
+                        }
+                    },
+                    async {
+                        match catalogue_reader {
+                            Some(reader) => reader.shutdown().await,
+                            None => Ok(()),
+                        }
+                    },
+                    conversations.map(|service| {
+                        let held_reads = shutdown_product.files.held_reads.clone();
+                        let slot = &slot;
+                        async move {
+                            let drained = service.shutdown().await;
+                            // A held file's ranges are read for surfaces, not for
+                            // conversations, but end with them: fenced, and the
+                            // read under way finished, before the store goes. A
+                            // drain that failed joins the report beside them.
+                            if let Some(reads) = held_reads {
+                                let result = reads.shutdown().await;
+                                update_report(slot, |report| report.observe_held_reads(result));
+                            }
+                            drained
+                        }
+                    }),
+                    async {
+                        // After agents, whose stand-ins end with their servers.
+                        #[cfg(unix)]
+                        if let Some((servers, tickets, drops)) = mcp_servers {
+                            let stopped = super::mcp_servers::stop(
+                                shutdown_product.mcp.settings.as_deref(),
+                                &servers,
+                            )
+                            .await;
+                            // Last: the conversations' ends released their
+                            // tickets and dropped their apps' contexts, and each
+                            // end and each drop is recorded before exit, both
+                            // recorders together under one bound.
+                            super::mcp_servers::finish_recorders(
+                                [tickets, drops].into_iter().flatten(),
+                                super::mcp_servers::RECORDERS_FINISH,
+                            )
+                            .await;
+                            return stopped;
+                        }
+                        Ok(())
+                    },
+                    async {
+                        match native {
+                            Some(native) => native.join().await,
+                            None => Ok(()),
+                        }
+                    },
+                    Duration::from_secs(30),
+                )
+                .await;
+                if let Some(mut session) = headless_vault_session.take() {
+                    if let Err(error) = session.close() {
+                        tracing::warn!(?error, "headless vault session close failed");
+                    }
+                }
+            })
+            .await;
+        if let Some(path) = &listen_record {
+            if let Err(error) = crate::server::listen_record::withdraw(path, std::process::id()) {
+                tracing::warn!(%error, "listen record could not be withdrawn");
             }
-        })
-        .await;
+        }
+        #[cfg(unix)]
+        drop(socket);
         let native_failed = *native_failed.borrow();
         let ended = compose_run_result(served, native_failed, &report, cleanup);
         #[cfg(unix)]
@@ -719,25 +785,110 @@ fn compose_run_result(
     cleanup
 }
 
+#[cfg(unix)]
+type UnixListener = tokio::net::UnixListener;
+#[cfg(not(unix))]
+type UnixListener = std::convert::Infallible;
+
 /// Signal Axum before waiting for cleanup; retain and join the cleanup task.
 async fn serve_with_cleanup(
     listener: impl Listener<Io = TcpStream, Addr = SocketAddr>,
+    unix: Option<UnixListener>,
     router: Router,
     signal: impl Future<Output = ()> + Send + 'static,
     cleanup: impl Future<Output = ()> + Send + 'static,
 ) -> (Result<(), Error>, Result<(), JoinError>) {
-    let (stop, stopped) = tokio::sync::oneshot::channel();
+    let (stop, stopped) = tokio::sync::watch::channel(false);
     let cleanup = tokio::spawn(async move {
         signal.await;
-        let _ = stop.send(());
+        let _ = stop.send(true);
         cleanup.await;
     });
+    let until_stopped = |mut stopped: tokio::sync::watch::Receiver<bool>| async move {
+        let _ = stopped.wait_for(|stopped| *stopped).await;
+    };
+    #[cfg(unix)]
+    let unix = unix.map(|unix| {
+        let serving = axum::serve(unix, router.clone())
+            .with_graceful_shutdown(until_stopped(stopped.clone()));
+        tokio::spawn(async move { serving.await })
+    });
+    #[cfg(not(unix))]
+    let unix: Option<tokio::task::JoinHandle<Result<(), Error>>> = unix.map(|never| match never {});
     let served = axum::serve(listener, router)
-        .with_graceful_shutdown(async move {
-            let _ = stopped.await;
-        })
+        .with_graceful_shutdown(until_stopped(stopped))
         .await;
+    let served = match unix {
+        Some(unix) => match unix.await {
+            Ok(unix_served) => served.and(unix_served),
+            Err(error) => served.and(Err(Error::other(error.to_string()))),
+        },
+        None => served,
+    };
     (served, cleanup.await)
+}
+
+#[cfg(unix)]
+struct GatewaySocket {
+    path: std::path::PathBuf,
+    listener: std::sync::Mutex<Option<std::os::unix::net::UnixListener>>,
+}
+
+#[cfg(unix)]
+impl GatewaySocket {
+    fn bind(path: std::path::PathBuf) -> std::io::Result<Self> {
+        use std::os::unix::fs::{DirBuilderExt, MetadataExt, PermissionsExt};
+        let directory = path
+            .parent()
+            .ok_or_else(|| Error::other("gateway socket has no directory"))?;
+        std::fs::DirBuilder::new()
+            .recursive(true)
+            .mode(0o700)
+            .create(directory)?;
+        let metadata = std::fs::symlink_metadata(directory)?;
+        // SAFETY: geteuid has no preconditions and cannot fail.
+        let user = unsafe { libc::geteuid() };
+        if !metadata.is_dir() || metadata.uid() != user {
+            return Err(Error::other(format!(
+                "{} is not a directory this user owns",
+                directory.display()
+            )));
+        }
+        std::fs::set_permissions(directory, std::fs::Permissions::from_mode(0o700))?;
+        match std::fs::remove_file(&path) {
+            Ok(()) => {}
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+            Err(error) => return Err(error),
+        }
+        let listener = std::os::unix::net::UnixListener::bind(&path)?;
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o600))?;
+        listener.set_nonblocking(true)?;
+        Ok(Self {
+            path,
+            listener: std::sync::Mutex::new(Some(listener)),
+        })
+    }
+
+    fn path(&self) -> &std::path::Path {
+        &self.path
+    }
+
+    fn listener(&self) -> std::io::Result<UnixListener> {
+        let listener = self
+            .listener
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .take()
+            .ok_or_else(|| Error::other("gateway socket already served"))?;
+        UnixListener::from_std(listener)
+    }
+}
+
+#[cfg(unix)]
+impl Drop for GatewaySocket {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_file(&self.path);
+    }
 }
 
 /// This process's result, from serving, from the native listener, and from
@@ -1311,6 +1462,7 @@ mod tests {
         let cleaned = conversations.clone();
         let task = tokio::spawn(serve_with_cleanup(
             listener,
+            None,
             router,
             async move {
                 shutdown.await.unwrap();
@@ -1372,7 +1524,7 @@ mod tests {
         let slot = report.clone();
         let (served, cleanup) = tokio::time::timeout(
             Duration::from_secs(2),
-            serve_with_cleanup(listener, Router::new(), async {}, async move {
+            serve_with_cleanup(listener, None, Router::new(), async {}, async move {
                 passive_cleanup(
                     None,
                     &slot,
