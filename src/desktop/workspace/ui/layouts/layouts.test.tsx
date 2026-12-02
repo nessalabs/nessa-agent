@@ -728,6 +728,12 @@ describe("the sidebar's Places view", () => {
         store.dispatch(showContent({ content: "panes" }))
       })
       expect(mark()?.dataset.view).toBe("tasks")
+      // A key that changes only what the chat in front shows turns it back too.
+      await act(async () => mark()?.click())
+      await act(async () => press("toggleChatDetails"))
+      expect(store.getState().workspace.chatDetails.card).not.toBeNull()
+      expect(mark()?.dataset.view).toBe("tasks")
+      await act(async () => press("toggleChatDetails"))
       // The panel expanded from the titlebar while a place shows comes up in reach.
       const button = (label: string) =>
         [

@@ -131,10 +131,17 @@ const moves: Partial<Record<ShortcutCommand, Direction>> = {
   moveDown: "down",
 }
 
+/** The keys that only ask (the switcher's): what they open is answered by a pick. */
+const asksOnly: ReadonlySet<ShortcutCommand> = new Set(["switcher", "openBeside"])
+
 /**
  * Runs the window's keys: the commands every layout shares, and `own` for
  * the ones the window answers with its own parts (the switcher, the list). A
  * handler may decline an unavailable action; its bound key remains consumed.
+ * Every key that acts, but for the ones that only ask, turns the sidebar back
+ * to Tasks (`leavePlaces`), so what it brings is never left under a place's
+ * page, even a change the window cannot see, such as the chat already in
+ * front asked for again. A command that declines (`false`) leaves it.
  * Where the caret goes after
  * each is not the keys' business: it follows the focused pane
  * (`adapters/dom/focus.ts`).
@@ -144,7 +151,8 @@ function useWorkspaceKeys(
   /** While true, only `own` commands run: something modal has the keyboard. */
   paused: boolean,
   /** Runs first for every command the keys bring. */
-  before?: (command: ShortcutCommand) => void,
+  before: ((command: ShortcutCommand) => void) | undefined,
+  leavePlaces: () => void,
 ) {
   const dispatch = useWorkspaceDispatch()
   const store = useWorkspaceStore()
@@ -171,6 +179,11 @@ function useWorkspaceKeys(
   useKeyBindings(workspaceShortcuts, (command) => {
     if (selectWorkspaceKeysSuspended(store.getState())) return false
     before?.(command)
+    const done = run(command)
+    if (done !== false && !asksOnly.has(command)) leavePlaces()
+    return done
+  })
+  function run(command: ShortcutCommand): boolean | void {
     const handler = own[command]
     if (handler) return handler()
     if (paused) return false
@@ -221,7 +234,7 @@ function useWorkspaceKeys(
       default:
         return false
     }
-  })
+  }
 }
 
 /** The shape of what moves on screen: the panes' arrangement and which columns are open. */
@@ -493,7 +506,7 @@ function useWorkspaceSwitcher(
   togglePanel: () => void,
   /** Docks the expanded right panel, which a window command brings the workspace back from. */
   dockPanel: () => void,
-  /** Turns the sidebar back to Tasks: every command here brings the workspace in front. */
+  /** Turns the sidebar back to Tasks, for every key that acts and every switcher pick. */
   leavePlaces: () => void,
 ) {
   const dispatch = useWorkspaceDispatch()
@@ -514,46 +527,42 @@ function useWorkspaceSwitcher(
           // Offered as "beside" only where a pane could open there; else it is a jump.
           openBeside: () =>
             switcher ? false : setSwitcher(dispatch(canOpenBeside()) ? "split" : "open"),
-          ...inFront(
-            {
-              toggleSessionList: () => {
-                if (!region.sessionList) return false
-                dispatch(toggleSessionList())
-              },
-              togglePanel: () => {
-                if (switcher || region.rightPanel === false) return false
-                togglePanel()
-              },
-              // A place to go, as the sidebar's entry is: asked again, it stays; Escape in it leaves.
-              showOverview: () => {
-                if (switcher) return false
-                dispatch(region.showAgents?.() ?? showContent({ content: "agents" }))
-              },
-              ...(region.newItem
-                ? {
-                    newSession: () => {
-                      if (switcher || !region.newItem) return false
-                      dispatch(region.newItem())
-                    },
-                  }
-                : {}),
-              // Searching the list brings it back first; with no list, it is a jump.
-              search: () => {
-                if (switcher) return false
-                if (!region.sessionList) return setSwitcher("open")
-                dispatch(toggleSessionList({ open: true }))
-                requestAnimationFrame(() =>
-                  root.current
-                    ?.querySelector<HTMLInputElement>(".workspace-search input")
-                    ?.focus(),
-                )
-              },
-            },
-            leavePlaces,
-          ),
+          toggleSessionList: () => {
+            if (!region.sessionList) return false
+            dispatch(toggleSessionList())
+          },
+          togglePanel: () => {
+            if (switcher || region.rightPanel === false) return false
+            togglePanel()
+          },
+          // A place to go, as the sidebar's entry is: asked again, it stays; Escape in it leaves.
+          showOverview: () => {
+            if (switcher) return false
+            dispatch(region.showAgents?.() ?? showContent({ content: "agents" }))
+          },
+          ...(region.newItem
+            ? {
+                newSession: () => {
+                  if (switcher || !region.newItem) return false
+                  dispatch(region.newItem())
+                },
+              }
+            : {}),
+          // Searching the list brings it back first; with no list, it is a jump.
+          search: () => {
+            if (switcher) return false
+            if (!region.sessionList) return setSwitcher("open")
+            dispatch(toggleSessionList({ open: true }))
+            requestAnimationFrame(() =>
+              root.current
+                ?.querySelector<HTMLInputElement>(".workspace-search input")
+                ?.focus(),
+            )
+          },
         },
     switcher !== null || inert,
     inert ? undefined : dockPanel,
+    leavePlaces,
   )
   // Beside where the room allows it, in the focused pane's place where not —
   // what ⌘-click does — so a pick never goes nowhere, and a typed message is
@@ -596,28 +605,6 @@ function useWorkspaceSwitcher(
     }
   }
   return { switcher, setSwitcher, frame, onPickSwitcher }
-}
-
-/**
- * The workspace's own commands, each turning the sidebar back to Tasks
- * before it acts, so what it brings is never left under a place's page —
- * even when it changes nothing the window can see, such as the chat already
- * in front asked for again. A command that declines (`false`) leaves it.
- */
-function inFront<K extends string>(
-  bindings: Partial<Record<K, () => boolean | void>>,
-  leavePlaces: () => void,
-): Partial<Record<K, () => boolean | void>> {
-  return Object.fromEntries(
-    Object.entries(bindings).map(([name, run]) => [
-      name,
-      () => {
-        const done = (run as () => boolean | void)()
-        if (done !== false) leavePlaces()
-        return done
-      },
-    ]),
-  ) as Partial<Record<K, () => boolean | void>>
 }
 
 export interface WorkspaceWindowModel {
