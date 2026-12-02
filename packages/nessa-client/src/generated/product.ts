@@ -72,7 +72,7 @@ export interface ProductSessionReady {
 }
 /** Identity that acts in the product: a human, integration, agent, or paired peer gateway. A principal needs an active organization membership and an appropriate credential to access the gateway. */
 export interface ProductPrincipal {
-  /** Stable identifier for this identity. */
+  /** Stable identifier for this identity, at most 256 UTF-8 bytes. `x-utf8MaxBytes` is the gateway's identifier limit. */
   id: string
   /** Category of actor; this alone does not grant access. */
   kind: PrincipalKind
@@ -5877,6 +5877,7 @@ export const channelRules = {
 /** Bounds the product schema puts on attachments and conversations, generated from it so no copy of a number can drift. */
 export const bounds = {
   maxOrdinaryResponseBytes: 65536,
+  maxPrincipalIdBytes: 256,
   maxAppTransferBytes: 3145728,
   maxAppTransferPartBytes: 32768,
   maxPlanSteps: 256,

@@ -16,6 +16,10 @@ import {
   installedAppsGateway,
   type InstalledAppsGateway,
 } from "./installed-apps/adapters/installed-apps-gateway"
+import {
+  outsideKeysGateway,
+  type OutsideKeysGateway,
+} from "./installed-apps/adapters/outside-keys-gateway"
 import { devicesGateway, type DevicesClient, type DevicesGateway } from "./devices"
 import { gatewayVault, type VaultSource } from "../vault"
 import type {
@@ -205,6 +209,8 @@ export interface DesktopDependencies extends WorkspaceDependencies {
   readonly replyStyle: ReplyStyleGateway | undefined
   /** The apps installed on this computer, for Settings › Apps; absent without a gateway. Provided by `main.tsx`. */
   readonly installedApps: InstalledAppsGateway | undefined
+  /** Keys for programs outside Nessa, for Settings › Apps; absent without a gateway. */
+  readonly outsideKeys: OutsideKeysGateway | undefined
   readonly agent37: Agent37Gateway | undefined
   readonly github: GithubGateway | undefined
   /** The gateway's side of a voice call; absent without a gateway. Provided by `main.tsx`. */
@@ -472,6 +478,7 @@ export function createDesktopDependencies(
           })
         : undefined,
     installedApps: source ? installedAppsGateway(() => source.connected()) : undefined,
+    outsideKeys: source ? outsideKeysGateway(() => source.connected()) : undefined,
     agent37: source ? agent37Gateway(() => source.connected()) : undefined,
     github: source ? githubGateway({ connected: () => source.connected() }) : undefined,
     voice: source ? voiceGateway(() => source.connected()) : undefined,
