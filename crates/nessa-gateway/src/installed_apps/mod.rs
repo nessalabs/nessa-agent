@@ -9,6 +9,8 @@
 //!                                      └──▶ AppsAudit "installed" | "failed"
 //! apps.installed / apps.read ──▶ AppStore (bytes verified on every load)
 //! apps.uninstall ──▶ InstalledApps ──▶ audit, AppStore remove, audit
+//! apps.transfer* ──▶ the connection's Transfers: a package or page past one
+//!     socket frame, held in parts, then named by starter / review / install
 //! ```
 //!
 //! Arrows are calls. Cedar admits every method as `credential.manage`, so
@@ -17,6 +19,7 @@
 //! hands it, and installs only the bytes whose digest it showed the owner.
 pub mod application;
 pub mod infrastructure;
+pub mod transfer;
 
 #[cfg(test)]
 #[path = "../../tests/installed_apps/mod.rs"]

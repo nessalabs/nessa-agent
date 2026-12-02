@@ -6,7 +6,10 @@ export const probes = [
     name: "Show a try's failure while the gateway will send it again",
     expectedRules: ["NoFailureWhileOwed"],
     mutate: (spec) =>
-      spec.replace("ShowsTerminal == ~RetryOwed", "ShowsTerminal == TRUE"),
+      spec.replace(
+        'IF RetryOwed THEN "waiting"\n  ELSE IF Latest \\in {"passing", "final"} THEN "failed"',
+        'IF Latest \\in {"passing", "final"} THEN "failed"\n  ELSE IF RetryOwed THEN "waiting"',
+      ),
   },
   {
     document,
@@ -26,6 +29,16 @@ export const probes = [
       spec.replace(
         "RetryOwed == HistoryOwed /\\ ~spent",
         'RetryOwed == Latest = "passing" /\\ Len(tries) <= MaxResumes /\\ ~declined /\\ ~spent',
+      ),
+  },
+  {
+    document,
+    name: "Draw a failure under the reply as well as in the caption",
+    expectedRules: ["OneRow"],
+    mutate: (spec) =>
+      spec.replace(
+        "FailedUnderReply == FALSE",
+        'FailedUnderReply == Latest \\in {"passing", "final"} /\\ ~RetryOwed',
       ),
   },
   {

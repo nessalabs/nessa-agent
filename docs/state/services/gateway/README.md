@@ -52,6 +52,8 @@ flowchart TB
 ## Browse this area
 
 - [GitHub reads](github-reads.md)
+- [Share one GitHub budget and answer cache per sign-in](github-read-budget.md)
+- [Start a GitHub issue scan on GitHub's clock](issue-scan-clock.md)
 - [Background tasks](background-tasks.md)
 - [External event admission](external-events.md)
 - [Attachments and content](attachments/README.md)

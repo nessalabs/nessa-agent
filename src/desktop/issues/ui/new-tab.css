@@ -57,7 +57,7 @@
   text-align: left;
   transition:
     background-color var(--desktop-fast) ease,
-    transform 160ms cubic-bezier(0.23, 1, 0.32, 1);
+    transform var(--desktop-medium) cubic-bezier(0.23, 1, 0.32, 1);
 }
 
 @media (hover: hover) and (pointer: fine) {

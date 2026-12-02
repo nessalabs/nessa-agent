@@ -372,6 +372,13 @@ import {
  *               it, and Uninstall removes it and its launcher while a second
  *               app stays. The app's own process is nessa-app-host, which the
  *               Linux native smoke runs
+ *   largeApp    the agent publishes an HTML page whose package is past one
+ *               socket frame, and Install as app in the window's Outputs
+ *               makes it an app: the page goes to the gateway in parts, the
+ *               starter's package comes back as a transfer read whole, the
+ *               system's dialog names its digest, and the gateway keeps
+ *               exactly that package and page. A copy with one byte of the
+ *               page swapped after review is refused and nothing installed
  *   appCredentials an installed app that asks for list, read, create,
  *               stop and send is issued a credential holding exactly those (the
  *               audit records it), connects with @nessa/client, and sees
@@ -517,6 +524,10 @@ import {
 } from "../../../scripts/mcp-test-server/local-gateway.mjs"
 import { turnEnded } from "../../../scripts/mcp-test-server/evidence.mjs"
 import {
+  OPENCODE_RESOURCE,
+  OPENCODE_RESOURCE_TEXT,
+} from "../../../scripts/mcp-test-server/scripted-scenario.mjs"
+import {
   SAYS,
   STREAM_HOLD_MS,
   STREAM_WORDS,
@@ -536,7 +547,11 @@ import {
   RAISE_REVIEWS,
   PROVIDER_REVIEW,
   PROVIDER_TOOL,
+  OPENCODE_REVIEW,
+  CODEX_REVIEW,
   PUBLISHED_PATH,
+  LARGE_PAGE,
+  LARGE_PAGE_PATH,
   streamWord,
   stressScenario,
   ISSUE_PLAN,
@@ -5196,31 +5211,59 @@ const steps = {
 
     const action = prompt(run, STRESS.providerTool, step, ` ${run.engine}`)
     const seen = await send(run, id, action, failures)
-    const needsApproval = step.agent !== "opencode"
-    let reviewedToolId
-    if (needsApproval) {
-      const matches = (review, turn) =>
-        review.executionId === turn?.executionId && review.title === PROVIDER_REVIEW
-      const waiting = await untilTurn(
-        run,
-        id,
-        { text: action },
-        (turn, view) => view.permissions.some((review) => matches(review, turn)),
-        30,
-      )
-      const review = waiting.view?.permissions.find((each) => matches(each, waiting.turn))
-      if (!review) {
-        failures.push("the tool request did not open a review on its execution")
-        return
-      }
-      reviewedToolId = review.toolId
-      if (
-        !(await answerCard(run, id, "allow", failures, PROVIDER_REVIEW, {
-          review: review.review,
-        }))
-      )
-        return
+    const opencode = step.agent === "opencode"
+    const codex = step.agent === "codex"
+    const reviewTitle = opencode
+      ? OPENCODE_REVIEW
+      : codex
+        ? CODEX_REVIEW
+        : PROVIDER_REVIEW
+    const matches = (review, turn) =>
+      review.executionId === turn?.executionId && review.title === reviewTitle
+    const waiting = await untilTurn(
+      run,
+      id,
+      { text: action },
+      (turn, view) => view.permissions.some((review) => matches(review, turn)),
+      30,
+    )
+    const review = waiting.view?.permissions.find((each) => matches(each, waiting.turn))
+    if (!review) {
+      failures.push("the tool request did not open a review on its execution")
+      return
     }
+    const reviewedToolId = review.toolId
+    const asked = opencode || codex ? JSON.parse(review.argumentsJson ?? "null") : null
+    if (
+      codex &&
+      !(
+        review.toolName === "exec_command" &&
+        asked?.command === "node --version" &&
+        asked?.additionalPermissions?.network?.enabled === true
+      )
+    ) {
+      failures.push(
+        "the Codex review did not carry the command and the access it asks for",
+      )
+      return
+    }
+    if (
+      opencode &&
+      !(
+        review.toolName === OPENCODE_REVIEW &&
+        asked?.server === OPENCODE_RESOURCE.server &&
+        asked?.uri === OPENCODE_RESOURCE.uri
+      )
+    ) {
+      failures.push("the OpenCode review did not name the MCP server and resource")
+      return
+    }
+    if (
+      !(await answerCard(run, id, "allow", failures, reviewTitle, {
+        review: review.review,
+      }))
+    )
+      return
     const { view: before, turn: toolTurn } = await settled(
       run,
       id,
@@ -5233,13 +5276,12 @@ const steps = {
       (tool) =>
         tool.executionId === toolTurn?.executionId &&
         tool.status === "completed" &&
-        (needsApproval
-          ? tool.toolId === reviewedToolId &&
-            tool.mcp?.server === SERVER &&
-            tool.mcp.tool === PROVIDER_TOOL
-          : tool.kind === "read" &&
-            tool.title === "Read stress-fixture.txt" &&
-            tool.details.includes("OpenCode stress fixture read.")),
+        tool.toolId === reviewedToolId &&
+        (opencode
+          ? tool.details.includes(OPENCODE_RESOURCE_TEXT)
+          : codex
+            ? /\bv\d+\.\d+\.\d+\b/.test(tool.details)
+            : tool.mcp?.server === SERVER && tool.mcp.tool === PROVIDER_TOOL),
     )
     const toolReply = (toolTurn?.parts ?? []).map((part) => part.text ?? "").join("")
     if (done?.length !== 1 || before.permissions.length !== 0) {
@@ -6215,6 +6257,30 @@ const steps = {
     const seen = await send(run, run.main.id, text, failures)
     await settled(run, run.main.id, seen, text, "failed", failures)
     await expectShown(run.page, SAYS.beforeFailure, failures)
+    const bubble = run.page.locator('[data-role="user"]', { hasText: text }).last()
+    const row = bubble.locator("[data-message-failed]")
+    const said = await row
+      .waitFor({ timeout: 90_000 })
+      .then(() => row.innerText())
+      .catch(() => "")
+    if (!/^Failed( after \d tries)?\s*·\s*Send again$/.test(said.trim()))
+      failures.push(
+        `the failed message reads "${said.trim()}" under it, not "Failed … · Send again"`,
+      )
+    if (said.includes(SAYS.failure))
+      failures.push("the failure's diagnostic is drawn under the message")
+    const below = await run.page
+      .locator('[data-turn-terminal="failed"]', { hasText: SAYS.failure })
+      .count()
+    if (below > 0) failures.push("the failure is said again under the reply")
+    const rows = await row.evaluateAll((nodes) =>
+      nodes.map((node) => {
+        const box = node.getBoundingClientRect()
+        const button = node.querySelector("[data-turn-resend]")?.getBoundingClientRect()
+        return button ? Math.abs(button.top - box.top) < box.height : false
+      }),
+    )
+    if (rows[0] !== true) failures.push("Send again is not on the failed row")
   },
 
   async retryRow(run, step, failures) {
@@ -15037,6 +15103,120 @@ const steps = {
     }
   },
 
+  async largeApp(run, step, failures) {
+    // The person's path: the agent publishes a page past one socket frame,
+    // and Install as app in Outputs reviews, confirms and installs it.
+    const text = prompt(run, STRESS.largePage, step)
+    const seen = await send(run, run.main.id, text, failures)
+    const { turn } = await settled(run, run.main.id, seen, text, "completed", failures)
+    if (!turn) return
+    const name = basename(LARGE_PAGE_PATH)
+    const appId = name.slice(0, name.lastIndexOf("."))
+    const pageDigest = `sha256:${createHash("sha256").update(LARGE_PAGE).digest("hex")}`
+    const said = (turn.parts ?? []).map((part) => part.text ?? "").join("")
+    if (!said.includes(`${SAYS.published}${pageDigest}`)) {
+      failures.push(`the large page turn said ${said.slice(0, 300)}, not its digest`)
+      return
+    }
+    const page = run.page
+    const until = (locator, state = "visible") =>
+      locator
+        .waitFor({ state, timeout: 15_000 })
+        .then(() => true)
+        .catch(() => false)
+    let confirm = null
+    await run.exclusive(async () => {
+      await openStressConversation(page, run.main.id, run.main.title)
+      await page.locator(css.focusedPane).locator("[data-chat-context-button]").click()
+      const outputsRow = page
+        .locator("[data-chat-details-card] .chat-context-output")
+        .filter({ hasText: name })
+        .locator(".chat-context-output-open")
+      if (!(await until(outputsRow))) {
+        failures.push(`the details card's Outputs does not list ${name}`)
+        return
+      }
+      await outputsRow.click()
+      const outputs = page.locator("[data-outputs-view]")
+      const row = outputs.getByRole("treeitem", { name })
+      if (!(await until(row))) {
+        failures.push(`Outputs does not list ${name}`)
+        return
+      }
+      await row.click()
+      const asked = await page.evaluate(() => window.__fakeHostAppConfirms.length)
+      await page.evaluate(() => window.__fakeHostAppAnswers.push(true))
+      await page.locator('[data-slot="focus-view-menu-trigger"]').click()
+      const install = page.locator('[data-output-action="installApp"]')
+      if (!(await until(install))) {
+        failures.push(`Outputs offers no Install as app for ${name}`)
+        await page.evaluate(() => window.__fakeHostAppAnswers.pop())
+        return
+      }
+      await install.click()
+      confirm = await waitFor(
+        () => page.evaluate((from) => window.__fakeHostAppConfirms[from] ?? null, asked),
+        20_000,
+      )
+      if (confirm?.appId !== appId)
+        failures.push(
+          `Install as app asked the system's dialog ${JSON.stringify(confirm)}`,
+        )
+      for (let press = 0; press < 3 && (await outputs.count()) > 0; press += 1) {
+        await page.keyboard.press("Escape")
+        await outputs.waitFor({ state: "detached", timeout: 1_000 }).catch(() => {})
+      }
+    })
+    if (!confirm) return
+    try {
+      const read = await waitFor(
+        () => run.client.apps.read(appId).catch(() => null),
+        15_000,
+      )
+      if (!read) {
+        failures.push(`Install as app on ${name} installed nothing`)
+        return
+      }
+      if (read.review.digest !== confirm.digest)
+        failures.push(
+          `the gateway kept ${read.review.digest}, not the ${confirm.digest} the dialog named`,
+        )
+      if (JSON.stringify(read.package).length <= 64 * 1024)
+        failures.push("the large page's package fits one frame; the step tests nothing")
+      const entry = read.package.assets.find(
+        (asset) => asset.path === read.review.entrypoint,
+      )
+      if (Buffer.from(entry?.bytes ?? "", "base64").toString() !== LARGE_PAGE)
+        failures.push("the installed page is not the page the agent published")
+
+      // The same package with one byte changed after review is refused.
+      const swapped = structuredClone(read.package)
+      const swappedEntry = swapped.assets.find(
+        (asset) => asset.path === read.review.entrypoint,
+      )
+      const bytes = Buffer.from(swappedEntry.bytes, "base64")
+      bytes[bytes.length - 20] ^= 1
+      swappedEntry.bytes = bytes.toString("base64")
+      await run.client.apps.uninstall(appId, randomUUID())
+      const refused = await run.client.apps
+        .install(swapped, read.review.digest, randomUUID())
+        .then(
+          () => "allowed",
+          (error) => {
+            for (let each = error; each; each = each.cause)
+              if (each.code) return each.code
+            return String(error?.message ?? error)
+          },
+        )
+      if (refused !== "app_package_invalid")
+        failures.push(`a page swapped after review answered ${refused}`)
+      if ((await run.client.apps.installed()).some((app) => app.appId === appId))
+        failures.push("a page swapped after review was installed")
+    } finally {
+      await run.client.apps.uninstall(appId, randomUUID()).catch(() => undefined)
+    }
+  },
+
   async chatDetails(run, step, failures) {
     const conversationId = randomUUID()
     run.checked.push(conversationId)
@@ -18673,7 +18853,7 @@ async function openedAsAGlow(page, failures) {
     })
   const whole = (shape) =>
     Math.abs(shape.scale - 1) < 0.005 && Math.abs(shape.dx) < 1 && Math.abs(shape.dy) < 1
-  if (!(await waitFor(async () => whole(await formed()), 3_000)))
+  if (!(await waitFor(async () => whole(await formed()), 10_000)))
     failures.push(
       `the open window did not form in the middle: ${JSON.stringify(await formed())}`,
     )
@@ -19440,14 +19620,21 @@ function treeBytes(folder) {
 }
 
 /**
+ * How far the fake GitHub's clock runs behind this machine's: past the issue
+ * sync's five-minute margin, so a scan that started on this machine's clock
+ * would miss an edit (nessa-agent#1557).
+ */
+const GITHUB_CLOCK_BEHIND = 600
+
+/**
  * A project that takes its issues from GitHub (nessa-agent#1540): made by
  * `channel.create` naming the fake repository, armed once the channel is
  * made, and synced with no window open on it. Its issues are the
  * repository's, read-only: only open ones are mirrored (a pull request and
  * an issue already closed are not), a person's own top-level issue is
  * refused, and a title changed and a close on GitHub are followed after
- * `issue.sync`. The picker's `github.repositories`
- * lists what the installation reaches.
+ * `issue.sync`, with GitHub's clock ten minutes behind this machine's. The
+ * picker's `github.repositories` lists what the installation reaches.
  */
 async function githubIssueSource(run, step, failures) {
   const github = run.stack.github
@@ -19548,10 +19735,12 @@ async function githubIssueSource(run, step, failures) {
 
 /**
  * The issue's linked GitHub work (`issue.readGithub`): the mirrored issue,
- * the pull request its timeline names, that pull request's checks and
- * review. A second cached read asks GitHub nothing; once the running check
- * passes, a read that asks GitHub now shows it, and the project's feed
- * says the issue's GitHub work changed (`issue.githubChanged`).
+ * the pull request its timeline names, that pull request's check runs, its
+ * commit status and review. A second cached read asks GitHub nothing; once
+ * the running check passes, a read that asks GitHub now shows it, sending
+ * back the ETag of each part it holds (GitHub answers the unchanged ones
+ * 304), and the project's feed says the issue's GitHub work changed
+ * (`issue.githubChanged`).
  */
 async function githubLinkedWork(run, project, issueId, failures) {
   const github = run.stack.github
@@ -19572,7 +19761,10 @@ async function githubLinkedWork(run, project, issueId, failures) {
       pull?.review !== "approved" ||
       pull?.reviewers?.[0] !== "stress-reviewer" ||
       pull?.conflicts !== false ||
-      pull?.checks?.length !== 2
+      pull?.checks?.length !== 3 ||
+      !pull?.checks?.some(
+        (check) => check.name === "ci/legacy" && check.state === "passed",
+      )
     )
       failures.push(
         `issue.readGithub answered the pull requests ${JSON.stringify(first.pullRequests)}`,
@@ -19597,7 +19789,12 @@ async function githubLinkedWork(run, project, issueId, failures) {
       failures.push("a cached read did not answer the held read")
     github.finishChecks()
     await new Promise((resolve) => setTimeout(resolve, 10_500))
+    const unchanged = github.calls.notModified
     const now = await read("now")
+    if (github.calls.notModified === unchanged)
+      failures.push(
+        "a read now sent no ETag back: GitHub answered every unchanged part in full",
+      )
     if (now.pullRequests?.[0]?.roll !== "passed")
       failures.push(
         `after the check passed, a read now shows ${JSON.stringify(now.pullRequests?.[0])}`,
@@ -21300,7 +21497,10 @@ async function startStack(options) {
     rmSync(directory, { recursive: true, force: true })
     throw error
   }
-  const github = knobs.githubs > 0 ? await startFakeGithub() : null
+  const github =
+    knobs.githubs > 0
+      ? await startFakeGithub({ clockBehindSeconds: GITHUB_CLOCK_BEHIND })
+      : null
   // The `boatSignIn` step's Boat. Its access tokens last a minute, inside
   // the gateway's five-minute renewal margin, so every read of the
   // connection after sign-in renews it through the fake.

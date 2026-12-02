@@ -20,7 +20,15 @@
  *                                   and one approval
  *   GET  /repos/nessalabs/nessa-agent/commits/{sha}/check-runs  its checks,
  *                                   one running until `finishChecks()`
+ *   GET  /repos/nessalabs/nessa-agent/commits/{sha}/status  one commit
+ *                                   status, for a repository that reports
+ *                                   through the status API
  * ```
+ *
+ * Every answer carries GitHub's `Date` (its own clock, `clockBehindSeconds`
+ * behind this machine's) and its rate-limit headers. A JSON answer carries
+ * an `ETag`, and a read that sends it back as `If-None-Match` is answered
+ * `304 Not Modified` (counted in `calls.notModified`).
  *
  * The issues are what a project that takes its issues from the repository
  * mirrors (nessa-agent#1540); `editIssue` changes one as a person on GitHub
@@ -31,7 +39,7 @@
  * Each code is a new one and the last is the one approved; a token is only
  * ever handed out for an approved code, and `token` is the one it hands out.
  */
-import { randomBytes } from "node:crypto"
+import { createHash, randomBytes } from "node:crypto"
 import { createServer } from "node:http"
 import { writeFileSync } from "node:fs"
 
@@ -77,19 +85,32 @@ const CLIENT_ID = "Iv1.stressfake"
 const SLUG = "nessa-stress"
 
 /** Starts the fake on a free loopback port. Resolves with its controls. */
-export async function startFakeGithub({ clientId = CLIENT_ID, slug = SLUG } = {}) {
+export async function startFakeGithub({
+  clientId = CLIENT_ID,
+  slug = SLUG,
+  clockBehindSeconds = 0,
+} = {}) {
   const token = `ghu_${randomBytes(18).toString("hex")}`
   const codes = new Map()
   let latest = null
   let repositoryCount = 1
   let repositoryFailure = false
-  const calls = { device: 0, poll: 0, user: 0, repository: 0, issues: 0, linked: 0 }
+  const calls = {
+    device: 0,
+    poll: 0,
+    user: 0,
+    repository: 0,
+    issues: 0,
+    linked: 0,
+    notModified: 0,
+  }
   const head = "a".repeat(40)
   let checksDone = false
-  let clock = Math.floor(Date.now() / 1000) - 3600
+  const githubNow = () => Math.floor(Date.now() / 1000) - clockBehindSeconds
+  let clock = githubNow() - 3600
   const iso = (seconds) => new Date(seconds * 1000).toISOString().replace(/\.\d+Z$/, "Z")
   const stamp = () => iso((clock += 1))
-  const now = () => iso((clock = Math.max(clock + 1, Math.floor(Date.now() / 1000))))
+  const now = () => iso((clock = Math.max(clock + 1, githubNow())))
   const issues = new Map(
     SEED_ISSUES.map((issue) => [
       issue.number,
@@ -103,8 +124,26 @@ export async function startFakeGithub({ clientId = CLIENT_ID, slug = SLUG } = {}
   )
   const repository = { id: FAKE_REPOSITORY.id, full_name: FAKE_REPOSITORY.fullName }
   const json = (response, status, body) => {
-    response.writeHead(status, { "content-type": "application/json" })
-    response.end(JSON.stringify(body))
+    const text = JSON.stringify(body)
+    const headers = {
+      "content-type": "application/json",
+      date: new Date(githubNow() * 1000).toUTCString(),
+      "x-ratelimit-limit": "5000",
+      "x-ratelimit-remaining": "4999",
+      "x-ratelimit-reset": String(githubNow() + 3600),
+    }
+    const request = response.req
+    if (status === 200 && request.method === "GET") {
+      const etag = `"${createHash("sha256").update(text).digest("hex").slice(0, 32)}"`
+      headers.etag = etag
+      if (request.headers["if-none-match"] === etag) {
+        calls.notModified += 1
+        response.writeHead(304, headers)
+        return response.end()
+      }
+    }
+    response.writeHead(status, headers)
+    response.end(text)
   }
   const server = createServer((request, response) => {
     let body = ""
@@ -198,6 +237,19 @@ export async function startFakeGithub({ clientId = CLIENT_ID, slug = SLUG } = {}
           return json(response, 200, [
             { user: { login: "stress-reviewer" }, state: "APPROVED" },
           ])
+        if (rest === `commits/${head}/status`)
+          return json(response, 200, {
+            state: "success",
+            total_count: 1,
+            statuses: [
+              {
+                context: "ci/legacy",
+                state: "success",
+                created_at: "2026-11-30T10:00:00Z",
+                updated_at: "2026-11-30T10:01:05Z",
+              },
+            ],
+          })
         if (rest === `commits/${head}/check-runs`)
           return json(response, 200, {
             total_count: 2,

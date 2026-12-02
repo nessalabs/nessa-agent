@@ -3995,6 +3995,7 @@ dependencies = [
  "hex",
  "hmac",
  "http-body-util",
+ "httpdate",
  "image",
  "jsonschema",
  "keyring",

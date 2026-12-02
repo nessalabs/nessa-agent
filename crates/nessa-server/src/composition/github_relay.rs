@@ -71,6 +71,7 @@ pub(super) fn start(
     environment: &Environment,
     live: Arc<LiveEvents>,
     sources: Option<Arc<nessa_issues::application::IssueSources>>,
+    linked: Option<Arc<nessa_issues::application::LinkedWorkReads>>,
 ) -> Option<RelayRuntime> {
     let source = match source(environment) {
         Ok(source) => source,
@@ -84,12 +85,14 @@ pub(super) fn start(
         live.store.clone(),
         live.credentials.clone(),
     ));
-    let store = match sources {
-        Some(sources) => Arc::new(IssueWake {
+    let store = if sources.is_some() || linked.is_some() {
+        Arc::new(IssueWake {
             inner: store,
             sources,
-        }),
-        None => store,
+            linked,
+        })
+    } else {
+        store
     };
     let credentials = live.credentials.clone();
     Some(RelayRuntime(tokio::spawn(
@@ -257,7 +260,15 @@ async fn cli_vault(
 /// when.
 struct IssueWake {
     inner: Arc<dyn RelayStore>,
-    sources: Arc<nessa_issues::application::IssueSources>,
+    sources: Option<Arc<nessa_issues::application::IssueSources>>,
+    linked: Option<Arc<nessa_issues::application::LinkedWorkReads>>,
+}
+
+fn event_repository(payload: &str) -> Option<(String, String)> {
+    let payload: serde_json::Value = serde_json::from_str(payload).ok()?;
+    let name = payload.pointer("/repository/full_name")?.as_str()?;
+    let (owner, repository) = name.split_once('/')?;
+    Some((owner.to_owned(), repository.to_owned()))
 }
 
 #[async_trait::async_trait]
@@ -285,11 +296,26 @@ impl RelayStore for IssueWake {
         page: &crate::github_relay::domain::Page,
     ) -> Result<(), Failure> {
         self.inner.commit(binding, after, page).await?;
-        let mut woken = std::collections::BTreeSet::new();
-        for event in page.events.iter().filter(|event| event.event == "issues") {
-            if let Ok(repo_id) = event.repository_id.parse::<u64>() {
-                if woken.insert(repo_id) {
-                    let _ = self.sources.wake_repository(repo_id).await;
+        if let Some(sources) = &self.sources {
+            let mut woken = std::collections::BTreeSet::new();
+            for event in page.events.iter().filter(|event| event.event == "issues") {
+                if let Ok(repo_id) = event.repository_id.parse::<u64>() {
+                    if woken.insert(repo_id) {
+                        let _ = sources.wake_repository(repo_id).await;
+                    }
+                }
+            }
+        }
+        if let Some(linked) = &self.linked {
+            let mut marked = std::collections::BTreeSet::new();
+            for event in page.events.iter().filter(|event| {
+                nessa_issues::application::LINKED_WORK_EVENTS.contains(&event.event.as_str())
+            }) {
+                if let Some((owner, repository)) = event_repository(&event.payload) {
+                    if marked.insert((owner.to_ascii_lowercase(), repository.to_ascii_lowercase()))
+                    {
+                        linked.github_event(&owner, &repository);
+                    }
                 }
             }
         }
@@ -307,5 +333,25 @@ impl RelayStore for IssueWake {
         binding: &crate::github_relay::domain::Binding,
     ) -> Result<Vec<crate::github_relay::domain::Event>, Failure> {
         self.inner.events(binding).await
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::event_repository;
+
+    #[test]
+    fn an_event_names_its_repository_by_full_name() {
+        assert_eq!(
+            event_repository(
+                r#"{"action":"completed","repository":{"full_name":"nessalabs/nessa-agent"}}"#
+            ),
+            Some(("nessalabs".into(), "nessa-agent".into()))
+        );
+        assert_eq!(
+            event_repository(r#"{"repository":{"full_name":"no-slash"}}"#),
+            None
+        );
+        assert_eq!(event_repository("not json"), None);
     }
 }
