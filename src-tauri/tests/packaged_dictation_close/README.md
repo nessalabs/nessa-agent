@@ -8,8 +8,9 @@ without a separate workflow.
 
 After an inert same-origin bootstrap, the test installs a scoped observer
 through Tauri's public WKWebView hook, retaining and forwarding the original
-Wry navigation delegate. Its bridge and marker use a named content world;
-the page's ordinary world must not see the marker or reply handler. It
+Wry navigation delegate. After each exact commit the host attaches a separate
+native handler and evaluates the bridge only in that document's named content
+world. The page's ordinary world must not see the marker or reply handler. It
 verifies existing Started and Finished callbacks
 and a real Wry navigation-policy denial. It binds both native top-level
 navigation objects to independently evaluated document markers in the same
@@ -20,15 +21,18 @@ The original document receives its exact Prepare and parks before sending the
 Ack. The fixture holds that reply until the replacement commits.
 The retired JavaScript continuation must reach the native receiver with
 actual old-sender ACKs for its original flight and for a current-flight
-payload, and both must be refused. No old delivery is a failed test, not
+payload using the current document's marker, and both must be refused.
+Native channel identity is independent of those payload bytes.
+No old delivery is a failed test, not
 evidence of refusal. The new listener must still be parked.
 
 A synthetic capture ledger supplies terminal no-grant or the exact stopped
 handle. Missing proof, a wrong handle, a timeout and the repeated expired
-receipt leave the desktop visible. For an accepted current ACK, AppKit's
+receipt leave the desktop visible. The driver observes expiry before
+dispatching the late ACK. For an accepted current ACK, AppKit's
 visibility is checked immediately in the same callback that consumes the
 flight. The fixture observes both Dock-retained hide and tray-style dismissal,
-plus reopen entry-point simulations and an independent synthetic Talk pill
+plus the shared show effect and an independent synthetic Talk pill
 window. It does not trigger Finder, tray or Talk clicks in the installed
 product, prove physical capture or permission cleanup, qualify macOS 13.5,
 or establish the observer is attached before Nessa's configured first load.

@@ -36,13 +36,6 @@ const BLOCKED: &str = "tauri://localhost/blocked.html";
 const LIMIT: Duration = Duration::from_secs(8);
 const CLOSE_WAIT: Duration = Duration::from_secs(4);
 
-#[derive(Clone, Copy)]
-enum Reopen {
-    Dock,
-    Tray,
-    TalkPill,
-}
-
 #[derive(Default)]
 struct Routes {
     booted: bool,
@@ -57,6 +50,7 @@ struct Document {
     provisional: Option<usize>,
     committed: bool,
     ready: Option<(String, Held)>,
+    source: Option<Sender>,
     bound: Option<(String, Sender)>,
     listening: Option<Held>,
     parked_ack: Option<(Flight, Held)>,
@@ -69,7 +63,7 @@ struct Retired {
     navigation: Retained<WKNavigation>,
     waiting: Option<Held>,
     flight: Flight,
-    observed: Vec<Flight>,
+    observed: Vec<(Flight, String)>,
 }
 
 struct State {
@@ -89,18 +83,33 @@ enum Response {
     Refuse(&'static str),
 }
 
+struct HandlerContext {
+    state: Rc<RefCell<State>>,
+    source: Option<Sender>,
+}
+
 define_class!(
     #[unsafe(super(NSObject))]
     #[thread_kind = MainThreadOnly]
-    #[ivars = Rc<RefCell<State>>]
+    #[name = "NessaPackagedDictationCloseBridgeHandler"]
+    #[ivars = HandlerContext]
     struct Handler;
 
     unsafe impl NSObjectProtocol for Handler {}
 
     unsafe impl WKScriptMessageHandlerWithReply for Handler {
         #[unsafe(method(userContentController:didReceiveScriptMessage:replyHandler:))]
-        fn receive(&self, _controller: &WKUserContentController, message: &WKScriptMessage, reply: &Reply) {
-            let response = self.ivars().borrow_mut().receive(message, reply);
+        fn receive(
+            &self,
+            _controller: &WKUserContentController,
+            message: &WKScriptMessage,
+            reply: &Reply,
+        ) {
+            let context = self.ivars();
+            let response = context
+                .state
+                .borrow_mut()
+                .receive(context.source, message, reply);
             match response {
                 Response::Hold => {}
                 Response::Accept => reply.call((ptr::null_mut(), ptr::null_mut())),
@@ -172,7 +181,15 @@ impl State {
         }
     }
 
-    fn receive(&mut self, message: &WKScriptMessage, reply: &Reply) -> Response {
+    fn receive(
+        &mut self,
+        source: Option<Sender>,
+        message: &WKScriptMessage,
+        reply: &Reply,
+    ) -> Response {
+        if self.failure.is_some() {
+            return Response::Refuse("fixture already failed");
+        }
         let (view, top, body) = unsafe {
             let Some(view) = message.webView() else {
                 return Response::Refuse("no message view");
@@ -214,12 +231,13 @@ impl State {
         }
         if !top {
             return match kind {
-                "child" if self.document.child.is_none() => {
+                "child" if source.is_none() && self.document.child.is_none() => {
                     self.document.child = Some(marker.into());
                     Response::Refuse("not top-level")
                 }
                 "child-refused"
-                    if self.document.child.as_deref() == Some(marker)
+                    if source.is_none()
+                        && self.document.child.as_deref() == Some(marker)
                         && !self.document.child_refused =>
                 {
                     self.document.child_refused = true;
@@ -231,7 +249,12 @@ impl State {
                 }
             };
         }
-        if kind == "ready" && self.document.ready.is_none() && self.document.bound.is_none() {
+        if kind == "ready"
+            && source.is_some()
+            && source == self.document.source
+            && self.document.ready.is_none()
+            && self.document.bound.is_none()
+        {
             self.document.ready = Some((marker.into(), reply.copy()));
             return Response::Hold;
         }
@@ -239,7 +262,7 @@ impl State {
             .document
             .bound
             .as_ref()
-            .filter(|(bound, _)| bound == marker)
+            .filter(|(bound, sender)| bound == marker && source == Some(*sender))
             .map(|(_, sender)| *sender);
         if kind == "listen" && current.is_some() && self.document.listening.is_none() {
             self.document.listening = Some(reply.copy());
@@ -263,7 +286,7 @@ impl State {
             if let Some(retired) = self
                 .retired
                 .as_mut()
-                .filter(|retired| retired.binding.0 == marker)
+                .filter(|retired| source == Some(retired.binding.1))
             {
                 let outcome = self
                     .gate
@@ -271,10 +294,12 @@ impl State {
                         self.failure = Some("old sender invoked hide");
                         false
                     });
-                if outcome != Settlement::Ignored || retired.observed.contains(&flight) {
+                if outcome != Settlement::Ignored
+                    || retired.observed.iter().any(|(seen, _)| *seen == flight)
+                {
                     self.failure = Some("retired acknowledgment was not uniquely refused");
                 }
-                retired.observed.push(flight);
+                retired.observed.push((flight, marker.into()));
                 return Response::Refuse("retired sender");
             }
             if let Some(sender) = current {
@@ -319,7 +344,7 @@ struct Installed {
     state: Rc<RefCell<State>>,
     _navigation: NavigationObserver,
     controller: Retained<WKUserContentController>,
-    world: Retained<WKContentWorld>,
+    worlds: Vec<Retained<WKContentWorld>>,
 }
 
 impl Drop for Installed {
@@ -346,12 +371,14 @@ impl Drop for Installed {
         for held in listeners.into_iter().flatten() {
             send(held, "retire");
         }
-        unsafe {
-            self.controller
-                .removeScriptMessageHandlerForName_contentWorld(
-                    ns_string!("nessaPackagedCloseFixture"),
-                    &self.world,
-                );
+        for world in &self.worlds {
+            unsafe {
+                self.controller
+                    .removeScriptMessageHandlerForName_contentWorld(
+                        ns_string!("nessaPackagedCloseFixture"),
+                        world,
+                    )
+            };
         }
     }
 }
@@ -387,6 +414,59 @@ fn with_state<T>(action: impl FnOnce(&Rc<RefCell<State>>) -> Result<T>) -> Resul
     action(&state)
 }
 
+fn register_channel(
+    main: MainThreadMarker,
+    controller: &WKUserContentController,
+    world: &WKContentWorld,
+    state: Rc<RefCell<State>>,
+    source: Option<Sender>,
+) {
+    let handler = main
+        .alloc::<Handler>()
+        .set_ivars(HandlerContext { state, source });
+    let handler: Retained<Handler> = unsafe { objc2::msg_send![super(handler), init] };
+    unsafe {
+        controller.addScriptMessageHandlerWithReply_contentWorld_name(
+            ProtocolObject::from_ref(&*handler),
+            world,
+            ns_string!("nessaPackagedCloseFixture"),
+        );
+    }
+}
+
+fn assign_channel(view: &WKWebView, sender: Sender) -> Result<()> {
+    INSTALLED.with_borrow_mut(|slot| {
+        let installed = slot.as_mut().ok_or("fixture was not installed")?;
+        {
+            let mut state = installed.state.borrow_mut();
+            check(
+                state.failure.is_none() && state.view == address(view),
+                "reply channel requested after failure or for another WebView",
+            )?;
+            let document = &mut state.document;
+            check(
+                document.committed
+                    && document.expected.as_deref().map(address) == document.provisional
+                    && document.source.is_none(),
+                "reply channel did not target an unbound committed navigation",
+            )?;
+            document.source = Some(sender);
+        }
+        let main = MainThreadMarker::from(view);
+        let name = NSString::from_str(&format!("NessaPackagedCloseDocument{}", sender.0));
+        let world = unsafe { WKContentWorld::worldWithName(&name, main) };
+        register_channel(
+            main,
+            &installed.controller,
+            &world,
+            installed.state.clone(),
+            Some(sender),
+        );
+        installed.worlds.push(world);
+        Ok(())
+    })
+}
+
 fn install(view: &WKWebView) -> Result<()> {
     let state = Rc::new(RefCell::new(State {
         view: address(view),
@@ -408,20 +488,14 @@ fn install(view: &WKWebView) -> Result<()> {
         }),
     )?;
     let main = MainThreadMarker::from(view);
-    let handler = main.alloc::<Handler>().set_ivars(state.clone());
-    let handler: Retained<Handler> = unsafe { objc2::msg_send![super(handler), init] };
     let world =
-        unsafe { WKContentWorld::worldWithName(ns_string!("NessaPackagedCloseFixture"), main) };
+        unsafe { WKContentWorld::worldWithName(ns_string!("NessaPackagedCloseSubframes"), main) };
     let controller = unsafe { view.configuration().userContentController() };
+    register_channel(main, &controller, &world, state.clone(), None);
     unsafe {
-        controller.addScriptMessageHandlerWithReply_contentWorld_name(
-            ProtocolObject::from_ref(&*handler),
-            &world,
-            ns_string!("nessaPackagedCloseFixture"),
-        );
         let script = WKUserScript::initWithSource_injectionTime_forMainFrameOnly_inContentWorld(
             main.alloc(),
-            &NSString::from_str(include_str!("assets/close.js")),
+            &NSString::from_str(include_str!("assets/subframe.js")),
             WKUserScriptInjectionTime::AtDocumentEnd,
             false,
             &world,
@@ -433,7 +507,7 @@ fn install(view: &WKWebView) -> Result<()> {
             state,
             _navigation: navigation,
             controller,
-            world,
+            worlds: vec![world],
         })
     });
     Ok(())
@@ -458,7 +532,10 @@ fn evaluate_in_world(
         });
         let world = if fixture_world {
             INSTALLED
-                .with_borrow(|slot| slot.as_ref().map(|installed| installed.world.clone()))
+                .with_borrow(|slot| {
+                    slot.as_ref()
+                        .and_then(|installed| installed.worlds.last().cloned())
+                })
                 .ok_or("missing fixture world")?
         } else {
             unsafe { WKContentWorld::pageWorld(MainThreadMarker::from(view)) }
@@ -589,7 +666,11 @@ pub(super) fn run() -> Result<()> {
             let outcome = driver::exercise(&window, &pill, &routes);
             let teardown = on_view(&window, |_| {
                 let installed = INSTALLED.with_borrow_mut(Option::take);
+                let state = installed.as_ref().map(|installed| installed.state.clone());
                 drop(installed);
+                if let Some(failure) = state.and_then(|state| state.borrow().failure) {
+                    return Err(failure.into());
+                }
                 Ok(())
             });
             outcome.and(teardown)

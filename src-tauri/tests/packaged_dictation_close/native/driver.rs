@@ -7,8 +7,8 @@ use objc2_foundation::{ns_string, MainThreadMarker, NSURLRequest, NSURL};
 use tauri::WebviewWindow;
 
 use super::{
-    address, check, encode, evaluate, evaluate_in_world, install, on_view, send, until, with_state,
-    Reopen, Result, Retired, Routes, CLOSE_WAIT,
+    address, assign_channel, check, encode, evaluate, evaluate_in_world, install, on_view, send,
+    until, with_state, Result, Retired, Routes, CLOSE_WAIT,
 };
 use crate::gate::{Flight, Gate, Sender, Settlement};
 
@@ -37,11 +37,24 @@ fn bind(window: &WebviewWindow, sender: Sender) -> Result<String> {
             on_view(window, |_| {
                 with_state(|state| {
                     let document = &state.borrow().document;
-                    Ok(document.committed && document.ready.is_some())
+                    Ok(document.committed)
                 })
             })
         },
-        "packaged navigation did not commit and register",
+        "packaged navigation did not commit",
+    )?;
+    on_view(window, move |view| assign_channel(view, sender))?;
+    check(
+        evaluate(window, include_str!("../assets/close.js"))? == "injected",
+        "main-document bridge injection did not finish",
+    )?;
+    until(
+        || {
+            on_view(window, |_| {
+                with_state(|state| Ok(state.borrow().document.ready.is_some()))
+            })
+        },
+        "committed document did not register its reply channel",
     )?;
     let marker = evaluate(window, "window.fixtureMarker()")?;
     let given = marker.clone();
@@ -89,8 +102,8 @@ fn wait_for_listener(window: &WebviewWindow) -> Result<()> {
     )
 }
 
-fn reopen(window: &WebviewWindow, route: Reopen) -> Result<()> {
-    on_view(window, move |view| {
+fn reopen(window: &WebviewWindow) -> Result<()> {
+    on_view(window, |view| {
         with_state(|state| {
             let mut state = state.borrow_mut();
             check(
@@ -105,11 +118,7 @@ fn reopen(window: &WebviewWindow, route: Reopen) -> Result<()> {
                     window.makeKeyAndOrderFront(None);
                     window.isVisible()
                 }),
-                match route {
-                    Reopen::Dock => "simulated Dock route did not reopen the desktop",
-                    Reopen::Tray => "simulated tray route did not reopen the desktop",
-                    Reopen::TalkPill => "simulated Talk pill route did not reopen the desktop",
-                },
+                "synthetic shared reopen did not show the native desktop",
             )
         })
     })
@@ -253,6 +262,7 @@ fn prepare_replacement(window: &WebviewWindow, flight: Flight) -> Result<()> {
 }
 
 fn deliver_outgoing_replies(window: &WebviewWindow, current: Flight, marker: &str) -> Result<()> {
+    let replacement = format!("{},{}", encode(current), marker);
     on_view(window, move |_| {
         with_state(|state| {
             let reply = {
@@ -260,7 +270,7 @@ fn deliver_outgoing_replies(window: &WebviewWindow, current: Flight, marker: &st
                 let retired = state.retired.as_mut().ok_or("missing retired document")?;
                 retired.waiting.take().ok_or("missing old native reply")?
             };
-            send(reply, &encode(current));
+            send(reply, &replacement);
             Ok(())
         })
     })?;
@@ -273,7 +283,18 @@ fn deliver_outgoing_replies(window: &WebviewWindow, current: Flight, marker: &st
                         .retired
                         .as_ref()
                         .ok_or("missing retired receipt owner")?;
-                    Ok(retired.observed == [retired.flight, current] && state.settlement.is_none())
+                    let current_marker = &state
+                        .document
+                        .bound
+                        .as_ref()
+                        .ok_or("missing current binding")?
+                        .0;
+                    Ok(retired.observed
+                        == [
+                            (retired.flight, retired.binding.0.clone()),
+                            (current, current_marker.clone()),
+                        ]
+                        && state.settlement.is_none())
                 })
             })
         },
@@ -297,7 +318,7 @@ pub(super) fn exercise(
     )?;
     on_view(window, install)?;
     navigate(window, false)?;
-    reopen(window, Reopen::Dock)?;
+    reopen(window)?;
     bind(window, Sender(1))?;
     let original = perform_close(window)?;
     prepare_replacement(window, original)?;
@@ -351,7 +372,7 @@ pub(super) fn exercise(
     assert_window(window, false, true)?;
     println!("packaged_dictation_close: old-sender-old-and-current-ack-refused exact-stop-before-synchronous-hide dock-retained");
 
-    reopen(window, Reopen::Dock)?;
+    reopen(window)?;
     assert_window(window, true, true)?;
     on_view(window, |_| {
         with_state(|state| {
@@ -368,7 +389,7 @@ pub(super) fn exercise(
     })?;
     dispatch(window, tray, Settlement::Hidden)?;
     assert_window(window, false, false)?;
-    reopen(window, Reopen::Tray)?;
+    reopen(window)?;
     assert_window(window, true, true)?;
     on_view(window, |_| {
         with_state(|state| {
@@ -386,16 +407,21 @@ pub(super) fn exercise(
         pill.is_visible().map_err(|error| error.to_string())?,
         "desktop hide affected the independent Talk pill fixture",
     )?;
-    reopen(window, Reopen::TalkPill)?;
+    reopen(window)?;
     assert_window(window, true, true)?;
-    println!("packaged_dictation_close: terminal-no-grant tray-and-dock-reopen synthetic-talk-pill-unaffected");
+    println!("packaged_dictation_close: terminal-no-grant tray-dismiss dock-retained shared-show synthetic-talk-pill-unaffected");
 
     capture(window, |gate| {
         check(gate.permission(13), "timeout permission case not admitted")
     })?;
     let expiring = perform_close(window)?;
     clock::os::sleep(CLOSE_WAIT + Duration::from_millis(25));
-    dispatch(window, expiring, Settlement::Expired)?;
+    capture(window, move |gate| {
+        check(
+            gate.expire(expiring, clock::os::now()),
+            "silent Close did not expire",
+        )
+    })?;
     assert_window(window, true, true)?;
     capture(window, |gate| {
         check(
