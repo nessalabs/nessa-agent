@@ -405,6 +405,32 @@ Startup:   load embedded policies -> parse -> validate -> retain evaluator
 Request:   current snapshot -> small entity projection -> evaluate -> enforce
 ```
 
+Some policies are built from stored data: a Drive grant's tool allow and deny
+patterns, the remembered permission rules, and a folder grant's command rules.
+Those are validated with the checked-in bundle once for the exact input they
+were built from, then reused
+([`validated.rs`](../../../crates/nessa-conversation/src/infrastructure/validated.rs)).
+Each owner has one slot: a Drive grant, the remembered rule set, or the folder
+rule set. A slot holds the input and what validating it gave, a failure
+included. The same input reuses the answer. Any other input, such as a grant
+whose rules changed, is validated again and replaces it. The input itself is
+the key, so a slow validation that lands after a newer one costs the next
+lookup a miss, never a wrong answer. A new slot that arrives while 1024 are
+held drops them all first.
+
+```mermaid
+stateDiagram-v2
+    [*] --> Empty
+    Empty --> Held: input k, validate k
+    Held --> Held: input k again, reuse
+    Held --> Held: input j differs, drop and validate j
+    Held --> Empty: new slot while full, drop every slot
+```
+
+The exhaustive property test in
+[`tests/conversation/validated.rs`](../../../crates/nessa-conversation/tests/conversation/validated.rs)
+checks every sequence of up to six lookups against this model.
+
 There is still a cost. We construct request data, project entities, and evaluate
 rules. We have not established production latency benchmarks. The local gateway
 takes a brief published-snapshot read lock, while only mutations serialize through

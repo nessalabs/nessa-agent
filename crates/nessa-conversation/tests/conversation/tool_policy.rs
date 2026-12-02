@@ -321,3 +321,36 @@ fn a_bundle_that_does_not_validate_is_unavailable() {
     }
     assert!(Bundle::from_sources("{", &[]).is_err());
 }
+
+#[test]
+fn one_evaluator_decides_each_grant_by_the_rules_it_holds_now() {
+    let evaluator = evaluator();
+    let deny_bash = rules(&[], &["Bash"]);
+    let deny_read = rules(&[], &["Read"]);
+    let decide = |grant: &str, policy: &ToolPolicy| {
+        evaluator
+            .evaluate(
+                ToolInitiator::Grant { grant, policy },
+                ToolCall::new(ToolSource::Claude, "Bash"),
+            )
+            .expect("evaluated")
+    };
+    for _ in 0..2 {
+        assert_eq!(
+            decide("grant-1", &deny_bash),
+            refused(&["tool.rules.deny.0"])
+        );
+        assert_eq!(
+            decide("grant-2", &deny_read),
+            allowed(&["tool.rules.unlisted"])
+        );
+        assert_eq!(
+            decide("grant-1", &deny_read),
+            allowed(&["tool.rules.unlisted"])
+        );
+        assert_eq!(
+            decide("grant-2", &deny_bash),
+            refused(&["tool.rules.deny.0"])
+        );
+    }
+}
