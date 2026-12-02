@@ -1232,9 +1232,17 @@ in its sandbox". Every row of the bridge's design table is a jsdom test
   when something waits, and Projects with a New project + on hover; no Agents
   row. _Check:_ `issues-board.mjs` `project`, `conversation-stress.mjs` step
   `projectTabs`.
-- [ ] **The + menu opens Tasks, a new chat or a browser as tabs.** Each is
-  its own tab; closing the front tab shows its neighbour. _Check:_ stress
-  step `projectTabs`.
+- [ ] **The + menu opens Tasks, Chats, a new chat or a browser as tabs.**
+  Each is its own tab; closing the front tab shows its neighbour. The tab
+  strip names no project and starts clear of the window's controls.
+  _Check:_ stress step `projectTabs`.
+- [ ] **The Chats tab finds a project's chats again.** It lists them under
+  Coordinator, Needs you, Working and Earlier, each row with its agent's
+  icon, and its heading shows no count. A click peeks at a chat over the
+  list, live, with its composer; J and K step the peek and Escape closes it;
+  Open as a tab puts the chat in the Chats tab's place; ⌘-click opens it in
+  a tab right of Chats, behind it; the sort orders the list. _Check:_ stress
+  step `projectChats`.
 - [ ] **⌘-click opens a task behind.** On a list row, a sub-task row, a board
   card or "part of #N", the task gets a tab and the front tab stays; clicking
   that tab shows the task's page, and Back goes to the Tasks tab. _Check:_

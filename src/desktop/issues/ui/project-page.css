@@ -35,6 +35,14 @@
   scrollbar-width: none;
 }
 
+.workspace[data-panes-alone] .project-tabs {
+  padding-left: var(--desktop-titlebar-safe-start);
+}
+
+.workspace-window[data-rail="open"] .workspace[data-panes-alone] .project-tabs {
+  padding-left: calc(var(--desktop-titlebar-safe-start) - var(--rail-width));
+}
+
 .project-tabs::-webkit-scrollbar {
   display: none;
 }
@@ -44,26 +52,6 @@
   flex: none;
   align-items: center;
   gap: 3px;
-}
-
-.project-tabs-name {
-  display: flex;
-  flex: none;
-  align-items: center;
-  gap: 7px;
-  margin-right: 12px;
-  font-size: 13.5px;
-  user-select: none;
-}
-
-.project-tabs-name .issues-place-glyph {
-  width: 15px;
-  height: 15px;
-  color: var(--desktop-muted);
-}
-
-.project-tabs-name b {
-  font-weight: 600;
 }
 
 .project-tab {
@@ -106,6 +94,11 @@
 .project-tab-icon svg {
   width: 15px;
   height: 15px;
+}
+
+.project-tab-icon .workspace-agent-tile svg {
+  width: 64%;
+  height: 64%;
 }
 
 .project-tab-icon .project-tab-avatar {
@@ -226,4 +219,8 @@
   flex: 1;
   align-self: stretch;
   min-width: 24px;
+}
+
+.project-tab-body:has(> .project-chats) {
+  contain: layout;
 }

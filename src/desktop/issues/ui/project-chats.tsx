@@ -1,0 +1,331 @@
+import { memo, useMemo, useState, type KeyboardEvent, type ReactNode } from "react"
+import { Button } from "@nessa-ui/react/button"
+import { EmptyState } from "@nessa-ui/react/empty-state"
+import { FocusView } from "@nessa-ui/react/focus-view"
+import { GroupHeader } from "@nessa-ui/react/group-header"
+import { SearchField } from "@nessa-ui/react/search-field"
+import { useNow } from "../../../clock"
+import { DesktopIcon } from "../../ui/icons/icon-provider"
+import { ListRow } from "../../ui/list-row"
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuTrigger,
+  MenuLabel,
+  MenuRadioGroup,
+  MenuRadioItem,
+} from "../../ui/menu/menu-parts"
+import {
+  useWorkspaceDispatch,
+  useWorkspaceSelector,
+} from "../../workspace/adapters/store/hooks"
+import { selectSession } from "../../workspace/adapters/store/selectors"
+import { sessionTime } from "../../workspace/model/time-labels"
+import { AgentTile } from "../../workspace/ui/chrome/agent-tile"
+import { chatsGroups, chatsSorts, type ChatsSort } from "../model/project-chats"
+import { leadOf } from "../adapters/store/project-tabs-root"
+import { newChatTab, peekChat, pickChat } from "../adapters/store/project-tabs-commands"
+import {
+  issuesActions,
+  selectChatsSort,
+  type IssuesState,
+} from "../adapters/store/issues-store"
+import { inNewTab } from "./open-issue"
+import "./project-chats.css"
+
+type WithIssues = { issues: IssuesState }
+
+function typing(target: EventTarget | null): boolean {
+  return (
+    target instanceof HTMLElement &&
+    (target.isContentEditable || target.matches("input, textarea, select"))
+  )
+}
+
+const down = new Set(["j", "ArrowDown"])
+const up = new Set(["k", "ArrowUp"])
+
+export function ProjectChats({
+  project,
+  peek,
+  panes,
+}: {
+  project: string
+  peek: string | null
+  panes: ReactNode
+}) {
+  const dispatch = useWorkspaceDispatch()
+  const sessions = useWorkspaceSelector((root) => root.workspace.sessions)
+  const lead = useWorkspaceSelector((root) => leadOf(root.workspace, project))
+  const sort = useWorkspaceSelector((root) =>
+    selectChatsSort(root as unknown as WithIssues, project),
+  )
+  const [query, setQuery] = useState("")
+  const [surface, setSurface] = useState<HTMLElement | null>(null)
+  const all = useMemo(() => Object.values(sessions), [sessions])
+  const groups = useMemo(
+    () => chatsGroups(all, { project, lead, query, sort }),
+    [all, project, lead, query, sort],
+  )
+  const order = useMemo(
+    () => groups.flatMap((group) => group.sessions.map((session) => session.id)),
+    [groups],
+  )
+  const pick = (sessionId: string, inTab: boolean) =>
+    inTab
+      ? dispatch(pickChat(project, sessionId, true))
+      : dispatch(peekChat(project, sessionId))
+  const onListKey = (event: KeyboardEvent<HTMLDivElement>) => {
+    if (typing(event.target) || event.metaKey || event.ctrlKey || event.altKey) return
+    const row = (event.target as HTMLElement).closest<HTMLElement>("[data-chat]")
+    const at = row ? order.indexOf(row.dataset.chat ?? "") : -1
+    let next: string | undefined
+    if (down.has(event.key)) next = order[Math.min(order.length - 1, at + 1)]
+    else if (up.has(event.key)) next = order[Math.max(0, at - 1)]
+    else if (event.key === " " && row?.dataset.chat) {
+      event.preventDefault()
+      dispatch(peekChat(project, row.dataset.chat))
+      return
+    } else if (event.key === "Enter" && row?.dataset.chat) {
+      event.preventDefault()
+      dispatch(pickChat(project, row.dataset.chat, false))
+      return
+    } else return
+    event.preventDefault()
+    if (next === undefined) return
+    event.currentTarget
+      .querySelector<HTMLElement>(`[data-chat="${CSS.escape(next)}"]`)
+      ?.focus()
+  }
+  return (
+    <div
+      className="project-chats"
+      data-project={project}
+      onKeyDown={onListKey}
+      ref={(node) => setSurface(node?.closest<HTMLElement>(".project-tab-body") ?? null)}
+    >
+      <div className="project-chats-in">
+        <div className="project-chats-head">
+          <h1 className="project-chats-title">Chats</h1>
+          <SearchField
+            className="project-chats-search"
+            aria-label="Search chats"
+            placeholder="Search"
+            value={query}
+            onValueChange={setQuery}
+            onKeyDown={(event) => {
+              if (event.key === "Escape") {
+                setQuery("")
+                event.currentTarget.blur()
+              }
+            }}
+          />
+          <SortMenu
+            sort={sort}
+            onSort={(next) =>
+              dispatch(issuesActions.chatsSorted({ project, sort: next }))
+            }
+          />
+          <Button
+            variant="inverse"
+            size="30"
+            className="project-chats-new"
+            onClick={() => dispatch(newChatTab(project))}
+          >
+            <DesktopIcon name="add" />
+            New chat
+          </Button>
+        </div>
+        {groups.length === 0 ? (
+          <EmptyState
+            className="project-chats-empty"
+            title={query.trim() ? `No chats match “${query.trim()}”` : "No chats yet"}
+          />
+        ) : (
+          groups.map((group) => (
+            <section
+              key={group.id}
+              className="project-chats-group"
+              data-group={group.id}
+              aria-label={group.label}
+            >
+              <GroupHeader
+                label={group.label}
+                count={group.id === "coordinator" ? undefined : group.sessions.length}
+              />
+              <ul className="project-chats-rows">
+                {group.sessions.map((session) => (
+                  <ChatRow key={session.id} sessionId={session.id} onPick={pick} />
+                ))}
+              </ul>
+            </section>
+          ))
+        )}
+      </div>
+      {peek !== null && surface !== null ? (
+        <ChatPeek
+          project={project}
+          sessionId={peek}
+          order={order}
+          panes={panes}
+          surface={surface}
+        />
+      ) : null}
+    </div>
+  )
+}
+
+function ChatPeek({
+  project,
+  sessionId,
+  order,
+  panes,
+  surface,
+}: {
+  project: string
+  sessionId: string
+  order: readonly string[]
+  panes: ReactNode
+  surface: HTMLElement
+}) {
+  const dispatch = useWorkspaceDispatch()
+  const session = useWorkspaceSelector((root) => selectSession(root, sessionId))
+  const title = session?.title.trim() ? session.title : "New chat"
+  const step = (by: number) => {
+    const next = order[order.indexOf(sessionId) + by]
+    if (next !== undefined) dispatch(peekChat(project, next))
+  }
+  const open = () => dispatch(pickChat(project, sessionId, false))
+  return (
+    <FocusView
+      open
+      container={surface}
+      onOpenChange={(next) => {
+        if (!next) dispatch(peekChat(project, null))
+      }}
+      title={title}
+      className="project-peek"
+      data-peek={sessionId}
+      onKeyDown={(event) => {
+        if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
+          event.preventDefault()
+          open()
+          return
+        }
+        if (typing(event.target) || event.metaKey || event.ctrlKey || event.altKey) return
+        if (down.has(event.key)) step(1)
+        else if (up.has(event.key)) step(-1)
+        else if (event.key === " ") dispatch(peekChat(project, null))
+        else return
+        event.preventDefault()
+      }}
+      toolbar={
+        <div className="project-peek-head">
+          {session ? <AgentTile model={session.model} size={28} /> : null}
+          <div className="project-peek-words">
+            <span className="project-peek-title">{title}</span>
+            <PeekStatus sessionId={sessionId} />
+          </div>
+          <button
+            type="button"
+            className="project-peek-open"
+            aria-label="Open as a tab"
+            title="Open as a tab"
+            onClick={open}
+          >
+            <DesktopIcon name="maximize" />
+          </button>
+        </div>
+      }
+    >
+      <div className="project-chat project-peek-chat">{panes}</div>
+    </FocusView>
+  )
+}
+
+const statusWords = { "needs-you": "Needs you", running: "Working" } as const
+
+function PeekStatus({ sessionId }: { sessionId: string }) {
+  const session = useWorkspaceSelector((root) => selectSession(root, sessionId))
+  const now = useNow(30_000)
+  if (!session) return null
+  return (
+    <span className="project-peek-status" data-status={session.status}>
+      {session.status === "idle"
+        ? sessionTime(session.updatedAt, now)
+        : statusWords[session.status]}
+    </span>
+  )
+}
+
+function SortMenu({
+  sort,
+  onSort,
+}: {
+  sort: ChatsSort
+  onSort: (sort: ChatsSort) => void
+}) {
+  const label = chatsSorts.find((each) => each.id === sort)?.label ?? ""
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <button
+          type="button"
+          className="project-chats-sort"
+          aria-label={`Sort chats: ${label}`}
+          title={`Sort: ${label}`}
+        >
+          <DesktopIcon name="sort" />
+        </button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" sideOffset={6} className="project-chats-sort-menu">
+        <MenuLabel>Sort chats by</MenuLabel>
+        <MenuRadioGroup
+          value={sort}
+          onValueChange={(value) => onSort(value as ChatsSort)}
+        >
+          {chatsSorts.map((each) => (
+            <MenuRadioItem key={each.id} value={each.id}>
+              {each.label}
+            </MenuRadioItem>
+          ))}
+        </MenuRadioGroup>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  )
+}
+
+const ChatRow = memo(function ChatRow({
+  sessionId,
+  onPick,
+}: {
+  sessionId: string
+  onPick: (sessionId: string, inTab: boolean) => void
+}) {
+  const session = useWorkspaceSelector((root) => selectSession(root, sessionId))
+  const now = useNow(30_000)
+  if (!session) return null
+  const title = session.title.trim() ? session.title : "New chat"
+  return (
+    <li className="project-chats-item">
+      <ListRow
+        as="button"
+        className="project-chats-row"
+        data-chat={sessionId}
+        data-status={session.status}
+        leading={<AgentTile model={session.model} size={36} />}
+        title={title}
+        description={session.preview || undefined}
+        trailing={
+          <span className="project-chats-time">
+            {session.status === "running" ? "now" : sessionTime(session.updatedAt, now)}
+          </span>
+        }
+        onClick={(event) => onPick(sessionId, inNewTab(event))}
+        onAuxClick={(event) => {
+          if (event.button === 1) onPick(sessionId, true)
+        }}
+      />
+    </li>
+  )
+})

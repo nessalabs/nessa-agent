@@ -3,6 +3,7 @@ export const leadTab = "lead"
 export type ProjectTab =
   | { readonly kind: "tasks"; readonly id: "tasks"; readonly page: string | null }
   | { readonly kind: "task"; readonly id: string; readonly issueId: string }
+  | { readonly kind: "chats"; readonly id: "chats"; readonly peek: string | null }
   | { readonly kind: "chat"; readonly id: string; readonly sessionId: string }
   | {
       readonly kind: "browser"
@@ -62,6 +63,48 @@ export function addTasks(state: ProjectTabs): ProjectTabs {
   return withTasks(state, tasks?.kind === "tasks" ? tasks.page : null)
 }
 
+export function addChats(state: ProjectTabs): ProjectTabs {
+  const next = ensure(state, { kind: "chats", id: "chats", peek: null })
+  return next.front === "chats" ? next : { ...next, front: "chats" }
+}
+
+export function chatsPeek(state: ProjectTabs): string | null {
+  const chats = state.tabs.find((tab) => tab.kind === "chats")
+  return chats?.kind === "chats" ? chats.peek : null
+}
+
+export function peekChat(state: ProjectTabs, sessionId: string | null): ProjectTabs {
+  if (state.front !== "chats" || chatsPeek(state) === sessionId) return state
+  return {
+    ...state,
+    tabs: state.tabs.map((tab) =>
+      tab.kind === "chats" ? { ...tab, peek: sessionId } : tab,
+    ),
+  }
+}
+
+export interface ChatPick {
+  readonly sessionId: string
+  readonly lead: boolean
+  readonly inTab: boolean
+}
+
+export function pickChat(from: ProjectTabs, pick: ChatPick): ProjectTabs {
+  if (from.front !== "chats") return from
+  const state = pick.inTab ? from : peekChat(from, null)
+  if (pick.lead) return pick.inTab ? state : toLead(state)
+  const id = chatTabId(pick.sessionId)
+  if (has(state, id)) return pick.inTab ? state : select(state, id)
+  const chat: ProjectTab = { kind: "chat", id, sessionId: pick.sessionId }
+  const at = state.tabs.findIndex((tab) => tab.id === "chats")
+  if (pick.inTab)
+    return {
+      ...state,
+      tabs: [...state.tabs.slice(0, at + 1), chat, ...state.tabs.slice(at + 1)],
+    }
+  return { tabs: state.tabs.map((tab) => (tab.id === "chats" ? chat : tab)), front: id }
+}
+
 export function openTask(state: ProjectTabs, issueId: string): ProjectTabs {
   return withTasks(state, issueId)
 }
@@ -108,7 +151,12 @@ export function followChat(state: ProjectTabs, sessionId: string): ProjectTabs {
 }
 
 export function dropSession(state: ProjectTabs, sessionId: string): ProjectTabs {
-  return close(state, chatTabId(sessionId))
+  const closed = close(state, chatTabId(sessionId))
+  if (chatsPeek(closed) !== sessionId) return closed
+  return {
+    ...closed,
+    tabs: closed.tabs.map((tab) => (tab.kind === "chats" ? { ...tab, peek: null } : tab)),
+  }
 }
 
 export function renameSession(state: ProjectTabs, from: string, to: string): ProjectTabs {
@@ -123,5 +171,11 @@ export function renameSession(state: ProjectTabs, from: string, to: string): Pro
 }
 
 export function chatSessions(state: ProjectTabs): readonly string[] {
-  return state.tabs.flatMap((tab) => (tab.kind === "chat" ? [tab.sessionId] : []))
+  return state.tabs.flatMap((tab) =>
+    tab.kind === "chat"
+      ? [tab.sessionId]
+      : tab.kind === "chats" && tab.peek
+        ? [tab.peek]
+        : [],
+  )
 }

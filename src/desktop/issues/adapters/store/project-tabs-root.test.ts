@@ -8,6 +8,8 @@ import { issuesActions } from "./issues-store"
 import {
   closeTab,
   newChatTab,
+  peekChat,
+  pickChat,
   selectTab,
   showLead,
   showProject,
@@ -70,6 +72,15 @@ function check(store: Store, step: string) {
     expect(inFront, `${step}: the chat tab draws another conversation`).toBe(
       front.sessionId,
     )
+  if (front?.kind === "chats" && front.peek !== null)
+    expect(inFront, `${step}: the peek draws another conversation`).toBe(front.peek)
+  for (const tabs of Object.values(places.projects))
+    for (const tab of tabs.tabs)
+      if (tab.kind === "chats" && tab.peek !== null)
+        expect(
+          Object.hasOwn(state.workspace.sessions, tab.peek),
+          `${step}: a peek at a session that is gone`,
+        ).toBe(true)
 }
 
 describe("project tabs against random runs", () => {
@@ -83,7 +94,7 @@ describe("project tabs against random runs", () => {
         const here = shown.kind === "project" ? shown.project : project
         const tabs = tabsOf(store.getState().issues.places, here).tabs
         const some = tabs.length ? tabs[pick(tabs.length)]?.id : undefined
-        const move = pick(13)
+        const move = pick(17)
         const name = `seed ${seed} step ${step} move ${move}`
         if (move === 0) store.dispatch(showProject(project))
         else if (move === 1) store.dispatch(showLead(project))
@@ -106,6 +117,32 @@ describe("project tabs against random runs", () => {
           store.dispatch(openSession({ sessionId: "abcd"[pick(4)] as string }))
         else if (move === 11) store.dispatch(issuesActions.allShown())
         else if (move === 12) store.dispatch(issuesActions.newTaskAsked())
+        else if (move === 13) store.dispatch(issuesActions.chatsAdded({ project: here }))
+        else if (move === 14) {
+          const before = tabsOf(store.getState().issues.places, here)
+          const sessionId = [lead(here), ..."abcd"][pick(5)] as string
+          const inTab = pick(2) === 1
+          store.dispatch(pickChat(here, sessionId, inTab))
+          const after = tabsOf(store.getState().issues.places, here)
+          if (before.front === "chats" && inTab)
+            expect(after.front, `${name}: Command-click moved the front`).toBe("chats")
+          if (
+            before.front === "chats" &&
+            !inTab &&
+            sessionId !== lead(here) &&
+            !before.tabs.some((tab) => tab.id === `chat:${sessionId}`)
+          )
+            expect(
+              after.tabs.map((tab) => tab.id),
+              `${name}: the picked chat did not take the Chats tab's place`,
+            ).toEqual(
+              before.tabs.map((tab) =>
+                tab.id === "chats" ? `chat:${sessionId}` : tab.id,
+              ),
+            )
+        } else if (move === 15)
+          store.dispatch(peekChat(here, [lead(here), ..."abcd"][pick(5)] as string))
+        else if (move === 16) store.dispatch(peekChat(here, null))
         check(store, name)
       }
     }
@@ -200,5 +237,62 @@ describe("project tabs against random runs", () => {
     ).toContain(chat)
     store.dispatch(selectTab("desktop", chat))
     expect(`chat:${selectFocusedSessionId(store.getState())}`).toBe(chat)
+  })
+
+  it("turns the Chats tab into a picked chat, and brings an open one forward", async () => {
+    const store = await start()
+    store.dispatch(showProject("desktop"))
+    store.dispatch(issuesActions.tasksAdded({ project: "desktop" }))
+    store.dispatch(issuesActions.chatsAdded({ project: "desktop" }))
+    store.dispatch(issuesActions.chatsAdded({ project: "desktop" }))
+    const tabs = () => tabsOf(store.getState().issues.places, "desktop")
+    expect(tabs().tabs.map((tab) => tab.id)).toEqual(["tasks", "chats"])
+    expect(tabs().front).toBe("chats")
+    store.dispatch(pickChat("desktop", "a", false))
+    expect(tabs().tabs.map((tab) => tab.id)).toEqual(["tasks", "chat:a"])
+    expect(tabs().front).toBe("chat:a")
+    expect(selectFocusedSessionId(store.getState())).toBe("a")
+    store.dispatch(issuesActions.chatsAdded({ project: "desktop" }))
+    store.dispatch(pickChat("desktop", "a", false))
+    expect(tabs().tabs.map((tab) => tab.id)).toEqual(["tasks", "chat:a", "chats"])
+    expect(tabs().front).toBe("chat:a")
+    store.dispatch(selectTab("desktop", "chats"))
+    store.dispatch(pickChat("desktop", lead("desktop"), false))
+    expect(tabs().front).toBe(leadTab)
+    expect(selectFocusedSessionId(store.getState())).toBe(lead("desktop"))
+  })
+
+  it("opens a Command-clicked chat in a tab right of Chats, behind it", async () => {
+    const store = await start()
+    store.dispatch(showProject("desktop"))
+    store.dispatch(issuesActions.chatsAdded({ project: "desktop" }))
+    store.dispatch(issuesActions.tasksAdded({ project: "desktop" }))
+    store.dispatch(selectTab("desktop", "chats"))
+    const drawn = selectFocusedSessionId(store.getState())
+    store.dispatch(pickChat("desktop", "b", true))
+    const tabs = tabsOf(store.getState().issues.places, "desktop")
+    expect(tabs.tabs.map((tab) => tab.id)).toEqual(["chats", "chat:b", "tasks"])
+    expect(tabs.front).toBe("chats")
+    expect(selectFocusedSessionId(store.getState())).toBe(drawn)
+  })
+
+  it("peeks at a chat over the list, steps, and opens it in the Chats tab's place", async () => {
+    const store = await start()
+    store.dispatch(showProject("desktop"))
+    store.dispatch(issuesActions.chatsAdded({ project: "desktop" }))
+    const tabs = () => tabsOf(store.getState().issues.places, "desktop")
+    store.dispatch(peekChat("desktop", "a"))
+    expect(tabs().tabs).toEqual([{ kind: "chats", id: "chats", peek: "a" }])
+    expect(selectFocusedSessionId(store.getState())).toBe("a")
+    store.dispatch(peekChat("desktop", "b"))
+    expect(selectFocusedSessionId(store.getState())).toBe("b")
+    store.dispatch(selectTab("desktop", leadTab))
+    store.dispatch(selectTab("desktop", "chats"))
+    expect(selectFocusedSessionId(store.getState())).toBe("b")
+    store.dispatch(pickChat("desktop", "b", false))
+    expect(tabs().tabs.map((tab) => tab.id)).toEqual(["chat:b"])
+    expect(tabs().front).toBe("chat:b")
+    store.dispatch(issuesActions.chatsAdded({ project: "desktop" }))
+    expect(tabs().tabs.find((tab) => tab.kind === "chats")).toMatchObject({ peek: null })
   })
 })

@@ -30,6 +30,8 @@ import { useOpenThread } from "./issue-detail"
 import { IssuesView, type OpenIssue } from "./issues-view"
 import { useFollowProject } from "./issues-context"
 import { ThreadAvatar } from "./thread-avatar"
+import { ProjectChats } from "./project-chats"
+import { AgentTile } from "../../workspace/ui/chrome/agent-tile"
 import "./project-page.css"
 
 type WithIssues = { issues: IssuesState }
@@ -74,6 +76,8 @@ export function ProjectPage({ project, panes }: { project: string; panes: ReactN
       >
         {front === null || front.kind === "chat" ? (
           <div className="project-chat">{panes}</div>
+        ) : front.kind === "chats" ? (
+          <ProjectChats project={project} peek={front.peek} panes={panes} />
         ) : front.kind === "tasks" ? (
           <IssuesView
             key={`tasks-${project}`}
@@ -218,10 +222,6 @@ function TabStrip({
   }
   return (
     <div className="project-tabs">
-      <span className="project-tabs-name" data-tauri-drag-region>
-        <PlaceGlyph name="project" />
-        <b>{name}</b>
-      </span>
       <div
         ref={list}
         className="project-tabs-list"
@@ -271,6 +271,10 @@ function TabStrip({
             <PlaceGlyph name="issues" />
             Tasks
             <MenuShortcut>{open} open</MenuShortcut>
+          </MenuItem>
+          <MenuItem onSelect={() => dispatch(issuesActions.chatsAdded({ project }))}>
+            <DesktopIcon name="search" />
+            Chats
           </MenuItem>
           <MenuItem onSelect={() => dispatch(newChatTab(project))}>
             <DesktopIcon name="newSession" />
@@ -327,6 +331,7 @@ function useTabLabel(
       : undefined,
   )
   if (tab.kind === "tasks") return { text: "Tasks", icon: <PlaceGlyph name="issues" /> }
+  if (tab.kind === "chats") return { text: "Chats", icon: <DesktopIcon name="search" /> }
   if (tab.kind === "task") {
     const card: IssueCard | undefined = Object.hasOwn(copy.held, tab.issueId)
       ? copy.held[tab.issueId]
@@ -340,13 +345,10 @@ function useTabLabel(
     const text = session?.title.trim() ? session.title : "New chat"
     return {
       text,
-      icon: (
-        <ThreadAvatar
-          className="project-tab-avatar"
-          sessionId={tab.sessionId}
-          name={text}
-          working={session?.status === "running"}
-        />
+      icon: session ? (
+        <AgentTile model={session.model} size={18} />
+      ) : (
+        <DesktopIcon name="newSession" />
       ),
     }
   }

@@ -26,6 +26,9 @@ const movesTabs = isAnyOf(
   placesActions.leadShown,
   placesActions.tabSelected,
   placesActions.tabClosed,
+  placesActions.chatsAdded,
+  placesActions.chatPicked,
+  placesActions.chatPeeked,
 )
 
 const opens = isAnyOf(
@@ -50,6 +53,8 @@ export function drawnConversation(places: PlacesState): Drawn | null {
   const tabs = tabsOf(places, project)
   if (tabs.front === leadTab) return { kind: "lead", project }
   const tab = frontTab(tabs)
+  if (tab?.kind === "chats" && tab.peek !== null)
+    return { kind: "chat", project, sessionId: tab.peek }
   return tab?.kind === "chat" ? { kind: "chat", project, sessionId: tab.sessionId } : null
 }
 
