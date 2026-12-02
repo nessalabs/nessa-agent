@@ -1,5 +1,5 @@
 use super::*;
-use crate::application::DirectoryChange;
+use crate::application::{DirectoryAnswerer, DirectoryApproval, DirectoryChange};
 use crate::domain::{
     DirectoryCapabilities, DirectoryCapability, DirectoryGrant, DirectoryResource,
     DirectorySubjectKind,
@@ -87,7 +87,27 @@ impl Shared {
             &self.peer,
             request.path(),
         )?
-        .finish(&self.access, &self.peer, request, owner_approved, &call())
+        .finish(
+            &self.access,
+            &self.peer,
+            request,
+            approval(owner_approved),
+            &call(),
+        )
+    }
+}
+
+fn approval(by_owner: bool) -> DirectoryApproval {
+    if !by_owner {
+        return DirectoryApproval::not_asked();
+    }
+    DirectoryApproval {
+        review: "review-1".into(),
+        answer: "allowed",
+        answerer: Some(DirectoryAnswerer {
+            principal: "owner".into(),
+            owner: true,
+        }),
     }
 }
 
@@ -173,7 +193,13 @@ fn nothing_runs_under_a_grant_changed_after_the_walk() {
         )
         .unwrap();
     assert_eq!(
-        walk.finish(&shared.access, &shared.peer, write("a.txt"), true, &call()),
+        walk.finish(
+            &shared.access,
+            &shared.peer,
+            write("a.txt"),
+            approval(true),
+            &call()
+        ),
         Err("grant_changed".to_owned())
     );
     assert_eq!(
@@ -188,6 +214,12 @@ fn a_subject_never_granted_is_refused() {
     let stranger = DirectorySubject::new(DirectorySubjectKind::Receiver, "other".into()).unwrap();
     let walk = Walk::new(&shared.access, &LocalDirectoryFiles, &stranger, "a.txt").unwrap();
     assert!(walk
-        .finish(&shared.access, &stranger, read("a.txt"), false, &call())
+        .finish(
+            &shared.access,
+            &stranger,
+            read("a.txt"),
+            approval(false),
+            &call()
+        )
         .is_err());
 }

@@ -6,8 +6,8 @@ when {
 @id("directory.write")
 permit(principal, action, resource)
 when {
-    context.live && context.within && context.write && context.owner_approved &&
-    context.operation == "write"
+    context.live && context.within && context.write && context.operation == "write" &&
+    context.approval == "allowed" && context.approver == "owner"
 };
 @id("directory.exec.requires_boundary")
 forbid(principal, action, resource)

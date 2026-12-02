@@ -36,7 +36,11 @@ mod imp {
         libc::O_RDONLY | libc::O_DIRECTORY | libc::O_NOFOLLOW | libc::O_CLOEXEC;
 
     /// The parent's handle and the final name; no name is the folder itself.
+    /// `root` and `parents` are how the parent was reached, to check it is
+    /// still there when the effect runs.
     struct Walked {
+        root: String,
+        parents: Vec<CString>,
         parent: OwnedFd,
         name: Option<CString>,
     }
@@ -138,11 +142,35 @@ mod imp {
     pub(super) fn walk(root: &str, path: &str) -> Result<Box<dyn WalkedPath>, WalkRefusal> {
         let mut parts = parts(path)?;
         let name = parts.pop();
+        let parent = open_parent(root, &parts)?;
+        Ok(Box::new(Walked {
+            root: root.to_owned(),
+            parents: parts,
+            parent,
+            name,
+        }))
+    }
+
+    fn open_parent(root: &str, parents: &[CString]) -> Result<OwnedFd, WalkRefusal> {
         let mut parent = open_root(root)?;
-        for part in parts {
-            parent = open_at(&parent, &part, DIRECTORY)?;
+        for part in parents {
+            parent = open_at(&parent, part, DIRECTORY)?;
         }
-        Ok(Box::new(Walked { parent, name }))
+        Ok(parent)
+    }
+
+    impl Walked {
+        /// Whether the held parent is still the one the folder's path
+        /// reaches: a folder moved out of it after the walk is refused.
+        fn still_inside(&self) -> Result<(), WalkRefusal> {
+            let now =
+                stat(&open_parent(&self.root, &self.parents).map_err(|_| WalkRefusal::Leaves)?)?;
+            let held = stat(&self.parent)?;
+            if (now.st_dev, now.st_ino) != (held.st_dev, held.st_ino) {
+                return Err(WalkRefusal::Leaves);
+            }
+            Ok(())
+        }
     }
 
     fn regular(fd: &OwnedFd) -> Result<libc::stat, WalkRefusal> {
@@ -159,6 +187,7 @@ mod imp {
                 Some(name) => open_at(&self.parent, name, DIRECTORY)?,
                 None => self.parent.try_clone().map_err(|_| WalkRefusal::Io)?,
             };
+            self.still_inside()?;
             // SAFETY: the descriptor is a directory; fdopendir takes it over.
             let stream = unsafe { libc::fdopendir(std::os::fd::IntoRawFd::into_raw_fd(directory)) };
             if stream.is_null() {
@@ -203,6 +232,7 @@ mod imp {
                 libc::O_RDONLY | libc::O_NOFOLLOW | libc::O_NONBLOCK | libc::O_CLOEXEC,
             )?;
             let stat = regular(&fd)?;
+            self.still_inside()?;
             if u64::try_from(stat.st_size).unwrap_or(u64::MAX) > max {
                 return Err(WalkRefusal::TooLarge);
             }
@@ -219,6 +249,7 @@ mod imp {
 
         fn write(&self, bytes: &[u8]) -> Result<(), WalkRefusal> {
             let name = self.name.as_ref().ok_or(WalkRefusal::Special)?;
+            self.still_inside()?;
             // Not truncated at open: a special file is refused before
             // anything is written to it.
             let fd = open_at(
@@ -231,6 +262,7 @@ mod imp {
                     | libc::O_CLOEXEC,
             )?;
             regular(&fd)?;
+            self.still_inside()?;
             // SAFETY: a regular file opened for writing.
             if unsafe { libc::ftruncate(fd.as_raw_fd(), 0) } != 0 {
                 return Err(WalkRefusal::Io);

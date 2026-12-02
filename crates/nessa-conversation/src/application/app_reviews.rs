@@ -44,7 +44,6 @@ use nessa_protocol::conversation::view::{
     ConversationReviewKind,
 };
 use nessa_protocol::product_contract::generated::MCP_APP_REVIEW_DEADLINE_MS;
-use nessa_sdk::domain::agent_execution::executions::{Initiation, Initiator};
 use nessa_sdk::domain::agent_execution::permissions::MAX_OPEN_REVIEWS;
 use nessa_sdk::domain::agent_execution::prompts::{AppModelContext, UserMessage};
 use std::{
@@ -120,7 +119,8 @@ pub enum ReviewAsk {
     /// Sending one message in the conversation as them. Every message asks.
     SendMessage,
     /// A remote subject's write into the folder this computer granted it,
-    /// through Nessa's directory tool. Only this computer's owner answers.
+    /// through Nessa's directory tool. Whose answer allows it is the
+    /// folder policy's to decide.
     WriteFolder,
 }
 
@@ -141,6 +141,9 @@ pub struct ReviewAnswerer {
     pub principal_id: nessa_auth::domain::PrincipalId,
     pub surface_id: String,
     pub request_id: String,
+    /// Whether the answer came from this computer's owner, as its turn's
+    /// initiation says; a granted peer's answer is not.
+    pub owner: bool,
 }
 
 /// How a review ended. Each ends once: the first of these wins.
@@ -197,7 +200,6 @@ struct Pending {
     /// What it shows, under its own key (`review.review`), new for every
     /// review opened: what a view lists it by and an answer names.
     review: ConversationPermission,
-    ask: ReviewAsk,
     bytes: usize,
     app: McpAppRef,
     end: oneshot::Sender<ReviewEnd>,
@@ -525,7 +527,6 @@ impl AppReviews {
             key,
             Pending {
                 review,
-                ask,
                 bytes,
                 app: app.clone(),
                 end,
@@ -596,9 +597,7 @@ impl AppReviews {
 
     /// The person's answer to the review `permission` of `execution`, which
     /// they were shown under the key `review`: one open under another key
-    /// is a new review they were not shown, and is not answered. A folder
-    /// write is allowed only by an answer `initiation` names as this
-    /// computer's owner's; anyone may deny it.
+    /// is a new review they were not shown, and is not answered.
     pub fn answer(
         &self,
         execution: &str,
@@ -606,19 +605,13 @@ impl AppReviews {
         review: &str,
         option: &str,
         by: ReviewAnswerer,
-        initiation: &Initiation,
     ) -> ReviewAnswer {
-        let by_owner = matches!(initiation.initiator(), Initiator::Owner);
         let mut state = self.state.lock().expect("app reviews");
         let Some(key) = state.key(permission) else {
             return ReviewAnswer::NotAnAppReview;
         };
-        let pending = &state.pending[&key];
-        let open = &pending.review;
-        if open.execution_id != execution
-            || open.review != review
-            || (pending.ask == ReviewAsk::WriteFolder && !by_owner && option != DENY)
-        {
+        let open = &state.pending[&key].review;
+        if open.execution_id != execution || open.review != review {
             return ReviewAnswer::Stale;
         }
         // Only an option this review offered.
@@ -645,15 +638,7 @@ impl AppReviews {
         review: &str,
         by: ReviewAnswerer,
     ) -> ReviewAnswer {
-        // A denial is anyone's to give.
-        self.answer(
-            execution,
-            permission,
-            review,
-            DENY,
-            by,
-            &Initiation::owner(),
-        )
+        self.answer(execution, permission, review, DENY, by)
     }
 
     /// Withdraw the review `permission` as its app's: its request went.

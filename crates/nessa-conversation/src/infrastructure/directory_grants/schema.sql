@@ -51,6 +51,7 @@ CREATE TABLE directory_decisions (
     allowed INTEGER NOT NULL CHECK (allowed IN (0, 1)),
     policy_ids TEXT NOT NULL,
     reason TEXT,
+    approval TEXT,
     conversation TEXT NOT NULL,
     call TEXT NOT NULL,
     initiator TEXT NOT NULL,

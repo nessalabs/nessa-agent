@@ -7,11 +7,14 @@
 //! write first asks this computer's owner; only the owner's allow counts.
 use super::running::running_turn;
 use super::ConversationService;
-use crate::application::app_reviews::{new_review_id, ReviewAsk, ReviewEnd, APP_REVIEW_DEADLINE};
+use crate::application::app_reviews::{
+    new_review_id, ReviewAnswerer, ReviewAsk, ReviewEnd, APP_REVIEW_DEADLINE,
+};
 use crate::application::drive_tools::{directory_subject, DIRECTORY_TOOL_SERVER};
 use crate::application::{
-    DirectoryAccess, DirectoryCall, DirectoryChange, DirectoryEntry, DirectoryFiles,
-    DirectoryOperation, DirectoryStoreError, McpAppRef, WalkRefusal, WalkedPath,
+    DirectoryAccess, DirectoryAnswerer, DirectoryApproval, DirectoryCall, DirectoryChange,
+    DirectoryEntry, DirectoryFiles, DirectoryOperation, DirectoryStoreError, McpAppRef,
+    WalkRefusal, WalkedPath,
 };
 use crate::domain::{
     DirectoryCapabilities, DirectoryCapability, DirectoryConstraint, DirectoryGrant,
@@ -197,14 +200,14 @@ impl ConversationService {
             .await
             .map_err(|_| unavailable())??
         };
-        let owner_approved = match &request {
+        let approval = match &request {
             // Nothing to ask the owner about without a live grant or a path
             // inside it; the decision refuses it.
             DirectoryToolRequest::Write { path, content } if walk.may_ask() => {
-                self.owner_allows_write(&live, execution.as_str(), call, path, content, &mut stop)
+                self.review_write(&live, execution.as_str(), call, path, content, &mut stop)
                     .await
             }
-            _ => false,
+            _ => DirectoryApproval::not_asked(),
         };
         let call = DirectoryCall {
             conversation: source.to_string(),
@@ -213,14 +216,15 @@ impl ConversationService {
             surface: actor.surface_id().to_owned(),
         };
         tokio::task::spawn_blocking(move || {
-            walk.finish(&directory, &subject, request, owner_approved, &call)
+            walk.finish(&directory, &subject, request, approval, &call)
         })
         .await
         .map_err(|_| unavailable())?
     }
 
-    /// Ask this computer's owner to allow the write, and wait for them.
-    async fn owner_allows_write(
+    /// Ask this computer's owner to allow the write, and wait for the
+    /// answer. Whose answer allows it is the folder policy's to decide.
+    async fn review_write(
         &self,
         live: &super::LiveConversation,
         execution: &str,
@@ -228,7 +232,7 @@ impl ConversationService {
         path: &str,
         content: &str,
         stop: &mut watch::Receiver<bool>,
-    ) -> bool {
+    ) -> DirectoryApproval {
         let shown = serde_json::json!({
             "path": path,
             "bytes": content.len(),
@@ -240,24 +244,38 @@ impl ConversationService {
             tool_id: call.to_owned(),
             instance_id: DIRECTORY_TOOL_SERVER.to_owned(),
         };
+        let review = new_review_id();
+        let ended = |answer, answerer: Option<&ReviewAnswerer>| DirectoryApproval {
+            review: review.clone(),
+            answer,
+            answerer: answerer.map(|by| DirectoryAnswerer {
+                principal: by.principal_id.as_str().to_owned(),
+                owner: by.owner,
+            }),
+        };
         let Ok(waiting) = live.app_reviews.open(
             live.app_epoch,
-            new_review_id(),
+            review.clone(),
             ReviewAsk::WriteFolder,
             &app,
             DIRECTORY_TOOL_SERVER,
             "directory_write",
             &shown,
         ) else {
-            return false;
+            return ended("withdrawn", None);
         };
-        let ended = waiting.ended(APP_REVIEW_DEADLINE);
-        tokio::pin!(ended);
+        let waited = waiting.ended(APP_REVIEW_DEADLINE);
+        tokio::pin!(waited);
         let end = tokio::select! {
-            end = &mut ended => end,
-            _ = stop.wait_for(|stopped| *stopped) => return false,
+            end = &mut waited => end,
+            _ = stop.wait_for(|stopped| *stopped) => return ended("withdrawn", None),
         };
-        matches!(end, ReviewEnd::Allowed(_))
+        match &end {
+            ReviewEnd::Allowed(by) | ReviewEnd::AllowedForApp(by) => ended("allowed", Some(by)),
+            ReviewEnd::Denied(by) => ended("denied", Some(by)),
+            ReviewEnd::Expired => ended("expired", None),
+            ReviewEnd::Withdrawn { .. } => ended("withdrawn", None),
+        }
     }
 }
 
@@ -304,15 +322,12 @@ impl Walk {
         directory: &DirectoryAccess,
         subject: &DirectorySubject,
         request: DirectoryToolRequest,
-        owner_approved: bool,
+        approval: DirectoryApproval,
         call: &DirectoryCall,
     ) -> Result<DirectoryToolAnswer, String> {
         let within = self.within();
         let operation = match request {
-            DirectoryToolRequest::Write { .. } => DirectoryOperation::Write {
-                within,
-                owner_approved,
-            },
+            DirectoryToolRequest::Write { .. } => DirectoryOperation::Write { within, approval },
             _ => DirectoryOperation::Read { within },
         };
         let decided = directory.decide_and_audit(
@@ -342,9 +357,9 @@ impl Walk {
             // decided and recorded as the outside path it was.
             Err(WalkRefusal::Leaves) => {
                 let outside = match operation {
-                    DirectoryOperation::Write { owner_approved, .. } => DirectoryOperation::Write {
+                    DirectoryOperation::Write { approval, .. } => DirectoryOperation::Write {
                         within: false,
-                        owner_approved,
+                        approval,
                     },
                     _ => DirectoryOperation::Read { within: false },
                 };

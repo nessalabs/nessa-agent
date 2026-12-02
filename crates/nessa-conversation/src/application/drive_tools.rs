@@ -45,7 +45,7 @@
 //! could not give.
 
 use super::directory_grants::{
-    DirectoryAccess, DirectoryCall, DirectoryCommand, DirectoryOperation,
+    DirectoryAccess, DirectoryApproval, DirectoryCall, DirectoryCommand, DirectoryOperation,
 };
 use super::share_grants::ShareGrants;
 use super::tool_policy::{ToolDecision, ToolInitiator, ToolPolicyEvaluator};
@@ -476,7 +476,7 @@ fn classify(tool: &str, arguments: &serde_json::Value) -> (DirectoryOperation, S
             DirectoryOperation::Exec {
                 within: false,
                 enforced_boundary: false,
-                owner_approved: false,
+                approval: DirectoryApproval::not_asked(),
                 command,
             },
             text,

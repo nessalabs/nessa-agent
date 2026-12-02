@@ -12,7 +12,6 @@ use crate::application::mcp_apps::{
 use nessa_auth::domain::OrganizationId;
 use nessa_auth::domain::PrincipalId;
 use nessa_protocol::conversation::domain::ConversationId;
-use nessa_sdk::domain::agent_execution::executions::GrantInitiator;
 use nessa_sdk::domain::agent_execution::{
     executions::ExecutionId,
     prompts::{AppModelContext, McpAppSource},
@@ -34,6 +33,7 @@ fn person() -> ReviewAnswerer {
         principal_id: PrincipalId::new("person").unwrap(),
         surface_id: "desktop".into(),
         request_id: "answer-1".into(),
+        owner: true,
     }
 }
 
@@ -101,26 +101,12 @@ async fn each_change_to_the_open_reviews_is_told_and_nothing_else() {
     assert_eq!(count(), 2, "a review opened");
     let id = answered.permission_id.clone();
     assert_eq!(
-        reviews.answer(
-            "e1",
-            &id,
-            &key_of(&reviews, &id),
-            ALLOW,
-            person(),
-            &Initiation::owner()
-        ),
+        reviews.answer("e1", &id, &key_of(&reviews, &id), ALLOW, person()),
         ReviewAnswer::Ended
     );
     assert_eq!(count(), 3, "a review answered");
     assert_eq!(
-        reviews.answer(
-            "e1",
-            &id,
-            &key_of(&reviews, &id),
-            ALLOW,
-            person(),
-            &Initiation::owner()
-        ),
+        reviews.answer("e1", &id, &key_of(&reviews, &id), ALLOW, person()),
         ReviewAnswer::NotAnAppReview
     );
     reviews.withdraw("not-a-review");
@@ -218,14 +204,7 @@ async fn a_review_is_shown_with_its_app_origin_and_ends_as_answered() {
     );
     let id = waiting.permission_id.clone();
     assert_eq!(
-        reviews.answer(
-            "e1",
-            &id,
-            &key_of(&reviews, &id),
-            ALLOW,
-            person(),
-            &Initiation::owner()
-        ),
+        reviews.answer("e1", &id, &key_of(&reviews, &id), ALLOW, person()),
         ReviewAnswer::Ended
     );
     assert_eq!(
@@ -233,63 +212,6 @@ async fn a_review_is_shown_with_its_app_origin_and_ends_as_answered() {
         ReviewEnd::Allowed(person())
     );
     assert!(reviews.reviews().is_empty());
-}
-
-#[tokio::test]
-async fn only_the_owner_allows_a_folder_write_and_anyone_denies_it() {
-    let reviews = reviews();
-    let write = |reviews: &Arc<AppReviews>| {
-        reviews
-            .open(
-                EPOCH,
-                new_review_id(),
-                ReviewAsk::WriteFolder,
-                &app("i1"),
-                "nessa-agents",
-                "directory_write",
-                "{}",
-            )
-            .unwrap()
-    };
-    let allowed = write(&reviews);
-    let id = allowed.permission_id.clone();
-    let key = key_of(&reviews, &id);
-    assert_eq!(
-        reviews.answer(
-            "e1",
-            &id,
-            &key,
-            ALLOW,
-            person(),
-            &Initiation::grant(GrantInitiator::new("phone", 1).unwrap())
-        ),
-        ReviewAnswer::Stale
-    );
-    assert_eq!(
-        reviews.answer("e1", &id, &key, ALLOW, person(), &Initiation::owner()),
-        ReviewAnswer::Ended
-    );
-    assert_eq!(
-        allowed.ended(APP_REVIEW_DEADLINE).await,
-        ReviewEnd::Allowed(person())
-    );
-    let denied = write(&reviews);
-    let id = denied.permission_id.clone();
-    assert_eq!(
-        reviews.answer(
-            "e1",
-            &id,
-            &key_of(&reviews, &id),
-            DENY,
-            person(),
-            &Initiation::grant(GrantInitiator::new("phone", 1).unwrap())
-        ),
-        ReviewAnswer::Ended
-    );
-    assert_eq!(
-        denied.ended(APP_REVIEW_DEADLINE).await,
-        ReviewEnd::Denied(person())
-    );
 }
 
 #[tokio::test]
@@ -302,14 +224,7 @@ async fn a_denial_and_a_cancellation_both_deny() {
         cancelled.permission_id.clone(),
     );
     assert_eq!(
-        reviews.answer(
-            "e1",
-            &first,
-            &key_of(&reviews, &first),
-            DENY,
-            person(),
-            &Initiation::owner()
-        ),
+        reviews.answer("e1", &first, &key_of(&reviews, &first), DENY, person()),
         ReviewAnswer::Ended
     );
     assert_eq!(
@@ -332,27 +247,13 @@ async fn an_ended_review_is_no_longer_the_apps_and_a_wrong_answer_changes_nothin
     let waiting = open(&reviews, "i1").unwrap();
     let id = waiting.permission_id.clone();
     assert_eq!(
-        reviews.answer(
-            "e1",
-            &id,
-            &key_of(&reviews, &id),
-            ALLOW,
-            person(),
-            &Initiation::owner()
-        ),
+        reviews.answer("e1", &id, &key_of(&reviews, &id), ALLOW, person()),
         ReviewAnswer::Ended
     );
     // Ended: the identity names no open app review, so it is the agent's to
     // answer — which answers it stale itself — and nothing happens here.
     assert_eq!(
-        reviews.answer(
-            "e1",
-            &id,
-            &key_of(&reviews, &id),
-            DENY,
-            person(),
-            &Initiation::owner()
-        ),
+        reviews.answer("e1", &id, &key_of(&reviews, &id), DENY, person()),
         ReviewAnswer::NotAnAppReview
     );
     assert_eq!(
@@ -369,8 +270,7 @@ async fn an_ended_review_is_no_longer_the_apps_and_a_wrong_answer_changes_nothin
             &other_id,
             &key_of(&reviews, &other_id),
             ALLOW,
-            person(),
-            &Initiation::owner()
+            person()
         ),
         ReviewAnswer::Stale
     );
@@ -380,8 +280,7 @@ async fn an_ended_review_is_no_longer_the_apps_and_a_wrong_answer_changes_nothin
             &other_id,
             &key_of(&reviews, &other_id),
             "maybe",
-            person(),
-            &Initiation::owner()
+            person()
         ),
         ReviewAnswer::Stale
     );
@@ -389,14 +288,7 @@ async fn an_ended_review_is_no_longer_the_apps_and_a_wrong_answer_changes_nothin
     // shown: an answer naming another key is stale, and it waits on.
     for stale in ["0".repeat(32), key_of(&reviews, &id)] {
         assert_eq!(
-            reviews.answer(
-                "e1",
-                &other_id,
-                &stale,
-                ALLOW,
-                person(),
-                &Initiation::owner()
-            ),
+            reviews.answer("e1", &other_id, &stale, ALLOW, person()),
             ReviewAnswer::Stale
         );
         assert_eq!(
@@ -415,14 +307,7 @@ fn an_agents_review_is_the_agents_whatever_it_is_named() {
     let reviews = reviews();
     for name in ["1", "app-1", "app-6f1d6c0e-8f8c-4a52-9b8e-1f6c3d2a4b5c"] {
         assert_eq!(
-            reviews.answer(
-                "e1",
-                name,
-                &key_of(&reviews, name),
-                ALLOW,
-                person(),
-                &Initiation::owner()
-            ),
+            reviews.answer("e1", name, &key_of(&reviews, name), ALLOW, person()),
             ReviewAnswer::NotAnAppReview,
             "{name}"
         );
@@ -449,14 +334,7 @@ async fn an_answer_at_the_deadline_is_what_the_review_ended_with() {
         let reviews = reviews.clone();
         async move {
             tokio::time::sleep(deadline).await;
-            reviews.answer(
-                "e1",
-                &id,
-                &key_of(&reviews, &id),
-                ALLOW,
-                person(),
-                &Initiation::owner(),
-            )
+            reviews.answer("e1", &id, &key_of(&reviews, &id), ALLOW, person())
         }
     };
     let (end, answered) = tokio::join!(waiting.ended(deadline), answering);
@@ -562,14 +440,7 @@ async fn a_wait_dropped_before_its_review_ended_withdraws_it_as_the_apps() {
     let _ = wait.await;
     assert!(reviews.reviews().is_empty());
     assert_eq!(
-        reviews.answer(
-            "e1",
-            &id,
-            &key_of(&reviews, &id),
-            ALLOW,
-            person(),
-            &Initiation::owner()
-        ),
+        reviews.answer("e1", &id, &key_of(&reviews, &id), ALLOW, person()),
         ReviewAnswer::NotAnAppReview
     );
 }
@@ -1192,8 +1063,7 @@ async fn every_message_is_its_own_review_and_allowing_one_allows_no_other() {
             &answered.permission_id,
             &answered.review,
             ALLOW,
-            person(),
-            &Initiation::owner()
+            person()
         ),
         ReviewAnswer::Ended
     );

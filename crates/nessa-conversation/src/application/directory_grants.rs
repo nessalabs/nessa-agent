@@ -48,9 +48,39 @@ pub trait DirectoryPolicyEvaluator: Send + Sync {
     ) -> Result<DirectoryPolicyAnswer, DirectoryPolicyError>;
 }
 
+/// How the review of one call ended, and who answered it: facts the folder
+/// policy decides on and the decision record keeps.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct DirectoryApproval {
+    /// The review's key; empty when none was opened.
+    pub review: String,
+    /// `allowed`, `denied`, `expired`, `withdrawn` or `not_asked`.
+    pub answer: &'static str,
+    /// Who answered; `None` when nobody did.
+    pub answerer: Option<DirectoryAnswerer>,
+}
+
+impl DirectoryApproval {
+    pub fn not_asked() -> Self {
+        Self {
+            review: String::new(),
+            answer: "not_asked",
+            answerer: None,
+        }
+    }
+}
+
+/// The principal that answered a review, and whether it answered as this
+/// computer's owner.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct DirectoryAnswerer {
+    pub principal: String,
+    pub owner: bool,
+}
+
 /// The facts of one operation. `within` is what the no-follow walk from the
-/// granted folder's handle found; `owner_approved` is whether this
-/// computer's owner allowed this exact call.
+/// granted folder's handle found; `approval` is how this exact call's review
+/// ended.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum DirectoryOperation {
     Read {
@@ -58,12 +88,12 @@ pub enum DirectoryOperation {
     },
     Write {
         within: bool,
-        owner_approved: bool,
+        approval: DirectoryApproval,
     },
     Exec {
         within: bool,
         enforced_boundary: bool,
-        owner_approved: bool,
+        approval: DirectoryApproval,
         command: DirectoryCommand,
     },
     /// Any other tool a constrained turn asks for: a native file or search
@@ -78,6 +108,13 @@ impl DirectoryOperation {
             Self::Write { .. } => "write",
             Self::Exec { .. } => "exec",
             Self::Tool => "tool",
+        }
+    }
+
+    pub fn approval(&self) -> Option<&DirectoryApproval> {
+        match self {
+            Self::Write { approval, .. } | Self::Exec { approval, .. } => Some(approval),
+            Self::Read { .. } | Self::Tool => None,
         }
     }
 }
@@ -126,7 +163,7 @@ pub struct DirectoryCall {
 /// One decision, as it is recorded: the subject, the constraint revision it
 /// was decided under (`None`: never held a grant), the operation, what it
 /// named (a path, the original command text, or a tool), Cedar's answer and
-/// the deciding policy ids, and the call.
+/// the deciding policy ids, the review it was decided on, and the call.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct DirectoryDecisionRecord {
     pub subject: DirectorySubject,
@@ -136,6 +173,7 @@ pub struct DirectoryDecisionRecord {
     pub allowed: bool,
     pub policy_ids: Vec<String>,
     pub reason: Option<String>,
+    pub approval: Option<DirectoryApproval>,
     pub call: DirectoryCall,
 }
 
@@ -352,6 +390,7 @@ impl DirectoryAccess {
             allowed,
             policy_ids: policy_ids.clone(),
             reason,
+            approval: operation.approval().cloned(),
             call: call.clone(),
         });
         Decided {
@@ -381,6 +420,7 @@ impl DirectoryAccess {
             allowed: false,
             policy_ids: Vec::new(),
             reason: Some("ran without asking, outside Nessa's gate".to_owned()),
+            approval: None,
             call: call.clone(),
         });
     }

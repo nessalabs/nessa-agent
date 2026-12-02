@@ -17,7 +17,8 @@ struct DirectoryPolicyFacts<'a> {
     operation: &'a str,
     within: bool,
     enforced_exec_boundary: bool,
-    owner_approved: bool,
+    approval: &'a str,
+    approver: &'a str,
     program: &'a str,
     argv: &'a [Box<str>],
 }
@@ -35,25 +36,28 @@ impl DirectoryPolicyEvaluator for CedarDirectoryPolicyEvaluator {
             return Err(DirectoryPolicyError::InvalidFacts);
         }
         let none: &[Box<str>] = &[];
-        let (within, enforced_exec_boundary, owner_approved, program, argv) = match operation {
-            DirectoryOperation::Read { within } => (*within, false, false, "", none),
-            DirectoryOperation::Write {
-                within,
-                owner_approved,
-            } => (*within, false, *owner_approved, "", none),
+        let (within, enforced_exec_boundary, program, argv) = match operation {
+            DirectoryOperation::Read { within } | DirectoryOperation::Write { within, .. } => {
+                (*within, false, "", none)
+            }
             DirectoryOperation::Exec {
                 within,
                 enforced_boundary,
-                owner_approved,
                 command,
+                ..
             } => (
                 *within,
                 *enforced_boundary,
-                *owner_approved,
                 command.program(),
                 command.argv(),
             ),
-            DirectoryOperation::Tool => (false, false, false, "", none),
+            DirectoryOperation::Tool => (false, false, "", none),
+        };
+        let approval = operation.approval();
+        let approver = match approval.and_then(|approval| approval.answerer.as_ref()) {
+            Some(answerer) if answerer.owner => "owner",
+            Some(_) => "other",
+            None => "none",
         };
         evaluate(
             constraint,
@@ -61,7 +65,8 @@ impl DirectoryPolicyEvaluator for CedarDirectoryPolicyEvaluator {
                 operation: operation.name(),
                 within,
                 enforced_exec_boundary,
-                owner_approved,
+                approval: approval.map_or("not_asked", |approval| approval.answer),
+                approver,
                 program,
                 argv,
             },
@@ -107,7 +112,8 @@ fn evaluate(
                 attr("within"),
                 attr("exec"),
                 attr("enforced_exec_boundary"),
-                attr("owner_approved"),
+                json!({"==":{"left":attr("approval"),"right":{"Value":"allowed"}}}),
+                json!({"==":{"left":attr("approver"),"right":{"Value":"owner"}}}),
             ];
             if !rule.argv().is_empty() {
                 conditions
@@ -138,7 +144,7 @@ fn evaluate(
     }
     let mut context = json!({
         "live":live,"within":facts.within,"enforced_exec_boundary":facts.enforced_exec_boundary,
-        "owner_approved":facts.owner_approved,
+        "approval":facts.approval,"approver":facts.approver,
         "read":capabilities[0],"write":capabilities[1],"exec":capabilities[2],
         "operation":facts.operation,"program":facts.program,"argc":facts.argv.len(),
     });

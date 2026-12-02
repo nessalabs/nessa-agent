@@ -2,7 +2,8 @@
 //! decision records: one file, one connection, every grant change committed
 //! with its journal row.
 use crate::application::{
-    DirectoryChange, DirectoryDecisionRecord, DirectoryGrantStore, DirectoryStoreError,
+    DirectoryApproval, DirectoryChange, DirectoryDecisionRecord, DirectoryGrantStore,
+    DirectoryStoreError,
 };
 use crate::domain::{
     DirectoryCapabilities, DirectoryCommandRule, DirectoryConstraint, DirectoryGrant,
@@ -182,10 +183,11 @@ impl DirectoryGrantStore for SqliteDirectoryGrants {
         let connection = self.connection.lock().unwrap_or_else(|p| p.into_inner());
         connection
             .execute(
-                "INSERT INTO directory_decisions (subject_kind, subject_id, revision, operation, target, allowed, policy_ids, reason, conversation, call, initiator, surface, decided_at_ms) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13)",
+                "INSERT INTO directory_decisions (subject_kind, subject_id, revision, operation, target, allowed, policy_ids, reason, approval, conversation, call, initiator, surface, decided_at_ms) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14)",
                 params![
                     kind(&record.subject), record.subject.id(), record.revision, record.operation,
                     record.target, record.allowed, json!(record.policy_ids).to_string(), record.reason,
+                    record.approval.as_ref().map(approval_json),
                     record.call.conversation, record.call.call, record.call.initiator, record.call.surface,
                     self.now(),
                 ],
@@ -241,6 +243,19 @@ fn current(
 }
 
 /// A stored row the domain refuses is damage, never a live grant.
+/// A review's outcome as its record keeps it.
+fn approval_json(approval: &DirectoryApproval) -> String {
+    json!({
+        "review": approval.review,
+        "answer": approval.answer,
+        "answerer": approval.answerer.as_ref().map(|answerer| json!({
+            "principal": answerer.principal,
+            "owner": answerer.owner,
+        })),
+    })
+    .to_string()
+}
+
 fn constraint_of(row: &Row<'_>, at: usize) -> Result<DirectoryConstraint, DirectoryStoreError> {
     let read = || -> Option<DirectoryConstraint> {
         let revision: i64 = row.get(at).ok()?;

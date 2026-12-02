@@ -1,7 +1,7 @@
 use super::*;
 use crate::application::{
-    DirectoryAccess, DirectoryCall, DirectoryCommand, DirectoryOperation,
-    MAX_PENDING_DIRECTORY_RECORDS,
+    DirectoryAccess, DirectoryAnswerer, DirectoryApproval, DirectoryCall, DirectoryCommand,
+    DirectoryOperation, MAX_PENDING_DIRECTORY_RECORDS,
 };
 use crate::domain::DirectoryCapability;
 use crate::infrastructure::CedarDirectoryPolicyEvaluator;
@@ -198,7 +198,14 @@ fn command_rules_survive_reopen_and_a_denied_program_names_its_matcher() {
     let rm = DirectoryOperation::Exec {
         within: true,
         enforced_boundary: true,
-        owner_approved: true,
+        approval: DirectoryApproval {
+            review: "review-1".into(),
+            answer: "allowed",
+            answerer: Some(DirectoryAnswerer {
+                principal: "owner".into(),
+                owner: true,
+            }),
+        },
         command: DirectoryCommand::new("rm".into(), vec!["-rf".into()]).unwrap(),
     };
     let refused = access.decide_and_audit(&receiver("a"), &rm, "rm -rf", &call(), None);
@@ -207,6 +214,20 @@ fn command_rules_survive_reopen_and_a_denied_program_names_its_matcher() {
     let recorded = decisions(root.path());
     assert_eq!(recorded[0].1, "rm -rf");
     assert!(recorded[0].3.contains("directory.command.0.forbid"));
+    let approval: String = Connection::open(root.path().join("directory-grants.sqlite3"))
+        .unwrap()
+        .query_row("SELECT approval FROM directory_decisions", [], |row| {
+            row.get(0)
+        })
+        .unwrap();
+    assert_eq!(
+        serde_json::from_str::<serde_json::Value>(&approval).unwrap(),
+        serde_json::json!({
+            "review": "review-1",
+            "answer": "allowed",
+            "answerer": {"principal": "owner", "owner": true},
+        })
+    );
 }
 
 #[test]

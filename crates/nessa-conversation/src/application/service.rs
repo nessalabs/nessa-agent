@@ -5780,7 +5780,7 @@ impl ConversationService {
     ) -> Result<(), ConversationError> {
         let service = self.clone();
         let caller = access;
-        let answered_by = answerer_of(&actor)?;
+        let answered_by = answerer_of(&actor, matches!(initiation.initiator(), Initiator::Owner))?;
         supervised(async move {
             let _admission = service.admit().await?;
             let execution_id =
@@ -5803,14 +5803,10 @@ impl ConversationService {
             }
             let live = service.resolve_holding_reviews(&id, &caller).await?;
             // An app's review first: it is the gateway's own, not the agent's.
-            match live.app_reviews.answer(
-                &execution,
-                &permission,
-                &review,
-                &option,
-                answered_by,
-                &initiation,
-            ) {
+            match live
+                .app_reviews
+                .answer(&execution, &permission, &review, &option, answered_by)
+            {
                 ReviewAnswer::Ended => return Ok(()),
                 ReviewAnswer::Stale => return Err(AgentError::StalePermission.into()),
                 ReviewAnswer::NotAnAppReview => {}
@@ -5950,7 +5946,7 @@ impl ConversationService {
     ) -> Result<(), ConversationError> {
         let service = self.clone();
         let caller = access;
-        let answered_by = answerer_of(&actor)?;
+        let answered_by = answerer_of(&actor, false)?;
         supervised(async move {
             let _admission = service.admit().await?;
             if reason.len() > 1024 {
@@ -8022,12 +8018,15 @@ fn initiator_of(actor: &ActionContext) -> McpAppInitiator {
 }
 
 /// Who answered an app's review: the caller of `conversation.answer`.
-fn answerer_of(actor: &ActionContext) -> Result<ReviewAnswerer, ConversationError> {
+/// Who answered a review: `owner` when the answer came as this computer's
+/// owner's, not a granted peer's.
+fn answerer_of(actor: &ActionContext, owner: bool) -> Result<ReviewAnswerer, ConversationError> {
     Ok(ReviewAnswerer {
         principal_id: PrincipalId::new(actor.principal_id())
             .map_err(|_| ConversationError::InvalidInput)?,
         surface_id: actor.surface_id().to_owned(),
         request_id: actor.request_id().to_owned(),
+        owner,
     })
 }
 
@@ -8036,6 +8035,7 @@ fn answerer(caller: &ConversationCaller) -> ReviewAnswerer {
         principal_id: caller.principal_id.clone(),
         surface_id: caller.surface_id.clone(),
         request_id: caller.action_id.clone(),
+        owner: false,
     }
 }
 

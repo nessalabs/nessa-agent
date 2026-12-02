@@ -401,9 +401,9 @@ pub mod background_tasks;
 
 mod directory_grants;
 pub use directory_grants::{
-    Decided, DirectoryAccess, DirectoryCall, DirectoryChange, DirectoryCommand,
-    DirectoryDecisionRecord, DirectoryDenialReason, DirectoryEntry, DirectoryFiles,
-    DirectoryGrantStore, DirectoryOperation, DirectoryPolicyAnswer, DirectoryPolicyError,
-    DirectoryPolicyEvaluator, DirectoryStoreError, WalkRefusal, WalkedPath,
+    Decided, DirectoryAccess, DirectoryAnswerer, DirectoryApproval, DirectoryCall, DirectoryChange,
+    DirectoryCommand, DirectoryDecisionRecord, DirectoryDenialReason, DirectoryEntry,
+    DirectoryFiles, DirectoryGrantStore, DirectoryOperation, DirectoryPolicyAnswer,
+    DirectoryPolicyError, DirectoryPolicyEvaluator, DirectoryStoreError, WalkRefusal, WalkedPath,
     MAX_PENDING_DIRECTORY_RECORDS,
 };

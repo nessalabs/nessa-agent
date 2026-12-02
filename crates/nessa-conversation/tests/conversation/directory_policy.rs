@@ -1,8 +1,8 @@
 use super::CedarDirectoryPolicyEvaluator;
 use crate::{
     application::{
-        DirectoryCommand, DirectoryDenialReason, DirectoryOperation, DirectoryPolicyAnswer,
-        DirectoryPolicyError, DirectoryPolicyEvaluator,
+        DirectoryAnswerer, DirectoryApproval, DirectoryCommand, DirectoryDenialReason,
+        DirectoryOperation, DirectoryPolicyAnswer, DirectoryPolicyError, DirectoryPolicyEvaluator,
     },
     domain::{
         DirectoryCapabilities, DirectoryCapability, DirectoryCommandRule, DirectoryConstraint,
@@ -32,7 +32,7 @@ fn exec(within: bool, enforced_boundary: bool, argv: &[&str]) -> DirectoryOperat
     DirectoryOperation::Exec {
         within,
         enforced_boundary,
-        owner_approved: true,
+        approval: allowed_by(true),
         command: DirectoryCommand::new("fixture".into(), args(argv)).unwrap(),
     }
 }
@@ -45,7 +45,22 @@ fn observe(state: &DirectoryConstraint, operation: &DirectoryOperation) -> Direc
 fn write(within: bool, owner_approved: bool) -> DirectoryOperation {
     DirectoryOperation::Write {
         within,
-        owner_approved,
+        approval: if owner_approved {
+            allowed_by(true)
+        } else {
+            DirectoryApproval::not_asked()
+        },
+    }
+}
+
+fn allowed_by(owner: bool) -> DirectoryApproval {
+    DirectoryApproval {
+        review: "review-1".into(),
+        answer: "allowed",
+        answerer: Some(DirectoryAnswerer {
+            principal: if owner { "owner" } else { "peer" }.into(),
+            owner,
+        }),
     }
 }
 
@@ -125,6 +140,21 @@ fn cedar_requires_live_grant_inside_the_boundary_and_exact_path_capability() {
     // A write the owner did not allow, or outside the folder, is refused.
     assert_eq!(observe(&writer, &write(true, false)), default_denial());
     assert_eq!(observe(&writer, &write(false, true)), default_denial());
+    // Only an allow from this computer's owner counts: a peer's allow, or
+    // the owner's denial, is refused.
+    for approval in [
+        allowed_by(false),
+        DirectoryApproval {
+            answer: "denied",
+            ..allowed_by(true)
+        },
+    ] {
+        let operation = DirectoryOperation::Write {
+            within: true,
+            approval,
+        };
+        assert_eq!(observe(&writer, &operation), default_denial());
+    }
     // No tool other than Nessa's own is admitted under any grant.
     let every = live(
         &[

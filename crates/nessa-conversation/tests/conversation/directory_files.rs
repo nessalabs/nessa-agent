@@ -61,6 +61,21 @@ fn a_file_used_as_a_folder_is_not_a_folder() {
 }
 
 #[test]
+fn a_folder_moved_out_after_the_walk_is_refused() {
+    let (_dir, root) = folder();
+    std::fs::create_dir(format!("{root}/sub")).unwrap();
+    std::fs::write(format!("{root}/sub/a.txt"), b"inside").unwrap();
+    let walked = LocalDirectoryFiles.walk(&root, "sub/a.txt").unwrap();
+    std::fs::rename(format!("{root}/sub"), format!("{root}extra/sub")).unwrap();
+    assert_eq!(walked.write(b"x"), Err(WalkRefusal::Leaves));
+    assert_eq!(walked.read(1024), Err(WalkRefusal::Leaves));
+    assert_eq!(
+        std::fs::read(format!("{root}extra/sub/a.txt")).unwrap(),
+        b"inside"
+    );
+}
+
+#[test]
 fn a_symlinked_root_is_refused() {
     let (dir, root) = folder();
     let alias = dir.path().join("alias");
