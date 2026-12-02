@@ -288,6 +288,27 @@ impl DirectoryAccess {
         }
     }
 
+    /// Record a call the harness ran without asking: it ran outside this
+    /// gate, so it is recorded as not allowed, with that reason.
+    pub fn record_unasked(&self, subject: &DirectorySubject, tool: &str, call: &DirectoryCall) {
+        let revision = self
+            .store
+            .constraint(subject)
+            .ok()
+            .flatten()
+            .map(|constraint| constraint.revision());
+        self.record(DirectoryDecisionRecord {
+            subject: subject.clone(),
+            revision,
+            operation: DirectoryOperation::Tool.name(),
+            target: tool.to_owned(),
+            allowed: false,
+            policy_ids: Vec::new(),
+            reason: Some("ran without asking, outside Nessa's gate".to_owned()),
+            call: call.clone(),
+        });
+    }
+
     /// Write what was kept, oldest first, then `record`. `false` keeps it.
     fn record(&self, record: DirectoryDecisionRecord) -> bool {
         let mut pending = self.pending.lock().unwrap_or_else(|poisoned| poisoned.into_inner());

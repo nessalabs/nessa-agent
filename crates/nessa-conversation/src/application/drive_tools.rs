@@ -52,10 +52,13 @@ use super::ConversationFuture;
 use crate::domain::{ToolCall, ToolPolicy, ToolSource};
 use nessa_protocol::agents::AgentId;
 use nessa_protocol::conversation::domain::ConversationId;
+use nessa_sdk::application::agent_execution::agents::AgentError;
+use nessa_sdk::application::agent_execution::executions::ExecutionUpdate;
 use nessa_sdk::application::agent_execution::hooks::{
-    HookError, InvocationHook, InvocationObservationWindow, ProposedToolCall, ToolVerdict,
+    HookError, InvocationContext, InvocationHook, InvocationObservationWindow, ProposedToolCall,
+    ToolVerdict,
 };
-use nessa_sdk::domain::agent_execution::executions::{Initiation, Initiator};
+use nessa_sdk::domain::agent_execution::executions::{ExecutionOutcome, Initiation, Initiator};
 use nessa_sdk::domain::agent_execution::permissions::RefusalOutcome;
 use std::collections::VecDeque;
 use std::sync::{Arc, Mutex, OnceLock};
@@ -282,6 +285,62 @@ impl InvocationHook for DriveToolHook {
             },
         )
     }
+
+    /// Record, for a constrained subject, every call the harness ran
+    /// without asking: those ran outside Nessa's gate.
+    fn after_invocation(
+        &self,
+        context: &InvocationContext<'_>,
+        _: &Result<ExecutionOutcome, AgentError>,
+    ) -> Result<(), HookError> {
+        let (Some(directory), Some(initiation)) = (self.directory.get(), context.initiation)
+        else {
+            return Ok(());
+        };
+        let Some(subject) = directory_subject(initiation) else {
+            return Ok(());
+        };
+        if !directory.constrained(&subject) {
+            return Ok(());
+        }
+        let call = |id: &str| DirectoryCall {
+            conversation: self.conversation.clone(),
+            call: id.to_owned(),
+            initiator: subject.id().to_owned(),
+            surface: "agent".to_owned(),
+        };
+        for (id, name) in unasked_calls(&context.observations) {
+            directory.record_unasked(&subject, &bounded(name), &call(&id));
+        }
+        if !context.observations.is_complete() {
+            directory.record_unasked(&subject, "calls before the observed window", &call(""));
+        }
+        Ok(())
+    }
+}
+
+/// The calls `observations` saw run that were never asked about, by id and
+/// name, each once.
+pub fn unasked_calls(observations: &InvocationObservationWindow<'_>) -> Vec<(String, String)> {
+    let mut asked = Vec::new();
+    let mut ran: Vec<(String, String)> = Vec::new();
+    for event in observations.iter() {
+        match event.update() {
+            ExecutionUpdate::PermissionRequested { tool_id, .. } => {
+                asked.push(tool_id.as_str().to_owned())
+            }
+            ExecutionUpdate::Tool(tool) if !ran.iter().any(|(id, _)| id == tool.id().as_str()) => {
+                let name = tool.mcp_tool().map_or_else(
+                    || tool.title().clone().unwrap_or_default(),
+                    |mcp| format!("{}/{}", mcp.server(), mcp.tool()),
+                );
+                ran.push((tool.id().as_str().to_owned(), name));
+            }
+            _ => {}
+        }
+    }
+    ran.retain(|(id, _)| !asked.contains(id));
+    ran
 }
 
 /// The directory subject of a turn: the receiver a grant's turn runs as.

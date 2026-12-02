@@ -374,3 +374,37 @@ mod directory {
         assert_eq!(memory.records.lock().unwrap().len(), 2);
     }
 }
+
+mod unasked {
+    use super::*;
+    use nessa_sdk::application::agent_execution::executions::ExecutionEvent;
+    use nessa_sdk::domain::agent_execution::executions::ExecutionId;
+    use nessa_sdk::domain::agent_execution::tools::{ToolCallId, ToolCallUpdate};
+
+    fn ran(id: &str, title: &str) -> ExecutionEvent {
+        ExecutionEvent::new(
+            ExecutionId::new("turn").unwrap(),
+            ExecutionUpdate::Tool(ToolCallUpdate::new(
+                ToolCallId::new(id).unwrap(),
+                Some(title.into()),
+                None,
+                None,
+                None,
+                None,
+            )),
+        )
+    }
+
+    #[test]
+    fn every_unasked_call_in_a_turn_is_listed_once() {
+        let events = [ran("a", "Read notes.md"), ran("b", "Grep x"), ran("a", "Read notes.md")];
+        let window = InvocationObservationWindow::view(&events);
+        assert_eq!(
+            unasked_calls(&window),
+            [
+                ("a".to_owned(), "Read notes.md".to_owned()),
+                ("b".to_owned(), "Grep x".to_owned())
+            ]
+        );
+    }
+}
