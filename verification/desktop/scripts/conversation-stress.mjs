@@ -5002,7 +5002,19 @@ async function drivenUnderChangedRules(
       )
       return
     }
-    if (asked) {
+    if (!asked) {
+      let asking = false
+      await waitFor(async () => {
+        const current = await readWithReviews(run.client, conversationId)
+        asking ||= current.permissions.length > 0
+        const turn = current.messages.find((each) => each.userText === text)
+        return asking || (turn && ended(turn))
+      }, 60_000)
+      if (asking)
+        failures.push(
+          `revision ${policyRevision}, which denies every tool, asked the owner`,
+        )
+    } else {
       let view
       const waiting = await waitFor(async () => {
         view = await readWithReviews(run.client, conversationId)

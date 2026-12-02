@@ -125,13 +125,19 @@ fn cedar_requires_live_grant_inside_the_boundary_and_exact_path_capability() {
 fn cedar_matched_forbid_is_distinct_from_default_deny_as_the_rule_order_changes() {
     let allow = rule(DirectoryRuleEffect::Allow, &[]);
     let deny = rule(DirectoryRuleEffect::Deny, &["blocked*"]);
-    let orders = [vec![allow.clone(), deny.clone()], vec![deny, allow]];
-    for rules in orders.iter().chain(&orders).cloned() {
+    let orders = [
+        (
+            vec![allow.clone(), deny.clone()],
+            "directory.command.1.forbid",
+        ),
+        (vec![deny, allow], "directory.command.0.forbid"),
+    ];
+    for (rules, forbid) in orders.iter().chain(&orders).cloned() {
         let state = live(&[DirectoryCapability::Exec], rules);
         assert!(matches!(
             observe(&state, &exec(true, true, &["blocked-value"])),
             DirectoryPolicyAnswer::Deny(DirectoryDenialReason::MatchedForbids { policy_ids })
-                if policy_ids.len() == 1 && policy_ids[0].ends_with(".forbid")
+                if policy_ids.len() == 1 && &*policy_ids[0] == forbid
         ));
         assert!(matches!(
             observe(&state, &exec(true, true, &["ordinary", "second"])),

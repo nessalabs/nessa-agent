@@ -77,11 +77,9 @@ impl ToolPolicyEvaluator for CedarToolPolicyEvaluator {
             ToolInitiator::Grant { grant: id, policy } => {
                 let policies = match policy.tools() {
                     ToolChoice::Preset(_) => None,
-                    ToolChoice::Rules(rules) => {
-                        Some(self.grants.get(id.to_owned(), rules, || {
-                            Ok(Arc::new(self.bundle.with(grant_policies(id, rules)?)?))
-                        })?)
-                    }
+                    ToolChoice::Rules(rules) => Some(self.grants.get(id, rules, || {
+                        Ok(Arc::new(self.bundle.with(grant_policies(id, rules)?)?))
+                    })?),
                 };
                 let principal = grant(id, policy)?;
                 let policies = policies.as_deref().unwrap_or(self.bundle.policies());

@@ -1,6 +1,7 @@
 //! A validation kept for the exact input it looked at.
 //!
-//! A slot is one policy owner: a grant, or the one remembered rule set. It
+//! A slot is one policy owner: a Drive grant, the remembered rule set, or the
+//! directory rule set. It
 //! holds the input its policies were built from and what validating them
 //! gave. The same input reuses that answer; any other input is validated and
 //! replaces it, so a changed revision never reads the old answer. A slow
@@ -40,22 +41,24 @@ impl<S: Hash + Eq, K, V: Clone> Validated<S, K, V> {
     }
 
     /// `slot`'s answer for `key`, validating only when the slot holds another.
-    pub(crate) fn get<Q>(&self, slot: S, key: &Q, validate: impl FnOnce() -> V) -> V
+    pub(crate) fn get<T, Q>(&self, slot: &T, key: &Q, validate: impl FnOnce() -> V) -> V
     where
+        S: Borrow<T>,
+        T: Hash + Eq + ToOwned<Owned = S> + ?Sized,
         K: Borrow<Q>,
         Q: Eq + ToOwned<Owned = K> + ?Sized,
     {
-        if let Some((held, value)) = self.slots().get(&slot) {
+        if let Some((held, value)) = self.slots().get(slot) {
             if held.borrow() == key {
                 return value.clone();
             }
         }
         let value = validate();
         let mut slots = self.slots();
-        if slots.len() >= self.max && !slots.contains_key(&slot) {
+        if slots.len() >= self.max && !slots.contains_key(slot) {
             slots.clear();
         }
-        slots.insert(slot, (key.to_owned(), value.clone()));
+        slots.insert(slot.to_owned(), (key.to_owned(), value.clone()));
         value
     }
 

@@ -98,7 +98,7 @@ impl PermissionRulePolicyEvaluator for CedarPermissionRuleEvaluator {
             return Ok(RuleSettlement::Ask);
         }
         let bundle = BUNDLE.as_ref().map_err(|_| PermissionRuleUnavailable)?;
-        let policies = RULE_SETS.get((), rules, || {
+        let policies = RULE_SETS.get(&(), rules, || {
             let mut policies = bundle.policies.clone();
             for rule in rules {
                 policies

@@ -41,7 +41,7 @@ fn run(operations: &[(u8, u8)]) {
     for &(slot, key) in operations {
         let before = validations.get();
         let expects = model.expects_validation(slot, key);
-        let answer = cache.get(slot, &key, || {
+        let answer = cache.get(&slot, &key, || {
             validations.set(validations.get() + 1);
             Answer {
                 slot,
@@ -105,11 +105,11 @@ fn a_failed_validation_is_kept_for_its_input_and_dropped_for_the_next() {
             Ok(key)
         }
     };
-    assert_eq!(cache.get((), &0, || validate(0)), Err(()));
-    assert_eq!(cache.get((), &0, || validate(0)), Err(()));
+    assert_eq!(cache.get(&(), &0, || validate(0)), Err(()));
+    assert_eq!(cache.get(&(), &0, || validate(0)), Err(()));
     assert_eq!(calls.get(), 1);
-    assert_eq!(cache.get((), &1, || validate(1)), Ok(1));
-    assert_eq!(cache.get((), &0, || validate(0)), Err(()));
+    assert_eq!(cache.get(&(), &1, || validate(1)), Ok(1));
+    assert_eq!(cache.get(&(), &0, || validate(0)), Err(()));
     assert_eq!(calls.get(), 3);
 }
 
@@ -122,7 +122,7 @@ fn racing_revisions_never_answer_another_input() {
             std::thread::spawn(move || {
                 for round in 0..2_000_u32 {
                     let key = (round + thread) % 3;
-                    assert_eq!(cache.get((), &key, || key), key);
+                    assert_eq!(cache.get(&(), &key, || key), key);
                 }
             })
         })

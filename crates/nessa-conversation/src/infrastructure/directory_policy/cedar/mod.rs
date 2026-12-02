@@ -91,7 +91,7 @@ fn evaluate(
         }
         _ => (false, [false; 3], &[][..]),
     };
-    let policies = RULE_SETS.get((), rules, || command_policies(schema, base, rules))?;
+    let policies = RULE_SETS.get(&(), rules, || command_policies(schema, base, rules))?;
     let mut context = json!({
         "live":live,"within":facts.within,"enforced_exec_boundary":facts.enforced_exec_boundary,
         "read":capabilities[0],"write":capabilities[1],"exec":capabilities[2],
