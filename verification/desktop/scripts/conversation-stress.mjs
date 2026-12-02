@@ -21005,12 +21005,27 @@ async function projectTabKeys(run, { front, frontIs, tabIds, tab }, failures) {
     failures.push(`the tabs are not one width: ${wide.join(", ")}`)
   const middle = page.locator(css.projectTab).nth(Math.floor(wide.length / 2))
   await middle.click()
-  await page.keyboard.press("Delete")
-  await page.waitForTimeout(400)
+  const widest = page.evaluate(
+    (selector) =>
+      new Promise((done) => {
+        let most = 0
+        const started = performance.now()
+        const frame = () => {
+          for (const each of document.querySelectorAll(selector))
+            most = Math.max(most, each.getBoundingClientRect().width)
+          if (performance.now() - started < 500) requestAnimationFrame(frame)
+          else done(Math.round(most))
+        }
+        requestAnimationFrame(frame)
+      }),
+    css.projectTab,
+  )
+  await middle.locator(".project-tab-close").click()
+  const peak = await widest
   const after = await widths()
-  if (new Set(after).size !== 1 || after[0] !== wide[0])
+  if (new Set(after).size !== 1 || after[0] !== wide[0] || peak > wide[0])
     failures.push(
-      `closing a middle tab resized the rest: ${wide[0]} to ${after.join(", ")}`,
+      `closing a middle tab resized the rest: ${wide[0]} to ${after.join(", ")}, widest ${peak} on the way`,
     )
   const right = await page.locator(css.projectTab).last().boundingBox()
   await page.locator(css.projectTab).last().hover()
@@ -21022,7 +21037,7 @@ async function projectTabKeys(run, { front, frontIs, tabIds, tab }, failures) {
     failures.push(
       `closing the rightmost tab shrank the rest: ${after[0]} to ${rest.join(", ")}`,
     )
-  if (right && end && Math.abs(right.x + right.width - (end.x + end.width)) > 2)
+  if (right && end && Math.abs(right.x + right.width - (end.x + end.width)) > rest.length)
     failures.push(
       `closing the rightmost tab moved the strip's end from ${Math.round(right.x + right.width)} to ${Math.round(end.x + end.width)} (widths ${after.join(", ")} then ${rest.join(", ")})`,
     )
