@@ -1,40 +1,30 @@
-import { useState } from "react"
+import { Button } from "@nessa-ui/react/button"
 import {
   Questionnaire,
   QuestionnaireActions,
-  QuestionnaireChoice,
-  QuestionnaireChoices,
   QuestionnaireDescription,
   QuestionnaireHeader,
-  QuestionnaireInput,
-  QuestionnaireItem,
   QuestionnaireTitle,
 } from "@nessa-ui/react/questionnaire"
-import { questionAnswerReady, questionChoices } from "../../../../conversation"
-import { answerQuestion, retryReview } from "../../adapters/store/commands"
-import { useWorkspaceDispatch } from "../../adapters/store/hooks"
-import type { WorkspaceFailureReason } from "../../model/failure"
+import { retryReview } from "../../adapters/store/commands"
+import { useWorkspaceDispatch, useWorkspaceSelector } from "../../adapters/store/hooks"
+import { selectSession, selectWaitingDecisions } from "../../adapters/store/selectors"
+import { canDecline, entryOf, locked, pickWords } from "../../model/decisions-viewer"
 import type { TranscriptQuestion } from "../../model/transcript"
-import { failureCopy } from "../failure-copy"
+import { questionPages } from "../../model/waiting-decisions"
+import { agentName, agentOf } from "../../model/workspace-index"
+import { failureWords, useDecisionAnswersIfAny } from "../decisions/decision-answers"
+import { openDecisions } from "../decisions/decisions-view"
+import "./owner-ask.css"
 
 /**
- * A question the agent is waiting on, drawn where the conversation is.
- *
- * Answering authorises nothing. Skip declines the whole ask. A required
- * field needs one of its options; the shared check (`questionAnswerReady`)
- * is what holds Answer back, on this surface and the panel's.
- *
- * The card's own busy state covers the send. A second card joins that send
- * when it carries the same choices and initiator, and hears how it settled,
- * so a refusal enables both. A different answer, including Answer against
- * Skip, is not sent and is not reported as delivered. A session this window
- * is no longer showing answers `not-asked`; the card leaves, which is not
- * the source saying the question was already answered.
+ * A question the agent asked with its own question tool, as the chat says
+ * it: who asks, what it asks (each thing on its own line, with what the
+ * person decided so far), and Answer, which opens Needs you on it, one page
+ * per thing asked. Skip declines the whole question. Deciding and sending
+ * belong to the viewer (`decisions-viewer.ts`), the same one answer whichever
+ * surface the person used.
  */
-
-/** Shown when this card's answer is not the one already on its way. */
-const differentAnswerCopy = "A different answer is already on its way."
-
 export function QuestionCard({
   sessionId,
   question,
@@ -43,52 +33,12 @@ export function QuestionCard({
   question: TranscriptQuestion
 }) {
   const dispatch = useWorkspaceDispatch()
-  // Maps, not objects: the keys are the agent's own field names.
-  const [chosen, setChosen] = useState<ReadonlyMap<string, readonly string[]>>(
-    () => new Map(),
-  )
-  const [ownWords, setOwnWords] = useState<ReadonlyMap<string, string>>(() => new Map())
-  const [busy, setBusy] = useState(false)
-  const [dismissed, setDismissed] = useState(false)
-  const [failure, setFailure] = useState<WorkspaceFailureReason | null>(null)
-  const [differing, setDiffering] = useState(false)
-  const ready = questionAnswerReady(question.questions, chosen, ownWords)
-
-  const send = (
-    choices: { key: string; values: string[]; ownWords?: string }[] | null,
-  ) => {
-    setBusy(true)
-    setFailure(null)
-    setDiffering(false)
-    void dispatch(
-      answerQuestion({
-        sessionId,
-        executionId: question.executionId,
-        questionId: question.questionId,
-        choices,
-        initiator: "person",
-        key: question.key,
-      }),
-    ).then((outcome) => {
-      if (outcome.status === "sent") return
-      if (outcome.status === "not-asked") {
-        setDismissed(true)
-        return
-      }
-      setBusy(false)
-      if (outcome.status === "different") {
-        setDiffering(true)
-        return
-      }
-      setFailure(outcome.reason)
-    })
-  }
-
-  if (dismissed) return null
-
+  const answers = useDecisionAnswersIfAny()
+  const model = useWorkspaceSelector((state) => selectSession(state, sessionId)?.model)
+  const listed = useWorkspaceSelector(selectWaitingDecisions)
+  const key = question.key
   // Listed, but all it asks is still being read: nothing is offered to a
   // question nobody has seen (`TranscriptQuestion.loading`).
-  const key = question.key
   if (question.loading)
     return (
       <Questionnaire
@@ -118,93 +68,108 @@ export function QuestionCard({
       </Questionnaire>
     )
 
+  const agent = model ? agentName(agentOf(model)) : "The agent"
+  const pages = questionPages(question)
+  const item = pages[0]?.key
+  const queued = listed.filter(
+    (each) => each.sessionId === sessionId && item !== undefined && each.item === item,
+  )
+  const viewer = answers?.viewer
+  const decidedCount = viewer ? queued.filter((each) => locked(viewer, each)).length : 0
+  const others = new Set(
+    listed.filter((each) => each.sessionId !== sessionId).map((each) => each.item),
+  ).size
+  const going =
+    viewer !== undefined &&
+    item !== undefined &&
+    entryOf(viewer.flights, sessionId) === item
+  const failure =
+    viewer && item !== undefined ? entryOf(viewer.failures, item) : undefined
+  const skippable =
+    answers !== null &&
+    viewer !== undefined &&
+    item !== undefined &&
+    queued.length > 0 &&
+    canDecline(viewer, listed, sessionId, item)
+  const one = question.questions.length === 1
+  const line = [
+    one
+      ? `${question.questions[0]?.options.length ?? 0} choices`
+      : decidedCount
+        ? `${decidedCount} of ${question.questions.length} answered`
+        : undefined,
+    others ? `${others} more waiting` : undefined,
+  ]
+    .filter(Boolean)
+    .join(" · ")
   return (
     <Questionnaire
       aria-label={question.message}
-      aria-busy={busy}
-      className="workspace-question"
+      aria-busy={going}
+      className="decision-pointer"
       data-question={question.questionId}
     >
       <QuestionnaireHeader>
-        <QuestionnaireTitle>{question.message}</QuestionnaireTitle>
-      </QuestionnaireHeader>
-      {question.questions.map((field) => (
-        <QuestionnaireItem key={field.key} name={field.key}>
-          {question.questions.length > 1 || field.header ? (
-            <QuestionnaireTitle>{field.header ?? field.prompt}</QuestionnaireTitle>
-          ) : null}
-          {question.questions.length > 1 && field.header ? (
-            <QuestionnaireDescription>{field.prompt}</QuestionnaireDescription>
-          ) : null}
-          {question.questions.length > 1 && field.required ? (
-            <QuestionnaireDescription>Choose an answer</QuestionnaireDescription>
-          ) : null}
-          <QuestionnaireChoices
-            aria-required={field.required}
-            multiple={field.multiSelect}
-            value={[...(chosen.get(field.key) ?? [])]}
-            onValueChange={(value) =>
-              setChosen((current) => new Map(current).set(field.key, value))
-            }
-          >
-            {field.options.map((option) => (
-              <QuestionnaireChoice
-                key={option.value}
-                value={option.value}
-                disabled={busy}
-              >
-                {option.label}
-                {option.description ? (
-                  <QuestionnaireDescription>
-                    {option.description}
-                  </QuestionnaireDescription>
-                ) : null}
-              </QuestionnaireChoice>
-            ))}
-          </QuestionnaireChoices>
-          {field.freeText ? (
-            <QuestionnaireInput
-              name={`${field.key}_custom`}
-              aria-label={`Your own answer to: ${field.prompt}`}
-              placeholder="Or answer in your own words"
-              disabled={busy}
-              value={ownWords.get(field.key) ?? ""}
-              onChange={(event) =>
-                setOwnWords((current) =>
-                  new Map(current).set(field.key, event.target.value),
+        <div className="decision-pointer-head">
+          <p className="decision-pointer-who">
+            {one
+              ? `${agent} is asking you`
+              : `${agent} is asking you ${question.questions.length} questions`}
+          </p>
+          {one ? (
+            <QuestionnaireTitle>{question.questions[0]?.prompt}</QuestionnaireTitle>
+          ) : (
+            <ol className="decision-pointer-list" data-question-list="">
+              {question.questions.map((field, at) => {
+                const page = queued[at]
+                const lock =
+                  page && viewer ? entryOf(viewer.locks, page.ask.askId) : undefined
+                return (
+                  <li key={field.key} data-answered={lock ? "" : undefined}>
+                    <span className="decision-pointer-q">{field.prompt}</span>
+                    {lock && page ? (
+                      <span className="decision-pointer-a">
+                        {pickWords(page, lock.draft)}
+                      </span>
+                    ) : null}
+                  </li>
                 )
-              }
-            />
+              })}
+            </ol>
+          )}
+          {line ? (
+            <QuestionnaireDescription data-question-line="">
+              {line}
+            </QuestionnaireDescription>
           ) : null}
-        </QuestionnaireItem>
-      ))}
-      {failure ? (
+        </div>
+      </QuestionnaireHeader>
+      {failure && failure !== "sent" ? (
         <p className="workspace-question-failure" role="status">
-          {failureCopy(failure)}
-        </p>
-      ) : differing ? (
-        <p className="workspace-question-failure" role="status">
-          {differentAnswerCopy}
+          {failureWords[failure]}
         </p>
       ) : null}
-      <QuestionnaireActions className="workspace-question-actions">
-        <button
-          type="button"
-          className="workspace-button"
-          disabled={busy}
-          onClick={() => send(null)}
+      <QuestionnaireActions>
+        <Button
+          variant="secondary"
+          disabled={!skippable || going}
+          data-question-skip=""
+          onClick={() => {
+            const first = queued[0]
+            if (first && answers) void answers.answer(first, true)
+          }}
         >
           Skip
-        </button>
-        <button
-          type="button"
-          className="workspace-button"
-          data-primary
-          disabled={busy || !ready}
-          onClick={() => send(questionChoices(question.questions, chosen, ownWords))}
+        </Button>
+        <Button
+          disabled={going}
+          data-question-answer=""
+          onClick={() =>
+            openDecisions({ sessionId, ...(item === undefined ? {} : { askId: item }) })
+          }
         >
-          Answer
-        </button>
+          {decidedCount ? "Continue" : "Answer"}
+        </Button>
       </QuestionnaireActions>
     </Questionnaire>
   )

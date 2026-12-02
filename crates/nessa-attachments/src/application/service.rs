@@ -1325,9 +1325,6 @@ impl AttachmentService {
             .map(|_| ())
     }
 
-    /// [`Self::release`], keeping the holds on `kept`: the files the
-    /// conversation's own records still name, which a close leaves listed
-    /// and so leaves held.
     pub async fn release_all_but(
         &self,
         request: ReleaseRequest,

@@ -123,7 +123,7 @@ import {
  *   delete      another conversation is deleted from its row's More menu,
  *               once asked; the gateway refuses it as deleted, and neither
  *               list nor the window holds it
- *   swipe       with the rail on, the right panel open and every side
+ *   swipe       with the right panel open and every side
  *               column open, two-finger swipes left and right (one, a
  *               fling, two back to back) over the chat, the sidebar and
  *               the session list's head move no column: a sideways swipe
@@ -139,14 +139,16 @@ import {
  *               no failure and a Use Touch ID button that unlocks; changed
  *               fingerprints drop the copy and say so; the Settings switch
  *               turns it off and then rests
- *   rail        the side rail is turned on in Settings › Advanced ›
- *               Experimental and opened: the window's traffic lights stay
- *               where the host puts them above a compact rail; the top bar
- *               keeps its controls clear of them in every rail state; a message
- *               sent with the rail open is answered; closed, opened again,
- *               and turned off while open, the titlebar's controls go back to
- *               starting where the lights end; the chat's title in the pane's
- *               bar goes only between where it stood and where it lands
+ *   sidebarView the window draws no side rail (no rail, toggle or
+ *               data-rail, the workspace at the window's edge, the titlebar's
+ *               controls past the lights, no side rail switch in Settings);
+ *               nessa's mark at the sidebar's foot flips it to Places — Tasks
+ *               kept mounted but hidden, Devices the one row, its page a
+ *               cover over the content, which is inert, the lit tile moved,
+ *               "nessa Studio" unchanged — and back to Tasks; the panel
+ *               shown or hidden from the titlebar, and the Agents overview,
+ *               opened from Places turn the sidebar back to Tasks;
+ *               a message is still answered
  *   zoom        the sidebar's channels, section labels and Agents entry are
  *               each one row tall, their icons one icon wide and their words
  *               the row's size (the one row, `styles.css`), no smaller than
@@ -551,6 +553,7 @@ import {
   SHELL_REASON,
   WATCH_CALLS,
   ASK,
+  QUESTION,
   ACCESS,
   RAISE_REVIEWS,
   PROVIDER_REVIEW,
@@ -648,11 +651,14 @@ import {
 } from "./lib/stress-paired-catalogue.mjs"
 import {
   openStressConversation,
+  openPlace,
+  showTasks,
   selectedStressConversation,
   selectStressModel,
   clearStarredModels,
   chatIdentityTexts,
 } from "./lib/stress-conversation.mjs"
+import { projectChatWitness } from "./lib/stress-project-chats.mjs"
 import { phoneFilesVerifier, uploadedInputFiles } from "./lib/stress-input-files.mjs"
 import { observeGatewayRestarts } from "./lib/stress-restart.mjs"
 import {
@@ -906,7 +912,7 @@ async function untilView(run, conversationId, ready, seconds = 60) {
 const ended = (turn) => turnEnded(turn.status)
 
 /**
- * The `swipe` step's swipes, with the rail on and the wide table drawn in
+ * The `swipe` step's swipes, with the wide table drawn in
  * `message` (its scroller `port`) beside the wide code block `code`: a
  * sideways two-finger swipe moves no side column and not the right panel,
  * whether everything is open or the sidebars are folded, while the table
@@ -916,13 +922,12 @@ async function sidewaysSwipes(run, step, message, port, code, failures) {
   const page = run.page
   const columns = () =>
     page.evaluate(
-      ({ frame, workspace }) => ({
-        rail: document.querySelector(frame)?.dataset.rail,
+      (workspace) => ({
         panel: document.querySelector(workspace)?.dataset.panel,
         sidebar: document.querySelector(workspace)?.dataset.sidebar,
         list: document.querySelector(workspace)?.dataset.list,
       }),
-      { frame: css.workspaceWindow, workspace: css.workspace },
+      css.workspace,
     )
   // Every column open to start: the sidebar and the list by their keys.
   const start = await columns()
@@ -939,8 +944,7 @@ async function sidewaysSwipes(run, step, message, port, code, failures) {
     failures.push(`the side columns did not all open: ${JSON.stringify(await columns())}`)
     return
   }
-  // The rail as the window drew it beside the open panel.
-  const all = { ...open, rail: (await columns()).rail }
+  const all = open
   // Two fingers over the reply's words: `x` positive is the fingers
   // moving left (the Mac's natural scrolling, which Chromium assumes).
   // On Chromium the events go in through the browser's input with their
@@ -1072,7 +1076,7 @@ async function sidewaysSwipes(run, step, message, port, code, failures) {
   }
   // Over the reply's words a swipe either way moves nothing: one swipe, a
   // fling, two back to back, and one picking up as the last one's momentum
-  // fades. The rail and the right panel stay too.
+  // fades. The right panel stays too.
   const fling = [15, 15, 15, 15, 15, 15, 8, 4, 2, 1, 0.5]
   const fading = [15, 15, 15, 15, 15, 15, 12, 10, 8, 6, 5, 4, 3]
   const picking = [4, 8, 14, 18, 18, 18, 18, 18]
@@ -1163,44 +1167,6 @@ async function sidewaysSwipes(run, step, message, port, code, failures) {
 }
 
 /**
- * Turns the side rail preview on or off where a person does: Settings ›
- * Advanced › Experimental. Leaves Settings, back in the workspace.
- */
-async function setSideRail(page, on, failures) {
-  if (!(await page.$(css.settings))) await page.keyboard.press(keys.settings)
-  await page.locator(css.settingsCategory, { hasText: names.advanced }).click()
-  // A category with one tab draws no tab list.
-  const tab = page.locator(css.settingsTab, { hasText: names.experimental })
-  if (await tab.count()) await tab.click()
-  const toggle = page.locator(`${selectorFor.settingRow("side-rail")} [role='switch']`)
-  if ((await toggle.getAttribute("aria-checked")) !== String(on)) await toggle.click()
-  const switched = await waitFor(
-    async () => (await toggle.getAttribute("aria-checked")) === String(on),
-    5_000,
-  )
-  if (!switched) failures.push(`the side rail's switch did not turn ${on ? "on" : "off"}`)
-  const drawn = await waitFor(
-    async () => (await railLayout(page)).rail === (on ? "open" : "off"),
-    10_000,
-  )
-  if (!drawn) {
-    const now = await railLayout(page)
-    failures.push(
-      on && now.rail === "closed"
-        ? "the window had no room for the side rail"
-        : `under Settings the rail is ${now.rail}, not ${on ? "open" : "off"}`,
-    )
-  }
-  await page.getByRole("button", { name: names.leaveSettings }).first().click()
-  await page.waitForSelector(css.settings, { state: "detached", timeout: 10_000 })
-  const shown = await waitFor(
-    async () => (await page.locator(css.sideRailToggle).count()) === (on ? 1 : 0),
-    10_000,
-  )
-  if (!shown) failures.push(`the side rail's toggle is ${on ? "missing" : "still shown"}`)
-}
-
-/**
  * The expanded right panel is the chat in front's: its own tabs, or with
  * nothing open its note, no tab strip for the chats and no toggles for the
  * columns it covers. ⌘N docks it before the new session opens, so the
@@ -1232,56 +1198,6 @@ async function expandedForItsChat(run, failures) {
   if (await home.evaluate((node) => node.closest("[inert]") !== null))
     failures.push("the new session opened under the panel")
   await openStressConversation(page, run.main.id, run.main.title)
-}
-
-/**
- * "nessa Studio" belongs to whatever column holds the bottom-left corner, at
- * any width: with the sidebar folded the session list still holds it and the
- * words stay; only with the panes alone at the window's edge are they gone.
- * Leaves the columns as it found them.
- */
-async function studioWithTheCorner(page, failures) {
-  const shown = () =>
-    page.evaluate(
-      () =>
-        getComputedStyle(document.querySelector(".side-rail-studio") ?? document.body)
-          .visibility === "visible",
-    )
-  const column = (controls) =>
-    page.locator(`${css.titlebar} button[aria-controls="${controls}"]`)
-  const list = page.locator(
-    ["Hide", "Show"]
-      .map((verb) => `${css.titlebar} button[aria-label^="${verb} Session List"]`)
-      .join(", "),
-  )
-  const sidebar = column("workspace-sidebar")
-  // Hidden, it fades first and turns invisible at the fade's end: a "shown"
-  // read too soon after a change would see the fade. Settle, then read.
-  const expect = async (want, what) => {
-    await page.waitForTimeout(600)
-    if (!(await waitFor(async () => (await shown()) === want, 2000)))
-      failures.push(`"nessa Studio" is ${want ? "missing" : "shown"} ${what}`)
-  }
-  const open = async (button) =>
-    (await button.count()) > 0 && (await button.getAttribute("aria-expanded")) === "true"
-  const set = async (button, want) => {
-    if ((await button.count()) > 0 && (await open(button)) !== want) await button.click()
-  }
-  // Away from the window's left edge, where the pointer would peek the sidebar out.
-  const size = page.viewportSize()
-  if (size) await page.mouse.move(size.width / 2, size.height / 2)
-  const was = { sidebar: await open(sidebar), list: await open(list) }
-  await set(sidebar, true)
-  await expect(true, "beside the open sidebar")
-  await set(sidebar, false)
-  if ((await list.count()) > 0) {
-    await set(list, true)
-    await expect(true, "with the session list holding the corner")
-    await set(list, false)
-  }
-  await expect(false, "over the panes alone")
-  await set(list, was.list)
-  await set(sidebar, was.sidebar)
 }
 
 /** The macOS traffic lights end at x=76 (`traffic_lights.rs`). */
@@ -1319,7 +1235,7 @@ async function zoomedWindowHolds(page, zoom, failures) {
         frame: box ? [box.right, box.bottom] : null,
       }
     }, css.workspaceWindow)
-    const { at } = await railLayout(page)
+    const at = await titlebarStart(page)
     const fits =
       edges.frame !== null &&
       edges.scroll[0] <= edges.window[0] &&
@@ -1771,68 +1687,13 @@ async function oneWorkingSign(run, conversationId, failures) {
       .catch((error) => log(`working screenshot: ${error.message.split("\n")[0]}`))
 }
 
-/** The compact rail and the window bar keep separate geometry. */
-async function aroundTheLights(page, rail, failures) {
-  const near = (a, b) => Math.abs(a - b) <= 0.5
-  const holds = (now) =>
-    now.rail === rail &&
-    [now.at.workspace, now.at.inset, now.at.control].every(Number.isFinite) &&
-    near(now.at.control, now.at.inset) &&
-    now.at.control >= LIGHTS_END &&
-    (rail === "open"
-      ? near(now.at.workspace, now.at.railWidth) &&
-        near(now.at.railTop, now.at.barBottom) &&
-        near(now.at.railWidth, 64) &&
-        near(now.at.item, now.at.railWidth / 2) &&
-        // A narrow floating pill below the window bar, clear of the traffic
-        // lights and the window's edges, holding the items and the toggle,
-        // on the sidebar's material.
-        now.at.pill !== null &&
-        near(now.at.pill.width, 36) &&
-        now.at.railFill === now.at.sidebarFill &&
-        now.at.pill.top >= now.at.barBottom - 0.5 &&
-        now.at.pill.left > 0 &&
-        now.at.pill.bottom < now.at.windowBottom &&
-        now.at.pill.radius >= now.at.pill.width / 2 - 0.5 &&
-        near(now.at.pill.left + now.at.pill.width / 2, now.at.item) &&
-        now.at.itemTop > now.at.pill.top &&
-        // The corner row (the toggle and "nessa Studio") stands below it.
-        // Down to the corner: no more than the toggle's foot room below it.
-        now.at.windowBottom - now.at.pill.bottom <= 24 &&
-        now.at.toggleBottom < now.at.pill.bottom &&
-        // "nessa Studio" stands clear of the pill's edge.
-        now.at.words >= now.at.pill.left + now.at.pill.width + 8 - 0.5
-      : near(now.at.workspace, 0)) &&
-    // The toggle is nessa's mark: in the footer's mark slot, right before
-    // "nessa Studio", wherever the footer is drawn; at the corner otherwise.
-    (rail === "off" ||
-      (now.at.slot && now.at.toggleMiddle
-        ? near(now.at.toggleMiddle[0], now.at.slot[0]) &&
-          near(now.at.toggleMiddle[1], now.at.slot[1])
-        : near(now.at.toggle, now.at.itemColumn)))
-  if (await waitFor(async () => holds(await railLayout(page)), 10_000)) return true
-  const now = await railLayout(page)
-  failures.push(
-    `rail ${rail} (now ${now.rail}) below window bar: ` + JSON.stringify(now.at),
-  )
-  return false
-}
-
 /**
- * The rail's state and, from the window's left edge: its width, the middle of
- * its first item and of its toggle, where the workspace and its first card start,
- * the window controls' inset from it, and where its titlebar's first control
- * starts.
+ * Where the titlebar's first control starts, from the window's left edge, and
+ * the window controls' inset it should start at (the traffic lights' room).
  */
-function railLayout(page) {
+function titlebarStart(page) {
   return page.evaluate(
-    ({ frame, workspace, control, rail, item, toggle, titlebar }) => {
-      const box = (selector) => document.querySelector(selector)?.getBoundingClientRect()
-      const middle = (selector) => {
-        const at = box(selector)
-        return at ? at.left + at.width / 2 : NaN
-      }
-      // A length token may be a calc(): resolved by laying it out.
+    ({ frame, control }) => {
       const length = (inside, token) => {
         const probe = document.createElement("div")
         probe.style.cssText = `position:absolute;visibility:hidden;width:var(${token})`
@@ -1841,256 +1702,13 @@ function railLayout(page) {
         probe.remove()
         return width
       }
-      // The workspace's first column: the rounded box at its left edge (the
-      // docked sidebar, drawn flat but still cornered for its peek).
-      const card = (inside) => {
-        const left = inside.getBoundingClientRect().left
-        const x = left + length(inside, "--desktop-gutter") + 2
-        const panel = document
-          .elementsFromPoint(x, innerHeight / 2)
-          .find(
-            (e) =>
-              inside.contains(e) &&
-              parseFloat(getComputedStyle(e).borderTopLeftRadius) >= 8 &&
-              e.getBoundingClientRect().height > innerHeight / 2,
-          )
-        return panel?.getBoundingClientRect().left ?? NaN
-      }
-      const at = document.querySelector(workspace)
       return {
-        rail: document.querySelector(frame)?.dataset.rail,
-        at: {
-          railWidth: box(rail)?.width ?? NaN,
-          pill: (() => {
-            const shape = document.querySelector(`${rail} .side-rail-pill`)
-            const at = shape?.getBoundingClientRect()
-            return at && at.width > 0
-              ? {
-                  top: at.top,
-                  bottom: at.bottom,
-                  left: at.left,
-                  width: at.width,
-                  radius: parseFloat(getComputedStyle(shape).borderTopLeftRadius),
-                }
-              : null
-          })(),
-          itemTop: box(item)?.top ?? NaN,
-          // The fill each paints last (the sidebar's sits under its washes).
-          railFill: (() => {
-            const shape = document.querySelector(rail)
-            return shape ? getComputedStyle(shape).backgroundColor : null
-          })(),
-          sidebarFill: (() => {
-            const probe = document.createElement("div")
-            probe.style.background = "var(--desktop-sidebar-material)"
-            document.querySelector(frame)?.append(probe)
-            const fill = getComputedStyle(probe).backgroundColor
-            probe.remove()
-            return fill
-          })(),
-          item: middle(item),
-          toggle: box(toggle)?.left ?? NaN,
-          toggleBottom: box(toggle)?.bottom ?? NaN,
-          toggleTop: box(toggle)?.top ?? NaN,
-          words: box(".side-rail-studio .desktop-identity-words")?.left ?? NaN,
-          toggleMiddle: box(toggle)
-            ? [
-                box(toggle).left + box(toggle).width / 2,
-                box(toggle).top + box(toggle).height / 2,
-              ]
-            : null,
-          // The footer's mark slot the toggle stands in: the visible one, if any.
-          slot: (() => {
-            const found = [
-              ...document.querySelectorAll(".workspace-identity .desktop-identity-mark"),
-            ]
-              .filter(
-                (e) =>
-                  getComputedStyle(e).visibility !== "hidden" && !e.closest("[inert]"),
-              )
-              .map((e) => e.getBoundingClientRect())
-              .find((r) => r.width > 0 && r.left >= 0 && r.left < innerWidth)
-            return found
-              ? [found.left + found.width / 2, found.top + found.height / 2]
-              : null
-          })(),
-          windowBottom: innerHeight,
-          itemColumn: length(document.querySelector(frame), "--rail-column"),
-          railTop: box(rail)
-            ? box(rail).top +
-              parseFloat(getComputedStyle(document.querySelector(rail)).paddingTop)
-            : NaN,
-          barBottom: box(titlebar)?.bottom ?? NaN,
-          workspace: at.getBoundingClientRect().left,
-          card: card(at),
-          inset: length(document.querySelector(frame), "--desktop-window-controls-inset"),
-          control: box(control)?.left ?? NaN,
-        },
+        inset: length(document.querySelector(frame), "--desktop-window-controls-inset"),
+        control: document.querySelector(control)?.getBoundingClientRect().left ?? NaN,
       }
     },
-    {
-      frame: css.workspaceWindow,
-      workspace: css.workspace,
-      control: `${css.titlebar} button`,
-      titlebar: css.titlebar,
-      rail: css.sideRail,
-      item: `${css.sideRail} [data-rail-item]`,
-      toggle: css.sideRailToggle,
-    },
+    { frame: css.workspaceWindow, control: `${css.titlebar} button` },
   )
-}
-
-/**
- * Toggles the rail from the page and follows "nessa Studio" every frame: it
- * stands in the corner beside the toggle, 8px past the toggle's mark with the
- * rail closed and 20px with it open (clear of the pill), moving only
- * between the two. Settled, the toggle (with the rail closed) stands on
- * Agents' icon column. The first pane's name, in the chat's titlebar, goes
- * only between where it stood and where it lands, never past either: in the
- * window's corner it stands still while its pane moves under it, rather than
- * ride the pane's flight from under the window's controls and back.
- * Returns what it found wrong.
- */
-function footerThroughToggle(page) {
-  // The engine as Playwright launched it: every context's user agent claims
-  // Chrome on a Mac (`openPage`), so the page cannot tell WebKit by it.
-  const webkit = page.context().browser()?.browserType().name() === "webkit"
-  return page.evaluate(
-    async ([toggleSelector, webkit]) => {
-      const words = () =>
-        document.querySelector(".side-rail-studio .desktop-identity-words")
-      const name = () => document.querySelector(".split-panes-grid .workspace-pane-name")
-      const names = []
-      const toggle = document.querySelector(toggleSelector)
-      const mark = () => toggle.querySelector("svg").getBoundingClientRect()
-      const middle = (e) => {
-        const at = e.getBoundingClientRect()
-        return at.left + at.width / 2
-      }
-      const failures = []
-      if (!words()) failures.push(`no "nessa Studio" beside the rail's toggle`)
-      const seen = []
-      // Where the name stood before the toggle: a flight's first frame already
-      // draws the change.
-      const from = name()?.getBoundingClientRect().left
-      const started = performance.now()
-      toggle.click()
-      await new Promise((done) => {
-        const frame = () => {
-          if (words()) seen.push(words().getBoundingClientRect().left - mark().right)
-          if (name()) names.push(name().getBoundingClientRect().left)
-          if (performance.now() - started < 900) requestAnimationFrame(frame)
-          else done()
-        }
-        requestAnimationFrame(frame)
-      })
-      const off = seen.find((gap) => gap < 7.5 || gap > 20.5)
-      if (off !== undefined)
-        failures.push(
-          `"nessa Studio" stood ${off.toFixed(1)}px past the toggle's mark, not 8-20px`,
-        )
-      const want = toggle.getAttribute("aria-expanded") === "true" ? 20 : 8
-      const last = seen.at(-1)
-      if (last !== undefined && Math.abs(last - want) > 0.5)
-        failures.push(
-          `"nessa Studio" settled ${last.toFixed(1)}px past the toggle's mark, not ${want}px`,
-        )
-      if (from === undefined || !name())
-        failures.push("no pane name in the chat's titlebar")
-      const to = names.at(-1)
-      // Chromium holds the name within half a pixel. WebKit leaves a few
-      // (0.7, 1.3 and 2.5px seen in CI, never the same frame twice): the pane,
-      // its counter-scaled bar and the name each move on their own transform,
-      // and WebKit lands their sum a little off. Riding the pane's flight, as
-      // before this check, moves the name 32px or more.
-      const slack = webkit ? 4 : 1
-      const strayed = names.find(
-        (left) => left < Math.min(from, to) - slack || left > Math.max(from, to) + slack,
-      )
-      if (strayed !== undefined)
-        failures.push(
-          `the pane's name went to ${strayed.toFixed(1)}px, outside ${from.toFixed(1)}-${to.toFixed(1)}px, as the rail toggled (every frame: ${names.map((left) => left.toFixed(1)).join(" ")})`,
-        )
-      // Agents' icon is on screen only with the sidebar open.
-      const icon = document.querySelector(
-        '.workspace-window[data-sidebar="open"] .agents-overview-entry svg',
-      )
-      if (toggle.getAttribute("aria-expanded") === "false" && icon) {
-        const apart = middle(toggle) - middle(icon)
-        if (Math.abs(apart) > 0.5)
-          failures.push(
-            `the closed rail's toggle is ${apart.toFixed(1)}px off Agents' icon`,
-          )
-      }
-      return failures
-    },
-    [css.sideRailToggle, webkit],
-  )
-}
-
-/**
- * With the sidebar and the session list folded, the chat's pane stands alone
- * in the window's corner and its title stands past the window's controls.
- * Closing and opening the rail moves the pane under it; the title stays
- * where it is, every frame (`footerThroughToggle`), and the columns go back
- * as they were.
- */
-async function titleWithThePanesAlone(page, failures) {
-  const columns = () =>
-    page.evaluate((workspace) => {
-      const at = document.querySelector(workspace)
-      return { sidebar: at?.dataset.sidebar, list: at?.dataset.list }
-    }, css.workspace)
-  const before = await columns()
-  if (before.sidebar === "open") await page.keyboard.press(keys.toggleSidebar)
-  if (before.list === "open") await page.keyboard.press(keys.toggleSessionList)
-  const alone = await waitFor(
-    () =>
-      page.evaluate(
-        (workspace) =>
-          document.querySelector(workspace)?.hasAttribute("data-panes-alone"),
-        css.workspace,
-      ),
-    5_000,
-  )
-  if (!alone) {
-    failures.push(
-      `folding the side columns left the panes not alone: ${JSON.stringify(await columns())}`,
-    )
-    return
-  }
-  // Let the folds land before the rail moves the pane again.
-  await page.waitForTimeout(900)
-  const name = (left) => `${left?.toFixed(1)}px`
-  const where = () =>
-    page.evaluate(
-      () =>
-        document
-          .querySelector(".split-panes-grid .workspace-pane-name")
-          ?.getBoundingClientRect().left,
-    )
-  const start = await where()
-  for (const open of [false, true]) {
-    failures.push(
-      ...(await footerThroughToggle(page)).map((failure) => `panes alone: ${failure}`),
-    )
-    const now = await where()
-    if (start === undefined || now === undefined || Math.abs(now - start) > 0.5)
-      failures.push(
-        `with the panes alone and the rail ${open ? "open" : "closed"}, the chat's title stands at ${name(now)}, not ${name(start)}`,
-      )
-  }
-  if (before.sidebar === "open") await page.keyboard.press(keys.toggleSidebar)
-  if (before.list === "open") await page.keyboard.press(keys.toggleSessionList)
-  if (
-    !(await waitFor(async () => {
-      const now = await columns()
-      return now.sidebar === before.sidebar && now.list === before.list
-    }, 5_000))
-  )
-    failures.push(
-      `the side columns did not open back: ${JSON.stringify(await columns())}`,
-    )
 }
 
 /** The row of the conversation `conversationId` in the window's list. */
@@ -9794,48 +9412,141 @@ const steps = {
     }
   },
 
-  async rail(run, step, failures) {
+  async sidebarView(run, step, failures) {
     await run.exclusive(async () => {
-      await setSideRail(run.page, true, failures)
+      const page = run.page
+      const seen = await page.evaluate(
+        ({ frame, workspace }) => ({
+          rail:
+            document.querySelector(
+              ".side-rail, .side-rail-toggle, .side-rail-studio, [data-rail-item], [data-cover='rail-view']",
+            ) !== null,
+          mode: document.querySelector(frame)?.dataset.rail ?? null,
+          workspace: document.querySelector(workspace)?.getBoundingClientRect().left,
+        }),
+        { frame: css.workspaceWindow, workspace: css.workspace },
+      )
+      if (seen.rail) failures.push("the window still draws the side rail or its toggle")
+      if (seen.mode !== null) failures.push(`the window says data-rail=${seen.mode}`)
+      if (seen.workspace !== 0)
+        failures.push(`the workspace starts at ${seen.workspace}, not the window's edge`)
+      const at = await titlebarStart(page)
+      if (Math.abs(at.control - at.inset) > 0.5 || at.control < LIGHTS_END)
+        failures.push(
+          `the titlebar's first control starts at ${at.control}, not past the lights at ${at.inset}`,
+        )
+      if (!(await page.$(css.settings))) await page.keyboard.press(keys.settings)
+      await page.locator(css.settingsCategory, { hasText: names.advanced }).click()
+      const tab = page.locator(css.settingsTab, { hasText: names.experimental })
+      if (await tab.count()) await tab.click()
+      if (await page.locator(selectorFor.settingRow("side-rail")).count())
+        failures.push("Settings › Advanced › Experimental still offers the side rail")
+      await closeSettings(page)
+      // The mark flips the sidebar to Places, and Devices' page covers the content.
+      const sidebarState = () =>
+        page.evaluate(
+          ({ mark, tasks, place, cover, studio }) => {
+            const toggle = document.querySelector(mark)
+            const lit = (tile) => {
+              const rect = toggle?.querySelector(`.${tile}`)
+              return rect ? getComputedStyle(rect).fill !== "none" : false
+            }
+            const content = document.querySelector(".workspace-content")
+            return {
+              view: toggle?.getAttribute("data-view") ?? null,
+              pressed: toggle?.getAttribute("aria-pressed") ?? null,
+              lit: ["tile-a", "tile-b", "tile-c", "tile-d"].filter(lit),
+              tasksMounted: document.querySelector(tasks) !== null,
+              tasksHidden: document.querySelector(tasks)?.hidden ?? null,
+              places: [...document.querySelectorAll(place)].map((row) => ({
+                name: row.textContent?.trim(),
+                current: row.getAttribute("aria-current"),
+              })),
+              cover: document.querySelector(cover)?.getAttribute("data-place") ?? null,
+              covered: content?.hasAttribute("inert") ?? null,
+              studio: document.querySelector(studio)?.textContent?.trim() ?? null,
+            }
+          },
+          {
+            mark: css.sidebarViewToggle,
+            tasks: css.sidebarTasks,
+            place: css.sidebarPlace,
+            cover: css.placeView,
+            studio: css.studio,
+          },
+        )
+      const want = (label, now, expected) => {
+        for (const [key, value] of Object.entries(expected))
+          if (JSON.stringify(now[key]) !== JSON.stringify(value))
+            failures.push(
+              `${label}: ${key} is ${JSON.stringify(now[key])}, not ${JSON.stringify(value)}`,
+            )
+      }
+      const tasksView = {
+        view: "tasks",
+        pressed: "false",
+        lit: ["tile-b"],
+        tasksMounted: true,
+        tasksHidden: false,
+        places: [],
+        cover: null,
+        covered: false,
+        studio: "nessa Studio",
+      }
+      const placesView = {
+        view: "places",
+        pressed: "true",
+        lit: ["tile-c"],
+        tasksMounted: true,
+        tasksHidden: true,
+        places: [{ name: "Devices", current: "page" }],
+        cover: "devices",
+        covered: true,
+        studio: "nessa Studio",
+      }
+      const settled = async (expected) => {
+        await waitFor(async () => {
+          const now = await sidebarState(page)
+          return Object.entries(expected).every(
+            ([key, value]) => JSON.stringify(now[key]) === JSON.stringify(value),
+          )
+        }, 5_000)
+        return sidebarState(page)
+      }
+      want("on Tasks", await settled(tasksView), tasksView)
+      await openPlace(page, names.devicesPlace)
+      want("on Places", await settled(placesView), placesView)
+      await page.locator(css.devicesAddAction).waitFor({ timeout: 15_000 })
+      await page.locator(css.sidebarViewToggle).click()
+      want("back on Tasks", await settled(tasksView), tasksView)
+      // The mark again: Places opens on the place left.
+      await page.locator(css.sidebarViewToggle).click()
+      want("on Places again", await settled(placesView), placesView)
+      // The panel shown or hidden from the titlebar changes what the place
+      // covers, so the sidebar turns back to Tasks with the panel in reach.
+      const panelToggle = page.getByRole("button", { name: /^(Show|Hide) Panel/ })
+      await panelToggle.click()
+      want("after the panel toggled", await settled(tasksView), tasksView)
+      const panelInReach = await page.evaluate(
+        () => document.querySelector("#workspace-panel")?.closest("[inert]") ?? null,
+      )
+      // A hidden panel is inert by itself, so only a shown one is asked.
+      const panelShown = await page.getByRole("button", { name: /^Hide Panel/ }).count()
+      if (panelShown && panelInReach !== null)
+        failures.push("the panel shown from Places stayed under the place's cover")
+      await panelToggle.click()
+      await page.locator(css.sidebarViewToggle).click()
+      want("on Places after the panel", await settled(placesView), placesView)
+      // Whatever comes in front of the workspace turns the sidebar back to Tasks.
+      await page.keyboard.press(keys.overview)
+      // The overview covers the content itself, so only the sidebar is asked.
+      const overview = { view: "tasks", tasksHidden: false, cover: null }
+      want("after the Agents overview", await settled(overview), overview)
+      await page.keyboard.press("Escape")
+      await showTasks(page)
+      await openStressConversation(page, run.main.id, run.main.title)
       if (failures.length) return
-      const toggle = run.page.locator(css.sideRailToggle)
-      if ((await toggle.getAttribute("aria-disabled")) === "true") {
-        failures.push("the window had no room for the side rail")
-        return
-      }
-      // Open, closed, open again. Each open sends its own phrase: settled
-      // counts copies of one phrase, and the first send is already there.
-      let opened = 0
-      let place
-      for (const open of [true, false, true]) {
-        if ((await toggle.getAttribute("aria-expanded")) !== String(open))
-          failures.push(...(await footerThroughToggle(run.page)))
-        if (!(await aroundTheLights(run.page, open ? "open" : "closed", failures))) return
-        // The toggle stays under the pointer: opening or closing the rail
-        // moves what is beside it, never the toggle itself.
-        const box = await toggle.boundingBox()
-        const at = box && [box.x, box.y, box.width, box.height].map(Math.round).join()
-        place ??= at
-        if (at !== place)
-          failures.push(
-            `the rail's toggle moved to [${at}] with the rail ${open ? "open" : "closed"}, from [${place}]`,
-          )
-        // The workspace still takes a message with the rail beside it.
-        if (open && failures.length === 0) {
-          opened += 1
-          await steps.reply(
-            run,
-            opened === 1 ? step : { ...step, extra: " again" },
-            failures,
-          )
-        }
-      }
-      await studioWithTheCorner(run.page, failures)
-      await titleWithThePanesAlone(run.page, failures)
-      // Turned off with the rail open: the rail goes, and back from Settings
-      // the titlebar's controls start where the lights end again.
-      await setSideRail(run.page, false, failures)
-      await aroundTheLights(run.page, "off", failures)
+      await steps.reply(run, step, failures)
     })
   },
 
@@ -9855,7 +9566,7 @@ const steps = {
       // Never zoomed, or back at 100% after an earlier zoom step.
       if (start.root !== "1" || (start.stored !== null && start.stored !== "1"))
         failures.push(`the window started zoomed: ${JSON.stringify(start)}`)
-      const rest = (await railLayout(page)).at
+      const rest = await titlebarStart(page)
       // Zoomed to `zoom` by its key: the host is asked for it once, the root
       // says it once the host has, and it is remembered.
       const zoomed = async (key, zoom, asked) => {
@@ -9919,7 +9630,7 @@ const steps = {
         )
           return
         await sidebarOnTheRow(page, "back at 100%", failures)
-        const back = (await railLayout(page)).at
+        const back = await titlebarStart(page)
         if (Math.abs(back.control - rest.control) > 0.5)
           failures.push(
             `back at 100% the titlebar's first control starts at ${back.control}, not ${rest.control}`,
@@ -10609,7 +10320,7 @@ const steps = {
       name: `stress-chats-r${step.index ?? 0}-s${run.knobs.seed}`,
     })
     if (!made) return
-    const chats = []
+    const chats = new Map()
     for (const word of ["Beta", "Alpha"]) {
       const id = randomUUID()
       run.checked.push(id)
@@ -10621,51 +10332,49 @@ const steps = {
       const said = prompt(run, STRESS.reply, step, ` ${word}`)
       await run.client.conversation.submit(run.client.conversation.prepare(id, said))
       await settled(run, id, new Set(), said, "completed", failures)
-      chats.push(id)
+      chats.set(id, said)
     }
     if (failures.length) return
     await chooseLayout(page, "Issues")
     try {
       await page.locator(".issues-side").waitFor({ timeout: 15_000 })
+      const projectSelector = `${css.projectPage}[data-project="${made.channelId}"]`
+      const project = page.locator(projectSelector)
+      const tabs = project.locator(css.projectTab)
       const tabIds = () =>
-        page
-          .locator(css.projectTab)
-          .evaluateAll((tabs) => tabs.map((each) => each.getAttribute("data-tab")))
+        tabs.evaluateAll((tabs) => tabs.map((each) => each.getAttribute("data-tab")))
       const front = () =>
-        page
+        project
           .locator(`${css.projectTab}[aria-selected="true"]`)
           .getAttribute("data-tab", { timeout: 2_000 })
           .catch(() => null)
-      const frontIs = (want) =>
-        waitFor(async () => {
-          const at = await front()
-          return typeof want === "function" ? want(at) : at === want
-        }, 10_000)
+      const frontIs = (want) => waitFor(async () => (await front()) === want, 10_000)
       await page
-        .locator(css.issuesProjectRow, { hasText: made.name })
-        .first()
+        .locator(css.issuesProjectRow, {
+          has: page.getByText(made.name, { exact: true }),
+        })
         .click({ timeout: 10_000 })
-      await page.locator(css.projectPage).waitFor({ timeout: 10_000 })
+      await project.waitFor({ timeout: 10_000 })
       if (await page.locator(".project-tabs-name").count())
         failures.push("the tab strip still names the project")
       await openProjectTab(page, "Chats")
       if (!(await frontIs("chats")))
         failures.push(`+ Chats left ${await front()} in front`)
-      const rows = page.locator(".project-chats-row")
+      const rows = project.locator(".project-chats-row")
       const listed = await waitFor(async () => (await rows.count()) >= 2, 15_000)
       if (!listed) {
         failures.push(`the Chats tab lists ${await rows.count()} chats, not the 2 made`)
         return
       }
-      const heading = await page.locator(".project-chats-title").innerText()
+      const heading = await project.locator(".project-chats-title").innerText()
       if (heading.trim() !== "Chats")
         failures.push(`the Chats heading reads ${JSON.stringify(heading)}, not "Chats"`)
       await projectChatsShot(run, "list")
-      const earlier = page.locator(
+      const earlier = project.locator(
         '.project-chats-group[data-group="earlier"] .project-chats-row',
       )
       await earlier.first().click()
-      const peek = page.locator(".project-peek")
+      const peek = project.locator(".project-peek")
       const peeked = await peek
         .waitFor({ timeout: 10_000 })
         .then(() => true)
@@ -10698,62 +10407,66 @@ const steps = {
       if (!shut) failures.push("Escape did not close the peek")
       if ((await front()) !== "chats")
         failures.push(`closing the peek left ${await front()} in front`)
-      await earlier.first().click()
-      await peek.waitFor({ timeout: 10_000 })
-      const opening = await peek.getAttribute("data-peek")
-      await page.getByRole("button", { name: "Open as a tab", exact: true }).click()
-      if (!(await frontIs((at) => at?.startsWith("chat:") ?? false)))
-        failures.push(`Open as a tab fronted ${await front()}, not a chat tab`)
+      const opening = await earlier.first().getAttribute("data-chat", { timeout: 10_000 })
+      const said = chats.get(opening)
+      if (said === undefined) {
+        failures.push(
+          `the chat picked for expansion was not made by this step: ${opening}`,
+        )
+        return
+      }
+      await earlier.and(project.locator(`[data-chat="${opening}"]`)).click()
+      const openedTab = `chat:${opening}`
+      const target = { projectSelector, openedTab, said, css }
+      const watch = await page.evaluateHandle(projectChatWitness, {
+        ...target,
+        arm: true,
+      })
+      let layout
+      let exposed
+      try {
+        await project
+          .locator(`.project-peek[data-peek="${opening}"]`)
+          .getByRole("button", { name: "Open as a tab", exact: true })
+          .click({ timeout: 10_000 })
+        const deadline = performance.now() + 10_000
+        layout = await page.waitForFunction((watch) => watch.sample, watch, {
+          timeout: 10_000,
+        })
+        const geometry = await layout.evaluate((sample) => sample.failures)
+        failures.push(...geometry)
+        if (!geometry.length) {
+          const remaining = deadline - performance.now()
+          if (remaining > 0)
+            exposed = await page.waitForFunction((watch) => watch.exposure, watch, {
+              timeout: remaining,
+            })
+          if (exposed)
+            failures.push(...(await exposed.evaluate((sample) => sample.failures)))
+          else
+            failures.push(
+              `the transcript for ${openedTab} did not expose its fixture message`,
+            )
+        }
+      } catch (error) {
+        if (error.name !== "TimeoutError") throw error
+        failures.push(
+          layout
+            ? `the transcript for ${openedTab} did not expose its fixture message`
+            : `Open as a tab did not render the transcript for ${openedTab} in its focused pane (front: ${await front()})`,
+        )
+      } finally {
+        try {
+          await watch.evaluate((observation) => observation.stop())
+        } finally {
+          await Promise.all([exposed?.dispose(), layout?.dispose(), watch.dispose()])
+        }
+      }
       const opened = await tabIds()
       if (opened.includes("chats"))
         failures.push(`opening a chat kept the Chats tab: ${JSON.stringify(opened)}`)
-      if (!opened.includes(`chat:${opening}`))
+      if (!opened.includes(openedTab))
         failures.push(`opening ${opening} left the tabs ${JSON.stringify(opened)}`)
-      await page
-        .locator(".project-chat .workspace-transcript")
-        .first()
-        .waitFor({ timeout: 10_000 })
-        .catch(() => {})
-      const layout = await page.evaluate(() => {
-        const box = (el) => el?.getBoundingClientRect() ?? null
-        const sheet = box(document.querySelector(".project-tab-body"))
-        const chat = document.querySelector(".project-chat")
-        const name = chat?.querySelector(".workspace-pane-name")
-        const close = chat?.querySelector('[aria-label^="Close Pane"]')
-        const menu = box(chat?.querySelector('[aria-label^="Pane Actions"]'))
-        const transcript = box(chat?.querySelector(".workspace-transcript"))
-        const tab = box(document.querySelector(".project-tab"))
-        const shown = (el) => !!el && el.getClientRects().length > 0
-        return {
-          sheet,
-          nameShown: shown(name),
-          closeShown: shown(close),
-          menu,
-          transcript,
-          tab,
-        }
-      })
-      if (!layout.sheet) failures.push("the chat tab's sheet is missing")
-      else {
-        if (layout.nameShown) failures.push("a chat tab still shows its pane name")
-        if (layout.closeShown) failures.push("a chat tab still shows the pane ×")
-        if (
-          !layout.menu ||
-          layout.sheet.right - layout.menu.right > 64 ||
-          layout.menu.top - layout.sheet.top > 32
-        )
-          failures.push(
-            `the pane menu is not in the sheet's top-right corner: ${JSON.stringify(layout.menu)} in ${JSON.stringify(layout.sheet)}`,
-          )
-        if (!layout.transcript || layout.transcript.top - layout.sheet.top > 24)
-          failures.push(
-            `the transcript starts ${layout.transcript ? Math.round(layout.transcript.top - layout.sheet.top) : "?"} px below the sheet's top`,
-          )
-        if (!layout.tab || Math.abs(layout.tab.left - layout.sheet.left) > 1)
-          failures.push(
-            `the first tab starts at ${layout.tab?.left}, the sheet at ${layout.sheet.left}`,
-          )
-      }
       await openProjectTab(page, "Chats")
       await frontIs("chats")
       const behindId = await page
@@ -11081,14 +10794,15 @@ const steps = {
       await openStressConversation(page, run.main.id, run.main.title)
       return
     }
+    const counter = view.locator("[data-decisions-of]")
     const counted = async () =>
-      /^Needs you(\d+) \/ (\d+)$/.exec(
-        ((await view.locator("[data-decisions-count]").textContent()) ?? "").trim(),
+      /^(\d+) \/ (\d+)$/.exec(
+        ((await counter.textContent().catch(() => "")) ?? "").replace(/\s+/g, " ").trim(),
       )
     const count = await counted()
     if (!count || Number(count[1]) < 1 || Number(count[1]) > Number(count[2]))
       failures.push(
-        `Needs you counts ${JSON.stringify(await view.locator("[data-decisions-count]").textContent())}`,
+        `Needs you counts ${JSON.stringify(await counter.textContent().catch(() => null))}`,
       )
     await measureDecisions(page, asked.askId, "in the Issues layout", failures)
     const total = Number(count?.[2] ?? 0)
@@ -11101,7 +10815,8 @@ const steps = {
       if (!(await waitFor(async () => (await onAsk.count()) === 1, 5_000)))
         failures.push("stepping back did not return to the issue's question")
     }
-    const link = onAsk.locator("[data-decisions-issue]")
+    // The issue link sits in the bar above the page in front.
+    const link = view.locator("[data-decisions-issue]")
     const linked = await waitFor(
       async () => (await link.textContent().catch(() => null)) === `Open task #${number}`,
       10_000,
@@ -11245,7 +10960,8 @@ const steps = {
       if (!shown && (await view.count())) await page.keyboard.press("Escape")
       return shown
     }, 20_000)
-    const link = onAsk.locator("[data-decisions-issue]")
+    // The issue link sits in the bar above the page in front.
+    const link = view.locator("[data-decisions-issue]")
     if (!reached || !(await link.count())) {
       failures.push("Needs you did not open on the issue's question with its issue link")
       await back()
@@ -11428,9 +11144,7 @@ const steps = {
     })
     if (!linked) return
     const page = run.page
-    await setSideRail(page, true, failures)
-    if (failures.length) return
-    await page.locator(selectorFor.railItem("devices")).click()
+    await openDevices(page)
     await page.locator(css.devicesAddAction).click()
     const kinds = await page
       .locator("[data-devices-add]")
@@ -11462,13 +11176,13 @@ const steps = {
       await page.getByRole("button", { name: "Back", exact: true }).click()
     }
     // Linking goes off first: the gateway starts again, and the window's
-    // changes after it (Agents, the rail off) are said on the new connection.
+    // changes after it (Settings closed) are said on the new connection.
     await run.exclusive(async () => {
       await openLinkedDevices(page)
       if (await switchLinking(run, false, failures)) await closeSettings(page)
     })
-    await page.locator(selectorFor.railItem("agents")).click()
-    await setSideRail(page, false, failures)
+    if (await page.$(css.settings)) await closeSettings(page)
+    await showTasks(page)
     await openStressConversation(page, run.main.id, run.main.title)
     // The restarted gateway holds the window again: an agent reads it.
     await windowRead(
@@ -13315,6 +13029,134 @@ const steps = {
     log(
       `issueDelivery step ${JSON.stringify({ issueId, old, next, delay, markers, asked })}`,
     )
+  },
+
+  /**
+   * An agent's own native question: the chat shows it as one card that says
+   * how many things it asks, Answer opens Needs you on its first page, each
+   * page is decided on its own and nothing goes until the last, then one
+   * answer carries every pick and the list row stops listing the question.
+   * An agent whose binding takes no questions is never offered them.
+   */
+  async question(run, step, failures) {
+    const conversationId = randomUUID()
+    run.checked.push(conversationId)
+    await run.client.conversation.create({ conversationId, agent: run.stack.agent })
+    const naming = prompt(run, STRESS.reply, step, " question")
+    await run.client.conversation.submit(
+      run.client.conversation.prepare(conversationId, naming),
+    )
+    const { view: named } = await settled(
+      run,
+      conversationId,
+      new Set(),
+      naming,
+      "completed",
+      failures,
+    )
+    if (failures.length) return
+    const seen = new Set(named?.messages.map((each) => each.executionId) ?? [])
+    const asking = prompt(run, STRESS.question, step)
+    await run.client.conversation.submit(
+      run.client.conversation.prepare(conversationId, asking),
+    )
+    if (run.stack.agent !== "claude") {
+      await settled(run, conversationId, seen, asking, "failed", failures)
+      return
+    }
+    const until = (locator, state = "visible") =>
+      locator
+        .waitFor({ state, timeout: 15_000 })
+        .then(() => true)
+        .catch(() => false)
+    const rowQuestions = async () => {
+      const { conversations } = await run.client.conversation.list({})
+      return conversations.find((each) => each.conversationId === conversationId)
+        ?.questions
+    }
+    const listed = await waitFor(async () => (await rowQuestions())?.length, 30_000)
+    if (!listed) {
+      failures.push("the list row does not list the agent's question")
+      return
+    }
+    const { page } = run
+    await openStressConversation(page, conversationId, await titleOf(run, conversationId))
+    const card = page.locator(".decision-pointer[data-question]")
+    if (!(await until(card))) {
+      failures.push("the chat does not show the agent's question as a card")
+      return
+    }
+    const said = (await card.innerText()).replace(/\s+/g, " ")
+    if (!said.includes(`is asking you ${QUESTION.fields.length} questions`))
+      failures.push(`the question card reads ${JSON.stringify(said)}`)
+    if ((await card.locator("input").count()) !== 0)
+      failures.push("the question card still holds a form")
+    for (const field of QUESTION.fields)
+      if (!said.includes(field.prompt))
+        failures.push(`the question card does not list ${JSON.stringify(field.prompt)}`)
+    await card.locator("[data-question-answer]").click()
+    const view = page.locator("[data-decisions-view]")
+    const pages = QUESTION.fields.map((field) =>
+      view.locator(`[data-decisions-decide]`, {
+        has: page.getByText(field.prompt, { exact: true }),
+      }),
+    )
+    if (!(await until(pages[0]))) {
+      failures.push("Answer did not open Needs you on the question's first page")
+      return
+    }
+    const first = await pages[0].getAttribute("data-decisions-decide")
+    await measureDecisions(page, first, "on a question's page", failures)
+    const picks = QUESTION.fields.map(
+      (field, index) => field.options[index % field.options.length],
+    )
+    for (const [index, field] of QUESTION.fields.entries()) {
+      const shown = pages[index]
+      if (!(await until(shown))) {
+        failures.push(`Needs you did not move on to ${JSON.stringify(field.prompt)}`)
+        return
+      }
+      const of = ((await shown.innerText()) ?? "").replace(/\s+/g, " ")
+      if (!of.includes(`${index + 1} of ${QUESTION.fields.length}`))
+        failures.push(
+          `the page for ${JSON.stringify(field.prompt)} does not say ${index + 1} of ${QUESTION.fields.length}`,
+        )
+      await shown.locator(`[data-decisions-choice="${picks[index].label}"] input`).click()
+      await shown.locator("[data-decisions-send]").click()
+      if (index < QUESTION.fields.length - 1) {
+        await sleep(300)
+        if (!(await rowQuestions())?.length)
+          failures.push("deciding one page sent the question before the last")
+      }
+    }
+    const { turn } = await settled(
+      run,
+      conversationId,
+      seen,
+      asking,
+      "completed",
+      failures,
+    )
+    const reply = turn ? JSON.stringify(turn) : ""
+    for (const pick of picks)
+      if (!reply.includes(pick.value))
+        failures.push(`the agent's answer does not carry ${JSON.stringify(pick.value)}`)
+    if (!(await waitFor(async () => !(await rowQuestions())?.length, 15_000)))
+      failures.push("the list row still lists the answered question")
+    const answered = view.locator("[data-decisions-answered]", {
+      hasText: picks.at(-1).label,
+    })
+    if (!(await until(answered)))
+      failures.push("Needs you does not list the answered question once it went")
+    const offered = await view
+      .locator("[data-decisions-decide]")
+      .evaluateAll(
+        (all, id) => all.some((each) => each.dataset.decisionsDecide === id),
+        first,
+      )
+    if (offered) failures.push("Needs you still offers the question that was answered")
+    await page.keyboard.press("Escape")
+    await openStressConversation(page, run.main.id, run.main.title)
   },
 
   async accessRequest(run, step, failures) {
@@ -17690,15 +17532,8 @@ const steps = {
       // can say anything about who took the swipe.
       await codeBlocksShowTheirCode(message, failures)
       if (failures.length) return
-      await setSideRail(page, true, failures)
-      if (failures.length) return
-      try {
-        const code = message.locator('[data-slot="code-block"]').nth(1)
-        await sidewaysSwipes(run, step, message, port, code, failures)
-      } finally {
-        // Back as the other steps expect it, whatever failed: the rail off.
-        await setSideRail(page, false, failures)
-      }
+      const code = message.locator('[data-slot="code-block"]').nth(1)
+      await sidewaysSwipes(run, step, message, port, code, failures)
     })
   },
 
@@ -18591,6 +18426,16 @@ async function mcpMenu(page, name, item) {
 }
 
 /** Opens Settings › Connections › Linked devices, as a person does. */
+/**
+ * Devices, the sidebar's place for the hub's machines and Add device, as a
+ * person reaches it: Settings closed, nessa's mark, then the Devices row.
+ */
+async function openDevices(page) {
+  if (await page.$(css.settings)) await closeSettings(page)
+  await openPlace(page, names.devicesPlace)
+  await page.locator(css.devicesAddAction).waitFor({ timeout: 15_000 })
+}
+
 async function openLinkedDevices(page) {
   if (!(await page.$(css.settings))) await page.keyboard.press(keys.settings)
   await page.locator(css.settingsCategory, { hasText: names.connections }).click()
@@ -21559,25 +21404,21 @@ async function noticePosted(run, conversationId, failures, not = null) {
 
 /** Waits for the host to take `notice` back once its review was `how`. */
 /**
- * The Needs you viewer's layout contract, by its rects: who asked, the
- * question and the first choice's radio start at one left edge (within a
- * pixel) when the choices are in the body; a table's choice columns are at
- * least 120px wide; and Send is inside the dialog and the window.
+ * The Needs you page's layout contract, by its rects: the question, the
+ * answer label and the first choice's radio start at one left edge (within a
+ * pixel), the page never scrolls sideways, and Decide is inside the view and
+ * the window.
  */
 async function measureDecisions(page, askId, when, failures) {
   const read = await page.evaluate((id) => {
-    const frame = document.querySelector(`[data-decisions-decide="${id}"]`)
-    const panel = frame?.closest('[role="dialog"]')
-    const meta = frame?.querySelector(".decisions-view-meta")
+    const frame = document.querySelector(`[data-decisions-decide="${CSS.escape(id)}"]`)
+    const panel = frame?.closest("[data-decisions-view]")
     const question = frame?.querySelector("[data-decisions-question]")
-    const radio = frame?.querySelector(
-      '.decisions-view-choices[data-placement="body"] input[type="radio"]',
-    )
+    const label = frame?.querySelector(".decisions-view-label")
+    const radio = frame?.querySelector('.decisions-view-choice input[type="radio"]')
     const send = frame?.querySelector("[data-decisions-send]")
-    const heads = [
-      ...(panel?.querySelectorAll("[data-decisions-options] thead th") ?? []),
-    ].slice(1)
-    if (!frame || !panel || !meta || !question || !send) return null
+    const scroll = frame?.closest(".decisions-view-scroll")
+    if (!frame || !panel || !question || !send) return null
     const textLeft = (element) => {
       const range = document.createRange()
       range.selectNodeContents(element)
@@ -21586,16 +21427,15 @@ async function measureDecisions(page, askId, when, failures) {
     const box = (element) => element.getBoundingClientRect().toJSON()
     return {
       edges: [
-        meta.getBoundingClientRect().left,
         textLeft(question),
-        ...(radio ? [radio.getBoundingClientRect().left] : []),
+        ...(label ? [textLeft(label)] : []),
+        ...(radio
+          ? [radio.closest(".decisions-view-card").getBoundingClientRect().left]
+          : []),
       ],
+      sideways: scroll ? scroll.scrollWidth - scroll.clientWidth : 0,
       panel: box(panel),
       send: box(send),
-      choiceWidths: heads.map((each) => each.getBoundingClientRect().width),
-      foot: Boolean(
-        panel.querySelector('.decisions-view-choices[data-placement="foot"]'),
-      ),
       viewport: { width: innerWidth, height: innerHeight },
     }
   }, askId)
@@ -21605,16 +21445,10 @@ async function measureDecisions(page, askId, when, failures) {
   }
   if (Math.max(...read.edges) - Math.min(...read.edges) > 1)
     failures.push(
-      `Needs you ${when}: who asked, the question and the radios start at ${read.edges.map((each) => each.toFixed(1)).join(", ")}, not one edge`,
+      `Needs you ${when}: the question, Your answer and its card start at ${read.edges.map((each) => each.toFixed(1)).join(", ")}, not one edge`,
     )
-  if (read.foot && read.choiceWidths.length === 0)
-    failures.push(
-      `Needs you ${when}: the choices sit in the footer with no table to compare them`,
-    )
-  if (read.choiceWidths.length && Math.min(...read.choiceWidths) < 120)
-    failures.push(
-      `Needs you ${when}: the table's choice columns are ${read.choiceWidths.map((each) => Math.round(each)).join(", ")}px wide, under 120px`,
-    )
+  if (read.sideways > 1)
+    failures.push(`Needs you ${when}: the page scrolls ${read.sideways}px sideways`)
   const { send, panel, viewport } = read
   if (
     send.left < panel.left ||
@@ -21624,7 +21458,7 @@ async function measureDecisions(page, askId, when, failures) {
     send.right > viewport.width
   )
     failures.push(
-      `Needs you ${when}: Send is at ${JSON.stringify(send)}, outside the dialog or window (${viewport.width}×${viewport.height})`,
+      `Needs you ${when}: Decide is at ${JSON.stringify(send)}, outside the view or window (${viewport.width}×${viewport.height})`,
     )
 }
 

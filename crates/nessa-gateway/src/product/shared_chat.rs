@@ -857,6 +857,7 @@ fn grant_rows(
             archived: false,
             channel_id: None,
             ask: None,
+            questions: None,
         });
     }
     Ok((rows, complete))
@@ -990,6 +991,7 @@ fn summary_of(entry: &RetainedCatalogueEntry) -> Option<ConversationSummary> {
         archived: is_archived,
         channel_id: None,
         ask: None,
+        questions: None,
     })
 }
 
@@ -1212,6 +1214,7 @@ mod tests {
             archived: false,
             channel_id: None,
             ask: None,
+            questions: None,
         }
     }
 
@@ -1318,6 +1321,7 @@ mod tests {
                     archived: false,
                     channel_id: None,
                     ask: None,
+                    questions: None,
                     running_since_ms: None,
                     plan: None,
                 }],
@@ -1798,6 +1802,7 @@ mod tests {
             archived: false,
             channel_id: None,
             ask: None,
+            questions: None,
         };
         let mut rows: Vec<_> = (0..256)
             .map(|index| summary(&format!("local-{index}")))
@@ -1921,6 +1926,7 @@ mod tests {
             archived,
             channel_id: None,
             ask: None,
+            questions: None,
             running_since_ms: None,
             plan: None,
         };

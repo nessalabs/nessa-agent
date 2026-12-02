@@ -27,6 +27,8 @@ import {
   type Transcript as TranscriptValue,
 } from "../../model/transcript"
 import { fakeSource, settle, testStore } from "../../testing"
+import { DecisionsProvider } from "../chrome/decisions-source"
+import { DecisionAnswersProvider } from "../decisions/decision-answers"
 import { failureCopy, readFailureCopy } from "../failure-copy"
 import { approvalHead, approvalReason } from "./approval-request"
 import { spoken } from "./said"
@@ -54,6 +56,21 @@ afterEach(async () => {
   await act(async () => root.unmount())
   host.remove()
 })
+
+const placeQuestion = {
+  key: "k-place",
+  executionId: "e1",
+  questionId: "place",
+  message: "Two things before I publish",
+  questions: ["where", "when"].map((key) => ({
+    key,
+    prompt: `Pick ${key}`,
+    multiSelect: false,
+    freeText: false,
+    required: false,
+    options: [{ value: "here", label: "Here" }],
+  })),
+}
 
 const conversation: TranscriptValue = {
   ...emptyTranscript("b"),
@@ -358,63 +375,82 @@ describe("a transcript", () => {
     )
   })
 
-  it("answers a question the conversation is showing and leaves one it is not", async () => {
+  it("points to Needs you for a question, and Answer opens it there on that question", async () => {
     const source = fakeSource()
     const { store } = await shown(source, {
       ...conversation,
       approvals: [],
-      questions: [
-        {
-          executionId: "e1",
-          questionId: "place",
-          message: "Where should this land?",
-          questions: [
-            {
-              key: "where",
-              prompt: "Pick a place",
-              multiSelect: false,
-              freeText: true,
-              required: true,
-              options: [{ value: "here", label: "Here" }],
-            },
-          ],
-        },
-      ],
+      questions: [placeQuestion],
     })
     store.dispatch(followWorkspace())
     const card = () => host.querySelector<HTMLElement>('[data-question="place"]')
-    const button = (label: string) =>
-      [...(card()?.querySelectorAll("button") ?? [])].find(
-        (candidate) => candidate.textContent === label,
-      )
-    expect(button("Answer")?.disabled).toBe(true)
-    const words = card()?.querySelector<HTMLInputElement>('input[name="where_custom"]')
-    const setValue = Object.getOwnPropertyDescriptor(
-      HTMLInputElement.prototype,
-      "value",
-    )?.set
-    await act(async () => {
-      setValue?.call(words, "in my own words")
-      words?.dispatchEvent(new Event("input", { bubbles: true }))
+    expect(card()?.textContent).toContain("is asking you 2 questions")
+    expect(card()?.querySelectorAll("[data-question-list] li")).toHaveLength(2)
+    expect(card()?.querySelector('input[type="radio"]')).toBeNull()
+    const opened: unknown[] = []
+    const listen = (event: Event) => opened.push((event as CustomEvent).detail)
+    window.addEventListener("nessa:open-decisions", listen)
+    await act(async () =>
+      card()?.querySelector<HTMLButtonElement>("[data-question-answer]")?.click(),
+    )
+    window.removeEventListener("nessa:open-decisions", listen)
+    expect(opened).toEqual([{ sessionId: "b", askId: "k-place" }])
+    expect(source.calls.filter((call) => call[0] === "answerQuestion")).toHaveLength(0)
+  })
+
+  it("skips a question once from its card, through the window's answers", async () => {
+    const source = fakeSource()
+    source.hold("answerQuestion")
+    const { store } = await shown(source, {
+      ...conversation,
+      approvals: [],
+      questions: [placeQuestion],
     })
-    expect(button("Answer")?.disabled).toBe(true)
-    const choice = card()?.querySelector<HTMLInputElement>('input[type="radio"]')
-    if (!choice) throw new Error("the question offers no choice")
-    await act(async () => choice.click())
-    expect(button("Answer")?.disabled).toBe(false)
+    store.dispatch(followWorkspace())
+    await settle()
+    const session = store.getState().workspace.sessions.b
+    if (!session) throw new Error("no session b")
+    source.emit({
+      kind: "session",
+      session: { ...session, questions: [placeQuestion], revision: session.revision + 1 },
+    })
+    await settle()
     await act(async () => {
-      button("Answer")?.click()
+      root.render(
+        <StrictMode>
+          <Provider store={store}>
+            <DecisionsProvider source={undefined}>
+              <DecisionAnswersProvider>
+                <QuestionCard sessionId="b" question={placeQuestion} />
+                <QuestionCard sessionId="b" question={placeQuestion} />
+              </DecisionAnswersProvider>
+            </DecisionsProvider>
+          </Provider>
+        </StrictMode>,
+      )
+    })
+    const skips = () => [
+      ...host.querySelectorAll<HTMLButtonElement>("[data-question-skip]"),
+    ]
+    expect(skips().map((skip) => skip.disabled)).toEqual([false, false])
+    await act(async () => {
+      skips()[0]?.click()
+      skips()[1]?.click()
       await settle()
     })
-    expect(source.calls.find((call) => call[0] === "answerQuestion")).toEqual([
-      "answerQuestion",
-      "b",
-      "e1",
-      "place",
-      [{ key: "where", values: ["here"], ownWords: "in my own words" }],
-      "person",
+    expect(source.calls.filter((call) => call[0] === "answerQuestion")).toEqual([
+      ["answerQuestion", "b", "e1", "place", null, "person"],
     ])
-    expect(host.querySelector('[data-question="place"]')).toBeNull()
+    expect(skips().every((skip) => skip.disabled)).toBe(true)
+    await act(async () => {
+      await source.release("answerQuestion")
+      await settle()
+    })
+  })
+
+  it("leaves a question this window is not showing unanswered", async () => {
+    const source = fakeSource()
+    const { store } = await shown(source, { ...conversation, approvals: [] })
     const missed = await store.dispatch(
       answerQuestion({
         sessionId: "b",
@@ -425,8 +461,7 @@ describe("a transcript", () => {
       }),
     )
     expect(missed).toEqual({ status: "not-asked" })
-    expect(source.calls.filter((call) => call[0] === "answerQuestion")).toHaveLength(1)
-    expect(button("Skip")).toBeUndefined()
+    expect(source.calls.filter((call) => call[0] === "answerQuestion")).toHaveLength(0)
   })
 
   it("does not send a question again while the first answer is on its way", async () => {
@@ -541,144 +576,6 @@ describe("a transcript", () => {
     ])
   })
 
-  it("keeps a card whose answer differs from the one already on its way", async () => {
-    const source = fakeSource()
-    source.hold("answerQuestion")
-    const question = {
-      executionId: "e1",
-      questionId: "place",
-      message: "Where should this land?",
-      questions: [
-        {
-          key: "where",
-          prompt: "Pick a place",
-          multiSelect: false,
-          freeText: false,
-          required: false,
-          options: [{ value: "here", label: "Here" }],
-        },
-      ],
-    }
-    const { store } = await shown(source, {
-      ...conversation,
-      approvals: [],
-      questions: [question],
-    })
-    await act(async () => {
-      root.render(
-        <StrictMode>
-          <Provider store={store}>
-            <QuestionCard sessionId="b" question={question} />
-            <QuestionCard sessionId="b" question={question} />
-          </Provider>
-        </StrictMode>,
-      )
-    })
-    const cards = () => [...host.querySelectorAll<HTMLElement>('[data-question="place"]')]
-    const button = (card: HTMLElement | undefined, label: string) =>
-      [...(card?.querySelectorAll("button") ?? [])].find(
-        (candidate) => candidate.textContent === label,
-      )
-    const choice = cards()[0]?.querySelector<HTMLInputElement>('input[type="radio"]')
-    if (!choice) throw new Error("the question offers no choice")
-    await act(async () => {
-      choice.click()
-      button(cards()[0], "Answer")?.click()
-      button(cards()[1], "Skip")?.click()
-      await settle()
-    })
-    expect(source.calls.filter((call) => call[0] === "answerQuestion")).toEqual([
-      [
-        "answerQuestion",
-        "b",
-        "e1",
-        "place",
-        [{ key: "where", values: ["here"] }],
-        "person",
-      ],
-    ])
-    const drawn = cards()
-    expect(drawn).toHaveLength(2)
-    expect(drawn[0]?.getAttribute("aria-busy")).toBe("true")
-    expect(button(drawn[0], "Answer")?.disabled).toBe(true)
-    expect(drawn[1]?.getAttribute("aria-busy")).toBe("false")
-    expect(button(drawn[1], "Skip")?.disabled).toBe(false)
-    expect(drawn[1]?.querySelector(".workspace-question-failure")?.textContent).toBe(
-      "A different answer is already on its way.",
-    )
-    expect(drawn[1]?.textContent).not.toContain("This was already answered.")
-    await source.release("answerQuestion")
-  })
-
-  it("lets a second card retry after the send already on its way is refused", async () => {
-    const source = fakeSource()
-    source.hold("answerQuestion")
-    const question = {
-      executionId: "e1",
-      questionId: "place",
-      message: "Where should this land?",
-      questions: [
-        {
-          key: "where",
-          prompt: "Pick a place",
-          multiSelect: false,
-          freeText: false,
-          required: false,
-          options: [{ value: "here", label: "Here" }],
-        },
-      ],
-    }
-    const { store } = await shown(source, {
-      ...conversation,
-      approvals: [],
-      questions: [question],
-    })
-    await act(async () => {
-      root.render(
-        <StrictMode>
-          <Provider store={store}>
-            <QuestionCard sessionId="b" question={question} />
-            <QuestionCard sessionId="b" question={question} />
-          </Provider>
-        </StrictMode>,
-      )
-    })
-    const cards = () => [...host.querySelectorAll<HTMLElement>('[data-question="place"]')]
-    const skip = (card: HTMLElement | undefined) =>
-      [...(card?.querySelectorAll("button") ?? [])].find(
-        (button) => button.textContent === "Skip",
-      )
-    expect(cards()).toHaveLength(2)
-    await act(async () => {
-      skip(cards()[0])?.click()
-      skip(cards()[1])?.click()
-    })
-    expect(source.calls.filter((call) => call[0] === "answerQuestion")).toHaveLength(1)
-    source.refuse("answerQuestion", "unavailable")
-    await act(async () => {
-      await source.release("answerQuestion")
-      await settle()
-    })
-    const after = cards()
-    expect(after).toHaveLength(2)
-    for (const card of after) {
-      expect(card.querySelector(".workspace-question-failure")?.textContent).toBe(
-        failureCopy("unavailable"),
-      )
-      expect(skip(card)?.disabled).toBe(false)
-    }
-    source.refuse("answerQuestion", undefined)
-    source.hold("answerQuestion")
-    await act(async () => {
-      skip(cards()[0])?.click()
-      await settle()
-    })
-    expect(source.calls.filter((call) => call[0] === "answerQuestion")).toHaveLength(2)
-    await act(async () => {
-      await source.release("answerQuestion")
-    })
-  })
-
   it("does not share a question send across two stores", async () => {
     const held = fakeSource()
     const other = fakeSource()
@@ -725,86 +622,6 @@ describe("a transcript", () => {
     expect(held.calls.filter((call) => call[0] === "answerQuestion")).toHaveLength(1)
     await held.release("answerQuestion")
     expect(await first).toEqual({ status: "sent" })
-  })
-
-  it("removes a question card the window is not showing, without saying it was answered", async () => {
-    const source = fakeSource()
-    const question = {
-      executionId: "e1",
-      questionId: "place",
-      message: "Where should this land?",
-      questions: [
-        {
-          key: "where",
-          prompt: "Pick a place",
-          multiSelect: false,
-          freeText: false,
-          required: false,
-          options: [{ value: "here", label: "Here" }],
-        },
-      ],
-    }
-    const store = testStore(source)
-    await store.dispatch(loadWorkspace())
-    store.dispatch(
-      workspaceActions.transcriptLoaded({
-        transcript: { ...conversation, approvals: [], questions: [question] },
-      }),
-    )
-    await act(async () => {
-      root.render(
-        <Provider store={store}>
-          <QuestionCard sessionId="b" question={question} />
-        </Provider>,
-      )
-    })
-    const skip = [...host.querySelectorAll("button")].find(
-      (button) => button.textContent === "Skip",
-    )
-    await act(async () => {
-      skip?.click()
-      await settle()
-    })
-    expect(host.querySelector('[data-question="place"]')).toBeNull()
-    expect(host.textContent).not.toContain("This was already answered.")
-    expect(source.calls.filter((call) => call[0] === "answerQuestion")).toHaveLength(0)
-  })
-
-  it("says a question was already answered when the source refuses it", async () => {
-    const source = fakeSource()
-    source.refuse("answerQuestion", "not-waiting")
-    await shown(source, {
-      ...conversation,
-      approvals: [],
-      questions: [
-        {
-          executionId: "e1",
-          questionId: "place",
-          message: "Where should this land?",
-          questions: [
-            {
-              key: "where",
-              prompt: "Pick a place",
-              multiSelect: false,
-              freeText: false,
-              required: false,
-              options: [{ value: "here", label: "Here" }],
-            },
-          ],
-        },
-      ],
-    })
-    const skip = [...host.querySelectorAll("button")].find(
-      (button) => button.textContent === "Skip",
-    )
-    await act(async () => {
-      skip?.click()
-      await settle()
-    })
-    expect(host.querySelector(".workspace-question-failure")?.textContent).toBe(
-      "This was already answered.",
-    )
-    expect(source.calls.find((call) => call[0] === "answerQuestion")?.[4]).toBeNull()
   })
 
   it("D17 (#390): says above a message of the person's which app wrote it, and nothing above their own", async () => {

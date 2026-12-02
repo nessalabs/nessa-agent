@@ -69,7 +69,7 @@ describe("the settings catalogue", () => {
       settingsEntries
         .filter((entry) => settingsTab(entry.tab).category === "advanced")
         .map((entry) => entry.id),
-    ).toEqual(["advanced-mode", "subagents-preview", "side-rail", "replay-onboarding"])
+    ).toEqual(["advanced-mode", "subagents-preview", "replay-onboarding"])
     expect(setting("replay-onboarding")).toMatchObject({
       tab: "setup",
       label: "Replay onboarding",

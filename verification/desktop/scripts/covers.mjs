@@ -10,23 +10,25 @@
  *                   already on screen.
  *   settings-open   ⌘, opens Settings opaque from its first frame, and the
  *                   back button leaves it.
- *   overview-fold   with the Agents overview up (and the side rail open), ⌘B
+ *   overview-fold   with the Agents overview up, ⌘B
  *                   folds and unfolds the sidebar: on every frame, what the
  *                   overview covers is under it.
  *   new-channel     the New channel flow, then ⌘B with it open: the same.
+ *   place           nessa's mark opens Devices' page over the content, ⌘B
+ *                   with it open, and the mark back to Tasks: the same.
  */
 import { attempt, chosen } from "./lib/cli.mjs"
 import { openPage, withEngines } from "./lib/browser.mjs"
 import { main } from "./lib/run.mjs"
-import { storage } from "./lib/selectors.mjs"
 import {
   motionSwitch,
   newChannelFold,
   overviewFold,
+  placeFold,
   settingsOpen,
 } from "./lib/see-through.mjs"
 
-const checks = ["motion-switch", "settings-open", "overview-fold", "new-channel"]
+const checks = ["motion-switch", "settings-open", "overview-fold", "new-channel", "place"]
 
 const meta = {
   name: "covers",
@@ -43,7 +45,8 @@ Checks, per engine and layout:
                   and replays no entrance
   settings-open   Settings opens opaque from its first frame
   overview-fold   ⌘B under the Agents overview shows nothing it covers
-  new-channel     ⌘B under the New channel flow shows nothing it covers`,
+  new-channel     ⌘B under the New channel flow shows nothing it covers
+  place           a place's page, and ⌘B under it, shows nothing it covers`,
 }
 
 const run = {
@@ -51,17 +54,14 @@ const run = {
   "settings-open": settingsOpen,
   "overview-fold": overviewFold,
   "new-channel": newChannelFold,
+  place: placeFold,
 }
 
 await main(meta, async ({ options, rep, url }) => {
   await withEngines(options, rep, async (engine, browser) => {
     for (const layout of options.layouts)
       for (const name of chosen(options.only, checks, options.list)) {
-        const opened = await openPage(browser, {
-          url,
-          layout,
-          prefs: { [storage.sideRail]: "on" },
-        })
+        const opened = await openPage(browser, { url, layout })
         try {
           await attempt(rep, { engine, layout, name }, async () => ({
             failures: await run[name](opened.page),

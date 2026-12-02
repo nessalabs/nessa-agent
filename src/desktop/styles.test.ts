@@ -706,8 +706,7 @@ it("draws every key cap with the kit's Kbd: no raw <kbd> outside Settings and on
 
 it("says !important in the workspace's stylesheets only where a rule waits on its owner", () => {
   // #657 took the count from 52 to these. The rest wait on their owners: the
-  // pills and the sidebar's group headers on the kit (nessalabs/nessa_ui#124),
-  // and the side rail's reduced motion, which must beat every animation.
+  // pills and the sidebar's group headers on the kit (nessalabs/nessa_ui#124).
   // A new `!important` is a rule fighting another of the window's own: give
   // it the weight it needs instead (a reset is `:where(...)`).
   const root = fileURLToPath(new URL("./workspace", import.meta.url))
@@ -727,7 +726,6 @@ it("says !important in the workspace's stylesheets only where a rule waits on it
   )
   expect(counts).toEqual({
     "ui/chrome/chrome.css": 5,
-    "ui/chrome/side-rail.css": 2,
     "ui/overview/overview.css": 7,
     "ui/source-list/source-list.css": 6,
     "ui/transcript/approval-card.css": 1,
@@ -806,7 +804,6 @@ it("sizes every sidebar's row from the one row, never a length of its own", () =
   for (const body of icons) expect(body).toMatch(/width: var\(--desktop-row-icon\);/)
   // The words, and the room around them.
   const identity = read("./ui/identity.css")
-  const rail = read("./workspace/ui/chrome/side-rail.css")
   const kitRow = rule(
     sourceList,
     '.workspace-sidebar :where([data-slot="sidebar-menu-item-row"] > [data-size]) {',
@@ -824,8 +821,7 @@ it("sizes every sidebar's row from the one row, never a length of its own", () =
     /width: var\(--desktop-row-icon\);/,
   )
   expect(sourceList).toMatch(/font-size: var\(--desktop-row-label-text\) !important;/)
-  for (const sheet of [identity, rail])
-    expect(sheet).toMatch(/font-size: var\(--desktop-row-text\);/)
+  expect(identity).toMatch(/font-size: var\(--desktop-row-text\);/)
   expect(rule(settings, ".settings-nav-item {")).toMatch(
     /font-size: var\(--desktop-row-text\);/,
   )
@@ -852,15 +848,6 @@ it("sizes every sidebar's row from the one row, never a length of its own", () =
   expect(rule(branch, "--workspace-disclosure-width:").replace(/\s+/g, " ")).toMatch(
     /var\(--desktop-row-icon\) \+ 2 \* \(var\(--desktop-row-pad\) - var\(--workspace-disclosure-inset\)\)/,
   )
-  // The side rail stands on the rows' icon column, wherever the row puts it.
-  expect(
-    rule(read("./workspace/ui/chrome/side-rail.css"), "--rail-column:").replace(
-      /\s+/g,
-      " ",
-    ),
-  ).toMatch(
-    /var\(--desktop-list-pad\) \+ var\(--desktop-row-pad\) \+ var\(--desktop-row-icon\) \/ 2/,
-  )
   // A label's clip box reaches past its words by a margin its padding gives
   // back, so the words stay on the row's columns.
   const label = rule(
@@ -881,28 +868,6 @@ it("divides the host's room for the traffic lights by the page's zoom", () => {
   )
 })
 
-it("beside a closed sidebar the rail stands on the window's ground, not the sidebar's material", () => {
-  // The sidebar's material there is a lighter strip down the window's edge,
-  // beside the panes or the Agents overview.
-  const rail = readFileSync(
-    new URL("./workspace/ui/chrome/side-rail.css", import.meta.url),
-    "utf8",
-  )
-  const base = rail.slice(rail.indexOf("\n.side-rail {")).split("}")[0]
-  expect(base).toMatch(/background: var\(--desktop-sidebar-material\);/)
-  // The change keeps the sidebar's own time, and opening the rail is no
-  // change: the closed rail wears the material already.
-  expect(base).toMatch(/transition: background-color var\(--desktop-drawer\) /)
-  expect(rail.slice(rail.indexOf("\n.side-rail[data-open] {")).split("}")[0]).not.toMatch(
-    /background/,
-  )
-  const selector =
-    '\n.workspace-window[data-sidebar="closed"]:not(:has(.workspace[data-peek])) .side-rail {'
-  const at = rail.indexOf(selector)
-  expect(at).toBeGreaterThan(rail.indexOf("\n.side-rail {"))
-  expect(rail.slice(at).split("}")[0]).toMatch(/background-color: transparent;/)
-})
-
 /**
  * Covers (`ui/cover.ts`, CODING_STANDARDS.md "Covers"): a surface standing
  * over part of the window that stays painted under it. Each is opaque from
@@ -916,7 +881,7 @@ const covers: Record<string, string> = {
   settings: "settings",
   overview: "workspace-overview-layer",
   "new-channel": "new-channel",
-  "rail-view": "rail-view",
+  "place-view": "place-view",
   connecting: "connecting-splash",
 }
 

@@ -68,7 +68,7 @@ test("every required step appears as often as its number says", () => {
   assert.equal(count("window"), knobs.windows)
   assert.equal(count("linking"), knobs.linkings)
   assert.equal(count("mcp"), knobs.mcpServers)
-  assert.equal(count("rail"), knobs.rails)
+  assert.equal(count("sidebarView"), knobs.sidebarViews)
   assert.equal(count("zoom"), knobs.zooms)
   assert.equal(count("browserTab"), knobs.browserTabs)
   assert.equal(count("panel"), knobs.panels)
@@ -240,8 +240,9 @@ test("the legacy seed preserves the existing non-model work's relative order", (
         controls: "0",
         linkings: "0",
         mcpServers: "0",
-        rails: "0",
+        sidebarViews: "0",
         browserTabs: "0",
+        questions: "0",
         panels: "0",
         waitingRows: "0",
         streams: "0",

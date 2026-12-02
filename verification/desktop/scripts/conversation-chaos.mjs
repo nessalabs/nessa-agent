@@ -247,9 +247,6 @@ class Run {
     const code = error?.code ?? "no code"
     this.codes.set(code, (this.codes.get(code) ?? 0) + 1)
     if (restarted || EXPECTED.has(code) || EXPECTED_FOR[action.kind]?.has(code)) return
-    // A reorder that meets a close of its conversation is refused as closed
-    // rather than held up by the close: the close declines the queue a
-    // reorder would change, and the next read opens it again.
     if (
       action.kind === "reorder" &&
       code === "conversation_closed" &&

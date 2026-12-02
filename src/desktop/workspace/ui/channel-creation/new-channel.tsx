@@ -75,7 +75,7 @@ import {
 import type { ModelRef } from "../../model/workspace-index"
 import { NewProjectIssueSource } from "../../../issues"
 import { LOCAL_GATEWAY_ID } from "../../model/gateway-id"
-import { coverRegion } from "../../../ui/cover"
+import { coverRegion, underCover } from "../../../ui/cover"
 import "./new-channel.css"
 
 /** The question each step asks. */
@@ -149,6 +149,7 @@ function NewChannel({ flow }: { flow: ChannelCreation }) {
   useEffect(() => {
     const onKeyDown = (event: globalThis.KeyboardEvent) => {
       if (event.defaultPrevented || event.isComposing || inModal(event.target)) return
+      if (underCover(layer.current)) return
       if (event.key === "Escape") {
         event.preventDefault()
         event.stopPropagation()

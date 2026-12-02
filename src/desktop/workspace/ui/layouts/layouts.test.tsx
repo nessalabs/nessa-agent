@@ -8,13 +8,14 @@ import { readFileSync } from "node:fs"
 import { act } from "react"
 import { createRoot, type Root } from "react-dom/client"
 import { Provider } from "react-redux"
-import { afterEach, beforeEach, describe, expect, it } from "vitest"
+import { afterEach, beforeEach, describe, expect, it, onTestFinished } from "vitest"
 import { FoldMark } from "./column-paint"
 import { isMac } from "../../../adapters/platform"
 import { chordEvent } from "../../../model/keyboard"
 import { ClockProvider } from "../../../../clock"
 import { makeDesktopStore } from "../../../store"
 import { createQuestionFlights } from "../../application/question-flights"
+import type { ChannelSource } from "../../application/ports"
 import type { ShownWindow } from "../../model/shown-window"
 import {
   closePane,
@@ -127,8 +128,7 @@ const arrangements: Partial<Record<string, (store: Store) => void>> = {
 }
 
 /** A layout over a store with a and b open side by side, arranged for `command`. */
-async function render(Layout: typeof ThreeColumns, command = "") {
-  const store = testStore()
+async function render(Layout: typeof ThreeColumns, command = "", store = testStore()) {
   await store.dispatch(loadWorkspace())
   await settle()
   store.dispatch(openBeside({ sessionId: "b" }))
@@ -662,6 +662,142 @@ describe("a layout can draw its own sidebar and take ⇧⌘A to its own place", 
     expect(store.getState().workspace.content).toBe("panes")
     await act(async () => root.unmount())
   })
+  it("turns the sidebar back to Tasks for ⇧⌘A even when the store sees no change", async () => {
+    const width = window.innerWidth
+    window.innerWidth = 2400
+    onTestFinished(() => {
+      window.innerWidth = width
+    })
+    const { store, root } = await render(OwnLayout)
+    const mark = () => host.querySelector<HTMLButtonElement>(".sidebar-view-toggle")
+    await act(async () => mark()?.click())
+    expect(mark()?.dataset.view).toBe("places")
+    expect(host.querySelector('[data-cover="place-view"]')).not.toBeNull()
+    await act(async () => press("showOverview"))
+    expect(store.getState().workspace.content).toBe("panes")
+    expect(mark()?.dataset.view).toBe("tasks")
+    expect(host.querySelector('[data-cover="place-view"]')).toBeNull()
+    await act(async () => root.unmount())
+  })
+})
+
+describe("the sidebar's Places view", () => {
+  // Room for every column: the mark is in the sidebar, which a narrow window folds.
+  const width = window.innerWidth
+  beforeEach(() => {
+    window.innerWidth = 2400
+  })
+  afterEach(() => {
+    window.innerWidth = width
+  })
+  for (const [name, Layout] of [
+    ["three columns", ThreeColumns],
+    ["sessions in the sidebar", SessionsInSidebar],
+  ] as const)
+    it(`flips from the mark, hides Tasks, and puts everything beside it out of reach, in ${name}`, async () => {
+      const { store, root } = await render(Layout)
+      const mark = () => host.querySelector<HTMLButtonElement>(".sidebar-view-toggle")
+      const tasks = () => host.querySelector<HTMLElement>(".workspace-sidebar-tasks")
+      const content = () => host.querySelector<HTMLElement>(".workspace-content")
+      const overview = () => host.querySelector<HTMLElement>(".workspace-overview-layer")
+      // The overview open first: the place's page stands over it too.
+      await act(async () => press("showOverview"))
+      // What the overview reads as it opens lands first, as before a person's click.
+      await act(async () => settle())
+      expect(overview()).not.toBeNull()
+      await act(async () => mark()?.click())
+      expect(mark()?.dataset.view).toBe("places")
+      expect(mark()?.getAttribute("aria-pressed")).toBe("true")
+      expect(tasks()?.hidden).toBe(true)
+      expect(
+        [...host.querySelectorAll(".sidebar-place")].map((row) => row.textContent),
+      ).toEqual(["Devices"])
+      expect(content()?.hasAttribute("inert")).toBe(true)
+      expect(overview()?.hasAttribute("inert")).toBe(true)
+      expect(host.querySelector(".desktop-identity-button")?.textContent).toBe(
+        "nessa Studio",
+      )
+      // Back by the mark: the overview in reach again, still over the panes.
+      await act(async () => mark()?.click())
+      expect(mark()?.dataset.view).toBe("tasks")
+      expect(tasks()?.hidden).toBe(false)
+      expect(overview()?.hasAttribute("inert")).toBe(false)
+      // Something new in front, from the store alone, turns it back too.
+      await act(async () => mark()?.click())
+      await act(async () => {
+        store.dispatch(showContent({ content: "panes" }))
+      })
+      expect(mark()?.dataset.view).toBe("tasks")
+      // A key that changes only what the chat in front shows turns it back too.
+      await act(async () => mark()?.click())
+      await act(async () => press("toggleChatDetails"))
+      expect(store.getState().workspace.chatDetails.card).not.toBeNull()
+      expect(mark()?.dataset.view).toBe("tasks")
+      await act(async () => press("toggleChatDetails"))
+      // The panel expanded from the titlebar while a place shows comes up in reach.
+      const button = (label: string) =>
+        [
+          ...host.querySelectorAll<HTMLButtonElement>(
+            ".workspace-titlebar-trailing button",
+          ),
+        ].find((each) => each.getAttribute("aria-label")?.startsWith(label))
+      const panel = () => host.querySelector<HTMLElement>("#workspace-panel")
+      // So does the panel shown from the titlebar while a place shows.
+      await act(async () => mark()?.click())
+      await act(async () => button("Show Panel")?.click())
+      expect(mark()?.dataset.view).toBe("tasks")
+      expect(panel()?.closest("[inert]")).toBeNull()
+      await act(async () => mark()?.click())
+      expect(panel()?.hasAttribute("inert")).toBe(true)
+      await act(async () => button("Expand Panel")?.click())
+      expect(panel()?.dataset.maximized).toBe("true")
+      expect(mark()?.dataset.view).toBe("tasks")
+      expect(panel()?.closest("[inert]")).toBeNull()
+      await act(async () => root.unmount())
+    })
+  for (const [name, Layout] of [
+    ["three columns", ThreeColumns],
+    ["sessions in the sidebar", SessionsInSidebar],
+  ] as const)
+    it(`puts a New channel flow left open under the place, keys and all, in ${name}`, async () => {
+      let next = 0
+      const { store, root } = await render(
+        Layout,
+        "",
+        makeDesktopStore({
+          workspace: fakeSource(),
+          now: () => 1000,
+          newId: () => `id-${++next}`,
+          measure: () => roomyGrid,
+          overviewFilter: keptFilter(),
+          questionFlights: createQuestionFlights(),
+          channels: {} as ChannelSource,
+        }),
+      )
+      const mark = () => host.querySelector<HTMLButtonElement>(".sidebar-view-toggle")
+      await act(async () => {
+        store.dispatch(
+          workspaceActions.channelCreationOpened({
+            opening: "opening",
+            model: { provider: "anthropic", modelId: "model" },
+          }),
+        )
+      })
+      const flow = () => host.querySelector<HTMLElement>(".new-channel")
+      expect(flow()).not.toBeNull()
+      await act(async () => mark()?.click())
+      expect(mark()?.dataset.view).toBe("places")
+      expect(flow()?.hasAttribute("inert")).toBe(true)
+      await act(async () => {
+        window.dispatchEvent(
+          new KeyboardEvent("keydown", { key: "Escape", bubbles: true }),
+        )
+      })
+      expect(store.getState().workspace.channelCreation).not.toBeNull()
+      await act(async () => mark()?.click())
+      expect(flow()?.hasAttribute("inert")).toBe(false)
+      await act(async () => root.unmount())
+    })
 })
 
 describe("a widget over the panes keeps the sidebar's choice, and ⌘W closes it alone", () => {

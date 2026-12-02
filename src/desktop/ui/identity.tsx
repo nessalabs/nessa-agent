@@ -65,17 +65,21 @@ export function IdentityRow({
   /**
    * What stands in the row's mark slot, which keeps one width so "nessa"
    * never moves between places: Studio's square, or nothing — where the way
-   * back's chevron takes the slot (`IdentityButton back`) or a control the
-   * place lays over it (the side rail's toggle).
+   * back's chevron takes the slot (`IdentityButton back`) — or a control of
+   * the place's own, as the workspace's sidebar puts its view toggle there.
    */
-  mark?: "studio" | "none"
+  mark?: "studio" | "none" | ReactNode
   children: ReactNode
 }) {
   return (
     <Element className={className ? `desktop-identity ${className}` : "desktop-identity"}>
-      <span className="desktop-identity-mark" aria-hidden="true">
-        {mark === "studio" ? <span className="desktop-mark" /> : null}
-      </span>
+      {mark === "studio" || mark === "none" ? (
+        <span className="desktop-identity-mark" aria-hidden="true">
+          {mark === "studio" ? <span className="desktop-mark" /> : null}
+        </span>
+      ) : (
+        <span className="desktop-identity-mark">{mark}</span>
+      )}
       {children}
     </Element>
   )
