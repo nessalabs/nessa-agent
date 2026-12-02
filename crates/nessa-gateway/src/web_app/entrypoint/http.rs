@@ -1,5 +1,5 @@
 use crate::browser_session::entrypoint::loopback_host;
-use crate::web_app::application::WebApp;
+use crate::web_app::application::{Page, WebApp};
 use axum::{
     extract::{Path, RawQuery, State},
     http::{header, HeaderMap, HeaderValue, StatusCode},
@@ -15,12 +15,13 @@ const WINDOW: &str = "/?gateway";
 
 pub fn router(app: Arc<WebApp>) -> Router {
     Router::new()
-        .route("/", get(page))
+        .route("/", get(window))
+        .route("/{page}", get(named_page))
         .route("/assets/{name}", get(asset))
         .with_state(app)
 }
 
-async fn page(
+async fn window(
     State(app): State<Arc<WebApp>>,
     RawQuery(query): RawQuery,
     headers: HeaderMap,
@@ -37,10 +38,30 @@ async fn page(
     if query.as_deref() != Some("gateway") {
         return with_common(Redirect::to(WINDOW).into_response(), "no-store");
     }
-    let Ok(policy) = HeaderValue::from_str(&app.page().content_policy(host)) else {
+    serve_page(app.window(), host)
+}
+
+/// Another page the build made, such as a published file's own window
+/// (`output.html`), by its file name.
+async fn named_page(
+    State(app): State<Arc<WebApp>>,
+    Path(name): Path<String>,
+    headers: HeaderMap,
+) -> Response {
+    let Some(host) = loopback(&headers) else {
         return StatusCode::FORBIDDEN.into_response();
     };
-    let mut response = app.page().html().to_vec().into_response();
+    match app.page(&name) {
+        Some(page) => serve_page(page, host),
+        None => StatusCode::NOT_FOUND.into_response(),
+    }
+}
+
+fn serve_page(page: &Page, host: &str) -> Response {
+    let Ok(policy) = HeaderValue::from_str(&page.content_policy(host)) else {
+        return StatusCode::FORBIDDEN.into_response();
+    };
+    let mut response = page.html().to_vec().into_response();
     let answer = response.headers_mut();
     answer.insert(
         header::CONTENT_TYPE,

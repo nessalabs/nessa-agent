@@ -3,7 +3,7 @@ use crate::web_app::application::{AssetFiles, Page};
 use axum::body::{to_bytes, Body};
 use axum::http::Request;
 use nessa_auth::application::ports::{AccessError, PortFuture};
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use tower::ServiceExt;
 
 struct Assets;
@@ -25,11 +25,18 @@ fn app() -> Router {
             .to_vec(),
     )
     .unwrap();
-    router(Arc::new(WebApp::new(
-        page,
-        HashSet::from(["desktop-abc.js".to_owned(), "gone.js".to_owned()]),
-        Box::new(Assets),
-    )))
+    let output = Page::new(b"<html><script>show()</script></html>".to_vec()).unwrap();
+    router(Arc::new(
+        WebApp::new(
+            HashMap::from([
+                ("desktop.html".to_owned(), page),
+                ("output.html".to_owned(), output),
+            ]),
+            HashSet::from(["desktop-abc.js".to_owned(), "gone.js".to_owned()]),
+            Box::new(Assets),
+        )
+        .unwrap(),
+    ))
 }
 
 async fn get(path: &str, host: &str) -> Response {
@@ -93,7 +100,7 @@ async fn only_names_the_bundle_listed_are_read() {
         "/assets/unknown.js",
         "/assets/..%2Fdesktop.html",
         "/assets/gone.js",
-        "/desktop.html",
+        "/..%2Fsecret.html",
         "/index.html",
     ] {
         assert_eq!(
@@ -135,4 +142,31 @@ async fn a_localhost_page_is_sent_to_the_same_port_on_127_0_0_1_and_its_assets_a
             .status(),
         StatusCode::FORBIDDEN
     );
+}
+
+#[tokio::test]
+async fn every_page_the_build_made_is_served_under_its_own_policy() {
+    let response = get("/output.html", "127.0.0.1:51235").await;
+    assert_eq!(response.status(), StatusCode::OK);
+    assert_eq!(response.headers()[header::CACHE_CONTROL], "no-store");
+    let policy = response.headers()[header::CONTENT_SECURITY_POLICY]
+        .to_str()
+        .unwrap()
+        .to_owned();
+    let window = get("/?gateway", "127.0.0.1:51235").await.headers()
+        [header::CONTENT_SECURITY_POLICY]
+        .to_str()
+        .unwrap()
+        .to_owned();
+    assert!(policy.contains("'sha256-"));
+    assert_ne!(policy, window);
+    assert_eq!(
+        get("/missing.html", "127.0.0.1:51235").await.status(),
+        StatusCode::NOT_FOUND
+    );
+    assert_eq!(
+        get("/output.html", "evil:51235").await.status(),
+        StatusCode::FORBIDDEN
+    );
+    assert!(WebApp::new(HashMap::new(), HashSet::new(), Box::new(Assets)).is_none());
 }

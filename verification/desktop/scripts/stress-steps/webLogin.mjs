@@ -118,6 +118,11 @@ export default async function webLoginStep(run, step, failures) {
       const made = (await sessionRows(first.page)).filter((id) => !before.has(id))
       return made.length === 1 ? made[0] : undefined
     }, 30_000)
+    if (
+      (await first.page.evaluate(async () => (await fetch("/output.html")).status)) !==
+      200
+    )
+      failures.push("the served window's output page is not served beside it")
     if (!started) {
       failures.push("the first browser's message started no chat in its list")
       return

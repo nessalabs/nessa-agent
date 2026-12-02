@@ -60,9 +60,10 @@ const WEB_PAGE = "desktop.html"
 const WEB_ASSETS = "assets"
 
 /**
- * Copy the built desktop window (`pnpm build`'s `dist/desktop.html` and the
- * assets beside it) into the runtime's `web/`, which a gateway started with
- * `--runtime` serves to a browser. A missing build is refused, never skipped,
+ * Copy the built window (every page `pnpm build` makes in `dist/`, among them
+ * `desktop.html`, and the assets beside them) into the runtime's `web/`, which
+ * a gateway started with `--runtime` serves to a browser, each page at its
+ * own name. A missing build is refused, never skipped,
  * so a runtime that should serve the window always does.
  */
 export function requireWebBundle(dist) {
@@ -78,10 +79,12 @@ export function requireWebBundle(dist) {
 }
 
 export function copyWebBundle({ dist, out }) {
-  const { page, assets } = requireWebBundle(dist)
+  const { assets } = requireWebBundle(dist)
   const web = join(out, "web")
   mkdirSync(web, { recursive: true })
-  cpSync(page, join(web, WEB_PAGE))
+  for (const name of readdirSync(dist))
+    if (name.endsWith(".html") && lstatSync(join(dist, name)).isFile())
+      cpSync(join(dist, name), join(web, name))
   cpSync(assets, join(web, WEB_ASSETS), { recursive: true })
 }
 

@@ -29,6 +29,8 @@ function fixture(t) {
     ["dist/desktop.html", "<!doctype html>"],
     ["dist/assets/desktop-abc.js", "run()"],
     ["dist/index.html", "panel"],
+    ["dist/output.html", "output"],
+    ["dist/nessa-stage.json", "{}"],
   ]) {
     const file = join(root, name)
     mkdirSync(dirname(file), { recursive: true })
@@ -124,7 +126,9 @@ test("assembly publishes one complete relocatable runtime manifest", (t) => {
   assert.throws(() => readFileSync(join(out, "removed-resource")), /ENOENT/)
   assert.equal(readFileSync(join(out, "web/desktop.html"), "utf8"), "<!doctype html>")
   assert.equal(readFileSync(join(out, "web/assets/desktop-abc.js"), "utf8"), "run()")
-  assert.throws(() => readFileSync(join(out, "web/index.html")), /ENOENT/)
+  assert.equal(readFileSync(join(out, "web/output.html"), "utf8"), "output")
+  assert.equal(readFileSync(join(out, "web/index.html"), "utf8"), "panel")
+  assert.throws(() => readFileSync(join(out, "web/nessa-stage.json")), /ENOENT/)
   assert.equal(
     readFileSync(join(out, "claude-acp/node_modules/.bin/agent"), "utf8"),
     "entry",
