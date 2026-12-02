@@ -311,13 +311,15 @@ export const probes = [
     document: "gateway-cloud-box-sleep",
     name: "Drain while work runs",
     expectedRules: ["NoWorkAtStop"],
-    mutate: (spec) => spec.replace("IF work\n              THEN", "IF FALSE\n              THEN"),
+    mutate: (spec) =>
+      spec.replace("IF work\n              THEN", "IF FALSE\n              THEN"),
   },
   {
     document: "gateway-cloud-box-sleep",
     name: "Start the box gateway again outside the box service",
     expectedRules: ["StopOnlyWhileDrained", "NoWorkAtStop"],
-    mutate: (spec) => spec.replace(`gw' = "Down" /\\ work' = FALSE`, `gw' = "Open" /\\ work' = FALSE`),
+    mutate: (spec) =>
+      spec.replace(`gw' = "Down" /\\ work' = FALSE`, `gw' = "Open" /\\ work' = FALSE`),
   },
   {
     document: "gateway-cloud-box-sleep",
@@ -331,15 +333,16 @@ export const probes = [
     expectedRules: ["PhysicalStopBeforeReceipt"],
     mutate: (spec) =>
       spec.replace(
-        "req' = \"Live\" /\\ phase' = \"Settling\"\n           /\\ UNCHANGED <<gw, work, lost, vm, receipt, woke>>",
-        "req' = \"Live\" /\\ phase' = \"Settling\" /\\ receipt' = \"Sleeping\"\n           /\\ UNCHANGED <<gw, work, lost, vm, woke>>",
+        'req\' = "Live" /\\ phase\' = "Settling"\n           /\\ UNCHANGED <<gw, work, lost, vm, receipt, woke>>',
+        'req\' = "Live" /\\ phase\' = "Settling" /\\ receipt\' = "Sleeping"\n           /\\ UNCHANGED <<gw, work, lost, vm, woke>>',
       ),
   },
   {
     document: "gateway-cloud-box-sleep",
     name: "Settle a stop before its deadline",
     expectedRules: ["StopOnlyWhileDrained", "NoEarlierStopAfterWake"],
-    mutate: (spec) => spec.replace('/\\ phase = "Settling" /\\ req # "Live"', '/\\ phase = "Settling"'),
+    mutate: (spec) =>
+      spec.replace('/\\ phase = "Settling" /\\ req # "Live"', '/\\ phase = "Settling"'),
   },
   {
     document: "host-startup-save-provider-credentials-and-download-a-runtime",
