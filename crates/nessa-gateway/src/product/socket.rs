@@ -2259,6 +2259,7 @@ async fn server_drain(
     state: &ProductRouteState,
 ) -> nessa_protocol::product::generated::ServerDrainResult {
     use crate::conversation::application::Drain;
+    let _drains = state.drains.lock().await;
     let service = state.conversation.service.as_ref();
     let conversations = match service {
         Some(service) => service.drain(DRAIN_ADMISSION_WAIT).await,
@@ -2282,8 +2283,9 @@ async fn server_drain(
 }
 
 /// Admit work again after a drain (`server.reopen`). Open already, it
-/// changes nothing.
-fn server_reopen(state: &ProductRouteState) {
+/// changes nothing. A drain still under way finishes first, then is undone.
+async fn server_reopen(state: &ProductRouteState) {
+    let _drains = state.drains.lock().await;
     if let Some(hub) = state.terminals.hub.as_ref() {
         hub.reopen();
     }
@@ -2529,7 +2531,7 @@ async fn dispatch_authorized(
             if frame.params != json!({}) {
                 return failure(&frame.id, "invalid_request");
             }
-            server_reopen(state);
+            server_reopen(state).await;
             success(&frame.id, &json!({}))
         }
         ProductMethod::IssueCreate
@@ -5180,6 +5182,18 @@ mod tests {
         let (ok, answer) = mcp_servers_call(&state, &session, "server.reopen", json!({})).await;
         assert!(ok, "{answer}");
         assert_eq!(answer, json!({}));
+        // A reopen sent while a drain is still under way waits for it, so
+        // that drain can never close admission after the reopen.
+        let under_way = state.drains.clone().lock_owned().await;
+        let reopen = mcp_servers_call(&state, &session, "server.reopen", json!({}));
+        tokio::pin!(reopen);
+        assert!(
+            tokio::time::timeout(std::time::Duration::from_millis(50), &mut reopen)
+                .await
+                .is_err()
+        );
+        drop(under_way);
+        assert!(reopen.await.0);
         let (ok, answer) =
             mcp_servers_call(&state, &session, "server.drain", json!({"all": true})).await;
         assert!(!ok);

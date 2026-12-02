@@ -78,11 +78,11 @@ stateDiagram-v2
 
 | Step | What happens |
 | --- | --- |
-| Drain | The box's helper runs `server.drain`. Busy, or any failure to ask, is not drained and nothing changes. A drain whose answer is lost is followed by a reopen. |
+| Drain | The box's helper runs `server.drain`. Busy, or any failure to ask, is not drained and nothing changes. A drain whose answer is lost is followed by a reopen. The gateway runs one `server.drain` or `server.reopen` at a time, so that reopen waits for the drain still under way and then undoes it. |
 | Stopping receipt | Saved before the stop is asked for, so a restart of the box service finds the stop and settles it before anything wakes the box. |
 | Stop | Boat archives the VM and Agent37 stops its instance. An error from the stop call is not trusted either way. |
-| Settle | The service reads the VM every 2 seconds (`rest`). Resting or gone records Sleeping. Running past the 3-minute deadline records Running and reopens the gateway. Anything else past the deadline leaves Stopping and answers `cloud_box_stopping`. |
-| Wake | A wake of a Stopping box settles it first. It never starts a VM whose earlier stop could still take effect. The helper's `status` starts a stopped gateway, or reopens a drained one that kept running. |
+| Settle | The service reads the VM every 2 seconds (`rest`). Resting or gone records Sleeping. Running past the 3-minute deadline, measured on the monotonic clock from when the stop was asked, records Running and reopens the gateway. Anything else past the deadline leaves Stopping and answers `cloud_box_stopping`. |
+| Wake | A wake of a Stopping box settles it first, waiting a whole deadline again because a restored receipt has no monotonic start. It never starts a VM whose earlier stop could still take effect. The helper's `status` starts a stopped gateway, or reopens a drained one that kept running. |
 
 Only the helper starts the box's gateway, and only when the box service asks it to under the box's lock. So the drain lives in the gateway's memory. A gateway whose process ends while drained stays down until the next wake starts it. The negative control "Start the box gateway again outside the box service" shows what would break if anything else, such as an init system, restarted it.
 

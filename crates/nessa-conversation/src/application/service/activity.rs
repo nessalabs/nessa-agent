@@ -103,6 +103,9 @@ impl ConversationService {
     /// Close admission if nothing runs, in one step: admitted commands are
     /// joined first, for at most `wait`, and the count is taken while
     /// nothing new can be admitted. Drained again, it answers drained.
+    /// A caller serializes it with [`Self::reopen`], as the gateway's
+    /// `server.drain` and `server.reopen` do, so a reopen never runs while
+    /// a drain is still taking admission.
     pub async fn drain(&self, wait: Duration) -> Drain {
         if self.inner.retirement.get().is_some() {
             return Drain::Retired;

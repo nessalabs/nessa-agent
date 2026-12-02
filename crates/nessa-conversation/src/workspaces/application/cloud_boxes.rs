@@ -476,13 +476,20 @@ impl CloudBoxes {
         let (backend, connection) = self.load_connection(cloud).await?;
         // Enrolling starts the box's gateway, so a stop not yet settled
         // could land on it: it settles first, as for a wake.
-        let state = if state == CloudBoxState::Stopping {
-            self.settle(&box_id, &active, backend, &connection, &initiator)
-                .await?
-                .state()
+        let active = if state == CloudBoxState::Stopping {
+            self.settle(
+                &box_id,
+                &active,
+                clock::now(),
+                backend,
+                &connection,
+                &initiator,
+            )
+            .await?
         } else {
-            state
+            active
         };
+        let state = active.state();
         let (endpoint, credential) = match backend
             .provider
             .enroll_box(&connection, &vm, &admission)
@@ -727,9 +734,16 @@ impl CloudBoxes {
         // box: it settles first.
         let state = if state == CloudBoxState::Stopping {
             let latest = Self::latest_active(&history)?;
-            self.settle(box_id, &latest, backend, &connection, &initiator)
-                .await?
-                .state()
+            self.settle(
+                box_id,
+                &latest,
+                clock::now(),
+                backend,
+                &connection,
+                &initiator,
+            )
+            .await?
+            .state()
         } else {
             state
         };
@@ -837,7 +851,14 @@ impl CloudBoxes {
         let (backend, connection) = self.load_connection(cloud).await?;
         if state == CloudBoxState::Stopping {
             active = self
-                .settle(box_id, &active, backend, &connection, &initiator)
+                .settle(
+                    box_id,
+                    &active,
+                    clock::now(),
+                    backend,
+                    &connection,
+                    &initiator,
+                )
                 .await?;
         }
         if active.state() == CloudBoxState::Sleeping {
@@ -927,11 +948,19 @@ impl CloudBoxes {
 
         // A stop that answers with an error may still take effect, and one
         // that answers may not: only the VM's own state settles it.
+        let asked_at = clock::now();
         if let Err(error) = backend.provider.stop_box(&connection, &vm).await {
             tracing::warn!(%error, box_id = %box_id.as_str(), "a cloud box stop answered with an error; settling it from the VM's state");
         }
         let settled = self
-            .settle(box_id, &stopping, backend, &connection, &initiator)
+            .settle(
+                box_id,
+                &stopping,
+                asked_at,
+                backend,
+                &connection,
+                &initiator,
+            )
             .await?;
         requested?;
         if settled.state() != CloudBoxState::Sleeping {
@@ -949,10 +978,16 @@ impl CloudBoxes {
     /// it still runs past the stop's deadline. Anything else leaves it
     /// Stopping and answers [`CloudBoxError::StopUnsettled`]. Called under
     /// the box's lock.
+    ///
+    /// The deadline runs on the monotonic clock from `asked_at`, so a wall
+    /// clock change never ends it early. A receipt restored after a restart
+    /// has no such moment: its caller passes now, which waits the whole
+    /// deadline again and so never less than the stop could still land.
     async fn settle(
         &self,
         box_id: &CloudBoxId,
         stopping: &CloudBoxRecord,
+        asked_at: tokio::time::Instant,
         backend: &CloudBoxBackend,
         connection: &CloudConnection,
         initiator: &str,
@@ -961,17 +996,15 @@ impl CloudBoxes {
             cloud,
             vm,
             admission,
-            updated_at_ms,
             ..
         } = stopping
         else {
             return Err(CloudBoxError::NotActive);
         };
-        let deadline_ms = updated_at_ms
-            .saturating_add(u64::try_from(self.stop_deadline.as_millis()).unwrap_or(u64::MAX));
+        let deadline = asked_at + self.stop_deadline;
         let (after, cause) = loop {
             let rest = backend.provider.rest_box(connection, vm).await;
-            let past = Self::now_ms() >= deadline_ms;
+            let past = clock::now() >= deadline;
             match rest {
                 Ok(BoxRest::Resting) => break (CloudBoxState::Sleeping, "stopped"),
                 Ok(BoxRest::Gone) => break (CloudBoxState::Sleeping, "gone"),
@@ -1803,6 +1836,33 @@ mod tests {
                 CloudBoxState::Running
             ]
         );
+    }
+
+    #[tokio::test]
+    async fn enrolling_again_after_a_stop_that_did_not_land_answers_running() {
+        let (service, store, provider, _gateway, _audit, id) =
+            settling_service(Duration::from_millis(30)).await;
+        provider
+            .rests
+            .lock()
+            .unwrap()
+            .extend(std::iter::repeat_n(BoxRest::Stopping, 10_000));
+        assert_eq!(
+            service.sleep(&id, "owner").await.unwrap_err(),
+            CloudBoxError::StopUnsettled
+        );
+        *provider.rests.lock().unwrap() = std::iter::repeat_n(BoxRest::Running, 10_000).collect();
+        let enrolled = service
+            .create(
+                id.clone(),
+                CloudBoxName::new("Cloud Box").unwrap(),
+                Cloud::Agent37,
+                "owner",
+            )
+            .await
+            .unwrap();
+        assert_eq!(enrolled.summary.state, CloudBoxState::Running);
+        assert_eq!(states(&store, &id).last(), Some(&CloudBoxState::Running));
     }
 
     #[tokio::test]
