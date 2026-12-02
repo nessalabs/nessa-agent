@@ -58,16 +58,23 @@ async function show(gateway: OutsideKeysGateway) {
   })
 }
 
+function must<T>(value: T | null | undefined): T {
+  if (value === null || value === undefined) throw new Error("missing")
+  return value
+}
+
 const q = (selector: string) => container.querySelector<HTMLElement>(selector)
 
 async function click(selector: string) {
-  await act(async () => q(selector)!.click())
+  await act(async () => must(q(selector)).click())
 }
 
 async function type(value: string) {
   const input = q("[data-outside-key-name]") as HTMLInputElement
   await act(async () => {
-    const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!
+    const set = must(
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set,
+    )
     set.call(input, value)
     input.dispatchEvent(new Event("input", { bubbles: true }))
   })
@@ -82,7 +89,9 @@ it("makes a key, shows its secret once, and lists it", async () => {
   await click("[data-outside-key-make]")
   expect(made).toEqual([{ name: "Dashboard", scope: "health", requestId: "req-1" }])
   add({ credentialId: "c1", name: "Dashboard", scope: "health", issuedAt: 1 })
-  await act(async () => answers[0]!.resolve({ credentialId: "c1", secret: "s3cret" }))
+  await act(async () =>
+    must(answers[0]).resolve({ credentialId: "c1", secret: "s3cret" }),
+  )
   expect(q("[data-outside-key-secret]")?.textContent).toBe("s3cret")
   expect(q('[data-outside-key="c1"]')).not.toBeNull()
   await click("[data-outside-key-done]")
@@ -98,7 +107,7 @@ it("drops an answer that arrives after the dialog closed, and still lists the ke
   await click("[data-outside-key-cancel]")
   add({ credentialId: "c2", name: "Late", scope: "health", issuedAt: 2 })
   await act(async () =>
-    answers[0]!.resolve({ credentialId: "c2", secret: "late-secret" }),
+    must(answers[0]).resolve({ credentialId: "c2", secret: "late-secret" }),
   )
   expect(container.textContent).not.toContain("late-secret")
   expect(q('[data-outside-key="c2"]')).not.toBeNull()
@@ -110,11 +119,11 @@ it("retries a refused make with the same request", async () => {
   await click("[data-outside-key-open]")
   await type("Board")
   await click("[data-outside-key-make]")
-  await act(async () => answers[0]!.reject(new Error("the gateway went away")))
+  await act(async () => must(answers[0]).reject(new Error("the gateway went away")))
   expect(q("[data-outside-key-failure]")?.textContent).toContain("the gateway went away")
   await click("[data-outside-key-make]")
   expect(made.map((each) => each.requestId)).toEqual(["req-1", "req-1"])
-  await act(async () => answers[1]!.resolve({ credentialId: "c3" }))
+  await act(async () => must(answers[1]).resolve({ credentialId: "c3" }))
   expect(container.textContent).toContain("already shown once")
 })
 

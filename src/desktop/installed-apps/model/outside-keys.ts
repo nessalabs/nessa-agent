@@ -9,7 +9,20 @@
  * read. Only the first answer to a request carries the secret, and it is
  * shown once: closing the dialog forgets it.
  */
-import type { CredentialGrant, CredentialMetadata } from "@nessa/client"
+/** A gateway grant, as the gateway's credential calls take it. */
+export interface KeyGrant {
+  readonly action: string
+  readonly resource: { readonly organizationId: string; readonly id: string }
+}
+
+/** The parts of a listed gateway credential that make an outside key. */
+export interface ListedCredential {
+  readonly id: string
+  readonly principalId: string
+  readonly revokedAt: number | null
+  readonly issuedAt: number
+  readonly grants: readonly { readonly action: string }[]
+}
 
 /** What a key may do. Each is a fixed set of gateway grants. */
 export type OutsideScope = "health" | "chats"
@@ -63,7 +76,7 @@ export function grantsFor(
   scope: OutsideScope,
   organizationId: string,
   gatewayId: string,
-): CredentialGrant[] {
+): KeyGrant[] {
   return ACTIONS[scope].map((action) => ({
     action,
     resource: { organizationId, id: gatewayId },
@@ -79,7 +92,7 @@ export interface OutsideKey {
 }
 
 /** The live outside keys in a credential list, newest first. */
-export function outsideKeysOf(credentials: readonly CredentialMetadata[]): OutsideKey[] {
+export function outsideKeysOf(credentials: readonly ListedCredential[]): OutsideKey[] {
   return credentials
     .filter(
       (credential) =>
