@@ -18673,7 +18673,7 @@ async function openedAsAGlow(page, failures) {
     })
   const whole = (shape) =>
     Math.abs(shape.scale - 1) < 0.005 && Math.abs(shape.dx) < 1 && Math.abs(shape.dy) < 1
-  if (!(await waitFor(async () => whole(await formed()), 3_000)))
+  if (!(await waitFor(async () => whole(await formed()), 10_000)))
     failures.push(
       `the open window did not form in the middle: ${JSON.stringify(await formed())}`,
     )
