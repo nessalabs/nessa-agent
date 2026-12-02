@@ -33,8 +33,8 @@ impl UsageLedger for LocalConversationStore {
                 let mut statement = transaction.prepare_cached(RECORD).map_err(failed)?;
                 for turn in &turns {
                     let usage = &turn.usage;
-                    let at_ms =
-                        i64::try_from(usage.at_ms()).map_err(|_| ConversationError::InvalidInput)?;
+                    let at_ms = i64::try_from(usage.at_ms())
+                        .map_err(|_| ConversationError::InvalidInput)?;
                     statement
                         .execute(params![
                             turn.conversation_id.to_string(),

@@ -1381,6 +1381,92 @@ async fn unfinished_turn_marks_are_kept_until_cleared_and_outlive_reopening() {
     assert!(reopened.defer(&new_id(), 1, u64::MAX).await.is_err());
 }
 
+/// A turn's counts make one row however often they are written, owned by
+/// whoever owns its conversation; a count the agent did not report stays
+/// empty, and a conversation with no row records nothing
+/// (docs/state/services/gateway/token-usage-ledger.md).
+#[tokio::test]
+async fn a_turns_token_usage_is_one_row_however_often_it_is_recorded() {
+    use crate::application::{TurnUsage, UsageLedger};
+    use nessa_sdk::application::agent_execution::providers::PromptUsage;
+    use nessa_sdk::domain::agent_execution::executions::ExecutionId;
+    let Opened {
+        _directory,
+        path,
+        store,
+    } = opened();
+    let (id, unknown) = (new_id(), new_id());
+    store.create(owned(&id)).await.unwrap();
+    let turn = |conversation: &ConversationId, execution: &str, input: u64| TurnUsage {
+        conversation_id: conversation.clone(),
+        execution_id: ExecutionId::new(execution).unwrap(),
+        usage: PromptUsage::new(3, 1_700_000_000_000, Some(input), Some(20), None, Some(64))
+            .unwrap(),
+    };
+    UsageLedger::record(
+        &store,
+        vec![turn(&id, "first", 100), turn(&unknown, "lost", 1)],
+    )
+    .await
+    .unwrap();
+    // The retried settle and the catch-up write the same turn again, the
+    // second time with other figures: the first row stands.
+    UsageLedger::record(&store, vec![turn(&id, "first", 999)])
+        .await
+        .unwrap();
+    UsageLedger::record(
+        &store,
+        vec![turn(&id, "first", 999), turn(&id, "second", 7)],
+    )
+    .await
+    .unwrap();
+    UsageLedger::record(&store, Vec::new()).await.unwrap();
+    drop(store);
+    let connection = Connection::open(&path).unwrap();
+    let mut rows = connection
+        .prepare(
+            "SELECT organization_id, owner_kind, owner_id, conversation_id, execution_id,
+                    prompt_id, input, output, reasoning, cache_read, at_ms
+             FROM token_usage ORDER BY execution_id",
+        )
+        .unwrap()
+        .query_map([], |row| {
+            Ok((
+                row.get::<_, String>(0)?,
+                row.get::<_, String>(1)?,
+                row.get::<_, String>(2)?,
+                row.get::<_, String>(3)?,
+                row.get::<_, String>(4)?,
+                row.get::<_, i64>(5)?,
+                row.get::<_, Option<i64>>(6)?,
+                row.get::<_, Option<i64>>(7)?,
+                row.get::<_, Option<i64>>(8)?,
+                row.get::<_, Option<i64>>(9)?,
+                row.get::<_, i64>(10)?,
+            ))
+        })
+        .unwrap()
+        .collect::<Result<Vec<_>, _>>()
+        .unwrap();
+    let row = |execution: &str, input: i64| {
+        (
+            "org".to_owned(),
+            "person".to_owned(),
+            "alice".to_owned(),
+            id.to_string(),
+            execution.to_owned(),
+            3,
+            Some(input),
+            Some(20),
+            None,
+            Some(64),
+            1_700_000_000_000,
+        )
+    };
+    assert_eq!(rows.remove(0), row("first", 100));
+    assert_eq!(rows, vec![row("second", 7)]);
+}
+
 #[tokio::test]
 async fn unfinished_deletions_are_read_by_their_index_and_an_unnamed_one_is_counted() {
     let Opened {

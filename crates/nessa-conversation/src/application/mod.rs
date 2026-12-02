@@ -291,8 +291,8 @@ pub use ports::{
     ConversationModeRequest, ConversationModeRequestState, ConversationOwnershipState,
     ConversationRepository, ConversationSummaries, HeldRange, HeldRangeError, ListedConversation,
     ListedConversations, ObservationCursor, ObservedConversations, RuntimeReadiness, SentFrom,
-    SubmittedFile, SubmittedImage, SubmittedMessage, SubmittedUpload, UnfinishedDeletions,
-    TurnUsage, UnfinishedMark, UnfinishedTurns, UsageLedger, WaitingAutoPick,
+    SubmittedFile, SubmittedImage, SubmittedMessage, SubmittedUpload, TurnUsage,
+    UnfinishedDeletions, UnfinishedMark, UnfinishedTurns, UsageLedger, WaitingAutoPick,
 };
 pub use ports::{ConversationTurnOriginAudit, ConversationTurnOriginAuditRecord};
 pub use provider_sessions::{

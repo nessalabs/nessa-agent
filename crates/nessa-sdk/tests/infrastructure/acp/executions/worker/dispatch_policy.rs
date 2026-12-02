@@ -1033,8 +1033,7 @@ async fn a_prompt_results_counts_settle_with_its_report() {
             reject: false,
             records: Mutex::new(Vec::new()),
         });
-        let mut execution =
-            ExecutionController::new(ExecutionSessionId::new("context").unwrap());
+        let mut execution = ExecutionController::new(ExecutionSessionId::new("context").unwrap());
         execution
             .begin_execution(ExecutionId::new("active").unwrap())
             .unwrap();
@@ -1073,7 +1072,12 @@ async fn a_prompt_results_counts_settle_with_its_report() {
         );
         let counts = report.usage().map(|usage| {
             assert_eq!(usage.prompt_id(), 99);
-            (usage.input(), usage.output(), usage.reasoning(), usage.cache_read())
+            (
+                usage.input(),
+                usage.output(),
+                usage.reasoning(),
+                usage.cache_read(),
+            )
         });
         assert_eq!(counts, expected);
         assert!(worker.provider_usage.is_none());

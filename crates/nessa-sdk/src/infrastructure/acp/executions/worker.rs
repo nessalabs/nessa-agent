@@ -2779,17 +2779,10 @@ impl<P: AcpProfile> Worker<P> {
                     self.emit(event)?;
                     self.discard_unclaimed_arguments();
                     let active = self.active.take().expect("validated active prompt");
-                    let _ =
-                        active
-                            .reply
-                            .send(ProviderExecutionReply::Finished(
-                                ExecutionReport::new(
-                                    Some(Ok(result)),
-                                    None,
-                                    ProviderSessionState::Usable,
-                                )
-                                .with_usage(self.provider_usage.take()),
-                            ));
+                    let _ = active.reply.send(ProviderExecutionReply::Finished(
+                        ExecutionReport::new(Some(Ok(result)), None, ProviderSessionState::Usable)
+                            .with_usage(self.provider_usage.take()),
+                    ));
                     self.provider_result = None;
                 }
             }

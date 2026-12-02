@@ -809,7 +809,12 @@ async fn a_stopped_prompts_counts_settle_with_the_stop() {
     };
     let usage = report.usage().expect("the stop carries the counts");
     assert_eq!(
-        (usage.prompt_id(), usage.input(), usage.output(), usage.reasoning()),
+        (
+            usage.prompt_id(),
+            usage.input(),
+            usage.output(),
+            usage.reasoning()
+        ),
         (4, Some(40), Some(2), None)
     );
 }

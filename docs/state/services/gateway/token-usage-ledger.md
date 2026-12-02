@@ -2,7 +2,7 @@
 id: gateway-token-usage-ledger
 title: Count a turn's tokens once, for the owner it ran for
 kind: statechart
-status: proposed
+status: implemented
 parent: gateway
 summary: The counts a prompt result carries are saved with the turn's
   settlement, then written to the owner's token-usage ledger keyed by the turn,
@@ -12,7 +12,10 @@ sources:
   - docs/state/tla/services/gateway/TokenUsageLedger.tla
   - crates/nessa-sdk/src/infrastructure/acp/executions/worker.rs
   - crates/nessa-sdk/src/application/agent_execution/providers/reports.rs
+  - crates/nessa-sdk/src/infrastructure/session_storage/snapshot/settlement.rs
   - crates/nessa-conversation/src/application/ports.rs
+  - crates/nessa-conversation/src/application/service/usage_ledger.rs
+  - crates/nessa-conversation/src/infrastructure/store/usage_ledger.rs
   - crates/nessa-conversation/src/application/service.rs
   - crates/nessa-conversation/src/application/service/resumption.rs
   - crates/nessa-conversation/src/infrastructure/schema.sql
@@ -102,6 +105,24 @@ stateDiagram-v2
   settled. Phase 4's `owner.transfer` must keep this: it moves a conversation
   only after the conversation's settled counts are written, which the model's
   `Transfer` step states as its guard.
+
+## What it does not count
+
+- A stopped prompt whose reply comes after the stop's grace ran out: its turn
+  already settled with the deadline, so its late counts have no settlement
+  to be saved in.
+- A conversation deleted before its row was written: the deletion erases the
+  history the catch-up would read, and its mark is dropped with it.
+
+## Checked by
+
+- The model above, with its negative controls.
+- nessa-sdk: `a_prompt_results_counts_settle_with_its_report`,
+  `a_stopped_prompts_counts_settle_with_the_stop`,
+  `a_settlements_counts_are_saved_with_it`.
+- nessa-conversation: `a_turns_token_usage_is_one_row_however_often_it_is_recorded`.
+- The conversation stress step `tokenUsage`: a typed turn and a submission
+  sent twice, each one row with the agent's counts.
 
 ## Negative controls
 
