@@ -9,8 +9,10 @@ import {
   type ReactNode,
 } from "react"
 import {
+  answerQuestion,
   resendMessage,
   sendMessage,
+  type QuestionOutcome,
   type SendOutcome,
 } from "../../adapters/store/commands"
 import {
@@ -22,6 +24,7 @@ import { selectOutbox, selectWaitingDecisions } from "../../adapters/store/selec
 import {
   entryOf,
   openViewer,
+  questionAnswer,
   viewerReducer,
   type SendOutcomeWord,
   type ViewerEvent,
@@ -40,6 +43,11 @@ export interface DecisionAnswers {
   readonly change: ViewerChange
   readonly read: () => ViewerState
   readonly send: (decision: WaitingDecision, text: string) => Promise<boolean>
+  /**
+   * Sends the one answer to the question `decision` is a page of, once every
+   * page is decided; or declines it (`skip`), whatever was decided.
+   */
+  readonly answer: (decision: WaitingDecision, skip?: boolean) => Promise<boolean>
 }
 
 export const failureWords: Record<Exclude<SendOutcomeWord, "sent">, string> = {
@@ -53,6 +61,22 @@ const outcomeWords: Record<SendOutcome, SendOutcomeWord> = {
   "not-asked": "failed",
   unknown: "unknown",
   refused: "failed",
+}
+
+function questionWord(outcome: QuestionOutcome): SendOutcomeWord {
+  switch (outcome.status) {
+    case "sent":
+      return "sent"
+    case "not-asked":
+      return "not-asked"
+    case "refused":
+      return "failed"
+    // Another answer to it is on its way from this window, or this one may
+    // have arrived: either way it is not sent again from here.
+    case "different":
+    case "unknown":
+      return "unknown"
+  }
 }
 
 const AnswersContext = createContext<DecisionAnswers | null>(null)
@@ -94,7 +118,7 @@ export function DecisionAnswersProvider({ children }: { children: ReactNode }) {
       const { before, after } = change({
         type: "send",
         sessionId,
-        askId,
+        item: askId,
         message,
         listed: current,
       })
@@ -105,7 +129,7 @@ export function DecisionAnswersProvider({ children }: { children: ReactNode }) {
         const asked = current.some(
           (one) => one.sessionId === sessionId && one.ask.askId === askId,
         )
-        if (!asked) change({ type: "refused", askId, outcome: "not-asked" })
+        if (!asked) change({ type: "refused", item: askId, outcome: "not-asked" })
         return Promise.resolve(false)
       }
       const going = retry
@@ -116,14 +140,15 @@ export function DecisionAnswersProvider({ children }: { children: ReactNode }) {
         const { after: settled } = change({
           type: "settled",
           sessionId,
-          askId,
+          item: askId,
           outcome: word,
           listed: selectWaitingDecisions(store.getState()),
         })
         if (word === "sent" && settled.decided.includes(askId))
           void readNow(sessionId).then((decisions) => {
             const record = decisions?.find((one) => one.ask.askId === askId)
-            if (record?.outcome.state === "waiting") change({ type: "released", askId })
+            if (record?.outcome.state === "waiting")
+              change({ type: "released", item: askId })
           })
         return word === "sent"
       })
@@ -131,9 +156,47 @@ export function DecisionAnswersProvider({ children }: { children: ReactNode }) {
     [change, dispatch, read, readNow, store],
   )
 
+  const answer = useCallback(
+    (each: WaitingDecision, skip = false) => {
+      const { sessionId, item, page } = each
+      const current = selectWaitingDecisions(store.getState())
+      if (!page) return Promise.resolve(false)
+      const choices = skip ? null : questionAnswer(read(), current, item)
+      const { after } = change({
+        type: "send",
+        sessionId,
+        item,
+        listed: current,
+        ...(skip ? { skip: true as const } : {}),
+      })
+      if (entryOf(after.flights, sessionId) !== item) return Promise.resolve(false)
+      return dispatch(
+        answerQuestion({
+          sessionId,
+          executionId: page.executionId,
+          questionId: page.questionId,
+          choices,
+          initiator: "person",
+          key: page.key,
+        }),
+      ).then((outcome) => {
+        const word = questionWord(outcome)
+        change({
+          type: "settled",
+          sessionId,
+          item,
+          outcome: word,
+          listed: selectWaitingDecisions(store.getState()),
+        })
+        return word === "sent"
+      })
+    },
+    [change, dispatch, read, store],
+  )
+
   const answers = useMemo(
-    () => ({ viewer, change, read, send }),
-    [viewer, change, read, send],
+    () => ({ viewer, change, read, send, answer }),
+    [viewer, change, read, send, answer],
   )
   return <AnswersContext.Provider value={answers}>{children}</AnswersContext.Provider>
 }

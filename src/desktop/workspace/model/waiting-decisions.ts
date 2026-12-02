@@ -5,9 +5,15 @@
  * authority: a decision leaves the queue when the list says nothing is asked
  * there any more, never because the window guessed it was answered.
  *
+ * A question an agent asked with its own question tool is here too, one page
+ * per thing it asks (`SessionSummary.questions`), once all it asks is read.
+ * The person decides each page; one answer goes to the whole question when
+ * every page is decided (`docs/state/services/desktop/workspace/question-pages.md`).
+ *
  * An access request is not here: it is answered on its red card in the chat,
  * where Approve raises the chat's access first.
  */
+import type { TranscriptAsked, TranscriptQuestion } from "./transcript"
 import {
   agentName,
   agentOf,
@@ -16,15 +22,37 @@ import {
   type SessionSummary,
 } from "./workspace-index"
 
+/** One thing a question asks, as its own page. */
+export interface QuestionPage {
+  /** The question's own key: what its one answer names. */
+  readonly key: string
+  readonly executionId: string
+  readonly questionId: string
+  /** The agent's message the question came with. */
+  readonly message: string
+  readonly field: TranscriptAsked
+  /** Where the page is among the question's pages, from 0, and how many there are. */
+  readonly at: number
+  readonly of: number
+}
+
 export interface WaitingDecision {
   readonly sessionId: string
+  /**
+   * What one answer goes to: the ask itself (`ask.askId`), or the whole
+   * question a page belongs to (`page.key`). Sends, flights and what was
+   * decided are kept by it.
+   */
+  readonly item: string
   /** The chat's title, which names what the decision blocks. */
   readonly title: string
   /** The asking agent's name as people say it. */
   readonly agent: string
   /** What the agent is doing, in the source's words, when it said. */
   readonly doing?: string
+  /** For a page: the thing it asks, in the shape of an ask, with no suggestion. */
   readonly ask: OwnerAsk
+  readonly page?: QuestionPage
   /**
    * When the chat last changed. While it waits on the person nothing else
    * happens in it, so this is when the agent asked.
@@ -40,19 +68,65 @@ export function waitingDecisions(
   sessions: readonly SessionSummary[],
 ): readonly WaitingDecision[] {
   return sessions
-    .filter(
-      (session): session is SessionSummary & { ask: OwnerAsk } =>
-        session.ask !== undefined && session.ask.access === undefined,
-    )
-    .map((session) => ({
-      sessionId: session.id,
-      title: session.title,
-      agent: agentName(agentOf(session.model)),
-      ...(session.now?.trim() ? { doing: session.now.trim() } : {}),
-      ask: session.ask,
-      askedAtMs: session.updatedAt,
-    }))
+    .flatMap((session) => {
+      const asker = {
+        sessionId: session.id,
+        title: session.title,
+        agent: agentName(agentOf(session.model)),
+        ...(session.now?.trim() ? { doing: session.now.trim() } : {}),
+        askedAtMs: session.updatedAt,
+      }
+      const asked =
+        session.ask !== undefined && session.ask.access === undefined
+          ? [{ ...asker, item: session.ask.askId, ask: session.ask }]
+          : []
+      return [
+        ...asked,
+        ...(session.questions ?? []).flatMap((question) =>
+          questionPages(question).map((page) => ({
+            ...asker,
+            item: page.key,
+            ask: pageAsk(page),
+            page,
+          })),
+        ),
+      ]
+    })
     .sort((a, b) => a.askedAtMs - b.askedAtMs)
+}
+
+/** A question's pages, once all it asks is read; none while it loads. */
+export function questionPages(question: TranscriptQuestion): readonly QuestionPage[] {
+  const key = question.key
+  if (question.loading !== undefined || key === undefined) return []
+  return question.questions.map((field, at) => ({
+    key,
+    executionId: question.executionId,
+    questionId: question.questionId,
+    message: question.message,
+    field,
+    at,
+    of: question.questions.length,
+  }))
+}
+
+/** A page's id: unique among every page and ask, as its question's key is. */
+export function pageId(page: Pick<QuestionPage, "key" | "field">): string {
+  return JSON.stringify([page.key, page.field.key])
+}
+
+function pageAsk(page: QuestionPage): OwnerAsk {
+  return {
+    askId: pageId(page),
+    question: page.field.prompt,
+    choices: page.field.options.map((option) => ({
+      label: option.label,
+      consequence: option.description ?? "",
+    })),
+    recommended: -1,
+    reason: "",
+    ...(page.of > 1 || page.field.header === undefined ? {} : { summary: page.message }),
+  }
 }
 
 /** The waiting decisions under their agent, agents in the order they first wait. */

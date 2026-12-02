@@ -23,6 +23,7 @@ import {
 } from "../../application/ports"
 import type { WorkspaceFailureReason } from "../../model/failure"
 import type { ModelRef } from "../../model/workspace-index"
+import type { TranscriptQuestion } from "../../model/transcript"
 import {
   draftImagesRefusal,
   draftKind,
@@ -521,14 +522,18 @@ export function answerQuestion({
     const state = getState().workspace
     // Only the question on screen, read whole: one still loading offers no
     // answer, and one asked again under the same identities has another key.
-    const asked = entry(state.transcripts, sessionId)?.questions?.some(
-      (question) =>
-        question.executionId === executionId &&
-        question.questionId === questionId &&
-        question.key === key &&
-        question.loading === undefined,
-    )
-    if (!onScreen(state, sessionId) || !asked) return { status: "not-asked" }
+    // Or the one the Decisions queue shows, from the session's list row.
+    const same = (question: TranscriptQuestion) =>
+      question.executionId === executionId &&
+      question.questionId === questionId &&
+      question.key === key &&
+      question.loading === undefined
+    const shown =
+      onScreen(state, sessionId) &&
+      entry(state.transcripts, sessionId)?.questions?.some(same) === true
+    const queued =
+      entry(state.sessions, sessionId)?.questions?.some(same) === true
+    if (!shown && !queued) return { status: "not-asked" }
     const flight = JSON.stringify([sessionId, executionId, questionId, key])
     const stamp = JSON.stringify([choices, initiator])
     const outcome = await questionFlights.join(flight, stamp, async () => {

@@ -5,6 +5,7 @@
  */
 import { agentChoice, type AgentId } from "../../../onboarding/model/onboarding"
 import type { AccessMode } from "./access"
+import type { TranscriptQuestion } from "./transcript"
 import {
   agentForProvider,
   composerModels,
@@ -145,12 +146,6 @@ export interface OwnerAsk {
   }
 }
 
-/** A question a list row names: its key and the start of the agent's message. */
-export interface ListedQuestion {
-  readonly key: string
-  readonly message: string
-}
-
 export interface SessionSummary {
   readonly id: string
   readonly channelId: string
@@ -185,10 +180,11 @@ export interface SessionSummary {
   readonly ask?: OwnerAsk
   /**
    * The questions its agent asked with its own question tool and waits on,
-   * oldest first, by key: what each asks is read on demand
-   * (`conversation.questionReview`). Present only while some wait.
+   * oldest first. The row lists each by key; all it asks is read from the
+   * live agent (`conversation.questionReview`), and until then it is
+   * `loading` and offers no answer. Present only while some wait.
    */
-  readonly questions?: readonly ListedQuestion[]
+  readonly questions?: readonly TranscriptQuestion[]
   /**
    * When its running turn started, on this window's clock: present exactly
    * while `status` says it runs and the source knows the start.

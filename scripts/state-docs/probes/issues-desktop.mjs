@@ -428,7 +428,7 @@ export const probes = [
     expectedRules: ["WholeAnswer"],
     mutate: (spec) =>
       spec.replace(
-        "/\\ Shown /\\ flight = 0 /\\ <<listed, p>> \\in locks",
+        "/\\ Shown /\\ flight # listed /\\ <<listed, p>> \\in locks",
         "/\\ Shown /\\ <<listed, p>> \\in locks",
       ),
   },
@@ -445,6 +445,16 @@ export const probes = [
     expectedRules: ["AnsweredOnce"],
     mutate: (spec) =>
       spec.replace("/\\ decided' = decided \\cup {flight}", "/\\ decided' = decided"),
+  },
+  {
+    document: pages,
+    name: "Skip a question after an answer to it may have arrived",
+    expectedRules: ["AnsweredOnce"],
+    mutate: (spec) =>
+      spec.replace(
+        "/\\ Shown /\\ flight = 0 /\\ listed \\notin unsure\n  /\\ flight' = listed /\\ skip' = TRUE",
+        "/\\ Shown /\\ flight = 0\n  /\\ flight' = listed /\\ skip' = TRUE",
+      ),
   },
   {
     document: pages,

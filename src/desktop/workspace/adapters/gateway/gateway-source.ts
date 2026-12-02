@@ -507,6 +507,27 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
   const unpageable = new Set<string>()
   // And what each of its listed questions asks, read the same way.
   const questions = new Map<string, QuestionDetails>()
+  // What each question a list row names asks, read for the Decisions queue
+  // whether or not the window follows the conversation. The row, not the
+  // view, says which wait here.
+  const rowQuestions = new Map<string, QuestionDetails>()
+  const rowQuestionDetails = (sessionId: string, row: ConversationSummary) => {
+    const entries = row.questions ?? []
+    let loader = rowQuestions.get(sessionId)
+    if (!loader) {
+      if (entries.length === 0) return []
+      loader = questionDetails({
+        read: (question, signal) =>
+          client("person").then((connected) =>
+            connected.conversation.questionReview(sessionId, question, { signal }),
+          ),
+        changed: () => publish(sessionId),
+      })
+      rowQuestions.set(sessionId, loader)
+    }
+    loader.follow(entries)
+    return loader.details()
+  }
   // The keys of what a conversation's window had read whole when it let the
   // conversation go: an answer to one of them answers what the person saw.
   const readBefore = new Map<string, ReadonlySet<string>>()
@@ -838,6 +859,7 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
       model: modelOf(sessionId),
       waitingOnPerson: waitsOnPerson(reads.get(sessionId)?.transcript),
       onWindowClock: (gatewayMs) => gatewayMs + gatewayOffsetMs,
+      questionDetails: rowQuestionDetails(sessionId, row),
     })
     const held = summaries.get(sessionId)
     if (held && !takenOut(sessionId) && sameSummary(held, said)) return
@@ -926,6 +948,8 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
     earlier.delete(sessionId)
     unpageable.delete(sessionId)
     dropReviews(sessionId)
+    rowQuestions.get(sessionId)?.dispose()
+    rowQuestions.delete(sessionId)
     emit({ kind: "session-removed", sessionId, revision })
   }
 
@@ -2007,15 +2031,23 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
         // Only the question shown under `key`, held as `waitingReview` holds
         // a review: one asked again under the same identities has another
         // key, and one first read now was never shown.
+        // Or shown in the Decisions queue, from the list row that names it:
+        // the row is then what says it still waits.
         const held = key === undefined ? undefined : questions.get(sessionId)?.get(key)
-        if (key === undefined || (!held && !readBefore.get(sessionId)?.has(key)))
+        const queued = key === undefined ? undefined : rowQuestions.get(sessionId)?.get(key)
+        const fromRow = !held && queued?.state === "loaded"
+        if (key === undefined || (!held && !fromRow && !readBefore.get(sessionId)?.has(key)))
           throw new WorkspaceSourceError("not-waiting")
-        await transcriptOf(sessionId, "person")
-        const listed = reads
-          .get(sessionId)
-          ?.sent.questions.some((entry) => entry.question === key)
+        if (!fromRow) await transcriptOf(sessionId, "person")
+        const listed = fromRow
+          ? rows.get(sessionId)?.questions?.some((entry) => entry.question === key)
+          : reads.get(sessionId)?.sent.questions.some((entry) => entry.question === key)
         const asking = questions.get(sessionId)
-        const detail = held ? asking?.get(key) : await asking?.settled(key)
+        const detail = fromRow
+          ? queued
+          : held
+            ? asking?.get(key)
+            : await asking?.settled(key)
         const target =
           listed && detail?.state === "loaded"
             ? questionTargets({
@@ -2357,6 +2389,8 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
       callEnds.clear()
       stopStreams()
       for (const sessionId of [...reviews.keys()]) dropReviews(sessionId)
+      for (const loader of rowQuestions.values()) loader.dispose()
+      rowQuestions.clear()
       settle(list, { error: new WorkspaceSourceError("unavailable") })
       for (const sessionId of [...views.keys()])
         unfollow(sessionId, new WorkspaceSourceError("unavailable"))

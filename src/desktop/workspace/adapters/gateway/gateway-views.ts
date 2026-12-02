@@ -27,6 +27,7 @@ import {
   type LinkedFile,
   type ConversationPermission,
   type ConversationReviewEntry,
+  type ConversationQuestionEntry,
   type QuestionDetail,
   type ReviewDetail,
   type ConversationSummary,
@@ -178,6 +179,8 @@ export interface SummaryContext {
   readonly waitingOnPerson: boolean
   /** A gateway time moved onto this window's clock, by the newest list frame's offset. */
   readonly onWindowClock: (gatewayMs: number) => number
+  /** All each question the row lists asks, as read so far (`questionDetails`). */
+  readonly questionDetails?: readonly QuestionDetail[]
 }
 
 /** A list row as the session's summary, without the revision the adapter mints for it. */
@@ -209,12 +212,7 @@ export function summaryFrom(
         }
       : {}),
     ...(row.questions?.length
-      ? {
-          questions: row.questions.map(({ question, message }) => ({
-            key: question,
-            message,
-          })),
-        }
+      ? { questions: questionsFrom(row.questions, context.questionDetails ?? []) }
       : {}),
     ...(row.running && row.runningSinceMs !== undefined
       ? { runningSince: context.onWindowClock(row.runningSinceMs) }
@@ -275,10 +273,18 @@ const sameField: {
   unread: Object.is,
   // An ask is never changed in place: a new one has a new id.
   ask: (a, b) => a?.askId === b?.askId,
-  // A question is never changed in place either: a new one has a new key.
+  // A question is never changed in place either: a new one has a new key,
+  // and it changes only as all it asks is read.
   questions: (a, b) =>
     (a?.length ?? 0) === (b?.length ?? 0) &&
-    (a ?? []).every((each, index) => each.key === b?.[index]?.key),
+    (a ?? []).every((each, index) => {
+      const other = b?.[index]
+      return (
+        each.key === other?.key &&
+        each.loading === other?.loading &&
+        each.questionId === other?.questionId
+      )
+    }),
   runningSince: Object.is,
   plan: (a, b) =>
     a?.completed === b?.completed &&
@@ -908,7 +914,7 @@ export function transcriptFrom(
     ...(view.usageLimitAutoContinue === undefined
       ? {}
       : { usageLimitAutoContinue: view.usageLimitAutoContinue }),
-    questions: questionsFrom(view, questionDetails),
+    questions: questionsFrom(view.questions, questionDetails),
     interactionNotice: reportedText(view.interactionViewError),
     latestInputId,
     ...(history ? { history } : {}),
@@ -955,12 +961,12 @@ function reportedText(value: string | undefined): string | undefined {
  * then the card offers no answer (`loading`).
  */
 function questionsFrom(
-  view: ConversationView,
+  entries: readonly ConversationQuestionEntry[],
   details: readonly QuestionDetail[],
 ): readonly TranscriptQuestion[] {
   const questions: TranscriptQuestion[] = []
   const read = new Map(details.map((detail) => [detail.entry.question, detail]))
-  for (const entry of view.questions) {
+  for (const entry of entries) {
     const detail = read.get(entry.question)
     if (detail?.state !== "loaded") {
       questions.push({

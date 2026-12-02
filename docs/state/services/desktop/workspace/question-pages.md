@@ -19,10 +19,10 @@ model:
   config: tla/services/desktop/workspace/QuestionPages.cfg
 modelCheck:
   checker: tlc-1.7.4
-  date: 2026-12-02T09:35:21.670Z
+  date: 2026-12-02T09:45:40.773Z
   config: tla/services/desktop/workspace/QuestionPages.cfg
-  modelDigest: 11963432dbb050e286533c58596997d8fe8de5e020190439e2f5723fab72a107
-  states: 168
+  modelDigest: 23b287a2a800fb6103623878acf52334ec616982b66497238e0e264d250b764f
+  states: 513
   held:
     - WholeAnswer
     - AnsweredOnce
@@ -58,6 +58,7 @@ stateDiagram-v2
     [*] --> Open
     Open --> Open: decide a page, change a page
     Open --> Sending: the last page decided, nothing going to the chat
+    Open --> Sending: Skip, nothing going to the chat
     Sending --> Answered: sent
     Sending --> Open: refused
     Sending --> Unsure: unknown
@@ -70,6 +71,8 @@ stateDiagram-v2
 
 1. **An answer goes whole.** Nothing is sent until every page of the
    question is decided, and no page can be changed while the answer is going.
+   Skip is the one exception: it declines the whole question and carries no
+   picks, whatever was decided.
 2. **A question is answered once.** A sent answer marks the question decided
    at once; an answer that may have arrived is never sent again.
 3. **Decided pages belong to their question.** They are kept under its key and
@@ -80,10 +83,16 @@ stateDiagram-v2
 The model follows one chat whose agent asks a two-page question and then
 replaces it with another, two questions in all; it can also stop waiting at any
 moment. The window's list lags the gateway. The person decides and changes
-pages and sends; an outcome comes back later as sent, refused or unknown, an
+pages, sends or skips; an outcome comes back later as sent, refused or unknown, an
 unknown one checked in its worst case, where the answer did arrive. It checks
 that an answer only goes whole (`WholeAnswer`) and that no question gets two
 answers (`AnsweredOnce`). Its negative controls send before every page is
 decided, let Change take a page back while the answer goes, let go of a going
-answer's pages when the list moves, keep offering an answered question, and
-send again after an unknown outcome.
+answer's pages when the list moves, keep offering an answered question, skip
+after an answer may have arrived, and send again after an unknown outcome.
+
+The reducer is checked against the same rules by a property test that plays
+this world at random (`src/desktop/workspace/model/question-pages.test.ts`):
+each send is checked whole and unchanged while it goes, and no question is
+answered twice. Dropping the whole check, or letting Change act while the
+answer goes, makes it fail.
