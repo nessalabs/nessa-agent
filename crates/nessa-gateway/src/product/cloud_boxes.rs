@@ -190,7 +190,8 @@ fn to_wire_state(state: CloudBoxState) -> WireCloudBoxState {
     match state {
         CloudBoxState::Provisioning => WireCloudBoxState::Provisioning,
         CloudBoxState::Running => WireCloudBoxState::Running,
-        CloudBoxState::Sleeping => WireCloudBoxState::Sleeping,
+        // A stop not yet settled reads as asleep: a wake settles it first.
+        CloudBoxState::Stopping | CloudBoxState::Sleeping => WireCloudBoxState::Sleeping,
         CloudBoxState::Refused => WireCloudBoxState::Refused,
         CloudBoxState::Deleted => WireCloudBoxState::Deleted,
     }
@@ -223,6 +224,7 @@ fn code(error: &CloudBoxError) -> &'static str {
         CloudBoxError::NotActive | CloudBoxError::BoxRefused => "cloud_box_not_active",
         CloudBoxError::ActiveWorkInFlight => "cloud_box_active_work",
         CloudBoxError::InUse => "cloud_box_in_use",
+        CloudBoxError::StopUnsettled => "cloud_box_stopping",
         CloudBoxError::AdmissionRefused(_) => "cloud_box_admission_refused",
         CloudBoxError::BootstrapFailed(_) => "cloud_box_bootstrap_failed",
         CloudBoxError::ProviderFailed(_) | CloudBoxError::CleanupUncertain(_) => {

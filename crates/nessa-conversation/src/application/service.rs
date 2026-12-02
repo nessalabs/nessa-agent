@@ -1190,6 +1190,9 @@ struct Inner {
     creating: AtomicUsize,
     retirement: OnceLock<ActionContext>,
     admission: Arc<RwLock<()>>,
+    /// Releases the admission a drain holds closed (`server.drain`), while
+    /// one does.
+    drain: std::sync::Mutex<Option<oneshot::Sender<()>>>,
     // Counts stop passes, bumped the moment one is decided and before it waits
     // for anything. An opening parked waiting for the runtime has to learn about
     // teardown from something other than the lock it is blocking, and a count
@@ -1743,6 +1746,7 @@ impl ConversationService {
                 creating: AtomicUsize::new(0),
                 retirement: OnceLock::new(),
                 admission: Arc::new(RwLock::new(())),
+                drain: std::sync::Mutex::new(None),
                 stops: watch::channel(0).0,
                 retired: watch::channel(false).0,
                 agents_asked: Arc::new(Semaphore::new(MAX_AGENTS_ASKED_AT_ONCE)),
@@ -8510,7 +8514,7 @@ mod raised_access;
 use parking::ParkWhen;
 mod resumption;
 mod unpublish;
-pub use activity::GatewayActivity;
+pub use activity::{Drain, GatewayActivity};
 pub use event_read::{
     event_error_code, project_events, validate_event_cursor, ConversationEventError, EventProgress,
     ThreadEvent,
@@ -8534,6 +8538,10 @@ mod offers_notes_tests;
 #[cfg(test)]
 #[path = "../../tests/conversation/retirement.rs"]
 mod retirement_tests;
+
+#[cfg(test)]
+#[path = "../../tests/conversation/drain.rs"]
+mod drain_tests;
 
 #[cfg(test)]
 #[path = "../../tests/conversation/resumption.rs"]

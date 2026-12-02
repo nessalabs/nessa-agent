@@ -2,18 +2,21 @@
 id: "gateway-cloud-box-sleep"
 title: "Put a persistent cloud gateway to sleep"
 kind: "operation"
-status: "mixed"
-summary: "Sleep reads gateway activity before asking the cloud provider to stop
-  the VM. The receipt can be saved before the VM stops."
+status: "implemented"
+summary: "Sleep drains the box's gateway, records Stopping, asks the cloud to
+  stop the VM, and calls the box asleep only once the VM reads at rest. A wake
+  settles an unsettled stop first."
 parent: "gateway"
-sourceRevision: "a7f1c4920f6623e6b1733734896a39cb0318f3e8"
+sourceRevision: "c13cd2150e999a51b526ed9c2210d367f37aac8f"
 sources:
   - "crates/nessa-conversation/src/workspaces/application/cloud_boxes.rs"
   - "crates/nessa-conversation/src/workspaces/infrastructure/cloud_boxes.rs"
   - "crates/nessa-conversation/src/workspaces/infrastructure/agent37.rs"
   - "crates/nessa-conversation/src/workspaces/infrastructure/boat.rs"
+  - "crates/nessa-conversation/src/workspaces/infrastructure/local_box_host.rs"
   - "docs/guides/headless-gateway/nessa-gateway-bootstrap"
   - "crates/nessa-conversation/src/application/service/activity.rs"
+  - "crates/nessa-gateway/src/terminal/hub.rs"
   - "crates/nessa-gateway/src/product/socket.rs"
   - "Cargo.lock"
 diagramLinks: {}
@@ -22,80 +25,97 @@ model:
   config: tla/services/gateway/CloudBoxSleep.cfg
   steps:
     Init: Start with a running gateway.
-    Observe: Read an activity snapshot.
-    Activity: Gateway work starts or finishes.
-    RequestStop: Ask the cloud provider to stop the VM.
-    ProviderAccepted: Receive a successful reply from the provider.
-    ProviderError: Receive an error that may leave a stop pending.
-    StopEffect: The VM stops.
-    Persist: Try to record the sleeping receipt.
-    Audit: Try to deliver the audit event.
+    StartWork: A turn, command or terminal starts on an open gateway.
+    EndWork: Running work finishes.
+    Drain: The gateway closes admission if idle, or refuses while busy.
+    DrainLost: The drain closed admission but its answer was lost.
+    Record: Save the Stopping receipt.
+    RecordFails: Saving the Stopping receipt fails.
+    Request: Ask the cloud to stop the VM.
+    Apply: The stop takes effect and the VM stops.
+    Die: The stop request passes its deadline without effect.
+    Exit: The box gateway's process ends while its VM runs.
+    Settle: Read the VM and settle the stop.
+    Reopen: The gateway admits work again.
+    ReopenLost: The reopen is lost and the gateway stays drained.
+    Crash: The box service restarts mid-operation.
+    Resume: A Stopping receipt is settled first.
     Wake: Wake succeeds and saves a running receipt.
 modelCheck:
-  sourceRevision: "a7f1c4920f6623e6b1733734896a39cb0318f3e8"
+  sourceRevision: "c13cd2150e999a51b526ed9c2210d367f37aac8f"
   checker: tlc-1.7.4
-  date: 2026-11-25T06:37:44.819Z
+  date: 2026-12-02T09:52:01.956Z
   config: tla/services/gateway/CloudBoxSleep.cfg
-  modelDigest: 523694fb803f824220a81977cd56562f8f44354761f2f79aa5275ab3d98e1428
-  states: 52
+  modelDigest: 6d185709effc02dbd71f56845ea561ce04c38fd0c8627bf9b1d761ec2835939b
+  states: 43
   held:
-    - IdleEvidenceBeforeStop
-    - AcknowledgementBeforeReceipt
-    - SuccessRequiresReceipt
+    - TypeOK
+    - NoWorkAtStop
+    - StopOnlyWhileDrained
+    - PhysicalStopBeforeReceipt
+    - NoEarlierStopAfterWake
   broke: []
   unchecked: []
 ---
 # Put a persistent cloud gateway to sleep
 
-When you put a cloud box to sleep, the box service asks the gateway whether it is busy and sends a stop request if it reads idle. The box's helper answers from `server.activity`, which counts every principal's running turns, background commands and open terminals on the box's gateway; any failure to read it, or any answer but `busy: false`, reads busy. A gateway that is not answering reads busy while its process runs. The box service serializes sleep and wake within its own process. The gateway can admit a turn or terminal while the provider is processing the stop.
+A cloud box sleeps only once nothing can be cut off by its stop. The box service first drains the gateway inside the box: `server.drain` joins admitted commands, then closes admission and terminal opening only if nothing runs, in the same step that counts. It then saves a Stopping receipt, asks the cloud to stop the VM, and reads the VM's own state until the stop settles. A stop answers once it is asked, not once it is done, so only the VM's state says whether it took effect.
 
 ## Current behavior
 
 ~~~mermaid card=lifecycle
 stateDiagram-v2
-    [*] --> Probe
-    Probe --> Refused: Busy or unknown
-    Probe --> Requesting: Idle snapshot
-    Requesting --> AwaitingReply: Ask the provider to stop
-    AwaitingReply --> Failed: Error or lost reply
-    AwaitingReply --> Recording: Provider acknowledges request
-    Recording --> Unrecorded: Receipt write fails
-    Recording --> Auditing: Sleeping receipt saved
-    Auditing --> AuditFailed: Evidence delivery fails
-    Auditing --> Done: Evidence delivered
-    Failed --> Woke: Wake returns a running endpoint
-    Unrecorded --> Woke: Wake returns a running endpoint
-    AuditFailed --> Woke: Wake returns a running endpoint
-    Done --> Woke: Wake returns a running endpoint
+    [*] --> Running
+    Running --> Running: Drain refused, work runs
+    Running --> Drained: Drain closes an idle gateway
+    Drained --> Running: Receipt save fails, gateway reopened
+    Drained --> Stopping: Stopping receipt saved, stop asked
+    Stopping --> Sleeping: VM reads resting or gone
+    Stopping --> Running: VM still runs past the deadline, gateway reopened
+    Stopping --> Stopping: Anything else, cloud_box_stopping
+    Sleeping --> Running: Wake starts and reopens the gateway
 ~~~
 
-The VM can stop before or after the provider reply, including after a lost reply. A receipt failure can leave the VM stopped with a running receipt. An audit failure can leave a sleeping receipt despite a caller-visible error. The pinned workspace SDK's Boat adapter returns on the stop API response. Its Agent37 adapter returns on lifecycle acknowledgement and can retry a transient or unknown response. Both readiness calls can accept a VM that still reports running. [Boat lifecycle](https://github.com/nessalabs/workspace-sdk/blob/7aea78061bdde4fa1f600674e6f37fa951f162f3/src/providers/sandbox/machines/account.rs#L281-L430) · [Agent37 lifecycle](https://github.com/nessalabs/workspace-sdk/blob/7aea78061bdde4fa1f600674e6f37fa951f162f3/src/providers/agent37/machines.rs#L240-L343)
-
-## Sleep and wake ordering to enforce
-
-| Ordering | Required outcome |
+| Step | What happens |
 | --- | --- |
-| A turn or terminal reservation wins before the gateway closes admission | Refuse sleep and keep the gateway available. |
-| The gateway closes admission while idle before work arrives | Refuse new work while a stop can still take effect. |
-| The gateway is idle and admission is closed | Save the stop attempt and its target before asking the provider. |
-| The provider confirms that the request was refused without effect | Reopen admission for that stop attempt. |
-| The provider acknowledges the request but the VM is running | Keep admission closed and wait for the stop to settle before recording sleep. |
-| The stop reply is lost, including across a service restart | Recover the original attempt and query its terminal outcome before reopening admission. |
-| Stop settles but saving the receipt fails | Recover the settled stop before another lifecycle operation and keep the receipt failure visible. |
-| Wake succeeds after a settled stop | Reopen admission after the provider makes the admitted VM ready. |
+| Drain | The box's helper runs `server.drain`. Busy, or any failure to ask, is not drained and nothing changes. A drain whose answer is lost is followed by a reopen. |
+| Stopping receipt | Saved before the stop is asked for, so a restart of the box service finds the stop and settles it before anything wakes the box. |
+| Stop | Boat archives the VM and Agent37 stops its instance. An error from the stop call is not trusted either way. |
+| Settle | The service reads the VM every 2 seconds (`rest`). Resting or gone records Sleeping. Running past the 3-minute deadline records Running and reopens the gateway. Anything else past the deadline leaves Stopping and answers `cloud_box_stopping`. |
+| Wake | A wake of a Stopping box settles it first. It never starts a VM whose earlier stop could still take effect. The helper's `status` starts a stopped gateway, or reopens a drained one that kept running. |
 
-The gateway must close admission at the points that accept internal work and reserve terminals, and restore that decision before accepting work on restart. The provider needs a way to prove that a pending stop has settled or can no longer take effect against the VM after wake. A stop attempt identity and a query for that attempt's terminal outcome would supply that proof. The current Boat stop call takes a VM identifier and returns a response without an operation identity. The Agent37 call discards the acknowledgement body. A fresh running status can precede a delayed stop, and another stop would introduce another outstanding request. [Boat stop request](https://github.com/nessalabs/workspace-sdk/blob/7aea78061bdde4fa1f600674e6f37fa951f162f3/vendor/sandbox-client/src/client.rs#L152-L165) · [Agent37 lifecycle request](https://github.com/nessalabs/workspace-sdk/blob/7aea78061bdde4fa1f600674e6f37fa951f162f3/src/providers/agent37/api.rs#L252-L264)
+Only the helper starts the box's gateway, and only when the box service asks it to under the box's lock. So the drain lives in the gateway's memory. A gateway whose process ends while drained stays down until the next wake starts it. The negative control "Start the box gateway again outside the box service" shows what would break if anything else, such as an init system, restarted it.
 
 ## Model coverage
 
-The model covers one running box, one sleep request, and one possible wake following a submitted stop through the same service. Gateway work can change before the VM stops. The model omits concurrent box-service processes, process restarts, repeated and compensating provider stop requests, already-sleeping requests, and the reads inside the probe. Deadlock checking is disabled so the run may end after its last modeled event. The checked rules concern safety within those bounds.
+The model covers one box, one sleep, and at most one wake, through one box service at a time. It includes:
 
-The baseline and its negative controls check the ordering of idle evidence, provider acknowledgement, receipt writes, and reported success. To reproduce the remaining defects, run the same spec with a temporary copy of the config and append one of these invariants per run.
+- work starting and ending while the gateway is open
+- lost drain answers and lost reopens
+- receipt failures
+- a stop that takes effect or dies past its deadline
+- the gateway process ending
+- box-service restarts mid-operation, resumed from the Stopping receipt
 
-| Invariant | Counterexample |
+It assumes that a stop request does not take effect after its deadline. The deadline is set well past how long Boat and Agent37 take to stop a VM. Deadlock checking is disabled so a run may end after its last event. The rules are safety rules within those bounds.
+
+| Invariant | Holds that |
 | --- | --- |
-| `NoWorkAtStop` | The gateway reads idle, then starts work before the VM stops. |
-| `PhysicalStopBeforeReceipt` | The provider acknowledges the request and the service saves sleep while the VM runs. |
-| `NoEarlierStopAfterWake` | The caller receives a stop error, wake succeeds while the VM still runs, and the earlier stop then takes effect. |
+| `NoWorkAtStop` | No work is running when the VM stops. |
+| `StopOnlyWhileDrained` | While a stop can still take effect, the gateway admits nothing. |
+| `PhysicalStopBeforeReceipt` | The box is recorded asleep only when its VM has stopped. |
+| `NoEarlierStopAfterWake` | No earlier stop takes effect after a wake. |
 
-TLC 1.7.4 explored 52 distinct states in the baseline. The three safety rules held, their three negative controls each broke the expected rule, and each invariant in the table produced the listed counterexample. An independent source review checked the transitions and refined the scope to one wake after a submitted stop. These runs cover the abstract model. The bootstrap tests use stubbed commands, and no live provider was exercised.
+Negative controls (`scripts/state-docs/probes/gateway-host.mjs`) each break the expected rule:
+
+- drain while work runs
+- start the box gateway again outside the box service
+- wake a box whose stop has not settled
+- record sleep when the provider answers
+- settle a stop before its deadline
+
+The code is tested in three places:
+
+- `cloud_boxes.rs` tests cover asleep-only-at-rest, busy refusal, the reopen past the deadline, a wake waiting on an unsettled stop, and a lost stop answer.
+- `drain.rs` covers admission held while drained, a busy refusal, and retirement releasing a drain.
+- The terminal hub and `server.drain` socket tests cover terminals and the administrator-only grant.

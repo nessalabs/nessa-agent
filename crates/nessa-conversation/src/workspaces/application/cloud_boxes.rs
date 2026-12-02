@@ -1,27 +1,45 @@
 //! Persistent cloud gateway VM orchestration service (ADR 1417, #1420).
 //!
 //! Coordinates durable receipt storage (ADR 1160), provider VM lifecycle
-//! (`create`, `wake`, `sleep`, `delete`), active-work guards before sleeping
+//! (`create`, `wake`, `sleep`, `delete`), a drained gateway before any stop
 //! (G5), single-flight per-box locking (G3), and durable audit evidence on
 //! every transition including refusal and cleanup paths.
+//!
+//! Sleep, modelled in docs/state/services/gateway/cloud-box-sleep.md
+//! (CloudBoxSleep.tla):
+//!
+//! ```text
+//! Running ──drain refused──▶ Running (active work)
+//! Running ──drained, Stopping saved, stop asked──▶ Stopping
+//! Stopping ──VM reads resting or gone──▶ Sleeping
+//! Stopping ──VM still running past the deadline──▶ Running, gateway reopened
+//! Stopping ──anything else──▶ Stopping (cloud_box_stopping; asked again later)
+//! wake or sleep of a Stopping box settles it first
+//! ```
 
 use super::workspaces::Settings;
 use crate::timer::clock;
 use crate::workspaces::domain::{
-    Admitted, Cloud, CloudBoxEndpoint, CloudBoxEnrollment, CloudBoxError, CloudBoxId, CloudBoxName,
-    CloudBoxRecord, CloudBoxState, CloudBoxSummary, CloudBoxUrl, CloudConnection, Failure,
+    Admitted, BoxRest, Cloud, CloudBoxEndpoint, CloudBoxEnrollment, CloudBoxError, CloudBoxId,
+    CloudBoxName, CloudBoxRecord, CloudBoxState, CloudBoxSummary, CloudBoxUrl, CloudConnection,
+    Failure,
 };
 use std::{
     collections::HashMap,
     future::Future,
     pin::Pin,
     sync::{Arc, Weak},
-    time::UNIX_EPOCH,
+    time::{Duration, UNIX_EPOCH},
 };
 use tokio::sync::{Mutex, OwnedMutexGuard};
 use zeroize::Zeroizing;
 
 pub const ENSURED_BOX_NAME: &str = "Cloud box";
+/// How long after a stop was recorded its cloud is trusted to have taken
+/// it, or never to.
+const STOP_DEADLINE: Duration = Duration::from_secs(180);
+/// How often a stop not yet settled reads its VM again.
+const SETTLE_POLL: Duration = Duration::from_secs(2);
 
 pub type BoxFuture<'a, T> = Pin<Box<dyn Future<Output = T> + Send + 'a>>;
 
@@ -61,11 +79,20 @@ pub trait CloudBoxProvider: Send + Sync {
         admission: &'a Admitted,
     ) -> BoxFuture<'a, Result<(CloudBoxEndpoint, Zeroizing<String>), CloudBoxError>>;
 
+    /// Ask the box's VM to stop. It answers once asked, not once stopped:
+    /// only [`Self::rest_box`] says whether the stop took effect.
     fn stop_box<'a>(
         &'a self,
         connection: &'a CloudConnection,
         vm: &'a str,
     ) -> BoxFuture<'a, Result<(), CloudBoxError>>;
+
+    /// Whether the box's VM is at rest now, as its cloud reads it.
+    fn rest_box<'a>(
+        &'a self,
+        connection: &'a CloudConnection,
+        vm: &'a str,
+    ) -> BoxFuture<'a, Result<BoxRest, CloudBoxError>>;
 
     fn delete_box<'a>(
         &'a self,
@@ -94,16 +121,29 @@ pub trait BoxHomes: Send + Sync {
     fn is_home<'a>(&'a self, box_id: &'a CloudBoxId) -> BoxFuture<'a, Result<bool, CloudBoxError>>;
 }
 
-/// Process-boundary guard checking whether a running cloud box currently has
-/// active conversations or terminals before allowing it to sleep (G5).
-pub trait ActiveWorkChecker: Send + Sync {
-    fn has_active_work<'a>(
+/// The gateway inside a running box, asked through the box's own helper.
+/// A box is stopped only after its gateway was drained, so nothing that
+/// starts on it can be cut off by the stop
+/// (docs/state/services/gateway/cloud-box-sleep.md).
+pub trait BoxGateway: Send + Sync {
+    /// Close the box's gateway to new work if nothing runs on it, whoever
+    /// started it, in one step. True only when it closed.
+    fn drain<'a>(
         &'a self,
         cloud: Cloud,
         connection: &'a CloudConnection,
         vm: &'a str,
         admission: &'a Admitted,
     ) -> BoxFuture<'a, Result<bool, CloudBoxError>>;
+
+    /// Admit work again after a drain whose stop did not happen.
+    fn reopen<'a>(
+        &'a self,
+        cloud: Cloud,
+        connection: &'a CloudConnection,
+        vm: &'a str,
+        admission: &'a Admitted,
+    ) -> BoxFuture<'a, Result<(), CloudBoxError>>;
 }
 
 /// Consequential lifecycle audit event for persistent cloud boxes.
@@ -135,8 +175,13 @@ pub struct CloudBoxBackend {
 pub struct CloudBoxes {
     backends: HashMap<Cloud, CloudBoxBackend>,
     store: Arc<dyn CloudBoxStore>,
-    active_work: Arc<dyn ActiveWorkChecker>,
+    gateway: Arc<dyn BoxGateway>,
     audit: Arc<dyn CloudBoxAudit>,
+    /// How long after a stop was recorded its cloud is trusted to have
+    /// taken it, or never to: a VM still running past it reopens.
+    stop_deadline: Duration,
+    /// How often a stop not yet settled reads its VM again.
+    settle_poll: Duration,
     locks: Mutex<HashMap<String, Weak<Mutex<()>>>>,
     homes: std::sync::OnceLock<Arc<dyn BoxHomes>>,
     home_lock: Arc<Mutex<()>>,
@@ -146,7 +191,7 @@ impl CloudBoxes {
     pub fn new(
         backends: Vec<CloudBoxBackend>,
         store: Arc<dyn CloudBoxStore>,
-        active_work: Arc<dyn ActiveWorkChecker>,
+        gateway: Arc<dyn BoxGateway>,
         audit: Arc<dyn CloudBoxAudit>,
     ) -> Self {
         let map = backends
@@ -156,12 +201,21 @@ impl CloudBoxes {
         Self {
             backends: map,
             store,
-            active_work,
+            gateway,
             audit,
+            stop_deadline: STOP_DEADLINE,
+            settle_poll: SETTLE_POLL,
             locks: Mutex::new(HashMap::new()),
             homes: std::sync::OnceLock::new(),
             home_lock: Arc::new(Mutex::new(())),
         }
+    }
+
+    /// Settle stops on other timings than a cloud's, for tests.
+    pub fn with_settle_timing(mut self, stop_deadline: Duration, settle_poll: Duration) -> Self {
+        self.stop_deadline = stop_deadline;
+        self.settle_poll = settle_poll;
+        self
     }
 
     pub fn bind_homes(&self, homes: Arc<dyn BoxHomes>) {
@@ -420,6 +474,15 @@ impl CloudBoxes {
             return Err(CloudBoxError::AlreadyExists);
         }
         let (backend, connection) = self.load_connection(cloud).await?;
+        // Enrolling starts the box's gateway, so a stop not yet settled
+        // could land on it: it settles first, as for a wake.
+        let state = if state == CloudBoxState::Stopping {
+            self.settle(&box_id, &active, backend, &connection, &initiator)
+                .await?
+                .state()
+        } else {
+            state
+        };
         let (endpoint, credential) = match backend
             .provider
             .enroll_box(&connection, &vm, &admission)
@@ -660,6 +723,16 @@ impl CloudBoxes {
         };
 
         let (backend, connection) = self.load_connection(cloud).await?;
+        // A stop not yet settled could still take effect under the woken
+        // box: it settles first.
+        let state = if state == CloudBoxState::Stopping {
+            let latest = Self::latest_active(&history)?;
+            self.settle(box_id, &latest, backend, &connection, &initiator)
+                .await?
+                .state()
+        } else {
+            state
+        };
         self.audit.record(CloudBoxAuditEvent {
             box_id: box_id.clone(),
             cloud: Some(cloud),
@@ -732,8 +805,9 @@ impl CloudBoxes {
     }
 
     /// Stop an idle cloud box VM while keeping its persistent disk (G5).
-    /// Refuses if active work is in flight on the box; idempotent if already
-    /// sleeping.
+    /// Its gateway is drained first, and the box is called asleep only
+    /// once its cloud reads the VM at rest. Refuses if active work runs on
+    /// the box; idempotent if already sleeping.
     pub async fn sleep(
         &self,
         box_id: &CloudBoxId,
@@ -749,104 +823,88 @@ impl CloudBoxes {
         }
         CloudBoxRecord::validate_history(&history)?;
 
-        let active = Self::latest_active(&history)?;
+        let mut active = Self::latest_active(&history)?;
         let CloudBoxRecord::Active {
-            name,
             cloud,
             vm,
-            image,
             admission,
-            url,
             state,
-            created_at_ms,
             ..
         } = active.clone()
         else {
             unreachable!()
         };
-
-        if state == CloudBoxState::Sleeping {
+        let (backend, connection) = self.load_connection(cloud).await?;
+        if state == CloudBoxState::Stopping {
+            active = self
+                .settle(box_id, &active, backend, &connection, &initiator)
+                .await?;
+        }
+        if active.state() == CloudBoxState::Sleeping {
             return Ok(active
                 .as_summary()
                 .expect("Active record always projects to summary"));
         }
+        let state = active.state();
 
-        let (backend, connection) = self.load_connection(cloud).await?;
-
-        // G5: never sleep while conversations or terminals are active.
-        let busy = match self
-            .active_work
-            .has_active_work(cloud, &connection, &vm, &admission)
+        // G5: the gateway closes to new work only if nothing runs on it.
+        match self
+            .gateway
+            .drain(cloud, &connection, &vm, &admission)
             .await
         {
-            Ok(busy) => busy,
-            Err(error) => {
+            Ok(true) => {}
+            Ok(false) => {
+                // "Not drained" is also what a drain whose answer was lost
+                // reads as: reopening an open gateway changes nothing.
+                self.reopen_gateway(cloud, &connection, &vm, &admission)
+                    .await;
                 return Err(self.audit_failure(
                     CloudBoxAuditEvent {
                         box_id: box_id.clone(),
                         cloud: Some(cloud),
                         before: Some(state),
                         after: Some(state),
-                        action: "sleep_active_work_check_failed",
+                        action: "sleep_refused",
+                        cause: "active_work_in_flight".into(),
+                        initiator,
+                    },
+                    CloudBoxError::ActiveWorkInFlight,
+                ));
+            }
+            Err(error) => {
+                // The drain may have taken effect with its answer lost.
+                self.reopen_gateway(cloud, &connection, &vm, &admission)
+                    .await;
+                return Err(self.audit_failure(
+                    CloudBoxAuditEvent {
+                        box_id: box_id.clone(),
+                        cloud: Some(cloud),
+                        before: Some(state),
+                        after: Some(state),
+                        action: "sleep_drain_failed",
                         cause: error.to_string(),
                         initiator,
                     },
                     error,
                 ));
             }
-        };
-        if busy {
-            return Err(self.audit_failure(
-                CloudBoxAuditEvent {
-                    box_id: box_id.clone(),
-                    cloud: Some(cloud),
-                    before: Some(state),
-                    after: Some(state),
-                    action: "sleep_refused",
-                    cause: "active_work_in_flight".into(),
-                    initiator,
-                },
-                CloudBoxError::ActiveWorkInFlight,
-            ));
         }
 
-        if let Err(error) = backend.provider.stop_box(&connection, &vm).await {
+        // The receipt says Stopping before the stop is asked for, so a
+        // restart of this service settles it before anything wakes the box.
+        let stopping = active
+            .moved_to(CloudBoxState::Stopping, Self::now_ms())
+            .expect("an active record moves");
+        if let Err(save_error) = self.store.append(box_id, stopping.clone()) {
+            self.reopen_gateway(cloud, &connection, &vm, &admission)
+                .await;
             return Err(self.audit_failure(
                 CloudBoxAuditEvent {
                     box_id: box_id.clone(),
                     cloud: Some(cloud),
                     before: Some(state),
-                    after: Some(state),
-                    action: "sleep_failed",
-                    cause: error.to_string(),
-                    initiator,
-                },
-                error,
-            ));
-        }
-
-        let updated = CloudBoxRecord::Active {
-            box_id: box_id.clone(),
-            name,
-            cloud,
-            vm,
-            image,
-            admission,
-            url,
-            state: CloudBoxState::Sleeping,
-            created_at_ms,
-            updated_at_ms: Self::now_ms(),
-        };
-        let summary = updated
-            .as_summary()
-            .expect("Active record always projects to summary");
-        if let Err(save_error) = self.store.append(box_id, updated) {
-            return Err(self.audit_failure(
-                CloudBoxAuditEvent {
-                    box_id: box_id.clone(),
-                    cloud: Some(cloud),
-                    before: Some(state),
-                    after: Some(CloudBoxState::Sleeping),
+                    after: Some(CloudBoxState::Stopping),
                     action: "sleep_receipt_failed",
                     cause: save_error.to_string(),
                     initiator,
@@ -854,17 +912,142 @@ impl CloudBoxes {
                 save_error,
             ));
         }
-        self.audit.record(CloudBoxAuditEvent {
+        // The receipt already says Stopping and the gateway is drained: an
+        // audit that fails here is answered once the stop has settled, so
+        // the box is never left drained with no stop asked for.
+        let requested = self.audit.record(CloudBoxAuditEvent {
             box_id: box_id.clone(),
             cloud: Some(cloud),
             before: Some(state),
-            after: Some(CloudBoxState::Sleeping),
-            action: "sleep_completed",
+            after: Some(CloudBoxState::Stopping),
+            action: "sleep_requested",
             cause: "idle_or_user_request".into(),
-            initiator,
-        })?;
+            initiator: initiator.clone(),
+        });
 
-        Ok(summary)
+        // A stop that answers with an error may still take effect, and one
+        // that answers may not: only the VM's own state settles it.
+        if let Err(error) = backend.provider.stop_box(&connection, &vm).await {
+            tracing::warn!(%error, box_id = %box_id.as_str(), "a cloud box stop answered with an error; settling it from the VM's state");
+        }
+        let settled = self
+            .settle(box_id, &stopping, backend, &connection, &initiator)
+            .await?;
+        requested?;
+        if settled.state() != CloudBoxState::Sleeping {
+            return Err(CloudBoxError::ProviderFailed(
+                "the cloud did not stop the box".into(),
+            ));
+        }
+        Ok(settled
+            .as_summary()
+            .expect("Active record always projects to summary"))
+    }
+
+    /// Settle a Stopping box from its VM's own state: asleep once its cloud
+    /// reads it at rest or gone, running again (its gateway reopened) when
+    /// it still runs past the stop's deadline. Anything else leaves it
+    /// Stopping and answers [`CloudBoxError::StopUnsettled`]. Called under
+    /// the box's lock.
+    async fn settle(
+        &self,
+        box_id: &CloudBoxId,
+        stopping: &CloudBoxRecord,
+        backend: &CloudBoxBackend,
+        connection: &CloudConnection,
+        initiator: &str,
+    ) -> Result<CloudBoxRecord, CloudBoxError> {
+        let CloudBoxRecord::Active {
+            cloud,
+            vm,
+            admission,
+            updated_at_ms,
+            ..
+        } = stopping
+        else {
+            return Err(CloudBoxError::NotActive);
+        };
+        let deadline_ms = updated_at_ms
+            .saturating_add(u64::try_from(self.stop_deadline.as_millis()).unwrap_or(u64::MAX));
+        let (after, cause) = loop {
+            let rest = backend.provider.rest_box(connection, vm).await;
+            let past = Self::now_ms() >= deadline_ms;
+            match rest {
+                Ok(BoxRest::Resting) => break (CloudBoxState::Sleeping, "stopped"),
+                Ok(BoxRest::Gone) => break (CloudBoxState::Sleeping, "gone"),
+                Ok(BoxRest::Running) if past => {
+                    break (CloudBoxState::Running, "stop_did_not_take_effect")
+                }
+                Ok(BoxRest::Running | BoxRest::Stopping) | Err(_) if !past => {
+                    clock::sleep(self.settle_poll).await;
+                }
+                Ok(_) | Err(_) => {
+                    return Err(self.audit_failure(
+                        CloudBoxAuditEvent {
+                            box_id: box_id.clone(),
+                            cloud: Some(*cloud),
+                            before: Some(CloudBoxState::Stopping),
+                            after: Some(CloudBoxState::Stopping),
+                            action: "sleep_unsettled",
+                            cause: match rest {
+                                Err(error) => error.to_string(),
+                                Ok(_) => "still_stopping".into(),
+                            },
+                            initiator: initiator.to_owned(),
+                        },
+                        CloudBoxError::StopUnsettled,
+                    ));
+                }
+            }
+        };
+        let settled = stopping
+            .moved_to(after, Self::now_ms())
+            .expect("an active record moves");
+        if let Err(save_error) = self.store.append(box_id, settled.clone()) {
+            return Err(self.audit_failure(
+                CloudBoxAuditEvent {
+                    box_id: box_id.clone(),
+                    cloud: Some(*cloud),
+                    before: Some(CloudBoxState::Stopping),
+                    after: Some(after),
+                    action: "sleep_receipt_failed",
+                    cause: save_error.to_string(),
+                    initiator: initiator.to_owned(),
+                },
+                save_error,
+            ));
+        }
+        if after == CloudBoxState::Running {
+            self.reopen_gateway(*cloud, connection, vm, admission).await;
+        }
+        self.audit.record(CloudBoxAuditEvent {
+            box_id: box_id.clone(),
+            cloud: Some(*cloud),
+            before: Some(CloudBoxState::Stopping),
+            after: Some(after),
+            action: if after == CloudBoxState::Sleeping {
+                "sleep_completed"
+            } else {
+                "sleep_not_taken"
+            },
+            cause: cause.into(),
+            initiator: initiator.to_owned(),
+        })?;
+        Ok(settled)
+    }
+
+    /// Admit work again on a box whose stop did not happen. One that fails
+    /// leaves the gateway drained until the next wake reopens it.
+    async fn reopen_gateway(
+        &self,
+        cloud: Cloud,
+        connection: &CloudConnection,
+        vm: &str,
+        admission: &Admitted,
+    ) {
+        if let Err(error) = self.gateway.reopen(cloud, connection, vm, admission).await {
+            tracing::warn!(%error, vm, "a drained cloud box gateway was not reopened; its next wake reopens it");
+        }
     }
 
     /// Update the display name of an active cloud box.
@@ -893,6 +1076,7 @@ impl CloudBoxes {
             url,
             state,
             created_at_ms,
+            updated_at_ms,
             ..
         } = Self::latest_active(&history)?
         else {
@@ -916,7 +1100,13 @@ impl CloudBoxes {
             url,
             state,
             created_at_ms,
-            updated_at_ms: Self::now_ms(),
+            // A Stopping record's time is when its stop was asked for,
+            // which its deadline is counted from.
+            updated_at_ms: if state == CloudBoxState::Stopping {
+                updated_at_ms
+            } else {
+                Self::now_ms()
+            },
         };
         let summary = updated
             .as_summary()
@@ -1172,7 +1362,8 @@ mod tests {
     use crate::workspaces::domain::CloudBoxUrl;
     use crate::workspaces::domain::{BoatConnection, TemplateRelease};
     use async_trait::async_trait;
-    use std::sync::atomic::{AtomicBool, Ordering};
+    use std::collections::VecDeque;
+    use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
     use std::sync::Mutex as StdMutex;
 
     struct FakeSettings(Option<CloudConnection>);
@@ -1237,9 +1428,10 @@ mod tests {
         }
     }
 
-    struct FakeActiveWork(AtomicBool);
-    impl ActiveWorkChecker for FakeActiveWork {
-        fn has_active_work<'a>(
+    /// Busy refuses a drain; the second counts reopens.
+    struct FakeGateway(AtomicBool, AtomicUsize);
+    impl BoxGateway for FakeGateway {
+        fn drain<'a>(
             &'a self,
             _cloud: Cloud,
             _connection: &'a CloudConnection,
@@ -1247,7 +1439,17 @@ mod tests {
             _admission: &'a Admitted,
         ) -> BoxFuture<'a, Result<bool, CloudBoxError>> {
             let busy = self.0.load(Ordering::SeqCst);
-            Box::pin(async move { Ok(busy) })
+            Box::pin(async move { Ok(!busy) })
+        }
+        fn reopen<'a>(
+            &'a self,
+            _cloud: Cloud,
+            _connection: &'a CloudConnection,
+            _vm: &'a str,
+            _admission: &'a Admitted,
+        ) -> BoxFuture<'a, Result<(), CloudBoxError>> {
+            self.1.fetch_add(1, Ordering::SeqCst);
+            Box::pin(async { Ok(()) })
         }
     }
 
@@ -1268,6 +1470,9 @@ mod tests {
         refuse_admission: AtomicBool,
         fail_wake: AtomicBool,
         fail_delete: AtomicBool,
+        /// What the VM reads after each stop, in turn; at rest once empty.
+        rests: StdMutex<VecDeque<BoxRest>>,
+        stops: AtomicUsize,
     }
     impl FakeProvider {
         fn new() -> Self {
@@ -1280,6 +1485,8 @@ mod tests {
                 refuse_admission: AtomicBool::new(false),
                 fail_wake: AtomicBool::new(false),
                 fail_delete: AtomicBool::new(false),
+                rests: StdMutex::new(VecDeque::new()),
+                stops: AtomicUsize::new(0),
             }
         }
     }
@@ -1359,7 +1566,22 @@ mod tests {
             _connection: &'a CloudConnection,
             _vm: &'a str,
         ) -> BoxFuture<'a, Result<(), CloudBoxError>> {
+            self.stops.fetch_add(1, Ordering::SeqCst);
             Box::pin(async { Ok(()) })
+        }
+
+        fn rest_box<'a>(
+            &'a self,
+            _connection: &'a CloudConnection,
+            _vm: &'a str,
+        ) -> BoxFuture<'a, Result<BoxRest, CloudBoxError>> {
+            let rest = self
+                .rests
+                .lock()
+                .unwrap()
+                .pop_front()
+                .unwrap_or(BoxRest::Resting);
+            Box::pin(async move { Ok(rest) })
         }
 
         fn delete_box<'a>(
@@ -1390,7 +1612,7 @@ mod tests {
     async fn full_lifecycle_create_sleep_guard_wake_rotate_rename_and_delete() {
         let store = Arc::new(MemoryStore::new());
         let provider = Arc::new(FakeProvider::new());
-        let active_work = Arc::new(FakeActiveWork(AtomicBool::new(true)));
+        let active_work = Arc::new(FakeGateway(AtomicBool::new(true), AtomicUsize::new(0)));
         let audit = Arc::new(FakeAudit(StdMutex::new(Vec::new())));
         let service = CloudBoxes::new(
             vec![CloudBoxBackend {
@@ -1446,6 +1668,225 @@ mod tests {
         assert_eq!(provider.deleted.lock().unwrap().as_slice(), ["vm-box-1"]);
     }
 
+    /// A service settling stops on test timings: a deadline of `deadline`
+    /// and a read every millisecond, with one idle box made.
+    async fn settling_service(
+        deadline: Duration,
+    ) -> (
+        CloudBoxes,
+        Arc<MemoryStore>,
+        Arc<FakeProvider>,
+        Arc<FakeGateway>,
+        Arc<FakeAudit>,
+        CloudBoxId,
+    ) {
+        let store = Arc::new(MemoryStore::new());
+        let provider = Arc::new(FakeProvider::new());
+        let gateway = Arc::new(FakeGateway(AtomicBool::new(false), AtomicUsize::new(0)));
+        let audit = Arc::new(FakeAudit(StdMutex::new(Vec::new())));
+        let service = CloudBoxes::new(
+            vec![CloudBoxBackend {
+                cloud: Cloud::Agent37,
+                settings: Arc::new(FakeSettings(Some(connected_account()))),
+                provider: provider.clone(),
+            }],
+            store.clone(),
+            gateway.clone(),
+            audit.clone(),
+        )
+        .with_settle_timing(deadline, Duration::from_millis(1));
+        let id = CloudBoxId::parse("11111111-2222-3333-4444-555555555555").unwrap();
+        service
+            .create(
+                id.clone(),
+                CloudBoxName::new("Cloud Box").unwrap(),
+                Cloud::Agent37,
+                "owner",
+            )
+            .await
+            .unwrap();
+        (service, store, provider, gateway, audit, id)
+    }
+
+    fn states(store: &MemoryStore, id: &CloudBoxId) -> Vec<CloudBoxState> {
+        store
+            .read(id)
+            .unwrap()
+            .iter()
+            .filter(|record| matches!(record, CloudBoxRecord::Active { .. }))
+            .map(CloudBoxRecord::state)
+            .collect()
+    }
+
+    fn actions(audit: &FakeAudit) -> Vec<&'static str> {
+        audit
+            .0
+            .lock()
+            .unwrap()
+            .iter()
+            .map(|event| event.action)
+            .collect()
+    }
+
+    #[tokio::test]
+    async fn a_box_is_asleep_only_once_its_vm_reads_at_rest() {
+        let (service, store, provider, gateway, audit, id) =
+            settling_service(Duration::from_secs(60)).await;
+        provider.rests.lock().unwrap().extend([
+            BoxRest::Running,
+            BoxRest::Stopping,
+            BoxRest::Resting,
+        ]);
+        let slept = service.sleep(&id, "owner").await.unwrap();
+        assert_eq!(slept.state, CloudBoxState::Sleeping);
+        assert_eq!(
+            states(&store, &id),
+            [
+                CloudBoxState::Running,
+                CloudBoxState::Stopping,
+                CloudBoxState::Sleeping
+            ]
+        );
+        assert_eq!(provider.stops.load(Ordering::SeqCst), 1);
+        assert!(provider.rests.lock().unwrap().is_empty());
+        assert_eq!(gateway.1.load(Ordering::SeqCst), 0);
+        let actions = actions(&audit);
+        assert!(actions.ends_with(&["sleep_requested", "sleep_completed"]));
+    }
+
+    #[tokio::test]
+    async fn a_busy_gateway_is_not_drained_and_nothing_is_stopped() {
+        let (service, store, provider, gateway, _audit, id) =
+            settling_service(Duration::from_secs(60)).await;
+        gateway.0.store(true, Ordering::SeqCst);
+        assert_eq!(
+            service.sleep(&id, "owner").await.unwrap_err(),
+            CloudBoxError::ActiveWorkInFlight
+        );
+        assert_eq!(states(&store, &id), [CloudBoxState::Running]);
+        assert_eq!(provider.stops.load(Ordering::SeqCst), 0);
+        // A drain whose answer was lost reads as not drained: reopened.
+        assert_eq!(gateway.1.load(Ordering::SeqCst), 1);
+    }
+
+    #[tokio::test]
+    async fn enrolling_a_box_again_settles_its_unsettled_stop_first() {
+        let (service, store, provider, _gateway, _audit, id) =
+            settling_service(Duration::from_millis(30)).await;
+        provider
+            .rests
+            .lock()
+            .unwrap()
+            .extend(std::iter::repeat_n(BoxRest::Stopping, 10_000));
+        assert_eq!(
+            service.sleep(&id, "owner").await.unwrap_err(),
+            CloudBoxError::StopUnsettled
+        );
+        let create = || {
+            service.create(
+                id.clone(),
+                CloudBoxName::new("Cloud Box").unwrap(),
+                Cloud::Agent37,
+                "owner",
+            )
+        };
+        assert_eq!(create().await.unwrap_err(), CloudBoxError::StopUnsettled);
+        assert_eq!(states(&store, &id).last(), Some(&CloudBoxState::Stopping));
+        provider.rests.lock().unwrap().clear();
+        create().await.unwrap();
+        assert_eq!(
+            states(&store, &id),
+            [
+                CloudBoxState::Running,
+                CloudBoxState::Stopping,
+                CloudBoxState::Sleeping,
+                CloudBoxState::Running
+            ]
+        );
+    }
+
+    #[tokio::test]
+    async fn a_stop_that_does_not_take_effect_reopens_the_gateway_past_its_deadline() {
+        let (service, store, provider, gateway, audit, id) =
+            settling_service(Duration::from_millis(30)).await;
+        provider
+            .rests
+            .lock()
+            .unwrap()
+            .extend(std::iter::repeat_n(BoxRest::Running, 10_000));
+        assert!(matches!(
+            service.sleep(&id, "owner").await.unwrap_err(),
+            CloudBoxError::ProviderFailed(_)
+        ));
+        assert_eq!(
+            states(&store, &id),
+            [
+                CloudBoxState::Running,
+                CloudBoxState::Stopping,
+                CloudBoxState::Running
+            ]
+        );
+        assert_eq!(gateway.1.load(Ordering::SeqCst), 1);
+        assert_eq!(actions(&audit).last(), Some(&"sleep_not_taken"));
+    }
+
+    #[tokio::test]
+    async fn a_wake_waits_for_a_stop_still_under_way_and_settles_it_first() {
+        let (service, store, provider, _gateway, audit, id) =
+            settling_service(Duration::from_millis(30)).await;
+        // The cloud says the stop is under way until past the deadline.
+        provider
+            .rests
+            .lock()
+            .unwrap()
+            .extend(std::iter::repeat_n(BoxRest::Stopping, 10_000));
+        assert_eq!(
+            service.sleep(&id, "owner").await.unwrap_err(),
+            CloudBoxError::StopUnsettled
+        );
+        assert_eq!(
+            states(&store, &id),
+            [CloudBoxState::Running, CloudBoxState::Stopping]
+        );
+        // A wake meanwhile is refused and wakes nothing.
+        assert_eq!(
+            service.wake(&id, "owner").await.unwrap_err(),
+            CloudBoxError::StopUnsettled
+        );
+        assert!(!actions(&audit).contains(&"wake_requested"));
+        // Once the VM reads at rest, the wake records the sleep, then wakes.
+        provider.rests.lock().unwrap().clear();
+        service.wake(&id, "owner").await.unwrap();
+        assert_eq!(
+            states(&store, &id),
+            [
+                CloudBoxState::Running,
+                CloudBoxState::Stopping,
+                CloudBoxState::Sleeping,
+                CloudBoxState::Running
+            ]
+        );
+        let actions = actions(&audit);
+        let completed = actions
+            .iter()
+            .position(|a| *a == "sleep_completed")
+            .unwrap();
+        let woke = actions.iter().position(|a| *a == "wake_requested").unwrap();
+        assert!(completed < woke);
+    }
+
+    #[tokio::test]
+    async fn a_lost_stop_answer_still_settles_from_the_vm() {
+        let (service, store, provider, _gateway, _audit, id) =
+            settling_service(Duration::from_secs(60)).await;
+        provider.rests.lock().unwrap().push_back(BoxRest::Gone);
+        assert_eq!(
+            service.sleep(&id, "owner").await.unwrap().state,
+            CloudBoxState::Sleeping
+        );
+        assert_eq!(states(&store, &id).last(), Some(&CloudBoxState::Sleeping));
+    }
+
     #[tokio::test]
     async fn receipt_save_failure_rolls_back_and_surfaces_cleanup_uncertain_on_rollback_error() {
         let store = Arc::new(MemoryStore::new());
@@ -1458,7 +1899,7 @@ mod tests {
                 provider: provider.clone(),
             }],
             store.clone(),
-            Arc::new(FakeActiveWork(AtomicBool::new(false))),
+            Arc::new(FakeGateway(AtomicBool::new(false), AtomicUsize::new(0))),
             Arc::new(FakeAudit(StdMutex::new(Vec::new()))),
         );
 
@@ -1506,7 +1947,7 @@ mod tests {
 
         let store = Arc::new(MemoryStore::new());
         let provider = Arc::new(FakeProvider::new());
-        let active_work = Arc::new(FakeActiveWork(AtomicBool::new(true)));
+        let active_work = Arc::new(FakeGateway(AtomicBool::new(true), AtomicUsize::new(0)));
         let audit = Arc::new(FailingOnActionAudit {
             fail_action: StdMutex::new(Some("create_refused")),
         });
@@ -1599,7 +2040,7 @@ mod tests {
                 provider,
             }],
             store,
-            Arc::new(FakeActiveWork(AtomicBool::new(false))),
+            Arc::new(FakeGateway(AtomicBool::new(false), AtomicUsize::new(0))),
             audit,
         )
     }

@@ -17,8 +17,7 @@ use crate::{
             agent37_template, boat_cloud_box_image, boat_image, Agent37Provider,
             Agent37VaultSettings, BoatApp, BoatOAuthHttps, BoatProvider, FileCloudBoxAudit,
             FileCloudBoxStore, FileCloudChoice, LocalBoxHost, LocalBoxSettings, LoopbackCallbacks,
-            ProviderActiveWorkChecker, SdkAgent37Enrollment, VaultSettings,
-            WorkspaceCloudBoxProvider,
+            ProviderBoxGateway, SdkAgent37Enrollment, VaultSettings, WorkspaceCloudBoxProvider,
         },
     },
 };
@@ -360,7 +359,7 @@ pub(super) async fn product_state(
                 },
             ],
             Arc::new(FileCloudBoxStore::new(namespace.join("cloud-boxes"))),
-            Arc::new(ProviderActiveWorkChecker::new(vec![
+            Arc::new(ProviderBoxGateway::new(vec![
                 (Cloud::Boat, box_provider, boat_cloud_box_image()),
                 (Cloud::Agent37, agent37_provider, agent37_template()),
             ])),

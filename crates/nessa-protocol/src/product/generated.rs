@@ -3422,7 +3422,14 @@ pub struct ServerActivityResult {
     pub busy: bool,
     pub running_conversations: u64,
     pub background_commands: u64,
+    pub app_calls: u64,
     pub open_terminals: u64,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ServerDrainResult {
+    pub drained: bool,
+    pub activity: ServerActivityResult,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -5226,6 +5233,8 @@ pub enum CloudBoxErrorCode {
     CloudBoxActiveWork,
     #[serde(rename = "cloud_box_in_use")]
     CloudBoxInUse,
+    #[serde(rename = "cloud_box_stopping")]
+    CloudBoxStopping,
     #[serde(rename = "cloud_box_admission_refused")]
     CloudBoxAdmissionRefused,
     #[serde(rename = "cloud_box_bootstrap_failed")]
@@ -5246,6 +5255,7 @@ impl CloudBoxErrorCode {
             Self::CloudBoxNotActive => "cloud_box_not_active",
             Self::CloudBoxActiveWork => "cloud_box_active_work",
             Self::CloudBoxInUse => "cloud_box_in_use",
+            Self::CloudBoxStopping => "cloud_box_stopping",
             Self::CloudBoxAdmissionRefused => "cloud_box_admission_refused",
             Self::CloudBoxBootstrapFailed => "cloud_box_bootstrap_failed",
             Self::CloudBoxProviderFailed => "cloud_box_provider_failed",
@@ -6487,6 +6497,8 @@ pub mod product_method {
     pub const SERVER_HEALTH: &str = "server.health";
     pub const SERVER_REACH: &str = "server.reach";
     pub const SERVER_ACTIVITY: &str = "server.activity";
+    pub const SERVER_DRAIN: &str = "server.drain";
+    pub const SERVER_REOPEN: &str = "server.reopen";
     pub const CREDENTIAL_ISSUE: &str = "credential.issue";
     pub const CREDENTIAL_LIST: &str = "credential.list";
     pub const CREDENTIAL_REVOKE: &str = "credential.revoke";
@@ -6876,7 +6888,7 @@ pub fn wire_shape_product_session_ready(value: &Value) -> bool {
         }) && object.get("methods").is_some_and(|field| {
             let _ = field;
             field.as_array().is_some_and(|items| {
-                items.len() <= 192
+                items.len() <= 194
                     && items.iter().all(|item| {
                         let _ = item;
                         item.is_string()
@@ -6905,6 +6917,8 @@ pub const PRODUCT_READY_METHODS: &[&str] = &[
     "server.health",
     "server.reach",
     "server.activity",
+    "server.drain",
+    "server.reopen",
     "credential.issue",
     "credential.list",
     "credential.revoke",
@@ -7170,6 +7184,10 @@ pub enum ProductMethod {
     ServerReach,
     /// `server.activity`
     ServerActivity,
+    /// `server.drain`
+    ServerDrain,
+    /// `server.reopen`
+    ServerReopen,
     /// `credential.issue`
     CredentialIssue,
     /// `credential.list`
@@ -7556,6 +7574,8 @@ impl ProductMethod {
         ProductMethod::ServerHealth,
         ProductMethod::ServerReach,
         ProductMethod::ServerActivity,
+        ProductMethod::ServerDrain,
+        ProductMethod::ServerReopen,
         ProductMethod::CredentialIssue,
         ProductMethod::CredentialList,
         ProductMethod::CredentialRevoke,
@@ -7755,6 +7775,8 @@ impl ProductMethod {
             "server.health" => Some(ProductMethod::ServerHealth),
             "server.reach" => Some(ProductMethod::ServerReach),
             "server.activity" => Some(ProductMethod::ServerActivity),
+            "server.drain" => Some(ProductMethod::ServerDrain),
+            "server.reopen" => Some(ProductMethod::ServerReopen),
             "credential.issue" => Some(ProductMethod::CredentialIssue),
             "credential.list" => Some(ProductMethod::CredentialList),
             "credential.revoke" => Some(ProductMethod::CredentialRevoke),
@@ -7961,6 +7983,8 @@ impl ProductMethod {
             ProductMethod::ServerHealth => "server.health",
             ProductMethod::ServerReach => "server.reach",
             ProductMethod::ServerActivity => "server.activity",
+            ProductMethod::ServerDrain => "server.drain",
+            ProductMethod::ServerReopen => "server.reopen",
             ProductMethod::CredentialIssue => "credential.issue",
             ProductMethod::CredentialList => "credential.list",
             ProductMethod::CredentialRevoke => "credential.revoke",
@@ -8163,6 +8187,8 @@ impl ProductMethod {
             ProductMethod::ServerHealth => Some("server.read"),
             ProductMethod::ServerReach => Some("server.read"),
             ProductMethod::ServerActivity => Some("credential.manage"),
+            ProductMethod::ServerDrain => Some("credential.manage"),
+            ProductMethod::ServerReopen => Some("credential.manage"),
             ProductMethod::CredentialIssue => Some("credential.manage"),
             ProductMethod::CredentialList => Some("credential.manage"),
             ProductMethod::CredentialRevoke => Some("credential.manage"),
@@ -8362,6 +8388,8 @@ impl ProductMethod {
             ProductMethod::ServerHealth => ProductLane::Requests,
             ProductMethod::ServerReach => ProductLane::Requests,
             ProductMethod::ServerActivity => ProductLane::Requests,
+            ProductMethod::ServerDrain => ProductLane::Requests,
+            ProductMethod::ServerReopen => ProductLane::Requests,
             ProductMethod::CredentialIssue => ProductLane::Requests,
             ProductMethod::CredentialList => ProductLane::Requests,
             ProductMethod::CredentialRevoke => ProductLane::Requests,
@@ -8574,6 +8602,14 @@ impl ProductMethod {
             },
             ProductMethod::ServerActivity => match params {
                 Value::Object(fields) if fields.is_empty() => ProductParams::ServerActivity,
+                _ => return Err(ParamsRefused),
+            },
+            ProductMethod::ServerDrain => match params {
+                Value::Object(fields) if fields.is_empty() => ProductParams::ServerDrain,
+                _ => return Err(ParamsRefused),
+            },
+            ProductMethod::ServerReopen => match params {
+                Value::Object(fields) if fields.is_empty() => ProductParams::ServerReopen,
                 _ => return Err(ParamsRefused),
             },
             ProductMethod::CredentialIssue => ProductParams::CredentialIssue(
@@ -9205,6 +9241,8 @@ pub enum ProductParams {
     ServerHealth,
     ServerReach,
     ServerActivity,
+    ServerDrain,
+    ServerReopen,
     CredentialIssue(CredentialIssueParams),
     CredentialList,
     CredentialRevoke(CredentialRevokeParams),
@@ -9404,6 +9442,8 @@ impl ProductParams {
             ProductParams::ServerHealth => ProductMethod::ServerHealth,
             ProductParams::ServerReach => ProductMethod::ServerReach,
             ProductParams::ServerActivity => ProductMethod::ServerActivity,
+            ProductParams::ServerDrain => ProductMethod::ServerDrain,
+            ProductParams::ServerReopen => ProductMethod::ServerReopen,
             ProductParams::CredentialIssue(_) => ProductMethod::CredentialIssue,
             ProductParams::CredentialList => ProductMethod::CredentialList,
             ProductParams::CredentialRevoke(_) => ProductMethod::CredentialRevoke,

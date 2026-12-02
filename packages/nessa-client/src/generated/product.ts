@@ -3358,8 +3358,16 @@ export interface ServerActivityResult {
   runningConversations: number
   /** Background commands an agent started that have not ended. */
   backgroundCommands: number
+  /** MCP App tool calls under way, whatever their agent is doing. */
+  appCalls: number
   /** Terminals open, or still starting, whose program has not ended. */
   openTerminals: number
+}
+/** Result of server.drain: whether this gateway stopped admitting work because nothing ran. A Cloud Box is stopped only after a drained answer, and reopened (server.reopen) when the stop does not happen. Drained, it refuses or holds every new command and terminal until server.reopen or until it stops. */
+export interface ServerDrainResult {
+  /** True when nothing ran and admission is now closed; false when something ran, and nothing changed. */
+  drained: boolean
+  activity: ServerActivityResult
 }
 /** Result of server.reach: the addresses this gateway can be reached at beyond the local network, for a paired device to keep. */
 export interface ServerReachResult {
@@ -4686,7 +4694,7 @@ export interface CloudBoxDeleteResult {
   /** True once the cloud box VM has been destroyed and marked deleted. */
   deleted: boolean
 }
-/** Typed refusal codes for persistent cloud gateway VM lifecycle operations. cloud_box_in_use: cloud.boxes.delete named a box some channel's new sessions start on (channel.setHome); nothing was deleted. */
+/** Typed refusal codes for persistent cloud gateway VM lifecycle operations. cloud_box_in_use: cloud.boxes.delete named a box some channel's new sessions start on (channel.setHome); nothing was deleted. cloud_box_stopping: the box was asked to stop and its cloud does not yet say whether it did; nothing was changed, and asking again shortly settles it. */
 export const CloudBoxErrorCode = {
   InvalidRequest: "invalid_request",
   VaultLocked: "vault_locked",
@@ -4696,6 +4704,7 @@ export const CloudBoxErrorCode = {
   CloudBoxNotActive: "cloud_box_not_active",
   CloudBoxActiveWork: "cloud_box_active_work",
   CloudBoxInUse: "cloud_box_in_use",
+  CloudBoxStopping: "cloud_box_stopping",
   CloudBoxAdmissionRefused: "cloud_box_admission_refused",
   CloudBoxBootstrapFailed: "cloud_box_bootstrap_failed",
   CloudBoxProviderFailed: "cloud_box_provider_failed",
@@ -5864,7 +5873,7 @@ export const bounds = {
   maxAppTransferPartBytes: 32768,
   maxPlanSteps: 256,
   maxRequestFrameBytes: 65536,
-  maxReadyMethods: 192,
+  maxReadyMethods: 194,
   maxAuthCredentialCharacters: 16384,
   maxProductClientIdCharacters: 256,
   maxProductSurfaceInstanceCharacters: 256,
@@ -6090,6 +6099,8 @@ export const ProductMethod = {
   ServerHealth: "server.health",
   ServerReach: "server.reach",
   ServerActivity: "server.activity",
+  ServerDrain: "server.drain",
+  ServerReopen: "server.reopen",
   CredentialIssue: "credential.issue",
   CredentialList: "credential.list",
   CredentialRevoke: "credential.revoke",
@@ -6305,6 +6316,8 @@ export const productReadyMethods = [
   "server.health",
   "server.reach",
   "server.activity",
+  "server.drain",
+  "server.reopen",
   "credential.issue",
   "credential.list",
   "credential.revoke",
@@ -6501,6 +6514,8 @@ export const productMethodGrants = {
   "server.health": "server.read",
   "server.reach": "server.read",
   "server.activity": "credential.manage",
+  "server.drain": "credential.manage",
+  "server.reopen": "credential.manage",
   "credential.issue": "credential.manage",
   "credential.list": "credential.manage",
   "credential.revoke": "credential.manage",
