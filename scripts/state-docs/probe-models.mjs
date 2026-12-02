@@ -23,8 +23,10 @@ import { probes as chatDetails } from "./probes/chat-details.mjs"
 import { probes as changesService } from "./probes/changes-service.mjs"
 import { probes as projectPlace } from "./probes/project-place.mjs"
 import { probes as harnessAgentChoice } from "./probes/harness-agent-choice.mjs"
+import { probes as agentSignInEvidence } from "./probes/agent-sign-in-evidence.mjs"
 import { probes as signInRecovery } from "./probes/sign-in-recovery.mjs"
 import { probes as retryRow } from "./probes/retry-row.mjs"
+import { probes as appPackageTransfer } from "./probes/app-package-transfer.mjs"
 
 const probes = [
   ...desktop,
@@ -47,8 +49,10 @@ const probes = [
   ...changesService,
   ...projectPlace,
   ...harnessAgentChoice,
+  ...agentSignInEvidence,
   ...signInRecovery,
   ...retryRow,
+  ...appPackageTransfer,
 ]
 async function main() {
   const args = process.argv.slice(2)

@@ -31,6 +31,8 @@ export class Run {
     this.deleted = new Set()
     this.sent = new Map()
     this.owned = new Set()
+    /** What setup said about the agent before the last sign-in refusal. */
+    this.readinessBaseline = undefined
     /** Where native linking listens once the `linking` step turns it on. */
     this.nativeAddress = stack.nativeAddress
     /** What config.json names for it: every interface, on the same port. */
