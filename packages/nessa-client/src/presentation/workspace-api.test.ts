@@ -45,7 +45,7 @@ describe("telling the gateway what the window shows", () => {
     ]) {
       const api = createWorkspaceApi({ request: vi.fn().mockResolvedValue(answer) })
       await expect(api.publish(windowId, 1, window)).rejects.toThrow(
-        "Invalid workspace publish response",
+        "Invalid workspace.publish answer",
       )
     }
   })
@@ -59,7 +59,7 @@ describe("telling the gateway what the window shows", () => {
     for (const bad of [null, {}, { settled: "yes" }, { settled: true, extra: 1 }]) {
       const refusing = createWorkspaceApi({ request: vi.fn().mockResolvedValue(bad) })
       await expect(refusing.answer(answer)).rejects.toThrow(
-        "Invalid workspace answer response",
+        "Invalid workspace.answer answer",
       )
     }
   })

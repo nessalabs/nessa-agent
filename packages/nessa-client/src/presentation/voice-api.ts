@@ -2,6 +2,7 @@ import { NessaVoiceError, type VoiceMethod } from "../application/voice-error.js
 import type { RpcRequester } from "../application/session-port.js"
 import { ProductMethod, type VoiceCall, type VoiceStatus } from "../generated/product.js"
 import { voiceCall, voiceStatus } from "../protocol/voice-validate.js"
+import { checkedRequests } from "./checked-requests.js"
 
 /**
  * The gateway's realtime voice key, and the calls it starts with it. The key
@@ -17,7 +18,8 @@ export type VoiceApi = {
   startCall(conversationId: string): Promise<VoiceCall>
 }
 
-export function createVoiceApi(session: RpcRequester): VoiceApi {
+export function createVoiceApi(port: RpcRequester): VoiceApi {
+  const session = checkedRequests(port)
   async function call<T>(
     method: VoiceMethod,
     params: Record<string, unknown>,

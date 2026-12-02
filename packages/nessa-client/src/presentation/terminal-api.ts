@@ -7,6 +7,7 @@ import type {
   TerminalSummary,
   TerminalViewParams,
 } from "../generated/product.js"
+import { checkedRequests } from "./checked-requests.js"
 
 /**
  * The person's terminals (`terminal.*`): real shells on the gateway's machine,
@@ -55,7 +56,8 @@ export type TerminalApi = {
 /** The largest input the gateway takes in one call, before base64. */
 export const terminalInputLimit = 32 * 1024
 
-export function createTerminalApi(session: RpcRequester): TerminalApi {
+export function createTerminalApi(port: RpcRequester): TerminalApi {
+  const session = checkedRequests(port)
   const done = async (method: string, params: unknown) => {
     await session.request(method, params)
   }

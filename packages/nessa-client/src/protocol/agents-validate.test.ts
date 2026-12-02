@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest"
 
 import { agentInstallRequestId, agentsList } from "./agents-validate.js"
+import { checkedShape } from "./product-shape.js"
 
 describe("agent installation request ID", () => {
   it.each(["\uD800", "\uDC00", "valid\uD800", "\uDC00valid"])(
@@ -23,6 +24,14 @@ describe("the agent catalog", () => {
     expect(agentsList(catalog)).toEqual(catalog)
     // Every gateway runs only its own agents (ADR 1417): an older gateway's
     // places are not a catalog this client reads.
-    expect(() => agentsList({ ...catalog, environments: [], commandHosts: [] })).toThrow()
+    expect(() =>
+      agentsList(
+        checkedShape(
+          "AgentsListResult",
+          { ...catalog, environments: [], commandHosts: [] },
+          "AgentsListResult",
+        ),
+      ),
+    ).toThrow()
   })
 })

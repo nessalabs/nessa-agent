@@ -11,6 +11,7 @@ import type {
   ConversationCreateOptions,
   ConversationSubmission,
 } from "./conversation-api.js"
+import { checkedRequests } from "./checked-requests.js"
 
 /** How a message reaches the thread. Passive notes are saved without model delivery. */
 export type ThreadMessageMode = "queued" | "steering" | "passive"
@@ -46,8 +47,9 @@ export type StopThreadResult =
 export function createThreadCommands(
   conversation: ConversationApi,
   newId: () => string,
-  session: RpcRequester,
+  port: RpcRequester,
 ) {
+  const session = checkedRequests(port)
   return {
     createThread: (options?: ConversationCreateOptions) => conversation.create(options),
     sendMessage: (

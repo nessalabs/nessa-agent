@@ -14665,6 +14665,13 @@
       },
       "required": ["conversationId", "port"],
       "description": "Open an HTTP preview for a service in the active conversation process group."
+    },
+    "EmptyResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "An answer that carries nothing: the call was done. The terminal view and input methods answer with it.",
+      "properties": {},
+      "required": []
     }
   }
 }
