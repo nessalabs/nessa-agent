@@ -1,7 +1,8 @@
 import { strict as assert } from "node:assert"
 import { test } from "node:test"
 
-import { KNOBS, describe, knobsFrom, plan, random, selectedPlan } from "./stress-plan.mjs"
+import { random } from "./seeded-random.mjs"
+import { KNOBS, describe, knobsFrom, plan, selectedPlan } from "./stress-plan.mjs"
 
 test("the same numbers and seed give the same plan, and another seed another", () => {
   const knobs = knobsFrom({}, {})

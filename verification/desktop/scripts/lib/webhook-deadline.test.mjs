@@ -7,12 +7,11 @@ import { webhookNoAttempt } from "./gateway-stack.mjs"
 test("cursor catch-up cannot renew the final webhook evidence deadline", async () => {
   // Exercise the actual case without starting its CLI, browser or gateway.
   const source = readFileSync(
-    new URL("../conversation-stress.mjs", import.meta.url),
+    new URL("../stress-steps/webhook.mjs", import.meta.url),
     "utf8",
   )
-  const start = source.indexOf("  async webhook(")
-  const end = source.indexOf("  async aside(", start)
-  assert.ok(start >= 0 && end > start)
+  const start = source.indexOf("async function webhookStep(")
+  assert.ok(start >= 0)
   let elapsed = 100
   let waits = 0
   let heads = 0
@@ -44,7 +43,7 @@ test("cursor catch-up cannot renew the final webhook evidence deadline", async (
   const now = Date.now
   Date.now = () => elapsed
   try {
-    const step = runInNewContext(`({${source.slice(start, end)}})`, {
+    const step = runInNewContext(`(${source.slice(start)})`, {
       Date,
       INSTANCE: "test",
       randomUUID: () => "chat",
@@ -64,7 +63,7 @@ test("cursor catch-up cannot renew the final webhook evidence deadline", async (
         if (++waits === 3) elapsed += budget
         return ready
       },
-    }).webhook
+    })
     const run = {
       stack: {
         webhookCredential: "credential",
