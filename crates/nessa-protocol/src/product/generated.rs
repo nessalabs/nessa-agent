@@ -2219,23 +2219,34 @@ pub struct AppsStarterParams {
     pub server: Option<AppServerRuntime>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub page: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub page_transfer: Option<String>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct AppsPackageResult {
-    pub package: AppPackage,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub package: Option<AppPackage>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub transfer: Option<AppTransfer>,
     pub review: AppReview,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct AppsReviewParams {
-    pub package: AppPackage,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub package: Option<AppPackage>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub transfer: Option<String>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct AppsInstallParams {
     pub request_id: String,
-    pub package: AppPackage,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub package: Option<AppPackage>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub transfer: Option<String>,
     pub reviewed_digest: String,
 }
 #[derive(Deserialize, Serialize)]
@@ -2318,6 +2329,51 @@ pub struct AppsStopResult {
     pub app_id: String,
     pub stopped: u64,
 }
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct AppTransfer {
+    pub transfer_id: String,
+    pub size: u64,
+    pub digest: String,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct AppsTransferBeginParams {
+    pub size: u64,
+    pub digest: String,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct AppsTransferBeginResult {
+    pub transfer_id: String,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct AppsTransferWriteParams {
+    pub transfer_id: String,
+    pub offset: u64,
+    pub data: String,
+    pub last: bool,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct AppsTransferWriteResult {
+    pub received: u64,
+    pub complete: bool,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct AppsTransferReadParams {
+    pub transfer_id: String,
+    pub offset: u64,
+    pub max_bytes: u64,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct AppsTransferReadResult {
+    pub offset: u64,
+    pub data: String,
+}
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 pub enum AppsErrorCode {
     #[serde(rename = "apps_not_configured")]
@@ -2346,6 +2402,12 @@ pub enum AppsErrorCode {
     AppCredentialsUnavailable,
     #[serde(rename = "app_conversations_unavailable")]
     AppConversationsUnavailable,
+    #[serde(rename = "app_transfer_not_found")]
+    AppTransferNotFound,
+    #[serde(rename = "app_transfer_mismatch")]
+    AppTransferMismatch,
+    #[serde(rename = "app_transfer_capacity")]
+    AppTransferCapacity,
 }
 impl AppsErrorCode {
     pub fn as_str(self) -> &'static str {
@@ -2363,6 +2425,9 @@ impl AppsErrorCode {
             Self::AppCredentialConflict => "app_credential_conflict",
             Self::AppCredentialsUnavailable => "app_credentials_unavailable",
             Self::AppConversationsUnavailable => "app_conversations_unavailable",
+            Self::AppTransferNotFound => "app_transfer_not_found",
+            Self::AppTransferMismatch => "app_transfer_mismatch",
+            Self::AppTransferCapacity => "app_transfer_capacity",
         }
     }
 }
@@ -6358,6 +6423,8 @@ pub const TRANSCRIPT_STATES: &[&str] = &[
     "stale",
     "unknown",
 ];
+pub const MAX_APP_TRANSFER_BYTES: u64 = 3145728;
+pub const MAX_APP_TRANSFER_PART_BYTES: usize = 32768;
 /// Published bound from the product schema.
 pub const MAX_AUTH_CREDENTIAL_CHARACTERS: usize = 16384;
 /// Published bound from the product schema.
@@ -6489,6 +6556,9 @@ pub mod product_method {
     pub const APPS_ISSUE_CREDENTIAL: &str = "apps.issueCredential";
     pub const APPS_REVOKE_CREDENTIALS: &str = "apps.revokeCredentials";
     pub const APPS_STOP: &str = "apps.stop";
+    pub const APPS_TRANSFER_BEGIN: &str = "apps.transferBegin";
+    pub const APPS_TRANSFER_WRITE: &str = "apps.transferWrite";
+    pub const APPS_TRANSFER_READ: &str = "apps.transferRead";
     pub const PHONE_ENDPOINT: &str = "phone.endpoint";
     pub const PHONE_AUTHORIZE: &str = "phone.authorize";
     pub const PHONE_STATUS: &str = "phone.status";
@@ -6806,7 +6876,7 @@ pub fn wire_shape_product_session_ready(value: &Value) -> bool {
         }) && object.get("methods").is_some_and(|field| {
             let _ = field;
             field.as_array().is_some_and(|items| {
-                items.len() <= 189
+                items.len() <= 192
                     && items.iter().all(|item| {
                         let _ = item;
                         item.is_string()
@@ -6903,6 +6973,9 @@ pub const PRODUCT_READY_METHODS: &[&str] = &[
     "apps.issueCredential",
     "apps.revokeCredentials",
     "apps.stop",
+    "apps.transferBegin",
+    "apps.transferWrite",
+    "apps.transferRead",
     "phone.endpoint",
     "phone.authorize",
     "phone.status",
@@ -7233,6 +7306,12 @@ pub enum ProductMethod {
     AppsRevokeCredentials,
     /// `apps.stop`
     AppsStop,
+    /// `apps.transferBegin`
+    AppsTransferBegin,
+    /// `apps.transferWrite`
+    AppsTransferWrite,
+    /// `apps.transferRead`
+    AppsTransferRead,
     /// `phone.endpoint`
     PhoneEndpoint,
     /// `phone.authorize`
@@ -7545,6 +7624,9 @@ impl ProductMethod {
         ProductMethod::AppsIssueCredential,
         ProductMethod::AppsRevokeCredentials,
         ProductMethod::AppsStop,
+        ProductMethod::AppsTransferBegin,
+        ProductMethod::AppsTransferWrite,
+        ProductMethod::AppsTransferRead,
         ProductMethod::PhoneEndpoint,
         ProductMethod::PhoneAuthorize,
         ProductMethod::PhoneStatus,
@@ -7745,6 +7827,9 @@ impl ProductMethod {
             "apps.issueCredential" => Some(ProductMethod::AppsIssueCredential),
             "apps.revokeCredentials" => Some(ProductMethod::AppsRevokeCredentials),
             "apps.stop" => Some(ProductMethod::AppsStop),
+            "apps.transferBegin" => Some(ProductMethod::AppsTransferBegin),
+            "apps.transferWrite" => Some(ProductMethod::AppsTransferWrite),
+            "apps.transferRead" => Some(ProductMethod::AppsTransferRead),
             "phone.endpoint" => Some(ProductMethod::PhoneEndpoint),
             "phone.authorize" => Some(ProductMethod::PhoneAuthorize),
             "phone.status" => Some(ProductMethod::PhoneStatus),
@@ -7946,6 +8031,9 @@ impl ProductMethod {
             ProductMethod::AppsIssueCredential => "apps.issueCredential",
             ProductMethod::AppsRevokeCredentials => "apps.revokeCredentials",
             ProductMethod::AppsStop => "apps.stop",
+            ProductMethod::AppsTransferBegin => "apps.transferBegin",
+            ProductMethod::AppsTransferWrite => "apps.transferWrite",
+            ProductMethod::AppsTransferRead => "apps.transferRead",
             ProductMethod::PhoneEndpoint => "phone.endpoint",
             ProductMethod::PhoneAuthorize => "phone.authorize",
             ProductMethod::PhoneStatus => "phone.status",
@@ -8143,6 +8231,9 @@ impl ProductMethod {
             ProductMethod::AppsIssueCredential => Some("credential.manage"),
             ProductMethod::AppsRevokeCredentials => Some("credential.manage"),
             ProductMethod::AppsStop => Some("credential.manage"),
+            ProductMethod::AppsTransferBegin => Some("credential.manage"),
+            ProductMethod::AppsTransferWrite => Some("credential.manage"),
+            ProductMethod::AppsTransferRead => Some("credential.manage"),
             ProductMethod::PhoneEndpoint => Some("server.read"),
             ProductMethod::PhoneAuthorize => Some("credential.manage"),
             ProductMethod::PhoneStatus => Some("credential.manage"),
@@ -8339,6 +8430,9 @@ impl ProductMethod {
             ProductMethod::AppsIssueCredential => ProductLane::Requests,
             ProductMethod::AppsRevokeCredentials => ProductLane::Requests,
             ProductMethod::AppsStop => ProductLane::Requests,
+            ProductMethod::AppsTransferBegin => ProductLane::Requests,
+            ProductMethod::AppsTransferWrite => ProductLane::Requests,
+            ProductMethod::AppsTransferRead => ProductLane::Requests,
             ProductMethod::PhoneEndpoint => ProductLane::Requests,
             ProductMethod::PhoneAuthorize => ProductLane::Requests,
             ProductMethod::PhoneStatus => ProductLane::Requests,
@@ -8707,6 +8801,15 @@ impl ProductMethod {
             ProductMethod::AppsStop => {
                 ProductParams::AppsStop(serde_json::from_value(params).map_err(|_| ParamsRefused)?)
             }
+            ProductMethod::AppsTransferBegin => ProductParams::AppsTransferBegin(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
+            ProductMethod::AppsTransferWrite => ProductParams::AppsTransferWrite(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
+            ProductMethod::AppsTransferRead => ProductParams::AppsTransferRead(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
             ProductMethod::PhoneEndpoint => ProductParams::PhoneEndpoint(
                 serde_json::from_value(params).map_err(|_| ParamsRefused)?,
             ),
@@ -9170,6 +9273,9 @@ pub enum ProductParams {
     AppsIssueCredential(AppsIssueCredentialParams),
     AppsRevokeCredentials(AppsRevokeCredentialsParams),
     AppsStop(AppsStopParams),
+    AppsTransferBegin(AppsTransferBeginParams),
+    AppsTransferWrite(AppsTransferWriteParams),
+    AppsTransferRead(AppsTransferReadParams),
     PhoneEndpoint(PhoneEndpointParams),
     PhoneAuthorize(PhoneAuthorizeParams),
     PhoneStatus(PhoneStatusParams),
@@ -9384,6 +9490,9 @@ impl ProductParams {
             ProductParams::AppsIssueCredential(_) => ProductMethod::AppsIssueCredential,
             ProductParams::AppsRevokeCredentials(_) => ProductMethod::AppsRevokeCredentials,
             ProductParams::AppsStop(_) => ProductMethod::AppsStop,
+            ProductParams::AppsTransferBegin(_) => ProductMethod::AppsTransferBegin,
+            ProductParams::AppsTransferWrite(_) => ProductMethod::AppsTransferWrite,
+            ProductParams::AppsTransferRead(_) => ProductMethod::AppsTransferRead,
             ProductParams::PhoneEndpoint(_) => ProductMethod::PhoneEndpoint,
             ProductParams::PhoneAuthorize(_) => ProductMethod::PhoneAuthorize,
             ProductParams::PhoneStatus(_) => ProductMethod::PhoneStatus,
