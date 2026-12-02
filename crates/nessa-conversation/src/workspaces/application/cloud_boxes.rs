@@ -961,13 +961,21 @@ impl CloudBoxes {
                 &connection,
                 &initiator,
             )
-            .await?;
-        requested?;
+            .await;
+        let failed = |operation: CloudBoxError| match &requested {
+            Ok(()) => operation,
+            Err(audit) => CloudBoxError::AuditDeliveryFailed {
+                operation: Box::new(operation),
+                audit: audit.to_string(),
+            },
+        };
+        let settled = settled.map_err(&failed)?;
         if settled.state() != CloudBoxState::Sleeping {
-            return Err(CloudBoxError::ProviderFailed(
+            return Err(failed(CloudBoxError::ProviderFailed(
                 "the cloud did not stop the box".into(),
-            ));
+            )));
         }
+        requested?;
         Ok(settled
             .as_summary()
             .expect("Active record always projects to summary"))
@@ -2115,6 +2123,47 @@ mod tests {
                 return Err(CloudBoxError::ReceiptUnavailable("audit disk full".into()));
             }
             Ok(())
+        }
+    }
+
+    #[tokio::test]
+    async fn an_unsettled_stop_keeps_the_lost_sleep_audit_in_its_answer() {
+        let store = Arc::new(MemoryStore::new());
+        let provider = Arc::new(FakeProvider::new());
+        let service = CloudBoxes::new(
+            vec![CloudBoxBackend {
+                cloud: Cloud::Agent37,
+                settings: Arc::new(FakeSettings(Some(connected_account()))),
+                provider: provider.clone(),
+            }],
+            store.clone(),
+            Arc::new(FakeGateway(AtomicBool::new(false), AtomicUsize::new(0))),
+            Arc::new(FailOnce {
+                action: "sleep_requested",
+                failed: AtomicBool::new(false),
+            }),
+        )
+        .with_settle_timing(Duration::from_millis(30), Duration::from_millis(1));
+        let id = CloudBoxId::parse("11111111-2222-3333-4444-555555555555").unwrap();
+        service
+            .create(
+                id.clone(),
+                CloudBoxName::new("Cloud Box").unwrap(),
+                Cloud::Agent37,
+                "owner",
+            )
+            .await
+            .unwrap();
+        provider
+            .rests
+            .lock()
+            .unwrap()
+            .extend(std::iter::repeat_n(BoxRest::Stopping, 10_000));
+        match service.sleep(&id, "owner").await.unwrap_err() {
+            CloudBoxError::AuditDeliveryFailed { operation, .. } => {
+                assert_eq!(*operation, CloudBoxError::StopUnsettled);
+            }
+            other => panic!("the lost audit was dropped: {other:?}"),
         }
     }
 
