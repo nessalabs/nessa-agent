@@ -3,12 +3,22 @@ const document = "host-app-desktop-grants"
 export const probes = [
   {
     document,
-    name: "Keep an app's notices up after notifications are turned off",
+    name: "Keep an app's notices live after notifications are turned off",
     expectedRules: ["NoticesOnlyWhenGranted"],
     mutate: (spec) =>
       spec.replace(
-        "ELSE /\\ shown' = {} /\\ up' = up \\ shown",
-        "ELSE UNCHANGED <<shown, up>>",
+        "/\\ owned' = owned \\ gone /\\ up' = up \\ gone\n              /\\ live' = {}",
+        "/\\ owned' = owned \\ gone /\\ up' = up \\ gone\n              /\\ live' = live \\ gone",
+      ),
+  },
+  {
+    document,
+    name: "Forget a notice the system would not take back on a revoke",
+    expectedRules: ["UpIsOwnedWhileRunning"],
+    mutate: (spec) =>
+      spec.replace(
+        "/\\ owned' = owned \\ gone /\\ up' = up \\ gone\n              /\\ live' = {}",
+        "/\\ owned' = owned \\ live /\\ up' = up \\ gone\n              /\\ live' = {}",
       ),
   },
   {
@@ -33,15 +43,22 @@ export const probes = [
     name: "Post past the most notices an app may have up",
     expectedRules: ["WithinLimits"],
     mutate: (spec) =>
+      spec.replace("IF t \\in owned \\/ Cardinality(owned) < MaxShown", "IF TRUE"),
+  },
+  {
+    document,
+    name: "Leave notices a revoke could not take back out of the limit",
+    expectedRules: ["WithinLimits"],
+    mutate: (spec) =>
       spec.replace(
-        "/\\ shown' = (shown \\ {e}) \\cup {t}",
-        "/\\ shown' = shown \\cup {t}",
+        "IF t \\in owned \\/ Cardinality(owned) < MaxShown",
+        "IF t \\in owned \\/ Cardinality(live) < MaxShown",
       ),
   },
   {
     document,
     name: "Make room in the list but leave the oldest notice up",
-    expectedRules: ["UpIsShownWhileRunning"],
+    expectedRules: ["UpIsOwnedWhileRunning"],
     mutate: (spec) =>
       spec.replace("/\\ up' = (up \\ {e}) \\cup {t}", "/\\ up' = up \\cup {t}"),
   },
@@ -51,8 +68,18 @@ export const probes = [
     expectedRules: ["NoMisroute"],
     mutate: (spec) =>
       spec.replace(
-        'NoticeLive(t) == t \\in shown /\\ "notifications" \\in applied',
+        'NoticeLive(t) == t \\in live /\\ "notifications" \\in applied',
         "NoticeLive(t) == TRUE",
+      ),
+  },
+  {
+    document,
+    name: "Route a click for a notice a revoke left up",
+    expectedRules: ["NoMisroute"],
+    mutate: (spec) =>
+      spec.replace(
+        'NoticeLive(t) == t \\in live /\\ "notifications" \\in applied',
+        "NoticeLive(t) == t \\in owned",
       ),
   },
   {
@@ -61,8 +88,8 @@ export const probes = [
     expectedRules: ["NoMisroute"],
     mutate: (spec) =>
       spec.replace(
-        'TrayLive(g) == tray /\\ g = trayGen /\\ "tray" \\in applied',
-        "TrayLive(g) == TRUE",
+        'TrayLive == tray /\\ trayClick = "current" /\\ "tray" \\in applied',
+        "TrayLive == TRUE",
       ),
   },
   {
@@ -71,8 +98,8 @@ export const probes = [
     expectedRules: ["NothingAfterLeaving"],
     mutate: (spec) =>
       spec.replace(
-        "  /\\ host' = \"leaving\"\n  /\\ shown' = {} /\\ up' = up \\ shown /\\ tray' = FALSE",
-        "  /\\ host' = \"leaving\"\n  /\\ shown' = {} /\\ up' = up /\\ tray' = FALSE",
+        "/\\ up' = kept /\\ keptOnQuit' = (kept # {})",
+        "/\\ up' = up /\\ keptOnQuit' = FALSE",
       ),
   },
   {

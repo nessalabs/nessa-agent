@@ -154,14 +154,22 @@ impl Running {
     }
 }
 
+/// A notice of the app's that may be on screen.
+struct Up {
+    tag: String,
+    id: NoticeId,
+    /// Posted under a grant that still holds. False for one a revoke could
+    /// not take back: it is still the app's, counts toward the limit, hears
+    /// no clicks, and is tried again with each read of the grants.
+    live: bool,
+}
+
 struct State {
     /// This computer's grants file, as last applied.
     grants: Option<DesktopGrants>,
-    /// The notices up, oldest first, by the app's tag.
-    shown: Vec<(String, NoticeId)>,
-    /// Notices a revoke could not take back: still this app's, tried again
-    /// with each read of the grants until the system lets them go.
-    stray: Vec<NoticeId>,
+    /// Every notice of the app's that may be up, oldest first: the one list
+    /// the limit, clicks, revokes and quitting all read.
+    up: Vec<Up>,
     /// The tray menu up, by its generation.
     tray: Option<u64>,
     generation: u64,
@@ -217,8 +225,7 @@ impl AppDesktop {
             clock,
             state: Mutex::new(State {
                 grants: None,
-                shown: Vec::new(),
-                stray: Vec::new(),
+                up: Vec::new(),
                 tray: None,
                 generation: 0,
                 notices: RateWindow::new(NOTICES_PER_WINDOW, RATE_WINDOW),
@@ -277,23 +284,24 @@ impl AppDesktop {
         if state.leaving {
             return;
         }
-        state.stray.retain(|id| self.center.withdraw(id).is_err());
+        state
+            .up
+            .retain(|up| up.live || self.center.withdraw(&up.id).is_err());
         if state.grants == grants {
             return;
         }
-        if !self.allows(grants.as_ref(), DesktopAction::Notify) && !state.shown.is_empty() {
+        if !self.allows(grants.as_ref(), DesktopAction::Notify) && state.up.iter().any(|up| up.live)
+        {
             // Taken back whether or not the decision is kept.
             self.decide(
                 grants.as_ref(),
                 DesktopAction::Notify,
                 DecisionCause::GrantsChanged,
             );
-            let shown = std::mem::take(&mut state.shown);
-            for (_, id) in shown {
-                if self.center.withdraw(&id).is_err() {
-                    state.stray.push(id);
-                }
-            }
+            state.up.retain_mut(|up| {
+                up.live = false;
+                self.center.withdraw(&up.id).is_err()
+            });
         }
         if !self.allows(grants.as_ref(), DesktopAction::ShowTray) && state.tray.take().is_some() {
             self.tray.clear();
@@ -347,13 +355,11 @@ impl AppDesktop {
                 // the person dismissed long ago is not held against the app.
                 // One the system would not take back stays this app's, and
                 // the new notice waits.
-                if !state.shown.iter().any(|(up, _)| *up == tag)
-                    && state.shown.len() >= MAX_NOTICES_UP
-                {
-                    if self.center.withdraw(&state.shown[0].1).is_err() {
+                if !state.up.iter().any(|up| up.tag == tag) && state.up.len() >= MAX_NOTICES_UP {
+                    if self.center.withdraw(&state.up[0].id).is_err() {
                         return refused("system");
                     }
-                    state.shown.remove(0);
+                    state.up.remove(0);
                 }
                 if self
                     .center
@@ -362,20 +368,23 @@ impl AppDesktop {
                 {
                     return refused("system");
                 }
-                // Posted again under the same id, a notice a revoke left up
-                // is this one now: its old cleanup must not take it back.
-                state.stray.retain(|stray| *stray != id);
-                state.shown.retain(|(up, _)| *up != tag);
-                state.shown.push((tag, id));
+                // Posted again under its tag, a notice a revoke left up is
+                // this one now, and live.
+                state.up.retain(|up| up.tag != tag);
+                state.up.push(Up {
+                    tag,
+                    id,
+                    live: true,
+                });
                 done()
             }
             DesktopCall::Withdraw { tag } => {
-                let Some(at) = state.shown.iter().position(|(up, _)| *up == tag) else {
+                let Some(at) = state.up.iter().position(|up| up.tag == tag) else {
                     return done();
                 };
-                match self.center.withdraw(&state.shown[at].1) {
+                match self.center.withdraw(&state.up[at].id) {
                     Ok(()) => {
-                        state.shown.remove(at);
+                        state.up.remove(at);
                         done()
                     }
                     Err(_) => refused("system"),
@@ -434,7 +443,7 @@ impl AppDesktop {
     pub(crate) fn notice_clicked(&self, tag: &str) {
         let state = self.lock();
         if !state.leaving
-            && state.shown.iter().any(|(up, _)| up == tag)
+            && state.up.iter().any(|up| up.live && up.tag == tag)
             && self.allows(state.grants.as_ref(), DesktopAction::Notify)
         {
             self.page.deliver(json!({ "kind": "notice", "tag": tag }));
@@ -459,12 +468,8 @@ impl AppDesktop {
         let mut state = self.lock();
         state.leaving = true;
         state.tray = None;
-        let mut up: Vec<NoticeId> = std::mem::take(&mut state.shown)
-            .into_iter()
-            .map(|(_, id)| id)
-            .collect();
-        up.append(&mut state.stray);
-        up.retain(|id| self.center.withdraw(id).is_err());
+        let mut up = std::mem::take(&mut state.up);
+        up.retain(|up| self.center.withdraw(&up.id).is_err());
         if self.center.withdraw_all().is_err() || !up.is_empty() {
             eprintln!(
                 "nessa-app-host: {} notices may still be up as the app quits",
@@ -732,6 +737,24 @@ mod tests {
             *recorded.delivered.lock().unwrap(),
             [json!({"kind": "notice", "tag": "a"})]
         );
+    }
+
+    #[test]
+    fn notices_a_revoke_left_up_count_toward_the_limit() {
+        let (desktop, recorded) = desktop();
+        desktop.apply(both());
+        for n in 0..MAX_NOTICES_UP {
+            desktop.call(notify(&n.to_string()));
+        }
+        recorded.stuck.store(true, Ordering::Relaxed);
+        desktop.apply(None);
+        desktop.apply(both());
+        recorded.take();
+        // Eight may still be up: a new one must first take one back.
+        assert_eq!(desktop.call(notify("new")), refused("system"));
+        assert_eq!(recorded.take(), ["withdraw 0"]);
+        recorded.stuck.store(false, Ordering::Relaxed);
+        assert_eq!(desktop.call(notify("new")), done());
     }
 
     #[test]

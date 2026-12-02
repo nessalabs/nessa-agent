@@ -6,46 +6,54 @@
 \* item. Every post, tray change, grant apply and click runs under the host's
 \* one lock, so a revoke applied after a post finds that post and takes it
 \* back. A click the system delivers late is checked against what is up now.
+\*
+\* The system may refuse to take a notice back. One it refuses stays the
+\* host's (`owned` but not `live`): it counts toward the limit, hears no
+\* click, and is tried again until the system lets it go.
 EXTENDS FiniteSets, Naturals
 
-CONSTANTS Tags, MaxShown, MaxGen
+CONSTANTS Tags, MaxShown
 
 Kinds == {"notifications", "tray"}
-Hosts == {"none", "running", "leaving", "stopped", "crashed"}
+Hosts == {"none", "running", "stopped", "crashed"}
 
 VARIABLES
   written,     \* the grants file, as Nessa last wrote it
   applied,     \* the grants the running host acts on
-  shown,       \* the notices the host posted and has not taken back
+  owned,       \* the notices the host posted and the system has not let go
+  live,        \* of those, the ones posted under a grant that still holds
   up,          \* the notices the system shows
   tray,        \* the host's tray item is up
-  trayGen,     \* which tray menu is up: a click on an older one is stale
+  trayClick,   \* a tray pick in flight: on the menu up now, or an older one
   host,        \* the app's process
   placed,      \* its launcher exists
   clicks,      \* notice clicks the system has not delivered yet
-  trayClicks,  \* tray menu clicks, by the menu they were made on
-  misroute     \* a click reached the page for something not up and granted
+  misroute,    \* a click reached the page for something not up and granted
+  keptOnQuit   \* the system refused to take a notice back as the host quit
 
-vars == <<written, applied, shown, up, tray, trayGen, host, placed,
-          clicks, trayClicks, misroute>>
+vars == <<written, applied, owned, live, up, tray, trayClick, host, placed,
+          clicks, misroute, keptOnQuit>>
 
 TypeOK ==
   /\ written \subseteq Kinds /\ applied \subseteq Kinds
-  /\ shown \subseteq Tags /\ up \subseteq Tags
-  /\ tray \in BOOLEAN /\ trayGen \in 0..MaxGen
+  /\ owned \subseteq Tags /\ live \subseteq owned /\ up \subseteq Tags
+  /\ tray \in BOOLEAN /\ trayClick \in {"none", "current", "old"}
   /\ host \in Hosts /\ placed \in BOOLEAN
-  /\ clicks \subseteq Tags /\ trayClicks \subseteq 0..MaxGen
-  /\ misroute \in BOOLEAN
+  /\ clicks \subseteq Tags
+  /\ misroute \in BOOLEAN /\ keptOnQuit \in BOOLEAN
 
 Init ==
   /\ written = {} /\ applied = {}
-  /\ shown = {} /\ up = {}
-  /\ tray = FALSE /\ trayGen = 0
+  /\ owned = {} /\ live = {} /\ up = {}
+  /\ tray = FALSE /\ trayClick = "none"
   /\ host = "none" /\ placed = FALSE
-  /\ clicks = {} /\ trayClicks = {}
-  /\ misroute = FALSE
+  /\ clicks = {}
+  /\ misroute = FALSE /\ keptOnQuit = FALSE
 
 Running == host = "running"
+
+\* A tray pick made on a menu that is no longer up.
+Stale == IF trayClick = "current" THEN "old" ELSE trayClick
 
 \* ---- Nessa ----
 
@@ -54,28 +62,28 @@ Install ==
   /\ ~placed
   /\ placed' = TRUE
   /\ written' = Kinds
-  /\ UNCHANGED <<applied, shown, up, tray, trayGen, host, clicks,
-                 trayClicks, misroute>>
+  /\ UNCHANGED <<applied, owned, live, up, tray, trayClick, host, clicks,
+                 misroute, keptOnQuit>>
 
 \* Settings turns one on or off. The file is written whole.
 Grant(k) ==
   /\ placed /\ k \notin written
   /\ written' = written \cup {k}
-  /\ UNCHANGED <<applied, shown, up, tray, trayGen, host, placed,
-                 clicks, trayClicks, misroute>>
+  /\ UNCHANGED <<applied, owned, live, up, tray, trayClick, host, placed,
+                 clicks, misroute, keptOnQuit>>
 
 Revoke(k) ==
   /\ placed /\ k \in written
   /\ written' = written \ {k}
-  /\ UNCHANGED <<applied, shown, up, tray, trayGen, host, placed,
-                 clicks, trayClicks, misroute>>
+  /\ UNCHANGED <<applied, owned, live, up, tray, trayClick, host, placed,
+                 clicks, misroute, keptOnQuit>>
 
 \* Uninstall removes the launcher only once the app is not running.
 Remove ==
   /\ placed /\ host \in {"none", "stopped", "crashed"}
   /\ placed' = FALSE /\ written' = {}
-  /\ UNCHANGED <<applied, shown, up, tray, trayGen, host, clicks,
-                 trayClicks, misroute>>
+  /\ UNCHANGED <<applied, owned, live, up, tray, trayClick, host, clicks,
+                 misroute, keptOnQuit>>
 
 \* ---- The app's host ----
 
@@ -84,127 +92,148 @@ Start ==
   /\ placed /\ host \in {"none", "stopped", "crashed"}
   /\ host' = "running"
   /\ applied' = written
-  /\ up' = {} /\ shown' = {} /\ tray' = FALSE
-  /\ clicks' = {} /\ trayClicks' = {}
-  /\ UNCHANGED <<written, trayGen, placed, misroute>>
+  /\ up' = {} /\ owned' = {} /\ live' = {} /\ tray' = FALSE
+  /\ clicks' = {} /\ trayClick' = "none" /\ keptOnQuit' = FALSE
+  /\ UNCHANGED <<written, placed, misroute>>
 
-\* The watch reads the file and applies it: what was taken away goes now.
+\* The watch reads the file. Each read first tries again the notices the
+\* system would not let go; it lets go of any of them (`gone`) or none.
+\* When the file takes notifications away, every live notice is asked back,
+\* and the ones the system keeps stay owned, no longer live.
 Apply ==
   /\ Running /\ applied # written
   /\ applied' = written
   /\ IF "notifications" \in written
-       THEN UNCHANGED <<shown, up>>
-       ELSE /\ shown' = {} /\ up' = up \ shown
+       THEN \E gone \in SUBSET (owned \ live) :
+              /\ owned' = owned \ gone /\ up' = up \ gone
+              /\ UNCHANGED live
+       ELSE \E gone \in SUBSET owned :
+              /\ owned' = owned \ gone /\ up' = up \ gone
+              /\ live' = {}
   /\ tray' = (tray /\ "tray" \in written)
-  /\ UNCHANGED <<written, trayGen, host, placed, clicks, trayClicks,
-                 misroute>>
+  /\ trayClick' = IF "tray" \in written THEN trayClick ELSE Stale
+  /\ UNCHANGED <<written, host, placed, clicks,
+                 misroute, keptOnQuit>>
+
+\* A read that finds the file unchanged still tries the stragglers again.
+Retry(t) ==
+  /\ Running /\ t \in owned \ live
+  /\ owned' = owned \ {t} /\ up' = up \ {t}
+  /\ UNCHANGED <<written, applied, live, tray, trayClick, host, placed,
+                 clicks, misroute, keptOnQuit>>
 
 PostAllowed(t) == "notifications" \in applied
 
 \* The page asks for a notice. Refused unless granted. A full list makes
-\* room by taking one back (the host takes the oldest).
+\* room first by taking back the oldest; if the system keeps it, nothing is
+\* posted. Posted again under its tag, a straggler is live again.
 Post(t) ==
   /\ Running /\ PostAllowed(t)
-  /\ IF t \in shown \/ Cardinality(shown) < MaxShown
-     THEN shown' = shown \cup {t} /\ up' = up \cup {t}
-     ELSE \E e \in shown :
-            /\ shown' = (shown \ {e}) \cup {t}
+  /\ IF t \in owned \/ Cardinality(owned) < MaxShown
+     THEN /\ owned' = owned \cup {t} /\ live' = live \cup {t}
+          /\ up' = up \cup {t}
+     ELSE \E e \in owned :
+            /\ owned' = (owned \ {e}) \cup {t}
+            /\ live' = (live \ {e}) \cup {t}
             /\ up' = (up \ {e}) \cup {t}
-  /\ UNCHANGED <<written, applied, tray, trayGen, host, placed, clicks,
-                 trayClicks, misroute>>
+  /\ UNCHANGED <<written, applied, tray, trayClick, host, placed, clicks,
+                 misroute, keptOnQuit>>
 
+\* Taken back by the page. A refusal changes nothing and is said.
 Withdraw(t) ==
-  /\ Running /\ t \in shown
-  /\ shown' = shown \ {t} /\ up' = up \ {t}
-  /\ UNCHANGED <<written, applied, tray, trayGen, host, placed,
-                 clicks, trayClicks, misroute>>
+  /\ Running /\ t \in owned
+  /\ owned' = owned \ {t} /\ live' = live \ {t} /\ up' = up \ {t}
+  /\ UNCHANGED <<written, applied, tray, trayClick, host, placed,
+                 clicks, misroute, keptOnQuit>>
 
 SetTray ==
-  /\ Running /\ "tray" \in applied /\ trayGen < MaxGen
-  /\ tray' = TRUE /\ trayGen' = trayGen + 1
-  /\ UNCHANGED <<written, applied, shown, up, host, placed, clicks,
-                 trayClicks, misroute>>
+  /\ Running /\ "tray" \in applied
+  /\ tray' = TRUE /\ trayClick' = Stale
+  /\ UNCHANGED <<written, applied, owned, live, up, host, placed, clicks,
+                 misroute, keptOnQuit>>
 
 ClearTray ==
   /\ Running /\ tray
-  /\ tray' = FALSE
-  /\ UNCHANGED <<written, applied, shown, up, trayGen, host, placed,
-                 clicks, trayClicks, misroute>>
+  /\ tray' = FALSE /\ trayClick' = Stale
+  /\ UNCHANGED <<written, applied, owned, live, up, host, placed,
+                 clicks, misroute, keptOnQuit>>
 
 \* The person clicks; the system hands it over later, on its own thread.
+\* One click is in flight at a time: a second adds nothing a first does not.
 ClickNotice(t) ==
-  /\ t \in up
+  /\ t \in up /\ clicks = {}
   /\ clicks' = clicks \cup {t}
-  /\ UNCHANGED <<written, applied, shown, up, tray, trayGen, host,
-                 placed, trayClicks, misroute>>
+  /\ UNCHANGED <<written, applied, owned, live, up, tray, trayClick, host,
+                 placed, misroute, keptOnQuit>>
 
 ClickTray ==
-  /\ Running /\ tray
-  /\ trayClicks' = trayClicks \cup {trayGen}
-  /\ UNCHANGED <<written, applied, shown, up, tray, trayGen, host,
-                 placed, clicks, misroute>>
+  /\ Running /\ tray /\ trayClick = "none"
+  /\ trayClick' = "current"
+  /\ UNCHANGED <<written, applied, owned, live, up, tray, host,
+                 placed, clicks, misroute, keptOnQuit>>
 
-NoticeLive(t) == t \in shown /\ "notifications" \in applied
-TrayLive(g) == tray /\ g = trayGen /\ "tray" \in applied
+\* What the host checks before it hands a click to the page.
+NoticeLive(t) == t \in live /\ "notifications" \in applied
+TrayLive == tray /\ trayClick = "current" /\ "tray" \in applied
 
-\* A delivered click reaches the page only for what is up and granted now.
+\* A click reaches the page only for a notice on screen and granted now.
 DeliverNotice(t) ==
   /\ Running /\ t \in clicks
   /\ clicks' = clicks \ {t}
-  /\ misroute' = (misroute \/ (NoticeLive(t) /\ ~(t \in shown /\ "notifications" \in applied)))
-  /\ UNCHANGED <<written, applied, shown, up, tray, trayGen, host,
-                 placed, trayClicks>>
+  /\ misroute' = (misroute \/ (NoticeLive(t) /\ ~(t \in up /\ "notifications" \in applied)))
+  /\ UNCHANGED <<written, applied, owned, live, up, tray, trayClick, host,
+                 placed, keptOnQuit>>
 
-DeliverTray(g) ==
-  /\ Running /\ g \in trayClicks
-  /\ trayClicks' = trayClicks \ {g}
-  /\ misroute' = (misroute \/ (TrayLive(g) /\ ~(tray /\ g = trayGen /\ "tray" \in applied)))
-  /\ UNCHANGED <<written, applied, shown, up, tray, trayGen, host,
-                 placed, clicks>>
+DeliverTray ==
+  /\ Running /\ trayClick # "none"
+  /\ trayClick' = "none"
+  /\ misroute' = (misroute \/ (TrayLive /\ ~(tray /\ trayClick = "current" /\ "tray" \in applied)))
+  /\ UNCHANGED <<written, applied, owned, live, up, tray, host,
+                 placed, clicks, keptOnQuit>>
 
-\* Stop (SIGTERM, or the window closed): everything is taken back under the
-\* lock, and nothing is posted after.
+\* Stop (SIGTERM, or the window closed): every notice is asked back under
+\* the lock, and nothing is posted after; the process then ends. The ones
+\* the system keeps are said in the log and stay until the app starts again.
 Leave ==
   /\ Running
-  /\ host' = "leaving"
-  /\ shown' = {} /\ up' = up \ shown /\ tray' = FALSE
-  /\ clicks' = {} /\ trayClicks' = {}
-  /\ UNCHANGED <<written, applied, trayGen, placed, misroute>>
-
-Exit ==
-  /\ host = "leaving"
   /\ host' = "stopped"
-  /\ UNCHANGED <<written, applied, shown, up, tray, trayGen, placed,
-                 clicks, trayClicks, misroute>>
+  /\ \E kept \in SUBSET owned :
+       /\ up' = kept /\ keptOnQuit' = (kept # {})
+  /\ owned' = {} /\ live' = {} /\ tray' = FALSE
+  /\ clicks' = {} /\ trayClick' = "none"
+  /\ UNCHANGED <<written, applied, placed, misroute>>
 
 \* Killed outright: its tray item goes with the process, its notices stay up
 \* until it starts again.
 Crash ==
   /\ Running
   /\ host' = "crashed"
-  /\ shown' = {} /\ tray' = FALSE
-  /\ clicks' = {} /\ trayClicks' = {}
-  /\ UNCHANGED <<written, applied, up, trayGen, placed, misroute>>
+  /\ owned' = {} /\ live' = {} /\ tray' = FALSE
+  /\ clicks' = {} /\ trayClick' = "none"
+  /\ UNCHANGED <<written, applied, up, placed, misroute, keptOnQuit>>
 
-Next ==
+\* A misrouted click ends the run: it is already the finding.
+Next == ~misroute /\ (
   \/ Install \/ Remove \/ Start \/ Apply \/ SetTray \/ ClearTray
-  \/ Leave \/ Exit \/ Crash
+  \/ Leave \/ Crash
   \/ \E k \in Kinds : Grant(k) \/ Revoke(k)
-  \/ \E t \in Tags : Post(t) \/ Withdraw(t) \/ ClickNotice(t)
+  \/ \E t \in Tags : Post(t) \/ Withdraw(t) \/ Retry(t) \/ ClickNotice(t)
                      \/ DeliverNotice(t)
-  \/ ClickTray
-  \/ \E g \in 0..MaxGen : DeliverTray(g)
+  \/ ClickTray \/ DeliverTray)
 
 Spec == Init /\ [][Next]_vars /\ WF_vars(Apply)
 
 \* ---- Rules ----
 
-NoticesOnlyWhenGranted == shown # {} => "notifications" \in applied
+NoticesOnlyWhenGranted == live # {} => "notifications" \in applied
 TrayOnlyWhenGranted == tray => "tray" \in applied
-UpIsShownWhileRunning == Running => up = shown
-WithinLimits == Cardinality(shown) <= MaxShown
-NothingAfterLeaving == host \in {"leaving", "stopped"} => (up = {} /\ ~tray)
-UninstallLeavesNothing == ~placed => (~tray /\ (up = {} \/ host = "crashed"))
+\* Nothing of the app's is on screen that its host has forgotten.
+UpIsOwnedWhileRunning == Running => up = owned
+WithinLimits == Cardinality(owned) <= MaxShown
+NothingAfterLeaving ==
+  host = "stopped" => ((up = {} \/ keptOnQuit) /\ ~tray)
+UninstallLeavesNothing ==
+  ~placed => (~tray /\ (up = {} \/ keptOnQuit \/ host = "crashed"))
 NoMisroute == ~misroute
 
 \* A revoke reaches the running app: while it keeps running, it stops acting

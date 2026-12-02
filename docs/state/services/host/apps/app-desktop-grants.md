@@ -26,15 +26,15 @@ model:
   config: tla/services/host/apps/AppDesktopGrants.cfg
 modelCheck:
   checker: tlc-1.7.4
-  date: 2026-12-02T08:35:02.600Z
+  date: 2026-12-02T09:33:40.240Z
   config: tla/services/host/apps/AppDesktopGrants.cfg
-  modelDigest: 1d54bc42e5fc1bb037fe1670418525e55c5b3774766c813df644eecc4865f040
-  states: 709
+  modelDigest: 73f0beb544341e7fb78cf6fab75a967bab4975ec0e7c2b118547e76e7b7fa24f
+  states: 877
   held:
     - TypeOK
     - NoticesOnlyWhenGranted
     - TrayOnlyWhenGranted
-    - UpIsShownWhileRunning
+    - UpIsOwnedWhileRunning
     - WithinLimits
     - NothingAfterLeaving
     - UninstallLeavesNothing
