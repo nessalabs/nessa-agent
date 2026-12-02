@@ -538,6 +538,11 @@ export interface Transcript {
   /** A provider's typed authentication refusal on the latest turn. */
   readonly authenticationRefusal?: string
   /**
+   * The person's words on that refused turn, which Try again sends once more.
+   * Absent when the turn held no text.
+   */
+  readonly authenticationRefusalText?: string
+  /**
    * Whether this gateway schedules a continuation when a usage limit resets.
    * Shared by every conversation. Absent when the source did not say.
    */

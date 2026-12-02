@@ -44,8 +44,14 @@ await main(
                 throw new Error(
                   `recovery card does not fit: ${JSON.stringify({ rect, buttonRect })}`,
                 )
-              if ((await card.locator("h3").textContent()) !== "Your login expired")
+              const name = provider === "claude" ? "Claude" : "Codex"
+              if (
+                (await card.locator("h3").textContent()) !== `Your ${name} login expired`
+              )
                 throw new Error("heading changed")
+              const retries = await page.locator(selectors.retry).allTextContents()
+              if (surface === "desktop" ? retries.join() !== "Try again" : retries.length)
+                throw new Error(`Try again on ${surface}: ${JSON.stringify(retries)}`)
               if (options.shots) {
                 mkdirSync(options.shots, { recursive: true })
                 await page.screenshot({
@@ -80,7 +86,8 @@ await main(
                 window.__providerSignIn.release()
               })
               await page.waitForFunction(
-                () => !document.querySelector(".provider-sign-in button")?.disabled,
+                (selector) => !document.querySelector(selector)?.disabled,
+                selectors.button,
               )
               if ((await card.count()) !== 1)
                 throw new Error("launch falsely dismissed refusal")

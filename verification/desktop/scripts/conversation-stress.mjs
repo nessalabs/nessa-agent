@@ -37,9 +37,11 @@ import {
  *               keeps the draft
  *   usageLimit  the turn ends in a usage limit; the card shows, the project
  *               preference is turned on and back off, and the turn is not resumed
- *   signIn      the agent refuses the turn for sign-in; the run was on this
- *               computer, every run is (ADR 1417), and the card offers this
- *               computer's sign-in; the next message retires it
+ *   signIn      the agent refuses the turn for sign-in, by its harness's own
+ *               expired-login frame or ACP's -32000; the turn fails once and
+ *               is not resumed, the run was on this computer, every run is
+ *               (ADR 1417), the card offers this computer's sign-in and Try
+ *               again; the next message retires it
  *   switch      the access shield picks another mode, sometimes mid-turn,
  *               where the gateway takes it at once
  *   raise       the shield raises the main chat from Ask to Full while its
@@ -6250,15 +6252,27 @@ const steps = {
   },
 
   async signIn(run, step, failures) {
-    const text = prompt(run, STRESS.signIn, step)
+    const text = prompt(run, step.expired ? STRESS.loginExpired : STRESS.signIn, step)
     const seen = await send(run, run.main.id, text, failures)
     const settledTurn = await settled(run, run.main.id, seen, text, "failed", failures)
     if (!settledTurn.turn) return
     if (settledTurn.turn.authenticationRequired !== true)
-      failures.push("the gateway did not publish the refusal as authentication required")
+      failures.push(
+        `the gateway did not publish the ${step.expired ? "expired login" : "-32000 refusal"} as authentication required`,
+      )
     if (settledTurn.turn.error)
       failures.push(`a sign-in refusal kept a diagnostic: ${settledTurn.turn.error}`)
     const view = await run.client.conversation.read(run.main.id)
+    // A sign-in failure fails the same way however often it is sent: the
+    // gateway does not resume it, so the person sees it once.
+    const resumed = await waitFor(
+      async () =>
+        (await run.client.conversation.read(run.main.id)).messages.some(
+          (each) => each.retried && each.userText === text,
+        ),
+      3_000,
+    )
+    if (resumed) failures.push("a sign-in refusal resumed the turn")
     const environment = view.lease?.environment
     const name = run.stack.agent === "codex" ? "Codex" : "Claude"
     // Every gateway runs only its own agents (ADR 1417): the run was here,
@@ -6266,8 +6280,17 @@ const steps = {
     if (environment !== undefined && environment !== "here")
       failures.push(`the refused run's lease says it ran on ${environment}, not here`)
     const label = `Sign in to ${name}`
-    await expectShown(run.page, "Your login expired", failures)
-    const button = run.page.locator(".provider-sign-in button")
+    await expectShown(run.page, `Your ${name} login expired`, failures)
+    if ((await run.page.locator(".provider-sign-in").count()) !== 1)
+      failures.push("the sign-in card is not shown exactly once")
+    if (
+      (await run.page
+        .locator(".provider-sign-in button.is-quiet")
+        .textContent()
+        .catch(() => null)) !== "Try again"
+    )
+      failures.push("the sign-in card offers no Try again")
+    const button = run.page.locator(".provider-sign-in button:first-of-type")
     const said = await button
       .first()
       .textContent({ timeout: 10_000 })

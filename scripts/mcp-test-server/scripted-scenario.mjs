@@ -26,6 +26,7 @@
  * | running | fail | the turn fails; chunks and calls already sent stay sent |
  * | running | usage-limit | the selected harness's terminal usage-limit RPC error; no successful completion |
  * | running | auth-required | ACP's `-32000` Authentication required, as a signed-out harness answers; no successful completion |
+ * | running | sign-in-expired | the selected harness's own expired-login frame: Claude's `-32603` with `errorKind: "authentication_failed"`, Codex's `-32603` with `codexErrorInfo: "unauthorized"`; no successful completion |
  * | running | pause | waits `ms`, or until `session/cancel`, then the next step |
  * | running | wait-cancel | waiting for `session/cancel` |
  * | waiting for cancel | `session/cancel` | stop `cancelled` |
@@ -112,6 +113,7 @@ const FIELDS = {
   fail: ["do", "message"],
   "usage-limit": ["do"],
   "auth-required": ["do"],
+  "sign-in-expired": ["do"],
   "wait-cancel": ["do"],
   end: ["do"],
 }
@@ -186,7 +188,14 @@ function parseSteps(steps, branch) {
   if (!Array.isArray(steps) || steps.length === 0) throw new Error("a step list is empty")
   const parsed = steps.map((step) => parseStep(step, branch))
   const terminal = parsed.findIndex((step) =>
-    ["fail", "usage-limit", "auth-required", "wait-cancel", "end"].includes(step.do),
+    [
+      "fail",
+      "usage-limit",
+      "auth-required",
+      "sign-in-expired",
+      "wait-cancel",
+      "end",
+    ].includes(step.do),
   )
   if (terminal !== -1 && terminal !== parsed.length - 1)
     throw new Error(`steps follow ${parsed[terminal].do}, which ends the turn`)
@@ -627,6 +636,28 @@ export class ScriptedUsageLimitError extends Error {
   }
 }
 
+/**
+ * The pinned harness's frame for a login that expired mid-turn: an internal
+ * error whose structured field, not its text, says a sign-in is needed.
+ */
+export class ScriptedSignInExpired extends Error {
+  code = -32603
+  constructor(agent) {
+    switch (agent) {
+      case "claude":
+        super("Failed to authenticate: OAuth session expired and could not be refreshed")
+        this.data = { errorKind: "authentication_failed" }
+        break
+      case "codex":
+        super("unauthorized")
+        this.data = { message: "unauthorized", codexErrorInfo: "unauthorized" }
+        break
+      default:
+        throw new Error(`no scripted expired-login frame for ${agent}`)
+    }
+  }
+}
+
 async function runStep(step, ctx) {
   switch (step.do) {
     case "text": {
@@ -723,6 +754,8 @@ async function runStep(step, ctx) {
       throw new ScriptedUsageLimitError(ctx.agent)
     case "auth-required":
       throw new ScriptedAuthenticationRequired()
+    case "sign-in-expired":
+      throw new ScriptedSignInExpired(ctx.agent)
     case "wait-cancel":
       await ctx.untilCancelled()
       return { stopReason: "cancelled" }

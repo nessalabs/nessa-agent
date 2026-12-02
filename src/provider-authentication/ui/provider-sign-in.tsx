@@ -1,18 +1,24 @@
 import { useEffect, useRef, useState } from "react"
+import { SIGN_IN_AGENTS, type SignInAgent } from "../model/recovery"
 import { AgentActionButton, AgentActionCard } from "./agent-action-card"
 
 /**
- * Provider login is an external flow; launching it does not dismiss the
- * refusal.
+ * The agent's login expired, so its turn was refused and not retried. Sign in
+ * opens the agent's own login, an external flow that does not dismiss the
+ * card; Try again sends the refused message once more, and a new message is
+ * what retires the card.
  */
 export function ProviderSignInCard({
   provider,
   onSignIn,
   canSignIn,
+  onRetry,
 }: {
-  provider: "claude" | "codex"
-  onSignIn?: (provider: "claude" | "codex") => Promise<void>
+  provider: SignInAgent
+  onSignIn?: (provider: SignInAgent) => Promise<void>
   canSignIn?: () => Promise<boolean>
+  /** Sends the refused message again; absent when there is nothing to resend. */
+  onRetry?: () => Promise<unknown>
 }) {
   const [capability, setCapability] = useState<{
     check: typeof canSignIn
@@ -44,7 +50,9 @@ export function ProviderSignInCard({
   const inFlight = useRef(false)
   const [pending, setPending] = useState(false)
   const [failed, setFailed] = useState(false)
-  const name = provider === "claude" ? "Claude" : "Codex"
+  const retrying = useRef(false)
+  const [retryPending, setRetryPending] = useState(false)
+  const { name, command } = SIGN_IN_AGENTS[provider]
   const signIn = async () => {
     if (!available || inFlight.current) return
     inFlight.current = true
@@ -60,22 +68,46 @@ export function ProviderSignInCard({
       setPending(false)
     }
   }
+  const retry = async () => {
+    if (!onRetry || retrying.current) return
+    retrying.current = true
+    setRetryPending(true)
+    try {
+      await onRetry()
+    } finally {
+      retrying.current = false
+      setRetryPending(false)
+    }
+  }
   return (
     <AgentActionCard
       className="provider-sign-in"
-      label="Your login expired"
-      title="Your login expired"
+      label={`Your ${name} login expired`}
+      title={`Your ${name} login expired`}
       actions={
-        <AgentActionButton
-          disabled={pending || !available}
-          title={!available ? "Sign-in is unavailable on this host" : undefined}
-          onClick={() => void signIn()}
-        >
-          {`Sign in to ${name}`}
-        </AgentActionButton>
+        <>
+          <AgentActionButton
+            disabled={pending || !available}
+            title={!available ? "Sign-in is unavailable on this host" : undefined}
+            onClick={() => void signIn()}
+          >
+            {`Sign in to ${name}`}
+          </AgentActionButton>
+          {onRetry ? (
+            <AgentActionButton quiet disabled={retryPending} onClick={() => void retry()}>
+              Try again
+            </AgentActionButton>
+          ) : null}
+        </>
       }
     >
-      {failed ? <p role="status">Could not open sign-in. Try again.</p> : null}
+      {failed ? (
+        <p role="status">Could not open sign-in. Try again.</p>
+      ) : (
+        <p>
+          Or run <code>{command}</code> where it runs.
+        </p>
+      )}
     </AgentActionCard>
   )
 }

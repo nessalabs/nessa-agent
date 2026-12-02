@@ -835,6 +835,9 @@ export function transcriptFrom(
     authenticationRefusal: latestTurn?.authenticationRequired
       ? latestTurn.executionId
       : undefined,
+    ...(latestTurn?.authenticationRequired && reportedText(latestTurn.userText)
+      ? { authenticationRefusalText: latestTurn.userText }
+      : {}),
     ...(view.usageLimitAutoContinue === undefined
       ? {}
       : { usageLimitAutoContinue: view.usageLimitAutoContinue }),

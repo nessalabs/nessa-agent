@@ -42,6 +42,8 @@ export const STRESS = {
   fail: "stress fail",
   limit: "stress usage limit",
   signIn: "stress sign in",
+  /** The harness's own frame for a login that expired mid-turn (not ACP's -32000). */
+  loginExpired: "stress login expired",
   delegate: "stress delegate",
   /**
    * Writes a file in its folder and publishes it to Outputs twice, with new
@@ -1015,6 +1017,10 @@ export function stressScenario({
       {
         when: STRESS.signIn,
         steps: [{ do: "auth-required" }],
+      },
+      {
+        when: STRESS.loginExpired,
+        steps: [{ do: "sign-in-expired" }],
       },
       {
         when: STRESS.fail,

@@ -94,3 +94,41 @@ it("says when sign-in could not open, and offers it again", async () => {
     await React.act(async () => root.unmount())
   }
 })
+
+it("names every agent's own login and sends the refused message once on Try again", async () => {
+  ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
+  const container = document.createElement("div")
+  const root = createRoot(container)
+  let release: () => void = () => {}
+  const onRetry = vi.fn(
+    () =>
+      new Promise<void>((resolve) => {
+        release = resolve
+      }),
+  )
+  const retry = () => container.querySelector<HTMLButtonElement>("button.is-quiet")
+  try {
+    for (const [provider, title, command] of [
+      ["claude", "Your Claude login expired", "claude auth login"],
+      ["codex", "Your Codex login expired", "codex login"],
+      ["opencode", "Your OpenCode login expired", "opencode auth login"],
+      ["kiro", "Your Kiro login expired", "kiro-cli login"],
+    ] as const) {
+      await React.act(async () =>
+        root.render(<ProviderSignInCard provider={provider} onRetry={onRetry} />),
+      )
+      expect(container.querySelector("h3")?.textContent).toBe(title)
+      expect(container.querySelector("code")?.textContent).toBe(command)
+    }
+    await React.act(async () => retry()?.click())
+    expect(retry()?.disabled).toBe(true)
+    await React.act(async () => retry()?.click())
+    expect(onRetry).toHaveBeenCalledTimes(1)
+    await React.act(async () => release())
+    expect(retry()?.disabled).toBe(false)
+    await React.act(async () => root.render(<ProviderSignInCard provider="claude" />))
+    expect(retry()).toBeNull()
+  } finally {
+    await React.act(async () => root.unmount())
+  }
+})

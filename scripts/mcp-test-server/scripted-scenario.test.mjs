@@ -172,10 +172,47 @@ test("auth-required refuses the prompt with ACP's Authentication required", asyn
   await exited(agent.child)
 })
 
+test("sign-in-expired sends the selected harness's own expired-login frame", async () => {
+  const expected = {
+    claude: {
+      code: -32603,
+      message: "Failed to authenticate: OAuth session expired and could not be refreshed",
+      data: { errorKind: "authentication_failed" },
+    },
+    codex: {
+      code: -32603,
+      message: "unauthorized",
+      data: { message: "unauthorized", codexErrorInfo: "unauthorized" },
+    },
+  }
+  for (const [name, error] of Object.entries(expected)) {
+    const agent = start(
+      name,
+      { turns: [{ steps: [{ do: "sign-in-expired" }] }] },
+      name === "codex" ? { CODEX_CONFIG: JSON.stringify({ model: "gpt-test" }) } : {},
+    )
+    await agent.request("initialize", {})
+    const opened = await agent.request(
+      "session/new",
+      name === "claude" ? claudeOpen : { cwd: here, mcpServers: [mcptest] },
+    )
+    assert.equal(opened.error, undefined)
+    const result = await agent.request("session/prompt", {
+      sessionId: opened.result.sessionId,
+      prompt: [],
+    })
+    assert.deepEqual(result.error, error)
+    agent.child.stdin.end()
+    await exited(agent.child)
+  }
+})
+
 test("auth-required is terminal and takes no fields", () => {
   for (const steps of [
     [{ do: "auth-required" }, { do: "end" }],
     [{ do: "auth-required", code: 1 }],
+    [{ do: "sign-in-expired" }, { do: "end" }],
+    [{ do: "sign-in-expired", code: 1 }],
   ])
     assert.throws(() => parseScenario({ turns: [{ steps }] }))
 })
