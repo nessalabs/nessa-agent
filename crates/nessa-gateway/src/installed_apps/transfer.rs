@@ -28,11 +28,12 @@ use nessa_app_package::MAX_ENCODED_BYTES;
 use sha2::{Digest, Sha256};
 use uuid::Uuid;
 
-/// The most bytes one part carries; its base64 fits a socket frame.
-pub const MAX_TRANSFER_PART_BYTES: usize = 32 * 1024;
 /// The most bytes one transfer holds: the JSON of a package of the whole
-/// profile, every field base64.
-pub const MAX_TRANSFER_BYTES: u64 = 3 * 1024 * 1024;
+/// profile, every field base64. The product schema publishes it.
+pub use nessa_protocol::product::generated::MAX_APP_TRANSFER_BYTES as MAX_TRANSFER_BYTES;
+/// The most bytes one part carries; its base64 fits a socket frame. The
+/// product schema publishes it.
+pub use nessa_protocol::product::generated::MAX_APP_TRANSFER_PART_BYTES as MAX_TRANSFER_PART_BYTES;
 /// Transfers held at once, across the gateway.
 pub const MAX_TRANSFERS: usize = 8;
 /// How long a transfer is kept after it was last touched.

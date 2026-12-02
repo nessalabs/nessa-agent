@@ -2,6 +2,7 @@ import type { RpcRequester } from "../application/session-port.js"
 import {
   AppCapability,
   AppServerRuntime,
+  bounds,
   ProductMethod,
   type AppPackage,
   type AppReview,
@@ -421,10 +422,8 @@ async function checkedPackage(
   return { package: appPackage(parsed), review }
 }
 
-/** The most bytes one part of a transfer carries (`AppsTransferWriteParams.data`). */
-export const APP_TRANSFER_PART_BYTES = 32_768
-/** The most bytes one transfer holds (`AppTransfer.size`). */
-const MAX_TRANSFER_BYTES = 3 * 1024 * 1024
+/** The most bytes one part of a transfer carries, as the schema publishes it. */
+export const APP_TRANSFER_PART_BYTES = bounds.maxAppTransferPartBytes
 const TRANSFER_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 
 function appTransfer(value: unknown): AppTransfer {
@@ -435,7 +434,7 @@ function appTransfer(value: unknown): AppTransfer {
     !TRANSFER_ID.test(value.transferId) ||
     !Number.isSafeInteger(value.size) ||
     (value.size as number) < 1 ||
-    (value.size as number) > MAX_TRANSFER_BYTES ||
+    (value.size as number) > bounds.maxAppTransferBytes ||
     typeof value.digest !== "string" ||
     !DIGEST.test(value.digest)
   )

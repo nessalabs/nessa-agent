@@ -5856,6 +5856,8 @@ export const channelRules = {
 /** Bounds the product schema puts on attachments and conversations, generated from it so no copy of a number can drift. */
 export const bounds = {
   maxOrdinaryResponseBytes: 65536,
+  maxAppTransferBytes: 3145728,
+  maxAppTransferPartBytes: 32768,
   maxPlanSteps: 256,
   maxRequestFrameBytes: 65536,
   maxReadyMethods: 192,
