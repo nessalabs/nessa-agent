@@ -9,16 +9,23 @@ export function projectChatWitness({
   if (arm) {
     const target = { projectSelector, openedTab, said, css }
     let frame = 0
+    let beforePaint
+    let pulse
     const observation = {
       sample: null,
       exposure: null,
       stop: () => {
         observer.disconnect()
+        beforePaint?.disconnect()
+        pulse?.remove()
         if (frame) cancelAnimationFrame(frame)
         frame = 0
       },
     }
+    const done = () =>
+      Boolean(observation.exposure || observation.sample?.failures.length)
     const check = () => {
+      if (done()) return
       if (!observation.sample) {
         const sample = projectChatWitness(target)
         if (!sample) return
@@ -34,13 +41,27 @@ export function projectChatWitness({
       observation.stop()
     }
     const observer = new MutationObserver(check)
-    observer.observe(document.body, { attributes: true, childList: true, subtree: true })
-    if (typeof requestAnimationFrame === "function") {
+    observer.observe(document.body, {
+      attributes: true,
+      characterData: true,
+      childList: true,
+      subtree: true,
+    })
+    if (
+      typeof requestAnimationFrame === "function" &&
+      typeof ResizeObserver === "function"
+    ) {
+      pulse = document.createElement("div")
+      pulse.style.cssText =
+        "position:fixed;left:0;top:0;width:1px;height:1px;visibility:hidden;pointer-events:none"
+      document.documentElement.append(pulse)
+      beforePaint = new ResizeObserver(check)
+      beforePaint.observe(pulse)
       const tick = () => {
         frame = 0
-        check()
-        if (!observation.exposure && !observation.sample?.failures.length)
-          frame = requestAnimationFrame(tick)
+        if (done()) return
+        pulse.style.width = pulse.style.width === "1px" ? "2px" : "1px"
+        frame = requestAnimationFrame(tick)
       }
       frame = requestAnimationFrame(tick)
     }

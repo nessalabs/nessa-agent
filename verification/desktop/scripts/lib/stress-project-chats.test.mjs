@@ -245,3 +245,18 @@ test("a stopped observer records nothing more", async (t) => {
   await Promise.resolve()
   assert.equal(watch.exposure, null)
 })
+
+test("an armed observer samples a text-only change that exposes the message", async (t) => {
+  const { transcript, message, watch } = armHidden(t)
+  await Promise.resolve()
+  message.style.visibility = ""
+  message.firstChild.data = "not yet"
+  await Promise.resolve()
+  assert.equal(watch.exposure, null)
+  transcript.dataset.top = "49"
+  await Promise.resolve()
+  assert.equal(watch.exposure, null)
+  message.firstChild.data = "fixture message"
+  await Promise.resolve()
+  assert.match(watch.exposure.failures[0], /starts 49 px below/)
+})
