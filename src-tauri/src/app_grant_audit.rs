@@ -23,6 +23,8 @@ use serde_json::json;
 use crate::installed_apps::{GrantAudit, GrantChange, WallClock};
 
 const FILE: &str = "installed-apps-grants.jsonl";
+/// The decisions each removed app's host recorded, as it wrote them.
+const DECISIONS_FILE: &str = "installed-apps-decisions.jsonl";
 const RECORD_VERSION: u32 = 1;
 
 pub struct FileGrantAudit {
@@ -41,13 +43,23 @@ impl FileGrantAudit {
         }
     }
 
-    fn open(&self) -> std::io::Result<File> {
+    fn open(&self, name: &str) -> std::io::Result<File> {
         std::fs::create_dir_all(&self.config)?;
         let mut options = OpenOptions::new();
         options.append(true).create(true);
         #[cfg(unix)]
         std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
-        options.open(self.config.join(FILE))
+        options.open(self.config.join(name))
+    }
+
+    /// `bytes` appended to `name` and synced, one append at a time.
+    fn append(&self, name: &str, bytes: &[u8]) -> Result<(), String> {
+        let _writing = self.writing.lock().unwrap_or_else(PoisonError::into_inner);
+        let kept = self.open(name).and_then(|mut file| {
+            file.write_all(bytes)?;
+            file.sync_data()
+        });
+        kept.map_err(|error| format!("{}: {error}", self.config.join(name).display()))
     }
 }
 
@@ -66,12 +78,17 @@ impl GrantAudit for FileGrantAudit {
         });
         let mut bytes = line.to_string().into_bytes();
         bytes.push(b'\n');
-        let _writing = self.writing.lock().unwrap_or_else(PoisonError::into_inner);
-        let kept = self.open().and_then(|mut file| {
-            file.write_all(&bytes)?;
-            file.sync_data()
-        });
-        kept.map_err(|error| format!("{}: {error}", self.config.join(FILE).display()))
+        self.append(FILE, &bytes)
+    }
+
+    fn keep_decisions(&self, _app: &str, lines: &[u8]) -> Result<(), String> {
+        // Each line names its app. A last line the host was cut off writing
+        // is ended, so the next app's first line starts a line of its own.
+        let mut bytes = lines.to_vec();
+        if bytes.last().is_some_and(|last| *last != b'\n') {
+            bytes.push(b'\n');
+        }
+        self.append(DECISIONS_FILE, &bytes)
     }
 }
 
@@ -118,6 +135,23 @@ mod tests {
         assert_eq!(lines[0]["recordedAt"], 7);
         assert_eq!(lines[1]["cause"], "removed");
         assert_eq!(lines[1]["initiator"], "nessa");
+    }
+
+    #[test]
+    fn a_removed_apps_decisions_are_kept_whole_lines() {
+        let dir = tempfile::tempdir().unwrap();
+        let audit = FileGrantAudit::new(dir.path().join("config"), Arc::new(At(7)));
+        audit
+            .keep_decisions("notes", b"{\"app\":\"notes\"}\n{\"app\":\"no")
+            .unwrap();
+        audit
+            .keep_decisions("todo", b"{\"app\":\"todo\"}\n")
+            .unwrap();
+        let text = std::fs::read_to_string(dir.path().join("config").join(DECISIONS_FILE)).unwrap();
+        assert_eq!(
+            text,
+            "{\"app\":\"notes\"}\n{\"app\":\"no\n{\"app\":\"todo\"}\n"
+        );
     }
 
     #[test]

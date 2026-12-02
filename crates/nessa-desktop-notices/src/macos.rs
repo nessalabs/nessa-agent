@@ -224,10 +224,11 @@ impl NoticeCenter for UserNotificationCenter {
         Ok(())
     }
 
-    fn withdraw_all(&self) {
+    fn withdraw_all(&self) -> Result<(), String> {
         let center = center();
         center.removeAllPendingNotificationRequests();
         center.removeAllDeliveredNotifications();
+        Ok(())
     }
 }
 

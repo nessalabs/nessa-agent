@@ -39,7 +39,9 @@ impl ReviewNotices {
     /// run has not been told about, so they are taken back: the window's
     /// first set shows again whichever are still waiting.
     pub(crate) fn start(center: Arc<dyn NoticeCenter>) -> Self {
-        center.withdraw_all();
+        if let Err(error) = center.withdraw_all() {
+            crate::host_log::warn(format!("an earlier run's notices may still be up: {error}"));
+        }
         Self {
             center,
             up: Mutex::default(),
@@ -121,7 +123,9 @@ impl ReviewNotices {
                 let mut up = notices.lock();
                 up.leaving = true;
                 up.shown.clear();
-                notices.center.withdraw_all();
+                if let Err(error) = notices.center.withdraw_all() {
+                    crate::host_log::warn(format!("review notices may still be up: {error}"));
+                }
                 let _ = done.send(());
             });
         if spawned.is_err() || finished.recv_timeout(within).is_err() {
@@ -181,8 +185,9 @@ mod tests {
             }
             Ok(())
         }
-        fn withdraw_all(&self) {
+        fn withdraw_all(&self) -> Result<(), String> {
             self.record("withdraw all".to_owned());
+            Ok(())
         }
     }
 
@@ -299,8 +304,8 @@ mod tests {
         fn withdraw(&self, id: &NoticeId) -> Result<(), String> {
             self.0.withdraw(id)
         }
-        fn withdraw_all(&self) {
-            self.0.withdraw_all();
+        fn withdraw_all(&self) -> Result<(), String> {
+            self.0.withdraw_all()
         }
     }
 

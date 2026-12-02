@@ -14,6 +14,7 @@ sources:
   - crates/nessa-app-package/src/infrastructure/cedar/policies.cedar
   - src-tauri/src/app_grant_audit.rs
   - crates/nessa-desktop-notices/src/lib.rs
+  - crates/nessa-desktop-notices/src/freedesktop.rs
   - src-tauri/src/installed_apps.rs
   - src-tauri/src/app_launchers.rs
   - src-tauri/src/bin/nessa-app-host/main.rs
@@ -153,6 +154,20 @@ cause (`installDialog`, `settings`, `newBytes`, `removed`) and the initiator
 change that grants more is undone when its line cannot be kept; one that
 takes away stays taken away, and both report the failure. The file outlives
 the app.
+
+Every decision Cedar makes in the app's host is kept too: one synced line in
+the launcher's `decisions.jsonl` with the app, the digest, the action
+(`notify`, `showTray`, `runLocalCode`), the outcome and the cause
+(`pageAsked`, `started`, `grantsChanged`), written before the host acts. An
+allow that cannot be kept does nothing (`unrecorded`); a deny, and the
+cleanup a revoke does, go ahead and log the failure. The file is carried
+through a launcher rebuild, and Nessa appends it to
+`installed-apps-decisions.jsonl` in its config folder before it removes the
+launcher; one it cannot keep is reported, and the app is still removed. A
+click routed to the page is checked the same way but not recorded.
+
+A notice the system will not take back on a revoke stays the app's: it is
+tried again with each read of the grants, and as the app quits.
 
 ## What each platform does
 

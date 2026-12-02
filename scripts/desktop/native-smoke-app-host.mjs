@@ -149,6 +149,17 @@ async function dynamicApp({ host, directory, env, signal, leak, hits }) {
   )
   const seen = await probe()
   assert.equal(seen.heading, "answered by smoke-dynamic", JSON.stringify(seen))
+  assert.deepEqual(
+    decisions(folder)
+      .filter(({ action }) => action === "runLocalCode")
+      .map(({ outcome, digest }) => [outcome, digest]),
+    [
+      ["deny", JSON.parse(record).digest],
+      ["deny", JSON.parse(record).digest],
+      ["allow", JSON.parse(record).digest],
+    ],
+    "the program's starts were not kept as decisions",
+  )
   assert.equal(seen.reached, false, "the dynamic app's page reached past its server")
   assert.equal(hits(), 0, "a request from the dynamic app reached the local server")
   // Its server ended with the host.
@@ -204,6 +215,14 @@ async function dynamicApp({ host, directory, env, signal, leak, hits }) {
     if (running.exitCode === null) running.kill("SIGKILL")
   }
   console.log("app host smoke: turning its program off ended a running dynamic app")
+}
+
+/** The decisions the host kept in `folder`, one per line. */
+function decisions(folder) {
+  return readFileSync(join(folder, "decisions.jsonl"), "utf8")
+    .trim()
+    .split("\n")
+    .map((line) => JSON.parse(line))
 }
 
 /** Whether another process holds `lock` (util-linux `flock`). */
@@ -304,6 +323,11 @@ export async function runAppHostSmoke(root) {
     )
     assert.equal(granted?.tray, false, "an app with no grants file was granted the tray")
     assert.equal(hits, 0, "a request from the app reached the local server")
+    assert.deepEqual(
+      decisions(folder).map(({ action, outcome, cause }) => [action, outcome, cause]),
+      [["notify", "deny", "pageAsked"]],
+      "the refused notice was not kept as a decision",
+    )
     assert.equal(held(join(folder, "running.lock")), false, "the lock outlived the app")
     console.log(
       "app host smoke: drew its own bytes, read its own file, reached nothing, was granted nothing",

@@ -162,6 +162,8 @@ pub trait Launchers: Send + Sync {
     fn keep_grants(&self, app: &str, grants: &[u8]) -> Result<(), String>;
     /// The grants file `app`'s launcher holds, if any.
     fn grants(&self, app: &str) -> Option<Vec<u8>>;
+    /// Every decision `app`'s host recorded, as it wrote them.
+    fn decisions(&self, app: &str) -> Result<Option<Vec<u8>>, String>;
 }
 
 /// What an app asks for on this computer, and what is granted, as Settings
@@ -225,6 +227,8 @@ pub struct GrantChange {
 /// Where grant changes are kept. A change is reported done only once kept.
 pub trait GrantAudit: Send + Sync {
     fn record(&self, change: &GrantChange) -> Result<(), String>;
+    /// Keep the decisions `app`'s host recorded, as it goes.
+    fn keep_decisions(&self, app: &str, lines: &[u8]) -> Result<(), String>;
 }
 
 /// Where the gateway this Nessa runs publishes its endpoint, for a dynamic
@@ -597,8 +601,15 @@ impl InstalledApps {
 
     /// Remove `app`'s stopped launcher, and keep a record that its grants
     /// went with it.
+    /// Its host's decisions are kept first; one that cannot be kept is said,
+    /// and the launcher still goes.
     fn remove_launcher(&self, app: &str, cause: GrantCause) -> Result<(), String> {
         let held = self.held_grants(app);
+        let unkept = match self.launchers.decisions(app) {
+            Ok(Some(lines)) => self.audit.keep_decisions(app, &lines).err(),
+            Ok(None) => None,
+            Err(error) => Some(error),
+        };
         self.launchers.remove(app)?;
         if let Some(held) = held {
             self.audit
@@ -614,7 +625,12 @@ impl InstalledApps {
                     format!("{app} was removed, but its record could not be kept: {error}")
                 })?;
         }
-        Ok(())
+        match unkept {
+            Some(error) => Err(format!(
+                "{app} was removed, but its decisions could not be kept: {error}"
+            )),
+            None => Ok(()),
+        }
     }
 
     /// Stop and remove every launcher whose app is not in `installed`, the
@@ -1068,7 +1084,7 @@ pub async fn installed_app_running(
 mod tests {
     use super::*;
     use crate::app_launchers::Layout;
-    use nessa_app_package::scaffold_inline_package;
+    use nessa_app_package::{scaffold_inline_package, DECISIONS};
     use std::sync::Mutex;
 
     fn starter(app: &str) -> (HandedPackage, String) {
@@ -1205,12 +1221,23 @@ mod tests {
         apps.place("notes", package, &digest).unwrap();
         let (newer, newer_digest) = asking("notes", "2.0.0");
         apps.place("notes", newer, &newer_digest).unwrap();
+        // What its host decided outlives the launcher, carried through the
+        // rebuild above.
+        let line = b"{\"app\":\"notes\",\"action\":\"notify\",\"outcome\":\"allow\"}\n";
+        std::fs::write(_dir.path().join("apps/notes").join(DECISIONS), line).unwrap();
+        let (again, again_digest) = asking("notes", "3.0.0");
+        apps.place("notes", again, &again_digest).unwrap();
         apps.remove("notes").unwrap();
+        assert_eq!(
+            *kept.decisions.lock().unwrap(),
+            [("notes".to_owned(), line.to_vec())]
+        );
         assert_eq!(
             kept.causes(),
             [
                 (GrantCause::InstallDialog, vec!["notifications", "tray"]),
                 (GrantCause::Settings, vec!["notifications"]),
+                (GrantCause::NewBytes, vec![]),
                 (GrantCause::NewBytes, vec![]),
                 (GrantCause::Removed, vec![]),
             ]
@@ -1240,6 +1267,9 @@ mod tests {
         assert_eq!(apps.grants("notes").unwrap().granted, ["tray"]);
         assert!(apps.set_grant("notes", "tray", false, None).is_err());
         assert!(apps.grants("notes").unwrap().granted.is_empty());
+        // Removed while nothing can be kept: it still goes, and says so.
+        assert!(apps.remove("notes").is_err());
+        assert!(apps.grants("notes").unwrap().requested.is_empty());
     }
 
     #[test]
@@ -1389,6 +1419,7 @@ mod tests {
     #[derive(Default)]
     struct Kept {
         changes: Mutex<Vec<GrantChange>>,
+        decisions: Mutex<Vec<(String, Vec<u8>)>>,
         failing: std::sync::atomic::AtomicBool,
     }
 
@@ -1398,6 +1429,16 @@ mod tests {
                 return Err("disk full".into());
             }
             self.changes.lock().unwrap().push(change.clone());
+            Ok(())
+        }
+        fn keep_decisions(&self, app: &str, lines: &[u8]) -> Result<(), String> {
+            if self.failing.load(std::sync::atomic::Ordering::Relaxed) {
+                return Err("disk full".into());
+            }
+            self.decisions
+                .lock()
+                .unwrap()
+                .push((app.to_owned(), lines.to_vec()));
             Ok(())
         }
     }
@@ -1697,6 +1738,9 @@ mod tests {
         }
         fn grants(&self, _app: &str) -> Option<Vec<u8>> {
             None
+        }
+        fn decisions(&self, _app: &str) -> Result<Option<Vec<u8>>, String> {
+            Ok(None)
         }
     }
 

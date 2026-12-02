@@ -15,8 +15,9 @@ pub trait NoticeCenter: Send + Sync {
     /// Take a notice back. `Err` when it may still be up.
     fn withdraw(&self, id: &NoticeId) -> Result<(), String>;
     /// Take back every notice this process left, including a previous run's
-    /// where the system can find them.
-    fn withdraw_all(&self);
+    /// where the system can find them. `Err` when one may still be up; it is
+    /// tried again on the next call.
+    fn withdraw_all(&self) -> Result<(), String>;
 }
 
 /// Where a click on a notice goes: it is handed the notice's target, on
@@ -41,5 +42,7 @@ impl NoticeCenter for NoNoticeCenter {
     fn withdraw(&self, _id: &NoticeId) -> Result<(), String> {
         Ok(())
     }
-    fn withdraw_all(&self) {}
+    fn withdraw_all(&self) -> Result<(), String> {
+        Ok(())
+    }
 }

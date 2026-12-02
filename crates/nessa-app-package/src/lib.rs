@@ -23,7 +23,7 @@ pub use domain::static_package::{
 };
 pub use infrastructure::cedar::CedarAppDesktopPolicy;
 pub use infrastructure::desktop_call::parse_call;
-pub use infrastructure::grants::{GRANTS, MAX_GRANTS_BYTES};
+pub use infrastructure::grants::{DECISIONS, GRANTS, MAX_GRANTS_BYTES};
 pub use infrastructure::inline::{
     encode_inline_package, scaffold_inline_package, scaffold_inline_page_package,
     validate_inline_package, verify_inline_package, InlineAsset, InlinePackage, InlineRefusal,

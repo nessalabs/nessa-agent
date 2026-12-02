@@ -56,6 +56,51 @@ pub(crate) trait GrantsSource: Send + Sync {
     fn read(&self) -> Option<DesktopGrants>;
 }
 
+/// Why the host asked Cedar.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) enum DecisionCause {
+    /// The app's page asked to act.
+    PageAsked,
+    /// The app started, and its program would run.
+    Started,
+    /// The grants changed while it ran, and what it had up was taken back.
+    GrantsChanged,
+}
+
+impl DecisionCause {
+    pub(crate) fn as_str(self) -> &'static str {
+        match self {
+            Self::PageAsked => "pageAsked",
+            Self::Started => "started",
+            Self::GrantsChanged => "grantsChanged",
+        }
+    }
+}
+
+/// One answer Cedar gave for the running bytes.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub(crate) struct Decision {
+    pub(crate) app: String,
+    pub(crate) digest: String,
+    pub(crate) action: DesktopAction,
+    pub(crate) allowed: bool,
+    pub(crate) cause: DecisionCause,
+}
+
+/// Where each decision is kept before the app acts on it.
+pub(crate) trait DecisionAudit: Send + Sync {
+    fn record(&self, decision: &Decision) -> Result<(), String>;
+}
+
+/// What a decision came to once it was kept.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) enum Verdict {
+    Allowed,
+    Denied,
+    /// Allowed, but the decision could not be kept: nothing is done.
+    Unrecorded,
+}
+
 /// The bytes that run, as Cedar is told of them.
 pub(crate) struct Running {
     pub(crate) app: String,
@@ -79,6 +124,34 @@ impl Running {
         };
         policy.decide(&facts, action) == DesktopDecision::Allow
     }
+
+    /// Cedar's answer for `action` under `grants`, kept in `audit` first. A
+    /// deny that cannot be kept is still a deny.
+    pub(crate) fn decide(
+        &self,
+        policy: &dyn AppDesktopPolicyEvaluator,
+        audit: &dyn DecisionAudit,
+        grants: Option<&DesktopGrants>,
+        action: DesktopAction,
+        cause: DecisionCause,
+    ) -> Verdict {
+        let allowed = self.allows(policy, grants, action);
+        let kept = audit.record(&Decision {
+            app: self.app.clone(),
+            digest: self.digest.clone(),
+            action,
+            allowed,
+            cause,
+        });
+        if let Err(error) = &kept {
+            eprintln!("nessa-app-host: a decision was not kept: {error}");
+        }
+        match (allowed, kept) {
+            (false, _) => Verdict::Denied,
+            (true, Ok(())) => Verdict::Allowed,
+            (true, Err(_)) => Verdict::Unrecorded,
+        }
+    }
 }
 
 struct State {
@@ -86,6 +159,9 @@ struct State {
     grants: Option<DesktopGrants>,
     /// The notices up, oldest first, by the app's tag.
     shown: Vec<(String, NoticeId)>,
+    /// Notices a revoke could not take back: still this app's, tried again
+    /// with each read of the grants until the system lets them go.
+    stray: Vec<NoticeId>,
     /// The tray menu up, by its generation.
     tray: Option<u64>,
     generation: u64,
@@ -97,6 +173,7 @@ struct State {
 pub(crate) struct AppDesktop {
     running: Running,
     policy: Arc<dyn AppDesktopPolicyEvaluator>,
+    audit: Arc<dyn DecisionAudit>,
     center: Arc<dyn NoticeCenter>,
     tray: Arc<dyn Tray>,
     page: Arc<dyn Page>,
@@ -121,15 +198,19 @@ impl AppDesktop {
     pub(crate) fn start(
         running: Running,
         policy: Arc<dyn AppDesktopPolicyEvaluator>,
+        audit: Arc<dyn DecisionAudit>,
         center: Arc<dyn NoticeCenter>,
         tray: Arc<dyn Tray>,
         page: Arc<dyn Page>,
         clock: Arc<dyn Clock>,
     ) -> Self {
-        center.withdraw_all();
+        if let Err(error) = center.withdraw_all() {
+            eprintln!("nessa-app-host: an earlier run's notices may still be up: {error}");
+        }
         Self {
             running,
             policy,
+            audit,
             center,
             tray,
             page,
@@ -137,6 +218,7 @@ impl AppDesktop {
             state: Mutex::new(State {
                 grants: None,
                 shown: Vec::new(),
+                stray: Vec::new(),
                 tray: None,
                 generation: 0,
                 notices: RateWindow::new(NOTICES_PER_WINDOW, RATE_WINDOW),
@@ -157,12 +239,32 @@ impl AppDesktop {
         self.running.allows(self.policy.as_ref(), grants, action)
     }
 
+    fn decide(
+        &self,
+        grants: Option<&DesktopGrants>,
+        action: DesktopAction,
+        cause: DecisionCause,
+    ) -> Verdict {
+        self.running.decide(
+            self.policy.as_ref(),
+            self.audit.as_ref(),
+            grants,
+            action,
+            cause,
+        )
+    }
+
     /// Read `source` once and act on it. False when the app runs its own
     /// program (`program`) and may no longer: the app is to end. The read
     /// is made outside the lock, so a slow one holds up no call.
     pub(crate) fn watch(&self, source: &dyn GrantsSource, program: bool) -> bool {
         let grants = source.read();
         if program && !self.allows(grants.as_ref(), DesktopAction::RunLocalCode) {
+            self.decide(
+                grants.as_ref(),
+                DesktopAction::RunLocalCode,
+                DecisionCause::GrantsChanged,
+            );
             return false;
         }
         self.apply(grants);
@@ -172,21 +274,34 @@ impl AppDesktop {
     /// Act on the grants file from now: what it no longer allows goes at once.
     pub(crate) fn apply(&self, grants: Option<DesktopGrants>) {
         let mut state = self.lock();
-        if state.leaving || state.grants == grants {
+        if state.leaving {
+            return;
+        }
+        state.stray.retain(|id| self.center.withdraw(id).is_err());
+        if state.grants == grants {
             return;
         }
         if !self.allows(grants.as_ref(), DesktopAction::Notify) && !state.shown.is_empty() {
+            // Taken back whether or not the decision is kept.
+            self.decide(
+                grants.as_ref(),
+                DesktopAction::Notify,
+                DecisionCause::GrantsChanged,
+            );
             let shown = std::mem::take(&mut state.shown);
-            let mut missed = false;
-            for (_, id) in &shown {
-                missed |= self.center.withdraw(id).is_err();
-            }
-            if missed {
-                self.center.withdraw_all();
+            for (_, id) in shown {
+                if self.center.withdraw(&id).is_err() {
+                    state.stray.push(id);
+                }
             }
         }
         if !self.allows(grants.as_ref(), DesktopAction::ShowTray) && state.tray.take().is_some() {
             self.tray.clear();
+            self.decide(
+                grants.as_ref(),
+                DesktopAction::ShowTray,
+                DecisionCause::GrantsChanged,
+            );
         }
         state.grants = grants;
     }
@@ -207,8 +322,14 @@ impl AppDesktop {
                 "notificationsSupported": self.center.access() != NoticeAccess::Unsupported,
             }),
             DesktopCall::Notify { tag, title, body } => {
-                if !self.allows(state.grants.as_ref(), DesktopAction::Notify) {
-                    return refused("not_granted");
+                match self.decide(
+                    state.grants.as_ref(),
+                    DesktopAction::Notify,
+                    DecisionCause::PageAsked,
+                ) {
+                    Verdict::Allowed => {}
+                    Verdict::Denied => return refused("not_granted"),
+                    Verdict::Unrecorded => return refused("unrecorded"),
                 }
                 match self.center.access() {
                     NoticeAccess::Unsupported => return refused("unsupported"),
@@ -258,8 +379,14 @@ impl AppDesktop {
                 }
             }
             DesktopCall::SetTray { tooltip, items } => {
-                if !self.allows(state.grants.as_ref(), DesktopAction::ShowTray) {
-                    return refused("not_granted");
+                match self.decide(
+                    state.grants.as_ref(),
+                    DesktopAction::ShowTray,
+                    DecisionCause::PageAsked,
+                ) {
+                    Verdict::Allowed => {}
+                    Verdict::Denied => return refused("not_granted"),
+                    Verdict::Unrecorded => return refused("unrecorded"),
                 }
                 let now = self.clock.now();
                 if !state.tray_changes.admit(now) {
@@ -328,9 +455,19 @@ impl AppDesktop {
     pub(crate) fn leave(&self) {
         let mut state = self.lock();
         state.leaving = true;
-        state.shown.clear();
         state.tray = None;
-        self.center.withdraw_all();
+        let mut up: Vec<NoticeId> = std::mem::take(&mut state.shown)
+            .into_iter()
+            .map(|(_, id)| id)
+            .collect();
+        up.append(&mut state.stray);
+        up.retain(|id| self.center.withdraw(id).is_err());
+        if self.center.withdraw_all().is_err() || !up.is_empty() {
+            eprintln!(
+                "nessa-app-host: {} notices may still be up as the app quits",
+                up.len()
+            );
+        }
     }
 }
 
@@ -347,6 +484,8 @@ mod tests {
         delivered: Mutex<Vec<Value>>,
         now: Mutex<Option<Instant>>,
         stuck: AtomicBool,
+        decisions: Mutex<Vec<Decision>>,
+        unkept: AtomicBool,
     }
 
     impl Recorded {
@@ -385,8 +524,19 @@ mod tests {
             }
             Ok(())
         }
-        fn withdraw_all(&self) {
+        fn withdraw_all(&self) -> Result<(), String> {
             self.0.record("withdraw all".into());
+            Ok(())
+        }
+    }
+
+    impl DecisionAudit for Fake {
+        fn record(&self, decision: &Decision) -> Result<(), String> {
+            if self.0.unkept.load(Ordering::Relaxed) {
+                return Err("disk full".into());
+            }
+            self.0.decisions.lock().unwrap().push(decision.clone());
+            Ok(())
         }
     }
 
@@ -424,6 +574,7 @@ mod tests {
                 asks: DesktopRequest::ALL.into(),
             },
             Arc::new(nessa_app_package::CedarAppDesktopPolicy::new().unwrap()),
+            Arc::new(Fake(recorded.clone())),
             Arc::new(Fake(recorded.clone())),
             Arc::new(Fake(recorded.clone())),
             Arc::new(Fake(recorded.clone())),
@@ -543,11 +694,34 @@ mod tests {
         recorded.stuck.store(true, Ordering::Relaxed);
         assert_eq!(desktop.call(notify("one more")), refused("system"));
         assert_eq!(recorded.take(), ["withdraw 0"]);
-        // A revoke still reaches the one the system kept up.
-        desktop.apply(granted(&[DesktopRequest::Tray]));
-        let taken = recorded.take();
-        assert_eq!(taken.first().map(String::as_str), Some("withdraw 0"));
-        assert_eq!(taken.last().map(String::as_str), Some("withdraw all"));
+        // A revoke still reaches the one the system kept up, and what the
+        // system will not let go stays the app's, tried with each read.
+        let tray = granted(&[DesktopRequest::Tray]);
+        desktop.apply(tray.clone());
+        let every: Vec<String> = (0..MAX_NOTICES_UP)
+            .map(|n| format!("withdraw {n}"))
+            .collect();
+        assert_eq!(recorded.take(), every);
+        desktop.apply(tray.clone());
+        assert_eq!(recorded.take(), every);
+        recorded.stuck.store(false, Ordering::Relaxed);
+        desktop.apply(tray.clone());
+        assert_eq!(recorded.take(), every);
+        desktop.apply(tray);
+        assert!(recorded.take().is_empty());
+    }
+
+    #[test]
+    fn leaving_takes_back_what_a_revoke_could_not() {
+        let (desktop, recorded) = desktop();
+        desktop.apply(both());
+        desktop.call(notify("a"));
+        recorded.stuck.store(true, Ordering::Relaxed);
+        desktop.apply(None);
+        recorded.stuck.store(false, Ordering::Relaxed);
+        recorded.take();
+        desktop.leave();
+        assert_eq!(recorded.take(), ["withdraw a", "withdraw all"]);
     }
 
     struct Source(Mutex<Vec<Option<DesktopGrants>>>);
@@ -581,6 +755,50 @@ mod tests {
     }
 
     #[test]
+    fn each_decision_is_kept_before_it_is_acted_on() {
+        let (desktop, recorded) = desktop();
+        let kept = |recorded: &Recorded| -> Vec<(&'static str, bool, DecisionCause)> {
+            std::mem::take(&mut *recorded.decisions.lock().unwrap())
+                .into_iter()
+                .map(|decision| {
+                    assert_eq!(decision.app, "notes");
+                    assert_eq!(decision.digest, RUNS);
+                    (decision.action.as_str(), decision.allowed, decision.cause)
+                })
+                .collect()
+        };
+        assert_eq!(desktop.call(notify("a")), refused("not_granted"));
+        desktop.apply(both());
+        assert_eq!(desktop.call(notify("a")), done());
+        assert_eq!(desktop.call(set_tray()), done());
+        assert_eq!(
+            kept(&recorded),
+            [
+                ("notify", false, DecisionCause::PageAsked),
+                ("notify", true, DecisionCause::PageAsked),
+                ("showTray", true, DecisionCause::PageAsked),
+            ]
+        );
+        // An allow that cannot be kept does nothing; a deny still denies.
+        recorded.take();
+        recorded.unkept.store(true, Ordering::Relaxed);
+        assert_eq!(desktop.call(notify("b")), refused("unrecorded"));
+        assert!(recorded.take().is_empty());
+        // A revoke takes back what is up even when it cannot be kept.
+        desktop.apply(None);
+        assert_eq!(recorded.take(), ["withdraw a", "tray clear"]);
+        recorded.unkept.store(false, Ordering::Relaxed);
+        desktop.apply(both());
+        desktop.call(notify("c"));
+        kept(&recorded);
+        desktop.apply(None);
+        assert_eq!(
+            kept(&recorded),
+            [("notify", false, DecisionCause::GrantsChanged)]
+        );
+    }
+
+    #[test]
     fn grants_for_other_bytes_allow_nothing() {
         let (desktop, recorded) = desktop();
         desktop.apply(Some(DesktopGrants::new(
@@ -599,7 +817,7 @@ mod tests {
         desktop.call(notify("a"));
         recorded.take();
         desktop.leave();
-        assert_eq!(recorded.take(), ["withdraw all"]);
+        assert_eq!(recorded.take(), ["withdraw a", "withdraw all"]);
         assert_eq!(desktop.call(notify("b")), refused("leaving"));
         desktop.apply(None);
         desktop.notice_clicked("a");

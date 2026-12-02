@@ -62,8 +62,8 @@ mod host {
     use nessa_app_package::{
         content_type, parse_call, read_launcher_record, start_server, AppDesktopPolicyEvaluator,
         CedarAppDesktopPolicy, DesktopAction, DesktopGrants, ServerPorts, TrayItem,
-        VerifiedPackage, APP_CONTENT_SECURITY_POLICY, GRANTS, LAUNCHER_RECORD, MAX_GRANTS_BYTES,
-        MAX_LAUNCHER_RECORD_BYTES, RUNNING_LOCK, RUNNING_PID,
+        VerifiedPackage, APP_CONTENT_SECURITY_POLICY, DECISIONS, GRANTS, LAUNCHER_RECORD,
+        MAX_GRANTS_BYTES, MAX_LAUNCHER_RECORD_BYTES, RUNNING_LOCK, RUNNING_PID,
     };
     use nessa_desktop_notices::{NoticeCenter, NoticeOpened};
     use serde_json::Value;
@@ -73,12 +73,16 @@ mod host {
         AppHandle, Builder, Manager, RunEvent, Url, WebviewUrl, WebviewWindowBuilder, Wry,
     };
 
-    use crate::desktop::{AppDesktop, Clock, GrantsSource, Page as AppPage, Running, Tray};
+    use crate::desktop::{
+        AppDesktop, Clock, Decision, DecisionAudit, DecisionCause, GrantsSource, Page as AppPage,
+        Running, Tray, Verdict,
+    };
 
     const SCHEME: &str = "nessa-app";
     /// What the window says when this computer has not let the app run its
     /// own program.
     const NOT_ALLOWED: &str = "This computer has not allowed this app to run its own program. Turn on “Runs its own program” for it in Settings › Workspace › Apps.";
+    const UNRECORDED: &str = "This computer could not keep its record of letting this app run its own program, so it did not run it.";
     /// Where the page asks for notifications and its tray item. A file path
     /// never starts with a dot, so no file of the app's is here.
     const DESKTOP_PATH: &str = "/.nessa/desktop";
@@ -140,6 +144,7 @@ mod host {
         let title = package.manifest().app_id().as_str().to_owned();
         let policy: Arc<dyn AppDesktopPolicyEvaluator> = Arc::new(CedarAppDesktopPolicy::new()?);
         let grants: Arc<dyn GrantsSource> = Arc::new(GrantsFile(folder.clone()));
+        let audit: Arc<dyn DecisionAudit> = Arc::new(DecisionsFile::new(folder.join(DECISIONS)));
         let running = Running {
             app: package.manifest().app_id().as_str().to_owned(),
             digest: package.digest().to_owned(),
@@ -148,37 +153,42 @@ mod host {
         // A dynamic app's server runs before its page loads, and only when
         // this computer granted it for these bytes; one that may not, or
         // does not start, is said in the window in place of the page.
+        let verdict = || {
+            running.decide(
+                policy.as_ref(),
+                audit.as_ref(),
+                grants.read().as_ref(),
+                DesktopAction::RunLocalCode,
+                DecisionCause::Started,
+            )
+        };
         let (server, page) = match package.manifest().server() {
             None => (None, Page::Files),
-            Some(_)
-                if !running.allows(
-                    policy.as_ref(),
-                    grants.read().as_ref(),
-                    DesktopAction::RunLocalCode,
-                ) =>
-            {
-                (None, Page::Failed(NOT_ALLOWED.into()))
-            }
-            Some(_) => {
-                match start_server(&package, &folder, APP_CLIENT, None, &ServerPorts::system()) {
-                    Ok(server) => match server_policy(&server.origin()) {
-                        Some(policy) => {
-                            let page = Page::WithServer {
-                                policy,
-                                script: server_script(&server.origin(), server.token()),
-                            };
-                            (Some(server), page)
-                        }
-                        None => (
-                            None,
-                            Page::Failed(
-                                "this Nessa cannot let the app's page reach its server".into(),
+            Some(_) => match verdict() {
+                Verdict::Denied => (None, Page::Failed(NOT_ALLOWED.into())),
+                Verdict::Unrecorded => (None, Page::Failed(UNRECORDED.into())),
+                Verdict::Allowed => {
+                    match start_server(&package, &folder, APP_CLIENT, None, &ServerPorts::system())
+                    {
+                        Ok(server) => match server_policy(&server.origin()) {
+                            Some(policy) => {
+                                let page = Page::WithServer {
+                                    policy,
+                                    script: server_script(&server.origin(), server.token()),
+                                };
+                                (Some(server), page)
+                            }
+                            None => (
+                                None,
+                                Page::Failed(
+                                    "this Nessa cannot let the app's page reach its server".into(),
+                                ),
                             ),
-                        ),
-                    },
-                    Err(refusal) => (None, Page::Failed(refusal.to_string())),
+                        },
+                        Err(refusal) => (None, Page::Failed(refusal.to_string())),
+                    }
                 }
-            }
+            },
         };
         let page = Arc::new(page);
         let running_program = server.is_some();
@@ -206,6 +216,7 @@ mod host {
         let desktop = Arc::new(AppDesktop::start(
             running,
             policy,
+            audit,
             center,
             Arc::new(AppTray {
                 app: handle.clone(),
@@ -384,6 +395,59 @@ mod host {
         match page {
             Page::WithServer { policy, .. } => policy.as_str(),
             _ => APP_CONTENT_SECURITY_POLICY,
+        }
+    }
+
+    /// Each decision, one JSON line appended to the launcher's
+    /// `decisions.jsonl` and synced before it is acted on. Nessa keeps the
+    /// file when the launcher goes.
+    struct DecisionsFile {
+        path: PathBuf,
+        writing: Mutex<()>,
+    }
+
+    impl DecisionsFile {
+        fn new(path: PathBuf) -> Self {
+            Self {
+                path,
+                writing: Mutex::new(()),
+            }
+        }
+    }
+
+    impl DecisionAudit for DecisionsFile {
+        fn record(&self, decision: &Decision) -> Result<(), String> {
+            let recorded_at = nessa_timer::clock::wall_now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .ok()
+                .map(|since| since.as_secs());
+            let mut line = serde_json::json!({
+                "recordVersion": 1,
+                "recordedAt": recorded_at,
+                "app": decision.app,
+                "digest": decision.digest,
+                "action": decision.action.as_str(),
+                "outcome": if decision.allowed { "allow" } else { "deny" },
+                "cause": decision.cause.as_str(),
+            })
+            .to_string()
+            .into_bytes();
+            line.push(b'\n');
+            let _writing = self
+                .writing
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
+            let mut options = std::fs::OpenOptions::new();
+            options.append(true).create(true);
+            #[cfg(unix)]
+            std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
+            options
+                .open(&self.path)
+                .and_then(|mut file| {
+                    std::io::Write::write_all(&mut file, &line)?;
+                    file.sync_data()
+                })
+                .map_err(|error| format!("{}: {error}", self.path.display()))
         }
     }
 

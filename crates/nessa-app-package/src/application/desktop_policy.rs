@@ -25,6 +25,17 @@ pub enum DesktopAction {
     RunLocalCode,
 }
 
+impl DesktopAction {
+    /// The action as Cedar and the decision record name it.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Notify => "notify",
+            Self::ShowTray => "showTray",
+            Self::RunLocalCode => "runLocalCode",
+        }
+    }
+}
+
 /// What is true when the question is asked.
 #[derive(Clone, Copy, Debug)]
 pub struct DesktopFacts<'a> {

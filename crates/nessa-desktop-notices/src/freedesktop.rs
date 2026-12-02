@@ -258,20 +258,18 @@ impl NoticeCenter for FreedesktopNotices {
         Ok(())
     }
 
-    fn withdraw_all(&self) {
-        let numbers: Vec<u32> = {
-            let mut shown = lock(&self.shown);
-            let numbers = shown.by_notice.values().copied().collect();
-            *shown = Shown::default();
-            numbers
-        };
+    fn withdraw_all(&self) -> Result<(), String> {
+        let numbers: Vec<u32> = lock(&self.shown).by_notice.values().copied().collect();
+        let mut missed = None;
         for number in numbers {
-            if let Err(error) =
-                self.call(|proxy| proxy.call::<_, _, ()>("CloseNotification", &(number,)))
-            {
-                tracing::warn!(target: "nessa.notices", "a notice was not closed: {error}");
+            match self.call(|proxy| proxy.call::<_, _, ()>("CloseNotification", &(number,))) {
+                // Forgotten only once it is closed, so a failed close is
+                // tried again on the next call.
+                Ok(()) => lock(&self.shown).forget_number(number),
+                Err(error) => missed = Some(error.to_string()),
             }
         }
+        missed.map_or(Ok(()), Err)
     }
 }
 
@@ -565,7 +563,7 @@ mod tests {
             );
             std::thread::sleep(Duration::from_millis(10));
         }
-        fixture.notices.withdraw_all();
+        fixture.notices.withdraw_all().unwrap();
         fixture.notices.post(&notice("c", "q")).unwrap();
         assert!(matches!(
             fixture.calls.recv_timeout(WAIT).unwrap(),
@@ -580,7 +578,7 @@ mod tests {
         fixture.notices.post(&notice("c", "q")).unwrap();
         let _ = fixture.calls.recv_timeout(WAIT).unwrap();
         let _ = fixture.calls.recv_timeout(WAIT).unwrap();
-        fixture.notices.withdraw_all();
+        fixture.notices.withdraw_all().unwrap();
         let mut closed = vec![
             fixture.calls.recv_timeout(WAIT).unwrap(),
             fixture.calls.recv_timeout(WAIT).unwrap(),

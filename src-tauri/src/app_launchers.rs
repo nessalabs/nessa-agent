@@ -41,7 +41,7 @@ use std::time::{Duration, SystemTime};
 
 use fs2::FileExt;
 use nessa_app_package::{
-    launcher_record, read_launcher_record, VerifiedPackage, APP_CREDENTIAL, GRANTS,
+    launcher_record, read_launcher_record, VerifiedPackage, APP_CREDENTIAL, DECISIONS, GRANTS,
     LAUNCHER_RECORD, MAX_APP_CREDENTIAL_BYTES, MAX_GRANTS_BYTES, MAX_LAUNCHER_RECORD_BYTES,
     RUNNING_LOCK, RUNNING_PID,
 };
@@ -312,7 +312,7 @@ impl AppLaunchers {
     /// made for, so ones kept for other bytes allow nothing.
     fn carry_kept(&self, package: &VerifiedPackage, staging: &Path) -> io::Result<()> {
         let app = package.manifest().app_id().as_str();
-        let mut kept = vec![GRANTS];
+        let mut kept = vec![GRANTS, DECISIONS];
         if package.manifest().server().is_some() {
             kept.push(APP_CREDENTIAL);
         }
@@ -596,6 +596,14 @@ impl Launchers for AppLaunchers {
 
     fn grants(&self, app: &str) -> Option<Vec<u8>> {
         read_capped(&self.folder(app).join(GRANTS), MAX_GRANTS_BYTES)
+    }
+
+    fn decisions(&self, app: &str) -> Result<Option<Vec<u8>>, String> {
+        match fs::read(self.folder(app).join(DECISIONS)) {
+            Ok(bytes) => Ok(Some(bytes)),
+            Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(None),
+            Err(error) => Err(format!("could not read {app}'s decisions: {error}")),
+        }
     }
 
     fn credential(&self, app: &str) -> Option<Vec<u8>> {

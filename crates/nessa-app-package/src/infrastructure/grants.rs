@@ -19,6 +19,9 @@ use crate::domain::desktop::{DesktopGrants, DesktopRequest};
 
 /// The grants' file name inside a launcher's folder.
 pub const GRANTS: &str = "grants.json";
+/// Every decision the app's host made for it, one JSON line each, appended
+/// by the host and kept by Nessa when the launcher goes.
+pub const DECISIONS: &str = "decisions.jsonl";
 /// The most a grants file may hold.
 pub const MAX_GRANTS_BYTES: usize = 1024;
 
