@@ -108,9 +108,14 @@ const following = (bar: HTMLElement) => {
 /**
  * The title's row, from the widths the page lays out: the titlebar row's
  * content (after the controls), the column's action, and the title set
- * inline. Observer delivery only records widths. Placement commits in the
- * next animation frame before paint, outside the observer broadcast that
+ * inline. Observer delivery only records widths. A later change commits in
+ * the next animation frame before paint, outside the observer broadcast that
  * relocating the title would otherwise invalidate (#693).
+ *
+ * The opening placement is read once, here, before the first paint. The
+ * state starts below so a column that has not been measured still has a
+ * title, but leaving that row for the observer's frame paints it and then
+ * removes it, and everything under the title jumps by that row.
  */
 function useTitlePlacement(
   bar: RefObject<HTMLElement | null>,
@@ -128,7 +133,7 @@ function useTitlePlacement(
       return
     const widths = new Map<Element, number>()
     let frame: number | null = null
-    const place = () => {
+    const place = (fromFrame: boolean) => {
       frame = null
       const next = titlePlacement({
         room: (widths.get(row) ?? 0) - (widths.get(action) ?? 0),
@@ -148,7 +153,10 @@ function useTitlePlacement(
         ? pixels(style.getPropertyValue("--desktop-column-title-block"))
         : 0
       now.current = next
-      flushSync(() => setPlacement(next))
+      // The opening read is already inside layout, which commits before paint.
+      // A frame is not, so it flushes. Flushing from inside layout is ignored.
+      if (fromFrame) flushSync(() => setPlacement(next))
+      else setPlacement(next)
       if (first || duration === 0) return
       const moved = row.parentElement?.querySelector<HTMLElement>(
         ":scope > .desktop-column-title, :scope > .desktop-column-bar > .desktop-column-title[data-placement]:not(.desktop-column-sizer)",
@@ -170,9 +178,20 @@ function useTitlePlacement(
           { duration, easing, composite: "add" },
         )
     }
+    const contentWidth = (element: HTMLElement) => {
+      const style = getComputedStyle(element)
+      const padding =
+        Number.parseFloat(style.paddingLeft) + Number.parseFloat(style.paddingRight)
+      return element.clientWidth - (Number.isFinite(padding) ? padding : 0)
+    }
+    for (const element of [row, title, action]) widths.set(element, contentWidth(element))
+    // An empty box is not a measurement. Recording "below" from it would make
+    // the first real width a later change, and the column under the title
+    // would glide over a jump.
+    if ((widths.get(row) ?? 0) > 0) place(false)
     const observer = new ResizeObserver((entries) => {
       for (const entry of entries) widths.set(entry.target, entry.contentRect.width)
-      frame ??= requestAnimationFrame(place)
+      frame ??= requestAnimationFrame(() => place(true))
     })
     for (const element of [row, title, action]) observer.observe(element)
     return () => {
