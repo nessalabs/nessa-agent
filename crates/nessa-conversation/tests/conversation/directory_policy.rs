@@ -5,15 +5,16 @@ use crate::{
         DirectoryPolicyError, DirectoryPolicyEvaluator,
     },
     domain::{
-        DirectoryCapabilities, DirectoryCapability, DirectoryCommandRule, DirectoryGrant,
-        DirectoryGrantState, DirectoryResource, DirectoryRuleEffect, DirectorySubject,
+        DirectoryCapabilities, DirectoryCapability, DirectoryCommandRule, DirectoryConstraint, DirectoryGrant,
+        DirectoryResource, DirectoryRuleEffect, DirectorySubject,
         DirectorySubjectKind, MAX_DIRECTORY_ARGV_ITEMS, MAX_DIRECTORY_ARGV_PATTERN_BYTES,
         MAX_DIRECTORY_PATH_BYTES, MAX_DIRECTORY_RULES, MAX_DIRECTORY_SELECTOR_BYTES,
     },
 };
 
-fn live(values: &[DirectoryCapability], rules: Vec<DirectoryCommandRule>) -> DirectoryGrantState {
-    DirectoryGrantState::Live {
+fn live(values: &[DirectoryCapability], rules: Vec<DirectoryCommandRule>) -> DirectoryConstraint {
+    DirectoryConstraint::Live {
+        resource: DirectoryResource::from_canonical("local".into(), "/fixture".into()).unwrap(),
         grant: DirectoryGrant::new(DirectoryCapabilities::new(values).unwrap(), rules).unwrap(),
         revision: 1,
     }
@@ -31,13 +32,21 @@ fn exec(within: bool, enforced_boundary: bool, argv: &[&str]) -> DirectoryOperat
     DirectoryOperation::Exec {
         within,
         enforced_boundary,
+        owner_approved: true,
         command: DirectoryCommand::new("fixture".into(), args(argv)).unwrap(),
     }
 }
 
-fn observe(state: &DirectoryGrantState, operation: &DirectoryOperation) -> DirectoryPolicyAnswer {
+fn observe(state: &DirectoryConstraint, operation: &DirectoryOperation) -> DirectoryPolicyAnswer {
     let evaluator: &dyn DirectoryPolicyEvaluator = &CedarDirectoryPolicyEvaluator;
-    evaluator.evaluate(state, operation).unwrap()
+    evaluator.evaluate(Some(state), operation).unwrap()
+}
+
+fn write(within: bool, owner_approved: bool) -> DirectoryOperation {
+    DirectoryOperation::Write {
+        within,
+        owner_approved,
+    }
 }
 
 fn default_denial() -> DirectoryPolicyAnswer {
@@ -90,12 +99,14 @@ fn resource_identity_and_grant_inputs_are_bounded() {
 #[test]
 fn cedar_requires_live_grant_inside_the_boundary_and_exact_path_capability() {
     let within = DirectoryOperation::Read { within: true };
-    for state in [
-        DirectoryGrantState::Absent,
-        DirectoryGrantState::Revoked { revision: 1 },
-    ] {
-        assert_eq!(observe(&state, &within), default_denial());
-    }
+    assert_eq!(
+        CedarDirectoryPolicyEvaluator.evaluate(None, &within),
+        Ok(default_denial())
+    );
+    assert_eq!(
+        observe(&DirectoryConstraint::Revoked { revision: 1 }, &within),
+        default_denial()
+    );
     let read = live(&[DirectoryCapability::Read], vec![]);
     assert!(matches!(
         observe(&read, &within),
@@ -106,17 +117,30 @@ fn cedar_requires_live_grant_inside_the_boundary_and_exact_path_capability() {
         default_denial()
     );
     assert_eq!(
-        observe(&read, &DirectoryOperation::Write { within: true }),
+        observe(&read, &write(true, true)),
         default_denial()
     );
-    let write = live(&[DirectoryCapability::Write], vec![]);
+    let writer = live(&[DirectoryCapability::Write], vec![]);
     assert!(matches!(
-        observe(&write, &DirectoryOperation::Write { within: true }),
+        observe(&writer, &write(true, true)),
         DirectoryPolicyAnswer::Permit { .. }
     ));
+    // A write the owner did not allow, or outside the folder, is refused.
+    assert_eq!(observe(&writer, &write(true, false)), default_denial());
+    assert_eq!(observe(&writer, &write(false, true)), default_denial());
+    // No tool other than Nessa's own is admitted under any grant.
+    let every = live(
+        &[
+            DirectoryCapability::Read,
+            DirectoryCapability::Write,
+            DirectoryCapability::Exec,
+        ],
+        vec![rule(DirectoryRuleEffect::Allow, &[])],
+    );
+    assert_eq!(observe(&every, &DirectoryOperation::Tool), default_denial());
     assert_eq!(
         CedarDirectoryPolicyEvaluator
-            .evaluate(&DirectoryGrantState::Revoked { revision: 0 }, &within),
+            .evaluate(Some(&DirectoryConstraint::Revoked { revision: 0 }), &within),
         Err(DirectoryPolicyError::InvalidFacts)
     );
 }
@@ -136,9 +160,12 @@ fn cedar_matched_forbid_is_distinct_from_default_deny_in_both_rule_orders() {
             observe(&state, &exec(true, true, &["ordinary", "second"])),
             DirectoryPolicyAnswer::Permit { .. }
         ));
-        assert_eq!(
+        // With no enforced sandbox, exec is forbidden by name, whatever
+        // the rules allow.
+        assert!(matches!(
             observe(&state, &exec(true, false, &["ordinary"])),
-            default_denial()
-        );
+            DirectoryPolicyAnswer::Deny(DirectoryDenialReason::MatchedForbids { policy_ids })
+                if policy_ids.iter().any(|id| &**id == "directory.exec.requires_boundary")
+        ));
     }
 }

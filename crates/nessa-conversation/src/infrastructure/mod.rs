@@ -124,7 +124,9 @@ mod receiver_authority;
 // built, tests included, where both ends exist.
 pub mod background_tasks;
 mod channels;
+mod directory_grants;
 mod directory_policy;
+pub use directory_grants::{directory_grants_path, SqliteDirectoryGrants};
 mod folder_copies;
 pub use directory_policy::CedarDirectoryPolicyEvaluator;
 mod scheduled_messages;

@@ -398,6 +398,8 @@ pub mod background_tasks;
 
 mod directory_grants;
 pub use directory_grants::{
-    DirectoryCommand, DirectoryDenialReason, DirectoryOperation, DirectoryPolicyAnswer,
-    DirectoryPolicyError, DirectoryPolicyEvaluator,
+    Decided, DirectoryAccess, DirectoryCall, DirectoryChange, DirectoryCommand,
+    DirectoryDecisionRecord, DirectoryDenialReason, DirectoryGrantStore, DirectoryOperation,
+    DirectoryPolicyAnswer, DirectoryPolicyError, DirectoryPolicyEvaluator, DirectoryStoreError,
+    MAX_PENDING_DIRECTORY_RECORDS,
 };

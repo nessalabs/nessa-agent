@@ -1,9 +1,21 @@
-//! Bounded policy observation facts; no storage or effects.
+//! Directory grants (#1458): a paired subject's one folder on this computer.
+//!
+//! [`DirectoryAccess::decide_and_audit`] is the only place a directory allow
+//! or deny is made. It reads the subject's constraint from the store, asks
+//! Cedar, and writes the decision record before it returns, under the
+//! subject's read guard; share and revoke take the write guard, so neither
+//! lands between a decision and the effect the caller runs while it still
+//! holds [`Decided`]. A record the store could not take is kept and written
+//! on the next use, and the call is refused. Infrastructure returns facts or
+//! errors and never claims a record was written.
+//! `docs/state/services/gateway/directory-grants.md` is the model.
 
 use crate::domain::{
-    compact_argv, valid_directory_program, DirectoryGrantState, MAX_DIRECTORY_ARGV_ITEMS,
-    MAX_DIRECTORY_PATH_BYTES,
+    compact_argv, valid_directory_program, DirectoryConstraint, DirectoryGrant, DirectoryResource,
+    DirectorySubject, MAX_DIRECTORY_ARGV_ITEMS, MAX_DIRECTORY_PATH_BYTES,
 };
+use std::collections::VecDeque;
+use std::sync::{Arc, Mutex, RwLock, RwLockReadGuard};
 
 /// Cedar policy-port decision, not audited authority to perform an effect.
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -26,19 +38,19 @@ pub enum DirectoryPolicyError {
     Unavailable,
 }
 
-/// Policy for a selected grant and purported operation. The caller must
-/// bind identity and actual scope and audit before any effect.
+/// Cedar's answer for a subject's constraint (`None`: it never held a
+/// directory grant) and an operation. Only [`DirectoryAccess`] asks it.
 pub trait DirectoryPolicyEvaluator: Send + Sync {
     fn evaluate(
         &self,
-        state: &DirectoryGrantState,
+        constraint: Option<&DirectoryConstraint>,
         operation: &DirectoryOperation,
     ) -> Result<DirectoryPolicyAnswer, DirectoryPolicyError>;
 }
 
-/// Operation facts offered to a policy observation. The input does not prove
-/// identity, path containment, or sandbox enforcement. Only a future audited
-/// host owner may bind identity and scope and apply the authorized effect.
+/// The facts of one operation. `within` is what the no-follow walk from the
+/// granted folder's handle found; `owner_approved` is whether this
+/// computer's owner allowed this exact call.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum DirectoryOperation {
     Read {
@@ -46,12 +58,28 @@ pub enum DirectoryOperation {
     },
     Write {
         within: bool,
+        owner_approved: bool,
     },
     Exec {
         within: bool,
         enforced_boundary: bool,
+        owner_approved: bool,
         command: DirectoryCommand,
     },
+    /// Any other tool a constrained turn asks for: a native file or search
+    /// tool, or one this gate cannot bound.
+    Tool,
+}
+
+impl DirectoryOperation {
+    pub fn name(&self) -> &'static str {
+        match self {
+            Self::Read { .. } => "read",
+            Self::Write { .. } => "write",
+            Self::Exec { .. } => "exec",
+            Self::Tool => "tool",
+        }
+    }
 }
 
 /// Bounded immutable command text, not a verified host/sandbox fact.
@@ -84,6 +112,228 @@ impl DirectoryCommand {
     pub fn argv(&self) -> &[Box<str>] {
         &self.argv
     }
+}
+
+/// The call a decision is about, and who started its turn.
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+pub struct DirectoryCall {
+    pub conversation: String,
+    pub call: String,
+    pub initiator: String,
+    pub surface: String,
+}
+
+/// One decision, as it is recorded: the subject, the constraint revision it
+/// was decided under (`None`: never held a grant), the operation, what it
+/// named (a path, the original command text, or a tool), Cedar's answer and
+/// the deciding policy ids, and the call.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct DirectoryDecisionRecord {
+    pub subject: DirectorySubject,
+    pub revision: Option<i64>,
+    pub operation: &'static str,
+    pub target: String,
+    pub allowed: bool,
+    pub policy_ids: Vec<String>,
+    pub reason: Option<String>,
+    pub call: DirectoryCall,
+}
+
+/// Who changed a grant, from where, under which request. A retried request
+/// is answered from its first change.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct DirectoryChange {
+    pub initiator: String,
+    pub surface: String,
+    pub request: String,
+}
+
+/// A store that could not answer, or refused what it was given.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum DirectoryStoreError {
+    Unavailable,
+    /// The request id was already used for another change.
+    Conflict,
+}
+
+/// The durable grants, their change journal and the decision records, in
+/// one store. Every grant change commits with its journal row.
+pub trait DirectoryGrantStore: Send + Sync {
+    fn constraint(
+        &self,
+        subject: &DirectorySubject,
+    ) -> Result<Option<DirectoryConstraint>, DirectoryStoreError>;
+    /// Set `subject`'s grant; the answer is its revision.
+    fn share(
+        &self,
+        subject: &DirectorySubject,
+        resource: &DirectoryResource,
+        grant: &DirectoryGrant,
+        change: &DirectoryChange,
+    ) -> Result<i64, DirectoryStoreError>;
+    /// Revoke `subject`'s live grant; `None` when it held none.
+    fn revoke(
+        &self,
+        subject: &DirectorySubject,
+        change: &DirectoryChange,
+    ) -> Result<Option<i64>, DirectoryStoreError>;
+    fn record(&self, record: &DirectoryDecisionRecord) -> Result<(), DirectoryStoreError>;
+    /// Every subject that holds or held a grant.
+    fn list(&self) -> Result<Vec<(DirectorySubject, DirectoryConstraint)>, DirectoryStoreError>;
+}
+
+/// The most decision records kept while the store cannot take them. Past
+/// it the oldest is dropped, and the refusal still says it was not recorded.
+pub const MAX_PENDING_DIRECTORY_RECORDS: usize = 256;
+
+/// What [`DirectoryAccess::decide_and_audit`] decided. While it is held,
+/// no share or revoke can land, so the caller runs the effect before
+/// dropping it.
+pub struct Decided<'a> {
+    _guard: RwLockReadGuard<'a, ()>,
+    pub allowed: bool,
+    pub recorded: bool,
+    pub policy_ids: Vec<String>,
+    pub constraint: Option<DirectoryConstraint>,
+}
+
+impl Decided<'_> {
+    /// Why the call was refused, for the agent.
+    pub fn refusal(&self) -> Option<String> {
+        if self.allowed {
+            return None;
+        }
+        let rules = if self.policy_ids.is_empty() {
+            "no rule allows it".to_owned()
+        } else {
+            self.policy_ids.join(", ")
+        };
+        Some(if self.recorded {
+            format!("the folder grant does not allow this ({rules})")
+        } else {
+            format!("the folder grant does not allow this ({rules}); the refusal was not recorded")
+        })
+    }
+}
+
+/// The one owner of directory decisions on this computer.
+pub struct DirectoryAccess {
+    store: Arc<dyn DirectoryGrantStore>,
+    policy: Arc<dyn DirectoryPolicyEvaluator>,
+    guard: RwLock<()>,
+    pending: Mutex<VecDeque<DirectoryDecisionRecord>>,
+}
+
+impl DirectoryAccess {
+    pub fn new(
+        store: Arc<dyn DirectoryGrantStore>,
+        policy: Arc<dyn DirectoryPolicyEvaluator>,
+    ) -> Self {
+        Self {
+            store,
+            policy,
+            guard: RwLock::new(()),
+            pending: Mutex::new(VecDeque::new()),
+        }
+    }
+
+    /// Whether `subject` holds or held a directory grant. A store that
+    /// cannot answer is treated as constrained.
+    pub fn constrained(&self, subject: &DirectorySubject) -> bool {
+        !matches!(self.store.constraint(subject), Ok(None))
+    }
+
+    /// Decide `operation` for `subject` and record it before answering.
+    pub fn decide_and_audit(
+        &self,
+        subject: &DirectorySubject,
+        operation: &DirectoryOperation,
+        target: &str,
+        call: &DirectoryCall,
+    ) -> Decided<'_> {
+        let guard = self.guard.read().unwrap_or_else(|poisoned| poisoned.into_inner());
+        let (constraint, answer) = match self.store.constraint(subject) {
+            Ok(constraint) => {
+                let answer = self.policy.evaluate(constraint.as_ref(), operation);
+                (constraint, answer)
+            }
+            Err(_) => (None, Err(DirectoryPolicyError::Unavailable)),
+        };
+        let (allowed, policy_ids, reason) = match answer {
+            Ok(DirectoryPolicyAnswer::Permit { policy_ids }) => (true, ids(policy_ids), None),
+            Ok(DirectoryPolicyAnswer::Deny(DirectoryDenialReason::DefaultDeny)) => {
+                (false, Vec::new(), None)
+            }
+            Ok(DirectoryPolicyAnswer::Deny(DirectoryDenialReason::MatchedForbids {
+                policy_ids,
+            })) => (false, ids(policy_ids), None),
+            Err(error) => (false, Vec::new(), Some(format!("policy {error:?}"))),
+        };
+        let recorded = self.record(DirectoryDecisionRecord {
+            subject: subject.clone(),
+            revision: constraint.as_ref().map(DirectoryConstraint::revision),
+            operation: operation.name(),
+            target: target.to_owned(),
+            allowed,
+            policy_ids: policy_ids.clone(),
+            reason,
+            call: call.clone(),
+        });
+        Decided {
+            _guard: guard,
+            allowed: allowed && recorded,
+            recorded,
+            policy_ids,
+            constraint,
+        }
+    }
+
+    /// Write what was kept, oldest first, then `record`. `false` keeps it.
+    fn record(&self, record: DirectoryDecisionRecord) -> bool {
+        let mut pending = self.pending.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+        while let Some(kept) = pending.front() {
+            if self.store.record(kept).is_err() {
+                break;
+            }
+            pending.pop_front();
+        }
+        if pending.is_empty() && self.store.record(&record).is_ok() {
+            return true;
+        }
+        if pending.len() == MAX_PENDING_DIRECTORY_RECORDS {
+            pending.pop_front();
+        }
+        pending.push_back(record);
+        false
+    }
+
+    pub fn share(
+        &self,
+        subject: &DirectorySubject,
+        resource: &DirectoryResource,
+        grant: &DirectoryGrant,
+        change: &DirectoryChange,
+    ) -> Result<i64, DirectoryStoreError> {
+        let _guard = self.guard.write().unwrap_or_else(|poisoned| poisoned.into_inner());
+        self.store.share(subject, resource, grant, change)
+    }
+
+    pub fn revoke(
+        &self,
+        subject: &DirectorySubject,
+        change: &DirectoryChange,
+    ) -> Result<Option<i64>, DirectoryStoreError> {
+        let _guard = self.guard.write().unwrap_or_else(|poisoned| poisoned.into_inner());
+        self.store.revoke(subject, change)
+    }
+
+    pub fn list(&self) -> Result<Vec<(DirectorySubject, DirectoryConstraint)>, DirectoryStoreError> {
+        self.store.list()
+    }
+}
+
+fn ids(policy_ids: Box<[Box<str>]>) -> Vec<String> {
+    policy_ids.into_vec().into_iter().map(String::from).collect()
 }
 
 #[cfg(test)]
