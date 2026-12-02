@@ -254,3 +254,42 @@ fn refuses_malformed_requests_without_holding_anything() {
     assert!(transfers.write(&id, 0, b"abc", true, now).is_ok());
     assert_eq!(transfers.read(&id, 0, 0, now), Err(TransferError::Invalid));
 }
+
+#[test]
+fn transfers_left_idle_on_open_connections_give_their_room_to_another() {
+    let start = Instant::now();
+    let room = Arc::new(TransferRoom::default());
+    let mut idle: Vec<_> = (0..MAX_TRANSFERS / MAX_CONNECTION_TRANSFERS)
+        .map(|_| Transfers::new(Arc::clone(&room)))
+        .collect();
+    let abandoned: Vec<Vec<_>> = idle
+        .iter_mut()
+        .map(|transfers| {
+            (0..MAX_CONNECTION_TRANSFERS)
+                .map(|_| begun(transfers, b"abc", start))
+                .collect()
+        })
+        .collect();
+    let mut another = Transfers::new(Arc::clone(&room));
+    assert_eq!(
+        another.begin(
+            3,
+            &digest(b"abc"),
+            start + TRANSFER_IDLE - Duration::from_secs(1)
+        ),
+        Err(TransferError::Capacity),
+    );
+    // Nothing touches the open connections; their transfers still go idle.
+    let id = begun(&mut another, b"abc", start + TRANSFER_IDLE);
+    assert_eq!(room.held(), 1, "every idle share was reclaimed");
+    another
+        .write(&id, 0, b"abc", true, start + TRANSFER_IDLE)
+        .unwrap();
+    assert_eq!(
+        idle[0].write(&abandoned[0][0], 0, b"abc", true, start + TRANSFER_IDLE),
+        Err(TransferError::NotFound),
+        "a reclaimed transfer has ended on its own connection too",
+    );
+    drop(idle);
+    assert_eq!(room.held(), 1, "ending them gives back nothing twice");
+}

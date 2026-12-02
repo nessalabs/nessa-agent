@@ -94,8 +94,10 @@ stateDiagram-v2
   4 by one connection, each at most 3 MiB, the JSON of a package of the
   whole profile. A begin past either is refused `app_transfer_capacity`;
   nothing is evicted. Each transfer takes its share of the gateway's room
-  and gives it back when it ends, however it ends. A transfer untouched for
-  10 minutes ends; a closed connection ends all of its own, and a restart
+  and gives it back when it ends, however it ends. The room is the one
+  authority on when each transfer was last touched, so a transfer untouched
+  for 10 minutes ends and gives its share to the next connection that asks,
+  even while its own connection stays open and idle; a closed connection ends all of its own, and a restart
   ends them all (they are never written to disk). The client then sends
   the bytes again.
 
