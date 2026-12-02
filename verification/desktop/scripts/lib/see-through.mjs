@@ -224,19 +224,10 @@ async function foldAndUnfold(page) {
   return failures
 }
 
-async function openRail(page) {
-  const toggle = page.locator(css.sideRailToggle)
-  if (!(await toggle.isVisible().catch(() => false))) return
-  if ((await toggle.getAttribute("aria-disabled")) === "true") return
-  if ((await toggle.getAttribute("aria-expanded")) !== "true") await toggle.click()
-}
-
 /**
- * With the Agents overview up (and the side rail open where the window has
- * it), ⌘B folds and unfolds the sidebar, each sampled; Escape then leaves.
+ * With the Agents overview up, ⌘B folds and unfolds the sidebar, each sampled; Escape then leaves.
  */
 export async function overviewFold(page) {
-  await openRail(page)
   await page.keyboard.press(keys.overview)
   await page
     .locator(".workspace-overview-layer[data-covered]")
@@ -266,6 +257,32 @@ export async function newChannelFold(page) {
     ...(
       await sampled(page, async () => {
         await page.keyboard.press("Escape")
+        await settle(page)
+      })
+    ).map((line) => `leave: ${line}`),
+  )
+  return failures
+}
+
+/**
+ * A place's page: nessa's mark flips the sidebar to Places and its page
+ * covers the content, ⌘B folds and unfolds the sidebar under it, and the
+ * mark flips back. On every frame, what the page covers is under it.
+ */
+export async function placeFold(page) {
+  const failures = (
+    await sampled(page, async () => {
+      await page.locator(css.sidebarViewToggle).click()
+      await page.locator(css.placeView).waitFor({ timeout: 10_000 })
+      await settle(page)
+    })
+  ).map((line) => `open: ${line}`)
+  failures.push(...(await foldAndUnfold(page)))
+  failures.push(
+    ...(
+      await sampled(page, async () => {
+        await page.locator(css.sidebarViewToggle).click()
+        await page.locator(css.placeView).waitFor({ state: "detached", timeout: 10_000 })
         await settle(page)
       })
     ).map((line) => `leave: ${line}`),

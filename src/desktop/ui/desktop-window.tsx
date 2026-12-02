@@ -12,7 +12,7 @@ import { IssuesLayout, useNeedsYouLink } from "../issues"
 import {
   DecisionAnswersProvider,
   DecisionsHost,
-  RailContentProvider,
+  PlaceContentProvider,
   SessionsInSidebar,
   ThreeColumns,
   useDecisionsOpening,
@@ -23,8 +23,8 @@ import { startupFailureCode } from "../workspace/ui/startup-failure"
 import { ConnectingSplash, useConnecting } from "./connecting-splash"
 import { StartupFallback } from "./startup-fallback"
 
-/** What the side rail's items show, beside Agents (the workspace itself). */
-const railViews = { devices: <DevicesView /> }
+/** What each of the sidebar's places shows (`workspace/ui/chrome/sidebar-view.tsx`). */
+const placeViews = { devices: <DevicesView /> }
 
 /**
  * The window: the workspace in the layout chosen in Settings › Workspace ›
@@ -71,7 +71,7 @@ export function DesktopWindow({
           settings.open || decisions.open || startup !== null || connecting || undefined
         }
       >
-        <RailContentProvider views={railViews}>
+        <PlaceContentProvider views={placeViews}>
           {layout === "sidebar" ? (
             <SessionsInSidebar {...props} />
           ) : layout === "issues" ? (
@@ -79,7 +79,7 @@ export function DesktopWindow({
           ) : (
             <ThreeColumns {...props} />
           )}
-        </RailContentProvider>
+        </PlaceContentProvider>
       </div>
       <SettingsHost
         {...props}

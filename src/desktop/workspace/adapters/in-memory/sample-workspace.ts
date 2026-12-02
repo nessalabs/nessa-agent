@@ -13,7 +13,7 @@ import type {
 import type { Activity, Message, Transcript } from "../../model/transcript"
 import { labsSamples } from "./sample-labs"
 import { starredSamples } from "./sample-starred"
-import { sampleAsks } from "./sample-asks"
+import { sampleAsks, sampleQuestions } from "./sample-asks"
 
 const minute = 60_000
 const samples = [...starredSamples, ...labsSamples]
@@ -56,12 +56,16 @@ export function sampleWorkspace(now: number): {
     title: sample.title,
     model: sample.model,
     // A chat whose agent asked the person waits on them.
-    status: sampleAsks[sample.id] ? "needs-you" : (sample.status ?? "idle"),
+    status:
+      sampleAsks[sample.id] || sampleQuestions[sample.id]
+        ? "needs-you"
+        : (sample.status ?? "idle"),
     startedAt: ago(sample.started ?? sample.messages[0]?.[1] ?? sample.updated),
     updatedAt: ago(sample.updated),
     preview: sample.preview,
     ...(sample.now === undefined ? {} : { now: sample.now }),
     ...(sampleAsks[sample.id] ? { ask: sampleAsks[sample.id] } : {}),
+    ...(sampleQuestions[sample.id] ? { questions: [sampleQuestions[sample.id]] } : {}),
     pinned: sample.pinned ?? false,
     unread: sample.unread ?? false,
     revision: 1,
@@ -86,6 +90,9 @@ export function sampleWorkspace(now: number): {
           messages,
           activity,
           approvals: sample.approval ? [sample.approval] : [],
+          ...(sampleQuestions[sample.id]
+            ? { questions: [sampleQuestions[sample.id]] }
+            : {}),
           revision: 1,
           ...(sample.runtime ? { runtime: sample.runtime } : {}),
           ...(sample.lease ? { lease: sample.lease } : {}),

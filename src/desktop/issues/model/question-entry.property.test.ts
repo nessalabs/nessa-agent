@@ -67,6 +67,7 @@ function listed(world: World): WaitingDecision[] {
     ? [
         {
           sessionId: chat,
+          item: world.listedAsk,
           title: "Chat",
           agent: "Codex",
           ask: ask(world.listedAsk),
@@ -164,7 +165,7 @@ function run(seed: number, steps: number) {
         apply({
           type: "send",
           sessionId: chat,
-          askId: shown.ask.askId,
+          item: shown.ask.askId,
           message: { id: `m${step}`, text: "Ship" },
           listed: listed(world),
         })
@@ -189,7 +190,7 @@ function run(seed: number, steps: number) {
         apply({
           type: "settled",
           sessionId: chat,
-          askId: flight.askId,
+          item: flight.askId,
           outcome,
           listed: listed(world),
         })
@@ -200,7 +201,7 @@ function run(seed: number, steps: number) {
       world.known = world.asked.map((askId) => record(world, askId))
       for (const decision of world.known)
         if (decision.outcome.state === "waiting")
-          apply({ type: "released", askId: decision.ask.askId })
+          apply({ type: "released", item: decision.ask.askId })
     }
     for (const [askId, count] of world.count)
       if (count > 1) throw new Error(`AtMostOneAnswer broke for ${askId} at ${where}`)
@@ -252,6 +253,7 @@ describe("answering a decision inside an issue (IssueDecisionAnswer.tla)", () =>
   it("needs the one holder: a holder per place would admit one ask twice", () => {
     const one: WaitingDecision = {
       sessionId: chat,
+      item: "a1",
       title: "Chat",
       agent: "Codex",
       ask: ask("a1"),
@@ -261,14 +263,14 @@ describe("answering a decision inside an issue (IssueDecisionAnswer.tla)", () =>
       viewerReducer(viewer, {
         type: "send",
         sessionId: chat,
-        askId: "a1",
+        item: "a1",
         message: { id: "m", text: "Ship" },
         listed: [one],
       }).flights[chat] === "a1"
     const shared = viewerReducer(openViewer([one], undefined), {
       type: "send",
       sessionId: chat,
-      askId: "a1",
+      item: "a1",
       message: { id: "m", text: "Ship" },
       listed: [one],
     })
@@ -277,7 +279,7 @@ describe("answering a decision inside an issue (IssueDecisionAnswer.tla)", () =>
       viewerReducer(shared, {
         type: "send",
         sessionId: chat,
-        askId: "a1",
+        item: "a1",
         message: { id: "n", text: "Hold" },
         listed: [one],
       }),
@@ -288,6 +290,7 @@ describe("answering a decision inside an issue (IssueDecisionAnswer.tla)", () =>
   it("holds a sent ask only while the list still shows it", () => {
     const one: WaitingDecision = {
       sessionId: chat,
+      item: "a1",
       title: "Chat",
       agent: "Codex",
       ask: ask("a1"),
@@ -297,19 +300,19 @@ describe("answering a decision inside an issue (IssueDecisionAnswer.tla)", () =>
     viewer = viewerReducer(viewer, {
       type: "send",
       sessionId: chat,
-      askId: "a1",
+      item: "a1",
       message: { id: "m", text: "Ship" },
       listed: [one],
     })
     viewer = viewerReducer(viewer, {
       type: "settled",
       sessionId: chat,
-      askId: "a1",
+      item: "a1",
       outcome: "sent",
       listed: [one],
     })
     expect(viewer.decided).toEqual(["a1"])
-    expect(viewer.answered).toBe(1)
+    expect(viewer.answered.length).toBe(1)
     viewer = viewerReducer(viewer, { type: "listed", listed: [] })
     expect(viewer.decided).toEqual([])
     viewer = viewerReducer(viewer, { type: "listed", listed: [one] })
@@ -319,6 +322,7 @@ describe("answering a decision inside an issue (IssueDecisionAnswer.tla)", () =>
   it("lets go of a held ask when a later read says it waits again", () => {
     const one: WaitingDecision = {
       sessionId: chat,
+      item: "a1",
       title: "Chat",
       agent: "Codex",
       ask: ask("a1"),
@@ -328,24 +332,25 @@ describe("answering a decision inside an issue (IssueDecisionAnswer.tla)", () =>
     viewer = viewerReducer(viewer, {
       type: "send",
       sessionId: chat,
-      askId: "a1",
+      item: "a1",
       message: { id: "m", text: "Ship" },
       listed: [one],
     })
     viewer = viewerReducer(viewer, {
       type: "settled",
       sessionId: chat,
-      askId: "a1",
+      item: "a1",
       outcome: "sent",
       listed: [one],
     })
-    viewer = viewerReducer(viewer, { type: "released", askId: "a1" })
+    viewer = viewerReducer(viewer, { type: "released", item: "a1" })
     expect(viewer.decided).toEqual([])
   })
 
   it("does not hold an ask the list had already dropped when the answer came back", () => {
     const one: WaitingDecision = {
       sessionId: chat,
+      item: "a1",
       title: "Chat",
       agent: "Codex",
       ask: ask("a1"),
@@ -355,14 +360,14 @@ describe("answering a decision inside an issue (IssueDecisionAnswer.tla)", () =>
     viewer = viewerReducer(viewer, {
       type: "send",
       sessionId: chat,
-      askId: "a1",
+      item: "a1",
       message: { id: "m", text: "Ship" },
       listed: [one],
     })
     viewer = viewerReducer(viewer, {
       type: "settled",
       sessionId: chat,
-      askId: "a1",
+      item: "a1",
       outcome: "sent",
       listed: [],
     })
@@ -372,6 +377,7 @@ describe("answering a decision inside an issue (IssueDecisionAnswer.tla)", () =>
   it("forgets a draft on undraft, but not while it is being sent", () => {
     const one: WaitingDecision = {
       sessionId: chat,
+      item: "a1",
       title: "Chat",
       agent: "Codex",
       ask: ask("a1"),
@@ -385,7 +391,7 @@ describe("answering a decision inside an issue (IssueDecisionAnswer.tla)", () =>
     viewer = viewerReducer(viewer, {
       type: "send",
       sessionId: chat,
-      askId: "a1",
+      item: "a1",
       message: { id: "m", text: "Ship" },
       listed: [one],
     })

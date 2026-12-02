@@ -2120,6 +2120,8 @@ async fn a_due_ask_is_answered_with_its_recommended_choice_unless_paused() {
         access: None,
         summary: None,
         auto_pick: Some(AutoPick::Allowed),
+        background: None,
+        steps: Vec::new(),
     };
     record_ask(&service, metadata.as_ref(), &source, &ask).await;
     let decision = |service: ConversationService| {
@@ -3263,6 +3265,8 @@ async fn an_ask_auto_pick_will_answer_keeps_a_governed_chat_at_work_until_its_st
         access: None,
         summary: None,
         auto_pick: Some(AutoPick::Allowed),
+        background: None,
+        steps: Vec::new(),
     };
     let busy = |service: ConversationService| async move {
         service

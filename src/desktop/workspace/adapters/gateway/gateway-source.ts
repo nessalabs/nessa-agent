@@ -120,6 +120,7 @@ import {
   conversationWorkspaceTimeoutMs,
   type ConversationListResult,
   type ConversationObserveCursor,
+  type ConversationQuestionEntry,
   type ConversationSummary,
   type ConversationEarlier,
   type ConversationPoint,
@@ -505,8 +506,66 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
   // Conversations whose earlier turns the gateway refused to read: the
   // history the view came from is not the one it now holds.
   const unpageable = new Set<string>()
-  // And what each of its listed questions asks, read the same way.
-  const questions = new Map<string, QuestionDetails>()
+  // What each question a conversation waits on asks, read once however many
+  // places list it: the window's view of the chat and the list row, which
+  // names it for the Decisions queue whether or not the window follows the
+  // chat. Each place keeps its own list; one read serves both, so neither
+  // can show a question the other cannot answer.
+  type QuestionReads = {
+    readonly loader: QuestionDetails
+    lists: Record<"view" | "row", readonly ConversationQuestionEntry[]>
+  }
+  const questionReads = new Map<string, QuestionReads>()
+  const followQuestions = (one: QuestionReads) => {
+    const seen = new Set<string>()
+    one.loader.follow(
+      [...one.lists.view, ...one.lists.row].filter((entry) => {
+        if (seen.has(entry.question)) return false
+        seen.add(entry.question)
+        return true
+      }),
+    )
+  }
+  const askedQuestions = (
+    sessionId: string,
+    place: "view" | "row",
+    entries: readonly ConversationQuestionEntry[],
+  ): readonly QuestionDetail[] => {
+    let one = questionReads.get(sessionId)
+    if (!one) {
+      if (entries.length === 0) return []
+      one = {
+        loader: questionDetails({
+          read: (question, signal) =>
+            client("person").then((connected) =>
+              connected.conversation.questionReview(sessionId, question, { signal }),
+            ),
+          changed: () => {
+            reapply(sessionId)
+            publish(sessionId)
+          },
+        }),
+        lists: { view: [], row: [] },
+      }
+      questionReads.set(sessionId, one)
+    }
+    one.lists[place] = entries
+    followQuestions(one)
+    return entries.flatMap((entry) => one.loader.get(entry.question) ?? [])
+  }
+  const letQuestionsGo = (sessionId: string, place: "view" | "row" | "all") => {
+    const one = questionReads.get(sessionId)
+    if (!one) return
+    if (place !== "all") one.lists[place] = []
+    if (place === "all" || (one.lists.view.length === 0 && one.lists.row.length === 0)) {
+      one.loader.dispose()
+      questionReads.delete(sessionId)
+      return
+    }
+    followQuestions(one)
+  }
+  const rowQuestionDetails = (sessionId: string, row: ConversationSummary) =>
+    askedQuestions(sessionId, "row", row.questions ?? [])
   // The keys of what a conversation's window had read whole when it let the
   // conversation go: an answer to one of them answers what the person saw.
   const readBefore = new Map<string, ReadonlySet<string>>()
@@ -518,16 +577,17 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
           ...(reviews.get(sessionId)?.details() ?? []).flatMap((detail) =>
             detail.state === "loaded" ? [detail.entry.review] : [],
           ),
-          ...(questions.get(sessionId)?.details() ?? []).flatMap((detail) =>
-            detail.state === "loaded" ? [detail.entry.question] : [],
+          ...(reads.get(sessionId)?.sent.questions ?? []).flatMap((entry) =>
+            questionReads.get(sessionId)?.loader.get(entry.question)?.state === "loaded"
+              ? [entry.question]
+              : [],
           ),
         ]),
       )
     else readBefore.delete(sessionId)
     reviews.get(sessionId)?.dispose()
     reviews.delete(sessionId)
-    questions.get(sessionId)?.dispose()
-    questions.delete(sessionId)
+    letQuestionsGo(sessionId, "view")
   }
 
   // Nothing is said after `dispose`, which lets every listener go and admits no new one.
@@ -838,6 +898,7 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
       model: modelOf(sessionId),
       waitingOnPerson: waitsOnPerson(reads.get(sessionId)?.transcript),
       onWindowClock: (gatewayMs) => gatewayMs + gatewayOffsetMs,
+      questionDetails: rowQuestionDetails(sessionId, row),
     })
     const held = summaries.get(sessionId)
     if (held && !takenOut(sessionId) && sameSummary(held, said)) return
@@ -926,6 +987,7 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
     earlier.delete(sessionId)
     unpageable.delete(sessionId)
     dropReviews(sessionId)
+    letQuestionsGo(sessionId, "all")
     emit({ kind: "session-removed", sessionId, revision })
   }
 
@@ -1431,19 +1493,7 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
     }
     loader.follow(sent.permissions)
     const details = loader.details()
-    let asking = questions.get(sessionId)
-    if (!asking) {
-      asking = questionDetails({
-        read: (question, signal) =>
-          client("person").then((connected) =>
-            connected.conversation.questionReview(sessionId, question, { signal }),
-          ),
-        changed,
-      })
-      questions.set(sessionId, asking)
-    }
-    asking.follow(sent.questions)
-    const asked = asking.details()
+    const asked = askedQuestions(sessionId, "view", sent.questions)
     const held = reads.get(sessionId)
     const key = viewKey(shown, details, asked)
     if (held && held.key === key) {
@@ -2000,22 +2050,28 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
     retryReview: (sessionId, approvalId) => {
       const key = reviewOf(approvalId)
       if (key) reviews.get(sessionId)?.retry(key)
-      if (key) questions.get(sessionId)?.retry(key)
+      if (key) questionReads.get(sessionId)?.loader.retry(key)
     },
     answerQuestion: (sessionId, executionId, questionId, choices, _initiator, key) =>
       within(async (live) => {
         // Only the question shown under `key`, held as `waitingReview` holds
         // a review: one asked again under the same identities has another
-        // key, and one first read now was never shown.
-        const held = key === undefined ? undefined : questions.get(sessionId)?.get(key)
+        // key, and one first read now was never shown. Its one read serves
+        // the chat and the Decisions queue alike; it still waits while the
+        // chat's view or the list row names it.
+        const shared = () => questionReads.get(sessionId)?.loader
+        const held = key === undefined ? undefined : shared()?.get(key)
         if (key === undefined || (!held && !readBefore.get(sessionId)?.has(key)))
           throw new WorkspaceSourceError("not-waiting")
-        await transcriptOf(sessionId, "person")
-        const listed = reads
-          .get(sessionId)
-          ?.sent.questions.some((entry) => entry.question === key)
-        const asking = questions.get(sessionId)
-        const detail = held ? asking?.get(key) : await asking?.settled(key)
+        const rowLists = () =>
+          rows.get(sessionId)?.questions?.some((entry) => entry.question === key) ?? false
+        if (!(held?.state === "loaded" && rowLists()))
+          await transcriptOf(sessionId, "person")
+        const listed =
+          rowLists() ||
+          (reads.get(sessionId)?.sent.questions.some((entry) => entry.question === key) ??
+            false)
+        const detail = held ? shared()?.get(key) : await shared()?.settled(key)
         const target =
           listed && detail?.state === "loaded"
             ? questionTargets({
@@ -2357,6 +2413,7 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
       callEnds.clear()
       stopStreams()
       for (const sessionId of [...reviews.keys()]) dropReviews(sessionId)
+      for (const sessionId of [...questionReads.keys()]) letQuestionsGo(sessionId, "all")
       settle(list, { error: new WorkspaceSourceError("unavailable") })
       for (const sessionId of [...views.keys()])
         unfollow(sessionId, new WorkspaceSourceError("unavailable"))

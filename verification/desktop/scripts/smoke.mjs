@@ -210,8 +210,7 @@ await main(meta, async ({ options, rep, url }) => {
           .catch(() => false)
         if (!shown) failures.push(`Settings (${css.settings}) not visible after ⌘,`)
         // Advanced › Experimental: the home of previews, each a switch — the
-        // subagents preview (on unless turned off) and the side rail (off until
-        // turned on). The catalogue owns which tabs are offered. Its
+        // subagents preview (on unless turned off). The catalogue owns which tabs are offered. Its
         // title-only masthead has no subtitle.
         await page.locator(css.settingsCategory, { hasText: "Advanced" }).click()
         await page
@@ -266,12 +265,13 @@ await main(meta, async ({ options, rep, url }) => {
           failures.push(
             `Advanced's title-only masthead has extra copy: ${advanced.extraCopy}`,
           )
-        for (const preview of ["Subagents", "Side rail"])
-          if (!advanced.text.includes(preview))
-            failures.push(`Experimental's page says "${advanced.text}", not ${preview}`)
-        if (advanced.offered.join() !== "true,false")
+        if (!advanced.text.includes("Subagents"))
+          failures.push(`Experimental's page says "${advanced.text}", not Subagents`)
+        if (advanced.text.includes("Side rail"))
+          failures.push("Experimental still offers the side rail")
+        if (advanced.offered.join() !== "true")
           failures.push(
-            `Experimental's switches are ${JSON.stringify(advanced.offered)}, expected subagents on, the side rail off`,
+            `Experimental's switches are ${JSON.stringify(advanced.offered)}, expected subagents on alone`,
           )
         await page.locator(css.settingsTab, { hasText: names.setupTab }).click()
         const replay = page.getByRole("button", {

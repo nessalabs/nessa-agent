@@ -39,10 +39,6 @@
   padding-left: var(--desktop-titlebar-safe-start);
 }
 
-.workspace-window[data-rail="open"] .workspace[data-panes-alone] .project-tabs {
-  padding-left: calc(var(--desktop-titlebar-safe-start) - var(--rail-width));
-}
-
 .project-tabs::-webkit-scrollbar {
   display: none;
 }
@@ -266,6 +262,13 @@
   right: 0;
   margin-top: var(--workspace-pane-top);
   padding-left: var(--desktop-control-inset);
+}
+
+.project-page .project-chat .desktop-header-controls {
+  top: calc(
+    var(--workspace-pane-top) + var(--desktop-control-size) + 2 *
+      var(--desktop-control-inset) + 6px
+  );
 }
 
 .project-page .project-chat .workspace-pane-name,

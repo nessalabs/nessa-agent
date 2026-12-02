@@ -27,7 +27,7 @@ export type IconButtonTone = "muted" | "faint" | "ink"
  *
  * `as` renders another button-shaped component — the kit's sidebar toggle —
  * in this one's clothes. `icon` is a role from the icon families, or — for a
- * glyph of its own, such as the side rail's, whose parts move on hover — the
+ * glyph of its own, whose parts move on hover — the
  * glyph itself, drawn at the button's glyph size.
  */
 export const IconButton = forwardRef<

@@ -281,6 +281,8 @@ fn asked(ask_id: &str, at_ms: u64) -> crate::conversation::view::OwnerAsk {
         access: None,
         summary: None,
         auto_pick: None,
+        background: None,
+        steps: Vec::new(),
     }
 }
 
@@ -436,6 +438,8 @@ fn an_answer_of_control_characters_still_fits_where_decisions_are_kept() {
 fn the_largest_ask_fits_where_asks_are_kept() {
     let quoted = |bytes: usize| "\"".repeat(bytes);
     let ask = OwnerAsk {
+        background: None,
+        steps: Vec::new(),
         ask_id: "0123456789abcdef0123456789abcdef".into(),
         question: format!("a {}", quoted(MAX_ASK_QUESTION_BYTES - 2)),
         choices: (0..MAX_ASK_CHOICES)

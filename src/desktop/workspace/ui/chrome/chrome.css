@@ -4,12 +4,35 @@
  * Every value comes from the `--desktop-*` scales in `styles.css`.
  */
 
+.workspace-window {
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  height: 100svh;
+  box-sizing: border-box;
+  /* Clipped, never a scroller: nothing — a focus, a scrollIntoView — can
+     move the whole window sideways under its own edges. */
+  overflow: clip;
+  background: var(--background);
+  color: var(--foreground);
+  font-family: var(--nessa-font-sans);
+  font-size: var(--desktop-text-body);
+}
+
+.workspace-window > .workspace {
+  min-width: 0;
+  flex: 1;
+  height: 100%;
+  /* The window's ambient light is behind the workspace: a fill here would hide it. */
+  background: transparent;
+}
+
 .workspace {
   position: relative;
   display: flex;
   height: 100svh;
   min-width: 480px;
-  /* Clipped, never a scroller, as the window is (`side-rail.css`). */
+  /* Clipped, never a scroller, as the window is (above). */
   overflow: clip;
   isolation: isolate;
   background: var(--background);
