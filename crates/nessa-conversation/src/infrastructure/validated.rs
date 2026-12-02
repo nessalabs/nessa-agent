@@ -1,12 +1,12 @@
 //! A validation kept for the exact input it looked at.
 //!
 //! A slot is one policy owner: a Drive grant, the remembered rule set, or the
-//! directory rule set. It
-//! holds the input its policies were built from and what validating them
-//! gave. The same input reuses that answer; any other input is validated and
-//! replaces it, so a changed revision never reads the old answer. A slow
-//! validation that lands after a newer one costs the next lookup a miss,
-//! never a wrong answer, because the input itself is the key.
+//! directory rule set. It holds the input its policies were built from and
+//! what validating them gave. The same input reuses that answer; any other
+//! input is validated and replaces it, so a changed revision never reads the
+//! old answer. Each answer is stored beside the input it was validated from,
+//! so a slow validation that lands after a newer one costs the next lookup a
+//! miss; `racing_revisions_never_answer_another_input` holds that.
 //!
 //! ```text
 //! Empty      ──get(k)──▶ Held(k, v)    validate k
