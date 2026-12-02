@@ -203,6 +203,14 @@ there. They ran on the pull request and run again on the push to `main`.
 `false`, and its tests try every combination of skipped jobs for a queue
 entry.
 
+Pushes to `main` share one concurrency group, and so do runs for one branch
+or queue entry. A newer pull request run cancels the older one. On `main`,
+the running push finishes, because it saves the build caches every later run
+reads, and only the newest waiting push runs after it. The ones in between
+are dropped. That is safe because each of them already passed the queue on
+its exact commit. Before the queue, every `main` commit had a group of its own,
+so a busy day left dozens of `main` runs queued ahead of every pull request.
+
 To merge, a thread enables auto-merge (squash) on its ready pull request
 instead of merging it directly. The queue picks it up once its own checks and
 review are clean. The required check is `Required checks passed`.

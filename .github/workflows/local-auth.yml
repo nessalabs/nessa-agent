@@ -25,19 +25,8 @@ on:
 permissions:
   contents: read
 
-# A pull request that is pushed to again does not need the run it just
-# superseded: six runs of this workflow for one branch is six times four
-# runners, and only the last of them gates anything. Pushes to `main` are left
-# to finish — they are what populates the build caches every later run reads,
-# and a cancelled one leaves the next pull request paying for a cold compile.
-#
-# Each push to `main` has a group of its own, named by its commit. Under one
-# group for the branch they ran one at a time: a push waited for the run
-# before it (runs 43655622363 and 43659129964 each took about 80 minutes, half
-# of it waiting), and a push that arrived while another was already waiting
-# replaced it, so that commit never ran (run 43643818697).
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event_name == 'push' && github.sha || github.ref }}
+  group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:

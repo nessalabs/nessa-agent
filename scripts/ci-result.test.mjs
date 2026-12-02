@@ -250,13 +250,6 @@ test("the Windows split preserves full build flags, platform coverage, guards, c
       checkout,
       /cancel-in-progress: \$\{\{ github\.event_name == 'pull_request' \}\}/,
     )
-    // One group per commit on `main`: under one group for the branch, pushes
-    // ran one at a time and a push waiting behind another was dropped.
-    assert.ok(
-      checkout.includes(
-        "group: ${{ github.workflow }}-${{ github.event_name == 'push' && github.sha || github.ref }}",
-      ),
-    )
     // The release-profile compile uses the Mac the matrix already has.
     assert.match(
       local,
@@ -399,5 +392,16 @@ test("a merge queue entry lints every crate in the job that always compiles", ()
   assert.match(
     contract,
     /if: github\.event_name == 'merge_group'\r?\n\s+run: cargo clippy --locked \$\{\{ needs\.changes\.outputs\.rust_packages \}\} --all-targets -- -D warnings/,
+  )
+})
+
+test("main keeps one run going and one waiting, and a newer pull request run replaces the older", () => {
+  const workflow = readFileSync(
+    new URL("../.github/workflows/local-auth.yml", import.meta.url),
+    "utf8",
+  )
+  assert.match(
+    workflow,
+    /^concurrency:\r?\n {2}group: \$\{\{ github\.workflow \}\}-\$\{\{ github\.ref \}\}\r?\n {2}cancel-in-progress: \$\{\{ github\.event_name == 'pull_request' \}\}\r?$/m,
   )
 })
