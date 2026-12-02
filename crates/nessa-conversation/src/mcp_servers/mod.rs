@@ -42,6 +42,7 @@ pub mod conversation_tools;
 pub mod domain;
 pub mod infrastructure;
 pub mod owner_ask;
+#[cfg(unix)]
 mod plan_tool;
 
 #[cfg(all(test, unix))]
