@@ -2229,6 +2229,7 @@ async fn server_activity(
         None => crate::conversation::application::GatewayActivity {
             running_conversations: 0,
             background_commands: 0,
+            app_calls: 0,
         },
     };
     let open_terminals = state
@@ -2240,7 +2241,56 @@ async fn server_activity(
         busy: conversations.busy() || open_terminals > 0,
         running_conversations: conversations.running_conversations as u64,
         background_commands: conversations.background_commands as u64,
+        app_calls: conversations.app_calls as u64,
         open_terminals: open_terminals as u64,
+    }
+}
+
+/// How long a drain waits for admitted commands to finish before it
+/// answers busy.
+const DRAIN_ADMISSION_WAIT: std::time::Duration = std::time::Duration::from_secs(5);
+
+/// Close the whole gateway to new work if nothing runs (`server.drain`), so
+/// a cloud box can be stopped under nothing
+/// (docs/state/services/gateway/cloud-box-sleep.md). Conversations close
+/// first and terminals second, each in the same step that counts it; a
+/// terminal open after conversations closed reopens them.
+async fn server_drain(
+    state: &ProductRouteState,
+) -> nessa_protocol::product::generated::ServerDrainResult {
+    use crate::conversation::application::Drain;
+    let _drains = state.drains.lock().await;
+    let service = state.conversation.service.as_ref();
+    let conversations = match service {
+        Some(service) => service.drain(DRAIN_ADMISSION_WAIT).await,
+        None => Drain::Drained,
+    };
+    let terminals_closed = matches!(conversations, Drain::Drained)
+        && state
+            .terminals
+            .hub
+            .as_ref()
+            .is_none_or(|hub| hub.close_if_idle());
+    if matches!(conversations, Drain::Drained) && !terminals_closed {
+        if let Some(service) = service {
+            service.reopen();
+        }
+    }
+    nessa_protocol::product::generated::ServerDrainResult {
+        drained: terminals_closed,
+        activity: server_activity(state).await,
+    }
+}
+
+/// Admit work again after a drain (`server.reopen`). Open already, it
+/// changes nothing. A drain still under way finishes first, then is undone.
+async fn server_reopen(state: &ProductRouteState) {
+    let _drains = state.drains.lock().await;
+    if let Some(hub) = state.terminals.hub.as_ref() {
+        hub.reopen();
+    }
+    if let Some(service) = state.conversation.service.as_ref() {
+        service.reopen();
     }
 }
 
@@ -2470,6 +2520,19 @@ async fn dispatch_authorized(
                 return failure(&frame.id, "invalid_request");
             }
             success(&frame.id, &server_activity(state).await)
+        }
+        ProductMethod::ServerDrain => {
+            if frame.params != json!({}) {
+                return failure(&frame.id, "invalid_request");
+            }
+            success(&frame.id, &server_drain(state).await)
+        }
+        ProductMethod::ServerReopen => {
+            if frame.params != json!({}) {
+                return failure(&frame.id, "invalid_request");
+            }
+            server_reopen(state).await;
+            success(&frame.id, &json!({}))
         }
         ProductMethod::IssueCreate
         | ProductMethod::IssueList
@@ -5067,6 +5130,76 @@ mod tests {
         assert_eq!(reach(&state).await, json!({ "tunnel": null }));
     }
 
+    /// `server.drain` and `server.reopen` close and open the whole gateway,
+    /// so they are the administrator's alone. A gateway with nothing running
+    /// drains, drains again the same, and reopens.
+    #[tokio::test]
+    async fn drain_and_reopen_are_the_administrators_and_close_an_idle_gateway() {
+        for method in ["server.drain", "server.reopen"] {
+            assert_eq!(action_for_method(method), Some("credential.manage"));
+        }
+        let (state, authority) = fixture(MembershipRole::Member);
+        *authority
+            .snapshot
+            .lock()
+            .unwrap_or_else(|error| error.into_inner()) = snapshot_with(
+            MembershipRole::Member,
+            MembershipStatus::Active,
+            &["server.read", "credential.manage"],
+        );
+        let session = authenticate(&state).await;
+        for method in ["server.drain", "server.reopen"] {
+            let (ok, answer) = mcp_servers_call(&state, &session, method, json!({})).await;
+            assert!(!ok);
+            assert_eq!(answer["code"], "forbidden");
+        }
+
+        let (state, authority) = fixture(MembershipRole::Admin);
+        *authority
+            .snapshot
+            .lock()
+            .unwrap_or_else(|error| error.into_inner()) = snapshot_with(
+            MembershipRole::Admin,
+            MembershipStatus::Active,
+            &["server.read", "credential.manage"],
+        );
+        let session = authenticate(&state).await;
+        let idle = json!({
+            "drained": true,
+            "activity": {
+                "busy": false,
+                "runningConversations": 0,
+                "backgroundCommands": 0,
+                "appCalls": 0,
+                "openTerminals": 0
+            }
+        });
+        for _ in 0..2 {
+            let (ok, answer) = mcp_servers_call(&state, &session, "server.drain", json!({})).await;
+            assert!(ok, "{answer}");
+            assert_eq!(answer, idle);
+        }
+        let (ok, answer) = mcp_servers_call(&state, &session, "server.reopen", json!({})).await;
+        assert!(ok, "{answer}");
+        assert_eq!(answer, json!({}));
+        // A reopen sent while a drain is still under way waits for it, so
+        // that drain can never close admission after the reopen.
+        let under_way = state.drains.clone().lock_owned().await;
+        let reopen = mcp_servers_call(&state, &session, "server.reopen", json!({}));
+        tokio::pin!(reopen);
+        assert!(
+            tokio::time::timeout(std::time::Duration::from_millis(50), &mut reopen)
+                .await
+                .is_err()
+        );
+        drop(under_way);
+        assert!(reopen.await.0);
+        let (ok, answer) =
+            mcp_servers_call(&state, &session, "server.drain", json!({"all": true})).await;
+        assert!(!ok);
+        assert_eq!(answer["code"], "invalid_request");
+    }
+
     /// `server.activity` answers for the whole gateway, so it is the owner's
     /// alone: a member holding `credential.manage` is refused by Cedar, and
     /// an administrator on a gateway that keeps no conversations and serves
@@ -5109,6 +5242,7 @@ mod tests {
                 "busy": false,
                 "runningConversations": 0,
                 "backgroundCommands": 0,
+                "appCalls": 0,
                 "openTerminals": 0
             })
         );

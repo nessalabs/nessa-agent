@@ -2,4 +2,13 @@
 # Runs the local checks that own what this push changes. `pnpm install` turns
 # this directory on (scripts/install-git-hooks.mjs); scripts/pre-push.mjs is
 # the hook. `git push --no-verify` skips it.
-exec node "$(git rev-parse --show-toplevel)/scripts/pre-push.mjs" "$@"
+hook="$(git rev-parse --show-toplevel)/scripts/pre-push.mjs"
+if [ "$(id -u)" = 0 ] && [ "$(uname -s)" = Linux ] && command -v setpriv >/dev/null 2>&1; then
+  caps=-dac_override,-dac_read_search,-fowner
+  set -- setpriv --inh-caps="$caps" --bounding-set="$caps" -- node "$hook" "$@"
+  if command -v python3 >/dev/null 2>&1; then
+    exec python3 -I "$(dirname "$hook")/pre-push-reaper.py" "$@"
+  fi
+  exec "$@"
+fi
+exec node "$hook" "$@"

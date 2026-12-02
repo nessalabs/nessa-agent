@@ -18,7 +18,7 @@ pub use boat::BoatProvider;
 pub use boat_callback::LoopbackCallbacks;
 pub use boat_oauth::{BoatApp, BoatAppProblem, BoatOAuthHttps};
 pub use cloud_boxes::{
-    FileCloudBoxAudit, FileCloudBoxStore, ProviderActiveWorkChecker, WorkspaceCloudBoxProvider,
+    FileCloudBoxAudit, FileCloudBoxStore, ProviderBoxGateway, WorkspaceCloudBoxProvider,
 };
 pub use cloud_choice::FileCloudChoice;
 pub use local_box_host::{LocalBoxHost, LocalBoxSettings};

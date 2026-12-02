@@ -30,9 +30,15 @@ use nessa_protocol::conversation::view::{ConversationAttachment, ConversationMes
 use nessa_protocol::{agents::AgentId, conversation::domain::ConversationId};
 use nessa_sdk::domain::model_metadata::value_objects::ImageInputLimits;
 use nessa_sdk::{
-    application::agent_execution::agents::AgentError,
+    application::agent_execution::{
+        agents::AgentError,
+        sessions::{
+            CommittedCompleteness, CommittedFreshness, CommittedSession, CommittedStatus,
+            SessionStorage, SessionStorageLease, StorageFuture,
+        },
+    },
     domain::{
-        agent_execution::prompts::ImageReference,
+        agent_execution::{prompts::ImageReference, sessions::SessionId},
         common::value_objects::{ImageMediaType, Sha256Digest},
     },
     infrastructure::session_storage::InMemoryStorage,
@@ -707,4 +713,107 @@ async fn conversation_image_offer_matches_the_composed_upload_normalizer() {
         assert_eq!(provider.executions.lock().unwrap().len(), 1);
         service.shutdown().await.unwrap();
     }
+}
+
+struct StaleReads {
+    inner: Arc<InMemoryStorage>,
+    stale: std::sync::atomic::AtomicBool,
+}
+impl SessionStorage for StaleReads {
+    fn open(&self, id: SessionId) -> StorageFuture<'_, Box<dyn SessionStorageLease>> {
+        self.inner.open(id)
+    }
+    fn open_existing(
+        &self,
+        id: SessionId,
+    ) -> StorageFuture<'_, Option<Box<dyn SessionStorageLease>>> {
+        self.inner.open_existing(id)
+    }
+    fn read_committed(&self, id: SessionId) -> StorageFuture<'_, Option<CommittedSession>> {
+        Box::pin(async move {
+            if self.stale.load(Ordering::SeqCst) {
+                Ok(Some(CommittedSession::new(
+                    id,
+                    "stale".into(),
+                    0,
+                    0,
+                    5,
+                    None,
+                    CommittedStatus::new(
+                        CommittedCompleteness::NotLoaded,
+                        CommittedFreshness::Stale,
+                    ),
+                )?))
+            } else {
+                self.inner.read_committed(id).await
+            }
+        })
+    }
+}
+
+#[tokio::test]
+async fn a_close_that_cannot_read_its_whole_history_lets_go_of_nothing() {
+    let attachments = Arc::new(MemoryAttachments::default());
+    let provider = Arc::new(ProviderFactory::default());
+    provider.image_input.store(true, Ordering::SeqCst);
+    provider.model_images.store(true, Ordering::SeqCst);
+    let storage = Arc::new(StaleReads {
+        inner: Arc::new(InMemoryStorage::new()),
+        stale: std::sync::atomic::AtomicBool::new(false),
+    });
+    let service = ConversationService::new(
+        ConversationDependencies {
+            input_files: None,
+            access_policy: crate::conversation_test_support::access_policy(),
+            agents: only(Arc::new(Provider::new(provider.clone()))),
+            storage: storage.clone(),
+            metadata: Arc::new(MemoryRepository::default()),
+            mode_audit: Arc::new(crate::conversation_test_support::AcceptingModeAudit),
+            creation_audit: Arc::new(AcceptingCreationAudit),
+            file_link_audit: Arc::new(RecordingFileLinkAudit::default()),
+            turn_origin_audit: Arc::new(RecordingTurnOriginAudit::default()),
+            attachments: Some(attachments.clone()),
+            summaries: Arc::new(MemorySummaries::default()),
+            listing: Arc::new(Unlisted),
+            deletion_audit: Arc::new(AcceptingDeletionAudit),
+            provider_sessions: ProviderSessionErasers::default(),
+            deletion_budgets: DELETION_BUDGETS,
+            message_commit_clock: Arc::new(
+                nessa_sdk::infrastructure::session_storage::RuntimeMessageCommitClock::new(),
+            ),
+            clock: Arc::new(TestClock),
+            environment: crate::infrastructure::in_process_environment().into(),
+        },
+        ConversationLimits::default(),
+        None,
+    )
+    .unwrap();
+    let id = new_id();
+    service
+        .create(
+            id.clone(),
+            caller("panel", "create"),
+            crate::application::RequestedConversation::default(),
+        )
+        .await
+        .unwrap();
+    attachments.held.lock().unwrap().push((
+        OrganizationId::new("org").unwrap(),
+        id.clone(),
+        image(1),
+    ));
+    send(&service, &id, "first", "look", &[image(1)])
+        .await
+        .unwrap();
+    completed(&service, &id, 1).await;
+
+    storage.stale.store(true, Ordering::SeqCst);
+    let closed = service.close(id.clone(), caller("phone", "close-1")).await;
+    assert!(
+        closed.is_err(),
+        "a close that read part of its history must say so"
+    );
+    assert!(attachments.releases.lock().unwrap().is_empty());
+    assert_eq!(attachments.held.lock().unwrap().len(), 1);
+    service.shutdown().await.unwrap();
 }

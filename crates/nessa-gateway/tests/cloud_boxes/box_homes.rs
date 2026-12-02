@@ -8,7 +8,7 @@ use crate::conversation::domain::{
 };
 use crate::conversation::infrastructure::{LocalChannelFolders, LocalChannelStore};
 use crate::workspaces::application::{
-    ActiveWorkChecker, CloudBoxAudit, CloudBoxAuditEvent, CloudBoxStore,
+    BoxGateway, CloudBoxAudit, CloudBoxAuditEvent, CloudBoxStore,
 };
 use crate::workspaces::domain::{Admitted, Cloud, CloudBoxName, CloudBoxRecord, CloudConnection};
 use crate::workspaces::infrastructure::FileCloudBoxStore;
@@ -18,15 +18,24 @@ use nessa_protocol::conversation::domain::{ConversationApprovalMode, Conversatio
 use std::sync::Mutex;
 
 struct Idle;
-impl ActiveWorkChecker for Idle {
-    fn has_active_work<'a>(
+impl BoxGateway for Idle {
+    fn drain<'a>(
         &'a self,
         _: Cloud,
         _: &'a CloudConnection,
         _: &'a str,
         _: &'a Admitted,
     ) -> BoxFuture<'a, Result<bool, CloudBoxError>> {
-        Box::pin(async { Ok(false) })
+        Box::pin(async { Ok(true) })
+    }
+    fn reopen<'a>(
+        &'a self,
+        _: Cloud,
+        _: &'a CloudConnection,
+        _: &'a str,
+        _: &'a Admitted,
+    ) -> BoxFuture<'a, Result<(), CloudBoxError>> {
+        Box::pin(async { Ok(()) })
     }
 }
 

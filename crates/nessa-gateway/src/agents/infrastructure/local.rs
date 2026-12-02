@@ -7,8 +7,10 @@ use std::sync::Arc;
 use crate::agents::application::{
     AgentCredentialSource, AgentProbe, AgentProbeEvidence, ProbeFailure,
 };
+use crate::agents::domain::SignInVersion;
 use crate::agents::infrastructure::{claude, codex, credentials};
 use nessa_protocol::agents::AgentId;
+use sha2::{Digest, Sha256};
 
 /// What this server would have to find on this machine to run an agent.
 ///
@@ -65,6 +67,9 @@ struct SignIn {
     /// A keychain item is there to be read whether or not anything would be
     /// started; an agent that answers by running has nothing to ask.
     vendor_store: Option<VendorStore>,
+    /// A mark of the vendor store's credential that changes when it is
+    /// rewritten, for a store that has one.
+    vendor_version: Option<fn() -> Option<String>>,
 }
 
 /// The machine this server is running on.
@@ -117,6 +122,7 @@ impl LocalAgentProbe {
                     SignIn {
                         credentials: claude::credentials_path(),
                         vendor_store: Some(|_| claude::keychain_sign_in()),
+                        vendor_version: Some(claude::keychain_version),
                     },
                 ),
                 (
@@ -124,6 +130,7 @@ impl LocalAgentProbe {
                     SignIn {
                         credentials: codex::credentials_path(),
                         vendor_store: Some(codex_sign_in),
+                        vendor_version: None,
                     },
                 ),
             ]),
@@ -157,6 +164,25 @@ impl AgentProbe for LocalAgentProbe {
             installed: self.installed(agent),
             authenticated: agent.needs_sign_in().then(|| self.authenticated(agent)),
         })
+    }
+
+    fn sign_in_version(&self, agent: AgentId) -> Option<SignInVersion> {
+        let sign_in = self.sign_in.get(&agent)?;
+        if agent == AgentId::Claude {
+            if let Ok(Some(credential)) = self.credentials.read(agent) {
+                let digest = Sha256::digest(credential.expose().as_bytes());
+                return Some(SignInVersion::new(format!("nessa:{}", hex::encode(digest))));
+            }
+        }
+        if Self::credentials_file(sign_in) == Ok(true) {
+            let path = sign_in.credentials.as_deref()?;
+            return credentials::file_version(path)
+                .map(|mark| SignInVersion::new(format!("file:{mark}")));
+        }
+        sign_in
+            .vendor_version
+            .and_then(|version| version())
+            .map(|mark| SignInVersion::new(format!("vendor:{mark}")))
     }
 }
 

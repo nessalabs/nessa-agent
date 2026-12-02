@@ -13,8 +13,8 @@ use serde_json::Value;
 use tokio::{sync::watch, task::AbortHandle};
 use uuid::Uuid;
 
-#[cfg(any(unix, test))]
 use super::budget::{GithubBudget, GithubRead};
+#[cfg(any(unix, test))]
 use super::ports::StoreUnavailable;
 use super::ports::{
     ApiFailure, AuditUnavailable, DeviceCode, EndCause, GithubAccess, GithubApi, GithubAudit,

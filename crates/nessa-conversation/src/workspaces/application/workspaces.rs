@@ -5,8 +5,8 @@
 //! Cloud Box runs a gateway of its own.
 pub use crate::domain::RestCause;
 use crate::workspaces::domain::{
-    AdmissionRejection, Admitted, BoatConnection, Cloud, CloudAccount, CloudConnection, Failure,
-    PublicOrigin, RefusalDisposition, VmSpec,
+    AdmissionRejection, Admitted, BoatConnection, BoxRest, Cloud, CloudAccount, CloudConnection,
+    Failure, PublicOrigin, RefusalDisposition, VmSpec,
 };
 use async_trait::async_trait;
 use std::panic::{catch_unwind, AssertUnwindSafe};
@@ -68,6 +68,10 @@ pub trait Provider: Send + Sync {
     /// [`Provider::connect`] resumes it.
     async fn stop(&self, account: &CloudAccount, vm: &str, cause: RestCause)
         -> Result<(), Failure>;
+    /// Whether `vm` is at rest now, as its cloud reads it: what tells a
+    /// caller that a stop it asked for took effect, since a stop answers
+    /// once it is asked, not once it is done.
+    async fn rest(&self, account: &CloudAccount, vm: &str) -> Result<BoxRest, Failure>;
     /// Serve `port` of the running `vm` (a service on the VM's loopback) at
     /// the cloud's own public address for it, one the cloud keeps for the
     /// VM, and answer that address. `None`: this cloud has no such address.

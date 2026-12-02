@@ -7,13 +7,12 @@ use crate::domain::VmLifetime;
 use crate::timer::clock;
 use crate::workspaces::{
     application::{
-        ActiveWorkChecker, BoxFuture, CloudBoxAudit, CloudBoxAuditEvent, CloudBoxProvider,
-        CloudBoxStore, GatewayProbe, Provider, ProvisionedCloudBox, RecoveryAudit, RecoveryEvent,
-        RestCause,
+        BoxFuture, BoxGateway, CloudBoxAudit, CloudBoxAuditEvent, CloudBoxProvider, CloudBoxStore,
+        GatewayProbe, Provider, ProvisionedCloudBox, RecoveryAudit, RecoveryEvent, RestCause,
     },
     domain::{
-        Admitted, Cloud, CloudBoxEndpoint, CloudBoxError, CloudBoxId, CloudBoxName, CloudBoxRecord,
-        CloudBoxState, CloudBoxUrl, CloudConnection, EnvironmentIdentity, Failure,
+        Admitted, BoxRest, Cloud, CloudBoxEndpoint, CloudBoxError, CloudBoxId, CloudBoxName,
+        CloudBoxRecord, CloudBoxState, CloudBoxUrl, CloudConnection, EnvironmentIdentity, Failure,
         RefusalDisposition, TemplateRelease,
     },
 };
@@ -41,9 +40,11 @@ const BOOTSTRAP_CREATE_CMD: &str = "/opt/nessa/bin/nessa-gateway-bootstrap creat
 /// Status command: starts `nessa-server` after a wake and prints `{url}`, as
 /// the server's `server.reach` reports it.
 const BOOTSTRAP_STATUS_CMD: &str = "/opt/nessa/bin/nessa-gateway-bootstrap status";
-/// Busy probe: asks the running server whether any conversation is running or
-/// any terminal is open, and prints `{busy}`; anything it cannot read is busy.
-const BOOTSTRAP_BUSY_CMD: &str = "/opt/nessa/bin/nessa-gateway-bootstrap busy";
+/// Drain: closes the box's gateway to new work only if nothing runs on it,
+/// and prints `{drained}`; anything it cannot read is not drained.
+const BOOTSTRAP_DRAIN_CMD: &str = "/opt/nessa/bin/nessa-gateway-bootstrap drain";
+/// Reopen: admits work again after a drain whose stop did not happen.
+const BOOTSTRAP_REOPEN_CMD: &str = "/opt/nessa/bin/nessa-gateway-bootstrap reopen";
 /// What a Cloud Box image installs as `/etc/nessa/gateway.env`
 /// (`install-cloud-box`): the one place the box's gateway port is set.
 const IMAGE_GATEWAY_ENV: &str =
@@ -65,6 +66,7 @@ pub(crate) fn box_gateway_port() -> Option<u16> {
 enum StoredState {
     Provisioning,
     Running,
+    Stopping,
     Sleeping,
     Refused,
     Deleted,
@@ -75,6 +77,7 @@ impl From<CloudBoxState> for StoredState {
         match value {
             CloudBoxState::Provisioning => Self::Provisioning,
             CloudBoxState::Running => Self::Running,
+            CloudBoxState::Stopping => Self::Stopping,
             CloudBoxState::Sleeping => Self::Sleeping,
             CloudBoxState::Refused => Self::Refused,
             CloudBoxState::Deleted => Self::Deleted,
@@ -87,6 +90,7 @@ impl From<StoredState> for CloudBoxState {
         match value {
             StoredState::Provisioning => Self::Provisioning,
             StoredState::Running => Self::Running,
+            StoredState::Stopping => Self::Stopping,
             StoredState::Sleeping => Self::Sleeping,
             StoredState::Refused => Self::Refused,
             StoredState::Deleted => Self::Deleted,
@@ -512,8 +516,8 @@ struct BootstrapStatusOutput {
 }
 
 #[derive(Deserialize)]
-struct BootstrapBusyOutput {
-    busy: bool,
+struct BootstrapDrainOutput {
+    drained: bool,
 }
 
 fn last_json_line(output: &str) -> Result<&str, CloudBoxError> {
@@ -811,6 +815,19 @@ impl CloudBoxProvider for WorkspaceCloudBoxProvider {
         })
     }
 
+    fn rest_box<'a>(
+        &'a self,
+        connection: &'a CloudConnection,
+        vm: &'a str,
+    ) -> BoxFuture<'a, Result<BoxRest, CloudBoxError>> {
+        Box::pin(async move {
+            self.provider
+                .rest(&connection.account(), vm)
+                .await
+                .map_err(map_provider_failure)
+        })
+    }
+
     fn delete_box<'a>(
         &'a self,
         connection: &'a CloudConnection,
@@ -933,14 +950,14 @@ impl RecoveryAudit for FileCloudBoxAudit {
     }
 }
 
-/// Real [`ActiveWorkChecker`] enforcing G5 by querying the running cloud box's
-/// gateway bootstrap status (`BOOTSTRAP_BUSY_CMD`) over its authenticated
-/// runtime connection. Fails closed (`Err`) if active work cannot be verified.
-pub struct ProviderActiveWorkChecker {
+/// Real [`BoxGateway`]: the box's own helper, run over its authenticated
+/// runtime connection, drains and reopens the gateway inside it. A drain
+/// it cannot read is not drained (G5).
+pub struct ProviderBoxGateway {
     providers: HashMap<Cloud, (Arc<dyn Provider>, Option<&'static str>)>,
 }
 
-impl ProviderActiveWorkChecker {
+impl ProviderBoxGateway {
     pub fn new(entries: Vec<(Cloud, Arc<dyn Provider>, Option<&'static str>)>) -> Self {
         let providers = entries
             .into_iter()
@@ -948,10 +965,33 @@ impl ProviderActiveWorkChecker {
             .collect();
         Self { providers }
     }
+
+    async fn run(
+        &self,
+        cloud: Cloud,
+        connection: &CloudConnection,
+        vm: &str,
+        admission: &Admitted,
+        key: &str,
+        command: &str,
+    ) -> Result<String, CloudBoxError> {
+        let Some((provider, pinned)) = self.providers.get(&cloud) else {
+            return Err(CloudBoxError::AccountDisconnected);
+        };
+        let spec = connection.new_vm(*pinned, VmLifetime::Unlimited);
+        let runtime = provider
+            .connect(&connection.account(), &spec, key, vm, admission)
+            .await
+            .map_err(map_provider_failure)?;
+        runtime
+            .run(command.to_owned(), None)
+            .await
+            .map_err(|error| CloudBoxError::BootstrapFailed(error.to_string()))
+    }
 }
 
-impl ActiveWorkChecker for ProviderActiveWorkChecker {
-    fn has_active_work<'a>(
+impl BoxGateway for ProviderBoxGateway {
+    fn drain<'a>(
         &'a self,
         cloud: Cloud,
         connection: &'a CloudConnection,
@@ -959,22 +999,40 @@ impl ActiveWorkChecker for ProviderActiveWorkChecker {
         admission: &'a Admitted,
     ) -> BoxFuture<'a, Result<bool, CloudBoxError>> {
         Box::pin(async move {
-            let Some((provider, pinned)) = self.providers.get(&cloud) else {
-                return Err(CloudBoxError::AccountDisconnected);
-            };
-            let spec = connection.new_vm(*pinned, VmLifetime::Unlimited);
-            let runtime = provider
-                .connect(&connection.account(), &spec, "box-busy", vm, admission)
-                .await
-                .map_err(map_provider_failure)?;
-            let raw = runtime
-                .run(BOOTSTRAP_BUSY_CMD.to_owned(), None)
-                .await
+            let raw = self
+                .run(
+                    cloud,
+                    connection,
+                    vm,
+                    admission,
+                    "box-drain",
+                    BOOTSTRAP_DRAIN_CMD,
+                )
+                .await?;
+            let parsed: BootstrapDrainOutput = serde_json::from_str(last_json_line(&raw)?)
                 .map_err(|error| CloudBoxError::BootstrapFailed(error.to_string()))?;
-            let line = last_json_line(&raw)?;
-            let parsed: BootstrapBusyOutput = serde_json::from_str(line)
-                .map_err(|error| CloudBoxError::BootstrapFailed(error.to_string()))?;
-            Ok(parsed.busy)
+            Ok(parsed.drained)
+        })
+    }
+
+    fn reopen<'a>(
+        &'a self,
+        cloud: Cloud,
+        connection: &'a CloudConnection,
+        vm: &'a str,
+        admission: &'a Admitted,
+    ) -> BoxFuture<'a, Result<(), CloudBoxError>> {
+        Box::pin(async move {
+            self.run(
+                cloud,
+                connection,
+                vm,
+                admission,
+                "box-reopen",
+                BOOTSTRAP_REOPEN_CMD,
+            )
+            .await
+            .map(|_| ())
         })
     }
 }
@@ -1085,6 +1143,13 @@ mod tests {
             _cause: RestCause,
         ) -> Result<(), Failure> {
             Ok(())
+        }
+        async fn rest(
+            &self,
+            _account: &CloudAccount,
+            _vm: &str,
+        ) -> Result<crate::workspaces::domain::BoxRest, Failure> {
+            Ok(crate::workspaces::domain::BoxRest::Resting)
         }
         async fn publish(
             &self,
@@ -1222,11 +1287,16 @@ mod tests {
             ));
         }
 
-        // Active work checker reads busy JSON.
-        let checker = ProviderActiveWorkChecker::new(vec![(Cloud::Boat, inner.clone(), None)]);
-        *inner.runtime_output.lock().unwrap() = r#"{"busy":true}"#.into();
-        assert!(checker
-            .has_active_work(Cloud::Boat, &connection, "vm-99", &provisioned.admission)
+        // The box gateway reads the drain's JSON.
+        let gateway = ProviderBoxGateway::new(vec![(Cloud::Boat, inner.clone(), None)]);
+        *inner.runtime_output.lock().unwrap() = r#"{"drained":false}"#.into();
+        assert!(!gateway
+            .drain(Cloud::Boat, &connection, "vm-99", &provisioned.admission)
+            .await
+            .unwrap());
+        *inner.runtime_output.lock().unwrap() = r#"{"drained":true}"#.into();
+        assert!(gateway
+            .drain(Cloud::Boat, &connection, "vm-99", &provisioned.admission)
             .await
             .unwrap());
 

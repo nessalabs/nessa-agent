@@ -224,7 +224,7 @@
         "methods": {
           "type": "array",
           "items": { "type": "string" },
-          "maxItems": 192,
+          "maxItems": 194,
           "description": "Registered product methods; permission is checked for every command."
         }
       },
@@ -8669,13 +8669,37 @@
           "minimum": 0,
           "description": "Background commands an agent started that have not ended."
         },
+        "appCalls": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "MCP App tool calls under way, whatever their agent is doing."
+        },
         "openTerminals": {
           "type": "integer",
           "minimum": 0,
           "description": "Terminals open, or still starting, whose program has not ended."
         }
       },
-      "required": ["busy", "runningConversations", "backgroundCommands", "openTerminals"]
+      "required": [
+        "busy",
+        "runningConversations",
+        "backgroundCommands",
+        "appCalls",
+        "openTerminals"
+      ]
+    },
+    "ServerDrainResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Result of server.drain: whether this gateway stopped admitting work because nothing ran. A Cloud Box is stopped only after a drained answer, and reopened (server.reopen) when the stop does not happen. Drained, it refuses or holds every new command and terminal until server.reopen or until it stops.",
+      "properties": {
+        "drained": {
+          "type": "boolean",
+          "description": "True when nothing ran and admission is now closed; false when something ran, and nothing changed."
+        },
+        "activity": { "$ref": "#/$defs/ServerActivityResult" }
+      },
+      "required": ["drained", "activity"]
     },
     "ServerReachResult": {
       "type": "object",
@@ -11807,12 +11831,13 @@
         "cloud_box_not_active",
         "cloud_box_active_work",
         "cloud_box_in_use",
+        "cloud_box_stopping",
         "cloud_box_admission_refused",
         "cloud_box_bootstrap_failed",
         "cloud_box_provider_failed",
         "cloud_box_storage_unavailable"
       ],
-      "description": "Typed refusal codes for persistent cloud gateway VM lifecycle operations. cloud_box_in_use: cloud.boxes.delete named a box some channel's new sessions start on (channel.setHome); nothing was deleted."
+      "description": "Typed refusal codes for persistent cloud gateway VM lifecycle operations. cloud_box_in_use: cloud.boxes.delete named a box some channel's new sessions start on (channel.setHome); nothing was deleted. cloud_box_stopping: the box was asked to stop and its cloud does not yet say whether it did; nothing was changed, and asking again shortly settles it."
     },
     "VmLifetimeMode": {
       "type": "string",

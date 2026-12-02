@@ -195,7 +195,7 @@ results for the other models. [Gateway model evidence](../reviews/gateway-covera
 | [Export a consistent backup cut](services/gateway/backup-export.md) | Direct model | 3 rules held; 10 states |
 | [Verify, quarantine and accept a backup](services/gateway/backup-restore.md) | Direct model | 3 rules held; 244 states |
 | [Call a gateway method from the CLI or MCP](services/gateway/call-a-method-from-the-cli-or-mcp.md) | Direct model | 5 rules held; 100 states |
-| [Put a persistent cloud gateway to sleep](services/gateway/cloud-box-sleep.md) | Direct model | 3 rules held; 52 states |
+| [Put a persistent cloud gateway to sleep](services/gateway/cloud-box-sleep.md) | Direct model | 5 rules held; 43 states |
 | [Conversation identity and deletion](services/gateway/conversation.md) | Direct model | 3 rules held; 22 states |
 | [Approve and activate a linked device](services/gateway/device-pairing.md) | Direct model | 4 rules held; 82 states |
 | [Admit a Drive turn and its tool calls](services/gateway/drive-tool-admission.md) | Direct model | 3 rules held; 80 states |

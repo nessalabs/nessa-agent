@@ -272,6 +272,8 @@ pub struct HistoryGeneration {
     pub generation: u64,
 }
 
+const SELECTION_CLAIM_ATTEMPTS: u32 = 8;
+
 /// Everything a plan read that a later write can make stale.
 ///
 /// A schedule-row change compares this token in one transaction: the history
@@ -1019,59 +1021,66 @@ impl ConversationService {
             change,
             id: request_id,
         };
-        let generation = store.history_generation(&id.to_string()).await?;
-        let (history, agent, model, causal) = match self.usage_limit_facts(id).await? {
-            Some(facts) => (
-                facts.history,
-                facts.agent,
-                facts.model,
-                facts.observed.map(|limit| limit.causal_execution),
-            ),
-            None => {
-                let record = super::load_conversation(self.inner.metadata.as_ref(), id)
-                    .await?
-                    .ok_or(ConversationError::NotFound)?;
-                (
-                    HistoryGeneration {
-                        incarnation: String::new(),
-                        position: 0,
-                        generation,
-                    },
-                    record
-                        .agent()
-                        .map(|agent| agent.name().to_owned())
-                        .unwrap_or_default(),
-                    record.model().as_str().to_owned(),
-                    None,
+        let mut attempts = 0;
+        loop {
+            attempts += 1;
+            let generation = store.history_generation(&id.to_string()).await?;
+            let (history, agent, model, causal) = match self.usage_limit_facts(id).await? {
+                Some(facts) => (
+                    facts.history,
+                    facts.agent,
+                    facts.model,
+                    facts.observed.map(|limit| limit.causal_execution),
+                ),
+                None => {
+                    let record = super::load_conversation(self.inner.metadata.as_ref(), id)
+                        .await?
+                        .ok_or(ConversationError::NotFound)?;
+                    (
+                        HistoryGeneration {
+                            incarnation: String::new(),
+                            position: 0,
+                            generation,
+                        },
+                        record
+                            .agent()
+                            .map(|agent| agent.name().to_owned())
+                            .unwrap_or_default(),
+                        record.model().as_str().to_owned(),
+                        None,
+                    )
+                }
+            };
+            let history = HistoryGeneration {
+                generation,
+                ..history
+            };
+            let standing = store.preference().await?;
+            let token = PlanToken {
+                history,
+                preference_revision: standing.revision,
+                agent,
+                model,
+            };
+            let claimed = store
+                .invalidate_usage_limit(
+                    request,
+                    &id.to_string(),
+                    causal.as_deref(),
+                    &token,
+                    actor.clone(),
+                    self.inner.clock.unix_milliseconds(),
                 )
+                .await?;
+            if claimed {
+                break;
             }
-        };
-        let history = HistoryGeneration {
-            generation,
-            ..history
-        };
-        let standing = store.preference().await?;
-        let token = PlanToken {
-            history,
-            preference_revision: standing.revision,
-            agent,
-            model,
-        };
-        if !store
-            .invalidate_usage_limit(
-                request,
-                &id.to_string(),
-                causal.as_deref(),
-                &token,
-                actor,
-                self.inner.clock.unix_milliseconds(),
-            )
-            .await?
-        {
-            return Err(match change {
-                SelectionChange::Model => ConversationError::ModelChangeUncertain,
-                SelectionChange::Agent => ConversationError::RequestConflict,
-            });
+            if attempts >= SELECTION_CLAIM_ATTEMPTS {
+                return Err(match change {
+                    SelectionChange::Model => ConversationError::ModelChangeUncertain,
+                    SelectionChange::Agent => ConversationError::RequestConflict,
+                });
+            }
         }
         // A crash can leave a pre-admission submitting row behind. Seal its
         // original command before Applied, even if the person switches back

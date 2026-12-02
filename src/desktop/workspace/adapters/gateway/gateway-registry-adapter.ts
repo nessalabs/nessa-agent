@@ -234,6 +234,7 @@ function messageOf(error: unknown, fallback: string): string {
 const REFUSAL_WORDS: Readonly<Record<string, string>> = {
   cloud_box_active_work:
     "Still at work: a chat, command or terminal runs here. Sleep it once that finishes.",
+  cloud_box_stopping: "Still going to sleep. Try again in a minute.",
   cloud_box_in_use:
     "A project starts its new sessions here. Switch it to This Mac in its Where it runs first.",
 }

@@ -617,7 +617,9 @@ import {
   prepareCloudBoxHost,
   publishBoxes,
   publishedAddress,
+  quickStops,
   seedBoxConfig,
+  slowStops,
   stopPublishing,
 } from "./lib/cloud-box-host.mjs"
 import { FAKE_BOAT_LOGIN, startFakeBoat } from "./lib/fake-boat.mjs"
@@ -2244,6 +2246,37 @@ async function traceWhileLive(run, failures) {
  * conversation's pane menu, and waits for its transcript to say it is drawn
  * that way.
  */
+async function unlockAfterRestart(run) {
+  const state = await run.client.vault
+    .status()
+    .then((status) => status.state)
+    .catch(() => null)
+  if (state !== "locked") return
+  await run.page
+    .locator('[data-vault-dialog="unlock"]')
+    .waitFor({ timeout: 15_000 })
+    .catch(() => {})
+  await unlockVault(run.page)
+}
+
+async function noDialogLeftOpen(page, failures) {
+  const open = page.locator('[data-slot="dialog-overlay"][data-state="open"]')
+  if (await waitFor(async () => (await open.count()) === 0, 3_000)) return
+  const named = await page
+    .locator(
+      '[role="dialog"][data-state="open"], [role="alertdialog"][data-state="open"]',
+    )
+    .first()
+    .evaluate(
+      (dialog) =>
+        dialog.getAttribute("aria-label") ??
+        dialog.querySelector('[data-slot="dialog-title"], h1, h2')?.textContent ??
+        dialog.className,
+    )
+    .catch(() => "unnamed")
+  failures.push(`the step left a dialog open: ${named}`)
+}
+
 async function chooseTranscriptView(run, label, failures) {
   const pane = run.page
     .locator(css.pane)
@@ -5776,6 +5809,15 @@ const steps = {
       (await run.page.locator(".provider-sign-in").count()) > 0
     )
       failures.push("the sign-in card stayed after the next message")
+    // A turn that worked replaces the refusal, so setup says what the
+    // machine says again.
+    if (step.after === "signIn") {
+      const said = await waitForReadiness(run, run.readinessBaseline)
+      if (said !== run.readinessBaseline)
+        failures.push(
+          `after a turn worked setup said ${said}, not ${run.readinessBaseline} as before the refusal`,
+        )
+    }
   },
 
   async permission(run, step, failures) {
@@ -6289,16 +6331,23 @@ const steps = {
     const seen = await send(run, run.main.id, text, failures)
     // The first try fails for a passing reason: the gateway says it will send
     // it again, and when, and the window says so above the message.
+    let marked
     const owed = await waitFor(async () => {
       const view = await run.client.conversation.read(run.main.id)
-      return view.messages.find(
+      marked ??= view.messages.find(
         (each) => !seen.has(each.executionId) && each.userText === text && each.retryOwed,
       )
+      return view.messages.find(
+        (each) =>
+          !seen.has(each.executionId) &&
+          each.userText === text &&
+          each.retryOwed &&
+          each.retryAtMs !== undefined,
+      )
     }, 30_000)
-    if (!owed)
+    if (!marked)
       failures.push("the passing failure was never marked as a retry the gateway owes")
-    else if (owed.retryAtMs === undefined)
-      failures.push("the owed retry carries no due time")
+    else if (!owed) failures.push("the owed retry never carried a due time")
     const bubble = run.page.locator('[data-role="user"]', { hasText: text })
     const caption = bubble.locator("[data-retry]")
     if (owed && !(await shows(run.page, "Retrying", 10_000)))
@@ -6398,6 +6447,12 @@ const steps = {
   },
 
   async signIn(run, step, failures) {
+    // Background turns on the same agent would replace the refusal being
+    // checked, so they are drained and held for the whole step.
+    await run.exclusive(() => signInWithEvidence(run, step, failures))
+  },
+
+  async signInRefusal(run, step, failures) {
     const text = prompt(run, step.expired ? STRESS.loginExpired : STRESS.signIn, step)
     const seen = await send(run, run.main.id, text, failures)
     const settledTurn = await settled(run, run.main.id, seen, text, "failed", failures)
@@ -7376,6 +7431,61 @@ const steps = {
             `the cloud was not asked for the box's address on each wake: ${boxEvents(root).join("; ")}`,
           )
         await shot("stable")
+        // A stop the cloud takes seconds to apply, and a wake asked for while
+        // it is under way (cloud-box-sleep.md): the wake waits until the VM
+        // reads at rest, so the earlier stop never lands on the woken box.
+        const listed = await run.client.wire.request("cloud.boxes.list", {})
+        const boxId = listed.boxes?.[0]?.boxId
+        if (!boxId) {
+          failures.push(`cloud.boxes.list named no box: ${JSON.stringify(listed)}`)
+          return
+        }
+        slowStops(root)
+        try {
+          const asleep = run.client.wire.request("cloud.boxes.sleep", { boxId })
+          if (
+            !(await waitFor(
+              async () => boxEvents(root).includes(`stop ${vm} asked`),
+              60_000,
+            ))
+          ) {
+            failures.push(
+              `the slow stop was never asked for: ${boxEvents(root).join("; ")}`,
+            )
+            return
+          }
+          const woken = run.client.wire.request("cloud.boxes.wake", { boxId })
+          const [slept, woke] = await Promise.allSettled([asleep, woken])
+          if (slept.status !== "fulfilled")
+            failures.push(`the slow sleep was refused: ${explain(slept.reason)}`)
+          if (woke.status !== "fulfilled")
+            failures.push(
+              `the wake during a slow stop was refused: ${explain(woke.reason)}`,
+            )
+        } finally {
+          quickStops(root)
+        }
+        const raced = boxEvents(root)
+        const applied = raced.lastIndexOf(`stop ${vm}`)
+        const reconnected = raced.lastIndexOf(`connect ${vm}`)
+        if (applied < 0 || reconnected < applied)
+          failures.push(
+            `the wake did not wait for the stop to take effect: ${raced.join("; ")}`,
+          )
+        // Past the time the slow stop takes: the woken box still runs.
+        await sleep(6_000)
+        if (!boxGatewayRunning(root, vm))
+          failures.push("the earlier stop landed on the woken box")
+        if (
+          !(await waitFor(
+            async () => (await status()) === "connected" && (await address()) === stable,
+            120_000,
+          ))
+        )
+          failures.push(
+            `after the slow stop and wake the box is ${await status()} at ${await address()}: ${await detail()}`,
+          )
+        await shot("slow-stop-woken")
         // The project goes back to this Mac first: a box a project starts on
         // is not deleted.
         await closeSettings(page)
@@ -18951,6 +19061,69 @@ async function pickerOffers(page, failures) {
   await page.mouse.move(1, 1)
 }
 
+/** The `signIn` step, run while no background turn is in flight. */
+async function signInWithEvidence(run, step, failures) {
+  // The machine holds a credential the agent then refuses, as an expired
+  // login does: setup says sign in until the credential changes or a turn
+  // works (docs/state/services/gateway/agent-sign-in-evidence.md).
+  run.readinessBaseline = await readiness(run)
+  const credential = agentCredentialsFile(run)
+  mkdirSync(dirname(credential), { recursive: true })
+  writeFileSync(credential, JSON.stringify({ stress: "refused" }))
+  try {
+    const before = await waitForReadiness(run, "ready")
+    if (before !== "ready")
+      failures.push(`with a credential on the machine setup said ${before}, not ready`)
+    await steps.signInRefusal(run, step, failures)
+    const refused = await waitForReadiness(run, "needs-authentication")
+    if (refused !== "needs-authentication")
+      failures.push(
+        `after a sign-in refusal setup said ${refused}, not needs-authentication`,
+      )
+    // Codex signs in with this file, so rewriting it is signing in again.
+    // Claude's turns here use the key the gateway holds, so a new file is
+    // not a new sign-in and the refusal still stands.
+    writeFileSync(credential, JSON.stringify({ stress: "signed in again" }))
+    const wanted = run.stack.agent === "codex" ? "ready" : "needs-authentication"
+    const again = await waitForReadiness(run, "ready")
+    if (again !== wanted)
+      failures.push(
+        `after the credentials file changed setup said ${again}, not ${wanted}`,
+      )
+  } finally {
+    rmSync(credential, { force: true })
+  }
+}
+
+/** Where the stack's agent keeps its credentials file under the gateway's home. */
+function agentCredentialsFile(run) {
+  const home = join(run.stack.gateway.directory, "home")
+  return run.stack.agent === "codex"
+    ? join(home, ".codex", "auth.json")
+    : join(home, ".claude", ".credentials.json")
+}
+
+/** What the gateway's own setup route says about the stack's agent now. */
+async function readiness(run) {
+  const response = await fetch(`${run.stack.gateway.url}/onboarding/agents`).catch(
+    (error) => ({ ok: false, status: error.message }),
+  )
+  return response.ok
+    ? (await response.json()).agents.find((each) => each.id === run.stack.agent)
+        ?.readiness
+    : `no answer (${response.status})`
+}
+
+/**
+ * The setup route's answer for the stack's agent, waited on until it says
+ * `wanted` or ten seconds pass. Returns the last answer.
+ */
+async function waitForReadiness(run, wanted) {
+  let said
+  await waitFor(async () => (said = await readiness(run)) === wanted, 10_000)
+  return said
+}
+
 /**
  * The gateway's machine probe, answered here: this stack's page is not an
  * origin it answers. `readiness` is read on every ask, so a step can change
@@ -21815,8 +21988,16 @@ await main(
             continue
           }
           run.failureConversationId = null
-          const entry = await reportStressStep(rep, { name, ...base }, step, (failures) =>
-            steps[step.kind](run, step, failures),
+          const entry = await reportStressStep(
+            rep,
+            { name, ...base },
+            step,
+            async (failures) => {
+              const restarts = run.restarts
+              await steps[step.kind](run, step, failures)
+              if (run.restarts !== restarts) await unlockAfterRestart(run)
+              await noDialogLeftOpen(run.page, failures)
+            },
           )
           if (!entry.ok) {
             stopped = `${name} did not hold`

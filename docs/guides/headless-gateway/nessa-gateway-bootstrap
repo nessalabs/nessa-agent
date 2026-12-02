@@ -12,19 +12,26 @@
 #     the one a Desktop app connects to any gateway with. credential is the
 #     box's own desktop surface credential (`nessa-panel`), which the server
 #     provisions on first start with the grants the local Desktop holds; never
-#     the owner token. Run again on the same VM, it prints the same credential.
+#     the owner token. Run again on the same VM, it prints the same credential,
+#     and admits work again on a gateway that was drained and kept running.
 #
 #   nessa-gateway-bootstrap status
-#     Starts both again after a wake and prints {"url":"wss://<host>"}. A quick
-#     tunnel gets a new address each time cloudflared starts, so this is what
-#     the box answers after every wake.
+#     Starts both again after a wake, admits work again on a gateway that
+#     was drained and kept running, and prints {"url":"wss://<host>"}. A
+#     quick tunnel gets a new address each time cloudflared starts, so this
+#     is what the box answers after every wake.
 #
-#   nessa-gateway-bootstrap busy
-#     Prints {"busy":true|false} from the server's `server.activity`, which
-#     counts every running conversation, background command and open terminal
-#     on the gateway, whoever started it. Any failure to ask is busy (fail
-#     closed, G5). A server this helper never started, or one that has exited,
-#     has nothing running: idle.
+#   nessa-gateway-bootstrap drain
+#     Prints {"drained":true|false} from the server's `server.drain`, which
+#     closes the whole gateway to new work only if nothing runs on it,
+#     whoever started it. The box is stopped only after a drained answer
+#     (docs/state/services/gateway/cloud-box-sleep.md). Any failure to ask
+#     is not drained (fail closed, G5). A server this helper never started,
+#     or one that has exited, runs nothing: drained.
+#
+#   nessa-gateway-bootstrap reopen
+#     Admits work again after a drain whose stop did not happen, and prints
+#     {"reopened":true}. A gateway that is not running has nothing to reopen.
 #
 # The helper starts both processes itself, detached, so it needs neither root
 # nor any init system: a box that woke from an archive has neither running
@@ -74,6 +81,15 @@ healthy() {
 
 call() {
   "${nessa}" call "$1" --params '{}' --credential-file "${owner_token}"
+}
+
+# Only this helper starts the gateway, and only when the box service asks
+# it to, so a drain kept in the gateway's memory lasts until the box stops
+# or the next status or reopen.
+reopen() {
+  if healthy; then
+    call server.reopen >/dev/null
+  fi
 }
 
 # Directories, and the vault passphrase the server unlocks with: made once,
@@ -151,6 +167,7 @@ app_url() {
 case "${cmd}" in
   create)
     ensure_running
+    reopen
     url="$(app_url)"
     credential=""
     [[ -r "${desktop_token}" ]] && credential="$(tr -d '\r\n' <"${desktop_token}")"
@@ -163,26 +180,31 @@ case "${cmd}" in
     ;;
   status)
     ensure_running
+    reopen
     jq -cn --arg url "$(app_url)" '{url: $url}'
     ;;
-  busy)
+  drain)
     if ! healthy; then
       if pid_alive gateway; then
-        printf '{"busy":true}\n'
+        printf '{"drained":false}\n'
       else
-        printf '{"busy":false}\n'
+        printf '{"drained":true}\n'
       fi
       exit 0
     fi
-    if activity="$(call server.activity)" \
-      && out="$(jq -c '{busy: (.busy != false)}' <<<"${activity}")"; then
+    if answer="$(call server.drain)" \
+      && out="$(jq -c '{drained: (.drained == true)}' <<<"${answer}")"; then
       printf '%s\n' "${out}"
     else
-      printf '{"busy":true}\n'
+      printf '{"drained":false}\n'
     fi
     ;;
+  reopen)
+    reopen
+    printf '{"reopened":true}\n'
+    ;;
   *)
-    echo "usage: $0 {create|status|busy}" >&2
+    echo "usage: $0 {create|status|drain|reopen}" >&2
     exit 2
     ;;
 esac
