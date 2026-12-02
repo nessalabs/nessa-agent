@@ -46,7 +46,7 @@ chats, never the person's.
 | --- | --- | --- |
 | Each key: made, live, revoked | the gateway (`credential.issue`, `credential.list`, `credential.revoke`) | Settings lists it from `credential.list` |
 | What a key may do | its grants, fixed when it is made: `server.read` (check Nessa is running), or with `conversation.read` and `conversation.write` (start and read its own chats) | Cedar checks them on every call |
-| Which credentials are outside keys | the principal id, `outside-app:<id>:<name>` | Linked devices skips them whatever their grants |
+| Which credentials are outside keys | the principal id, `outside-app:<request id>:<name>` | Linked devices skips them whatever their grants |
 | The secret | the first answer to the issue request, only | Settings shows it once; Done forgets it |
 | The dialog | Settings' reducer (`keyDialog`), stamped with a version | an answer for an older version is dropped |
 | The program's link | the program (`link`), stamped with a version | a handle for an older connect is closed unread |
@@ -68,7 +68,9 @@ stateDiagram-v2
 
 - **Make** sends `credential.issue` with a fresh request id. A refusal or an
   unanswered request keeps that id, so Make again retries the same issue and
-  never makes a second key; changing the name or scope starts a new one.
+  never makes a second key. Every field of the issue comes from the request
+  id, the name and the scope, so a retry is the same request to the gateway;
+  changing the name or scope starts a new one.
 - **The secret** is in the first answer only. A retry the gateway already
   answered says the key was made and its secret already shown, with Revoke
   as the way out.

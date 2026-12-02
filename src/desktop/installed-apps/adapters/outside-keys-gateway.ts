@@ -31,7 +31,6 @@ export interface OutsideKeysGateway {
 
 export function outsideKeysGateway(
   connected: () => Promise<OutsideKeysClient>,
-  newId: () => string = () => crypto.randomUUID(),
 ): OutsideKeysGateway {
   return {
     async list() {
@@ -41,7 +40,7 @@ export function outsideKeysGateway(
     async make(name, scope, requestId) {
       const client = await connected()
       const session = await client.auth.session()
-      const principalId = outsidePrincipal(newId(), name)
+      const principalId = outsidePrincipal(requestId, name)
       const result = await client.credentials.issue({
         requestId,
         principal: { id: principalId, kind: "integration" },

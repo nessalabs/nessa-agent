@@ -14,17 +14,14 @@ function client(answer: object) {
 
 it("issues an integration key on this gateway with the scope's grants", async () => {
   const { fake, issue } = client({ credential: { id: "c1" }, secret: "s" })
-  const made = await outsideKeysGateway(
-    async () => fake,
-    () => "p1",
-  ).make("Board", "chats", "req")
+  const made = await outsideKeysGateway(async () => fake).make("Board", "chats", "req")
   expect(made).toEqual({ credentialId: "c1", secret: "s" })
   expect(issue).toHaveBeenCalledWith({
     requestId: "req",
-    principal: { id: "outside-app:p1:Board", kind: "integration" },
+    principal: { id: "outside-app:req:Board", kind: "integration" },
     membership: {
-      id: "outside-app:p1:Board",
-      principalId: "outside-app:p1:Board",
+      id: "outside-app:req:Board",
+      principalId: "outside-app:req:Board",
       organizationId: "org",
       role: "member",
       state: "active",
@@ -45,4 +42,12 @@ it("says no secret when the gateway answered this request before", async () => {
   ).toEqual({
     credentialId: "c1",
   })
+})
+
+it("sends the same issue for a retry of the same request", async () => {
+  const { fake, issue } = client({ credential: { id: "c1" }, secret: "s" })
+  const gateway = outsideKeysGateway(async () => fake)
+  await gateway.make("Board", "chats", "req")
+  await gateway.make("Board", "chats", "req")
+  expect(issue.mock.calls[1]).toEqual(issue.mock.calls[0])
 })
