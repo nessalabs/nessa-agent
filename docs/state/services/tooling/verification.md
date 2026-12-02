@@ -5,7 +5,7 @@ kind: guide
 status: reference
 summary: Choose catalog, model, scripted, browser and provider checks by the behavior they exercise.
 parent: tooling
-sourceRevision: "ee7fb600b4092b626316ee05e01895f9891c0bad"
+sourceRevision: "894af5e1dca36dd998c45aac7b03f8c71a9ec54a"
 sources:
   - package.json
   - scripts/check-changed.mjs
@@ -265,6 +265,14 @@ plans, changed script wrappers, filesystem test inputs, desktop helper inputs,
 and the protocol output inventory. Hosted ownership of the frontend and cloud
 test suites is unchanged. Check selection is a tooling contract, not a product
 lifecycle; this review does not requalify browser evidence or product models.
+
+The review at the recorded checkpoint compared every listed source since the
+previous one. It covers the root pre-push wrapper, the pinned pnpm install
+retry, the merge queue plan and its skip rules, the shared `main` concurrency
+group, the `state-models` job, the product answer-shapes output and the
+source-comment lint. The added browser and stress steps in `local-auth.yml`,
+`run-all.mjs` and the desktop checklist are inventory changes owned by their
+guides; this page does not restate them.
 
 
 ## Reader-quality correction (2026-11-03)
