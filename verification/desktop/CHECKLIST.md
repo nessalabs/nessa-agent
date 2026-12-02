@@ -1552,6 +1552,14 @@ publish, and refuses nothing the gateway would judge.
   `mcp-servers-gateway.mjs --only done-when` (needs the agent signed in on the
   machine). "Once" depends on #418's fix (#421) being in the tree.
 
+- [ ] **The style writer types like the composer.** In How agents talk, the
+  Your own writer's field draws at `--desktop-text-read` with a 1.55 line
+  height and 12px × 14px padding, never smaller than the dialog's description;
+  40 lines keep it within 40% of the window, scrolling inside, with Save still
+  in the window. _Check:_ [`style-writer.mjs`](scripts/style-writer.mjs), both
+  engines, over the production control and an in-memory gateway
+  (`fixtures/style-writer/`).
+
 ## Icon buttons (#632)
 
 One component, `ui/icon-button.tsx`, draws every icon-only control outside
