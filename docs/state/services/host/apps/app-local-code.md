@@ -60,7 +60,7 @@ stateDiagram-v2
     [*] --> Granted: Install pressed in this computer's dialog
     NotGranted --> Granted: Settings switch on, Yes in the dialog
     Granted --> Revoking: Settings switch off
-    Revoking --> NotGranted: app stopped, credential removed and revoked
+    Revoking --> NotGranted: grant written away, credential removed, app stopped
     Granted --> NotGranted: new bytes installed from elsewhere
     state Granted {
         [*] --> Off
@@ -81,10 +81,10 @@ stateDiagram-v2
   program?", with what that program can do) and grants the bytes that dialog
   named; the app is stopped first, so it starts again under the new grant.
   Settings then hands it a credential.
-- **Turned off**: Nessa stops the app, removes its credential file and
-  writes the grant away; Settings revokes its credentials at the gateway.
-  The app host also watches the file, so a program still running ends by
-  itself.
+- **Turned off**: Nessa writes the grant away first, then removes the
+  credential file and stops the app; Settings revokes its credentials at the
+  gateway. The app host watches the file, so a program still running ends by
+  itself even when the stop times out.
 - Every change is kept in the grants audit journal (see
   [app desktop grants](app-desktop-grants.md#audit)).
 - **Uninstall**: stops the app, removes the launcher and its grants, and
