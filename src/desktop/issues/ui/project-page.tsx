@@ -423,7 +423,7 @@ function useTabLabel(
   )
   if (tab.kind === "tasks") return { text: "Tasks", icon: <PlaceGlyph name="issues" /> }
   if (tab.kind === "chats") return { text: "Chats", icon: <DesktopIcon name="search" /> }
-  if (tab.kind === "new") return { text: "New tab", icon: <DesktopIcon name="add" /> }
+  if (tab.kind === "new") return { text: "New tab", icon: <DesktopIcon name="newTab" /> }
   if (tab.kind === "task") {
     const card: IssueCard | undefined = Object.hasOwn(copy.held, tab.issueId)
       ? copy.held[tab.issueId]
