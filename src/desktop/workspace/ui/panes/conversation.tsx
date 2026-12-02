@@ -25,7 +25,7 @@ import { Transcript } from "../transcript/transcript"
 import { useComposerVoice, VoiceDock } from "../../../voice"
 import { useComposerAccess } from "./composer-access"
 import { useComposerImages } from "./composer-images"
-import { ConversationTray } from "../tray/conversation-tray"
+import { ChatTray } from "../tray/chat-tray"
 import "./conversation.css"
 
 /** The docked composer is always a card; only a home opens into a page. */
@@ -177,7 +177,7 @@ export const Conversation = memo(function Conversation({
         jumpSlot={jumpSlot}
       />
       <div className="workspace-dock" data-split-keeps="foot">
-        <ConversationTray key={sessionId} sessionId={sessionId} jumpSlot={setJumpSlot} />
+        <ChatTray key={sessionId} sessionId={sessionId} jumpSlot={setJumpSlot} />
         <ConversationVoice sessionId={sessionId} />
         <DockComposer sessionId={sessionId} />
       </div>

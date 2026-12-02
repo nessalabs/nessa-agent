@@ -11,7 +11,7 @@ import { PlanSteps, planProgress } from "@nessa-ui/react/plan-steps"
 import { ProgressRing } from "@nessa-ui/react/progress-ring"
 import { useRememberedTranscript } from "../../adapters/store/remembered-session"
 import type { AgentPlan } from "../../model/agent-plan"
-import "./conversation-tray.css"
+import "./chat-tray.css"
 
 const PLAN = "plan"
 
@@ -22,7 +22,7 @@ const PLAN = "plan"
  * next time they open the chat. `jumpSlot` receives the row's right end, where
  * the transcript puts its way back to the latest while the tray shows.
  */
-export const ConversationTray = memo(function ConversationTray({
+export const ChatTray = memo(function ChatTray({
   sessionId,
   jumpSlot,
 }: {
