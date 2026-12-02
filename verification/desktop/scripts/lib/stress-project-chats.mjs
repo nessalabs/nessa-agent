@@ -1,4 +1,23 @@
-export function projectChatWitness({ projectSelector, openedTab, said, css, captured }) {
+export function projectChatWitness({
+  projectSelector,
+  openedTab,
+  said,
+  css,
+  captured,
+  arm,
+}) {
+  if (arm) {
+    const observation = { sample: null, stop: () => observer.disconnect() }
+    const observer = new MutationObserver(() => {
+      const sample = projectChatWitness({ projectSelector, openedTab, said, css })
+      if (sample) {
+        observation.sample = sample
+        observation.stop()
+      }
+    })
+    observer.observe(document.body, { attributes: true, childList: true, subtree: true })
+    return observation
+  }
   const [project, ...otherProjects] = document.querySelectorAll(projectSelector)
   if (!project || otherProjects.length) return false
   const [selected, ...otherSelected] = project.querySelectorAll(
@@ -28,21 +47,24 @@ export function projectChatWitness({ projectSelector, openedTab, said, css, capt
   if (!transcript || otherTranscripts.length) return false
   if (captured) {
     if (transcript !== captured) return false
-    const [bubble, ...otherBubbles] = [
+    const [text, ...otherText] = [
       ...transcript.querySelectorAll(
-        `${css.message}[data-role="user"] .workspace-bubble`,
+        `${css.message}[data-role="user"] .workspace-bubble > p`,
       ),
     ].filter((each) => each.textContent?.trim() === said)
     const exposed = (el) =>
       el &&
       !el.closest('[inert], [aria-hidden="true"]') &&
       el.checkVisibility({ opacityProperty: true, visibilityProperty: true })
-    if (otherBubbles.length || ![selected, transcript, bubble].every(exposed))
-      return false
+    if (otherText.length || ![selected, transcript, text].every(exposed)) return false
+    const bubble = text.parentElement
     const box = bubble.getBoundingClientRect()
-    return bubble.contains(
-      document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2),
+    if (
+      !bubble.contains(
+        document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2),
+      )
     )
+      return false
   }
 
   const laidOut = (el) => Boolean(el?.getClientRects().length)

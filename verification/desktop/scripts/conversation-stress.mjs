@@ -10410,17 +10410,21 @@ const steps = {
       }
       await earlier.and(project.locator(`[data-chat="${opening}"]`)).click()
       const openedTab = `chat:${opening}`
-      await project
-        .locator(`.project-peek[data-peek="${opening}"]`)
-        .getByRole("button", { name: "Open as a tab", exact: true })
-        .click({ timeout: 10_000 })
       const target = { projectSelector, openedTab, said, css }
-      const deadline = performance.now() + 10_000
+      const watch = await page.evaluateHandle(projectChatWitness, {
+        ...target,
+        arm: true,
+      })
       let layout
       let captured
       let exposed
       try {
-        layout = await page.waitForFunction(projectChatWitness, target, {
+        await project
+          .locator(`.project-peek[data-peek="${opening}"]`)
+          .getByRole("button", { name: "Open as a tab", exact: true })
+          .click({ timeout: 10_000 })
+        const deadline = performance.now() + 10_000
+        layout = await page.waitForFunction((watch) => watch.sample, watch, {
           timeout: 10_000,
         })
         const geometry = await layout.evaluate((sample) => sample.failures)
@@ -10434,7 +10438,9 @@ const steps = {
               { ...target, captured },
               { timeout: remaining },
             )
-          if (!exposed)
+          if (exposed)
+            failures.push(...(await exposed.evaluate((sample) => sample.failures)))
+          else
             failures.push(
               `the transcript for ${openedTab} did not expose its fixture message`,
             )
@@ -10447,9 +10453,16 @@ const steps = {
             : `Open as a tab did not render the transcript for ${openedTab} in its focused pane (front: ${await front()})`,
         )
       } finally {
-        await exposed?.dispose()
-        await captured?.dispose()
-        await layout?.dispose()
+        try {
+          await watch.evaluate((observation) => observation.stop())
+        } finally {
+          await Promise.all([
+            exposed?.dispose(),
+            captured?.dispose(),
+            layout?.dispose(),
+            watch.dispose(),
+          ])
+        }
       }
       const opened = await tabIds()
       if (opened.includes("chats"))

@@ -17,7 +17,7 @@ function fixture(t) {
               <button aria-label="Pane Actions"></button>
               <div id="transcript" class="workspace-transcript" data-transcript-view="detailed" data-top="1">
                 <div class="workspace-message" data-role="user">
-                  <div id="message" class="workspace-bubble">fixture message</div>
+                  <div class="workspace-bubble"><p id="message">fixture message</p></div>
                 </div>
               </div>
             </article>
@@ -58,13 +58,14 @@ function fixture(t) {
   const witness = dom.window.eval(`(${projectChatWitness})`)
   return {
     at: (selector) => document.querySelector(selector),
-    read: (captured) =>
+    read: (captured, arm) =>
       witness({
         projectSelector: '.project-page[data-project="target"]',
         openedTab: "chat:mine",
         said: "fixture message",
         css,
         captured,
+        arm,
       }),
   }
 }
@@ -125,6 +126,12 @@ test("a missing, hidden, covered, or duplicate message cannot supply transcript 
   message.style.visibility = "hidden"
   assert.equal(exposed(), false)
   message.style.visibility = ""
+  message.style.opacity = "0"
+  assert.equal(exposed(), false)
+  message.style.opacity = ""
+  message.setAttribute("aria-hidden", "true")
+  assert.equal(exposed(), false)
+  message.removeAttribute("aria-hidden")
   at("main").setAttribute("inert", "")
   assert.equal(exposed(), false)
   at("main").removeAttribute("inert")
@@ -135,7 +142,7 @@ test("a missing, hidden, covered, or duplicate message cannot supply transcript 
   message.after(duplicate)
   assert.equal(exposed(), false)
   duplicate.remove()
-  assert.equal(exposed(), true)
+  assert.equal(exposed().failures.length, 0)
 })
 
 test("confirmation waits for the same transcript even after its geometry was sampled", (t) => {
@@ -153,29 +160,34 @@ test("confirmation waits for the same transcript even after its geometry was sam
   at("main").setAttribute("data-covering", "")
   assert.equal(read(transcript), false)
   at("main").removeAttribute("data-covering")
-  assert.equal(read(transcript), true)
+  assert.equal(read(transcript).failures.length, 0)
+  transcript.dataset.top = "49"
+  assert.match(read(transcript).failures[0], /starts 49 px below/)
   transcript.replaceWith(transcript.cloneNode(true))
   assert.equal(read(transcript), false)
 })
 
-test("the first mounted geometry is retained independently of later visibility or repairs", (t) => {
+test("an armed observer retains bad mount geometry before the next visible state", async (t) => {
   const { at, read } = fixture(t)
   const transcript = at("#transcript")
   const pane = at("#pane")
   transcript.remove()
   assert.equal(read(), false)
+  const watch = read(undefined, true)
+  t.after(watch.stop)
   transcript.style.visibility = "hidden"
   transcript.dataset.height = "0"
   transcript.dataset.top = "49"
   pane.append(transcript)
-  const bad = read()
+  await Promise.resolve()
+  const bad = watch.sample
   assert.equal(bad.failures.length, 2)
   assert.match(bad.failures[0], /box collapsed to 100 × 0 px/)
   assert.match(bad.failures[1], /starts 49 px below/)
   transcript.dataset.height = "20"
   transcript.dataset.top = "1"
   transcript.style.visibility = ""
-  assert.equal(read(bad.transcript), true)
+  assert.equal(read(bad.transcript).failures.length, 0)
   assert.equal(read().failures.length, 0)
   assert.match(bad.failures[1], /starts 49 px below/)
 })
