@@ -2,7 +2,7 @@
 use super::*;
 use crate::application::{
     ArtifactReadError, ArtifactState, AttachmentArtifacts, AttachmentDependencies,
-    AttachmentLimits, AttachmentService, ReleaseError, ReleaseRequest,
+    AttachmentLimits, AttachmentService, ReleaseError, ReleaseRequest, ReleaseScope,
 };
 use crate::infrastructure::DurableAttachmentAudit;
 use crate::test_support::Fixture;
@@ -52,7 +52,7 @@ async fn manifests_keep_the_exact_stored_lifetime_across_restart_and_reupload() 
         .release(
             hold.organization_id(),
             hold.conversation_id(),
-            None,
+            ReleaseScope::AllBut(&[]),
             &release_evidence(),
         )
         .await
@@ -189,7 +189,7 @@ async fn a_tombstone_for_one_conversation_never_grants_shared_bytes_to_another()
         .release(
             first.organization_id(),
             first.conversation_id(),
-            None,
+            ReleaseScope::AllBut(&[]),
             &release_evidence(),
         )
         .await
@@ -227,7 +227,7 @@ async fn a_conflicting_retirement_archive_blocks_reupload_without_replacing_meta
         .release(
             hold.organization_id(),
             hold.conversation_id(),
-            None,
+            ReleaseScope::AllBut(&[]),
             &release_evidence(),
         )
         .await
@@ -335,7 +335,7 @@ async fn an_uncertain_retirement_does_not_publish_a_manifest_until_directory_syn
         .release(
             hold.organization_id(),
             hold.conversation_id(),
-            None,
+            ReleaseScope::AllBut(&[]),
             &release_evidence(),
         )
         .await
@@ -376,7 +376,7 @@ async fn an_uncertain_retirement_does_not_publish_a_manifest_until_directory_syn
         .release(
             hold.organization_id(),
             hold.conversation_id(),
-            None,
+            ReleaseScope::AllBut(&[]),
             &release_evidence(),
         )
         .await
@@ -404,7 +404,7 @@ async fn an_uncertain_archive_move_creates_no_fresh_pending_registration() {
         .release(
             hold.organization_id(),
             hold.conversation_id(),
-            None,
+            ReleaseScope::AllBut(&[]),
             &release_evidence(),
         )
         .await
@@ -525,7 +525,7 @@ async fn a_same_process_retry_confirms_uncertain_archive_durability_before_fresh
         .release(
             hold.organization_id(),
             hold.conversation_id(),
-            None,
+            ReleaseScope::AllBut(&[]),
             &release_evidence(),
         )
         .await
@@ -620,7 +620,7 @@ async fn an_identical_retired_archive_is_idempotent_but_an_active_archive_is_ref
         .release(
             hold.organization_id(),
             hold.conversation_id(),
-            None,
+            ReleaseScope::AllBut(&[]),
             &release_evidence(),
         )
         .await
@@ -692,7 +692,7 @@ async fn an_unrelated_corrupt_primary_prevents_live_manifest_without_releasing_i
         .release(
             first.organization_id(),
             first.conversation_id(),
-            None,
+            ReleaseScope::AllBut(&[]),
             &release_evidence(),
         )
         .await
@@ -964,7 +964,7 @@ async fn mixed_media_digest_cleanup_keeps_all_original_retirements_in_actual_dur
                     .release(
                         first.organization_id(),
                         first.conversation_id(),
-                        None,
+                        ReleaseScope::AllBut(&[]),
                         &original_release,
                     )
                     .await
@@ -1073,7 +1073,7 @@ async fn mixed_media_digest_cleanup_keeps_all_original_retirements_in_actual_dur
                 .release(
                     first.organization_id(),
                     first.conversation_id(),
-                    None,
+                    ReleaseScope::AllBut(&[]),
                     &original_release,
                 )
                 .await
@@ -1413,7 +1413,7 @@ async fn cleanup_distinguishes_active_unrelated_and_candidate_uncertain_retentio
                         .release(
                             hold.organization_id(),
                             hold.conversation_id(),
-                            None,
+                            ReleaseScope::AllBut(&[]),
                             &release_evidence(),
                         )
                         .await
@@ -1443,7 +1443,7 @@ async fn cleanup_distinguishes_active_unrelated_and_candidate_uncertain_retentio
                         .release(
                             hold.organization_id(),
                             hold.conversation_id(),
-                            None,
+                            ReleaseScope::AllBut(&[]),
                             &release_evidence(),
                         )
                         .await

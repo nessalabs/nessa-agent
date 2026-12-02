@@ -69,4 +69,14 @@ export const probes = [
     expectedRules: ["NothingAfterDelete"],
     mutate: (spec) => spec.replace("LET fresh == ~deleted /\\ disk", "LET fresh == disk"),
   },
+  {
+    document: bytes,
+    name: "Let go of every hold when the conversation closes",
+    expectedRules: ["RecordedIsHeld"],
+    mutate: (spec) =>
+      spec.replace(
+        "  /\\ holds' = {h \\in holds : h.v \\in recorded}\n",
+        "  /\\ holds' = {}\n",
+      ),
+  },
 ]

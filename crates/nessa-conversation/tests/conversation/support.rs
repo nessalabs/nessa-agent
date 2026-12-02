@@ -1734,6 +1734,26 @@ impl ConversationAttachments for MemoryAttachments {
             Ok(())
         })
     }
+    fn release_all_but<'a>(
+        &'a self,
+        release: AttachmentRelease,
+        kept: &'a [nessa_sdk::application::agent_execution::sessions::PublishedFile],
+    ) -> ConversationFuture<'a, ()> {
+        Box::pin(async move {
+            let kept: Vec<(String, u64)> = kept
+                .iter()
+                .map(|file| (file.digest().to_hex(), file.size()))
+                .collect();
+            self.files
+                .lock()
+                .unwrap()
+                .retain(|(conversation, held, bytes)| {
+                    *conversation != release.conversation_id
+                        || kept.contains(&(held.clone(), bytes.len() as u64))
+                });
+            self.release(release).await
+        })
+    }
     fn release_file<'a>(
         &'a self,
         release: AttachmentRelease,

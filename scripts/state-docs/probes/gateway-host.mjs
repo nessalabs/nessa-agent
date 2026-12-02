@@ -868,4 +868,20 @@ export const probes = [
         "/\\ owed' = owed \\cap {g \\in {FileOf[p] : p \\in Removed(f)} :",
       ),
   },
+  {
+    document: "gateway-model-change-settle",
+    name: "Open an agent without settling a pending model change",
+    expectedRules: ["NoWrongModelOpen"],
+    mutate: (spec) =>
+      spec.replace(
+        '  /\\ LET settled == IF req = "pending" THEN sdk ELSE meta',
+        "  /\\ LET settled == meta",
+      ),
+  },
+  {
+    document: "gateway-model-change-settle",
+    name: "Answer uncertain on the first refused usage-limit claim",
+    expectedRules: ["AppliedIsAnsweredApplied"],
+    mutate: (spec) => spec.replace("  /\\ tries = Attempts\n", "  /\\ tries >= 1\n"),
+  },
 ]

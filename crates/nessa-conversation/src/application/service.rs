@@ -113,8 +113,8 @@ use nessa_sdk::application::agent_execution::{
         ProviderIdentity, ProviderOperationStage, SessionConfigurationKind,
     },
     sessions::{
-        CommittedSession, InvocationRecord, LeaseRecordError, MessageCommitClock, SessionManager,
-        SessionSnapshot, SessionStorage, SessionStorageLease, StorageError,
+        CommittedSession, InvocationRecord, LeaseRecordError, MessageCommitClock, PublishedFile,
+        SessionManager, SessionSnapshot, SessionStorage, SessionStorageLease, StorageError,
     },
 };
 use nessa_sdk::domain::agent_execution::{
@@ -7594,16 +7594,46 @@ impl ConversationService {
         let Some(attachments) = &self.inner.attachments else {
             return Ok(());
         };
+        let listed = self.published_files(id).await?;
         attachments
-            .release(AttachmentRelease {
-                organization_id: caller.organization_id.clone(),
-                conversation_id: id.clone(),
-                cause: AttachmentReleaseCause::ConversationClosed,
-                initiator_principal_id: caller.principal_id.clone(),
-                initiator_surface_id: caller.surface_id.clone(),
-                correlation_id: caller.action_id.clone(),
-            })
+            .release_all_but(
+                AttachmentRelease {
+                    organization_id: caller.organization_id.clone(),
+                    conversation_id: id.clone(),
+                    cause: AttachmentReleaseCause::ConversationClosed,
+                    initiator_principal_id: caller.principal_id.clone(),
+                    initiator_surface_id: caller.surface_id.clone(),
+                    correlation_id: caller.action_id.clone(),
+                },
+                &listed,
+            )
             .await
+    }
+
+    async fn published_files(
+        &self,
+        id: &ConversationId,
+    ) -> Result<Vec<PublishedFile>, ConversationError> {
+        let Some((committed, _)) = self.committed_if_present_with_order(id).await? else {
+            return Ok(Vec::new());
+        };
+        if !matches!(
+            committed.state(),
+            nessa_sdk::application::agent_execution::sessions::CommittedViewState::Complete
+                | nessa_sdk::application::agent_execution::sessions::CommittedViewState::CompleteEmpty
+        ) {
+            return Err(ConversationError::Unavailable);
+        }
+        Ok(committed
+            .snapshot()
+            .map(|snapshot| {
+                snapshot
+                    .artifacts
+                    .iter()
+                    .map(|record| record.file.clone())
+                    .collect()
+            })
+            .unwrap_or_default())
     }
 
     /// Join `stop` for at most the owner's stop budget. Past that, this

@@ -2245,6 +2245,37 @@ async function traceWhileLive(run, failures) {
  * conversation's pane menu, and waits for its transcript to say it is drawn
  * that way.
  */
+async function unlockAfterRestart(run) {
+  const state = await run.client.vault
+    .status()
+    .then((status) => status.state)
+    .catch(() => null)
+  if (state !== "locked") return
+  await run.page
+    .locator('[data-vault-dialog="unlock"]')
+    .waitFor({ timeout: 15_000 })
+    .catch(() => {})
+  await unlockVault(run.page)
+}
+
+async function noDialogLeftOpen(page, failures) {
+  const open = page.locator('[data-slot="dialog-overlay"][data-state="open"]')
+  if (await waitFor(async () => (await open.count()) === 0, 3_000)) return
+  const named = await page
+    .locator(
+      '[role="dialog"][data-state="open"], [role="alertdialog"][data-state="open"]',
+    )
+    .first()
+    .evaluate(
+      (dialog) =>
+        dialog.getAttribute("aria-label") ??
+        dialog.querySelector('[data-slot="dialog-title"], h1, h2')?.textContent ??
+        dialog.className,
+    )
+    .catch(() => "unnamed")
+  failures.push(`the step left a dialog open: ${named}`)
+}
+
 async function chooseTranscriptView(run, label, failures) {
   const pane = run.page
     .locator(css.pane)
@@ -21945,8 +21976,16 @@ await main(
             continue
           }
           run.failureConversationId = null
-          const entry = await reportStressStep(rep, { name, ...base }, step, (failures) =>
-            steps[step.kind](run, step, failures),
+          const entry = await reportStressStep(
+            rep,
+            { name, ...base },
+            step,
+            async (failures) => {
+              const restarts = run.restarts
+              await steps[step.kind](run, step, failures)
+              if (run.restarts !== restarts) await unlockAfterRestart(run)
+              await noDialogLeftOpen(run.page, failures)
+            },
           )
           if (!entry.ok) {
             stopped = `${name} did not hold`
