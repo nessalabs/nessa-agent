@@ -9,7 +9,7 @@ export const probes = [
   },
   {
     document,
-    name: "Answer a transfer to someone other than its owner",
+    name: "Answer a transfer to a connection other than its own",
     expectedRules: ["NoBreach"],
     mutate: (spec) =>
       spec.replace(
@@ -52,6 +52,16 @@ export const probes = [
       spec.replace(
         "    /\\ uses' = [uses EXCEPT ![t] = 1]\n    /\\ Ended(t)",
         "    /\\ uses' = [uses EXCEPT ![t] = 1]\n    /\\ UNCHANGED <<st, own, got, bad, content>>",
+      ),
+  },
+  {
+    document,
+    name: "Close a connection and keep its transfers",
+    expectedRules: ["HeldByOpenConnection"],
+    mutate: (spec) =>
+      spec.replace(
+        "    /\\ st' = [t \\in Ids |-> IF own[t] = o THEN \"none\" ELSE st[t]]\n    /\\ own' = [t \\in Ids |-> IF own[t] = o THEN NoConn ELSE own[t]]\n    /\\ got' = [t \\in Ids |-> IF own[t] = o THEN 0 ELSE got[t]]\n    /\\ bad' = [t \\in Ids |-> IF own[t] = o THEN FALSE ELSE bad[t]]\n    /\\ content' = [t \\in Ids |-> IF own[t] = o THEN \"reviewed\" ELSE content[t]]\n    /\\ UNCHANGED <<installed, breach, uses>>",
+        "    /\\ UNCHANGED <<st, own, got, bad, content, installed, breach, uses>>",
       ),
   },
 ]

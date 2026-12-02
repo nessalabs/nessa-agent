@@ -6,7 +6,7 @@ use super::*;
 use crate::installed_apps::application::{
     AppsAudit, AppsRecord, AuditUnavailable, InstalledApps,
 };
-use crate::installed_apps::infrastructure::{CedarTransferPolicyEvaluator, SqliteAppStore};
+use crate::installed_apps::infrastructure::SqliteAppStore;
 
 /// The apps audit; refuses every record while `.1` is set.
 #[derive(Default)]
@@ -22,10 +22,6 @@ impl AppsAudit for Kept {
     }
 }
 
-fn transfer_policy() -> Arc<CedarTransferPolicyEvaluator> {
-    Arc::new(CedarTransferPolicyEvaluator::new().unwrap())
-}
-
 fn apps() -> (tempfile::TempDir, Arc<InstalledApps>, Arc<Kept>) {
     let folder = tempfile::tempdir().unwrap();
     let root = folder.path().join("private");
@@ -34,7 +30,7 @@ fn apps() -> (tempfile::TempDir, Arc<InstalledApps>, Arc<Kept>) {
     let kept = Arc::new(Kept::default());
     (
         folder,
-        Arc::new(InstalledApps::new(Box::new(store), kept.clone(), transfer_policy())),
+        Arc::new(InstalledApps::new(Box::new(store), kept.clone())),
         kept,
     )
 }
@@ -53,12 +49,18 @@ fn payload(message: OutgoingMessage) -> Value {
     response.payload.unwrap()
 }
 
+/// The state one socket connection serves with: its own held transfers.
+fn connected(mut state: ProductRouteState) -> ProductRouteState {
+    crate::product::installed_apps::attach_transfers(&mut state);
+    state
+}
+
 async fn owner(grants: &[&str], role: MembershipRole) -> (ProductRouteState, AuthenticatedSession, Arc<Kept>, tempfile::TempDir) {
     let (folder, apps, kept) = apps();
     let (state, authority) = fixture(role);
     *authority.snapshot.lock().unwrap() =
         snapshot_with(role, MembershipStatus::Active, grants);
-    let state = state.with_apps(apps);
+    let state = connected(state.with_apps(apps));
     let session = authenticate(&state).await;
     (state, session, kept, folder)
 }
@@ -354,6 +356,23 @@ async fn a_page_past_one_frame_goes_in_parts_and_installs_only_as_reviewed() {
         owner(&["credential.manage"], MembershipRole::Admin).await;
     let page = format!("<!doctype html><title>Big</title>{}", "x".repeat(300 * 1024));
     let page_transfer = sent(&state, &session, page.as_bytes()).await;
+    let another_connection = connected(state.clone());
+    assert_eq!(
+        code_of(
+            dispatch(
+                &another_connection,
+                &session,
+                with(
+                    "0",
+                    "apps.starter",
+                    json!({ "appId": "big", "packageVersion": "1.0.0", "pageTransfer": page_transfer }),
+                ),
+            )
+            .await
+        ),
+        "app_transfer_not_found",
+        "another connection of the same owner cannot name it",
+    );
     let made = payload(
         dispatch(
             &state,
@@ -595,7 +614,6 @@ mod credentials {
         let apps = InstalledApps::new(
             Box::new(SqliteAppStore::open(&root.join("apps.sqlite3")).unwrap()),
             kept.clone(),
-            transfer_policy(),
         )
         .with_credentials(store.clone());
         let (state, authority) = super::fixture(MembershipRole::Admin);
@@ -604,7 +622,7 @@ mod credentials {
             MembershipStatus::Active,
             &["credential.manage"],
         );
-        let state = state.with_apps(Arc::new(apps));
+        let state = connected(state.with_apps(Arc::new(apps)));
         let session = authenticate(&state).await;
         Fixture {
             state,

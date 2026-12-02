@@ -1,40 +1,17 @@
 //! Each transition of docs/state/services/gateway/app-package-transfer.md,
 //! against the store itself and a clock the test moves.
+use std::sync::Arc;
 use std::time::Duration;
 
 use tokio::time::Instant;
 
 use sha2::{Digest, Sha256};
 
-use std::sync::Arc;
-
 use super::*;
-use crate::installed_apps::infrastructure::CedarTransferPolicyEvaluator;
 
-fn owner(principal: &str) -> TransferOwner {
-    TransferOwner {
-        organization_id: "org".into(),
-        principal_id: principal.into(),
-    }
-}
-
-/// The store as composition builds it: every ownership check goes through
-/// the Cedar policy.
+/// One connection's transfers, in a room of its own.
 fn store() -> Transfers {
-    Transfers::new(Arc::new(CedarTransferPolicyEvaluator::new().unwrap()))
-}
-
-/// A policy that cannot answer.
-struct Unavailable;
-
-impl TransferPolicyEvaluator for Unavailable {
-    fn may_use(
-        &self,
-        _caller: &TransferOwner,
-        _owner: &TransferOwner,
-    ) -> Result<TransferAnswer, TransferPolicyUnavailable> {
-        Err(TransferPolicyUnavailable)
-    }
+    Transfers::new(Arc::default())
 }
 
 fn digest(bytes: &[u8]) -> String {
@@ -43,7 +20,7 @@ fn digest(bytes: &[u8]) -> String {
 
 fn begun(transfers: &mut Transfers, bytes: &[u8], now: Instant) -> String {
     transfers
-        .begin(owner("a"), bytes.len() as u64, &digest(bytes), now)
+        .begin(bytes.len() as u64, &digest(bytes), now)
         .unwrap()
 }
 
@@ -58,9 +35,7 @@ fn parts_in_order_complete_and_are_used_once() {
     let mut offset = 0;
     for part in bytes.chunks(MAX_TRANSFER_PART_BYTES) {
         let last = offset as usize + part.len() == bytes.len();
-        let written = transfers
-            .write(&owner("a"), &id, offset, part, last, now)
-            .unwrap();
+        let written = transfers.write(&id, offset, part, last, now).unwrap();
         offset += part.len() as u64;
         assert_eq!(
             written,
@@ -71,17 +46,17 @@ fn parts_in_order_complete_and_are_used_once() {
         );
     }
     assert_eq!(
-        transfers.write(&owner("a"), &id, offset, b"x", true, now),
+        transfers.write(&id, offset, b"x", true, now),
         Err(TransferError::Mismatch),
         "a part after the last is refused",
     );
     assert_eq!(
-        transfers.take(&owner("a"), &id, now).unwrap(),
+        transfers.take(&id, now).unwrap(),
         bytes,
         "and changed nothing"
     );
     assert_eq!(
-        transfers.take(&owner("a"), &id, now),
+        transfers.take(&id, now),
         Err(TransferError::NotFound),
         "its one use ended it",
     );
@@ -94,29 +69,20 @@ fn a_held_answer_reads_back_whole_and_ends_at_its_last_range() {
     let bytes: Vec<u8> = (0..(MAX_TRANSFER_PART_BYTES + 5))
         .map(|index| index as u8)
         .collect();
-    let held = transfers.hold(owner("a"), bytes.clone(), now).unwrap();
+    let held = transfers.hold(bytes.clone(), now).unwrap();
     assert_eq!(held.size, bytes.len() as u64);
     assert_eq!(held.digest, digest(&bytes));
     let mut read = transfers
-        .read(
-            &owner("a"),
-            &held.transfer_id,
-            0,
-            MAX_TRANSFER_PART_BYTES,
-            now,
-        )
+        .read(&held.transfer_id, 0, MAX_TRANSFER_PART_BYTES, now)
         .unwrap();
     assert_eq!(
-        transfers
-            .read(&owner("a"), &held.transfer_id, 0, 2, now)
-            .unwrap(),
+        transfers.read(&held.transfer_id, 0, 2, now).unwrap(),
         bytes[..2],
         "a range short of the end can be read again",
     );
     read.extend(
         transfers
             .read(
-                &owner("a"),
                 &held.transfer_id,
                 read.len() as u64,
                 MAX_TRANSFER_PART_BYTES,
@@ -126,7 +92,7 @@ fn a_held_answer_reads_back_whole_and_ends_at_its_last_range() {
     );
     assert_eq!(read, bytes);
     assert_eq!(
-        transfers.read(&owner("a"), &held.transfer_id, 0, 2, now),
+        transfers.read(&held.transfer_id, 0, 2, now),
         Err(TransferError::NotFound),
         "the last range ended it",
     );
@@ -139,11 +105,11 @@ fn a_part_out_of_order_or_past_the_size_ends_the_transfer() {
     for (offset, part) in [(1, &b"bc"[..]), (0, &b"abcd"[..])] {
         let id = begun(&mut transfers, b"abc", now);
         assert_eq!(
-            transfers.write(&owner("a"), &id, offset, part, false, now),
+            transfers.write(&id, offset, part, false, now),
             Err(TransferError::Mismatch)
         );
         assert_eq!(
-            transfers.write(&owner("a"), &id, 0, b"abc", true, now),
+            transfers.write(&id, 0, b"abc", true, now),
             Err(TransferError::NotFound),
             "it ended",
         );
@@ -156,92 +122,105 @@ fn a_whole_of_another_digest_or_size_ends_the_transfer() {
     let mut transfers = store();
     let id = begun(&mut transfers, b"abc", now);
     assert_eq!(
-        transfers.write(&owner("a"), &id, 0, b"abd", true, now),
+        transfers.write(&id, 0, b"abd", true, now),
         Err(TransferError::Mismatch)
     );
-    assert_eq!(
-        transfers.take(&owner("a"), &id, now),
-        Err(TransferError::NotFound)
-    );
+    assert_eq!(transfers.take(&id, now), Err(TransferError::NotFound));
     let id = begun(&mut transfers, b"abc", now);
     assert_eq!(
-        transfers.write(&owner("a"), &id, 0, b"ab", true, now),
+        transfers.write(&id, 0, b"ab", true, now),
         Err(TransferError::Mismatch)
     );
-    assert_eq!(
-        transfers.take(&owner("a"), &id, now),
-        Err(TransferError::NotFound)
-    );
+    assert_eq!(transfers.take(&id, now), Err(TransferError::NotFound));
 }
 
 #[test]
-fn only_its_owner_reaches_a_transfer_and_only_once_complete() {
+fn only_its_connection_names_a_transfer_and_only_once_complete() {
     let now = Instant::now();
-    let mut transfers = store();
-    let id = begun(&mut transfers, b"abc", now);
+    let room = Arc::new(TransferRoom::default());
+    let mut mine = Transfers::new(Arc::clone(&room));
+    let mut other = Transfers::new(Arc::clone(&room));
+    let id = begun(&mut mine, b"abc", now);
     assert_eq!(
-        transfers.take(&owner("a"), &id, now),
+        mine.take(&id, now),
         Err(TransferError::NotFound),
         "still receiving",
     );
     assert_eq!(
-        transfers.write(&owner("b"), &id, 0, b"abc", true, now),
+        other.write(&id, 0, b"abc", true, now),
         Err(TransferError::NotFound)
     );
-    transfers
-        .write(&owner("a"), &id, 0, b"abc", true, now)
-        .unwrap();
-    assert_eq!(
-        transfers.take(&owner("b"), &id, now),
-        Err(TransferError::NotFound)
-    );
-    assert_eq!(
-        transfers.read(&owner("b"), &id, 0, 3, now),
-        Err(TransferError::NotFound)
-    );
-    let other_org = TransferOwner {
-        organization_id: "other".into(),
-        principal_id: "a".into(),
-    };
-    assert_eq!(
-        transfers.take(&other_org, &id, now),
-        Err(TransferError::NotFound)
-    );
-    assert_eq!(transfers.take(&owner("a"), &id, now).unwrap(), b"abc");
+    mine.write(&id, 0, b"abc", true, now).unwrap();
+    assert_eq!(other.take(&id, now), Err(TransferError::NotFound));
+    assert_eq!(other.read(&id, 0, 3, now), Err(TransferError::NotFound));
+    assert_eq!(mine.take(&id, now).unwrap(), b"abc");
 }
 
 #[test]
-fn room_is_bounded_and_freed_by_a_use_or_by_idleness() {
-    let start = Instant::now();
+fn a_connection_holds_only_its_share_of_the_room() {
+    let now = Instant::now();
     let mut transfers = store();
-    let ids: Vec<_> = (0..MAX_TRANSFERS)
-        .map(|_| begun(&mut transfers, b"abc", start))
+    let ids: Vec<_> = (0..MAX_CONNECTION_TRANSFERS)
+        .map(|_| begun(&mut transfers, b"abc", now))
         .collect();
     assert_eq!(
-        transfers.begin(owner("a"), 3, &digest(b"abc"), start),
+        transfers.begin(3, &digest(b"abc"), now),
         Err(TransferError::Capacity)
     );
     assert_eq!(
-        transfers.hold(owner("a"), b"abc".to_vec(), start),
+        transfers.hold(b"abc".to_vec(), now),
         Err(TransferError::Capacity)
     );
-    transfers
-        .write(&owner("a"), &ids[0], 0, b"abc", true, start)
+    transfers.write(&ids[0], 0, b"abc", true, now).unwrap();
+    transfers.take(&ids[0], now).unwrap();
+    assert!(
+        transfers.begin(3, &digest(b"abc"), now).is_ok(),
+        "a use frees it"
+    );
+}
+
+#[test]
+fn the_room_is_the_gateways_and_freed_by_a_use_idleness_or_a_closed_connection() {
+    let start = Instant::now();
+    let room = Arc::new(TransferRoom::default());
+    let mut connections: Vec<_> = (0..MAX_TRANSFERS / MAX_CONNECTION_TRANSFERS)
+        .map(|_| Transfers::new(Arc::clone(&room)))
+        .collect();
+    let ids: Vec<Vec<_>> = connections
+        .iter_mut()
+        .map(|transfers| {
+            (0..MAX_CONNECTION_TRANSFERS)
+                .map(|_| begun(transfers, b"abc", start))
+                .collect()
+        })
+        .collect();
+    assert_eq!(room.held(), MAX_TRANSFERS);
+    let mut late = Transfers::new(Arc::clone(&room));
+    assert_eq!(
+        late.begin(3, &digest(b"abc"), start),
+        Err(TransferError::Capacity),
+        "the gateway is full though this connection holds nothing",
+    );
+
+    // A use gives its share back at once.
+    connections[0]
+        .write(&ids[0][0], 0, b"abc", true, start)
         .unwrap();
-    transfers.take(&owner("a"), &ids[0], start).unwrap();
-    let freed = begun(&mut transfers, b"abc", start);
+    connections[0].take(&ids[0][0], start).unwrap();
+    let freed = begun(&mut late, b"abc", start);
+
+    // A closed connection gives back all of its shares.
+    connections.remove(0);
+    assert_eq!(room.held(), MAX_TRANSFERS - MAX_CONNECTION_TRANSFERS + 1);
+
     // Touched just before the others go idle, one stays.
     let later = start + TRANSFER_IDLE - Duration::from_secs(1);
-    transfers
-        .write(&owner("a"), &freed, 0, b"abc", true, later)
-        .unwrap();
+    late.write(&freed, 0, b"abc", true, later).unwrap();
     let idle = start + TRANSFER_IDLE;
-    assert!(transfers
-        .begin(owner("a"), 3, &digest(b"abc"), idle)
-        .is_ok());
-    assert_eq!(transfers.take(&owner("a"), &freed, idle).unwrap(), b"abc");
+    assert!(connections[0].begin(3, &digest(b"abc"), idle).is_ok());
+    assert_eq!(late.take(&freed, idle).unwrap(), b"abc");
     assert_eq!(
-        transfers.write(&owner("a"), &ids[1], 0, b"abc", true, idle),
+        connections[0].write(&ids[1][1], 0, b"abc", true, idle),
         Err(TransferError::NotFound)
     );
 }
@@ -251,53 +230,27 @@ fn refuses_malformed_requests_without_holding_anything() {
     let now = Instant::now();
     let mut transfers = store();
     assert_eq!(
-        transfers.begin(owner("a"), 0, &digest(b""), now),
+        transfers.begin(0, &digest(b""), now),
+        Err(TransferError::Invalid)
+    );
+    assert_eq!(transfers.begin(3, "ABC", now), Err(TransferError::Invalid));
+    assert_eq!(
+        transfers.begin(3, &digest(b"abc").to_uppercase(), now),
         Err(TransferError::Invalid)
     );
     assert_eq!(
-        transfers.begin(owner("a"), 3, "ABC", now),
-        Err(TransferError::Invalid)
-    );
-    assert_eq!(
-        transfers.begin(owner("a"), 3, &digest(b"abc").to_uppercase(), now),
-        Err(TransferError::Invalid)
-    );
-    assert_eq!(
-        transfers.begin(owner("a"), MAX_TRANSFER_BYTES + 1, &digest(b"abc"), now),
+        transfers.begin(MAX_TRANSFER_BYTES + 1, &digest(b"abc"), now),
         Err(TransferError::TooLarge)
     );
     let id = begun(&mut transfers, b"abc", now);
     assert_eq!(
-        transfers.write(&owner("a"), &id, 0, b"", false, now),
+        transfers.write(&id, 0, b"", false, now),
         Err(TransferError::Invalid)
     );
     assert_eq!(
-        transfers.write(
-            &owner("a"),
-            &id,
-            0,
-            &vec![0; MAX_TRANSFER_PART_BYTES + 1],
-            false,
-            now
-        ),
+        transfers.write(&id, 0, &vec![0; MAX_TRANSFER_PART_BYTES + 1], false, now),
         Err(TransferError::Invalid)
     );
-    assert!(transfers
-        .write(&owner("a"), &id, 0, b"abc", true, now)
-        .is_ok());
-    assert_eq!(
-        transfers.read(&owner("a"), &id, 0, 0, now),
-        Err(TransferError::Invalid)
-    );
-}
-
-#[test]
-fn a_policy_that_cannot_answer_refuses_even_the_owner() {
-    let now = Instant::now();
-    let mut transfers = Transfers::new(Arc::new(Unavailable));
-    let id = begun(&mut transfers, b"abc", now);
-    assert_eq!(
-        transfers.write(&owner("a"), &id, 0, b"abc", true, now),
-        Err(TransferError::NotFound)
-    );
+    assert!(transfers.write(&id, 0, b"abc", true, now).is_ok());
+    assert_eq!(transfers.read(&id, 0, 0, now), Err(TransferError::Invalid));
 }

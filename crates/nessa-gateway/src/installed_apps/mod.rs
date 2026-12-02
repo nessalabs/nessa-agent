@@ -9,8 +9,8 @@
 //!                                      └──▶ AppsAudit "installed" | "failed"
 //! apps.installed / apps.read ──▶ AppStore (bytes verified on every load)
 //! apps.uninstall ──▶ InstalledApps ──▶ audit, AppStore remove, audit
-//! apps.transfer* ──▶ Transfers: a package or page past one socket frame,
-//!     held for its owner in parts, then named by starter / review / install
+//! apps.transfer* ──▶ the connection's Transfers: a package or page past one
+//!     socket frame, held in parts, then named by starter / review / install
 //! ```
 //!
 //! Arrows are calls. Cedar admits every method as `credential.manage`, so

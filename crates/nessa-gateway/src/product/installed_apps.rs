@@ -13,7 +13,7 @@
 //!     ──▶ installed? ──▶ revoke the old ──▶ issue exactly its requested capabilities
 //! apps.revokeCredentials {requestId, appId} ──▶ { revoked }  then stops its running chats
 //! apps.stop {requestId, appId}         ──▶ { stopped }  its running chats, nothing else
-//! apps.transferBegin / transferWrite   ──▶ bytes past one frame, held for the owner
+//! apps.transferBegin / transferWrite   ──▶ bytes past one frame, held for this connection
 //! apps.transferRead                    ──▶ a range of a held answer
 //! ```
 //!
@@ -24,13 +24,15 @@
 //! An app's own conversations (counted in `apps.installed`, stopped,
 //! deleted at uninstall) are reached as the app's principal through
 //! [`super::app_conversations`], never as the owner's.
+use std::sync::{Arc, Mutex};
+
 use super::socket::{failure, success};
 use super::state::ProductRouteState;
 use crate::installed_apps::application::{
-    caller_of, AppActivity, AppConversations, AppsError, Checked, Installed, InstalledApps,
-    IssuedAppCredential, Review,
+    caller_of, AppActivity, AppConversations, AppsError, Checked, Installed, IssuedAppCredential,
+    Review,
 };
-use crate::installed_apps::transfer::{TransferError, TransferOwner};
+use crate::installed_apps::transfer::{TransferError, Transfers};
 use base64::engine::general_purpose::STANDARD;
 use base64::Engine as _;
 use nessa_app_package::{fits_inline, InlineAsset, InlinePackage, ServerRuntime};
@@ -50,6 +52,15 @@ use nessa_timer::clock;
 use nessa_types::app_identity::ExtensionAppId;
 use serde::de::DeserializeOwned;
 use serde_json::json;
+
+/// Give a new connection its own held transfers, which end with it.
+pub(super) fn attach_transfers(state: &mut ProductRouteState) {
+    state.accounts.app_transfers = state
+        .accounts
+        .apps
+        .as_ref()
+        .map(|apps| Arc::new(Mutex::new(apps.connection_transfers())));
+}
 
 pub(super) async fn dispatch(
     state: &ProductRouteState,
@@ -80,7 +91,7 @@ pub(super) async fn dispatch(
                     apps.page_starter(params.app_id, params.package_version, &page)
                 }
                 (None, Some(transfer), None) => {
-                    let page = match held_bytes(apps, session, &transfer) {
+                    let page = match held_bytes(state, &transfer) {
                         Ok(page) => page,
                         Err(code) => return failure(&id, code),
                     };
@@ -89,7 +100,7 @@ pub(super) async fn dispatch(
                 _ => return failure(&id, "invalid_request"),
             };
             match checked {
-                Ok(checked) => answer_package(&id, apps, session, checked),
+                Ok(checked) => answer_package(state, &id, checked),
                 Err(error) => failure(&id, code(error).as_str()),
             }
         }
@@ -97,7 +108,7 @@ pub(super) async fn dispatch(
             let Some(params) = decode::<AppsReviewParams>(&frame) else {
                 return failure(&id, "invalid_request");
             };
-            let package = match named_package(apps, session, params.package, params.transfer) {
+            let package = match named_package(state, params.package, params.transfer) {
                 Ok(package) => package,
                 Err(code) => return failure(&id, code),
             };
@@ -110,7 +121,7 @@ pub(super) async fn dispatch(
             let Some(params) = decode::<AppsInstallParams>(&frame) else {
                 return failure(&id, "invalid_request");
             };
-            let package = match named_package(apps, session, params.package, params.transfer) {
+            let package = match named_package(state, params.package, params.transfer) {
                 Ok(package) => package,
                 Err(code) => return failure(&id, code),
             };
@@ -163,7 +174,7 @@ pub(super) async fn dispatch(
                 return failure(&id, "invalid_request");
             };
             match apps.read(app).await {
-                Ok(checked) => answer_package(&id, apps, session, checked),
+                Ok(checked) => answer_package(state, &id, checked),
                 Err(error) => failure(&id, code(error).as_str()),
             }
         }
@@ -272,9 +283,8 @@ pub(super) async fn dispatch(
             let Some(params) = decode::<AppsTransferBeginParams>(&frame) else {
                 return failure(&id, "invalid_request");
             };
-            let owner = owner_of(session);
-            match transfer_step(apps, |transfers| {
-                transfers.begin(owner, params.size, &params.digest, clock::now())
+            match transfer_step(state, |transfers| {
+                transfers.begin(params.size, &params.digest, clock::now())
             }) {
                 Ok(transfer_id) => success(&id, &AppsTransferBeginResult { transfer_id }),
                 Err(code) => failure(&id, code),
@@ -287,10 +297,8 @@ pub(super) async fn dispatch(
             }) else {
                 return failure(&id, "invalid_request");
             };
-            let owner = owner_of(session);
-            match transfer_step(apps, |transfers| {
+            match transfer_step(state, |transfers| {
                 transfers.write(
-                    &owner,
                     &params.transfer_id,
                     params.offset,
                     &data,
@@ -317,15 +325,8 @@ pub(super) async fn dispatch(
             else {
                 return failure(&id, "invalid_request");
             };
-            let owner = owner_of(session);
-            match transfer_step(apps, |transfers| {
-                transfers.read(
-                    &owner,
-                    &params.transfer_id,
-                    params.offset,
-                    max_bytes,
-                    clock::now(),
-                )
+            match transfer_step(state, |transfers| {
+                transfers.read(&params.transfer_id, params.offset, max_bytes, clock::now())
             }) {
                 Ok(bytes) => success(
                     &id,
@@ -341,23 +342,19 @@ pub(super) async fn dispatch(
     }
 }
 
-/// Who a transfer is held for: the caller's principal in its organization.
-fn owner_of(session: &AuthenticatedSession) -> TransferOwner {
-    let context = session.context();
-    TransferOwner {
-        organization_id: context.organization_id().as_str().to_owned(),
-        principal_id: context.principal_id().as_str().to_owned(),
-    }
-}
-
-/// One step against the held transfers, its refusal as the wire says it.
+/// One step against this connection's held transfers, its refusal as the
+/// wire says it. A request with no connection holds none.
 fn transfer_step<T>(
-    apps: &InstalledApps,
-    step: impl FnOnce(&mut crate::installed_apps::transfer::Transfers) -> Result<T, TransferError>,
+    state: &ProductRouteState,
+    step: impl FnOnce(&mut Transfers) -> Result<T, TransferError>,
 ) -> Result<T, &'static str> {
-    apps.with_transfers(step)
-        .map_err(|error| code(error).as_str())?
-        .map_err(transfer_code)
+    let Some(transfers) = state.accounts.app_transfers.as_ref() else {
+        return Err(transfer_code(TransferError::NotFound));
+    };
+    let mut transfers = transfers
+        .lock()
+        .map_err(|_| code(AppsError::StorageUnavailable).as_str())?;
+    step(&mut transfers).map_err(transfer_code)
 }
 
 fn transfer_code(error: TransferError) -> &'static str {
@@ -370,30 +367,23 @@ fn transfer_code(error: TransferError) -> &'static str {
     }
 }
 
-/// The whole of the caller's complete transfer `transfer`, which this use ends.
-fn held_bytes(
-    apps: &InstalledApps,
-    session: &AuthenticatedSession,
-    transfer: &str,
-) -> Result<Vec<u8>, &'static str> {
-    let owner = owner_of(session);
-    transfer_step(apps, |transfers| {
-        transfers.take(&owner, transfer, clock::now())
-    })
+/// The whole of this connection's complete transfer `transfer`, which this
+/// use ends.
+fn held_bytes(state: &ProductRouteState, transfer: &str) -> Result<Vec<u8>, &'static str> {
+    transfer_step(state, |transfers| transfers.take(transfer, clock::now()))
 }
 
 /// The package a request names: inline, or the JSON a complete transfer
 /// holds. Exactly one of the two.
 fn named_package(
-    apps: &InstalledApps,
-    session: &AuthenticatedSession,
+    state: &ProductRouteState,
     package: Option<AppPackage>,
     transfer: Option<String>,
 ) -> Result<InlinePackage, &'static str> {
     match (package, transfer) {
         (Some(package), None) => Ok(inline(package)),
         (None, Some(transfer)) => {
-            let bytes = held_bytes(apps, session, &transfer)?;
+            let bytes = held_bytes(state, &transfer)?;
             serde_json::from_slice::<AppPackage>(&bytes)
                 .map(inline)
                 .map_err(|_| AppsErrorCode::AppPackageInvalid.as_str())
@@ -404,12 +394,7 @@ fn named_package(
 
 /// A checked package answered inline when it fits one socket frame, and
 /// otherwise held as a transfer of its JSON for the caller to read back.
-fn answer_package(
-    id: &str,
-    apps: &InstalledApps,
-    session: &AuthenticatedSession,
-    checked: Checked,
-) -> OutgoingMessage {
+fn answer_package(state: &ProductRouteState, id: &str, checked: Checked) -> OutgoingMessage {
     let review = wire_review(checked.review);
     if fits_inline(&checked.package) {
         return success(
@@ -424,8 +409,7 @@ fn answer_package(
     let Ok(bytes) = serde_json::to_vec(&wire_package(checked.package)) else {
         return failure(id, AppsErrorCode::AppPackageInvalid.as_str());
     };
-    let owner = owner_of(session);
-    match transfer_step(apps, |transfers| transfers.hold(owner, bytes, clock::now())) {
+    match transfer_step(state, |transfers| transfers.hold(bytes, clock::now())) {
         Ok(held) => success(
             id,
             &AppsPackageResult {

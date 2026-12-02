@@ -22,17 +22,17 @@ model:
   config: tla/services/gateway/AppPackageTransfer.cfg
 modelCheck:
   checker: tlc-1.7.4
-  date: 2026-12-02T07:40:40.037Z
+  date: 2026-12-02T08:21:53.095Z
   config: tla/services/gateway/AppPackageTransfer.cfg
-  modelDigest: b71b128cfbbdf4c1d586b255f55e5a9df24e93c5f9376c22db26735aeef1bd9a
-  states: 136
+  modelDigest: ba2e5188ff0ec4b6756ad88e65c1e5f22dcef08510165fee6e43d2890f581271
+  states: 288
   held:
     - TypeOK
     - CompleteIsWhole
     - WithinRoom
     - OnlyReviewedInstalled
     - NoBreach
-    - HeldHasOwner
+    - HeldByOpenConnection
     - UsedOnce
   broke: []
   unchecked: []
@@ -43,8 +43,9 @@ A product socket frame holds 64 KiB. An app package travels inline only
 while it fits one (44 KiB of package, `MAX_INLINE_BYTES` in
 `nessa-app-package`); the package profile itself allows 2 MiB
 (`MAX_PACKAGE_BYTES`, the one owner of how large an app may be). Anything
-between goes as a **transfer**: bytes the gateway holds for one owner, in
-memory, for a short time.
+between goes as a **transfer**: bytes the gateway holds for the one socket
+connection that sent or asked for them, in memory, for a short time. A
+transfer is framing for one large message, not a resource of its own.
 
 ```mermaid
 stateDiagram-v2
@@ -55,19 +56,20 @@ stateDiagram-v2
     [*] --> Complete: an answer too large for one frame / gateway holds the package it made
     Complete --> Complete: apps.transferRead of a range short of the end
     Complete --> [*]: its one use / apps.starter, apps.review or apps.install names it, or the read of its last range
-    Receiving --> [*]: untouched for 10 minutes, or the gateway restarts
-    Complete --> [*]: untouched for 10 minutes, or the gateway restarts
+    Receiving --> [*]: untouched for 10 minutes, its connection closes, or the gateway restarts
+    Complete --> [*]: untouched for 10 minutes, its connection closes, or the gateway restarts
 ```
 
 ## What each transfer holds
 
-- **One owner.** A transfer is the principal's that began it (or the one
-  whose answer made it). Every write, read and use asks the Cedar policy
-  `apps.transfer.owner` (behind `TransferPolicyEvaluator`), given the
-  caller's and the owner's organization and principal; a caller it refuses,
-  or every caller when it cannot answer, hears `app_transfer_not_found`, as
-  for an id that never existed. Only the
-  owner's own window reaches the apps methods (`credential.manage`).
+- **One connection.** A transfer lives in the transfers of the socket
+  connection that began it (or whose answer made it), and only that
+  connection's requests look there. Another connection, even the same
+  person's, cannot name it and hears `app_transfer_not_found`, as for an id
+  that never existed. So there is no question of who may reach a transfer,
+  and no policy decision to make or audit: the decisions that matter are
+  the apps methods themselves, which Cedar admits as `credential.manage`
+  for the owner's own window, and the install, which is audited.
 - **Whole or nothing.** Parts are taken in order; a part at any other
   offset ends the transfer. The last part checks the declared size and
   SHA-256; a mismatch ends it. Only a complete transfer is read or used.
@@ -88,11 +90,14 @@ stateDiagram-v2
   once; only an abandoned transfer waits out its idle time. (Kept until
   idle instead, every review and install held one for 10 minutes, and a
   few in a row filled the room: the stress run found it.)
-- **Room.** At most 8 transfers are held at once across the gateway, each
-  at most 3 MiB, the JSON of a package of the whole profile. A begin past
-  that is refused `app_transfer_capacity`; nothing is evicted. A transfer
-  untouched for 10 minutes ends, and a restart ends them all (they are
-  never written to disk); the client then sends the bytes again.
+- **Room.** At most 8 transfers are held at once across the gateway, and
+  4 by one connection, each at most 3 MiB, the JSON of a package of the
+  whole profile. A begin past either is refused `app_transfer_capacity`;
+  nothing is evicted. Each transfer takes its share of the gateway's room
+  and gives it back when it ends, however it ends. A transfer untouched for
+  10 minutes ends; a closed connection ends all of its own, and a restart
+  ends them all (they are never written to disk). The client then sends
+  the bytes again.
 
 ## The client
 
@@ -105,13 +110,13 @@ package on. The desktop offers Install as app for an HTML page up to
 
 ## Bounded rule model
 
-Two owners, two transfer ids, room for one transfer, a package of two
-parts. A client sends either the reviewed package or another one, and
+Two connections, two transfer ids, room for one transfer across the
+gateway, a package of two parts. A client sends either the reviewed package or another one, and
 each part either matches the declared bytes or not. Transfers expire at
-any moment (a restart). It checks that a complete transfer holds every
+any moment (a restart), and a connection closes at any moment. It checks that a complete transfer holds every
 part and only the declared bytes, that no more are held than there is room
-for, that a read or use is answered only to the owner and only on whole
-bytes, that each transfer is used whole once and that use ends it, and
+for, that a read or use is answered only to its own connection and only
+on whole bytes, that a closed connection holds nothing, that each transfer is used whole once and that use ends it, and
 that only the reviewed package is ever installed. It abstracts
 the clock (expiry is any moment), byte values (a part is right or wrong),
 and the store's own install steps, which

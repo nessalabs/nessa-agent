@@ -12,7 +12,7 @@ use super::application::{
     AppsError, AppsEvent, AppsRecord, AuditUnavailable, ConversationsUnavailable,
     CredentialRefusal, InstalledApps, IssuedAppCredential,
 };
-use super::infrastructure::{CedarTransferPolicyEvaluator, SqliteAppStore};
+use super::infrastructure::SqliteAppStore;
 use nessa_auth::application::app_credential::{
     AppCapabilities, AppCredentialSnapshot, AppCredentials,
 };
@@ -52,17 +52,13 @@ fn owner() -> AppsCaller {
     }
 }
 
-fn transfer_policy() -> Arc<CedarTransferPolicyEvaluator> {
-    Arc::new(CedarTransferPolicyEvaluator::new().unwrap())
-}
-
 fn apps() -> (tempfile::TempDir, InstalledApps, Arc<Kept>) {
     let folder = tempfile::tempdir().unwrap();
     let root = folder.path().join("private");
     nessa_local_storage::create_directory(&root).unwrap();
     let store = SqliteAppStore::open(&root.join("apps.sqlite3")).unwrap();
     let audit = Arc::new(Kept::default());
-    let apps = InstalledApps::new(Box::new(store), audit.clone(), transfer_policy());
+    let apps = InstalledApps::new(Box::new(store), audit.clone());
     (folder, apps, audit)
 }
 

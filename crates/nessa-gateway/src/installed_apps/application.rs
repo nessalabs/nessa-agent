@@ -318,8 +318,8 @@ pub struct InstalledApps {
     /// One install or uninstall at a time, from its first read to its last
     /// record: what a change read is still there when it changes it.
     changes: tokio::sync::Mutex<()>,
-    /// Packages and pages past one socket frame, held for their owners.
-    transfers: Mutex<super::transfer::Transfers>,
+    /// The room every connection's held transfers share.
+    transfer_room: Arc<super::transfer::TransferRoom>,
 }
 
 /// A package and what the verifier found in it.
@@ -329,30 +329,19 @@ pub struct Checked {
 }
 
 impl InstalledApps {
-    pub fn new(
-        store: Box<dyn AppStore>,
-        audit: Arc<dyn AppsAudit>,
-        transfer_policy: Arc<dyn super::transfer::TransferPolicyEvaluator>,
-    ) -> Self {
+    pub fn new(store: Box<dyn AppStore>, audit: Arc<dyn AppsAudit>) -> Self {
         Self {
             store: Arc::new(Mutex::new(store)),
             audit,
             credentials: None,
             changes: tokio::sync::Mutex::new(()),
-            transfers: Mutex::new(super::transfer::Transfers::new(transfer_policy)),
+            transfer_room: Arc::default(),
         }
     }
 
-    /// One step against the held transfers, under their one lock.
-    pub fn with_transfers<T>(
-        &self,
-        step: impl FnOnce(&mut super::transfer::Transfers) -> T,
-    ) -> Result<T, AppsError> {
-        let mut transfers = self
-            .transfers
-            .lock()
-            .map_err(|_| AppsError::StorageUnavailable)?;
-        Ok(step(&mut transfers))
+    /// The transfers of one new connection, in the gateway's shared room.
+    pub fn connection_transfers(&self) -> super::transfer::Transfers {
+        super::transfer::Transfers::new(Arc::clone(&self.transfer_room))
     }
 
     /// Issue and revoke app credentials through `credentials`. Without it,

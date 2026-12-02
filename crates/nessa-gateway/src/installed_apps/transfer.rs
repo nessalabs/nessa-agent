@@ -1,4 +1,4 @@
-//! App package bytes held for their owner in parts, past one socket frame.
+//! App package bytes held for one socket connection in parts, past one frame.
 //!
 //! ```text
 //! apps.transferBegin {size, digest} ──▶ Receiving (room taken)
@@ -8,19 +8,23 @@
 //! an answer too large for one frame ──▶ Complete (the gateway's own bytes)
 //! Complete ──▶ read in ranges; the read of its last range ends it
 //! Complete ──▶ used by apps.starter / review / install, which ends it
-//! untouched for TRANSFER_IDLE, or the gateway restarts ──▶ ended
+//! untouched for TRANSFER_IDLE, its connection closes, or the gateway
+//!     restarts ──▶ ended
 //! ```
 //!
 //! The model is docs/state/services/gateway/app-package-transfer.md. A
-//! transfer is its owner's alone, and [`TransferPolicyEvaluator`] (Cedar)
-//! decides who that is: any caller it refuses, or every caller when it cannot
-//! answer, hears `NotFound`, as for an id that never existed. Only a complete transfer is read or used, so
-//! every byte handed on is the size and digest begun. Each transfer has one
-//! consumer and ends at that use, so the room it took is free again at once
-//! and only abandoned transfers wait out the idle time. The digest proves only
-//! that the parts arrived whole; what they decode to is verified again by
-//! whatever uses them.
+//! transfer is framing, not a resource: it lives in the [`Transfers`] of the
+//! connection that made it and no other connection can name it, so there is
+//! no question of who may reach it. Any id this connection does not hold is
+//! `NotFound`. Only a complete transfer is read or used, so every byte
+//! handed on is the size and digest begun. Each transfer has one consumer and
+//! ends at that use, so the room it took is free again at once. The room is
+//! the gateway's, shared by every connection, and a transfer gives its share
+//! back when it ends however it ends, a closed connection included. The
+//! digest proves only that the parts arrived whole; what they decode to is
+//! verified again by whatever uses them.
 use std::collections::HashMap;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -38,37 +42,43 @@ pub use nessa_protocol::product::generated::MAX_APP_TRANSFER_BYTES as MAX_TRANSF
 pub use nessa_protocol::product::generated::MAX_APP_TRANSFER_PART_BYTES as MAX_TRANSFER_PART_BYTES;
 /// Transfers held at once, across the gateway.
 pub const MAX_TRANSFERS: usize = 8;
+/// Transfers one connection holds at once: a review and an install in
+/// flight together, each with its answer.
+pub const MAX_CONNECTION_TRANSFERS: usize = 4;
 /// How long a transfer is kept after it was last touched.
 pub const TRANSFER_IDLE: Duration = Duration::from_secs(600);
 
 const _: () = assert!(MAX_ENCODED_BYTES + 256 * 1024 <= MAX_TRANSFER_BYTES as usize);
 
-/// Who a transfer belongs to: the principal that began it, or whose answer
-/// made it, in its organization.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct TransferOwner {
-    pub organization_id: String,
-    pub principal_id: String,
+/// The gateway's room for held transfers, shared by every connection.
+#[derive(Default)]
+pub struct TransferRoom {
+    held: AtomicUsize,
 }
 
-/// What the policy answered, with the ids of the rules that decided it.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum TransferAnswer {
-    Permit { policy_ids: Box<[Box<str>]> },
-    Deny { policy_ids: Box<[Box<str>]> },
+impl TransferRoom {
+    fn take(self: &Arc<Self>) -> Option<Slot> {
+        self.held
+            .fetch_update(Ordering::AcqRel, Ordering::Acquire, |held| {
+                (held < MAX_TRANSFERS).then_some(held + 1)
+            })
+            .ok()
+            .map(|_| Slot(Arc::clone(self)))
+    }
+
+    /// How many transfers the gateway holds now.
+    pub fn held(&self) -> usize {
+        self.held.load(Ordering::Acquire)
+    }
 }
 
-/// The policy could not answer; the caller is refused.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct TransferPolicyUnavailable;
+/// One transfer's share of the room, given back when the transfer ends.
+struct Slot(Arc<TransferRoom>);
 
-/// May `caller` write, read or use a transfer that `owner` holds?
-pub trait TransferPolicyEvaluator: Send + Sync {
-    fn may_use(
-        &self,
-        caller: &TransferOwner,
-        owner: &TransferOwner,
-    ) -> Result<TransferAnswer, TransferPolicyUnavailable>;
+impl Drop for Slot {
+    fn drop(&mut self) {
+        self.0.held.fetch_sub(1, Ordering::AcqRel);
+    }
 }
 
 /// A complete transfer, as an answer names it.
@@ -89,7 +99,7 @@ pub enum TransferError {
     Mismatch,
     /// Larger than any package the profile allows.
     TooLarge,
-    /// As many transfers are held as the gateway keeps.
+    /// As many transfers are held as the gateway, or this connection, keeps.
     Capacity,
     /// The request itself is malformed: a size of zero, a digest that is not
     /// hex SHA-256, an empty part that is not the last, a range of nothing.
@@ -109,33 +119,41 @@ enum Stage {
 }
 
 struct Held {
-    owner: TransferOwner,
     size: u64,
     digest: [u8; 32],
     bytes: Vec<u8>,
     stage: Stage,
     touched: Instant,
+    _slot: Slot,
 }
 
-/// Every transfer the gateway holds. One instance, behind one lock, so each
-/// step sees what the last one left.
+/// Every transfer one connection holds. One instance per connection, behind
+/// one lock, so each step sees what the last one left; dropped with the
+/// connection, which ends them all.
 pub struct Transfers {
     held: HashMap<String, Held>,
-    policy: Arc<dyn TransferPolicyEvaluator>,
+    room: Arc<TransferRoom>,
 }
 
 impl Transfers {
-    pub fn new(policy: Arc<dyn TransferPolicyEvaluator>) -> Self {
+    pub fn new(room: Arc<TransferRoom>) -> Self {
         Self {
             held: HashMap::new(),
-            policy,
+            room,
         }
+    }
+
+    fn slot(&mut self, now: Instant) -> Result<Slot, TransferError> {
+        self.sweep(now);
+        if self.held.len() >= MAX_CONNECTION_TRANSFERS {
+            return Err(TransferError::Capacity);
+        }
+        self.room.take().ok_or(TransferError::Capacity)
     }
 
     /// Open a transfer of `size` bytes whose SHA-256 is `digest`.
     pub fn begin(
         &mut self,
-        owner: TransferOwner,
         size: u64,
         digest: &str,
         now: Instant,
@@ -147,32 +165,25 @@ impl Transfers {
         if size > MAX_TRANSFER_BYTES {
             return Err(TransferError::TooLarge);
         }
-        self.sweep(now);
-        if self.held.len() >= MAX_TRANSFERS {
-            return Err(TransferError::Capacity);
-        }
+        let slot = self.slot(now)?;
         let id = Uuid::new_v4().to_string();
         self.held.insert(
             id.clone(),
             Held {
-                owner,
                 size,
                 digest,
                 bytes: Vec::new(),
                 stage: Stage::Receiving(Box::default()),
                 touched: now,
+                _slot: slot,
             },
         );
         Ok(id)
     }
 
-    /// Hold `bytes` the gateway made, complete, for `owner` to read back.
-    pub fn hold(
-        &mut self,
-        owner: TransferOwner,
-        bytes: Vec<u8>,
-        now: Instant,
-    ) -> Result<HeldTransfer, TransferError> {
+    /// Hold `bytes` the gateway made, complete, for this connection to read
+    /// back.
+    pub fn hold(&mut self, bytes: Vec<u8>, now: Instant) -> Result<HeldTransfer, TransferError> {
         let size = bytes.len() as u64;
         if size == 0 {
             return Err(TransferError::Invalid);
@@ -180,21 +191,18 @@ impl Transfers {
         if size > MAX_TRANSFER_BYTES {
             return Err(TransferError::TooLarge);
         }
-        self.sweep(now);
-        if self.held.len() >= MAX_TRANSFERS {
-            return Err(TransferError::Capacity);
-        }
+        let slot = self.slot(now)?;
         let digest: [u8; 32] = Sha256::digest(&bytes).into();
         let id = Uuid::new_v4().to_string();
         self.held.insert(
             id.clone(),
             Held {
-                owner,
                 size,
                 digest,
                 bytes,
                 stage: Stage::Complete,
                 touched: now,
+                _slot: slot,
             },
         );
         Ok(HeldTransfer {
@@ -208,7 +216,6 @@ impl Transfers {
     /// receiving ends it; a part for a complete transfer changes nothing.
     pub fn write(
         &mut self,
-        owner: &TransferOwner,
         id: &str,
         offset: u64,
         data: &[u8],
@@ -219,7 +226,7 @@ impl Transfers {
             return Err(TransferError::Invalid);
         }
         self.sweep(now);
-        let held = self.owned(owner, id)?;
+        let held = self.held.get_mut(id).ok_or(TransferError::NotFound)?;
         held.touched = now;
         let received = held.bytes.len() as u64;
         // A part after the last changes nothing: the bytes stay as checked.
@@ -262,7 +269,6 @@ impl Transfers {
     /// end. The range that reaches its end is its one use, and ends it.
     pub fn read(
         &mut self,
-        owner: &TransferOwner,
         id: &str,
         offset: u64,
         max_bytes: usize,
@@ -271,7 +277,7 @@ impl Transfers {
         if max_bytes == 0 || max_bytes > MAX_TRANSFER_PART_BYTES {
             return Err(TransferError::Invalid);
         }
-        let bytes = self.complete(owner, id, now)?;
+        let bytes = self.complete(id, now)?;
         let start = usize::try_from(offset).map_or(bytes.len(), |start| start.min(bytes.len()));
         let end = start.saturating_add(max_bytes).min(bytes.len());
         let range = bytes[start..end].to_vec();
@@ -284,13 +290,8 @@ impl Transfers {
     /// The whole of a complete transfer, for the one method that uses it.
     /// It ends here, whatever that method then answers: a retry sends the
     /// bytes again.
-    pub fn take(
-        &mut self,
-        owner: &TransferOwner,
-        id: &str,
-        now: Instant,
-    ) -> Result<Vec<u8>, TransferError> {
-        self.complete(owner, id, now)?;
+    pub fn take(&mut self, id: &str, now: Instant) -> Result<Vec<u8>, TransferError> {
+        self.complete(id, now)?;
         Ok(self
             .held
             .remove(id)
@@ -298,37 +299,14 @@ impl Transfers {
             .unwrap_or_default())
     }
 
-    fn complete(
-        &mut self,
-        owner: &TransferOwner,
-        id: &str,
-        now: Instant,
-    ) -> Result<&[u8], TransferError> {
+    fn complete(&mut self, id: &str, now: Instant) -> Result<&[u8], TransferError> {
         self.sweep(now);
-        let held = self.owned(owner, id)?;
+        let held = self.held.get_mut(id).ok_or(TransferError::NotFound)?;
         if !matches!(held.stage, Stage::Complete) {
             return Err(TransferError::NotFound);
         }
         held.touched = now;
         Ok(&held.bytes)
-    }
-
-    fn owned(&mut self, caller: &TransferOwner, id: &str) -> Result<&mut Held, TransferError> {
-        let policy = &self.policy;
-        self.held
-            .get_mut(id)
-            .filter(|held| match policy.may_use(caller, &held.owner) {
-                Ok(TransferAnswer::Permit { .. }) => true,
-                Ok(TransferAnswer::Deny { policy_ids }) => {
-                    tracing::debug!(?policy_ids, "an app transfer was refused to its caller");
-                    false
-                }
-                Err(TransferPolicyUnavailable) => {
-                    tracing::warn!("the app transfer policy could not answer");
-                    false
-                }
-            })
-            .ok_or(TransferError::NotFound)
     }
 
     /// End every transfer untouched for [`TRANSFER_IDLE`].
