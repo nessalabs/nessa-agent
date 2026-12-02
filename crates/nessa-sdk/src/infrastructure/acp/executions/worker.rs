@@ -2780,9 +2780,6 @@ impl<P: AcpProfile> Worker<P> {
         }
         Ok(())
     }
-    /// A refusal written with an option that stops the active turn, such as
-    /// Codex `cancel`, makes the cancelled result that follows that turn's
-    /// end rather than an unrequested cancel that tears the session down.
     fn expect_refusal_to_stop_turn(&mut self, execution_id: &ExecutionId, option: &str) {
         if self.profile.deadline_deny_preference().stops_turn(option)
             && self
