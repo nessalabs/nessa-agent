@@ -1,10 +1,13 @@
 import { isAnyOf, type Action } from "@reduxjs/toolkit"
-import type { WorkspaceState } from "../../../workspace/application/workspace-state"
 import { workspaceActions } from "../../../workspace/adapters/store/slice"
 import {
   selectFocusedSessionId,
   selectInFront,
 } from "../../../workspace/adapters/store/selectors"
+import {
+  paneIds,
+  type WorkspaceState,
+} from "../../../workspace/application/workspace-state"
 import { chatSessions, frontTab, leadTab } from "../../model/project-tabs"
 import { parseQualifiedId } from "../../../workspace/model/gateway-id"
 import type { IssuesState } from "./issues-store"
@@ -92,6 +95,15 @@ function showsIt(root: Root, drawn: Drawn): boolean {
     : inFront === lead
 }
 
+function stillShown(root: Root, drawn: Drawn): boolean {
+  const shown = paneIds(root.workspace.panes)
+  if (drawn.kind === "chat") return shown.includes(drawn.sessionId)
+  const lead = leadOf(root.workspace, drawn.project)
+  return lead === undefined
+    ? shown.some((item) => channelOfItem(root.workspace, item) === drawn.project)
+    : shown.includes(lead)
+}
+
 function openDrawn(
   reducer: RootReducer,
   root: Root,
@@ -175,10 +187,11 @@ function projectTabs(reducer: RootReducer): RootReducer {
     const opened =
       opens(action) || (workspaceActions.channelMade.match(action) && paneMoved)
     if (opened && !movesTabs(action)) {
-      if (drawn !== null && showsIt(next, drawn)) return next
+      if (drawn !== null && stillShown(next, drawn)) return next
     } else if (movesTabs(action) || next !== reduced) {
       return drawn ? openDrawn(reducer, next, drawn, draftOf(action)) : next
     } else if (!paneMoved || drawnBefore === null) return next
+    else if (drawn !== null && stillShown(next, drawn)) return next
     return withPlaces(
       next,
       followed(next.issues.places, session ? whereIs(next.workspace, session) : null),

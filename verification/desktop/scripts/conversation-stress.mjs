@@ -10305,6 +10305,43 @@ const steps = {
       }, 10_000)
       if (!sorted) failures.push("Name, A to Z did not sort the Earlier chats")
       await projectChatsShot(run, "sorted")
+      await page.locator(`${css.projectTab}[data-tab="chat:${opening}"]`).click()
+      await frontIs(`chat:${opening}`)
+      const tabsBefore = JSON.stringify(await tabIds())
+      const paneCount = () => page.locator(".project-chat [data-pane-key]").count()
+      await page
+        .locator(".project-chat")
+        .getByRole("button", { name: /^Pane Actions/ })
+        .first()
+        .click()
+      await page.getByRole("menuitem", { name: /^Open Beside/ }).click()
+      await page.keyboard.type(run.main.title)
+      await page
+        .getByRole("dialog")
+        .last()
+        .getByText(run.main.title, { exact: true })
+        .first()
+        .waitFor({ timeout: 10_000 })
+      await page.keyboard.press("Enter")
+      const split = await waitFor(async () => (await paneCount()) === 2, 10_000)
+      if (!split)
+        failures.push("Open Beside did not open another project's chat beside the tab")
+      for (const at of [0, 1, 0]) {
+        await page
+          .locator(".project-chat [data-pane-key]")
+          .nth(at)
+          .click({
+            position: { x: 40, y: 200 },
+          })
+        await page.waitForTimeout(150)
+        if ((await front()) !== `chat:${opening}`)
+          failures.push(`focusing a pane beside moved the front to ${await front()}`)
+        if (JSON.stringify(await tabIds()) !== tabsBefore)
+          failures.push(
+            `focusing a pane beside changed the tabs: ${tabsBefore} -> ${JSON.stringify(await tabIds())}`,
+          )
+      }
+      await projectChatsShot(run, "split")
     } finally {
       if (await page.locator(".project-peek").count())
         await page.keyboard.press(keys.escape)
