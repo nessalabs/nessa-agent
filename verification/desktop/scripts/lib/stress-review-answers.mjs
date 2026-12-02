@@ -13,6 +13,10 @@ const { conversationMutation } = await tsImport(
   "../../../../packages/nessa-client/src/protocol/conversation-validate.ts",
   import.meta.url,
 )
+const { fitsProductShape } = await tsImport(
+  "../../../../packages/nessa-client/src/protocol/product-shape.ts",
+  import.meta.url,
+)
 
 /** The bounded wait and final receipt must agree before disappearance can count. */
 export function reviewAnswerAcknowledged(receipt, acknowledgedInTime) {
@@ -29,7 +33,9 @@ export function observeReviewAnswers(page, endpoint, now = Date.now) {
   return observeCommands(page, endpoint, now, {
     method: "conversation.answer",
     fields: ["conversationId", "executionId", "review", "permissionId", "optionId"],
-    applied: (payload, requestId) => conversationMutation(payload, requestId).applied,
+    applied: (payload, requestId) =>
+      fitsProductShape(payload, "ConversationMutationResult") &&
+      conversationMutation(payload, requestId).applied,
   })
 }
 
