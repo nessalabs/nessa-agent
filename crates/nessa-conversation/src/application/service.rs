@@ -7601,6 +7601,13 @@ impl ConversationService {
         let Some((committed, _)) = self.committed_if_present_with_order(id).await? else {
             return Ok(Vec::new());
         };
+        if !matches!(
+            committed.state(),
+            nessa_sdk::application::agent_execution::sessions::CommittedViewState::Complete
+                | nessa_sdk::application::agent_execution::sessions::CommittedViewState::CompleteEmpty
+        ) {
+            return Err(ConversationError::Unavailable);
+        }
         Ok(committed
             .snapshot()
             .map(|snapshot| {

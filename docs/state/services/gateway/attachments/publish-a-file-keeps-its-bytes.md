@@ -59,7 +59,8 @@ and is refused with nothing held.
 Closing the conversation is not an unpublish. A close lets go of the holds
 on uploads nothing lists any more, and keeps the hold on every file the
 conversation's records still list, so Outputs never shows a file whose bytes
-are gone. Only a delete or an unpublish of that record lets its bytes go.
+are gone. A close that cannot read the conversation's whole history lets
+go of nothing. Only a delete or an unpublish of that record lets its bytes go.
 
 ## Rules the model checks
 
