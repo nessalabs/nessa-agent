@@ -26,7 +26,14 @@
 import { attempt, CannotRun } from "./lib/cli.mjs"
 import { need, openPage, withEngines } from "./lib/browser.mjs"
 import { main } from "./lib/run.mjs"
-import { appReview, css, keys, names, offeredLabel } from "./lib/selectors.mjs"
+import {
+  appReview,
+  css,
+  keys,
+  names,
+  offeredLabel,
+  owningTranscriptMessage,
+} from "./lib/selectors.mjs"
 import { frames, settled, unofferedAnswers, until } from "./lib/workspace.mjs"
 import { mkdirSync } from "node:fs"
 import { join } from "node:path"
@@ -187,39 +194,42 @@ const labelNames = (author) =>
  * how many lines, and where it sits by its bubble.
  */
 const labelFits = (author) =>
-  author.evaluate((e) => {
-    const message = e.parentElement
-    const bubble = message.querySelector(".workspace-bubble")
-    const box = e.getBoundingClientRect()
-    const column = message.getBoundingClientRect()
-    const under = bubble.getBoundingClientRect()
-    const style = getComputedStyle(e)
-    const line = parseFloat(style.lineHeight) || parseFloat(style.fontSize) * 1.2
-    // Every character's own box, inside the label's.
-    const range = document.createRange()
-    range.selectNodeContents(e)
-    const glyphs = [...range.getClientRects()]
-    const outside = glyphs.filter(
-      (r) => r.left < box.left - 0.5 || r.right > box.right + 0.5,
-    ).length
-    return {
-      label: Math.round(box.width),
-      column: Math.round(column.width),
-      lines: Math.round(box.height / line),
-      cut: style.textOverflow === "ellipsis" || style.whiteSpace === "nowrap",
-      overflow: e.scrollWidth > e.clientWidth + 1,
-      outside,
-      pastColumn: Math.max(
-        0,
-        Math.round(box.right - column.right),
-        Math.round(column.left - box.left),
-      ),
-      above: box.bottom <= under.top + 0.5,
-      rightEdgeApart: Math.round(Math.abs(box.right - under.right)),
-      title: e.getAttribute("title"),
-      app: e.dataset.messageApp ?? null,
-    }
-  })
+  author.evaluate(
+    (e, { messageSelector, bubbleSelector }) => {
+      const message = e.closest(messageSelector)
+      const bubble = message.querySelector(bubbleSelector)
+      const box = e.getBoundingClientRect()
+      const column = message.getBoundingClientRect()
+      const under = bubble.getBoundingClientRect()
+      const style = getComputedStyle(e)
+      const line = parseFloat(style.lineHeight) || parseFloat(style.fontSize) * 1.2
+      // Every character's own box, inside the label's.
+      const range = document.createRange()
+      range.selectNodeContents(e)
+      const glyphs = [...range.getClientRects()]
+      const outside = glyphs.filter(
+        (r) => r.left < box.left - 0.5 || r.right > box.right + 0.5,
+      ).length
+      return {
+        label: Math.round(box.width),
+        column: Math.round(column.width),
+        lines: Math.round(box.height / line),
+        cut: style.textOverflow === "ellipsis" || style.whiteSpace === "nowrap",
+        overflow: e.scrollWidth > e.clientWidth + 1,
+        outside,
+        pastColumn: Math.max(
+          0,
+          Math.round(box.right - column.right),
+          Math.round(column.left - box.left),
+        ),
+        above: box.bottom <= under.top + 0.5,
+        rightEdgeApart: Math.round(Math.abs(box.right - under.right)),
+        title: e.getAttribute("title"),
+        app: e.dataset.messageApp ?? null,
+      }
+    },
+    { messageSelector: css.message, bubbleSelector: css.bubble },
+  )
 
 /**
  * Whether every character of an element is drawn in reading order: left to
@@ -681,7 +691,9 @@ Object.assign(checks, {
           failures.push(`the label isolates ${JSON.stringify(isolated)}`)
         if (label !== expectedLabel)
           failures.push(`the label says "${label}", not "${expectedLabel}"`)
-        const message = author.locator("xpath=..")
+        const message = author.locator(owningTranscriptMessage)
+        const role = await message.getAttribute("data-role")
+        if (role !== "user") failures.push(`the labelled message is the ${role}'s`)
         const bubble = message.locator(css.bubble)
         const words = (await bubble.textContent().catch(() => null)) ?? ""
         if (words !== appReview.message) failures.push(`the bubble says "${words}"`)
@@ -977,7 +989,7 @@ Object.assign(checks, {
           continue
         }
         const expected = names.sentBy(labelled.tool, labelled.server)
-        const text = (await author.textContent().catch(() => null)) ?? ""
+        const text = (await author.innerText().catch(() => null)) ?? ""
         if (text !== expected) failures.push(`${tag}: the label says "${text}"`)
         const isolated = await labelNames(author)
         if (JSON.stringify(isolated) !== JSON.stringify([labelled.tool, labelled.server]))
@@ -1016,7 +1028,7 @@ Object.assign(checks, {
             failures.push(`${where}: the short label is on ${r.lines} lines, not 1`)
           if (options.shots) {
             mkdirSync(options.shots, { recursive: true })
-            await author.locator("xpath=..").screenshot({
+            await author.locator(owningTranscriptMessage).screenshot({
               path: join(
                 options.shots,
                 `app-review-label-${engine}-${layout}-${long ? "long" : "short"}-${size.width ?? "window"}.png`,
