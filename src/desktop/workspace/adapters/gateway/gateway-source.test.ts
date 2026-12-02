@@ -926,7 +926,7 @@ describe("conversations", () => {
     ])
   })
 
-  it("answers from the list row's read question while the chat's own read of it stalls", async () => {
+  it("reads a question once for the chat and the list row, and answers it from that read", async () => {
     const { gateway, source, follow } = started()
     const question = {
       executionId: "turn",
@@ -955,10 +955,10 @@ describe("conversations", () => {
     await source.index()
     follow()
     await flush()
-    // The chat is opened, and its own read of the question never answers.
-    gateway.once("questionReview", () => new Promise(() => {}))
+    // The chat is opened: what it shows is the read the list row began.
     await source.transcript("a")
     await flush()
+    expect(gateway.count("questionReview")).toBe(1)
     await source.answerQuestion(
       "a",
       "turn",

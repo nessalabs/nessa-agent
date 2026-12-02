@@ -48,6 +48,9 @@ form used to send. Skip on the chat card declines the whole question.
 - **Which question waits** is the gateway's: the chat's list row names it
   (`SessionSummary.questions`), the same entries its view lists. What each
   asks is read with `conversation.questionReview` and offered only once read.
+  The read is one per question however many places list it: the chat's view
+  and the list row share it, so the chat card and Needs you show and answer
+  the same question at the same moment.
 - **Which pages are decided, and the answer going** are the viewer's, in the
   reducer it shares with ask_owner decisions (`decisions-viewer.ts`). Decided
   pages are kept under the question's own key, so a new question starts with
