@@ -12,7 +12,10 @@ export function readProjectChatLayout({ projectSelector, openedTab, said, css })
     otherSheets.length ||
     sheet.getAttribute("role") !== "tabpanel" ||
     sheet.getAttribute("aria-labelledby") !== selected.id ||
-    selected.getAttribute("aria-controls") !== sheet.id
+    selected.getAttribute("aria-controls") !== sheet.id ||
+    [selected, sheet].some(
+      (element) => document.querySelectorAll(`#${CSS.escape(element.id)}`).length !== 1,
+    )
   )
     return false
   const [pane, ...otherPanes] = sheet.querySelectorAll(
@@ -31,13 +34,38 @@ export function readProjectChatLayout({ projectSelector, openedTab, said, css })
     laidOut(el) && !el.closest("[inert]") && getComputedStyle(el).visibility === "visible"
   if (otherBubbles.length || ![selected, transcript, bubble].every(visible)) return false
 
-  const box = (el) => el?.getBoundingClientRect().toJSON() ?? null
-  return {
-    sheet: box(sheet),
-    nameShown: laidOut(pane.querySelector(".workspace-pane-name")),
-    closeShown: laidOut(pane.querySelector('[aria-label^="Close Pane"]')),
-    menu: box(pane.querySelector('[aria-label^="Pane Actions"]')),
-    transcript: box(transcript),
-    tab: box(project.querySelector(css.projectTab)),
-  }
+  const sheetBox = sheet.getBoundingClientRect()
+  const transcriptBox = transcript.getBoundingClientRect()
+  const transcriptTop = transcriptBox.top - sheetBox.top
+  const menu = pane.querySelector('[aria-label^="Pane Actions"]')?.getBoundingClientRect()
+  const tab = project.querySelector(css.projectTab)?.getBoundingClientRect()
+  const failures = []
+  if (laidOut(pane.querySelector(".workspace-pane-name")))
+    failures.push("a chat tab still shows its pane name")
+  if (laidOut(pane.querySelector('[aria-label^="Close Pane"]')))
+    failures.push("a chat tab still shows the pane ×")
+  if (!menu || sheetBox.right - menu.right > 64 || menu.top - sheetBox.top > 32)
+    failures.push(
+      `the pane menu is not in the sheet's top-right corner: ${JSON.stringify(menu)} in ${JSON.stringify(sheetBox)}`,
+    )
+  if (transcriptBox.width <= 0 || transcriptBox.height <= 0)
+    failures.push(
+      `the transcript's box collapsed to ${transcriptBox.width} × ${transcriptBox.height} px`,
+    )
+  if (transcriptTop > 24)
+    failures.push(
+      `the transcript starts ${Math.round(transcriptTop)} px below the sheet's top`,
+    )
+  if (!tab || Math.abs(tab.left - sheetBox.left) > 1)
+    failures.push(`the first tab starts at ${tab?.left}, the sheet at ${sheetBox.left}`)
+  if (failures.length) return { failures }
+
+  const messageBox = bubble.getBoundingClientRect()
+  const hit = document.elementFromPoint(
+    messageBox.left + messageBox.width / 2,
+    messageBox.top + messageBox.height / 2,
+  )
+  return bubble.checkVisibility({ opacityProperty: true }) && bubble.contains(hit)
+    ? { failures }
+    : false
 }

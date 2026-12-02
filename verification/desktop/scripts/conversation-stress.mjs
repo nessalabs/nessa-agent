@@ -10438,30 +10438,7 @@ const steps = {
         failures.push(
           `Open as a tab did not render the transcript for ${openedTab} in its focused pane (front: ${await front()})`,
         )
-      else {
-        if (layout.nameShown) failures.push("a chat tab still shows its pane name")
-        if (layout.closeShown) failures.push("a chat tab still shows the pane ×")
-        if (
-          !layout.menu ||
-          layout.sheet.right - layout.menu.right > 64 ||
-          layout.menu.top - layout.sheet.top > 32
-        )
-          failures.push(
-            `the pane menu is not in the sheet's top-right corner: ${JSON.stringify(layout.menu)} in ${JSON.stringify(layout.sheet)}`,
-          )
-        if (layout.transcript.width <= 0 || layout.transcript.height <= 0)
-          failures.push(
-            `the transcript's box collapsed to ${layout.transcript.width} × ${layout.transcript.height} px`,
-          )
-        if (layout.transcript.top - layout.sheet.top > 24)
-          failures.push(
-            `the transcript starts ${Math.round(layout.transcript.top - layout.sheet.top)} px below the sheet's top`,
-          )
-        if (!layout.tab || Math.abs(layout.tab.left - layout.sheet.left) > 1)
-          failures.push(
-            `the first tab starts at ${layout.tab?.left}, the sheet at ${layout.sheet.left}`,
-          )
-      }
+      else failures.push(...layout.failures)
       await openProjectTab(page, "Chats")
       await frontIs("chats")
       const behindId = await page

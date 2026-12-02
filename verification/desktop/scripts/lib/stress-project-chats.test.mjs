@@ -14,6 +14,7 @@ function fixture(t) {
         <div id="sheet" class="project-tab-body" role="tabpanel" aria-labelledby="tab">
           <div class="project-chat">
             <article id="pane" data-pane-key="1" data-pane-focused>
+              <button aria-label="Pane Actions"></button>
               <div id="transcript" class="workspace-transcript" data-transcript-view="detailed" data-top="1">
                 <div class="workspace-message" data-role="user">
                   <div id="message" class="workspace-bubble">fixture message</div>
@@ -28,6 +29,12 @@ function fixture(t) {
   )
   t.after(() => dom.window.close())
   const { document, HTMLElement, DOMRect } = dom.window
+  dom.window.CSS = { escape: (value) => value }
+  document.elementFromPoint = () =>
+    document.querySelector("[data-covering]") ?? document.getElementById("message")
+  HTMLElement.prototype.checkVisibility = function ({ opacityProperty }) {
+    return !opacityProperty || !this.closest('[style*="opacity: 0"]')
+  }
   HTMLElement.prototype.getBoundingClientRect = function () {
     return new DOMRect(
       0,
@@ -65,7 +72,7 @@ test("a selected tab and focused pane are not ready until their live transcript 
   assert.equal(read(), false)
   transcript.removeAttribute("data-read-only")
   transcript.setAttribute("data-transcript-view", "detailed")
-  assert.equal(read().transcript.top - read().sheet.top, 1)
+  assert.equal(read().failures.length, 0)
 })
 
 test("a foreign, ambiguously linked, or unfocused transcript cannot witness the selected tab", (t) => {
@@ -89,7 +96,14 @@ test("a foreign, ambiguously linked, or unfocused transcript cannot witness the 
   sheet.after(duplicate)
   assert.equal(read(), false)
   duplicate.remove()
-  assert.equal(read().transcript.height, 20)
+  const foreign = sheet.ownerDocument.createElement("div")
+  for (const id of ["tab", "sheet"]) {
+    foreign.id = id
+    at("main").prepend(foreign)
+    assert.equal(read(), false, id)
+    foreign.remove()
+  }
+  assert.equal(read().failures.length, 0)
 })
 
 test("a missing, hidden, covered, or duplicate message cannot supply transcript readiness", (t) => {
@@ -111,15 +125,31 @@ test("a missing, hidden, covered, or duplicate message cannot supply transcript 
   assert.ok(read())
 })
 
-test("the first ready geometry snapshot records a collapsed or displaced transcript", (t) => {
+test("a good layout still waits while the fixture message is unpainted or covered", (t) => {
   const { at, read } = fixture(t)
   const transcript = at("#transcript")
+  transcript.style.opacity = "0"
+  assert.equal(read(), false)
+  transcript.style.opacity = ""
+  at("main").setAttribute("data-covering", "")
+  assert.equal(read(), false)
+  at("main").removeAttribute("data-covering")
+  assert.equal(read().failures.length, 0)
+})
+
+test("bad geometry is returned even if it prevents the fixture message from painting", (t) => {
+  const { at, read } = fixture(t)
+  const transcript = at("#transcript")
+  at("main").setAttribute("data-covering", "")
   transcript.dataset.height = "0"
   transcript.dataset.top = "49"
   const bad = read()
+  assert.equal(bad.failures.length, 2)
+  assert.match(bad.failures[0], /box collapsed to 100 × 0 px/)
+  assert.match(bad.failures[1], /starts 49 px below/)
   transcript.dataset.height = "20"
   transcript.dataset.top = "1"
-  assert.equal(bad.transcript.height, 0)
-  assert.equal(bad.transcript.top - bad.sheet.top, 49)
-  assert.equal(read().transcript.height, 20)
+  assert.equal(read(), false)
+  at("main").removeAttribute("data-covering")
+  assert.equal(read().failures.length, 0)
 })
