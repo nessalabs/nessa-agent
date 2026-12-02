@@ -99,29 +99,143 @@ impl DesktopGrants {
     }
 }
 
+/// A notice tag or tray item id: not empty, at most [`MAX_TAG_BYTES`], no
+/// control characters.
+#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+pub struct Tag(String);
+
+impl Tag {
+    /// `tag`, if it is one.
+    ///
+    /// # Errors
+    /// [`CallRefusal::BadTag`] when it is empty, too long or holds a control
+    /// character.
+    pub fn new(tag: impl Into<String>) -> Result<Self, CallRefusal> {
+        let tag = tag.into();
+        if tag.is_empty() || tag.len() > MAX_TAG_BYTES || tag.chars().any(char::is_control) {
+            return Err(CallRefusal::BadTag);
+        }
+        Ok(Self(tag))
+    }
+
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+}
+
+/// A notice the page asks to post, its text cut to what is shown.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct NoticeRequest {
+    tag: Tag,
+    title: String,
+    body: String,
+}
+
+impl NoticeRequest {
+    /// The notice `tag`, its title and body cut to [`MAX_TITLE_CHARS`] and
+    /// [`MAX_BODY_CHARS`].
+    ///
+    /// # Errors
+    /// [`CallRefusal::Malformed`] when the title is blank.
+    pub fn new(tag: Tag, title: &str, body: &str) -> Result<Self, CallRefusal> {
+        let title = clip(title, MAX_TITLE_CHARS);
+        if title.is_empty() {
+            return Err(CallRefusal::Malformed);
+        }
+        Ok(Self {
+            tag,
+            title,
+            body: clip(body, MAX_BODY_CHARS),
+        })
+    }
+
+    pub fn tag(&self) -> &Tag {
+        &self.tag
+    }
+
+    pub fn title(&self) -> &str {
+        &self.title
+    }
+
+    pub fn body(&self) -> &str {
+        &self.body
+    }
+}
+
 /// One menu item of an app's tray item.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct TrayItem {
-    pub id: String,
-    pub label: String,
+    id: Tag,
+    label: String,
 }
 
-/// What an app's page asks its host to do.
+impl TrayItem {
+    pub fn id(&self) -> &str {
+        self.id.as_str()
+    }
+
+    pub fn label(&self) -> &str {
+        &self.label
+    }
+}
+
+/// The tray item the page asks to show: at most [`MAX_TRAY_ITEMS`] items,
+/// each with its own id and a label.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct TrayMenu {
+    tooltip: String,
+    items: Vec<TrayItem>,
+}
+
+impl TrayMenu {
+    /// `items` as `(id, label)`, the tooltip and labels cut to
+    /// [`MAX_TOOLTIP_CHARS`] and [`MAX_LABEL_CHARS`].
+    ///
+    /// # Errors
+    /// [`CallRefusal::BadTag`] for a bad id; [`CallRefusal::BadItems`] for
+    /// too many items, a blank label or two with one id.
+    pub fn new(
+        tooltip: &str,
+        items: impl IntoIterator<Item = (String, String)>,
+    ) -> Result<Self, CallRefusal> {
+        let mut ids = BTreeSet::new();
+        let mut checked = Vec::new();
+        for (id, label) in items {
+            if checked.len() == MAX_TRAY_ITEMS {
+                return Err(CallRefusal::BadItems);
+            }
+            let id = Tag::new(id)?;
+            let label = clip(&label, MAX_LABEL_CHARS);
+            if label.is_empty() || !ids.insert(id.clone()) {
+                return Err(CallRefusal::BadItems);
+            }
+            checked.push(TrayItem { id, label });
+        }
+        Ok(Self {
+            tooltip: clip(tooltip, MAX_TOOLTIP_CHARS),
+            items: checked,
+        })
+    }
+
+    pub fn tooltip(&self) -> &str {
+        &self.tooltip
+    }
+
+    pub fn items(&self) -> &[TrayItem] {
+        &self.items
+    }
+}
+
+/// What an app's page asks its host to do. Each payload was checked as it
+/// was made and cannot be changed after.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum DesktopCall {
-    /// Post the notice `tag`, or replace the one up with that tag.
-    Notify {
-        tag: String,
-        title: String,
-        body: String,
-    },
-    /// Take the notice `tag` back.
-    Withdraw { tag: String },
+    /// Post the notice, or replace the one up with its tag.
+    Notify(NoticeRequest),
+    /// Take the notice with this tag back.
+    Withdraw(Tag),
     /// Show the tray item, or replace the one up.
-    SetTray {
-        tooltip: String,
-        items: Vec<TrayItem>,
-    },
+    SetTray(TrayMenu),
     /// Remove the tray item.
     ClearTray,
     /// Which requests this computer grants now.
@@ -149,14 +263,6 @@ impl CallRefusal {
             Self::BadItems => "bad_items",
         }
     }
-}
-
-/// `tag` as a notice tag or tray item id, if it is one.
-pub(crate) fn checked_tag(tag: String) -> Result<String, CallRefusal> {
-    if tag.is_empty() || tag.len() > MAX_TAG_BYTES || tag.chars().any(char::is_control) {
-        return Err(CallRefusal::BadTag);
-    }
-    Ok(tag)
 }
 
 /// `text` trimmed, and cut on a character to at most `max` and an ellipsis.

@@ -239,6 +239,12 @@ impl AppLaunchers {
     }
 
     /// The launchers placed now, by app, in name order.
+    /// Where a removed launcher's decisions wait for the audit: beside the
+    /// launchers, so setting them aside is a rename.
+    fn aside(&self) -> PathBuf {
+        self.root.join(".decisions")
+    }
+
     fn names(&self) -> Vec<String> {
         let Ok(entries) = fs::read_dir(&self.root) else {
             return Vec::new();
@@ -598,12 +604,59 @@ impl Launchers for AppLaunchers {
         read_capped(&self.folder(app).join(GRANTS), MAX_GRANTS_BYTES)
     }
 
-    fn decisions(&self, app: &str) -> Result<Option<Vec<u8>>, String> {
-        match fs::read(self.folder(app).join(DECISIONS)) {
-            Ok(bytes) => Ok(Some(bytes)),
-            Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(None),
-            Err(error) => Err(format!("could not read {app}'s decisions: {error}")),
+    fn set_aside_decisions(&self, app: &str) -> Result<(), String> {
+        let from = self.folder(app).join(DECISIONS);
+        if !from.exists() {
+            return Ok(());
         }
+        let aside = self.aside();
+        let to = aside.join(format!("{app}.jsonl"));
+        let moved = fs::create_dir_all(&aside).and_then(|()| {
+            if !to.exists() {
+                return fs::rename(&from, &to);
+            }
+            let mut lines = Vec::new();
+            if fs::read(&to)?.last().is_some_and(|last| *last != b'\n') {
+                lines.push(b'\n');
+            }
+            lines.extend(fs::read(&from)?);
+            let mut held = fs::OpenOptions::new().append(true).open(&to)?;
+            io::Write::write_all(&mut held, &lines)?;
+            held.sync_data()?;
+            fs::remove_file(&from)
+        });
+        moved.map_err(|error| format!("could not set {app}'s decisions aside: {error}"))
+    }
+
+    fn aside_decisions(&self) -> Result<Vec<(String, Vec<u8>)>, String> {
+        let aside = self.aside();
+        let entries = match fs::read_dir(&aside) {
+            Ok(entries) => entries,
+            Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(Vec::new()),
+            Err(error) => return Err(format!("could not read {}: {error}", aside.display())),
+        };
+        let mut held = Vec::new();
+        for entry in entries.filter_map(Result::ok) {
+            let path = entry.path();
+            let Some(app) = path
+                .file_name()
+                .and_then(|name| name.to_str())
+                .and_then(|name| name.strip_suffix(".jsonl"))
+                .filter(|app| !app.starts_with('.'))
+            else {
+                continue;
+            };
+            let lines = fs::read(&path)
+                .map_err(|error| format!("could not read {}: {error}", path.display()))?;
+            held.push((app.to_owned(), lines));
+        }
+        held.sort();
+        Ok(held)
+    }
+
+    fn forget_aside_decisions(&self, app: &str) -> Result<(), String> {
+        remove_file(&self.aside().join(format!("{app}.jsonl")))
+            .map_err(|error| format!("could not drop {app}'s kept decisions: {error}"))
     }
 
     fn credential(&self, app: &str) -> Option<Vec<u8>> {
@@ -937,6 +990,30 @@ mod tests {
         let menu = (layout == Layout::Folder).then(|| dir.path().join("applications"));
         let launchers = AppLaunchers::new(layout, dir.path().join("apps"), menu, host, None);
         (dir, launchers)
+    }
+
+    #[test]
+    fn decisions_set_aside_outlive_the_launcher_and_gather_by_app() {
+        for layout in [Layout::Bundle, Layout::Folder] {
+            let (_dir, launchers) = launchers(layout);
+            launchers.place(&starter("notes")).unwrap();
+            launchers.set_aside_decisions("notes").unwrap();
+            assert!(launchers.aside_decisions().unwrap().is_empty());
+            fs::write(launchers.folder("notes").join(DECISIONS), b"a").unwrap();
+            launchers.set_aside_decisions("notes").unwrap();
+            launchers.remove("notes").unwrap();
+            assert!(launchers.placed().is_empty());
+            launchers.place(&starter("notes")).unwrap();
+            fs::write(launchers.folder("notes").join(DECISIONS), b"b\n").unwrap();
+            launchers.set_aside_decisions("notes").unwrap();
+            assert!(!launchers.folder("notes").join(DECISIONS).exists());
+            assert_eq!(
+                launchers.aside_decisions().unwrap(),
+                [("notes".to_owned(), b"a\nb\n".to_vec())]
+            );
+            launchers.forget_aside_decisions("notes").unwrap();
+            assert!(launchers.aside_decisions().unwrap().is_empty());
+        }
     }
 
     #[test]

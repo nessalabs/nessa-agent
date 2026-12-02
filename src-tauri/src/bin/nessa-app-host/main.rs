@@ -672,8 +672,8 @@ mod host {
         for item in items {
             menu.append(&MenuItem::with_id(
                 app,
-                format!("{generation}:{}", item.id),
-                &item.label,
+                format!("{generation}:{}", item.id()),
+                item.label(),
                 true,
                 None::<&str>,
             )?)?;

@@ -161,9 +161,12 @@ the launcher's `decisions.jsonl` with the app, the digest, the action
 (`pageAsked`, `started`, `grantsChanged`), written before the host acts. An
 allow that cannot be kept does nothing (`unrecorded`); a deny, and the
 cleanup a revoke does, go ahead and log the failure. The file is carried
-through a launcher rebuild, and Nessa appends it to
-`installed-apps-decisions.jsonl` in its config folder before it removes the
-launcher; one it cannot keep is reported, and the app is still removed. A
+through a launcher rebuild. Before Nessa removes a launcher it moves the
+file to `.decisions/<app>.jsonl` beside the launchers, so the launcher never
+takes the only copy with it; a move that fails refuses the removal. Set-aside
+files are appended to `installed-apps-decisions.jsonl` in Nessa's config
+folder and dropped once kept: after each removal and each check of which
+apps are installed, so one the audit could not take waits for the next. A
 click routed to the page is checked the same way but not recorded.
 
 A notice the system will not take back on a revoke stays the app's: it is

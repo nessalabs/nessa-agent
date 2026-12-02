@@ -1,13 +1,10 @@
 //! The page's call, as it arrives: JSON in the query of
 //! `POST /.nessa/desktop`, read into a [`DesktopCall`] cut to its limits.
 
-use std::collections::BTreeSet;
-
 use serde::Deserialize;
 
 use crate::domain::desktop::{
-    checked_tag, clip, CallRefusal, DesktopCall, TrayItem, MAX_BODY_CHARS, MAX_CALL_BYTES,
-    MAX_LABEL_CHARS, MAX_TITLE_CHARS, MAX_TOOLTIP_CHARS, MAX_TRAY_ITEMS,
+    CallRefusal, DesktopCall, NoticeRequest, Tag, TrayMenu, MAX_CALL_BYTES,
 };
 
 #[derive(Deserialize)]
@@ -49,38 +46,13 @@ pub fn parse_call(bytes: &[u8]) -> Result<DesktopCall, CallRefusal> {
     let wire: Wire = serde_json::from_slice(bytes).map_err(|_| CallRefusal::Malformed)?;
     Ok(match wire {
         Wire::Notify { tag, title, body } => {
-            let title = clip(&title, MAX_TITLE_CHARS);
-            if title.is_empty() {
-                return Err(CallRefusal::Malformed);
-            }
-            DesktopCall::Notify {
-                tag: checked_tag(tag)?,
-                title,
-                body: clip(&body, MAX_BODY_CHARS),
-            }
+            DesktopCall::Notify(NoticeRequest::new(Tag::new(tag)?, &title, &body)?)
         }
-        Wire::Withdraw { tag } => DesktopCall::Withdraw {
-            tag: checked_tag(tag)?,
-        },
-        Wire::SetTray { tooltip, items } => {
-            if items.len() > MAX_TRAY_ITEMS {
-                return Err(CallRefusal::BadItems);
-            }
-            let mut ids = BTreeSet::new();
-            let mut checked = Vec::with_capacity(items.len());
-            for item in items {
-                let id = checked_tag(item.id)?;
-                let label = clip(&item.label, MAX_LABEL_CHARS);
-                if label.is_empty() || !ids.insert(id.clone()) {
-                    return Err(CallRefusal::BadItems);
-                }
-                checked.push(TrayItem { id, label });
-            }
-            DesktopCall::SetTray {
-                tooltip: clip(&tooltip, MAX_TOOLTIP_CHARS),
-                items: checked,
-            }
-        }
+        Wire::Withdraw { tag } => DesktopCall::Withdraw(Tag::new(tag)?),
+        Wire::SetTray { tooltip, items } => DesktopCall::SetTray(TrayMenu::new(
+            &tooltip,
+            items.into_iter().map(|item| (item.id, item.label)),
+        )?),
         Wire::ClearTray => DesktopCall::ClearTray,
         Wire::Granted => DesktopCall::Granted,
     })
@@ -89,7 +61,7 @@ pub fn parse_call(bytes: &[u8]) -> Result<DesktopCall, CallRefusal> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::domain::desktop::MAX_TAG_BYTES;
+    use crate::domain::desktop::{MAX_TAG_BYTES, MAX_TITLE_CHARS, MAX_TRAY_ITEMS};
 
     #[test]
     fn a_notice_call_is_cut_to_what_is_shown() {
@@ -97,12 +69,12 @@ mod tests {
             r#"{{"call":"notify","tag":"t","title":"{}","body":"a\nb"}}"#,
             "é".repeat(500)
         );
-        let DesktopCall::Notify { title, body, .. } = parse_call(call.as_bytes()).unwrap() else {
+        let DesktopCall::Notify(notice) = parse_call(call.as_bytes()).unwrap() else {
             panic!("not a notice");
         };
-        assert_eq!(title.chars().count(), MAX_TITLE_CHARS + 1);
-        assert!(title.ends_with('…'));
-        assert_eq!(body, "a b");
+        assert_eq!(notice.title().chars().count(), MAX_TITLE_CHARS + 1);
+        assert!(notice.title().ends_with('…'));
+        assert_eq!(notice.body(), "a b");
     }
 
     #[test]
@@ -153,13 +125,9 @@ mod tests {
     fn tray_and_plain_calls_parse() {
         assert_eq!(
             parse_call(br#"{"call":"setTray","tooltip":"T","items":[{"id":"a","label":"Open"}]}"#),
-            Ok(DesktopCall::SetTray {
-                tooltip: "T".into(),
-                items: vec![TrayItem {
-                    id: "a".into(),
-                    label: "Open".into()
-                }]
-            })
+            Ok(DesktopCall::SetTray(
+                TrayMenu::new("T", [("a".to_owned(), "Open".to_owned())]).unwrap()
+            ))
         );
         assert_eq!(
             parse_call(br#"{"call":"clearTray"}"#),

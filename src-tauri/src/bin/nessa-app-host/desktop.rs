@@ -316,7 +316,7 @@ impl AppDesktop {
 
     /// What the page asked, answered as the page reads it.
     pub(crate) fn call(&self, call: DesktopCall) -> Value {
-        if matches!(call, DesktopCall::Notify { .. }) {
+        if matches!(call, DesktopCall::Notify(_)) {
             self.ask_once();
         }
         let mut state = self.lock();
@@ -329,7 +329,8 @@ impl AppDesktop {
                 "tray": self.allows(state.grants.as_ref(), DesktopAction::ShowTray),
                 "notificationsSupported": self.center.access() != NoticeAccess::Unsupported,
             }),
-            DesktopCall::Notify { tag, title, body } => {
+            DesktopCall::Notify(notice) => {
+                let tag = notice.tag().as_str().to_owned();
                 match self.decide(
                     state.grants.as_ref(),
                     DesktopAction::Notify,
@@ -363,7 +364,7 @@ impl AppDesktop {
                 }
                 if self
                     .center
-                    .post(&Notice::new(id.clone(), &title, &body))
+                    .post(&Notice::new(id.clone(), notice.title(), notice.body()))
                     .is_err()
                 {
                     return refused("system");
@@ -378,8 +379,8 @@ impl AppDesktop {
                 });
                 done()
             }
-            DesktopCall::Withdraw { tag } => {
-                let Some(at) = state.up.iter().position(|up| up.tag == tag) else {
+            DesktopCall::Withdraw(tag) => {
+                let Some(at) = state.up.iter().position(|up| up.tag == tag.as_str()) else {
                     return done();
                 };
                 match self.center.withdraw(&state.up[at].id) {
@@ -390,7 +391,7 @@ impl AppDesktop {
                     Err(_) => refused("system"),
                 }
             }
-            DesktopCall::SetTray { tooltip, items } => {
+            DesktopCall::SetTray(menu) => {
                 match self.decide(
                     state.grants.as_ref(),
                     DesktopAction::ShowTray,
@@ -405,7 +406,7 @@ impl AppDesktop {
                     return refused("too_fast");
                 }
                 let generation = state.generation + 1;
-                match self.tray.show(generation, &tooltip, &items) {
+                match self.tray.show(generation, menu.tooltip(), menu.items()) {
                     Ok(()) => {
                         state.generation = generation;
                         state.tray = Some(generation);
@@ -484,6 +485,7 @@ mod tests {
     use std::time::Duration;
 
     use super::*;
+    use nessa_app_package::{NoticeRequest, Tag, TrayMenu};
 
     #[derive(Default)]
     struct Recorded {
@@ -601,21 +603,15 @@ mod tests {
     }
 
     fn notify(tag: &str) -> DesktopCall {
-        DesktopCall::Notify {
-            tag: tag.into(),
-            title: format!("T{tag}"),
-            body: String::new(),
-        }
+        DesktopCall::Notify(
+            NoticeRequest::new(Tag::new(tag).unwrap(), &format!("T{tag}"), "").unwrap(),
+        )
     }
 
     fn set_tray() -> DesktopCall {
-        DesktopCall::SetTray {
-            tooltip: "tip".into(),
-            items: vec![TrayItem {
-                id: "open".into(),
-                label: "Open".into(),
-            }],
-        }
+        DesktopCall::SetTray(
+            TrayMenu::new("tip", [("open".to_owned(), "Open".to_owned())]).unwrap(),
+        )
     }
 
     #[test]
@@ -659,7 +655,7 @@ mod tests {
         desktop.call(set_tray());
         // A pick from the menu that was replaced.
         desktop.tray_picked(1, "open");
-        desktop.call(DesktopCall::Withdraw { tag: "a".into() });
+        desktop.call(DesktopCall::Withdraw(Tag::new("a").unwrap()));
         desktop.notice_clicked("a");
         desktop.apply(None);
         desktop.tray_picked(2, "open");

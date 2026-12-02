@@ -162,8 +162,13 @@ pub trait Launchers: Send + Sync {
     fn keep_grants(&self, app: &str, grants: &[u8]) -> Result<(), String>;
     /// The grants file `app`'s launcher holds, if any.
     fn grants(&self, app: &str) -> Option<Vec<u8>>;
-    /// Every decision `app`'s host recorded, as it wrote them.
-    fn decisions(&self, app: &str) -> Result<Option<Vec<u8>>, String>;
+    /// Move the decisions `app`'s host recorded out of its launcher, to wait
+    /// there until the audit keeps them; nothing when it recorded none.
+    fn set_aside_decisions(&self, app: &str) -> Result<(), String>;
+    /// The decisions set aside and not yet kept, by app.
+    fn aside_decisions(&self) -> Result<Vec<(String, Vec<u8>)>, String>;
+    /// Drop `app`'s set-aside decisions once the audit kept them.
+    fn forget_aside_decisions(&self, app: &str) -> Result<(), String>;
 }
 
 /// What an app asks for on this computer, and what is granted, as Settings
@@ -601,15 +606,11 @@ impl InstalledApps {
 
     /// Remove `app`'s stopped launcher, and keep a record that its grants
     /// went with it.
-    /// Its host's decisions are kept first; one that cannot be kept is said,
-    /// and the launcher still goes.
+    /// Its host's decisions are set aside first, so the launcher never takes
+    /// the only copy with it; they wait there until the audit keeps them.
     fn remove_launcher(&self, app: &str, cause: GrantCause) -> Result<(), String> {
         let held = self.held_grants(app);
-        let unkept = match self.launchers.decisions(app) {
-            Ok(Some(lines)) => self.audit.keep_decisions(app, &lines).err(),
-            Ok(None) => None,
-            Err(error) => Some(error),
-        };
+        self.launchers.set_aside_decisions(app)?;
         self.launchers.remove(app)?;
         if let Some(held) = held {
             self.audit
@@ -625,12 +626,24 @@ impl InstalledApps {
                     format!("{app} was removed, but its record could not be kept: {error}")
                 })?;
         }
-        match unkept {
-            Some(error) => Err(format!(
-                "{app} was removed, but its decisions could not be kept: {error}"
-            )),
-            None => Ok(()),
+        self.keep_aside_decisions()
+            .map_err(|error| format!("{app} was removed; its decisions wait to be kept: {error}"))
+    }
+
+    /// Hand every set-aside decision log to the audit, dropping each once it
+    /// is kept. The first refusal, once every other was tried.
+    fn keep_aside_decisions(&self) -> Result<(), String> {
+        let mut refused = None;
+        for (app, lines) in self.launchers.aside_decisions()? {
+            let kept = self
+                .audit
+                .keep_decisions(&app, &lines)
+                .and_then(|()| self.launchers.forget_aside_decisions(&app));
+            if let Err(error) = kept {
+                refused.get_or_insert(error);
+            }
         }
+        refused.map_or(Ok(()), Err)
     }
 
     /// Stop and remove every launcher whose app is not in `installed`, the
@@ -661,6 +674,9 @@ impl InstalledApps {
         }
         if !removed.is_empty() {
             self.system.changed();
+        }
+        if let Err(error) = self.keep_aside_decisions() {
+            refused.get_or_insert(error);
         }
         match refused {
             Some(error) => Err(error),
@@ -1267,9 +1283,22 @@ mod tests {
         assert_eq!(apps.grants("notes").unwrap().granted, ["tray"]);
         assert!(apps.set_grant("notes", "tray", false, None).is_err());
         assert!(apps.grants("notes").unwrap().granted.is_empty());
-        // Removed while nothing can be kept: it still goes, and says so.
+        // Removed while nothing can be kept: it still goes, says so, and its
+        // decisions wait aside until the audit takes them.
+        let line = b"{\"app\":\"notes\",\"action\":\"notify\",\"outcome\":\"deny\"}\n";
+        std::fs::write(_dir.path().join("apps/notes").join(DECISIONS), line).unwrap();
         assert!(apps.remove("notes").is_err());
         assert!(apps.grants("notes").unwrap().requested.is_empty());
+        assert!(kept.decisions.lock().unwrap().is_empty());
+        kept.failing
+            .store(false, std::sync::atomic::Ordering::Relaxed);
+        assert_eq!(apps.keep_only(&[]).unwrap(), Vec::<String>::new());
+        assert_eq!(
+            *kept.decisions.lock().unwrap(),
+            [("notes".to_owned(), line.to_vec())]
+        );
+        apps.keep_only(&[]).unwrap();
+        assert_eq!(kept.decisions.lock().unwrap().len(), 1);
     }
 
     #[test]
@@ -1739,8 +1768,14 @@ mod tests {
         fn grants(&self, _app: &str) -> Option<Vec<u8>> {
             None
         }
-        fn decisions(&self, _app: &str) -> Result<Option<Vec<u8>>, String> {
-            Ok(None)
+        fn set_aside_decisions(&self, _app: &str) -> Result<(), String> {
+            Ok(())
+        }
+        fn aside_decisions(&self) -> Result<Vec<(String, Vec<u8>)>, String> {
+            Ok(Vec::new())
+        }
+        fn forget_aside_decisions(&self, _app: &str) -> Result<(), String> {
+            Ok(())
         }
     }
 
