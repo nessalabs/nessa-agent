@@ -29,7 +29,6 @@ import {
   useBesidePreference,
   useDriftPreference,
   useGreetingPreference,
-  useSideRailPreference,
   usePictureInConversationsPreference,
   useRunningFirstPreference,
   useSubagentsPreview,
@@ -440,7 +439,6 @@ function ModeTab() {
 /** Previews of features not settled yet, each a switch. */
 function ExperimentalTab() {
   const [preview, setPreview] = useSubagentsPreview()
-  const [rail, setRail] = useSideRailPreference()
   return (
     <Group>
       <Row id="subagents-preview">
@@ -448,9 +446,6 @@ function ExperimentalTab() {
           checked={preview === "on"}
           onChange={(on) => setPreview(on ? "on" : "off")}
         />
-      </Row>
-      <Row id="side-rail">
-        <Toggle checked={rail === "on"} onChange={(on) => setRail(on ? "on" : "off")} />
       </Row>
     </Group>
   )

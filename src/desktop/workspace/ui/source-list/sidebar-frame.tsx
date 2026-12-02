@@ -6,6 +6,7 @@ import {
   useParkedAfterSlide,
 } from "../../adapters/dom/parked"
 import { IdentityFooter } from "../chrome/identity-footer"
+import { PlacesList, useSidebarView } from "../chrome/sidebar-view"
 import { useSidebarPeek } from "../workspace-frame"
 import "./source-list.css"
 
@@ -25,6 +26,8 @@ export function SidebarFrame({
   children: ReactNode
 }) {
   const peek = useSidebarPeek()
+  const view = useSidebarView()
+  const places = view !== null && view.state.view === "places"
   const revealed = peek !== null && peek.shown && !peek.handingOff
   const away = !open && !revealed
   const asideRef = useRef<HTMLElement>(null)
@@ -48,7 +51,10 @@ export function SidebarFrame({
           ? {}
           : peek?.holders)}
     >
-      {children}
+      <div className="workspace-sidebar-tasks" hidden={places || undefined}>
+        {children}
+      </div>
+      {view && places ? <PlacesList view={view} /> : null}
       <IdentityFooter />
     </aside>
   )

@@ -6,7 +6,7 @@ import { unlockRequestedVault, unlockVault } from "./vault.mjs"
 
 // Exercise the actual window initializer without its CLI or browser main.
 const source = readFileSync(
-  new URL("../conversation-stress.mjs", import.meta.url),
+  new URL("../stress-steps/onboarding.mjs", import.meta.url),
   "utf8",
 )
 const start = source.indexOf("async function setupWindow(")

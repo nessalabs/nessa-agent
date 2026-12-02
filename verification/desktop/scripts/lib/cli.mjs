@@ -7,15 +7,25 @@
  * something could not run — the server did not start, a browser is missing,
  * or what a step needs to begin was not on the page.
  */
+import { AsyncLocalStorage } from "node:async_hooks"
 import { spawnSync } from "node:child_process"
 import { mkdirSync, writeFileSync } from "node:fs"
 import { createRequire } from "node:module"
 import { dirname, resolve } from "node:path"
 import { parseArgs } from "node:util"
 
-import { applyLines } from "./page-lines.mjs"
+import { applyLines, reportAuxiliary, reporterBound } from "./page-lines.mjs"
 
 const require = createRequire(import.meta.url)
+const evidenceSanitizer = new AsyncLocalStorage()
+
+export const withEvidenceSanitizer = (sanitize, body) =>
+  evidenceSanitizer.run(sanitize, body)
+
+export function sanitizeEvidence(text) {
+  const sanitize = evidenceSanitizer.getStore()
+  return sanitize ? sanitize(text) : text
+}
 
 /**
  * The Chromium channel a check uses when none is given. A machine without
@@ -198,7 +208,7 @@ export function recordIfLeftOut(rep, mode, name, devOnly, fields) {
 export function statusOf(results) {
   const counted = results.filter((result) => !result.skipped)
   const broke = counted.some(
-    (r) => !r.cannotRun && ((r.failures ?? []).length > 0 || Boolean(r.error)),
+    (r) => (r.failures ?? []).length > 0 || (!r.cannotRun && Boolean(r.error)),
   )
   if (broke) return 1
   if (counted.length === 0 || counted.some((r) => r.cannotRun)) return 2
@@ -226,7 +236,8 @@ export function overallStatus(verdicts) {
 }
 
 /** Diagnostics: stderr only, so stdout stays data. */
-export const log = (...parts) => process.stderr.write(`${parts.join(" ")}\n`)
+export const log = (...parts) =>
+  process.stderr.write(`${sanitizeEvidence(parts.join(" "))}\n`)
 export const verbose = (options, ...parts) => {
   if (options.verbose) log(...parts)
 }
@@ -306,7 +317,15 @@ export function report(check, options) {
     /** Adds a result; `failures` are the assertion messages that did not hold. */
     add(result) {
       const lined = applyLines(result)
-      const entry = { ...lined, failures: lined.failures ?? [] }
+      const publishLine = (line) => {
+        const safe = sanitizeEvidence(line)
+        return safe.startsWith("console.error: ") ? safe.slice(0, 315) : safe
+      }
+      const entry = {
+        ...lined,
+        failures: (lined.failures ?? []).map(publishLine),
+        ...(lined.harmless ? { harmless: lined.harmless.map(publishLine) } : {}),
+      }
       entry.ok =
         entry.failures.length === 0 && !entry.error && !entry.skipped && !entry.cannotRun
       results.push(entry)
@@ -338,7 +357,7 @@ export function report(check, options) {
         ...extra,
         results,
       }
-      const raw = `${JSON.stringify(document, null, 2)}\n`
+      const raw = sanitizeEvidence(`${JSON.stringify(document, null, 2)}\n`)
       const json = options.out ? formattedJson(raw, options.out) : raw
       if (options.out) {
         const path = resolve(options.out)
@@ -393,6 +412,23 @@ const thrownMessage = (error) => {
   }
 }
 
+export function reportSecondaryCleanup(error) {
+  if (reporterBound())
+    reportAuxiliary({ ...resultOfThrown({ name: "cleanup" }, error), cannotRun: false })
+  else log("secondary cleanup fault:", thrownMessage(error))
+}
+
+export async function closeAfterFailure(error, close) {
+  try {
+    await close()
+  } catch (cleanup) {
+    throw new AggregateError([error, cleanup], "setup and cleanup failed", {
+      cause: cleanup,
+    })
+  }
+  throw error
+}
+
 const recoveryCause = (error) =>
   !(error instanceof CannotRun) &&
   error instanceof UnsafeToContinueError &&
@@ -425,7 +461,18 @@ const thrownDescription = (error) => {
  */
 export function resultOfThrown(base, error) {
   const cannotRun = error instanceof CannotRun
-  const contained = error instanceof AggregateError ? error.errors : []
+  const contained = []
+  const visited = new Set([error])
+  function collect(failure) {
+    if (!(failure instanceof AggregateError)) return
+    for (const nested of failure.errors) {
+      if (visited.has(nested)) continue
+      visited.add(nested)
+      contained.push(nested)
+      collect(nested)
+    }
+  }
+  collect(error)
   const cause = recoveryCause(error)
   if (!cannotRun) {
     log(thrownDiagnostic(error))
@@ -438,7 +485,11 @@ export function resultOfThrown(base, error) {
   }
   const description = [
     thrownDescription(error),
-    ...contained.map(thrownDescription),
+    ...contained.map((failure) =>
+      failure instanceof CannotRun
+        ? `could not run: ${thrownDescription(failure)}`
+        : thrownDescription(failure),
+    ),
   ].join(" · ")
   return {
     ...base,

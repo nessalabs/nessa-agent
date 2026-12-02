@@ -842,7 +842,7 @@ checks["list-gutter"] = async ({ page, engine, layout, options }) => {
       const left =
         sidebar === "open"
           ? box(document.querySelector(sel.sidebar))?.right
-          : // The workspace's own edge: anything beside it (the side rail) is not its gutter.
+          : // The workspace's own edge.
             box(document.querySelector(sel.workspace))?.left
       const panes = [...document.querySelectorAll(sel.pane)].map((pane) => box(pane).left)
       const search = box(document.querySelector(sel.listSearch))

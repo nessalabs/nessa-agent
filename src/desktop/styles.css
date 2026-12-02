@@ -174,9 +174,7 @@ body {
    * A sidebar's row, defined once: the workspace's channels, sessions and
    * section labels (`source-list.css`, `channel-branch.css`) and Settings'
    * navigation (`settings.css`) are this one row, so a sidebar is made roomier
-   * or denser here and nowhere else. The icon column's middle, which the side
-   * rail and the window's corner stand on (`--rail-column`), follows from the
-   * pad and the icon. `styles.test.ts` holds the sidebars to these.
+   * or denser here and nowhere else. `styles.test.ts` holds the sidebars to these.
    */
   --desktop-row-height: 32px;
   /* From the row's edge to its icon, and from its label to its other edge. */

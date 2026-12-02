@@ -1,7 +1,7 @@
 /**
  * A cover is a surface that stands over part of the window and hides it:
- * Settings, the Agents overview, the New channel flow, an item's full view
- * beside the rail, and the splash while the window connects. What it hides
+ * Settings, the Agents overview, the New channel flow, a place's page
+ * beside the sidebar, and the splash while the window connects. What it hides
  * stays mounted underneath — laid out, scrolled and typed into as it was — so
  * leaving the cover lays nothing out again.
  *
@@ -29,6 +29,15 @@ export const coverAttribute = "data-cover"
 export const coveredAttribute = "data-under-cover"
 
 const covers = new WeakMap<HTMLElement, number>()
+
+/**
+ * Whether `element` is under a cover now. A surface that listens on the
+ * window, past `inert`, asks this before acting on a key: what a cover hides
+ * takes no key, the window's or its own.
+ */
+export function underCover(element: Element | null): boolean {
+  return element?.closest(`[${coveredAttribute}], [inert]`) != null
+}
 
 /** A region covered by one cover: shown again, then given back its keys. */
 export interface Covering {
