@@ -30,6 +30,10 @@ use tokio::sync::watch;
 pub const MAX_DIRECTORY_LIST_ENTRIES: usize = 1000;
 /// The largest file one read answers.
 pub const MAX_DIRECTORY_READ_BYTES: u64 = 1024 * 1024;
+/// The most content one write takes. Smaller than a read: the whole write
+/// arrives as one built-in MCP message, which has to fit
+/// `MAX_BUILT_IN_LINE_BYTES` however the harness escapes it.
+pub const MAX_DIRECTORY_WRITE_BYTES: usize = 256 * 1024;
 
 pub enum DirectoryToolRequest {
     List { path: String },
@@ -269,7 +273,7 @@ impl ConversationService {
             return Err("path_too_long".to_owned());
         }
         if let DirectoryToolRequest::Write { content, .. } = &request {
-            if content.len() as u64 > MAX_DIRECTORY_READ_BYTES {
+            if content.len() > MAX_DIRECTORY_WRITE_BYTES {
                 return Err("too_large".to_owned());
             }
         }

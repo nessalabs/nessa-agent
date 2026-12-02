@@ -10,7 +10,8 @@ use crate::conversation::application::{
 };
 use crate::conversation::application::{MAX_AGENT_TOOL_ADMISSIONS, MAX_EVENT_READERS};
 use crate::conversation::application::{
-    MAX_DIRECTORY_LIST_ENTRIES, MAX_DIRECTORY_READ_BYTES, MAX_PENDING_DIRECTORY_RECORDS,
+    MAX_DIRECTORY_LIST_ENTRIES, MAX_DIRECTORY_READ_BYTES, MAX_DIRECTORY_WRITE_BYTES,
+    MAX_PENDING_DIRECTORY_RECORDS,
 };
 use crate::conversation::domain::{ToolRules, MAX_DIRECTORY_PATH_BYTES};
 use crate::conversation::infrastructure::DISCOVERY_STEPS_PER_READ;
@@ -449,7 +450,13 @@ fn catalogue() -> &'static [Limit] {
             id: "directory.read_bytes",
             tier: "fixed",
             owner: "MAX_DIRECTORY_READ_BYTES in crates/nessa-conversation/src/application/service/directory_tools.rs",
-            meaning: "a directory_read of a file larger than this, or a directory_write of more, is refused too_large",
+            meaning: "a directory_read of a file larger than this is refused too_large",
+        },
+        Limit {
+            id: "directory.write_bytes",
+            tier: "fixed",
+            owner: "MAX_DIRECTORY_WRITE_BYTES in crates/nessa-conversation/src/application/service/directory_tools.rs",
+            meaning: "a directory_write of more content than this is refused too_large; the built-in MCP message limit is sized to carry it",
         },
         Limit {
             id: "directory.list_entries",
@@ -637,6 +644,7 @@ pub fn effective_json(
     put("mcp.built_in_calls", count(MAX_BUILT_IN_CALLS));
     put("directory.path_bytes", count(MAX_DIRECTORY_PATH_BYTES));
     put("directory.read_bytes", MAX_DIRECTORY_READ_BYTES);
+    put("directory.write_bytes", count(MAX_DIRECTORY_WRITE_BYTES));
     put("directory.list_entries", count(MAX_DIRECTORY_LIST_ENTRIES));
     put(
         "directory.pending_records",

@@ -8,8 +8,8 @@ use crate::application::{
 };
 use crate::application::{
     AccessRequestOutcome, ChainEnd, DirectoryToolAnswer, DirectoryToolRequest, PublishKept,
-    TurnChain, TurnOrigin, TurnReading, ASK_OWNER_TOOL, MAX_EARLIER_TURNS, MAX_TURN_HOPS,
-    PUBLISH_FILE_TOOL, READ_TURN_TOOL, REQUEST_ACCESS_TOOL,
+    TurnChain, TurnOrigin, TurnReading, ASK_OWNER_TOOL, MAX_DIRECTORY_WRITE_BYTES,
+    MAX_EARLIER_TURNS, MAX_TURN_HOPS, PUBLISH_FILE_TOOL, READ_TURN_TOOL, REQUEST_ACCESS_TOOL,
 };
 use crate::domain::{
     OpenPlace, PaneContent, WidgetRef, WindowAction, WindowPanel, WindowShowing, WindowSide,
@@ -354,7 +354,7 @@ Use this server to coordinate multi-thread work and desktop layout.\n\n\
                     "type": "object",
                     "properties": {
                         "path": {"type": "string", "minLength": 1, "maxLength": 4096, "description": "Relative to the shared folder."},
-                        "content": {"type": "string", "maxLength": 1048576, "description": "The whole file, as UTF-8 text."},
+                        "content": {"type": "string", "maxLength": MAX_DIRECTORY_WRITE_BYTES, "description": "The whole file, as UTF-8 text, at most this many bytes (too_large otherwise)."},
                     },
                     "required": ["path", "content"],
                     "additionalProperties": false,
@@ -1985,6 +1985,40 @@ mod tests {
         MAX_ASK_LABEL_BYTES, MAX_ASK_STEPS, MAX_ASK_STEP_BYTES,
     };
     use serde_json::Map;
+
+    #[test]
+    fn the_largest_directory_write_fits_one_built_in_message() {
+        let tools = ConversationTools::new().tools();
+        let write = tools
+            .iter()
+            .find(|tool| tool["name"] == "directory_write")
+            .expect("directory_write");
+        let longest = |field: &str| {
+            let length = write["inputSchema"]["properties"][field]["maxLength"]
+                .as_u64()
+                .expect("maxLength") as usize;
+            "\\ud83d\\ude00".repeat(length)
+        };
+        let line = format!(
+            r#"{{"jsonrpc":"2.0","id":"{id}","method":"tools/call","params":{{"name":"directory_write","arguments":{{"path":"{path}","content":"{content}"}},"_meta":{{"progressToken":"{id}"}}}}}}"#,
+            id = "i".repeat(256),
+            path = longest("path"),
+            content = longest("content"),
+        );
+        let parsed: Value = serde_json::from_str(&line).expect("one JSON message");
+        assert_eq!(
+            parsed["params"]["arguments"]["content"]
+                .as_str()
+                .unwrap()
+                .chars()
+                .count(),
+            MAX_DIRECTORY_WRITE_BYTES
+        );
+        assert!(
+            line.len() < crate::mcp_servers::infrastructure::MAX_BUILT_IN_LINE_BYTES,
+            "a write its schema admits ends the connection"
+        );
+    }
 
     #[test]
     fn a_read_turn_answer_cuts_context_first_and_keeps_the_start_whole() {
