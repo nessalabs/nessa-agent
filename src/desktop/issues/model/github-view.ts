@@ -110,18 +110,27 @@ export interface GithubChipShown {
 export function chipShown(
   links: readonly string[],
   read: GithubRead | null,
+  mirrorOf?: string,
 ): GithubChipShown | null {
+  const counted = (reference: string) => reference !== mirrorOf
   const first = read?.pullRequests[0]
   if (read && first) {
     return {
       number: numberOf(first.reference),
       roll: first.roll,
-      more: read.pullRequests.length + read.issues.length - 1,
+      more:
+        read.pullRequests.length -
+        1 +
+        read.issues.filter((issue) => counted(issue.reference)).length,
     }
   }
   const link = links[0]
   if (link === undefined) return null
-  return { number: numberOf(link), roll: null, more: links.length - 1 }
+  return {
+    number: numberOf(link),
+    roll: null,
+    more: links.slice(1).filter(counted).length,
+  }
 }
 
 export function ageWords(at: number, now: number): string {

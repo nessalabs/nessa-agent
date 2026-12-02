@@ -615,19 +615,33 @@ async function resourceReview(step, ctx) {
 }
 
 /** A distinct native command, not an MCP call with its wrapper hidden. */
-export function versionReviewCall(agent, id) {
+export function versionReviewCall(agent, id, cwd = "/workspace") {
   if (agent !== "codex") throw new Error("the native version review requires Codex")
   const toolCall = {
     toolCallId: id,
     title: "Node version",
     kind: "execute",
     status: "pending",
-    rawInput: { command: "node --version" },
     name: "exec_command",
   }
   return {
-    update: { sessionUpdate: "tool_call", ...toolCall },
-    request: (sessionId) => ({ sessionId, toolCall, options: OPTIONS }),
+    update: {
+      sessionUpdate: "tool_call",
+      ...toolCall,
+      rawInput: { command: "/bin/zsh -lc 'node --version'", cwd },
+    },
+    request: (sessionId) => ({
+      sessionId,
+      toolCall: {
+        ...toolCall,
+        rawInput: {
+          command: "node --version",
+          cwd,
+          additionalPermissions: { network: { enabled: true } },
+        },
+      },
+      options: OPTIONS,
+    }),
   }
 }
 
@@ -965,7 +979,7 @@ async function ask(step, ctx) {
   const native = step.do === "version-review"
   const tool = native ? "native-node-version" : step.tool
   const call = native
-    ? versionReviewCall(ctx.agent, id)
+    ? versionReviewCall(ctx.agent, id, ctx.saved.get("session")?.cwd || undefined)
     : permissionCall(ctx.agent, {
         id,
         tool: step.tool,

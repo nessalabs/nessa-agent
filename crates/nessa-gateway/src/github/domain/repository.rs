@@ -66,13 +66,25 @@ pub enum GithubReadKind {
     /// One page of a hundred events on one issue's timeline, oldest first,
     /// for the pull requests that cross-reference it. `page` runs from 1 to
     /// [`GithubReadKind::MAX_LIST_PAGES`].
-    IssueTimeline { number: u64, page: u32 },
+    IssueTimeline {
+        number: u64,
+        page: u32,
+    },
     /// One page of a hundred check runs on one commit. `page` runs from 1
     /// to [`GithubReadKind::MAX_LIST_PAGES`].
-    CheckRuns { sha: CommitSha, page: u32 },
+    CheckRuns {
+        sha: CommitSha,
+        page: u32,
+    },
+    CombinedStatus {
+        sha: CommitSha,
+    },
     /// One page of a hundred reviews of one pull request, oldest first.
     /// `page` runs from 1 to [`GithubReadKind::MAX_LIST_PAGES`].
-    PullReviews { number: u64, page: u32 },
+    PullReviews {
+        number: u64,
+        page: u32,
+    },
 }
 
 /// A full commit id: forty lowercase hexadecimal characters.
@@ -113,7 +125,10 @@ impl GithubReadKind {
             Self::IssuesSince { .. } | Self::IssueTimeline { .. } | Self::CheckRuns { .. } => {
                 4 * 1024 * 1024
             }
-            Self::Issue(_) | Self::PullRequest(_) | Self::PullReviews { .. } => 1024 * 1024,
+            Self::Issue(_)
+            | Self::PullRequest(_)
+            | Self::PullReviews { .. }
+            | Self::CombinedStatus { .. } => 1024 * 1024,
             _ => 64 * 1024,
         }
     }
@@ -233,6 +248,9 @@ impl GithubRepository {
             {
                 format!("{root}/pulls/{number}/reviews?per_page=100&page={page}")
             }
+            GithubReadKind::CombinedStatus { sha } => {
+                format!("{root}/commits/{}/status?per_page=100", sha.as_str())
+            }
             _ => return Err(GithubReadInputError::Number),
         })
     }
@@ -345,6 +363,10 @@ mod tests {
         assert_eq!(
             repo.path(GithubReadKind::CheckRuns { sha, page: 2 }).unwrap(),
             "repos/nessalabs/nessa-agent/commits/0123456789abcdef0123456789abcdef01234567/check-runs?per_page=100&page=2"
+        );
+        assert_eq!(
+            repo.path(GithubReadKind::CombinedStatus { sha }).unwrap(),
+            "repos/nessalabs/nessa-agent/commits/0123456789abcdef0123456789abcdef01234567/status?per_page=100"
         );
         assert_eq!(
             repo.path(GithubReadKind::CheckRuns { sha, page: 0 }),

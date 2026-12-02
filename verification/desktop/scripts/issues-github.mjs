@@ -13,6 +13,8 @@ Usage: node verification/desktop/scripts/issues-github.mjs [options] [--shots <d
 Checks, per engine and theme:
   chip      an issue linked to GitHub shows its first pull request, a roll mark
             and how many more links it has
+  references  an owner/repo#n in a comment is a quiet link with the GitHub
+            mark, opening the issue on github.com, never a pill
   sheet     the chip opens a 440px sheet at the right with each pull request's
             title, meta, checks and footer, and the linked GitHub issues;
             passing checks start folded, running checks start open
@@ -86,6 +88,50 @@ await main(meta, async ({ options, rep, url }) => {
               path: `${shots}/github-chip-${scheme}-${engine}.png`,
             })
           return { chip }
+        })
+        await attempt(rep, { ...base, name: "references" }, async () => {
+          const link = page
+            .locator(".issues-page .issue-comment-text a.issue-git-ref")
+            .first()
+          await link.waitFor()
+          const seen = await link.evaluate((anchor) => {
+            const style = getComputedStyle(anchor)
+            return {
+              text: anchor.textContent,
+              href: anchor.getAttribute("href"),
+              mark: anchor.querySelector("svg.issue-github-mark") !== null,
+              background: style.backgroundColor,
+              radius: style.borderTopLeftRadius,
+              display: style.display,
+              color: style.color,
+              around: getComputedStyle(anchor.parentElement).color,
+              oneLine: anchor.getClientRects().length === 1,
+            }
+          })
+          if (seen.text !== "nessalabs/nessa-agent#1519")
+            throw new Error(`the reference reads ${JSON.stringify(seen.text)}`)
+          if (seen.href !== "https://github.com/nessalabs/nessa-agent/issues/1519")
+            throw new Error(`the reference opens ${seen.href}`)
+          if (!seen.mark) throw new Error("the reference has no GitHub mark")
+          if (!seen.oneLine)
+            throw new Error("the GitHub mark and the reference sit on separate lines")
+          if (
+            !["rgba(0, 0, 0, 0)", "transparent"].includes(seen.background) ||
+            seen.radius !== "0px" ||
+            seen.display !== "inline"
+          )
+            throw new Error(`the reference is drawn as a pill: ${JSON.stringify(seen)}`)
+          if (seen.color !== seen.around)
+            throw new Error(
+              `the reference is louder than its words: ${JSON.stringify(seen)}`,
+            )
+          if (shots)
+            await link.evaluate((anchor) => anchor.scrollIntoView({ block: "center" }))
+          if (shots)
+            await page.screenshot({
+              path: `${shots}/github-references-${scheme}-${engine}.png`,
+            })
+          return seen
         })
         await attempt(rep, { ...base, name: "sheet" }, async () => {
           await openSheet(page)
