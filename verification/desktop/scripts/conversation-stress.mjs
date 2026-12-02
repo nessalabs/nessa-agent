@@ -10780,14 +10780,15 @@ const steps = {
       await openStressConversation(page, run.main.id, run.main.title)
       return
     }
+    const counter = view.locator("[data-decisions-of]")
     const counted = async () =>
-      /^Needs you(\d+) \/ (\d+)$/.exec(
-        ((await view.locator("[data-decisions-count]").textContent()) ?? "").trim(),
+      /^(\d+) \/ (\d+)$/.exec(
+        ((await counter.textContent().catch(() => "")) ?? "").replace(/\s+/g, " ").trim(),
       )
     const count = await counted()
     if (!count || Number(count[1]) < 1 || Number(count[1]) > Number(count[2]))
       failures.push(
-        `Needs you counts ${JSON.stringify(await view.locator("[data-decisions-count]").textContent())}`,
+        `Needs you counts ${JSON.stringify(await counter.textContent().catch(() => null))}`,
       )
     await measureDecisions(page, asked.askId, "in the Issues layout", failures)
     const total = Number(count?.[2] ?? 0)
@@ -10800,7 +10801,8 @@ const steps = {
       if (!(await waitFor(async () => (await onAsk.count()) === 1, 5_000)))
         failures.push("stepping back did not return to the issue's question")
     }
-    const link = onAsk.locator("[data-decisions-issue]")
+    // The issue link sits in the bar above the page in front.
+    const link = view.locator("[data-decisions-issue]")
     const linked = await waitFor(
       async () => (await link.textContent().catch(() => null)) === `Open task #${number}`,
       10_000,
@@ -10944,7 +10946,8 @@ const steps = {
       if (!shown && (await view.count())) await page.keyboard.press("Escape")
       return shown
     }, 20_000)
-    const link = onAsk.locator("[data-decisions-issue]")
+    // The issue link sits in the bar above the page in front.
+    const link = view.locator("[data-decisions-issue]")
     if (!reached || !(await link.count())) {
       failures.push("Needs you did not open on the issue's question with its issue link")
       await back()
