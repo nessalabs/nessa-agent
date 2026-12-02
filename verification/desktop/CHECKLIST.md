@@ -875,7 +875,7 @@ in its sandbox". Every row of the bridge's design table is a jsdom test
   design, L14 and L24._ _Check:_ `mcp-apps-gateway.mjs` (needs the gateway
   built and the agent, `--agent claude|codex`, signed in on the machine). The
   refusal of the hidden tool that declares no UI depends on #412.
-- [ ] **An app's message and context, with no model key** (#550): with `--scripted`, the review app's message control opens a review; Allow lands the message in the transcript labelled as that app's, and its context control answers success. Chromium and WebKit share the conversation and send the same text, so each engine records execution ids before the click and requires exactly one new send, and the transcript row that was not already shown. The scripted agent replays one recorded turn, then answers a later prompt with text and no tool call, so the check needs no Claude key and no user model key. _Check:_ `mcp-apps-gateway.mjs --scripted` (`message`, `context`). `messagesArrived` in `gateway-view.mjs`.
+- [ ] **An app's message and context, with no model key** (#550): with `--scripted`, the review app's message control opens a review; Allow lands the message in the transcript labelled as that app's, and its context control answers success. Chromium and WebKit share the conversation and send the same text, so each engine records execution ids before the click and requires exactly one new send, and the transcript row that was not already shown. The row has a visible caption with the exact sentence “Sent by review_rows, from mcptest”, both names isolated, and the comma on the tool's last line within 1 px of its final glyph. The scripted agent replays one recorded turn, then answers a later prompt with text and no tool call, so the check needs no Claude key and no user model key. _Check:_ `mcp-apps-gateway.mjs --scripted` (`message`, `context`). `messagesArrived` in `gateway-view.mjs`.
   Its message input reuses the release check's trusted-pointer entry before
   one real click. A missing fixture pending state is reported as missing input;
   an Allow is named only if the check actually clicked it. See the
@@ -1016,7 +1016,9 @@ in its sandbox". Every row of the bridge's design table is a jsdom test
   the app's names short and each as long as the gateway allows, is whole in
   a message column of 280–900 px and in an 800×480 window: no ellipsis, no
   title, no glyph outside it nor past its column, wrapped onto more lines at
-  280 px, each name in its own `<bdi>`. With names carrying bidi controls —
+  280 px, each name in its own `<bdi>`. With short left-to-right names, and
+  with the long-name fixture at a 280 px column, the comma is within 1 px of
+  the tool's final glyph on the same line. With names carrying bidi controls —
   a stray PDI then an embedding (`a`, PDI, RLO, `b` and `c`, PDI, PDI, RLE,
   `d`), and an override (`evil`, RLO, `gnp.exe`) — the card's head, the
   gateway's title on the card (each name in its own `<bdi>`), the command's
