@@ -22,12 +22,12 @@ import {
  */
 const SCOPES: readonly { id: OutsideScope; label: string }[] = [
   { id: "health", label: "Check Nessa is running" },
-  { id: "read", label: "Read conversations" },
+  { id: "chats", label: "Start and read its own chats" },
 ]
 
 const SCOPE_WORDS: Record<OutsideKey["scope"], string> = {
   health: "Checks Nessa is running",
-  read: "Reads conversations",
+  chats: "Starts and reads its own chats",
   other: "Made elsewhere",
 }
 

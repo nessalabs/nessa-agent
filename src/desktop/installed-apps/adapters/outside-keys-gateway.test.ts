@@ -17,7 +17,7 @@ it("issues an integration key on this gateway with the scope's grants", async ()
   const made = await outsideKeysGateway(
     async () => fake,
     () => "p1",
-  ).make("Board", "read", "req")
+  ).make("Board", "chats", "req")
   expect(made).toEqual({ credentialId: "c1", secret: "s" })
   expect(issue).toHaveBeenCalledWith({
     requestId: "req",
@@ -33,6 +33,7 @@ it("issues an integration key on this gateway with the scope's grants", async ()
     grants: [
       { action: "server.read", resource: { organizationId: "org", id: "gw" } },
       { action: "conversation.read", resource: { organizationId: "org", id: "gw" } },
+      { action: "conversation.write", resource: { organizationId: "org", id: "gw" } },
     ],
   })
 })

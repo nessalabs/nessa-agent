@@ -120,10 +120,12 @@ it("retries a refused make with the same request", async () => {
 
 it("revokes a key and reads the list again", async () => {
   const { gateway } = fake([
-    { credentialId: "c4", name: "Old", scope: "read", issuedAt: 4 },
+    { credentialId: "c4", name: "Old", scope: "chats", issuedAt: 4 },
   ])
   await show(gateway)
-  expect(q('[data-outside-key="c4"]')?.textContent).toContain("Reads conversations")
+  expect(q('[data-outside-key="c4"]')?.textContent).toContain(
+    "Starts and reads its own chats",
+  )
   await click('[data-outside-key-revoke="c4"]')
   expect(gateway.revoke).toHaveBeenCalledWith("c4", "req-1")
   expect(q('[data-outside-key="c4"]')).toBeNull()

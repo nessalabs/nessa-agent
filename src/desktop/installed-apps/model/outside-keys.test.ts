@@ -18,7 +18,7 @@ function events(state: KeyDialog): KeyDialogEvent[] {
     { type: "close" },
     { type: "named", name: "Dashboard" },
     { type: "named", name: " " },
-    { type: "scoped", scope: "read" },
+    { type: "scoped", scope: "chats" },
     ...ids.map((requestId) => ({ type: "make" as const, requestId })),
     ...versions.flatMap((version) =>
       ids.flatMap((requestId) => [
@@ -144,7 +144,7 @@ describe("outside keys in the gateway's list", () => {
       credential(
         "b",
         outsidePrincipal("2", "Reader: two"),
-        ["conversation.read", "server.read"],
+        ["conversation.read", "conversation.write", "server.read"],
         9,
       ),
       credential("c", "phone", ["conversation.read"]),
@@ -155,16 +155,17 @@ describe("outside keys in the gateway's list", () => {
       credential("e", outsidePrincipal("4", "Odd"), ["conversation.write"]),
     ])
     expect(keys).toEqual([
-      { credentialId: "b", name: "Reader: two", scope: "read", issuedAt: 9 },
+      { credentialId: "b", name: "Reader: two", scope: "chats", issuedAt: 9 },
       { credentialId: "a", name: "Board", scope: "health", issuedAt: 5 },
       { credentialId: "e", name: "Odd", scope: "other", issuedAt: 1 },
     ])
   })
 
   it("issues the grants each scope names, on this gateway only", () => {
-    expect(grantsFor("read", "org", "gw").map((grant) => grant.action)).toEqual([
+    expect(grantsFor("chats", "org", "gw").map((grant) => grant.action)).toEqual([
       "server.read",
       "conversation.read",
+      "conversation.write",
     ])
     expect(cleanName(` a\u0007b ${"x".repeat(80)}`)).toHaveLength(60)
   })

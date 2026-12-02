@@ -12,13 +12,13 @@
 import type { CredentialGrant, CredentialMetadata } from "@nessa/client"
 
 /** What a key may do. Each is a fixed set of gateway grants. */
-export type OutsideScope = "health" | "read"
+export type OutsideScope = "health" | "chats"
 
-export const OUTSIDE_SCOPES: readonly OutsideScope[] = ["health", "read"]
+export const OUTSIDE_SCOPES: readonly OutsideScope[] = ["health", "chats"]
 
 const ACTIONS: Record<OutsideScope, readonly string[]> = {
   health: ["server.read"],
-  read: ["server.read", "conversation.read"],
+  chats: ["server.read", "conversation.read", "conversation.write"],
 }
 
 /** Principals of outside keys start with this; nothing else does. */
