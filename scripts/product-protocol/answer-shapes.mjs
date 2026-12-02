@@ -182,7 +182,10 @@ export const productEventPayloads: Readonly<Record<string, readonly string[] | n
 /** Every schema definition, annotations left out; references name a definition. */
 export const productShapes: Readonly<Record<ProductShapeName, ProductShapeNode>> = {
 ${Object.entries(shapes)
-  .map(([name, shape]) => `  ${JSON.stringify(name)}: JSON.parse(${JSON.stringify(JSON.stringify(shape))}),`)
+  .map(
+    ([name, shape]) =>
+      `  ${JSON.stringify(name)}: JSON.parse(${JSON.stringify(JSON.stringify(shape))}),`,
+  )
   .join("\n")}
 }
 /** One schema node in productShapes. */

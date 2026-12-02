@@ -11,7 +11,7 @@
  * what is tried, not the order it lands in: a failure that depends on that
  * order can need a few runs of the same seed to show again.
  */
-import { random } from "./stress-plan.mjs"
+import { random } from "./seeded-random.mjs"
 
 export { random }
 
