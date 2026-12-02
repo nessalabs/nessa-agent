@@ -87,7 +87,7 @@ export const css = {
   sendFailure: "[data-send-failure]", // the overview reply pill's card for a message that did not go
   unsent: "[data-unsent].workspace-unsent", // the row under a chat's message that did not go
   transcript: ".workspace-transcript", // class
-  liveTime: ".workspace-live-time", // class: how long the open agent has been at it
+  liveTime: ".workspace-live-time",
   message: ".workspace-message[data-role]", // class: one message in a transcript; data-role is user, agent or note
   dock: ".workspace-dock", // class: a conversation's composer, at its pane's foot — and a new session's home's, docked there in a small pane
   conversationDock: ".workspace-conversation .workspace-dock", // class: a conversation's composer, never a home's
@@ -248,8 +248,8 @@ export const css = {
   // Agents overview (always offered: the sidebar's entry and ⇧⌘A)
   overviewEntry: ".workspace-sidebar .agents-overview-entry", // class: the sidebar's "Agents"
   overview: ".agents-overview", // class
-  overviewLayer: ".workspace-overview-layer", // class: the cover over the list and the panes
-  workspaceContent: ".workspace-content", // class: the list and the panes the cover stands over
+  overviewLayer: ".workspace-overview-layer",
+  workspaceContent: ".workspace-content",
   issuesProjectRow: ".issues-side [aria-labelledby='issues-side-projects'] [data-row]", // a project's row in the Issues sidebar
   projectPage: ".project-page", // class: a project's page in the Issues layout
   projectTab: ".project-tabs [role='tab']", // a tab on a project's page, by data-tab

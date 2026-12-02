@@ -117,7 +117,7 @@ export async function waitUntilSettled(page, timeout = 30_000) {
  *        Runs after the page exists and before navigation, so a CDP session
  *        can disable the cache or enable performance metrics for that load.
  * @param {string} [o.videoDir]
- * @param {boolean} [o.settle] false returns at the ready selector. The default waits.
+ * @param {boolean} [o.settle]
  */
 export async function openPage(browser, o) {
   const lineBase = {
