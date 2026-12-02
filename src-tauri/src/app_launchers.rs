@@ -284,7 +284,7 @@ impl AppLaunchers {
         let _ = fs::remove_dir_all(&staging);
         let written = self
             .write_launcher(package, &record, &host, &staging)
-            .and_then(|()| self.carry_credential(package, &staging));
+            .and_then(|()| self.carry_kept(package, &staging));
         let swapped = written.and_then(|()| swap_in(&staging, &self.launcher(app)));
         if let Err(error) = swapped {
             let _ = fs::remove_dir_all(&staging);
@@ -305,19 +305,25 @@ impl AppLaunchers {
         Ok(())
     }
 
-    /// A new launcher for a dynamic app in `staging` keeps the credential the
-    /// old one held, so a new Nessa's host does not cost it its sign-in. A
-    /// static app has no server to use one, so none is kept for it.
-    fn carry_credential(&self, package: &VerifiedPackage, staging: &Path) -> io::Result<()> {
-        if package.manifest().server().is_none() {
-            return Ok(());
-        }
+    /// A new launcher in `staging` keeps what Nessa keeps in the old one,
+    /// so a new Nessa's host costs an app neither its grants nor, for a
+    /// dynamic app, its sign-in. A static app has no server to use a
+    /// credential, so none is kept for it. Grants name the digest they were
+    /// made for, so ones kept for other bytes allow nothing.
+    fn carry_kept(&self, package: &VerifiedPackage, staging: &Path) -> io::Result<()> {
         let app = package.manifest().app_id().as_str();
-        match fs::read(self.folder(app).join(APP_CREDENTIAL)) {
-            Ok(record) => private_file(&self.folder_in(staging).join(APP_CREDENTIAL), &record),
-            Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(()),
-            Err(error) => Err(error),
+        let mut kept = vec![GRANTS];
+        if package.manifest().server().is_some() {
+            kept.push(APP_CREDENTIAL);
         }
+        for name in kept {
+            match fs::read(self.folder(app).join(name)) {
+                Ok(bytes) => private_file(&self.folder_in(staging).join(name), &bytes)?,
+                Err(error) if error.kind() == io::ErrorKind::NotFound => {}
+                Err(error) => return Err(error),
+            }
+        }
+        Ok(())
     }
 
     /// Whether `app`'s launcher holds exactly `record`, and a copy of the
@@ -565,6 +571,11 @@ impl Launchers for AppLaunchers {
         read_launcher_record(&bytes)
             .ok()
             .filter(|package| package.manifest().app_id().as_str() == app)
+    }
+
+    fn forget_credential(&self, app: &str) -> Result<(), String> {
+        remove_file(&self.folder(app).join(APP_CREDENTIAL))
+            .map_err(|error| format!("could not remove {app}'s credential: {error}"))
     }
 
     fn keep_grants(&self, app: &str, grants: &[u8]) -> Result<(), String> {

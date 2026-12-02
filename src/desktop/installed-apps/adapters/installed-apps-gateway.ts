@@ -26,6 +26,7 @@ export interface InstalledAppsClient {
     | "read"
     | "uninstall"
     | "issueCredential"
+    | "revokeCredentials"
     | "stop"
   >
 }
@@ -51,6 +52,8 @@ export interface InstalledAppsGateway {
   read(appId: string): Promise<CheckedAppPackage>
   uninstall(appId: string, requestId: string): Promise<void>
   issueCredential(appId: string, requestId: string): Promise<AppsIssueCredentialResult>
+  /** End every credential issued to the app, and the sessions using them. */
+  revokeCredentials(appId: string, requestId: string): Promise<number>
   /** Stop every running conversation the app started; how many. */
   stop(appId: string, requestId: string): Promise<number>
 }
@@ -72,6 +75,8 @@ export function installedAppsGateway(
       (await connected()).apps.uninstall(appId, requestId),
     issueCredential: async (appId, requestId) =>
       (await connected()).apps.issueCredential(appId, requestId),
+    revokeCredentials: async (appId, requestId) =>
+      (await connected()).apps.revokeCredentials(appId, requestId),
     stop: async (appId, requestId) => (await connected()).apps.stop(appId, requestId),
   }
 }

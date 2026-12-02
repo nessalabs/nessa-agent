@@ -409,7 +409,10 @@ import {
  *               item, installed without this computer's dialog: it is
  *               granted neither; Settings shows a switch for each, the host
  *               is asked to turn one on and then off, and uninstalling
- *               leaves no grant
+ *               leaves no grant. Then a dynamic app installed the same way:
+ *               its program may not run and Open hands it no credential;
+ *               Cancel in its own dialog leaves it off, Allow hands one, and
+ *               off drops it
  *   dynamicApps a dynamic app made in Settings with a Node server: the
  *               Install dialog names its runtime, the gateway issues its
  *               credential once it is installed and the host is handed it.
@@ -2417,6 +2420,98 @@ async function foldsItsOutput(block, failures, shot) {
   await fold.click()
   if (!(await waitFor(async () => (await output.count()) === 1, 3_000)))
     failures.push("the Run bar's chevron did not bring the output back")
+}
+
+/**
+ * A dynamic app installed from outside this computer's dialog may not run
+ * its program here: Settings shows "Runs its own program" off, Open hands no
+ * credential, turning it on asks first and then hands one, and turning it
+ * off drops the credential and ends the app's credentials at the gateway.
+ */
+async function appLocalCode(run, appId, failures) {
+  const page = run.page
+  const made = await run.client.apps.starter(appId, "1.0.0", "node")
+  const review = await run.client.apps.review(made.package)
+  await run.client.apps.install(made.package, review.digest, randomUUID())
+  const program = page.locator(`[data-installed-app-grants="${appId}"] [role="switch"]`)
+  const on = async () => (await program.getAttribute("aria-checked")) === "true"
+  const handed = () =>
+    page.evaluate(
+      (id) => window.__fakeHostAppCredentials.filter((each) => each.appId === id).length,
+      appId,
+    )
+  await run.exclusive(async () => {
+    if (!(await page.$(css.settings))) await page.keyboard.press(keys.settings)
+    await page.locator(css.settingsCategory, { hasText: names.workspaceSettings }).click()
+    await page.locator(css.settingsTab, { hasText: names.installedApps }).click()
+    await page.locator(`[data-installed-app-open="${appId}"]`).click({ timeout: 10_000 })
+    await program
+      .waitFor({ timeout: 10_000 })
+      .catch(() =>
+        failures.push("Settings shows no switch for running the app's program"),
+      )
+    if (await on())
+      failures.push("a program installed without this computer's dialog may run")
+    if ((await handed()) > 0)
+      failures.push("Open handed a credential to a program this computer never allowed")
+    if ((await program.count()) !== 1) {
+      await closeSettings(page)
+      return
+    }
+
+    // Cancel in its dialog leaves it off.
+    await page.evaluate(() => window.__fakeHostAppAnswers.push(false))
+    await program.click()
+    await new Promise((settled) => setTimeout(settled, 300))
+    if (await on()) failures.push("running the app's program turned on after Cancel")
+
+    await page.evaluate(() => window.__fakeHostAppAnswers.push(true))
+    await program.click()
+    if (!(await waitFor(on, 10_000)))
+      failures.push("running the app's program never showed on after Allow")
+    if (!(await waitFor(async () => (await handed()) === 1, 10_000)))
+      failures.push("allowing the app's program handed it no credential")
+    if (run.evidence)
+      await page.screenshot({
+        path: join(run.evidence, `app-local-code-${run.engine}-allowed.png`),
+      })
+
+    await program.click()
+    if (!(await waitFor(async () => !(await on()), 10_000)))
+      failures.push("running the app's program never showed off")
+    const kept = await page.evaluate(
+      (id) =>
+        window.__TAURI_INTERNALS__.invoke("installed_app_has_credential", { appId: id }),
+      appId,
+    )
+    if (kept) failures.push("turning the app's program off left its credential")
+    const asked = await page.evaluate(
+      (id) =>
+        window.__fakeHostAppGrantChanges
+          .filter((each) => each.appId === id)
+          .map((each) => [each.request, each.on]),
+      appId,
+    )
+    if (
+      JSON.stringify(asked) !==
+      JSON.stringify([
+        ["localCode", true],
+        ["localCode", false],
+      ])
+    )
+      failures.push(`the host was asked ${JSON.stringify(asked)}`)
+
+    await page
+      .locator(`[data-installed-app-stop="${appId}"]`)
+      .click({ timeout: 2_000 })
+      .catch(() => undefined)
+    await page.locator(`[data-installed-app-uninstall="${appId}"]`).click()
+    await page
+      .locator(`[data-installed-app="${appId}"]`)
+      .waitFor({ state: "detached", timeout: 10_000 })
+      .catch(() => failures.push("the uninstalled dynamic app is still listed"))
+    await closeSettings(page)
+  })
 }
 
 async function terminalsBuilt(run, failures) {
@@ -15330,6 +15425,7 @@ const steps = {
         failures.push(`uninstalling left grants ${JSON.stringify(left)}`)
       await closeSettings(page)
     })
+    await appLocalCode(run, `${appId}-code`, failures)
   },
 
   async dynamicApps(run, step, failures) {

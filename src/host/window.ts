@@ -1646,7 +1646,7 @@ export async function runningInstalledApps(): Promise<readonly string[]> {
 }
 
 /** Something an installed app may ask for on this computer. */
-export type DesktopGrant = "notifications" | "tray"
+export type DesktopGrant = "localCode" | "notifications" | "tray"
 
 /** What an installed app asks for on this computer, and what is granted now. */
 export interface InstalledAppGrants {
@@ -1660,7 +1660,8 @@ function grantsOf(answer: unknown): InstalledAppGrants {
   const list = (value: unknown): DesktopGrant[] =>
     Array.isArray(value)
       ? value.filter(
-          (item): item is DesktopGrant => item === "notifications" || item === "tray",
+          (item): item is DesktopGrant =>
+            item === "localCode" || item === "notifications" || item === "tray",
         )
       : []
   if (typeof answer !== "object" || answer === null) return NO_GRANTS

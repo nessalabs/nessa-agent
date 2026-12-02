@@ -182,7 +182,8 @@ impl PackageManifest {
     }
 
     /// What the package asks for on this computer: notifications, a tray
-    /// item. Asking grants nothing (`DesktopGrants`).
+    /// item, and running its program when it has a server. Asking grants
+    /// nothing (`DesktopGrants`).
     pub fn desktop(&self) -> &BTreeSet<DesktopRequest> {
         &self.desktop
     }
@@ -369,6 +370,9 @@ pub(crate) fn validate_declarations(
             Some(AppServer { entry, runtime })
         }
     };
+    if server.is_some() {
+        desktop.insert(DesktopRequest::LocalCode);
+    }
 
     Ok(PackageManifest {
         app_id: input.app_id,

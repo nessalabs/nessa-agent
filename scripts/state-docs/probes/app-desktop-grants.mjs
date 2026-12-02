@@ -24,15 +24,26 @@ export const probes = [
     expectedRules: ["NoticesOnlyWhenGranted"],
     mutate: (spec) =>
       spec.replace(
-        'PostAllowed(t) ==\n  /\\ "notifications" \\in applied\n',
-        "PostAllowed(t) ==\n",
+        'PostAllowed(t) == "notifications" \\in applied',
+        "PostAllowed(t) == TRUE",
       ),
   },
   {
     document,
     name: "Post past the most notices an app may have up",
     expectedRules: ["WithinLimits"],
-    mutate: (spec) => spec.replace("\\/ Cardinality(shown) < MaxShown", "\\/ TRUE"),
+    mutate: (spec) =>
+      spec.replace(
+        "/\\ shown' = (shown \\ {e}) \\cup {t}",
+        "/\\ shown' = shown \\cup {t}",
+      ),
+  },
+  {
+    document,
+    name: "Make room in the list but leave the oldest notice up",
+    expectedRules: ["UpIsShownWhileRunning"],
+    mutate: (spec) =>
+      spec.replace("/\\ up' = (up \\ {e}) \\cup {t}", "/\\ up' = up \\cup {t}"),
   },
   {
     document,

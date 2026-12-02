@@ -12,18 +12,21 @@
 //! lock, system calls included, so a revoke applied after a post finds that
 //! post and takes it back, and a post waiting behind a revoke is refused. A
 //! click the system hands over late reaches the page only for a notice still
-//! up and granted, or a pick from the tray menu that is up now. The spec is
+//! up and granted, or a pick from the tray menu that is up now. Whether the
+//! app may do any of it is Cedar's (`AppDesktopPolicyEvaluator`), asked with
+//! the grants file's facts on every call. The spec is
 //! `docs/state/services/host/apps/app-desktop-grants.md`.
 //!
 //! The main thread never takes the lock: the tray adapter waits on it.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeSet;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Instant;
 
 use nessa_app_package::{
-    DesktopCall, DesktopRequest, RateWindow, TrayItem, MAX_NOTICES_UP, NOTICES_PER_WINDOW,
+    AppDesktopPolicyEvaluator, DesktopAction, DesktopCall, DesktopDecision, DesktopFacts,
+    DesktopGrants, DesktopRequest, RateWindow, TrayItem, MAX_NOTICES_UP, NOTICES_PER_WINDOW,
     RATE_WINDOW, TRAY_CHANGES_PER_WINDOW,
 };
 use nessa_desktop_notices::{Notice, NoticeAccess, NoticeCenter, NoticeId};
@@ -47,11 +50,18 @@ pub(crate) trait Clock: Send + Sync {
     fn now(&self) -> Instant;
 }
 
+/// The bytes that run, as Cedar is told of them.
+pub(crate) struct Running {
+    pub(crate) app: String,
+    pub(crate) digest: String,
+    pub(crate) asks: BTreeSet<DesktopRequest>,
+}
+
 struct State {
-    /// What this computer grants the app, as last applied.
-    granted: BTreeSet<DesktopRequest>,
-    /// The notices up, by the app's tag.
-    shown: BTreeMap<String, NoticeId>,
+    /// This computer's grants file, as last applied.
+    grants: Option<DesktopGrants>,
+    /// The notices up, oldest first, by the app's tag.
+    shown: Vec<(String, NoticeId)>,
     /// The tray menu up, by its generation.
     tray: Option<u64>,
     generation: u64,
@@ -61,6 +71,8 @@ struct State {
 }
 
 pub(crate) struct AppDesktop {
+    running: Running,
+    policy: Arc<dyn AppDesktopPolicyEvaluator>,
     center: Arc<dyn NoticeCenter>,
     tray: Arc<dyn Tray>,
     page: Arc<dyn Page>,
@@ -83,6 +95,8 @@ impl AppDesktop {
     /// Starts with nothing granted and nothing up: whatever an earlier run
     /// left up is taken back, where the system can find it.
     pub(crate) fn start(
+        running: Running,
+        policy: Arc<dyn AppDesktopPolicyEvaluator>,
         center: Arc<dyn NoticeCenter>,
         tray: Arc<dyn Tray>,
         page: Arc<dyn Page>,
@@ -90,13 +104,15 @@ impl AppDesktop {
     ) -> Self {
         center.withdraw_all();
         Self {
+            running,
+            policy,
             center,
             tray,
             page,
             clock,
             state: Mutex::new(State {
-                granted: BTreeSet::new(),
-                shown: BTreeMap::new(),
+                grants: None,
+                shown: Vec::new(),
                 tray: None,
                 generation: 0,
                 notices: RateWindow::new(NOTICES_PER_WINDOW, RATE_WINDOW),
@@ -112,26 +128,37 @@ impl AppDesktop {
         self.state.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    /// Act on `granted` from now: what was taken away goes at once.
-    pub(crate) fn apply(&self, granted: BTreeSet<DesktopRequest>) {
+    /// Whether Cedar lets the app take `action` under `grants`.
+    fn allows(&self, grants: Option<&DesktopGrants>, action: DesktopAction) -> bool {
+        let facts = DesktopFacts {
+            app: &self.running.app,
+            digest: &self.running.digest,
+            asks: &self.running.asks,
+            grants,
+        };
+        self.policy.decide(&facts, action) == DesktopDecision::Allow
+    }
+
+    /// Act on the grants file from now: what it no longer allows goes at once.
+    pub(crate) fn apply(&self, grants: Option<DesktopGrants>) {
         let mut state = self.lock();
-        if state.leaving || state.granted == granted {
+        if state.leaving || state.grants == grants {
             return;
         }
-        if !granted.contains(&DesktopRequest::Notifications) && !state.shown.is_empty() {
+        if !self.allows(grants.as_ref(), DesktopAction::Notify) && !state.shown.is_empty() {
             let shown = std::mem::take(&mut state.shown);
             let mut missed = false;
-            for id in shown.values() {
+            for (_, id) in &shown {
                 missed |= self.center.withdraw(id).is_err();
             }
             if missed {
                 self.center.withdraw_all();
             }
         }
-        if !granted.contains(&DesktopRequest::Tray) && state.tray.take().is_some() {
+        if !self.allows(grants.as_ref(), DesktopAction::ShowTray) && state.tray.take().is_some() {
             self.tray.clear();
         }
-        state.granted = granted;
+        state.grants = grants;
     }
 
     /// What the page asked, answered as the page reads it.
@@ -145,21 +172,18 @@ impl AppDesktop {
         }
         match call {
             DesktopCall::Granted => json!({
-                "notifications": state.granted.contains(&DesktopRequest::Notifications),
-                "tray": state.granted.contains(&DesktopRequest::Tray),
+                "notifications": self.allows(state.grants.as_ref(), DesktopAction::Notify),
+                "tray": self.allows(state.grants.as_ref(), DesktopAction::ShowTray),
                 "notificationsSupported": self.center.access() != NoticeAccess::Unsupported,
             }),
             DesktopCall::Notify { tag, title, body } => {
-                if !state.granted.contains(&DesktopRequest::Notifications) {
+                if !self.allows(state.grants.as_ref(), DesktopAction::Notify) {
                     return refused("not_granted");
                 }
                 match self.center.access() {
                     NoticeAccess::Unsupported => return refused("unsupported"),
                     NoticeAccess::Denied => return refused("denied"),
                     NoticeAccess::NotAsked | NoticeAccess::Allowed => {}
-                }
-                if !state.shown.contains_key(&tag) && state.shown.len() >= MAX_NOTICES_UP {
-                    return refused("too_many");
                 }
                 let now = self.clock.now();
                 if !state.notices.admit(now) {
@@ -168,26 +192,37 @@ impl AppDesktop {
                 let Ok(id) = NoticeId::new("nessa.app", &[&tag], &tag) else {
                     return refused("bad_tag");
                 };
-                match self.center.post(&Notice::new(id.clone(), &title, &body)) {
+                if self
+                    .center
+                    .post(&Notice::new(id.clone(), &title, &body))
+                    .is_err()
+                {
+                    return refused("system");
+                }
+                state.shown.retain(|(up, _)| *up != tag);
+                state.shown.push((tag, id));
+                // A full list makes room by taking back the oldest: one the
+                // person dismissed long ago is not held against the app.
+                while state.shown.len() > MAX_NOTICES_UP {
+                    let (_, oldest) = state.shown.remove(0);
+                    let _ = self.center.withdraw(&oldest);
+                }
+                done()
+            }
+            DesktopCall::Withdraw { tag } => {
+                let Some(at) = state.shown.iter().position(|(up, _)| *up == tag) else {
+                    return done();
+                };
+                match self.center.withdraw(&state.shown[at].1) {
                     Ok(()) => {
-                        state.shown.insert(tag, id);
+                        state.shown.remove(at);
                         done()
                     }
                     Err(_) => refused("system"),
                 }
             }
-            DesktopCall::Withdraw { tag } => match state.shown.get(&tag) {
-                None => done(),
-                Some(id) => match self.center.withdraw(id) {
-                    Ok(()) => {
-                        state.shown.remove(&tag);
-                        done()
-                    }
-                    Err(_) => refused("system"),
-                },
-            },
             DesktopCall::SetTray { tooltip, items } => {
-                if !state.granted.contains(&DesktopRequest::Tray) {
+                if !self.allows(state.grants.as_ref(), DesktopAction::ShowTray) {
                     return refused("not_granted");
                 }
                 let now = self.clock.now();
@@ -216,7 +251,11 @@ impl AppDesktop {
     /// Where the system asks before it shows notices, ask the first time
     /// the app posts one, outside the lock: the person may take a while.
     fn ask_once(&self) {
-        if self.lock().granted.contains(&DesktopRequest::Notifications)
+        let allowed = {
+            let state = self.lock();
+            self.allows(state.grants.as_ref(), DesktopAction::Notify)
+        };
+        if allowed
             && self.center.access() == NoticeAccess::NotAsked
             && !self.asked.swap(true, Ordering::Relaxed)
         {
@@ -229,8 +268,8 @@ impl AppDesktop {
     pub(crate) fn notice_clicked(&self, tag: &str) {
         let state = self.lock();
         if !state.leaving
-            && state.granted.contains(&DesktopRequest::Notifications)
-            && state.shown.contains_key(tag)
+            && state.shown.iter().any(|(up, _)| up == tag)
+            && self.allows(state.grants.as_ref(), DesktopAction::Notify)
         {
             self.page.deliver(json!({ "kind": "notice", "tag": tag }));
         }
@@ -241,8 +280,8 @@ impl AppDesktop {
     pub(crate) fn tray_picked(&self, generation: u64, item: &str) {
         let state = self.lock();
         if !state.leaving
-            && state.granted.contains(&DesktopRequest::Tray)
             && state.tray == Some(generation)
+            && self.allows(state.grants.as_ref(), DesktopAction::ShowTray)
         {
             self.page.deliver(json!({ "kind": "tray", "item": item }));
         }
@@ -334,9 +373,17 @@ mod tests {
         }
     }
 
+    const RUNS: &str = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
+
     fn desktop() -> (AppDesktop, Arc<Recorded>) {
         let recorded = Arc::new(Recorded::default());
         let desktop = AppDesktop::start(
+            Running {
+                app: "notes".into(),
+                digest: RUNS.into(),
+                asks: DesktopRequest::ALL.into(),
+            },
+            Arc::new(nessa_app_package::CedarAppDesktopPolicy::new().unwrap()),
             Arc::new(Fake(recorded.clone())),
             Arc::new(Fake(recorded.clone())),
             Arc::new(Fake(recorded.clone())),
@@ -346,8 +393,12 @@ mod tests {
         (desktop, recorded)
     }
 
-    fn both() -> BTreeSet<DesktopRequest> {
-        DesktopRequest::ALL.into()
+    fn both() -> Option<DesktopGrants> {
+        granted(&DesktopRequest::ALL)
+    }
+
+    fn granted(requests: &[DesktopRequest]) -> Option<DesktopGrants> {
+        Some(DesktopGrants::new(RUNS, requests.iter().copied().collect()))
     }
 
     fn notify(tag: &str) -> DesktopCall {
@@ -388,11 +439,11 @@ mod tests {
         assert_eq!(desktop.call(set_tray()), done());
         assert_eq!(recorded.take(), ["post a Ta", "tray 1 tip 1"]);
 
-        desktop.apply(BTreeSet::from([DesktopRequest::Tray]));
+        desktop.apply(granted(&[DesktopRequest::Tray]));
         assert_eq!(recorded.take(), ["withdraw a"]);
         assert_eq!(desktop.call(notify("b")), refused("not_granted"));
 
-        desktop.apply(BTreeSet::new());
+        desktop.apply(None);
         assert_eq!(recorded.take(), ["tray clear"]);
         assert_eq!(desktop.call(set_tray()), refused("not_granted"));
     }
@@ -411,7 +462,7 @@ mod tests {
         desktop.tray_picked(1, "open");
         desktop.call(DesktopCall::Withdraw { tag: "a".into() });
         desktop.notice_clicked("a");
-        desktop.apply(BTreeSet::new());
+        desktop.apply(None);
         desktop.tray_picked(2, "open");
         recorded.take();
         assert_eq!(
@@ -424,19 +475,33 @@ mod tests {
     }
 
     #[test]
-    fn an_app_has_at_most_its_limit_up_and_posts_at_most_its_rate() {
+    fn a_full_list_takes_back_the_oldest_and_posts_at_most_its_rate() {
         let (desktop, recorded) = desktop();
         desktop.apply(both());
         for n in 0..MAX_NOTICES_UP {
             assert_eq!(desktop.call(notify(&n.to_string())), done());
         }
-        assert_eq!(desktop.call(notify("one more")), refused("too_many"));
-        // Replacing one that is up is not one more.
-        assert_eq!(desktop.call(notify("0")), done());
+        recorded.take();
+        assert_eq!(desktop.call(notify("one more")), done());
+        assert_eq!(recorded.take(), ["post one more Tone more", "withdraw 0"]);
+        // Replacing one that is up takes nothing else back.
         assert_eq!(desktop.call(notify("1")), done());
+        assert_eq!(recorded.take(), ["post 1 T1"]);
         assert_eq!(desktop.call(notify("2")), refused("too_fast"));
         *recorded.now.lock().unwrap() = Some(Instant::now() + RATE_WINDOW + Duration::from_secs(1));
         assert_eq!(desktop.call(notify("2")), done());
+    }
+
+    #[test]
+    fn grants_for_other_bytes_allow_nothing() {
+        let (desktop, recorded) = desktop();
+        desktop.apply(Some(DesktopGrants::new(
+            "b".repeat(64),
+            DesktopRequest::ALL.into(),
+        )));
+        assert_eq!(desktop.call(notify("a")), refused("not_granted"));
+        assert_eq!(desktop.call(set_tray()), refused("not_granted"));
+        assert!(recorded.take().is_empty());
     }
 
     #[test]
@@ -448,7 +513,7 @@ mod tests {
         desktop.leave();
         assert_eq!(recorded.take(), ["withdraw all"]);
         assert_eq!(desktop.call(notify("b")), refused("leaving"));
-        desktop.apply(BTreeSet::new());
+        desktop.apply(None);
         desktop.notice_clicked("a");
         assert!(recorded.take().is_empty());
         assert!(recorded.delivered.lock().unwrap().is_empty());

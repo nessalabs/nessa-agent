@@ -5,6 +5,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod agent_credentials;
+mod app_grant_audit;
 mod app_launchers;
 mod app_sandbox;
 mod attachments;

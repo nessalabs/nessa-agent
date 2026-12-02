@@ -238,7 +238,8 @@ export function InstalledAppsTab() {
       setDraft("")
       // Its launcher: an app of its own in Applications or the menu.
       await placeInstalledApp(review.appId, pkg, review.digest)
-      if (signsIn(review)) await handCredential(review.appId, pkg, review.digest)
+      if (signsIn(review) && (await mayRun(review.appId)))
+        await handCredential(review.appId, pkg, review.digest)
     })
 
   // The credential goes from the gateway to the app's launcher and nowhere
@@ -256,6 +257,25 @@ export function InstalledAppsTab() {
     }
   }
 
+  // A credential is handed only to a program this computer lets run: the
+  // host refuses one otherwise, and says which apps it lets run.
+  const mayRun = async (appId: string) =>
+    (await installedAppGrants(appId)).granted.includes("localCode")
+
+  // A switch answered by the host. Letting an app run its own program asks
+  // first (the host's own dialog), then hands it a credential; stopping it
+  // ends every credential the app was issued.
+  const turnGrant = async (appId: string, request: DesktopGrant, on: boolean) => {
+    const view = await setInstalledAppGrant(appId, request, on)
+    if (request !== "localCode" || !gateway) return view
+    if (on && view.granted.includes("localCode")) {
+      const { package: pkg, review } = await gateway.read(appId)
+      if (signsIn(review)) await handCredential(appId, pkg, review.digest)
+    }
+    if (!on) await gateway.revokeCredentials(appId, requestId())
+    return view
+  }
+
   const open = (appId: string) =>
     run(`open:${appId}`, async () => {
       if (!gateway) return
@@ -268,6 +288,7 @@ export function InstalledAppsTab() {
       // Open after it stops.
       if (
         signsIn(review) &&
+        (await mayRun(appId)) &&
         !(await installedAppHasCredential(appId)) &&
         !(await runningInstalledApps()).includes(appId)
       )
@@ -339,7 +360,7 @@ export function InstalledAppsTab() {
             data-installed-app-running={running_ ? "" : undefined}
             data-installed-app-chats={app.conversations?.toString()}
             data-installed-app-chats-running={app.running?.toString()}
-            children={<AppGrants appId={app.appId} settled={settled} />}
+            children={<AppGrants appId={app.appId} settled={settled} turn={turnGrant} />}
             control={
               <span className="settings-installed-app-actions">
                 {running_ ? (
@@ -444,6 +465,7 @@ function AppTile({ name }: { name: string }) {
 }
 
 const GRANT_LABELS: Record<DesktopGrant, string> = {
+  localCode: "Runs its own program",
   notifications: "Notifications",
   tray: navigator.platform.startsWith("Mac") ? "Menu bar" : "Tray",
 }
@@ -453,7 +475,15 @@ const GRANT_LABELS: Record<DesktopGrant, string> = {
  * for. The host owns the answer; a switch shows it once the host has written
  * it, never ahead of it.
  */
-function AppGrants({ appId, settled }: { appId: string; settled: number }) {
+function AppGrants({
+  appId,
+  settled,
+  turn: turnGrant,
+}: {
+  appId: string
+  settled: number
+  turn: (appId: string, request: DesktopGrant, on: boolean) => Promise<InstalledAppGrants>
+}) {
   const [grants, setGrants] = useState<InstalledAppGrants>()
   const [changing, setChanging] = useState(false)
   useEffect(() => {
@@ -471,7 +501,7 @@ function AppGrants({ appId, settled }: { appId: string; settled: number }) {
   if (!grants || grants.requested.length === 0) return null
   const turn = (request: DesktopGrant, on: boolean) => {
     setChanging(true)
-    void setInstalledAppGrant(appId, request, on)
+    void turnGrant(appId, request, on)
       .then(setGrants, () => undefined)
       .finally(() => setChanging(false))
   }

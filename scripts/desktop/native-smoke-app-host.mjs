@@ -9,10 +9,11 @@
  *   a second launch leaves at once, and SIGTERM (Stop) ends it and frees the
  *   lock;
  * - a launcher whose bytes changed opens nothing;
- * - a dynamic app's server is run with node beside it, its page reaches that
+ * - a dynamic app's server is run with node beside it only once its grants
+ *   file allows its bytes to run their own program; its page reaches that
  *   server with the launch's token and still reaches nothing else, and the
- *   server ends with the host; one whose launcher holds no credential says
- *   so in its window.
+ *   server ends with the host. One whose launcher holds no credential, or
+ *   no grant, says so in its window and runs nothing.
  *
  * The launcher is written here as `nessa-app-package`'s `launcher_record`
  * writes it; that crate's tests hold the writer to the reader.
@@ -95,17 +96,15 @@ createServer((request, response) => {
 async function dynamicApp({ host, directory, env, signal, leak, hits }) {
   const folder = join(directory, "dynamic")
   mkdirSync(folder)
-  writeFileSync(
-    join(folder, "app.json"),
-    launcherRecord(
-      "smoke-dynamic",
-      {
-        "index.html": Buffer.from(DYNAMIC_PAGE),
-        "server/main.mjs": Buffer.from(DYNAMIC_SERVER),
-      },
-      { entry: "server/main.mjs", runtime: "node" },
-    ),
+  const record = launcherRecord(
+    "smoke-dynamic",
+    {
+      "index.html": Buffer.from(DYNAMIC_PAGE),
+      "server/main.mjs": Buffer.from(DYNAMIC_SERVER),
+    },
+    { entry: "server/main.mjs", runtime: "node" },
   )
+  writeFileSync(join(folder, "app.json"), record)
   const probe = async () => {
     const probed = await runOwnedCommand(host, ["--app", folder], {
       cwd: directory,
@@ -130,6 +129,23 @@ async function dynamicApp({ host, directory, env, signal, leak, hits }) {
     join(folder, "credential.json"),
     JSON.stringify({ credential: "unused-here", stage: "dev" }),
     { mode: 0o600 },
+  )
+  // A credential, but this computer never let it run: still nothing runs.
+  const ungranted = await probe()
+  assert.equal(ungranted.heading, "smoke-dynamic could not start")
+  assert.throws(
+    () => readFileSync(join(folder, "server", "pid")),
+    "a server ran ungranted",
+  )
+  console.log("app host smoke: a dynamic app this computer never allowed ran nothing")
+
+  writeFileSync(
+    join(folder, "grants.json"),
+    JSON.stringify({
+      recordVersion: 1,
+      digest: JSON.parse(record).digest,
+      granted: ["localCode"],
+    }),
   )
   const seen = await probe()
   assert.equal(seen.heading, "answered by smoke-dynamic", JSON.stringify(seen))

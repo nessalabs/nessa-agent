@@ -11,6 +11,8 @@ summary: An installed app may post notifications and keep one tray item only
 sources:
   - docs/state/tla/services/host/apps/AppDesktopGrants.tla
   - crates/nessa-app-package/src/domain/desktop.rs
+  - crates/nessa-app-package/src/infrastructure/cedar/policies.cedar
+  - src-tauri/src/app_grant_audit.rs
   - crates/nessa-desktop-notices/src/lib.rs
   - src-tauri/src/installed_apps.rs
   - src-tauri/src/app_launchers.rs
@@ -23,9 +25,9 @@ model:
   config: tla/services/host/apps/AppDesktopGrants.cfg
 modelCheck:
   checker: tlc-1.7.4
-  date: 2026-12-02T07:49:31.190Z
+  date: 2026-12-02T08:35:02.600Z
   config: tla/services/host/apps/AppDesktopGrants.cfg
-  modelDigest: 7608875b931e8574c1af3fe70526629289e06db5c021b9bb39c038b674c7f82e
+  modelDigest: 1d54bc42e5fc1bb037fe1670418525e55c5b3774766c813df644eecc4865f040
   states: 709
   held:
     - TypeOK
@@ -54,12 +56,20 @@ either off, or on again, on the app's row in Settings › Workspace › Apps.
 | --- | --- | --- |
 | What the app asks for | its manifest, pinned by the reviewed digest | reads it from verified bytes |
 | What this computer grants it | `grants.json` in its launcher, written only by Nessa (`InstalledApps`) | the app's host reads it |
+| What those grants allow, now | Cedar (`AppDesktopPolicyEvaluator`, `nessa-app-package/src/infrastructure/cedar`) | the host and Settings ask it on every call |
+| Every change to the grants | the audit journal `installed-apps-grants.jsonl` in Nessa's config folder | kept before a change is reported done |
 | What is up: its notices and tray item | the app's host (`AppDesktop`), under one lock | the page asks it |
 
-A grant names the package digest it was made for. A host running other bytes
+The grants file holds facts, not a verdict: the digest it was made for and
+what was granted. Cedar draws the conclusion from them, what the manifest
+asks and the digest of the bytes that run (policies `app.notify.granted`,
+`app.tray.granted`, `app.localCode.granted`). A host running other bytes
 (the app was installed again from another client, never reviewed here) is
-granted nothing until the person turns it on. A missing or unreadable file
-grants nothing.
+allowed nothing until the person turns it on. A missing or unreadable file
+allows nothing.
+
+A launcher rebuilt for a new Nessa (same bytes, new host binary) keeps its
+grants file, as it keeps a dynamic app's credential.
 
 ```mermaid
 stateDiagram-v2
@@ -87,7 +97,7 @@ The host gives every app's page a frozen `window.nessaApp`:
 - `withdraw(tag)` takes it back.
 - `tray.set({ tooltip, items: [{ id, label }] })` shows or replaces the one
   tray item; `tray.clear()` removes it.
-- `granted()` answers which of the two this computer grants now.
+- `granted()` answers which of the two Cedar allows now.
 - A `nessaapp` event on `window` says `{ kind: "notice", tag }` when a notice
   is clicked, or `{ kind: "tray", item }` when a menu item is picked.
 
@@ -99,7 +109,9 @@ past a limit, is answered with why, and changes nothing.
 
 One app cannot flood the person:
 
-- At most 8 of its notices are up at once. A 9th is refused until one goes.
+- At most 8 of its notices are up at once. A 9th takes back the oldest, so
+  notices the person dismissed long ago never block a new one (the system
+  does not tell every app when one is dismissed).
 - At most 10 posts a minute, and 20 tray changes a minute.
 - A title is cut at 120 characters, a body at 240, a tag is at most 64 bytes.
 - A tray item has at most 8 menu items, each label cut at 40 characters, and
@@ -129,6 +141,17 @@ also brings the app's window forward.
   up. On Linux the notification service cannot find an earlier run's
   notices, so these stay until dismissed.
 
+## Audit
+
+Every change to an app's grants is one line appended to
+`installed-apps-grants.jsonl` and synced to disk before it is reported done:
+the app, the digest before and after, what was granted before and after, the
+cause (`installDialog`, `settings`, `newBytes`, `removed`) and the initiator
+(`person` for the dialog and Settings, `nessa` for new bytes and removal). A
+change that grants more is undone when its line cannot be kept; one that
+takes away stays taken away, and both report the failure. The file outlives
+the app.
+
 ## What each platform does
 
 | | Notifications | Tray item |
@@ -142,8 +165,11 @@ also brings the app's window forward.
 `AppDesktopGrants.tla` checks, for one app: notices are up only while
 notifications are applied, the tray only while the tray is applied, nothing
 is up once the app leaves or is uninstalled (unless it was killed), at most
-`MaxShown` are up, no click reaches the page for something not up and
-granted, and a revoke reaches a running app.
+`MaxShown` are up (a full list makes room by taking one back), no click
+reaches the page for something not up and granted, and a revoke reaches a
+running app. The model's `applied` set is what Cedar allows under the file
+the host last read; the Cedar policies themselves are tested in the
+adapter's unit tests.
 
 The per-minute rates and the size cuts are not in the model: they are
 plain counters, checked by the unit tests in `desktop.rs` and

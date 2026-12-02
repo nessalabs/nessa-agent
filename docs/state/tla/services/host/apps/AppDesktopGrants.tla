@@ -99,14 +99,17 @@ Apply ==
   /\ UNCHANGED <<written, trayGen, host, placed, clicks, trayClicks,
                  misroute>>
 
-PostAllowed(t) ==
-  /\ "notifications" \in applied
-  /\ t \in shown \/ Cardinality(shown) < MaxShown
+PostAllowed(t) == "notifications" \in applied
 
-\* The page asks for a notice. Refused unless granted and within limits.
+\* The page asks for a notice. Refused unless granted. A full list makes
+\* room by taking one back (the host takes the oldest).
 Post(t) ==
   /\ Running /\ PostAllowed(t)
-  /\ shown' = shown \cup {t} /\ up' = up \cup {t}
+  /\ IF t \in shown \/ Cardinality(shown) < MaxShown
+     THEN shown' = shown \cup {t} /\ up' = up \cup {t}
+     ELSE \E e \in shown :
+            /\ shown' = (shown \ {e}) \cup {t}
+            /\ up' = (up \ {e}) \cup {t}
   /\ UNCHANGED <<written, applied, tray, trayGen, host, placed, clicks,
                  trayClicks, misroute>>
 
