@@ -81,7 +81,10 @@ async fn hashed_assets_are_cached_for_good_and_typed_by_name() {
         response.headers()[header::CONTENT_TYPE],
         "text/javascript; charset=utf-8"
     );
-    assert_eq!(response.headers()[header::X_CONTENT_TYPE_OPTIONS], "nosniff");
+    assert_eq!(
+        response.headers()[header::X_CONTENT_TYPE_OPTIONS],
+        "nosniff"
+    );
 }
 
 #[tokio::test]

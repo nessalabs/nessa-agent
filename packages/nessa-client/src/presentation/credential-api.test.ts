@@ -45,3 +45,15 @@ it("adds a generated ID to issuance without mutating caller input or replaying r
   expect(request).toHaveBeenCalledOnce()
   expect(request.mock.calls[0][1]).toEqual({ ...params, requestId: "issue-id" })
 })
+
+it("mints a browser login code with empty params and refuses an answer off its schema", async () => {
+  const answer = { code: "a".repeat(64), credentialId: "browser-1", expiresAt: 120 }
+  const request = vi
+    .fn()
+    .mockResolvedValueOnce(answer)
+    .mockResolvedValueOnce({ ...answer, code: "short" })
+  const api = createCredentialApi({ request }, () => "unused")
+  expect(await api.loginCode()).toEqual(answer)
+  expect(request.mock.calls[0]).toEqual(["browser.loginCode", {}])
+  await expect(api.loginCode()).rejects.toThrow()
+})

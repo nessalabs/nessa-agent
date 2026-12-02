@@ -77,7 +77,9 @@ export function createBrowserAuth(request: typeof fetch, storage: StoragePort) {
       const response = await send("claim", { code })
       if (!response.ok)
         throw new Error(
-          response.status === 401 ? "This sign-in link has expired." : "Unable to sign in.",
+          response.status === 401
+            ? "This sign-in link has expired."
+            : "Unable to sign in.",
         )
       rememberLogout(false)
     },

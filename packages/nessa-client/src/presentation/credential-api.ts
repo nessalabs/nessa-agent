@@ -1,6 +1,7 @@
 import { NessaMutationError } from "../application/mutation-error.js"
 import { ProductMethod } from "../protocol/product-types.js"
 import type {
+  BrowserLoginCodeResult,
   CredentialIssueParams,
   CredentialListResult,
   CredentialRevokeResult,
@@ -39,6 +40,8 @@ export type CredentialApi = {
     credentialId: string,
     requestId?: string,
   ) => Promise<CredentialRevokeResult & { requestId: string }>
+  /** Mint a single-use, two-minute code that signs one browser window into this gateway. Revoke the browser later with `revoke(credentialId)`. */
+  loginCode: () => Promise<BrowserLoginCodeResult>
 }
 
 function record(value: unknown): Record<string, unknown> {
@@ -150,5 +153,10 @@ export function createCredentialApi(
         }
         return result as unknown as CredentialRevokeResult
       }),
+    loginCode: async () =>
+      (await session.request(
+        ProductMethod.BrowserLoginCode,
+        {},
+      )) as BrowserLoginCodeResult,
   }
 }

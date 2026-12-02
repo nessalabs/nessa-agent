@@ -1673,3 +1673,124 @@ fn login_codes_wait_in_bounded_number_and_expired_ones_make_room() {
         Some("extra".to_owned())
     );
 }
+
+struct Seeded(u64);
+impl Seeded {
+    fn below(&mut self, bound: u64) -> u64 {
+        self.0 ^= self.0 << 13;
+        self.0 ^= self.0 >> 7;
+        self.0 ^= self.0 << 17;
+        self.0 % bound
+    }
+}
+
+#[derive(Clone, Copy)]
+struct ModelCode {
+    expires_at: u64,
+    spent: bool,
+}
+
+#[tokio::test]
+async fn login_claims_in_random_order_follow_the_browser_login_claim_model() {
+    use crate::browser_session::application::{LoginCodeRefusal, LOGIN_CODE_CAPACITY};
+    use crate::browser_session::domain::value_objects::LOGIN_CODE_SECONDS;
+    let ours = page_headers("http://127.0.0.1:51235", "127.0.0.1:51235");
+    let refused = [
+        page_headers("http://127.0.0.1:51236", "127.0.0.1:51235"),
+        page_headers("http://evil.example:51235", "evil.example:51235"),
+        page_headers("null", "127.0.0.1:51235"),
+    ];
+    for seed in 1..=150_u64 {
+        let (state, authority) = fixture(MembershipRole::Admin);
+        *authority.proof_expires_at.lock().unwrap() = None;
+        {
+            let mut snapshot = authority.snapshot.lock().unwrap();
+            snapshot.credential = Credential::new(
+                CredentialId::new("credential").unwrap(),
+                PrincipalId::new("principal").unwrap(),
+                OrganizationId::new("organization").unwrap(),
+                AudienceId::new("gateway").unwrap(),
+                100,
+                None,
+                vec![],
+            )
+            .unwrap();
+            snapshot.origin = test_product_origin(&snapshot.credential);
+        }
+        let admin = Arc::new(IssuingAdmin::default());
+        let state = state
+            .with_browser_sessions(Arc::new(MemorySessions::default()))
+            .with_admin(admin.clone());
+        let mut random = Seeded(seed.wrapping_mul(0x9E37_79B9_7F4A_7C15));
+        let mut now = 100_u64;
+        let mut codes = Vec::new();
+        let mut model: Vec<ModelCode> = Vec::new();
+        let mut sessions = 0_usize;
+        for _ in 0..60 {
+            match random.below(4) {
+                0 => {
+                    let code = entrypoint::new_login_code().unwrap();
+                    let waiting = model
+                        .iter()
+                        .filter(|each| !each.spent && now < each.expires_at)
+                        .count();
+                    let minted = state.browser.login_codes.mint(
+                        &code,
+                        now,
+                        login_grant(&format!("browser-{}", codes.len())),
+                    );
+                    if waiting >= LOGIN_CODE_CAPACITY {
+                        assert_eq!(minted, Err(LoginCodeRefusal::TooMany), "seed {seed}");
+                    } else {
+                        assert_eq!(minted, Ok(now + LOGIN_CODE_SECONDS), "seed {seed}");
+                        codes.push(code);
+                        model.push(ModelCode {
+                            expires_at: now + LOGIN_CODE_SECONDS,
+                            spent: false,
+                        });
+                    }
+                }
+                1 if !codes.is_empty() => {
+                    let pick = random.below(codes.len() as u64) as usize;
+                    let headers = refused[random.below(refused.len() as u64) as usize].clone();
+                    let status = entrypoint::claim(
+                        State(state.clone()),
+                        headers,
+                        claim_body(&codes[pick]),
+                    )
+                    .await
+                    .status();
+                    assert_eq!(status, StatusCode::FORBIDDEN, "seed {seed}");
+                }
+                2 if !codes.is_empty() => {
+                    let pick = random.below(codes.len() as u64) as usize;
+                    authority.now.store(now, Ordering::SeqCst);
+                    let claimed = entrypoint::claim(
+                        State(state.clone()),
+                        ours.clone(),
+                        claim_body(&codes[pick]),
+                    )
+                    .await;
+                    let expected = &mut model[pick];
+                    if !expected.spent && now < expected.expires_at {
+                        assert_eq!(claimed.status(), StatusCode::NO_CONTENT, "seed {seed}");
+                        let cookie = claimed.headers()[header::SET_COOKIE].to_str().unwrap();
+                        assert!(cookie.starts_with("nessa-local-session-51235="), "seed {seed}");
+                        sessions += 1;
+                    } else {
+                        assert_eq!(claimed.status(), StatusCode::UNAUTHORIZED, "seed {seed}");
+                        assert!(claimed.headers().get(header::SET_COOKIE).is_none());
+                    }
+                    expected.spent = true;
+                }
+                _ => now += random.below(LOGIN_CODE_SECONDS),
+            }
+            let issued = admin.issued.lock().unwrap();
+            assert_eq!(issued.len(), sessions, "seed {seed}");
+            let mut ids: Vec<_> = issued.iter().map(|each| each.credential_id.clone()).collect();
+            ids.sort();
+            ids.dedup();
+            assert_eq!(ids.len(), sessions, "seed {seed}: one session per code");
+        }
+    }
+}

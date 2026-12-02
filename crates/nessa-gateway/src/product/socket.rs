@@ -2308,7 +2308,9 @@ fn browser_login_code(
     let context = session.context();
     let credential_id = format!("browser-{}", Uuid::new_v4());
     let grant = crate::browser_session::domain::value_objects::LoginGrant {
-        principal_id: credential_id.clone(),
+        principal_id: crate::browser_session::domain::value_objects::browser_principal(
+            context.principal_id().as_str(),
+        ),
         credential_id: credential_id.clone(),
         issuer_principal_id: context.principal_id().as_str().to_owned(),
         organization_id: context.organization_id().as_str().to_owned(),

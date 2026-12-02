@@ -65,6 +65,7 @@ function client(partial: Partial<LinkedDevicesClient> = {}): LinkedDevicesClient
       issue: vi.fn(),
       list: vi.fn(async () => ({ credentials: [] })),
       revoke: vi.fn(),
+      loginCode: vi.fn(),
     },
     auth: {
       session: vi.fn(async () => ({

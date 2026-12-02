@@ -7,6 +7,12 @@ pub const LOGIN_CODE_SECONDS: u64 = 120;
 /// what a claimed login code mints, and nothing else.
 pub const BROWSER_ACTIONS: [&str; 2] = ["server.read", "conversation.write"];
 
+/// The one principal every browser the same owner signs in with a login code
+/// acts as, so the chats one browser made are there in the next.
+pub fn browser_principal(issuer_principal_id: &str) -> String {
+    format!("browser:{issuer_principal_id}")
+}
+
 /// A login code's text: 64 lowercase hexadecimal characters, the encoding of
 /// 32 random bytes.
 #[derive(Clone, PartialEq, Eq)]

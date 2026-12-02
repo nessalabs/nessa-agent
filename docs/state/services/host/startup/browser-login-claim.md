@@ -2,7 +2,7 @@
 id: host-startup-browser-login-claim
 title: Sign in a browser with a one-time login link
 kind: statechart
-status: proposed
+status: implemented
 summary: The gateway mints a two-minute, single-use login code with no
   credential. The web app posts it to /browser/claim, which checks the request's
   Origin and Host by the cookie rule, consumes the code once, mints the browser
@@ -11,6 +11,12 @@ parent: host-startup
 sourceRevision: "f77badd841e430d3c09dbcd446e3c2f23ddbf0c2"
 sources:
   - crates/nessa-gateway/src/browser_session/entrypoint/http.rs
+  - crates/nessa-gateway/src/browser_session/entrypoint/page_origin.rs
+  - crates/nessa-gateway/src/browser_session/application/login_codes.rs
+  - crates/nessa-gateway/src/browser_session/domain/value_objects/login_code.rs
+  - crates/nessa-gateway/src/product/socket.rs
+  - crates/nessa-gateway/src/web_app/entrypoint/http.rs
+  - src/session/adapters/client/browser-auth.ts
   - crates/nessa-gateway/src/browser_session/application/session.rs
   - crates/nessa-gateway/src/browser_session/domain/value_objects/session_state.rs
   - crates/nessa-gateway/src/core/trusted_origin.rs
@@ -79,7 +85,7 @@ modelCheck:
 
 `nessa host open <ssh-name>` binds the gateway's browser listener and opens the web app with a one-time login link: `http://127.0.0.1:<pB>/#login=<code>`. The listener has one owner, the `nessa host open` process, for as long as it runs; the app does not open browser listeners. It joins connections through its own master to the gateway's unix socket, as [the app's forward](../../desktop/workspace/ssh-forward.md) does, using the same `nessa-ssh-forward` module, so both ends are sockets only it or the gateway can bind. Its port is freed when the gateway is removed, when the process exits (the person stops it, or the app that started it quits), and on reboot. It asks the gateway over SSH, through the internal `nessa service` command, for a login code. The code lives two minutes, works once, and carries no credential. The link reaches the browser through a temporary 0600 html file that redirects, so the code is never in a command line, where `ps` would show it to other users on the laptop. The page posts the code to `POST /browser/claim`, which consumes it, mints a browser credential, and sets a cookie session as [browser sign-in](sign-in-restore-renew-and-sign-out-in-the-browser.md) does after a pasted token. The code is in the fragment, so it never reaches a server log, and the page removes it from history. Pasting a token from `nessa auth token` still works.
 
-Nothing here is built yet. The claim reuses today's sign-in path (`browser_session/entrypoint/http.rs`): the session store's insert and its abandoned-login cleanup, and the credential check on every use.
+The gateway side is built. `nessa server --web DIR` (or a runtime's `web/` folder) serves the window at `/` and its hashed assets (`web_app/`). The owner mints a code with the product method `browser.loginCode`, which answers the code, the browser credential's id and the code's expiry. The codes wait in memory, at most 16 at a time (`LoginCodes`), each as its digest with the grant it will mint. The claim reuses today's sign-in path (`browser_session/entrypoint/http.rs`): the session store's insert and its abandoned-login cleanup, and the credential check on every use. The browser credential is an integration principal with the grants `nessa auth token` gives. `credential.revoke` with the id from the mint revokes it. The window reads the code from `#login=` and removes it from history before it claims (`browser-auth.ts`). `nessa host open` and the `nessa service` command that asks for the code over SSH are [the SSH host pages](../../desktop/workspace/ssh-forward.md)' part. Until then a code can be minted with `nessa call browser.loginCode --params '{}'`. An `https` page must have a loopback `Host` too, which is narrower than the table below and keeps today's rule.
 
 ~~~mermaid card=lifecycle
 stateDiagram-v2

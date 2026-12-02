@@ -24,6 +24,7 @@ import {
   readdirSync,
   readFileSync,
   realpathSync,
+  rmSync,
   writeFileSync,
 } from "node:fs"
 import { isAbsolute, join, sep } from "node:path"
@@ -46,7 +47,7 @@ import {
   reportSecondaryCleanup,
   sanitizeEvidence,
 } from "./cli.mjs"
-import { freePort, startDevServer, startPreview } from "./server.mjs"
+import { buildWindow, freePort, startDevServer, startPreview } from "./server.mjs"
 import { readWithReviews } from "../../../../scripts/conversation-smoke/reviews.mjs"
 
 /**
@@ -159,7 +160,7 @@ export function scriptedLaunch(
  * `scenario`, it runs that file. With `evidence`, the run's logs are written
  * there. With `others`, agents besides `options.agent`, each is configured
  * as the scripted agent too, speaking its own profile, so a conversation can
- * be switched to it. `executable` selects an explicit test-only gateway wrapper. `limits`, `native` and `webhooks` are the gateway config's sections (`startLocalGateway`); `environment` is more of the gateway's environment, and `servers` more stored MCP servers beside `mcptest`. `options.mode` `prod` previews a production build; the default is a
+ * be switched to it. `executable` selects an explicit test-only gateway wrapper. `web` builds the desktop window first and has the gateway serve it at its own address (`nessa server --web`). `limits`, `native` and `webhooks` are the gateway config's sections (`startLocalGateway`); `environment` is more of the gateway's environment, and `servers` more stored MCP servers beside `mcptest`. `options.mode` `prod` previews a production build; the default is a
  * dev server. Resolves with `{ url, mode, close, client, gateway, timings,
  * token }`: `url` the desktop page, `token()` the owner token, `close()`
  * stops all three. A gateway that does not start is "could not run", with
@@ -190,6 +191,7 @@ export async function startGatewayStack(
     model,
     stopChildrenOnParentStop,
     others = [],
+    web = false,
   } = {},
 ) {
   const agent = options.agent
@@ -233,7 +235,15 @@ export async function startGatewayStack(
   )
   const timings = {}
   let started = Date.now()
+  const webDirectory = web
+    ? await buildWindow(options, { NESSA_STAGE: stage, VITE_NESSA_STAGE: stage })
+    : null
+  if (webDirectory) timings.webBuildMs = Date.now() - started
+  const removeWeb = () =>
+    webDirectory && rmSync(webDirectory, { recursive: true, force: true })
+  started = Date.now()
   const gateway = await startLocalGateway({
+    serverArgs: webDirectory ? ["--web", webDirectory] : [],
     stage,
     agent,
     executable,
@@ -264,6 +274,7 @@ export async function startGatewayStack(
     sanitizeEvidence,
     inspectFinalEvidence,
   }).catch((error) => {
+    removeWeb()
     // What it said as it failed, on stderr; the result keeps one line.
     if (error.gatewayLog) log(sanitizeEvidence(error.gatewayLog).slice(-4000))
     // The gateway owner already attempted evidence retention before cleanup.
@@ -302,6 +313,7 @@ export async function startGatewayStack(
     } catch (error) {
       failures.push(error)
     }
+    removeWeb()
     if (
       !stopped &&
       gateway.server.exitCode === null &&

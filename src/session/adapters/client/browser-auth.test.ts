@@ -111,9 +111,8 @@ it("takes the login code out of the address before anything else reads it", () =
   const replaced: string[] = []
   const code = "0123456789abcdef".repeat(4)
   expect(
-    takeLoginCode(
-      { pathname: "/", search: "?gateway", hash: `#login=${code}` },
-      (url) => replaced.push(url),
+    takeLoginCode({ pathname: "/", search: "?gateway", hash: `#login=${code}` }, (url) =>
+      replaced.push(url),
     ),
   ).toBe(code)
   expect(replaced).toEqual(["/?gateway"])
