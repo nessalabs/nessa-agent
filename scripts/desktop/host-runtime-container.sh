@@ -6,7 +6,7 @@ cd "$(dirname "${BASH_SOURCE[0]}")/../.."
 
 dnf install -y -q --setopt=install_weak_deps=False \
   gcc gcc-c++ make git xz tar findutils python39 \
-  perl-IPC-Cmd perl-FindBin perl-File-Compare perl-File-Copy perl-Time-Piece
+  curl perl perl-IPC-Cmd
 ldd --version | head -n 1
 
 export PATH="/opt/node/bin:$HOME/.cargo/bin:$PATH"
