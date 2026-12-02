@@ -7,7 +7,7 @@ cd "$(dirname "${BASH_SOURCE[0]}")/../.."
 dnf install -y -q --setopt=install_weak_deps=False \
   gcc gcc-c++ make git xz tar findutils python39 \
   curl perl perl-IPC-Cmd
-ldd --version | head -n 1
+ldd --version | sed -n 1p
 
 export PATH="/opt/node/bin:$HOME/.cargo/bin:$PATH"
 curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs |
