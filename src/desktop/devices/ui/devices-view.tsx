@@ -1,5 +1,5 @@
 /**
- * Devices, the side rail's page for the hub's machines: the hub itself, then
+ * Devices, the page Places opens for the hub's machines: the hub itself, then
  * one list of every other device — the clouds it is connected to, and the
  * phones and apps linked to it — each saying what it is underneath its name.
  * A cloud opens its own page; "Add device" asks which kind and adds it here.
@@ -254,9 +254,7 @@ function DelayedLoading() {
     return () => window.clearTimeout(timer)
   }, [])
   return long ? (
-    <LoadingText className="rail-view-loading devices-loading">
-      Loading Devices
-    </LoadingText>
+    <LoadingText className="devices-loading">Loading Devices</LoadingText>
   ) : null
 }
 

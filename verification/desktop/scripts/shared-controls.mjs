@@ -245,9 +245,11 @@ function measureIdentity([selector, sel]) {
   if (!button.getAttribute("aria-label")) failures.push("it has no accessible name")
   const row = button.closest(sel.identityRow)?.getBoundingClientRect() ?? null
   // The words, and what stands in the mark's slot: Studio's square, the way
-  // back's chevron, or the side rail's toggle laid over the slot.
+  // back's chevron, or the sidebar's view toggle in the slot.
   const words = button.querySelector(".desktop-identity-words").getBoundingClientRect()
-  const square = button.closest(sel.identityRow)?.querySelector(".desktop-mark")
+  const square = button
+    .closest(sel.identityRow)
+    ?.querySelector(".desktop-mark, .sidebar-view-toggle")
   const shown = (e) =>
     e &&
     getComputedStyle(e).visibility !== "hidden" &&

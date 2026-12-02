@@ -123,7 +123,7 @@ import {
  *   delete      another conversation is deleted from its row's More menu,
  *               once asked; the gateway refuses it as deleted, and neither
  *               list nor the window holds it
- *   swipe       with the rail on, the right panel open and every side
+ *   swipe       with the right panel open and every side
  *               column open, two-finger swipes left and right (one, a
  *               fling, two back to back) over the chat, the sidebar and
  *               the session list's head move no column: a sideways swipe
@@ -139,14 +139,16 @@ import {
  *               no failure and a Use Touch ID button that unlocks; changed
  *               fingerprints drop the copy and say so; the Settings switch
  *               turns it off and then rests
- *   rail        the side rail is turned on in Settings › Advanced ›
- *               Experimental and opened: the window's traffic lights stay
- *               where the host puts them above a compact rail; the top bar
- *               keeps its controls clear of them in every rail state; a message
- *               sent with the rail open is answered; closed, opened again,
- *               and turned off while open, the titlebar's controls go back to
- *               starting where the lights end; the chat's title in the pane's
- *               bar goes only between where it stood and where it lands
+ *   sidebarView the window draws no side rail (no rail, toggle or
+ *               data-rail, the workspace at the window's edge, the titlebar's
+ *               controls past the lights, no side rail switch in Settings);
+ *               nessa's mark at the sidebar's foot flips it to Places — Tasks
+ *               kept mounted but hidden, Devices the one row, its page a
+ *               cover over the content, which is inert, the lit tile moved,
+ *               "nessa Studio" unchanged — and back to Tasks; the panel
+ *               shown or hidden from the titlebar, and the Agents overview,
+ *               opened from Places turn the sidebar back to Tasks;
+ *               a message is still answered
  *   zoom        the sidebar's channels, section labels and Agents entry are
  *               each one row tall, their icons one icon wide and their words
  *               the row's size (the one row, `styles.css`), no smaller than
@@ -649,6 +651,8 @@ import {
 } from "./lib/stress-paired-catalogue.mjs"
 import {
   openStressConversation,
+  openPlace,
+  showTasks,
   selectedStressConversation,
   selectStressModel,
   clearStarredModels,
@@ -908,7 +912,7 @@ async function untilView(run, conversationId, ready, seconds = 60) {
 const ended = (turn) => turnEnded(turn.status)
 
 /**
- * The `swipe` step's swipes, with the rail on and the wide table drawn in
+ * The `swipe` step's swipes, with the wide table drawn in
  * `message` (its scroller `port`) beside the wide code block `code`: a
  * sideways two-finger swipe moves no side column and not the right panel,
  * whether everything is open or the sidebars are folded, while the table
@@ -918,13 +922,12 @@ async function sidewaysSwipes(run, step, message, port, code, failures) {
   const page = run.page
   const columns = () =>
     page.evaluate(
-      ({ frame, workspace }) => ({
-        rail: document.querySelector(frame)?.dataset.rail,
+      (workspace) => ({
         panel: document.querySelector(workspace)?.dataset.panel,
         sidebar: document.querySelector(workspace)?.dataset.sidebar,
         list: document.querySelector(workspace)?.dataset.list,
       }),
-      { frame: css.workspaceWindow, workspace: css.workspace },
+      css.workspace,
     )
   // Every column open to start: the sidebar and the list by their keys.
   const start = await columns()
@@ -941,8 +944,7 @@ async function sidewaysSwipes(run, step, message, port, code, failures) {
     failures.push(`the side columns did not all open: ${JSON.stringify(await columns())}`)
     return
   }
-  // The rail as the window drew it beside the open panel.
-  const all = { ...open, rail: (await columns()).rail }
+  const all = open
   // Two fingers over the reply's words: `x` positive is the fingers
   // moving left (the Mac's natural scrolling, which Chromium assumes).
   // On Chromium the events go in through the browser's input with their
@@ -1074,7 +1076,7 @@ async function sidewaysSwipes(run, step, message, port, code, failures) {
   }
   // Over the reply's words a swipe either way moves nothing: one swipe, a
   // fling, two back to back, and one picking up as the last one's momentum
-  // fades. The rail and the right panel stay too.
+  // fades. The right panel stays too.
   const fling = [15, 15, 15, 15, 15, 15, 8, 4, 2, 1, 0.5]
   const fading = [15, 15, 15, 15, 15, 15, 12, 10, 8, 6, 5, 4, 3]
   const picking = [4, 8, 14, 18, 18, 18, 18, 18]
@@ -1165,44 +1167,6 @@ async function sidewaysSwipes(run, step, message, port, code, failures) {
 }
 
 /**
- * Turns the side rail preview on or off where a person does: Settings ›
- * Advanced › Experimental. Leaves Settings, back in the workspace.
- */
-async function setSideRail(page, on, failures) {
-  if (!(await page.$(css.settings))) await page.keyboard.press(keys.settings)
-  await page.locator(css.settingsCategory, { hasText: names.advanced }).click()
-  // A category with one tab draws no tab list.
-  const tab = page.locator(css.settingsTab, { hasText: names.experimental })
-  if (await tab.count()) await tab.click()
-  const toggle = page.locator(`${selectorFor.settingRow("side-rail")} [role='switch']`)
-  if ((await toggle.getAttribute("aria-checked")) !== String(on)) await toggle.click()
-  const switched = await waitFor(
-    async () => (await toggle.getAttribute("aria-checked")) === String(on),
-    5_000,
-  )
-  if (!switched) failures.push(`the side rail's switch did not turn ${on ? "on" : "off"}`)
-  const drawn = await waitFor(
-    async () => (await railLayout(page)).rail === (on ? "open" : "off"),
-    10_000,
-  )
-  if (!drawn) {
-    const now = await railLayout(page)
-    failures.push(
-      on && now.rail === "closed"
-        ? "the window had no room for the side rail"
-        : `under Settings the rail is ${now.rail}, not ${on ? "open" : "off"}`,
-    )
-  }
-  await page.getByRole("button", { name: names.leaveSettings }).first().click()
-  await page.waitForSelector(css.settings, { state: "detached", timeout: 10_000 })
-  const shown = await waitFor(
-    async () => (await page.locator(css.sideRailToggle).count()) === (on ? 1 : 0),
-    10_000,
-  )
-  if (!shown) failures.push(`the side rail's toggle is ${on ? "missing" : "still shown"}`)
-}
-
-/**
  * The expanded right panel is the chat in front's: its own tabs, or with
  * nothing open its note, no tab strip for the chats and no toggles for the
  * columns it covers. ⌘N docks it before the new session opens, so the
@@ -1234,56 +1198,6 @@ async function expandedForItsChat(run, failures) {
   if (await home.evaluate((node) => node.closest("[inert]") !== null))
     failures.push("the new session opened under the panel")
   await openStressConversation(page, run.main.id, run.main.title)
-}
-
-/**
- * "nessa Studio" belongs to whatever column holds the bottom-left corner, at
- * any width: with the sidebar folded the session list still holds it and the
- * words stay; only with the panes alone at the window's edge are they gone.
- * Leaves the columns as it found them.
- */
-async function studioWithTheCorner(page, failures) {
-  const shown = () =>
-    page.evaluate(
-      () =>
-        getComputedStyle(document.querySelector(".side-rail-studio") ?? document.body)
-          .visibility === "visible",
-    )
-  const column = (controls) =>
-    page.locator(`${css.titlebar} button[aria-controls="${controls}"]`)
-  const list = page.locator(
-    ["Hide", "Show"]
-      .map((verb) => `${css.titlebar} button[aria-label^="${verb} Session List"]`)
-      .join(", "),
-  )
-  const sidebar = column("workspace-sidebar")
-  // Hidden, it fades first and turns invisible at the fade's end: a "shown"
-  // read too soon after a change would see the fade. Settle, then read.
-  const expect = async (want, what) => {
-    await page.waitForTimeout(600)
-    if (!(await waitFor(async () => (await shown()) === want, 2000)))
-      failures.push(`"nessa Studio" is ${want ? "missing" : "shown"} ${what}`)
-  }
-  const open = async (button) =>
-    (await button.count()) > 0 && (await button.getAttribute("aria-expanded")) === "true"
-  const set = async (button, want) => {
-    if ((await button.count()) > 0 && (await open(button)) !== want) await button.click()
-  }
-  // Away from the window's left edge, where the pointer would peek the sidebar out.
-  const size = page.viewportSize()
-  if (size) await page.mouse.move(size.width / 2, size.height / 2)
-  const was = { sidebar: await open(sidebar), list: await open(list) }
-  await set(sidebar, true)
-  await expect(true, "beside the open sidebar")
-  await set(sidebar, false)
-  if ((await list.count()) > 0) {
-    await set(list, true)
-    await expect(true, "with the session list holding the corner")
-    await set(list, false)
-  }
-  await expect(false, "over the panes alone")
-  await set(list, was.list)
-  await set(sidebar, was.sidebar)
 }
 
 /** The macOS traffic lights end at x=76 (`traffic_lights.rs`). */
@@ -1321,7 +1235,7 @@ async function zoomedWindowHolds(page, zoom, failures) {
         frame: box ? [box.right, box.bottom] : null,
       }
     }, css.workspaceWindow)
-    const { at } = await railLayout(page)
+    const at = await titlebarStart(page)
     const fits =
       edges.frame !== null &&
       edges.scroll[0] <= edges.window[0] &&
@@ -1773,68 +1687,13 @@ async function oneWorkingSign(run, conversationId, failures) {
       .catch((error) => log(`working screenshot: ${error.message.split("\n")[0]}`))
 }
 
-/** The compact rail and the window bar keep separate geometry. */
-async function aroundTheLights(page, rail, failures) {
-  const near = (a, b) => Math.abs(a - b) <= 0.5
-  const holds = (now) =>
-    now.rail === rail &&
-    [now.at.workspace, now.at.inset, now.at.control].every(Number.isFinite) &&
-    near(now.at.control, now.at.inset) &&
-    now.at.control >= LIGHTS_END &&
-    (rail === "open"
-      ? near(now.at.workspace, now.at.railWidth) &&
-        near(now.at.railTop, now.at.barBottom) &&
-        near(now.at.railWidth, 64) &&
-        near(now.at.item, now.at.railWidth / 2) &&
-        // A narrow floating pill below the window bar, clear of the traffic
-        // lights and the window's edges, holding the items and the toggle,
-        // on the sidebar's material.
-        now.at.pill !== null &&
-        near(now.at.pill.width, 36) &&
-        now.at.railFill === now.at.sidebarFill &&
-        now.at.pill.top >= now.at.barBottom - 0.5 &&
-        now.at.pill.left > 0 &&
-        now.at.pill.bottom < now.at.windowBottom &&
-        now.at.pill.radius >= now.at.pill.width / 2 - 0.5 &&
-        near(now.at.pill.left + now.at.pill.width / 2, now.at.item) &&
-        now.at.itemTop > now.at.pill.top &&
-        // The corner row (the toggle and "nessa Studio") stands below it.
-        // Down to the corner: no more than the toggle's foot room below it.
-        now.at.windowBottom - now.at.pill.bottom <= 24 &&
-        now.at.toggleBottom < now.at.pill.bottom &&
-        // "nessa Studio" stands clear of the pill's edge.
-        now.at.words >= now.at.pill.left + now.at.pill.width + 8 - 0.5
-      : near(now.at.workspace, 0)) &&
-    // The toggle is nessa's mark: in the footer's mark slot, right before
-    // "nessa Studio", wherever the footer is drawn; at the corner otherwise.
-    (rail === "off" ||
-      (now.at.slot && now.at.toggleMiddle
-        ? near(now.at.toggleMiddle[0], now.at.slot[0]) &&
-          near(now.at.toggleMiddle[1], now.at.slot[1])
-        : near(now.at.toggle, now.at.itemColumn)))
-  if (await waitFor(async () => holds(await railLayout(page)), 10_000)) return true
-  const now = await railLayout(page)
-  failures.push(
-    `rail ${rail} (now ${now.rail}) below window bar: ` + JSON.stringify(now.at),
-  )
-  return false
-}
-
 /**
- * The rail's state and, from the window's left edge: its width, the middle of
- * its first item and of its toggle, where the workspace and its first card start,
- * the window controls' inset from it, and where its titlebar's first control
- * starts.
+ * Where the titlebar's first control starts, from the window's left edge, and
+ * the window controls' inset it should start at (the traffic lights' room).
  */
-function railLayout(page) {
+function titlebarStart(page) {
   return page.evaluate(
-    ({ frame, workspace, control, rail, item, toggle, titlebar }) => {
-      const box = (selector) => document.querySelector(selector)?.getBoundingClientRect()
-      const middle = (selector) => {
-        const at = box(selector)
-        return at ? at.left + at.width / 2 : NaN
-      }
-      // A length token may be a calc(): resolved by laying it out.
+    ({ frame, control }) => {
       const length = (inside, token) => {
         const probe = document.createElement("div")
         probe.style.cssText = `position:absolute;visibility:hidden;width:var(${token})`
@@ -1843,256 +1702,13 @@ function railLayout(page) {
         probe.remove()
         return width
       }
-      // The workspace's first column: the rounded box at its left edge (the
-      // docked sidebar, drawn flat but still cornered for its peek).
-      const card = (inside) => {
-        const left = inside.getBoundingClientRect().left
-        const x = left + length(inside, "--desktop-gutter") + 2
-        const panel = document
-          .elementsFromPoint(x, innerHeight / 2)
-          .find(
-            (e) =>
-              inside.contains(e) &&
-              parseFloat(getComputedStyle(e).borderTopLeftRadius) >= 8 &&
-              e.getBoundingClientRect().height > innerHeight / 2,
-          )
-        return panel?.getBoundingClientRect().left ?? NaN
-      }
-      const at = document.querySelector(workspace)
       return {
-        rail: document.querySelector(frame)?.dataset.rail,
-        at: {
-          railWidth: box(rail)?.width ?? NaN,
-          pill: (() => {
-            const shape = document.querySelector(`${rail} .side-rail-pill`)
-            const at = shape?.getBoundingClientRect()
-            return at && at.width > 0
-              ? {
-                  top: at.top,
-                  bottom: at.bottom,
-                  left: at.left,
-                  width: at.width,
-                  radius: parseFloat(getComputedStyle(shape).borderTopLeftRadius),
-                }
-              : null
-          })(),
-          itemTop: box(item)?.top ?? NaN,
-          // The fill each paints last (the sidebar's sits under its washes).
-          railFill: (() => {
-            const shape = document.querySelector(rail)
-            return shape ? getComputedStyle(shape).backgroundColor : null
-          })(),
-          sidebarFill: (() => {
-            const probe = document.createElement("div")
-            probe.style.background = "var(--desktop-sidebar-material)"
-            document.querySelector(frame)?.append(probe)
-            const fill = getComputedStyle(probe).backgroundColor
-            probe.remove()
-            return fill
-          })(),
-          item: middle(item),
-          toggle: box(toggle)?.left ?? NaN,
-          toggleBottom: box(toggle)?.bottom ?? NaN,
-          toggleTop: box(toggle)?.top ?? NaN,
-          words: box(".side-rail-studio .desktop-identity-words")?.left ?? NaN,
-          toggleMiddle: box(toggle)
-            ? [
-                box(toggle).left + box(toggle).width / 2,
-                box(toggle).top + box(toggle).height / 2,
-              ]
-            : null,
-          // The footer's mark slot the toggle stands in: the visible one, if any.
-          slot: (() => {
-            const found = [
-              ...document.querySelectorAll(".workspace-identity .desktop-identity-mark"),
-            ]
-              .filter(
-                (e) =>
-                  getComputedStyle(e).visibility !== "hidden" && !e.closest("[inert]"),
-              )
-              .map((e) => e.getBoundingClientRect())
-              .find((r) => r.width > 0 && r.left >= 0 && r.left < innerWidth)
-            return found
-              ? [found.left + found.width / 2, found.top + found.height / 2]
-              : null
-          })(),
-          windowBottom: innerHeight,
-          itemColumn: length(document.querySelector(frame), "--rail-column"),
-          railTop: box(rail)
-            ? box(rail).top +
-              parseFloat(getComputedStyle(document.querySelector(rail)).paddingTop)
-            : NaN,
-          barBottom: box(titlebar)?.bottom ?? NaN,
-          workspace: at.getBoundingClientRect().left,
-          card: card(at),
-          inset: length(document.querySelector(frame), "--desktop-window-controls-inset"),
-          control: box(control)?.left ?? NaN,
-        },
+        inset: length(document.querySelector(frame), "--desktop-window-controls-inset"),
+        control: document.querySelector(control)?.getBoundingClientRect().left ?? NaN,
       }
     },
-    {
-      frame: css.workspaceWindow,
-      workspace: css.workspace,
-      control: `${css.titlebar} button`,
-      titlebar: css.titlebar,
-      rail: css.sideRail,
-      item: `${css.sideRail} [data-rail-item]`,
-      toggle: css.sideRailToggle,
-    },
+    { frame: css.workspaceWindow, control: `${css.titlebar} button` },
   )
-}
-
-/**
- * Toggles the rail from the page and follows "nessa Studio" every frame: it
- * stands in the corner beside the toggle, 8px past the toggle's mark with the
- * rail closed and 20px with it open (clear of the pill), moving only
- * between the two. Settled, the toggle (with the rail closed) stands on
- * Agents' icon column. The first pane's name, in the chat's titlebar, goes
- * only between where it stood and where it lands, never past either: in the
- * window's corner it stands still while its pane moves under it, rather than
- * ride the pane's flight from under the window's controls and back.
- * Returns what it found wrong.
- */
-function footerThroughToggle(page) {
-  // The engine as Playwright launched it: every context's user agent claims
-  // Chrome on a Mac (`openPage`), so the page cannot tell WebKit by it.
-  const webkit = page.context().browser()?.browserType().name() === "webkit"
-  return page.evaluate(
-    async ([toggleSelector, webkit]) => {
-      const words = () =>
-        document.querySelector(".side-rail-studio .desktop-identity-words")
-      const name = () => document.querySelector(".split-panes-grid .workspace-pane-name")
-      const names = []
-      const toggle = document.querySelector(toggleSelector)
-      const mark = () => toggle.querySelector("svg").getBoundingClientRect()
-      const middle = (e) => {
-        const at = e.getBoundingClientRect()
-        return at.left + at.width / 2
-      }
-      const failures = []
-      if (!words()) failures.push(`no "nessa Studio" beside the rail's toggle`)
-      const seen = []
-      // Where the name stood before the toggle: a flight's first frame already
-      // draws the change.
-      const from = name()?.getBoundingClientRect().left
-      const started = performance.now()
-      toggle.click()
-      await new Promise((done) => {
-        const frame = () => {
-          if (words()) seen.push(words().getBoundingClientRect().left - mark().right)
-          if (name()) names.push(name().getBoundingClientRect().left)
-          if (performance.now() - started < 900) requestAnimationFrame(frame)
-          else done()
-        }
-        requestAnimationFrame(frame)
-      })
-      const off = seen.find((gap) => gap < 7.5 || gap > 20.5)
-      if (off !== undefined)
-        failures.push(
-          `"nessa Studio" stood ${off.toFixed(1)}px past the toggle's mark, not 8-20px`,
-        )
-      const want = toggle.getAttribute("aria-expanded") === "true" ? 20 : 8
-      const last = seen.at(-1)
-      if (last !== undefined && Math.abs(last - want) > 0.5)
-        failures.push(
-          `"nessa Studio" settled ${last.toFixed(1)}px past the toggle's mark, not ${want}px`,
-        )
-      if (from === undefined || !name())
-        failures.push("no pane name in the chat's titlebar")
-      const to = names.at(-1)
-      // Chromium holds the name within half a pixel. WebKit leaves a few
-      // (0.7, 1.3 and 2.5px seen in CI, never the same frame twice): the pane,
-      // its counter-scaled bar and the name each move on their own transform,
-      // and WebKit lands their sum a little off. Riding the pane's flight, as
-      // before this check, moves the name 32px or more.
-      const slack = webkit ? 4 : 1
-      const strayed = names.find(
-        (left) => left < Math.min(from, to) - slack || left > Math.max(from, to) + slack,
-      )
-      if (strayed !== undefined)
-        failures.push(
-          `the pane's name went to ${strayed.toFixed(1)}px, outside ${from.toFixed(1)}-${to.toFixed(1)}px, as the rail toggled (every frame: ${names.map((left) => left.toFixed(1)).join(" ")})`,
-        )
-      // Agents' icon is on screen only with the sidebar open.
-      const icon = document.querySelector(
-        '.workspace-window[data-sidebar="open"] .agents-overview-entry svg',
-      )
-      if (toggle.getAttribute("aria-expanded") === "false" && icon) {
-        const apart = middle(toggle) - middle(icon)
-        if (Math.abs(apart) > 0.5)
-          failures.push(
-            `the closed rail's toggle is ${apart.toFixed(1)}px off Agents' icon`,
-          )
-      }
-      return failures
-    },
-    [css.sideRailToggle, webkit],
-  )
-}
-
-/**
- * With the sidebar and the session list folded, the chat's pane stands alone
- * in the window's corner and its title stands past the window's controls.
- * Closing and opening the rail moves the pane under it; the title stays
- * where it is, every frame (`footerThroughToggle`), and the columns go back
- * as they were.
- */
-async function titleWithThePanesAlone(page, failures) {
-  const columns = () =>
-    page.evaluate((workspace) => {
-      const at = document.querySelector(workspace)
-      return { sidebar: at?.dataset.sidebar, list: at?.dataset.list }
-    }, css.workspace)
-  const before = await columns()
-  if (before.sidebar === "open") await page.keyboard.press(keys.toggleSidebar)
-  if (before.list === "open") await page.keyboard.press(keys.toggleSessionList)
-  const alone = await waitFor(
-    () =>
-      page.evaluate(
-        (workspace) =>
-          document.querySelector(workspace)?.hasAttribute("data-panes-alone"),
-        css.workspace,
-      ),
-    5_000,
-  )
-  if (!alone) {
-    failures.push(
-      `folding the side columns left the panes not alone: ${JSON.stringify(await columns())}`,
-    )
-    return
-  }
-  // Let the folds land before the rail moves the pane again.
-  await page.waitForTimeout(900)
-  const name = (left) => `${left?.toFixed(1)}px`
-  const where = () =>
-    page.evaluate(
-      () =>
-        document
-          .querySelector(".split-panes-grid .workspace-pane-name")
-          ?.getBoundingClientRect().left,
-    )
-  const start = await where()
-  for (const open of [false, true]) {
-    failures.push(
-      ...(await footerThroughToggle(page)).map((failure) => `panes alone: ${failure}`),
-    )
-    const now = await where()
-    if (start === undefined || now === undefined || Math.abs(now - start) > 0.5)
-      failures.push(
-        `with the panes alone and the rail ${open ? "open" : "closed"}, the chat's title stands at ${name(now)}, not ${name(start)}`,
-      )
-  }
-  if (before.sidebar === "open") await page.keyboard.press(keys.toggleSidebar)
-  if (before.list === "open") await page.keyboard.press(keys.toggleSessionList)
-  if (
-    !(await waitFor(async () => {
-      const now = await columns()
-      return now.sidebar === before.sidebar && now.list === before.list
-    }, 5_000))
-  )
-    failures.push(
-      `the side columns did not open back: ${JSON.stringify(await columns())}`,
-    )
 }
 
 /** The row of the conversation `conversationId` in the window's list. */
@@ -9709,48 +9325,141 @@ const steps = {
     }
   },
 
-  async rail(run, step, failures) {
+  async sidebarView(run, step, failures) {
     await run.exclusive(async () => {
-      await setSideRail(run.page, true, failures)
+      const page = run.page
+      const seen = await page.evaluate(
+        ({ frame, workspace }) => ({
+          rail:
+            document.querySelector(
+              ".side-rail, .side-rail-toggle, .side-rail-studio, [data-rail-item], [data-cover='rail-view']",
+            ) !== null,
+          mode: document.querySelector(frame)?.dataset.rail ?? null,
+          workspace: document.querySelector(workspace)?.getBoundingClientRect().left,
+        }),
+        { frame: css.workspaceWindow, workspace: css.workspace },
+      )
+      if (seen.rail) failures.push("the window still draws the side rail or its toggle")
+      if (seen.mode !== null) failures.push(`the window says data-rail=${seen.mode}`)
+      if (seen.workspace !== 0)
+        failures.push(`the workspace starts at ${seen.workspace}, not the window's edge`)
+      const at = await titlebarStart(page)
+      if (Math.abs(at.control - at.inset) > 0.5 || at.control < LIGHTS_END)
+        failures.push(
+          `the titlebar's first control starts at ${at.control}, not past the lights at ${at.inset}`,
+        )
+      if (!(await page.$(css.settings))) await page.keyboard.press(keys.settings)
+      await page.locator(css.settingsCategory, { hasText: names.advanced }).click()
+      const tab = page.locator(css.settingsTab, { hasText: names.experimental })
+      if (await tab.count()) await tab.click()
+      if (await page.locator(selectorFor.settingRow("side-rail")).count())
+        failures.push("Settings › Advanced › Experimental still offers the side rail")
+      await closeSettings(page)
+      // The mark flips the sidebar to Places, and Devices' page covers the content.
+      const sidebarState = () =>
+        page.evaluate(
+          ({ mark, tasks, place, cover, studio }) => {
+            const toggle = document.querySelector(mark)
+            const lit = (tile) => {
+              const rect = toggle?.querySelector(`.${tile}`)
+              return rect ? getComputedStyle(rect).fill !== "none" : false
+            }
+            const content = document.querySelector(".workspace-content")
+            return {
+              view: toggle?.getAttribute("data-view") ?? null,
+              pressed: toggle?.getAttribute("aria-pressed") ?? null,
+              lit: ["tile-a", "tile-b", "tile-c", "tile-d"].filter(lit),
+              tasksMounted: document.querySelector(tasks) !== null,
+              tasksHidden: document.querySelector(tasks)?.hidden ?? null,
+              places: [...document.querySelectorAll(place)].map((row) => ({
+                name: row.textContent?.trim(),
+                current: row.getAttribute("aria-current"),
+              })),
+              cover: document.querySelector(cover)?.getAttribute("data-place") ?? null,
+              covered: content?.hasAttribute("inert") ?? null,
+              studio: document.querySelector(studio)?.textContent?.trim() ?? null,
+            }
+          },
+          {
+            mark: css.sidebarViewToggle,
+            tasks: css.sidebarTasks,
+            place: css.sidebarPlace,
+            cover: css.placeView,
+            studio: css.studio,
+          },
+        )
+      const want = (label, now, expected) => {
+        for (const [key, value] of Object.entries(expected))
+          if (JSON.stringify(now[key]) !== JSON.stringify(value))
+            failures.push(
+              `${label}: ${key} is ${JSON.stringify(now[key])}, not ${JSON.stringify(value)}`,
+            )
+      }
+      const tasksView = {
+        view: "tasks",
+        pressed: "false",
+        lit: ["tile-b"],
+        tasksMounted: true,
+        tasksHidden: false,
+        places: [],
+        cover: null,
+        covered: false,
+        studio: "nessa Studio",
+      }
+      const placesView = {
+        view: "places",
+        pressed: "true",
+        lit: ["tile-c"],
+        tasksMounted: true,
+        tasksHidden: true,
+        places: [{ name: "Devices", current: "page" }],
+        cover: "devices",
+        covered: true,
+        studio: "nessa Studio",
+      }
+      const settled = async (expected) => {
+        await waitFor(async () => {
+          const now = await sidebarState(page)
+          return Object.entries(expected).every(
+            ([key, value]) => JSON.stringify(now[key]) === JSON.stringify(value),
+          )
+        }, 5_000)
+        return sidebarState(page)
+      }
+      want("on Tasks", await settled(tasksView), tasksView)
+      await openPlace(page, names.devicesPlace)
+      want("on Places", await settled(placesView), placesView)
+      await page.locator(css.devicesAddAction).waitFor({ timeout: 15_000 })
+      await page.locator(css.sidebarViewToggle).click()
+      want("back on Tasks", await settled(tasksView), tasksView)
+      // The mark again: Places opens on the place left.
+      await page.locator(css.sidebarViewToggle).click()
+      want("on Places again", await settled(placesView), placesView)
+      // The panel shown or hidden from the titlebar changes what the place
+      // covers, so the sidebar turns back to Tasks with the panel in reach.
+      const panelToggle = page.getByRole("button", { name: /^(Show|Hide) Panel/ })
+      await panelToggle.click()
+      want("after the panel toggled", await settled(tasksView), tasksView)
+      const panelInReach = await page.evaluate(
+        () => document.querySelector("#workspace-panel")?.closest("[inert]") ?? null,
+      )
+      // A hidden panel is inert by itself, so only a shown one is asked.
+      const panelShown = await page.getByRole("button", { name: /^Hide Panel/ }).count()
+      if (panelShown && panelInReach !== null)
+        failures.push("the panel shown from Places stayed under the place's cover")
+      await panelToggle.click()
+      await page.locator(css.sidebarViewToggle).click()
+      want("on Places after the panel", await settled(placesView), placesView)
+      // Whatever comes in front of the workspace turns the sidebar back to Tasks.
+      await page.keyboard.press(keys.overview)
+      // The overview covers the content itself, so only the sidebar is asked.
+      const overview = { view: "tasks", tasksHidden: false, cover: null }
+      want("after the Agents overview", await settled(overview), overview)
+      await page.keyboard.press("Escape")
+      await showTasks(page)
+      await openStressConversation(page, run.main.id, run.main.title)
       if (failures.length) return
-      const toggle = run.page.locator(css.sideRailToggle)
-      if ((await toggle.getAttribute("aria-disabled")) === "true") {
-        failures.push("the window had no room for the side rail")
-        return
-      }
-      // Open, closed, open again. Each open sends its own phrase: settled
-      // counts copies of one phrase, and the first send is already there.
-      let opened = 0
-      let place
-      for (const open of [true, false, true]) {
-        if ((await toggle.getAttribute("aria-expanded")) !== String(open))
-          failures.push(...(await footerThroughToggle(run.page)))
-        if (!(await aroundTheLights(run.page, open ? "open" : "closed", failures))) return
-        // The toggle stays under the pointer: opening or closing the rail
-        // moves what is beside it, never the toggle itself.
-        const box = await toggle.boundingBox()
-        const at = box && [box.x, box.y, box.width, box.height].map(Math.round).join()
-        place ??= at
-        if (at !== place)
-          failures.push(
-            `the rail's toggle moved to [${at}] with the rail ${open ? "open" : "closed"}, from [${place}]`,
-          )
-        // The workspace still takes a message with the rail beside it.
-        if (open && failures.length === 0) {
-          opened += 1
-          await steps.reply(
-            run,
-            opened === 1 ? step : { ...step, extra: " again" },
-            failures,
-          )
-        }
-      }
-      await studioWithTheCorner(run.page, failures)
-      await titleWithThePanesAlone(run.page, failures)
-      // Turned off with the rail open: the rail goes, and back from Settings
-      // the titlebar's controls start where the lights end again.
-      await setSideRail(run.page, false, failures)
-      await aroundTheLights(run.page, "off", failures)
+      await steps.reply(run, step, failures)
     })
   },
 
@@ -9770,7 +9479,7 @@ const steps = {
       // Never zoomed, or back at 100% after an earlier zoom step.
       if (start.root !== "1" || (start.stored !== null && start.stored !== "1"))
         failures.push(`the window started zoomed: ${JSON.stringify(start)}`)
-      const rest = (await railLayout(page)).at
+      const rest = await titlebarStart(page)
       // Zoomed to `zoom` by its key: the host is asked for it once, the root
       // says it once the host has, and it is remembered.
       const zoomed = async (key, zoom, asked) => {
@@ -9834,7 +9543,7 @@ const steps = {
         )
           return
         await sidebarOnTheRow(page, "back at 100%", failures)
-        const back = (await railLayout(page)).at
+        const back = await titlebarStart(page)
         if (Math.abs(back.control - rest.control) > 0.5)
           failures.push(
             `back at 100% the titlebar's first control starts at ${back.control}, not ${rest.control}`,
@@ -11348,9 +11057,7 @@ const steps = {
     })
     if (!linked) return
     const page = run.page
-    await setSideRail(page, true, failures)
-    if (failures.length) return
-    await page.locator(selectorFor.railItem("devices")).click()
+    await openDevices(page)
     await page.locator(css.devicesAddAction).click()
     const kinds = await page
       .locator("[data-devices-add]")
@@ -11382,13 +11089,13 @@ const steps = {
       await page.getByRole("button", { name: "Back", exact: true }).click()
     }
     // Linking goes off first: the gateway starts again, and the window's
-    // changes after it (Agents, the rail off) are said on the new connection.
+    // changes after it (Settings closed) are said on the new connection.
     await run.exclusive(async () => {
       await openLinkedDevices(page)
       if (await switchLinking(run, false, failures)) await closeSettings(page)
     })
-    await page.locator(selectorFor.railItem("agents")).click()
-    await setSideRail(page, false, failures)
+    if (await page.$(css.settings)) await closeSettings(page)
+    await showTasks(page)
     await openStressConversation(page, run.main.id, run.main.title)
     // The restarted gateway holds the window again: an agent reads it.
     await windowRead(
@@ -17735,15 +17442,8 @@ const steps = {
       // can say anything about who took the swipe.
       await codeBlocksShowTheirCode(message, failures)
       if (failures.length) return
-      await setSideRail(page, true, failures)
-      if (failures.length) return
-      try {
-        const code = message.locator('[data-slot="code-block"]').nth(1)
-        await sidewaysSwipes(run, step, message, port, code, failures)
-      } finally {
-        // Back as the other steps expect it, whatever failed: the rail off.
-        await setSideRail(page, false, failures)
-      }
+      const code = message.locator('[data-slot="code-block"]').nth(1)
+      await sidewaysSwipes(run, step, message, port, code, failures)
     })
   },
 
@@ -18636,6 +18336,16 @@ async function mcpMenu(page, name, item) {
 }
 
 /** Opens Settings › Connections › Linked devices, as a person does. */
+/**
+ * Devices, the sidebar's place for the hub's machines and Add device, as a
+ * person reaches it: Settings closed, nessa's mark, then the Devices row.
+ */
+async function openDevices(page) {
+  if (await page.$(css.settings)) await closeSettings(page)
+  await openPlace(page, names.devicesPlace)
+  await page.locator(css.devicesAddAction).waitFor({ timeout: 15_000 })
+}
+
 async function openLinkedDevices(page) {
   if (!(await page.$(css.settings))) await page.keyboard.press(keys.settings)
   await page.locator(css.settingsCategory, { hasText: names.connections }).click()

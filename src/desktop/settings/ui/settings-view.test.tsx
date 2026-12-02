@@ -262,13 +262,12 @@ describe("Advanced", () => {
     expect(panel?.textContent).toContain(
       "A panel of the agents a conversation put to work.",
     )
-    expect(panel?.textContent).toContain("Side rail")
-    const [subagents, rail] = [
+    expect(panel?.textContent).not.toContain("Side rail")
+    const [subagents] = [
       ...(panel?.querySelectorAll<HTMLButtonElement>('[role="switch"]') ?? []),
     ]
     expect(subagents?.getAttribute("aria-checked")).toBe("true")
-    expect(rail?.getAttribute("aria-checked")).toBe("false")
-    expect(panel?.querySelectorAll("button, input, [role='switch']").length).toBe(2)
+    expect(panel?.querySelectorAll("button, input, [role='switch']").length).toBe(1)
     await act(async () => subagents?.click())
     expect(subagents?.getAttribute("aria-checked")).toBe("false")
   })
@@ -360,39 +359,6 @@ describe("what Settings offers", () => {
       expect(titles, id).not.toContain(tab)
     }
   })
-
-  for (const [layout, applies] of [
-    ["columns", true],
-    ["sidebar", true],
-  ] as const)
-    it(`enables the side rail's switch in ${layout}`, async () => {
-      const kept = new Map<string, string>([["nessa.desktop.workspace-layout", layout]])
-      const storage = Object.getOwnPropertyDescriptor(window, "localStorage")
-      Object.defineProperty(window, "localStorage", {
-        configurable: true,
-        value: {
-          getItem: (key: string) => kept.get(key) ?? null,
-          setItem: (key: string, value: string) => void kept.set(key, value),
-          removeItem: (key: string) => void kept.delete(key),
-        },
-      })
-      try {
-        const Page = settingsTabPages.experimental
-        await act(async () =>
-          root.render(
-            <Provider store={testStore()}>
-              <Page />
-            </Provider>,
-          ),
-        )
-        const row = host.querySelector('[data-setting="side-rail"]')
-        const toggle = row?.querySelector<HTMLButtonElement>('[role="switch"]')
-        expect(toggle?.disabled).toBe(!applies)
-      } finally {
-        if (storage) Object.defineProperty(window, "localStorage", storage)
-        else Reflect.deleteProperty(window, "localStorage")
-      }
-    })
 
   const sessionList = ["show-session-list", "running-first"] as const
   for (const [layout, applies] of [
