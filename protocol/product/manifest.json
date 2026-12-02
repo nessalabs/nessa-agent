@@ -35,12 +35,14 @@
     "server.drain": {
       "params": null,
       "grant": "credential.manage",
-      "lane": "requests"
+      "lane": "requests",
+      "result": "ServerDrainResult"
     },
     "server.reopen": {
       "params": null,
       "grant": "credential.manage",
-      "lane": "requests"
+      "lane": "requests",
+      "result": null
     },
     "credential.issue": {
       "params": "CredentialIssueParams",
