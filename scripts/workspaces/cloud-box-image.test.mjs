@@ -20,10 +20,11 @@ test("refuses an answer that is not a Boat image or a commit", () => {
   assert.throws(() => repin(source, "bsh_ok", "main"))
 })
 
-test("the install removes its checkout, and with it the clone token, before the snapshot", () => {
-  const script = installScript(revision, "secret").split("\n")
+test("the install refuses to go on without the terminal library and removes its checkout", () => {
+  const script = installScript(revision).split("\n")
+  const ghostty = script.indexOf('test -n "${PTY_RUNTIME_GHOSTTY_SOURCE:-}"')
+  assert.ok(ghostty > script.indexOf('eval "$ghostty"'))
+  assert.ok(ghostty < script.indexOf("node scripts/desktop/prepare-linux.mjs"))
+  assert.equal(script[0], "set -euo pipefail")
   assert.equal(script.at(-1), "cd / && rm -rf /tmp/nessa-image")
-  assert.ok(
-    !script.some((line) => line.includes("secret") && line.includes(".git/config")),
-  )
 })

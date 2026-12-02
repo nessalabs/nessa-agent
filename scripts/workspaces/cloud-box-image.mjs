@@ -27,14 +27,16 @@ export function repin(source, image, revision) {
   )
 }
 
-export function installScript(revision, token) {
+export function installScript(revision) {
   return [
     "set -euo pipefail",
     "rm -rf /tmp/nessa-image",
-    `git -c http.extraheader="AUTHORIZATION: basic $(printf 'x-access-token:%s' '${token}' | base64 -w0)" clone --quiet https://github.com/nessalabs/nessa-agent /tmp/nessa-image`,
+    "git clone --quiet https://github.com/nessalabs/nessa-agent /tmp/nessa-image",
     "cd /tmp/nessa-image",
     `git checkout --quiet ${revision}`,
-    'eval "$(scripts/terminal/ghostty.sh)"',
+    'ghostty="$(scripts/terminal/ghostty.sh)"',
+    'eval "$ghostty"',
+    'test -n "${PTY_RUNTIME_GHOSTTY_SOURCE:-}"',
     "node scripts/desktop/prepare-linux.mjs",
     "sudo docs/guides/headless-gateway/install-cloud-box src-tauri/runtime",
     "cd / && rm -rf /tmp/nessa-image",
@@ -47,6 +49,9 @@ async function boat(token, path, method = "GET", body) {
     headers: {
       Authorization: `Bearer ${token}`,
       ...(body ? { "Content-Type": "application/json" } : {}),
+      ...(method === "DELETE"
+        ? { "X-Ascii-Confirm-Delete": path.split("/").at(-1) }
+        : {}),
     },
     body: body ? JSON.stringify(body) : undefined,
   })
@@ -70,10 +75,8 @@ async function until(label, ms, check) {
 
 async function main() {
   const token = process.env.BOAT_ACCESS_TOKEN
-  const github = process.env.GITHUB_TOKEN
   const revision = process.env.REVISION
   assert(token, "BOAT_ACCESS_TOKEN is not set")
-  assert(github, "GITHUB_TOKEN is not set")
   const source = readFileSync(releasePath, "utf8")
   const created = await boat(token, "/sandboxes", "POST", {
     from: workspaceImage(source),
@@ -88,7 +91,7 @@ async function main() {
       ),
     )
     const started = await boat(token, `/sandboxes/${vm}/commands`, "POST", {
-      command: installScript(revision, github),
+      command: installScript(revision),
       detached: true,
     })
     const done = await until("install-cloud-box", 90 * 60_000, async () => {
