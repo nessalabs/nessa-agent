@@ -75,6 +75,8 @@ test("refuses a file it cannot read requirements from instead of reporting none"
 })
 
 test("agrees with readelf on the executables of this machine", (t) => {
+  if (process.platform !== "linux")
+    return t.skip("this machine's executables are not ELF")
   const readelf = spawnSync("readelf", ["--version"])
   if (readelf.error) return t.skip("readelf is not installed")
   for (const file of [process.execPath, "/bin/sh"]) {

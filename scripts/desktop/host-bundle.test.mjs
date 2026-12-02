@@ -297,7 +297,9 @@ test("refuses a runtime that changed after it was prepared", (t) => {
   write(root, "web/desktop.html", "<!doctype html><p>changed")
   assert.throws(() => inspectHostRuntime(root, TARGET), /fingerprint does not match/)
   const linked = runtime(t)
-  symlinkSync("/etc/passwd", join(linked, "outside"))
+  const outside = join(scratch(t, "nessa-host-outside-"), "secret")
+  writeFileSync(outside, "secret")
+  symlinkSync(outside, join(linked, "outside"))
   assert.throws(() => inspectHostRuntime(linked, TARGET), /must stay inside the bundle/)
 })
 
