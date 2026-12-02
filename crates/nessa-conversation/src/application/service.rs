@@ -20,6 +20,7 @@ mod records;
 mod reply_styles;
 mod running;
 mod scheduled_messages;
+mod sign_in;
 mod terminals;
 mod thread_report_admission;
 mod thread_reports;
@@ -112,8 +113,8 @@ use nessa_sdk::application::agent_execution::{
         ProviderIdentity, ProviderOperationStage, SessionConfigurationKind,
     },
     sessions::{
-        CommittedSession, InvocationRecord, LeaseRecordError, MessageCommitClock, SessionManager,
-        SessionSnapshot, SessionStorage, SessionStorageLease, StorageError,
+        CommittedSession, InvocationRecord, LeaseRecordError, MessageCommitClock, PublishedFile,
+        SessionManager, SessionSnapshot, SessionStorage, SessionStorageLease, StorageError,
     },
 };
 use nessa_sdk::domain::agent_execution::{
@@ -952,6 +953,8 @@ struct LiveConversation {
     /// The reviews its last raise to Full could not answer
     /// (`raised_access.rs`), for a replay of that raise.
     unsettled_raise: raised_access::UnsettledRaise,
+    /// The agent this opening runs, which every turn it settles belongs to.
+    opened_agent: AgentId,
 }
 struct ModelBudget {
     identity: ProviderIdentity,
@@ -1147,6 +1150,8 @@ struct Inner {
     /// What each credential was issued to, for telling which device sent a
     /// turn. Unbound reads every device as unknown.
     credential_devices: OnceLock<Arc<dyn nessa_auth::application::pairing::CredentialDeviceSource>>,
+    /// Where each settled turn's sign-in outcome goes. Unbound reports nothing.
+    sign_in_reports: OnceLock<Arc<dyn super::sign_in_reports::AgentSignInReports>>,
     /// Cedar for the gateway usage-limit preference. Unbound refuses the change.
     preference_policy:
         OnceLock<Arc<dyn super::usage_limit_policy::UsageLimitPreferencePolicyEvaluator>>,
@@ -1190,6 +1195,9 @@ struct Inner {
     creating: AtomicUsize,
     retirement: OnceLock<ActionContext>,
     admission: Arc<RwLock<()>>,
+    /// Releases the admission a drain holds closed (`server.drain`), while
+    /// one does.
+    drain: std::sync::Mutex<Option<oneshot::Sender<()>>>,
     // Counts stop passes, bumped the moment one is decided and before it waits
     // for anything. An opening parked waiting for the runtime has to learn about
     // teardown from something other than the lock it is blocking, and a count
@@ -1728,6 +1736,7 @@ impl ConversationService {
                 credential_devices: OnceLock::new(),
                 telemetry: OnceLock::new(),
                 preference_policy: OnceLock::new(),
+                sign_in_reports: OnceLock::new(),
                 schedule_wakeup: Arc::new(Notify::new()),
                 auto_pick_wakeup: Notify::new(),
                 auto_pick_failures: std::sync::Mutex::default(),
@@ -1743,6 +1752,7 @@ impl ConversationService {
                 creating: AtomicUsize::new(0),
                 retirement: OnceLock::new(),
                 admission: Arc::new(RwLock::new(())),
+                drain: std::sync::Mutex::new(None),
                 stops: watch::channel(0).0,
                 retired: watch::channel(false).0,
                 agents_asked: Arc::new(Semaphore::new(MAX_AGENTS_ASKED_AT_ONCE)),
@@ -2342,6 +2352,7 @@ impl ConversationService {
                                 }
                             })?;
                             let agent = plan.agent;
+                            let opened_agent = agent;
                             *carried.lock().expect("carried switch") = plan.switch.clone();
                             let place = service.agent_brief(&id).await.map_err(|cause| {
                                 OpeningFailure {
@@ -2728,6 +2739,7 @@ impl ConversationService {
                                 tool_source,
                                 admitted_policies,
                                 unsettled_raise: raised_access::UnsettledRaise::default(),
+                                opened_agent,
                             });
                             Ok(live)
                         };
@@ -5114,8 +5126,8 @@ impl ConversationService {
         (asked, outcome)
     }
     /// `new_submission` is false for a retry of a submission the agent already
-    /// had. One found already settled then says nothing new, so its reply is
-    /// not recorded as if it had just been said.
+    /// had. One found already settled then says nothing new, so neither its
+    /// reply nor its sign-in outcome is reported as if it had just happened.
     async fn watch_receipt(
         &self,
         conversation: &ConversationId,
@@ -5130,6 +5142,9 @@ impl ConversationService {
         if let Some(_result) = completion.as_mut().now_or_never() {
             self.wake_thread_reports(conversation);
             let snapshot = live.agent.session_manager().snapshot().await;
+            if new_submission {
+                self.report_sign_in(live.opened_agent, snapshot.as_ref(), &id);
+            }
             let reply = completed_reply(snapshot.as_ref(), &id).filter(|_| new_submission);
             // Decided once whoever submitted it lets the conversation go.
             let service = self.clone();
@@ -5156,6 +5171,7 @@ impl ConversationService {
             // Wake reports before summaries or resumption can wait on other work.
             service.wake_thread_reports(&conversation);
             let snapshot = live.agent.session_manager().snapshot().await;
+            service.report_sign_in(live.opened_agent, snapshot.as_ref(), &id);
             let reply = completed_reply(snapshot.as_ref(), &id);
             live.watched.lock().await.remove(&id);
             // As above: the agent is let go of before the summary lock is
@@ -5475,7 +5491,14 @@ impl ConversationService {
         let mut turns = HashMap::new();
         for (id, live) in live {
             if let Some(snapshot) = live.agent.session_manager().snapshot().await {
-                turns.insert(id, live_turn(&snapshot));
+                let questions = agent_question_entries(&live.agent, Some(&snapshot));
+                turns.insert(
+                    id,
+                    LiveTurn {
+                        questions,
+                        ..live_turn(&snapshot)
+                    },
+                );
             }
         }
         turns
@@ -7578,16 +7601,46 @@ impl ConversationService {
         let Some(attachments) = &self.inner.attachments else {
             return Ok(());
         };
+        let listed = self.published_files(id).await?;
         attachments
-            .release(AttachmentRelease {
-                organization_id: caller.organization_id.clone(),
-                conversation_id: id.clone(),
-                cause: AttachmentReleaseCause::ConversationClosed,
-                initiator_principal_id: caller.principal_id.clone(),
-                initiator_surface_id: caller.surface_id.clone(),
-                correlation_id: caller.action_id.clone(),
-            })
+            .release_all_but(
+                AttachmentRelease {
+                    organization_id: caller.organization_id.clone(),
+                    conversation_id: id.clone(),
+                    cause: AttachmentReleaseCause::ConversationClosed,
+                    initiator_principal_id: caller.principal_id.clone(),
+                    initiator_surface_id: caller.surface_id.clone(),
+                    correlation_id: caller.action_id.clone(),
+                },
+                &listed,
+            )
             .await
+    }
+
+    async fn published_files(
+        &self,
+        id: &ConversationId,
+    ) -> Result<Vec<PublishedFile>, ConversationError> {
+        let Some((committed, _)) = self.committed_if_present_with_order(id).await? else {
+            return Ok(Vec::new());
+        };
+        if !matches!(
+            committed.state(),
+            nessa_sdk::application::agent_execution::sessions::CommittedViewState::Complete
+                | nessa_sdk::application::agent_execution::sessions::CommittedViewState::CompleteEmpty
+        ) {
+            return Err(ConversationError::Unavailable);
+        }
+        Ok(committed
+            .snapshot()
+            .map(|snapshot| {
+                snapshot
+                    .artifacts
+                    .iter()
+                    .map(|record| record.file.clone())
+                    .collect()
+            })
+            .unwrap_or_default())
     }
 
     /// Join `stop` for at most the owner's stop budget. Past that, this
@@ -8282,7 +8335,7 @@ fn list_entries(
         .map(|listed| {
             let turn = turns
                 .get(listed.conversation.id())
-                .copied()
+                .cloned()
                 .unwrap_or_default();
             ConversationListEntry {
                 conversation_id: listed.conversation.id().to_string(),
@@ -8299,6 +8352,7 @@ fn list_entries(
                 running: turn.running,
                 running_since_ms: turn.running.then_some(turn.since_ms).flatten(),
                 plan: turn.plan,
+                questions: if owners { turn.questions } else { Vec::new() },
                 archived: listed.summary.archived(),
                 channel_id: channels
                     .get(listed.conversation.id())
@@ -8310,21 +8364,19 @@ fn list_entries(
 }
 
 /// What a live agent's record says about its newest turn, all from one
-/// snapshot read: whether it runs, since when, and its plan's counts.
-#[derive(Clone, Copy, Default)]
+/// snapshot read: whether it runs, since when, its plan's counts, and the
+/// questions it waits on.
+#[derive(Clone, Default)]
 struct LiveTurn {
     running: bool,
     since_ms: Option<u64>,
     plan: Option<ListedPlan>,
+    questions: Vec<ConversationQuestionEntry>,
 }
 
 fn live_turn(snapshot: &SessionSnapshot) -> LiveTurn {
     let Some(turn) = row_turn(snapshot) else {
-        return LiveTurn {
-            running: false,
-            since_ms: None,
-            plan: None,
-        };
+        return LiveTurn::default();
     };
     let running_edge = turn
         .scheduling
@@ -8348,6 +8400,7 @@ fn live_turn(snapshot: &SessionSnapshot) -> LiveTurn {
         running: running_edge.is_some(),
         since_ms: running_edge.and_then(|edge| edge.at_ms),
         plan,
+        questions: Vec::new(),
     }
 }
 
@@ -8510,12 +8563,12 @@ mod raised_access;
 use parking::ParkWhen;
 mod resumption;
 mod unpublish;
-pub use activity::GatewayActivity;
+pub use activity::{Drain, GatewayActivity};
 pub use event_read::{
     event_error_code, project_events, validate_event_cursor, ConversationEventError, EventProgress,
     ThreadEvent,
 };
-pub use resumption::FailureBackoff;
+pub use resumption::{FailureBackoff, FailureRetry};
 
 mod app_calls;
 pub use app_calls::{
@@ -8534,6 +8587,10 @@ mod offers_notes_tests;
 #[cfg(test)]
 #[path = "../../tests/conversation/retirement.rs"]
 mod retirement_tests;
+
+#[cfg(test)]
+#[path = "../../tests/conversation/drain.rs"]
+mod drain_tests;
 
 #[cfg(test)]
 #[path = "../../tests/conversation/resumption.rs"]

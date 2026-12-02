@@ -166,3 +166,30 @@ mod when_a_tool_will_not_finish {
         );
     }
 }
+
+#[test]
+fn a_credentials_file_version_moves_when_the_file_is_rewritten() {
+    let (_config, path) = config_with(b"{\"token\":\"a\"}");
+    let before = file_version(&path).unwrap();
+    std::fs::write(&path, b"{\"token\":\"ab\"}").unwrap();
+    assert_ne!(file_version(&path).unwrap(), before);
+}
+
+#[test]
+fn a_missing_credentials_file_has_no_version() {
+    let config = TempDir::new().unwrap();
+    assert_eq!(file_version(&config.path().join("credentials.json")), None);
+}
+
+#[test]
+fn the_keychain_version_is_the_modified_date_attribute_only() {
+    let attributes = "keychain: \"/Users/a/Library/Keychains/login.keychain-db\"\nattributes:\n    \"acct\"<blob>=\"a\"\n    \"mdat\"<timedate>=0x3230323631323032  \"20261202081500Z\\000\"\n    \"svce\"<blob>=\"Claude Code-credentials\"\n";
+    assert_eq!(
+        super::super::claude::modified_attribute(attributes).as_deref(),
+        Some("\"mdat\"<timedate>=0x3230323631323032  \"20261202081500Z\\000\"")
+    );
+    assert_eq!(
+        super::super::claude::modified_attribute("attributes:\n"),
+        None
+    );
+}

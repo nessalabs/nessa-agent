@@ -165,10 +165,18 @@ the permission, failure and cancel `scripted-scenarios.mjs` drives. The
 state table is in `scripted-scenario.mjs`, and its tests are
 `scripted-scenario.test.mjs`.
 
-OpenCode is scenario-only. Its `opencode-read` step emits a simulated native
-read and completion under one call ID without accessing a file or asking for
-approval. The [alpha acceptance procedure](../../verification/conversation/provider-alpha.md)
+OpenCode is scenario-only. Its `opencode-resource-review` step replays the
+frames OpenCode 1.18.31 sends for a read of one MCP resource: the call with no
+input, a permission request naming the server and URI, then a completed read
+on Allow once or a failed one otherwise. Nothing is read from a server. The [alpha acceptance procedure](../../verification/conversation/provider-alpha.md)
 separates this fixture from a live OpenCode run.
+
+Codex's `version-review` step uses the two shapes codex-acp 1.12.0 sends for
+one command. The running call names the shell it runs under
+(`/bin/zsh -lc 'node --version'` and the folder). The approval names the
+command without that shell, the same folder, and the extra access it asks for
+(`additionalPermissions`). The gateway has to treat the two as the same call
+and show the approval card.
 
 A scenario step can also pause for a number of milliseconds (ended early by
 `session/cancel`), call a tool on another of the session's MCP servers

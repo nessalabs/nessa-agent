@@ -112,6 +112,7 @@ import {
   turnFor,
   parseScenario,
   ScriptedAuthenticationRequired,
+  ScriptedSignInExpired,
   ScriptedUsageLimitError,
 } from "./scripted-scenario.mjs"
 import { SERVER } from "./local-gateway.mjs"
@@ -468,7 +469,10 @@ async function openSession(params, sessionId, opening) {
 }
 
 const handlers = {
-  initialize: () => initializeResult(agent),
+  initialize: (params) => {
+    canAsk = params?.clientCapabilities?.elicitation?.form !== undefined
+    return initializeResult(agent)
+  },
 
   "session/new": async (params) => {
     if (refuses("session-new")) throw new ScriptedAuthenticationRequired()
@@ -629,6 +633,12 @@ async function idleTurn({ sessionId }) {
 /** How long a permission request waits for the gateway's answer. */
 const PERMISSION_DEADLINE_MS = 120_000
 
+/** Whether the gateway said it takes form questions, as a real agent reads `initialize`. */
+let canAsk = false
+
+/** How long a question waits for the person, through the gateway. */
+const QUESTION_DEADLINE_MS = 300_000
+
 /** Replies the gateway owes this agent, by the request id it sent. */
 const replies = new Map()
 
@@ -775,6 +785,29 @@ async function scenarioTurn({ sessionId, prompt: blocks }) {
           })
           send({ id, method: "session/request_permission", params })
         }),
+      requestQuestion: (params) =>
+        new Promise((resolve, reject) => {
+          if (!canAsk) {
+            reject(new Error("the gateway does not take questions"))
+            return
+          }
+          const id = `ask-${randomUUID()}`
+          const timer = setTimeout(() => {
+            replies.delete(id)
+            reject(
+              new Error(
+                `the gateway did not answer the question within ${QUESTION_DEADLINE_MS} ms`,
+              ),
+            )
+          }, QUESTION_DEADLINE_MS)
+          replies.set(id, (message) => {
+            clearTimeout(timer)
+            if (message.error)
+              reject(new Error(message.error.message ?? "the question failed"))
+            else resolve(message.result)
+          })
+          send({ id, method: "elicitation/create", params })
+        }),
       callTool: (args, name) => {
         const target = session.servers.get(name)
         if (!target) throw new Error(`the session has no ${name} server`)
@@ -852,7 +885,9 @@ createInterface({ input: process.stdin })
             ? -32002
             : -32603,
         error.message,
-        error instanceof ScriptedUsageLimitError ? error.data : undefined,
+        error instanceof ScriptedUsageLimitError || error instanceof ScriptedSignInExpired
+          ? error.data
+          : undefined,
       )
     }
   })

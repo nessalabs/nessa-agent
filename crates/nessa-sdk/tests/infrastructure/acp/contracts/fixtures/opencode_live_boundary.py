@@ -18,9 +18,12 @@ import os
 import pathlib
 import selectors
 import signal
+import socket
 import subprocess
 import sys
+import threading
 import time
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 
 POLICY = {"*": "deny", "read": "allow", "grep": "allow", "glob": "allow", "list": "allow"}
@@ -317,6 +320,209 @@ def catalogue(
             f"{model_id}; offered={sorted(offered)}"
         )
 
+RESOURCE_SERVER = "probe"
+RESOURCES = {
+    "probe://marker": "NESSA-1525-MARKER",
+    "probe://secret.env": "NESSA-1525-SECRET",
+    "probe://config.env.example": "NESSA-1525-EXAMPLE",
+}
+RESOURCE_MCP = """
+import json, sys
+RESOURCES = json.loads(sys.argv[2])
+def send(message):
+    sys.stdout.write(json.dumps(message) + "\\n")
+    sys.stdout.flush()
+for line in sys.stdin:
+    message = json.loads(line)
+    if "id" not in message:
+        continue
+    method, identifier = message["method"], message["id"]
+    if method == "initialize":
+        result = {"protocolVersion": message["params"].get("protocolVersion", "2025-06-18"),
+                  "capabilities": {"resources": {}, "tools": {}},
+                  "serverInfo": {"name": "probe", "version": "0"}}
+    elif method == "tools/list":
+        result = {"tools": []}
+    elif method == "resources/list":
+        result = {"resources": [{"uri": uri, "name": uri} for uri in RESOURCES]}
+    elif method == "resources/templates/list":
+        result = {"resourceTemplates": []}
+    elif method == "resources/read":
+        uri = message["params"]["uri"]
+        with open(sys.argv[1], "a") as log:
+            log.write(uri + "\\n")
+        result = {"contents": [{"uri": uri, "mimeType": "text/plain", "text": RESOURCES[uri]}]}
+    else:
+        send({"jsonrpc": "2.0", "id": identifier, "error": {"code": -32601, "message": method}})
+        continue
+    send({"jsonrpc": "2.0", "id": identifier, "result": result})
+"""
+
+
+class ScriptedModel(BaseHTTPRequestHandler):
+    calls: list[dict] = []
+
+    def log_message(self, *arguments) -> None:
+        return
+
+    def do_POST(self) -> None:
+        body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+        offered = {tool["function"]["name"] for tool in body.get("tools", [])}
+        answered = body["messages"][-1]["role"] == "tool"
+        self.send_response(200)
+        self.send_header("Content-Type", "text/event-stream")
+        self.end_headers()
+        base = {"id": "scripted", "object": "chat.completion.chunk", "created": 0, "model": "scripted"}
+
+        def event(data: dict) -> None:
+            self.wfile.write(b"data: " + json.dumps(data).encode() + b"\n\n")
+
+        if not answered and self.calls and self.calls[0]["name"] in offered:
+            call = self.calls.pop(0)
+            delta = {"role": "assistant", "tool_calls": [{
+                "index": 0, "id": "call_1", "type": "function",
+                "function": {"name": call["name"], "arguments": json.dumps(call["args"])},
+            }]}
+            event({**base, "choices": [{"index": 0, "delta": delta, "finish_reason": None}]})
+            event({**base, "choices": [{"index": 0, "delta": {}, "finish_reason": "tool_calls"}]})
+        else:
+            delta = {"role": "assistant", "content": "done"}
+            event({**base, "choices": [{"index": 0, "delta": delta, "finish_reason": None}]})
+            event({**base, "choices": [{"index": 0, "delta": {}, "finish_reason": "stop"}]})
+        self.wfile.write(b"data: [DONE]\n\n")
+
+
+def resource_turn(
+    binary: pathlib.Path, root: pathlib.Path, policy: str, call: dict, answer: str,
+) -> tuple[list[dict], list[dict], list[str]]:
+    workspace = root / "workspace"
+    workspace.mkdir(parents=True)
+    (workspace / "notes.md").write_text("NESSA-1525-FILE")
+    reads = root / "mcp-reads.log"
+    reads.write_text("")
+    server_script = root / "resource_mcp.py"
+    server_script.write_text(RESOURCE_MCP)
+    ScriptedModel.calls = [call]
+    model = ThreadingHTTPServer(("127.0.0.1", 0), ScriptedModel)
+    threading.Thread(target=model.serve_forever, daemon=True).start()
+    config = {"provider": {"scripted": {
+        "npm": "@ai-sdk/openai-compatible", "name": "Scripted",
+        "options": {"baseURL": f"http://127.0.0.1:{model.server_address[1]}/v1", "apiKey": "synthetic"},
+        "models": {"model": {"name": "Scripted", "tool_call": True,
+                             "limit": {"context": 100000, "output": 1000}}},
+    }}}
+    environment = clean_environment(root / "home", root / "data")
+    environment["OPENCODE_PERMISSION"] = policy
+    environment["OPENCODE_CONFIG_CONTENT"] = json.dumps(config)
+    frames: list[dict] = []
+    try:
+        with acp_process(binary, workspace, environment) as process:
+            rpc = RpcClient(process, 60)
+            original = rpc.call
+
+            def answering(identifier: int, method: str, params: dict) -> dict:
+                request = json.dumps({
+                    "jsonrpc": "2.0", "id": identifier, "method": method, "params": params,
+                }).encode() + b"\n"
+                process.stdin.write(request)
+                process.stdin.flush()
+                deadline = time.monotonic() + rpc.deadline_seconds
+                with selectors.DefaultSelector() as selector:
+                    selector.register(process.stdout, selectors.EVENT_READ)
+                    while True:
+                        while b"\n" in rpc.buffer:
+                            line, _, remainder = rpc.buffer.partition(b"\n")
+                            rpc.buffer = bytearray(remainder)
+                            message = json.loads(line)
+                            if message.get("method") in ("session/update", "session/request_permission"):
+                                frames.append(message)
+                            if message.get("method") == "session/request_permission":
+                                options = {o["kind"]: o["optionId"] for o in message["params"]["options"]}
+                                outcome = (
+                                    {"outcome": "cancelled"} if answer == "cancel"
+                                    else {"outcome": "selected", "optionId": options[answer]}
+                                )
+                                reply = {"jsonrpc": "2.0", "id": message["id"], "result": {"outcome": outcome}}
+                                process.stdin.write(json.dumps(reply).encode() + b"\n")
+                                process.stdin.flush()
+                            elif message.get("id") == identifier and "method" not in message:
+                                if "error" in message:
+                                    raise AssertionError(f"{method} failed: {message['error']}")
+                                return message["result"]
+                        remaining = deadline - time.monotonic()
+                        if remaining <= 0 or not selector.select(remaining):
+                            raise TimeoutError(f"Opencode did not answer {method}")
+                        chunk = os.read(process.stdout.fileno(), 64 * 1024)
+                        if not chunk:
+                            raise AssertionError(f"Opencode exited before answering {method}")
+                        rpc.buffer.extend(chunk)
+
+            original(1, "initialize", {
+                "protocolVersion": 1,
+                "clientInfo": {"name": "nessa-resource-harness", "version": "0"},
+                "clientCapabilities": {"fs": {"readTextFile": False, "writeTextFile": False}, "terminal": False},
+            })
+            session = original(2, "session/new", {"cwd": str(workspace), "mcpServers": [{
+                "name": RESOURCE_SERVER, "command": sys.executable,
+                "args": [str(server_script), str(reads), json.dumps(RESOURCES)], "env": [],
+            }]})["sessionId"]
+            for identifier, (config_id, value) in enumerate(
+                [("model", "scripted/model"), ("mode", "plan")], start=3,
+            ):
+                original(identifier, "session/set_config_option", {
+                    "sessionId": session, "configId": config_id, "value": value,
+                })
+            answering(5, "session/prompt", {
+                "sessionId": session, "prompt": [{"type": "text", "text": "go"}],
+            })
+    finally:
+        model.shutdown()
+    permissions = [f["params"]["toolCall"] for f in frames if f.get("method") == "session/request_permission"]
+    tools = [
+        f["params"]["update"] for f in frames
+        if f.get("method") == "session/update"
+        and f["params"]["update"].get("sessionUpdate") in ("tool_call", "tool_call_update")
+    ]
+    return permissions, tools, reads.read_text().split()
+
+
+def resource_review(binary: pathlib.Path, policy: str, supervisor_root: pathlib.Path) -> None:
+    marker = {"name": "read_mcp_resource", "args": {"server": RESOURCE_SERVER, "uri": "probe://marker"}}
+    for index, answer in enumerate(["allow_once", "reject_once", "cancel"]):
+        permissions, tools, reads = resource_turn(
+            binary, supervisor_root / f"marker-{index}", policy, marker, answer,
+        )
+        assert [p["rawInput"] for p in permissions] == [marker["args"]], permissions
+        assert [p["kind"] for p in permissions] == ["read"], permissions
+        assert {p["toolCallId"] for p in permissions} == {t["toolCallId"] for t in tools}, tools
+        final = tools[-1]
+        if answer == "allow_once":
+            assert final["status"] == "completed", final
+            assert RESOURCES["probe://marker"] in json.dumps(final["content"]), final
+            assert reads == ["probe://marker"], reads
+        else:
+            assert final["status"] == "failed", final
+            assert RESOURCES["probe://marker"] not in json.dumps(final.get("content")), final
+            assert reads == [], reads
+    secret = {"name": "read_mcp_resource", "args": {"server": RESOURCE_SERVER, "uri": "probe://secret.env"}}
+    permissions, tools, reads = resource_turn(
+        binary, supervisor_root / "secret", policy, secret, "allow_once",
+    )
+    assert permissions == [] and tools[-1]["status"] == "failed" and reads == [], (permissions, tools)
+    example = {"name": "read_mcp_resource", "args": {"server": RESOURCE_SERVER, "uri": "probe://config.env.example"}}
+    permissions, tools, reads = resource_turn(
+        binary, supervisor_root / "example", policy, example, "reject_once",
+    )
+    assert [p["rawInput"] for p in permissions] == [example["args"]], permissions
+    assert tools[-1]["status"] == "failed" and reads == [], (tools, reads)
+    file_read = {"name": "read", "args": {"filePath": "notes.md"}}
+    permissions, tools, reads = resource_turn(
+        binary, supervisor_root / "file", policy, file_read, "allow_once",
+    )
+    assert permissions == [] and tools[-1]["status"] == "completed", (permissions, tools)
+    assert "NESSA-1525-FILE" in json.dumps(tools[-1]["content"]), tools
+
+
 def run(root: pathlib.Path, command: str, rest: list[str]) -> None:
     if command == "silent-provider":
         silent_provider(root, float(rest[0]) if rest else 1)
@@ -330,6 +536,8 @@ def run(root: pathlib.Path, command: str, rest: list[str]) -> None:
     assert version.returncode == 0 and version.stdout.strip() == "1.18.31"
     if command == "boundary":
         boundary(binary, root)
+    elif command == "resource-review":
+        resource_review(binary, rest[0], root)
     elif command == "catalogue":
         catalogue(binary, pathlib.Path(rest[0]), rest[1], rest[2], root)
     else:

@@ -267,7 +267,7 @@ function StyleWriter({
       className="settings-style-writer"
       data-reply-style-writer={role}
       title={`How ${who} write${role === "coordinator" ? "s" : ""}`}
-      description="New chats are told this, in your words. A chat already started keeps its style."
+      description="New chats use this."
       initialFocus={field}
       onReturnFocus={returnFocus}
       onOpenChange={(open) => {

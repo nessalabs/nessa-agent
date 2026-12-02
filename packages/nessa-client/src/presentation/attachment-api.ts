@@ -27,6 +27,8 @@ import {
 } from "../protocol/attachment-validate.js"
 import { conversationIdPattern } from "../protocol/conversation-validate.js"
 import type { ConversationActionOptions } from "./conversation-api.js"
+import { checkedRequests } from "./checked-requests.js"
+import { NessaAnswerShapeError } from "../protocol/product-shape.js"
 
 /** The bytes an upload is for: what they hash to, what they are, how many there are. */
 export type AttachmentDescription = {
@@ -203,11 +205,12 @@ function waitOn(timer: RequestTimer, ms: number, signal: AbortSignal | undefined
 }
 
 export function createAttachmentApi(
-  session: RpcRequester,
+  port: RpcRequester,
   transport: AttachmentUploadTransport,
   newId: () => string,
   timer: RequestTimer,
 ): AttachmentApi {
+  const session = checkedRequests(port)
   return {
     async begin(conversationId, file, options = {}) {
       if (!conversationIdPattern.test(conversationId))
@@ -234,6 +237,8 @@ export function createAttachmentApi(
         // An RPC error is the gateway's answer; anything else is no answer.
         // Told apart by type, and the reason read from its code — never from
         // what either message says.
+        if (cause instanceof NessaAnswerShapeError)
+          throw new NessaAttachmentError("unexpected_response", undefined, cause)
         if (cause instanceof NessaRpcError)
           throw new NessaAttachmentError(
             "begin_refused",
@@ -314,6 +319,8 @@ export function createAttachmentApi(
             break
           } catch (cause) {
             if (cause instanceof NessaHeldFileError) throw cause
+            if (cause instanceof NessaAnswerShapeError)
+              throw new NessaHeldFileError("unexpected_response", cause)
             const code = heldFileRefusal(cause)
             const delay = HELD_FILE_BUSY_RETRY_DELAYS_MS[attempt]
             if (code !== "temporarily_unavailable" || delay === undefined)

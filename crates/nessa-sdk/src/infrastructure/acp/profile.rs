@@ -12,12 +12,15 @@ use crate::domain::effective_capabilities::value_objects::EffectiveCapabilities;
 use crate::domain::model_metadata::value_objects::EffortLevel;
 use serde_json::Value;
 
-/// Which pinned harness's usage-limit wire this profile has been checked against.
+/// Which pinned harness's prompt-error wire this profile has been checked
+/// against: how that harness marks a sign-in failure and a usage limit on a
+/// prompt error beyond ACP's own `-32000`.
 ///
 /// OpenCode and any other profile have none. A prompt error is then a generic
-/// provider failure even when its text matches a Claude or Codex limit.
+/// provider failure, unless it is ACP's `-32000`, even when its fields match a
+/// Claude or Codex sign-in failure or limit.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum UsageLimitWire {
+pub(crate) enum ErrorWire {
     /// Claude ACP 0.76.0 and Agent SDK 0.3.257.
     Claude,
     /// Codex ACP 1.12.0. The reset is not on this wire.
@@ -59,11 +62,11 @@ pub(crate) trait AcpProfile: Send + Sync + 'static {
     fn native_hooks_launch(&self) -> Option<(&'static str, bool)> {
         None
     }
-    /// The usage-limit wire this profile has been verified against.
+    /// The prompt-error wire this profile has been verified against.
     ///
     /// The default is none. A custom profile does not inherit Claude's or
-    /// Codex's classifier because an error string happened to match.
-    fn usage_limit_wire(&self) -> Option<UsageLimitWire> {
+    /// Codex's classifiers because an error field happened to match.
+    fn error_wire(&self) -> Option<ErrorWire> {
         None
     }
     /// Whether user-configured executable hooks are proven disabled.

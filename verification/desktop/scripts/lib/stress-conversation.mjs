@@ -1,4 +1,11 @@
+import { tsImport } from "tsx/esm/api"
+
 import { css, names, preferenceEvents, selectorFor, storage } from "./selectors.mjs"
+
+const { bounds } = await tsImport(
+  "../../../../packages/nessa-client/src/generated/product.ts",
+  import.meta.url,
+)
 
 /** Read semantic chat identities even after the renderer replaces UUIDs with titles. */
 export function chatIdentityTexts(nodes) {
@@ -48,10 +55,15 @@ export async function clearStarredModels(page) {
   )
 }
 
+export function listedTitle(text) {
+  if (text === undefined) return undefined
+  return [...text].slice(0, bounds.maxConversationRenameCharacters).join("").trimEnd()
+}
+
 /** Reads the focused window conversation's identity, once its row is published. */
 export async function selectedStressConversation(page, title) {
   return page
-    .locator(css.stressSelectedSessionRow, { hasText: title })
+    .locator(css.stressSelectedSessionRow, { hasText: listedTitle(title) })
     .evaluateAll((rows) =>
       rows.length === 1 ? rows[0].getAttribute("data-session-row") : null,
     )
@@ -65,7 +77,7 @@ export async function openStressConversation(page, conversationId, title) {
       columns
         ? selectorFor.sessionListRowFor(conversationId)
         : selectorFor.stressTreeSessionFor(conversationId),
-      { hasText: title },
+      { hasText: listedTitle(title) },
     )
   if (!columns && !(await row().count())) {
     // Sessions-in-sidebar has no workspace-list. Disclose the actual tree,

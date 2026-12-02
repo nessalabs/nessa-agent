@@ -118,6 +118,21 @@ describe("the words the GitHub sheet shows", () => {
     })
   })
 
+  it("does not count the GitHub issue a mirror stands for", () => {
+    const own = "o/r#1"
+    expect(chipShown([own], null, own)).toEqual({ number: "#1", roll: null, more: 0 })
+    expect(chipShown([own, "o/r#9"], null, own)?.more).toBe(1)
+    const mirrored = read({
+      pullRequests: [pull()],
+      issues: [
+        { reference: own, title: "t", closed: false },
+        { reference: "o/r#9", title: "u", closed: false },
+      ],
+    })
+    expect(chipShown([own, "o/r#9"], mirrored, own)?.more).toBe(1)
+    expect(chipShown([own, "o/r#9"], mirrored)?.more).toBe(2)
+  })
+
   it("says how old a read is", () => {
     expect(ageWords(0, 30_000)).toBe("just now")
     expect(ageWords(0, 120_000)).toBe("2m ago")

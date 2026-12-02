@@ -1,5 +1,8 @@
 import { describe, expect, it, vi } from "vitest"
-import { boatStatus, createBoatApi } from "./boat-api.js"
+import { createBoatApi } from "./boat-api.js"
+
+const boatStatus = (answer: unknown) =>
+  createBoatApi({ request: async () => answer }).status()
 
 describe("Boat connection", () => {
   it("uses the authenticated connection and sends only the token for setup", async () => {
@@ -20,7 +23,7 @@ describe("Boat connection", () => {
     ])
   })
 
-  it("rejects credential-bearing, partial and inherited status projections", () => {
+  it("rejects credential-bearing, partial and inherited status projections", async () => {
     for (const value of [
       {
         state: "connected",
@@ -33,7 +36,7 @@ describe("Boat connection", () => {
       Object.create({ state: "disconnected" }),
       { state: "connected", environment: "nessa", image: null },
     ])
-      expect(() => boatStatus(value)).toThrow(TypeError)
+      await expect(boatStatus(value)).rejects.toThrow()
     for (const value of [
       { state: "disconnected", login: "octo" },
       {
@@ -51,9 +54,9 @@ describe("Boat connection", () => {
       },
       { state: "disconnected", signInAvailable: "yes" },
     ])
-      expect(() => boatStatus(value)).toThrow(TypeError)
+      await expect(boatStatus(value)).rejects.toThrow()
     expect(
-      boatStatus({
+      await boatStatus({
         state: "connected",
         environment: "nessa",
         image: "i",
@@ -70,7 +73,7 @@ describe("Boat connection", () => {
       signInAvailable: true,
     })
     expect(
-      boatStatus({
+      await boatStatus({
         state: "disconnected",
         signIn: {
           state: "waiting",
@@ -81,8 +84,8 @@ describe("Boat connection", () => {
       state: "disconnected",
       signIn: { state: "waiting", url: "https://boat.dev/api/boat/oauth2/authorize?x=1" },
     })
-    expect(boatStatus({ state: "locked" })).toEqual({ state: "locked" })
-    expect(boatStatus({ state: "disconnected" })).toEqual({ state: "disconnected" })
+    expect(await boatStatus({ state: "locked" })).toEqual({ state: "locked" })
+    expect(await boatStatus({ state: "disconnected" })).toEqual({ state: "disconnected" })
   })
 })
 

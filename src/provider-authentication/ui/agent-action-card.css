@@ -63,3 +63,11 @@
   opacity: 0.5;
   cursor: wait;
 }
+.agent-action-card-button {
+  transition:
+    background-color 120ms ease,
+    transform 120ms ease-out;
+}
+.agent-action-card-button:not(:disabled):active {
+  transform: scale(0.97);
+}

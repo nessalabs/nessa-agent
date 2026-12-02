@@ -211,21 +211,11 @@ export type AttachmentBeginReply =
   | { state: "stored"; stored: StoredAttachment }
   | { state: "upload_required"; ticket: string; expiresAtMs: number }
 
-const beginKeys = [
-  "requestId",
-  "state",
-  "ticket",
-  "expiresAtMs",
-  "digest",
-  "mimeType",
-  "size",
-]
-
 /**
  * The answer to `attachment.begin`, with its fields checked against each other.
  *
- * Every field is always present; "not here" is written as null, and a reply
- * that leaves one out is a different contract and is refused. The stored
+ * Its shape is checked against the product schema where it arrives: every
+ * field is always present, and "not here" is written as null. The stored
  * reference is non-null exactly when the state is `stored`, and the ticket and
  * its expiry exactly when it is `upload_required`. Each of the other
  * combinations — stored with a ticket, stored with no reference, a ticket owed
@@ -234,13 +224,7 @@ const beginKeys = [
  * than interpreted. Messages here never include the ticket.
  */
 export function attachmentBegin(value: unknown, requestId: string): AttachmentBeginReply {
-  if (!value || typeof value !== "object" || Array.isArray(value))
-    throw new Error("Invalid attachment response")
   const item = value as Record<string, unknown>
-  if (Object.keys(item).some((key) => !beginKeys.includes(key)))
-    throw new Error("Attachment response has unknown fields")
-  if (beginKeys.some((key) => item[key] === undefined))
-    throw new Error("Attachment response is missing fields")
   if (item.requestId !== requestId)
     throw new Error("Attachment response belongs to another action")
   const noTicket = item.ticket === null && item.expiresAtMs === null
@@ -274,7 +258,7 @@ export function attachmentBegin(value: unknown, requestId: string): AttachmentBe
 
 /**
  * The bytes of one `artifact.read` answer, checked as far as one range can
- * be: exactly `offset` and `data`, at the offset asked, and `data` canonical
+ * be: at the offset asked, and `data` canonical
  * standard base64 of exactly `length` bytes — what the gateway answers for a
  * range of the held file that starts there. Whether they are the file's bytes
  * is a question only the whole can answer (its size and SHA-256), and the
@@ -285,11 +269,7 @@ export function artifactReadRange(
   offset: number,
   length: number,
 ): Uint8Array {
-  if (!value || typeof value !== "object" || Array.isArray(value))
-    throw new Error("Invalid artifact read response")
   const item = value as Record<string, unknown>
-  if (Object.keys(item).some((key) => key !== "offset" && key !== "data"))
-    throw new Error("Artifact read response has unknown fields")
   if (item.offset !== offset)
     throw new Error("Artifact read response is for another range")
   // Canonical base64 of at most `length` bytes; the exact count is checked

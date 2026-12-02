@@ -1,0 +1,70 @@
+import { matchesSearch } from "../../workspace/model/session-groups"
+import type { SessionSummary } from "../../workspace/model/workspace-index"
+
+export type ChatsSort = "activity" | "name" | "created"
+
+export const chatsSorts: readonly { readonly id: ChatsSort; readonly label: string }[] = [
+  { id: "activity", label: "Last activity" },
+  { id: "name", label: "Name, A to Z" },
+  { id: "created", label: "Date created" },
+]
+
+export interface ChatsGroup {
+  readonly id: "coordinator" | "needs-you" | "working" | "earlier"
+  readonly label: string
+  readonly sessions: readonly SessionSummary[]
+}
+
+const newest = (a: SessionSummary, b: SessionSummary) => b.updatedAt - a.updatedAt
+
+const orders: Readonly<
+  Record<ChatsSort, (a: SessionSummary, b: SessionSummary) => number>
+> = {
+  activity: newest,
+  name: (a, b) =>
+    a.title.localeCompare(b.title, undefined, { sensitivity: "base" }) || newest(a, b),
+  created: (a, b) => b.startedAt - a.startedAt || newest(a, b),
+}
+
+export function chatsGroups(
+  sessions: readonly SessionSummary[],
+  {
+    project,
+    lead,
+    query,
+    sort,
+  }: { project: string; lead: string | undefined; query: string; sort: ChatsSort },
+): ChatsGroup[] {
+  const order = orders[sort]
+  const mine = sessions.filter(
+    (session) => session.channelId === project && matchesSearch(session, query),
+  )
+  const rest = mine.filter((session) => session.id !== lead)
+  const groups: ChatsGroup[] = [
+    {
+      id: "coordinator",
+      label: "Coordinator",
+      sessions: mine.filter((session) => session.id === lead),
+    },
+    {
+      id: "needs-you",
+      label: "Needs you",
+      sessions: rest.filter((session) => session.status === "needs-you").sort(order),
+    },
+    {
+      id: "working",
+      label: "Working",
+      sessions: rest.filter((session) => session.status === "running").sort(newest),
+    },
+    {
+      id: "earlier",
+      label: "Earlier",
+      sessions: rest.filter((session) => session.status === "idle").sort(order),
+    },
+  ]
+  return groups.filter((group) => group.sessions.length > 0)
+}
+
+export function chatsCount(groups: readonly ChatsGroup[]): number {
+  return groups.reduce((sum, group) => sum + group.sessions.length, 0)
+}

@@ -70,6 +70,11 @@ pub struct ProductRouteState {
     /// then closes `temporary_unavailable`, so a client reconnects after the
     /// restart instead of reading from a gateway that is stopping.
     pub closing: Arc<tokio::sync::watch::Sender<bool>>,
+    /// Held through each `server.drain` and `server.reopen`, so a reopen
+    /// sent after a drain whose answer was lost waits for that drain and
+    /// then undoes it, instead of finding nothing to release and letting
+    /// the drain close admission after it.
+    pub(crate) drains: Arc<tokio::sync::Mutex<()>>,
     pub settings: SessionSettings,
     /// Admission counts and the cold-read budget. `admission` is built from
     /// it; a socket reads its slot sizes from it too.
@@ -274,6 +279,9 @@ pub struct AccountRoutes {
     /// The owner's installed apps (`apps.starter` … `apps.uninstall`).
     /// `None` answers `apps_not_configured`.
     pub apps: Option<Arc<crate::installed_apps::application::InstalledApps>>,
+    /// This socket's held app transfers (`apps.transfer*`), attached when
+    /// the connection opens and ended with it. `None` holds none.
+    pub app_transfers: Option<Arc<std::sync::Mutex<crate::installed_apps::transfer::Transfers>>>,
     /// Shared vault; each socket attaches a distinct non-owning lease.
     pub vault: Option<Arc<super::VaultRoutes>>,
     pub vault_lease: Option<nessa_vault::application::Lease>,
@@ -375,6 +383,7 @@ impl ProductRouteState {
             limits,
             admission: Admission::new(limits),
             closing: Arc::new(tokio::sync::watch::Sender::new(false)),
+            drains: Arc::new(tokio::sync::Mutex::new(())),
             gateway: Resource::new(gateway_organization_id, gateway_id),
             audience,
             verifier: dependencies.verifier,

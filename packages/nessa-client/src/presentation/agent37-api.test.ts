@@ -1,12 +1,19 @@
 import { describe, expect, it } from "vitest"
 import { NessaRpcError } from "../application/rpc-error.js"
-import { agent37Status, createAgent37Api } from "./agent37-api.js"
-import { cloudChoice, createCloudApi } from "./cloud-api.js"
+import { createAgent37Api } from "./agent37-api.js"
+import { createCloudApi } from "./cloud-api.js"
+
+const agent37Status = (answer: unknown) =>
+  createAgent37Api({ request: async () => answer }).status()
+const cloudChoice = (answer: unknown) =>
+  createCloudApi({ request: async () => answer }).read()
 
 describe("agent37 api", () => {
-  it("reads only the statuses the gateway sends", () => {
-    expect(agent37Status({ state: "locked" })).toEqual({ state: "locked" })
-    expect(agent37Status({ state: "connected", template: "nessa-runtime@1" })).toEqual({
+  it("reads only the statuses the gateway sends", async () => {
+    expect(await agent37Status({ state: "locked" })).toEqual({ state: "locked" })
+    expect(
+      await agent37Status({ state: "connected", template: "nessa-runtime@1" }),
+    ).toEqual({
       state: "connected",
       template: "nessa-runtime@1",
     })
@@ -16,9 +23,9 @@ describe("agent37 api", () => {
       { state: "connected", template: "x", key: "sk_live_leak" },
       null,
     ])
-      expect(() => agent37Status(bad)).toThrow(TypeError)
-    expect(cloudChoice({ cloud: "agent37" })).toEqual({ cloud: "agent37" })
-    expect(() => cloudChoice({ cloud: "elsewhere" })).toThrow(TypeError)
+      await expect(agent37Status(bad)).rejects.toThrow()
+    expect(await cloudChoice({ cloud: "agent37" })).toEqual({ cloud: "agent37" })
+    await expect(cloudChoice({ cloud: "elsewhere" })).rejects.toThrow()
   })
 
   it("sends the key once and reports a refusal by its code alone", async () => {

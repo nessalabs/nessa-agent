@@ -133,7 +133,7 @@ pub(in crate::infrastructure::acp) fn provider_failure_with(
     phase: &str,
     error: RpcError,
     observed: Option<&super::usage_limit::ObservedRateLimit>,
-    wire: Option<crate::infrastructure::acp::profile::UsageLimitWire>,
+    wire: Option<crate::infrastructure::acp::profile::ErrorWire>,
 ) -> AgentError {
     let diagnostic = error
         .message
@@ -155,9 +155,10 @@ pub(in crate::infrastructure::acp) fn provider_failure_with(
         ),
     }
     // ACP protocol 1 assigns -32000 to Authentication required (the pinned
-    // ACP schema), unlike a generic JSON-RPC provider code. Keep that meaning
-    // at this adapter boundary; custom providers keep their generic errors.
-    if error.code == -32000 {
+    // ACP schema), unlike a generic JSON-RPC provider code. A pinned harness
+    // that reports a sign-in failure by a structured field instead is read by
+    // its own wire; custom providers keep their generic errors.
+    if super::authentication::requires_sign_in(wire, error.code, error.data.as_ref()) {
         return AgentError::AuthenticationRequired { diagnostic };
     }
     if let Some(limit) = super::usage_limit::classify(
@@ -359,7 +360,7 @@ enum PromptReply {
 fn prompt_reply(
     message: &Envelope,
     observed: Option<&super::usage_limit::ObservedRateLimit>,
-    wire: Option<crate::infrastructure::acp::profile::UsageLimitWire>,
+    wire: Option<crate::infrastructure::acp::profile::ErrorWire>,
 ) -> Result<PromptReply, AgentError> {
     if let Some(error) = message.error.as_ref() {
         return Ok(PromptReply::Failed(provider_failure_with(
@@ -2515,18 +2516,8 @@ impl<P: AcpProfile> Worker<P> {
             PermissionStateView::Answered { decision, .. }
                 if decision.effect() == PermissionEffect::Deny
         );
-        if result.is_ok()
-            && refused
-            && self
-                .profile
-                .deadline_deny_preference()
-                .stops_turn(wire_option.as_str())
-            && self
-                .active
-                .as_ref()
-                .is_some_and(|active| active.execution_id == answered_execution)
-        {
-            self.turn_cancel_requested = Some(answered_execution);
+        if result.is_ok() && refused {
+            self.expect_refusal_to_stop_turn(&answered_execution, wire_option.as_str());
         }
         let delivery_failure = result.as_ref().err().map(|error| {
             WorkerFailure::new(
@@ -2734,7 +2725,7 @@ impl<P: AcpProfile> Worker<P> {
         match prompt_reply(
             &message,
             Some(&self.observed_rate_limit),
-            self.profile.usage_limit_wire(),
+            self.profile.error_wire(),
         )? {
             PromptReply::Failed(error) => {
                 // Keep the reply until teardown has recorded pending cancellations.
@@ -2788,6 +2779,16 @@ impl<P: AcpProfile> Worker<P> {
             }
         }
         Ok(())
+    }
+    fn expect_refusal_to_stop_turn(&mut self, execution_id: &ExecutionId, option: &str) {
+        if self.profile.deadline_deny_preference().stops_turn(option)
+            && self
+                .active
+                .as_ref()
+                .is_some_and(|active| active.execution_id == *execution_id)
+        {
+            self.turn_cancel_requested = Some(execution_id.clone());
+        }
     }
     /// Arguments still waiting were not claimed by an update of the execution
     /// that just ended. Drop them before the session accepts another turn.
@@ -3414,12 +3415,13 @@ impl<P: AcpProfile> Worker<P> {
                 AuditEffectPhase::PermissionSelection,
             )
             .await;
-        let response = match rejection_option(
+        let option = rejection_option(
             params,
             &self.config.permissions,
             &self.profile.deadline_deny_preference(),
-        ) {
-            Some(option) => permission_wire::selected(&wire_id, &option),
+        );
+        let response = match &option {
+            Some(option) => permission_wire::selected(&wire_id, option),
             None => permission_wire::permission_cancel(&wire_id),
         };
 
@@ -3429,6 +3431,11 @@ impl<P: AcpProfile> Worker<P> {
         self.declined = Some(wire_id);
         publication.begin_write();
         let delivery = self.send_before(response, response_deadline).await;
+        if delivery.is_ok() {
+            if let Some(option) = &option {
+                self.expect_refusal_to_stop_turn(&execution_id, option);
+            }
+        }
         let delivery_failure = delivery.as_ref().err().map(|error| {
             WorkerFailure::new(
                 error.clone(),
@@ -3785,7 +3792,7 @@ impl<P: AcpProfile> Worker<P> {
         let reply = match prompt_reply(
             message,
             Some(&self.observed_rate_limit),
-            self.profile.usage_limit_wire(),
+            self.profile.error_wire(),
         ) {
             Ok(reply) => reply,
             Err(error) => {
@@ -3874,7 +3881,7 @@ impl<P: AcpProfile> Worker<P> {
         let reply = prompt_reply(
             message,
             Some(&self.observed_rate_limit),
-            self.profile.usage_limit_wire(),
+            self.profile.error_wire(),
         )?;
         self.record_parsed_late_reply(session_id, execution_id, reply)
             .await

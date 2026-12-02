@@ -1,7 +1,6 @@
 import {
   conversationSubscriptionIdPattern,
   ConversationSubscriptionEndReason,
-  maxViewCursorIncarnationLength,
   ConversationEventKind,
   eventSubscriptionBounds,
   conversationEventMetadataRules,
@@ -19,7 +18,7 @@ import type {
 } from "../generated/product.js"
 import { agentsList } from "./agents-validate.js"
 import { conversationList, conversationView } from "./conversation-validate.js"
-import { decimal } from "./passive-read-validate.js"
+import { fitsProductShape } from "./product-shape.js"
 
 const ID = new RegExp(conversationSubscriptionIdPattern)
 const REASONS: readonly string[] = Object.values(ConversationSubscriptionEndReason)
@@ -74,7 +73,6 @@ export function eventSubscribeOptions(
 export function eventsFrame(value: unknown): Omit<ConversationEvents, "subscriptionId"> {
   if (
     !record(value) ||
-    !only(value, ["subscriptionId", "events", "cursor"]) ||
     !validEventCursor(value.cursor) ||
     !Array.isArray(value.events) ||
     value.events.length > eventSubscriptionBounds.maxBatchEvents
@@ -83,16 +81,6 @@ export function eventsFrame(value: unknown): Omit<ConversationEvents, "subscript
   const events = value.events.map((event: unknown): ConversationEvent => {
     if (
       !record(event) ||
-      !only(event, [
-        "id",
-        "cursor",
-        "kind",
-        "executionId",
-        "toolId",
-        "name",
-        "status",
-        "outcome",
-      ]) ||
       !validEventCursor(event.id) ||
       !validEventCursor(event.cursor) ||
       event.id !== event.cursor ||
@@ -133,10 +121,6 @@ function record(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value)
 }
 
-function only(value: Record<string, unknown>, keys: readonly string[]): boolean {
-  return Object.keys(value).every((key) => keys.includes(key))
-}
-
 /** An identity this connection minted; it means nothing on another one. */
 export function validSubscriptionId(value: unknown): value is string {
   return typeof value === "string" && ID.test(value)
@@ -144,19 +128,11 @@ export function validSubscriptionId(value: unknown): value is string {
 
 /** A view cursor as the schema bounds it. */
 export function validViewCursor(value: unknown): value is ConversationViewCursor {
-  return (
-    record(value) &&
-    only(value, ["incarnation", "position"]) &&
-    typeof value.incarnation === "string" &&
-    value.incarnation.length > 0 &&
-    [...value.incarnation].length <= maxViewCursorIncarnationLength &&
-    decimal(value.position)
-  )
+  return fitsProductShape(value, "ConversationViewCursor")
 }
 
 export function subscribeResult(value: unknown): ConversationSubscribeResult {
-  if (!record(value) || !only(value, ["subscriptionId"]))
-    throw new TypeError("Invalid subscription response")
+  if (!record(value)) throw new TypeError("Invalid subscription response")
   if (!validSubscriptionId(value.subscriptionId))
     throw new TypeError("Invalid subscription response")
   return { subscriptionId: value.subscriptionId }
@@ -174,8 +150,7 @@ export function viewedFrame(
   value: unknown,
   conversationId: string,
 ): { cursor: ConversationViewCursor; view: ConversationView } {
-  if (!record(value) || !only(value, ["subscriptionId", "cursor", "view"]))
-    throw new TypeError("Invalid conversation view frame")
+  if (!record(value)) throw new TypeError("Invalid conversation view frame")
   if (!validViewCursor(value.cursor))
     throw new TypeError("Invalid conversation view cursor")
   return { cursor: value.cursor, view: conversationView(value.view, conversationId) }
@@ -183,15 +158,13 @@ export function viewedFrame(
 
 /** A `conversation.listed` frame, checked as `conversation.list` is. */
 export function listedFrame(value: unknown, archived: boolean): ConversationListResult {
-  if (!record(value) || !only(value, ["subscriptionId", "list"]))
-    throw new TypeError("Invalid conversation list frame")
+  if (!record(value)) throw new TypeError("Invalid conversation list frame")
   return conversationList(value.list, archived)
 }
 
 /** An `agents.listed` frame, checked as `agents.list` is. */
 export function agentsListedFrame(value: unknown): AgentsListResult {
-  if (!record(value) || !only(value, ["subscriptionId", "catalog"]))
-    throw new TypeError("Invalid agent catalog frame")
+  if (!record(value)) throw new TypeError("Invalid agent catalog frame")
   return agentsList(value.catalog)
 }
 
@@ -199,13 +172,6 @@ export function agentsListedFrame(value: unknown): AgentsListResult {
 export function endedFrame(value: unknown): ConversationSubscriptionEnded {
   if (
     !record(value) ||
-    !only(value, [
-      "subscriptionId",
-      "reason",
-      "code",
-      "lastDelivered",
-      "lastEventCursor",
-    ]) ||
     !validSubscriptionId(value.subscriptionId) ||
     typeof value.reason !== "string" ||
     !REASONS.includes(value.reason) ||

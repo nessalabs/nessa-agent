@@ -428,7 +428,7 @@ fn notice_center(app: &AppHandle) -> Arc<dyn NoticeCenter> {
     use crate::review_notices::infrastructure::{OpenInDesktopWindow, UserNotificationCenter};
     match UserNotificationCenter::for_bundle(Arc::new(OpenInDesktopWindow::new(app.clone()))) {
         Some(center) => Arc::new(center),
-        None => Arc::new(crate::review_notices::application::NoNoticeCenter),
+        None => Arc::new(nessa_desktop_notices::NoNoticeCenter),
     }
 }
 
@@ -436,15 +436,17 @@ fn notice_center(app: &AppHandle) -> Arc<dyn NoticeCenter> {
 #[cfg(target_os = "linux")]
 fn notice_center(app: &AppHandle) -> Arc<dyn NoticeCenter> {
     use crate::review_notices::infrastructure::{FreedesktopNotices, OpenInDesktopWindow};
-    Arc::new(FreedesktopNotices::session(Arc::new(
-        OpenInDesktopWindow::new(app.clone()),
-    )))
+    Arc::new(FreedesktopNotices::session(
+        "Nessa",
+        "",
+        Arc::new(OpenInDesktopWindow::new(app.clone())),
+    ))
 }
 
 /// Other hosts have no center this app can post to and take back.
 #[cfg(not(any(target_os = "macos", target_os = "linux")))]
 fn notice_center(_app: &AppHandle) -> Arc<dyn NoticeCenter> {
-    Arc::new(crate::review_notices::application::NoNoticeCenter)
+    Arc::new(nessa_desktop_notices::NoNoticeCenter)
 }
 
 /// Linux asks logind. Other hosts have no logind API, so they cannot enable it.

@@ -921,6 +921,14 @@ pub struct ConversationMessage {
     pub user_text: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub retried: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub resumed_from: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub resume_attempt: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub retry_owed: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub retry_at_ms: Option<u64>,
     pub attachments: Vec<ImageAttachment>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub uploads: Option<Vec<UploadedFileAttachment>>,
@@ -1238,6 +1246,10 @@ pub struct OwnerAsk {
     pub summary: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub auto_pick: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub background: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub steps: Option<Vec<String>>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -1326,6 +1338,8 @@ pub struct ConversationSummary {
     pub channel_id: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ask: Option<OwnerAsk>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub questions: Option<Vec<ConversationQuestionEntry>>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -2211,23 +2225,34 @@ pub struct AppsStarterParams {
     pub server: Option<AppServerRuntime>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub page: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub page_transfer: Option<String>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct AppsPackageResult {
-    pub package: AppPackage,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub package: Option<AppPackage>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub transfer: Option<AppTransfer>,
     pub review: AppReview,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct AppsReviewParams {
-    pub package: AppPackage,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub package: Option<AppPackage>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub transfer: Option<String>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct AppsInstallParams {
     pub request_id: String,
-    pub package: AppPackage,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub package: Option<AppPackage>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub transfer: Option<String>,
     pub reviewed_digest: String,
 }
 #[derive(Deserialize, Serialize)]
@@ -2310,6 +2335,51 @@ pub struct AppsStopResult {
     pub app_id: String,
     pub stopped: u64,
 }
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct AppTransfer {
+    pub transfer_id: String,
+    pub size: u64,
+    pub digest: String,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct AppsTransferBeginParams {
+    pub size: u64,
+    pub digest: String,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct AppsTransferBeginResult {
+    pub transfer_id: String,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct AppsTransferWriteParams {
+    pub transfer_id: String,
+    pub offset: u64,
+    pub data: String,
+    pub last: bool,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct AppsTransferWriteResult {
+    pub received: u64,
+    pub complete: bool,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct AppsTransferReadParams {
+    pub transfer_id: String,
+    pub offset: u64,
+    pub max_bytes: u64,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct AppsTransferReadResult {
+    pub offset: u64,
+    pub data: String,
+}
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 pub enum AppsErrorCode {
     #[serde(rename = "apps_not_configured")]
@@ -2338,6 +2408,12 @@ pub enum AppsErrorCode {
     AppCredentialsUnavailable,
     #[serde(rename = "app_conversations_unavailable")]
     AppConversationsUnavailable,
+    #[serde(rename = "app_transfer_not_found")]
+    AppTransferNotFound,
+    #[serde(rename = "app_transfer_mismatch")]
+    AppTransferMismatch,
+    #[serde(rename = "app_transfer_capacity")]
+    AppTransferCapacity,
 }
 impl AppsErrorCode {
     pub fn as_str(self) -> &'static str {
@@ -2355,6 +2431,9 @@ impl AppsErrorCode {
             Self::AppCredentialConflict => "app_credential_conflict",
             Self::AppCredentialsUnavailable => "app_credentials_unavailable",
             Self::AppConversationsUnavailable => "app_conversations_unavailable",
+            Self::AppTransferNotFound => "app_transfer_not_found",
+            Self::AppTransferMismatch => "app_transfer_mismatch",
+            Self::AppTransferCapacity => "app_transfer_capacity",
         }
     }
 }
@@ -3349,7 +3428,14 @@ pub struct ServerActivityResult {
     pub busy: bool,
     pub running_conversations: u64,
     pub background_commands: u64,
+    pub app_calls: u64,
     pub open_terminals: u64,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ServerDrainResult {
+    pub drained: bool,
+    pub activity: ServerActivityResult,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -5153,6 +5239,8 @@ pub enum CloudBoxErrorCode {
     CloudBoxActiveWork,
     #[serde(rename = "cloud_box_in_use")]
     CloudBoxInUse,
+    #[serde(rename = "cloud_box_stopping")]
+    CloudBoxStopping,
     #[serde(rename = "cloud_box_admission_refused")]
     CloudBoxAdmissionRefused,
     #[serde(rename = "cloud_box_bootstrap_failed")]
@@ -5173,6 +5261,7 @@ impl CloudBoxErrorCode {
             Self::CloudBoxNotActive => "cloud_box_not_active",
             Self::CloudBoxActiveWork => "cloud_box_active_work",
             Self::CloudBoxInUse => "cloud_box_in_use",
+            Self::CloudBoxStopping => "cloud_box_stopping",
             Self::CloudBoxAdmissionRefused => "cloud_box_admission_refused",
             Self::CloudBoxBootstrapFailed => "cloud_box_bootstrap_failed",
             Self::CloudBoxProviderFailed => "cloud_box_provider_failed",
@@ -5707,6 +5796,8 @@ pub struct Issue {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub parent_id: Option<String>,
     pub external: Vec<IssueExternal>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mirror_of: Option<IssueExternal>,
     pub created_by: IssueActor,
     pub created_at: u64,
     pub updated_at: u64,
@@ -6113,6 +6204,8 @@ pub struct IssueCard {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub parent_id: Option<String>,
     pub external: Vec<IssueExternal>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mirror_of: Option<IssueExternal>,
     pub created_by: IssueActor,
     pub created_at: u64,
     pub updated_at: u64,
@@ -6325,6 +6418,9 @@ pub struct PreviewOpenParams {
     pub conversation_id: String,
     pub port: u64,
 }
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct EmptyResult {}
 pub const MAX_PEERS: usize = 64;
 pub const MAX_ISSUE_COUNTS_PROJECTS: usize = 1024;
 pub const MAX_CONNECTION_CONVERSATION_SUBSCRIPTIONS: usize = 8;
@@ -6346,6 +6442,8 @@ pub const TRANSCRIPT_STATES: &[&str] = &[
     "stale",
     "unknown",
 ];
+pub const MAX_APP_TRANSFER_BYTES: u64 = 3145728;
+pub const MAX_APP_TRANSFER_PART_BYTES: usize = 32768;
 /// Published bound from the product schema.
 pub const MAX_AUTH_CREDENTIAL_CHARACTERS: usize = 16384;
 /// Published bound from the product schema.
@@ -6408,6 +6506,8 @@ pub mod product_method {
     pub const SERVER_HEALTH: &str = "server.health";
     pub const SERVER_REACH: &str = "server.reach";
     pub const SERVER_ACTIVITY: &str = "server.activity";
+    pub const SERVER_DRAIN: &str = "server.drain";
+    pub const SERVER_REOPEN: &str = "server.reopen";
     pub const CREDENTIAL_ISSUE: &str = "credential.issue";
     pub const CREDENTIAL_LIST: &str = "credential.list";
     pub const CREDENTIAL_REVOKE: &str = "credential.revoke";
@@ -6477,6 +6577,9 @@ pub mod product_method {
     pub const APPS_ISSUE_CREDENTIAL: &str = "apps.issueCredential";
     pub const APPS_REVOKE_CREDENTIALS: &str = "apps.revokeCredentials";
     pub const APPS_STOP: &str = "apps.stop";
+    pub const APPS_TRANSFER_BEGIN: &str = "apps.transferBegin";
+    pub const APPS_TRANSFER_WRITE: &str = "apps.transferWrite";
+    pub const APPS_TRANSFER_READ: &str = "apps.transferRead";
     pub const PHONE_ENDPOINT: &str = "phone.endpoint";
     pub const PHONE_AUTHORIZE: &str = "phone.authorize";
     pub const PHONE_STATUS: &str = "phone.status";
@@ -6794,7 +6897,7 @@ pub fn wire_shape_product_session_ready(value: &Value) -> bool {
         }) && object.get("methods").is_some_and(|field| {
             let _ = field;
             field.as_array().is_some_and(|items| {
-                items.len() <= 189
+                items.len() <= 194
                     && items.iter().all(|item| {
                         let _ = item;
                         item.is_string()
@@ -6823,6 +6926,8 @@ pub const PRODUCT_READY_METHODS: &[&str] = &[
     "server.health",
     "server.reach",
     "server.activity",
+    "server.drain",
+    "server.reopen",
     "credential.issue",
     "credential.list",
     "credential.revoke",
@@ -6891,6 +6996,9 @@ pub const PRODUCT_READY_METHODS: &[&str] = &[
     "apps.issueCredential",
     "apps.revokeCredentials",
     "apps.stop",
+    "apps.transferBegin",
+    "apps.transferWrite",
+    "apps.transferRead",
     "phone.endpoint",
     "phone.authorize",
     "phone.status",
@@ -7085,6 +7193,10 @@ pub enum ProductMethod {
     ServerReach,
     /// `server.activity`
     ServerActivity,
+    /// `server.drain`
+    ServerDrain,
+    /// `server.reopen`
+    ServerReopen,
     /// `credential.issue`
     CredentialIssue,
     /// `credential.list`
@@ -7221,6 +7333,12 @@ pub enum ProductMethod {
     AppsRevokeCredentials,
     /// `apps.stop`
     AppsStop,
+    /// `apps.transferBegin`
+    AppsTransferBegin,
+    /// `apps.transferWrite`
+    AppsTransferWrite,
+    /// `apps.transferRead`
+    AppsTransferRead,
     /// `phone.endpoint`
     PhoneEndpoint,
     /// `phone.authorize`
@@ -7465,6 +7583,8 @@ impl ProductMethod {
         ProductMethod::ServerHealth,
         ProductMethod::ServerReach,
         ProductMethod::ServerActivity,
+        ProductMethod::ServerDrain,
+        ProductMethod::ServerReopen,
         ProductMethod::CredentialIssue,
         ProductMethod::CredentialList,
         ProductMethod::CredentialRevoke,
@@ -7533,6 +7653,9 @@ impl ProductMethod {
         ProductMethod::AppsIssueCredential,
         ProductMethod::AppsRevokeCredentials,
         ProductMethod::AppsStop,
+        ProductMethod::AppsTransferBegin,
+        ProductMethod::AppsTransferWrite,
+        ProductMethod::AppsTransferRead,
         ProductMethod::PhoneEndpoint,
         ProductMethod::PhoneAuthorize,
         ProductMethod::PhoneStatus,
@@ -7661,6 +7784,8 @@ impl ProductMethod {
             "server.health" => Some(ProductMethod::ServerHealth),
             "server.reach" => Some(ProductMethod::ServerReach),
             "server.activity" => Some(ProductMethod::ServerActivity),
+            "server.drain" => Some(ProductMethod::ServerDrain),
+            "server.reopen" => Some(ProductMethod::ServerReopen),
             "credential.issue" => Some(ProductMethod::CredentialIssue),
             "credential.list" => Some(ProductMethod::CredentialList),
             "credential.revoke" => Some(ProductMethod::CredentialRevoke),
@@ -7733,6 +7858,9 @@ impl ProductMethod {
             "apps.issueCredential" => Some(ProductMethod::AppsIssueCredential),
             "apps.revokeCredentials" => Some(ProductMethod::AppsRevokeCredentials),
             "apps.stop" => Some(ProductMethod::AppsStop),
+            "apps.transferBegin" => Some(ProductMethod::AppsTransferBegin),
+            "apps.transferWrite" => Some(ProductMethod::AppsTransferWrite),
+            "apps.transferRead" => Some(ProductMethod::AppsTransferRead),
             "phone.endpoint" => Some(ProductMethod::PhoneEndpoint),
             "phone.authorize" => Some(ProductMethod::PhoneAuthorize),
             "phone.status" => Some(ProductMethod::PhoneStatus),
@@ -7864,6 +7992,8 @@ impl ProductMethod {
             ProductMethod::ServerHealth => "server.health",
             ProductMethod::ServerReach => "server.reach",
             ProductMethod::ServerActivity => "server.activity",
+            ProductMethod::ServerDrain => "server.drain",
+            ProductMethod::ServerReopen => "server.reopen",
             ProductMethod::CredentialIssue => "credential.issue",
             ProductMethod::CredentialList => "credential.list",
             ProductMethod::CredentialRevoke => "credential.revoke",
@@ -7934,6 +8064,9 @@ impl ProductMethod {
             ProductMethod::AppsIssueCredential => "apps.issueCredential",
             ProductMethod::AppsRevokeCredentials => "apps.revokeCredentials",
             ProductMethod::AppsStop => "apps.stop",
+            ProductMethod::AppsTransferBegin => "apps.transferBegin",
+            ProductMethod::AppsTransferWrite => "apps.transferWrite",
+            ProductMethod::AppsTransferRead => "apps.transferRead",
             ProductMethod::PhoneEndpoint => "phone.endpoint",
             ProductMethod::PhoneAuthorize => "phone.authorize",
             ProductMethod::PhoneStatus => "phone.status",
@@ -8063,6 +8196,8 @@ impl ProductMethod {
             ProductMethod::ServerHealth => Some("server.read"),
             ProductMethod::ServerReach => Some("server.read"),
             ProductMethod::ServerActivity => Some("credential.manage"),
+            ProductMethod::ServerDrain => Some("credential.manage"),
+            ProductMethod::ServerReopen => Some("credential.manage"),
             ProductMethod::CredentialIssue => Some("credential.manage"),
             ProductMethod::CredentialList => Some("credential.manage"),
             ProductMethod::CredentialRevoke => Some("credential.manage"),
@@ -8131,6 +8266,9 @@ impl ProductMethod {
             ProductMethod::AppsIssueCredential => Some("credential.manage"),
             ProductMethod::AppsRevokeCredentials => Some("credential.manage"),
             ProductMethod::AppsStop => Some("credential.manage"),
+            ProductMethod::AppsTransferBegin => Some("credential.manage"),
+            ProductMethod::AppsTransferWrite => Some("credential.manage"),
+            ProductMethod::AppsTransferRead => Some("credential.manage"),
             ProductMethod::PhoneEndpoint => Some("server.read"),
             ProductMethod::PhoneAuthorize => Some("credential.manage"),
             ProductMethod::PhoneStatus => Some("credential.manage"),
@@ -8259,6 +8397,8 @@ impl ProductMethod {
             ProductMethod::ServerHealth => ProductLane::Requests,
             ProductMethod::ServerReach => ProductLane::Requests,
             ProductMethod::ServerActivity => ProductLane::Requests,
+            ProductMethod::ServerDrain => ProductLane::Requests,
+            ProductMethod::ServerReopen => ProductLane::Requests,
             ProductMethod::CredentialIssue => ProductLane::Requests,
             ProductMethod::CredentialList => ProductLane::Requests,
             ProductMethod::CredentialRevoke => ProductLane::Requests,
@@ -8327,6 +8467,9 @@ impl ProductMethod {
             ProductMethod::AppsIssueCredential => ProductLane::Requests,
             ProductMethod::AppsRevokeCredentials => ProductLane::Requests,
             ProductMethod::AppsStop => ProductLane::Requests,
+            ProductMethod::AppsTransferBegin => ProductLane::Requests,
+            ProductMethod::AppsTransferWrite => ProductLane::Requests,
+            ProductMethod::AppsTransferRead => ProductLane::Requests,
             ProductMethod::PhoneEndpoint => ProductLane::Requests,
             ProductMethod::PhoneAuthorize => ProductLane::Requests,
             ProductMethod::PhoneStatus => ProductLane::Requests,
@@ -8447,6 +8590,226 @@ impl ProductMethod {
         }
     }
 
+    /// The schema definitions a successful answer is one of, as the manifest
+    /// declares them; `None` when no definition describes the answer.
+    pub const fn result_schemas(self) -> Option<&'static [&'static str]> {
+        match self {
+            ProductMethod::SessionAuthenticate => Some(&["ProductSessionReady"]),
+            ProductMethod::AuthSession => Some(&["ProductSessionReady"]),
+            ProductMethod::ServerHealth => None,
+            ProductMethod::ServerReach => Some(&["ServerReachResult"]),
+            ProductMethod::ServerActivity => Some(&["ServerActivityResult"]),
+            ProductMethod::ServerDrain => Some(&["ServerDrainResult"]),
+            ProductMethod::ServerReopen => Some(&["EmptyResult"]),
+            ProductMethod::CredentialIssue => {
+                Some(&["IssuedCredentialResult", "ExistingCredentialResult"])
+            }
+            ProductMethod::CredentialList => Some(&["CredentialListResult"]),
+            ProductMethod::CredentialRevoke => Some(&["CredentialRevokeResult"]),
+            ProductMethod::ConversationCreate => Some(&["ConversationCreateResult"]),
+            ProductMethod::ConversationRead => Some(&["ConversationView"]),
+            ProductMethod::ConversationRecordsHead => Some(&["ConversationRecordsHeadResult"]),
+            ProductMethod::ConversationRecordsPage => Some(&["ConversationRecordsPageResult"]),
+            ProductMethod::ConversationList => Some(&["ConversationListResult"]),
+            ProductMethod::ConversationObserve => Some(&["ConversationObserveResult"]),
+            ProductMethod::ConversationSend => Some(&["ConversationReceipt"]),
+            ProductMethod::ConversationSteer => Some(&["ConversationReceipt"]),
+            ProductMethod::ConversationRemove => Some(&["ConversationMutationResult"]),
+            ProductMethod::ConversationStop => Some(&["ConversationCommandReceipt"]),
+            ProductMethod::ConversationReceipt => Some(&["ConversationReceiptResult"]),
+            ProductMethod::ConversationMessage => Some(&["ConversationMessageReceipt"]),
+            ProductMethod::ConversationMessageStatus => Some(&["ConversationMessageStatusResult"]),
+            ProductMethod::ConversationAnswer => Some(&["ConversationMutationResult"]),
+            ProductMethod::ConversationPermissionReview => {
+                Some(&["ConversationPermissionReviewResult"])
+            }
+            ProductMethod::ConversationQuestionReview => {
+                Some(&["ConversationQuestionReviewResult"])
+            }
+            ProductMethod::ConversationAnswerQuestion => Some(&["ConversationMutationResult"]),
+            ProductMethod::ConversationCancel => Some(&["ConversationMutationResult"]),
+            ProductMethod::ConversationClose => Some(&["ConversationMutationResult"]),
+            ProductMethod::ConversationArchive => Some(&["ConversationMutationResult"]),
+            ProductMethod::ConversationUnarchive => Some(&["ConversationMutationResult"]),
+            ProductMethod::ConversationRename => Some(&["ConversationMutationResult"]),
+            ProductMethod::ConversationDecisions => Some(&["ConversationDecisionsResult"]),
+            ProductMethod::ConversationDecisionSettings => Some(&["DecisionSettings"]),
+            ProductMethod::ConversationPauseAutoPick => Some(&["ConversationPauseAutoPickResult"]),
+            ProductMethod::ConversationSetDecisionSettings => Some(&["DecisionSettings"]),
+            ProductMethod::ConversationDelete => Some(&["ConversationMutationResult"]),
+            ProductMethod::ConversationReorder => Some(&["ConversationReorderResult"]),
+            ProductMethod::ArtifactRead => Some(&["ArtifactReadResult"]),
+            ProductMethod::ArtifactUnpublish => Some(&["ConversationMutationResult"]),
+            ProductMethod::AttachmentBegin => Some(&["AttachmentBeginResult"]),
+            ProductMethod::AttachmentWrite => Some(&["AttachmentWriteResult"]),
+            ProductMethod::AgentsList => Some(&["AgentsListResult"]),
+            ProductMethod::AgentsSetNativeHooks => Some(&["AgentsSetNativeHooksResult"]),
+            ProductMethod::AgentsSubscribe => Some(&["ConversationSubscribeResult"]),
+            ProductMethod::AgentsUnsubscribe => Some(&["ConversationSubscribeResult"]),
+            ProductMethod::ConversationSetApprovalMode => {
+                Some(&["ConversationSetApprovalModeResult"])
+            }
+            ProductMethod::ConversationSetUsageLimitAutoContinue => {
+                Some(&["ConversationSetUsageLimitAutoContinueResult"])
+            }
+            ProductMethod::AgentsInstallOptions => Some(&["AgentInstallOptionsResult"]),
+            ProductMethod::AgentsInstall => Some(&["AgentInstallResult"]),
+            ProductMethod::ConversationCatalogueHead => Some(&["ConversationCatalogueHeadResult"]),
+            ProductMethod::ConversationCatalogueManifest => {
+                Some(&["ConversationCatalogueManifestResult"])
+            }
+            ProductMethod::ConversationCatalogueResolve => {
+                Some(&["ConversationCatalogueResolveResult"])
+            }
+            ProductMethod::McpCallTool => Some(&["McpCallToolResult"]),
+            ProductMethod::McpReadResource => Some(&["McpReadResourceResult"]),
+            ProductMethod::McpReleaseApp => Some(&["ConversationMutationResult"]),
+            ProductMethod::McpSendMessage => Some(&["McpSendMessageResult"]),
+            ProductMethod::McpUpdateModelContext => Some(&["ConversationMutationResult"]),
+            ProductMethod::McpServersList => Some(&["McpServersListResult"]),
+            ProductMethod::McpServersSave => Some(&["McpServersWriteResult"]),
+            ProductMethod::McpServersRemove => Some(&["McpServersWriteResult"]),
+            ProductMethod::McpServersInspect => Some(&["McpServersInspectResult"]),
+            ProductMethod::McpServersAuthorize => Some(&["McpServersAuthorizeResult"]),
+            ProductMethod::McpServersRevoke => Some(&["McpServersRevokeResult"]),
+            ProductMethod::AppsTrusted => Some(&["AppsTrustedResult"]),
+            ProductMethod::AppsUntrust => Some(&["AppsUntrustResult"]),
+            ProductMethod::AppsStarter => Some(&["AppsPackageResult"]),
+            ProductMethod::AppsReview => Some(&["AppReview"]),
+            ProductMethod::AppsInstall => Some(&["AppsInstallResult"]),
+            ProductMethod::AppsInstalled => Some(&["AppsInstalledResult"]),
+            ProductMethod::AppsRead => Some(&["AppsPackageResult"]),
+            ProductMethod::AppsUninstall => Some(&["AppsUninstallResult"]),
+            ProductMethod::AppsIssueCredential => Some(&["AppsIssueCredentialResult"]),
+            ProductMethod::AppsRevokeCredentials => Some(&["AppsRevokeCredentialsResult"]),
+            ProductMethod::AppsStop => Some(&["AppsStopResult"]),
+            ProductMethod::AppsTransferBegin => Some(&["AppsTransferBeginResult"]),
+            ProductMethod::AppsTransferWrite => Some(&["AppsTransferWriteResult"]),
+            ProductMethod::AppsTransferRead => Some(&["AppsTransferReadResult"]),
+            ProductMethod::PhoneEndpoint => Some(&["PhoneDiscovery"]),
+            ProductMethod::PhoneAuthorize => Some(&["PhoneAuthorizationStatus"]),
+            ProductMethod::PhoneStatus => Some(&["PhoneAuthorizationStatus"]),
+            ProductMethod::PairingCreate => Some(&["PairingCreateResult"]),
+            ProductMethod::PairingPending => Some(&["PairingPendingResult"]),
+            ProductMethod::PairingStatus => Some(&["PairingOwnerStatus"]),
+            ProductMethod::PairingApprove => Some(&["PairingApproveResult"]),
+            ProductMethod::PairingDeny => Some(&["PairingOwnerStatus"]),
+            ProductMethod::PairingCancel => Some(&["PairingOwnerStatus"]),
+            ProductMethod::PairingSetLinking => Some(&["PairingSetLinkingResult"]),
+            ProductMethod::PairingSetTunnel => Some(&["PairingSetTunnelResult"]),
+            ProductMethod::PairingTunnel => Some(&["PairingTunnelResult"]),
+            ProductMethod::GithubLiveEvents => Some(&["GithubConnection"]),
+            ProductMethod::GithubStatus => Some(&["GithubConnection"]),
+            ProductMethod::GithubConnect => Some(&["GithubConnection"]),
+            ProductMethod::DevicesList => Some(&["DevicesListResult"]),
+            ProductMethod::GithubCancel => Some(&["GithubConnection"]),
+            ProductMethod::GithubDisconnect => Some(&["GithubConnection"]),
+            ProductMethod::GithubRepositories => Some(&["GithubRepositoriesResult"]),
+            ProductMethod::PeerEnroll => Some(&["PeerGateway"]),
+            ProductMethod::PeerList => Some(&["PeerListResult"]),
+            ProductMethod::PeerForget => Some(&["PeerGateway"]),
+            ProductMethod::PeerRelay => Some(&["PeerGateway"]),
+            ProductMethod::PeerFollow => Some(&["PeerFollowResult"]),
+            ProductMethod::GrantsSubscribe => Some(&["ConversationSubscribeResult"]),
+            ProductMethod::GrantsPage => None,
+            ProductMethod::GrantsUnsubscribe => Some(&["ConversationSubscribeResult"]),
+            ProductMethod::ConversationSubscribe => Some(&["ConversationSubscribeResult"]),
+            ProductMethod::ConversationSubscribeList => Some(&["ConversationSubscribeResult"]),
+            ProductMethod::ConversationUnsubscribe => Some(&["ConversationSubscribeResult"]),
+            ProductMethod::ConversationShare => Some(&["ConversationShareResult"]),
+            ProductMethod::ConversationUnshare => Some(&["ConversationMutationResult"]),
+            ProductMethod::ConversationShares => Some(&["ConversationSharesResult"]),
+            ProductMethod::ConversationPermissionRules => {
+                Some(&["ConversationPermissionRulesResult"])
+            }
+            ProductMethod::ConversationRevokePermissionRule => {
+                Some(&["ConversationRevokePermissionRuleResult"])
+            }
+            ProductMethod::WorkspacePublish => Some(&["WorkspacePublishResult"]),
+            ProductMethod::WorkspaceAnswer => Some(&["WorkspaceAnswerResult"]),
+            ProductMethod::WorkspaceArrange => Some(&["WorkspaceControlResult"]),
+            ProductMethod::WorkspaceClosePane => Some(&["WorkspaceControlResult"]),
+            ProductMethod::ChannelCreate => Some(&["ChannelCreateResult"]),
+            ProductMethod::ChannelList => Some(&["ChannelListResult"]),
+            ProductMethod::ChannelSetCoordinator => Some(&["ChannelSetCoordinatorResult"]),
+            ProductMethod::ChannelSetHome => Some(&["ChannelSetHomeResult"]),
+            ProductMethod::ChannelFolderPack => Some(&["ChannelFolderPackResult"]),
+            ProductMethod::ChannelFolderRead => Some(&["ChannelFolderReadResult"]),
+            ProductMethod::ChannelFolderSeed => Some(&["ChannelFolderSeedResult"]),
+            ProductMethod::ReplyStyleRead => Some(&["ReplyStyles"]),
+            ProductMethod::ReplyStyleSet => Some(&["ReplyStyles"]),
+            ProductMethod::ConversationSubscribeEvents => Some(&["ConversationSubscribeResult"]),
+            ProductMethod::ConversationReadEarlier => Some(&["ConversationEarlier"]),
+            ProductMethod::ConversationPeek => Some(&["ConversationPeekResult"]),
+            ProductMethod::ConversationSetModel => Some(&["ConversationSetModelResult"]),
+            ProductMethod::ConversationSwitchAgent => Some(&["ConversationMutationResult"]),
+            ProductMethod::ConversationFork => Some(&["ConversationCreateResult"]),
+            ProductMethod::VaultStatus => Some(&["VaultStatus"]),
+            ProductMethod::VaultSetup => Some(&["VaultStatus"]),
+            ProductMethod::VaultUnlock => Some(&["VaultStatus"]),
+            ProductMethod::VaultChangePassphrase => Some(&["VaultPassphraseChangeStatus"]),
+            ProductMethod::VaultLock => Some(&["VaultStatus"]),
+            ProductMethod::BoatStatus => Some(&["BoatStatus"]),
+            ProductMethod::BoatSave => Some(&["BoatStatus"]),
+            ProductMethod::BoatSignIn => Some(&["BoatStatus"]),
+            ProductMethod::BoatCancelSignIn => Some(&["BoatStatus"]),
+            ProductMethod::BoatDisconnect => Some(&["BoatStatus"]),
+            ProductMethod::Agent37Status => Some(&["Agent37Status"]),
+            ProductMethod::Agent37Save => Some(&["Agent37Status"]),
+            ProductMethod::Agent37Disconnect => Some(&["Agent37Status"]),
+            ProductMethod::CloudRead => Some(&["CloudChoice"]),
+            ProductMethod::CloudChoose => Some(&["CloudChoice"]),
+            ProductMethod::PreviewOpen => None,
+            ProductMethod::CloudBoxesList => Some(&["CloudBoxesListResult"]),
+            ProductMethod::CloudBoxesCreate => Some(&["CloudBoxCreateResult"]),
+            ProductMethod::CloudBoxesEnsure => Some(&["CloudBoxCreateResult"]),
+            ProductMethod::CloudBoxesWake => Some(&["CloudBoxWakeResult"]),
+            ProductMethod::CloudBoxesSleep => Some(&["CloudBoxResult"]),
+            ProductMethod::CloudBoxesRename => Some(&["CloudBoxResult"]),
+            ProductMethod::CloudBoxesDelete => Some(&["CloudBoxDeleteResult"]),
+            ProductMethod::ConversationWebhookCursor => Some(&["ConversationWebhookCursorResult"]),
+            ProductMethod::ConversationWebhookReset => Some(&["ConversationWebhookResetResult"]),
+            ProductMethod::VoiceStatus => Some(&["VoiceStatus"]),
+            ProductMethod::VoiceSaveKey => Some(&["VoiceStatus"]),
+            ProductMethod::VoiceForgetKey => Some(&["VoiceStatus"]),
+            ProductMethod::VoiceStartCall => Some(&["VoiceCall"]),
+            ProductMethod::TerminalOpen => Some(&["TerminalOpenResult"]),
+            ProductMethod::TerminalList => Some(&["TerminalListResult"]),
+            ProductMethod::TerminalAttach => Some(&["EmptyResult"]),
+            ProductMethod::TerminalFocus => Some(&["EmptyResult"]),
+            ProductMethod::TerminalFit => Some(&["EmptyResult"]),
+            ProductMethod::TerminalDetach => Some(&["EmptyResult"]),
+            ProductMethod::TerminalInput => Some(&["EmptyResult"]),
+            ProductMethod::TerminalHistory => Some(&["EmptyResult"]),
+            ProductMethod::TerminalClose => Some(&["EmptyResult"]),
+            ProductMethod::TerminalRename => Some(&["EmptyResult"]),
+            ProductMethod::TerminalResumeSettings => Some(&["TerminalResumeState"]),
+            ProductMethod::TerminalSetResumeSettings => Some(&["TerminalResumeState"]),
+            ProductMethod::TerminalForgetSaved => Some(&["TerminalResumeState"]),
+            ProductMethod::IssueCreate => Some(&["IssueCreateResult"]),
+            ProductMethod::IssueList => Some(&["IssueListResult"]),
+            ProductMethod::IssueRead => Some(&["IssueReadResult"]),
+            ProductMethod::IssueReadText => Some(&["IssueReadTextResult"]),
+            ProductMethod::IssueUpdate => Some(&["IssueUpdateResult"]),
+            ProductMethod::IssueSetStatus => Some(&["IssueSetStatusResult"]),
+            ProductMethod::IssueHandOff => Some(&["IssueHandOffResult"]),
+            ProductMethod::IssueSetHelper => Some(&["IssueSetHelperResult"]),
+            ProductMethod::IssueComment => Some(&["IssueCommentResult"]),
+            ProductMethod::IssueLinkExternal => Some(&["IssueLinkExternalResult"]),
+            ProductMethod::ChangesRead => Some(&["ChangesReadResult"]),
+            ProductMethod::ChangesFile => Some(&["ChangesFileResult"]),
+            ProductMethod::ChangesGuideRead => Some(&["ChangesGuideReadResult"]),
+            ProductMethod::ChangesGuideSet => Some(&["ChangesGuideSetResult"]),
+            ProductMethod::IssueReadSource => Some(&["IssueSourceResult"]),
+            ProductMethod::IssueSetSource => Some(&["IssueSourceResult"]),
+            ProductMethod::IssueSync => Some(&["IssueSyncResult"]),
+            ProductMethod::IssueReadGithub => Some(&["IssueReadGithubResult"]),
+            ProductMethod::IssueSubscribe => Some(&["IssueSubscribeResult"]),
+            ProductMethod::IssuePage => Some(&["IssuePageResult"]),
+            ProductMethod::IssueUnsubscribe => Some(&["ConversationSubscribeResult"]),
+        }
+    }
+
     /// Decode `params` into this method's declared params type. A method
     /// whose manifest params are `null` takes an empty object.
     pub fn decode_params(self, params: Value) -> Result<ProductParams, ParamsRefused> {
@@ -8468,6 +8831,14 @@ impl ProductMethod {
             },
             ProductMethod::ServerActivity => match params {
                 Value::Object(fields) if fields.is_empty() => ProductParams::ServerActivity,
+                _ => return Err(ParamsRefused),
+            },
+            ProductMethod::ServerDrain => match params {
+                Value::Object(fields) if fields.is_empty() => ProductParams::ServerDrain,
+                _ => return Err(ParamsRefused),
+            },
+            ProductMethod::ServerReopen => match params {
+                Value::Object(fields) if fields.is_empty() => ProductParams::ServerReopen,
                 _ => return Err(ParamsRefused),
             },
             ProductMethod::CredentialIssue => ProductParams::CredentialIssue(
@@ -8695,6 +9066,15 @@ impl ProductMethod {
             ProductMethod::AppsStop => {
                 ProductParams::AppsStop(serde_json::from_value(params).map_err(|_| ParamsRefused)?)
             }
+            ProductMethod::AppsTransferBegin => ProductParams::AppsTransferBegin(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
+            ProductMethod::AppsTransferWrite => ProductParams::AppsTransferWrite(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
+            ProductMethod::AppsTransferRead => ProductParams::AppsTransferRead(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
             ProductMethod::PhoneEndpoint => ProductParams::PhoneEndpoint(
                 serde_json::from_value(params).map_err(|_| ParamsRefused)?,
             ),
@@ -9090,6 +9470,8 @@ pub enum ProductParams {
     ServerHealth,
     ServerReach,
     ServerActivity,
+    ServerDrain,
+    ServerReopen,
     CredentialIssue(CredentialIssueParams),
     CredentialList,
     CredentialRevoke(CredentialRevokeParams),
@@ -9158,6 +9540,9 @@ pub enum ProductParams {
     AppsIssueCredential(AppsIssueCredentialParams),
     AppsRevokeCredentials(AppsRevokeCredentialsParams),
     AppsStop(AppsStopParams),
+    AppsTransferBegin(AppsTransferBeginParams),
+    AppsTransferWrite(AppsTransferWriteParams),
+    AppsTransferRead(AppsTransferReadParams),
     PhoneEndpoint(PhoneEndpointParams),
     PhoneAuthorize(PhoneAuthorizeParams),
     PhoneStatus(PhoneStatusParams),
@@ -9286,6 +9671,8 @@ impl ProductParams {
             ProductParams::ServerHealth => ProductMethod::ServerHealth,
             ProductParams::ServerReach => ProductMethod::ServerReach,
             ProductParams::ServerActivity => ProductMethod::ServerActivity,
+            ProductParams::ServerDrain => ProductMethod::ServerDrain,
+            ProductParams::ServerReopen => ProductMethod::ServerReopen,
             ProductParams::CredentialIssue(_) => ProductMethod::CredentialIssue,
             ProductParams::CredentialList => ProductMethod::CredentialList,
             ProductParams::CredentialRevoke(_) => ProductMethod::CredentialRevoke,
@@ -9372,6 +9759,9 @@ impl ProductParams {
             ProductParams::AppsIssueCredential(_) => ProductMethod::AppsIssueCredential,
             ProductParams::AppsRevokeCredentials(_) => ProductMethod::AppsRevokeCredentials,
             ProductParams::AppsStop(_) => ProductMethod::AppsStop,
+            ProductParams::AppsTransferBegin(_) => ProductMethod::AppsTransferBegin,
+            ProductParams::AppsTransferWrite(_) => ProductMethod::AppsTransferWrite,
+            ProductParams::AppsTransferRead(_) => ProductMethod::AppsTransferRead,
             ProductParams::PhoneEndpoint(_) => ProductMethod::PhoneEndpoint,
             ProductParams::PhoneAuthorize(_) => ProductMethod::PhoneAuthorize,
             ProductParams::PhoneStatus(_) => ProductMethod::PhoneStatus,

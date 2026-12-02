@@ -14,9 +14,11 @@ Usage: node verification/desktop/scripts/issues-board.mjs [options] [--shots <di
 
 Checks, per engine:
   list         the Issues layout opens on Tasks, grouped, with tab counts,
-               and no right-panel toggle in the titlebar;
+               and no right-panel toggle in the titlebar; rows sit inset
+               in the same column as the title, tabs and search, and the
+               age column fits "Yesterday";
                j/k move the active row
-  project      a project row opens its page on the lead tab; the + menu's
+  project      a project row opens its page on the lead tab; a New tab's
                Tasks opens that project's Tasks tab; the sidebar has no
                Agents row and offers New project
   create       New task is one prompt; ⌘↵ creates it, which starts the
@@ -71,6 +73,34 @@ await main(meta, async ({ options, rep, url }) => {
       const tabs = await page.locator(".issues-tab").allInnerTexts()
       if (!/^Active\s*\d+/.test(tabs[0]?.trim() ?? ""))
         throw new Error(`tabs read ${tabs.join(" | ")}`)
+      const column = await page.evaluate(() => {
+        const box = (selector) =>
+          document.querySelector(selector)?.getBoundingClientRect()
+        const sheet = box(".issues-view")
+        const cell = box(".issues-list-cell")
+        const tabs = box(".issues-tabs")
+        const search = box(".issues-search")
+        const title = box(".issues-title")
+        const ages = [...document.querySelectorAll(".issues-list-row .issue-age")]
+        const shown = ages[0].textContent
+        ages[0].textContent = "Yesterday"
+        const clipped = ages[0].scrollWidth > ages[0].clientWidth
+        ages[0].textContent = shown
+        return {
+          left: cell.left - sheet.left,
+          right: sheet.right - cell.right,
+          width: cell.width / sheet.width,
+          tabs: Math.abs(tabs.left - cell.left),
+          title: Math.abs(title.left - cell.left),
+          search: Math.abs(search.right - cell.right),
+          clipped,
+        }
+      })
+      if (column.left < 20 || column.right < 20 || column.width > 0.92)
+        throw new Error(`the rows run edge to edge: ${JSON.stringify(column)}`)
+      if (column.tabs > 2 || column.title > 2 || column.search > 2)
+        throw new Error(`the bar is off the rows' column: ${JSON.stringify(column)}`)
+      if (column.clipped) throw new Error("the age column clips Yesterday")
       await page.locator(".issues-list").focus()
       await page.keyboard.press("j")
       await page.keyboard.press("j")
@@ -111,8 +141,8 @@ await main(meta, async ({ options, rep, url }) => {
         .locator(".project-tabs [role=tab][aria-selected=true]")
         .getAttribute("data-tab")
       if (front !== "lead") throw new Error(`a project opens on its ${front} tab`)
-      await page.getByRole("button", { name: "Open a tab" }).click()
-      await page.getByRole("menuitem", { name: /^Tasks/ }).click()
+      await page.getByRole("button", { name: "New tab", exact: true }).click()
+      await page.locator(".project-new-tab-tile", { hasText: "Tasks" }).click()
       await need(page, ".project-page .issues-view[data-project]", "the Tasks tab")
       await page.waitForFunction(
         () => document.querySelectorAll(".issues-list-row").length > 0,

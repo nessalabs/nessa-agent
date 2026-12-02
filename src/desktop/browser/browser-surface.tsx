@@ -1,4 +1,11 @@
-import { useCallback, useLayoutEffect, useRef, useState } from "react"
+import {
+  useCallback,
+  useImperativeHandle,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type Ref,
+} from "react"
 import { previewPane, type BrowserPage } from "../../host/window"
 import { RotateCw } from "lucide-react"
 import { IconButton } from "../ui/icon-button"
@@ -47,6 +54,12 @@ async function closeSurface(key: string) {
   }
 }
 
+/** What the window may ask of a mounted browser without reaching into it. */
+export interface BrowserControls {
+  /** Puts the caret in the address bar with the address selected, as ⌘L does in a browser. */
+  focusAddress(): void
+}
+
 /** The mounted native child and its trusted navigation controls. */
 export function BrowserSurface({
   active,
@@ -58,6 +71,7 @@ export function BrowserSurface({
   resolveAddress,
   cloud,
   initialError,
+  controlRef,
   className,
   ...region
 }: HTMLAttributes<HTMLElement> & {
@@ -66,6 +80,7 @@ export function BrowserSurface({
   onLocationChange: (location: BrowserLocation) => void
   cloud: boolean
   initialError: string
+  controlRef?: Ref<BrowserControls>
   resolveAddress: (url: string, stillMounted: () => boolean) => Promise<string>
   onAttach: (visible: boolean) => void
   onDetach: () => void
@@ -86,6 +101,16 @@ export function BrowserSurface({
   const favicon = useRef<string | null>(null)
   const resume = useRef(initialUrl)
   const visible = useRef(active)
+  useImperativeHandle(
+    controlRef,
+    () => ({
+      focusAddress() {
+        input.current?.focus()
+        input.current?.select()
+      },
+    }),
+    [],
+  )
   useLayoutEffect(() => {
     const key = crypto.randomUUID()
     owner.current = key

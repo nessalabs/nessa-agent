@@ -2,9 +2,9 @@
 \* What publish_file keeps. Holds are keyed by the bytes: bytes already held
 \* are shared, new bytes are held under the call's own claim. The record can
 \* be refused (lease ended or replaced, no room, conversation deleted), the
-\* conversation can be deleted, and a call can be abandoned at any point. A
-\* refused or abandoned call lets go only of what it claimed, and always
-\* gives back the conversation's publish slot. Which records are made is
+\* conversation can be deleted or closed, and a call can be abandoned at any
+\* point. A refused or abandoned call lets go only of what it claimed, and
+\* always gives back the conversation's publish slot. Which records are made is
 \* PublishFile.tla; here a record is accepted or refused as it may be.
 EXTENDS Naturals
 
@@ -33,6 +33,15 @@ Delete ==
   /\ ~deleted /\ deleted' = TRUE
   /\ holds' = {} /\ recorded' = {}
   /\ UNCHANGED <<disk, edits, call, slot>>
+
+\* The person closes the conversation: its agent is let go, and with it every
+\* hold no record names. The conversation stays, and so does what Outputs
+\* lists: those bytes stay held. A call still on its way to a record finds
+\* its lease ended or its bytes gone and is refused.
+Close ==
+  /\ ~deleted
+  /\ holds' = {h \in holds : h.v \in recorded}
+  /\ UNCHANGED <<disk, edits, call, slot, recorded, deleted>>
 
 Acquire(c) ==
   /\ call[c].st = "idle" /\ slot = None /\ ~deleted
@@ -71,7 +80,7 @@ Abandon(c) ==
   /\ UNCHANGED <<disk, edits, recorded, deleted>>
 
 Next ==
-  \/ Edit \/ Delete
+  \/ Edit \/ Delete \/ Close
   \/ \E c \in Calls: Acquire(c) \/ Read(c) \/ Record(c) \/ Abandon(c)
 
 \* Bytes stay held only while recorded, or while a call is still on its way

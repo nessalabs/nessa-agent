@@ -1,59 +1,99 @@
 -------------------------- MODULE CloudBoxSleep --------------------------
 EXTENDS TLC
-VARIABLES phase, work, evidence, stop, accepted, stopped, receipt
-vars == <<phase, work, evidence, stop, accepted, stopped, receipt>>
+VARIABLES phase, gw, work, lost, vm, req, receipt, woke
+vars == <<phase, gw, work, lost, vm, req, receipt, woke>>
 
-Init == /\ phase = "Probe" /\ work \in BOOLEAN
-        /\ evidence = "None" /\ stop = "None" /\ accepted = FALSE
-        /\ stopped = FALSE /\ receipt = "Running"
+\* One box, one sleep, then at most one wake. The box service holds the
+\* box's lock for each operation, so phase is one operation at a time.
+\* gw is the box gateway's admission: Open, Drained (refuses new work) or
+\* Down (its process ended, or the VM stopped under it). Drained lives in
+\* the gateway's memory: only the box's helper starts a gateway, and only
+\* when the box service asks it to, under the box's lock.
+\* req is the one stop request: Live may still take effect; Dead is past
+\* its deadline or refused and never will (the provider assumption).
+Init == /\ phase = "Idle" /\ gw = "Open" /\ work \in BOOLEAN
+        /\ lost = FALSE /\ vm = "Running" /\ req = "None"
+        /\ receipt = "Running" /\ woke = FALSE
 
-\* One box, one sleep caller. Gateway admission can run independently of
-\* the per-box application lock. Preserve work at stop to witness overlap.
-Activity == /\ ~stopped /\ work' = ~work
-            /\ UNCHANGED <<phase, evidence, stop, accepted, stopped, receipt>>
+StartWork == /\ gw = "Open" /\ vm = "Running" /\ ~work /\ work' = TRUE
+             /\ UNCHANGED <<phase, gw, lost, vm, req, receipt, woke>>
+EndWork == /\ work /\ work' = FALSE
+           /\ UNCHANGED <<phase, gw, lost, vm, req, receipt, woke>>
 
-Observe == /\ phase = "Probe"
-           /\ evidence' \in {"Unknown", IF work THEN "Busy" ELSE "Idle"}
-           /\ phase' = IF evidence' = "Idle" THEN "Requesting" ELSE "Refused"
-           /\ UNCHANGED <<work, stop, accepted, stopped, receipt>>
+\* server.drain: one step under the gateway's admission lock. Busy refuses
+\* and changes nothing; idle closes admission.
+Drain == /\ phase = "Idle" /\ vm = "Running" /\ gw = "Open"
+         /\ IF work
+              THEN /\ phase' = "Ended" /\ UNCHANGED gw
+              ELSE /\ gw' = "Drained" /\ phase' = "Drained"
+         /\ UNCHANGED <<work, lost, vm, req, receipt, woke>>
+\* The drain took effect but its answer was lost: the service reopens.
+DrainLost == /\ phase = "Idle" /\ vm = "Running" /\ gw = "Open" /\ ~work
+             /\ gw' = "Drained" /\ phase' = "Reopening"
+             /\ UNCHANGED <<work, lost, vm, req, receipt, woke>>
 
-RequestStop == /\ phase = "Requesting" /\ phase' = "AwaitingReply"
-               /\ stop' = "Pending"
-               /\ UNCHANGED <<work, evidence, accepted, stopped, receipt>>
+Record == /\ phase = "Drained" /\ receipt' = "Stopping" /\ phase' = "Recorded"
+          /\ UNCHANGED <<gw, work, lost, vm, req, woke>>
+RecordFails == /\ phase = "Drained" /\ phase' = "Reopening"
+               /\ UNCHANGED <<gw, work, lost, vm, req, receipt, woke>>
 
-ProviderAccepted == /\ phase = "AwaitingReply" /\ phase' = "Recording"
-                    /\ accepted' = TRUE
-                    /\ UNCHANGED <<work, evidence, stop, stopped, receipt>>
+Request == /\ phase = "Recorded" /\ req = "None"
+           /\ req' = "Live" /\ phase' = "Settling"
+           /\ UNCHANGED <<gw, work, lost, vm, receipt, woke>>
 
-ProviderError == /\ phase = "AwaitingReply" /\ phase' = "Failed"
-                 /\ stop' \in (IF stop = "Pending" THEN {"Pending", "Refused"} ELSE {stop})
-                 /\ UNCHANGED <<work, evidence, accepted, stopped, receipt>>
+\* The provider: a live request takes effect once, or dies.
+Apply == /\ req = "Live" /\ req' = "Applied"
+         /\ vm' = "Stopped" /\ gw' = "Down" /\ lost' = (lost \/ work) /\ work' = FALSE
+         /\ UNCHANGED <<phase, receipt, woke>>
+Die == /\ req = "Live" /\ req' = "Dead"
+       /\ UNCHANGED <<phase, gw, work, lost, vm, receipt, woke>>
 
-StopEffect == /\ stop = "Pending" /\ stop' = "Settled" /\ stopped' = TRUE
-              /\ UNCHANGED <<phase, work, evidence, accepted, receipt>>
+\* The box gateway's process ends while its VM runs. Nothing starts it
+\* again until the next wake asks the helper to.
+Exit == /\ vm = "Running" /\ gw # "Down"
+        /\ gw' = "Down" /\ work' = FALSE
+           /\ UNCHANGED <<phase, lost, vm, req, receipt, woke>>
 
-Persist == /\ phase = "Recording"
-           /\ receipt' \in {"Running", "Sleeping"}
-           /\ phase' = IF receipt' = "Sleeping" THEN "Auditing" ELSE "Unrecorded"
-           /\ UNCHANGED <<work, evidence, stop, accepted, stopped>>
+\* Settle once the VM reads stopped or the request is past its deadline.
+Settle == /\ phase = "Settling" /\ req # "Live"
+          /\ IF vm = "Stopped"
+               THEN /\ receipt' = "Sleeping" /\ phase' = "Ended"
+               ELSE /\ receipt' = "Running" /\ phase' = "Reopening"
+          /\ UNCHANGED <<gw, work, lost, vm, req, woke>>
 
-Audit == /\ phase = "Auditing" /\ phase' \in {"Done", "AuditFailed"}
-         /\ UNCHANGED <<work, evidence, stop, accepted, stopped, receipt>>
+\* server.reopen; a lost reopen leaves the gateway drained (liveness only:
+\* the next wake reopens it).
+Reopen == /\ phase = "Reopening" /\ phase' = "Ended"
+          /\ gw' = (IF gw = "Down" THEN "Down" ELSE "Open")
+          /\ UNCHANGED <<work, lost, vm, req, receipt, woke>>
+ReopenLost == /\ phase = "Reopening" /\ phase' = "Ended"
+              /\ UNCHANGED <<gw, work, lost, vm, req, receipt, woke>>
 
-Wake == /\ phase \in {"Failed", "Unrecorded", "AuditFailed", "Done"}
-        /\ phase' = "Woke" /\ stopped' = FALSE /\ receipt' = "Running"
-        /\ work' = IF stopped THEN FALSE ELSE work
-        /\ UNCHANGED <<evidence, stop, accepted>>
+\* The box service restarts mid-operation: what it was doing is lost, the
+\* receipt is not. The next sleep or wake of a Stopping box settles first.
+Crash == /\ phase \in {"Drained", "Recorded", "Settling", "Reopening"}
+         /\ phase' = "Ended"
+         /\ UNCHANGED <<gw, work, lost, vm, req, receipt, woke>>
+Resume == /\ phase = "Ended" /\ receipt = "Stopping" /\ phase' = "Settling"
+          /\ UNCHANGED <<gw, work, lost, vm, req, receipt, woke>>
 
-Next == Activity \/ Observe \/ RequestStop \/ ProviderAccepted \/ ProviderError
-        \/ StopEffect \/ Persist \/ Audit \/ Wake
+\* Wake never starts while a stop is unsettled. The helper's status starts
+\* a gateway that is not running, and reopens one that is.
+Wake == /\ phase = "Ended" /\ ~woke /\ receipt # "Stopping"
+        /\ woke' = TRUE /\ phase' = "Woke" /\ receipt' = "Running"
+        /\ vm' = "Running" /\ gw' = "Open"
+        /\ UNCHANGED <<work, lost, req>>
+
+Next == StartWork \/ EndWork \/ Drain \/ DrainLost \/ Record \/ RecordFails
+        \/ Request \/ Apply \/ Die \/ Exit \/ Settle \/ Reopen \/ ReopenLost
+        \/ Crash \/ Resume \/ Wake
 Spec == Init /\ [][Next]_vars
-IdleEvidenceBeforeStop == stop # "None" => evidence = "Idle"
-AcknowledgementBeforeReceipt == receipt = "Sleeping" => accepted
-SuccessRequiresReceipt == phase = "Done" => receipt = "Sleeping"
 
-\* Desired product guarantees. Check separately to reproduce current gaps.
-NoWorkAtStop == stopped => ~work
-PhysicalStopBeforeReceipt == receipt = "Sleeping" => stopped
-NoEarlierStopAfterWake == phase = "Woke" => ~stopped
+TypeOK == /\ gw \in {"Open", "Drained", "Down"} /\ vm \in {"Running", "Stopped"}
+          /\ req \in {"None", "Live", "Dead", "Applied"}
+          /\ receipt \in {"Running", "Stopping", "Sleeping"}
+NoWorkAtStop == ~lost
+StopOnlyWhileDrained == req = "Live" => gw \in {"Drained", "Down"}
+PhysicalStopBeforeReceipt == receipt = "Sleeping" => vm = "Stopped"
+NoEarlierStopAfterWake == woke => vm = "Running"
 =============================================================================

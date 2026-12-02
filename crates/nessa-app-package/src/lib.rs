@@ -3,18 +3,31 @@
 // started only by a process adapter (clippy.toml; CODING_STANDARDS.md gate 9).
 #![cfg_attr(not(test), warn(clippy::disallowed_methods, clippy::disallowed_types))]
 
+mod application;
 mod domain;
 mod infrastructure;
 
+pub use application::desktop_policy::{
+    AppDesktopPolicyEvaluator, DesktopAction, DesktopDecision, DesktopFacts,
+};
 pub use domain::asset_integrity::{verify_asset, AssetIntegrityError, VerifiedAsset};
+pub use domain::desktop::{
+    clip, CallRefusal, DesktopCall, DesktopGrants, DesktopRequest, NoticeRequest, RateWindow, Tag,
+    TrayItem, TrayMenu, MAX_CALL_BYTES, MAX_LABEL_CHARS, MAX_NOTICES_UP, MAX_TAG_BYTES,
+    MAX_TOOLTIP_CHARS, MAX_TRAY_ITEMS, NOTICES_PER_WINDOW, RATE_WINDOW, TRAY_CHANGES_PER_WINDOW,
+};
 pub use domain::static_package::{
     AppServer, PackageError, PackageManifest, RequestedCapability, ServerRuntime, VerifiedPackage,
     MAX_FILES, MAX_MANIFEST_BYTES, MAX_PATH_BYTES,
 };
+pub use infrastructure::cedar::CedarAppDesktopPolicy;
+pub use infrastructure::desktop_call::parse_call;
+pub use infrastructure::grants::{DECISIONS, GRANTS, MAX_GRANTS_BYTES};
 pub use infrastructure::inline::{
-    encode_inline_package, scaffold_inline_package, scaffold_inline_page_package,
+    encode_inline_package, fits_inline, scaffold_inline_package, scaffold_inline_page_package,
     validate_inline_package, verify_inline_package, InlineAsset, InlinePackage, InlineRefusal,
-    ValidationReceipt, MAX_INLINE_PAGE_BYTES,
+    ValidationReceipt, MAX_ENCODED_BYTES, MAX_INLINE_BYTES, MAX_PACKAGE_ASSETS, MAX_PACKAGE_BYTES,
+    MAX_PAGE_BYTES,
 };
 pub use infrastructure::launcher::{
     content_type, launcher_record, read_launcher_record, LauncherRefusal,

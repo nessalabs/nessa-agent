@@ -1,0 +1,56 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Disposable Dictate Close transport probe</title>
+<body>
+<script>
+  const handler = window.webkit.messageHandlers.nessaCloseFixture
+  const post = (name, marker, epoch = 0) => handler.postMessage(`${name}:${marker}:${epoch}`)
+  const marker = Array.from(crypto.getRandomValues(new Uint8Array(16)), (byte) =>
+    byte.toString(16).padStart(2, "0"),
+  ).join("")
+
+  if (window === window.top) {
+    let parkPending = true
+    Object.defineProperty(window, "closeFixtureMarker", { value: () => marker })
+    Object.defineProperty(window, "closeFixturePendingParkMarker", {
+      value: () => parkPending ? marker : "",
+    })
+    Object.defineProperty(window, "closeFixtureStale", {
+      value: (epoch) => post("ack", marker, epoch).then(
+        () => post("stale-unexpectedly-accepted", marker),
+        () => post("stale-rejected", marker, epoch),
+      ),
+    })
+    post("ready", marker).then(async (epoch) => {
+      if (epoch === 2) {
+        const refused = await post("park-acked", marker, epoch).then(
+          () => false,
+          () => true,
+        )
+        if (!refused) return post("early-park-unexpectedly-accepted", marker, epoch)
+      }
+      await post("ack", marker, epoch)
+      post("park", marker, epoch).then(
+        (received) => {
+          parkPending = false
+          return received === epoch
+            ? post("park-acked", marker, epoch)
+            : post("park-wrong-value", marker, epoch)
+        },
+        () => {
+          parkPending = false
+          return post("park-unexpectedly-rejected", marker, epoch)
+        },
+      )
+      const frame = document.createElement("iframe")
+      frame.src = location.href
+      document.body.append(frame)
+    }).catch(() => post("initial-grant-rejected", marker))
+  } else {
+    post("ready", marker).then(
+      () => post("unexpected", marker),
+      () => post("frame-rejected", marker),
+    )
+  }
+</script>
+</body>

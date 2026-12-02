@@ -15,12 +15,20 @@ import { probes as issuesDesktop } from "./probes/issues-desktop.mjs"
 import { probes as issuesAgents } from "./probes/issues-agents.mjs"
 import { probes as issuesGithub } from "./probes/issues-github.mjs"
 import { probes as projectTabs } from "./probes/project-tabs.mjs"
+import { probes as projectChats } from "./probes/project-chats.mjs"
+import { probes as projectTabsSplit } from "./probes/project-tabs-split.mjs"
 import { probes as turnProgress } from "./probes/turn-progress.mjs"
 import { probes as publishFile } from "./probes/publish-file.mjs"
 import { probes as chatDetails } from "./probes/chat-details.mjs"
 import { probes as changesService } from "./probes/changes-service.mjs"
 import { probes as projectPlace } from "./probes/project-place.mjs"
 import { probes as harnessAgentChoice } from "./probes/harness-agent-choice.mjs"
+import { probes as agentSignInEvidence } from "./probes/agent-sign-in-evidence.mjs"
+import { probes as signInRecovery } from "./probes/sign-in-recovery.mjs"
+import { probes as retryRow } from "./probes/retry-row.mjs"
+import { probes as appDesktopGrants } from "./probes/app-desktop-grants.mjs"
+import { probes as appLocalCode } from "./probes/app-local-code.mjs"
+import { probes as appPackageTransfer } from "./probes/app-package-transfer.mjs"
 
 const probes = [
   ...desktop,
@@ -35,12 +43,20 @@ const probes = [
   ...issuesAgents,
   ...issuesGithub,
   ...projectTabs,
+  ...projectChats,
+  ...projectTabsSplit,
   ...turnProgress,
   ...publishFile,
   ...chatDetails,
   ...changesService,
   ...projectPlace,
   ...harnessAgentChoice,
+  ...agentSignInEvidence,
+  ...signInRecovery,
+  ...retryRow,
+  ...appDesktopGrants,
+  ...appLocalCode,
+  ...appPackageTransfer,
 ]
 async function main() {
   const args = process.argv.slice(2)

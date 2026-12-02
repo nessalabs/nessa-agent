@@ -38,8 +38,8 @@ use super::hold_record::{decode, encode, HoldRecord, RecordState};
 use crate::{
     application::{
         AttachmentStore, Confirmation, Discard, HoldClaim, Kept, PortFuture, ReceivedBytes,
-        ReleaseEvidence, ReleaseReport, RemovedBlob, RetiredHold, RetirementEvidence, RevertCause,
-        StagedUpload, StoreUnavailable,
+        ReleaseEvidence, ReleaseReport, ReleaseScope, RemovedBlob, RetiredHold, RetirementEvidence,
+        RevertCause, StagedUpload, StoreUnavailable,
     },
     domain::{ArtifactId, Attachment, Hold, RetiredFrom},
 };
@@ -630,18 +630,18 @@ impl Files {
         &self,
         organization_id: &OrganizationId,
         conversation_id: &ConversationId,
-        only: Option<&Attachment>,
+        scope: ReleaseScope<'_>,
         evidence: &ReleaseEvidence,
     ) -> io::Result<ReleaseReport> {
         let _changes = self.lock()?;
         let mut report = ReleaseReport::default();
         for (path, record) in self.conversation_records(organization_id, conversation_id)? {
-            if let (Some(file), Ok(record)) = (only, &record) {
-                if record.hold.stored() != file {
+            if let Ok(record) = &record {
+                if !scope.covers(record.hold.stored()) {
                     continue;
                 }
             }
-            if only.is_some() && record.is_err() {
+            if matches!(scope, ReleaseScope::Only(_)) && record.is_err() {
                 continue;
             }
             let retired = record.and_then(|record| {
@@ -851,17 +851,22 @@ impl AttachmentStore for LocalAttachmentStore {
         &'a self,
         organization_id: &'a OrganizationId,
         conversation_id: &'a ConversationId,
-        only: Option<&'a Attachment>,
+        scope: ReleaseScope<'a>,
         evidence: &'a ReleaseEvidence,
     ) -> PortFuture<'a, ReleaseReport, StoreUnavailable> {
-        let (organization_id, conversation_id, only, evidence) = (
+        let (organization_id, conversation_id, evidence) = (
             organization_id.clone(),
             conversation_id.clone(),
-            only.cloned(),
             evidence.clone(),
         );
+        let scope = OwnedScope::from(scope);
         Box::pin(self.blocking(move |files| {
-            files.release(&organization_id, &conversation_id, only.as_ref(), &evidence)
+            files.release(
+                &organization_id,
+                &conversation_id,
+                scope.borrowed(),
+                &evidence,
+            )
         }))
     }
 
@@ -992,3 +997,26 @@ impl StagedUpload for LocalStagedUpload {
 #[cfg(test)]
 #[path = "../../tests/store.rs"]
 mod tests;
+
+enum OwnedScope {
+    AllBut(Vec<Attachment>),
+    Only(Attachment),
+}
+
+impl From<ReleaseScope<'_>> for OwnedScope {
+    fn from(scope: ReleaseScope<'_>) -> Self {
+        match scope {
+            ReleaseScope::AllBut(kept) => Self::AllBut(kept.to_vec()),
+            ReleaseScope::Only(file) => Self::Only(file.clone()),
+        }
+    }
+}
+
+impl OwnedScope {
+    fn borrowed(&self) -> ReleaseScope<'_> {
+        match self {
+            Self::AllBut(kept) => ReleaseScope::AllBut(kept),
+            Self::Only(file) => ReleaseScope::Only(file),
+        }
+    }
+}

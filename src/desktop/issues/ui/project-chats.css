@@ -1,0 +1,238 @@
+.project-chats {
+  display: flex;
+  flex: 1;
+  justify-content: center;
+  min-height: 0;
+  padding: 34px 48px 40px;
+  overflow: auto;
+}
+
+.project-chats-in {
+  width: 100%;
+  max-width: 780px;
+}
+
+.project-chats-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+
+.project-chats-title {
+  margin: 0 auto 0 0;
+  font-size: 20px;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+  white-space: nowrap;
+}
+
+.project-chats-search {
+  flex: 0 1 230px;
+}
+
+.project-chats-sort {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: var(--desktop-radius-sm);
+  color: var(--desktop-muted);
+  transition:
+    background-color var(--desktop-fast) ease,
+    color var(--desktop-fast) ease;
+}
+
+.project-chats-sort svg {
+  width: 16px;
+  height: 16px;
+}
+
+.project-chats-sort[data-state="open"] {
+  background: var(--desktop-selected);
+  color: var(--foreground);
+}
+
+.project-chats-sort:focus-visible {
+  outline: var(--desktop-focus-outline);
+  outline-offset: 1px;
+}
+
+.project-chats-new {
+  flex: none;
+  gap: 6px;
+}
+
+.project-chats-new svg {
+  width: 14px;
+  height: 14px;
+}
+
+.project-chats-sort-menu {
+  min-width: 200px;
+}
+
+.project-chats-group {
+  padding-top: 10px;
+}
+
+.project-chats-group [data-slot="group-header"] {
+  padding-inline: 10px;
+}
+
+.project-chats-rows {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.project-chats-item {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 54px;
+}
+
+.project-chats-row {
+  width: 100%;
+  grid-template-areas:
+    "leading title trailing"
+    "leading description trailing";
+  --list-row-gap: 10px;
+  --list-row-lead-gap: 12px;
+  padding: 8px 10px;
+  border-radius: var(--desktop-radius-md);
+  color: var(--foreground);
+  font-size: 13.5px;
+  line-height: 18px;
+  outline: none;
+}
+
+.project-chats-row:focus-visible {
+  outline: var(--desktop-focus-outline);
+  outline-offset: -1px;
+}
+
+.project-chats-row .desktop-list-row-description {
+  margin-top: 1px;
+  color: var(--desktop-muted);
+  font-size: 12.5px;
+  line-height: 17px;
+}
+
+.project-chats-row .desktop-list-row-trailing {
+  align-self: start;
+}
+
+.project-chats-time {
+  min-width: 52px;
+  color: var(--desktop-faint);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.project-chats-empty {
+  padding-top: 64px;
+}
+
+@media (hover: hover) {
+  .project-chats-sort:hover {
+    background: var(--desktop-hover);
+    color: var(--foreground);
+  }
+}
+
+.project-peek {
+  max-width: 900px;
+  margin-inline: auto;
+}
+
+.project-peek-head {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  padding: 4px 0 4px 4px;
+}
+
+.project-peek [data-slot="focus-view-body"] {
+  display: flex;
+  flex-direction: column;
+  padding: 0;
+  overflow: hidden;
+}
+
+.project-peek-words {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.project-peek-title,
+.project-peek-status {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.project-peek-title {
+  font-weight: 600;
+  line-height: 18px;
+}
+
+.project-peek-status {
+  color: var(--desktop-faint);
+  font-size: 12px;
+  line-height: 16px;
+}
+
+.project-peek-status[data-status="needs-you"] {
+  color: var(--foreground);
+}
+
+.project-peek-open {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: var(--desktop-radius-sm);
+  color: var(--foreground);
+  transition:
+    background-color var(--desktop-fast) ease,
+    transform var(--desktop-fast) ease;
+}
+
+.project-peek-open:active {
+  transform: scale(0.94);
+}
+
+.project-peek-open svg {
+  width: 16px;
+  height: 16px;
+}
+
+.project-peek-open:focus-visible {
+  outline: var(--desktop-focus-outline);
+  outline-offset: 1px;
+}
+
+.project-peek-chat {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  border-top: 1px solid var(--issues-line);
+}
+
+@media (hover: hover) {
+  .project-peek-open:hover {
+    background: var(--desktop-hover);
+  }
+}
+
+.project-peek-chat .workspace-pane-header,
+.project-peek-chat .workspace-heading {
+  display: none;
+}

@@ -2,9 +2,9 @@ use super::{
     AttachmentAudit, AttachmentAuditRecord, AttachmentStore, AuditDelivery, AuditUnavailable,
     BeginError, Confirmation, ConversationOwnership, Discard, HoldClaim, ImageNormalizer, Kept,
     NormalizeError, Ownership, OwnershipUnavailable, PublishKept, PublishRecord, PublishedFile,
-    ReceivedBytes, ReleaseCause, ReleaseError, ReleaseEvidence, RetirementEvidence, RevertCause,
-    StagedUpload, StoreUnavailable, TicketSecret, TicketSecrets, UploadBody, UploadError,
-    UploadRejection,
+    ReceivedBytes, ReleaseCause, ReleaseError, ReleaseEvidence, ReleaseScope, RetirementEvidence,
+    RevertCause, StagedUpload, StoreUnavailable, TicketSecret, TicketSecrets, UploadBody,
+    UploadError, UploadRejection,
 };
 use crate::domain::{
     Attachment, Caller, Hold, MediaType, Redemption, RetiredFrom, TicketBook, TicketLifetime,
@@ -1320,7 +1320,19 @@ impl AttachmentService {
     /// Who is letting go is settled before anything is touched. A caller that
     /// cannot be written down changes nothing here.
     pub async fn release(&self, request: ReleaseRequest) -> Result<(), ReleaseError> {
-        self.release_holds(request, None).await.map(|_| ())
+        self.release_holds(request, ReleaseScope::AllBut(&[]))
+            .await
+            .map(|_| ())
+    }
+
+    pub async fn release_all_but(
+        &self,
+        request: ReleaseRequest,
+        kept: &[Attachment],
+    ) -> Result<(), ReleaseError> {
+        self.release_holds(request, ReleaseScope::AllBut(kept))
+            .await
+            .map(|_| ())
     }
 
     /// Let go of the one hold the conversation has on `file`, as
@@ -1331,13 +1343,13 @@ impl AttachmentService {
         request: ReleaseRequest,
         file: &Attachment,
     ) -> Result<bool, ReleaseError> {
-        self.release_holds(request, Some(file)).await
+        self.release_holds(request, ReleaseScope::Only(file)).await
     }
 
     async fn release_holds(
         &self,
         request: ReleaseRequest,
-        only: Option<&Attachment>,
+        scope: ReleaseScope<'_>,
     ) -> Result<bool, ReleaseError> {
         let caller = Caller::new(
             request.principal_id,
@@ -1352,11 +1364,11 @@ impl AttachmentService {
         };
         // Tickets go first, so an upload that has not begun cannot begin after
         // the holds are gone.
-        let withdrawn = match only {
-            None => self
+        let withdrawn = match scope {
+            ReleaseScope::AllBut(_) => self
                 .book()
                 .withdraw(&request.organization_id, &request.conversation_id),
-            Some(_) => Vec::new(),
+            ReleaseScope::Only(_) => Vec::new(),
         };
         // Without a report there is nothing to record about holds. The
         // withdrawn tickets are still gone, and still accounted for below.
@@ -1366,7 +1378,7 @@ impl AttachmentService {
             .release(
                 &request.organization_id,
                 &request.conversation_id,
-                only,
+                scope,
                 &release,
             )
             .await
@@ -1377,10 +1389,10 @@ impl AttachmentService {
         let storage_failures = report.as_ref().map_or(1, |report| report.failures);
         let ours = RetirementEvidence::Release(release.clone());
         let released = report.as_ref().is_some_and(|report| {
-            report.retired.iter().any(|retired| {
-                retired.evidence() == &ours
-                    && only.is_none_or(|file| retired.hold().stored() == file)
-            })
+            report
+                .retired
+                .iter()
+                .any(|retired| retired.evidence() == &ours && scope.covers(retired.hold().stored()))
         });
         let mut records: Vec<_> = withdrawn
             .into_iter()

@@ -1,20 +1,47 @@
-import { optionFacts, type WaitingDecision } from "./waiting-decisions"
+import { optionFacts, type QuestionPage, type WaitingDecision } from "./waiting-decisions"
+import { questionChoicesReady, questionFieldReady } from "../../../conversation"
+import type { QuestionChoice } from "./transcript"
 
-export type ViewerDraft = { readonly choice: number } | { readonly own: string }
+export type ViewerDraft =
+  | { readonly choice: number }
+  | { readonly picks: readonly number[] }
+  | { readonly own: string }
+  | { readonly none: true }
 
 export type SendOutcomeWord = "sent" | "not-asked" | "failed" | "unknown"
 
+export interface ViewerLock {
+  readonly item: string
+  readonly draft: ViewerDraft
+}
+
+/** One answer this viewer saw arrive, for the All done page. */
+export interface ViewerAnswered {
+  readonly item: string
+  readonly sessionId: string
+  readonly agent: string
+  readonly rows: readonly { readonly question: string; readonly answer: string }[]
+}
+
 export interface ViewerState {
+  /** The decision in front, by `ask.askId`: an ask, or one page of a question. */
   readonly front: string | undefined
   readonly place: number
   readonly moved: boolean
   readonly drafts: Readonly<Record<string, ViewerDraft>>
+  /** The pages decided and kept for their question's answer, by page id. */
+  readonly locks: Readonly<Record<string, ViewerLock>>
+  /** What is going to each chat, by session: one item at a time. */
   readonly flights: Readonly<Record<string, string>>
   readonly messages: Readonly<Record<string, SentMessage>>
   readonly failures: Readonly<Record<string, SendOutcomeWord>>
   readonly decided: readonly string[]
   readonly unsure: readonly string[]
-  readonly answered: number
+  /** The questions whose answer going (or gone) declines them. */
+  readonly skips: readonly string[]
+  /** What each answer going says, kept from its send for the All done page. */
+  readonly going: Readonly<Record<string, ViewerAnswered>>
+  readonly answered: readonly ViewerAnswered[]
 }
 
 export interface SentMessage {
@@ -38,26 +65,43 @@ export type ViewerEvent =
       readonly by: 1 | -1
       readonly listed: readonly WaitingDecision[]
     }
+  | {
+      readonly type: "go"
+      readonly askId: string
+      readonly listed: readonly WaitingDecision[]
+    }
   | { readonly type: "listed"; readonly listed: readonly WaitingDecision[] }
   | { readonly type: "draft"; readonly askId: string; readonly draft: ViewerDraft }
   | { readonly type: "undraft"; readonly askId: string }
-  | { readonly type: "released"; readonly askId: string }
+  | {
+      readonly type: "lock"
+      readonly askId: string
+      readonly listed: readonly WaitingDecision[]
+    }
+  | {
+      readonly type: "unlock"
+      readonly askId: string
+      readonly listed: readonly WaitingDecision[]
+    }
+  | { readonly type: "released"; readonly item: string }
   | {
       readonly type: "refused"
-      readonly askId: string
+      readonly item: string
       readonly outcome: Exclude<SendOutcomeWord, "sent">
     }
   | {
       readonly type: "send"
       readonly sessionId: string
-      readonly askId: string
-      readonly message: SentMessage
+      readonly item: string
+      readonly message?: SentMessage
       readonly listed: readonly WaitingDecision[]
+      /** Declines the whole question: it goes whatever was decided. */
+      readonly skip?: true
     }
   | {
       readonly type: "settled"
       readonly sessionId: string
-      readonly askId: string
+      readonly item: string
       readonly outcome: SendOutcomeWord
       readonly listed: readonly WaitingDecision[]
     }
@@ -67,12 +111,15 @@ const unopened: ViewerState = {
   place: 0,
   moved: false,
   drafts: {},
+  locks: {},
   flights: {},
   messages: {},
   failures: {},
   decided: [],
   unsure: [],
-  answered: 0,
+  skips: [],
+  going: {},
+  answered: [],
 }
 
 export function openViewer(
@@ -89,14 +136,17 @@ function opened(
   on: ViewerTarget | undefined,
 ): ViewerState {
   const shown = shownOf(state, listed)
-  const byAsk = shown.find(
+  const byAsk = shown.findIndex(
     (each) => on?.askId !== undefined && each.ask.askId === on.askId,
   )
-  const found = shown.findIndex(
-    (each) => each.sessionId === (byAsk?.sessionId ?? on?.sessionId),
+  const byItem = shown.findIndex(
+    (each) => on?.askId !== undefined && each.item === on.askId && !locked(state, each),
   )
-  const place = Math.max(0, found)
-  return { ...state, front: shown[place]?.sessionId, place, moved: false }
+  const bySession = shown.findIndex(
+    (each) => on?.sessionId !== undefined && each.sessionId === on.sessionId,
+  )
+  const found = [byAsk, byItem, bySession].find((index) => index >= 0) ?? 0
+  return { ...state, front: shown[found]?.ask.askId, place: found, moved: false }
 }
 
 export function shownOf(
@@ -105,7 +155,7 @@ export function shownOf(
 ): readonly WaitingDecision[] {
   if (state.decided.length === 0) return listed
   const decided = new Set(state.decided)
-  return listed.filter((each) => !decided.has(each.ask.askId))
+  return listed.filter((each) => !decided.has(each.item))
 }
 
 export function frontIndex(
@@ -113,7 +163,7 @@ export function frontIndex(
   shown: readonly WaitingDecision[],
 ): number {
   if (shown.length === 0) return -1
-  const found = shown.findIndex((each) => each.sessionId === state.front)
+  const found = shown.findIndex((each) => each.ask.askId === state.front)
   return found >= 0 ? found : Math.min(state.place, shown.length - 1)
 }
 
@@ -125,37 +175,228 @@ export function inFront(
   return { shown, index: frontIndex(state, shown) }
 }
 
+function going(state: ViewerState, item: string): boolean {
+  return Object.values(state.flights).includes(item)
+}
+
+export function locked(state: ViewerState, decision: WaitingDecision): boolean {
+  return decision.page !== undefined && Object.hasOwn(state.locks, decision.ask.askId)
+}
+
+/** The pages of `item` the list shows, in order: none for an ask. */
+export function pagesOf(
+  listed: readonly WaitingDecision[],
+  item: string,
+): readonly (WaitingDecision & { readonly page: QuestionPage })[] {
+  return listed.filter(
+    (each): each is WaitingDecision & { readonly page: QuestionPage } =>
+      each.item === item && each.page !== undefined,
+  )
+}
+
+/** Every page of `item` is decided and kept: its answer can go whole. */
+export function whole(
+  state: ViewerState,
+  listed: readonly WaitingDecision[],
+  item: string,
+): boolean {
+  return pagesOf(listed, item).every((each) => locked(state, each))
+}
+
 export function canSend(
   state: ViewerState,
   listed: readonly WaitingDecision[],
   sessionId: string,
-  askId: string,
+  item: string,
+): boolean {
+  return (
+    canDecline(state, listed, sessionId, item) &&
+    whole(state, listed, item) &&
+    (pagesOf(listed, item).length === 0 || answerTakes(state, listed, item))
+  )
+}
+
+/** Whether `item` may be answered at all now; declining needs nothing decided. */
+export function canDecline(
+  state: ViewerState,
+  listed: readonly WaitingDecision[],
+  sessionId: string,
+  item: string,
 ): boolean {
   return (
     entryOf(state.flights, sessionId) === undefined &&
-    !state.decided.includes(askId) &&
-    !state.unsure.includes(askId) &&
-    listed.some((each) => each.sessionId === sessionId && each.ask.askId === askId)
+    !state.decided.includes(item) &&
+    !state.unsure.includes(item) &&
+    listed.some((each) => each.sessionId === sessionId && each.item === item)
   )
+}
+
+/** Whether a page's pick can be kept or taken back now: listed, and nothing going for it. */
+function changeable(
+  state: ViewerState,
+  listed: readonly WaitingDecision[],
+  askId: string,
+): WaitingDecision | undefined {
+  const page = listed.find((each) => each.ask.askId === askId && each.page !== undefined)
+  if (!page || going(state, page.item) || state.decided.includes(page.item))
+    return undefined
+  return page
+}
+
+/** Whether `draft` says nothing yet: no pick, or own words still blank. */
+export function blankDraft(page: QuestionPage, draft: ViewerDraft | undefined): boolean {
+  if (draft === undefined || "none" in draft) return true
+  if ("own" in draft) return draft.own.trim() === ""
+  if ("picks" in draft)
+    return !draft.picks.some((at) => page.field.options[at] !== undefined)
+  return page.field.options[draft.choice] === undefined
+}
+
+/**
+ * Whether a page can be decided as drafted. What the agent's field takes is
+ * the shared question rule's to say; a field it does not require can also
+ * be left unanswered, and own words are only offered where it takes them.
+ */
+export function pageReady(page: QuestionPage, draft: ViewerDraft | undefined): boolean {
+  if (blankDraft(page, draft)) return !page.field.required
+  const choice = pageChoice(page, draft as ViewerDraft)
+  if (!choice) return false
+  if (choice.ownWords !== undefined && !page.field.freeText) return false
+  return questionFieldReady(page.field, choice.values)
+}
+
+/**
+ * Whether the page `askId` can be decided now: listed, nothing going, the
+ * draft takes, and, when it is the last page, the whole answer it completes
+ * is one the shared question rule takes.
+ */
+export function canLock(
+  state: ViewerState,
+  listed: readonly WaitingDecision[],
+  askId: string,
+): boolean {
+  const page = changeable(state, listed, askId)
+  const draft = draftOf(state, askId)
+  if (!page?.page || Object.hasOwn(state.locks, askId)) return false
+  if (!pageReady(page.page, draft)) return false
+  const after = {
+    ...state,
+    locks: {
+      ...state.locks,
+      [askId]: { item: page.item, draft: keptDraft(page.page, draft) },
+    },
+  }
+  return !whole(after, listed, page.item) || answerTakes(after, listed, page.item)
+}
+
+/** Whether the answer `item`'s kept pages make is one the shared question rule takes. */
+function answerTakes(
+  state: ViewerState,
+  listed: readonly WaitingDecision[],
+  item: string,
+): boolean {
+  return questionChoicesReady(
+    pagesOf(listed, item).map(({ page }) => page.field),
+    questionAnswer(state, listed, item),
+  )
+}
+
+/** The choice a non-blank draft makes for its page. */
+function pageChoice(page: QuestionPage, draft: ViewerDraft): QuestionChoice | undefined {
+  if ("none" in draft) return undefined
+  if ("own" in draft)
+    return { key: page.field.key, values: [], ownWords: draft.own.trim() }
+  const at = "picks" in draft ? draft.picks : [draft.choice]
+  const values = at.flatMap((index) => {
+    const option = page.field.options[index]
+    return option ? [option.value] : []
+  })
+  return { key: page.field.key, values }
+}
+
+/** What a page keeps once it is decided as `draft`. */
+function keptDraft(page: QuestionPage, draft: ViewerDraft | undefined): ViewerDraft {
+  return draft === undefined || blankDraft(page, draft) ? { none: true } : draft
+}
+
+/** The one answer a whole question's kept pages make, page by page. */
+export function questionAnswer(
+  state: ViewerState,
+  listed: readonly WaitingDecision[],
+  item: string,
+): readonly QuestionChoice[] {
+  return pagesOf(listed, item).flatMap(({ ask, page }) => {
+    const draft = entryOf(state.locks, ask.askId)?.draft
+    const choice = draft === undefined ? undefined : pageChoice(page, draft)
+    return choice ? [choice] : []
+  })
+}
+
+/** A kept or drafted pick in words, as the decided card and the All done page say it. */
+export function pickWords(decision: WaitingDecision, draft: ViewerDraft): string {
+  if ("none" in draft) return "Left unanswered"
+  if ("own" in draft) return draft.own.trim()
+  const at = "picks" in draft ? draft.picks : [draft.choice]
+  return at.flatMap((index) => decision.ask.choices[index]?.label ?? []).join(", ")
+}
+
+function answeredRows(
+  state: ViewerState,
+  listed: readonly WaitingDecision[],
+  sessionId: string,
+  item: string,
+): ViewerAnswered | undefined {
+  const pages = pagesOf(listed, item)
+  const first = listed.find((each) => each.sessionId === sessionId && each.item === item)
+  if (!first) return undefined
+  const rows = state.skips.includes(item)
+    ? [{ question: first.page?.message ?? first.ask.question, answer: "Skipped" }]
+    : pages.length > 0
+      ? pages.map((each) => {
+          const draft = entryOf(state.locks, each.ask.askId)?.draft
+          return {
+            question: each.ask.question,
+            answer: draft ? pickWords(each, draft) : "",
+          }
+        })
+      : [
+          {
+            question: first.ask.question,
+            answer: entryOf(state.messages, item)?.text ?? "",
+          },
+        ]
+  return { item, sessionId, agent: first.agent, rows }
 }
 
 function pinned(state: ViewerState, listed: readonly WaitingDecision[]): ViewerState {
   const shown = shownOf(state, listed)
   const index = frontIndex(state, shown)
-  const front = index >= 0 ? shown[index]?.sessionId : undefined
+  const front = index >= 0 ? shown[index]?.ask.askId : undefined
   return front === state.front && index === state.place
     ? state
     : { ...state, front, place: Math.max(0, index) }
 }
 
+/**
+ * What the window's list no longer names is let go: decided items, and the
+ * pages kept for a question, unless its answer is going.
+ */
 function heldWhileListed(
   state: ViewerState,
   listed: readonly WaitingDecision[],
 ): ViewerState {
-  if (state.decided.length === 0) return state
-  const asked = new Set(listed.map((each) => each.ask.askId))
-  const decided = state.decided.filter((askId) => asked.has(askId))
-  return decided.length === state.decided.length ? state : { ...state, decided }
+  const items = new Set(listed.map((each) => each.item))
+  const decided = state.decided.filter((item) => items.has(item))
+  const kept = Object.entries(state.locks).filter(
+    ([, lock]) => items.has(lock.item) || going(state, lock.item),
+  )
+  const locksChanged = kept.length !== Object.keys(state.locks).length
+  if (decided.length === state.decided.length && !locksChanged) return state
+  return {
+    ...state,
+    decided: decided.length === state.decided.length ? state.decided : decided,
+    locks: locksChanged ? Object.fromEntries(kept) : state.locks,
+  }
 }
 
 export function entryOf<T>(
@@ -171,6 +412,22 @@ function without<T>(record: Readonly<Record<string, T>>, key: string) {
   return rest
 }
 
+/** After deciding the page in front, the next shown one still open, else stay. */
+function onward(state: ViewerState, listed: readonly WaitingDecision[]): ViewerState {
+  const shown = shownOf(state, listed)
+  const index = frontIndex(state, shown)
+  if (index < 0) return state
+  const open = (each: WaitingDecision) => !locked(state, each)
+  const after = shown.findIndex((each, at) => at > index && open(each))
+  const next = after >= 0 ? after : shown.findIndex(open)
+  if (next < 0 || next === index) return state
+  return { ...state, front: shown[next]?.ask.askId, place: next, moved: true }
+}
+
+function draftOf(state: ViewerState, askId: string): ViewerDraft | undefined {
+  return entryOf(state.drafts, askId)
+}
+
 export function viewerReducer(state: ViewerState, event: ViewerEvent): ViewerState {
   switch (event.type) {
     case "open":
@@ -178,65 +435,139 @@ export function viewerReducer(state: ViewerState, event: ViewerEvent): ViewerSta
     case "listed":
       return pinned(heldWhileListed(state, event.listed), event.listed)
     case "released":
-      return state.decided.includes(event.askId)
-        ? { ...state, decided: state.decided.filter((each) => each !== event.askId) }
+      return state.decided.includes(event.item)
+        ? { ...state, decided: state.decided.filter((each) => each !== event.item) }
         : state
     case "undraft":
-      return Object.values(state.flights).includes(event.askId)
+      return going(state, itemOfDraft(state, event.askId))
         ? state
         : { ...state, drafts: without(state.drafts, event.askId) }
     case "refused":
-      return entryOf(state.failures, event.askId) === event.outcome
+      return entryOf(state.failures, event.item) === event.outcome
         ? state
-        : { ...state, failures: { ...state.failures, [event.askId]: event.outcome } }
+        : { ...state, failures: { ...state.failures, [event.item]: event.outcome } }
     case "step": {
       const at = pinned(state, event.listed)
       const shown = shownOf(at, event.listed)
       const index = frontIndex(at, shown)
       const next = Math.min(Math.max(index + event.by, 0), shown.length - 1)
       if (index < 0 || next === index) return at
-      return { ...at, front: shown[next]?.sessionId, place: next, moved: true }
+      return { ...at, front: shown[next]?.ask.askId, place: next, moved: true }
     }
-    case "draft":
-      return Object.values(state.flights).includes(event.askId)
-        ? state
-        : { ...state, drafts: { ...state.drafts, [event.askId]: event.draft } }
-    case "send":
-      if (!canSend(state, event.listed, event.sessionId, event.askId)) return state
+    case "go": {
+      const shown = shownOf(state, event.listed)
+      const next = shown.findIndex((each) => each.ask.askId === event.askId)
+      if (next < 0 || shown[next]?.ask.askId === state.front) return state
+      return { ...state, front: event.askId, place: next, moved: true }
+    }
+    case "draft": {
+      const page = Object.hasOwn(state.locks, event.askId)
+      if (page || going(state, itemOfDraft(state, event.askId))) return state
+      return { ...state, drafts: { ...state.drafts, [event.askId]: event.draft } }
+    }
+    case "lock": {
+      const page = changeable(state, event.listed, event.askId)
+      const draft = draftOf(state, event.askId)
+      if (!page?.page || !canLock(state, event.listed, event.askId)) return state
+      const locks = {
+        ...state.locks,
+        [event.askId]: { item: page.item, draft: keptDraft(page.page, draft) },
+      }
+      return onward(
+        {
+          ...pinned(state, event.listed),
+          locks,
+          drafts: without(state.drafts, event.askId),
+        },
+        event.listed,
+      )
+    }
+    case "unlock": {
+      const page = changeable(state, event.listed, event.askId)
+      const lock = entryOf(state.locks, event.askId)
+      if (!page || !lock) return state
       return {
         ...state,
-        flights: { ...state.flights, [event.sessionId]: event.askId },
-        messages: { ...state.messages, [event.askId]: event.message },
-        failures: without(state.failures, event.askId),
+        locks: without(state.locks, event.askId),
+        drafts: { ...state.drafts, [event.askId]: lock.draft },
       }
+    }
+    case "send": {
+      if (
+        event.skip
+          ? !canDecline(state, event.listed, event.sessionId, event.item) ||
+            pagesOf(event.listed, event.item).length === 0
+          : !canSend(state, event.listed, event.sessionId, event.item)
+      )
+        return state
+      const skips = event.skip
+        ? [...state.skips, event.item]
+        : state.skips.filter((each) => each !== event.item)
+      const messages = event.message
+        ? { ...state.messages, [event.item]: event.message }
+        : state.messages
+      const record = answeredRows(
+        { ...state, skips, messages },
+        event.listed,
+        event.sessionId,
+        event.item,
+      )
+      return {
+        ...state,
+        skips,
+        going: record ? { ...state.going, [event.item]: record } : state.going,
+        flights: { ...state.flights, [event.sessionId]: event.item },
+        messages,
+        failures: without(state.failures, event.item),
+      }
+    }
     case "settled": {
-      if (entryOf(state.flights, event.sessionId) !== event.askId) return state
+      if (entryOf(state.flights, event.sessionId) !== event.item) return state
       const at = pinned(state, event.listed)
       const shown = shownOf(at, event.listed)
       const index = frontIndex(at, shown)
-      const onIt = index >= 0 && shown[index]?.ask.askId === event.askId
+      const onIt = index >= 0 && shown[index]?.item === event.item
       const flights = without(at.flights, event.sessionId)
       if (event.outcome !== "sent")
-        return {
-          ...at,
-          flights,
-          failures: { ...at.failures, [event.askId]: event.outcome },
-          unsure: event.outcome === "unknown" ? [...at.unsure, event.askId] : at.unsure,
-        }
-      const stillListed = event.listed.some((each) => each.ask.askId === event.askId)
-      const decided = stillListed ? [...at.decided, event.askId] : at.decided
-      const after = { ...at, flights, decided, answered: at.answered + 1 }
+        return heldWhileListed(
+          {
+            ...at,
+            flights,
+            going: without(at.going, event.item),
+            failures: { ...at.failures, [event.item]: event.outcome },
+            unsure: event.outcome === "unknown" ? [...at.unsure, event.item] : at.unsure,
+          },
+          event.listed,
+        )
+      const stillListed = event.listed.some((each) => each.item === event.item)
+      const decided = stillListed ? [...at.decided, event.item] : at.decided
+      const record = entryOf(at.going, event.item)
+      const answered = record ? [...at.answered, record] : at.answered
+      const going = without(at.going, event.item)
+      const after = heldWhileListed(
+        { ...at, flights, decided, answered, going },
+        event.listed,
+      )
       if (!onIt) return pinned(after, event.listed)
       const left = shownOf(after, event.listed)
       const next = Math.min(index, left.length - 1)
       return {
         ...after,
-        front: next >= 0 ? left[next]?.sessionId : undefined,
+        front: next >= 0 ? left[next]?.ask.askId : undefined,
         place: Math.max(0, next),
         moved: true,
       }
     }
   }
+}
+
+/**
+ * The item a draft's answer goes to, as far as the viewer knows: a page's
+ * question once it was kept, otherwise the ask itself. A draft is never
+ * changed while that answer is going.
+ */
+function itemOfDraft(state: ViewerState, askId: string): string {
+  return entryOf(state.locks, askId)?.item ?? askId
 }
 
 export function fitsInline(ask: WaitingDecision["ask"]): boolean {

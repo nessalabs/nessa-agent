@@ -6,6 +6,7 @@ import {
   type Agent37SaveParams,
   type Agent37Status,
 } from "../generated/product.js"
+import { checkedRequests } from "./checked-requests.js"
 
 /** The saved Agent37 workspace. Status never contains a key. */
 export type Agent37Api = {
@@ -19,23 +20,12 @@ export type Agent37Api = {
    * going to Agent37, they go to Boat again. */
   disconnect(): Promise<Agent37Status>
 }
-export function agent37Status(value: unknown): Agent37Status {
-  if (typeof value !== "object" || value === null || Array.isArray(value))
+/** What the schema cannot say about a status: a template only while connected. */
+function agent37Status(value: unknown): Agent37Status {
+  const status = value as Agent37Status
+  if ((status.state === "connected") !== (status.template !== undefined))
     throw new TypeError("Invalid Agent37 status")
-  const item = value as Record<string, unknown>
-  const own = (name: string) => (Object.hasOwn(item, name) ? item[name] : undefined)
-  const state = own("state")
-  const template = own("template")
-  if (state === "locked" || state === "disconnected") {
-    if (Object.keys(item).length === 1) return { state }
-  } else if (
-    state === "connected" &&
-    Object.keys(item).length === 2 &&
-    typeof template === "string" &&
-    template.length > 0
-  )
-    return { state, template }
-  throw new TypeError("Invalid Agent37 status")
+  return status
 }
 /** Redacted Agent37 setup failure. Provider diagnostics and secret parameters are discarded. */
 export class NessaAgent37Error extends Error {
@@ -49,7 +39,8 @@ export class NessaAgent37Error extends Error {
     this.refusal = refusal
   }
 }
-export function createAgent37Api(session: RpcRequester): Agent37Api {
+export function createAgent37Api(port: RpcRequester): Agent37Api {
+  const session = checkedRequests(port)
   const call = async <T>(
     method: string,
     params: Record<string, unknown>,

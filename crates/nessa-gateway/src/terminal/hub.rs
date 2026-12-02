@@ -44,6 +44,9 @@ struct Hub {
     /// Connections that asked for the list, by connection id, with the
     /// counter that tells each one the list changed.
     links: HashMap<u64, (TerminalOwner, Arc<watch::Sender<u64>>)>,
+    /// Set while the box service puts this gateway to sleep: no terminal
+    /// opens until it is reopened.
+    closed: bool,
 }
 
 /// What keeps programs across restarts (OSC 7577): where records and
@@ -268,6 +271,22 @@ impl TerminalHub {
             .count()
     }
 
+    /// Close to new terminals when none is open, in the same step that
+    /// counts them, for a cloud box going to sleep (`server.drain`).
+    pub fn close_if_idle(&self) -> bool {
+        let mut hub = self.lock();
+        if hub.terminals.iter().any(|live| live.entry.ended.is_none()) {
+            return false;
+        }
+        hub.closed = true;
+        true
+    }
+
+    /// Take new terminals again (`server.reopen`).
+    pub fn reopen(&self) {
+        self.lock().closed = false;
+    }
+
     fn reserve(
         &self,
         request: &OpenRequest,
@@ -318,6 +337,9 @@ impl TerminalHub {
             .find(|live| live.owner == request.owner && live.entry.request_id == request.request_id)
         {
             return Ok(Reserved::Existing(live.entry.clone()));
+        }
+        if hub.closed {
+            return Err(TerminalError::Unavailable);
         }
         if hub
             .terminals

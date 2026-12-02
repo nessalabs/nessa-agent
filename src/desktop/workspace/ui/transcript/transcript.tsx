@@ -465,7 +465,12 @@ export const Transcript = memo(function Transcript({
             />
           ) : null}
           {recoveryShown && provider ? (
-            <ProviderSignIn key={provider} provider={provider} />
+            <ProviderSignIn
+              key={provider}
+              provider={provider}
+              sessionId={sessionId}
+              refusedText={transcript?.authenticationRefusalText}
+            />
           ) : null}
           {transcript?.interactionNotice ? (
             <p

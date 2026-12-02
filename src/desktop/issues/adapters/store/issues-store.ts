@@ -33,6 +33,7 @@ export {
   type KnownSource,
 } from "./issues-slice"
 export {
+  selectChatsSort,
   selectCreating,
   selectIssuesShown,
   selectProjectTabs,

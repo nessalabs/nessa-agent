@@ -269,3 +269,27 @@ fn composition_preserves_uncertain_pre_admission_reconciliation_ownership() {
     guard.release().unwrap();
     assert_eq!(releases.load(Ordering::SeqCst), 1);
 }
+
+#[test]
+fn every_agent_launches_from_its_pins_on_every_platform_they_name() {
+    // A pin file this build refuses leaves that agent "not configured" on every
+    // gateway, Macs and cloud boxes alike, with nothing the person can do.
+    for agent in AgentId::ALL.iter().copied() {
+        let name = AgentName::parse(agent.name()).expect("a plain agent name");
+        let releases = releases_for(&name)
+            .unwrap_or_else(|error| panic!("{}'s pins do not parse: {error}", agent.name()));
+        for release in &releases {
+            let host = HostPlatform::new(
+                release.platform().clone(),
+                release.requirements().libc(),
+                release.requirements().avx2(),
+            );
+            assert!(
+                matches!(supports_installed_launch(agent, &host), Ok(true)),
+                "{} cannot launch on {}",
+                agent.name(),
+                release.platform()
+            );
+        }
+    }
+}

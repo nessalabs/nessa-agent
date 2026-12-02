@@ -251,6 +251,21 @@ pub trait StagedUpload: Send {
     fn keep(self: Box<Self>, hold: Hold) -> PortFuture<'static, Kept, StoreUnavailable>;
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ReleaseScope<'a> {
+    AllBut(&'a [Attachment]),
+    Only(&'a Attachment),
+}
+
+impl ReleaseScope<'_> {
+    pub fn covers(&self, file: &Attachment) -> bool {
+        match self {
+            Self::AllBut(kept) => !kept.contains(file),
+            Self::Only(only) => *only == file,
+        }
+    }
+}
+
 /// Content-addressed bytes and the conversations holding them.
 pub trait AttachmentStore: Send + Sync {
     /// Whether the conversation keeps exactly this stored file, usably, bytes
@@ -299,7 +314,7 @@ pub trait AttachmentStore: Send + Sync {
         &'a self,
         organization_id: &'a OrganizationId,
         conversation_id: &'a ConversationId,
-        only: Option<&'a Attachment>,
+        scope: ReleaseScope<'a>,
         evidence: &'a ReleaseEvidence,
     ) -> PortFuture<'a, ReleaseReport, StoreUnavailable>;
     /// At most `limit` bytes of the stored file with this digest, by content

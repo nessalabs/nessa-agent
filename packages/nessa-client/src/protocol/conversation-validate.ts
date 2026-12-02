@@ -70,7 +70,6 @@ export const conversationIdPattern = new RegExp(bounds.conversationIdPattern)
 /** A pending review's deadline: the wait, when it is due, the outcome, and whether that refusal stops the turn. */
 function deadlineOf(value: unknown) {
   const deadline = record(value)
-  exact(deadline, ["waitMs", "dueAtMs", "effect", "reason", "stopsTurn"])
   const waitMs = deadline.waitMs
   if (
     typeof waitMs !== "number" ||
@@ -95,11 +94,6 @@ function record(value: unknown): Record<string, unknown> {
   if (!value || typeof value !== "object" || Array.isArray(value))
     throw new Error("Invalid conversation response")
   return value as Record<string, unknown>
-}
-function exact(item: Record<string, unknown>, keys: readonly string[]) {
-  const allowed = new Set(keys)
-  if (Object.keys(item).some((key) => !allowed.has(key)))
-    throw new Error("Conversation response has unknown fields")
 }
 function text(
   item: Record<string, unknown>,
@@ -145,7 +139,6 @@ function messageAppKey(value: unknown, what: string): string {
   if (!value || typeof value !== "object" || Array.isArray(value))
     throw new Error(`Invalid ${what}`)
   const app = value as Record<string, unknown>
-  exact(app, ["executionId", "toolId", "server", "tool"])
   identity(app, "executionId")
   identity(app, "toolId")
   if (
@@ -160,7 +153,6 @@ function messageAppKey(value: unknown, what: string): string {
 function agentSourceKey(value: unknown, what: string): string {
   if (value === undefined) return ""
   const source = record(value)
-  exact(source, ["conversationId", "executionId"])
   const conversation = identity(source, "conversationId")
   const execution = identity(source, "executionId")
   if (!conversationIdPattern.test(conversation) || !execution)
@@ -181,7 +173,6 @@ export function conversationId(
   expected: string,
 ): { conversationId: string } {
   const item = record(value)
-  exact(item, ["conversationId"])
   if (identity(item, "conversationId") !== expected)
     throw new Error("Conversation response belongs to another conversation")
   return { conversationId: expected }
@@ -194,19 +185,6 @@ export const reviewKeyPattern = /^[0-9a-f]{32}$/
  */
 export function conversationPermission(value: unknown): ConversationPermission {
   const permission = record(value)
-  exact(permission, [
-    "review",
-    "executionId",
-    "permissionId",
-    "toolId",
-    "title",
-    "options",
-    "toolName",
-    "argumentsJson",
-    "origin",
-    "ask",
-    "deadline",
-  ])
   if (!reviewKeyPattern.test(text(permission, "review", 32)))
     throw new Error("Invalid conversation review key")
   for (const key of ["executionId", "permissionId", "toolId"]) identity(permission, key)
@@ -216,7 +194,6 @@ export function conversationPermission(value: unknown): ConversationPermission {
   oneOf(ask, Object.values(ConversationPermissionAsk))
   // Who asked: the agent, or an MCP App naming the tool it asked to call.
   const origin = record(permission.origin)
-  exact(origin, ["kind", "server", "tool"])
   const kind = text(origin, "kind", 16)
   oneOf(kind, ["harness", "app"])
   if (kind === "app") {
@@ -239,7 +216,6 @@ export function conversationPermission(value: unknown): ConversationPermission {
   if (!options.length) throw new Error("Permission response has no choices")
   const ids = new Set<string>()
   for (const option of options) {
-    exact(option, ["id", "label", "effect"])
     const id = identity(option, "id")
     if (ids.has(id)) throw new Error("Permission response repeats an option")
     ids.add(id)
@@ -258,7 +234,6 @@ export function conversationPermission(value: unknown): ConversationPermission {
  */
 export function conversationQuestion(value: unknown): ConversationQuestion {
   const question = record(value)
-  exact(question, ["question", "executionId", "questionId", "message", "questions"])
   if (!reviewKeyPattern.test(text(question, "question", 32)))
     throw new Error("Invalid conversation question key")
   for (const key of ["executionId", "questionId"]) identity(question, key)
@@ -267,15 +242,6 @@ export function conversationQuestion(value: unknown): ConversationQuestion {
   if (!asked.length) throw new Error("Question response asks nothing")
   const keys = new Set<string>()
   for (const one of asked) {
-    exact(one, [
-      "key",
-      "prompt",
-      "header",
-      "multiSelect",
-      "freeText",
-      "required",
-      "options",
-    ])
     const key = identity(one, "key")
     if (keys.has(key)) throw new Error("Question repeats a key")
     keys.add(key)
@@ -288,7 +254,6 @@ export function conversationQuestion(value: unknown): ConversationQuestion {
     if (!options.length) throw new Error("Question offers no answers")
     const values = new Set<string>()
     for (const option of options) {
-      exact(option, ["value", "label", "description"])
       const value = text(option, "value", 1024)
       if (values.has(value)) throw new Error("Question repeats an answer")
       values.add(value)
@@ -312,7 +277,6 @@ export function permissionReviewRange(
   totalBytes?: number,
 ): { totalBytes: number; bytes: Uint8Array } {
   const item = record(value)
-  exact(item, ["offset", "totalBytes", "data"])
   if (item.offset !== offset) throw new Error("Review response is for another range")
   const total = item.totalBytes
   if (
@@ -335,7 +299,6 @@ export function conversationPeek(
   expected: string,
 ): ConversationPeekResult {
   const item = record(value)
-  exact(item, ["conversationId", "executionId"])
   if (identity(item, "conversationId") !== expected)
     throw new Error("Conversation response belongs to another conversation")
   const executionId = item.executionId === null ? null : text(item, "executionId", 256)
@@ -349,7 +312,6 @@ export function conversationReceipt(
   executionId: string,
 ): ConversationReceipt {
   const item = { ...record(value) }
-  exact(item, ["executionId", "disposition"])
   if (identity(item, "executionId") !== executionId)
     throw new Error("Conversation receipt belongs to another execution")
   const disposition = text(item, "disposition")
@@ -361,7 +323,6 @@ export function conversationCommandReceipt(
   requestId: string,
 ): { requestId: string; stage: string; outcome?: string } {
   const item = record(value)
-  exact(item, ["requestId", "stage", "outcome"])
   if (identity(item, "requestId") !== requestId)
     throw new Error("Conversation receipt belongs to another action")
   oneOf(text(item, "stage"), ["accepted", "attempted", "ready", "settled"])
@@ -382,7 +343,6 @@ export function conversationMutation(
   requestId: string,
 ): ConversationMutationResult {
   const item = record(value)
-  exact(item, ["requestId", "applied"])
   if (identity(item, "requestId") !== requestId)
     throw new Error("Conversation receipt belongs to another action")
   flag(item, "applied")
@@ -394,7 +354,6 @@ export function conversationShareResult(
   requestId: string,
 ): ConversationShareResult {
   const item = record(value)
-  exact(item, ["requestId", "applied", "policyRevision"])
   if (identity(item, "requestId") !== requestId)
     throw new Error("Conversation receipt belongs to another action")
   flag(item, "applied")
@@ -425,7 +384,6 @@ export function conversationApprovalMode(
   requested: ApprovalMode,
 ): ConversationSetApprovalModeResult {
   const item = record(value)
-  exact(item, ["requestId", "mode"])
   if (identity(item, "requestId") !== requestId || text(item, "mode") !== requested)
     throw new Error("Conversation mode result contradicts the requested change")
   return item as unknown as ConversationSetApprovalModeResult
@@ -438,7 +396,6 @@ export function conversationUsageLimitAutoContinue(
   requested: boolean,
 ): ConversationSetUsageLimitAutoContinueResult {
   const item = record(value)
-  exact(item, ["requestId", "enabled"])
   if (identity(item, "requestId") !== requestId || item.enabled !== requested)
     throw new Error(
       "Conversation usage-limit preference contradicts the requested change",
@@ -452,7 +409,6 @@ export function conversationModel(
   requested: string,
 ): ConversationSetModelResult {
   const item = record(value)
-  exact(item, ["requestId", "model", "approvalMode", "effect"])
   if (identity(item, "requestId") !== requestId || text(item, "model") !== requested)
     throw new Error("Conversation model result contradicts the requested change")
   oneOf(text(item, "approvalMode"), ["ask", "auto", "full"])
@@ -477,32 +433,12 @@ function transcriptTurns(item: Record<string, unknown>, targetsListed: boolean) 
   const toolPartIds = new Set<string>()
   const noticePartIds = new Set<string>()
   for (const [index, message] of messages.entries()) {
-    exact(message, [
-      "executionId",
-      "userText",
-      "retried",
-      "attachments",
-      "uploads",
-      "files",
-      "app",
-      "agent",
-      "status",
-      "error",
-      "steeringTarget",
-      "authenticationRequired",
-      "requiredWorkFailed",
-      "usageLimit",
-      "parts",
-      "steeringOffset",
-      "startsAt",
-    ])
     const executionId = identity(message, "executionId")
     // Only the first turn listed can start partway: what comes before it is
     // read as earlier turns.
     if (message.startsAt !== undefined) {
       if (index !== 0) throw new Error("Conversation turn starts partway after the first")
       const at = record(message.startsAt)
-      exact(at, ["part", "byte"])
       for (const key of ["part", "byte"])
         if (!Number.isSafeInteger(at[key]) || (at[key] as number) < 0)
           throw new Error("Invalid conversation turn start")
@@ -518,7 +454,6 @@ function transcriptTurns(item: Record<string, unknown>, targetsListed: boolean) 
       throw new Error("Conversation authentication refusal requires a failed turn")
     if (message.usageLimit !== undefined) {
       const limit = record(message.usageLimit)
-      exact(limit, ["provider", "recovery", "resetsAtMs", "autoResuming"])
       oneOf(text(limit, "provider"), ["claude", "codex"])
       const recovery = text(limit, "recovery")
       oneOf(recovery, ["timed_reset", "user_action", "unknown"])
@@ -561,15 +496,6 @@ function transcriptTurns(item: Record<string, unknown>, targetsListed: boolean) 
       throw new Error("Invalid steering offset")
     let previousOffset = -1
     for (const part of items(message, "parts", 4096)) {
-      exact(part, [
-        "offset",
-        "kind",
-        "text",
-        "toolId",
-        "noticeId",
-        "noticeKind",
-        "messageId",
-      ])
       if (!Number.isSafeInteger(part.offset) || (part.offset as number) <= previousOffset)
         throw new Error("Invalid part order")
       previousOffset = part.offset as number
@@ -617,6 +543,31 @@ function transcriptTurns(item: Record<string, unknown>, targetsListed: boolean) 
     // Present only on a turn the gateway sent again for the person, and then true.
     if (message.retried !== undefined && message.retried !== true)
       throw new Error("Conversation retried mark is not true")
+    // A turn sent again names the turn it carries on; only such a turn does.
+    if (message.resumedFrom !== undefined) {
+      if (message.retried !== true)
+        throw new Error("Conversation resumedFrom is on a first try")
+      identity(message, "resumedFrom")
+    }
+    if (
+      message.resumeAttempt !== undefined &&
+      (message.resumedFrom === undefined ||
+        typeof message.resumeAttempt !== "number" ||
+        !Number.isSafeInteger(message.resumeAttempt) ||
+        message.resumeAttempt < 1 ||
+        message.resumeAttempt > 255)
+    )
+      throw new Error("Conversation resumeAttempt is invalid")
+    if (message.retryOwed !== undefined && message.retryOwed !== true)
+      throw new Error("Conversation retryOwed mark is not true")
+    if (
+      message.retryAtMs !== undefined &&
+      (message.retryOwed !== true ||
+        typeof message.retryAtMs !== "number" ||
+        !Number.isSafeInteger(message.retryAtMs) ||
+        message.retryAtMs < 0)
+    )
+      throw new Error("Conversation retryAtMs is invalid")
     const status = text(message, "status")
     oneOf(status, [
       "queued",
@@ -696,23 +647,6 @@ function transcriptTools(
   // One execution runs in one process, so its tools share that start's choice.
   const executionHooks = new Map<string, string>()
   for (const tool of items(item, "tools", 128)) {
-    exact(tool, [
-      "executionId",
-      "toolId",
-      "title",
-      "kind",
-      "status",
-      "details",
-      "input",
-      "mcp",
-      "structuredContent",
-      "backgroundTaskId",
-      "nativeHooks",
-      "startedAtMs",
-      "endedAtMs",
-      "changes",
-      "changesCut",
-    ])
     // Absent when the process start the call ran under recorded no choice.
     if (Object.hasOwn(tool, "nativeHooks")) {
       const nativeHooks = text(tool, "nativeHooks", 3)
@@ -753,7 +687,6 @@ function transcriptTools(
     // are valid is the SDK's rule, and only the published bound is checked here.
     if (tool.mcp !== undefined) {
       const mcp = record(tool.mcp)
-      exact(mcp, ["server", "tool", "resourceUri", "argumentsJson"])
       text(mcp, "server", bounds.maxMcpNameBytes, false)
       text(mcp, "tool", bounds.maxMcpNameBytes, false)
       // The UI the gateway read from the server itself; which URIs are valid is
@@ -784,7 +717,6 @@ function transcriptTools(
     // reported none. Each side is cut to its bound, and says so.
     if (tool.changes !== undefined) {
       for (const change of items(tool, "changes", 16)) {
-        exact(change, ["path", "before", "after", "cut"])
         text(change, "path", 4096, false)
         if (change.before !== undefined) text(change, "before", 7000)
         text(change, "after", 7000)
@@ -811,40 +743,6 @@ function transcriptTools(
 
 export function conversationView(value: unknown, expected: string): ConversationView {
   const item = record(value)
-  exact(item, [
-    "conversationId",
-    "revision",
-    "serverNowMs",
-    "messages",
-    "pending",
-    "permissions",
-    "questions",
-    "tools",
-    "capabilities",
-    "lifecycle",
-    "truncated",
-    "earlier",
-    "interactionViewError",
-    "queueComplete",
-    "transcriptState",
-    "runtime",
-    "setup",
-    "lease",
-    "artifacts",
-    "artifactsTotal",
-    "notes",
-    "unreadable",
-    "unreadableTruncated",
-    "usageLimitAutoContinue",
-    "handoffs",
-    "title",
-    "approvalMode",
-    "approvalModes",
-    "approvalModeChange",
-    "modelChange",
-    "modelChangeEffect",
-    "model",
-  ])
   if (identity(item, "conversationId") !== expected)
     throw new Error("Conversation response belongs to another conversation")
   identity(item, "revision")
@@ -873,7 +771,6 @@ export function conversationView(value: unknown, expected: string): Conversation
     throw new Error("Conversation mode is unavailable for its model")
   if (item.approvalModeChange !== undefined) {
     const change = record(item.approvalModeChange)
-    exact(change, ["requestId", "requestedMode", "status"])
     identity(change, "requestId")
     const requested = text(change, "requestedMode", 4, false)
     if (!offeredModes.some((choice) => choice.id === requested))
@@ -882,7 +779,6 @@ export function conversationView(value: unknown, expected: string): Conversation
   }
   if (item.modelChange !== undefined) {
     const change = record(item.modelChange)
-    exact(change, ["requestId", "requestedModel", "status"])
     identity(change, "requestId")
     text(change, "requestedModel", 256, false)
     oneOf(text(change, "status"), ["changing", "recovery_required"])
@@ -905,16 +801,6 @@ export function conversationView(value: unknown, expected: string): Conversation
   } = transcriptTurns(item, !item.truncated && !item.earlier)
   const pendingIds = new Set<string>()
   for (const pending of items(item, "pending", 128)) {
-    exact(pending, [
-      "executionId",
-      "text",
-      "attachments",
-      "files",
-      "uploads",
-      "app",
-      "agent",
-      "mode",
-    ])
     const executionId = identity(pending, "executionId")
     if (pendingIds.has(executionId))
       throw new Error("Conversation response repeats a pending execution")
@@ -959,20 +845,11 @@ export function conversationView(value: unknown, expected: string): Conversation
   }
   // Each waiting question is listed by a small entry under its key: all it
   // asks is read with `questionReview` and checked there.
-  const questionKeys = new Set<string>()
-  for (const entry of items(item, "questions", bounds.maxOpenQuestions)) {
-    exact(entry, ["question", "message"])
-    const key = text(entry, "question", 32)
-    if (!reviewKeyPattern.test(key)) throw new Error("Invalid conversation question key")
-    if (questionKeys.has(key)) throw new Error("Conversation response repeats a question")
-    questionKeys.add(key)
-    text(entry, "message", bounds.maxQuestionEntryMessageBytes)
-  }
+  questionEntries(item)
   // Each waiting review is listed by its key alone, small and of one size:
   // what it shows is read with `permissionReview` and checked there.
   const reviewKeys = new Set<string>()
   for (const entry of items(item, "permissions", bounds.maxListedReviews)) {
-    exact(entry, ["review", "origin", "toolName"])
     const key = text(entry, "review", 32)
     if (!reviewKeyPattern.test(key)) throw new Error("Invalid conversation review key")
     if (reviewKeys.has(key)) throw new Error("Conversation response repeats a review")
@@ -983,15 +860,6 @@ export function conversationView(value: unknown, expected: string): Conversation
   const toolIds = transcriptTools(item, toolPartIds, !item.truncated)
   if (item.runtime !== undefined) {
     const runtime = record(item.runtime)
-    exact(runtime, [
-      "model",
-      "provider",
-      "workspace",
-      "agent",
-      "modelName",
-      "contextWindowTokens",
-      "reasoning",
-    ])
     for (const key of ["model", "provider", "workspace"]) text(runtime, key, 4096)
     text(runtime, "agent", 32, false)
     text(runtime, "modelName", 256, false)
@@ -1041,7 +909,6 @@ export function conversationView(value: unknown, expected: string): Conversation
     "imageInput",
     "agentFeatures",
   ]
-  exact(capabilities, capabilityKeys)
   for (const key of capabilityKeys.slice(0, 5)) flag(capabilities, key)
   const confirmed =
     item.transcriptState === "complete" || item.transcriptState === "complete_empty"
@@ -1073,16 +940,13 @@ export function conversationView(value: unknown, expected: string): Conversation
     policyCloseSession: PolicyCloseSessionSupport,
     incomingElicitation: IncomingElicitationSupport,
   } as const
-  exact(features, Object.keys(featureValues))
   for (const [key, values] of Object.entries(featureValues))
     oneOf(text(features, key), Object.values(values))
   const lifecycle = record(item.lifecycle)
-  exact(lifecycle, ["phase", "failure", "evidenceFailure"])
   const phase = text(lifecycle, "phase")
   oneOf(phase, ["absent", "starting", "attached", "failed"])
   const attachmentFailure = (value: unknown) => {
     const failure = record(value)
-    exact(failure, ["code", "message"])
     oneOf(text(failure, "code"), ["audit", "provider", "storage", "cleanup"])
     text(failure, "message", 2048, false)
   }
@@ -1210,14 +1074,12 @@ const leaseShapes = {
 
 /** Getting the conversation's cloud machine ready: its steps, in order. */
 function machineSetup(item: Record<string, unknown>) {
-  exact(item, ["state", "executionId", "steps"])
   if (!word(item, "state", ["running", "ready", "failed"]))
     throw new Error("Invalid conversation setup state")
   if (item.executionId !== undefined) identity(item, "executionId")
   const steps = items(item, "steps", 8)
   if (!steps.length) throw new Error("Invalid conversation setup steps")
   for (const step of steps) {
-    exact(step, ["step", "startedAtMs", "endedAtMs"])
     if (
       !word(step, "step", ["creating", "waking", "installing", "connecting", "starting"])
     )
@@ -1231,18 +1093,6 @@ function machineSetup(item: Record<string, unknown>) {
  * carries, so a lease that contradicts itself is refused rather than shown. */
 function lease(value: unknown) {
   const item = record(value)
-  exact(item, [
-    "state",
-    "revision",
-    "environment",
-    "host",
-    "sandbox",
-    "cause",
-    "cleanup",
-    "refusal",
-    "droppedEvents",
-    "commands",
-  ])
   for (const [key, values] of Object.entries(leaseValues)) {
     const field = item[key]
     if (key !== "state" && field === undefined) continue
@@ -1294,7 +1144,6 @@ const PEER_ENVIRONMENT = /^peer:[0-9a-f]{64}$/
 /** One artifact the view lists: the published shape, closed. The conversation
  * keeps an artifact as one of its uploads, so it is bounded as an upload is. */
 function conversationArtifact(item: Record<string, unknown>) {
-  exact(item, ["executionId", "lease", "name", "digest", "mimeType", "size"])
   if (item.executionId !== undefined) identity(item, "executionId")
   text(item, "lease", 128, false)
   text(item, "name", 255, false)
@@ -1332,7 +1181,6 @@ function noteAccepted(item: Record<string, unknown>) {
 
 /** One record the view could not read: its position, and the turn it follows. */
 function conversationUnreadable(item: Record<string, unknown>): string {
-  exact(item, ["id", "afterExecutionId"])
   const id = text(item, "id", 20, false)
   if (!/^(0|[1-9][0-9]*)$/.test(id)) throw new Error("Invalid conversation unreadable id")
   if (item.afterExecutionId !== undefined) identity(item, "afterExecutionId")
@@ -1344,16 +1192,6 @@ function conversationUnreadable(item: Record<string, unknown>): string {
  * of it and no copied turns, a fork the copied turns and neither agent.
  */
 function conversationHandoff(item: Record<string, unknown>): string {
-  exact(item, [
-    "handoffId",
-    "kind",
-    "atMs",
-    "afterExecutionId",
-    "from",
-    "to",
-    "turns",
-    "omittedTurns",
-  ])
   const id = text(item, "handoffId", 64, false)
   const kind = text(item, "kind")
   oneOf(kind, ["switch", "fork"])
@@ -1365,14 +1203,12 @@ function conversationHandoff(item: Record<string, unknown>): string {
       throw new Error(`Invalid conversation handoff ${key}`)
     if (item[key] === undefined) continue
     const agent = record(item[key])
-    exact(agent, ["agent", "model"])
     if (agent.agent !== undefined) text(agent, "agent", 32, false)
     text(agent, "model", 256, false)
   }
   if (item.turns !== undefined) {
     if (switched) throw new Error("Invalid conversation handoff turns")
     for (const turn of items(item, "turns", 256)) {
-      exact(turn, ["said", "reply", "agent"])
       agentSourceKey(turn.agent, "carried input agent")
       for (const key of ["said", "reply"])
         if (turn[key] !== undefined) text(turn, key, 8192, false)
@@ -1392,24 +1228,12 @@ function conversationHandoff(item: Record<string, unknown>): string {
 
 /** One note the view lists: the published shape, closed. */
 function conversationNote(item: Record<string, unknown>) {
-  exact(item, [
-    "messageId",
-    "text",
-    "acceptedAtMs",
-    "delivery",
-    "deliveryState",
-    "executionId",
-    "retiredReason",
-    "afterExecutionId",
-    "author",
-  ])
   noteAccepted(item)
   text(item, "text", 8192, false)
   oneOf(text(item, "delivery"), ["record_only", "next_turn"])
   noteState(item)
   if (item.afterExecutionId !== undefined) identity(item, "afterExecutionId")
   const author = record(item.author)
-  exact(author, ["kind", "surface", "agent"])
   const kind = text(author, "kind")
   oneOf(kind, ["owner", "grant", "agent"])
   text(author, "surface", 256, false)
@@ -1424,14 +1248,6 @@ export function conversationMessageReceipt(
   requestId: string,
 ): ConversationMessageReceipt {
   const item = record(value)
-  exact(item, [
-    "requestId",
-    "messageId",
-    "acceptedAtMs",
-    "deliveryState",
-    "executionId",
-    "retiredReason",
-  ])
   if (identity(item, "requestId") !== requestId)
     throw new Error("Conversation receipt belongs to another action")
   noteAccepted(item)
@@ -1446,15 +1262,6 @@ export function conversationMessageStatus(
   requestId: string,
 ): ConversationMessageStatusResult {
   const item = record(value)
-  exact(item, [
-    "found",
-    "requestId",
-    "messageId",
-    "acceptedAtMs",
-    "deliveryState",
-    "executionId",
-    "retiredReason",
-  ])
   if (identity(item, "requestId") !== requestId)
     throw new Error("Conversation status belongs to another action")
   flag(item, "found")
@@ -1475,7 +1282,6 @@ export function conversationReorder(
   requestId: string,
 ): ConversationReorderResult {
   const item = record(value)
-  exact(item, ["requestId", "outcome"])
   if (identity(item, "requestId") !== requestId)
     throw new Error("Conversation reorder belongs to another action")
   oneOf(text(item, "outcome"), [
@@ -1498,6 +1304,27 @@ function time(item: Record<string, unknown>, key: string) {
   return value as number
 }
 
+/**
+ * The waiting questions a view or a list row names, each by a small entry
+ * under its own key: all it asks is read with `questionReview` and checked
+ * there.
+ */
+function questionEntries(
+  item: Record<string, unknown>,
+): { question: string; message: string }[] {
+  const questionKeys = new Set<string>()
+  return items(item, "questions", bounds.maxOpenQuestions).map((entry) => {
+    const key = text(entry, "question", 32)
+    if (!reviewKeyPattern.test(key)) throw new Error("Invalid conversation question key")
+    if (questionKeys.has(key)) throw new Error("Conversation response repeats a question")
+    questionKeys.add(key)
+    return {
+      question: key,
+      message: text(entry, "message", bounds.maxQuestionEntryMessageBytes),
+    }
+  })
+}
+
 /** One summary row, for a list and for an observation page. */
 function summaryRow(
   row: Record<string, unknown>,
@@ -1505,19 +1332,6 @@ function summaryRow(
   seen: Set<string>,
   filter: string,
 ): ConversationSummary {
-  exact(row, [
-    "conversationId",
-    "title",
-    "preview",
-    "createdAtMs",
-    "updatedAtMs",
-    "running",
-    "runningSinceMs",
-    "plan",
-    "archived",
-    "channelId",
-    "ask",
-  ])
   const conversationId = identity(row, "conversationId")
   if (!conversationIdPattern.test(conversationId) || seen.has(conversationId))
     throw new Error("Invalid conversation conversationId")
@@ -1547,6 +1361,7 @@ function summaryRow(
     archived: row.archived as boolean,
     ...(Object.hasOwn(row, "channelId") ? { channelId: row.channelId as string } : {}),
     ...(Object.hasOwn(row, "ask") ? { ask: ownerAsk(row.ask) } : {}),
+    ...(Object.hasOwn(row, "questions") ? { questions: questionEntries(row) } : {}),
     ...(since === undefined ? {} : { runningSinceMs: since }),
     ...(Object.hasOwn(row, "plan") ? { plan: planProgress(row.plan) } : {}),
   }
@@ -1554,7 +1369,6 @@ function summaryRow(
 
 function planProgress(value: unknown): ConversationPlanProgress {
   const plan = record(value)
-  exact(plan, ["completed", "inProgress", "total"])
   const [completed, inProgress, total] = [plan.completed, plan.inProgress, plan.total]
   if (
     !Number.isSafeInteger(completed) ||
@@ -1584,21 +1398,9 @@ const madeChannelIdPattern = /^ch_[a-z2-7]{10}$/
  */
 function ownerAsk(value: unknown): OwnerAsk {
   const ask = record(value)
-  exact(ask, [
-    "askId",
-    "question",
-    "choices",
-    "recommended",
-    "reason",
-    "askedAtMs",
-    "access",
-    "summary",
-    "autoPick",
-  ])
   const askId = text(ask, "askId", 32, false)
   if (!/^[0-9a-f]{32}$/.test(askId)) throw new Error("Invalid conversation askId")
   const choices = items(ask, "choices", 4).map((choice) => {
-    exact(choice, ["label", "consequence", "undo", "effort", "pros", "cons"])
     const undo = word(choice, "undo", ["easy", "costly", "no"] as const)
     const effort = word(choice, "effort", ["small", "medium", "large"] as const)
     const pros = lines(choice, "pros")
@@ -1637,13 +1439,35 @@ function ownerAsk(value: unknown): OwnerAsk {
       ? { summary: text(ask, "summary", 200, false) }
       : {}),
     ...(autoPick === undefined ? {} : { autoPick }),
+    ...(Object.hasOwn(ask, "background")
+      ? { background: multiline(ask, "background", 3000) }
+      : {}),
+    ...(Object.hasOwn(ask, "steps") ? { steps: lines(ask, "steps", 6) } : {}),
   }
+}
+
+/** A control character other than a tab or a line break. */
+function controlBesidesLines(character: string): boolean {
+  const code = character.charCodeAt(0)
+  return (code < 0x20 && code !== 0x09 && code !== 0x0a) || code === 0x7f
+}
+
+/** Text of 1 to `max` UTF-8 bytes that may run over lines, as Markdown does. */
+function multiline(item: Record<string, unknown>, key: string, max: number): string {
+  const value = item[key]
+  if (
+    typeof value !== "string" ||
+    !value.trim().length ||
+    utf8.encode(value).byteLength > max ||
+    [...value].some(controlBesidesLines)
+  )
+    throw new Error(`Invalid conversation ${key}`)
+  return value
 }
 
 /** What an access request would raise the chat to, and what that allows. */
 function askAccess(value: unknown): NonNullable<OwnerAsk["access"]> {
   const access = record(value)
-  exact(access, ["mode", "grants"])
   const mode = access.mode
   if (mode !== "auto" && mode !== "full") throw new Error("Invalid conversation access")
   const listed = access.grants
@@ -1665,10 +1489,14 @@ function word<const Word extends string>(
 }
 
 /** A choice's pros or cons, when there: one or two lines of 120 bytes. */
-function lines(item: Record<string, unknown>, key: string): string[] | undefined {
+function lines(
+  item: Record<string, unknown>,
+  key: string,
+  most = 2,
+): string[] | undefined {
   if (!Object.hasOwn(item, key)) return undefined
   const value = item[key]
-  if (!Array.isArray(value) || value.length > 2)
+  if (!Array.isArray(value) || value.length > most)
     throw new Error(`Invalid conversation ${key}`)
   return value.map((line: unknown) => {
     if (typeof line !== "string" || !line.length || utf8.encode(line).byteLength > 120)
@@ -1683,7 +1511,6 @@ function lines(item: Record<string, unknown>, key: string): string[] | undefined
  */
 export function decisionSettings(value: unknown): DecisionSettings {
   const item = record(value)
-  exact(item, ["autoPick", "autoPickAfterSeconds"])
   flag(item, "autoPick")
   const after = item.autoPickAfterSeconds
   if (
@@ -1698,7 +1525,6 @@ export function decisionSettings(value: unknown): DecisionSettings {
 /** Whether `conversation.pauseAutoPick` changed anything. */
 export function pauseAutoPickApplied(value: unknown): boolean {
   const item = record(value)
-  exact(item, ["applied"])
   flag(item, "applied")
   return item.applied as boolean
 }
@@ -1712,10 +1538,8 @@ export function pauseAutoPickApplied(value: unknown): boolean {
  */
 export function conversationDecisions(value: unknown): ConversationDecisionsResult {
   const item = record(value)
-  exact(item, ["decisions"])
   const seen = new Set<string>()
   const decisions = items(item, "decisions", 100).map((entry): OwnerDecision => {
-    exact(entry, ["ask", "outcome", "autoPickPaused", "autoPickDueAtMs"])
     const ask = ownerAsk(entry.ask)
     if (seen.has(ask.askId)) throw new Error("Conversation decision listed twice")
     seen.add(ask.askId)
@@ -1734,7 +1558,6 @@ export function conversationDecisions(value: unknown): ConversationDecisionsResu
     if (entry.autoPickPaused !== undefined || entry.autoPickDueAtMs !== undefined)
       throw new Error("Invalid conversation decision")
     const outcome = record(entry.outcome)
-    exact(outcome, ["state", "text", "choice", "by", "auto", "atMs"])
     const atMs = time(outcome, "atMs")
     if (outcome.state === "decided") {
       if (outcome.by !== undefined) throw new Error("Invalid conversation decision")
@@ -1793,7 +1616,6 @@ export function conversationList(
   archived: boolean,
 ): ConversationListResult {
   const item = record(value)
-  exact(item, ["conversations", "complete", "sharedConversationIds", "serverNowMs"])
   flag(item, "complete")
   const serverNowMs = time(item, "serverNowMs")
   const seen = new Set<string>()
@@ -1836,7 +1658,6 @@ export function conversationObserve(
   archived: boolean,
 ): ConversationObserveResult {
   const item = record(value)
-  exact(item, ["conversations", "complete", "cursor"])
   flag(item, "complete")
   const seen = new Set<string>()
   const conversations = items(item, "conversations", bounds.maxCataloguePageEntries).map(
@@ -1851,7 +1672,6 @@ export function conversationObserve(
   if (!Object.hasOwn(item, "cursor"))
     return { conversations, complete: item.complete as boolean }
   const cursor = record(item.cursor)
-  exact(cursor, ["incarnation", "boundary", "creation", "id"])
   const incarnation = text(cursor, "incarnation", bounds.maxSyncIdBytes, false)
   if (!decimal(cursor.boundary) || !decimal(cursor.creation))
     throw new Error("Invalid conversation observe cursor")
@@ -1923,7 +1743,6 @@ function policyNames(
 /** A Drive grant's tool policy as `conversation.shares` lists it, within the published bounds. */
 function toolPolicy(value: unknown) {
   const policy = record(value)
-  exact(policy, ["preset", "allow", "deny"])
   if (policy.preset !== undefined) {
     if (policy.allow !== undefined || policy.deny !== undefined)
       throw new Error("Invalid conversation share policy")
@@ -1979,20 +1798,12 @@ function capabilitySet(item: Record<string, unknown>): ConversationCapability[] 
  */
 export function conversationShares(value: unknown): ConversationSharesResult {
   const result = record(value)
-  exact(result, ["items", "cursor", "changeRevision"])
   // Read with the grants. A later page belongs to the same read only when it
   // names the same revision.
   time(result, "changeRevision")
   const seen = new Set<string>()
   let last: { credentialId: string; grantedAtMs: number } | undefined
   for (const item of items(result, "items", sharePage.pageSize)) {
-    exact(item, [
-      "credentialId",
-      "capabilities",
-      "policy",
-      "policyRevision",
-      "grantedAtMs",
-    ])
     const credential = identity(item, "credentialId")
     if (seen.has(credential)) throw new Error("Repeated conversation share")
     seen.add(credential)
@@ -2008,7 +1819,6 @@ export function conversationShares(value: unknown): ConversationSharesResult {
   if (Object.hasOwn(result, "cursor")) {
     if (last === undefined) throw new Error("Invalid conversation shares cursor")
     const cursor = record(result.cursor)
-    exact(cursor, ["grantedAtMs", "credentialId"])
     if (
       identity(cursor, "credentialId") !== last.credentialId ||
       time(cursor, "grantedAtMs") !== last.grantedAtMs
@@ -2028,7 +1838,6 @@ export function conversationEarlier(
   expected: string,
 ): ConversationEarlier {
   const item = record(value)
-  exact(item, ["conversationId", "messages", "tools", "handoffs", "more", "truncated"])
   if (identity(item, "conversationId") !== expected)
     throw new Error("Conversation response belongs to another conversation")
   flag(item, "more")

@@ -1,0 +1,80 @@
+import { describe, expect, it } from "vitest"
+import { summary } from "../../workspace/testing"
+import { chatsGroups } from "./project-chats"
+
+const sessions = [
+  summary("lead", "p", 50),
+  summary("ask", "p", 40, "needs-you"),
+  summary("run-old", "p", 20, "running"),
+  summary("run-new", "p", 60, "running"),
+  summary("b", "p", 30, "idle", { title: "beta", startedAt: 1 }),
+  summary("a", "p", 10, "idle", { title: "Alpha", startedAt: 5 }),
+  summary("other", "q", 99),
+]
+
+const ids = (groups: ReturnType<typeof chatsGroups>) =>
+  groups.map((group) => [group.id, group.sessions.map((session) => session.id)])
+
+describe("the Chats tab's groups", () => {
+  it("puts the coordinator alone first, then Needs you, Working and Earlier", () => {
+    expect(
+      ids(
+        chatsGroups(sessions, {
+          project: "p",
+          lead: "lead",
+          query: "",
+          sort: "activity",
+        }),
+      ),
+    ).toEqual([
+      ["coordinator", ["lead"]],
+      ["needs-you", ["ask"]],
+      ["working", ["run-new", "run-old"]],
+      ["earlier", ["b", "a"]],
+    ])
+  })
+
+  it("sorts every group but Working by the chosen order", () => {
+    const by = (sort: "name" | "created") =>
+      ids(chatsGroups(sessions, { project: "p", lead: "lead", query: "", sort }))
+    expect(by("name")).toContainEqual(["earlier", ["a", "b"]])
+    expect(by("created")).toContainEqual(["earlier", ["a", "b"]])
+    expect(by("name")).toContainEqual(["working", ["run-new", "run-old"]])
+  })
+
+  it("leaves out other projects and what the search does not match", () => {
+    expect(
+      ids(
+        chatsGroups(sessions, {
+          project: "p",
+          lead: "lead",
+          query: "alp",
+          sort: "activity",
+        }),
+      ),
+    ).toEqual([["earlier", ["a"]]])
+    expect(
+      chatsGroups(sessions, {
+        project: "p",
+        lead: undefined,
+        query: "",
+        sort: "activity",
+      })
+        .flatMap((group) => group.sessions)
+        .some((session) => session.channelId !== "p"),
+    ).toBe(false)
+  })
+
+  it("lists the lead with the rest when the project has no coordinator", () => {
+    expect(
+      ids(
+        chatsGroups(sessions, {
+          project: "p",
+          lead: undefined,
+          query: "",
+          sort: "activity",
+        }),
+      )[0],
+    ).toEqual(["needs-you", ["ask"]])
+  })
+})

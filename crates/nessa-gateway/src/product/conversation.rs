@@ -7,10 +7,10 @@ use super::{
 };
 use crate::conversation::application::{
     binding_of, error_code, rule_principal, CatalogueHead, ConversationCaller, ConversationError,
-    ConversationService, ListedPermissionRule, PermissionRuleCatalog, PreferenceUpdate,
-    QuestionChoiceInput, ReadOpening, Reader, RequestedAgent, RequestedConversation,
-    RuleCatalogError, RuleChange, RulePrincipal, SentFrom, SubmissionMode, SubmittedFile,
-    SubmittedImage, SubmittedMessage, SubmittedUpload, UsageLimitPreferenceFacts,
+    ConversationService, FailureRetry, ListedPermissionRule, PermissionRuleCatalog,
+    PreferenceUpdate, QuestionChoiceInput, ReadOpening, Reader, RequestedAgent,
+    RequestedConversation, RuleCatalogError, RuleChange, RulePrincipal, SentFrom, SubmissionMode,
+    SubmittedFile, SubmittedImage, SubmittedMessage, SubmittedUpload, UsageLimitPreferenceFacts,
     UsageLimitPreferenceGrant,
 };
 use base64::Engine as _;
@@ -1892,6 +1892,7 @@ async fn wire_view(
             ConversationId::new(&conversation_id).map_err(|_| ConversationError::InvalidInput)?;
         let snapshot = service.usage_limit_snapshot(&id).await?;
         fields.insert("usageLimitAutoContinue".into(), json!(snapshot.enabled));
+        publish_retry(fields, service.failure_retry(&id));
         if let Some(open) = snapshot.open {
             if let Some(messages) = fields.get_mut("messages").and_then(Value::as_array_mut) {
                 for message in messages {
@@ -1910,8 +1911,38 @@ async fn wire_view(
                 }
             }
         }
+    } else {
+        publish_retry(fields, None);
     }
     serde_json::from_value(value).map_err(|_| ConversationError::Unavailable)
+}
+
+/// Says a failure waits for a retry only while the retry loop will send it
+/// (`failure_retry`), on the turn the history says is owed: the newest one,
+/// since only the newest chain waits. Any other owed mark is the history's
+/// eligibility alone, which promises nothing, so it is taken off.
+fn publish_retry(fields: &mut serde_json::Map<String, Value>, retry: Option<FailureRetry>) {
+    let Some(messages) = fields.get_mut("messages").and_then(Value::as_array_mut) else {
+        return;
+    };
+    let mut waiting = retry;
+    for message in messages.iter_mut().rev() {
+        let Some(object) = message.as_object_mut() else {
+            continue;
+        };
+        if object.get("retryOwed") != Some(&Value::Bool(true)) {
+            continue;
+        }
+        match waiting.take() {
+            Some(FailureRetry { at_ms: Some(at_ms) }) => {
+                object.insert("retryAtMs".into(), json!(at_ms));
+            }
+            Some(FailureRetry { at_ms: None }) => {}
+            None => {
+                object.remove("retryOwed");
+            }
+        }
+    }
 }
 
 /// A shared transcript whose agent or model is not in this gateway's catalog.
@@ -1949,6 +1980,9 @@ async fn passive_shared_view(
             ConversationId::new(&conversation_id).map_err(|_| ConversationError::InvalidInput)?;
         let snapshot = service.usage_limit_snapshot(&id).await?;
         fields.insert("usageLimitAutoContinue".into(), json!(snapshot.enabled));
+        publish_retry(fields, service.failure_retry(&id));
+    } else {
+        publish_retry(fields, None);
     }
     serde_json::from_value(value).map_err(|_| ConversationError::Unavailable)
 }
@@ -2054,12 +2088,30 @@ fn list_result(listed: ConversationList, server_now_ms: u64) -> ConversationList
                 archived: entry.archived,
                 channel_id: entry.channel_id,
                 ask: entry.ask.map(wire_ask),
+                questions: wire_questions(entry.questions),
             })
             .collect(),
         complete: listed.complete,
         shared_conversation_ids: None,
         server_now_ms,
     }
+}
+
+/// The questions a row lists, on the wire only when there are some.
+fn wire_questions(
+    questions: Vec<nessa_protocol::conversation::view::ConversationQuestionEntry>,
+) -> Option<Vec<nessa_protocol::product::generated::ConversationQuestionEntry>> {
+    (!questions.is_empty()).then(|| {
+        questions
+            .into_iter()
+            .map(
+                |entry| nessa_protocol::product::generated::ConversationQuestionEntry {
+                    question: entry.question,
+                    message: entry.message,
+                },
+            )
+            .collect()
+    })
 }
 
 fn wire_plan(plan: nessa_protocol::conversation::view::ListedPlan) -> ConversationPlanProgress {
@@ -2105,6 +2157,8 @@ fn wire_ask(ask: nessa_protocol::conversation::view::OwnerAsk) -> OwnerAsk {
         }),
         summary: ask.summary,
         auto_pick: ask.auto_pick.map(|word| word.as_str().to_owned()),
+        background: ask.background,
+        steps: (!ask.steps.is_empty()).then_some(ask.steps),
     }
 }
 
@@ -2179,6 +2233,7 @@ fn observe_result(observed: ConversationObservation) -> ConversationObserveResul
                 archived: entry.archived,
                 channel_id: entry.channel_id,
                 ask: entry.ask.map(wire_ask),
+                questions: wire_questions(entry.questions),
             })
             .collect(),
         complete: observed.complete,

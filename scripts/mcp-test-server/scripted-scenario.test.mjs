@@ -172,10 +172,47 @@ test("auth-required refuses the prompt with ACP's Authentication required", asyn
   await exited(agent.child)
 })
 
+test("sign-in-expired sends the selected harness's own expired-login frame", async () => {
+  const expected = {
+    claude: {
+      code: -32603,
+      message: "Failed to authenticate: OAuth session expired and could not be refreshed",
+      data: { errorKind: "authentication_failed" },
+    },
+    codex: {
+      code: -32603,
+      message: "unauthorized",
+      data: { message: "unauthorized", codexErrorInfo: "unauthorized" },
+    },
+  }
+  for (const [name, error] of Object.entries(expected)) {
+    const agent = start(
+      name,
+      { turns: [{ steps: [{ do: "sign-in-expired" }] }] },
+      name === "codex" ? { CODEX_CONFIG: JSON.stringify({ model: "gpt-test" }) } : {},
+    )
+    await agent.request("initialize", {})
+    const opened = await agent.request(
+      "session/new",
+      name === "claude" ? claudeOpen : { cwd: here, mcpServers: [mcptest] },
+    )
+    assert.equal(opened.error, undefined)
+    const result = await agent.request("session/prompt", {
+      sessionId: opened.result.sessionId,
+      prompt: [],
+    })
+    assert.deepEqual(result.error, error)
+    agent.child.stdin.end()
+    await exited(agent.child)
+  }
+})
+
 test("auth-required is terminal and takes no fields", () => {
   for (const steps of [
     [{ do: "auth-required" }, { do: "end" }],
     [{ do: "auth-required", code: 1 }],
+    [{ do: "sign-in-expired" }, { do: "end" }],
+    [{ do: "sign-in-expired", code: 1 }],
   ])
     assert.throws(() => parseScenario({ turns: [{ steps }] }))
 })
@@ -1435,4 +1472,89 @@ test("a plan step sends the plan's statuses as one ACP plan update", async () =>
     () => parseScenario({ turns: [{ steps: [{ do: "plan", steps: ["done"] }] }] }),
     /a plan's steps/,
   )
+})
+
+test("a question sends ACP's form elicitation and keeps what came back", async () => {
+  const question = {
+    do: "question",
+    message: "Two things",
+    fields: [
+      {
+        key: "where",
+        prompt: "Where?",
+        options: [
+          { value: "staging", label: "Staging" },
+          { value: "production", label: "Production" },
+        ],
+      },
+      { key: "when", prompt: "When?", options: [{ value: "today", label: "Today" }] },
+    ],
+    save: "asked",
+  }
+  const { turns } = parseScenario({
+    turns: [
+      { steps: [question, { do: "text", chunks: ["Got ${asked}"] }, { do: "end" }] },
+    ],
+  })
+  const asked = []
+  const said = []
+  const ctx = (reply) => ({
+    sessionId: "s1",
+    cancelled: () => false,
+    update: (frame) => said.push(JSON.stringify(frame)),
+    messageId: () => "m1",
+    requestQuestion: async (params) => {
+      asked.push(params)
+      return reply()
+    },
+  })
+  const accepted = { action: "accept", content: { where: "staging", when: "today" } }
+  assert.deepEqual(
+    await runSteps(
+      turns[0].steps,
+      ctx(() => accepted),
+    ),
+    {
+      stopReason: "end_turn",
+    },
+  )
+  assert.deepEqual(asked[0], {
+    sessionId: "s1",
+    mode: "form",
+    message: "Two things",
+    requestedSchema: {
+      type: "object",
+      properties: {
+        where: {
+          type: "string",
+          description: "Where?",
+          oneOf: [
+            { const: "staging", title: "Staging" },
+            { const: "production", title: "Production" },
+          ],
+        },
+        when: {
+          type: "string",
+          description: "When?",
+          oneOf: [{ const: "today", title: "Today" }],
+        },
+      },
+    },
+  })
+  assert.ok(said.some((frame) => frame.includes("staging") && frame.includes("today")))
+  const failed = await runSteps(
+    turns[0].steps,
+    ctx(() => {
+      throw new Error("no answer")
+    }),
+  )
+  assert.equal(failed.fail, "no answer")
+  for (const bad of [
+    { ...question, fields: [] },
+    { ...question, message: "" },
+    { ...question, fields: [question.fields[0], question.fields[0]] },
+    { ...question, fields: [{ ...question.fields[0], options: [] }] },
+    { ...question, save: "no spaces" },
+  ])
+    assert.throws(() => parseScenario({ turns: [{ steps: [bad, { do: "end" }] }] }))
 })

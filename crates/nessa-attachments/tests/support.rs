@@ -7,9 +7,9 @@ use crate::{
         AttachmentService, AttachmentStore, AuditUnavailable, BeginOutcome, BeginUpload,
         Confirmation, ConversationOwnership, Discard, HeldReads, HoldClaim, ImageNormalizer, Kept,
         NormalizeError, NormalizeFuture, NormalizedImage, Ownership, OwnershipUnavailable,
-        PortFuture, ReceivedBytes, ReleaseEvidence, ReleaseReport, RemovedBlob, RetiredHold,
-        RetirementEvidence, RevertCause, SecretsUnavailable, StagedUpload, StoreUnavailable,
-        TicketSecrets, UploadBody, UploadInterrupted,
+        PortFuture, ReceivedBytes, ReleaseEvidence, ReleaseReport, ReleaseScope, RemovedBlob,
+        RetiredHold, RetirementEvidence, RevertCause, SecretsUnavailable, StagedUpload,
+        StoreUnavailable, TicketSecrets, UploadBody, UploadInterrupted,
     },
     domain::{ArtifactId, Attachment, Hold, MediaType, RetiredFrom},
 };
@@ -647,7 +647,7 @@ impl AttachmentStore for MemoryStore {
         &'a self,
         organization_id: &'a OrganizationId,
         conversation_id: &'a ConversationId,
-        only: Option<&'a Attachment>,
+        scope: ReleaseScope<'a>,
         evidence: &'a ReleaseEvidence,
     ) -> PortFuture<'a, ReleaseReport, StoreUnavailable> {
         Box::pin(async move {
@@ -662,7 +662,7 @@ impl AttachmentStore for MemoryStore {
                 .partition(|record| {
                     record.hold.organization_id() == organization_id
                         && record.hold.conversation_id() == conversation_id
-                        && only.is_none_or(|file| record.hold.stored() == file)
+                        && scope.covers(record.hold.stored())
                 });
             state.records = others;
             for record in mine {

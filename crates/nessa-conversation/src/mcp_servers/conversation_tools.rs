@@ -108,7 +108,7 @@ Use this server to coordinate multi-thread work and desktop layout.\n\n\
 - Call `read_window` before `arrange_window` so pane references match the live layout.\n\
 - Use `open_thread`, `focus_pane`, `close_pane`, and `show_panel_tab` to surface active threads to the person.\n\n\
 ## Owner interaction\n\
-- Use `ask_owner` for structured decisions that require human input.\n\
+- Use `ask_owner` for structured decisions that require human input, instead of your own question tool: add `background` and `steps` when the person needs context to decide.\n\
 - Use `request_access` when a turn needs elevated workspace or tool access.\n\n\
 ## Explaining a change\n\
 - Call `read_changes` for what changed in this conversation's repository and its version, then `set_change_guide` with that version to write the guide a reviewer reads. On `guide_stale`, read the changes again.\n\n\
@@ -287,7 +287,7 @@ Use this server to coordinate multi-thread work and desktop layout.\n\n\
             }),
             json!({
                 "name": ASK_OWNER_TOOL,
-                "description": format!("Ask the person who owns this conversation to make one decision you cannot make for them. Give one short question (at most {MAX_ASK_QUESTION_WORDS} words; about twelve reads best), {MIN_ASK_CHOICES} to {MAX_ASK_CHOICES} choices, each a short label and one line on what happens if they pick it, the index of the choice you recommend, and one line on why. You may add a one-line summary, and for each choice how hard it is to undo, how much work it is, and up to {MAX_ASK_DETAILS} pros and cons. Every part is one line, and anything longer is refused (ask_question_too_long, ask_line_too_long, ask_choices, ask_recommended, ask_not_one_line, ask_details, ask_auto_pick): say it shorter and ask again. The person gets a notice, and the question shows as a card in this conversation wherever they look. Their answer arrives as their next message here, a tapped choice or anything else they type, so end your turn after asking. Asking again replaces the earlier question. Use it only for a choice that is theirs to make, never to report progress."),
+                "description": format!("Ask the person who owns this conversation to make one decision you cannot make for them. Give one short question (at most {MAX_ASK_QUESTION_WORDS} words; about twelve reads best), {MIN_ASK_CHOICES} to {MAX_ASK_CHOICES} choices, each a short label and one line on what happens if they pick it, the index of the choice you recommend, and one line on why. You may add a one-line summary, a background in Markdown with what the person needs to decide well (what you found, the evidence), the steps you took to get here, and for each choice how hard it is to undo, how much work it is, and up to {MAX_ASK_DETAILS} pros and cons. Every part but the background is one line, and anything longer is refused (ask_question_too_long, ask_line_too_long, ask_choices, ask_recommended, ask_not_one_line, ask_details, ask_auto_pick): say it shorter and ask again. The person gets a notice, and the question shows as a card in this conversation wherever they look. Their answer arrives as their next message here, a tapped choice or anything else they type, so end your turn after asking. Asking again replaces the earlier question. Use it only for a choice that is theirs to make, never to report progress. Whenever you need the person to choose, use this tool rather than a question tool of your own (such as AskUserQuestion): the person answers every agent's questions in one place, and this is the one that shows there with your background and recommendation."),
                 "inputSchema": owner_ask_input_schema(),
                 "annotations": {"readOnlyHint": false, "destructiveHint": false, "openWorldHint": false},
             }),
@@ -1888,7 +1888,8 @@ mod tests {
     use super::*;
     use crate::application::Device;
     use nessa_protocol::conversation::view::{
-        AskEffort, AskUndo, OwnerAsk, MAX_ASK_DETAIL_BYTES, MAX_ASK_LABEL_BYTES,
+        AskEffort, AskUndo, OwnerAsk, MAX_ASK_BACKGROUND_BYTES, MAX_ASK_DETAIL_BYTES,
+        MAX_ASK_LABEL_BYTES, MAX_ASK_STEPS, MAX_ASK_STEP_BYTES,
     };
     use serde_json::Map;
 
@@ -2297,6 +2298,49 @@ mod tests {
         assert_eq!(
             ask(json!({}), json!({"pros": ["one\ntwo"]})).unwrap_err(),
             "ask_not_one_line"
+        );
+        // A background may run over lines, as Markdown does; steps are one
+        // line each. The whole ask still has to fit what the store keeps.
+        let detailed = ask(
+            json!({"background": " Found:\n\n- the flake\n", "steps": [" Ran it 120 times ", "Traced it"]}),
+            json!({}),
+        )
+        .unwrap();
+        assert_eq!(
+            detailed.background.as_deref(),
+            Some("Found:\n\n- the flake")
+        );
+        assert_eq!(detailed.steps, ["Ran it 120 times", "Traced it"]);
+        assert_eq!(
+            ask(json!({"steps": ["one\ntwo"]}), json!({})).unwrap_err(),
+            "ask_not_one_line"
+        );
+        for extra in [
+            json!({"background": " "}),
+            json!({"background": "b".repeat(MAX_ASK_BACKGROUND_BYTES + 1)}),
+            json!({"steps": vec!["s"; MAX_ASK_STEPS + 1]}),
+            json!({"steps": ["s".repeat(MAX_ASK_STEP_BYTES + 1)]}),
+            json!({"background": "\u{7}"}),
+            // Each part within its own bound is checked by the loop; the whole
+            // ask, escaped, is checked below.
+        ] {
+            assert_eq!(ask(extra, json!({})).unwrap_err(), "ask_details");
+        }
+        let quotes = |count: usize| "\"".repeat(count);
+        let whole = ask(
+            json!({
+                "background": quotes(MAX_ASK_BACKGROUND_BYTES),
+                "steps": vec![quotes(MAX_ASK_STEP_BYTES); MAX_ASK_STEPS],
+            }),
+            json!({
+                "consequence": quotes(MAX_ASK_LINE_BYTES),
+                "pros": [quotes(MAX_ASK_DETAIL_BYTES), quotes(MAX_ASK_DETAIL_BYTES)],
+                "cons": [quotes(MAX_ASK_DETAIL_BYTES), quotes(MAX_ASK_DETAIL_BYTES)],
+            }),
+        );
+        assert!(
+            whole.as_ref().err().map(String::as_str) == Some("ask_details"),
+            "every part within its bound, the whole escaped past what is kept"
         );
         assert_eq!(
             ask(json!({}), json!({"undo": "maybe"})).unwrap_err(),

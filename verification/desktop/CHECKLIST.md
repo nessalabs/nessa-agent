@@ -875,7 +875,7 @@ in its sandbox". Every row of the bridge's design table is a jsdom test
   design, L14 and L24._ _Check:_ `mcp-apps-gateway.mjs` (needs the gateway
   built and the agent, `--agent claude|codex`, signed in on the machine). The
   refusal of the hidden tool that declares no UI depends on #412.
-- [ ] **An app's message and context, with no model key** (#550): with `--scripted`, the review app's message control opens a review; Allow lands the message in the transcript labelled as that app's, and its context control answers success. Chromium and WebKit share the conversation and send the same text, so each engine records execution ids before the click and requires exactly one new send, and the transcript row that was not already shown. The scripted agent replays one recorded turn, then answers a later prompt with text and no tool call, so the check needs no Claude key and no user model key. _Check:_ `mcp-apps-gateway.mjs --scripted` (`message`, `context`). `messagesArrived` in `gateway-view.mjs`.
+- [ ] **An app's message and context, with no model key** (#550): with `--scripted`, the review app's message control opens a review; Allow lands the message in the transcript labelled as that app's, and its context control answers success. Chromium and WebKit share the conversation and send the same text, so each engine records execution ids before the click and requires exactly one new send, and the transcript row that was not already shown. The row has a visible caption with the exact sentence “Sent by review_rows, from mcptest”, both names isolated, and the comma on the tool's last line within 1 px of its final glyph. The scripted agent replays one recorded turn, then answers a later prompt with text and no tool call, so the check needs no Claude key and no user model key. _Check:_ `mcp-apps-gateway.mjs --scripted` (`message`, `context`). `messagesArrived` in `gateway-view.mjs`.
   Its message input reuses the release check's trusted-pointer entry before
   one real click. A missing fixture pending state is reported as missing input;
   an Allow is named only if the check actually clicked it. See the
@@ -1016,7 +1016,9 @@ in its sandbox". Every row of the bridge's design table is a jsdom test
   the app's names short and each as long as the gateway allows, is whole in
   a message column of 280–900 px and in an 800×480 window: no ellipsis, no
   title, no glyph outside it nor past its column, wrapped onto more lines at
-  280 px, each name in its own `<bdi>`. With names carrying bidi controls —
+  280 px, each name in its own `<bdi>`. With short left-to-right names, and
+  with the long-name fixture at a 280 px column, the comma is within 1 px of
+  the tool's final glyph on the same line. With names carrying bidi controls —
   a stray PDI then an embedding (`a`, PDI, RLO, `b` and `c`, PDI, PDI, RLE,
   `d`), and an override (`evil`, RLO, `gnp.exe`) — the card's head, the
   gateway's title on the card (each name in its own `<bdi>`), the command's
@@ -1232,9 +1234,22 @@ in its sandbox". Every row of the bridge's design table is a jsdom test
   when something waits, and Projects with a New project + on hover; no Agents
   row. _Check:_ `issues-board.mjs` `project`, `conversation-stress.mjs` step
   `projectTabs`.
-- [ ] **The + menu opens Tasks, a new chat or a browser as tabs.** Each is
-  its own tab; closing the front tab shows its neighbour. _Check:_ stress
-  step `projectTabs`.
+- [ ] **+ or ⌘T opens a New tab whose field or tiles turn it into Tasks, Chats, a new chat, a chat or a browser; ⌘L selects a browser's address.**
+  Each is its own tab; closing the front tab shows its neighbour. The tab
+  strip names no project and starts clear of the window's controls.
+  _Check:_ stress step `projectTabs`.
+- [ ] **The Chats tab finds a project's chats again.** It lists them under
+  Coordinator, Needs you, Working and Earlier, each row with its agent's
+  icon, and its heading shows no count. A click peeks at a chat over the
+  list, live, with its composer; J and K step the peek and Escape closes it;
+  Open as a tab puts the chat in the Chats tab's place; ⌘-click opens it in
+  a tab right of Chats, behind it; the sort orders the list. A chat in a
+  tab has no header row: no name, no pane ×, the details and ⋯ buttons in
+  the sheet's top-right corner, and the transcript starting within 24 px of
+  the sheet's top. Opening another project's chat beside it and clicking
+  between the two panes leaves the front tab and the strip as they were. The
+  first tab starts at the sheet's left edge. _Check:_ stress step
+  `projectChats`.
 - [ ] **⌘-click opens a task behind.** On a list row, a sub-task row, a board
   card or "part of #N", the task gets a tab and the front tab stays; clicking
   that tab shows the task's page, and Back goes to the Tasks tab. _Check:_
@@ -1538,6 +1553,14 @@ publish, and refuses nothing the gateway would judge.
   series, once. _Check:_
   `mcp-servers-gateway.mjs --only done-when` (needs the agent signed in on the
   machine). "Once" depends on #418's fix (#421) being in the tree.
+
+- [ ] **The style writer types like the composer.** In How agents talk, the
+  Your own writer's field draws at `--desktop-text-read` with a 1.55 line
+  height and 12px × 14px padding, never smaller than the dialog's description;
+  40 lines keep it within 40% of the window, scrolling inside, with Save still
+  in the window. _Check:_ [`style-writer.mjs`](scripts/style-writer.mjs), both
+  engines, over the production control and an in-memory gateway
+  (`fixtures/style-writer/`).
 
 ## Icon buttons (#632)
 
@@ -2046,6 +2069,10 @@ says why where the conversations would be.
   and switching back asks nothing. `cloudbox` makes its box the same way,
   and Settings › Gateways offers no Create Cloud Box. The switch itself is
   modelled in [project place](../../docs/state/services/desktop/workspace/project-place.md).
+  `cloudbox` then makes the stand-in cloud's stops slow and asks for a wake
+  while one is under way: the wake waits until the VM reads at rest, and the
+  woken box still runs after the earlier stop's time has passed
+  ([cloud box sleep](../../docs/state/services/gateway/cloud-box-sleep.md)).
 
 ## Restored local tab lifetimes
 

@@ -1,14 +1,25 @@
 /** Local submission causality is relative to an observed input identity, never a clock. */
 export type ObservedInput = string | null
 
+/** Every agent whose sign-in the card can ask for. */
+export type SignInAgent = "claude" | "codex" | "opencode" | "kiro"
+
 /**
- * The sign-in card is Claude and Codex. OpenCode, any other agent, and no
- * agent have no card, so a refusal there keeps its failure.
+ * The name the card shows for each agent. The command that signs it in is
+ * owned by the native login launcher alone.
  */
-export function signInProvider(
-  agent: string | undefined,
-): "claude" | "codex" | undefined {
-  return agent === "claude" || agent === "codex" ? agent : undefined
+export const SIGN_IN_AGENTS: Readonly<Record<SignInAgent, { readonly name: string }>> = {
+  claude: { name: "Claude" },
+  codex: { name: "Codex" },
+  opencode: { name: "OpenCode" },
+  kiro: { name: "Kiro" },
+}
+
+/** The agent the sign-in card is for; any other agent, or none, has no card. */
+export function signInProvider(agent: string | undefined): SignInAgent | undefined {
+  return agent !== undefined && Object.hasOwn(SIGN_IN_AGENTS, agent)
+    ? (agent as SignInAgent)
+    : undefined
 }
 
 /** `null` captures no published input; an absent field is a projected, nonlocal input.

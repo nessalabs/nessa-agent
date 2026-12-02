@@ -17,6 +17,7 @@ import {
   ArrowLeft,
   ArrowRight,
   ArrowDownToLine,
+  ArrowDownUp,
   ArrowLeftToLine,
   ArrowRightToLine,
   ArrowUp,
@@ -82,6 +83,7 @@ import {
   SquareArrowOutUpRight,
   SquarePen,
   SquarePlus,
+  SquareDashed,
   SquareTerminal,
   SquareX,
   StretchHorizontal,
@@ -184,6 +186,7 @@ export const lucideIcons: DesktopIconFamily = {
 
   open: lucide(SquareArrowOutUpRight),
   openBeside: lucide(SquarePlus),
+  newTab: lucide(SquareDashed),
   closePane: lucide(SquareX),
   moveLeft: lucide(ArrowLeftToLine),
   moveRight: lucide(ArrowRightToLine),
@@ -211,4 +214,5 @@ export const lucideIcons: DesktopIconFamily = {
   tag: lucide(Tag),
   decision: lucide(CircleCheck),
   branch: lucide(GitBranch),
+  sort: lucide(ArrowDownUp),
 }

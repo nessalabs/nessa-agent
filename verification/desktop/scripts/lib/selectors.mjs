@@ -239,7 +239,7 @@ export const css = {
   approvalDisclose: ".workspace-approval-disclose", // class: Show All, which unfolds an agent's long script past its first lines
 
   // A message of the person's that an MCP App wrote (#390)
-  messageAuthor: ".workspace-message-author", // class: which app wrote it, above its bubble
+  messageAuthor: ".workspace-message-caption-entry[data-message-app]", // which app wrote it, on the line above its bubble
   bubble: ".workspace-bubble", // class: a message of the person's
 
   // Agents overview (always offered: the sidebar's entry and ⇧⌘A)
@@ -436,6 +436,9 @@ export const localLifetimeRoles = {
   finish: ["button", { name: "Finish original close", exact: true }],
 }
 
+export const owningTranscriptMessage =
+  "xpath=ancestor::*[@data-role and contains(concat(' ', normalize-space(@class), ' '), ' workspace-message ')][1]"
+
 /** Parameterized selectors, built before passing their strings to the page. */
 export const selectorFor = {
   /** A row in the open Settings tab, by its catalogue id. */
@@ -453,6 +456,8 @@ export const selectorFor = {
   linkedCredential: (id) => `[data-credential="${id}"]`,
   linkedAction: (action) => `[data-linked-action="${action}"]`,
   transcriptMessageFrom: (role) => `${css.message}[data-role="${role}"]`,
+  appMessageAuthor: (server, tool) =>
+    `${css.messageAuthor}[data-message-app=${JSON.stringify(`${server}/${tool}`)}]`,
   completedTranscriptStepFor: (id) =>
     `${css.transcriptStep}[data-status="completed"][data-step-id=${JSON.stringify(id)}]`,
   sessionListRowFor: (id) => `.workspace-list [data-session-row="${id}"]`, // one session's row in the session list
@@ -590,6 +595,8 @@ export const keys = {
   toggleSessionList: "Meta+Alt+KeyS",
   togglePanel: "Meta+Alt+KeyB",
   newSession: "Meta+KeyN",
+  newTab: "Meta+KeyT",
+  focusAddress: "Meta+KeyL",
   newSessionBeside: "Meta+Shift+KeyN",
   newTerminal: "Meta+KeyJ",
   splitRight: "Meta+KeyD",
@@ -1001,7 +1008,8 @@ export const providerSignIn = {
   page: "verification/desktop/fixtures/provider-sign-in/index.html",
   panelPage: "verification/desktop/fixtures/provider-sign-in/panel.html",
   card: ".provider-sign-in",
-  button: ".provider-sign-in button",
+  button: ".provider-sign-in [data-action=sign-in]",
+  retry: ".provider-sign-in button.is-quiet",
   failure: ".provider-sign-in [role=status]",
 }
 

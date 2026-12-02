@@ -26,6 +26,7 @@ export const productOutputs = {
   pairingSchema: "protocol/product/pairing-values.generated.json",
   schema: "protocol/product/v1.json",
   typescript: "packages/nessa-client/src/generated/product.ts",
+  answerShapes: "packages/nessa-client/src/generated/product-shapes.ts",
   rust: "crates/nessa-protocol/src/product/generated.rs",
   rustContract: "crates/nessa-protocol/src/product_contract/generated.rs",
 }

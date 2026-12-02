@@ -2120,6 +2120,8 @@ async fn a_due_ask_is_answered_with_its_recommended_choice_unless_paused() {
         access: None,
         summary: None,
         auto_pick: Some(AutoPick::Allowed),
+        background: None,
+        steps: Vec::new(),
     };
     record_ask(&service, metadata.as_ref(), &source, &ask).await;
     let decision = |service: ConversationService| {
@@ -3263,6 +3265,8 @@ async fn an_ask_auto_pick_will_answer_keeps_a_governed_chat_at_work_until_its_st
         access: None,
         summary: None,
         auto_pick: Some(AutoPick::Allowed),
+        background: None,
+        steps: Vec::new(),
     };
     let busy = |service: ConversationService| async move {
         service
@@ -3282,4 +3286,65 @@ async fn an_ask_auto_pick_will_answer_keeps_a_governed_chat_at_work_until_its_st
         .remove(0);
     assert!(decision.auto_pick_paused);
     assert_eq!(busy(service.clone()).await, 0);
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn thread_tools_answer_temporarily_unavailable_while_thread_admission_stays_held() {
+    let directory = tempfile::tempdir().unwrap();
+    let root = directory.path().join("data");
+    let provider = Arc::new(ProviderFactory::default());
+    provider.turn_cancel.store(true, Ordering::SeqCst);
+    let (service, storage, _metadata) = fixture(&root, provider.clone());
+    super::parent_stop::bind(&service, &storage, &root, true).await;
+    service.bind_agent_tool_audit(Arc::new(Audit::default()));
+    let source = id();
+    opened(&service, &provider, &source).await;
+    let release = hold_turn(&service, &provider, &source, "source-turn").await;
+    let tools = ConversationTools::new();
+    tools.attach(service.clone());
+    let servers = McpServers::new(Vec::new(), Arc::new(RuntimeClock::new())).unwrap();
+    let grants = ConversationGrants::new(servers.clone(), Arc::new(OsTokens));
+    let grant = grants.grant(&SessionId::new(source.to_string()).unwrap());
+    let key = ConfigurationKey::new([9; 32]);
+    let digest = built_in_digest(&key, tools.as_ref());
+    let relay = Arc::new(Relay::new(servers, grants.clone(), key).with_built_in(tools));
+    let (mut client, _serving) =
+        McpClient::connect(relay.clone(), digest, grant.environment()[0].1.clone()).await;
+    let created = client
+        .call("create_thread", json!({"requestId":"worker-create"}))
+        .await;
+    assert_eq!(created["isError"], false, "{created}");
+    let worker = created["structuredContent"]["threadId"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+
+    let held = service.inner.thread_admission.clone().lock_owned().await;
+    let started = std::time::Instant::now();
+    let waiting = client
+        .call("create_thread", json!({"requestId":"second-create"}))
+        .await;
+    assert_eq!(
+        waiting["structuredContent"]["error"], "temporarily_unavailable",
+        "{waiting}"
+    );
+    let sending = client
+        .call(
+            "send_message",
+            json!({"threadId":worker,"message":"work","requestId":"worker-send"}),
+        )
+        .await;
+    assert_eq!(
+        sending["structuredContent"]["error"], "temporarily_unavailable",
+        "{sending}"
+    );
+    assert!(started.elapsed() < Duration::from_secs(10 + 2));
+    drop(held);
+
+    let retried = client
+        .call("create_thread", json!({"requestId":"second-create"}))
+        .await;
+    assert_eq!(retried["isError"], false, "{retried}");
+    drop(release);
 }

@@ -8,6 +8,7 @@ import {
   openStressConversation,
   selectedStressConversation,
   chatIdentityTexts,
+  listedTitle,
 } from "./stress-conversation.mjs"
 
 const title = "stress reply r1 aside s1"
@@ -430,4 +431,15 @@ test("sidebar navigation discloses actual channels and older rows before selecti
     [intended],
   )
   assert.equal(window.waits.length, 1)
+})
+
+test("a message longer than a listed title still finds its row", async () => {
+  const text = "stress channel r131 without a coordinator s57524595"
+  const rows = [{ id: intended, title: listedTitle(text), selected: true }]
+  assert.equal(listedTitle(text), "stress channel r131 without a coordinator s57524")
+  assert.equal(await selectedStressConversation(listedWindow(rows), text), intended)
+})
+
+test("a conversation opened without its title finds its row by id alone", () => {
+  assert.equal(listedTitle(undefined), undefined)
 })

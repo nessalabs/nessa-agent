@@ -5,8 +5,8 @@ mod environment;
 mod workspace;
 pub use agent37::{Agent37Account, Agent37Connection, TemplateRelease};
 pub use cloud_box::{
-    CloudBoxEndpoint, CloudBoxEnrollment, CloudBoxError, CloudBoxId, CloudBoxName, CloudBoxRecord,
-    CloudBoxState, CloudBoxSummary, CloudBoxUrl, MAX_CLOUD_BOX_NAME_CHARS,
+    BoxRest, CloudBoxEndpoint, CloudBoxEnrollment, CloudBoxError, CloudBoxId, CloudBoxName,
+    CloudBoxRecord, CloudBoxState, CloudBoxSummary, CloudBoxUrl, MAX_CLOUD_BOX_NAME_CHARS,
 };
 pub use environment::{
     AdmissionRefusal, AdmissionRejection, Admitted, EnvironmentIdentity, ObservedEnvironment,

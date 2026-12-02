@@ -14,6 +14,14 @@ export interface QuestionField {
   readonly required: boolean
 }
 
+/** True when `field` can be answered with `values`: a required field needs one of its options. */
+export function questionFieldReady(
+  field: QuestionField,
+  values: readonly string[],
+): boolean {
+  return !field.required || values.length > 0
+}
+
 /** True when every required field has an option and at least one field was answered. */
 export function questionAnswerReady(
   questions: readonly QuestionField[],
@@ -24,9 +32,25 @@ export function questionAnswerReady(
     Boolean(chosen.get(question.key)?.length || ownWords.get(question.key)?.trim())
   return (
     questions.some(answered) &&
-    questions.every(
-      (question) => !question.required || Boolean(chosen.get(question.key)?.length),
+    questions.every((question) =>
+      questionFieldReady(question, chosen.get(question.key) ?? []),
     )
+  )
+}
+
+/** `questionAnswerReady` for an answer already made as choices. */
+export function questionChoicesReady(
+  questions: readonly QuestionField[],
+  choices: readonly {
+    readonly key: string
+    readonly values: readonly string[]
+    readonly ownWords?: string
+  }[],
+): boolean {
+  return questionAnswerReady(
+    questions,
+    new Map(choices.map((choice) => [choice.key, choice.values])),
+    new Map(choices.map((choice) => [choice.key, choice.ownWords ?? ""])),
   )
 }
 
