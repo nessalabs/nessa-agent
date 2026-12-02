@@ -9,7 +9,10 @@ use crate::conversation::application::{
     MAX_ADMITTED_POLICIES, MAX_DRIVE_GRANTS_PER_CONVERSATION, MAX_SHARE_GRANTS_PER_CONVERSATION,
 };
 use crate::conversation::application::{MAX_AGENT_TOOL_ADMISSIONS, MAX_EVENT_READERS};
-use crate::conversation::domain::ToolRules;
+use crate::conversation::application::{
+    MAX_DIRECTORY_LIST_ENTRIES, MAX_DIRECTORY_READ_BYTES, MAX_PENDING_DIRECTORY_RECORDS,
+};
+use crate::conversation::domain::{ToolRules, MAX_DIRECTORY_PATH_BYTES};
 use crate::conversation::infrastructure::DISCOVERY_STEPS_PER_READ;
 use crate::mcp_servers::infrastructure::{MAX_BUILT_IN_CALLS, MAX_BUILT_IN_LINE_BYTES};
 use crate::product::passive_read::deadlines::RECORD_SEND_TIMEOUT;
@@ -437,6 +440,30 @@ fn catalogue() -> &'static [Limit] {
             meaning: "an agent tool call past this many detached admissions retained by one source conversation is refused unavailable; other sources are not counted against it",
         },
         Limit {
+            id: "directory.path_bytes",
+            tier: "fixed",
+            owner: "MAX_DIRECTORY_PATH_BYTES in crates/nessa-conversation/src/domain/directory_grants.rs",
+            meaning: "a shared folder whose canonical path is longer than this is refused invalid_request by directory.share",
+        },
+        Limit {
+            id: "directory.read_bytes",
+            tier: "fixed",
+            owner: "MAX_DIRECTORY_READ_BYTES in crates/nessa-conversation/src/application/service/directory_tools.rs",
+            meaning: "a directory_read of a file larger than this, or a directory_write of more, is refused too_large",
+        },
+        Limit {
+            id: "directory.list_entries",
+            tier: "fixed",
+            owner: "MAX_DIRECTORY_LIST_ENTRIES in crates/nessa-conversation/src/application/service/directory_tools.rs",
+            meaning: "a directory_list answers at most this many entries of a folder",
+        },
+        Limit {
+            id: "directory.pending_records",
+            tier: "fixed",
+            owner: "MAX_PENDING_DIRECTORY_RECORDS in crates/nessa-conversation/src/application/directory_grants.rs",
+            meaning: "decision records kept while the grant store cannot take them; past this the oldest is dropped, and every call is refused until the store takes them",
+        },
+        Limit {
             id: "mcp.built_in_line_bytes",
             tier: "fixed",
             owner: "built-in MCP server MAX_BUILT_IN_LINE_BYTES",
@@ -608,6 +635,13 @@ pub fn effective_json(
     put("peer.withdrawn_per_read", count(WITHDRAWN_PER_READ));
     put("peer.discovery_window", millis(DISCOVERY_WINDOW));
     put("mcp.built_in_calls", count(MAX_BUILT_IN_CALLS));
+    put("directory.path_bytes", count(MAX_DIRECTORY_PATH_BYTES));
+    put("directory.read_bytes", MAX_DIRECTORY_READ_BYTES);
+    put("directory.list_entries", count(MAX_DIRECTORY_LIST_ENTRIES));
+    put(
+        "directory.pending_records",
+        count(MAX_PENDING_DIRECTORY_RECORDS),
+    );
     put("mcp.built_in_line_bytes", count(MAX_BUILT_IN_LINE_BYTES));
     put("agent_tools.waiting_reads", count(MAX_EVENT_READERS));
     put(

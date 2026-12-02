@@ -4,18 +4,22 @@ title: "Let a remote agent use one folder on this computer"
 kind: "operation"
 status: "implemented"
 summary: "The owner grants a paired peer one folder. Every read, write, command
-  and native tool of that peer's turns is decided by this computer's Cedar
-  and recorded first. A write waits for the owner, and commands stay refused
-  until there is an OS sandbox."
+  and native tool of that peer's turns is decided by this computer's Cedar and
+  recorded first. A write waits for the owner, and commands stay refused until
+  there is an OS sandbox."
 parent: "gateway"
 sourceRevision: "7d28b848dcc7dd71d8e3fc0710f61734f2fe8d5b"
 sources:
   - "crates/nessa-conversation/src/domain/directory_grants.rs"
   - "crates/nessa-conversation/src/application/directory_grants.rs"
   - "crates/nessa-conversation/src/infrastructure/directory_policy/cedar/mod.rs"
-  - "crates/nessa-conversation/src/infrastructure/directory_policy/cedar/policy.cedar"
+  - "crates/nessa-conversation/src/infrastructure/directory_policy/cedar/policy\
+    .cedar"
   - "crates/nessa-conversation/src/application/drive_tools.rs"
   - "crates/nessa-conversation/src/application/app_reviews.rs"
+  - "crates/nessa-conversation/src/infrastructure/directory_files.rs"
+  - "crates/nessa-conversation/src/application/service/directory_tools.rs"
+  - "crates/nessa-gateway/src/product/directory.rs"
 diagramLinks: {}
 model:
   spec: tla/services/gateway/DirectoryGrant.tla
@@ -35,6 +39,23 @@ model:
     Swap: A path component is swapped for a symlink.
     Act: Open through the held handle and act, or refuse a late leave.
     Refuse: A denied call ends with no effect.
+modelCheck:
+  sourceRevision: "7d28b848dcc7dd71d8e3fc0710f61734f2fe8d5b"
+  checker: tlc-1.7.4
+  date: 2026-12-02T17:54:17.122Z
+  config: tla/services/gateway/DirectoryGrant.cfg
+  modelDigest: 1eb37b6c32afaf9127c41c305c9a8a49a42e80ddc40b519a28ecf3f5d4ffb364
+  states: 652
+  held:
+    - TypeOK
+    - RevokedStaysConstrained
+    - EffectRecorded
+    - FileEffectUnderLiveGrant
+    - WriteApprovedByOwner
+    - EffectInside
+    - NoExecOrNativeWhenConstrained
+  broke: []
+  unchecked: []
 ---
 # Let a remote agent use one folder on this computer
 
@@ -62,7 +83,9 @@ stateDiagram-v2
 
 Every one of these goes through `decide_and_audit`: it takes the subject's read guard, asks Cedar, and writes the decision record before returning. Share and revoke take the write guard, so a revoke can never land between a decision and its effect. A record the log could not take is kept and written on the next use; the call is refused and says so. A file swapped for a symlink after the walk is refused at the open, and that refusal is decided and recorded too.
 
-A subject that never held a directory grant is unchanged: its turns keep today's Drive checks.
+A subject that never held a directory grant is unchanged: its turns keep today's Drive checks. For a constrained subject the directory tools are not also put to the Drive tool preset: the folder grant is what decides them. A call the harness ran without asking (Claude in Ask mode can read without asking) is outside this gate; it is recorded as refused after the turn, not prevented.
+
+The owner shares, revokes and lists with `directory.share`, `directory.revoke` and `directory.grants` (credential.manage, refused to a paired session). Share names a credential, and the grant's subject is that credential's paired receiver, the same id a turn it starts here carries.
 
 ## Model coverage
 

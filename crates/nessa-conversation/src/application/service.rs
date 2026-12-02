@@ -69,7 +69,9 @@ pub use channels::{
     CopyRefusal, DefaultChannel, FolderPack, FolderRefusal, HomeBoxHold, HomeBoxes, PlaceWrite,
     PlacedChannel, SeedChunk, SeedState,
 };
-pub use directory_tools::{DirectoryToolAnswer, DirectoryToolRequest};
+pub use directory_tools::{
+    DirectoryToolAnswer, DirectoryToolRequest, MAX_DIRECTORY_LIST_ENTRIES, MAX_DIRECTORY_READ_BYTES,
+};
 use futures_util::{future::join_all, FutureExt};
 use nessa_auth::application::ports::Clock;
 use nessa_auth::domain::{AppNamespace, AuthContext, OrganizationId, PrincipalId};
