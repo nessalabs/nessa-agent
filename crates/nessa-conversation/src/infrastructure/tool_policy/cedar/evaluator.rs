@@ -1,9 +1,11 @@
 //! The tool policy port, answered by the bundle.
 
 use cedar_policy::{Authorizer, Context, Entity, PolicySet, RestrictedExpression};
+use std::sync::Arc;
 
 use crate::application::{ToolDecision, ToolInitiator, ToolPolicyEvaluator, ToolPolicyUnavailable};
-use crate::domain::{ToolCall, ToolChoice, ToolSource};
+use crate::domain::{ToolCall, ToolChoice, ToolRules, ToolSource};
+use crate::infrastructure::validated::Validated;
 
 use super::bundle::Bundle;
 use super::grant_rules::grant_policies;
@@ -16,6 +18,7 @@ pub(super) const TOOL_CALL: &str = "tool.call";
 pub struct CedarToolPolicyEvaluator {
     bundle: Bundle,
     authorizer: Authorizer,
+    grants: Validated<String, ToolRules, Result<Arc<PolicySet>, ToolPolicyUnavailable>>,
 }
 
 impl CedarToolPolicyEvaluator {
@@ -28,6 +31,7 @@ impl CedarToolPolicyEvaluator {
         Self {
             bundle,
             authorizer: Authorizer::new(),
+            grants: Validated::new(),
         }
     }
 
@@ -73,10 +77,14 @@ impl ToolPolicyEvaluator for CedarToolPolicyEvaluator {
             ToolInitiator::Grant { grant: id, policy } => {
                 let policies = match policy.tools() {
                     ToolChoice::Preset(_) => None,
-                    ToolChoice::Rules(rules) => Some(self.bundle.with(grant_policies(id, rules)?)?),
+                    ToolChoice::Rules(rules) => {
+                        Some(self.grants.get(id.to_owned(), rules, || {
+                            Ok(Arc::new(self.bundle.with(grant_policies(id, rules)?)?))
+                        })?)
+                    }
                 };
                 let principal = grant(id, policy)?;
-                let policies = policies.as_ref().unwrap_or(self.bundle.policies());
+                let policies = policies.as_deref().unwrap_or(self.bundle.policies());
                 self.decide(principal, policies, call)
             }
         }

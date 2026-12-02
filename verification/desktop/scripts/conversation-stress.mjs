@@ -67,7 +67,9 @@ import {
  *   peer        a paired peer gateway, granted comment and drive, leaves a
  *               note and sends a turn; the window shows the note as a grant
  *               and the turn, and the gateway's view and grant record name
- *               that peer
+ *               that peer. The grant's tool rules then change twice: denying
+ *               every tool refuses the next turn's review unasked, and
+ *               denying none asks the owner again
  *   aside       another conversation is opened in the window and talked to
  *   watch       the agent reads a new thread with more reads at once than
  *               one conversation may hold: some wait, the rest are refused,
@@ -4966,6 +4968,77 @@ function peerOutcome(text) {
     }
   }
   return null
+}
+
+/**
+ * The peer's grant changes its tool rules twice in the same conversation, and
+ * each revision decides the turn after it: denying every tool refuses the
+ * review before anyone is asked, and denying none asks the owner again.
+ */
+async function drivenUnderChangedRules(
+  run,
+  step,
+  profile,
+  conversationId,
+  enrollment,
+  failures,
+) {
+  const { permissionTargets } = await import("@nessa/client")
+  for (const [deny, asked] of [
+    [["*"], false],
+    [["no_such_tool"], true],
+  ]) {
+    const { policyRevision } = await run.client.conversation.share(
+      conversationId,
+      enrollment.credentialId,
+      ["read", "comment", "drive"],
+      { allow: [], deny },
+    )
+    const text = prompt(run, STRESS.permission, step, ` peer revision ${policyRevision}`)
+    const driven = peerExample(["drive", profile, conversationId, text])
+    if (!driven.outcome?.successful) {
+      failures.push(
+        `the peer's turn at revision ${policyRevision} was refused: ${driven.outcome?.refusal ?? driven.stderr ?? driven.status}`,
+      )
+      return
+    }
+    if (asked) {
+      let view
+      const waiting = await waitFor(async () => {
+        view = await readWithReviews(run.client, conversationId)
+        return view.permissions.length === 1
+      }, 30_000)
+      if (!waiting) {
+        failures.push(`revision ${policyRevision}, which denies no tool, asked nobody`)
+        return
+      }
+      const allow = view.permissions[0].options.find(
+        (each) =>
+          each.effect === "allow" && offeredLabel([each], "allow") === "Allow once",
+      )
+      if (!allow) {
+        failures.push(`revision ${policyRevision}'s review offers no Allow once`)
+        return
+      }
+      await run.client.conversation.answer(permissionTargets(view)[0], allow.id)
+    }
+    const { turn, view } = await settled(
+      run,
+      conversationId,
+      new Set(),
+      text,
+      "completed",
+      failures,
+    )
+    const said = (turn?.parts ?? []).map((part) => part.text ?? "").join("")
+    const expected = asked ? SAYS.allowed : SAYS.denied
+    if (!said.includes(expected))
+      failures.push(
+        `the peer's turn at revision ${policyRevision} did not say ${JSON.stringify(expected)}: ${JSON.stringify(said.slice(-120))}`,
+      )
+    if (view?.permissions?.length)
+      failures.push(`a review is still open after revision ${policyRevision}'s turn`)
+  }
 }
 
 /** Run one peer-example command. `input` is the enrollment code for `pair`. */
@@ -11958,6 +12031,14 @@ const steps = {
             `the grant record for ${action} does not name the peer: ${JSON.stringify(recorded ?? null)}`,
           )
       }
+      await drivenUnderChangedRules(
+        run,
+        step,
+        profile,
+        conversationId,
+        enrollment,
+        failures,
+      )
       log(
         `peer ${enrollment.credentialId} commented and drove ${conversationId} at epoch ${enrollment.accessEpoch}`,
       )

@@ -311,7 +311,7 @@ export const KNOBS = {
   },
   peers: {
     default: 1,
-    what: "paired peer gateways granted comment and drive that leave a note and send a turn the window shows",
+    what: "paired peer gateways granted comment and drive that leave a note and send a turn the window shows, then change the grant's tool rules twice mid-conversation: denying every tool refuses the next turn's review unasked, and denying none asks again",
   },
   huddles: {
     default: 1,

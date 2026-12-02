@@ -196,6 +196,7 @@ mod access_policy;
 pub use access_policy::CedarConversationAccessPolicy;
 
 mod tool_policy;
+mod validated;
 pub use tool_policy::{CedarAppCallPolicyEvaluator, CedarToolPolicyEvaluator};
 
 mod permission_rules;
