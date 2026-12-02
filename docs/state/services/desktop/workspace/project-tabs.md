@@ -105,7 +105,10 @@ stateDiagram-v2
   forward (Open thread on a task, the switcher, a card in a chat, an agent),
   the reducer finds its project and opens its lead or its chat tab. A pane
   the workspace moves by itself is followed only while a conversation is
-  drawn; behind Tasks, a task or a browser the tabs stay as they are.
+  drawn; behind Tasks, a task or a browser the tabs stay as they are. While
+  the drawn conversation is still in any pane (a chat opened beside it, or
+  focus moved to the pane beside), nothing is followed:
+  [project-tabs-split](project-tabs-split.md).
 - **Gone.** A deleted session's chat tab closes as if closed by hand, and a
   project that goes away drops its tabs. A chat not sent yet keeps its tab
   when the workspace lets go of its empty draft; choosing the tab opens an
