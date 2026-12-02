@@ -105,3 +105,40 @@ pub(super) fn keychain_sign_in() -> Result<bool, ProbeFailure> {
 pub(super) fn keychain_sign_in() -> Result<bool, ProbeFailure> {
     Ok(false)
 }
+
+/// The keychain item's modified date, which changes when Claude Code writes a
+/// new sign-in. Read from the item's attributes, never its data.
+#[cfg(target_os = "macos")]
+pub(super) fn keychain_version() -> Option<String> {
+    use std::io::Read;
+    let mut child = Command::new("/usr/bin/security")
+        .args(["find-generic-password", "-s", KEYCHAIN_SERVICE])
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
+        .ok()?;
+    let status = credentials::wait_or_kill(&mut child, KEYCHAIN_DEADLINE)?;
+    if !status.success() {
+        return None;
+    }
+    let mut attributes = String::new();
+    child.stdout.take()?.read_to_string(&mut attributes).ok()?;
+    modified_attribute(&attributes)
+}
+
+/// No keychain, so no keychain item to date.
+#[cfg(not(target_os = "macos"))]
+pub(super) fn keychain_version() -> Option<String> {
+    None
+}
+
+/// The `mdat` line of `security find-generic-password` attribute output.
+#[cfg(any(test, target_os = "macos"))]
+pub(super) fn modified_attribute(attributes: &str) -> Option<String> {
+    attributes
+        .lines()
+        .map(str::trim)
+        .find(|line| line.starts_with("\"mdat\""))
+        .map(str::to_owned)
+}
