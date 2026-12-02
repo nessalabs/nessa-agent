@@ -27,7 +27,7 @@ export function MessageCaption({
             {...entry.data}
           >
             {index > 0 ? <span aria-hidden="true">·</span> : null}
-            {entry.node}
+            <span>{entry.node}</span>
           </span>
         ))}
       </p>

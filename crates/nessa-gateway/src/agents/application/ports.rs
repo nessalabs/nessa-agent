@@ -1,3 +1,4 @@
+use crate::agents::domain::SignInVersion;
 pub use nessa_agent_credentials::{AgentCredential, AgentCredentialKind};
 use nessa_protocol::agents::AgentId;
 
@@ -58,4 +59,10 @@ pub trait AgentProbe: Send + Sync {
     /// values never cross this port. A later decision takes a fresh observation
     /// because files and secure storage can change after this method returns.
     fn evidence(&self, agent: AgentId) -> Option<AgentProbeEvidence>;
+
+    /// An opaque mark of the credential `agent` would sign in with now, which
+    /// changes when the person signs in again. `None` when no mark can be read.
+    fn sign_in_version(&self, _agent: AgentId) -> Option<SignInVersion> {
+        None
+    }
 }
