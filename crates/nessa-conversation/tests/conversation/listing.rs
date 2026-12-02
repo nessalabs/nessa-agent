@@ -378,6 +378,7 @@ async fn listing_shows_only_the_callers_conversations_and_opens_nothing() {
             ask: None,
             running_since_ms: None,
             plan: None,
+            questions: Vec::new(),
         }]
     );
     for ((organization, principal), expected) in [
