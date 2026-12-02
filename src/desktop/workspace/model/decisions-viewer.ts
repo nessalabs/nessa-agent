@@ -1,4 +1,5 @@
 import { optionFacts, type QuestionPage, type WaitingDecision } from "./waiting-decisions"
+import { questionChoicesReady, questionFieldReady } from "../../../conversation"
 import type { QuestionChoice } from "./transcript"
 
 export type ViewerDraft =
@@ -208,7 +209,11 @@ export function canSend(
   sessionId: string,
   item: string,
 ): boolean {
-  return canDecline(state, listed, sessionId, item) && whole(state, listed, item)
+  return (
+    canDecline(state, listed, sessionId, item) &&
+    whole(state, listed, item) &&
+    (pagesOf(listed, item).length === 0 || answerTakes(state, listed, item))
+  )
 }
 
 /** Whether `item` may be answered at all now; declining needs nothing decided. */
@@ -238,7 +243,6 @@ function changeable(
   return page
 }
 
-/** Whether a draft says enough to decide a page. */
 /** Whether `draft` says nothing yet: no pick, or own words still blank. */
 export function blankDraft(page: QuestionPage, draft: ViewerDraft | undefined): boolean {
   if (draft === undefined || "none" in draft) return true
@@ -249,15 +253,65 @@ export function blankDraft(page: QuestionPage, draft: ViewerDraft | undefined): 
 }
 
 /**
- * Whether a page can be decided as drafted. A field the agent does not
- * require can be decided with nothing in it: it is left unanswered, and the
- * answer leaves it out.
+ * Whether a page can be decided as drafted. What the agent's field takes is
+ * the shared question rule's to say; a field it does not require can also
+ * be left unanswered, and own words are only offered where it takes them.
  */
 export function pageReady(page: QuestionPage, draft: ViewerDraft | undefined): boolean {
   if (blankDraft(page, draft)) return !page.field.required
-  if (draft !== undefined && "own" in draft)
-    return page.field.freeText && !page.field.required
-  return true
+  const choice = pageChoice(page, draft as ViewerDraft)
+  if (!choice) return false
+  if (choice.ownWords !== undefined && !page.field.freeText) return false
+  return questionFieldReady(page.field, choice.values)
+}
+
+/**
+ * Whether the page `askId` can be decided now: listed, nothing going, the
+ * draft takes, and, when it is the last page, the whole answer it completes
+ * is one the shared question rule takes.
+ */
+export function canLock(
+  state: ViewerState,
+  listed: readonly WaitingDecision[],
+  askId: string,
+): boolean {
+  const page = changeable(state, listed, askId)
+  const draft = draftOf(state, askId)
+  if (!page?.page || Object.hasOwn(state.locks, askId)) return false
+  if (!pageReady(page.page, draft)) return false
+  const after = {
+    ...state,
+    locks: {
+      ...state.locks,
+      [askId]: { item: page.item, draft: keptDraft(page.page, draft) },
+    },
+  }
+  return !whole(after, listed, page.item) || answerTakes(after, listed, page.item)
+}
+
+/** Whether the answer `item`'s kept pages make is one the shared question rule takes. */
+function answerTakes(
+  state: ViewerState,
+  listed: readonly WaitingDecision[],
+  item: string,
+): boolean {
+  return questionChoicesReady(
+    pagesOf(listed, item).map(({ page }) => page.field),
+    questionAnswer(state, listed, item),
+  )
+}
+
+/** The choice a non-blank draft makes for its page. */
+function pageChoice(page: QuestionPage, draft: ViewerDraft): QuestionChoice | undefined {
+  if ("none" in draft) return undefined
+  if ("own" in draft)
+    return { key: page.field.key, values: [], ownWords: draft.own.trim() }
+  const at = "picks" in draft ? draft.picks : [draft.choice]
+  const values = at.flatMap((index) => {
+    const option = page.field.options[index]
+    return option ? [option.value] : []
+  })
+  return { key: page.field.key, values }
 }
 
 /** What a page keeps once it is decided as `draft`. */
@@ -273,15 +327,8 @@ export function questionAnswer(
 ): readonly QuestionChoice[] {
   return pagesOf(listed, item).flatMap(({ ask, page }) => {
     const draft = entryOf(state.locks, ask.askId)?.draft
-    if (draft === undefined || "none" in draft) return []
-    if ("own" in draft)
-      return [{ key: page.field.key, values: [], ownWords: draft.own.trim() }]
-    const at = "picks" in draft ? draft.picks : [draft.choice]
-    const values = at.flatMap((index) => {
-      const option = page.field.options[index]
-      return option ? [option.value] : []
-    })
-    return [{ key: page.field.key, values }]
+    const choice = draft === undefined ? undefined : pageChoice(page, draft)
+    return choice ? [choice] : []
   })
 }
 
@@ -421,8 +468,7 @@ export function viewerReducer(state: ViewerState, event: ViewerEvent): ViewerSta
     case "lock": {
       const page = changeable(state, event.listed, event.askId)
       const draft = draftOf(state, event.askId)
-      if (!page?.page || Object.hasOwn(state.locks, event.askId)) return state
-      if (!pageReady(page.page, draft)) return state
+      if (!page?.page || !canLock(state, event.listed, event.askId)) return state
       const locks = {
         ...state.locks,
         [event.askId]: { item: page.item, draft: keptDraft(page.page, draft) },

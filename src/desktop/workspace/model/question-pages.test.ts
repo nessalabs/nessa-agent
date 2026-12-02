@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest"
+import { questionChoicesReady } from "../../../conversation"
 import {
+  canDecline,
+  canLock,
   canSend,
   inFront,
   locked,
@@ -146,6 +149,11 @@ function run(seed: number, steps: number) {
           ).length
           if (!whole(before, listed, item) || answer.length !== said)
             throw new Error(`WholeAnswer broke at ${where}`)
+          const fields = listed.flatMap((each) =>
+            each.item === item && each.page ? [each.page.field] : [],
+          )
+          if (!questionChoicesReady(fields, answer))
+            throw new Error(`an answer the question does not take went at ${where}`)
           flight = { item, answer }
         }
       }
@@ -288,5 +296,24 @@ describe("Question pages (QuestionPages.tla)", () => {
     })
     state = viewerReducer(state, { type: "lock", askId: second.ask.askId, listed })
     expect(state.locks[second.ask.askId]?.draft).toEqual({ none: true })
+  })
+
+  it("never lets a question go with nothing answered: the last Leave it waits, Skip still goes", () => {
+    const listed = waitingDecisions([session("c1", [question("k1")])])
+    const [first, second] = listed as [WaitingDecision, WaitingDecision]
+    let state = openViewer(listed, undefined)
+    state = viewerReducer(state, { type: "lock", askId: first.ask.askId, listed })
+    expect(locked(state, first)).toBe(true)
+    expect(canLock(state, listed, second.ask.askId)).toBe(false)
+    state = viewerReducer(state, { type: "lock", askId: second.ask.askId, listed })
+    expect(locked(state, second)).toBe(false)
+    expect(canSend(state, listed, "c1", "k1")).toBe(false)
+    expect(canDecline(state, listed, "c1", "k1")).toBe(true)
+    state = viewerReducer(state, {
+      type: "draft",
+      askId: second.ask.askId,
+      draft: { own: "next week" },
+    })
+    expect(canLock(state, listed, second.ask.askId)).toBe(true)
   })
 })

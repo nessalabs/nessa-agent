@@ -25,10 +25,10 @@ import { useWorkspaceSelector, useWorkspaceStore } from "../../adapters/store/ho
 import { selectWaitingDecisions } from "../../adapters/store/selectors"
 import {
   entryOf,
+  canLock,
   canSend,
   inFront,
   locked,
-  pageReady,
   blankDraft,
   pickWords,
   whole,
@@ -498,7 +498,7 @@ function DecisionPage({
 
   const text = !page && draft ? answerTextOf(decision, draft) : undefined
   const ready = page
-    ? pageReady(page, draft) && !answering
+    ? canLock(viewer, listed, askId) && !answering
     : text !== undefined && canSend(viewer, listed, decision.sessionId, decision.item)
   const decide = () => {
     if (!ready) return

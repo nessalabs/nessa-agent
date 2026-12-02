@@ -81,8 +81,12 @@ stateDiagram-v2
    decided does nothing. A page the agent does not require can be decided
    with nothing picked ("Leave it"): it counts as decided, reads "Left
    unanswered", and the answer leaves that field out. A required page needs a
-   pick. The model treats both kinds of decided page alike; which picks a page
-   accepts is checked by the property test.
+   pick. Which answers a field and a whole question take is the shared
+   question rule's (`src/conversation/model/questions.ts`), the same one the
+   transcript form uses: so the last page cannot be left unanswered when every
+   other page was, and Skip is the way to answer nothing. The model treats
+   every kind of decided page alike; which picks a page accepts is checked by
+   the property test.
 
 ## Bounded rule model
 
