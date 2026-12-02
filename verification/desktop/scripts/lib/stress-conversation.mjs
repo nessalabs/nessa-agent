@@ -56,6 +56,7 @@ export async function clearStarredModels(page) {
 }
 
 export function listedTitle(text) {
+  if (text === undefined) return undefined
   return [...text].slice(0, bounds.maxConversationRenameCharacters).join("").trimEnd()
 }
 
