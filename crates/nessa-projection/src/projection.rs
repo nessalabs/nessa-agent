@@ -1063,20 +1063,6 @@ impl Projection {
                     next.view.queue_complete = false;
                     continue;
                 };
-                if let Some(message) = next
-                    .view
-                    .messages
-                    .iter_mut()
-                    .find(|message| message.execution_id == id.as_str())
-                {
-                    message.status = ConversationMessageStatus::Queued;
-                }
-                // A turn the gateway sends again is the person's message
-                // still being retried, shown on that message; it is not a
-                // second message waiting in their queue.
-                if record.resumed_from.is_some() {
-                    continue;
-                }
                 let internal = matches!(
                     record.request.user_message.sender(),
                     MessageSender::Internal
@@ -1127,6 +1113,14 @@ impl Projection {
                 } else {
                     next.view.queue_complete = false;
                     next.view.truncated = true;
+                }
+                if let Some(message) = next
+                    .view
+                    .messages
+                    .iter_mut()
+                    .find(|message| message.execution_id == id.as_str())
+                {
+                    message.status = ConversationMessageStatus::Queued;
                 }
             }
         }

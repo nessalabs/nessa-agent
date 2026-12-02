@@ -340,6 +340,46 @@ describe("a conversation view as a transcript", () => {
     ).toBe(false)
   })
 
+  it("draws a retry waiting in the queue as the same message, not a second input", () => {
+    // The gateway keeps a queued retry in its queue, so a reorder names it too.
+    const transcript = transcriptFrom(
+      view("c", {
+        messages: [
+          turn({
+            executionId: "e1",
+            userText: "Refactor the parser",
+            status: "failed",
+            error: "Provider overloaded (529).",
+          }),
+          turn({
+            executionId: "r1",
+            userText: "Refactor the parser",
+            retried: true,
+            resumedFrom: "e1",
+            status: "queued",
+          }),
+        ],
+        pending: [
+          {
+            executionId: "r1",
+            text: "Refactor the parser",
+            attachments: [],
+            files: [],
+            mode: "queued",
+          },
+        ],
+      }),
+      1,
+      at,
+      GATEWAY_NOW_MS,
+    )
+    const users = transcript.messages.filter(
+      (message) => "role" in message && message.role === "user",
+    ) as TurnMessage[]
+    expect(users.map((message) => message.id)).toEqual(["e1"])
+    expect(users[0]?.retry).toMatchObject({ phase: "running", tries: 2 })
+  })
+
   it("says a spent chain's failure once, with Try again for words alone", () => {
     const failed = (executionId: string, resumedFrom?: string) =>
       turn({
