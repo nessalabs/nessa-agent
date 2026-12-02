@@ -351,6 +351,12 @@ function TabStrip({
   )
 }
 
+function reserved(child: HTMLElement): number {
+  if (child.classList.contains("project-tabs-space"))
+    return parseFloat(getComputedStyle(child).minWidth) || 0
+  return child.offsetWidth
+}
+
 function useRoom(strip: RefObject<HTMLDivElement | null>): number {
   const [room, setRoom] = useState<number>(tabWidth.widest * 4)
   useLayoutEffect(() => {
@@ -360,7 +366,7 @@ function useRoom(strip: RefObject<HTMLDivElement | null>): number {
       const style = getComputedStyle(node)
       const taken = [...node.children]
         .filter((child) => !child.classList.contains("project-tabs-list"))
-        .reduce((sum, child) => sum + (child as HTMLElement).offsetWidth, 0)
+        .reduce((sum, child) => sum + reserved(child as HTMLElement), 0)
       setRoom(
         node.clientWidth -
           parseFloat(style.paddingLeft) -

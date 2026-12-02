@@ -20968,9 +20968,7 @@ async function projectTabKeys(run, { front, frontIs, tabIds, tab }, failures) {
     const ids = await tabIds()
     const at = await front()
     return (
-      !ids.includes(fresh) &&
-      at?.startsWith("web:") &&
-      ids.indexOf(at) === before.length
+      !ids.includes(fresh) && at?.startsWith("web:") && ids.indexOf(at) === before.length
     )
   }, 10_000)
   if (!became)
@@ -20991,7 +20989,7 @@ async function projectTabKeys(run, { front, frontIs, tabIds, tab }, failures) {
   if (!(await frontIs("tasks"))) failures.push(`the Tasks tile fronted ${await front()}`)
   if ((await tabIds()).some((id) => id.startsWith("new:")))
     failures.push("choosing Tasks left a New tab open")
-  for (let more = 0; more < 6; more += 1) await page.keyboard.press(keys.newTab)
+  for (let more = 0; more < 4; more += 1) await page.keyboard.press(keys.newTab)
   await page.waitForTimeout(400)
   const widths = () =>
     page
@@ -21002,11 +21000,29 @@ async function projectTabKeys(run, { front, frontIs, tabIds, tab }, failures) {
   const wide = await widths()
   if (new Set(wide).size !== 1)
     failures.push(`the tabs are not one width: ${wide.join(", ")}`)
-  await page.locator(`${css.projectTab}[aria-selected="true"] .project-tab-close`).click()
+  const middle = page.locator(css.projectTab).nth(Math.floor(wide.length / 2))
+  await middle.click()
+  await page.keyboard.press("Delete")
   await page.waitForTimeout(400)
   const after = await widths()
-  if (new Set(after).size !== 1 || after[0] > wide[0])
-    failures.push(`closing a tab widened the rest: ${wide[0]} to ${after.join(", ")}`)
+  if (new Set(after).size !== 1 || after[0] !== wide[0])
+    failures.push(
+      `closing a middle tab resized the rest: ${wide[0]} to ${after.join(", ")}`,
+    )
+  const right = await page.locator(css.projectTab).last().boundingBox()
+  await page.locator(css.projectTab).last().hover()
+  await page.locator(css.projectTab).last().locator(".project-tab-close").click()
+  await page.waitForTimeout(400)
+  const end = await page.locator(css.projectTab).last().boundingBox()
+  const rest = await widths()
+  if (new Set(rest).size !== 1 || rest[0] < after[0])
+    failures.push(
+      `closing the rightmost tab shrank the rest: ${after[0]} to ${rest.join(", ")}`,
+    )
+  if (right && end && Math.abs(right.x + right.width - (end.x + end.width)) > 2)
+    failures.push(
+      `closing the rightmost tab moved the strip's end from ${Math.round(right.x + right.width)} to ${Math.round(end.x + end.width)} (widths ${after.join(", ")} then ${rest.join(", ")})`,
+    )
   await projectShot(run, "tab-widths")
   for (const id of await tabIds())
     if (id.startsWith("new:"))
