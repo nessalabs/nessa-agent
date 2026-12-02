@@ -22,10 +22,13 @@
  *   version 12  the build before app namespaces: no `app_namespace` column
  *               or owner/namespace index, when all conversations are built-in
  *               but a decision or decision setting must be kept
- *   version 13  any non-built-in namespace stays as it is: an older build
- *               could not represent that namespace
+ *   version 13  the build before token usage was kept: no `token_usage`,
+ *               when it is empty but a non-built-in namespace is kept
+ *   version 14  rows in `token_usage` stay as they are: an older build
+ *               could not keep them
  *
- * Versions before 12 need `owner_decisions` and `decision_settings` empty.
+ * Versions before 14 need `token_usage` empty, versions before 13 every
+ * conversation built-in, and versions before 12 need `owner_decisions` and `decision_settings` empty.
  * Versions before 11 also need no ask waiting in `summaries.ask`,
  * those before 10 `closed_threads` empty, which version 10 added, and those
  * before 9 `agent_switches` empty, which version 9 added.
@@ -70,25 +73,24 @@ export function asOlderBuild(path) {
   try {
     database.exec("BEGIN IMMEDIATE")
     const original = database.prepare("PRAGMA user_version").get().user_version
-    if (original !== 13)
-      throw new Error(`expected a version 13 metadata file, found ${original}`)
-    // Reverse schema_upgrades/12.sql only when older builds can represent every row.
-    if (
-      database
-        .prepare("SELECT 1 FROM conversations WHERE app_namespace <> 'nessa' LIMIT 1")
-        .get()
-    ) {
-      database.exec("ROLLBACK")
-      return original
-    }
-    database.exec("DROP INDEX conversations_by_owner_namespace")
-    database.exec("ALTER TABLE conversations DROP COLUMN app_namespace")
+    if (original !== 14)
+      throw new Error(`expected a version 14 metadata file, found ${original}`)
     const finish = (version) => {
       database.exec(`PRAGMA user_version = ${version}`)
       database.exec("COMMIT")
       return version
     }
     const rows = (table) => database.prepare(`SELECT count(*) AS n FROM ${table}`).get().n
+    // Reverse each upgrade only when older builds can represent every row.
+    if (rows("token_usage") > 0) {
+      database.exec("ROLLBACK")
+      return original
+    }
+    database.exec("DROP INDEX token_usage_by_owner")
+    database.exec("DROP TABLE token_usage")
+    if (rows("conversations WHERE app_namespace <> 'nessa'") > 0) return finish(13)
+    database.exec("DROP INDEX conversations_by_owner_namespace")
+    database.exec("ALTER TABLE conversations DROP COLUMN app_namespace")
     if (rows("owner_decisions") + rows("decision_settings") > 0) return finish(12)
     const closed = rows("closed_threads")
     const switches = rows("agent_switches")
