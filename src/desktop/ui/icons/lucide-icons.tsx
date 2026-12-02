@@ -17,6 +17,7 @@ import {
   ArrowLeft,
   ArrowRight,
   ArrowDownToLine,
+  ArrowDownUp,
   ArrowLeftToLine,
   ArrowRightToLine,
   ArrowUp,
@@ -211,4 +212,5 @@ export const lucideIcons: DesktopIconFamily = {
   tag: lucide(Tag),
   decision: lucide(CircleCheck),
   branch: lucide(GitBranch),
+  sort: lucide(ArrowDownUp),
 }

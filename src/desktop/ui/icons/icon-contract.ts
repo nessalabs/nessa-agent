@@ -141,6 +141,7 @@ const desktopRoles = [
   "tag",
   "decision",
   "branch",
+  "sort",
 ] as const
 
 export const desktopIconRoles = [...designSystemRoles, ...desktopRoles] as const

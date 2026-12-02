@@ -1,6 +1,7 @@
 import { createSlice, type PayloadAction } from "@reduxjs/toolkit"
 import * as tabsModel from "../../model/project-tabs"
 import { noTabs, type ProjectTabs } from "../../model/project-tabs"
+import type { ChatsSort } from "../../model/project-chats"
 
 export type IssuesShown =
   | { readonly kind: "all" }
@@ -13,6 +14,7 @@ export interface PlacesState {
   readonly projects: Readonly<Record<string, ProjectTabs>>
   readonly browsers: number
   readonly creating: boolean
+  readonly sorts: Readonly<Record<string, ChatsSort>>
 }
 
 const initialState: PlacesState = {
@@ -20,6 +22,13 @@ const initialState: PlacesState = {
   projects: {},
   browsers: 0,
   creating: false,
+  sorts: {},
+}
+
+export function chatsSortOf(state: PlacesState, project: string): ChatsSort {
+  return Object.hasOwn(state.sorts, project)
+    ? (state.sorts[project] as ChatsSort)
+    : "activity"
 }
 
 export function tabsOf(state: PlacesState, project: string): ProjectTabs {
@@ -77,6 +86,25 @@ const placesSlice = createSlice({
       change(state, payload.project, (tabs) => tabsModel.close(tabs, payload.tab)),
     tasksAdded: (state, { payload }: PayloadAction<Project>) =>
       change(state, payload.project, tabsModel.addTasks),
+    chatsAdded: (state, { payload }: PayloadAction<Project>) =>
+      change(state, payload.project, tabsModel.addChats),
+    chatPicked: (
+      state,
+      {
+        payload,
+      }: PayloadAction<Opening & { sessionId: string; lead: boolean; inTab: boolean }>,
+    ) => change(state, payload.project, (tabs) => tabsModel.pickChat(tabs, payload)),
+    chatPeeked: (
+      state,
+      { payload }: PayloadAction<Opening & { sessionId: string | null }>,
+    ) =>
+      change(state, payload.project, (tabs) =>
+        tabsModel.peekChat(tabs, payload.sessionId),
+      ),
+    chatsSorted: (state, { payload }: PayloadAction<Project & { sort: ChatsSort }>) =>
+      chatsSortOf(state, payload.project) === payload.sort
+        ? state
+        : { ...state, sorts: { ...state.sorts, [payload.project]: payload.sort } },
     taskOpened: (state, { payload }: PayloadAction<Project & { issueId: string }>) =>
       change(state, payload.project, (tabs) => tabsModel.openTask(tabs, payload.issueId)),
     taskTabOpened: (state, { payload }: PayloadAction<Project & { issueId: string }>) =>
@@ -173,7 +201,9 @@ export function sessionsGone(state: PlacesState, gone: ReadonlySet<string>): Pla
 }
 
 export function projectsGone(state: PlacesState, live: ReadonlySet<string>): PlacesState {
-  const gone = Object.keys(state.projects).filter((project) => !live.has(project))
+  const gone = [...Object.keys(state.projects), ...Object.keys(state.sorts)].filter(
+    (project) => !live.has(project),
+  )
   const shownGone =
     (state.shown.kind === "project" || state.shown.kind === "page") &&
     !live.has(state.shown.project)
@@ -183,6 +213,9 @@ export function projectsGone(state: PlacesState, live: ReadonlySet<string>): Pla
     shown: shownGone ? { kind: "all" } : state.shown,
     projects: Object.fromEntries(
       Object.entries(state.projects).filter(([project]) => live.has(project)),
+    ),
+    sorts: Object.fromEntries(
+      Object.entries(state.sorts).filter(([project]) => live.has(project)),
     ),
   }
 }
@@ -197,3 +230,8 @@ export const selectProjectTabs = (
   state: { issues: { places: PlacesState } },
   project: string,
 ): ProjectTabs => tabsOf(state.issues.places, project)
+
+export const selectChatsSort = (
+  state: { issues: { places: PlacesState } },
+  project: string,
+): ChatsSort => chatsSortOf(state.issues.places, project)

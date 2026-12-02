@@ -513,4 +513,5 @@ export const nessaIcons: DesktopIconFamily = {
       <path d="M5.6 6.3v7.4M14.4 8.8c0 3.1-2.5 3.7-8.8 4.4" />
     </>,
   ),
+  sort: drawn(<path d="M6.5 4v12M3.5 13l3 3 3-3M13.5 16V4M10.5 7l3-3 3 3" />),
 }

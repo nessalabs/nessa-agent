@@ -10150,6 +10150,175 @@ const steps = {
     }
   },
   /**
+   * The Chats tab of a project page (docs/state/services/desktop/workspace/
+   * project-chats.md): + Chats lists the project's chats with no count; a
+   * click peeks at one over the list, live, and J steps the peek; Escape
+   * closes it; the expand button opens it in the Chats tab's place; a
+   * ⌘-click opens a tab right of Chats, behind it; and the sort reorders the
+   * list. The tab strip names no project.
+   */
+  async projectChats(run, step, failures) {
+    const page = run.page
+    const made = await makeChannel(run, failures, {
+      name: `stress-chats-r${step.index ?? 0}-s${run.knobs.seed}`,
+    })
+    if (!made) return
+    const chats = []
+    for (const word of ["Beta", "Alpha"]) {
+      const id = randomUUID()
+      run.checked.push(id)
+      await run.client.conversation.create({
+        conversationId: id,
+        agent: run.stack.agent,
+        channelId: made.channelId,
+      })
+      const said = prompt(run, STRESS.reply, step, ` ${word}`)
+      await run.client.conversation.submit(run.client.conversation.prepare(id, said))
+      await settled(run, id, new Set(), said, "completed", failures)
+      chats.push(id)
+    }
+    if (failures.length) return
+    await chooseLayout(page, "Issues")
+    try {
+      await page.locator(".issues-side").waitFor({ timeout: 15_000 })
+      const tabIds = () =>
+        page
+          .locator(css.projectTab)
+          .evaluateAll((tabs) => tabs.map((each) => each.getAttribute("data-tab")))
+      const front = () =>
+        page
+          .locator(`${css.projectTab}[aria-selected="true"]`)
+          .getAttribute("data-tab", { timeout: 2_000 })
+          .catch(() => null)
+      const frontIs = (want) =>
+        waitFor(async () => {
+          const at = await front()
+          return typeof want === "function" ? want(at) : at === want
+        }, 10_000)
+      await page
+        .locator(css.issuesProjectRow, { hasText: made.name })
+        .first()
+        .click({ timeout: 10_000 })
+      await page.locator(css.projectPage).waitFor({ timeout: 10_000 })
+      if (await page.locator(".project-tabs-name").count())
+        failures.push("the tab strip still names the project")
+      await openProjectTab(page, "Chats")
+      if (!(await frontIs("chats")))
+        failures.push(`+ Chats left ${await front()} in front`)
+      const rows = page.locator(".project-chats-row")
+      const listed = await waitFor(async () => (await rows.count()) >= 2, 15_000)
+      if (!listed) {
+        failures.push(`the Chats tab lists ${await rows.count()} chats, not the 2 made`)
+        return
+      }
+      const heading = await page.locator(".project-chats-title").innerText()
+      if (heading.trim() !== "Chats")
+        failures.push(`the Chats heading reads ${JSON.stringify(heading)}, not "Chats"`)
+      await projectChatsShot(run, "list")
+      const earlier = page.locator(
+        '.project-chats-group[data-group="earlier"] .project-chats-row',
+      )
+      await earlier.first().click()
+      const peek = page.locator(".project-peek")
+      const peeked = await peek
+        .waitFor({ timeout: 10_000 })
+        .then(() => true)
+        .catch(() => false)
+      if (!peeked) {
+        failures.push("a click on a chat did not peek at it")
+        return
+      }
+      if ((await front()) !== "chats")
+        failures.push(`a peek moved the front to ${await front()}`)
+      await page
+        .locator(`.project-peek-chat ${css.field}`)
+        .first()
+        .waitFor({ timeout: 10_000 })
+        .catch(() => failures.push("the peek shows no composer to reply in"))
+      await projectChatsShot(run, "peek")
+      const first = await peek.getAttribute("data-peek")
+      await peek.focus()
+      await page.keyboard.press("j")
+      const stepped = await waitFor(
+        async () => (await peek.getAttribute("data-peek").catch(() => null)) !== first,
+        10_000,
+      )
+      if (!stepped) failures.push("J in the peek did not step to the next chat")
+      await page.keyboard.press(keys.escape)
+      const shut = await peek
+        .waitFor({ state: "detached", timeout: 10_000 })
+        .then(() => true)
+        .catch(() => false)
+      if (!shut) failures.push("Escape did not close the peek")
+      if ((await front()) !== "chats")
+        failures.push(`closing the peek left ${await front()} in front`)
+      await earlier.first().click()
+      await peek.waitFor({ timeout: 10_000 })
+      const opening = await peek.getAttribute("data-peek")
+      await page.getByRole("button", { name: "Open as a tab", exact: true }).click()
+      if (!(await frontIs((at) => at?.startsWith("chat:") ?? false)))
+        failures.push(`Open as a tab fronted ${await front()}, not a chat tab`)
+      const opened = await tabIds()
+      if (opened.includes("chats"))
+        failures.push(`opening a chat kept the Chats tab: ${JSON.stringify(opened)}`)
+      if (!opened.includes(`chat:${opening}`))
+        failures.push(`opening ${opening} left the tabs ${JSON.stringify(opened)}`)
+      await openProjectTab(page, "Chats")
+      await frontIs("chats")
+      const behindId = await page
+        .locator(".project-chats-row")
+        .evaluateAll(
+          (all, skip) =>
+            all
+              .map((each) => each.getAttribute("data-chat"))
+              .find((id) => id && id !== skip) ?? null,
+          opening,
+        )
+      if (behindId) {
+        await page
+          .locator(`.project-chats-row[data-chat="${behindId}"]`)
+          .click({ modifiers: ["ControlOrMeta"] })
+        const placed = await waitFor(async () => {
+          const ids = await tabIds()
+          return ids[ids.indexOf("chats") + 1] === `chat:${behindId}`
+        }, 10_000)
+        if (!placed)
+          failures.push(
+            `a ⌘-clicked chat did not open right of Chats: ${JSON.stringify(await tabIds())}`,
+          )
+        if ((await front()) !== "chats")
+          failures.push(`a ⌘-clicked chat brought ${await front()} to the front`)
+      }
+      await page.getByRole("button", { name: /^Sort chats/ }).click()
+      await page.getByRole("menuitemradio", { name: "Name, A to Z" }).click()
+      const sorted = await waitFor(async () => {
+        const titles = await earlier.evaluateAll((all) =>
+          all.map(
+            (each) =>
+              each.querySelector(".desktop-list-row-label")?.textContent?.trim() ?? "",
+          ),
+        )
+        const want = [...titles].sort((a, b) =>
+          a.localeCompare(b, undefined, { sensitivity: "base" }),
+        )
+        return titles.length > 0 && titles.every((title, at) => title === want[at])
+      }, 10_000)
+      if (!sorted) failures.push("Name, A to Z did not sort the Earlier chats")
+      await projectChatsShot(run, "sorted")
+    } finally {
+      if (await page.locator(".project-peek").count())
+        await page.keyboard.press(keys.escape)
+      await chooseLayout(page, "Three columns")
+      await page
+        .locator(`${css.sidebar} nav`)
+        .getByText("Conversations", { exact: true })
+        .first()
+        .click({ timeout: 10_000 })
+        .catch(() => {})
+      await openStressConversation(page, run.main.id, run.main.title)
+    }
+  },
+  /**
    * A turn's run time and plan on a task's page: a lead and a helper each
    * run a turn whose agent publishes a plan of three steps, one done. The
    * owner row counts the lead's time up, the helper row shows 1/3 with its
@@ -20650,6 +20819,12 @@ async function projectShot(run, name) {
   if (!run.evidence) return
   await run.page.waitForTimeout(300)
   await run.page.screenshot({ path: join(run.evidence, `project-tabs-${name}.png`) })
+}
+
+async function projectChatsShot(run, name) {
+  if (!run.evidence) return
+  await run.page.waitForTimeout(300)
+  await run.page.screenshot({ path: join(run.evidence, `project-chats-${name}.png`) })
 }
 
 async function openProjectTab(page, item) {
