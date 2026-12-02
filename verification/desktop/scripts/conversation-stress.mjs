@@ -67,9 +67,7 @@ import {
  *   peer        a paired peer gateway, granted comment and drive, leaves a
  *               note and sends a turn; the window shows the note as a grant
  *               and the turn, and the gateway's view and grant record name
- *               that peer. The grant's tool rules then change twice: denying
- *               every tool refuses the next turn's review unasked, and
- *               denying none asks the owner again
+ *               that peer
  *   aside       another conversation is opened in the window and talked to
  *   watch       the agent reads a new thread with more reads at once than
  *               one conversation may hold: some wait, the rest are refused,
@@ -4972,11 +4970,6 @@ function peerOutcome(text) {
   return null
 }
 
-/**
- * The peer's grant changes its tool rules twice in the same conversation, and
- * each revision decides the turn after it: denying every tool refuses the
- * review before anyone is asked, and denying none asks the owner again.
- */
 async function drivenUnderChangedRules(
   run,
   step,

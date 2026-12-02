@@ -52,9 +52,7 @@
 //! reserved list, and its own port and evaluator beside `evaluator.rs`. Entity
 //! types are shared: a set that needs another fact of a grant adds it to
 //! `Nessa::Grant`, and `request.rs`'s `grant` builds the entity for every
-//! evaluator with every fact its caller holds. Every policy is validated with every other when the bundle loads,
-//! and a grant's rules with the bundle once per grant and rules: the tool
-//! evaluator keeps that validated set until the grant's rules change.
+//! evaluator with every fact its caller holds. Every policy is validated with every other when the bundle loads.
 //!
 //! A bundle that does not validate, a grant's rules that do not, and any
 //! evaluation error are `ToolPolicyUnavailable`, which every caller refuses:
