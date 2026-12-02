@@ -736,7 +736,11 @@ describe("the sidebar's Places view", () => {
           ),
         ].find((each) => each.getAttribute("aria-label")?.startsWith(label))
       const panel = () => host.querySelector<HTMLElement>("#workspace-panel")
+      // So does the panel shown from the titlebar while a place shows.
+      await act(async () => mark()?.click())
       await act(async () => button("Show Panel")?.click())
+      expect(mark()?.dataset.view).toBe("tasks")
+      expect(panel()?.closest("[inert]")).toBeNull()
       await act(async () => mark()?.click())
       expect(panel()?.hasAttribute("inert")).toBe(true)
       await act(async () => button("Expand Panel")?.click())

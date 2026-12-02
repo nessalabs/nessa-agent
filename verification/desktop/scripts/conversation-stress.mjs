@@ -145,8 +145,9 @@ import {
  *               nessa's mark at the sidebar's foot flips it to Places — Tasks
  *               kept mounted but hidden, Devices the one row, its page a
  *               cover over the content, which is inert, the lit tile moved,
- *               "nessa Studio" unchanged — and back to Tasks; the Agents
- *               overview opened from Places turns the sidebar back to Tasks;
+ *               "nessa Studio" unchanged — and back to Tasks; the panel
+ *               shown or hidden from the titlebar, and the Agents overview,
+ *               opened from Places turn the sidebar back to Tasks;
  *               a message is still answered
  *   zoom        the sidebar's channels, section labels and Agents entry are
  *               each one row tall, their icons one icon wide and their words
@@ -9213,6 +9214,21 @@ const steps = {
       // The mark again: Places opens on the place left.
       await page.locator(css.sidebarViewToggle).click()
       want("on Places again", await settled(placesView), placesView)
+      // The panel shown or hidden from the titlebar changes what the place
+      // covers, so the sidebar turns back to Tasks with the panel in reach.
+      const panelToggle = page.getByRole("button", { name: /^(Show|Hide) Panel/ })
+      await panelToggle.click()
+      want("after the panel toggled", await settled(tasksView), tasksView)
+      const panelInReach = await page.evaluate(
+        () => document.querySelector("#workspace-panel")?.closest("[inert]") ?? null,
+      )
+      // A hidden panel is inert by itself, so only a shown one is asked.
+      const panelShown = await page.getByRole("button", { name: /^Hide Panel/ }).count()
+      if (panelShown && panelInReach !== null)
+        failures.push("the panel shown from Places stayed under the place's cover")
+      await panelToggle.click()
+      await page.locator(css.sidebarViewToggle).click()
+      want("on Places after the panel", await settled(placesView), placesView)
       // Whatever comes in front of the workspace turns the sidebar back to Tasks.
       await page.keyboard.press(keys.overview)
       // The overview covers the content itself, so only the sidebar is asked.

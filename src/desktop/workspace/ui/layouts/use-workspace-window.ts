@@ -364,6 +364,34 @@ function useWorkspaceChrome(region: SidebarRegion) {
 }
 
 /**
+ * The window's own columns are what a place's page covers, so any change to
+ * them while a place shows (the panel shown, hidden or expanded, a column
+ * folded, by a key, a titlebar button or the window's width) turns the
+ * sidebar back to Tasks before it paints. The covering is taken once when the
+ * page opens and holds only for the columns as they were then.
+ */
+function useLeavePlacesOnChrome(
+  chrome: Pick<
+    ReturnType<typeof useWorkspaceChrome>,
+    "sidebarOpen" | "listOpen" | "panelOpen" | "panelMaximized"
+  >,
+  leavePlaces: () => void,
+) {
+  const shape = [
+    chrome.sidebarOpen,
+    chrome.listOpen,
+    chrome.panelOpen,
+    chrome.panelMaximized,
+  ]
+  const held = useRef(shape)
+  useLayoutEffect(() => {
+    const moved = shape.some((value, index) => value !== held.current[index])
+    held.current = shape
+    if (moved) leavePlaces()
+  })
+}
+
+/**
  * The right panel belongs to the chat in front, so expanded it stands for
  * that chat alone. It holds only while that chat stays in front: anything
  * that brings another — a new session, a session opened, another pane
@@ -658,9 +686,7 @@ export function useWorkspaceWindow({
     [sidebarViewDispatch],
   )
   useShownPanel(chrome.panelOpen)
-  useLayoutEffect(() => {
-    if (chrome.panelMaximized) leavePlaces()
-  }, [chrome.panelMaximized, leavePlaces])
+  useLeavePlacesOnChrome(chrome, leavePlaces)
   const dragging = useColumnDrag(region, root, chrome.listOpen, chrome.sidebarWidth)
   const switching = useWorkspaceSwitcher(
     region,

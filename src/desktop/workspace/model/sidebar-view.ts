@@ -30,8 +30,9 @@ export type SidebarViewEvent =
    * The workspace was asked to go somewhere — a workspace key or a switcher
    * pick, even one asking for what is already in front — or went somewhere
    * by a notice or an agent: a chat opened or focused, the Agents overview,
-   * a new channel. What it shows is under the place's page, so Tasks comes
-   * back to show it.
+   * a new channel; or its columns changed: the panel shown, hidden or
+   * expanded, a column folded. What it shows is under the place's page, so
+   * Tasks comes back to show it.
    */
   | { readonly type: "workspaceMoved" }
 
