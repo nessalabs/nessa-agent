@@ -26,8 +26,8 @@ void main(){
 }`
 
 /**
- * The sign-in card's backdrop. It only draws while on screen, draws a single
- * still frame under reduced motion, and leaves the card's plain fill where
+ * The sign-in card's backdrop. It only draws while on screen, holds a still
+ * frame while the window's motion is reduced, and leaves the card's plain fill where
  * WebGL is missing.
  */
 export function SignInLight({ tint, tint2 }: { tint: Rgb; tint2: Rgb }) {
@@ -68,7 +68,14 @@ export function SignInLight({ tint, tint2 }: { tint: Rgb; tint2: Rgb }) {
     gl.uniform3f(gl.getUniformLocation(program, "c"), ...tint)
     gl.uniform3f(gl.getUniformLocation(program, "c2"), ...tint2)
 
-    const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches
+    const system = window.matchMedia("(prefers-reduced-motion: reduce)")
+    const root = document.documentElement
+    // The window's motion in effect, which it publishes on the root as
+    // `data-motion`; a host that publishes none follows the system setting.
+    const still = () =>
+      root.dataset.motion === undefined
+        ? system.matches
+        : root.dataset.motion === "reduced"
     let frame = 0
     let visible = true
     let started: number | undefined
@@ -86,17 +93,25 @@ export function SignInLight({ tint, tint2 }: { tint: Rgb; tint2: Rgb }) {
       gl.uniform2f(size, width, height)
       gl.uniform1f(time, 8 + (now - started) / 1000)
       gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4)
-      if (!still && visible) frame = requestAnimationFrame(draw)
+      if (visible && !still()) frame = requestAnimationFrame(draw)
+    }
+    const wake = () => {
+      if (visible && !frame) frame = requestAnimationFrame(draw)
     }
     const observer = new IntersectionObserver(([entry]) => {
       visible = entry?.isIntersecting ?? false
-      if (visible && !frame) frame = requestAnimationFrame(draw)
+      wake()
     })
     observer.observe(canvas)
+    const motion = new MutationObserver(wake)
+    motion.observe(root, { attributes: true, attributeFilter: ["data-motion"] })
+    system.addEventListener("change", wake)
     frame = requestAnimationFrame(draw)
     return () => {
       cancelAnimationFrame(frame)
       observer.disconnect()
+      motion.disconnect()
+      system.removeEventListener("change", wake)
       gl.getExtension("WEBGL_lose_context")?.loseContext()
     }
   }, [tint, tint2])

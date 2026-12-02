@@ -539,7 +539,8 @@ export interface Transcript {
   readonly authenticationRefusal?: string
   /**
    * The person's words on that refused turn, which Try again sends once more.
-   * Absent when the turn held no text.
+   * Absent when the turn held no text, or held images or files, which a resend
+   * of its words alone would drop.
    */
   readonly authenticationRefusalText?: string
   /**

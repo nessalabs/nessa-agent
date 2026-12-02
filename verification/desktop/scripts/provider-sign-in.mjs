@@ -56,6 +56,26 @@ await main(
               const retries = await page.locator(selectors.retry).allTextContents()
               if (surface === "desktop" ? retries.join() !== "Try again" : retries.length)
                 throw new Error(`Try again on ${surface}: ${JSON.stringify(retries)}`)
+              if (surface === "desktop" && width === 1000) {
+                const light = page.locator(".provider-sign-in-light")
+                const drifts = async () => {
+                  const first = await light.screenshot()
+                  await page.waitForTimeout(700)
+                  return !first.equals(await light.screenshot())
+                }
+                if (!(await drifts())) throw new Error("the light field does not drift")
+                await page.evaluate(
+                  () => (document.documentElement.dataset.motion = "reduced"),
+                )
+                await page.waitForTimeout(100)
+                if (await drifts())
+                  throw new Error("the light field keeps moving under reduced motion")
+                await page.evaluate(
+                  () => (document.documentElement.dataset.motion = "full"),
+                )
+                if (!(await drifts()))
+                  throw new Error("the light field does not resume with motion back on")
+              }
               if (options.shots) {
                 mkdirSync(options.shots, { recursive: true })
                 await page.screenshot({
