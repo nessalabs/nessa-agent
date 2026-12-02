@@ -55,13 +55,14 @@ mod host {
     use std::fs::File;
     use std::io::{Read, Write};
     use std::path::{Path, PathBuf};
+    use std::sync::atomic::{AtomicBool, Ordering};
     use std::sync::{mpsc, Arc, Mutex, OnceLock};
     use std::time::{Duration, Instant};
 
     use fs2::FileExt;
     use nessa_app_package::{
         content_type, parse_call, read_launcher_record, start_server, AppDesktopPolicyEvaluator,
-        CedarAppDesktopPolicy, DesktopAction, DesktopGrants, ServerPorts, TrayItem,
+        CedarAppDesktopPolicy, DesktopAction, DesktopGrants, RunningServer, ServerPorts, TrayItem,
         VerifiedPackage, APP_CONTENT_SECURITY_POLICY, DECISIONS, GRANTS, LAUNCHER_RECORD,
         MAX_GRANTS_BYTES, MAX_LAUNCHER_RECORD_BYTES, RUNNING_LOCK, RUNNING_PID,
     };
@@ -229,7 +230,16 @@ mod host {
         ));
         let _ = clicked.set(desktop.clone());
         desktop.apply(grants.read());
-        let watched = Arc::downgrade(&desktop);
+        let ended = Arc::new(AtomicBool::new(false));
+        watch_grants(
+            grants,
+            Arc::downgrade(&desktop),
+            Ended {
+                app: handle.clone(),
+                ended: ended.clone(),
+            },
+            running_program.then(|| server.clone()),
+        );
         let origin = origin();
         let entry = origin
             .join(package.manifest().entrypoint())
@@ -277,9 +287,9 @@ mod host {
         builder
             .setup(move |app| {
                 let _ = handle.set(app.handle().clone());
-                // Watched once the app can be ended: a revoke seen sooner
-                // would have nothing to end.
-                watch_grants(grants, watched, app.handle().clone(), running_program);
+                if ended.load(Ordering::SeqCst) {
+                    app.handle().exit(0);
+                }
                 #[cfg(unix)]
                 quit_on_terminate(app.handle().clone());
                 let allowed = origin.clone();
@@ -469,12 +479,13 @@ mod host {
 
     /// Read the grants for as long as the app runs, and apply each change:
     /// a switch turned off in Settings reaches the app at once. An app
-    /// running its own program (`program`) ends once it may no longer.
+    /// running its own program (`program`) ends once it may no longer: the
+    /// program at once, the window when its event loop next runs.
     fn watch_grants(
         source: Arc<dyn GrantsSource>,
         desktop: std::sync::Weak<AppDesktop>,
-        app: AppHandle,
-        program: bool,
+        app: Ended,
+        program: Option<Arc<Mutex<Option<RunningServer>>>>,
     ) {
         let watching = std::thread::Builder::new()
             .name("nessa-app-grants".into())
@@ -483,13 +494,32 @@ mod host {
                 let Some(desktop) = desktop.upgrade() else {
                     return;
                 };
-                if !desktop.watch(source.as_ref(), program) {
-                    app.exit(0);
+                if !desktop.watch(source.as_ref(), program.is_some()) {
+                    if let Some(program) = &program {
+                        drop(program.lock().map(|mut held| held.take()));
+                    }
+                    app.end();
                     return;
                 }
             });
         if let Err(error) = watching {
             eprintln!("nessa-app-host: grants are not watched: {error}");
+        }
+    }
+
+    /// The app's end, asked for before or after its window's event loop
+    /// exists: whichever of this and `setup` comes second ends it.
+    struct Ended {
+        app: Arc<OnceLock<AppHandle>>,
+        ended: Arc<AtomicBool>,
+    }
+
+    impl Ended {
+        fn end(&self) {
+            self.ended.store(true, Ordering::SeqCst);
+            if let Some(app) = self.app.get() {
+                app.exit(0);
+            }
         }
     }
 

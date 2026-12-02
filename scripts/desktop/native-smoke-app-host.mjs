@@ -197,12 +197,6 @@ async function dynamicApp({ host, directory, env, signal, leak, hits }) {
         granted: [],
       }),
     )
-    await Promise.race([
-      exited,
-      delay(20_000).then(() => {
-        throw new Error("the app ran on after its program was turned off")
-      }),
-    ])
     await until(() => {
       try {
         process.kill(program, 0)
@@ -210,7 +204,13 @@ async function dynamicApp({ host, directory, env, signal, leak, hits }) {
       } catch {
         return true
       }
-    }, "the program to end with its app")
+    }, "the program to end once it was turned off")
+    await Promise.race([
+      exited,
+      delay(90_000).then(() => {
+        throw new Error("the app ran on after its program was turned off")
+      }),
+    ])
   } finally {
     if (running.exitCode === null) running.kill("SIGKILL")
   }
