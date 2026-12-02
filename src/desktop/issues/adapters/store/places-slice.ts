@@ -91,6 +91,13 @@ const placesSlice = createSlice({
         opened,
       }
     },
+    newTabTyped: (
+      state,
+      { payload }: PayloadAction<Project & { tab: string; query: string }>,
+    ) =>
+      change(state, payload.project, (tabs) =>
+        tabsModel.typeInNewTab(tabs, payload.tab, payload.query),
+      ),
     newTabChosen: (
       state,
       { payload }: PayloadAction<Opening & { tab: string; choice: NewTabChoice }>,

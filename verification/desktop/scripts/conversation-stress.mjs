@@ -20966,6 +20966,14 @@ async function projectTabKeys(run, { front, frontIs, tabIds, tab }, failures) {
     .then(() => true)
     .catch(() => false)
   if (!offered) failures.push("typing an address in a New tab offered no Open row")
+  await tab("lead").click()
+  await frontIs("lead")
+  await tab(fresh).click()
+  await frontIs(fresh)
+  const kept = await page.locator(".project-new-tab-field input").inputValue()
+  if (kept !== "example.com")
+    failures.push(`leaving a New tab and coming back left "${kept}" in its field`)
+  await page.locator(".project-new-tab-field input").focus()
   await page.evaluate(() =>
     document.activeElement?.dispatchEvent(
       new KeyboardEvent("keydown", { key: "Enter", isComposing: true, bubbles: true }),

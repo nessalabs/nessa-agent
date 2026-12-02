@@ -21,24 +21,29 @@ import { newTabRows, type NewTabRow } from "../model/new-tab"
 import type { NewTabChoice } from "../model/project-tabs"
 import { leadOf } from "../adapters/store/project-tabs-root"
 import { chooseInNewTab, newChatInNewTab } from "../adapters/store/project-tabs-commands"
-import { selectProjectCopy, type IssuesState } from "../adapters/store/issues-store"
+import {
+  issuesActions,
+  selectProjectCopy,
+  type IssuesState,
+} from "../adapters/store/issues-store"
 import { PlaceGlyph } from "./issue-glyphs"
 import "./new-tab.css"
 
 export function NewTab({
   project,
   tab,
+  query,
   controlRef,
 }: {
   project: string
   tab: string
+  query: string
   controlRef?: Ref<BrowserControls>
 }) {
   const dispatch = useWorkspaceDispatch()
   const sessions = useWorkspaceSelector((root) => root.workspace.sessions)
   const lead = useWorkspaceSelector((root) => leadOf(root.workspace, project))
   const openTasks = useOpenTasks(project)
-  const [query, setQuery] = useState("")
   const [at, setAt] = useState(0)
   const field = useRef<HTMLInputElement>(null)
   const list = useId()
@@ -83,7 +88,7 @@ export function NewTab({
           aria-activedescendant={rows.length > 0 ? rowId(shown) : undefined}
           value={query}
           onValueChange={(value) => {
-            setQuery(value)
+            dispatch(issuesActions.newTabTyped({ project, tab, query: value }))
             setAt(0)
           }}
           onKeyDown={(event) => {

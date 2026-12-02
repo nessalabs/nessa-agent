@@ -11,7 +11,7 @@ export type ProjectTab =
       readonly url: string
       readonly title: string | null
     }
-  | { readonly kind: "new"; readonly id: string }
+  | { readonly kind: "new"; readonly id: string; readonly query: string }
 
 export type NewTabChoice =
   | { readonly kind: "lead" }
@@ -118,7 +118,16 @@ export function backToList(state: ProjectTabs): ProjectTabs {
 
 export function addNewTab(state: ProjectTabs, seq: number): ProjectTabs {
   const id = newTabId(seq)
-  return { tabs: [...state.tabs, { kind: "new", id }], front: id }
+  return { tabs: [...state.tabs, { kind: "new", id, query: "" }], front: id }
+}
+
+export function typeInNewTab(state: ProjectTabs, id: string, query: string): ProjectTabs {
+  const at = state.tabs.findIndex((tab) => tab.id === id && tab.kind === "new")
+  const tab = state.tabs[at]
+  if (!tab || tab.kind !== "new" || tab.query === query) return state
+  const tabs = [...state.tabs]
+  tabs[at] = { ...tab, query }
+  return { ...state, tabs }
 }
 
 function chosenTab(

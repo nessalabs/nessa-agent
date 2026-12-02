@@ -136,7 +136,9 @@ and a web search. Below it, tiles open Tasks, Chats, a new chat or an empty
 browser. What is chosen takes the New tab's place in the row
 (`fromNewTab`); a kind that is already open (Tasks, Chats, a chat that has
 its tab, the lead) is selected instead and the New tab closes. A new chat
-closes the New tab and opens the way a new chat always does.
+closes the New tab and opens the way a new chat always does. What is typed
+belongs to that New tab in the model (`typeInNewTab`), so switching away and
+back keeps it.
 
 ```mermaid
 stateDiagram-v2

@@ -9,6 +9,7 @@ import {
   type NewTabChoice,
   type ProjectTab,
   type ProjectTabs,
+  typeInNewTab,
 } from "./project-tabs"
 
 describe("what the New tab's field reads as", () => {
@@ -95,6 +96,23 @@ describe("a New tab becomes what is chosen in it", () => {
         if (choice.kind === "tasks" && ids(start).includes("tasks"))
           expect(after.tabs.find((tab) => tab.id === "tasks")).toEqual(tasks)
       }
+  })
+
+  it("keeps what was typed in each New tab, and nothing else changes", () => {
+    for (const start of starts) {
+      const two = addNewTab(addNewTab(start, 7), 8)
+      const typed = typeInNewTab(two, "new:7", "docs")
+      expect(ids(typed)).toEqual(ids(two))
+      expect(typed.front).toBe(two.front)
+      for (const tab of typed.tabs) {
+        const before = two.tabs.find((each) => each.id === tab.id)
+        if (tab.id === "new:7")
+          expect(tab).toEqual({ kind: "new", id: "new:7", query: "docs" })
+        else expect(tab).toBe(before)
+      }
+      expect(typeInNewTab(typed, "new:7", "docs")).toBe(typed)
+      for (const tab of ids(start)) expect(typeInNewTab(start, tab, "x")).toBe(start)
+    }
   })
 
   it("leaves any tab that is not a New tab alone", () => {

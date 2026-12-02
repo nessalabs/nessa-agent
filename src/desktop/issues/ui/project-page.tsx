@@ -127,6 +127,7 @@ export function ProjectPage({ project, panes }: { project: string; panes: ReactN
             key={front.id}
             project={project}
             tab={front.id}
+            query={front.query}
             controlRef={addressRef(front.id)}
           />
         ) : front.kind === "chats" ? (
