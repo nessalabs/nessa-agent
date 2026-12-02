@@ -362,6 +362,9 @@ impl AppDesktop {
                 {
                     return refused("system");
                 }
+                // Posted again under the same id, a notice a revoke left up
+                // is this one now: its old cleanup must not take it back.
+                state.stray.retain(|stray| *stray != id);
                 state.shown.retain(|(up, _)| *up != tag);
                 state.shown.push((tag, id));
                 done()
@@ -709,6 +712,26 @@ mod tests {
         assert_eq!(recorded.take(), every);
         desktop.apply(tray);
         assert!(recorded.take().is_empty());
+    }
+
+    #[test]
+    fn a_notice_posted_again_is_not_taken_back_by_an_old_revoke() {
+        let (desktop, recorded) = desktop();
+        desktop.apply(both());
+        desktop.call(notify("a"));
+        recorded.stuck.store(true, Ordering::Relaxed);
+        desktop.apply(None);
+        desktop.apply(both());
+        assert_eq!(desktop.call(notify("a")), done());
+        recorded.stuck.store(false, Ordering::Relaxed);
+        recorded.take();
+        desktop.apply(both());
+        assert!(recorded.take().is_empty());
+        desktop.notice_clicked("a");
+        assert_eq!(
+            *recorded.delivered.lock().unwrap(),
+            [json!({"kind": "notice", "tag": "a"})]
+        );
     }
 
     #[test]
