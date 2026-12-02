@@ -1,4 +1,5 @@
-import { STRESS } from "../../../../scripts/mcp-test-server/scenarios/stress.mjs"
+import { SAYS, STRESS } from "../../../../scripts/mcp-test-server/scenarios/stress.mjs"
+import { readWithReviews } from "../../../../scripts/conversation-smoke/reviews.mjs"
 import {
   existsSync,
   mkdirSync,
@@ -18,12 +19,15 @@ import { tmpdir } from "node:os"
 import { waitFor } from "../lib/gateway-stack.mjs"
 import {
   INSTANCE,
+  answerCard,
   closeSettings,
+  ended,
   expectShown,
   openLinkedDevices,
   peerExample,
   peerExampleBin,
   peerOutcome,
+  prompt,
   settled,
   switchLinking,
   titleOf,
@@ -33,7 +37,7 @@ import {
 export const plan = {
   knob: "peers",
   default: 1,
-  what: "paired peer gateways granted comment and drive that leave a note and send a turn the window shows",
+  what: "paired peer gateways granted comment and drive that leave a note and send a turn the window shows, then change the grant's tool rules twice mid-conversation: denying every tool refuses the next turn's review unasked, and denying none asks again",
   after: 20,
 }
 
@@ -151,6 +155,14 @@ export default async function peerStep(run, step, failures) {
           `the grant record for ${action} does not name the peer: ${JSON.stringify(recorded ?? null)}`,
         )
     }
+    await drivenUnderChangedRules(
+      run,
+      step,
+      profile,
+      conversationId,
+      enrollment,
+      failures,
+    )
     log(
       `peer ${enrollment.credentialId} commented and drove ${conversationId} at epoch ${enrollment.accessEpoch}`,
     )
@@ -165,6 +177,81 @@ export default async function peerStep(run, step, failures) {
       })
     }
     rmSync(root, { recursive: true, force: true })
+  }
+}
+
+async function drivenUnderChangedRules(
+  run,
+  step,
+  profile,
+  conversationId,
+  enrollment,
+  failures,
+) {
+  for (const [deny, asked] of [
+    [["*"], false],
+    [["no_such_tool"], true],
+  ]) {
+    const { policyRevision } = await run.client.conversation.share(
+      conversationId,
+      enrollment.credentialId,
+      ["read", "comment", "drive"],
+      { allow: [], deny },
+    )
+    const text = prompt(run, STRESS.permission, step, ` peer revision ${policyRevision}`)
+    const driven = peerExample(["drive", profile, conversationId, text])
+    if (!driven.outcome?.successful) {
+      failures.push(
+        `the peer's turn at revision ${policyRevision} was refused: ${driven.outcome?.refusal ?? driven.stderr ?? driven.status}`,
+      )
+      return
+    }
+    if (!asked) {
+      let asking = false
+      await waitFor(async () => {
+        const current = await readWithReviews(run.client, conversationId)
+        asking ||= current.permissions.length > 0
+        const turn = current.messages.find((each) => each.userText === text)
+        return asking || (turn && ended(turn))
+      }, 60_000)
+      if (asking)
+        failures.push(
+          `revision ${policyRevision}, which denies every tool, asked the owner`,
+        )
+    } else {
+      await run.exclusive(async () => {
+        await openStressConversation(
+          run.page,
+          conversationId,
+          await titleOf(run, conversationId),
+        )
+        await answerCard(run, conversationId, "allow", failures, "Report the rows")
+      })
+    }
+    const { turn, view } = await settled(
+      run,
+      conversationId,
+      new Set(),
+      text,
+      "completed",
+      failures,
+    )
+    const said = (turn?.parts ?? []).map((part) => part.text ?? "").join("")
+    const expected = asked ? SAYS.allowed : SAYS.denied
+    if (!said.includes(expected))
+      failures.push(
+        `the peer's turn at revision ${policyRevision} did not say ${JSON.stringify(expected)}: ${JSON.stringify(said.slice(-120))}`,
+      )
+    if (view?.permissions?.length)
+      failures.push(`a review is still open after revision ${policyRevision}'s turn`)
+    await run.exclusive(async () => {
+      await openStressConversation(
+        run.page,
+        conversationId,
+        await titleOf(run, conversationId),
+      )
+      await expectShown(run.page, expected, failures)
+    })
   }
 }
 

@@ -89,5 +89,6 @@ export type {
 } from "./subscription-api.js"
 export type { IssueApi } from "./issue-api.js"
 export { issueBounds } from "./issue-api.js"
+export { credentialBounds } from "./credential-api.js"
 
 export type { VaultApi } from "./vault-api.js"

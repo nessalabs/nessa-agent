@@ -54,7 +54,7 @@ export {
   type IssueFeedSubscription,
 } from "./presentation/index.js"
 export { issueRefusal } from "./application/issue-error.js"
-export { issueBounds } from "./presentation/index.js"
+export { issueBounds, credentialBounds } from "./presentation/index.js"
 export {
   IssueErrorCode,
   IssuePriority,
