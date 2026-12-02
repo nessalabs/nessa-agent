@@ -655,8 +655,12 @@ pub(super) fn run() -> Result<()> {
         ))
         .map_err(|error| error.to_string())?;
     let app_handle = app.handle().clone();
+    let (ready_tx, ready_rx) = mpsc::sync_channel(1);
     let worker = std::thread::spawn(move || {
         let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            ready_rx
+                .recv_timeout(LIMIT)
+                .map_err(|_| "Tauri did not publish Ready after setting up fixture windows")?;
             let window = app_handle
                 .get_webview_window(LABEL)
                 .ok_or("missing desktop fixture window")?;
@@ -679,7 +683,11 @@ pub(super) fn run() -> Result<()> {
         app_handle.exit(i32::from(result.is_err()));
         result
     });
-    let exit = app.run_return(|_, _| {});
+    let exit = app.run_return(move |_, event| {
+        if matches!(event, tauri::RunEvent::Ready) {
+            let _ = ready_tx.try_send(());
+        }
+    });
     worker
         .join()
         .map_err(|_| "native fixture worker panicked")??;
