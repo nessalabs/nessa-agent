@@ -37,7 +37,7 @@ import { runtimeExecutables } from "./runtime-layout.mjs"
 
 export const HOST_MANIFEST_SCHEMA = 1
 
-export const SYSTEM_LIBRARIES = new Set([
+export const GLIBC_LIBRARIES = new Set([
   "ld-linux-x86-64.so.2",
   "ld-linux-aarch64.so.1",
   "libc.so.6",
@@ -47,8 +47,12 @@ export const SYSTEM_LIBRARIES = new Set([
   "librt.so.1",
   "libutil.so.1",
   "libresolv.so.2",
+])
+
+export const COMPILER_RUNTIMES = new Set([
   "libgcc_s.so.1",
   "libstdc++.so.6",
+  "libatomic.so.1",
 ])
 
 export const CXX_FLOORS = { GLIBCXX: "3.4.25", CXXABI: "1.3.11" }
@@ -69,7 +73,7 @@ function checkElf(found, name, machine) {
   if (found.machine !== machine)
     throw new Error(`${name} is built for ${found.machine}, not ${machine}`)
   for (const library of found.needed)
-    if (!SYSTEM_LIBRARIES.has(library))
+    if (!GLIBC_LIBRARIES.has(library) && !COMPILER_RUNTIMES.has(library))
       throw new Error(
         `${name} loads ${library} from the host. A host bundle may only use ` +
           `glibc and the compiler runtimes; link it statically or vendor it.`,
@@ -116,7 +120,18 @@ export function inspectHostRuntime(directory, target) {
     requirements.push(found)
   }
   if (requirements.length === 0) throw new Error("The runtime holds no ELF executables")
-  return { glibc: checkFloors(requirements, floor), elfFiles: requirements.length }
+  const libraries = [
+    ...new Set(
+      requirements.flatMap(({ needed }) =>
+        needed.filter((library) => COMPILER_RUNTIMES.has(library)),
+      ),
+    ),
+  ].sort()
+  return {
+    glibc: checkFloors(requirements, floor),
+    libraries,
+    elfFiles: requirements.length,
+  }
 }
 
 function run(command, args, { stdin = false, stdout = false } = {}) {
@@ -221,8 +236,13 @@ export async function describeArchive(archive, target) {
   const unpacked = mkdtempSync(join(tmpdir(), "nessa-host-bundle-"))
   try {
     await unpackArchive(archive, unpacked)
-    const { glibc } = inspectHostRuntime(unpacked, target)
-    return { sha256: await sha256File(archive), size: lstatSync(archive).size, glibc }
+    const { glibc, libraries } = inspectHostRuntime(unpacked, target)
+    return {
+      sha256: await sha256File(archive),
+      size: lstatSync(archive).size,
+      glibc,
+      libraries,
+    }
   } finally {
     rmSync(unpacked, { recursive: true, force: true })
   }
@@ -291,6 +311,13 @@ export function checkManifestShape(manifest, version, targets = HOST_BUNDLE_TARG
     if (typeof bundle.glibc !== "string" || compareVersions(bundle.glibc, floor) > 0)
       throw new Error(
         `${HOST_MANIFEST} gives ${key} glibc ${bundle.glibc}, above ${floor}`,
+      )
+    if (
+      !Array.isArray(bundle.libraries) ||
+      !bundle.libraries.every((library) => COMPILER_RUNTIMES.has(library))
+    )
+      throw new Error(
+        `${HOST_MANIFEST} gives ${key} libraries outside the compiler runtimes`,
       )
     return bundle
   })

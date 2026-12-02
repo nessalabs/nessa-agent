@@ -117,6 +117,7 @@ test("packs, describes, signs and verifies a release the way a client checks it"
         sha256: sha256(archive),
         size: readFileSync(archive).length,
         glibc: "2.28",
+        libraries: ["libgcc_s.so.1", "libstdc++.so.6"],
       },
     },
   })
@@ -202,6 +203,7 @@ test("a manifest must name every target under its published name and nothing els
     sha256: "a".repeat(64),
     size: 1,
     glibc: "2.28",
+    libraries: ["libatomic.so.1"],
   }
   const valid = { schema: 1, version: VERSION, bundles: { "linux-x86_64": bundle } }
   checkManifestShape(valid, VERSION)
@@ -226,6 +228,10 @@ test("a manifest must name every target under its published name and nothing els
       /above 2\.28/,
     ],
   ]
+  refusals.push([
+    { ...valid, bundles: { "linux-x86_64": { ...bundle, libraries: ["libssl.so.3"] } } },
+    /outside the compiler runtimes/,
+  ])
   for (const [manifest, refusal] of refusals)
     assert.throws(() => checkManifestShape(manifest, VERSION), refusal)
 })

@@ -41,7 +41,7 @@ release publishes what that command uploads:
 | File | What it is |
 |---|---|
 | `nessa-host-<version>-linux-x86_64.tar.zst` | The prepared Linux runtime: `nessa`, `nessa-mcp`, Node, the agent adapters, `models.json`, `web/` (the browser app) and the runtime's `manifest.json` with its fingerprint. |
-| `host-manifest.json` | `{"schema": 1, "version", "bundles": {"linux-x86_64": {"file", "sha256", "size", "glibc"}}}` |
+| `host-manifest.json` | `{"schema": 1, "version", "bundles": {"linux-x86_64": {"file", "sha256", "size", "glibc", "libraries"}}}` |
 | `host-manifest.json.sig` | Tauri's minisign signature of the manifest, made with the updater key. |
 
 The archive's root is the runtime directory itself (`./nessa`, `./node`,
@@ -76,12 +76,17 @@ bring a prebuilt binary that asks for more than the linker had.
 describing both refuse when:
 
 - a file is for another machine than the target's;
-- a file loads a library other than glibc's own, `libgcc_s` and `libstdc++`
-  (a host bundle must not need `libssl`, `libdbus` or `libsqlite` installed);
+- a file loads a library other than glibc's own and the compiler runtimes
+  `libgcc_s`, `libstdc++` and `libatomic` (a host bundle must not need
+  `libssl`, `libdbus` or `libsqlite` installed);
 - a file needs a `GLIBC_` version newer than 2.28, or a C++ runtime newer than
   GCC 8 ships (`GLIBCXX_3.4.25`, `CXXABI_1.3.11`);
 - the tree no longer matches its runtime fingerprint, or was prepared for
   another target.
+
+The compiler runtimes the bundle does load are listed in the manifest's
+`libraries` (the bundled Node needs `libatomic.so.1`, which minimal images
+can lack), so a client can probe the host for them before uploading.
 
 The container is AlmaLinux 8 (glibc 2.28), pinned by digest, with the same
 `prepare-linux.mjs` the desktop build uses and terminals built in.

@@ -6,7 +6,7 @@ cd "$(dirname "${BASH_SOURCE[0]}")/../.."
 
 dnf install -y -q --setopt=install_weak_deps=False \
   gcc gcc-c++ make git xz tar findutils python39 \
-  curl perl perl-IPC-Cmd
+  curl perl perl-IPC-Cmd patch libatomic
 ldd --version | sed -n 1p
 
 export PATH="/opt/node/bin:$HOME/.cargo/bin:$PATH"
@@ -23,5 +23,7 @@ restore_ownership() {
 }
 trap restore_ownership EXIT
 
-eval "$(scripts/terminal/ghostty.sh)"
+ghostty_environment="$(scripts/terminal/ghostty.sh)"
+eval "$ghostty_environment"
+: "${PTY_RUNTIME_GHOSTTY_SOURCE:?}"
 node scripts/desktop/prepare-linux.mjs
