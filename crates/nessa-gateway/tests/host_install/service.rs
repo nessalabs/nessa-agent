@@ -29,6 +29,7 @@ struct Machine {
     paths: HostPaths,
     crash_after: Cell<Option<u32>>,
     crashed: Cell<bool>,
+    fail_after: Cell<Option<u32>>,
     active: Cell<bool>,
     running: RefCell<Option<VersionName>>,
     drained: Cell<bool>,
@@ -83,6 +84,7 @@ impl Machine {
             paths,
             crash_after: Cell::new(None),
             crashed: Cell::new(false),
+            fail_after: Cell::new(None),
             active: Cell::new(false),
             running: RefCell::new(None),
             drained: Cell::new(false),
@@ -97,6 +99,12 @@ impl Machine {
     fn step(&self) -> Result<(), HostFailure> {
         if self.crashed.get() {
             return Err(HostFailure("killed".into()));
+        }
+        if let Some(left) = self.fail_after.get() {
+            self.fail_after.set(left.checked_sub(1));
+            if left == 0 {
+                return Err(HostFailure("failed".into()));
+            }
         }
         if let Some(left) = self.crash_after.get() {
             if left == 0 {
@@ -265,6 +273,7 @@ impl HostDisk for Disk<'_> {
         self.1.mark_live(version)
     }
     fn room_for_copy(&self) -> Result<bool, HostFailure> {
+        self.0.step()?;
         self.1.room_for_copy()
     }
     fn copy_live(&self) -> Result<(), HostFailure> {
@@ -548,6 +557,25 @@ fn work_running_answers_busy_and_no_room_reopens() {
     machine.work_running.set(true);
     assert_eq!(activate(&machine, "2").unwrap_err().0, Refusal::Busy);
     settled(&machine);
+}
+
+#[test]
+fn an_ordinary_failure_after_the_drain_never_leaves_a_running_gateway_drained() {
+    for fail_at in 0.. {
+        let machine = installed(&[]);
+        stage(&machine, "2").unwrap();
+        machine.fail_after.set(Some(fail_at));
+        let answer = activate(&machine, "2");
+        let failed = machine.fail_after.get().is_none();
+        assert!(
+            !(machine.active.get() && machine.drained.get()),
+            "fail at {fail_at}: {answer:?}"
+        );
+        if !failed {
+            assert!(answer.is_ok());
+            break;
+        }
+    }
 }
 
 #[test]

@@ -158,17 +158,12 @@ impl HostService<'_> {
                 return Err(refused(Refusal::Busy, "work is running on the gateway"));
             }
         }
-        if start == ActivateStart::Update && !self.disk.room_for_copy().map_err(io)? {
+        if let Err(failure) = self.stop_for(&start) {
             if let Some(record) = &running {
                 self.gateway.reopen(record).map_err(io)?;
             }
-            return Err(refused(
-                Refusal::InsufficientSpace,
-                "no room to copy the data before the update",
-            ));
+            return Err(failure);
         }
-        self.unit.install().map_err(io)?;
-        self.unit.stop().map_err(io)?;
         let namespace = self.take_namespace(start == ActivateStart::FirstInstall)?;
         match start {
             ActivateStart::Update => self.disk.copy_live().map_err(io)?,
@@ -209,6 +204,17 @@ impl HostService<'_> {
             Refusal::HealthFailedRolledBack,
             format!("{target} did not answer health; the host is back as it was"),
         ))
+    }
+
+    fn stop_for(&self, start: &ActivateStart) -> Result<(), (Refusal, String)> {
+        if *start == ActivateStart::Update && !self.disk.room_for_copy().map_err(io)? {
+            return Err(refused(
+                Refusal::InsufficientSpace,
+                "no room to copy the data before the update",
+            ));
+        }
+        self.unit.install().map_err(io)?;
+        self.unit.stop().map_err(io)
     }
 
     pub fn repair(&self) -> Outcome {
