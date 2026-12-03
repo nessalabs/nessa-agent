@@ -1140,7 +1140,7 @@ export const productShapes: Readonly<Record<ProductShapeName, ProductShapeNode>>
     '{"type":["object"],"additionalProperties":false,"properties":{"channel":{"$ref":"Channel"},"issues":{"$ref":"IssueSourceView"}},"required":["channel"]}',
   ),
   ChannelErrorCode: JSON.parse(
-    '{"type":["string"],"enum":["invalid_request","forbidden","conversations_not_configured","channel_folder_not_found","channel_folder_not_a_directory","channel_folder_refused","channel_resource_not_found","channel_limit_reached","channel_request_conflict","channel_storage_unavailable","temporarily_unavailable","channel_issues_source_not_found","channel_issues_source_not_connected","channel_issues_source_unauthorized","channel_issues_source_unreachable","place_changed","box_not_found","channel_folder_too_large","channel_copy_gone","channel_copy_mismatch"]}',
+    '{"type":["string"],"enum":["invalid_request","forbidden","conversations_not_configured","channel_folder_not_found","channel_folder_not_a_directory","channel_folder_refused","channel_resource_not_found","channel_limit_reached","channel_request_conflict","channel_storage_unavailable","temporarily_unavailable","channel_issues_source_not_found","channel_issues_source_not_connected","channel_issues_source_unauthorized","channel_issues_source_unreachable","place_changed","box_not_found","channel_folder_too_large","channel_copy_gone","channel_copy_mismatch","channel_holds_issues"]}',
   ),
   ChannelFolderPack: JSON.parse(
     '{"type":["object"],"additionalProperties":false,"properties":{"size":{"type":["integer"],"minimum":1,"maximum":67108864},"digest":{"type":["string"],"minLength":71,"maxLength":71,"pattern":"^sha256:[0-9a-f]{64}$"},"history":{"type":["boolean"]}},"required":["size","digest","history"]}',

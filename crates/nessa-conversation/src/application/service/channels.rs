@@ -113,13 +113,13 @@ pub trait ChannelStore: Send + Sync {
         home: Option<ChannelTwin>,
     ) -> ConversationFuture<'_, PlaceWrite>;
     fn is_home_box(&self, box_id: &PlaceBox) -> ConversationFuture<'_, bool>;
-    /// Give `channel`, and where it runs, to `to`. `false`, and nothing
-    /// written, when it is not `from`'s now.
+    /// Give `channel`, and where it runs, to `transfer.to`, and record the
+    /// move with who asked. `false`, and nothing written, when it is not
+    /// `transfer.from`'s now.
     fn transfer(
         &self,
         channel: &ChannelId,
-        from: &Owner,
-        to: &Owner,
+        transfer: &crate::application::OwnerTransfer,
     ) -> ConversationFuture<'_, bool>;
     /// Every conversation placed in `channel`.
     fn conversations_in(&self, channel: &ChannelId) -> ConversationFuture<'_, Vec<ConversationId>>;
@@ -236,6 +236,9 @@ pub enum ChannelError {
     PlaceChanged,
     BoxNotFound,
     Copy(CopyRefusal),
+    /// The channel's project still holds work another store keeps for its
+    /// owner (issues), which does not move with it.
+    HoldsIssues,
 }
 
 impl From<ConversationError> for ChannelError {

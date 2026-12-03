@@ -600,6 +600,7 @@ fn refused(request_id: &str, error: ChannelError) -> OutgoingMessage {
         ChannelError::Unavailable => ChannelErrorCode::TemporarilyUnavailable,
         ChannelError::PlaceChanged => ChannelErrorCode::PlaceChanged,
         ChannelError::BoxNotFound => ChannelErrorCode::BoxNotFound,
+        ChannelError::HoldsIssues => ChannelErrorCode::ChannelHoldsIssues,
         ChannelError::Copy(CopyRefusal::TooLarge) => ChannelErrorCode::ChannelFolderTooLarge,
         ChannelError::Copy(CopyRefusal::Gone) => ChannelErrorCode::ChannelCopyGone,
         ChannelError::Copy(CopyRefusal::Mismatch) => ChannelErrorCode::ChannelCopyMismatch,

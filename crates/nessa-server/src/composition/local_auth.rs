@@ -570,6 +570,15 @@ pub(super) async fn product_state(
             built.service.bind_group_closure(live_closure(&store));
             group_resources.push(built.metadata.clone());
             group_resources.push(built.channels.clone());
+            built.service.bind_channel_work(
+                issues
+                    .iter()
+                    .map(|issues| {
+                        Arc::new(super::issues::IssueChannelWork(issues.store.clone()))
+                            as Arc<dyn crate::conversation::application::ChannelWork>
+                    })
+                    .collect(),
+            );
             // How much an installed app keeps and runs is decided where its
             // work takes effect, by its own credential's policy.
             built.service.bind_principal_admission(Arc::new(

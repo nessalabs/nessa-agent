@@ -426,3 +426,17 @@ mod tests {
         );
     }
 }
+
+pub(super) struct IssueChannelWork(pub(super) Arc<LocalIssueStore>);
+
+impl crate::conversation::application::ChannelWork for IssueChannelWork {
+    fn holds(
+        &self,
+        owner: &Owner,
+        channel: &crate::conversation::domain::ChannelId,
+    ) -> Result<bool, crate::conversation::application::ConversationError> {
+        self.0
+            .holds_project(owner, channel.as_str())
+            .map_err(|_| crate::conversation::application::ConversationError::Unavailable)
+    }
+}

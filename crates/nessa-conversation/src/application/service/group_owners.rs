@@ -41,7 +41,23 @@ pub struct OwnerTransferred {
     pub conversations: usize,
 }
 
+/// Work another store keeps under a channel's project for its owner, which
+/// does not move with the channel (issues and their source).
+pub trait ChannelWork: Send + Sync {
+    /// Whether `owner` keeps any work under `channel`'s project now.
+    ///
+    /// # Errors
+    /// `Unavailable` when the store cannot answer.
+    fn holds(&self, owner: &Owner, channel: &ChannelId) -> Result<bool, ConversationError>;
+}
+
 impl ConversationService {
+    /// Bind the stores that keep work under a channel's project. A channel
+    /// whose project holds any is not transferred. A second bind is ignored.
+    pub fn bind_channel_work(&self, work: Vec<Arc<dyn ChannelWork>>) {
+        let _ = self.inner.channel_work.set(work);
+    }
+
     /// Bind the one read of group membership. Unbound, a person reaches only
     /// their own work. A second bind is ignored.
     pub fn bind_group_closure(&self, groups: Arc<dyn GroupClosureReader>) {
@@ -173,7 +189,20 @@ impl ConversationService {
                             app_namespace: &AppNamespace::DEFAULT,
                         },
                     )?;
-                    if !store.transfer(id, &from, &to).await? {
+                    for work in self.inner.channel_work.get().into_iter().flatten() {
+                        if work.holds(&from, id)? {
+                            return Err(ChannelError::HoldsIssues);
+                        }
+                    }
+                    let transfer = OwnerTransfer {
+                        from: from.clone(),
+                        to: to.clone(),
+                        initiator: caller.principal_id.clone(),
+                        surface: caller.surface_id.clone(),
+                        action: caller.action_id.clone(),
+                        at_ms: self.inner.clock.unix_milliseconds(),
+                    };
+                    if !store.transfer(id, &transfer).await? {
                         return Err(ChannelError::RequestConflict);
                     }
                 }

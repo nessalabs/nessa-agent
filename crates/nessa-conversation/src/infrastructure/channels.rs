@@ -2,7 +2,7 @@
 //! folder is checked before agents may work in it.
 use crate::application::{
     ChannelFolders, ChannelStore, ConversationError, ConversationFuture, FolderRefusal,
-    PinnedStart, PlaceWrite, ReplyStyleStore,
+    OwnerTransfer, PinnedStart, PlaceWrite, ReplyStyleStore,
 };
 use crate::domain::{
     Channel, ChannelDefaults, ChannelFolder, ChannelId, ChannelName, ChannelNotes, ChannelParts,
@@ -779,11 +779,11 @@ impl ChannelStore for LocalChannelStore {
     fn transfer(
         &self,
         channel: &ChannelId,
-        from: &Owner,
-        to: &Owner,
+        transfer: &OwnerTransfer,
     ) -> ConversationFuture<'_, bool> {
         let channel = channel.as_str().to_owned();
-        let (from, to) = (from.clone(), to.clone());
+        let transfer = transfer.clone();
+        let (from, to) = (transfer.from.clone(), transfer.to.clone());
         self.run(move |connection| {
             let transaction = connection.transaction().map_err(failed)?;
             let (organization, kind, id) = (
@@ -832,6 +832,25 @@ impl ChannelStore for LocalChannelStore {
                         to.organization().as_str(),
                         to.subject().kind(),
                         to.subject().id()
+                    ],
+                )
+                .map_err(failed)?;
+            transaction
+                .execute(
+                    "INSERT INTO channel_transfers (channel, organization_id, from_kind, from_id,
+                         to_kind, to_id, initiator_id, surface, action, at_ms)
+                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
+                    params![
+                        channel,
+                        organization,
+                        kind,
+                        id,
+                        to.subject().kind(),
+                        to.subject().id(),
+                        transfer.initiator.as_str(),
+                        transfer.surface,
+                        transfer.action,
+                        i64::try_from(transfer.at_ms).map_err(|_| ConversationError::InvalidInput)?,
                     ],
                 )
                 .map_err(failed)?;

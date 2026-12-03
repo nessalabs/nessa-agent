@@ -297,6 +297,7 @@ fn each_refusal_has_its_own_code() {
         (ChannelError::Unavailable, "temporarily_unavailable"),
         (ChannelError::PlaceChanged, "place_changed"),
         (ChannelError::BoxNotFound, "box_not_found"),
+        (ChannelError::HoldsIssues, "channel_holds_issues"),
     ] {
         assert_eq!(code(refused("r", error)), expected);
     }

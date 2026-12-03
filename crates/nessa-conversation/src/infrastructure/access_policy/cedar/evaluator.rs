@@ -158,6 +158,11 @@ impl CedarConversationAccessPolicy {
                 organization,
                 principal,
                 ..
+            }
+            | AccessSubject::ReviewRecipient {
+                organization,
+                principal,
+                ..
             } => self.closure(organization, principal, &ask.resource)?,
             _ => Vec::new(),
         };
@@ -331,7 +336,7 @@ fn subject(subject: &AccessSubject<'_>, groups: Vec<EntityUid>) -> Result<Entity
                 ),
                 ("appNamespace", string(app_namespace.as_str())),
             ],
-            [person_uid(principal)?],
+            groups.into_iter().chain([person_uid(principal)?]),
         ),
         AccessSubject::PairedReader {
             organization,

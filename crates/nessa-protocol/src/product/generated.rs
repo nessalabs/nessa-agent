@@ -4595,6 +4595,8 @@ pub enum ChannelErrorCode {
     ChannelCopyGone,
     #[serde(rename = "channel_copy_mismatch")]
     ChannelCopyMismatch,
+    #[serde(rename = "channel_holds_issues")]
+    ChannelHoldsIssues,
 }
 impl ChannelErrorCode {
     pub fn as_str(self) -> &'static str {
@@ -4619,6 +4621,7 @@ impl ChannelErrorCode {
             Self::ChannelFolderTooLarge => "channel_folder_too_large",
             Self::ChannelCopyGone => "channel_copy_gone",
             Self::ChannelCopyMismatch => "channel_copy_mismatch",
+            Self::ChannelHoldsIssues => "channel_holds_issues",
         }
     }
 }

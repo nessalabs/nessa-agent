@@ -314,7 +314,7 @@ pub use service::{
 };
 pub use service::{
     AgentBrief, AgentPlace, AwaitedTurn, ChannelError, ChannelFolders, ChannelListing,
-    ChannelStore, ConversationAgent, ConversationAgentFuture, ConversationAgentSource,
+    ChannelStore, ChannelWork, ConversationAgent, ConversationAgentFuture, ConversationAgentSource,
     ConversationAgents, ConversationCaller, ConversationDeletionBudgets, ConversationDependencies,
     ConversationLimits, ConversationService, CopyRefusal, DefaultChannel, DeletionsLeft, Drain,
     FailureBackoff, FailureRetry, FolderPack, FolderRefusal, GatewayActivity, HistoryGeneration,

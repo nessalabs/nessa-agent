@@ -129,6 +129,28 @@ impl LocalIssueStore {
     }
 }
 
+impl LocalIssueStore {
+    pub fn holds_project(&self, owner: &Owner, project: &str) -> Result<bool, StoreError> {
+        let (organization, kind, id) = owner_values(owner);
+        let connection = self
+            .connection
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        connection
+            .query_row(
+                "SELECT EXISTS (SELECT 1 FROM issues \
+                   WHERE organization_id = ?1 AND owner_kind = ?2 AND owner_id = ?3 \
+                   AND project = ?4) \
+                 OR EXISTS (SELECT 1 FROM project_sources \
+                   WHERE organization_id = ?1 AND owner_kind = ?2 AND owner_id = ?3 \
+                   AND project = ?4)",
+                params![organization, kind, id, project],
+                |row| row.get(0),
+            )
+            .map_err(failed)
+    }
+}
+
 impl nessa_auth::application::group_admin::GroupResources for LocalIssueStore {
     fn owns_any(&self, owner: &Owner) -> Result<bool, nessa_auth::application::ports::AccessError> {
         let (organization, kind, id) = owner_values(owner);

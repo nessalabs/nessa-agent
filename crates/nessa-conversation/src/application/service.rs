@@ -9,7 +9,7 @@ mod decision_traces;
 mod directory_tools;
 mod folder_copies;
 mod group_owners;
-pub use group_owners::{OwnerTransferred, TransferredWork};
+pub use group_owners::{ChannelWork, OwnerTransferred, TransferredWork};
 mod model_changes;
 mod mutation;
 mod opening_resources;
@@ -1188,6 +1188,8 @@ struct Inner {
     /// conversation made in a channel follows the owner the channel has once
     /// any transfer running has finished.
     owner_moves: tokio::sync::Mutex<()>,
+    /// Stores that keep work under a channel's project for its owner.
+    channel_work: OnceLock<Vec<Arc<dyn group_owners::ChannelWork>>>,
     /// Where each settled turn's sign-in outcome goes. Unbound reports nothing.
     sign_in_reports: OnceLock<Arc<dyn super::sign_in_reports::AgentSignInReports>>,
     /// Cedar for the gateway usage-limit preference. Unbound refuses the change.
@@ -1782,6 +1784,7 @@ impl ConversationService {
                 credential_devices: OnceLock::new(),
                 group_closure: OnceLock::new(),
                 owner_moves: tokio::sync::Mutex::new(()),
+                channel_work: OnceLock::new(),
                 telemetry: OnceLock::new(),
                 preference_policy: OnceLock::new(),
                 sign_in_reports: OnceLock::new(),

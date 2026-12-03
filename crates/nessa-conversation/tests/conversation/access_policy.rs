@@ -2505,4 +2505,30 @@ fn a_groups_work_is_reached_through_its_members_closure_read_now() {
         "owner",
         &Owner::person(home.clone(), principal("other"))
     )));
+    // A member who is no admin still gets the permission reviews of the
+    // group's work, and only while the group is in their closure.
+    let review = |who: &str, owner: &Owner| {
+        let who = principal(who);
+        policy.evaluate(&AccessAsk {
+            subject: AccessSubject::ReviewRecipient {
+                organization: &home,
+                principal: &who,
+                membership: MembershipRole::Member,
+                app_namespace: &AppNamespace::DEFAULT,
+            },
+            action: AccessAction::ReviewNotice,
+            resource: AccessResource::Conversation {
+                owner,
+                app_namespace: &AppNamespace::DEFAULT,
+                deleted: false,
+                created_by: None,
+            },
+            held: None,
+            request: RequestShape::default(),
+            target: None,
+        })
+    };
+    assert!(allowed(&review("owner", &team)));
+    assert!(!allowed(&review("owner", &other)));
+    assert!(!allowed(&review("stranger", &team)));
 }
