@@ -30,10 +30,11 @@ export const cleanRust = [
   "crates/nessa-server/tests/composition/issue_tools.rs",
 ]
 
-export const cleanCss = ["src/desktop/issues/"]
+export const cleanCss = ["src/desktop/issues/", "src/desktop/teams/"]
 
 export const cleanScripts = [
   "src/desktop/issues/",
+  "src/desktop/teams/",
   "src/desktop/settings/model/settings-catalogue.ts",
   "src/desktop/settings/model/settings-catalogue.test.ts",
   "src/desktop/settings/ui/settings-view.test.tsx",
@@ -42,6 +43,8 @@ export const cleanScripts = [
   "packages/nessa-client/src/presentation/issue-api.ts",
   "packages/nessa-client/src/presentation/issue-feed.test.ts",
   "packages/nessa-client/src/protocol/issue-validate.ts",
+  "scripts/architecture/teams-gateway-rules.mjs",
+  "scripts/architecture/teams-gateway-rules.test.mjs",
   "scripts/source-comments.mjs",
   "scripts/source-comments.test.mjs",
   "scripts/state-docs/probes/issues-core.mjs",
@@ -50,6 +53,7 @@ export const cleanScripts = [
   "scripts/state-docs/probes/issues-source.mjs",
   "verification/desktop/scripts/issues-board.mjs",
   "verification/desktop/scripts/issues-github.mjs",
+  "verification/desktop/scripts/teams.mjs",
 ]
 
 export const eslintFiles = cleanScripts.map((path) =>
