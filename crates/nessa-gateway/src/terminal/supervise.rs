@@ -265,7 +265,35 @@ struct Supervisor {
     state: Mutex<State>,
     changed: Condvar,
     adopt: Mutex<Option<InventoryHook>>,
+    /// Advanced only while `state` is held, in the same step that pushes
+    /// the message. A caller that queues later gets a higher token, which
+    /// is the order the helper applies one control frame at a time.
     next_control: AtomicU64,
+    /// Calls that have entered a control request.
+    #[cfg(test)]
+    entrants: std::sync::atomic::AtomicUsize,
+    /// Calls that have reached `state` and not yet taken it.
+    #[cfg(test)]
+    reached_lock: std::sync::atomic::AtomicUsize,
+    /// Parks every caller after the first, before `state` is taken.
+    #[cfg(test)]
+    second_gate: Mutex<Option<Arc<Gate>>>,
+    /// Held across the gap between taking a token and pushing it, so a
+    /// test can show a second caller does not take a token in that gap.
+    #[cfg(test)]
+    enqueue_hold: Mutex<Option<EnqueueHold>>,
+}
+
+#[cfg(test)]
+struct Gate {
+    flag: Mutex<bool>,
+    wake: Condvar,
+}
+
+#[cfg(test)]
+struct EnqueueHold {
+    entered: Arc<Gate>,
+    release: Arc<Gate>,
 }
 
 pub struct SupervisedEngine {
@@ -336,6 +364,14 @@ impl SupervisedEngine {
             changed: Condvar::new(),
             adopt: Mutex::new(None),
             next_control: AtomicU64::new(1),
+            #[cfg(test)]
+            entrants: std::sync::atomic::AtomicUsize::new(0),
+            #[cfg(test)]
+            reached_lock: std::sync::atomic::AtomicUsize::new(0),
+            #[cfg(test)]
+            second_gate: Mutex::new(None),
+            #[cfg(test)]
+            enqueue_hold: Mutex::new(None),
         });
         Arc::new(Self {
             supervisor,
@@ -757,13 +793,15 @@ impl Supervisor {
         message: HelperMessage,
         wait: WaitOn,
     ) -> Result<(u64, Option<String>), TerminalError> {
-        let token = self.next_control.fetch_add(1, Ordering::Relaxed);
+        #[cfg(test)]
+        self.enter_control();
         let pending = Arc::new(OpenWait::new());
         let queued = {
             let mut state = self.lock();
             let Some(writer) = state.writer.clone() else {
                 return Err(TerminalError::Unavailable);
             };
+            let token = self.allocate_token();
             state
                 .waits(wait)
                 .entry(id.to_owned())
@@ -773,8 +811,9 @@ impl Supervisor {
                     enabled: false,
                     wait: Arc::clone(&pending),
                 });
-            writer.push_control(stamp(message, token))
+            (token, writer.push_control(stamp(message, token)))
         };
+        let (token, queued) = queued;
         if !queued {
             self.drop_control(id, wait, token);
             return Err(TerminalError::Unavailable);
@@ -784,6 +823,77 @@ impl Supervisor {
             return Err(TerminalError::Unavailable);
         }
         Ok((token, pending.title()))
+    }
+
+    #[cfg(test)]
+    fn enter_control(&self) {
+        let arrived = self
+            .entrants
+            .fetch_add(1, std::sync::atomic::Ordering::Relaxed)
+            + 1;
+        if arrived > 1 {
+            let gate = self
+                .second_gate
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner())
+                .clone();
+            if let Some(gate) = gate {
+                let mut go = gate
+                    .flag
+                    .lock()
+                    .unwrap_or_else(|poisoned| poisoned.into_inner());
+                while !*go {
+                    go = gate
+                        .wake
+                        .wait(go)
+                        .unwrap_or_else(|poisoned| poisoned.into_inner());
+                }
+            }
+        }
+        self.reached_lock
+            .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    }
+
+    /// The next token. The caller holds `state`, and the push that uses
+    /// this token happens before that guard is dropped.
+    fn allocate_token(&self) -> u64 {
+        let token = self.next_control.fetch_add(1, Ordering::Relaxed);
+        #[cfg(test)]
+        self.pause_enqueue();
+        token
+    }
+
+    #[cfg(test)]
+    fn pause_enqueue(&self) {
+        let hold = self
+            .enqueue_hold
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .take();
+        let Some(hold) = hold else {
+            return;
+        };
+        {
+            let mut entered = hold
+                .entered
+                .flag
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner());
+            *entered = true;
+            hold.entered.wake.notify_all();
+        }
+        let mut release = hold
+            .release
+            .flag
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        while !*release {
+            release = hold
+                .release
+                .wake
+                .wait(release)
+                .unwrap_or_else(|poisoned| poisoned.into_inner());
+        }
     }
 
     fn drop_control(&self, id: &str, wait: WaitOn, token: u64) {
@@ -801,20 +911,26 @@ impl Supervisor {
     }
 
     fn set_retention(&self, enabled: bool) -> Result<(), TerminalError> {
-        let token = self.next_control.fetch_add(1, Ordering::Relaxed);
+        #[cfg(test)]
+        self.enter_control();
         let pending = Arc::new(OpenWait::new());
         let queued = {
             let mut state = self.lock();
             let Some(writer) = state.writer.clone() else {
                 return Err(TerminalError::Unavailable);
             };
+            let token = self.allocate_token();
             state.retaining.push(ControlWait {
                 token,
                 enabled,
                 wait: Arc::clone(&pending),
             });
-            writer.push_control(HelperMessage::Retain { enabled, token })
+            (
+                token,
+                writer.push_control(HelperMessage::Retain { enabled, token }),
+            )
         };
+        let (token, queued) = queued;
         if !queued {
             self.lock().retaining.retain(|held| held.token != token);
             return Err(TerminalError::Unavailable);
@@ -1812,7 +1928,7 @@ mod delivery {
     use std::collections::{HashMap, HashSet};
     use std::path::PathBuf;
     use std::sync::atomic::AtomicU32;
-    use std::sync::Arc;
+    use std::sync::{Arc, Condvar, Mutex};
     use std::time::Duration;
     use tokio::sync::mpsc;
 
@@ -2151,7 +2267,136 @@ mod delivery {
         let recorded = second_call.join().unwrap().unwrap().unwrap();
         assert_eq!(recorded.token, second_token);
         assert_eq!(recorded.title, "build");
+        assert!(first_token < second_token);
         assert!(engine.supervisor.lock().renaming.is_empty());
+    }
+
+    #[test]
+    fn a_second_rename_does_not_take_a_token_before_the_first_is_queued() {
+        let (engine, mailbox) = ready_session();
+        let entered = Arc::new(super::Gate {
+            flag: Mutex::new(false),
+            wake: Condvar::new(),
+        });
+        let release = Arc::new(super::Gate {
+            flag: Mutex::new(false),
+            wake: Condvar::new(),
+        });
+        let second_gate = Arc::new(super::Gate {
+            flag: Mutex::new(false),
+            wake: Condvar::new(),
+        });
+        {
+            let supervisor = &engine.supervisor;
+            *supervisor.enqueue_hold.lock().unwrap() = Some(super::EnqueueHold {
+                entered: Arc::clone(&entered),
+                release: Arc::clone(&release),
+            });
+            *supervisor.second_gate.lock().unwrap() = Some(Arc::clone(&second_gate));
+        }
+        let first = Arc::clone(&engine);
+        let first_call = std::thread::spawn(move || first.rename_session("t", "logs"));
+        {
+            let mut seen = entered.flag.lock().unwrap();
+            let deadline = clock::os::now() + Duration::from_secs(2);
+            while !*seen {
+                let now = clock::os::now();
+                assert!(now < deadline, "first rename did not reach the enqueue");
+                let (guard, timeout) = entered
+                    .wake
+                    .wait_timeout(seen, deadline - now)
+                    .unwrap_or_else(|poisoned| poisoned.into_inner());
+                seen = guard;
+                if timeout.timed_out() && !*seen {
+                    panic!("first rename did not reach the enqueue");
+                }
+            }
+        }
+        let second = Arc::clone(&engine);
+        let second_call = std::thread::spawn(move || second.rename_session("t", "build"));
+        let deadline = clock::os::now() + Duration::from_secs(2);
+        while engine
+            .supervisor
+            .entrants
+            .load(std::sync::atomic::Ordering::Relaxed)
+            < 2
+        {
+            assert!(clock::os::now() < deadline, "second rename did not enter");
+            std::thread::yield_now();
+        }
+        assert_eq!(
+            engine
+                .supervisor
+                .next_control
+                .load(std::sync::atomic::Ordering::Relaxed),
+            2
+        );
+        assert!(mailbox.lock().control.is_empty());
+        {
+            *second_gate.flag.lock().unwrap() = true;
+            second_gate.wake.notify_all();
+        }
+        let deadline = clock::os::now() + Duration::from_secs(2);
+        while engine
+            .supervisor
+            .reached_lock
+            .load(std::sync::atomic::Ordering::Relaxed)
+            < 2
+        {
+            assert!(
+                clock::os::now() < deadline,
+                "second rename did not reach the lock"
+            );
+            std::thread::yield_now();
+        }
+        assert_eq!(
+            engine
+                .supervisor
+                .next_control
+                .load(std::sync::atomic::Ordering::Relaxed),
+            2
+        );
+        {
+            *release.flag.lock().unwrap() = true;
+            release.wake.notify_all();
+        }
+        let HelperMessage::Rename {
+            token: first_token,
+            title,
+            ..
+        } = mailbox.recv().expect("first rename")
+        else {
+            panic!("first rename was not queued");
+        };
+        assert_eq!(title, "logs");
+        let HelperMessage::Rename {
+            token: second_token,
+            title,
+            ..
+        } = mailbox.recv().expect("second rename")
+        else {
+            panic!("second rename was not queued");
+        };
+        assert_eq!(title, "build");
+        assert!(first_token < second_token);
+        engine.supervisor.on_message(
+            0,
+            HelperMessage::Renamed {
+                id: "t".into(),
+                token: first_token,
+                title: "logs".into(),
+            },
+        );
+        engine.supervisor.on_message(
+            0,
+            HelperMessage::Renamed {
+                id: "t".into(),
+                token: second_token,
+                title: "build".into(),
+            },
+        );
+        assert!(first_call.join().unwrap().is_ok());
+        assert!(second_call.join().unwrap().is_ok());
     }
 
     #[test]

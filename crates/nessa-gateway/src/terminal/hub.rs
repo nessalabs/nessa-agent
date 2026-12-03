@@ -39,8 +39,9 @@ struct Live {
     /// The view whose fit the terminal has; `None` once it went.
     size_owner: Option<ViewKey>,
     size: GridSize,
-    /// The newest rename token already applied. An older acknowledgement
-    /// does not replace that title.
+    /// The newest rename token already applied. The token is taken when
+    /// the request is queued, so a higher token is the title the helper
+    /// applied later. An older acknowledgement does not replace it.
     applied_rename: u64,
 }
 

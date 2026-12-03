@@ -193,7 +193,10 @@ The helper writes `spec.identity.title` before it reports the rename. The
 server changes the row, and the saved resume file, only after that report.
 A rename the record did not take leaves both. A close, a forget, and
 a rename can overlap on one session. Each request has its own token,
-and the acknowledgement echoes that token. The first acknowledgement
+taken in the same step that pushes the message, and the acknowledgement
+echoes that token. A request pushed later has a higher token. The
+helper applies one control frame at a time in that order, so the
+higher token is the title the record holds. The first acknowledgement
 cannot finish the second call. The row's title changes to the title
 the helper recorded for that token. An older acknowledgement does not
 replace a newer title, and it does not rewrite the saved file. A
@@ -395,8 +398,8 @@ A control request is queued, acknowledged, failed, or timed out.
 
 | State | What happened | Caller | Row |
 | --- | --- | --- | --- |
-| Queued | The message carries a new token. Its waiter is added. It does not replace the waiter already there | Still waiting | Unchanged |
-| Acknowledged | The helper applied that request and echoed its token. A rename echoes the title it wrote | That call returns | A rename sets the title from that acknowledgement when no newer token has already been applied. A close drops the row. A forget removes the file |
+| Queued | The token is taken while the message is pushed. A message pushed later carries a higher token. Its waiter is added. It does not replace the waiter already there | Still waiting | Unchanged |
+| Acknowledged | The helper applied that request and echoed its token. A rename echoes the title it wrote. The helper applies one frame at a time, in the order the messages were pushed | That call returns | A rename sets the title from that acknowledgement when no higher token has already been applied. A close drops the row. A forget removes the file |
 | Failed | The helper did not apply it. A rename of a session with no identity sends no `Renamed` | That call times out and drops its waiter | Unchanged by this call |
 | Timed out | The caller stopped waiting while the acknowledgement was still out | The call fails. A later acknowledgement with that token finds no waiter | A newer request is not finished by this acknowledgement |
 
@@ -645,6 +648,16 @@ owner.
   the hub out of order. The earlier caller then replaces the title the
   helper recorded for the later request. The acknowledgement carries
   that recorded title, and an older token does not apply it.
+- **Take the token before the lock that pushes the message.** The
+  second caller can then push a higher token first. The helper applies
+  that title and then the earlier token's title. The hub treats the
+  higher token as newer and keeps the title the helper has already
+  replaced. The next server adopts the other title.
+- **Have the helper assign a revision when it applies the rename.**
+  The helper already applies one control frame at a time, in the order
+  the server pushed. A revision on the way back is a second order. The
+  token taken in the push is that order. It still names the request.
+  It is not a reason to discard an acknowledgement.
 
 ## Consequences
 
@@ -721,7 +734,10 @@ adopts the cached snapshot and the row comes back with no pump. The
 state model does not check that second adopt. Also try to falsify two
 renames of one session in flight, where the first acknowledgement
 completes the second call, or the earlier caller writes its title
-after the later one and rolls the row back. A close and a forget use
+after the later one and rolls the row back, or a token taken before
+the push so the helper applies the higher token first and the hub
+keeps that title while the record has the later one. A close and a
+forget use
 the same waiter. A rename the helper does not acknowledge, because
 the session has no identity, must not finish another request. The
 state model does not check that token. `Open` still has one waiter.
