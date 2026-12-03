@@ -125,18 +125,29 @@ export function assembleDesktopRuntime({
   // earlier manifest must not make its old tree look like the result.
   rmSync(join(out, "manifest.json"), { force: true })
 
-  // Terminals need the pinned libghostty-vt: built in when
-  // PTY_RUNTIME_GHOSTTY_SOURCE names it (scripts/terminal/ghostty.sh).
-  const terminals = environment.PTY_RUNTIME_GHOSTTY_SOURCE
-    ? ["--features", "nessa-server/terminals"]
-    : []
+  // Terminals need the pinned libghostty-vt (scripts/terminal/ghostty.sh).
+  // The helper is its own cargo invocation so the archive is not linked into nessa.
+  const terminals = Boolean(environment.PTY_RUNTIME_GHOSTTY_SOURCE)
+  if (terminals) {
+    run(
+      "cargo",
+      ["build", "--release", "-p", "nessa-terminal-helper", "--features", "engine"],
+      { cwd: root, stdio: "inherit" },
+    )
+    run("scripts/terminal/assert-server-omits-ghostty.sh", [], { cwd: root, stdio: "inherit" })
+  }
   run(
     "cargo",
-    ["build", "--release", "-p", "nessa-server", ...terminals, "-p", "nessa-mcp"],
-    {
-      cwd: root,
-      stdio: "inherit",
-    },
+    [
+      "build",
+      "--release",
+      "-p",
+      "nessa-server",
+      ...(terminals ? ["--features", "nessa-server/terminals"] : []),
+      "-p",
+      "nessa-mcp",
+    ],
+    { cwd: root, stdio: "inherit" },
   )
   const metadata = JSON.parse(
     run("cargo", ["metadata", "--no-deps", "--format-version", "1"], {
@@ -146,7 +157,9 @@ export function assembleDesktopRuntime({
   )
   if (typeof metadata.target_directory !== "string")
     throw new Error("cargo metadata did not report its target directory")
-  for (const name of [executables.gateway, executables.mcp]) {
+  const produced = [executables.gateway, executables.mcp]
+  if (terminals) produced.push("nessa-terminal-helper")
+  for (const name of produced) {
     if (!existsSync(join(metadata.target_directory, "release", name)))
       throw new Error(`cargo did not produce the desktop runtime executable: ${name}`)
   }
@@ -154,7 +167,7 @@ export function assembleDesktopRuntime({
   mkdirSync(dirname(out), { recursive: true })
   const stage = mkdtempSync(join(dirname(out), ".runtime-prepare-"))
   try {
-    for (const name of [executables.gateway, executables.mcp])
+    for (const name of produced)
       cpSync(join(metadata.target_directory, "release", name), join(stage, name))
 
     const nodeVersion = prepareNode({ executable: executables.node, out: stage })

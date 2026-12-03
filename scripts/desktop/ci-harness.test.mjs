@@ -1150,7 +1150,7 @@ test("the stress check and its companion checks run on two runners with the same
     assert.match(job, /needs: changes\r?\n/)
     assert.match(
       job,
-      /- id: gateway-build\r?\n\s+run: \|\r?\n\s+eval "\$\(scripts\/terminal\/ghostty\.sh\)"\r?\n\s+cargo build -p nessa-server --features nessa-server\/terminals -p nessa-mcp\r?\n/,
+      /- id: gateway-build\r?\n\s+run: \|\r?\n\s+eval "\$\(scripts\/terminal\/ghostty\.sh\)"\r?\n\s+cargo build -p nessa-terminal-helper --features engine\r?\n\s+scripts\/terminal\/assert-server-omits-ghostty\.sh\r?\n\s+cargo build -p nessa-server --features nessa-server\/terminals -p nessa-mcp\r?\n/,
     )
     assert.match(job, /run: cargo build -p nessa-client-core --example read_only_sync/)
     assert.match(job, /pnpm exec playwright install --with-deps chromium webkit/)

@@ -1,0 +1,322 @@
+#![cfg(unix)]
+
+use nessa_gateway::terminal::ipc::{self, HelperMessage};
+use nessa_gateway::terminal::{
+    GridSize, HelperChild, HelperSpawn, HelperSpawner, OpenRequest, SupervisedEngine,
+    SystemTerminalClock, TerminalEngine, TerminalHub, TerminalKind, TerminalOwner, TerminalSignal,
+};
+use std::os::unix::net::UnixStream;
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::time::{Duration, Instant};
+
+fn helper(dir: &Path) -> (Arc<SupervisedEngine>, PathBuf) {
+    let socket = dir.join("helper.sock");
+    let program = PathBuf::from(env!("CARGO_BIN_EXE_terminal-helper-stub"));
+    let engine = SupervisedEngine::spawn(socket.clone(), program);
+    (engine, socket)
+}
+
+fn request(dir: &Path, id: &str) -> OpenRequest {
+    OpenRequest {
+        owner: TerminalOwner {
+            organization: "org".into(),
+            principal: "ada".into(),
+        },
+        request_id: id.into(),
+        channel_id: None,
+        conversation_id: None,
+        folder: dir.to_path_buf(),
+        runs_on: "local".into(),
+        kind: TerminalKind::Shell,
+        size: GridSize { cols: 80, rows: 24 },
+        reopen: None,
+    }
+}
+
+async fn output_containing(
+    signals: &mut nessa_gateway::terminal::TerminalSignals,
+    text: &str,
+) -> String {
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while Instant::now() < deadline {
+        let next = tokio::time::timeout(Duration::from_millis(200), signals.recv()).await;
+        let Ok(Some(TerminalSignal::Output { message, .. })) = next else {
+            continue;
+        };
+        if message.contains(text) {
+            return message;
+        }
+    }
+    panic!("no frame containing {text}");
+}
+
+#[tokio::test]
+async fn typing_resize_and_two_views_cross_the_helper() {
+    let dir = tempfile::tempdir().unwrap();
+    let (engine, _) = helper(dir.path());
+    let hub = TerminalHub::new(Some(engine), Arc::new(SystemTerminalClock));
+    let (link, mut signals) = hub.connect(TerminalOwner {
+        organization: "org".into(),
+        principal: "ada".into(),
+    });
+    let entry = link
+        .open(request(dir.path(), "one"), PathBuf::from("/bin/sh"))
+        .unwrap();
+    link.attach(&entry.id, "pane", GridSize { cols: 80, rows: 24 })
+        .unwrap();
+    link.attach(&entry.id, "split", GridSize { cols: 80, rows: 24 })
+        .unwrap();
+    assert!(output_containing(&mut signals, "attached")
+        .await
+        .contains("attached"));
+    assert!(output_containing(&mut signals, "attached")
+        .await
+        .contains("attached"));
+    link.input(&entry.id, b"hello".to_vec()).unwrap();
+    assert!(output_containing(&mut signals, "hello")
+        .await
+        .contains("hello"));
+    assert!(output_containing(&mut signals, "hello")
+        .await
+        .contains("hello"));
+    link.focus(
+        &entry.id,
+        "pane",
+        GridSize {
+            cols: 100,
+            rows: 40,
+        },
+    )
+    .unwrap();
+    assert!(output_containing(&mut signals, "100x40")
+        .await
+        .contains("100x40"));
+}
+
+#[tokio::test]
+async fn a_killed_helper_ends_the_view_and_reaps_its_shell() {
+    let dir = tempfile::tempdir().unwrap();
+    let (engine, socket) = helper(dir.path());
+    let hub = TerminalHub::new(
+        Some(Arc::clone(&engine) as Arc<dyn TerminalEngine>),
+        Arc::new(SystemTerminalClock),
+    );
+    let (link, mut signals) = hub.connect(TerminalOwner {
+        organization: "org".into(),
+        principal: "ada".into(),
+    });
+    let mut shells = Vec::new();
+    for (name, view) in [("crash", "pane"), ("other", "split")] {
+        let entry = link
+            .open(request(dir.path(), name), PathBuf::from("/bin/sh"))
+            .unwrap();
+        link.attach(&entry.id, view, GridSize { cols: 80, rows: 24 })
+            .unwrap();
+        output_containing(&mut signals, "attached").await;
+        let shell = std::fs::read_to_string(format!("{}.{}.pid", socket.display(), entry.id))
+            .unwrap()
+            .trim()
+            .parse::<i32>()
+            .unwrap();
+        assert!(Path::new(&format!("/proc/{shell}")).exists());
+        shells.push((entry.id, shell));
+    }
+    let helper_pid = engine.helper_process_id().unwrap();
+    assert!(std::process::Command::new("kill")
+        .args(["-9", &helper_pid.to_string()])
+        .status()
+        .unwrap()
+        .success());
+    assert!(output_containing(&mut signals, "terminal helper stopped")
+        .await
+        .contains("terminal helper stopped"));
+    assert!(output_containing(&mut signals, "Exit")
+        .await
+        .contains("Exit"));
+    let listed = link.list().unwrap();
+    for (id, _) in &shells {
+        assert!(listed
+            .iter()
+            .any(|row| row.id == *id && row.ended.is_some()));
+    }
+    let deadline = Instant::now() + Duration::from_secs(2);
+    for (_, shell) in &shells {
+        while Path::new(&format!("/proc/{shell}")).exists() && Instant::now() < deadline {
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        assert!(
+            !Path::new(&format!("/proc/{shell}")).exists(),
+            "shell {shell} was still running"
+        );
+    }
+    let again = link
+        .open(request(dir.path(), "after"), PathBuf::from("/bin/sh"))
+        .unwrap();
+    assert!(again.ended.is_none());
+}
+
+#[tokio::test]
+async fn an_open_that_never_answers_does_not_leave_the_shell() {
+    let dir = tempfile::tempdir().unwrap();
+    let socket = dir.path().join("helper.sock");
+    let program = PathBuf::from(env!("CARGO_BIN_EXE_terminal-helper-stub"));
+    let engine = SupervisedEngine::spawn_with(socket.clone(), program, Arc::new(HoldingHelper));
+    let hub = TerminalHub::new(
+        Some(engine as Arc<dyn TerminalEngine>),
+        Arc::new(SystemTerminalClock),
+    );
+    let (link, _) = hub.connect(TerminalOwner {
+        organization: "org".into(),
+        principal: "ada".into(),
+    });
+    let watched = dir.path().to_path_buf();
+    let watcher = tokio::task::spawn_blocking(move || {
+        let deadline = Instant::now() + Duration::from_secs(8);
+        loop {
+            if let Ok(entries) = std::fs::read_dir(&watched) {
+                for entry in entries.flatten() {
+                    let name = entry.file_name();
+                    let name = name.to_string_lossy();
+                    if let Some(text) = name.strip_suffix(".pid") {
+                        if text.contains("helper.sock.") {
+                            if let Ok(body) = std::fs::read_to_string(entry.path()) {
+                                return body.trim().parse::<i32>().unwrap();
+                            }
+                        }
+                    }
+                }
+            }
+            if Instant::now() >= deadline {
+                panic!("held shell did not record a pid");
+            }
+            std::thread::sleep(Duration::from_millis(20));
+        }
+    });
+    let error = link
+        .open(request(dir.path(), "held"), PathBuf::from("/bin/sh"))
+        .err();
+    assert!(error.is_some());
+    let shell = watcher.await.unwrap();
+    let deadline = Instant::now() + Duration::from_secs(2);
+    while Path::new(&format!("/proc/{shell}")).exists() && Instant::now() < deadline {
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    assert!(!Path::new(&format!("/proc/{shell}")).exists());
+}
+
+struct HoldingHelper;
+
+struct HoldingChild {
+    child: std::process::Child,
+    exited: bool,
+}
+
+impl HelperSpawner for HoldingHelper {
+    fn spawn(&self, spec: &HelperSpawn) -> std::io::Result<Box<dyn HelperChild>> {
+        let child = std::process::Command::new(&spec.program)
+            .arg("--socket")
+            .arg(&spec.socket)
+            .arg("--parent")
+            .arg(spec.parent.to_string())
+            .arg("--generation")
+            .arg(spec.generation.to_string())
+            .env("NESSA_STUB_HOLD_OPEN", "1")
+            .stdin(std::process::Stdio::null())
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
+            .spawn()?;
+        Ok(Box::new(HoldingChild {
+            child,
+            exited: false,
+        }))
+    }
+}
+
+impl HelperChild for HoldingChild {
+    fn id(&self) -> u32 {
+        self.child.id()
+    }
+
+    fn try_wait(&mut self) -> bool {
+        if self.exited {
+            return true;
+        }
+        if matches!(self.child.try_wait(), Ok(Some(_))) {
+            self.exited = true;
+        }
+        self.exited
+    }
+
+    fn kill(&mut self) {
+        if !self.exited {
+            let _ = self.child.kill();
+        }
+    }
+
+    fn wait(&mut self) {
+        if !self.exited {
+            self.exited = true;
+            let _ = self.child.wait();
+        }
+    }
+}
+
+#[test]
+fn the_socket_hop_against_a_channel() {
+    let samples = 400;
+    let message = HelperMessage::Shutdown;
+    for _ in 0..20 {
+        let (sender, receiver) = std::sync::mpsc::channel();
+        sender.send(message.clone()).unwrap();
+        receiver.recv().unwrap();
+    }
+    let mut channel = Vec::with_capacity(samples);
+    for _ in 0..samples {
+        let (sender, receiver) = std::sync::mpsc::channel();
+        let started = Instant::now();
+        sender.send(message.clone()).unwrap();
+        receiver.recv().unwrap();
+        channel.push(started.elapsed().as_nanos());
+    }
+    let (reader_stream, mut writer) = UnixStream::pair().unwrap();
+    let echoed = samples + 20;
+    let echo = std::thread::spawn(move || {
+        let mut reader = std::io::BufReader::new(reader_stream);
+        for _ in 0..echoed {
+            let envelope = ipc::read_frame(&mut reader).unwrap();
+            ipc::write_frame(reader.get_mut(), envelope.generation, &envelope.message).unwrap();
+        }
+    });
+    let mut socket = Vec::with_capacity(samples);
+    let mut reader = std::io::BufReader::new(writer.try_clone().unwrap());
+    for _ in 0..20 {
+        ipc::write_frame(&mut writer, 1, &message).unwrap();
+        ipc::read_frame(&mut reader).unwrap();
+    }
+    for _ in 0..samples {
+        let started = Instant::now();
+        ipc::write_frame(&mut writer, 1, &message).unwrap();
+        ipc::read_frame(&mut reader).unwrap();
+        socket.push(started.elapsed().as_nanos());
+    }
+    echo.join().unwrap();
+    let line = format!(
+        "terminal helper ipc hop p50={}ns p99={}ns mpsc p50={}ns p99={}ns overhead p50={}ns p99={}ns",
+        percentile(&socket, 50),
+        percentile(&socket, 99),
+        percentile(&channel, 50),
+        percentile(&channel, 99),
+        percentile(&socket, 50).saturating_sub(percentile(&channel, 50)),
+        percentile(&socket, 99).saturating_sub(percentile(&channel, 99)),
+    );
+    eprintln!("{line}");
+    let _ = std::fs::create_dir_all("/opt/cursor/artifacts");
+    let _ = std::fs::write("/opt/cursor/artifacts/terminal-helper-latency.txt", &line);
+}
+
+fn percentile(samples: &[u128], pct: usize) -> u128 {
+    let mut samples = samples.to_vec();
+    samples.sort_unstable();
+    samples[samples.len() * pct / 100]
+}

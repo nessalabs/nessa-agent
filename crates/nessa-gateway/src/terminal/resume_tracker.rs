@@ -6,6 +6,7 @@
 //! under it (an editor its agent opened, say) does not replace it.
 use super::processes::{descends_from, Processes};
 use super::resume_report::{verify, ReportAction, Verdict};
+use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 
 /// How long a record's owner may be gone before the record goes. A program
@@ -17,7 +18,7 @@ pub const OWNER_POLL_MS: u64 = 500;
 const REMEMBERED_PIDS: usize = 64;
 
 /// A record the terminal took, as reported.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct AcceptedRecord {
     pub pid: u32,
     pub started: Option<u64>,
@@ -29,7 +30,7 @@ pub struct AcceptedRecord {
 }
 
 /// What changed about the terminal's record.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum ResumeChange {
     Saved(AcceptedRecord),
     Forget,

@@ -5,11 +5,9 @@
 //!
 //! The runtime's session and terminal types are synchronous and polled, so
 //! they stay on this thread and never meet the async executor.
+use super::batch::BatchSlot;
 use super::wire::{self, Sent, ServerMessage, StyleTable, VERSION};
-use super::{
-    EngineCommand, EngineEvents, RunningTerminal, StartSpec, TerminalEngine, TerminalError,
-    TerminalKind, TerminalSignal, ViewKey,
-};
+use super::{EngineEvents, GridSize, StartSpec, TerminalError, TerminalKind, ViewKey};
 use crate::timer::clock;
 use pty_runtime::{
     ports::{ITerminal, ITerminalFactory, ProcessOperation},
@@ -20,11 +18,11 @@ use pty_runtime::{
 use std::collections::{HashMap, VecDeque};
 use std::ffi::OsString;
 use std::future::Future;
+use std::panic::AssertUnwindSafe;
 use std::pin::Pin;
 use std::sync::{mpsc as std_mpsc, Arc, Mutex};
 use std::task::{Context, Poll, Waker};
 use std::time::Duration;
-use tokio::sync::mpsc;
 
 /// The interval between rendered frames. Output is fed as fast as it comes
 /// but projected on this cadence, so `yes` does not make a frame per read.
@@ -49,23 +47,47 @@ impl GhosttyEngine {
     }
 }
 
-struct Thread(Mutex<std_mpsc::Sender<EngineCommand>>);
+pub(crate) enum PumpCommand {
+    Attach {
+        key: ViewKey,
+        slot: Arc<BatchSlot>,
+    },
+    Detach {
+        key: ViewKey,
+    },
+    Input(Vec<u8>),
+    Resize(GridSize),
+    History {
+        key: ViewKey,
+        start: u64,
+        count: u16,
+    },
+    Saturated {
+        key: ViewKey,
+    },
+    Fail,
+    Close,
+}
 
-impl RunningTerminal for Thread {
-    fn send(&self, command: EngineCommand) {
-        if let Ok(sender) = self.0.lock() {
+pub(crate) struct SessionPump {
+    commands: Mutex<std_mpsc::Sender<PumpCommand>>,
+}
+
+impl SessionPump {
+    pub(crate) fn send(&self, command: PumpCommand) {
+        if let Ok(sender) = self.commands.lock() {
             let _ = sender.send(command);
         }
     }
 }
 
-impl TerminalEngine for GhosttyEngine {
-    fn start(
+impl GhosttyEngine {
+    pub(crate) fn spawn_session(
         &self,
         id: &str,
         spec: &StartSpec,
         events: Arc<dyn EngineEvents>,
-    ) -> Result<Box<dyn RunningTerminal>, TerminalError> {
+    ) -> Result<SessionPump, TerminalError> {
         let size = TerminalSize::new(spec.size.cols, spec.size.rows)
             .map_err(|_| TerminalError::Invalid)?;
         let command = build_command_spec(spec)?;
@@ -120,7 +142,7 @@ impl TerminalEngine for GhosttyEngine {
                     resume,
                     processes,
                 };
-                let mut transport = LocalPtyTransport {
+                let transport = LocalPtyTransport {
                     runtime,
                     session_id,
                     session,
@@ -129,11 +151,33 @@ impl TerminalEngine for GhosttyEngine {
                     resizing: None,
                     input_chunk,
                 };
-                run.drive(&mut transport, commands, &*events);
-                transport.finish();
+                let mut guard = FinishOnDrop {
+                    transport: Some(transport),
+                };
+                let panicked = std::panic::catch_unwind(AssertUnwindSafe(|| {
+                    run.drive(guard.transport.as_mut().unwrap(), commands, &*events);
+                }))
+                .is_err();
+                if panicked {
+                    run.fail("terminal thread panicked", &*events);
+                }
             })
             .map_err(|error| TerminalError::Spawn(error.to_string()))?;
-        Ok(Box::new(Thread(Mutex::new(sender))))
+        Ok(SessionPump {
+            commands: Mutex::new(sender),
+        })
+    }
+}
+
+struct FinishOnDrop {
+    transport: Option<LocalPtyTransport>,
+}
+
+impl Drop for FinishOnDrop {
+    fn drop(&mut self) {
+        if let Some(transport) = self.transport.take() {
+            transport.finish();
+        }
     }
 }
 
@@ -300,12 +344,10 @@ fn blank_palette() -> TerminalPalette {
 
 /// What one view has been sent.
 struct View {
-    out: mpsc::Sender<TerminalSignal>,
+    slot: Arc<BatchSlot>,
     sent: Sent,
     styles: StyleTable,
-    /// Sent nothing yet, or lost a message: draw it whole next time.
     redraw: bool,
-    /// Whether it has been told the program ended.
     exit_told: bool,
 }
 
@@ -326,7 +368,7 @@ impl Run {
     fn drive(
         &mut self,
         transport: &mut LocalPtyTransport,
-        commands: std_mpsc::Receiver<EngineCommand>,
+        commands: std_mpsc::Receiver<PumpCommand>,
         events: &dyn EngineEvents,
     ) {
         let mut pending_input: VecDeque<u8> = VecDeque::new();
@@ -337,11 +379,11 @@ impl Run {
             // Every command waiting, in order.
             loop {
                 match commands.try_recv() {
-                    Ok(EngineCommand::Attach { key, out }) => {
+                    Ok(PumpCommand::Attach { key, slot }) => {
                         self.views.insert(
                             key,
                             View {
-                                out,
+                                slot,
                                 sent: Sent::default(),
                                 styles: StyleTable::default(),
                                 redraw: true,
@@ -349,15 +391,23 @@ impl Run {
                             },
                         );
                     }
-                    Ok(EngineCommand::Detach { key }) => {
+                    Ok(PumpCommand::Detach { key }) => {
                         self.views.remove(&key);
                     }
-                    Ok(EngineCommand::Input(bytes)) => {
+                    Ok(PumpCommand::Input(bytes)) => {
                         if self.exit.is_none() {
                             pending_input.extend(bytes);
                         }
                     }
-                    Ok(EngineCommand::Resize(size)) => {
+                    Ok(PumpCommand::Saturated { key }) => {
+                        if let Some(view) = self.views.get_mut(&key) {
+                            view.redraw = true;
+                        }
+                    }
+                    Ok(PumpCommand::Fail) => {
+                        return self.fail("a frame did not fit the helper socket", events);
+                    }
+                    Ok(PumpCommand::Resize(size)) => {
                         let Ok(size) = TerminalSize::new(size.cols, size.rows) else {
                             continue;
                         };
@@ -375,10 +425,10 @@ impl Run {
                         }
                         dirty = true;
                     }
-                    Ok(EngineCommand::History { key, start, count }) => {
+                    Ok(PumpCommand::History { key, start, count }) => {
                         self.history(&key, start, count);
                     }
-                    Ok(EngineCommand::Close) | Err(std_mpsc::TryRecvError::Disconnected) => {
+                    Ok(PumpCommand::Close) | Err(std_mpsc::TryRecvError::Disconnected) => {
                         return;
                     }
                     Err(std_mpsc::TryRecvError::Empty) => break,
@@ -470,8 +520,7 @@ impl Run {
             Err(_) => (0, 0),
         };
         let exit = self.exit;
-        let id = self.id.clone();
-        for (key, target) in &mut self.views {
+        for target in self.views.values_mut() {
             if !changed && !target.redraw {
                 continue;
             }
@@ -494,7 +543,7 @@ impl Run {
                     messages.push(encode(&ServerMessage::Exit { v: VERSION, status }));
                 }
             }
-            if deliver(&id, key, target, messages) {
+            if deliver(target, messages) {
                 target.exit_told |= exit.is_some();
             } else {
                 target.redraw = true;
@@ -551,8 +600,7 @@ impl Run {
             let keep = (rows.len() * MESSAGE_BUDGET / message.len()).clamp(1, rows.len() - 1);
             rows.truncate(keep);
         }
-        let id = self.id.clone();
-        if !deliver(&id, key, target, messages) {
+        if !deliver(target, messages) {
             target.redraw = true;
         }
     }
@@ -591,13 +639,21 @@ impl Run {
     /// (working/blocked) program status before exiting the thread.
     fn fail(&mut self, message: &str, events: &dyn EngineEvents) {
         self.clear_live_status(events);
-        let text = encode(&ServerMessage::Error {
+        let error = encode(&ServerMessage::Error {
             v: VERSION,
             message: message.to_owned(),
         });
-        let id = self.id.clone();
-        for (key, target) in &mut self.views {
-            let _ = deliver(&id, key, target, vec![text.clone()]);
+        let exit = encode(&ServerMessage::Exit {
+            v: VERSION,
+            status: None,
+        });
+        for target in self.views.values_mut() {
+            target.slot.force(vec![error.clone(), exit.clone()]);
+            target.exit_told = true;
+        }
+        if self.exit.is_none() {
+            self.exit = Some(None);
+            events.exited(&self.id, None, self.program_status.current().cloned());
         }
         tracing::warn!(terminal = %self.id, reason = message, "terminal ended");
     }
@@ -669,21 +725,11 @@ fn split(messages: Vec<ServerMessage>) -> Vec<String> {
 
 /// Queue `messages` for one view. False when its connection's queue was
 /// full or gone: the view is then redrawn whole when there is room.
-fn deliver(id: &str, key: &ViewKey, target: &mut View, messages: Vec<String>) -> bool {
-    if target.out.capacity() < messages.len() {
-        return false;
+fn deliver(target: &mut View, messages: Vec<String>) -> bool {
+    if messages.is_empty() {
+        return true;
     }
-    for message in messages {
-        let signal = TerminalSignal::Output {
-            terminal_id: id.to_owned(),
-            view_id: key.view.clone(),
-            message,
-        };
-        if target.out.try_send(signal).is_err() {
-            return false;
-        }
-    }
-    true
+    target.slot.try_push(messages)
 }
 
 /// The script a Run's shell runs: its prompt as the person sees it, the

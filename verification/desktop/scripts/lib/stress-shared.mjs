@@ -343,7 +343,7 @@ export async function terminalsBuilt(run, failures) {
     return true
   } catch (error) {
     failures.push(
-      `the gateway has no terminals (${error.code ?? error.message}; it logged ${JSON.stringify(terminalLog(run))}): build it with eval "$(scripts/terminal/ghostty.sh)" && cargo build -p nessa-server --features nessa-server/terminals`,
+      `the gateway has no terminals (${error.code ?? error.message}; it logged ${JSON.stringify(terminalLog(run))}): build it with eval "$(scripts/terminal/ghostty.sh)" && cargo build -p nessa-terminal-helper --features engine && cargo build -p nessa-server --features nessa-server/terminals`,
     )
     return false
   }

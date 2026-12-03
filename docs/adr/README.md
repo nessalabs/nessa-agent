@@ -78,6 +78,7 @@ authorization and parent identity.
 | [746 — A busy discovery source does not end the watch](done/746-a-busy-source-does-not-end-the-watch.md) | An occupied discovery cache is not a spent step, and the work budget starts when discovery does. Amends the occupied row of 315. State table: [746](done/746-a-busy-source-does-not-end-the-watch.md#states) |
 | [1138 — A second product submission waits its turn](done/1138-queue-product-submissions.md) | The phone's product hand-off waits in arrival order instead of refusing a second send. Reply waits stay side by side. `busy` remains for the session worker and for Ready and events. State table: [1138](done/1138-queue-product-submissions.md#states). nessa-ios still regenerates `Vendor/NessaNative` and drops the 2 ms retry |
 | [1034 — A captured stop is finished after a restart](done/1034-finish-a-captured-stop-after-restart.md) | A person's stop or a session close saved before its scheduling edge is recorded and not continued. A settled stop receipt is still declined by the gateway Stop owner. State table: [1034](done/1034-finish-a-captured-stop-after-restart.md#states) |
+| [1671 — The terminal engine runs in one supervised helper](done/1671-supervised-terminal-helper.md) | The PTY pump and the one Ghostty model per session run in a child the gateway restarts. The hub keeps admission, the list, the size owner, and row frames. A server restart still ends the helper. State table: [1671](done/1671-supervised-terminal-helper.md#states) |
 
 ## Todo — implementation priority
 

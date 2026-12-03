@@ -134,6 +134,8 @@ jobs:
           key: ghostty-${{ runner.os }}-${{ hashFiles('crates/nessa-gateway/Cargo.toml', 'scripts/terminal/ghostty.sh') }}
       - run: |
           eval "$(scripts/terminal/ghostty.sh)"
+          cargo build -p nessa-terminal-helper --features engine
+          scripts/terminal/assert-server-omits-ghostty.sh
           cargo build -p nessa-server --features nessa-server/terminals -p nessa-mcp
           # Later steps build gateways too (the stress check's VM fixture).
           echo "PTY_RUNTIME_GHOSTTY_SOURCE=$PTY_RUNTIME_GHOSTTY_SOURCE" >> "$GITHUB_ENV"

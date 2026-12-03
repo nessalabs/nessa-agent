@@ -14,8 +14,8 @@
 //! - history reads are per view.
 //!
 //! ```text
-//! window ── terminal.focus {view, cols, rows} ──▶ TerminalHub ── resize? ──▶ engine thread
-//! window ◀── terminal.output {view, frame} ◀── TerminalLink queue ◀────────── engine thread
+//! window ── terminal.focus {view, cols, rows} ──▶ TerminalHub ── resize? ──▶ helper
+//! window ◀── terminal.output {view, frame} ◀── TerminalLink queue ◀────────── helper
 //! ```
 //!
 //! A program in a terminal may ask to come back after the gateway restarts
@@ -24,18 +24,30 @@
 //! next start opens the terminal again, by the same id, running the
 //! command, when the person turned resume on and a rule allows it.
 //!
-//! The engine is a seam: the Ghostty one is built with the `terminals`
-//! feature on Unix; without it the hub refuses every open as unavailable.
-#[cfg(all(unix, feature = "terminals"))]
+//! The engine is a seam. The Ghostty model and the PTY pump run in
+//! `nessa-terminal-helper`, which the gateway supervises. The hub keeps
+//! admission, the list, the size owner, and the row frames. Without the
+//! `terminals` feature every open is refused as unavailable.
+mod batch;
+#[cfg(all(unix, feature = "terminal-engine"))]
 mod engine;
-#[cfg(all(unix, feature = "terminals"))]
+#[cfg(all(unix, feature = "terminal-engine"))]
+mod helper_run;
+#[cfg(all(unix, feature = "terminal-engine"))]
 mod wire;
 
-#[cfg(all(unix, feature = "terminals"))]
-pub use engine::GhosttyEngine;
+#[cfg(all(unix, feature = "terminal-engine"))]
+pub use helper_run::engine_main;
 
+#[cfg(unix)]
+mod helper_process;
+#[cfg(unix)]
+pub mod helper_socket;
 mod hub;
+pub mod ipc;
 mod model;
+#[cfg(unix)]
+pub mod parent_death;
 mod ports;
 mod processes;
 mod program_status;
@@ -44,10 +56,17 @@ mod resume_rules;
 mod resume_store;
 mod resume_tracker;
 mod runtime;
+#[cfg(unix)]
+mod supervise;
 mod system_host;
 mod title;
 
+#[cfg(unix)]
+pub use helper_process::{HelperChild, HelperSpawn, HelperSpawner};
+#[cfg(unix)]
+pub use helper_socket::{bind as bind_helper_socket, same_user};
 pub use hub::*;
+pub use ipc::{ended_messages, HelperMessage, MAX_FRAME_BYTES, MAX_SOCKET_PATH};
 pub use model::*;
 pub use ports::*;
 pub use processes::{ProcessFacts, Processes, SystemProcesses};
@@ -57,6 +76,8 @@ pub use resume_rules::*;
 pub use resume_store::*;
 pub use resume_tracker::{AcceptedRecord, ResumeChange, ResumeTracker};
 pub use runtime::*;
+#[cfg(unix)]
+pub use supervise::SupervisedEngine;
 pub use system_host::SystemTerminalHost;
 #[cfg(test)]
 use title::run_title;

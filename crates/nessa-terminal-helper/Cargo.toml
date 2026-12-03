@@ -1,0 +1,15 @@
+[package]
+name = "nessa-terminal-helper"
+version.workspace = true
+edition.workspace = true
+publish = false
+description = "The gateway's terminal engine, in its own process"
+
+[features]
+engine = ["nessa-gateway/terminal-engine"]
+
+[dependencies]
+nessa-gateway = { path = "../nessa-gateway" }
+
+[lints]
+workspace = true

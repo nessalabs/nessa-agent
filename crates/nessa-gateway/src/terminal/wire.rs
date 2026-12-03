@@ -407,18 +407,18 @@ impl Sent {
         loop {
             styles.begin_encode();
             changed = Vec::new();
-            for y in 0..rows {
+            for (y, stored) in self.rows.iter_mut().enumerate().take(rows) {
                 let start = y * cols;
                 let Some(row) = view.cells.get(start..start + cols) else {
                     break;
                 };
-                if self.rows[y] == row {
+                if stored.as_slice() == row {
                     continue;
                 }
                 let mut encoded = encode_row(row, styles, &view.palette);
                 encoded.y = y as u16;
                 changed.push(encoded);
-                self.rows[y] = row.to_vec();
+                *stored = row.to_vec();
             }
             if !styles.take_restarted() {
                 break;

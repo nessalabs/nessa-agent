@@ -418,4 +418,34 @@ export const probes = [
     mutate: (spec) =>
       spec.replaceAll("IF top # seenTop THEN height - 1 - top < 1 ELSE pinned", "pinned"),
   },
+  {
+    document: "desktop-terminal-helper",
+    name: "Hand the next helper the shell Guardian still owns",
+    expectedRules: ["ShellOwned"],
+    mutate: (spec) =>
+      spec.replace(
+        'helper\' = "restarting"\n  /\\ UNCHANGED <<session, shell, owed, viewTold, model, reply, epoch>>',
+        'helper\' = "restarting"\n  /\\ shell\' = "live"\n  /\\ UNCHANGED <<session, owed, viewTold, model, reply, epoch>>',
+      ),
+  },
+  {
+    document: "desktop-terminal-helper",
+    name: "Leave the Ghostty model behind after the helper crashes",
+    expectedRules: ["ModelInHelper"],
+    mutate: (spec) =>
+      spec.replace(
+        '/\\ shell\' = "none"\n  /\\ model\' = 0\n  /\\ reply\' = "none"\n  /\\ session\' = IF session \\in {"starting", "running"} THEN "ended" ELSE session\n  /\\ viewTold\' = IF session \\in {"starting", "running"} THEN TRUE ELSE viewTold\n  /\\ UNCHANGED epoch',
+        '/\\ shell\' = "none"\n  /\\ UNCHANGED <<model, reply>>\n  /\\ session\' = IF session \\in {"starting", "running"} THEN "ended" ELSE session\n  /\\ viewTold\' = IF session \\in {"starting", "running"} THEN TRUE ELSE viewTold\n  /\\ UNCHANGED epoch',
+      ),
+  },
+  {
+    document: "desktop-terminal-helper",
+    name: "End a crashed session without telling its view",
+    expectedRules: ["ViewToldBeforeReady"],
+    mutate: (spec) =>
+      spec.replace(
+        'helper\' = "crashed"\n  /\\ owed\' = (owed \\/ shell = "live")\n  /\\ shell\' = "none"\n  /\\ model\' = 0\n  /\\ reply\' = "none"\n  /\\ session\' = IF session \\in {"starting", "running"} THEN "ended" ELSE session\n  /\\ viewTold\' = IF session \\in {"starting", "running"} THEN TRUE ELSE viewTold',
+        'helper\' = "crashed"\n  /\\ owed\' = (owed \\/ shell = "live")\n  /\\ shell\' = "none"\n  /\\ model\' = 0\n  /\\ reply\' = "none"\n  /\\ session\' = IF session \\in {"starting", "running"} THEN "ended" ELSE session\n  /\\ UNCHANGED viewTold',
+      ),
+  },
 ]

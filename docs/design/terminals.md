@@ -76,35 +76,39 @@ sequenceDiagram
     participant Pane as Desktop pane
     participant Gateway as Gateway (product/terminal.rs)
     participant Cedar
-    participant Runtime as pty-runtime (projected)
+    participant Helper as nessa-terminal-helper
     Pane->>Gateway: terminal.open {requestId, channelId | conversationId+command, cols, rows}
     Gateway->>Cedar: terminal.use
-    Gateway->>Runtime: spawn(login shell, folder, size)
+    Gateway->>Helper: open
+    Helper->>Helper: spawn the shell and the one Ghostty model
     Gateway-->>Pane: {terminal} (and terminal.listed to every follower)
     Pane->>Gateway: terminal.attach {terminalId, viewId, cols, rows}
+    Helper-->>Gateway: row frames
     Gateway-->>Pane: terminal.output: checkpoint frame (seq n), then live frames
     Pane->>Gateway: terminal.input {terminalId, bytes (base64, 32 KiB pieces)}
-    Gateway->>Runtime: write
-    Runtime-->>Gateway: frame (seq n+1)
+    Gateway->>Helper: input
+    Helper-->>Gateway: frame (seq n+1)
     Gateway-->>Pane: frame (seq n+1)
     Pane->>Gateway: terminal.focus {terminalId, viewId, cols, rows}
-    Gateway->>Runtime: resize_projected (only if the fit differs)
+    Gateway->>Helper: resize (only if this view owns the size and the fit differs)
 ```
 
 - Every gateway (`nessa-server`, whether on this Mac, a remote Linux box, or a
-  persistent Cloud VM) runs pty-runtime locally for its own machine (the
-  Runtime is built on the main thread before Tokio starts, as pty-runtime
-  requires). Remote machines run their own `nessa-server` instead of tunneling
-  PTYs over SSH or polling workspace-sdk (`docs/adr/todo/1417-gateways-everywhere.md`).
+  persistent Cloud VM) supervises one `nessa-terminal-helper` for its own
+  machine. That helper builds pty-runtime on its main thread before it accepts
+  a connection, and it is the only process that links libghostty-vt. Remote
+  machines run their own `nessa-server` instead of tunneling PTYs over SSH or
+  polling workspace-sdk (`docs/adr/todo/1417-gateways-everywhere.md`).
 - The Ghostty model is built by `scripts/terminal/ghostty.sh`, which clones
   pty-runtime at the rev the gateway pins, builds the pinned libghostty-vt
-  and prints `export PTY_RUNTIME_GHOSTTY_SOURCE=…`. The gateway carries
-  terminals only when built with `--features nessa-server/terminals`; CI's
-  stress jobs and the app build (`scripts/desktop/prepare-runtime.mjs`, when
-  that variable is set) do. A gateway built without it answers
-  `terminal_unavailable`, and the window offers no terminal.
+  and prints `export PTY_RUNTIME_GHOSTTY_SOURCE=…`. The helper is a separate
+  cargo invocation (`-p nessa-terminal-helper --features engine`) from the
+  gateway (`--features nessa-server/terminals`). CI's stress jobs and the app
+  build (`scripts/desktop/prepare-runtime.mjs`, when that variable is set) do
+  both. A gateway built without terminals, or without the helper beside it,
+  answers `terminal_unavailable`, and the window offers no terminal.
 
-Scrolling back reads pty-runtime's history rows for that view. Selection
+Scrolling back asks the helper for that view's history rows. Selection
 copies text from those rows, so a copy is exactly what is on screen.
 
 ## Several views of one terminal

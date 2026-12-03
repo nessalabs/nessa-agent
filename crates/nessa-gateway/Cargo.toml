@@ -12,10 +12,12 @@ test-support = [
     "nessa-conversation/test-support",
     "nessa-device-pairing/test-support",
 ]
-# Terminals (docs/design/terminals.md): pty-runtime sessions read through
-# Ghostty's terminal model. Needs the pinned Ghostty library built first
-# (scripts/terminal/ghostty.sh), named by PTY_RUNTIME_GHOSTTY_SOURCE.
-terminals = ["dep:pty-runtime", "dep:pty-runtime-infrastructure"]
+# Terminals (docs/design/terminals.md). The serving process supervises
+# nessa-terminal-helper and does not link libghostty-vt.
+terminals = []
+# The helper binary's engine. Enabling this in the same cargo invocation as
+# nessa-server links libghostty-vt into nessa; build the helper on its own.
+terminal-engine = ["dep:pty-runtime", "dep:pty-runtime-infrastructure"]
 
 [dependencies]
 # Sets the in-memory credential store in a saved Codex key's home config by

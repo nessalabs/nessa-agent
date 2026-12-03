@@ -678,11 +678,14 @@ pub(super) async fn product_state(
     if let Some(apps) = apps {
         product = product.with_apps(apps);
     }
-    // Terminals (docs/design/terminals.md): the engine bootstrap prepared
-    // before the async runtime, when this build and process have one. With
-    // none, every `terminal.*` answers terminal_unavailable, list included,
-    // so no window offers a terminal it cannot open.
-    if let Some(engine) = crate::terminal::prepared_engine() {
+    let helper = std::env::var_os("NESSA_TERMINAL_HELPER")
+        .map(std::path::PathBuf::from)
+        .or_else(|| {
+            std::env::current_exe()
+                .ok()
+                .map(|path| path.with_file_name("nessa-terminal-helper"))
+        });
+    if let Some(engine) = crate::terminal::prepared_engine(namespace, helper) {
         // Programs that asked to come back (OSC 7577) are kept in
         // `<namespace>/terminals`, readable by the person only, and the ones
         // the person's rules allow are started again now, in terminals of

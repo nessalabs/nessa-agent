@@ -1,5 +1,6 @@
 //! What a terminal is to the hub: its owner, size, kind, list entry, end,
 //! errors, and the signals and commands that move between the hub and views.
+use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 use tokio::sync::mpsc;
 
@@ -19,7 +20,7 @@ pub struct TerminalOwner {
 }
 
 /// A grid size, in cells.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct GridSize {
     pub cols: u16,
     pub rows: u16,
@@ -39,7 +40,7 @@ impl GridSize {
 }
 
 /// What a terminal was started for.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum TerminalKind {
     /// A shell, from ⌘J.
     Shell,
@@ -48,7 +49,7 @@ pub enum TerminalKind {
 }
 
 /// What to start, once the place is resolved.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct StartSpec {
     pub folder: PathBuf,
     pub shell: PathBuf,
@@ -62,7 +63,7 @@ pub struct StartSpec {
 }
 
 /// A saved command a restart runs again in its terminal.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ResumeStart {
     /// The program, then its arguments, each passed as one argument.
     pub argv: Vec<String>,

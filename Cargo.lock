@@ -4345,6 +4345,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "nessa-terminal-helper"
+version = "0.1.0"
+dependencies = [
+ "nessa-gateway",
+]
+
+[[package]]
 name = "nessa-timer"
 version = "0.1.0"
 dependencies = [

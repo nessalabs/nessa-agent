@@ -17,7 +17,7 @@ RUN apt-get update \
     && rm -rf /var/lib/apt/lists/*
 WORKDIR /src
 COPY . .
-RUN bash -lc 'eval "$(scripts/terminal/ghostty.sh)" && cargo build --release --locked -p nessa-server --bin nessa --features nessa-server/terminals'
+RUN bash -lc 'eval "$(scripts/terminal/ghostty.sh)" && cargo build --release --locked -p nessa-terminal-helper --features engine && cargo build --release --locked -p nessa-server --bin nessa --features nessa-server/terminals'
 
 FROM debian:bookworm-slim
 RUN apt-get update \
