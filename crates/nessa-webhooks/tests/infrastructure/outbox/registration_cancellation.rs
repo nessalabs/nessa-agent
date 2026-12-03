@@ -45,8 +45,6 @@ fn actual_stop(snapshot: &AccessSnapshot, at: u64) -> RegistrationStop {
 }
 
 async fn stopped_reservation(f: &Registered, mode: &str) -> (RegistrationIntent, RegistrationStop) {
-    // Nothing supersedes a webhook credential: only offline surface
-    // provisioning replaces credentials, and only it may mint a surface id.
     let intent = f.store.reserve(f.proposed()).await.unwrap();
     let _issued = f.auth.issue_sync(intent.issue.clone()).unwrap();
     let at = match mode {
