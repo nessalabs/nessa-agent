@@ -77,16 +77,10 @@ impl ChannelWorkStores {
     /// `Unavailable` when a store was not opened or cannot answer.
     fn holds(&self, owner: &Owner, channel: &ChannelId) -> Result<bool, ConversationError> {
         let Self { issues } = self;
-        for store in [issues] {
-            let held = match store {
-                ChannelWorkStore::Open(store) => store.holds(owner, channel)?,
-                ChannelWorkStore::NotOpened => return Err(ConversationError::Unavailable),
-            };
-            if held {
-                return Ok(true);
-            }
+        match issues {
+            ChannelWorkStore::Open(store) => store.holds(owner, channel),
+            ChannelWorkStore::NotOpened => Err(ConversationError::Unavailable),
         }
-        Ok(false)
     }
 }
 
