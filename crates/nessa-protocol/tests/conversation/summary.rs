@@ -348,6 +348,19 @@ fn an_ask_goes_only_with_the_message_that_answers_it() {
 }
 
 #[test]
+fn a_withdrawn_ask_stops_waiting_and_another_ask_stays() {
+    let waiting = ConversationSummary::after_asking(None, asked("a", 10));
+    let other = waiting.clone().withdrawing("b", 15);
+    assert!(other.settled().is_none());
+    assert_eq!(other.ask.as_ref().map(|ask| ask.ask_id.as_str()), Some("a"));
+    let withdrawn = waiting.withdrawing("a", 20);
+    assert!(withdrawn.ask.is_none());
+    let settled = withdrawn.settled().expect("the ask is settled");
+    assert_eq!(settled.ask.ask_id, "a");
+    assert_eq!(settled.outcome, OwnerDecisionOutcome::Withdrawn { at_ms: 20 });
+}
+
+#[test]
 fn a_newer_ask_settles_the_one_it_replaces() {
     let first = ConversationSummary::after_asking(None, asked("a", 10));
     assert!(first.settled().is_none());
@@ -375,7 +388,9 @@ fn an_answer_names_the_choice_it_is_and_keeps_a_bounded_text() {
     let answer = |text: &str| OwnerDecisionOutcome::answered(&ask, text, 5);
     let choice = |outcome: OwnerDecisionOutcome| match outcome {
         OwnerDecisionOutcome::Decided { choice, .. } => choice,
-        OwnerDecisionOutcome::Replaced { .. } => panic!("an answer is decided"),
+        OwnerDecisionOutcome::Replaced { .. } | OwnerDecisionOutcome::Withdrawn { .. } => {
+            panic!("an answer is decided")
+        }
     };
     assert_eq!(choice(answer("No")), Some(1));
     assert_eq!(choice(answer("  no ")), Some(1));
@@ -396,7 +411,9 @@ fn an_answer_names_the_choice_it_is_and_keeps_a_bounded_text() {
             assert!(text.len() <= MAX_DECISION_ANSWER_BYTES);
             assert!(long.starts_with(&text));
         }
-        OwnerDecisionOutcome::Replaced { .. } => panic!("an answer is decided"),
+        OwnerDecisionOutcome::Replaced { .. } | OwnerDecisionOutcome::Withdrawn { .. } => {
+            panic!("an answer is decided")
+        }
     }
 }
 
@@ -527,7 +544,9 @@ fn auto_pick_is_due_only_for_an_allowed_easy_choice_and_names_it() {
     );
     match OwnerDecisionOutcome::answered(&ask, &text, 1) {
         OwnerDecisionOutcome::Decided { choice, .. } => assert_eq!(choice, Some(0)),
-        OwnerDecisionOutcome::Replaced { .. } => panic!("a pick is decided"),
+        OwnerDecisionOutcome::Replaced { .. } | OwnerDecisionOutcome::Withdrawn { .. } => {
+            panic!("a pick is decided")
+        }
     }
     assert_eq!(
         ask.auto_pick_text(3600).unwrap(),

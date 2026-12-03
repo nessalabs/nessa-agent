@@ -6,12 +6,12 @@ use super::{
     state::ProductRouteState,
 };
 use crate::conversation::application::{
-    binding_of, error_code, rule_principal, CatalogueHead, ConversationCaller, ConversationError,
-    ConversationService, FailureRetry, ListedPermissionRule, PermissionRuleCatalog,
-    PreferenceUpdate, QuestionChoiceInput, ReadOpening, Reader, RequestedAgent,
-    RequestedConversation, RuleCatalogError, RuleChange, RulePrincipal, SentFrom, SubmissionMode,
-    SubmittedFile, SubmittedImage, SubmittedMessage, SubmittedUpload, UsageLimitPreferenceFacts,
-    UsageLimitPreferenceGrant,
+    binding_of, error_code, rule_principal, CatalogueHead, CommandStanding, ConversationCaller,
+    ConversationError, ConversationService, FailureRetry, ListedPermissionRule,
+    PermissionRuleCatalog, PreferenceUpdate, QuestionChoiceInput, ReadOpening, Reader,
+    RequestedAgent, RequestedConversation, RuleCatalogError, RuleChange, RulePrincipal, SentFrom,
+    SharedUse, SubmissionMode, SubmittedFile, SubmittedImage, SubmittedMessage, SubmittedUpload,
+    UsageLimitPreferenceFacts, UsageLimitPreferenceGrant,
 };
 use base64::Engine as _;
 use nessa_auth::application::ports::{AccessError, AccessSnapshot};
@@ -204,17 +204,27 @@ async fn answer(
     // request, so two peers that reuse one request id each keep their own. The
     // saved initiation stays the grant. The admission audit names the gateway
     // principal.
-    let grantor = if matches!(initiation.initiator(), Initiator::Grant(_)) {
-        match state.reads.passive_read.as_ref() {
+    // A person a share admitted opens the chat as its owner, as a grant's
+    // peer does, and the turn is saved as theirs.
+    let grantor = match initiation.initiator() {
+        Initiator::Grant(_) => match state.reads.passive_read.as_ref() {
             Some((receivers, _, _)) => binding_of(receivers.as_ref(), session.context())
                 .await
                 .ok()
                 .flatten()
                 .map(|binding| binding.owner_id),
             None => None,
+        },
+        Initiator::Shared(_) => {
+            let id = frame
+                .params
+                .get("conversationId")
+                .and_then(serde_json::Value::as_str)
+                .ok_or(ConversationError::InvalidInput)
+                .and_then(conversation_id)?;
+            Some(service.owner_principal(&id).await?)
         }
-    } else {
-        None
+        Initiator::Owner | Initiator::Agent(_) => None,
     };
     let session_caller = |request_id: String| caller(session, request_id);
     let caller = |request_id: String| {
@@ -706,6 +716,19 @@ async fn answer(
                 let params = target_params!(ConversationMessageParams);
                 let sender = session_caller(params.request_id.clone());
                 let actor = sender.actor()?;
+                let id = conversation_id(&params.conversation_id)?;
+                // A comment from someone a share admitted is saved and never
+                // passed to the agent; only a person a share lets use the
+                // chat speaks to it.
+                let speaks = match initiation.initiator() {
+                    Initiator::Shared(_) => matches!(
+                        service
+                            .command_standing(&id, &sender, SharedUse::Drive, Default::default(),)
+                            .await,
+                        Ok(CommandStanding::Shared { .. } | CommandStanding::Owner)
+                    ),
+                    Initiator::Owner | Initiator::Grant(_) | Initiator::Agent(_) => true,
+                };
                 let (note, state) = service
                     .leave_attributed_note(
                         conversation_id(&params.conversation_id)?,
@@ -714,8 +737,11 @@ async fn answer(
                         initiation.initiator().clone(),
                         params.text,
                         match params.delivery {
-                            ConversationMessageDelivery::RecordOnly => NoteDelivery::RecordOnly,
-                            ConversationMessageDelivery::NextTurn => NoteDelivery::NextTurn,
+                            ConversationMessageDelivery::NextTurn if speaks => {
+                                NoteDelivery::NextTurn
+                            }
+                            ConversationMessageDelivery::RecordOnly
+                            | ConversationMessageDelivery::NextTurn => NoteDelivery::RecordOnly,
                         },
                     )
                     .await?;
@@ -806,6 +832,7 @@ async fn answer(
                                 })
                                 .collect()
                         }),
+                        initiation.clone(),
                     )
                     .await?;
                 Ok(success(
@@ -934,6 +961,7 @@ async fn answer(
                         params.permission_id,
                         params.review,
                         params.reason,
+                        initiation.clone(),
                     )
                     .await?;
                 Ok(success(
@@ -2202,6 +2230,14 @@ fn wire_decision(decision: nessa_protocol::conversation::view::OwnerDecision) ->
                 text: None,
                 choice: None,
                 by: Some(by),
+                auto: None,
+                at_ms,
+            },
+            Outcome::Withdrawn { at_ms } => OwnerDecisionOutcome {
+                state: OwnerDecisionState::Withdrawn,
+                text: None,
+                choice: None,
+                by: None,
                 auto: None,
                 at_ms,
             },

@@ -85,3 +85,31 @@ pub trait ResourceShares: Send + Sync {
         limit: usize,
     ) -> ConversationFuture<'a, Vec<ResourceShare>>;
 }
+
+/// What an agent runs on, as the gateway would launch it now: a provider API
+/// key, or a sign-in of the gateway's owner (a personal subscription). A
+/// share's use is asked with it, so a teammate never drives a chat on its
+/// owner's subscription.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum AgentBilling {
+    ApiKey,
+    Subscription,
+}
+
+impl AgentBilling {
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::ApiKey => "api_key",
+            Self::Subscription => "subscription",
+        }
+    }
+}
+
+/// The gateway's agent credentials, read at each question. An agent with no
+/// credential of its own runs on its owner's sign-in.
+pub trait AgentBillings: Send + Sync {
+    fn billing(
+        &self,
+        agent: nessa_protocol::agents::AgentId,
+    ) -> Result<AgentBilling, nessa_auth::application::ports::AccessError>;
+}

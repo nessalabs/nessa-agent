@@ -449,3 +449,27 @@ mod unasked {
         );
     }
 }
+
+struct Shared(Result<bool, ()>);
+
+impl SharedCalls for Shared {
+    fn allowed(&self, _: &str, _: &str) -> Result<bool, ()> {
+        self.0
+    }
+}
+
+#[test]
+fn a_shared_persons_call_runs_only_while_a_share_lets_them_use_the_chat() {
+    assert!(matches!(
+        shared_verdict(&Shared(Ok(true)), "chat", "kai"),
+        ToolVerdict::Allow
+    ));
+    let ToolVerdict::Refuse(ended) = shared_verdict(&Shared(Ok(false)), "chat", "kai") else {
+        panic!("a call after the share ended runs");
+    };
+    assert_eq!(ended.outcome(), RefusalOutcome::EndTurn);
+    let ToolVerdict::Refuse(unknown) = shared_verdict(&Shared(Err(())), "chat", "kai") else {
+        panic!("a call whose share could not be read runs");
+    };
+    assert_eq!(unknown.outcome(), RefusalOutcome::Continue);
+}

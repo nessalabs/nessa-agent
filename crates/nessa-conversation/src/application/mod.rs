@@ -305,9 +305,9 @@ pub use record_read::{
     RecordReadValue,
 };
 pub use resource_shares::{
-    ReceivedCursor, ResourceShare, ResourceShareChange, ResourceShareReceipt,
-    ResourceShareTransition, ResourceShares, ShareAsk, SharedTarget, MAX_RECEIVED_PAGE,
-    MAX_RESOURCE_SHARES,
+    AgentBilling, AgentBillings, ReceivedCursor, ResourceShare, ResourceShareChange,
+    ResourceShareReceipt, ResourceShareTransition, ResourceShares, ShareAsk, SharedTarget,
+    MAX_RECEIVED_PAGE, MAX_RESOURCE_SHARES,
 };
 pub use service::{
     event_error_code, project_events, validate_event_cursor, ConversationEventError, EventProgress,
@@ -336,6 +336,7 @@ pub use service::{
     MAX_RESOURCE_META_BYTES,
 };
 pub use service::{ChangesFailure, ConversationChanges};
+pub use service::{CommandStanding, SharedRefusal, SharedUse};
 pub use service::{ConversationFolder, TerminalOrigin, TerminalPlace};
 pub use service::{
     DirectoryToolAnswer, DirectoryToolRequest, MAX_DIRECTORY_LIST_ENTRIES,

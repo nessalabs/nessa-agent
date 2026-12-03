@@ -364,6 +364,18 @@ impl ConversationService {
         let principal =
             PrincipalId::new(actor.principal_id()).map_err(|_| ConversationError::InvalidInput)?;
         let owner_initiated = matches!(initiation.initiator(), Initiator::Owner);
+        let shared = match initiation.initiator() {
+            Initiator::Shared(person) => Some(
+                PrincipalId::new(person.person()).map_err(|_| ConversationError::InvalidInput)?,
+            ),
+            Initiator::Owner | Initiator::Grant(_) | Initiator::Agent(_) => None,
+        };
+        // A shared person's turn calls a tool only while a share still lets
+        // them use the chat, asked as each of the agent's own calls is.
+        let share_holds = match &shared {
+            Some(person) => self.shared_call(&source, person.as_str()).await?,
+            None => true,
+        };
         // The snapshot fixes provenance; current metadata fixes resource
         // authority. In particular, a fence may have landed during live()
         // or snapshot(). Read it last, directly before synchronous Cedar.
@@ -428,6 +440,9 @@ impl ConversationService {
             (decision, _) => decision,
         };
         let (allowed, policies, reason) = match decision {
+            AccessDecision::Allow { .. } if !share_holds => {
+                (false, Vec::new(), Some("share_ended".into()))
+            }
             AccessDecision::Allow { policies } => (true, policies, None),
             AccessDecision::Deny(AccessDenial::Forbidden { policies }) => {
                 (false, policies, Some("forbidden".into()))
@@ -475,11 +490,13 @@ impl ConversationService {
             action_id: request.command,
         };
         caller.actor()?;
+        let asked_of = shared.unwrap_or_else(|| caller.principal_id.clone());
         Ok(AgentToolSource {
             caller,
             source,
             execution,
             lease,
+            asked_of,
         })
     }
 }

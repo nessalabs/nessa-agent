@@ -7,7 +7,10 @@
 //! written from the Rust the rules replaced (ADR 803 step 3) and pin that
 //! behaviour now that the Rust is gone.
 use super::*;
-use crate::application::{AccessAction, OwnerAccess, PairedAccess, PairedParty, PairedRefusal};
+use crate::application::{
+    AccessAction, AgentBilling, AgentBillings, OwnerAccess, PairedAccess, PairedParty,
+    PairedRefusal,
+};
 use crate::domain::{
     Conversation, ConversationDeletion, ConversationRefusal, Setting, SettingLevel,
 };
@@ -2363,6 +2366,7 @@ fn content_is_allowed_only_to_its_person_owner_and_never_to_a_group_yet() {
                 deleted: false,
                 created_by: None,
                 asked_of: None,
+                agent: None,
             },
             AccessResource::Conversation {
                 id: None,
@@ -2371,6 +2375,7 @@ fn content_is_allowed_only_to_its_person_owner_and_never_to_a_group_yet() {
                 deleted: true,
                 created_by: None,
                 asked_of: None,
+                agent: None,
             },
         ];
         let mine = owner.organization() == &home && owner.subject().as_person() == Some(&me);
@@ -2470,6 +2475,7 @@ fn a_groups_work_is_reached_through_its_members_closure_read_now() {
                 deleted: false,
                 created_by: None,
                 asked_of: None,
+                agent: None,
             },
             held: None,
             request: RequestShape::default(),
@@ -2534,6 +2540,7 @@ fn a_groups_work_is_reached_through_its_members_closure_read_now() {
                 deleted: false,
                 created_by: None,
                 asked_of: None,
+                agent: None,
             },
             held: None,
             request: RequestShape::default(),
@@ -2561,6 +2568,7 @@ fn a_groups_work_is_reached_through_its_members_closure_read_now() {
                 deleted: false,
                 created_by: None,
                 asked_of,
+                agent: None,
             },
             held: None,
             request: RequestShape::default(),
@@ -2740,6 +2748,7 @@ fn share_rows_are_read_only_for_a_persons_read_of_one_resource() {
             deleted: false,
             created_by: None,
             asked_of: None,
+            agent: None,
         },
         held: None,
         request: RequestShape::default(),
@@ -2807,11 +2816,13 @@ impl nessa_auth::application::group_admin::GroupClosureReader for KaiInTeam {
     }
 }
 
-/// `ResourceShare.tla`'s rule, `Decide = Truth`, checked against Cedar for
+/// `ResourceShare.tla`'s `Truth`, asked of the checked-in Cedar policy in
 /// every state of the two rows the model follows (one naming Kai, one naming
-/// a team), whether Kai is in the team, whether the chat is deleted, and
-/// what is asked: Kai reads while a row naming Kai, or a team Kai is in, has
-/// not ended; nothing a share gives lets Kai act.
+/// a team), whether Kai is in the team, whether the chat is deleted, whether
+/// the chat's agent runs on an API key, and what is asked: Kai reads while a
+/// row naming Kai, or a team Kai is in, has not ended; comments while such a
+/// row gives comment or use; drives while such a row gives use and the agent
+/// runs on an API key; and nothing a share gives lets Kai act as the owner.
 #[test]
 fn every_share_state_answers_as_resource_share_tla_says() {
     use nessa_auth::domain::{GroupId, OwnerRef};
@@ -2833,6 +2844,13 @@ fn every_share_state_answers_as_resource_share_tla_says() {
         End::Past => Some(1),
         End::Later => Some(LATER),
     };
+    let gives = |role: Option<ShareRole>, want: &str| match (role, want) {
+        (None, _) => false,
+        (Some(_), "read") => true,
+        (Some(ShareRole::Comment | ShareRole::Use), "comment") => true,
+        (Some(ShareRole::Use), "drive") => true,
+        _ => false,
+    };
     let mut asked = 0;
     for kai_role in roles {
         for kai_end in ends {
@@ -2840,50 +2858,62 @@ fn every_share_state_answers_as_resource_share_tla_says() {
                 for team_end in ends {
                     for in_team in [false, true] {
                         for deleted in [false, true] {
-                            let mut rows = Vec::new();
-                            if let Some(role) = kai_role {
-                                rows.push(row(
-                                    OwnerRef::Person(principal("kai")),
-                                    role,
-                                    at(kai_end),
-                                ));
-                            }
-                            if let Some(role) = team_role {
-                                rows.push(row(
-                                    OwnerRef::Group(GroupId::new("team").unwrap()),
-                                    role,
-                                    at(team_end),
-                                ));
-                            }
-                            let policy = policy()
-                                .with_groups(std::sync::Arc::new(KaiInTeam(in_team)))
-                                .with_shares(std::sync::Arc::new(Rows(Ok(rows.clone()))));
-                            let live = |role: Option<ShareRole>, end: End, holds: bool| {
-                                role.is_some() && holds && !matches!(end, End::Past)
-                            };
-                            let truth = !deleted
-                                && (live(kai_role, kai_end, true)
-                                    || live(team_role, team_end, in_team));
-                            let chat = conversation("org", "boss", deleted);
-                            for action in [AccessAction::Read, AccessAction::ArtifactRead] {
-                                asked += 1;
-                                assert_eq!(
-                                    allowed(&person(&policy, action, &chat, "org", "kai")),
-                                    truth,
-                                    "{action:?} {rows:?} in_team={in_team} deleted={deleted}"
-                                );
-                            }
-                            for action in [
-                                AccessAction::Act,
-                                AccessAction::ShareGrant,
-                                AccessAction::ShareManage,
-                                AccessAction::Erase,
-                            ] {
-                                asked += 1;
-                                assert!(
-                                    !allowed(&person(&policy, action, &chat, "org", "kai")),
-                                    "{action:?} {rows:?}"
-                                );
+                            for api_key in [false, true] {
+                                let mut rows = Vec::new();
+                                if let Some(role) = kai_role {
+                                    rows.push(row(
+                                        OwnerRef::Person(principal("kai")),
+                                        role,
+                                        at(kai_end),
+                                    ));
+                                }
+                                if let Some(role) = team_role {
+                                    rows.push(row(
+                                        OwnerRef::Group(GroupId::new("team").unwrap()),
+                                        role,
+                                        at(team_end),
+                                    ));
+                                }
+                                let policy = policy()
+                                    .with_groups(std::sync::Arc::new(KaiInTeam(in_team)))
+                                    .with_shares(std::sync::Arc::new(Rows(Ok(rows.clone()))))
+                                    .with_billings(std::sync::Arc::new(Billed(api_key)));
+                                let live =
+                                    |role: Option<ShareRole>, end: End, holds: bool, want: &str| {
+                                        gives(role, want) && holds && !matches!(end, End::Past)
+                                    };
+                                let truth = |want: &str| {
+                                    !deleted
+                                        && (want == "read" || want == "comment" || api_key)
+                                        && (live(kai_role, kai_end, true, want)
+                                            || live(team_role, team_end, in_team, want))
+                                };
+                                let chat = conversation("org", "boss", deleted);
+                                for (action, want) in [
+                                    (AccessAction::Read, "read"),
+                                    (AccessAction::ArtifactRead, "read"),
+                                    (AccessAction::Comment, "comment"),
+                                    (AccessAction::Drive, "drive"),
+                                ] {
+                                    asked += 1;
+                                    assert_eq!(
+                                        allowed(&person(&policy, action, &chat, "org", "kai")),
+                                        truth(want),
+                                        "{action:?} {rows:?} in_team={in_team} deleted={deleted} api_key={api_key}"
+                                    );
+                                }
+                                for action in [
+                                    AccessAction::Act,
+                                    AccessAction::ShareGrant,
+                                    AccessAction::ShareManage,
+                                    AccessAction::Erase,
+                                ] {
+                                    asked += 1;
+                                    assert!(
+                                        !allowed(&person(&policy, action, &chat, "org", "kai")),
+                                        "{action:?} {rows:?}"
+                                    );
+                                }
                             }
                         }
                     }
@@ -2891,5 +2921,68 @@ fn every_share_state_answers_as_resource_share_tla_says() {
             }
         }
     }
-    assert_eq!(asked, 12 * 12 * 2 * 2 * 6);
+    assert_eq!(asked, 12 * 12 * 2 * 2 * 2 * 8);
+}
+
+/// A use share drives nothing when what the agent runs on cannot be read,
+/// or when no reader of it is bound.
+#[test]
+fn a_use_share_drives_nothing_when_the_agent_billing_is_unknown() {
+    let rows = vec![row(
+        nessa_auth::domain::OwnerRef::Person(principal("kai")),
+        ShareRole::Use,
+        None,
+    )];
+    let chat = conversation("org", "boss", false);
+    let unbound = policy()
+        .with_groups(std::sync::Arc::new(KaiInTeam(false)))
+        .with_shares(std::sync::Arc::new(Rows(Ok(rows.clone()))));
+    assert!(!allowed(&person(
+        &unbound,
+        AccessAction::Drive,
+        &chat,
+        "org",
+        "kai"
+    )));
+    assert!(allowed(&person(
+        &unbound,
+        AccessAction::Comment,
+        &chat,
+        "org",
+        "kai"
+    )));
+    let failing = policy()
+        .with_groups(std::sync::Arc::new(KaiInTeam(false)))
+        .with_shares(std::sync::Arc::new(Rows(Ok(rows))))
+        .with_billings(std::sync::Arc::new(BillingUnreadable));
+    assert!(matches!(
+        person(&failing, AccessAction::Drive, &chat, "org", "kai"),
+        AccessDecision::Deny(AccessDenial::Unavailable)
+    ));
+}
+
+struct Billed(bool);
+
+impl AgentBillings for Billed {
+    fn billing(
+        &self,
+        _: AgentId,
+    ) -> Result<AgentBilling, nessa_auth::application::ports::AccessError> {
+        Ok(if self.0 {
+            AgentBilling::ApiKey
+        } else {
+            AgentBilling::Subscription
+        })
+    }
+}
+
+struct BillingUnreadable;
+
+impl AgentBillings for BillingUnreadable {
+    fn billing(
+        &self,
+        _: AgentId,
+    ) -> Result<AgentBilling, nessa_auth::application::ports::AccessError> {
+        Err(nessa_auth::application::ports::AccessError::Unavailable)
+    }
 }

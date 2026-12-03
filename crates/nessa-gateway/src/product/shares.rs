@@ -174,10 +174,7 @@ async fn list(
         serde_json::from_value(frame.params.clone()).map_err(|_| ShareErrorCode::InvalidRequest)?;
     let (kind, id) = resource(&params.resource)?;
     let caller = super::conversation::caller(session, frame.id.clone());
-    let shares = service
-        .shares_on(&caller, kind, id)
-        .await
-        .map_err(code)?;
+    let shares = service.shares_on(&caller, kind, id).await.map_err(code)?;
     Ok(success(
         &frame.id,
         &ShareListResult {

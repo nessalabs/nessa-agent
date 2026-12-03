@@ -1687,7 +1687,13 @@ impl ConversationService {
             principal,
             prompt,
         ) = if let Some(invocation) = observed_invocation {
-            let agent_authored = matches!(invocation.initiation.initiator(), Initiator::Agent(_));
+            // An agent's turn, and a turn a share started, are not continued:
+            // a share is asked again at every turn, and nobody is there to
+            // ask when the limit resets.
+            let agent_authored = matches!(
+                invocation.initiation.initiator(),
+                Initiator::Agent(_) | Initiator::Shared(_)
+            );
             let (initiation, grant_id, policy_revision, tools_checked) =
                 initiation_fields(&invocation.initiation);
             (
@@ -2820,6 +2826,12 @@ pub fn initiation_fields(initiation: &Initiation) -> (String, Option<String>, Op
             Some(grant.grant().to_owned()),
             Some(grant.policy_revision()),
             initiation.tools() == ToolChecking::Checked,
+        ),
+        Initiator::Shared(person) => (
+            "shared".into(),
+            Some(person.person().to_owned()),
+            None,
+            true,
         ),
         Initiator::Agent(_) => ("agent".into(), None, None, false),
     }

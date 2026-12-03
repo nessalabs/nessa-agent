@@ -486,7 +486,8 @@ pub(super) async fn product_state(
         CedarConversationAccessPolicy::new()
             .map_err(RunError::Agent)?
             .with_groups(live_closure(&store))
-            .with_shares(share_rows.clone()),
+            .with_shares(share_rows.clone())
+            .with_billings(Arc::new(StoredBillings(agent_credentials.clone()))),
     );
     // Voice calls, with their key in the same vault.
     let voice = super::voice::compose(namespace, vault.vault.clone());
@@ -545,6 +546,7 @@ pub(super) async fn product_state(
                     agent_idle: limits.agent_idle(),
                     access_policy: access_policy.clone(),
                     share_rows: share_rows.clone(),
+                    registry: store.clone(),
                     #[cfg(unix)]
                     github: github.as_ref().map(|github| github.connections.clone()),
                     telemetry: telemetry.clone(),
@@ -1020,6 +1022,9 @@ struct ConversationSettings {
     /// Who may locate, act on, read and share a conversation.
     access_policy: Arc<dyn ConversationAccessPolicyEvaluator>,
     share_rows: Arc<crate::conversation::infrastructure::LateShareRows>,
+    /// The registry a shared turn's checks hold still, and whose changes
+    /// wake the turns a member change can end.
+    registry: Arc<LocalCredentialStore>,
     /// The gateway-owned GitHub sign-in used only by source-authorized reads.
     #[cfg(unix)]
     github: Option<Arc<crate::github::application::GithubConnections>>,
@@ -1370,6 +1375,7 @@ async fn conversations(
         agent_idle,
         access_policy,
         share_rows,
+        registry,
         github,
         telemetry,
         issues,
@@ -1776,6 +1782,11 @@ async fn conversations(
     let service = service.map_err(|error| RunError::Agent(error.to_string()))?;
     service.bind_telemetry(telemetry);
     service.bind_resource_shares(metadata.clone());
+    service.bind_shared_use(
+        registry.clone() as Arc<dyn nessa_auth::application::ports::RegistryFence>,
+        registry as Arc<dyn nessa_auth::application::credential_admin::AuthRevisionSource>,
+        share_rows.clone(),
+    );
     service.bind_commands(storage.clone());
     service.bind_agent_tool_audit(Arc::new(
         DurableAgentToolAudit::new(root.join("audit").join("agent-tools"), clock.clone())
@@ -2232,6 +2243,30 @@ fn boat_app() -> BoatApp {
 /// own routes, such as a policy a background task keeps: it reads the
 /// registry while the gateway holds it, and answers `Unavailable` once the
 /// gateway has let it go, so the registry's file lock goes with the gateway.
+/// What a chat's agent runs on, read from the credential Nessa stores for
+/// it now: an API key, or the person's own subscription otherwise.
+struct StoredBillings(Arc<dyn AgentCredentialSource>);
+
+impl crate::conversation::application::AgentBillings for StoredBillings {
+    fn billing(
+        &self,
+        agent: nessa_protocol::agents::AgentId,
+    ) -> Result<
+        crate::conversation::application::AgentBilling,
+        nessa_auth::application::ports::AccessError,
+    > {
+        use crate::agents::application::AgentCredentialKind;
+        use crate::conversation::application::AgentBilling;
+        match self.0.read(agent) {
+            Ok(Some(credential)) if credential.kind() == AgentCredentialKind::ApiKey => {
+                Ok(AgentBilling::ApiKey)
+            }
+            Ok(_) => Ok(AgentBilling::Subscription),
+            Err(_) => Err(nessa_auth::application::ports::AccessError::Unavailable),
+        }
+    }
+}
+
 fn live_closure(
     store: &Arc<LocalCredentialStore>,
 ) -> Arc<dyn nessa_auth::application::group_admin::GroupClosureReader> {
@@ -2266,10 +2301,8 @@ impl nessa_auth::application::group_admin::GroupResources for Unchecked {
     fn keeps(
         &self,
         _: &nessa_auth::domain::Owner,
-    ) -> Result<
-        Option<nessa_auth::domain::GroupRefusal>,
-        nessa_auth::application::ports::AccessError,
-    > {
+    ) -> Result<Option<nessa_auth::domain::GroupRefusal>, nessa_auth::application::ports::AccessError>
+    {
         Err(nessa_auth::application::ports::AccessError::Unavailable)
     }
 }

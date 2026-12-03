@@ -123,3 +123,69 @@ when {
     principal in resource.owner &&
     principal.organization == resource.organization
 };
+
+// A share that includes comment leaves notes in the chat it reaches, while
+// it lasts.
+@id("share.comment")
+permit (
+    principal is NessaConversation::Person,
+    action == NessaConversation::Action::"conversation.comment",
+    resource is NessaConversation::Conversation
+)
+when {
+    context has share &&
+    context has nowMs &&
+    principal in context.share.subject &&
+    context.share.capabilities.contains("comment") &&
+    principal.organization == resource.organization &&
+    principal.appNamespace == resource.appNamespace &&
+    !resource.deleted &&
+    (if context.share has endsAtMs then context.nowMs < context.share.endsAtMs else true)
+};
+
+// A share that includes use drives the chat it reaches: it starts, steers
+// and stops turns, answers their reviews, and lets each tool call of a turn
+// it started run. Only while the chat's agent runs on an API key, so a
+// share never spends its owner's personal subscription.
+@id("share.drive")
+permit (
+    principal is NessaConversation::Person,
+    action == NessaConversation::Action::"conversation.drive",
+    resource is NessaConversation::Conversation
+)
+when {
+    context has share &&
+    context has nowMs &&
+    context has agentCredential &&
+    context.agentCredential == "api_key" &&
+    principal in context.share.subject &&
+    context.share.capabilities.contains("drive") &&
+    principal.organization == resource.organization &&
+    principal.appNamespace == resource.appNamespace &&
+    !resource.deleted &&
+    (if context.share has endsAtMs then context.nowMs < context.share.endsAtMs else true)
+};
+
+// A question a turn asked is for the person who started it. A person who
+// started it through a share answers it while a share still lets them use
+// the chat.
+@id("share.ask_answer")
+permit (
+    principal is NessaConversation::Person,
+    action == NessaConversation::Action::"ask.answer",
+    resource is NessaConversation::Conversation
+)
+when {
+    context has share &&
+    context has nowMs &&
+    context has agentCredential &&
+    context.agentCredential == "api_key" &&
+    principal in context.share.subject &&
+    context.share.capabilities.contains("drive") &&
+    principal.organization == resource.organization &&
+    principal.appNamespace == resource.appNamespace &&
+    !resource.deleted &&
+    resource has askedOf &&
+    resource.askedOf == principal.id &&
+    (if context.share has endsAtMs then context.nowMs < context.share.endsAtMs else true)
+};

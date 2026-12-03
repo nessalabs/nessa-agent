@@ -42,6 +42,7 @@ use crate::domain::{Capabilities, ChannelId, Conversation, ConversationRefusal, 
 use nessa_auth::domain::{
     AppNamespace, Grant, MembershipRole, OrganizationId, Owner, PrincipalId, Resource,
 };
+use nessa_protocol::agents::AgentId;
 use nessa_protocol::conversation::domain::ConversationId;
 use std::collections::HashMap;
 
@@ -295,6 +296,8 @@ pub enum AccessResource<'a> {
         /// The person a question on it was asked of; `None` when the ask is
         /// not about a question.
         asked_of: Option<&'a str>,
+        /// The agent it runs, whose credential a share's use is asked with.
+        agent: Option<AgentId>,
     },
     /// One owner's catalogue: the list of their conversations.
     Catalogue {
@@ -328,6 +331,7 @@ impl<'a> AccessResource<'a> {
             owner: conversation.owner(),
             app_namespace: conversation.app_namespace(),
             deleted: conversation.deletion().is_some(),
+            agent: conversation.agent(),
             created_by: None,
             asked_of: None,
         }
@@ -340,6 +344,7 @@ impl<'a> AccessResource<'a> {
             owner: conversation.owner(),
             app_namespace: conversation.app_namespace(),
             deleted: conversation.deletion().is_some(),
+            agent: conversation.agent(),
             created_by,
             asked_of: None,
         }
@@ -353,6 +358,7 @@ impl<'a> AccessResource<'a> {
             owner: conversation.owner(),
             app_namespace: conversation.app_namespace(),
             deleted: conversation.deletion().is_some(),
+            agent: conversation.agent(),
             created_by: None,
             asked_of,
         }
@@ -366,6 +372,7 @@ impl<'a> AccessResource<'a> {
                 deleted,
                 created_by,
                 asked_of,
+                agent,
                 ..
             } => Self::Conversation {
                 id: None,
@@ -374,6 +381,7 @@ impl<'a> AccessResource<'a> {
                 deleted,
                 created_by,
                 asked_of,
+                agent,
             },
             Self::Channel { owner, .. } => Self::Channel { id: None, owner },
             other => other,

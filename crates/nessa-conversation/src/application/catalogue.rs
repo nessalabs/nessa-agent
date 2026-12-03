@@ -223,6 +223,7 @@ impl CatalogueEntryAdmission<'_> {
                 deleted: entry.deleted,
                 created_by: None,
                 asked_of: None,
+                agent: None,
             },
             held: entry.held,
             request: RequestShape::default(),

@@ -116,4 +116,10 @@ export const probes = [
         `  /\\ turn = "asking"\n`,
       ),
   },
+  {
+    document: shares,
+    name: "Let a use share drive a chat whose agent runs on its owner's subscription",
+    expectedRules: [...access, "RoleRespected"],
+    mutate: (spec) => spec.replace(`  /\\ (want = "read" \\/ apiKey)\n`, ``),
+  },
 ]

@@ -25,6 +25,9 @@ sources:
   - crates/nessa-conversation/src/infrastructure/access_policy/cedar/readers.cedar
   - crates/nessa-conversation/src/infrastructure/access_policy/cedar/evaluator.rs
   - crates/nessa-issues/src/infrastructure/cedar/policies.cedar
+  - crates/nessa-conversation/src/application/service/shared_use.rs
+  - crates/nessa-conversation/src/application/drive_tools.rs
+  - crates/nessa-gateway/src/product/read_access.rs
 diagramLinks: {}
 model:
   spec: tla/services/auth/ResourceShare.tla
@@ -56,12 +59,15 @@ model:
       question.
     EndTurn: B's turn ends.
     Read: B reads, lists or gets a stream page. Cedar is asked again first.
+    SetKey: The owner signs the channel's agent in with an API key, or with their
+      own subscription. Nothing is written to the shares; the next check reads
+      it.
 modelCheck:
   checker: tlc-1.7.4
-  date: 2026-12-03T19:36:19.617Z
+  date: 2026-12-03T21:40:46.999Z
   config: tla/services/auth/ResourceShare.cfg
-  modelDigest: e4ee5908af09b5a1b2056c497f740ad5c57bcd59adc0b9154931ef6139ff2282
-  states: 474
+  modelDigest: 9a4546043ad77975254a1c979ed02ca59949f4b148a684135a1b20171dedd1b4
+  states: 876
   held:
     - TypeOK
     - NoAccessAfterShareEnds
@@ -121,6 +127,20 @@ A person reaches a share while it is `Shared`, its subject holds them now (they 
 
 Every read path of a chat asks `conversation.read` (`OwnerAccess::admit_reader`); every command still asks `conversation.act`. A read by someone who may read but not act never opens the agent: it is read as a follower (`ReadOpening::LiveOnly`), from the live owner if one is open and from the committed records if not, so a sharee never starts the owner's agent on the owner's machine.
 
+### What phase 8B builds
+
+8B makes comment and use work through a share.
+
+- **Who a command acts as.** A command from a person's own surface that is Drive (send, steer, stop, answer, cancel, the review reads) or Comment (`conversation.message`) asks `ConversationService::command_standing` when the person cannot act on the chat: the owner when the policy lets them act, a person a share lets use (or comment on) the chat otherwise, refused `forbidden` when they may only read and `conversation_not_found` when they may not even read. The command then opens the chat as its owner, the way a paired grant's peer does, and a send is saved as `Initiation::shared(person)`: the SDK's new `Initiator::Shared`, always tool-checked.
+- **Comment.** A comment through a share is saved as a note and never handed to the agent: its delivery is `record_only` unless a share lets the person use the chat. A shared note is delivered only while a share still lets its person use the chat (`share_grants::note_candidates`). Issues (8C) follow the same rule.
+- **Use.** A shared turn is admitted only where every call is asked about (a checked tool source, Ask mode, attached, no native hooks), with the share asked again under the guard. Every tool call asks again in the drive hook (`DriveToolHook`, `SharedCalls`): refused, the turn ends (`RefusalOutcome::EndTurn`); unreadable, the call is refused and the turn goes on. Every agent tool call (`ask_owner`, `request_access`, …) asks again too.
+- **The API-key guard (Saurav's decision).** Read and comment work on any chat. Use works only when the chat's agent runs on an API key: the evaluator reads the stored credential for the chat's agent at every drive and answer check (`AgentBillings`, `context.agentCredential`), so signing the agent into a subscription refuses the next call. Codex has no stored key and is never driven through a share. A running agent process keeps the credential it launched with; the check reads what is stored now.
+- **The guard.** `share_change` holds the share guard's write side around the store write and, while still holding it, stops every turn a share started that no share lets its person use any more. A check holds the registry's read side (`RegistryFence`), then the guard's read side, in that order; a team share's write holds the registry first too, so neither waits on the other.
+- **Settling.** A background task wakes on every share write, on the registry's change notice (a member removed, a team deleted), at the next end time a shared turn rests on, and at least every 30 seconds. It stops each shared turn nothing lets its person use any more, and withdraws the open questions that turn asked them (`OwnerDecisionState::withdrawn`).
+- **AskToInitiator.** A shared turn's `ask_owner` and `request_access` questions are asked of its person (`AgentToolSource::asked_of`). Only that person answers that turn's questions and permission reviews, and only while a share still lets them use the chat; a person a share admitted answers nothing else.
+- **Resume.** A shared turn owed after a restart resumes only if a share still admits it; a usage-limited shared turn is not continued later.
+- **`drive.text_only`.** The forbid now applies to every principal driving a chat that is not theirs, so a sharee sends text only.
+
 ### Using a shared chat
 
 A person's or team's use share drives the conversation the way a paired device's drive grant does today ([Driving a shared conversation](../../../design/read-grants.md#driving-a-shared-conversation)): it carries a tool policy (by default the chat's own access when it was shared), the turn is not owner-initiated, it runs in Ask mode, its approvals and hold are keyed by the share's subject instead of the receiver, and `drive.text_only` is widened from `Reader` to any principal not in the owner, so a sharee sends text only. The difference from a paired device is that the grant is read again at every call; for person and team shares this replaces "a turn keeps the epoch it read" (row J36). Paired devices and peer gateways keep J36 and their tests.
@@ -129,7 +149,7 @@ A person's or team's use share drives the conversation the way a paired device's
 
 A share never moves the work. The decision is made on the gateway that holds the resource: a person's own laptop or Cloud Box for their personal chats, the team's gateway for team work. So sharing a personal chat with one teammate to pair on it, or with a whole team, is a share with the owner unchanged, never an `owner.transfer` (which cannot move a chat between gateways). On a personal gateway the sharee is an organization person, not a paired device: their client reaches that gateway through the relay with their organization sign-in, and the gateway reads their closure from the organization's registry for every check. That transport is piece 2's; this phase needs only that the session names the person and organization, and that the closure is read fresh. Until it lands, person and team shares work on gateways the organization's people already sign in to. Piece 2 track G decides how: on a personal gateway the sharee signs in as a guest principal whose parent is their organization person, and their teams come from a short-lived closure the organization signs. Shares still name the organization person or team, so nothing here changes.
 
-If the agent of a chat is signed in with its owner's personal subscription, a share of it allows read and comment only: `drive` is refused unless the chat's agent runs on an API key (`context.agentCredential`), so a teammate never prompts on someone else's subscription. (Proposed with piece 2; awaiting Saurav.)
+If the agent of a chat is signed in with its owner's personal subscription, a share of it allows read and comment only: `drive` is refused unless the chat's agent runs on an API key (`context.agentCredential`), so a teammate never prompts on someone else's subscription. Saurav decided this; 8B builds it.
 
 ### Channel shares
 
@@ -191,11 +211,12 @@ The model follows one person, B, outside the owning team, reaching one channel t
 - change a member between a call's check and its start
 - send a shared turn's question to the owner
 - take the sharee's answer without asking again
+- let a use share drive a chat whose agent runs on its owner's subscription
 
 ## Stress
 
 8A: `resourceShare.mjs`: a person shares their own chat with a teammate to read; the teammate reads it, finds it in `share.received`, is refused a send and a share of their own, and is refused again once the share stops; a team share with an end a few seconds out is read until the end passes; deleting the team while the share is held is refused `group_has_shares`.
 
-8B adds one step file per case: a person with a use share drives a chat and a revoke stops their next tool call; an end time ends a stream and settles an open question; a team share is reached by a member and cut by removing them; a shared turn's question goes to the sharee.
+8B: `resourceShareUse.mjs`: shared to comment, the teammate's comment is saved and not handed to the agent, and their send is refused; shared to use, the teammate's message is answered when the agent runs on an API key (the stress gateway's Claude) and refused `forbidden` on a subscription (Codex); a stopped share and a passed end time each refuse their next send.
 
-`every_share_state_answers_as_resource_share_tla_says` (in `tests/conversation/access_policy.rs`) checks the model's `Decide = Truth` against Cedar for every state of the two rows the model follows, team membership, deletion and the action asked.
+`every_share_state_answers_as_resource_share_tla_says` (in `tests/conversation/access_policy.rs`) checks the model's `Decide = Truth` against Cedar for every state of the two rows the model follows, team membership, deletion, whether the agent runs on an API key, and the action asked (read, comment, drive, and the owner's own actions). `a_use_share_drives_nothing_when_the_agent_billing_is_unknown` checks the guard fails closed. The drive hook's verdicts and the saved form of a shared turn have their own tests (`tests/conversation/drive_tools.rs`, `nessa-sdk/tests/infrastructure/session_storage/shared_initiation.rs`).

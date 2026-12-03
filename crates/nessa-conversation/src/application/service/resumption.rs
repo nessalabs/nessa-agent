@@ -560,7 +560,9 @@ impl ConversationService {
     /// held across the resume as a fresh turn holds it across its enqueue: a
     /// revoke lands before (declined here) or after (applies to the
     /// successor's calls). A grant whose policy cannot be read now is not
-    /// decided, so a passing storage failure never ends a turn.
+    /// decided, so a passing storage failure never ends a turn. A shared
+    /// person's turn is resumed while a share still lets them use the chat;
+    /// the settling task, woken here, ends it if a share ends after.
     async fn resume_decision(
         &self,
         live: &LiveConversation,
@@ -568,8 +570,32 @@ impl ConversationService {
         turn: &OwedTurn,
         non_default_mode: bool,
     ) -> Decision {
-        let Initiator::Grant(grant) = turn.initiation().initiator() else {
-            return Decision::Resume(None);
+        let grant = match turn.initiation().initiator() {
+            Initiator::Owner | Initiator::Agent(_) => return Decision::Resume(None),
+            Initiator::Shared(person) => {
+                return match self
+                    .admit_shared_turn(
+                        live,
+                        id,
+                        person,
+                        non_default_mode,
+                        crate::application::RequestShape::default(),
+                    )
+                    .await
+                {
+                    Ok(()) => {
+                        self.shared_turns_changed();
+                        Decision::Resume(None)
+                    }
+                    Err(
+                        ConversationError::Revoked
+                        | ConversationError::DrivePolicyUnenforceable
+                        | ConversationError::NotFound,
+                    ) => Decision::Decline,
+                    Err(_) => Decision::Unknown,
+                };
+            }
+            Initiator::Grant(grant) => grant,
         };
         match self
             .check_drive_turn(live, id, grant, non_default_mode)

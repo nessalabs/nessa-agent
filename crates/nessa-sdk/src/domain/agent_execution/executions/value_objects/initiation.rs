@@ -7,13 +7,16 @@ use crate::domain::agent_execution::ExecutionError;
 
 use super::ExecutionId;
 
-/// Who started a turn: the owner, a grant holder, or an agent in another turn.
+/// Who started a turn: the owner, a grant holder, a person the
+/// conversation is shared with, or an agent in another turn.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Initiator {
     /// The conversation's owner started the turn.
     Owner,
     /// Someone holding a share grant started the turn.
     Grant(GrantInitiator),
+    /// A person the conversation is shared with started the turn.
+    Shared(SharedInitiator),
     /// An agent's message, under the source turn the host verified.
     Agent(AgentSource),
 }
@@ -128,6 +131,43 @@ impl GrantInitiator {
     }
 }
 
+/// The person a share let start a turn. It names the person and nothing of
+/// the share: which share admitted the turn, and whether one still does, is
+/// the host's to ask again at every call.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SharedInitiator {
+    person: Box<str>,
+}
+impl SharedInitiator {
+    /// Maximum UTF-8 byte length of a person's identity text.
+    pub const MAX_PERSON_BYTES: usize = 256;
+
+    /// Retain the person's exact identity text. Blank text returns
+    /// [`ExecutionError::EmptyValue`]; text over [`Self::MAX_PERSON_BYTES`]
+    /// UTF-8 bytes returns [`ExecutionError::ValueTooLong`].
+    pub fn new(person: impl Into<String>) -> Result<Self, ExecutionError> {
+        Self::checked(person.into())
+    }
+    fn checked(person: String) -> Result<Self, ExecutionError> {
+        if person.trim().is_empty() {
+            return Err(ExecutionError::EmptyValue("shared person"));
+        }
+        if person.len() > Self::MAX_PERSON_BYTES {
+            return Err(ExecutionError::ValueTooLong {
+                field: "shared person",
+                max_bytes: Self::MAX_PERSON_BYTES,
+            });
+        }
+        Ok(Self {
+            person: person.into_boxed_str(),
+        })
+    }
+    /// The person's exact identity text.
+    pub fn person(&self) -> &str {
+        &self.person
+    }
+}
+
 /// Whether a turn's tools were checked against a policy before they ran.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ToolChecking {
@@ -168,6 +208,15 @@ impl Initiation {
     pub fn checked_grant(grant: GrantInitiator) -> Self {
         Self {
             initiator: Initiator::Grant(grant),
+            tools: ToolChecking::Checked,
+        }
+    }
+    /// A turn a person the conversation is shared with started. Its tool calls
+    /// are always checked: the host asks again at every call whether a share
+    /// still lets that person use the conversation.
+    pub fn shared(person: SharedInitiator) -> Self {
+        Self {
+            initiator: Initiator::Shared(person),
             tools: ToolChecking::Checked,
         }
     }

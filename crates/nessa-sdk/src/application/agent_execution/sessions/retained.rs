@@ -35,6 +35,7 @@ fn initiator(value: &Initiator) -> usize {
     match value {
         Initiator::Owner => 0,
         Initiator::Grant(grant) => grant.grant().len(),
+        Initiator::Shared(person) => person.person().len(),
         Initiator::Agent(source) => source.payload_bytes(),
     }
 }

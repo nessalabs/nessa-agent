@@ -25,6 +25,8 @@ mod reply_styles;
 mod resource_shares;
 mod running;
 mod scheduled_messages;
+mod shared_use;
+pub use shared_use::{CommandStanding, SharedRefusal, SharedUse};
 mod sign_in;
 mod terminals;
 mod thread_report_admission;
@@ -1189,6 +1191,20 @@ struct Inner {
     /// Unbound, a person reaches only their own.
     group_closure: OnceLock<Arc<dyn nessa_auth::application::group_admin::GroupClosureReader>>,
     resource_shares: OnceLock<Arc<dyn crate::application::ResourceShares>>,
+    /// Every share write takes the write side; every check of a person a
+    /// share lets use a chat takes the read side, with the registry's steady
+    /// side first, and starts what it admits before letting go
+    /// (`shared_use`).
+    share_guard: Arc<tokio::sync::RwLock<()>>,
+    /// The registry held still across such a check. Unbound, no group
+    /// membership can change anyway.
+    registry_fence: OnceLock<Arc<dyn nessa_auth::application::ports::RegistryFence>>,
+    /// The share rows that reach a chat, for the end times its shared turns
+    /// rest on. The policy reads them itself for every decision.
+    share_rows: OnceLock<Arc<dyn nessa_auth::application::resource_shares::ShareRows>>,
+    /// Woken when a shared turn starts or the registry moves, so the turns
+    /// shares started are asked again (`shared_use::settle_shared_turns`).
+    shared_turns: Arc<Notify>,
     /// Written for every change of owner, a channel's with all its
     /// conversations as one: two transfers never interleave, and a
     /// conversation made in a channel follows the owner the channel has once
@@ -1821,6 +1837,10 @@ impl ConversationService {
                 credential_devices: OnceLock::new(),
                 group_closure: OnceLock::new(),
                 resource_shares: OnceLock::new(),
+                share_guard: Arc::new(tokio::sync::RwLock::new(())),
+                registry_fence: OnceLock::new(),
+                share_rows: OnceLock::new(),
+                shared_turns: Arc::new(Notify::new()),
                 owner_moves: Arc::new(tokio::sync::RwLock::new(())),
                 channel_work: OnceLock::new(),
                 telemetry: OnceLock::new(),
@@ -2637,6 +2657,9 @@ impl ConversationService {
                                     conversation: id.to_string(),
                                     admitted: admitted_policies.clone(),
                                     source,
+                                    shared: Arc::new(shared_use::ServiceSharedCalls::new(
+                                        Arc::downgrade(&service.inner),
+                                    )),
                                 }));
                             }
                             // Every agent: whether a send to this thread
@@ -4748,6 +4771,22 @@ impl ConversationService {
                         .await?;
                     Initiation::checked_grant(grant.clone())
                 }
+                (None, Initiator::Shared(person)) => {
+                    service
+                        .admit_shared_turn(
+                            &live,
+                            &id,
+                            person,
+                            non_default_mode,
+                            crate::application::RequestShape {
+                                attachments: !message.images().is_empty(),
+                                files: !message.files().is_empty() || !message.uploads().is_empty(),
+                                receipt_operation: None,
+                            },
+                        )
+                        .await?;
+                    Initiation::shared(person.clone())
+                }
                 (None, Initiator::Agent(source)) => Initiation::agent(source.clone()),
             };
             if !message.images().is_empty() && !known {
@@ -5025,8 +5064,7 @@ impl ConversationService {
                     Initiator::Grant(grant) => {
                         Some((grant.grant().to_owned(), grant.policy_revision()))
                     }
-                    Initiator::Owner => None,
-                    Initiator::Agent(_) => None,
+                    Initiator::Owner | Initiator::Shared(_) | Initiator::Agent(_) => None,
                 }
             } else {
                 None
@@ -5074,6 +5112,19 @@ impl ConversationService {
             // Saved as started by whom it was admitted for: the owner, or
             // the Drive grant as it stood at admission, its tools checked
             // (rows J15 and J27).
+            // A shared person's message answers what was asked of them; the
+            // chat is opened as its owner, so they are named from the turn.
+            let sender = match initiation.initiator() {
+                Initiator::Shared(person) => match PrincipalId::new(person.person()) {
+                    Ok(principal_id) => ConversationCaller {
+                        principal_id,
+                        ..caller.clone()
+                    },
+                    Err(_) => return Err(ConversationError::InvalidInput.into()),
+                },
+                _ => caller.clone(),
+            };
+            let shared_turn = matches!(initiation.initiator(), Initiator::Shared(_));
             let mut submitter = Submitter::new(actor, initiation);
             if let Some(notice) = on_admission {
                 submitter = submitter.when_admitted(notice);
@@ -5111,7 +5162,7 @@ impl ConversationService {
             let answered = match &origin {
                 Some(origin) if !auto && writer.is_person() => {
                     service
-                        .waiting_ask_answered(&id, origin.as_ref(), &caller)
+                        .waiting_ask_answered(&id, origin.as_ref(), &sender)
                         .await
                 }
                 _ => None,
@@ -5155,6 +5206,11 @@ impl ConversationService {
             // operation started, before the response wait. A revoke of this
             // grant applies from here, not across the turn itself.
             drop(revision_hold);
+            // Saved: a share that moved between admission and the save is
+            // asked again now, and the turn stopped if nothing lets it run.
+            if shared_turn {
+                service.shared_turns_changed();
+            }
             // Refused: what it took went nowhere, and each is reported
             // dropped unsent (`c11_a_refused_submission_drops_what_it_took_on_record`).
             // Admitted, and saved before the agent answered: what it carried
@@ -5605,6 +5661,7 @@ impl ConversationService {
                 // what this read asks.
                 created_by: None,
                 asked_of: None,
+                agent: None,
             },
         )
     }
@@ -5942,8 +5999,17 @@ impl ConversationService {
         choices: Option<Vec<QuestionChoiceInput>>,
     ) -> Result<(), ConversationError> {
         let actor = caller.actor()?;
-        self.answer_question_as(id, caller, actor, execution, question, key, choices)
-            .await
+        self.answer_question_as(
+            id,
+            caller,
+            actor,
+            execution,
+            question,
+            key,
+            choices,
+            Initiation::owner(),
+        )
+        .await
     }
 
     /// [`Self::answer_question`] opening the conversation as `access` and
@@ -5959,6 +6025,7 @@ impl ConversationService {
         question: String,
         key: String,
         choices: Option<Vec<QuestionChoiceInput>>,
+        initiation: Initiation,
     ) -> Result<(), ConversationError> {
         let service = self.clone();
         let caller = access;
@@ -5983,8 +6050,11 @@ impl ConversationService {
                 .transpose()?;
             let live = service.resolve_holding_reviews(&id, &caller).await?;
             if !service
-                .live_ask_is_for(&id, &live, &execution_id, &caller)
+                .answerer_holds(&id, &live, &execution_id, &initiation)
                 .await?
+                || !service
+                    .live_ask_is_for(&id, &live, &execution_id, &caller)
+                    .await?
             {
                 return Err(ConversationError::NotFound);
             }
@@ -6074,6 +6144,12 @@ impl ConversationService {
                 }
             }
             let live = service.resolve_holding_reviews(&id, &caller).await?;
+            if !service
+                .answerer_holds(&id, &live, &execution_id, &initiation)
+                .await?
+            {
+                return Err(ConversationError::NotFound);
+            }
             // An app's review first: it is the gateway's own, not the agent's.
             match live
                 .app_reviews
@@ -6206,8 +6282,17 @@ impl ConversationService {
         reason: String,
     ) -> Result<(), ConversationError> {
         let actor = caller.actor()?;
-        self.cancel_permission_as(id, caller, actor, execution, permission, review, reason)
-            .await
+        self.cancel_permission_as(
+            id,
+            caller,
+            actor,
+            execution,
+            permission,
+            review,
+            reason,
+            Initiation::owner(),
+        )
+        .await
     }
 
     /// [`Self::cancel_permission`] opening the conversation as `access` and
@@ -6222,6 +6307,7 @@ impl ConversationService {
         permission: String,
         review: String,
         reason: String,
+        initiation: Initiation,
     ) -> Result<(), ConversationError> {
         let service = self.clone();
         let caller = access;
@@ -6238,6 +6324,12 @@ impl ConversationService {
             let permission_id =
                 PermissionId::new(&permission).map_err(|_| ConversationError::InvalidInput)?;
             let live = service.resolve_holding_reviews(&id, &caller).await?;
+            if !service
+                .answerer_holds(&id, &live, &execution_id, &initiation)
+                .await?
+            {
+                return Err(ConversationError::NotFound);
+            }
             match live
                 .app_reviews
                 .cancel(&execution, &permission, &review, answered_by)

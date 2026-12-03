@@ -180,8 +180,11 @@ pub fn decision(
     initiation: &Initiation,
     call: ToolCall<'_>,
 ) -> Option<DriveDecision> {
-    let Initiator::Grant(grant) = initiation.initiator() else {
-        return None;
+    let grant = match initiation.initiator() {
+        Initiator::Grant(grant) => grant,
+        // A shared person's calls are asked of the share, by the hook
+        // (`SharedCalls`), never of a grant's policy.
+        Initiator::Owner | Initiator::Shared(_) | Initiator::Agent(_) => return None,
     };
     let (name, revision) = (grant.grant(), grant.policy_revision());
     let decided = |rules: Vec<String>, refusal: Option<String>| {
@@ -256,6 +259,32 @@ pub struct DriveToolHook {
     pub conversation: String,
     pub admitted: Arc<AdmittedPolicies>,
     pub source: ToolSource,
+    pub shared: Arc<dyn SharedCalls>,
+}
+
+/// Whether a share still lets `person` use `conversation` for one more tool
+/// call, asked again at every call under the share guard (phase 8B). Called
+/// from the hook's own thread, so it may wait.
+pub trait SharedCalls: Send + Sync {
+    /// `Ok(true)` allowed, `Ok(false)` refused, `Err` not known now.
+    fn allowed(&self, conversation: &str, person: &str) -> Result<bool, ()>;
+}
+
+/// What the hook answers for one call of a turn a share started: allowed
+/// while a share lets its person use the chat, and otherwise the turn ends,
+/// so nothing it still planned runs.
+fn shared_verdict(shared: &dyn SharedCalls, conversation: &str, person: &str) -> ToolVerdict {
+    match shared.allowed(conversation, person) {
+        Ok(true) => ToolVerdict::Allow,
+        Ok(false) => ToolVerdict::refuse(
+            "nothing shared with this person lets them use this conversation any more",
+            RefusalOutcome::EndTurn,
+        ),
+        Err(()) => ToolVerdict::refuse(
+            "whether this conversation is still shared could not be read, so the call is refused",
+            RefusalOutcome::Continue,
+        ),
+    }
 }
 
 impl InvocationHook for DriveToolHook {
@@ -264,6 +293,12 @@ impl InvocationHook for DriveToolHook {
         call: &ProposedToolCall<'_>,
         _: &InvocationObservationWindow<'_>,
     ) -> Result<ToolVerdict, HookError> {
+        if let Initiator::Shared(person) = call.initiation().initiator() {
+            let verdict = shared_verdict(self.shared.as_ref(), &self.conversation, person.person());
+            if !matches!(verdict, ToolVerdict::Allow) {
+                return Ok(verdict);
+            }
+        }
         if let Some(verdict) = self.directory.get().and_then(|directory| {
             directory_verdict(
                 directory,

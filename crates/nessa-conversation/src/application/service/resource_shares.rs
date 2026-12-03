@@ -102,7 +102,11 @@ impl ConversationService {
             return Err(ConversationError::InvalidInput);
         }
         self.admit_share(caller, action, ask.kind, &ask.id).await?;
-        self.resource_shares()?
+        // The write side waits out every shared call being checked, and
+        // every turn the write ends is stopped before the next check reads.
+        let _writing = Arc::clone(&self.inner.share_guard).write_owned().await;
+        let receipt = self
+            .resource_shares()?
             .change_share(ResourceShareChange {
                 target: SharedTarget {
                     organization: caller.organization_id.clone(),
@@ -116,7 +120,13 @@ impl ConversationService {
                 request: caller.action_id.clone(),
                 at_ms,
             })
-            .await
+            .await?;
+        if receipt.applied {
+            self.stop_unshared_turns(true).await;
+        }
+        drop(_writing);
+        self.shared_turns_changed();
+        Ok(receipt)
     }
 
     pub async fn shares_on(

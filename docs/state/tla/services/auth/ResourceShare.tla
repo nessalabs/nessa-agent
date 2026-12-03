@@ -10,7 +10,12 @@ EXTENDS Naturals
 \* - the auth registry: whether A is in the owner, whether B is in G, whether
 \*   G is live;
 \* - the grant store: the share rows, written under the store's write guard;
-\* - the one clock: `Expire` is the clock passing a share's end time.
+\* - the one clock: `Expire` is the clock passing a share's end time;
+\* - the gateway's agent credentials: whether the chat's agent runs on an API
+\*   key (`apiKey`) or on its owner's personal subscription.
+\*
+\* Use (drive) needs an API key as well as a use share, so a teammate never
+\* prompts on someone else's subscription. Read and comment do not.
 \*
 \* A tool call is two steps, as the code does it: `Check` takes the grant
 \* store's read guard and asks Cedar; `Start` begins the call and lets the
@@ -26,28 +31,32 @@ Made == [on : {TRUE}, role : Roles, ends : BOOLEAN, past : {FALSE}]
 MadeG == [on : {TRUE}, role : Roles, ends : {FALSE}, past : {FALSE}]
 Shares == {NoShare} \cup Made \cup [on : {TRUE}, role : Roles, ends : {TRUE}, past : {TRUE}]
 
-VARIABLES aIn, bInG, gLive, shareB, shareG, gHold,
+VARIABLES aIn, bInG, gLive, apiKey, shareB, shareG, gHold,
           turn, initiator, guard,
           accessBad, roleBad, shareBad, askBad, holdBad
 
-vars == <<aIn, bInG, gLive, shareB, shareG, gHold, turn, initiator, guard,
+vars == <<aIn, bInG, gLive, apiKey, shareB, shareG, gHold, turn, initiator, guard,
           accessBad, roleBad, shareBad, askBad, holdBad>>
 
 Covers(have, want) == have = "drive" \/ want = "read"
 
+\* Driving also needs the chat's agent to run on an API key.
+Billed(want) == want = "read" \/ apiKey
+
 \* The rule: B may do `want` only while some share naming B, or a team B is
 \* in, is not past its end and covers it.
 Live(s, holds, want) == s.on /\ holds /\ Covers(s.role, want) /\ ~s.past
-Truth(want) == Live(shareB, TRUE, want) \/ Live(shareG, bInG /\ gLive, want)
+Truth(want) == Billed(want) /\ (Live(shareB, TRUE, want) \/ Live(shareG, bInG /\ gLive, want))
 
 \* What the code asks Cedar, once per share row, with the person's closure
 \* and the clock read at that moment: `principal in share.subject`, the
-\* role, and `now < share.endsAtMs`.
+\* role, `now < share.endsAtMs`, and for drive `agentCredential == "api_key"`.
 Asks(s, holds, want) ==
   /\ s.on
   /\ holds
   /\ Covers(s.role, want)
   /\ ~s.past
+  /\ (want = "read" \/ apiKey)
 
 Decide(want) == Asks(shareB, TRUE, want) \/ Asks(shareG, bInG /\ gLive, want)
 
@@ -57,13 +66,13 @@ MayShare(x) == x = "a" /\ aIn
 InOwner(x) == x = "a" /\ aIn
 
 Init ==
-  /\ aIn = TRUE /\ bInG = FALSE /\ gLive = TRUE
+  /\ aIn = TRUE /\ bInG = FALSE /\ gLive = TRUE /\ apiKey \in BOOLEAN
   /\ shareB = NoShare /\ shareG = NoShare /\ gHold = NoShare
   /\ turn = "off" /\ initiator = "b" /\ guard = FALSE
   /\ accessBad = FALSE /\ roleBad = FALSE /\ shareBad = FALSE
   /\ askBad = FALSE /\ holdBad = FALSE
 
-Rows == <<shareB, shareG, gHold>>
+Rows == <<apiKey, shareB, shareG, gHold>>
 Work == <<turn, initiator, guard>>
 Flags == <<accessBad, roleBad, shareBad, askBad, holdBad>>
 
@@ -93,13 +102,19 @@ DeleteG ==
   /\ gLive' = FALSE /\ bInG' = FALSE
   /\ UNCHANGED <<aIn, Rows, Work, Flags>>
 
+\* The owner adds or removes the agent's API key. Nothing else is written:
+\* the next check reads the credential again and refuses a drive without one.
+SetKey(k) ==
+  /\ ~guard /\ apiKey # k /\ apiKey' = k
+  /\ UNCHANGED <<aIn, bInG, gLive, shareB, shareG, gHold, Work, Flags>>
+
 \* resource.share naming B: Cedar admits it for someone in the owner, and
 \* the write waits for the grant store's guard.
 ShareB(x, s) ==
   /\ ~guard /\ MayShare(x)
   /\ shareB' = s
   /\ shareBad' = (shareBad \/ ~InOwner(x))
-  /\ UNCHANGED <<aIn, bInG, gLive, shareG, gHold, initiator, guard,
+  /\ UNCHANGED <<aIn, bInG, gLive, apiKey, shareG, gHold, initiator, guard,
                  accessBad, roleBad, askBad, holdBad>>
   /\ Cut
 
@@ -109,7 +124,7 @@ HoldG(x, s) ==
   /\ gHold = NoShare /\ MayShare(x) /\ gLive
   /\ gHold' = s
   /\ shareBad' = (shareBad \/ ~InOwner(x))
-  /\ UNCHANGED <<aIn, bInG, gLive, shareB, shareG, Work, accessBad, roleBad, askBad, holdBad>>
+  /\ UNCHANGED <<aIn, bInG, gLive, apiKey, shareB, shareG, Work, accessBad, roleBad, askBad, holdBad>>
 
 \* Second step: the grant store writes the row the hold admitted, then the
 \* hold ends.
@@ -117,20 +132,20 @@ WriteG ==
   /\ gHold # NoShare /\ ~guard
   /\ shareG' = gHold /\ gHold' = NoShare
   /\ holdBad' = (holdBad \/ ~gLive)
-  /\ UNCHANGED <<aIn, bInG, gLive, shareB, initiator, guard, accessBad, roleBad, shareBad, askBad>>
+  /\ UNCHANGED <<aIn, bInG, gLive, apiKey, shareB, initiator, guard, accessBad, roleBad, shareBad, askBad>>
   /\ Cut
 
 RevokeB(x) ==
   /\ ~guard /\ MayShare(x) /\ shareB.on /\ shareB' = NoShare
   /\ shareBad' = (shareBad \/ ~InOwner(x))
-  /\ UNCHANGED <<aIn, bInG, gLive, shareG, gHold, initiator, guard,
+  /\ UNCHANGED <<aIn, bInG, gLive, apiKey, shareG, gHold, initiator, guard,
                  accessBad, roleBad, askBad, holdBad>>
   /\ Cut
 
 RevokeG(x) ==
   /\ ~guard /\ MayShare(x) /\ shareG.on /\ shareG' = NoShare
   /\ shareBad' = (shareBad \/ ~InOwner(x))
-  /\ UNCHANGED <<aIn, bInG, gLive, shareB, gHold, initiator, guard,
+  /\ UNCHANGED <<aIn, bInG, gLive, apiKey, shareB, gHold, initiator, guard,
                  accessBad, roleBad, askBad, holdBad>>
   /\ Cut
 
@@ -139,7 +154,7 @@ RevokeG(x) ==
 ExpireB ==
   /\ ~guard /\ shareB.on /\ shareB.ends /\ ~shareB.past
   /\ shareB' = [shareB EXCEPT !.past = TRUE]
-  /\ UNCHANGED <<aIn, bInG, gLive, shareG, gHold, Work, Flags>>
+  /\ UNCHANGED <<aIn, bInG, gLive, apiKey, shareG, gHold, Work, Flags>>
 
 \* B starts a turn. Starting one is using the channel: a use share.
 StartTurnB ==
@@ -212,6 +227,7 @@ Next ==
   /\ Healthy
   /\ \/ LeaveOwner \/ DeleteG \/ WriteG \/ ExpireB
      \/ \E b \in BOOLEAN : SetBG(b)
+     \/ \E k \in BOOLEAN : SetKey(k)
      \/ \E x \in {"a", "b"} :
           \/ RevokeB(x) \/ RevokeG(x)
           \/ \E s \in Made : ShareB(x, s)
@@ -222,7 +238,7 @@ Next ==
 Spec == Init /\ [][Next]_vars
 
 TypeOK ==
-  /\ aIn \in BOOLEAN /\ bInG \in BOOLEAN /\ gLive \in BOOLEAN
+  /\ aIn \in BOOLEAN /\ bInG \in BOOLEAN /\ gLive \in BOOLEAN /\ apiKey \in BOOLEAN
   /\ shareB \in Shares /\ shareG \in Shares /\ gHold \in {NoShare} \cup Made
   /\ turn \in {"off", "on", "asking"} /\ initiator \in {"a", "b"}
   /\ guard \in BOOLEAN
