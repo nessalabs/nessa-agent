@@ -2195,3 +2195,63 @@ async fn a_pending_change_on_group_work_is_settled_for_a_member_and_not_for_a_st
     ));
     listing.service.shutdown().await.unwrap();
 }
+
+#[tokio::test]
+async fn a_pending_change_outlives_a_transfer_to_a_group_its_initiator_is_in() {
+    use crate::application::OwnerTransfer;
+    use nessa_auth::application::owner_moves::OwnerMoves;
+    use nessa_auth::domain::{GroupId, Owner, OwnerRef};
+    let closure = Arc::new(InRootAndTeam);
+    let policy: Arc<dyn ConversationAccessPolicyEvaluator> = Arc::new(
+        crate::infrastructure::CedarConversationAccessPolicy::new()
+            .unwrap()
+            .with_groups(closure.clone()),
+    );
+    let listing = stored_under(ConversationLimits::default(), policy);
+    listing.service.bind_group_closure(closure);
+    let mine = stored_many(&listing, "org", "person", 2, false, |n| n + 1);
+    for id in &mine {
+        Connection::open(&listing.path).unwrap().execute(
+            "INSERT INTO model_requests(conversation_id,request_id,initiator,surface,prior_model,prior_mode,requested_model,state,requested_at_ms,prior_provider,prior_context,requested_provider,requested_context) VALUES(?1,'change','person','panel','test-model','ask','second-model','pending',1,'gateway-test','test-model','gateway-test','second-model')",
+            params![id.to_string()],
+        ).unwrap();
+    }
+    let organization = OrganizationId::new("org").unwrap();
+    let person = Owner::person(organization.clone(), PrincipalId::new("person").unwrap());
+    let moves = OwnerMoves::default();
+    for (id, group) in mine.iter().zip(["team", "other"]) {
+        let moving = moves.moving().await;
+        let moved = listing
+            .store
+            .transfer(
+                id,
+                &OwnerTransfer {
+                    from: person.clone(),
+                    to: Owner::new(
+                        organization.clone(),
+                        OwnerRef::Group(GroupId::new(group).unwrap()),
+                    ),
+                    initiator: PrincipalId::new("person").unwrap(),
+                    surface: "panel".into(),
+                    action: "give".into(),
+                    at_ms: 5,
+                },
+                &moving,
+            )
+            .await
+            .unwrap();
+        assert!(moved);
+    }
+    assert!(
+        !matches!(
+            listing.service.read(mine[0].clone(), owner()).await,
+            Err(ConversationError::ModelChangeUncertain)
+        ),
+        "the initiator is in the group it moved to, so their change is settled"
+    );
+    assert!(
+        listing.service.read(mine[1].clone(), owner()).await.is_err(),
+        "moved to a group the initiator is not in, it is not theirs to settle or read"
+    );
+    listing.service.shutdown().await.unwrap();
+}
