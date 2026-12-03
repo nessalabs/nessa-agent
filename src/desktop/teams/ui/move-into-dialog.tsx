@@ -13,6 +13,7 @@ export function MoveIntoDialog({
   onPick,
   onMove,
   onCancel,
+  maxDepth,
 }: {
   tree: TeamTree
   teamId: string
@@ -21,10 +22,11 @@ export function MoveIntoDialog({
   onPick: (parentId: string) => void
   onMove: () => void
   onCancel: () => void
+  maxDepth?: number
 }) {
   const team = tree.byId.get(teamId)
-  const targets = moveTargets(tree, teamId)
-  const chosen = pick ?? team?.parentId ?? undefined
+  const targets = moveTargets(tree, teamId, maxDepth)
+  const chosen = pick ?? targets.find((target) => target.current)?.team.id
   const changed = pick !== undefined && pick !== team?.parentId
   return (
     <Dialog
@@ -53,6 +55,7 @@ export function MoveIntoDialog({
     >
       <RadioList
         label="Teams"
+        disabled={sending}
         items={targets.map((target) => ({
           key: target.team.id,
           checked: chosen === target.team.id,

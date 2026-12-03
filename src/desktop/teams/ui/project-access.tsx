@@ -82,11 +82,9 @@ export function ProjectAccess({
           <p className="teams-empty">No one else</p>
         </div>
       </div>
-      {phase === "failed" ? (
-        <p className="teams-refusal" role="status">
-          That didn't go through. Try again.
-        </p>
-      ) : null}
+      <p className="teams-refusal" role="status">
+        {phase === "failed" ? "That didn't go through. Try again." : null}
+      </p>
       {phase === "picking" || phase === "sending" ? (
         <MoveOwnerDialog
           workName={projectName}

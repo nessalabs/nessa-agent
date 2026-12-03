@@ -222,7 +222,7 @@ describe("TeamPage", () => {
     render(page({ teamId: "design", onChange }))
     await act(async () => refuse(new NessaRpcError("revision_conflict", "stale")))
     expect(texts(".teams-title")).toEqual(["Design"])
-    expect(document.querySelector(".teams-refusal")).toBeNull()
+    expect(document.querySelector(".teams-refusal")?.textContent).toBe("")
     expect(document.querySelector("[role=dialog]")).toBeNull()
   })
 
@@ -360,5 +360,27 @@ describe("ProjectAccess", () => {
     expect(document.querySelector(".teams-refusal")?.textContent).toBe(
       "That didn't go through. Try again.",
     )
+  })
+})
+
+describe("MoveOwnerDialog while sending", () => {
+  it("holds the picked owner until the answer", () => {
+    const picks: string[] = []
+    render(
+      <MoveOwnerDialog
+        workName="Atlas"
+        choices={[
+          { owner: { kind: "group", id: "design" }, name: "Design", current: true },
+          { owner: { kind: "group", id: "eng" }, name: "Engineering" },
+        ]}
+        sending
+        onMove={(owner) => picks.push(owner.id)}
+        onCancel={() => {}}
+      />,
+    )
+    const radios = [...document.querySelectorAll<HTMLButtonElement>("[role=radio]")]
+    click(radios[1])
+    expect(radios[0]?.getAttribute("aria-checked")).toBe("true")
+    expect(picks).toEqual([])
   })
 })

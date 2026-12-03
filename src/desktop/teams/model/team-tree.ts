@@ -13,8 +13,6 @@ export interface TeamTree {
   readonly inside: ReadonlyMap<string, number>
 }
 
-export const maxTeamDepth = 8
-
 export const peopleShown = 5
 
 export function teamTree(groups: readonly Team[]): TeamTree | undefined {
@@ -133,7 +131,11 @@ export interface MoveTarget {
   readonly current: boolean
 }
 
-export function moveTargets(tree: TeamTree, id: string): readonly MoveTarget[] {
+export function moveTargets(
+  tree: TeamTree,
+  id: string,
+  maxDepth = Number.POSITIVE_INFINITY,
+): readonly MoveTarget[] {
   const team = tree.byId.get(id)
   if (!team || team.parentId === null) return []
   const excluded = new Set(subtreeOf(tree, id))
@@ -141,7 +143,7 @@ export function moveTargets(tree: TeamTree, id: string): readonly MoveTarget[] {
   const out: MoveTarget[] = []
   const walk = (at: Team, depth: number) => {
     if (excluded.has(at.id)) return
-    if (depth + 1 + height <= maxTeamDepth)
+    if (depth + 1 + height <= maxDepth)
       out.push({ team: at, depth, current: at.id === team.parentId })
     for (const child of childrenOf(tree, at.id)) walk(child, depth + 1)
   }

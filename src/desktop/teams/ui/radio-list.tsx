@@ -23,9 +23,11 @@ const moves: Readonly<Record<string, (at: number, last: number) => number>> = {
 export function RadioList({
   label,
   items,
+  disabled = false,
 }: {
   label: string
   items: readonly RadioItem[]
+  disabled?: boolean
 }) {
   const buttons = useRef<(HTMLButtonElement | null)[]>([])
   const enabled = items.flatMap((item, at) => (item.disabled ? [] : [at]))
@@ -33,7 +35,8 @@ export function RadioList({
   const stop = checked >= 0 ? checked : (enabled[0] ?? -1)
   const keys = (event: KeyboardEvent<HTMLDivElement>) => {
     const move = Object.hasOwn(moves, event.key) ? moves[event.key] : undefined
-    if (!move || enabled.length === 0) return
+    if (!move || enabled.length === 0 || disabled) return
+    if (event.altKey || event.metaKey || event.ctrlKey || event.shiftKey) return
     event.preventDefault()
     const from = enabled.findIndex((at) => buttons.current[at] === document.activeElement)
     const to = enabled[move(from < 0 ? 0 : from, enabled.length - 1)]
@@ -46,6 +49,7 @@ export function RadioList({
       className="teams-card teams-choices"
       role="radiogroup"
       aria-label={label}
+      aria-disabled={disabled || undefined}
       onKeyDown={keys}
     >
       {items.map((item, at) => (
@@ -62,7 +66,7 @@ export function RadioList({
           className="teams-choice"
           style={item.style}
           onClick={() => {
-            if (!item.disabled) item.onPick()
+            if (!item.disabled && !disabled) item.onPick()
           }}
         >
           {item.content}

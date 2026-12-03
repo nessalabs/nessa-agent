@@ -1,6 +1,13 @@
 import { RandomAvatar } from "@nessa-ui/react/random-avatar"
 import type { TeamOwner } from "../model/owner"
 
+const letters = new Intl.Segmenter(undefined, { granularity: "grapheme" })
+
+function firstCharacter(name: string): string {
+  const [first] = letters.segment(name.trim())
+  return first?.segment.toLocaleUpperCase() ?? ""
+}
+
 export function TeamMark({ name, small }: { name: string; small?: boolean }) {
   return (
     <span
@@ -8,7 +15,7 @@ export function TeamMark({ name, small }: { name: string; small?: boolean }) {
       data-size={small ? "small" : undefined}
       aria-hidden="true"
     >
-      {[...name.trim()][0]?.toLocaleUpperCase() ?? ""}
+      {firstCharacter(name)}
     </span>
   )
 }

@@ -1,24 +1,6 @@
-import { maxTeamDepth } from "./team-tree"
-
-export const teamRefusals = [
-  "revision_conflict",
-  "group_has_children",
-  "group_owns_resources",
-  "group_too_deep",
-  "group_cycle",
-  "group_capacity",
-  "group_self_membership",
-  "invalid_request",
-  "group_not_found",
-  "group_parent_not_found",
-  "group_root_fixed",
-  "unavailable",
-] as const
-
-export type TeamRefusal = (typeof teamRefusals)[number]
-
-export function teamRefusal(code: string | undefined): TeamRefusal {
-  return teamRefusals.find((known) => known === code) ?? "unavailable"
+export interface TeamRefusal {
+  readonly code: string | undefined
+  readonly change: TeamChange["kind"]
 }
 
 export type TeamChange =
@@ -46,19 +28,13 @@ export type TeamPageEvent =
     }
   | { readonly type: "cancel" }
   | { readonly type: "settled"; readonly seq: number }
-  | { readonly type: "refused"; readonly seq: number; readonly code: TeamRefusal }
+  | { readonly type: "refused"; readonly seq: number; readonly code: string | undefined }
 
 export const initialTeamPage: TeamPageState = { kind: "idle", seq: 0 }
 
-export const maxTeamName = 80
-
-const isControl = (code: number) => code < 0x20 || (code >= 0x7f && code <= 0x9f)
-
 export function teamName(draft: string): string | undefined {
   const name = draft.trim()
-  if (name.length === 0 || [...name].length > maxTeamName) return undefined
-  if ([...name].some((char) => isControl(char.codePointAt(0) ?? 0))) return undefined
-  return name
+  return name.length === 0 ? undefined : name
 }
 
 function changeOf(
@@ -91,9 +67,7 @@ export function teamPageReducer(
         ? { kind: "renaming", seq: state.seq, draft: event.name }
         : state
     case "edit":
-      return state.kind === "renaming"
-        ? { ...state, draft: [...event.draft].slice(0, maxTeamName).join("") }
-        : state
+      return state.kind === "renaming" ? { ...state, draft: event.draft } : state
     case "move":
       return state.kind === "idle" ? { kind: "moving", seq: state.seq } : state
     case "pick":
@@ -115,35 +89,11 @@ export function teamPageReducer(
       return state.kind === "sending" && event.seq === state.seq ? idle : state
     case "refused":
       return state.kind === "sending" && event.seq === state.seq
-        ? { kind: "idle", seq: state.seq, refusal: event.code }
+        ? {
+            kind: "idle",
+            seq: state.seq,
+            refusal: { code: event.code, change: state.change.kind },
+          }
         : state
-  }
-}
-
-export function refusalText(code: TeamRefusal): string {
-  switch (code) {
-    case "revision_conflict":
-      return "Teams changed just now. Try again."
-    case "group_has_children":
-      return "It still has teams inside it."
-    case "group_owns_resources":
-      return "It still owns work."
-    case "group_too_deep":
-      return `That would nest teams more than ${maxTeamDepth} deep.`
-    case "group_cycle":
-      return "A team can't go inside itself."
-    case "group_capacity":
-      return "This organization has as many teams as it can hold."
-    case "group_self_membership":
-      return "Another admin changes your own place in a team."
-    case "group_not_found":
-    case "group_parent_not_found":
-      return "That team isn't there any more."
-    case "group_root_fixed":
-      return "The top team stays where it is."
-    case "invalid_request":
-      return "That name can't be used."
-    case "unavailable":
-      return "That didn't go through. Try again."
   }
 }

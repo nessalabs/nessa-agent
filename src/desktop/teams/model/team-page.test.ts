@@ -1,17 +1,15 @@
 import { describe, expect, it } from "vitest"
 import {
   initialTeamPage,
-  maxTeamName,
   teamName,
   teamPageReducer,
-  teamRefusal,
   type TeamPageEvent,
   type TeamPageState,
 } from "./team-page"
 
 const states: readonly TeamPageState[] = [
   { kind: "idle", seq: 3 },
-  { kind: "idle", seq: 3, refusal: "revision_conflict" },
+  { kind: "idle", seq: 3, refusal: { code: "revision_conflict", change: "move" } },
   { kind: "renaming", seq: 3, draft: "Design studio" },
   { kind: "renaming", seq: 3, draft: "  " },
   { kind: "moving", seq: 3 },
@@ -103,7 +101,11 @@ describe("team page", () => {
     })
     expect(state).toMatchObject({ kind: "sending", seq: 1 })
     state = teamPageReducer(state, { type: "refused", seq: 1, code: "revision_conflict" })
-    expect(state).toEqual({ kind: "idle", seq: 1, refusal: "revision_conflict" })
+    expect(state).toEqual({
+      kind: "idle",
+      seq: 1,
+      refusal: { code: "revision_conflict", change: "rename" },
+    })
     const late = teamPageReducer(state, { type: "settled", seq: 1 })
     expect(late).toBe(state)
   })
@@ -111,30 +113,6 @@ describe("team page", () => {
   it("takes names the gateway keeps", () => {
     expect(teamName(" Brand ")).toBe("Brand")
     expect(teamName("")).toBeUndefined()
-    expect(teamName("a".repeat(81))).toBeUndefined()
-    expect(teamName("tab\there")).toBeUndefined()
-  })
-})
-
-describe("teamRefusal", () => {
-  it("keeps codes it can explain and folds the rest into unavailable", () => {
-    expect(teamRefusal("group_owns_resources")).toBe("group_owns_resources")
-    expect(teamRefusal("group_already_member")).toBe("unavailable")
-    expect(teamRefusal(undefined)).toBe("unavailable")
-  })
-})
-
-describe("rename draft", () => {
-  it("never holds more than the longest name, counted in characters", () => {
-    const long = "🙂".repeat(100)
-    const next = teamPageReducer(
-      { kind: "renaming", seq: 0, draft: "" },
-      { type: "edit", draft: long },
-    )
-    expect(next.kind === "renaming" && [...next.draft].length).toBe(maxTeamName)
-  })
-
-  it("refuses C1 control characters as the gateway does", () => {
-    expect(teamName("Design\u0085")).toBeUndefined()
+    expect(teamName("   ")).toBeUndefined()
   })
 })

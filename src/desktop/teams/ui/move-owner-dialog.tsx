@@ -56,6 +56,7 @@ export function MoveOwnerDialog({
         choices={choices}
         picked={picked}
         onPick={setPicked}
+        disabled={sending}
       />
     </Dialog>
   )

@@ -14,15 +14,18 @@ export function OwnerChoices({
   choices,
   picked,
   onPick,
+  disabled,
 }: {
   label: string
   choices: readonly OwnerChoice[]
   picked: TeamOwner | undefined
   onPick: (owner: TeamOwner) => void
+  disabled?: boolean
 }) {
   return (
     <RadioList
       label={label}
+      disabled={disabled}
       items={choices.map((choice) => ({
         key: ownerKey(choice.owner),
         checked: picked !== undefined && sameOwner(picked, choice.owner),

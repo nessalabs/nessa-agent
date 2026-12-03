@@ -366,6 +366,10 @@ button.teams-item,
   outline: none;
 }
 
+.teams-refusal:empty {
+  margin: 0;
+}
+
 .teams-refusal {
   margin: 6px 0 0;
   color: var(--desktop-muted);

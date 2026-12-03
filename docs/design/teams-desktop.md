@@ -15,7 +15,7 @@ The UI says "team"; the code and the protocol say "group".
 
 | File | Owns |
 | --- | --- |
-| `src/desktop/teams/model/team-tree.ts` | The tree read from `group.list`: paths, subtrees, which rows show, search, where a team may move (8 deep at most), why a team can't be deleted, how many people show |
+| `src/desktop/teams/model/team-tree.ts` | The tree read from `group.list`: paths, subtrees, which rows show, search, where a team may move, why a team can't be deleted, how many people show |
 | `src/desktop/teams/model/team-page.ts` | The team page's one state machine: rename, move and delete, each sent once and answered by sequence number |
 | `src/desktop/teams/model/owner.ts` | Owner and person shapes the components take, and counts in words |
 | `src/desktop/teams/ui/teams-list.tsx` | The Teams tree with Find a team |
@@ -74,14 +74,18 @@ idle: a rename or refusal for the team you left never shows on the next one.
   `aria-disabled` and skipped by the arrows.
 - The ⋯ menu would hand focus back to its button when it closes. When the pick
   started a rename or opened a dialog, the page keeps focus there instead: the
-  rename field takes it and selects the name, and a dialog keeps its own.
+  rename field takes it as soon as it shows and selects the name, and a dialog keeps its own.
 - When a rename, move or delete ends and nothing else holds focus, focus goes
   back to the ⋯ button.
 - A dialog can't be closed while its change is being sent.
 
-## Limits
+## Limits and refusals
 
-The 8-level depth limit (`maxTeamDepth`) and the 80-character name limit
-(`maxTeamName`, counted in characters) live in the model and match the
-gateway (`crates/nessa-auth/src/domain/group.rs`). The model keeps its own list
-of refusals it can explain; any other code reads as "That didn't go through."
+The client retypes none of the gateway's rules. Names are trimmed and must not
+be blank; anything else about a name is the gateway's to refuse. The move
+dialog leaves out targets past a depth only when the host passes `maxDepth`,
+which it reads from what the gateway publishes. `ui/refusal-text.ts` gives
+every generated `GroupErrorCode` its line, so a new code fails the type check
+until it has one; `invalid_request` blames the name only for a rename. Owner
+moves on the Access page are not group calls, so a failed one says only that it
+didn't go through.

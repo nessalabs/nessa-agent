@@ -10,13 +10,7 @@ import {
 } from "../../ui/menu"
 import { DesktopIcon } from "../../ui/icons"
 import { countOf, peopleCount, type OwnedWork, type TeamPerson } from "../model/owner"
-import {
-  initialTeamPage,
-  refusalText,
-  teamRefusal,
-  teamPageReducer,
-  type TeamChange,
-} from "../model/team-page"
+import { initialTeamPage, teamPageReducer, type TeamChange } from "../model/team-page"
 import {
   childrenOf,
   pathOf,
@@ -27,6 +21,7 @@ import {
 } from "../model/team-tree"
 import { DeleteTeamDialog } from "./delete-team-dialog"
 import { MoveIntoDialog } from "./move-into-dialog"
+import { refusalText } from "./refusal-text"
 import { PersonMark, TeamMark } from "./team-marks"
 import "./teams.css"
 
@@ -41,6 +36,7 @@ type TeamPageProps = {
   onAddPeople?: () => void
   onRemovePerson?: (person: TeamPerson) => void
   onChange: (change: TeamChange) => Promise<void>
+  maxDepth?: number
 }
 
 export function TeamPage(props: TeamPageProps) {
@@ -58,6 +54,7 @@ function OneTeamPage({
   onAddPeople,
   onRemovePerson,
   onChange,
+  maxDepth,
 }: TeamPageProps) {
   const team = tree.byId.get(teamId)
   const [state, dispatch] = useReducer(teamPageReducer, initialTeamPage)
@@ -67,6 +64,7 @@ function OneTeamPage({
   const stateRef = useRef(state)
   stateRef.current = state
   const menuRef = useRef<HTMLButtonElement>(null)
+
   const wasIdle = useRef(true)
 
   useEffect(() => {
@@ -91,7 +89,7 @@ function OneTeamPage({
         dispatch({
           type: "refused",
           seq,
-          code: teamRefusal(groupRefusal(error)),
+          code: groupRefusal(error),
         }),
     )
   }, [state, onChange])
@@ -132,6 +130,7 @@ function OneTeamPage({
               if (document.hasFocus()) commit()
             }}
             onKeyDown={(event) => {
+              if (event.nativeEvent.isComposing) return
               if (event.key === "Enter") commit()
               if (event.key === "Escape") {
                 event.preventDefault()
@@ -168,25 +167,32 @@ function OneTeamPage({
                 renameRef.current?.select()
               }}
             >
-              <MenuItem onSelect={() => dispatch({ type: "rename", name: team.name })}>
+              <MenuItem
+                data-close-immediately
+                onSelect={() => dispatch({ type: "rename", name: team.name })}
+              >
                 Rename
               </MenuItem>
-              <MenuItem onSelect={() => dispatch({ type: "move" })}>
+              <MenuItem
+                data-close-immediately
+                onSelect={() => dispatch({ type: "move" })}
+              >
                 Move into another team…
               </MenuItem>
               <MenuSeparator />
-              <MenuItem onSelect={() => dispatch({ type: "delete" })}>
+              <MenuItem
+                data-close-immediately
+                onSelect={() => dispatch({ type: "delete" })}
+              >
                 Delete team…
               </MenuItem>
             </DropdownMenuContent>
           </DropdownMenu>
         )}
       </header>
-      {state.kind === "idle" && state.refusal ? (
-        <p className="teams-refusal" role="status">
-          {refusalText(state.refusal)}
-        </p>
-      ) : null}
+      <p className="teams-refusal" role="status">
+        {state.kind === "idle" && state.refusal ? refusalText(state.refusal) : null}
+      </p>
 
       <div className="teams-section">
         <div className="teams-section-head">
@@ -272,24 +278,37 @@ function OneTeamPage({
           {owned.length === 0 ? (
             <p className="teams-empty">Nothing yet</p>
           ) : (
-            owned.map((work) => (
-              <button
-                key={work.id}
-                type="button"
-                className="teams-item"
-                onClick={() => onOpenWork?.(work.id)}
-              >
-                <DesktopIcon name="folder" className="teams-item-icon" />
-                <span className="teams-row-text">
-                  <span className="teams-row-name">{work.name}</span>
-                </span>
-                <span className="teams-row-side">
-                  <span>{countOf(work.chats, "chat")}</span>
-                  {work.issues > 0 ? <span>{countOf(work.issues, "issue")}</span> : null}
-                </span>
-                <DesktopIcon name="chevronRight" className="teams-chevron" />
-              </button>
-            ))
+            owned.map((work) => {
+              const body = (
+                <>
+                  <DesktopIcon name="folder" className="teams-item-icon" />
+                  <span className="teams-row-text">
+                    <span className="teams-row-name">{work.name}</span>
+                  </span>
+                  <span className="teams-row-side">
+                    <span>{countOf(work.chats, "chat")}</span>
+                    {work.issues > 0 ? (
+                      <span>{countOf(work.issues, "issue")}</span>
+                    ) : null}
+                  </span>
+                </>
+              )
+              return onOpenWork ? (
+                <button
+                  key={work.id}
+                  type="button"
+                  className="teams-item"
+                  onClick={() => onOpenWork(work.id)}
+                >
+                  {body}
+                  <DesktopIcon name="chevronRight" className="teams-chevron" />
+                </button>
+              ) : (
+                <div key={work.id} className="teams-item">
+                  {body}
+                </div>
+              )
+            })
           )}
         </div>
       </div>
@@ -298,6 +317,7 @@ function OneTeamPage({
       (state.kind === "sending" && state.change.kind === "move") ? (
         <MoveIntoDialog
           tree={tree}
+          maxDepth={maxDepth}
           teamId={teamId}
           pick={
             state.kind === "moving"
@@ -319,7 +339,7 @@ function OneTeamPage({
           teamId={teamId}
           owned={owned}
           sending={sending}
-          onMoveWork={(workId) => onMoveWork?.(workId)}
+          onMoveWork={onMoveWork}
           onOpenTeam={(id) => {
             dispatch({ type: "cancel" })
             onOpenTeam(id)

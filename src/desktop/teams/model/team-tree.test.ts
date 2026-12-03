@@ -3,7 +3,6 @@ import {
   deleteBlock,
   findTeams,
   initiallyOpen,
-  maxTeamDepth,
   moveTargets,
   pathOf,
   shownOf,
@@ -99,13 +98,15 @@ describe("team tree", () => {
     expect(moveTargets(tree(), "labs")).toEqual([])
   })
 
-  it("leaves out a target that would nest past the deepest chain", () => {
+  it("leaves out a target past the depth the host gives, and none without one", () => {
+    const limit = 5
     const chain = [team("t0", null)]
-    for (let at = 1; at < maxTeamDepth; at += 1) chain.push(team(`t${at}`, `t${at - 1}`))
+    for (let at = 1; at < limit; at += 1) chain.push(team(`t${at}`, `t${at - 1}`))
     const deep = [...chain, team("pair", "t0"), team("pairchild", "pair")]
-    const targets = ids(moveTargets(tree(deep), "pair"))
-    expect(targets).toContain(`t${maxTeamDepth - 3}`)
-    expect(targets).not.toContain(`t${maxTeamDepth - 2}`)
+    const targets = ids(moveTargets(tree(deep), "pair", limit))
+    expect(targets).toContain(`t${limit - 3}`)
+    expect(targets).not.toContain(`t${limit - 2}`)
+    expect(ids(moveTargets(tree(deep), "pair"))).toContain(`t${limit - 1}`)
   })
 
   it("says why a team can't be deleted, in the gateway's order", () => {
