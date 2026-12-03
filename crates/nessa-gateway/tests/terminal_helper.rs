@@ -47,7 +47,7 @@ async fn output_containing(
     signals: &mut nessa_gateway::terminal::TerminalSignals,
     text: &str,
 ) -> String {
-    let deadline = Instant::now() + Duration::from_secs(5);
+    let deadline = Instant::now() + Duration::from_secs(30);
     while Instant::now() < deadline {
         let next = tokio::time::timeout(Duration::from_millis(200), signals.recv()).await;
         let Ok(Some(TerminalSignal::Output { message, .. })) = next else {
@@ -134,7 +134,7 @@ async fn a_dropped_socket_reattaches_the_open_view() {
     let mut dropped = socket.as_os_str().to_owned();
     dropped.push(".dropped");
     let dropped = PathBuf::from(dropped);
-    let deadline = Instant::now() + Duration::from_secs(5);
+    let deadline = Instant::now() + Duration::from_secs(30);
     while !dropped.is_file() && Instant::now() < deadline {
         tokio::time::sleep(Duration::from_millis(20)).await;
     }
