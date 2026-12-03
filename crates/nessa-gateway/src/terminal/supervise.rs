@@ -9,6 +9,7 @@ use std::collections::{HashMap, HashSet, VecDeque};
 use std::io::BufReader;
 use std::os::unix::net::UnixStream;
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Condvar, Mutex};
 use std::thread::JoinHandle;
 use std::time::Duration;
@@ -40,6 +41,12 @@ struct LiveSession {
 struct OpenWait {
     result: Mutex<Option<Result<(), String>>>,
     done: Condvar,
+}
+
+struct ControlWait {
+    token: u64,
+    enabled: bool,
+    wait: Arc<OpenWait>,
 }
 
 impl OpenWait {
@@ -216,10 +223,10 @@ struct State {
     child: Option<Arc<Mutex<Box<dyn HelperChild>>>>,
     sessions: HashMap<String, LiveSession>,
     pending: HashMap<String, Arc<OpenWait>>,
-    closing: HashMap<String, Arc<OpenWait>>,
-    forgetting: HashMap<String, Arc<OpenWait>>,
-    renaming: HashMap<String, Arc<OpenWait>>,
-    retaining: Option<(bool, Arc<OpenWait>)>,
+    closing: HashMap<String, Vec<ControlWait>>,
+    forgetting: HashMap<String, Vec<ControlWait>>,
+    renaming: HashMap<String, Vec<ControlWait>>,
+    retaining: Vec<ControlWait>,
     inventory: Vec<InventorySession>,
     omitted: Vec<String>,
     peer: u32,
@@ -235,6 +242,7 @@ struct Supervisor {
     state: Mutex<State>,
     changed: Condvar,
     adopt: Mutex<Option<InventoryHook>>,
+    next_control: AtomicU64,
 }
 
 pub struct SupervisedEngine {
@@ -297,13 +305,14 @@ impl SupervisedEngine {
                 closing: HashMap::new(),
                 forgetting: HashMap::new(),
                 renaming: HashMap::new(),
-                retaining: None,
+                retaining: Vec::new(),
                 inventory: Vec::new(),
                 omitted: Vec::new(),
                 peer: 0,
             }),
             changed: Condvar::new(),
             adopt: Mutex::new(None),
+            next_control: AtomicU64::new(1),
         });
         Arc::new(Self {
             supervisor,
@@ -412,8 +421,10 @@ impl TerminalEngine for SupervisedEngine {
                     state.pending.remove(id);
                 }
                 if reason.contains("did not open") {
-                    self.supervisor
-                        .push_control(HelperMessage::Close { id: id.to_owned() });
+                    self.supervisor.push_control(HelperMessage::Close {
+                        id: id.to_owned(),
+                        token: 0,
+                    });
                 }
                 Err(TerminalError::Spawn(reason))
             }
@@ -444,7 +455,10 @@ impl TerminalEngine for SupervisedEngine {
     fn close_session(&self, id: &str) -> Result<super::SessionClose, TerminalError> {
         self.supervisor.request(
             id,
-            HelperMessage::Close { id: id.to_owned() },
+            HelperMessage::Close {
+                id: id.to_owned(),
+                token: 0,
+            },
             WaitOn::Close,
         )?;
         Ok(super::SessionClose::Confirmed)
@@ -453,7 +467,10 @@ impl TerminalEngine for SupervisedEngine {
     fn forget_resume(&self, id: &str) -> Result<(), TerminalError> {
         self.supervisor.request(
             id,
-            HelperMessage::ForgetResume { id: id.to_owned() },
+            HelperMessage::ForgetResume {
+                id: id.to_owned(),
+                token: 0,
+            },
             WaitOn::Forget,
         )
     }
@@ -468,6 +485,7 @@ impl TerminalEngine for SupervisedEngine {
             HelperMessage::Rename {
                 id: id.to_owned(),
                 title: title.to_owned(),
+                token: 0,
             },
             WaitOn::Rename,
         )
@@ -592,6 +610,7 @@ impl RunningTerminal for RemoteTerminal {
                 }
                 EngineCommand::Close => Outgoing::Close(HelperMessage::Close {
                     id: self.id.clone(),
+                    token: 0,
                 }),
             }
         };
@@ -658,12 +677,41 @@ enum WaitOn {
 }
 
 impl State {
-    fn waits(&mut self, wait: WaitOn) -> &mut HashMap<String, Arc<OpenWait>> {
+    fn waits(&mut self, wait: WaitOn) -> &mut HashMap<String, Vec<ControlWait>> {
         match wait {
             WaitOn::Close => &mut self.closing,
             WaitOn::Forget => &mut self.forgetting,
             WaitOn::Rename => &mut self.renaming,
         }
+    }
+}
+
+fn take_control(pending: &mut Vec<ControlWait>, token: u64) -> Option<ControlWait> {
+    let index = pending.iter().position(|held| held.token == token)?;
+    Some(pending.remove(index))
+}
+
+fn take_session(
+    pending: &mut HashMap<String, Vec<ControlWait>>,
+    id: &str,
+    token: u64,
+) -> Option<ControlWait> {
+    let taken = {
+        let queued = pending.get_mut(id)?;
+        take_control(queued, token)?
+    };
+    if pending.get(id).is_some_and(|queued| queued.is_empty()) {
+        pending.remove(id);
+    }
+    Some(taken)
+}
+
+fn stamp(message: HelperMessage, token: u64) -> HelperMessage {
+    match message {
+        HelperMessage::Close { id, .. } => HelperMessage::Close { id, token },
+        HelperMessage::Rename { id, title, .. } => HelperMessage::Rename { id, title, token },
+        HelperMessage::ForgetResume { id, .. } => HelperMessage::ForgetResume { id, token },
+        other => other,
     }
 }
 
@@ -675,6 +723,7 @@ impl Supervisor {
     }
 
     fn request(&self, id: &str, message: HelperMessage, wait: WaitOn) -> Result<(), TerminalError> {
+        let token = self.next_control.fetch_add(1, Ordering::Relaxed);
         let pending = Arc::new(OpenWait {
             result: Mutex::new(None),
             done: Condvar::new(),
@@ -686,19 +735,44 @@ impl Supervisor {
             };
             state
                 .waits(wait)
-                .insert(id.to_owned(), Arc::clone(&pending));
-            writer.push_control(message)
+                .entry(id.to_owned())
+                .or_default()
+                .push(ControlWait {
+                    token,
+                    enabled: false,
+                    wait: Arc::clone(&pending),
+                });
+            writer.push_control(stamp(message, token))
         };
         if !queued {
-            self.lock().waits(wait).remove(id);
+            self.drop_control(id, wait, token);
             return Err(TerminalError::Unavailable);
         }
-        pending
+        let result = pending
             .wait(OPEN_WAIT)
-            .map_err(|_| TerminalError::Unavailable)
+            .map_err(|_| TerminalError::Unavailable);
+        if result.is_err() {
+            self.drop_control(id, wait, token);
+        }
+        result
+    }
+
+    fn drop_control(&self, id: &str, wait: WaitOn, token: u64) {
+        let mut state = self.lock();
+        let empty = {
+            let Some(pending) = state.waits(wait).get_mut(id) else {
+                return;
+            };
+            pending.retain(|held| held.token != token);
+            pending.is_empty()
+        };
+        if empty {
+            state.waits(wait).remove(id);
+        }
     }
 
     fn set_retention(&self, enabled: bool) -> Result<(), TerminalError> {
+        let token = self.next_control.fetch_add(1, Ordering::Relaxed);
         let pending = Arc::new(OpenWait {
             result: Mutex::new(None),
             done: Condvar::new(),
@@ -708,16 +782,24 @@ impl Supervisor {
             let Some(writer) = state.writer.clone() else {
                 return Err(TerminalError::Unavailable);
             };
-            state.retaining = Some((enabled, Arc::clone(&pending)));
-            writer.push_control(HelperMessage::Retain { enabled })
+            state.retaining.push(ControlWait {
+                token,
+                enabled,
+                wait: Arc::clone(&pending),
+            });
+            writer.push_control(HelperMessage::Retain { enabled, token })
         };
         if !queued {
-            self.lock().retaining = None;
+            self.lock().retaining.retain(|held| held.token != token);
             return Err(TerminalError::Unavailable);
         }
-        pending
+        let result = pending
             .wait(OPEN_WAIT)
-            .map_err(|_| TerminalError::Unavailable)
+            .map_err(|_| TerminalError::Unavailable);
+        if result.is_err() {
+            self.lock().retaining.retain(|held| held.token != token);
+        }
+        result
     }
 
     fn settle_closing(&self, sessions: &[InventorySession], omitted: &[String]) {
@@ -736,30 +818,29 @@ impl Supervisor {
                 .filter_map(|id| state.closing.remove(&id))
                 .collect::<Vec<_>>()
         };
-        for waiter in gone {
-            waiter.finish(Ok(()));
+        for waiter in gone.into_iter().flatten() {
+            waiter.wait.finish(Ok(()));
         }
     }
 
     fn fail_waits(&self) {
-        let (closing, forgetting, renaming) = {
+        let (closing, forgetting, renaming, retaining) = {
             let mut state = self.lock();
             (
                 std::mem::take(&mut state.closing),
                 std::mem::take(&mut state.forgetting),
                 std::mem::take(&mut state.renaming),
+                std::mem::take(&mut state.retaining),
             )
         };
-        let retaining = self.lock().retaining.take();
         for waiter in closing
             .into_values()
-            .chain(forgetting.into_values())
-            .chain(renaming.into_values())
+            .flatten()
+            .chain(forgetting.into_values().flatten())
+            .chain(renaming.into_values().flatten())
+            .chain(retaining)
         {
-            waiter.finish(Err("terminal helper stopped".into()));
-        }
-        if let Some((_, waiter)) = retaining {
-            waiter.finish(Err("terminal helper stopped".into()));
+            waiter.wait.finish(Err("terminal helper stopped".into()));
         }
     }
 
@@ -1225,7 +1306,10 @@ impl Supervisor {
             events.exited(id, None, None);
         }
         if close {
-            self.push_control(HelperMessage::Close { id: id.to_owned() });
+            self.push_control(HelperMessage::Close {
+                id: id.to_owned(),
+                token: 0,
+            });
         }
     }
 
@@ -1367,7 +1451,7 @@ impl Supervisor {
                     events.program_status(&id, status);
                 }
             }
-            HelperMessage::Resume { id, change } => {
+            HelperMessage::Resume { id, change, token } => {
                 let events = self
                     .lock()
                     .sessions
@@ -1377,27 +1461,31 @@ impl Supervisor {
                     events.resume(&id, change.clone());
                 }
                 if matches!(change, super::ResumeChange::Forget) {
-                    if let Some(waiter) = self.lock().forgetting.remove(&id) {
-                        waiter.finish(Ok(()));
+                    let waiter = take_session(&mut self.lock().forgetting, &id, token);
+                    if let Some(waiter) = waiter {
+                        waiter.wait.finish(Ok(()));
                     }
                 }
             }
-            HelperMessage::Closed { id } => {
-                if let Some(waiter) = self.lock().closing.remove(&id) {
-                    waiter.finish(Ok(()));
+            HelperMessage::Closed { id, token } => {
+                let waiter = take_session(&mut self.lock().closing, &id, token);
+                if let Some(waiter) = waiter {
+                    waiter.wait.finish(Ok(()));
                 }
             }
-            HelperMessage::Renamed { id } => {
-                if let Some(waiter) = self.lock().renaming.remove(&id) {
-                    waiter.finish(Ok(()));
+            HelperMessage::Renamed { id, token } => {
+                let waiter = take_session(&mut self.lock().renaming, &id, token);
+                if let Some(waiter) = waiter {
+                    waiter.wait.finish(Ok(()));
                 }
             }
-            HelperMessage::Retained { enabled } => {
-                if let Some((expected, waiter)) = self.lock().retaining.take() {
-                    if expected == enabled {
-                        waiter.finish(Ok(()));
+            HelperMessage::Retained { enabled, token } => {
+                let waiter = take_control(&mut self.lock().retaining, token);
+                if let Some(waiter) = waiter {
+                    if waiter.enabled == enabled {
+                        waiter.wait.finish(Ok(()));
                     } else {
-                        waiter.finish(Err("retention".into()));
+                        waiter.wait.finish(Err("retention".into()));
                     }
                 }
             }
@@ -1961,5 +2049,74 @@ mod delivery {
         assert!(engine
             .inventory()
             .is_some_and(|sessions| sessions.is_empty()));
+    }
+
+    #[test]
+    fn a_rename_acknowledgement_completes_only_the_request_it_names() {
+        let (engine, mailbox) = ready_session();
+        let first = Arc::clone(&engine);
+        let first_call = std::thread::spawn(move || first.rename_session("t", "logs"));
+        let HelperMessage::Rename {
+            token: first_token,
+            title,
+            ..
+        } = mailbox.recv().expect("first rename")
+        else {
+            panic!("first rename was not queued");
+        };
+        assert_eq!(title, "logs");
+        let second = Arc::clone(&engine);
+        let second_call = std::thread::spawn(move || second.rename_session("t", "build"));
+        let HelperMessage::Rename {
+            token: second_token,
+            title,
+            ..
+        } = mailbox.recv().expect("second rename")
+        else {
+            panic!("second rename was not queued");
+        };
+        assert_eq!(title, "build");
+        assert_ne!(first_token, second_token);
+        engine.supervisor.on_message(
+            0,
+            HelperMessage::Renamed {
+                id: "t".into(),
+                token: first_token,
+            },
+        );
+        assert!(first_call.join().unwrap().is_ok());
+        let waiting = engine
+            .supervisor
+            .lock()
+            .renaming
+            .get("t")
+            .map(|pending| pending.iter().map(|held| held.token).collect::<Vec<_>>())
+            .unwrap_or_default();
+        assert_eq!(waiting, vec![second_token]);
+        engine.supervisor.on_message(
+            0,
+            HelperMessage::Renamed {
+                id: "t".into(),
+                token: 0,
+            },
+        );
+        assert_eq!(
+            engine
+                .supervisor
+                .lock()
+                .renaming
+                .get("t")
+                .map(|pending| pending.len()),
+            Some(1)
+        );
+        engine.supervisor.on_message(
+            0,
+            HelperMessage::Renamed {
+                id: "t".into(),
+                token: second_token,
+            },
+        );
+        assert!(second_call.join().unwrap().is_ok());
+        assert!(engine.supervisor.lock().renaming.is_empty());
     }
 }

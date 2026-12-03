@@ -238,7 +238,7 @@ mod unix_stub {
                 }
                 fanout(id, views, &format!("{cols}x{rows}"))
             }
-            HelperMessage::Rename { id, title } => {
+            HelperMessage::Rename { id, title, token } => {
                 let mut shells = shells
                     .lock()
                     .unwrap_or_else(|poisoned| poisoned.into_inner());
@@ -249,9 +249,9 @@ mod unix_stub {
                     return Vec::new();
                 };
                 identity.title = title;
-                vec![HelperMessage::Renamed { id }]
+                vec![HelperMessage::Renamed { id, token }]
             }
-            HelperMessage::Close { id } => {
+            HelperMessage::Close { id, token } => {
                 reap(guardian, shells, &id);
                 let _ = std::fs::remove_file(pid_path(socket, &id));
                 shells
@@ -259,9 +259,9 @@ mod unix_stub {
                     .unwrap_or_else(|poisoned| poisoned.into_inner())
                     .remove(&id);
                 views.remove(&id);
-                vec![HelperMessage::Closed { id }]
+                vec![HelperMessage::Closed { id, token }]
             }
-            HelperMessage::ForgetResume { id } => {
+            HelperMessage::ForgetResume { id, token } => {
                 if let Some(shell) = shells
                     .lock()
                     .unwrap_or_else(|poisoned| poisoned.into_inner())
@@ -272,6 +272,7 @@ mod unix_stub {
                 vec![HelperMessage::Resume {
                     id,
                     change: ResumeChange::Forget,
+                    token,
                 }]
             }
             HelperMessage::Shutdown => std::process::exit(0),

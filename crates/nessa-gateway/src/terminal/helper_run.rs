@@ -197,6 +197,7 @@ impl EngineEvents for HelperEvents {
             self.send(HelperMessage::Resume {
                 id: terminal.to_owned(),
                 change,
+                token: 0,
             });
         }
     }
@@ -530,9 +531,9 @@ fn dispatch(
                 record_resize(sessions, &id, size);
             }
         }
-        HelperMessage::Rename { id, title } => {
+        HelperMessage::Rename { id, title, token } => {
             if record_title(sessions, &id, title) {
-                outbox.push(Item::Control(HelperMessage::Renamed { id }));
+                outbox.push(Item::Control(HelperMessage::Renamed { id, token }));
             }
         }
         HelperMessage::History {
@@ -563,18 +564,18 @@ fn dispatch(
                 },
             );
         }
-        HelperMessage::Close { id } => {
+        HelperMessage::Close { id, token } => {
             views.remove(&id);
             let pump = pumps(sessions).remove(&id).and_then(|record| record.pump);
             if let Some(pump) = pump {
                 pump.send(PumpCommand::Close);
             }
-            outbox.push(Item::Control(HelperMessage::Closed { id }));
+            outbox.push(Item::Control(HelperMessage::Closed { id, token }));
         }
-        HelperMessage::ForgetResume { id } => forget_resume(sessions, link, id),
-        HelperMessage::Retain { enabled } => {
+        HelperMessage::ForgetResume { id, token } => forget_resume(sessions, link, id, token),
+        HelperMessage::Retain { enabled, token } => {
             set_retention(sessions, link, enabled);
-            link.send(HelperMessage::Retained { enabled });
+            link.send(HelperMessage::Retained { enabled, token });
         }
         _ => {}
     }
@@ -651,7 +652,7 @@ fn note_resume(record: &mut Record, retain: bool, change: &super::ResumeChange) 
     }
 }
 
-fn forget_resume(sessions: &Mutex<HashMap<String, Record>>, link: &Link, id: String) {
+fn forget_resume(sessions: &Mutex<HashMap<String, Record>>, link: &Link, id: String, token: u64) {
     let mut records = pumps(sessions);
     if let Some(record) = records.get_mut(&id) {
         record.resume = InventoryResume::Forgotten;
@@ -659,6 +660,7 @@ fn forget_resume(sessions: &Mutex<HashMap<String, Record>>, link: &Link, id: Str
     link.send(HelperMessage::Resume {
         id,
         change: super::ResumeChange::Forget,
+        token,
     });
 }
 
@@ -679,6 +681,7 @@ fn set_retention(sessions: &Mutex<HashMap<String, Record>>, link: &Link, enabled
         link.send(HelperMessage::Resume {
             id,
             change: super::ResumeChange::Forget,
+            token: 0,
         });
     }
 }
@@ -916,6 +919,7 @@ mod record_order {
                 HelperMessage::Resume {
                     id: session,
                     change,
+                    token: _,
                 } if session == id => Some(change),
                 _ => None,
             })
