@@ -260,9 +260,15 @@ async function windowHoldsBox(run, environment, gatewayId, failures) {
       failures.push(
         `box came back as ${JSON.stringify(view)}, not a new master on the same port`,
       )
-    const dropped = `WebSocket connection to 'ws://127.0.0.1:${row.localPort}/session' failed: Connection closed before receiving a handshake response`
+    const dropped = [
+      "Connection closed before receiving a handshake response",
+      "Error in connection establishment: net::ERR_SOCKET_NOT_CONNECTED",
+    ].map(
+      (cause) =>
+        `WebSocket connection to 'ws://127.0.0.1:${row.localPort}/session' failed: ${cause}`,
+    )
     run.opened.reclassifyHeld(
-      (line) => line.includes(dropped),
+      (line) => dropped.some((text) => line.includes(text)),
       (line) => `box's master died, its forward closed the waiting socket: ${line}`,
     )
 
