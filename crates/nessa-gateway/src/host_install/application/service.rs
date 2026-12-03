@@ -1,7 +1,7 @@
 use super::audit::{HostAudit, Initiator, Transition};
 use super::ports::{
-    GatewayUnit, Held, HostDisk, HostFailure, LockRefusal, Pause, RunningGateway, StageFailure,
-    UnitReadiness,
+    GatewayUnit, Held, HostDisk, HostFailure, LockRefusal, Pause, Revoked, RunningGateway,
+    StageFailure, UnitReadiness,
 };
 use crate::host_install::domain::{
     activate_start, repair_plan, retained_versions, ActivateStart, Data, HostState, Refusal,
@@ -106,6 +106,12 @@ impl HostService<'_> {
 
     pub fn login_code(&self) -> Outcome {
         self.audited("login-code", json!({}), |call| self.login_code_in(call))
+    }
+
+    pub fn revoke(&self, credential_id: &str) -> Outcome {
+        self.audited("revoke", json!({"credential": credential_id}), |call| {
+            self.revoke_in(call, credential_id)
+        })
     }
 
     pub fn credential(&self, gateway_id: &str, client: &str) -> Outcome {
@@ -507,6 +513,19 @@ impl HostService<'_> {
         }))
     }
 
+    fn revoke_in(&self, call: &Call, credential_id: &str) -> Outcome {
+        let record = self.serving(call)?;
+        let revoked = self
+            .gateway
+            .revoke_credential(&record, credential_id)
+            .map_err(io)?;
+        Ok(json!({
+            "gatewayId": record.gateway_id,
+            "revoked": credential_id,
+            "issued": revoked == Revoked::Revoked,
+        }))
+    }
+
     fn credential_in(&self, call: &Call, gateway_id: &str, client: &str) -> Outcome {
         let record = self.serving(call)?;
         if record.gateway_id != gateway_id {
@@ -560,6 +579,7 @@ impl HostService<'_> {
         };
         let settled = link == current && live.is_at(current.as_ref());
         Ok(json!({
+            "locked": self.disk.host_locked().map_err(io)?,
             "machine": machine,
             "sharedHome": state.as_ref().is_some_and(|state| state.machine != machine),
             "desktopManaged": self.disk.desktop_unit_present().map_err(io)?,

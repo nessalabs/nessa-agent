@@ -263,6 +263,8 @@ pub struct MachineRoutes {
     pub workspaces: Option<Arc<crate::workspaces::application::Workspaces>>,
     #[cfg(unix)]
     pub cloud_boxes: Option<Arc<crate::workspaces::application::CloudBoxes>>,
+    /// Gateways on other machines, kept in this gateway's vault (`remote.*`).
+    pub remote_gateways: Option<Arc<crate::remote_gateways::application::RemoteGateways>>,
 }
 
 /// Credentials and accounts: credential admin, webhooks, GitHub, voice and
@@ -558,6 +560,14 @@ impl ProductRouteState {
         cloud_boxes: Arc<crate::workspaces::application::CloudBoxes>,
     ) -> Self {
         self.machines.cloud_boxes = Some(cloud_boxes);
+        self
+    }
+    /// Register the vault-kept list of remote gateways (`remote.*`).
+    pub fn with_remote_gateways(
+        mut self,
+        remotes: Arc<crate::remote_gateways::application::RemoteGateways>,
+    ) -> Self {
+        self.machines.remote_gateways = Some(remotes);
         self
     }
     /// Register the reusable vault independently of provider configuration.

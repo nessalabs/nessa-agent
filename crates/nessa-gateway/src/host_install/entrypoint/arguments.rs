@@ -37,6 +37,11 @@ pub enum ServiceAction {
     },
     Identity,
     LoginCode,
+    /// End a browser's sign-in that `login-code` began (`nessa host open`
+    /// revokes it on exit). Only a browser credential can be named.
+    Revoke {
+        credential: String,
+    },
     Prune,
     Uninstall {
         purge: bool,
@@ -55,7 +60,7 @@ pub struct ServiceInvocation {
     pub action: ServiceAction,
 }
 
-pub const USAGE: &str = "service takes stage --archive PATH --sha256 HEX --version V | activate --version NAME | status | repair | drain | reopen | credential --gateway ID --client KEY | identity | login-code | prune | uninstall [--purge], and --nonce N";
+pub const USAGE: &str = "service takes stage --archive PATH --sha256 HEX --version V | activate --version NAME | status | repair | drain | reopen | credential --gateway ID --client KEY | identity | login-code | revoke --credential browser-ID | prune | uninstall [--purge], and --nonce N";
 
 pub fn parse(args: &[String]) -> Result<ServiceInvocation, String> {
     let [verb, rest @ ..] = args else {
@@ -70,7 +75,8 @@ pub fn parse(args: &[String]) -> Result<ServiceInvocation, String> {
         }
         match flag {
             "--purge" => options.push((flag, None)),
-            "--nonce" | "--archive" | "--sha256" | "--version" | "--gateway" | "--client" => {
+            "--nonce" | "--archive" | "--sha256" | "--version" | "--gateway" | "--client"
+            | "--credential" => {
                 let value = words
                     .next()
                     .filter(|value| !value.starts_with("--"))
@@ -91,6 +97,7 @@ pub fn parse(args: &[String]) -> Result<ServiceInvocation, String> {
         "activate" => &["--nonce", "--version"],
         "credential" => &["--nonce", "--gateway", "--client"],
         "uninstall" => &["--nonce", "--purge"],
+        "revoke" => &["--nonce", "--credential"],
         "status" | "repair" | "drain" | "reopen" | "identity" | "login-code" | "prune" => {
             &["--nonce"]
         }
@@ -144,6 +151,19 @@ pub fn parse(args: &[String]) -> Result<ServiceInvocation, String> {
         "reopen" => ServiceAction::Reopen,
         "identity" => ServiceAction::Identity,
         "login-code" => ServiceAction::LoginCode,
+        "revoke" => ServiceAction::Revoke {
+            credential: {
+                let credential = required("--credential")?;
+                let id = credential.strip_prefix("browser-").unwrap_or_default();
+                if id.is_empty()
+                    || id.len() > 64
+                    || !id.bytes().all(|b| b.is_ascii_hexdigit() || b == b'-')
+                {
+                    return Err("--credential takes a browser credential id, browser-<uuid>".into());
+                }
+                credential
+            },
+        },
         _ => ServiceAction::Prune,
     };
     Ok(ServiceInvocation { nonce, action })
@@ -196,6 +216,22 @@ mod tests {
             parse(&words("login-code --nonce 12345678")).unwrap().action,
             ServiceAction::LoginCode
         );
+        assert_eq!(
+            parse(&words(
+                "revoke --credential browser-0b5e-11aa --nonce 12345678"
+            ))
+            .unwrap()
+            .action,
+            ServiceAction::Revoke {
+                credential: "browser-0b5e-11aa".into()
+            }
+        );
+        for other in ["host-client:laptop", "browser-", "browser-x/y", "owner"] {
+            assert!(parse(&words(&format!(
+                "revoke --credential {other} --nonce 12345678"
+            )))
+            .is_err());
+        }
     }
 
     #[test]

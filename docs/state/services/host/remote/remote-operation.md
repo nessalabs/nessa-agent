@@ -2,17 +2,24 @@
 id: host-remote-remote-operation
 title: One add or update run
 kind: statechart
-status: proposed
+status: implemented
 summary: One nessa host add or update run over ssh probes, waits for a call
   still holding the host's flock, repairs, uploads, stages and activates through
   nessa service, checks status, mints, checks the gateway's authenticated ready
   reply, and registers the gateway under its id. A dropped connection ends the
   run; running it again starts over and converges.
 parent: host-remote
-sourceRevision: "f77badd841e430d3c09dbcd446e3c2f23ddbf0c2"
+sourceRevision: "fd9499461240f7ab3282027fa209dec0275f3b58"
 sources:
-  - docs/guides/headless-gateway/README.md
-  - docs/guides/headless-gateway/nessa-gateway-bootstrap
+  - crates/nessa-gateway/src/host_client/domain/operation.rs
+  - crates/nessa-gateway/src/host_client/application/run.rs
+  - crates/nessa-gateway/src/host_client/application/commands.rs
+  - crates/nessa-gateway/src/host_client/infrastructure/ssh_link.rs
+  - crates/nessa-gateway/src/remote_gateways/application/service.rs
+  - crates/nessa-ssh-forward/src/infrastructure/master.rs
+  - crates/nessa-gateway/tests/host_client/operation.rs
+  - verification/host-service/remote-host.mjs
+  - verification/desktop/scripts/stress-steps/remoteHost.mjs
 diagramLinks:
   Activating: host-remote-host-install
 diagramDetails:
@@ -217,10 +224,10 @@ as it does for Cloud Boxes; the app binds its listeners from `remote.list`,
 and the CLI never writes to the app directly. A host reinstalled meanwhile has a new id and none of
 the old credentials, so it is never silently registered again.
 
-On a desktop-managed host, `nessa host add` registers the desktop's gateway
-the same way, and never edits the desktop's config. If that gateway
-published no socket in its `run/listen.json`, `host add` refuses
-`desktop_gateway_no_socket`.
+On a desktop-managed host `nessa host add` refuses `desktop_managed` for
+now: `nessa service credential` mints only on a host it installed, and the
+desktop app updates itself. A gateway that published no socket in its
+`run/listen.json` is refused `desktop_gateway_no_socket`.
 
 ### Example
 
@@ -231,6 +238,38 @@ probe finds the flock held and waits. The flock frees, the probe finds v2
 current, status shows the pinned id running v2, the run keeps its credential,
 the gateway's ready reply through the CLI's forward names the pinned id at v2, the
 run updates the registration to v2, and says Done.
+
+## As built
+
+The reducer is `host_client::domain::Operation`: `next()` names the one step
+to take and `apply(event)` moves the run, refusing an event its phase does not
+expect. `host_client::application::install` takes each step through a port
+(`HostLink`, `Bundles`, `GatewayCheck`, `Registry`, `Waits`), so the tests
+replace every one. `tests/host_client/operation.rs` replays the model's host
+against the reducer with 20,000 seeded random runs (drops, locks, finishes
+after a drop, reinstalls, rollbacks by another client) and checks the
+invariants after every step; its negative control, a reducer that probes on
+while the flock is held, breaks it.
+
+- The probe is one `sh -s` script: it prints the host's `uname` and glibc, then
+  runs the installed `nessa service status` (or any staged version's, when
+  `current` is missing). `status` reports `locked`, read from `/proc/locks`
+  without taking the flock, so the run waits instead of colliding.
+- Stage and activate run on the installed `nessa` when there is one, so a new
+  build that cannot start is caught by the old one's health check and rolled
+  back. Only a first install runs the uploaded bundle's own `nessa`.
+- Every argument sent to the host is single-quoted inside an `sh -s` script on
+  stdin; each `nessa service` call has a fresh nonce and its receipt is read
+  only under that nonce.
+- The forward is a private master (`nessa-ssh-forward`) with its sockets in
+  `~/.nessa/s` (0700), a loopback listener this command holds, joined to the
+  master's local socket, and proven with `GET /health` through it before the
+  ready check. A refusal sshd reports per channel (`administratively
+  prohibited`) is `forwarding_disabled`.
+- `nessa host open` uses the same forward, mints a login code with `nessa
+  service login-code`, hands the browser a 0600 redirect page (never the code
+  on a command line), and on Ctrl-C closes the forward before `nessa service
+  revoke` revokes the browser credential the code would issue.
 
 ## What Done means
 
@@ -250,6 +289,10 @@ still at that version now: another client can roll it back a moment later.
 | Another version in status or the ready reply | `health_mismatch` | nothing registered |
 | Host reinstalled before the mint or the ready reply | `wrongGateway` | remove the host and add it again |
 | Host reinstalled after the mint | `authRefused` | remove the host and add it again |
+| ssh would ask for a password, passphrase or host key | `needs_interactive_auth` | run `ssh <host>` once in a terminal; nothing retries |
+| sshd refuses socket forwarding | `forwarding_disabled` | allow `AllowStreamLocalForwarding` on the host |
+| The host is not Linux x86_64, or its glibc is older than the bundle's | `unsupported_platform` | nothing is uploaded |
+| The host runs a newer version than the one asked for, without `--version` | `downgrade` | name the version to go back |
 
 ## What the model checks
 

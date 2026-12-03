@@ -427,6 +427,20 @@ impl HostDisk for FileHostDisk {
         }
     }
 
+    fn host_locked(&self) -> Result<bool, HostFailure> {
+        use std::os::unix::fs::MetadataExt;
+        let metadata = match fs::metadata(self.paths.root.join("host.lock")) {
+            Ok(metadata) => metadata,
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(false),
+            Err(error) => return Err(error.into()),
+        };
+        Ok(held_in_proc_locks(
+            &fs::read_to_string("/proc/locks")?,
+            metadata.dev(),
+            metadata.ino(),
+        ))
+    }
+
     fn lock_namespace(&self, create: bool) -> Result<Box<dyn Held>, LockRefusal> {
         let missing = if create {
             MissingNamespace::Create
@@ -538,5 +552,62 @@ impl StateFile {
             previous: parse(self.previous)?,
             pending: parse(self.pending)?,
         })
+    }
+}
+
+/// Whether `/proc/locks` lists a `flock` on the file with this device and
+/// inode. Each line reads `id: FLOCK ADVISORY WRITE pid MAJ:MIN:INODE start end`,
+/// the device in hexadecimal; a waiting lock (`->`) is not held.
+fn held_in_proc_locks(locks: &str, device: u64, inode: u64) -> bool {
+    let major = ((device >> 8) & 0xfff) | ((device >> 32) & !0xfff);
+    let minor = (device & 0xff) | ((device >> 12) & !0xff);
+    locks.lines().any(|line| {
+        let words: Vec<&str> = line.split_whitespace().collect();
+        if words.get(1) == Some(&"->") || words.get(1) != Some(&"FLOCK") {
+            return false;
+        }
+        let Some(file) = words.get(5) else {
+            return false;
+        };
+        let mut parts = file.split(':');
+        let (Some(maj), Some(min), Some(ino)) = (parts.next(), parts.next(), parts.next()) else {
+            return false;
+        };
+        u64::from_str_radix(maj, 16) == Ok(major)
+            && u64::from_str_radix(min, 16) == Ok(minor)
+            && ino.parse::<u64>() == Ok(inode)
+    })
+}
+
+#[cfg(test)]
+mod proc_locks_tests {
+    use super::held_in_proc_locks;
+
+    #[test]
+    fn a_flock_on_the_file_is_held_and_others_are_not() {
+        let device = (8u64 << 8) | 2;
+        let locks = "1: POSIX  ADVISORY  WRITE 9 08:02:77 0 EOF\n\
+                     2: FLOCK  ADVISORY  WRITE 10 08:02:1311 0 EOF\n\
+                     2: -> FLOCK  ADVISORY  WRITE 11 08:02:99 0 EOF\n";
+        assert!(held_in_proc_locks(locks, device, 1311));
+        assert!(!held_in_proc_locks(locks, device, 77));
+        assert!(!held_in_proc_locks(locks, device, 99));
+        assert!(!held_in_proc_locks(locks, (8u64 << 8) | 3, 1311));
+    }
+
+    #[test]
+    fn a_lock_this_process_takes_shows_in_proc_locks() {
+        use fs2::FileExt;
+        use std::os::unix::fs::MetadataExt;
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("host.lock");
+        let file = std::fs::File::create(&path).unwrap();
+        let metadata = std::fs::metadata(&path).unwrap();
+        let read = || std::fs::read_to_string("/proc/locks").unwrap();
+        assert!(!held_in_proc_locks(&read(), metadata.dev(), metadata.ino()));
+        file.lock_exclusive().unwrap();
+        assert!(held_in_proc_locks(&read(), metadata.dev(), metadata.ino()));
+        file.unlock().unwrap();
+        assert!(!held_in_proc_locks(&read(), metadata.dev(), metadata.ino()));
     }
 }

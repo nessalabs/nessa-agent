@@ -102,6 +102,7 @@ pub fn reason(error: &RunError) -> &'static str {
         RunError::Restore(_) => "restoreNotAccepted",
         RunError::NamespaceInUse(_) => "alreadyRunning",
         RunError::ServiceRefused(_) => "serviceRefused",
+        RunError::HostRefused(_) => "hostRefused",
     }
 }
 
@@ -195,6 +196,7 @@ mod tests {
             ),
             RunError::NamespaceInUse(std::path::PathBuf::from("/data/gateway.lock")),
             RunError::ServiceRefused("locked".into()),
+            RunError::HostRefused("sshFailed".into()),
         ] {
             assert!(CODES.codes.contains_key(reason(&error)), "{error}");
             assert_eq!(exit_code(&error), CODES.codes[reason(&error)]);

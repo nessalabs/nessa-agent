@@ -668,6 +668,30 @@
       "lane": "requests",
       "result": "PeerFollowResult"
     },
+    "remote.list": {
+      "params": null,
+      "grant": "server.read",
+      "lane": "requests",
+      "result": "RemoteListResult"
+    },
+    "remote.add": {
+      "params": "RemoteAddParams",
+      "grant": "credential.manage",
+      "lane": "requests",
+      "result": "RemoteGateway"
+    },
+    "remote.remove": {
+      "params": "RemoteIdParams",
+      "grant": "credential.manage",
+      "lane": "requests",
+      "result": "RemoteGateway"
+    },
+    "remote.credential": {
+      "params": "RemoteIdParams",
+      "grant": "credential.manage",
+      "lane": "requests",
+      "result": "RemoteCredentialResult"
+    },
     "grants.subscribe": {
       "params": "GrantsSubscribeParams",
       "grant": "conversation.write",

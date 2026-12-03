@@ -2547,6 +2547,10 @@ async fn dispatch_authorized(
         | ProductMethod::PeerForget
         | ProductMethod::PeerRelay
         | ProductMethod::PeerFollow => super::peers::dispatch(state, session, frame).await,
+        ProductMethod::RemoteList
+        | ProductMethod::RemoteAdd
+        | ProductMethod::RemoteRemove
+        | ProductMethod::RemoteCredential => super::remote::dispatch(state, session, frame),
         ProductMethod::ServerReach => {
             if frame.params != json!({}) {
                 return failure(&frame.id, "invalid_request");

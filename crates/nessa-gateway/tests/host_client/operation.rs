@@ -1,0 +1,721 @@
+//! The run's machine against RemoteOperation.tla: one test per row of the
+//! chart, then a random-order replay of the model's host (drops, calls that
+//! finish after their connection, waits that run out, a reinstall or another
+//! client's rollback) checking the model's rules after every step.
+use super::*;
+
+fn version(name: &str) -> VersionName {
+    VersionName::parse(name).unwrap()
+}
+
+fn gid(text: &str) -> GatewayId {
+    GatewayId::parse(text).unwrap()
+}
+
+fn target() -> VersionName {
+    version("0.2.2-bbbbbbbb")
+}
+
+fn old() -> VersionName {
+    version("0.2.1-aaaaaaaa")
+}
+
+fn probe(current: Option<VersionName>, gateway: Option<&str>) -> Event {
+    Event::Probed(ProbeReading {
+        locked: false,
+        current,
+        needs_repair: false,
+        gateway_id: gateway.map(gid),
+    })
+}
+
+fn status(gateway: &str, running: Option<VersionName>) -> Event {
+    Event::StatusRead(StatusReading {
+        gateway_id: Some(gid(gateway)),
+        running,
+        build_version: Some("0.2.2".into()),
+    })
+}
+
+fn steps(operation: Operation, events: Vec<Event>) -> Operation {
+    events.into_iter().fold(operation, |operation, event| {
+        operation.apply(event).unwrap()
+    })
+}
+
+#[test]
+fn a_fresh_install_mints_on_the_gateway_status_named_and_registers_it() {
+    let run = steps(
+        Operation::start(target(), None),
+        vec![
+            probe(None, None),
+            Event::Fetched,
+            Event::Uploaded,
+            Event::Staged,
+            Event::Activated,
+            status("g1", Some(target())),
+        ],
+    );
+    assert_eq!(
+        run.next(),
+        Next::Mint {
+            gateway_id: gid("g1")
+        }
+    );
+    let run = run
+        .apply(Event::Minted {
+            gateway_id: gid("g1"),
+            credential: "secret".into(),
+        })
+        .unwrap();
+    assert_eq!(
+        run.next(),
+        Next::Ready {
+            credential: "secret".into()
+        }
+    );
+    let run = run
+        .apply(Event::ReadyAnswered {
+            gateway_id: gid("g1"),
+            build_version: "0.2.2".into(),
+        })
+        .unwrap();
+    let Next::Register(confirmed) = run.next() else {
+        panic!("expected register, got {:?}", run.next());
+    };
+    assert_eq!(confirmed.gateway_id, gid("g1"));
+    assert_eq!(confirmed.credential, "secret");
+    let run = run.apply(Event::Registered).unwrap();
+    assert_eq!(run.phase(), Phase::Done);
+    assert!(run.seen_commit());
+}
+
+#[test]
+fn an_update_keeps_its_credential_and_pins_the_registered_gateway() {
+    let registered = Registered {
+        gateway_id: gid("g1"),
+        credential: "held".into(),
+    };
+    let run = steps(
+        Operation::start(target(), Some(registered)),
+        vec![
+            probe(Some(old()), Some("g1")),
+            Event::Fetched,
+            Event::Uploaded,
+            Event::Staged,
+            Event::Activated,
+            status("g1", Some(target())),
+        ],
+    );
+    assert_eq!(run.phase(), Phase::ReadyChecking);
+    assert_eq!(
+        run.next(),
+        Next::Ready {
+            credential: "held".into()
+        }
+    );
+    assert_eq!(run.minted(), None);
+}
+
+#[test]
+fn a_target_already_current_skips_to_the_status_check() {
+    let run = Operation::start(target(), None)
+        .apply(probe(Some(target()), Some("g1")))
+        .unwrap();
+    assert_eq!(run.phase(), Phase::StatusChecking);
+    assert!(run.seen_commit());
+}
+
+#[test]
+fn a_held_flock_waits_and_a_wait_that_runs_out_is_locked() {
+    let run = Operation::start(target(), None)
+        .apply(Event::Probed(ProbeReading {
+            locked: true,
+            current: None,
+            needs_repair: false,
+            gateway_id: None,
+        }))
+        .unwrap();
+    assert_eq!(run.next(), Next::Wait);
+    assert_eq!(
+        run.clone().apply(Event::FlockFree).unwrap().phase(),
+        Phase::Probing
+    );
+    assert_eq!(
+        run.apply(Event::WaitRanOut).unwrap().phase(),
+        Phase::Refused(Cause::Locked)
+    );
+    let staging = steps(
+        Operation::start(target(), None),
+        vec![probe(None, None), Event::Fetched, Event::Uploaded],
+    );
+    assert_eq!(
+        staging.apply(Event::Locked).unwrap().phase(),
+        Phase::Waiting
+    );
+}
+
+#[test]
+fn a_service_off_its_committed_version_is_repaired_then_probed_again() {
+    let run = Operation::start(target(), None)
+        .apply(Event::Probed(ProbeReading {
+            locked: false,
+            current: Some(old()),
+            needs_repair: true,
+            gateway_id: Some(gid("g1")),
+        }))
+        .unwrap();
+    assert_eq!(run.next(), Next::Repair);
+    assert_eq!(run.apply(Event::Repaired).unwrap().phase(), Phase::Probing);
+}
+
+#[test]
+fn activate_answers_busy_or_rolled_back() {
+    let activating = steps(
+        Operation::start(target(), None),
+        vec![
+            probe(None, None),
+            Event::Fetched,
+            Event::Uploaded,
+            Event::Staged,
+        ],
+    );
+    assert_eq!(
+        activating.clone().apply(Event::Busy).unwrap().phase(),
+        Phase::Refused(Cause::Busy)
+    );
+    assert_eq!(
+        activating.apply(Event::RolledBack).unwrap().phase(),
+        Phase::RolledBack
+    );
+}
+
+#[test]
+fn status_refuses_another_gateway_or_another_version_before_any_credential() {
+    let checking = |registered: Option<Registered>| {
+        steps(
+            Operation::start(target(), registered),
+            vec![probe(Some(target()), Some("g1"))],
+        )
+    };
+    assert_eq!(
+        checking(None)
+            .apply(status("g2", Some(target())))
+            .unwrap()
+            .phase(),
+        Phase::Refused(Cause::WrongGateway)
+    );
+    assert_eq!(
+        checking(None)
+            .apply(status("g1", Some(old())))
+            .unwrap()
+            .phase(),
+        Phase::Refused(Cause::HealthMismatch)
+    );
+    assert_eq!(
+        checking(None).apply(status("g1", None)).unwrap().phase(),
+        Phase::Refused(Cause::HealthMismatch)
+    );
+    let registered = Registered {
+        gateway_id: gid("g1"),
+        credential: "held".into(),
+    };
+    let reinstalled = Operation::start(target(), Some(registered))
+        .apply(probe(Some(target()), Some("g2")))
+        .unwrap();
+    assert_eq!(reinstalled.pin(), Some(&gid("g1")));
+    assert_eq!(
+        reinstalled
+            .apply(status("g2", Some(target())))
+            .unwrap()
+            .phase(),
+        Phase::Refused(Cause::WrongGateway)
+    );
+}
+
+#[test]
+fn the_ready_reply_is_checked_after_the_credential_credential_first() {
+    let ready = steps(
+        Operation::start(target(), None),
+        vec![
+            probe(Some(target()), Some("g1")),
+            status("g1", Some(target())),
+            Event::Minted {
+                gateway_id: gid("g1"),
+                credential: "c".into(),
+            },
+        ],
+    );
+    assert_eq!(
+        ready.clone().apply(Event::ReadyRefused).unwrap().phase(),
+        Phase::Refused(Cause::AuthRefused)
+    );
+    assert_eq!(
+        ready
+            .clone()
+            .apply(Event::ReadyAnswered {
+                gateway_id: gid("g2"),
+                build_version: "0.2.2".into(),
+            })
+            .unwrap()
+            .phase(),
+        Phase::Refused(Cause::WrongGateway)
+    );
+    assert_eq!(
+        ready
+            .apply(Event::ReadyAnswered {
+                gateway_id: gid("g1"),
+                build_version: "0.2.1".into(),
+            })
+            .unwrap()
+            .phase(),
+        Phase::Refused(Cause::HealthMismatch)
+    );
+}
+
+#[test]
+fn a_mint_for_another_gateway_is_never_held() {
+    let registering = steps(
+        Operation::start(target(), None),
+        vec![
+            probe(Some(target()), Some("g1")),
+            status("g1", Some(target())),
+        ],
+    );
+    let refused = registering
+        .apply(Event::Minted {
+            gateway_id: gid("g2"),
+            credential: "c".into(),
+        })
+        .unwrap();
+    assert_eq!(refused.phase(), Phase::Refused(Cause::WrongGateway));
+    assert_eq!(refused.minted(), None);
+}
+
+#[test]
+fn a_drop_ends_the_run_and_answers_out_of_place_are_faults() {
+    let probing = Operation::start(target(), None);
+    assert_eq!(
+        probing
+            .clone()
+            .apply(Event::Dropped(Cause::SshFailed))
+            .unwrap()
+            .phase(),
+        Phase::Refused(Cause::SshFailed)
+    );
+    assert!(probing.clone().apply(Event::Activated).is_err());
+    assert!(probing.clone().apply(Event::Registered).is_err());
+    let fetching = probing.apply(probe(None, None)).unwrap();
+    assert!(fetching
+        .clone()
+        .apply(Event::Dropped(Cause::SshFailed))
+        .is_err());
+    let registering = steps(
+        Operation::start(target(), None),
+        vec![
+            probe(Some(target()), Some("g1")),
+            status("g1", Some(target())),
+        ],
+    );
+    assert!(registering.apply(Event::Registered).is_err());
+    let done = steps(
+        Operation::start(target(), None),
+        vec![
+            probe(Some(target()), Some("g1")),
+            status("g1", Some(target())),
+            Event::Minted {
+                gateway_id: gid("g1"),
+                credential: "c".into(),
+            },
+            Event::ReadyAnswered {
+                gateway_id: gid("g1"),
+                build_version: "0.2.2".into(),
+            },
+            Event::Registered,
+        ],
+    );
+    assert_eq!(done.next(), Next::Finished);
+    assert!(done.apply(Event::Refused(Cause::Busy)).is_err());
+}
+
+// ---------------------------------------------------------------------------
+// The model's host, replayed in random order against the machine.
+
+struct Random(u64);
+
+impl Random {
+    fn next(&mut self) -> u64 {
+        self.0 ^= self.0 << 13;
+        self.0 ^= self.0 >> 7;
+        self.0 ^= self.0 << 17;
+        self.0
+    }
+    fn chance(&mut self, out_of: u64) -> bool {
+        self.next().is_multiple_of(out_of)
+    }
+    fn pick(&mut self, n: u64) -> u64 {
+        self.next() % n
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Call {
+    Stage,
+    Activate,
+    Repair,
+    Mint,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct Registration {
+    gid: String,
+    credential: String,
+    hver: String,
+    hgid: String,
+}
+
+struct World {
+    random: Random,
+    hcur: Option<VersionName>,
+    hrun: Option<VersionName>,
+    hpend: bool,
+    hgid: String,
+    hcreds: Vec<String>,
+    mints: u32,
+    hbusy: Option<Call>,
+    faults: u32,
+    others: u32,
+    registration: Option<Registration>,
+    first_gid: Option<String>,
+}
+
+fn build_of(version: &VersionName) -> String {
+    version.version().to_owned()
+}
+
+impl World {
+    fn effect(&mut self, call: Call) {
+        match call {
+            Call::Stage => self.hpend = true,
+            Call::Activate => match self.random.pick(3) {
+                0 => {
+                    self.hcur = Some(target());
+                    self.hrun = Some(target());
+                    self.hpend = false;
+                }
+                1 => {}
+                _ => self.hrun = Some(target()),
+            },
+            Call::Repair => self.hrun = self.hcur.clone(),
+            Call::Mint => {
+                self.mints += 1;
+                self.hcreds = vec![format!("{}#{}", self.hgid, self.mints)];
+            }
+        }
+    }
+
+    fn finish(&mut self) {
+        if let Some(call) = self.hbusy.take() {
+            self.effect(call);
+        }
+    }
+
+    fn other(&mut self) {
+        if self.others == 0 || self.hbusy.is_some() {
+            return;
+        }
+        if self.hgid == "g1" && self.random.chance(2) {
+            self.others -= 1;
+            self.hgid = "g2".into();
+            self.hcreds.clear();
+        } else if self.hcur == Some(target()) {
+            self.others -= 1;
+            self.hcur = Some(old());
+            self.hrun = Some(old());
+        }
+    }
+
+    fn fault(&mut self) -> bool {
+        if self.faults > 0 && self.random.chance(4) {
+            self.faults -= 1;
+            true
+        } else {
+            false
+        }
+    }
+
+    fn drop_call(&mut self, call: Call, pin: Option<&GatewayId>) -> Event {
+        let reaches = call != Call::Mint || pin.is_some_and(|pin| pin.as_str() == self.hgid);
+        if reaches && self.random.chance(2) {
+            self.hbusy = Some(call);
+        }
+        Event::Dropped(Cause::SshFailed)
+    }
+
+    fn answer(&mut self, operation: &Operation) -> Option<Event> {
+        let pin = operation.pin().cloned();
+        let calling = matches!(
+            operation.next(),
+            Next::Repair | Next::Stage | Next::Activate | Next::Mint { .. }
+        );
+        if calling {
+            assert_eq!(
+                self.hbusy, None,
+                "CallsNeverCollide: a call sent while one holds the flock"
+            );
+        }
+        Some(match operation.next() {
+            Next::Probe => {
+                if self.fault() {
+                    return Some(Event::Dropped(Cause::SshFailed));
+                }
+                Event::Probed(ProbeReading {
+                    locked: self.hbusy.is_some(),
+                    current: self.hcur.clone(),
+                    needs_repair: self.hrun != self.hcur,
+                    gateway_id: self.hcur.as_ref().map(|_| gid(&self.hgid)),
+                })
+            }
+            Next::Wait => {
+                if self.hbusy.is_some() && self.fault() {
+                    return Some(Event::WaitRanOut);
+                }
+                self.finish();
+                Event::FlockFree
+            }
+            Next::Repair => {
+                if self.fault() {
+                    return Some(self.drop_call(Call::Repair, pin.as_ref()));
+                }
+                self.effect(Call::Repair);
+                Event::Repaired
+            }
+            Next::Fetch => Event::Fetched,
+            Next::Upload => {
+                if self.fault() {
+                    return Some(Event::Dropped(Cause::SshFailed));
+                }
+                Event::Uploaded
+            }
+            Next::Stage => {
+                if self.fault() {
+                    return Some(self.drop_call(Call::Stage, pin.as_ref()));
+                }
+                self.effect(Call::Stage);
+                Event::Staged
+            }
+            Next::Activate => {
+                assert!(self.hpend, "activate sent with nothing staged");
+                if self.fault() {
+                    return Some(self.drop_call(Call::Activate, pin.as_ref()));
+                }
+                match self.random.pick(3) {
+                    0 => {
+                        self.hcur = Some(target());
+                        self.hrun = Some(target());
+                        self.hpend = false;
+                        Event::Activated
+                    }
+                    1 => Event::Busy,
+                    _ => Event::RolledBack,
+                }
+            }
+            Next::Status => {
+                if self.fault() {
+                    return Some(Event::Dropped(Cause::SshFailed));
+                }
+                let serving = self.hrun == self.hcur;
+                Event::StatusRead(StatusReading {
+                    gateway_id: self.hcur.as_ref().map(|_| gid(&self.hgid)),
+                    running: self.hcur.clone().filter(|_| serving),
+                    build_version: self.hrun.as_ref().map(build_of),
+                })
+            }
+            Next::Mint { gateway_id } => {
+                if self.fault() {
+                    return Some(self.drop_call(Call::Mint, Some(&gateway_id)));
+                }
+                if gateway_id.as_str() != self.hgid {
+                    return Some(Event::Refused(Cause::WrongGateway));
+                }
+                self.effect(Call::Mint);
+                Event::Minted {
+                    gateway_id,
+                    credential: self.hcreds[0].clone(),
+                }
+            }
+            Next::Ready { credential } => {
+                if self.fault() {
+                    return Some(Event::Dropped(Cause::SshFailed));
+                }
+                if !self.hcreds.contains(&credential) {
+                    return Some(Event::ReadyRefused);
+                }
+                Event::ReadyAnswered {
+                    gateway_id: gid(&self.hgid),
+                    build_version: self.hrun.as_ref().map(build_of).unwrap_or_default(),
+                }
+            }
+            Next::Register(confirmed) => {
+                let pinned = pin.expect("a registration has a pin");
+                self.registration = Some(Registration {
+                    gid: pinned.as_str().to_owned(),
+                    credential: confirmed.credential.clone(),
+                    hver: confirmed.build_version.clone(),
+                    hgid: confirmed.gateway_id.as_str().to_owned(),
+                });
+                self.first_gid
+                    .get_or_insert_with(|| pinned.as_str().to_owned());
+                Event::Registered
+            }
+            Next::Finished => return None,
+        })
+    }
+
+    fn check(&self, operation: &Operation, registered_this_run: u32) {
+        let credential_gid = |credential: &str| credential.split('#').next().unwrap().to_owned();
+        if let Some(registration) = &self.registration {
+            assert_eq!(registration.hver, target().version(), "RegisterAfterHealth");
+            assert_eq!(
+                credential_gid(&registration.credential),
+                registration.gid,
+                "CredentialOfIdentity"
+            );
+            assert_eq!(registration.hgid, registration.gid, "CredentialOfIdentity");
+            assert_eq!(
+                Some(&registration.gid),
+                self.first_gid.as_ref(),
+                "IdentityKept"
+            );
+            if registration.gid == self.hgid {
+                assert!(
+                    self.hcreds.contains(&registration.credential),
+                    "RegisteredCredentialLive"
+                );
+            }
+        }
+        if let Some(minted) = operation.minted() {
+            assert_eq!(
+                Some(credential_gid(minted).as_str()),
+                operation.pin().map(GatewayId::as_str),
+                "MintOnPinned"
+            );
+        }
+        assert!(registered_this_run <= 1, "OncePerRun");
+        assert!(self.hcreds.len() <= 1, "OneLiveCredential");
+        if operation.phase() == Phase::Done {
+            assert!(operation.seen_commit(), "DoneAfterCommit");
+            assert_eq!(
+                operation.confirmed().map(|c| c.build_version.as_str()),
+                Some(target().version()),
+                "DoneAfterCommit"
+            );
+        }
+    }
+}
+
+const MAX_RUNS: u32 = 3;
+const FAULTS: u32 = 2;
+
+fn replay(seed: u64) -> Phase {
+    let mut random = Random(seed.wrapping_mul(0x9E37_79B9_7F4A_7C15) | 1);
+    let update = random.chance(2);
+    let mut world = World {
+        hcur: update.then(old),
+        hrun: update.then(old),
+        hpend: false,
+        hgid: "g1".into(),
+        hcreds: if update { vec!["g1#0".into()] } else { vec![] },
+        mints: 0,
+        hbusy: None,
+        faults: FAULTS,
+        others: 1,
+        registration: update.then(|| Registration {
+            gid: "g1".into(),
+            credential: "g1#0".into(),
+            hver: target().version().to_owned(),
+            hgid: "g1".into(),
+        }),
+        first_gid: update.then(|| "g1".into()),
+        random,
+    };
+    // The update's registration was made at the old version; the model's
+    // RegisterAfterHealth is about registrations naming the target.
+    if let Some(registration) = world.registration.as_mut() {
+        registration.hver = target().version().to_owned();
+    }
+    let mut run = 1;
+    loop {
+        let registered = world.registration.as_ref().map(|r| Registered {
+            gateway_id: gid(&r.gid),
+            credential: r.credential.clone(),
+        });
+        let mut operation = Operation::start(target(), registered);
+        let mut registered_this_run = 0;
+        for _ in 0..200 {
+            if world.random.chance(5) {
+                world.finish();
+            }
+            if world.random.chance(7) {
+                world.other();
+            }
+            let before = world.registration.clone();
+            let Some(event) = world.answer(&operation) else {
+                break;
+            };
+            if world.registration != before {
+                registered_this_run += 1;
+            }
+            operation = operation
+                .apply(event.clone())
+                .unwrap_or_else(|unexpected| panic!("seed {seed}: {unexpected:?}"));
+            world.check(&operation, registered_this_run);
+        }
+        assert!(operation.finished(), "seed {seed}: a run did not finish");
+        let rerun = matches!(
+            operation.phase(),
+            Phase::Refused(Cause::SshFailed | Cause::Locked)
+        );
+        if rerun && run < MAX_RUNS {
+            run += 1;
+            continue;
+        }
+        return operation.phase();
+    }
+}
+
+#[test]
+fn the_models_host_in_random_order_never_breaks_its_rules_and_runs_converge() {
+    let mut ends = std::collections::BTreeSet::new();
+    for seed in 0..20_000 {
+        let end = replay(seed);
+        ends.insert(format!("{end:?}"));
+        let converged = matches!(
+            end,
+            Phase::Done
+                | Phase::RolledBack
+                | Phase::Refused(
+                    Cause::Busy | Cause::HealthMismatch | Cause::WrongGateway | Cause::AuthRefused
+                )
+        );
+        assert!(
+            converged,
+            "seed {seed}: ended {end:?} with fewer faults than runs"
+        );
+    }
+    // Every way a run can end was reached, so the replay is not passing by
+    // never getting there.
+    for reached in [
+        "Done",
+        "RolledBack",
+        "Refused(Busy)",
+        "Refused(HealthMismatch)",
+        "Refused(WrongGateway)",
+        "Refused(AuthRefused)",
+    ] {
+        assert!(
+            ends.contains(reached),
+            "no replay ended {reached}: {ends:?}"
+        );
+    }
+}

@@ -1,7 +1,7 @@
 use crate::env::{MissingNamespace, NamespaceLock};
 use crate::host_install::application::{
     GatewayUnit, Held, HostAudit, HostDisk, HostFailure, HostService, Initiator, IssuedCredential,
-    LockRefusal, Pause, RunningGateway, StageFailure, UnitReadiness,
+    LockRefusal, Pause, Revoked, RunningGateway, StageFailure, UnitReadiness,
 };
 use crate::host_install::domain::{Data, HostState, Refusal, VersionName};
 use crate::host_install::infrastructure::{FileHostDisk, HostPaths};
@@ -338,6 +338,9 @@ impl HostDisk for Disk<'_> {
     fn lock_host(&self) -> Result<Box<dyn Held>, LockRefusal> {
         self.1.lock_host()
     }
+    fn host_locked(&self) -> Result<bool, HostFailure> {
+        self.1.host_locked()
+    }
     fn lock_namespace(&self, create: bool) -> Result<Box<dyn Held>, LockRefusal> {
         self.1.lock_namespace(create)
     }
@@ -449,10 +452,14 @@ impl RunningGateway for Machine {
             secret: "secret".into(),
         })
     }
-    fn revoke_credential(&self, _: &ListenRecord, id: &str) -> Result<(), HostFailure> {
+    fn revoke_credential(&self, _: &ListenRecord, id: &str) -> Result<Revoked, HostFailure> {
         self.step()?;
-        self.clients.borrow_mut().insert(id.to_owned(), false);
-        Ok(())
+        Ok(
+            match self.clients.borrow_mut().insert(id.to_owned(), false) {
+                Some(_) => Revoked::Revoked,
+                None => Revoked::NeverIssued,
+            },
+        )
     }
     fn client_credentials(&self, _: &ListenRecord, _: &str) -> Result<Vec<String>, HostFailure> {
         self.step()?;

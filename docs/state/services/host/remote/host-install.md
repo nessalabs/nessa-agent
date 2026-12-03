@@ -349,7 +349,16 @@ the host is exactly as before.
 
 `status` reads `state.json`, the link, the data directories, the service,
 the bound socket and port from `run/listen.json`, and the newest receipt, and
-answers. It takes no flock and changes nothing.
+answers. It takes no flock and changes nothing. It also says whether another
+call holds `host.lock` (`locked`), read from `/proc/locks` rather than by
+trying the flock, so a client can wait for that call instead of colliding
+with it.
+
+`revoke --credential browser-<id>` revokes one browser credential a login code
+issued, under the flock; it answers whether the code was ever claimed. `nessa
+host open` calls it when it closes, so a browser that signed in is signed out;
+a code nobody claimed no longer reaches the host once the forward is closed,
+and expires within two minutes.
 
 `repair` takes the flock and converges from any point a rollback, an update or
 a reboot can leave, in the rollback's order. When the data needs work it

@@ -96,6 +96,7 @@ fn receipt_for(invocation: &ServiceInvocation) -> Receipt {
         ServiceAction::Credential { gateway, client } => service.credential(gateway, client),
         ServiceAction::Identity => service.identity(),
         ServiceAction::LoginCode => service.login_code(),
+        ServiceAction::Revoke { credential } => service.revoke(credential),
         ServiceAction::Prune => service.prune(),
         ServiceAction::Uninstall { purge } => service.uninstall(*purge),
     };
