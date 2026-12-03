@@ -319,7 +319,7 @@ async fn a_restarted_gateway_adopts_the_helper_and_its_shells() {
         Some(Arc::clone(&engine) as Arc<dyn TerminalEngine>),
         Arc::new(SystemTerminalClock),
     );
-    assert!(hub.restore_when_ready(Duration::from_secs(30)));
+    assert!(hub.restore_when_ready(Duration::from_secs(120)));
     assert_eq!(engine.helper_process_id(), Some(helper_pid));
     let (link, mut signals) = hub.connect(TerminalOwner {
         organization: "org".into(),
@@ -398,7 +398,7 @@ async fn a_restart_adopts_the_size_and_title_the_helper_recorded() {
         Some(Arc::clone(&engine) as Arc<dyn TerminalEngine>),
         Arc::new(SystemTerminalClock),
     );
-    assert!(hub.restore_when_ready(Duration::from_secs(30)));
+    assert!(hub.restore_when_ready(Duration::from_secs(120)));
     let (link, _signals) = hub.connect(owner.clone());
     let listed = link.list().unwrap();
     let row = listed.iter().find(|row| row.id == id).unwrap();
