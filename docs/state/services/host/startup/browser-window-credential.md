@@ -8,6 +8,7 @@ summary: A claim adds one credential to the principal the desktop window lists
   the operator. A code is claimed only while its minter is live, and
   provisioning the panel or recovering the owner ends every window.
 parent: host-startup
+sourceRevision: "457cb7b042da49ba95073d7a63d2f7905d8c35db"
 sources:
   - crates/nessa-auth/src/adapters/local/registry/windows.rs
   - crates/nessa-auth/src/application/credential_admin.rs
