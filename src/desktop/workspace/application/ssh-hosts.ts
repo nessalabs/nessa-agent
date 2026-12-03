@@ -225,7 +225,9 @@ export function createSshHosts(ports: SshHostsPorts): SshHostsController {
     runs.set(alias, { kind: "running", action })
     changed()
     try {
-      const refused = refusalOf(await ports.run(action, alias))
+      const forgot =
+        button === "addAgain" ? refusalOf(await ports.run("remove", alias)) : undefined
+      const refused = forgot ?? refusalOf(await ports.run(action, alias))
       if (refused) runs.set(alias, { kind: "failed", action, detail: refused })
       else runs.delete(alias)
     } catch (error) {

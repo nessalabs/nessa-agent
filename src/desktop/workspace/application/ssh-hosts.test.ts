@@ -199,6 +199,18 @@ describe("SSH hosts controller", () => {
     expect(ports.registrations).toHaveBeenCalled()
   })
 
+  it("adds again by forgetting the refused registration first, so add mints a new one", async () => {
+    const { hosts, ports } = setup()
+    await hosts.list()
+    await hosts.press("addAgain", "lab")
+    expect(
+      vi.mocked(ports.run).mock.calls.filter(([action]) => action !== "list"),
+    ).toEqual([
+      ["remove", "lab"],
+      ["add", "lab"],
+    ])
+  })
+
   it("asks the app's forward to retry by the host's gateway", async () => {
     const { hosts, ports } = setup()
     await hosts.sync()

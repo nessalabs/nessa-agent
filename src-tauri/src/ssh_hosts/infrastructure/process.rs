@@ -10,6 +10,7 @@ use std::time::Duration;
 const KILL_WAIT: Duration = Duration::from_secs(2);
 const QUIT_WAIT: Duration = Duration::from_secs(5);
 const OPEN_WAIT: Duration = Duration::from_secs(5);
+const OPEN_READY_WAIT: Duration = Duration::from_secs(90);
 
 pub type LoginPath = Arc<dyn Fn() -> Option<OsString> + Send + Sync>;
 pub type Emit = Arc<dyn Fn(ForwardWire) + Send + Sync>;
@@ -333,13 +334,51 @@ impl SshHosts {
     }
 
     pub fn open(&self, alias: &str) -> Result<(), String> {
+        use std::io::{BufRead, Read};
         self.close_open(alias);
-        let child = self
+        let mut child = self
             .command(&["open", alias])?
-            .stdout(Stdio::null())
-            .stderr(Stdio::null())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
             .spawn()
             .map_err(|error| format!("nessa host open could not start: {error}"))?;
+        let (ready, opened) = std::sync::mpsc::channel::<()>();
+        if let Some(stderr) = child.stderr.take() {
+            std::thread::spawn(move || {
+                for line in std::io::BufReader::new(stderr)
+                    .lines()
+                    .map_while(Result::ok)
+                {
+                    if line.contains(" is open at ") {
+                        let _ = ready.send(());
+                    }
+                }
+            });
+        }
+        let receipt = child.stdout.take().map(|mut stdout| {
+            std::thread::spawn(move || {
+                let mut text = String::new();
+                let _ = stdout.read_to_string(&mut text);
+                text
+            })
+        });
+        let started = nessa_timer::clock::os::now();
+        loop {
+            if opened.try_recv().is_ok() {
+                break;
+            }
+            if let Ok(Some(_)) = child.try_wait() {
+                let text = receipt
+                    .and_then(|reader| reader.join().ok())
+                    .unwrap_or_default();
+                return Err(open_refusal(&text));
+            }
+            if nessa_timer::clock::os::now() - started > OPEN_READY_WAIT {
+                end_open(child);
+                return Err("nessa host open did not open the browser in time.".into());
+            }
+            nessa_timer::clock::os::sleep(Duration::from_millis(50));
+        }
         let earlier = self
             .opens
             .lock()
@@ -369,6 +408,26 @@ impl Drop for SshHosts {
     }
 }
 
+fn open_refusal(text: &str) -> String {
+    let body = text
+        .trim()
+        .lines()
+        .rev()
+        .find(|line| line.starts_with('{'))
+        .and_then(|line| serde_json::from_str::<serde_json::Value>(line).ok());
+    let said = |key: &str| {
+        body.as_ref()
+            .and_then(|body| body.get(key))
+            .and_then(serde_json::Value::as_str)
+            .filter(|text| !text.is_empty())
+            .map(str::to_owned)
+    };
+    said("detail")
+        .or_else(|| said("advice"))
+        .or_else(|| said("refusal"))
+        .unwrap_or_else(|| "nessa host open ended without opening the browser.".into())
+}
+
 fn end_open(mut child: Child) {
     #[cfg(unix)]
     {
@@ -388,6 +447,24 @@ fn end_open(mut child: Child) {
 #[cfg(all(test, unix))]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_failed_open_names_its_receipt_s_reason() {
+        assert_eq!(
+            open_refusal(
+                "{\"ok\":false,\"refusal\":\"needs_auth\",\"detail\":\"Permission denied\"}\n"
+            ),
+            "Permission denied"
+        );
+        assert_eq!(
+            open_refusal("{\"ok\":false,\"refusal\":\"not_added\"}"),
+            "not_added"
+        );
+        assert_eq!(
+            open_refusal(""),
+            "nessa host open ended without opening the browser."
+        );
+    }
     use std::os::unix::fs::PermissionsExt;
 
     fn free_port() -> u16 {
