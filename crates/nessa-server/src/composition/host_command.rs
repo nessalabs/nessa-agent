@@ -11,8 +11,7 @@ mod compose {
         host_status, install, list_hosts, open_host, remove_host, Bundles, Kind, Registry,
     };
     use crate::host_client::domain::Cause;
-    use crate::host_client::entrypoint::arguments::BundleSource;
-    use crate::host_client::entrypoint::arguments::HostAction;
+    use crate::host_client::entrypoint::arguments::{BundleSource, HostAction};
     use crate::host_client::infrastructure::{
         ClockWaits, ConfigSshHosts, FileBundle, GatewayClaims, HostRunLock, LaptopRegistry,
         ProductReady, ReleaseBundle, SshHostLink, SystemBrowser, UnreachableRegistry,

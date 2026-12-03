@@ -1126,13 +1126,18 @@ test("a release builds the commit its tag names, not a branch of the same name",
     assert.match(match[1], /\.sha\b/, `checkout of ${match[1].trim()} is not a commit`)
 })
 
-test("publication requires the tag to exist and states the channel", () => {
+test("publication names the tagged or checked commit and states the channel", () => {
   // `gh release create` creates a missing tag from the default branch, which
   // would publish code nobody tagged; `--verify-tag` refuses instead. And
   // GitHub keeps pre-release apart from the tag's spelling, so an rc published
   // without the flag is an ordinary release — the one the updater serves.
   const workflow = readFileSync(".github/workflows/release.yml", "utf8")
-  assert.match(workflow, /gh release create "\$TAG" --draft --verify-tag/)
+  assert.match(workflow, /gh release create "\$TAG" --draft "\$\{where\[@\]\}"/)
+  assert.match(workflow, /where=\(--verify-tag\)/)
+  // Without a tag only an explicit commit is built, and the draft targets it,
+  // so publishing makes the tag on that commit and never on the default branch.
+  assert.match(workflow, /where=\(--target "\$SHA"\)/)
+  assert.match(workflow, /grep -Eq '\^\[0-9a-f\]\{40\}\$'/)
   assert.match(workflow, /\$\{PRERELEASE:\+--prerelease\}/)
   // A draft from a run before the channel was set is corrected rather than left.
   assert.match(workflow, /gh release edit "\$TAG" --prerelease=/)

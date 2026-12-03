@@ -10,6 +10,7 @@ pub struct ListenRecord {
     pub socket: Option<PathBuf>,
     pub tcp: String,
     pub pid: u32,
+    pub executable: Option<PathBuf>,
     pub started_at: u64,
 }
 
@@ -75,6 +76,7 @@ mod tests {
             socket: Some(PathBuf::from("/run/user/1/nessa/ab/gateway.sock")),
             tcp: "127.0.0.1:41000".into(),
             pid,
+            executable: Some(PathBuf::from("/home/a/.nessa/host/versions/0.2.0-ab/nessa")),
             started_at: 1,
         }
     }
@@ -93,6 +95,7 @@ mod tests {
             keys,
             [
                 "buildVersion",
+                "executable",
                 "gatewayId",
                 "pid",
                 "socket",

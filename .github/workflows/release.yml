@@ -57,9 +57,14 @@ on:
   workflow_call:
     inputs:
       tag:
-        description: "Existing release tag to build, e.g. v0.2.1"
+        description: "Release tag to build, e.g. v0.2.1"
         required: true
         type: string
+      sha:
+        description: "Commit to build when the tag does not exist yet"
+        required: false
+        type: string
+        default: ""
 
 # Least privilege by default. Only the job that writes the draft release asks
 # for more, and it is the only job holding a token that can.
@@ -86,6 +91,8 @@ jobs:
     outputs:
       tag: ${{ steps.resolve.outputs.tag }}
       sha: ${{ steps.resolve.outputs.sha }}
+      tagged: ${{ steps.resolve.outputs.tagged }}
+      build: ${{ steps.resolve.outputs.build }}
       version: ${{ steps.agree.outputs.version }}
       prerelease: ${{ steps.agree.outputs.prerelease }}
     steps:
@@ -97,12 +104,19 @@ jobs:
         # builds that commit. `actions/checkout` takes an unqualified name and
         # looks for a branch before a tag, so a branch called `v0.1.0` would be
         # what got built — and comparing versions cannot notice, because both
-        # commits can declare the same one. The tag must also already exist:
-        # `gh release create` will otherwise make one from the default branch
-        # at publication, which is a release of code nobody tagged.
+        # commits can declare the same one. The tag must also already exist,
+        # unless tag-release.yml names the commit itself: a workflow token may
+        # not create the tag (GitHub answers 403), so that draft carries the
+        # commit as its target and publishing the draft makes the tag there.
+        #
+        # Publishing that draft pushes the tag, which starts this workflow
+        # again. A release already published is never rebuilt, so that run
+        # stops here instead of building everything to be refused at the end.
         env:
           TAG: ${{ inputs.tag || github.ref_name }}
+          SHA_INPUT: ${{ inputs.sha || '' }}
           GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
         run: |
           set -euo pipefail
           # Checked before it is interpolated into an API path. `workflow_dispatch`
@@ -114,32 +128,54 @@ jobs:
             echo "Expected vMAJOR.MINOR.PATCH, optionally with a pre-release suffix."
             exit 1
           fi
+          published="$(gh release view "$TAG" --json isDraft --jq '.isDraft | not' 2>/dev/null || echo false)"
+          if [ "$published" = true ]; then
+            echo "${TAG} is already published; nothing to build."
+            printf 'build=false\n' >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
           object="$(gh api "repos/${GITHUB_REPOSITORY}/git/ref/tags/${TAG}" \
             --jq '.object.type + " " + .object.sha' 2>/dev/null || true)"
-          if [ -z "$object" ]; then
+          if [ -n "$object" ]; then
+            kind="${object%% *}"
+            sha="${object##* }"
+            # An annotated tag's ref points at the tag object, not the commit, and
+            # only `git/tags` dereferences one: `repos/.../commits/<tag object>`
+            # answers 422, which is how the first attempt at v0.1.0 died. A
+            # lightweight tag's ref already names the commit and is left alone.
+            if [ "$kind" = tag ]; then
+              sha="$(gh api "repos/${GITHUB_REPOSITORY}/git/tags/${sha}" --jq '.object.sha')"
+            fi
+            if [ -n "$SHA_INPUT" ] && [ "$SHA_INPUT" != "$sha" ]; then
+              echo "refs/tags/${TAG} is ${sha}, not the requested ${SHA_INPUT}."
+              exit 1
+            fi
+            tagged=true
+          elif printf '%s' "$SHA_INPUT" | grep -Eq '^[0-9a-f]{40}$'; then
+            sha="$SHA_INPUT"
+            tagged=false
+          else
             echo "No tag refs/tags/${TAG} in this repository."
             echo "Tag the commit you mean to release first; a branch of that name is not a tag."
             exit 1
           fi
-          kind="${object%% *}"
-          sha="${object##* }"
-          # An annotated tag's ref points at the tag object, not the commit, and
-          # only `git/tags` dereferences one: `repos/.../commits/<tag object>`
-          # answers 422, which is how the first attempt at v0.1.0 died. A
-          # lightweight tag's ref already names the commit and is left alone.
-          if [ "$kind" = tag ]; then
-            sha="$(gh api "repos/${GITHUB_REPOSITORY}/git/tags/${sha}" --jq '.object.sha')"
-          fi
-          printf 'tag=%s\n' "$TAG" >> "$GITHUB_OUTPUT"
-          printf 'sha=%s\n' "$sha" >> "$GITHUB_OUTPUT"
-          echo "refs/tags/${TAG} is ${sha}"
-      - uses: actions/checkout@v4
+          {
+            printf 'tag=%s\n' "$TAG"
+            printf 'sha=%s\n' "$sha"
+            printf 'tagged=%s\n' "$tagged"
+            printf 'build=true\n'
+          } >> "$GITHUB_OUTPUT"
+          echo "${TAG} builds ${sha} (tag exists: ${tagged})"
+      - if: steps.resolve.outputs.build == 'true'
+        uses: actions/checkout@v4
         with:
           ref: ${{ steps.resolve.outputs.sha }}
-      - uses: actions/setup-node@v4
+      - if: steps.resolve.outputs.build == 'true'
+        uses: actions/setup-node@v4
         with:
           node-version: 24
       - id: agree
+        if: steps.resolve.outputs.build == 'true'
         env:
           TAG: ${{ steps.resolve.outputs.tag }}
         run: |
@@ -159,6 +195,7 @@ jobs:
   updater-key:
     name: Updater key pairing
     needs: version
+    if: needs.version.outputs.build == 'true'
     runs-on: macos-latest
     # The pairing test finished in at most 2.6 minutes on those runs. Thirty
     # minutes covers a cold compile of the one test.
@@ -399,6 +436,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ needs.version.outputs.tag }}
+          SHA: ${{ needs.version.outputs.sha }}
+          TAGGED: ${{ needs.version.outputs.tagged }}
           VERSION: ${{ needs.version.outputs.version }}
           # Empty unless this is a pre-release, so `${PRERELEASE:+--prerelease}`
           # adds the flag only when it belongs.
@@ -435,11 +474,18 @@ jobs:
             absent)
               # `--verify-tag` because `gh release create` will otherwise make
               # the tag itself, from the default branch, for a release named
-              # after a tag that was never pushed. `--prerelease` because
+              # after a tag that was never pushed. With no tag yet the draft
+              # names the built commit as `--target`, so the tag publishing
+              # makes lands on exactly that commit. `--prerelease` because
               # GitHub keeps the channel apart from the name: an rc published
               # without it is an ordinary release, and the updater serves the
               # newest of those to every installed app.
-              gh release create "$TAG" --draft --verify-tag \
+              if [ "$TAGGED" = true ]; then
+                where=(--verify-tag)
+              else
+                where=(--target "$SHA")
+              fi
+              gh release create "$TAG" --draft "${where[@]}" \
                 ${PRERELEASE:+--prerelease} --title "Nessa $VERSION" \
                 --notes-file release-notes.md release-assets/*
               ;;
