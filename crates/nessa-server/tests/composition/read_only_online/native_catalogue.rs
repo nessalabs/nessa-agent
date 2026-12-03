@@ -1,4 +1,3 @@
-//! A real native product child follows grant-scoped catalogue changes.
 use super::fixtures::{Gateway, Setup};
 use nessa_device_client::{NativeDeviceSession, NativeProductCompletionKind, NativeProductSession};
 use serde_json::{json, Value};
@@ -39,8 +38,6 @@ fn check(product: &NativeProductSession, expected: &BTreeSet<String>) {
     assert!(observed.get("cursor").is_none());
 }
 
-/// Applies the one frame a durable change sends to what the client holds, and
-/// checks the rows held are `expected`.
 fn listed(
     product: &NativeProductSession,
     subscription: &str,

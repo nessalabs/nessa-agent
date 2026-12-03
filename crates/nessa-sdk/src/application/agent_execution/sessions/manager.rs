@@ -483,11 +483,6 @@ impl SessionManager {
         let waiter = CallerWaiter::CommittedSnapshot(self.id.clone());
         contain_caller_wake(waiter, async { self.evidence.lock().await.committed() }).await
     }
-    /// What `read` makes of the last snapshot acknowledged by storage, read
-    /// in place: [`Self::snapshot`] copies every invocation, and a caller
-    /// that wants a few facts from a long conversation should not pay for
-    /// that. `read` runs while this session's evidence is held, so it must
-    /// not wait on the session. `None` until evidence preparation.
     pub async fn read_snapshot<T>(&self, read: impl FnOnce(&SessionSnapshot) -> T) -> Option<T> {
         let waiter = CallerWaiter::CommittedSnapshot(self.id.clone());
         contain_caller_wake(waiter, async {

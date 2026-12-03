@@ -862,7 +862,6 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
     return request(connected)
   }
 
-  // List frames and archives run one at a time.
   let listing: Promise<unknown> = Promise.resolve()
   const inTurn = <T>(after: Promise<unknown>, work: () => Promise<T>) => {
     const turn = after.then(work, work)
@@ -976,7 +975,6 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
     emit({ kind: "session-removed", sessionId, revision })
   }
 
-  /** Applies a list: each row said again, and a session it does not name taken out. */
   const applyList = (result: ConversationListResult, clock: number): void => {
     const listed = new Set<string>()
     for (const row of result.conversations) {
@@ -992,7 +990,6 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
       if (listed.has(sessionId)) continue
       omittedAt.set(sessionId, Math.max(omittedAt.get(sessionId) ?? 0, clock))
       if (takenOut(sessionId)) continue
-      // This result was read before a later frame named the session.
       if ((namedAt.get(sessionId) ?? 0) > clock) continue
       remove(sessionId)
     }
@@ -1046,8 +1043,6 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
               )
               .map((row) => {
                 const renamed = crossedRenames.get(row.conversationId)
-                // Only while it is still the newest title: a later rename,
-                // here or elsewhere, may have come since.
                 const newest =
                   renaming.get(row.conversationId) === renamed ||
                   (!renaming.has(row.conversationId) &&
@@ -1110,8 +1105,6 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
             {
               list: (result) => {
                 if (!current()) return
-                // This frame names its rows now, before its turn. A writer
-                // still working from an older frame cannot take them out.
                 const clock = ++listClock
                 gatewayOffsetMs = options.clock.now() - result.serverNowMs
                 applyList(result, clock)
@@ -1636,7 +1629,6 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
       restore()
     })
   }
-  /** Opens every subscription this source keeps that is not open: the list, and each conversation followed. */
   const restore = () => {
     if (disposed || listeners.size === 0) return
     void openList("stream").catch(noop)

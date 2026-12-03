@@ -180,11 +180,6 @@ export interface WorkspaceState {
   readonly outbox: Readonly<Record<string, readonly TurnMessage[]>>
   /** Why a conversation a pane shows could not be read, by session. */
   readonly transcriptFailures: Readonly<Record<string, WorkspaceFailureReason>>
-  /**
-   * The sessions whose conversations were last on screen, most recent first,
-   * bounded (`retention.recentlyShown`): going back to one is instant while
-   * its conversation is kept (`model/retention.ts`).
-   */
   readonly recentlyShown: readonly string[]
   /**
    * Sessions the source removed, newest last, with the summary revision it
@@ -765,10 +760,6 @@ export function withTranscript(
   }
 }
 
-/**
- * The sessions on screen now first, then those shown before them, at most
- * `retention.recentlyShown`. The same list when it would not change.
- */
 function shownRecently(
   before: readonly string[],
   shown: ReadonlySet<string>,

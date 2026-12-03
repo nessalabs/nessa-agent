@@ -500,7 +500,6 @@ enum Batch {
         /// though `cursor` stays (`CommittedCursor::read_through`).
         read: Cursor,
     },
-    /// A list's frames, in order; none when nothing it holds changed.
     List(Vec<ConversationListed>),
     /// The catalog as `agents.list` answers it.
     Agents(Value),
@@ -720,7 +719,6 @@ struct Sent {
     /// not the view's cursor, which a read behind the view leaves where it
     /// was.
     read_through: Option<Cursor>,
-    /// How many list frames were sent.
     frames: u64,
 }
 

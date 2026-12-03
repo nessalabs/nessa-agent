@@ -18,7 +18,6 @@
 export const retention = {
   /** Conversations kept for sessions nothing on screen shows. */
   unshownConversations: 8,
-  /** Sessions remembered as last on screen, to keep their conversations first. */
   recentlyShown: 16,
   /** Conversations the open overview shows that are read and kept, at most. */
   overviewConversations: 24,

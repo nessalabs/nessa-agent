@@ -969,7 +969,6 @@ describe("what is kept of sessions no pane shows", () => {
     const held = hear(state)
     expect(Object.keys(held.transcripts)).toContain("s0")
     expect(Object.keys(held.transcripts)).not.toContain("s1")
-    // Let go, it is one of the rest again, kept first as the one on screen last.
     const released = sessionHeld(held, { sessionId: null })
     expect(shownSessionIds(released)).not.toContain("s0")
     expect(Object.keys(hear(released).transcripts)).toContain("s0")

@@ -166,12 +166,6 @@ export function listedFrame(value: unknown, archived: boolean): ConversationList
   return conversationListChange(value, archived)
 }
 
-/**
- * Folds a list subscription's frames into the list they add up to. A replay
- * collects into a list of its own, so what was held stays until the pass
- * that replaces it is whole. A pass's list is answered on its last frame,
- * newest first; earlier frames answer nothing.
- */
 export function listFold(): (
   frame: ConversationListChange,
 ) => ConversationListResult | undefined {

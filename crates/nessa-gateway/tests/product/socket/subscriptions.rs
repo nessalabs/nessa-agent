@@ -1898,9 +1898,6 @@ async fn list_frames_come_no_closer_than_the_reread_floor() {
     client.close().await;
 }
 
-/// Row L5: a catalogue larger than one frame replays in several, the first
-/// replacing and the last complete. After it, a change to one row is one
-/// frame naming only that row.
 #[tokio::test]
 async fn a_long_list_replays_in_frames_then_sends_only_what_changed() {
     use crate::conversation::application::{ConversationSummaries, MAX_LISTED_CONVERSATIONS};

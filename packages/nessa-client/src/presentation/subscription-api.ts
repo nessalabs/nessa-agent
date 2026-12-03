@@ -69,7 +69,6 @@ export type ViewSubscriptionHandlers = {
 }
 
 export type ListSubscriptionHandlers = {
-  /** Replace what is held with this list: every row, as each pass of the feed ends. */
   list(list: ConversationListResult): void
   /** Called once; nothing of the subscription follows. */
   ended(end: SubscriptionEnd): void

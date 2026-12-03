@@ -1,13 +1,3 @@
-//! A list subscription as a change feed (docs/state/services/gateway/list-feed.md,
-//! model `ListFeed.tla`). The first frame replaces what the client holds.
-//! After it, a pass reads only the rows of each catalogue changed past the
-//! revision it delivered through, the rows open here whose live facts may
-//! have moved, and the peer caches' rows when they changed, and sends the
-//! rows that differ from what it sent before. A pass that can no longer say
-//! what changed (a new store incarnation, a change in the catalogues the
-//! caller reaches, a reader under a policy that may move without a
-//! revision) reads every row and sends the difference.
-
 use super::target::envelope_bytes;
 use crate::conversation::application::{
     CatalogueHead, ChangeCursor, ChangePage, ConversationError, ConversationService, ListChange,
@@ -28,46 +18,31 @@ use nessa_protocol::product::generated::{
 use std::collections::{hash_map::DefaultHasher, HashMap, HashSet};
 use std::hash::{Hash, Hasher};
 
-/// Rows one store read takes.
 const PAGE_ROWS: usize = 256;
-/// Rows and removals one frame may carry, as the schema bounds them.
 const FRAME_ROWS: usize = 500;
 const FRAME_REMOVALS: usize = 1500;
-/// A pass whose catalogue changes incarnation while it reads starts over at
-/// most this many times before it is refused as unavailable.
 const PASS_ATTEMPTS: usize = 3;
 
-/// What one subscription delivered, so the next pass sends only what moved.
 pub(super) struct ListFeed {
     subscription_id: String,
-    /// Each catalogue's incarnation and the revision delivered through.
     marks: Vec<(Owner, CatalogueHead)>,
-    /// A digest of each row the client holds, by conversation id.
     held: HashMap<String, u64>,
-    /// The held rows that came from a peer cache.
     shared: HashSet<String>,
-    /// A peer cache changed since the shared rows were read.
     shared_moved: bool,
-    /// The conversations open here at the last pass.
     open: Vec<ConversationId>,
     started: bool,
 }
 
-/// What one pass read, before it is folded into the feed.
 struct Read {
     marks: Vec<(Owner, CatalogueHead)>,
     rows: Vec<ConversationSummary>,
     removed: Vec<String>,
-    /// Every local row listed now, on a pass that read them all.
     every: Option<HashSet<String>>,
-    /// Stored rows of the caller's that could not be read back.
     unreadable: usize,
 }
 
-/// The peer caches' rows, when they were read.
 struct Shared {
     rows: Vec<ConversationSummary>,
-    /// Every peer cache was read: a held shared row not among `rows` left.
     complete: bool,
 }
 
@@ -84,16 +59,10 @@ impl ListFeed {
         }
     }
 
-    /// A peer cache changed: the next pass reads the shared rows again.
     pub(super) fn shared_moved(&mut self) {
         self.shared_moved = true;
     }
 
-    /// One pass: the frames to send, in order, empty when nothing the client
-    /// holds changed. The feed moves only when the pass succeeds.
-    ///
-    /// # Errors
-    /// The listing's, the policy's and the peer cache's admission failures.
     pub(super) async fn pass(
         &mut self,
         state: &ProductRouteState,
@@ -232,9 +201,6 @@ impl ListFeed {
         Ok(frames)
     }
 
-    /// Each catalogue's rows past its mark, or every row when `every`.
-    /// `None` when a catalogue's incarnation is not the one marked, or moved
-    /// while its pages were read: the pass reads every row instead.
     async fn read_catalogues(
         &self,
         service: &ConversationService,
@@ -309,7 +275,6 @@ impl ListFeed {
     }
 }
 
-/// The owners a pass reads are the ones the feed holds marks for.
 fn same_owners(owners: &[Owner], marks: &[(Owner, CatalogueHead)]) -> bool {
     owners.len() == marks.len()
         && owners
@@ -317,10 +282,6 @@ fn same_owners(owners: &[Owner], marks: &[(Owner, CatalogueHead)]) -> bool {
             .all(|owner| marks.iter().any(|(marked, _)| marked == owner))
 }
 
-/// The chats a peer granted, from the peer cache, when Cedar's `owner.list`
-/// allows this caller that catalogue. Not the owner's list, or no cache: no
-/// rows. A cache that cannot be read is no rows and incomplete, so the rows
-/// held from it stay.
 async fn read_shared(
     state: &ProductRouteState,
     session: &AuthenticatedSession,
@@ -366,9 +327,6 @@ fn digest(row: &ConversationSummary) -> u64 {
     hasher.finish()
 }
 
-/// `rows` and `removed` cut into frames that each fit the socket's bound.
-/// Only the first says `replace`, and only the last says `complete`: the
-/// pass ends with it.
 fn frames(
     subscription_id: &str,
     replace: bool,

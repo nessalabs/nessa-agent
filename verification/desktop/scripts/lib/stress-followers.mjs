@@ -576,8 +576,6 @@ export class Follower {
       this.fail(
         `its view of the main conversation is not the one a read gives (read ${read?.transcriptState ?? "failed"} ${turns(read)}; view ${turns(this.view.frame?.view)})`,
       )
-    // The list is judged against the whole catalogue read now, not against
-    // the main conversation being in it: the run may have archived that one.
     const ids = (conversations) => JSON.stringify([...conversations].sort())
     const listed = async () => {
       try {

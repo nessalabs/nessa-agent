@@ -78,7 +78,6 @@ fn plan(seed: &mut u64) -> [Step; 6] {
 struct ExpectedCatalogue {
     main: String,
     active: BTreeSet<String>,
-    /// What the client holds after applying every frame so far.
     held: std::collections::BTreeMap<String, Value>,
 }
 
@@ -111,8 +110,6 @@ impl ExpectedCatalogue {
         assert_eq!(list["complete"], actual.len() == self.active.len());
     }
 
-    /// Applies one feed frame. Once a frame says the list is complete, the
-    /// rows held are exactly the granted ones, each once.
     fn frame(&mut self, frame: &Value, subscription: &str) {
         assert_eq!(frame["event"], "conversation.listed", "{frame}");
         let payload = &frame["payload"];
@@ -136,7 +133,6 @@ impl ExpectedCatalogue {
         }
     }
 
-    /// Applies `first` and every frame after it until the replay completes.
     async fn replay(&mut self, client: &mut Client, first: &Value, subscription: &str) {
         assert_eq!(first["payload"]["replace"], true, "{first}");
         self.frame(first, subscription);

@@ -2135,7 +2135,6 @@ fn list_result(listed: ConversationList, server_now_ms: u64) -> ConversationList
     }
 }
 
-/// One list row as the wire carries it.
 pub(super) fn wire_summary(
     entry: nessa_protocol::conversation::view::ConversationListEntry,
 ) -> ConversationSummary {

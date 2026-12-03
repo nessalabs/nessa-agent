@@ -1651,7 +1651,6 @@ export function conversationList(
   }
 }
 
-/** One `conversation.listed` frame of a list subscription, without its subscription id. */
 export type ConversationListChange = {
   replace: boolean
   conversations: ConversationSummary[]
@@ -1660,11 +1659,6 @@ export type ConversationListChange = {
   serverNowMs: number
 }
 
-/**
- * A list subscription's frame. Rows are checked as the list's are. A removed
- * id is a conversation id named once, and never also a row of the same frame:
- * a frame that both puts and takes out one conversation says two things.
- */
 export function conversationListChange(
   value: unknown,
   archived: boolean,
