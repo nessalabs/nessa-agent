@@ -7,7 +7,7 @@ use shepherd::{
 use std::io;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU32, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Condvar, Mutex};
 use tokio::sync::watch;
 
 pub struct KeptHelper {
@@ -24,6 +24,53 @@ struct KeptInner {
     pid: watch::Receiver<u32>,
     connected: AtomicU32,
     stop: watch::Sender<Option<Halt>>,
+    /// Set when the owner thread has finished leaving the process. The next
+    /// owner can adopt that process only after this one has let go of it.
+    left: Arc<Left>,
+}
+
+struct Left {
+    done: Mutex<bool>,
+    wake: Condvar,
+}
+
+impl Left {
+    fn new() -> Arc<Self> {
+        Arc::new(Self {
+            done: Mutex::new(false),
+            wake: Condvar::new(),
+        })
+    }
+
+    fn signal(&self) {
+        let mut done = self
+            .done
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        *done = true;
+        self.wake.notify_all();
+    }
+
+    fn wait(&self) {
+        let mut done = self
+            .done
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        while !*done {
+            done = self
+                .wake
+                .wait(done)
+                .unwrap_or_else(|poisoned| poisoned.into_inner());
+        }
+    }
+}
+
+struct LeftGuard(Arc<Left>);
+
+impl Drop for LeftGuard {
+    fn drop(&mut self) {
+        self.0.signal();
+    }
 }
 
 pub struct KeptHandle {
@@ -83,6 +130,7 @@ impl HelperChild for KeptHandle {
 
     fn release(&mut self) {
         let _ = self.inner.stop.send(Some(Halt::Leave));
+        self.inner.left.wait();
     }
 }
 
@@ -133,9 +181,12 @@ fn start(spec: &HelperSpawn, seen: Arc<AtomicU32>) -> io::Result<Arc<KeptInner>>
     let program = spec.program.clone();
     let socket = spec.socket.clone();
     let directory_for_service = directory.clone();
+    let left = Left::new();
+    let left_for_thread = Arc::clone(&left);
     std::thread::Builder::new()
         .name("terminal-helper-kept".into())
         .spawn(move || {
+            let _left = LeftGuard(left_for_thread);
             let runtime = match tokio::runtime::Builder::new_current_thread()
                 .enable_all()
                 .build()
@@ -157,6 +208,7 @@ fn start(spec: &HelperSpawn, seen: Arc<AtomicU32>) -> io::Result<Arc<KeptInner>>
         pid: pid_rx,
         connected: AtomicU32::new(0),
         stop: stop_tx,
+        left,
     }))
 }
 
