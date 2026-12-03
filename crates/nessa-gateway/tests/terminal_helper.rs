@@ -356,6 +356,66 @@ async fn a_restarted_gateway_adopts_the_helper_and_its_shells() {
 }
 
 #[tokio::test]
+async fn a_restart_adopts_the_size_and_title_the_helper_recorded() {
+    let dir = tempfile::tempdir().unwrap();
+    let socket = dir.path().join("helper.sock");
+    let program = PathBuf::from(env!("CARGO_BIN_EXE_terminal-helper-stub"));
+    let engine = SupervisedEngine::spawn_kept(socket, program.clone());
+    let hub = TerminalHub::new(
+        Some(Arc::clone(&engine) as Arc<dyn TerminalEngine>),
+        Arc::new(SystemTerminalClock),
+    );
+    let owner = TerminalOwner {
+        organization: "org".into(),
+        principal: "ada".into(),
+    };
+    let (link, mut signals) = hub.connect(owner.clone());
+    let entry = link
+        .open(request(dir.path(), "named"), PathBuf::from("/bin/sh"))
+        .unwrap();
+    link.attach(&entry.id, "pane", GridSize { cols: 80, rows: 24 })
+        .unwrap();
+    link.fit(
+        &entry.id,
+        "pane",
+        GridSize {
+            cols: 120,
+            rows: 30,
+        },
+    )
+    .unwrap();
+    assert!(output_containing(&mut signals, "120x30")
+        .await
+        .contains("120x30"));
+    link.rename(&entry.id, "logs".into()).unwrap();
+    let id = entry.id;
+    drop(signals);
+    drop(link);
+    drop(hub);
+    drop(engine);
+    let engine = SupervisedEngine::spawn_kept(dir.path().join("helper.sock"), program);
+    let hub = TerminalHub::new(
+        Some(Arc::clone(&engine) as Arc<dyn TerminalEngine>),
+        Arc::new(SystemTerminalClock),
+    );
+    assert!(hub.restore_when_ready(Duration::from_secs(30)));
+    let (link, _signals) = hub.connect(owner.clone());
+    let listed = link.list().unwrap();
+    let row = listed.iter().find(|row| row.id == id).unwrap();
+    assert_eq!(row.title, "logs");
+    assert_eq!(
+        hub.size_of(&owner, &id),
+        Some((
+            None,
+            GridSize {
+                cols: 120,
+                rows: 30
+            }
+        ))
+    );
+}
+
+#[tokio::test]
 async fn closing_a_shell_reaps_it_and_drops_the_row() {
     let dir = tempfile::tempdir().unwrap();
     let (engine, socket) = helper(dir.path());

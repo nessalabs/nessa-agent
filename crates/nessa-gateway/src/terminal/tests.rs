@@ -855,6 +855,7 @@ struct SnapshotEngine {
     omitted: Mutex<Vec<String>>,
     starts: std::sync::atomic::AtomicUsize,
     hook: Mutex<Option<ipc::InventoryHook>>,
+    refuse_rename: std::sync::atomic::AtomicBool,
 }
 
 impl TerminalEngine for SnapshotEngine {
@@ -891,6 +892,21 @@ impl TerminalEngine for SnapshotEngine {
         _events: Arc<dyn EngineEvents>,
     ) -> Result<Box<dyn RunningTerminal>, TerminalError> {
         Ok(Box::new(Idle))
+    }
+
+    fn rename_session(&self, id: &str, title: &str) -> Result<(), TerminalError> {
+        if self.refuse_rename.load(std::sync::atomic::Ordering::SeqCst) {
+            return Err(TerminalError::Unavailable);
+        }
+        let mut sessions = self.sessions.lock().unwrap();
+        let Some(session) = sessions.iter_mut().find(|session| session.id == id) else {
+            return Err(TerminalError::Unavailable);
+        };
+        let Some(identity) = session.spec.identity.as_mut() else {
+            return Err(TerminalError::Unavailable);
+        };
+        identity.title = title.to_owned();
+        Ok(())
     }
 }
 
@@ -972,6 +988,7 @@ fn an_inventory_snapshot_registers_rows_before_resume_starts_anything() {
         omitted: Mutex::new(vec!["t_held".into()]),
         starts: std::sync::atomic::AtomicUsize::new(0),
         hook: Mutex::new(None),
+        refuse_rename: std::sync::atomic::AtomicBool::new(false),
     });
     let hub = TerminalHub::with_resume(
         Some(engine.clone()),
@@ -1016,6 +1033,76 @@ fn an_inventory_snapshot_registers_rows_before_resume_starts_anything() {
         .is_some());
     assert!(listed.iter().all(|entry| entry.id != "t_exited"));
     assert!(store.saved().iter().all(|saved| saved.id != "t_live"));
+}
+
+#[test]
+fn a_later_snapshot_replaces_the_size_and_the_title() {
+    let mut session = described(
+        "t_live",
+        ipc::SessionLife::Running,
+        ipc::InventoryResume::Unset,
+    );
+    let engine = Arc::new(SnapshotEngine {
+        sessions: Mutex::new(vec![session.clone()]),
+        omitted: Mutex::new(Vec::new()),
+        starts: std::sync::atomic::AtomicUsize::new(0),
+        hook: Mutex::new(None),
+        refuse_rename: std::sync::atomic::AtomicBool::new(false),
+    });
+    let hub = TerminalHub::new(Some(engine.clone()), Arc::new(Fixed));
+    let hook = engine.hook.lock().unwrap().clone().unwrap();
+    hook(vec![session.clone()], Vec::new());
+    assert_eq!(
+        hub.size_of(&owner("ana"), "t_live"),
+        Some((None, size(80, 24)))
+    );
+    assert_eq!(hub.list(&owner("ana"))[0].title, "t_live");
+    session.spec.size = size(120, 30);
+    session.spec.identity.as_mut().unwrap().title = "logs".into();
+    hook(vec![session], Vec::new());
+    assert_eq!(
+        hub.size_of(&owner("ana"), "t_live"),
+        Some((None, size(120, 30)))
+    );
+    assert_eq!(hub.list(&owner("ana"))[0].title, "logs");
+}
+
+#[test]
+fn a_rename_the_record_refuses_leaves_the_row() {
+    let session = described(
+        "t_live",
+        ipc::SessionLife::Running,
+        ipc::InventoryResume::Unset,
+    );
+    let engine = Arc::new(SnapshotEngine {
+        sessions: Mutex::new(vec![session.clone()]),
+        omitted: Mutex::new(Vec::new()),
+        starts: std::sync::atomic::AtomicUsize::new(0),
+        hook: Mutex::new(None),
+        refuse_rename: std::sync::atomic::AtomicBool::new(true),
+    });
+    let hub = TerminalHub::new(Some(engine.clone()), Arc::new(Fixed));
+    let hook = engine.hook.lock().unwrap().clone().unwrap();
+    hook(vec![session], Vec::new());
+    assert_eq!(
+        hub.rename(&owner("ana"), "t_live", "logs".into()),
+        Err(TerminalError::Unavailable)
+    );
+    assert_eq!(hub.list(&owner("ana"))[0].title, "t_live");
+    engine
+        .refuse_rename
+        .store(false, std::sync::atomic::Ordering::SeqCst);
+    hub.rename(&owner("ana"), "t_live", "logs".into()).unwrap();
+    assert_eq!(hub.list(&owner("ana"))[0].title, "logs");
+    assert_eq!(
+        engine.sessions.lock().unwrap()[0]
+            .spec
+            .identity
+            .as_ref()
+            .unwrap()
+            .title,
+        "logs"
+    );
 }
 
 #[test]

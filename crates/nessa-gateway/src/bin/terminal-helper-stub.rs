@@ -225,7 +225,31 @@ mod unix_stub {
                 fanout(id, views, &text)
             }
             HelperMessage::Resize { id, cols, rows } => {
+                if let Some(size) =
+                    nessa_gateway::terminal::GridSize::new(u64::from(cols), u64::from(rows))
+                {
+                    if let Some(shell) = shells
+                        .lock()
+                        .unwrap_or_else(|poisoned| poisoned.into_inner())
+                        .get_mut(&id)
+                    {
+                        shell.spec.size = size;
+                    }
+                }
                 fanout(id, views, &format!("{cols}x{rows}"))
+            }
+            HelperMessage::Rename { id, title } => {
+                let mut shells = shells
+                    .lock()
+                    .unwrap_or_else(|poisoned| poisoned.into_inner());
+                let Some(identity) = shells
+                    .get_mut(&id)
+                    .and_then(|shell| shell.spec.identity.as_mut())
+                else {
+                    return Vec::new();
+                };
+                identity.title = title;
+                vec![HelperMessage::Renamed { id }]
             }
             HelperMessage::Close { id } => {
                 reap(guardian, shells, &id);

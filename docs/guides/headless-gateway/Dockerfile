@@ -27,6 +27,7 @@ RUN useradd --create-home --shell /bin/bash --uid 10001 nessa \
     && mkdir -p /data /workspace /opt/nessa/bin \
     && chown nessa:nessa /data /workspace
 COPY --from=build /src/target/release/nessa /usr/local/bin/nessa
+COPY --from=build /src/target/release/nessa-terminal-helper /usr/local/bin/nessa-terminal-helper
 COPY docs/guides/headless-gateway/nessa-gateway-bootstrap /opt/nessa/bin/nessa-gateway-bootstrap
 RUN chmod 0755 /opt/nessa/bin/nessa-gateway-bootstrap
 USER nessa

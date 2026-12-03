@@ -49,7 +49,13 @@ binary, `nessa-terminal-helper`, is the only image that links
 `libghostty-vt`. The server build does not. Packaging builds that binary in
 its own cargo invocation and places it beside `nessa`. One cargo command
 that builds both unifies features and would link the archive into `nessa`.
-A missing helper is `terminal_unavailable`.
+The file beside `nessa` is the one the final image runs. A stage that
+builds the helper and a later stage that copies only `nessa` leaves the
+server looking beside itself and finding nothing, and terminals stay
+unavailable. The headless image copies both into `/usr/local/bin`. The
+desktop and host runtime assembler copies the helper when that build
+enables terminals. A runtime that does not enable terminals does not
+install the helper. A missing helper is `terminal_unavailable`.
 
 The server composition starts one Shepherd service named `terminal-helper`,
 with `ServiceOptions::kept`, records under `<namespace>/terminals/kept`,
@@ -125,8 +131,10 @@ start it. `Open` for an id the helper still has is refused: nothing is
 spawned, and the existing session is not finished.
 
 Each described row carries the owner (organization and principal), the
-list fields the hub shows, the size, life, program status, and the resume
-command. A command the helper has not been told about is not a forget, so
+list fields the hub shows, the size, the title, life, program status, and
+the resume command. The size is the one the pump was last given, and the
+title is the one the record holds now. A command the helper has not been
+told about is not a forget, so
 a server that already kept one leaves it. A forget with no server
 connected is its own value and clears that command when the row is
 registered. The gateway does not spawn to rebuild that list. A frame that
@@ -146,6 +154,16 @@ file. If that write does not land, the file stays, so a later snapshot
 cannot recreate it. The record is inserted before the session thread can
 report, and storing the pump afterwards does not mark the session
 running again.
+
+A resize and a rename are changes to that same record. The helper writes
+`spec.size` in the step that gives the pump the new fit, and only when a
+pump can take it. A fit the pump cannot take leaves the recorded size.
+The helper writes `spec.identity.title` before it reports the rename. The
+server changes the row, and the saved resume file, only after that report.
+A rename the record did not take leaves both. The snapshot copies the
+spec, so the next server adopts the size and the title the session has
+now. Nothing is queued on the socket to replay a resize or a rename the
+record already holds.
 
 An inventory row whose program has already exited is the program-exit row.
 The gateway is not freezing, so it drops that id's OSC 7577 record and does
@@ -265,7 +283,7 @@ does not adopt it. A server exit is not that loss.
 | H2 | Starting | `Ready` and an empty inventory | Ready | Opens are admitted to this generation |
 | H3 | Ready | `Open` | Session Starting | The model and the 7501 scanner are created only in the helper. Cedar already allowed the person |
 | H4 | Session Starting | `Opened` | Running | The gateway does not keep the process id. Only this thread writes query replies |
-| H5 | Running | Input, resize, history, a second view | Running | `Resize` is sent for the size owner's fit, including a later box change. Frames stay row frames, 16 ms / 48 KiB |
+| H5 | Running | Input, resize, history, a second view | Running | `Resize` is sent for the size owner's fit, including a later box change. The helper records that size when the pump takes it. Frames stay row frames, 16 ms / 48 KiB |
 | H6 | Running | View queue cannot take the batch, or the socket would block | Running | That view's unsent batch stays. The next tick sends a full frame. `saturated` is sent only when `try_send` fails. The pump does not block |
 | H7 | Running | Program exits | Ended | Views get `Exit`. Guardian reaps the shell. A resume record is dropped unless the gateway is freezing |
 | H8 | Running | Caught panic in `drive` | Ended | Hub is told, views get `Error` and `Exit`, then `finish()` runs. Helper stays Ready |
@@ -287,6 +305,8 @@ does not adopt it. A server exit is not that loss.
 | H24 | Ready, or the socket is being replaced | Person closes a session | Row stays, or the row is gone | The row is gone only after the helper record no longer has the session. A close the record did not take fails and leaves the row |
 | H25 | Ready, program has a saved command | Person forgets it | File stays, or the file is gone | The file is removed only after the helper record says `Forgotten`. A forget the record did not take leaves the file |
 | H26 | Session starting | The program exits before the pump is stored | Exited on the record | The snapshot says exited. Storing the pump does not put `Running` back |
+| H27 | Running | The size owner's fit changes | Running | The helper writes `spec.size` and resizes the PTY in that step. A fit the pump cannot take leaves the recorded size. The next snapshot carries the recorded size |
+| H28 | Running, or the session is still on the record | The person renames it | The title is the new one, or it is unchanged | The helper writes `identity.title` before the server changes the row or the saved file. A rename the record did not take leaves both. The next snapshot carries the title the record holds |
 
 ## Invariants
 
@@ -297,6 +317,9 @@ does not adopt it. A server exit is not that loss.
 | A server exit does not kill the helper or its shells, and the next server does not start those shells again. | The socket closes before `Leave`, and `Leave` sends no `Close`. The launch spec has no parent pid. A refused connection is not a readiness error. `resume_saved` runs after the rows exist and opens only an id that is absent and not already exited. An omitted id is not absent. `Open` of a live id is refused and does not finish it. |
 | A fact the helper has recorded is in the snapshot or in a frame after `Ready`, and the row exists before that frame is read. | The record is written before any send. The outbox is published only after `Ready` and the snapshot are queued. The reader registers rows before it signals ready and before it reads the next frame. A resume command the helper was not told about does not clear one the server kept. A recorded forget does. |
 | A close or a forget the helper record did not take is not success. | The server drops a row only after the record drops the session, or when the snapshot no longer has that id. The server removes a saved file for a live session only after the record says `Forgotten`. The record exists before the session thread can report, and a later pump store does not mark it running. |
+| The snapshot's size and title are the ones the helper last recorded. | `Resize` writes `spec.size` when the pump takes it. `Rename` writes `identity.title` before `Renamed`. Inventory copies `spec`. A new row and a row reconciled from the snapshot take that size and that title. |
+| A rename the helper record did not take is not success. | The server changes the row and the saved file only after `Renamed`. An engine with no helper record reports success, as a close with no record does. |
+| A terminals build installs the helper beside `nessa`. | The headless image copies both into `/usr/local/bin`. The desktop and host assembler copies the helper when it builds with terminals. The server resolves the sibling of its own executable unless `NESSA_TERMINAL_HELPER` names the program. |
 | A session that does not fit in one frame fails that session's inventory in the open. | Its id is on the completing page's omitted list. `done` with an empty page and an empty omitted list is the zero-session inventory only. |
 | A frame that cannot be encoded ends that session. | The writer reports the failure for that id and keeps writing other sessions. It does not drop the frame and continue as if the write had landed. |
 | While the server is gone, the helper keeps reading every PTY into the same model. | The session thread does not wait on the socket. Frames are dropped. The model is not rebuilt. |
@@ -367,6 +390,23 @@ owner.
   exit in that gap, the exit finds no record, and the insert then
   publishes `Running`. The next server adopts a program that has already
   ended.
+- **Remember the latest resize and the latest rename on the server and
+  send them again after adopt.** That is a second log. A resize the helper
+  already applied is sent again, and a rename the helper never recorded
+  looks done because the row already shows it. The record is the log, and
+  the snapshot carries the value it holds.
+- **Queue a resize or a rename on the socket until the next server.** The
+  socket has no reader while the server is away. A queue beside the record
+  can drop the next change of the same shape. The record holds the current
+  size and the current title.
+- **Leave the current size and title only on the saved resume file.** A
+  live session is restored from the helper record. That file is the
+  program to start again after an exit. A shell the helper still has would
+  come back under the size and the title from open.
+- **Copy only `nessa` into the final image and point
+  `NESSA_TERMINAL_HELPER` at a path the image does not contain.** The
+  server then reports terminals unavailable. The helper that was built
+  for that image is installed beside `nessa`.
 
 ## Consequences
 
@@ -412,6 +452,12 @@ attached again after the inventory is complete. Also try to falsify a
 close or a forget that succeeds while the helper record still has the
 old life or the old resume command, a started row the snapshot no longer
 has, and an exit that lands before the pump is stored and is then
-published as running. Do not review the
+published as running. Also try to falsify a resize the pump applied
+while the next snapshot still carries the size from open, a rename the
+row shows while the next snapshot still carries the title from open, and
+a terminals image whose final stage has `nessa` and not the helper beside
+it. Do not review the
 size-owner rules except where a reconnect would create a second owner or a
-second model. The state model does not yet check the frame budget.
+second model. The state model does not yet check the frame budget, and it
+does not check the recorded size or title. The helper tests are that
+evidence.

@@ -65,6 +65,13 @@ pub enum HelperMessage {
     Closed {
         id: String,
     },
+    Rename {
+        id: String,
+        title: String,
+    },
+    Renamed {
+        id: String,
+    },
     ForgetResume {
         id: String,
     },
@@ -147,6 +154,8 @@ pub fn session_id(message: &HelperMessage) -> Option<&str> {
         | HelperMessage::History { id, .. }
         | HelperMessage::Close { id }
         | HelperMessage::Closed { id }
+        | HelperMessage::Rename { id, .. }
+        | HelperMessage::Renamed { id }
         | HelperMessage::ForgetResume { id }
         | HelperMessage::Saturated { id, .. }
         | HelperMessage::Output { id, .. }

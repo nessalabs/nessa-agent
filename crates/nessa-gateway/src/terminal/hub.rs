@@ -599,6 +599,31 @@ impl TerminalHub {
             self.program_status_changed(&session.id, Some(status.clone()));
         }
         self.apply_resume(&session.id, session);
+        self.apply_recorded_fit(session);
+    }
+
+    fn apply_recorded_fit(&self, session: &ipc::InventorySession) {
+        let mut hub = self.lock();
+        let Some(live) = hub
+            .terminals
+            .iter_mut()
+            .find(|live| live.entry.id == session.id)
+        else {
+            return;
+        };
+        live.size = session.spec.size;
+        let Some(identity) = &session.spec.identity else {
+            return;
+        };
+        if live.entry.title == identity.title {
+            return;
+        }
+        live.entry.title = identity.title.clone();
+        let owner = live.owner.clone();
+        let listed = matches!(live.running, Process::Started(_));
+        if listed {
+            self.announce(&mut hub, &owner);
+        }
     }
 
     fn apply_resume(&self, id: &str, session: &ipc::InventorySession) {
@@ -933,18 +958,32 @@ impl TerminalHub {
         id: &str,
         title: String,
     ) -> Result<(), TerminalError> {
-        let mut hub = self.lock();
-        let live = hub
-            .terminals
-            .iter_mut()
-            .find(|live| live.entry.id == id && &live.owner == owner)
-            .ok_or(TerminalError::NotFound)?;
-        if live.entry.title == title {
-            return Ok(());
+        {
+            let hub = self.lock();
+            let live = hub
+                .terminals
+                .iter()
+                .find(|live| live.entry.id == id && &live.owner == owner)
+                .ok_or(TerminalError::NotFound)?;
+            if live.entry.title == title {
+                return Ok(());
+            }
         }
-        live.entry.title = title;
-        self.announce(&mut hub, owner);
-        drop(hub);
+        if let Some(engine) = &self.engine {
+            engine.rename_session(id, &title)?;
+        }
+        {
+            let mut hub = self.lock();
+            let live = hub
+                .terminals
+                .iter_mut()
+                .find(|live| live.entry.id == id && &live.owner == owner)
+                .ok_or(TerminalError::NotFound)?;
+            if live.entry.title != title {
+                live.entry.title = title;
+                self.announce(&mut hub, owner);
+            }
+        }
         // A kept terminal comes back under the name it has now.
         if let Some(resume) = &self.resume {
             let _writing = resume.writing();

@@ -83,6 +83,13 @@ pub trait TerminalEngine: Send + Sync {
         Ok(())
     }
 
+    /// Write `title` onto the helper record. `Ok` means there is no helper
+    /// record to update, or the record now holds `title`.
+    fn rename_session(&self, id: &str, title: &str) -> Result<(), TerminalError> {
+        let _ = (id, title);
+        Ok(())
+    }
+
     /// A session the helper already has. Does not spawn.
     fn bind(
         &self,

@@ -497,7 +497,14 @@ fn dispatch(
         HelperMessage::Input { id, bytes } => send(sessions, &id, PumpCommand::Input(bytes)),
         HelperMessage::Resize { id, cols, rows } => {
             if let Some(size) = super::GridSize::new(u64::from(cols), u64::from(rows)) {
-                send(sessions, &id, PumpCommand::Resize(size));
+                if record_resize(sessions, &id, size) {
+                    send(sessions, &id, PumpCommand::Resize(size));
+                }
+            }
+        }
+        HelperMessage::Rename { id, title } => {
+            if record_title(sessions, &id, title) {
+                outbox.push(Item::Control(HelperMessage::Renamed { id }));
             }
         }
         HelperMessage::History {
@@ -573,6 +580,34 @@ fn store_pump(sessions: &Mutex<HashMap<String, Record>>, id: &str, pump: Session
     }
 }
 
+fn record_resize(
+    sessions: &Mutex<HashMap<String, Record>>,
+    id: &str,
+    size: super::GridSize,
+) -> bool {
+    let mut records = pumps(sessions);
+    let Some(record) = records.get_mut(id) else {
+        return false;
+    };
+    if record.pump.is_none() {
+        return false;
+    }
+    record.spec.size = size;
+    true
+}
+
+fn record_title(sessions: &Mutex<HashMap<String, Record>>, id: &str, title: String) -> bool {
+    let mut records = pumps(sessions);
+    let Some(record) = records.get_mut(id) else {
+        return false;
+    };
+    let Some(identity) = record.spec.identity.as_mut() else {
+        return false;
+    };
+    identity.title = title;
+    true
+}
+
 fn send(sessions: &Mutex<HashMap<String, Record>>, id: &str, command: PumpCommand) {
     if let Some(record) = pumps(sessions).get(id) {
         if let Some(pump) = &record.pump {
@@ -583,7 +618,10 @@ fn send(sessions: &Mutex<HashMap<String, Record>>, id: &str, command: PumpComman
 
 #[cfg(test)]
 mod record_order {
-    use super::{begin_record, store_pump, HelperEvents, Link, LinkSlot, SessionLife};
+    use super::{
+        begin_record, inventory, record_resize, record_title, store_pump, HelperEvents,
+        HelperMessage, Link, LinkSlot, SessionLife,
+    };
     use crate::terminal::{EngineEvents, GridSize, TerminalKind};
     use std::collections::HashMap;
     use std::path::PathBuf;
@@ -617,5 +655,70 @@ mod record_order {
         let life = records.lock().unwrap().get("t").unwrap().life.clone();
         assert_eq!(life, SessionLife::Exited { status: Some(9) });
         assert!(records.lock().unwrap().get("t").unwrap().pump.is_some());
+    }
+
+    fn spec(title: Option<&str>) -> crate::terminal::StartSpec {
+        crate::terminal::StartSpec {
+            folder: PathBuf::from("/tmp"),
+            shell: PathBuf::from("/bin/sh"),
+            kind: TerminalKind::Shell,
+            size: GridSize { cols: 80, rows: 24 },
+            resume_token: None,
+            resume: None,
+            identity: title.map(|title| crate::terminal::SessionIdentity {
+                organization: "org".into(),
+                principal: "ada".into(),
+                request_id: "r".into(),
+                title: title.into(),
+                channel_id: None,
+                conversation_id: None,
+                runs_on: "here".into(),
+                started_at_ms: 1,
+            }),
+        }
+    }
+
+    fn recorded_size(records: &Arc<Mutex<HashMap<String, super::Record>>>) -> GridSize {
+        let pages = inventory(1, records);
+        let HelperMessage::Inventory { sessions, .. } = &pages[0] else {
+            panic!("snapshot");
+        };
+        sessions[0].spec.size
+    }
+
+    #[test]
+    fn a_resize_the_pump_has_not_taken_leaves_the_recorded_size() {
+        let records = Arc::new(Mutex::new(HashMap::new()));
+        assert!(begin_record(&records, "t", spec(None)));
+        let next = GridSize {
+            cols: 120,
+            rows: 30,
+        };
+        assert!(!record_resize(&records, "t", next));
+        assert_eq!(recorded_size(&records), GridSize { cols: 80, rows: 24 });
+        store_pump(&records, "t", super::SessionPump::inert());
+        assert!(record_resize(&records, "t", next));
+        assert_eq!(recorded_size(&records), next);
+    }
+
+    #[test]
+    fn a_rename_writes_the_title_the_next_snapshot_carries() {
+        let records = Arc::new(Mutex::new(HashMap::new()));
+        assert!(begin_record(&records, "t", spec(Some("shell"))));
+        assert!(!record_title(&records, "missing", "logs".into()));
+        assert!(record_title(&records, "t", "logs".into()));
+        let pages = inventory(1, &records);
+        let HelperMessage::Inventory { sessions, .. } = &pages[0] else {
+            panic!("snapshot");
+        };
+        let session = sessions.iter().find(|session| session.id == "t").unwrap();
+        assert_eq!(
+            session
+                .spec
+                .identity
+                .as_ref()
+                .map(|identity| identity.title.as_str()),
+            Some("logs")
+        );
     }
 }

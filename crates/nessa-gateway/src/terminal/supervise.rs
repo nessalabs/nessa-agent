@@ -169,6 +169,7 @@ struct State {
     pending: HashMap<String, Arc<OpenWait>>,
     closing: HashMap<String, Arc<OpenWait>>,
     forgetting: HashMap<String, Arc<OpenWait>>,
+    renaming: HashMap<String, Arc<OpenWait>>,
     inventory: Vec<InventorySession>,
     omitted: Vec<String>,
     peer: u32,
@@ -245,6 +246,7 @@ impl SupervisedEngine {
                 pending: HashMap::new(),
                 closing: HashMap::new(),
                 forgetting: HashMap::new(),
+                renaming: HashMap::new(),
                 inventory: Vec::new(),
                 omitted: Vec::new(),
                 peer: 0,
@@ -388,14 +390,31 @@ impl TerminalEngine for SupervisedEngine {
     }
 
     fn close_session(&self, id: &str) -> Result<super::SessionClose, TerminalError> {
-        self.supervisor
-            .request(id, HelperMessage::Close { id: id.to_owned() }, false)?;
+        self.supervisor.request(
+            id,
+            HelperMessage::Close { id: id.to_owned() },
+            WaitOn::Close,
+        )?;
         Ok(super::SessionClose::Confirmed)
     }
 
     fn forget_resume(&self, id: &str) -> Result<(), TerminalError> {
-        self.supervisor
-            .request(id, HelperMessage::ForgetResume { id: id.to_owned() }, true)
+        self.supervisor.request(
+            id,
+            HelperMessage::ForgetResume { id: id.to_owned() },
+            WaitOn::Forget,
+        )
+    }
+
+    fn rename_session(&self, id: &str, title: &str) -> Result<(), TerminalError> {
+        self.supervisor.request(
+            id,
+            HelperMessage::Rename {
+                id: id.to_owned(),
+                title: title.to_owned(),
+            },
+            WaitOn::Rename,
+        )
     }
 
     fn on_inventory(&self, hook: InventoryHook) {
@@ -523,6 +542,23 @@ impl RunningTerminal for RemoteTerminal {
     }
 }
 
+#[derive(Clone, Copy)]
+enum WaitOn {
+    Close,
+    Forget,
+    Rename,
+}
+
+impl State {
+    fn waits(&mut self, wait: WaitOn) -> &mut HashMap<String, Arc<OpenWait>> {
+        match wait {
+            WaitOn::Close => &mut self.closing,
+            WaitOn::Forget => &mut self.forgetting,
+            WaitOn::Rename => &mut self.renaming,
+        }
+    }
+}
+
 impl Supervisor {
     fn lock(&self) -> std::sync::MutexGuard<'_, State> {
         self.state
@@ -530,7 +566,7 @@ impl Supervisor {
             .unwrap_or_else(|poisoned| poisoned.into_inner())
     }
 
-    fn request(&self, id: &str, message: HelperMessage, forget: bool) -> Result<(), TerminalError> {
+    fn request(&self, id: &str, message: HelperMessage, wait: WaitOn) -> Result<(), TerminalError> {
         let pending = Arc::new(OpenWait {
             result: Mutex::new(None),
             done: Condvar::new(),
@@ -540,21 +576,13 @@ impl Supervisor {
             let Some(writer) = state.writer.clone() else {
                 return Err(TerminalError::Unavailable);
             };
-            let waits = if forget {
-                &mut state.forgetting
-            } else {
-                &mut state.closing
-            };
-            waits.insert(id.to_owned(), Arc::clone(&pending));
+            state
+                .waits(wait)
+                .insert(id.to_owned(), Arc::clone(&pending));
             writer.push_control(message)
         };
         if !queued {
-            let mut state = self.lock();
-            if forget {
-                state.forgetting.remove(id);
-            } else {
-                state.closing.remove(id);
-            }
+            self.lock().waits(wait).remove(id);
             return Err(TerminalError::Unavailable);
         }
         pending
@@ -584,14 +612,19 @@ impl Supervisor {
     }
 
     fn fail_waits(&self) {
-        let (closing, forgetting) = {
+        let (closing, forgetting, renaming) = {
             let mut state = self.lock();
             (
                 std::mem::take(&mut state.closing),
                 std::mem::take(&mut state.forgetting),
+                std::mem::take(&mut state.renaming),
             )
         };
-        for waiter in closing.into_values().chain(forgetting.into_values()) {
+        for waiter in closing
+            .into_values()
+            .chain(forgetting.into_values())
+            .chain(renaming.into_values())
+        {
             waiter.finish(Err("terminal helper stopped".into()));
         }
     }
@@ -1205,6 +1238,11 @@ impl Supervisor {
             }
             HelperMessage::Closed { id } => {
                 if let Some(waiter) = self.lock().closing.remove(&id) {
+                    waiter.finish(Ok(()));
+                }
+            }
+            HelperMessage::Renamed { id } => {
+                if let Some(waiter) = self.lock().renaming.remove(&id) {
                     waiter.finish(Ok(()));
                 }
             }
