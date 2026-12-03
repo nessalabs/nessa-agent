@@ -249,7 +249,9 @@ fn serve(
             .spawn(move || write_frames(writer, generation, writing, pumps))
             .ok();
         outbox.push(Item::Control(HelperMessage::Ready));
-        outbox.push(Item::Control(inventory(&records)));
+        for page in inventory(generation, &records) {
+            outbox.push(Item::Control(page));
+        }
         let mut reader = BufReader::new(stream);
         let mut views: HashMap<String, Vec<ViewKey>> = HashMap::new();
         while let Ok(envelope) = ipc::read_frame(&mut reader) {
@@ -275,12 +277,13 @@ fn serve(
     }
 }
 
-fn inventory(records: &Mutex<HashMap<String, Record>>) -> HelperMessage {
+fn inventory(generation: u64, records: &Mutex<HashMap<String, Record>>) -> Vec<HelperMessage> {
     let records = records
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner());
-    HelperMessage::Inventory {
-        sessions: records
+    ipc::inventory_pages(
+        generation,
+        records
             .iter()
             .map(|(id, record)| InventorySession {
                 id: id.clone(),
@@ -288,7 +291,7 @@ fn inventory(records: &Mutex<HashMap<String, Record>>) -> HelperMessage {
                 life: record.life.clone(),
             })
             .collect(),
-    }
+    )
 }
 
 fn detach_views(records: &Mutex<HashMap<String, Record>>, views: &HashMap<String, Vec<ViewKey>>) {
@@ -317,11 +320,11 @@ fn write_frames(
     loop {
         match outbox.pop() {
             Item::Stop => return,
-            Item::Control(message) => {
-                if ipc::write_frame(&mut writer, generation, &message).is_err() {
-                    return;
-                }
-            }
+            Item::Control(message) => match ipc::write_frame(&mut writer, generation, &message) {
+                Ok(()) => {}
+                Err(error) if error.kind() == std::io::ErrorKind::InvalidData => {}
+                Err(_) => return,
+            },
             Item::View {
                 id,
                 connection,

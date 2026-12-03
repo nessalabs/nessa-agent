@@ -17,6 +17,8 @@ pub enum HelperMessage {
     Ready,
     Inventory {
         sessions: Vec<InventorySession>,
+        page: u32,
+        done: bool,
     },
     Shutdown,
     Open {
@@ -153,6 +155,129 @@ pub fn read_frame(reader: &mut impl Read) -> io::Result<Envelope> {
     serde_json::from_slice(&body).map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error))
 }
 
+pub fn fit_input(id: &str, bytes: Vec<u8>) -> Vec<HelperMessage> {
+    if bytes.is_empty() {
+        return vec![HelperMessage::Input {
+            id: id.to_owned(),
+            bytes,
+        }];
+    }
+    let mut frames = Vec::new();
+    let mut offset = 0;
+    while offset < bytes.len() {
+        let take = largest_input(id, &bytes[offset..]);
+        let end = offset + take;
+        frames.push(HelperMessage::Input {
+            id: id.to_owned(),
+            bytes: bytes[offset..end].to_vec(),
+        });
+        offset = end;
+    }
+    frames
+}
+
+fn largest_input(id: &str, bytes: &[u8]) -> usize {
+    let mut low = 1usize;
+    let mut high = bytes.len();
+    let mut best = 1usize;
+    while low <= high {
+        let mid = low + (high - low) / 2;
+        if input_frame_fits(id, &bytes[..mid]) {
+            best = mid;
+            low = mid + 1;
+        } else if mid == 1 {
+            break;
+        } else {
+            high = mid - 1;
+        }
+    }
+    best
+}
+
+fn input_frame_fits(id: &str, bytes: &[u8]) -> bool {
+    encode(
+        u64::MAX,
+        &HelperMessage::Input {
+            id: id.to_owned(),
+            bytes: bytes.to_vec(),
+        },
+    )
+    .is_ok()
+}
+
+pub fn inventory_pages(generation: u64, sessions: Vec<InventorySession>) -> Vec<HelperMessage> {
+    let mut pages: Vec<Vec<InventorySession>> = Vec::new();
+    let mut batch = Vec::new();
+    for session in sessions {
+        if !inventory_fits(
+            generation,
+            pages.len() as u32,
+            std::slice::from_ref(&session),
+        ) {
+            continue;
+        }
+        if batch.is_empty() {
+            batch.push(session);
+            continue;
+        }
+        let mut trial = batch.clone();
+        trial.push(session.clone());
+        let page = pages.len() as u32;
+        if inventory_fits(generation, page, &trial) {
+            batch = trial;
+        } else {
+            pages.push(std::mem::take(&mut batch));
+            batch.push(session);
+        }
+    }
+    if !batch.is_empty() {
+        pages.push(batch);
+    }
+    if pages.is_empty() {
+        return vec![HelperMessage::Inventory {
+            sessions: Vec::new(),
+            page: 0,
+            done: true,
+        }];
+    }
+    let last = pages.len() - 1;
+    pages
+        .into_iter()
+        .enumerate()
+        .map(|(index, sessions)| HelperMessage::Inventory {
+            sessions,
+            page: index as u32,
+            done: index == last,
+        })
+        .collect()
+}
+
+fn inventory_fits(generation: u64, page: u32, sessions: &[InventorySession]) -> bool {
+    encode(
+        generation,
+        &HelperMessage::Inventory {
+            sessions: sessions.to_vec(),
+            page,
+            done: true,
+        },
+    )
+    .is_ok()
+}
+
+pub fn extend_inventory(
+    current: &mut Vec<InventorySession>,
+    page: u32,
+    sessions: Vec<InventorySession>,
+    done: bool,
+) -> bool {
+    if page == 0 {
+        *current = sessions;
+    } else {
+        current.extend(sessions);
+    }
+    done
+}
+
 pub fn raw_message(text: String) -> Option<serde_json::Value> {
     serde_json::from_str(&text).ok()
 }
@@ -220,6 +345,90 @@ mod tests {
         let text = serde_json::to_string(&messages[0]).unwrap();
         assert!(text.contains('\\'));
         assert!(text.len() <= 48 * 1024);
+    }
+
+    #[test]
+    fn thirty_two_kib_of_input_is_split_into_frames_that_fit() {
+        let bytes = vec![b'A'; 32 * 1024];
+        let whole = HelperMessage::Input {
+            id: "t".into(),
+            bytes: bytes.clone(),
+        };
+        assert!(encode(1, &whole).is_err());
+        let frames = fit_input("t", bytes.clone());
+        assert!(frames.len() > 1);
+        let mut joined = Vec::new();
+        for frame in &frames {
+            let encoded = encode(u64::MAX, frame).expect("split frame fits");
+            assert!(encoded.len() <= 4 + MAX_FRAME_BYTES);
+            let HelperMessage::Input { bytes, .. } = frame else {
+                panic!("split did not stay input");
+            };
+            joined.extend_from_slice(bytes);
+        }
+        assert_eq!(joined, bytes);
+    }
+
+    #[test]
+    fn a_short_input_stays_one_frame() {
+        let frames = fit_input("t", b"hello".to_vec());
+        assert_eq!(frames.len(), 1);
+        assert!(encode(1, &frames[0]).is_ok());
+    }
+
+    #[test]
+    fn nine_large_sessions_are_paged_and_the_last_page_completes_the_list() {
+        let command = "x".repeat(8 * 1024);
+        let sessions: Vec<_> = (0..9)
+            .map(|index| InventorySession {
+                id: format!("session-{index}"),
+                spec: StartSpec {
+                    kind: TerminalKind::Run {
+                        command: command.clone(),
+                    },
+                    ..spec()
+                },
+                life: SessionLife::Running,
+            })
+            .collect();
+        let whole = HelperMessage::Inventory {
+            sessions: sessions.clone(),
+            page: 0,
+            done: true,
+        };
+        assert!(encode(1, &whole).is_err());
+        let pages = inventory_pages(1, sessions.clone());
+        assert!(pages.len() > 1);
+        let mut joined = Vec::new();
+        for (index, page) in pages.iter().enumerate() {
+            encode(1, page).expect("inventory page fits");
+            let HelperMessage::Inventory {
+                sessions,
+                page,
+                done,
+            } = page
+            else {
+                panic!("page was not inventory");
+            };
+            assert_eq!(*page, index as u32);
+            assert_eq!(*done, index + 1 == pages.len());
+            let finished = extend_inventory(&mut joined, *page, sessions.clone(), *done);
+            assert_eq!(finished, index + 1 == pages.len());
+        }
+        assert_eq!(joined, sessions);
+    }
+
+    #[test]
+    fn an_empty_inventory_is_one_completed_page() {
+        let pages = inventory_pages(1, Vec::new());
+        assert_eq!(
+            pages,
+            vec![HelperMessage::Inventory {
+                sessions: Vec::new(),
+                page: 0,
+                done: true,
+            }]
+        );
     }
 
     #[test]

@@ -396,7 +396,12 @@ struct RemoteTerminal {
 
 impl RunningTerminal for RemoteTerminal {
     fn send(&self, command: EngineCommand) {
-        let message = {
+        enum Outgoing {
+            None,
+            One(HelperMessage),
+            Input(Vec<u8>),
+        }
+        let outgoing = {
             let mut state = self.supervisor.lock();
             let defer = state.replay_attaches && state.phase == Phase::Starting;
             let Some(session) = state.sessions.get_mut(&self.id) else {
@@ -411,45 +416,54 @@ impl RunningTerminal for RemoteTerminal {
                     };
                     session.views.insert(key, out);
                     if defer {
-                        return;
+                        Outgoing::None
+                    } else {
+                        Outgoing::One(message)
                     }
-                    message
                 }
                 #[cfg(test)]
-                EngineCommand::Fault | EngineCommand::Fail => return,
+                EngineCommand::Fault | EngineCommand::Fail => Outgoing::None,
                 EngineCommand::Detach { key } => {
                     session.views.remove(&key);
-                    HelperMessage::Detach {
+                    Outgoing::One(HelperMessage::Detach {
                         id: self.id.clone(),
                         connection: key.connection,
                         view: key.view,
-                    }
+                    })
                 }
-                EngineCommand::Input(bytes) => HelperMessage::Input {
-                    id: self.id.clone(),
-                    bytes,
-                },
-                EngineCommand::Resize(size) => HelperMessage::Resize {
+                EngineCommand::Input(bytes) => Outgoing::Input(bytes),
+                EngineCommand::Resize(size) => Outgoing::One(HelperMessage::Resize {
                     id: self.id.clone(),
                     cols: size.cols,
                     rows: size.rows,
-                },
-                EngineCommand::History { key, start, count } => HelperMessage::History {
+                }),
+                EngineCommand::History { key, start, count } => {
+                    Outgoing::One(HelperMessage::History {
+                        id: self.id.clone(),
+                        connection: key.connection,
+                        view: key.view,
+                        start,
+                        count,
+                    })
+                }
+                EngineCommand::Close => Outgoing::One(HelperMessage::Close {
                     id: self.id.clone(),
-                    connection: key.connection,
-                    view: key.view,
-                    start,
-                    count,
-                },
-                EngineCommand::Close => HelperMessage::Close {
-                    id: self.id.clone(),
-                },
+                }),
             }
         };
-        if matches!(message, HelperMessage::Close { .. }) {
-            self.supervisor.push_control(message);
-        } else {
-            let _ = self.supervisor.try_send(message);
+        match outgoing {
+            Outgoing::None => {}
+            Outgoing::Input(bytes) => {
+                for message in super::ipc::fit_input(&self.id, bytes) {
+                    let _ = self.supervisor.try_send(message);
+                }
+            }
+            Outgoing::One(message) if matches!(message, HelperMessage::Close { .. }) => {
+                self.supervisor.push_control(message);
+            }
+            Outgoing::One(message) => {
+                let _ = self.supervisor.try_send(message);
+            }
         }
     }
 }
@@ -832,6 +846,7 @@ impl Supervisor {
                             supervisor.mark_wedged(generation);
                             break;
                         }
+                        Err(error) if error.kind() == std::io::ErrorKind::InvalidData => {}
                         Err(_) => {
                             supervisor.mark_dead(generation);
                             break;
@@ -907,11 +922,15 @@ impl Supervisor {
                 }
                 self.changed.notify_all();
             }
-            HelperMessage::Inventory { sessions } => {
+            HelperMessage::Inventory {
+                sessions,
+                page,
+                done,
+            } => {
                 let replay = {
                     let mut state = self.lock();
-                    state.inventory = sessions;
-                    let ready = state.generation == generation
+                    let ready = ipc::extend_inventory(&mut state.inventory, page, sessions, done)
+                        && state.generation == generation
                         && state.phase == Phase::Starting
                         && state.pinned;
                     if !ready {

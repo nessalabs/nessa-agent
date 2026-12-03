@@ -68,7 +68,9 @@ fn serve(
             continue;
         };
         let _ = ipc::write_frame(&mut writer, generation, &HelperMessage::Ready);
-        let _ = ipc::write_frame(&mut writer, generation, &inventory(&shells));
+        for page in inventory(generation, &shells) {
+            let _ = ipc::write_frame(&mut writer, generation, &page);
+        }
         let mut reader = BufReader::new(stream);
         let mut views: HashMap<String, Vec<(u64, String)>> = HashMap::new();
         while let Ok(envelope) = ipc::read_frame(&mut reader) {
@@ -99,7 +101,19 @@ fn serve(
 
 fn drop_connection(socket: &Path) -> bool {
     static ONCE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
-    drop_once_marker(socket).is_file() && !ONCE.swap(true, std::sync::atomic::Ordering::Relaxed)
+    if drop_once_marker(socket).is_file() && !ONCE.swap(true, std::sync::atomic::Ordering::Relaxed)
+    {
+        let _ = std::fs::write(dropped_marker(socket), b"1");
+        true
+    } else {
+        false
+    }
+}
+
+fn dropped_marker(socket: &Path) -> PathBuf {
+    let mut name = socket.as_os_str().to_owned();
+    name.push(".dropped");
+    PathBuf::from(name)
 }
 
 fn drop_once_marker(socket: &Path) -> PathBuf {
@@ -108,12 +122,13 @@ fn drop_once_marker(socket: &Path) -> PathBuf {
     PathBuf::from(name)
 }
 
-fn inventory(shells: &Mutex<HashMap<String, Shell>>) -> HelperMessage {
+fn inventory(generation: u64, shells: &Mutex<HashMap<String, Shell>>) -> Vec<HelperMessage> {
     let shells = shells
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner());
-    HelperMessage::Inventory {
-        sessions: shells
+    ipc::inventory_pages(
+        generation,
+        shells
             .iter()
             .map(|(id, shell)| InventorySession {
                 id: id.clone(),
@@ -121,7 +136,7 @@ fn inventory(shells: &Mutex<HashMap<String, Shell>>) -> HelperMessage {
                 life: SessionLife::Running,
             })
             .collect(),
-    }
+    )
 }
 
 fn handle(
@@ -172,11 +187,16 @@ fn handle(
                 .entry(id.clone())
                 .or_default()
                 .push((connection, view.clone()));
+            let label = if dropped_marker(socket).is_file() {
+                "replayed"
+            } else {
+                "attached"
+            };
             vec![HelperMessage::Output {
                 id,
                 connection,
                 view,
-                messages: raw_frames("attached").unwrap_or_default(),
+                messages: raw_frames(label).unwrap_or_default(),
             }]
         }
         HelperMessage::Input { id, bytes } => {

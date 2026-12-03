@@ -116,12 +116,26 @@ async fn a_dropped_socket_reattaches_the_open_view() {
         .unwrap();
     link.attach(&entry.id, "pane", GridSize { cols: 80, rows: 24 })
         .unwrap();
-    assert!(output_containing(&mut signals, "attached")
+    let first = output_containing(&mut signals, "attached").await;
+    assert!(first.contains("attached"));
+    assert!(
+        !first.contains("replayed"),
+        "the first attach was already a replay"
+    );
+    let mut dropped = socket.as_os_str().to_owned();
+    dropped.push(".dropped");
+    let dropped = PathBuf::from(dropped);
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while !dropped.is_file() && Instant::now() < deadline {
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    assert!(
+        dropped.is_file(),
+        "the helper did not drop its socket after the first attach"
+    );
+    assert!(output_containing(&mut signals, "replayed")
         .await
-        .contains("attached"));
-    assert!(output_containing(&mut signals, "attached")
-        .await
-        .contains("attached"));
+        .contains("replayed"));
     link.input(&entry.id, b"still-open".to_vec()).unwrap();
     assert!(output_containing(&mut signals, "still-open")
         .await
@@ -183,9 +197,11 @@ async fn a_killed_helper_ends_the_view_and_reaps_its_shell() {
     assert!(output_containing(&mut signals, "terminal helper stopped")
         .await
         .contains("terminal helper stopped"));
-    assert!(output_containing(&mut signals, "Exit")
-        .await
-        .contains("Exit"));
+    for _ in &shells {
+        assert!(output_containing(&mut signals, "\"Exit\"")
+            .await
+            .contains("\"Exit\""));
+    }
     let listed = link.list().unwrap();
     for (id, _) in &shells {
         assert!(listed
