@@ -8,11 +8,13 @@ import { waitFor } from "../lib/gateway-stack.mjs"
 import { backToMain } from "../lib/stress-shared.mjs"
 
 export const LONG_CHAT_TURNS = 40
+/** Most messages the page may hold at once: a few screens of them, never the whole chat of twice as many. */
+export const DRAWN_MESSAGES = LONG_CHAT_TURNS
 
 export const plan = {
   knob: "longChats",
   default: 1,
-  what: `chats of ${LONG_CHAT_TURNS} demo turns (code, tool runs, diffs, plans, a table) scrolled back to their first turn and returned to the latest in the window: every turn shows once and in order, the reader's place holds as earlier turns load above it, a diff opens to its changes, and Jump to Latest lands on the newest turn`,
+  what: `chats of ${LONG_CHAT_TURNS} demo turns (code, tool runs, diffs, plans, a table) scrolled back to their first turn and down again in the window: the page draws only the turns near the screen, every turn shows once and in order on the way down, the reader's place holds as earlier turns load above it, a diff opens to its changes, and Jump to Latest lands on the newest turn`,
   after: 320,
 }
 
@@ -57,6 +59,41 @@ function stopWatching() {
   if (!watched) return []
   watched.on = false
   return watched.moves
+}
+
+/** Wheels the transcript a step at a time until `done` holds or a minute passes. */
+async function wheelUntil(page, transcript, delta, done) {
+  const box = await transcript.boundingBox()
+  if (!box) return false
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
+  return waitFor(async () => {
+    if (await done()) return true
+    await page.mouse.wheel(0, delta)
+    return false
+  }, 60_000)
+}
+
+/**
+ * From the first turn down to the end a screen at a time, the user lines in
+ * the order they come into the page, and the most messages the page held at once.
+ * Only the turns near the screen are drawn, so the chat is read on the way.
+ */
+async function sweepDown(page, transcript) {
+  const shown = []
+  let most = 0
+  const read = async () => {
+    const lines = await userLines(transcript)
+    most = Math.max(most, await transcript.locator(css.message).count())
+    const from = lines.findIndex((line) => !shown.includes(line))
+    if (from >= 0)
+      for (const line of lines.slice(from)) if (!shown.includes(line)) shown.push(line)
+    return transcript.evaluate(
+      (element) => element.scrollHeight - element.scrollTop - element.clientHeight < 2,
+    )
+  }
+  await wheelUntil(page, transcript, 400, read)
+  await read()
+  return { shown, most }
 }
 
 const userLines = (transcript) =>
@@ -118,8 +155,12 @@ export default async function longChatStep(run, step, failures) {
     failures.push(
       `the message under the top edge moved ${JSON.stringify(moves.slice(0, 5))} px while the scroll stood still`,
     )
-  const shown = await userLines(transcript)
   const sent = chat.prompts.map((each) => FIRST_LINE(each.text))
+  const { shown, most } = await sweepDown(page, transcript)
+  if (most > DRAWN_MESSAGES)
+    failures.push(
+      `the long chat held ${most} messages in the page at once, more than ${DRAWN_MESSAGES}`,
+    )
   const missing = sent.filter((text) => !shown.includes(text))
   const order = shown.filter((line) => sent.includes(line))
   if (missing.length)
@@ -136,6 +177,7 @@ export default async function longChatStep(run, step, failures) {
       .locator(`${css.message}[data-role="agent"]`)
       .filter({ hasText: FIRST_LINE(diffTurn.text) })
       .first()
+    await wheelUntil(page, transcript, -600, async () => (await reply.count()) > 0)
     await reply.scrollIntoViewIfNeeded()
     const trace = reply.locator('[data-slot="tool-trace"]')
     await trace.locator('[data-slot="tool-trace-line"]').first().click()
@@ -161,6 +203,6 @@ export default async function longChatStep(run, step, failures) {
   if (!latest) failures.push("Jump to Latest did not land at the long chat's end")
   await backToMain(run)
   log(
-    `long chat: ${seeded.turns} turns, ${shown.length} shown after wheeling to the top, ${moves.length} place moves`,
+    `long chat: ${seeded.turns} turns, ${shown.length} read on the way down, at most ${most} messages in the page, ${moves.length} place moves`,
   )
 }

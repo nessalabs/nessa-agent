@@ -37,6 +37,7 @@ import { Transcript } from "./transcript"
 
 class Observer {
   observe() {}
+  unobserve() {}
   disconnect() {}
 }
 
@@ -1742,6 +1743,7 @@ it("pins after observed layout, respects scrolling away, and rejects late delive
       notify = callback
     }
     observe() {}
+    unobserve() {}
     disconnect() {}
   }
   const previous = globalThis.ResizeObserver
@@ -1769,7 +1771,7 @@ it("pins after observed layout, respects scrolling away, and rejects late delive
     expect(deliver).not.toBeNull()
     laidOut = true
     await act(async () => deliver?.([], {} as ResizeObserver))
-    expect(scroller.scrollTop).toBe(500)
+    expect(scroller.scrollTop).toBe(400)
     scroller.scrollTop = 0
     scroller.dispatchEvent(new Event("scroll"))
     height = 700
@@ -1779,7 +1781,7 @@ it("pins after observed layout, respects scrolling away, and rejects late delive
     scroller.dispatchEvent(new Event("scroll"))
     height = 900
     await act(async () => deliver?.([], {} as ResizeObserver))
-    expect(scroller.scrollTop).toBe(900)
+    expect(scroller.scrollTop).toBe(800)
     // The scroll position moves before its listener. Growth in that gap stays
     // where the reader went.
     scroller.scrollTop = 0
@@ -1805,6 +1807,7 @@ it("offers the way back to the latest only half a screen from the end, and retur
       notify = callback
     }
     observe() {}
+    unobserve() {}
     disconnect() {}
   }
   const previous = globalThis.ResizeObserver
@@ -1841,7 +1844,7 @@ it("offers the way back to the latest only half a screen from the end, and retur
     await act(async () =>
       (notify as ResizeObserverCallback | null)?.([], {} as ResizeObserver),
     )
-    expect(scroller.scrollTop).toBe(1000)
+    expect(scroller.scrollTop).toBe(800)
     expect(jump.hasAttribute("data-hidden")).toBe(true)
     expect(jump.tabIndex).toBe(-1)
 
@@ -1900,6 +1903,7 @@ it("keeps a clicked tool header's top and still follows a later growth at the en
       notify = callback
     }
     observe() {}
+    unobserve() {}
     disconnect() {}
   }
   const previous = globalThis.ResizeObserver
@@ -1990,7 +1994,7 @@ it("keeps a clicked tool header's top and still follows a later growth at the en
     await act(async () => scroller.dispatchEvent(new Event("scroll")))
     height = 1100
     await deliver()
-    expect(scroller.scrollTop).toBe(1100)
+    expect(scroller.scrollTop).toBe(700)
   } finally {
     await act(async () => root.unmount())
     root = createRoot(host)

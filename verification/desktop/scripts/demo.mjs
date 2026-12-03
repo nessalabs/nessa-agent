@@ -4,7 +4,7 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { createInterface } from "node:readline"
-import { parseArgs } from "node:util"
+import { inspect, parseArgs } from "node:util"
 import { register } from "tsx/esm/api"
 import { demoScenario } from "../../../scripts/mcp-test-server/scenarios/demo.mjs"
 import {
@@ -167,7 +167,7 @@ run().then(
   (status) => process.exit(status),
   (error) => {
     process.stderr.write(
-      `${error instanceof DemoRefusal ? "refused" : "failed"}: ${error.message}\n`,
+      `${error instanceof DemoRefusal ? "refused" : "failed"}: ${error.message}${error.cause === undefined ? "" : `\n  because: ${inspect(error.cause, { depth: 4 })}`}\n`,
     )
     process.exit(error instanceof DemoRefusal ? 2 : 1)
   },
