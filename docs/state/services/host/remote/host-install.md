@@ -365,6 +365,14 @@ With no committed current (a first install that was cut short), nothing may
 run: repair stops the service, renames any live data aside and removes the
 link, so the host is empty again and the same activate can run once more.
 
+An activate whose step fails without a crash (a copy that runs out of disk,
+an `fsync` that errors) does not leave this to a later call: before it answers
+`io_failed` it runs repair under the same `host.lock`, so the committed
+version serves again. A failure before the gateway stops only reopens it. The
+model needs no new step for this: an ordinary failure ends where a crash at
+the same step would, and repair converges from every such point. The service
+tests fail each step of an update in turn and check that the host serves.
+
 ## Uninstall keeps what the data needs
 
 `uninstall` stops the service and removes its unit. Without `--purge` it keeps

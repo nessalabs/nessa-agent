@@ -285,8 +285,29 @@ impl HostService<'_> {
             }
             return Err(failure);
         }
-        let namespace = self.take_namespace(start == ActivateStart::FirstInstall)?;
-        match start {
+        match self.switch(call, &target, &start) {
+            Err((Refusal::IoFailed, detail)) => Err(self.recovered(call, detail)),
+            outcome => outcome,
+        }
+    }
+
+    fn recovered(&self, call: &Call, detail: String) -> (Refusal, String) {
+        match self.repair_in(call) {
+            Ok(_) => (
+                Refusal::IoFailed,
+                format!("{detail}; repair put the committed version back"),
+            ),
+            Err((_, repair)) => (
+                Refusal::IoFailed,
+                format!("{detail}; repair also failed: {repair}"),
+            ),
+        }
+    }
+
+    fn switch(&self, call: &Call, target: &VersionName, start: &ActivateStart) -> Outcome {
+        let target = target.clone();
+        let namespace = self.take_namespace(*start == ActivateStart::FirstInstall)?;
+        match *start {
             ActivateStart::Update => self.disk.copy_live().map_err(io)?,
             ActivateStart::FirstInstall => self.disk.create_live().map_err(io)?,
         }

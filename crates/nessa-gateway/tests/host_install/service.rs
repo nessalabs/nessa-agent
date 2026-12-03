@@ -603,7 +603,7 @@ fn work_running_answers_busy_and_no_room_reopens() {
 }
 
 #[test]
-fn an_ordinary_failure_after_the_drain_never_leaves_a_running_gateway_drained() {
+fn an_ordinary_failure_at_any_step_of_an_update_leaves_the_host_serving() {
     for fail_at in 0.. {
         let machine = installed(&[]);
         stage(&machine, "2").unwrap();
@@ -611,9 +611,10 @@ fn an_ordinary_failure_after_the_drain_never_leaves_a_running_gateway_drained() 
         let answer = activate(&machine, "2");
         let failed = machine.fail_after.get().is_none();
         assert!(
-            !(machine.active.get() && machine.drained.get()),
+            std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| settled(&machine))).is_ok(),
             "fail at {fail_at}: {answer:?}"
         );
+        check_invariants(&machine);
         if !failed {
             assert!(answer.is_ok());
             break;
