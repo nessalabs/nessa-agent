@@ -2250,7 +2250,11 @@ async fn a_pending_change_outlives_a_transfer_to_a_group_its_initiator_is_in() {
         "the initiator is in the group it moved to, so their change is settled"
     );
     assert!(
-        listing.service.read(mine[1].clone(), owner()).await.is_err(),
+        listing
+            .service
+            .read(mine[1].clone(), owner())
+            .await
+            .is_err(),
         "moved to a group the initiator is not in, it is not theirs to settle or read"
     );
     listing.service.shutdown().await.unwrap();
