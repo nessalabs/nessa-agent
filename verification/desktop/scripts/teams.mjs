@@ -1,11 +1,4 @@
 #!/usr/bin/env node
-/**
- * The desktop teams components (#1688) on their dev-only preview page:
- * a tree row's hover covers the whole row, the rename field takes focus as
- * the menu closes and keeps what is typed at once, focus returns to the
- * menu button when a change ends, the pickers move with the arrow keys
- * from one tab stop, and a delete the gateway refuses lists what blocks it.
- */
 import { attempt, CannotRun } from "./lib/cli.mjs"
 import { openPage, withEngines } from "./lib/browser.mjs"
 import { main } from "./lib/run.mjs"

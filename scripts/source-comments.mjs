@@ -43,6 +43,8 @@ export const cleanScripts = [
   "packages/nessa-client/src/presentation/issue-api.ts",
   "packages/nessa-client/src/presentation/issue-feed.test.ts",
   "packages/nessa-client/src/protocol/issue-validate.ts",
+  "scripts/architecture/teams-gateway-rules.mjs",
+  "scripts/architecture/teams-gateway-rules.test.mjs",
   "scripts/source-comments.mjs",
   "scripts/source-comments.test.mjs",
   "scripts/state-docs/probes/issues-core.mjs",
@@ -51,6 +53,7 @@ export const cleanScripts = [
   "scripts/state-docs/probes/issues-source.mjs",
   "verification/desktop/scripts/issues-board.mjs",
   "verification/desktop/scripts/issues-github.mjs",
+  "verification/desktop/scripts/teams.mjs",
 ]
 
 export const eslintFiles = cleanScripts.map((path) =>

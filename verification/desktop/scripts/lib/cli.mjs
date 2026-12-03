@@ -168,7 +168,6 @@ export const devServerOnlyChecks = [
   // Source fixtures: the production build carries only index.html and desktop.html.
   "send-failure",
   "refused-messages",
-  // A dev-only preview page.
   "teams",
 ]
 
