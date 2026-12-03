@@ -87,6 +87,8 @@ const PROCESS_ADAPTERS = [
   "crates/nessa-gateway/src/agents/infrastructure/claude.rs",
   "crates/nessa-gateway/src/agents/infrastructure/codex.rs",
   "crates/nessa-gateway/src/agents/infrastructure/credentials.rs",
+  "crates/nessa-gateway/src/host_install/infrastructure/files.rs",
+  "crates/nessa-gateway/src/host_install/infrastructure/systemd.rs",
   "crates/nessa-sdk/src/infrastructure/claude_acp/sessions/binding.rs",
   "crates/nessa-sdk/src/infrastructure/codex_acp/sessions/binding.rs",
   "crates/nessa-sdk/src/infrastructure/harness_process.rs",

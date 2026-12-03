@@ -488,6 +488,21 @@ pub fn sync_directory_beneath(root: &Path, relative: &Path) -> io::Result<()> {
 pub fn sync_directory(path: &Path) -> io::Result<()> {
     File::open(path)?.sync_all()
 }
+/// Flush every regular file and directory under `root`, children before their
+/// parent and `root` last. A tree written by another program (an unpacker, a
+/// copy) is on disk only after this, whatever its rename made visible.
+pub fn sync_tree(root: &Path) -> io::Result<()> {
+    for entry in fs::read_dir(root)? {
+        let entry = entry?;
+        let kind = entry.file_type()?;
+        if kind.is_dir() {
+            sync_tree(&entry.path())?;
+        } else if kind.is_file() {
+            File::open(entry.path())?.sync_all()?;
+        }
+    }
+    sync_directory(root)
+}
 pub fn replace(from: &Path, to: &Path) -> io::Result<()> {
     fs::rename(from, to)
 }

@@ -1,0 +1,218 @@
+use std::path::PathBuf;
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ReceiptNonce(String);
+
+impl ReceiptNonce {
+    pub fn parse(text: &str) -> Result<Self, String> {
+        if (8..=128).contains(&text.len()) && text.bytes().all(|b| b.is_ascii_alphanumeric()) {
+            Ok(Self(text.to_owned()))
+        } else {
+            Err("--nonce takes 8 to 128 letters or digits".into())
+        }
+    }
+
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ServiceAction {
+    Stage {
+        archive: PathBuf,
+        sha256: String,
+        version: String,
+    },
+    Activate {
+        version: String,
+    },
+    Status,
+    Repair,
+    Drain,
+    Reopen,
+    Credential {
+        gateway: String,
+        client: String,
+    },
+    Identity,
+    LoginCode,
+    Prune,
+    Uninstall {
+        purge: bool,
+    },
+}
+
+impl ServiceAction {
+    pub fn mutates(&self) -> bool {
+        !matches!(self, Self::Status | Self::Identity)
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ServiceInvocation {
+    pub nonce: ReceiptNonce,
+    pub action: ServiceAction,
+}
+
+pub const USAGE: &str = "service takes stage --archive PATH --sha256 HEX --version V | activate --version NAME | status | repair | drain | reopen | credential --gateway ID --client KEY | identity | login-code | prune | uninstall [--purge], and --nonce N";
+
+pub fn parse(args: &[String]) -> Result<ServiceInvocation, String> {
+    let [verb, rest @ ..] = args else {
+        return Err(USAGE.into());
+    };
+    let mut options: Vec<(&str, Option<&str>)> = Vec::new();
+    let mut words = rest.iter();
+    while let Some(word) = words.next() {
+        let flag = word.as_str();
+        if options.iter().any(|(seen, _)| *seen == flag) {
+            return Err(format!("{flag} given twice"));
+        }
+        match flag {
+            "--purge" => options.push((flag, None)),
+            "--nonce" | "--archive" | "--sha256" | "--version" | "--gateway" | "--client" => {
+                let value = words
+                    .next()
+                    .filter(|value| !value.starts_with("--"))
+                    .ok_or_else(|| format!("{flag} takes a value"))?;
+                options.push((flag, Some(value.as_str())));
+            }
+            _ => return Err(USAGE.into()),
+        }
+    }
+    let take = |flag: &str| {
+        options
+            .iter()
+            .find(|(seen, _)| *seen == flag)
+            .and_then(|(_, value)| *value)
+    };
+    let allowed: &[&str] = match verb.as_str() {
+        "stage" => &["--nonce", "--archive", "--sha256", "--version"],
+        "activate" => &["--nonce", "--version"],
+        "credential" => &["--nonce", "--gateway", "--client"],
+        "uninstall" => &["--nonce", "--purge"],
+        "status" | "repair" | "drain" | "reopen" | "identity" | "login-code" | "prune" => {
+            &["--nonce"]
+        }
+        _ => return Err(USAGE.into()),
+    };
+    if let Some((flag, _)) = options.iter().find(|(flag, _)| !allowed.contains(flag)) {
+        return Err(format!("{verb} does not take {flag}"));
+    }
+    let nonce = ReceiptNonce::parse(take("--nonce").ok_or("--nonce is required")?)?;
+    let required = |flag: &str| {
+        take(flag)
+            .map(str::to_owned)
+            .ok_or_else(|| format!("{verb} needs {flag}"))
+    };
+    let action = match verb.as_str() {
+        "stage" => {
+            let archive = PathBuf::from(required("--archive")?);
+            if !archive.is_absolute() {
+                return Err("--archive takes an absolute path".into());
+            }
+            ServiceAction::Stage {
+                archive,
+                sha256: required("--sha256")?,
+                version: required("--version")?,
+            }
+        }
+        "activate" => ServiceAction::Activate {
+            version: required("--version")?,
+        },
+        "credential" => ServiceAction::Credential {
+            gateway: required("--gateway")?,
+            client: {
+                let client = required("--client")?;
+                if client.is_empty()
+                    || client.len() > 64
+                    || !client
+                        .bytes()
+                        .all(|b| b.is_ascii_alphanumeric() || b == b'-')
+                {
+                    return Err("--client takes up to 64 letters, digits or '-'".into());
+                }
+                client
+            },
+        },
+        "uninstall" => ServiceAction::Uninstall {
+            purge: options.iter().any(|(flag, _)| *flag == "--purge"),
+        },
+        "status" => ServiceAction::Status,
+        "repair" => ServiceAction::Repair,
+        "drain" => ServiceAction::Drain,
+        "reopen" => ServiceAction::Reopen,
+        "identity" => ServiceAction::Identity,
+        "login-code" => ServiceAction::LoginCode,
+        _ => ServiceAction::Prune,
+    };
+    Ok(ServiceInvocation { nonce, action })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn words(text: &str) -> Vec<String> {
+        text.split_whitespace().map(str::to_owned).collect()
+    }
+
+    #[test]
+    fn parses_each_subcommand_with_its_nonce() {
+        let stage = parse(&words(
+            "stage --archive /tmp/b.tar.zst --sha256 ab --version 0.2.1 --nonce abcdefgh",
+        ))
+        .unwrap();
+        assert_eq!(stage.nonce.as_str(), "abcdefgh");
+        assert_eq!(
+            stage.action,
+            ServiceAction::Stage {
+                archive: "/tmp/b.tar.zst".into(),
+                sha256: "ab".into(),
+                version: "0.2.1".into(),
+            }
+        );
+        assert_eq!(
+            parse(&words(
+                "credential --gateway g --client laptop-1 --nonce 12345678"
+            ))
+            .unwrap()
+            .action,
+            ServiceAction::Credential {
+                gateway: "g".into(),
+                client: "laptop-1".into(),
+            }
+        );
+        assert_eq!(
+            parse(&words("uninstall --purge --nonce 12345678"))
+                .unwrap()
+                .action,
+            ServiceAction::Uninstall { purge: true }
+        );
+        for verb in ["status", "repair", "drain", "reopen", "identity", "prune"] {
+            parse(&words(&format!("{verb} --nonce 12345678"))).unwrap();
+        }
+        assert_eq!(
+            parse(&words("login-code --nonce 12345678")).unwrap().action,
+            ServiceAction::LoginCode
+        );
+    }
+
+    #[test]
+    fn refuses_missing_nonce_unknown_flags_and_relative_archives() {
+        assert!(parse(&words("status")).is_err());
+        assert!(parse(&words("status --nonce short")).is_err());
+        assert!(parse(&words("status --nonce 12345678 --purge")).is_err());
+        assert!(parse(&words("activate --nonce 12345678")).is_err());
+        assert!(parse(&words(
+            "stage --archive b.tar.zst --sha256 ab --version 1 --nonce 12345678"
+        ))
+        .is_err());
+        assert!(parse(&words("status --nonce 12345678 --nonce 12345678")).is_err());
+        assert!(parse(&words(
+            "credential --gateway g --client a/b --nonce 12345678"
+        ))
+        .is_err());
+        assert!(parse(&words("explode --nonce 12345678")).is_err());
+    }
+}
