@@ -308,6 +308,7 @@ test("the legacy seed preserves the existing non-model work's relative order", (
         closes: "0",
         tokenUsages: "0",
         provenances: "0",
+        namespaceLocks: "0",
         fresh: "0",
         renames: "0",
         deletes: "0",

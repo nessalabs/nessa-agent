@@ -2,7 +2,7 @@
 id: host-remote-host-install
 title: Install a version on the host
 kind: statechart
-status: proposed
+status: implemented
 summary: nessa service on a remote Linux host stages a version, copies the data
   cold, swaps the current symlink and restarts the gateway under one flock, and
   rolls code and data back by renames. Every step that touches the data
@@ -11,9 +11,14 @@ summary: nessa service on a remote Linux host stages a version, copies the data
 parent: host-remote
 sourceRevision: "f77badd841e430d3c09dbcd446e3c2f23ddbf0c2"
 sources:
-  - docs/guides/headless-gateway/nessa-gateway-bootstrap
-  - docs/guides/headless-gateway/nessa-server.service
-  - docs/guides/headless-gateway/README.md
+  - crates/nessa-gateway/src/host_install/application/service.rs
+  - crates/nessa-gateway/src/host_install/domain/plan.rs
+  - crates/nessa-gateway/src/host_install/infrastructure/files.rs
+  - crates/nessa-gateway/src/host_install/infrastructure/systemd.rs
+  - crates/nessa-gateway/src/env/namespace_lock.rs
+  - crates/nessa-gateway/src/server/listen_record.rs
+  - crates/nessa-gateway/tests/host_install/service.rs
+  - verification/host-service/host-service.mjs
 diagramLinks: {}
 diagramDetails:
   - diagram: 0
@@ -127,9 +132,14 @@ install keeps under `~/.nessa/host/`:
   by rename;
 - `host.lock`, a `flock` every mutating subcommand takes first.
 
-Beside the gateway's data directory it keeps `data.before-<version>`, a cold
-copy taken before each update, and `data.failed-<version>`, live data a
-rollback set aside.
+The gateway's data directory is `~/.nessa/host/data`, set by the unit as
+`NESSA_DATA_DIR`, so the namespace is exactly the directory the install copies
+and renames. It cannot be `~/.nessa` itself, which holds the install. A desktop
+gateway on the same machine uses its own namespace; its unit file still makes
+every change refuse `desktop_managed`. Beside the data directory the install
+keeps `data.before`, the one cold copy taken before each update (a new update replaces it),
+`data.failed-<version>`, live data a rollback set aside, and
+`data/host-version`, the version that data was last made live for.
 
 The gateway is a `systemd --user` unit (linger is required) whose
 `ExecStart` runs `current/nessa server`. It runs whatever `current` named when
@@ -139,7 +149,9 @@ gateway refuses to start with no data directory, and every gateway takes an
 exclusive flock on its namespace at startup, refusing `namespace_in_use`. The
 drain lives in the gateway's memory, so any restart admits work again.
 
-The unit sets `NESSA_SOCKET_DIR=%t/nessa` and `NESSA_PORT=0`: the gateway's
+The unit sets `NESSA_SOCKET_DIR=%t/nessa` and `NESSA_PORT=0` (the desktop
+Linux unit sets its socket directory under its own data root, because it
+writes literal paths): the gateway's
 unix socket sits in a 0700 directory, and its loopback TCP port is whatever
 the kernel gives, since forwards target the socket and a fixed port on a
 shared host can be taken by another user. The gateway writes the socket path
@@ -207,6 +219,39 @@ step under the flock, and writes its receipt under `~/.nessa/host/receipts/`.
 A call still dies when it is killed or the machine reboots; the kernel then
 drops its flock.
 
+## Receipts record the transition
+
+Every call that can change the host keeps one receipt, `<nonce>.json`, written
+in two steps while it holds `host.lock`:
+
+1. Before its first change: the operation, its arguments, who ran it (user,
+   uid, and the ssh client address when there is one), and the host before
+   (state, link, live data, copy, staged versions).
+2. Before it releases the lock: the outcome (or refusal) and the host after.
+
+A call refused before it gets the lock (`locked`, `shared_home`,
+`desktop_managed`) still keeps a receipt naming what was asked. A receipt
+never holds a secret: the minted credential and the login code are left out,
+and a mint lists the credential ids it revoked. When the first write fails the
+call changes nothing and answers `receipt_not_kept`; when the second fails the
+change stands and the call answers `receipt_not_kept` too, so a receipt is never
+missing in silence. The first write only creates: a nonce that already names
+a receipt (a retry after a lost answer, or a second call racing the first) is
+refused with `receipt_not_kept` and the receipt it names stays as it was. After a crash, the intent alone says which call was cut
+short and what the host looked like before it. The model leaves receipts out
+(they record the steps, they are not one of them); the service tests check
+each part above, a crash at every step included.
+
+## Saved before it is published
+
+A rename makes a tree visible, not saved: a staged version or the cold copy
+written by an unpacker or `cp` may still sit in the page cache when its rename
+lands, and a reboot can leave the name with torn contents. So every tree is
+flushed (each file and directory, children first) before its rename publishes
+it, and the parent directory is flushed after. Removals flush their parent
+too. The model holds this as `loose`: a tree renamed in before it was flushed,
+which a reboot turns back into a partial version or a torn copy.
+
 `nessa host add` also refuses `forwarding_disabled` (a real test forward to
 a unix socket fails, which includes `AllowStreamLocalForwarding no`) and `linger_disabled` (with the `sudo loginctl enable-linger $USER`
 command) before it changes anything; the model leaves them out because they
@@ -238,7 +283,7 @@ would start on v3's data.
 With the gateway drained, activate checks free space (without room it
 reopens the gateway and answers `insufficient_space`), stops the service,
 takes the namespace flock, and copies the data directory with
-`cp -a --reflink=auto` into a temp name renamed to `data.before-<version>`.
+`cp -a --reflink=auto` into a temp name renamed to `data.before`, replacing the copy from the update before.
 Then it swaps `current`, releases the flock and starts the target, which
 migrates the live data. The copy stays until the next successful update.
 
@@ -318,6 +363,29 @@ answers, otherwise a typed failure. After an ok, the committed current runs,
 open, healthy and on its own data: the old version or the new one, never
 neither.
 
+With no committed current (a first install that was cut short), nothing may
+run: repair stops the service, renames any live data aside and removes the
+link, so the host is empty again and the same activate can run once more.
+
+An activate whose step fails without a crash (a copy that runs out of disk,
+an `fsync` that errors) does not leave this to a later call: before it answers
+`io_failed` it runs repair under the same `host.lock`, so the committed
+version serves again. A failure before the gateway stops only reopens it.
+Repair reads `state.json` again rather than trusting what the call read at its
+start: a commit whose rename landed before its directory sync failed is
+already the committed version, and repair converges to it. The
+model needs no new step for this: an ordinary failure ends where a crash at
+the same step would, and repair converges from every such point. The service
+tests fail each step of an update in turn and check that the host serves.
+
+## Uninstall keeps what the data needs
+
+`uninstall` stops the service and removes its unit. Without `--purge` it keeps
+the data, `state.json` (with pending cleared), the vault passphrase and the
+current and previous versions, so the host is an installed host whose service
+is stopped: `repair` starts current again, and an `activate` updates from it.
+`--purge` takes the namespace flock and removes everything.
+
 ## What prune keeps
 
 prune keeps `current`, `previous`, `pending` and whatever the link names, and
@@ -356,6 +424,13 @@ data nor the service; left out to fit the checker's 2,000-state limit), and
 its gateway tries to start at every step. The aside directory is not
 tracked, since nothing reads it again.
 
+The model starts from an installed host. A first install from an empty host,
+and uninstall, are checked by exhaustive crash tests instead
+(`crates/nessa-gateway/tests/host_install/service.rs`): a crash after every
+durable step of a first install, healthy or not, with and without a reboot,
+then repair and the same activate again; and uninstall followed by repair or
+by an update.
+
 | Rule | What it means |
 | --- | --- |
 | `CurrentStaged` | The symlink and `state.json` current always name a fully staged version. |
@@ -386,7 +461,7 @@ guard, which is what shows the rule checks something:
 | `CurrentStaged` | prune keeps whatever the link names | a prune that forgets the link |
 | `StagingKept` | prune and stage share `host.lock` | the same shared-home control (prune runs beside a stage) |
 
-Eighteen negative controls each remove one guard and break their rule: no
+Twenty negative controls each remove one guard and break their rule: no
 `host.lock` on the owning machine, no machine check, an update on a desktop-managed namespace, the desktop gateway
 started while this install's runs, the copy taken without the namespace
 flock, `insufficient_space` that leaves the gateway drained, a prune that
@@ -395,19 +470,20 @@ the namespace, a prune that keeps only current, a commit on any health answer,
 no pending fence, an activate over half-rolled-back data, renaming the copy in
 before pointing current back, a repair that ignores the aside directory and
 provisions a new store, a repair that trusts the symlink, a repair that leaves
-the drain, a status that reopens, and a pending written before the rename.
-Four are bounded to fit the state limit: the second call on the owning
+the drain, a status that reopens, a pending written before the rename, and a staged
+version or a cold copy renamed into place before its contents are flushed.
+Five are bounded to fit the state limit: the second call on the owning
 machine gets past `host.lock` only while an activate waits for health, the
 other machine joins only as a prune at that same moment (the harm in both is
 a second call beside a live update), the desktop-managed control lets
 only an activate through while the desktop gateway runs, and the reopening
 status acts only while an update holds its drain, which is the harm: it takes
-the drain away.
+the drain away, and the unflushed copy is left loose only on the update to v3.
 
 The model makes no progress claim; timing is left to tests. It assumes the
 kernel releases a flock when its holder dies, that `rename(2)` is atomic, and
-that the cold copy appears atomically (copied under a temp name, then
-renamed). Where a call releases the namespace flock and starts its gateway in
+that `fsync` on a file or directory puts it on disk. A tree renamed in before
+it was flushed is modeled as `loose` and torn by a reboot. Where a call releases the namespace flock and starts its gateway in
 one branch (after a failed swap) the model takes the two as one step; the desktop gateway winning in between ends the same way as
 the modeled `namespace_in_use`. repair renames aside and points `current`
 back in one step: with no live data, nothing can start in between. Fresh

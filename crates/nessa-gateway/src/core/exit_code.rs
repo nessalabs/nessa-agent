@@ -100,6 +100,8 @@ pub fn reason(error: &RunError) -> &'static str {
             | NativeFailure::Open(_),
         ) => "authentication",
         RunError::Restore(_) => "restoreNotAccepted",
+        RunError::NamespaceInUse(_) => "alreadyRunning",
+        RunError::ServiceRefused(_) => "serviceRefused",
     }
 }
 
@@ -191,6 +193,8 @@ mod tests {
                 "this backup is still quarantined and has not been accepted as the authority"
                     .into(),
             ),
+            RunError::NamespaceInUse(std::path::PathBuf::from("/data/gateway.lock")),
+            RunError::ServiceRefused("locked".into()),
         ] {
             assert!(CODES.codes.contains_key(reason(&error)), "{error}");
             assert_eq!(exit_code(&error), CODES.codes[reason(&error)]);

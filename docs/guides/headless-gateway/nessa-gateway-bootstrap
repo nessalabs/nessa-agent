@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
-# Bootstrap helper installed at /opt/nessa/bin/nessa-gateway-bootstrap inside
-# Cloud Box gateway VM images (ADR 1417, #1420, #1427). The gateway that made
+# Bootstrap helper a Cloud Box's gateway puts at ~/.nessa-box/bin/ in the box
+# (ADR 1417, #1420, #1427, cloud-box-install.md). The gateway that made
 # the box runs it over the VM's own connection; it prints one JSON line.
 #
 #   nessa-gateway-bootstrap create
-#     Starts nessa-server (with the agents of the desktop runtime at
-#     NESSA_RUNTIME_DIR, when the image has one) and the app tunnel if they
+#     Starts nessa-server (with the agents of the runtime at
+#     ~/.nessa-box/runtime, when it is a prepared one) and the app tunnel if they
 #     are not running, and
 #     prints {"url":"wss://<host>","credential":"<token>"}.
 #     url is the app tunnel's address: the box's product socket (`/session`),
@@ -41,18 +41,20 @@
 # gateway's own handshake.
 set -euo pipefail
 
-if [[ -r /etc/nessa/gateway.env ]]; then
-  set -a
-  # shellcheck disable=SC1091
-  . /etc/nessa/gateway.env
-  set +a
+box="${NESSA_BOX_DIR:-${HOME}/.nessa-box}"
+# gateway.env's NESSA_* settings, each only where the environment sets none.
+if [[ -r "${box}/gateway.env" ]]; then
+  while IFS='=' read -r key value; do
+    if [[ "${key}" =~ ^NESSA_[A-Z_]+$ && -z "${!key:-}" ]]; then
+      export "${key}=${value}"
+    fi
+  done <"${box}/gateway.env"
 fi
 
 cmd="${1:-status}"
-runtime="${NESSA_RUNTIME_DIR:-}"
-nessa="${NESSA_BIN:-${runtime:-/opt/nessa/bin}/nessa}"
-cloudflared="${NESSA_CLOUDFLARED_BIN:-/opt/nessa/bin/cloudflared}"
-box="${NESSA_BOX_DIR:-${HOME}/.nessa-box}"
+runtime="${box}/runtime"
+nessa="${runtime}/nessa"
+cloudflared="${box}/bin/cloudflared"
 export NESSA_STAGE="${NESSA_STAGE:-prod}"
 export NESSA_DATA_DIR="${NESSA_DATA_DIR:-${box}/gateway}"
 host="${NESSA_HOST:-127.0.0.1}"
@@ -118,7 +120,7 @@ ensure_running() {
   if ! healthy; then
     # With a prepared desktop runtime, the box runs the agents the app runs.
     local serve=(server --provision-local --vault-passphrase-file "${passphrase}")
-    [[ -n "${runtime}" ]] && serve+=(--runtime "${runtime}")
+    [[ -r "${runtime}/manifest.json" ]] && serve+=(--runtime "${runtime}")
     launch gateway "${nessa}" "${serve[@]}"
   fi
   launch app-tunnel "${cloudflared}" tunnel --no-autoupdate --metrics "${metrics}" \

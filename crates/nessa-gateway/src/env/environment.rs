@@ -6,6 +6,8 @@ use super::stage_port::stage_port;
 use std::path::PathBuf;
 
 /// Fully parsed runtime configuration for this process.
+const MAX_SOCKET_DIRECTORY: usize = 107 - "/0123456789abcdef/gateway.sock".len();
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Environment {
     pub stage: Stage,
@@ -20,6 +22,8 @@ pub struct Environment {
     /// Validated service instance used by every service-owned store.
     instance: Option<String>,
     endpoint_storage: Option<(PathBuf, PathBuf)>,
+    namespace: Option<PathBuf>,
+    socket_directory: Option<PathBuf>,
 }
 
 impl Environment {
@@ -55,6 +59,26 @@ impl Environment {
         let instance = read_optional(source, key::INSTANCE)?;
         let auth_directory = load_auth_directory(source, stage, instance.as_deref())?;
         let endpoint_storage = load_endpoint_storage(source, stage, instance.as_deref())?;
+        let namespace = super::paths::namespace_directory(
+            read_optional(source, key::DATA_DIR)?.as_deref(),
+            read_optional(source, home_variable())?.as_deref(),
+            stage.as_str(),
+            instance.as_deref(),
+        )?;
+        let socket_directory = match read_optional(source, key::SOCKET_DIR)? {
+            Some(value) if value.len() > MAX_SOCKET_DIRECTORY => {
+                return Err(EnvironmentError::Backend(
+                    "NESSA_SOCKET_DIR is too long for a unix socket path",
+                ))
+            }
+            Some(value) if std::path::Path::new(&value).is_absolute() => Some(PathBuf::from(value)),
+            Some(_) => {
+                return Err(EnvironmentError::Backend(
+                    "NESSA_SOCKET_DIR must be an absolute path",
+                ))
+            }
+            None => None,
+        };
 
         Ok(Self {
             stage,
@@ -65,6 +89,8 @@ impl Environment {
             auth_directory,
             instance,
             endpoint_storage,
+            namespace,
+            socket_directory,
         })
     }
 
@@ -119,6 +145,17 @@ impl Environment {
     /// variables.
     pub fn gateway_endpoint_storage(&self) -> Option<(PathBuf, PathBuf)> {
         self.endpoint_storage.clone()
+    }
+
+    pub fn namespace(&self) -> Option<&std::path::Path> {
+        self.namespace.as_deref()
+    }
+
+    pub fn gateway_socket(&self) -> Option<PathBuf> {
+        Some(super::paths::gateway_socket(
+            self.socket_directory.as_deref()?,
+            self.namespace.as_deref()?,
+        ))
     }
 
     /// The already-resolved instance shared by service-owned adapters.
@@ -321,6 +358,38 @@ mod tests {
     fn dev_rejects_non_loopback_bind() {
         let error = Environment::load(&MockEnv::new().set(HOST, "0.0.0.0")).unwrap_err();
         assert!(matches!(error, EnvironmentError::InsecureBind { .. }));
+    }
+
+    #[test]
+    fn socket_directory_must_be_absolute_and_names_a_socket_per_namespace() {
+        let error =
+            Environment::load(&MockEnv::new().set("NESSA_SOCKET_DIR", "relative")).unwrap_err();
+        assert!(matches!(error, EnvironmentError::Backend(_)));
+        let without = Environment::load(&MockEnv::new().set("NESSA_DATA_DIR", "/data")).unwrap();
+        assert_eq!(without.gateway_socket(), None);
+        let config = Environment::load(
+            &MockEnv::new()
+                .set("NESSA_DATA_DIR", "/data")
+                .set(STAGE, "prod")
+                .set("NESSA_SOCKET_DIR", "/run/user/1/nessa"),
+        )
+        .unwrap();
+        assert_eq!(config.namespace(), Some(std::path::Path::new("/data")));
+        let socket = config.gateway_socket().unwrap();
+        assert!(socket.starts_with("/run/user/1/nessa"));
+        assert!(socket.ends_with("gateway.sock"));
+        let long = format!("/{}", "d".repeat(MAX_SOCKET_DIRECTORY));
+        let error = Environment::load(&MockEnv::new().set("NESSA_SOCKET_DIR", &long)).unwrap_err();
+        assert!(matches!(error, EnvironmentError::Backend(_)));
+        let fits = format!("/{}", "d".repeat(MAX_SOCKET_DIRECTORY - 1));
+        let config = Environment::load(
+            &MockEnv::new()
+                .set("NESSA_DATA_DIR", "/data")
+                .set(STAGE, "prod")
+                .set("NESSA_SOCKET_DIR", &fits),
+        )
+        .unwrap();
+        assert!(config.gateway_socket().unwrap().as_os_str().len() <= 107);
     }
 
     #[test]

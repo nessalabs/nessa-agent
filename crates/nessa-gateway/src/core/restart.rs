@@ -117,10 +117,12 @@ pub fn restart(error: &RunError) -> Restart {
         | RunError::Shutdown(_)
         // The rest of native pairing can clear: a held private state, a taken
         // port, a failed listener, unavailable storage.
-        | RunError::Native(_) => Restart::Worthwhile,
+        | RunError::Native(_)
+        | RunError::NamespaceInUse(_) => Restart::Worthwhile,
         // Accepting the backup, or repairing its markers, is a person's act.
         // Starting again reads the same pointer.
         RunError::Restore(_) => Restart::Pointless,
+        RunError::ServiceRefused(_) => Restart::Pointless,
     }
 }
 
