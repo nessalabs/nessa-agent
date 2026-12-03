@@ -788,6 +788,7 @@ impl ConversationListing for TwoOwners {
         owner: &nessa_auth::domain::Owner,
         _: bool,
         _: Option<ObservationCursor>,
+        _: usize,
         reader: &Reader,
     ) -> ConversationFuture<'_, ObservedConversations> {
         assert!(matches!(reader, Reader::Owner));
@@ -2365,6 +2366,7 @@ impl ConversationListing for SettleThenFail {
         _: &nessa_auth::domain::Owner,
         _: bool,
         _: Option<ObservationCursor>,
+        _: usize,
         reader: &Reader,
     ) -> ConversationFuture<'_, ObservedConversations> {
         assert!(matches!(reader, Reader::Owner));
@@ -2773,6 +2775,7 @@ impl ConversationListing for FailThenPlan {
         owner: &nessa_auth::domain::Owner,
         _: bool,
         _: Option<ObservationCursor>,
+        _: usize,
         reader: &Reader,
     ) -> ConversationFuture<'_, ObservedConversations> {
         assert!(matches!(reader, Reader::Owner));

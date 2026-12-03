@@ -4793,6 +4793,7 @@ impl ConversationService {
                                 attachments: !message.images().is_empty(),
                                 files: !message.files().is_empty() || !message.uploads().is_empty(),
                                 receipt_operation: None,
+                                grantee: None,
                             },
                         )
                         .await?;
@@ -5528,8 +5529,18 @@ impl ConversationService {
         cursor: Option<ConversationObservationCursor>,
     ) -> Result<ConversationObservation, ConversationError> {
         let owner = caller.principal_id.clone();
-        self.observe_for(caller, archived, cursor, &Reader::Owner, &owner, None)
-            .await
+        self.observe_for(
+            caller,
+            archived,
+            ObservationPage {
+                cursor,
+                max_entries: nessa_sync::replication::catalogue::MAX_CATALOGUE_ENTRIES,
+            },
+            &Reader::Owner,
+            &owner,
+            None,
+        )
+        .await
     }
 
     /// Continue the current observation cursor in this reader's grant scope.
@@ -5538,11 +5549,15 @@ impl ConversationService {
         &self,
         caller: ConversationCaller,
         archived: bool,
-        cursor: Option<ConversationObservationCursor>,
+        page: ObservationPage,
         reader: &Reader,
         owner: &PrincipalId,
         paired_policy: Option<&dyn ConversationAccessPolicyEvaluator>,
     ) -> Result<ConversationObservation, ConversationError> {
+        let ObservationPage {
+            cursor,
+            max_entries,
+        } = page;
         let _admission = self.admit().await?;
         caller.actor()?;
         let own = Owner::person(caller.organization_id.clone(), owner.clone());
@@ -5591,7 +5606,7 @@ impl ConversationService {
         let observed = self
             .inner
             .listing
-            .observe(walked, archived, position, reader)
+            .observe(walked, archived, position, max_entries, reader)
             .await?;
         let named = (walked != &own).then(|| walked.subject().clone());
         let ObservedConversations {
@@ -9046,3 +9061,8 @@ mod model_change_tests;
 #[cfg(test)]
 #[path = "../../tests/conversation/shared_reads.rs"]
 mod shared_reads_tests;
+
+pub struct ObservationPage {
+    pub cursor: Option<ConversationObservationCursor>,
+    pub max_entries: usize,
+}

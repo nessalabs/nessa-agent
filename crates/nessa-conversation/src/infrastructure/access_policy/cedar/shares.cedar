@@ -84,6 +84,9 @@ permit (
     resource is NessaConversation::Conversation
 )
 when {
+    context.request has grantee &&
+    !(context.request.grantee.kind == "person" &&
+      context.request.grantee.id == principal.id) &&
     principal in resource.owner &&
     principal.organization == resource.organization &&
     principal.appNamespace == resource.appNamespace &&
@@ -97,6 +100,9 @@ permit (
     resource is NessaConversation::Channel
 )
 when {
+    context.request has grantee &&
+    !(context.request.grantee.kind == "person" &&
+      context.request.grantee.id == principal.id) &&
     principal in resource.owner &&
     principal.organization == resource.organization
 };

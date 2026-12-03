@@ -40,7 +40,7 @@
 use super::ConversationCaller;
 use crate::domain::{Capabilities, ChannelId, Conversation, ConversationRefusal, Setting};
 use nessa_auth::domain::{
-    AppNamespace, Grant, MembershipRole, OrganizationId, Owner, PrincipalId, Resource,
+    AppNamespace, Grant, MembershipRole, OrganizationId, Owner, OwnerRef, PrincipalId, Resource,
 };
 use nessa_protocol::agents::AgentId;
 use nessa_protocol::conversation::domain::ConversationId;
@@ -398,6 +398,8 @@ pub struct RequestShape<'a> {
     pub files: bool,
     /// For a receipt lookup, the operation whose receipt it asks for.
     pub receipt_operation: Option<&'a str>,
+    /// For a share grant, the person or team it would name.
+    pub grantee: Option<&'a OwnerRef>,
 }
 
 /// The party a share would grant to, as the receiver authority and the
@@ -606,10 +608,32 @@ impl<'a> OwnerAccess<'a> {
         organization: &OrganizationId,
         principal: &PrincipalId,
     ) -> Result<(), ConversationRefusal> {
-        match answer(
-            self.policy,
-            &AccessAsk::person(action, conversation, organization, principal),
-        ) {
+        self.admit_asking(
+            action,
+            conversation,
+            organization,
+            principal,
+            RequestShape::default(),
+        )
+    }
+
+    /// [`Self::admit_to`] for a request whose shape the policy reads.
+    ///
+    /// # Errors
+    /// As [`Self::admit_to`].
+    pub fn admit_asking(
+        &self,
+        action: AccessAction,
+        conversation: &Conversation,
+        organization: &OrganizationId,
+        principal: &PrincipalId,
+        request: RequestShape<'_>,
+    ) -> Result<(), ConversationRefusal> {
+        let ask = AccessAsk {
+            request,
+            ..AccessAsk::person(action, conversation, organization, principal)
+        };
+        match answer(self.policy, &ask) {
             Answer::Allowed => Ok(()),
             Answer::Unavailable => Err(ConversationRefusal::Unavailable),
             Answer::Refused => Err(if self.locates(conversation, organization, principal)? {

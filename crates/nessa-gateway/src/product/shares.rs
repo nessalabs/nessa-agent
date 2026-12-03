@@ -2,9 +2,10 @@
 //! team of their organization, and reads what is shared with them.
 //!
 //! ```text
-//! share.grant, share.revoke ──▶ subject is an active person or a live team
-//!   (a team checked under the registry hold) ──▶ ConversationService::share_change
-//!   ──▶ Cedar share.grant / share.manage on the resource ──▶ one store write
+//! share.grant, share.revoke ──▶ the registry's admission, held to the end
+//!   ──▶ ConversationService::share_change: Cedar share.grant / share.manage
+//!   on the resource ──▶ a request already made answers its receipt
+//!   ──▶ a grant's subject is an active person or a live team ──▶ one write
 //! share.list ──▶ Cedar share.manage ──▶ the resource's shares
 //! share.received ──▶ the shares naming the caller or a team they are in
 //! ```
@@ -19,7 +20,7 @@ use crate::conversation::application::{
 };
 use nessa_auth::application::resource_shares::{ShareRole, SharedKind};
 use nessa_auth::application::session::AuthenticatedSession;
-use nessa_auth::domain::{GroupStatus, Owner, OwnerRef};
+use nessa_auth::domain::{GroupStatus, OwnerRef};
 use nessa_protocol::product::generated::{
     ShareAccessLevel, ShareChangeResult, ShareErrorCode, ShareGrantParams, ShareListParams,
     ShareListResult, ShareReceivedCursor, ShareReceivedParams, ShareReceivedResult,
@@ -101,22 +102,16 @@ async fn change(
     request_id: String,
     ask: ShareAsk,
 ) -> Answer {
+    let _hold = state
+        .admission_hold(session.context().credential_id())
+        .await
+        .map_err(|_| ShareErrorCode::ShareStoreUnavailable)?;
     let service = state
         .conversation
         .service
         .as_ref()
         .ok_or(ShareErrorCode::ShareStoreUnavailable)?;
     let caller = super::conversation::caller(session, request_id.clone());
-    let _hold = match &ask.subject {
-        OwnerRef::Person(_) => None,
-        OwnerRef::Group(_) => {
-            let owner = Owner::new(caller.organization_id.clone(), ask.subject.clone());
-            state
-                .group_hold(session.context().credential_id(), &owner)
-                .await
-                .map_err(|_| ShareErrorCode::ShareStoreUnavailable)?
-        }
-    };
     let subject = ask.subject.clone();
     let organization = caller.organization_id.clone();
     let eligible = async {

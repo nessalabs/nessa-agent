@@ -555,6 +555,15 @@ fn request_shape(request: &RequestShape<'_>) -> Result<RestrictedExpression, Una
     if let Some(operation) = request.receipt_operation {
         fields.push(("receiptOperation", string(operation)));
     }
+    if let Some(grantee) = request.grantee {
+        fields.push((
+            "grantee",
+            record([
+                ("kind", string(grantee.kind())),
+                ("id", string(grantee.id())),
+            ])?,
+        ));
+    }
     record(fields)
 }
 

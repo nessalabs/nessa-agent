@@ -1549,6 +1549,7 @@ impl ConversationListing for AskedLimit {
         _: &nessa_auth::domain::Owner,
         _: bool,
         _: Option<ObservationCursor>,
+        _: usize,
         _: &Reader,
     ) -> ConversationFuture<'_, ObservedConversations> {
         Box::pin(async {
@@ -1630,6 +1631,7 @@ impl ConversationListing for Answering {
         _: &nessa_auth::domain::Owner,
         _: bool,
         cursor: Option<ObservationCursor>,
+        _: usize,
         _: &Reader,
     ) -> ConversationFuture<'_, ObservedConversations> {
         let conversations = if cursor.is_some() {
@@ -1824,6 +1826,52 @@ async fn an_unreadable_row_inside_a_cut_window_costs_the_list_that_row() {
             .map(ToString::to_string)
             .collect::<Vec<_>>()
     );
+}
+
+#[tokio::test]
+async fn a_page_asked_with_less_room_resumes_where_it_stopped() {
+    let count = 23;
+    let listing = stored(ConversationLimits::default());
+    let mine = stored_many(&listing, "org", "person", count as u64, false, |n| n + 1);
+    let person = PrincipalId::new("person").unwrap();
+    for room in [1usize, 2, 5, 22, 23, 0] {
+        let mut cursor = None;
+        let mut seen = Vec::new();
+        let mut pages = 0usize;
+        loop {
+            let page = listing
+                .service
+                .observe_for(
+                    owner(),
+                    false,
+                    crate::application::ObservationPage {
+                        cursor,
+                        max_entries: room,
+                    },
+                    &Reader::Owner,
+                    &person,
+                    None,
+                )
+                .await
+                .unwrap();
+            pages += 1;
+            assert!(page.conversations.len() <= room.max(1));
+            seen.extend(page.conversations);
+            if page.complete {
+                break;
+            }
+            cursor = Some(page.cursor.expect("a shorter page names where to resume"));
+            assert!(pages <= count, "room {room} did not finish");
+        }
+        assert_eq!(
+            seen.iter()
+                .map(|entry| entry.conversation_id.clone())
+                .collect::<Vec<_>>(),
+            mine.iter().map(ToString::to_string).collect::<Vec<_>>(),
+            "room {room}"
+        );
+    }
+    listing.service.shutdown().await.unwrap();
 }
 
 #[tokio::test]
