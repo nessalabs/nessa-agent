@@ -24,18 +24,21 @@ fn deletion(request: &str) -> ConversationDeletion {
 fn owned() -> Conversation {
     Conversation::new(
         ConversationId::new("00000000-0000-4000-8000-000000000001").unwrap(),
-        nessa_auth::domain::Owner::person(
-            OrganizationId::new("org").unwrap(),
+        crate::domain::Creation::new(
+            nessa_auth::domain::Owner::person(
+                OrganizationId::new("org").unwrap(),
+                PrincipalId::new("person").unwrap(),
+            ),
             PrincipalId::new("person").unwrap(),
-        ),
-        "panel".into(),
-        "create".into(),
-        1,
+            "panel".into(),
+            "create".into(),
+            1,
+        )
+        .unwrap(),
         AgentId::Claude,
         ConversationModelId::new("test-model").unwrap(),
         ConversationApprovalMode::Ask,
     )
-    .unwrap()
 }
 
 #[test]
@@ -390,18 +393,15 @@ fn every_restored_tombstone_state_is_accepted_or_refused_by_the_rule() {
 fn a_record_created_past_the_latest_time_is_refused() {
     use nessa_protocol::conversation::domain::LATEST_TIME_MS;
     let created = |at: u64| {
-        Conversation::new(
-            ConversationId::new("00000000-0000-4000-8000-000000000001").unwrap(),
+        crate::domain::Creation::new(
             nessa_auth::domain::Owner::person(
                 OrganizationId::new("org").unwrap(),
                 PrincipalId::new("person").unwrap(),
             ),
+            PrincipalId::new("person").unwrap(),
             "panel".into(),
             "create".into(),
             at,
-            AgentId::Claude,
-            ConversationModelId::new("test-model").unwrap(),
-            ConversationApprovalMode::Ask,
         )
     };
     assert!(created(LATEST_TIME_MS).is_ok());

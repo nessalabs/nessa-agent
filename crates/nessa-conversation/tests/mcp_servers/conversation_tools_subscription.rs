@@ -155,15 +155,21 @@ fn observing_service(
         id(),
         Conversation::new(
             id(),
-            nessa_auth::domain::Owner::person(owner.organization_id, owner.principal_id),
-            "panel".into(),
-            "create".into(),
-            1,
+            crate::domain::Creation::new(
+                nessa_auth::domain::Owner::person(
+                    owner.organization_id,
+                    owner.principal_id.clone(),
+                ),
+                owner.principal_id,
+                "panel".into(),
+                "create".into(),
+                1,
+            )
+            .unwrap(),
             AgentId::Claude,
             ConversationModelId::new("model").unwrap(),
             ConversationApprovalMode::Ask,
-        )
-        .unwrap(),
+        ),
     );
     ConversationService::new(
         ConversationDependencies {

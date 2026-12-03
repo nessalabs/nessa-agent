@@ -99,6 +99,7 @@ impl ChannelStore for ChannelLookup {
         &self,
         _: &ChannelId,
         _: &crate::application::OwnerTransfer,
+        _: &nessa_auth::application::owner_moves::OwnerMoving,
     ) -> ConversationFuture<'_, bool> {
         Box::pin(async { Ok(false) })
     }

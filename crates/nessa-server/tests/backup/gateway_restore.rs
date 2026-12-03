@@ -1065,22 +1065,23 @@ async fn a_deleted_conversation_stays_deleted_and_a_later_owner_is_not_rebound()
     let loaded = store.load(&deleted_id).await.unwrap().unwrap();
     assert!(loaded.deletion().is_some_and(|deletion| deletion.erased()));
     let again = store
-        .create(
-            Conversation::new(
-                deleted_id.clone(),
+        .create(Conversation::new(
+            deleted_id.clone(),
+            crate::conversation::domain::Creation::new(
                 nessa_auth::domain::Owner::person(
                     OrganizationId::new("restored").unwrap(),
                     PrincipalId::new("restored").unwrap(),
                 ),
+                PrincipalId::new("restored").unwrap(),
                 "panel".into(),
                 "conversation.create".into(),
                 1,
-                AgentId::parse("claude").unwrap(),
-                ConversationModelId::new("opus").unwrap(),
-                ConversationApprovalMode::Ask,
             )
             .unwrap(),
-        )
+            AgentId::parse("claude").unwrap(),
+            ConversationModelId::new("opus").unwrap(),
+            ConversationApprovalMode::Ask,
+        ))
         .await
         .unwrap();
     assert_eq!(again.disposition, ConversationCreationDisposition::Existing);
@@ -1092,22 +1093,23 @@ async fn a_deleted_conversation_stays_deleted_and_a_later_owner_is_not_rebound()
     assert_eq!(bound.owner().subject().id(), "person-new");
     assert!(bound.deletion().is_some_and(|deletion| deletion.erased()));
     let created = store
-        .create(
-            Conversation::new(
-                ConversationId::new("00000000-0000-4000-8000-0000000000ee").unwrap(),
+        .create(Conversation::new(
+            ConversationId::new("00000000-0000-4000-8000-0000000000ee").unwrap(),
+            crate::conversation::domain::Creation::new(
                 nessa_auth::domain::Owner::person(
                     OrganizationId::new("org-other").unwrap(),
                     PrincipalId::new("person-other").unwrap(),
                 ),
+                PrincipalId::new("person-other").unwrap(),
                 "panel".into(),
                 "conversation.create".into(),
                 1,
-                AgentId::parse("claude").unwrap(),
-                ConversationModelId::new("opus").unwrap(),
-                ConversationApprovalMode::Ask,
             )
             .unwrap(),
-        )
+            AgentId::parse("claude").unwrap(),
+            ConversationModelId::new("opus").unwrap(),
+            ConversationApprovalMode::Ask,
+        ))
         .await
         .unwrap();
     assert_eq!(

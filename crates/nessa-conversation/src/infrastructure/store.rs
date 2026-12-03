@@ -31,7 +31,7 @@ use crate::application::{
     UnfinishedMark, UnfinishedTurns, WatchCatalogue,
 };
 use crate::domain::{
-    Conversation, ConversationDeletion, DeletionContradiction, ProviderSessionErasure,
+    Conversation, ConversationDeletion, Creation, DeletionContradiction, ProviderSessionErasure,
     ProviderSessionLink,
 };
 use cached::CachedSql;
@@ -695,29 +695,28 @@ impl StoredConversation {
     /// is still its owner's to see in a list and to delete.
     fn read(self) -> Option<Conversation> {
         let app_namespace = AppNamespace::parse(&self.app_namespace).ok()?;
-        let creator = PrincipalId::new(self.creator).ok()?;
-        let creation_owner = stored_owner(
-            self.organization.clone(),
-            &self.creation_owner_kind,
-            &self.creation_owner,
-        )?;
-        Conversation::restore(
-            ConversationId::new(&self.id).ok()?,
-            stored_owner(self.organization, &self.owner_kind, &self.owner)?,
+        let creation = Creation::new(
+            stored_owner(
+                self.organization.clone(),
+                &self.creation_owner_kind,
+                &self.creation_owner,
+            )?,
+            PrincipalId::new(self.creator).ok()?,
             self.creator_surface,
             self.creation_action,
             time(self.creation_requested_at_ms)?,
+        )
+        .ok()?;
+        Conversation::restore(
+            ConversationId::new(&self.id).ok()?,
+            stored_owner(self.organization, &self.owner_kind, &self.owner)?,
+            creation,
             self.agent.as_deref().and_then(AgentId::parse),
             ConversationModelId::new(self.model).ok()?,
             ConversationApprovalMode::parse(&self.approval_mode)?,
         )
         .ok()
-        .map(|conversation| {
-            conversation
-                .with_app_namespace(app_namespace)
-                .with_creator(creator)
-                .with_creation_owner(creation_owner)
-        })
+        .map(|conversation| conversation.with_app_namespace(app_namespace))
     }
 }
 
@@ -1294,6 +1293,7 @@ impl ConversationRepository for LocalConversationStore {
         &self,
         id: &ConversationId,
         transfer: &OwnerTransfer,
+        _moving: &nessa_auth::application::owner_moves::OwnerMoving,
     ) -> ConversationFuture<'_, bool> {
         let id = id.clone();
         let transfer = transfer.clone();
@@ -1404,19 +1404,16 @@ impl ConversationRepository for LocalConversationStore {
                         conversation.organization().as_str(),
                         conversation.owner().subject().kind(),
                         conversation.owner().subject().id(),
-                        conversation.creator_surface(),
-                        conversation.creation_action(),
-                        stored_time(conversation.creation_requested_at_ms())?,
+                        conversation.creation().surface(),
+                        conversation.creation().action(),
+                        stored_time(conversation.creation().requested_at_ms())?,
                         agent.name(),
                         conversation.model().as_str(),
                         conversation.approval_mode().as_str(),
                         conversation.app_namespace().as_str(),
-                        conversation
-                            .creator()
-                            .ok_or(ConversationError::InvalidInput)?
-                            .as_str(),
-                        conversation.creation_owner().subject().kind(),
-                        conversation.creation_owner().subject().id(),
+                        conversation.creation().creator().as_str(),
+                        conversation.creation().owner().subject().kind(),
+                        conversation.creation().owner().subject().id(),
                         revision,
                     ],
                 )

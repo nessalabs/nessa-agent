@@ -654,7 +654,7 @@ fn payload(value: &CatalogueValue) -> Result<Vec<u8>, CatalogueSourceError> {
     let conversation = &value.conversation;
     let metadata = CatalogueMetadata::new(
         conversation.id().clone(),
-        conversation.creation_requested_at_ms(),
+        conversation.creation().requested_at_ms(),
         conversation.agent(),
         conversation.model().clone(),
         conversation.approval_mode(),

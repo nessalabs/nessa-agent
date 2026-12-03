@@ -72,22 +72,23 @@ fn metadata(f: &Fixture) -> Arc<LocalConversationStore> {
 async fn create(store: &LocalConversationStore, owner: &str, org: &str) -> ConversationId {
     let id = ConversationId::new(&uuid::Uuid::new_v4().to_string()).unwrap();
     store
-        .create(
-            Conversation::new(
-                id.clone(),
+        .create(Conversation::new(
+            id.clone(),
+            crate::domain::Creation::new(
                 nessa_auth::domain::Owner::person(
                     OrganizationId::new(org).unwrap(),
                     PrincipalId::new(owner).unwrap(),
                 ),
+                PrincipalId::new(owner).unwrap(),
                 "test-surface".into(),
                 id.to_string(),
                 110_001,
-                AgentId::Claude,
-                ConversationModelId::new("model").unwrap(),
-                ConversationApprovalMode::Ask,
             )
             .unwrap(),
-        )
+            AgentId::Claude,
+            ConversationModelId::new("model").unwrap(),
+            ConversationApprovalMode::Ask,
+        ))
         .await
         .unwrap();
     id
@@ -399,9 +400,9 @@ async fn owner_phone_catalogue_reader_scope_contradictions_refuse_before_metadat
                 )
             }
             2 => {
-                input.scope.owner = nessa_auth::domain::Owner::person(
+                input.scope.owner = nessa_auth::domain::Owner::new(
                     OrganizationId::new("foreign").unwrap(),
-                    input.scope.owner.subject().as_person().unwrap().clone(),
+                    input.scope.owner.subject().clone(),
                 )
             }
             _ => input.scope.access_epoch += 1,

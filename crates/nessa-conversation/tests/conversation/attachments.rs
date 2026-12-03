@@ -466,22 +466,23 @@ async fn a_close_that_never_reached_the_agent_keeps_the_uploads_its_queue_may_st
     running.await;
     let unreachable = new_id();
     repository
-        .create(
-            Conversation::new(
-                unreachable.clone(),
+        .create(Conversation::new(
+            unreachable.clone(),
+            crate::domain::Creation::new(
                 nessa_auth::domain::Owner::person(
                     OrganizationId::new("org").unwrap(),
                     PrincipalId::new("person").unwrap(),
                 ),
+                PrincipalId::new("person").unwrap(),
                 "panel".into(),
                 "create-2".into(),
                 1,
-                AgentId::Claude,
-                ConversationModelId::new("test-model").unwrap(),
-                ConversationApprovalMode::Ask,
             )
             .unwrap(),
-        )
+            AgentId::Claude,
+            ConversationModelId::new("test-model").unwrap(),
+            ConversationApprovalMode::Ask,
+        ))
         .await
         .unwrap();
     attachments.held.lock().unwrap().push((

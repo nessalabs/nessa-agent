@@ -2346,22 +2346,23 @@ async fn a_later_deletion_is_installed_as_a_fence() {
         LocalConversationStore::open(&namespace.join("conversations/metadata.sqlite3")).unwrap();
     let conversation_id = ConversationId::new(id).unwrap();
     let created = store
-        .create(
-            Conversation::new(
-                conversation_id,
+        .create(Conversation::new(
+            conversation_id,
+            crate::conversation::domain::Creation::new(
                 nessa_auth::domain::Owner::person(
                     OrganizationId::new("restored").unwrap(),
                     PrincipalId::new("restored").unwrap(),
                 ),
+                PrincipalId::new("restored").unwrap(),
                 "panel".into(),
                 "conversation.create".into(),
                 1,
-                AgentId::parse("claude").unwrap(),
-                ConversationModelId::new("opus").unwrap(),
-                ConversationApprovalMode::Ask,
             )
             .unwrap(),
-        )
+            AgentId::parse("claude").unwrap(),
+            ConversationModelId::new("opus").unwrap(),
+            ConversationApprovalMode::Ask,
+        ))
         .await
         .unwrap();
     assert_eq!(

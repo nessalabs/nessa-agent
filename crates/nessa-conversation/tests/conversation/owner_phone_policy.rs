@@ -332,15 +332,18 @@ async fn owner_phone_reader_factory_requires_actual_original_holding_without_own
         let id = ConversationId::new(&uuid::Uuid::new_v4().to_string()).unwrap();
         Conversation::new(
             id.clone(),
-            nessa_auth::domain::Owner::person(organization, owner),
-            "test".into(),
-            id.to_string(),
-            110_001,
+            crate::domain::Creation::new(
+                nessa_auth::domain::Owner::person(organization, owner.clone()),
+                owner,
+                "test".into(),
+                id.to_string(),
+                110_001,
+            )
+            .unwrap(),
             AgentId::Claude,
             ConversationModelId::new("model").unwrap(),
             ConversationApprovalMode::Ask,
         )
-        .unwrap()
     };
     let owned = target(f.purpose.owner().clone(), f.purpose.organization().clone());
     for action in [AccessAction::Read, AccessAction::Act, AccessAction::Locate] {

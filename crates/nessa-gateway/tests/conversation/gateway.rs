@@ -478,8 +478,8 @@ policy: &nessa_auth::adapters::cedar::CedarPolicyEvaluator::new().unwrap(),
             .unwrap()
             .clone();
         assert_eq!(record.owner().subject().id(), "owner");
-        assert_eq!(record.creator_surface(), "owner-phone");
-        assert_eq!(record.creation_action(), "owner-phone");
+        assert_eq!(record.creation().surface(), "owner-phone");
+        assert_eq!(record.creation().action(), "owner-phone");
         for (credential, code) in [
             ("other", "conversation_not_found"),
             ("foreign", "forbidden"),

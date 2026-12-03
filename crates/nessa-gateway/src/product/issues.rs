@@ -79,11 +79,11 @@ pub(super) async fn dispatch(
         }
         Err(_) => return failure(&frame.id, wire::IssueErrorCode::IssuesUnavailable.as_str()),
     }
-    let makes_threads = matches!(frame.method.as_str(), "issue.create" | "issue.handOff");
-    let _steady = match state.conversation.service.as_ref() {
-        Some(conversations) if !reads && !makes_threads => {
-            Some(conversations.owners_steady().await)
-        }
+    // A comment depends on no owner; it is held steady with every other
+    // write all the same. Writes that do depend on one take the hold
+    // themselves, after any thread they start.
+    let _steady = match frame.method.as_str() {
+        "issue.comment" => Some(state.owner_moves().steady().await),
         _ => None,
     };
     let call = Call {
@@ -305,6 +305,7 @@ impl Call<'_> {
     }
 
     async fn change(&self, issue: &str, version: u64, change: PersonChange) -> Answer {
+        let steady = self.state.owner_moves().steady().await;
         let id = self.allowed_issue(issue).await?.id;
         let issue = self
             .service
@@ -314,6 +315,7 @@ impl Call<'_> {
                 IssueRef::Id(id),
                 version,
                 change,
+                &steady,
             )
             .await?;
         json(&wire::IssueUpdateResult {
@@ -369,10 +371,7 @@ impl Call<'_> {
             }
             (None, None) => None,
         };
-        let steady = match self.state.conversation.service.as_ref() {
-            Some(conversations) => Some(conversations.owners_steady().await),
-            None => None,
-        };
+        let steady = self.state.owner_moves().steady().await;
         if let Err(refused) = self.project_allowed(&project).await {
             drop(steady);
             self.abandon(started).await;
@@ -380,7 +379,7 @@ impl Call<'_> {
         }
         let created = self
             .service
-            .create(self.owner.clone(), self.author.clone(), create)
+            .create(self.owner.clone(), self.author.clone(), create, &steady)
             .await;
         drop(steady);
         let issue = match created {

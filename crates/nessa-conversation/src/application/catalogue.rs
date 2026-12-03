@@ -19,7 +19,7 @@ use super::{
     ConversationAccessPolicyEvaluator, ConversationFuture, Reader, RequestShape,
 };
 use crate::domain::{Capabilities, Conversation};
-use nessa_auth::domain::{AppNamespace, Owner, PrincipalId};
+use nessa_auth::domain::{AppNamespace, Owner, OwnerRef, PrincipalId};
 use nessa_protocol::conversation::domain::{ConversationId, ConversationSummary};
 use nessa_sync::replication::catalogue::ManifestRequest;
 use std::collections::HashMap;
@@ -199,8 +199,9 @@ impl CatalogueEntryAdmission<'_> {
         } else {
             // A receiver is bound to a person; nothing is shared from a
             // catalogue a group owns.
-            let Some(binding_owner) = self.owner.subject().as_person() else {
-                return CatalogueEntryAnswer::Dropped;
+            let binding_owner = match self.owner.subject() {
+                OwnerRef::Person(owner) => owner,
+                OwnerRef::Group(_) => return CatalogueEntryAnswer::Dropped,
             };
             AccessSubject::PairedReader {
                 organization,

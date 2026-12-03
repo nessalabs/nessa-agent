@@ -255,15 +255,18 @@ async fn seed(store: &Arc<LocalConversationStore>, size: usize) -> Result<String
         let at = 1_700_000_000_000 + index as u64;
         let conversation = Conversation::new(
             id.clone(),
-            nessa_auth::domain::Owner::person(organization(), owner()),
-            "bench".into(),
-            format!("create-{index}"),
-            at,
+            nessa_server::conversation::domain::Creation::new(
+                nessa_auth::domain::Owner::person(organization(), owner()),
+                owner(),
+                "bench".into(),
+                format!("create-{index}"),
+                at,
+            )
+            .map_err(|error| format!("{error:?}"))?,
             AgentId::Claude,
             ConversationModelId::new("bench-model")?,
             ConversationApprovalMode::Ask,
-        )
-        .map_err(|error| format!("{error:?}"))?;
+        );
         store.create(conversation).await?;
         store
             .record(

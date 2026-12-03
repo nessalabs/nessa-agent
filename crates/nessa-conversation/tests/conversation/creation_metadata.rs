@@ -94,18 +94,21 @@ fn id() -> ConversationId {
 fn historical(id: ConversationId) -> Conversation {
     Conversation::new(
         id,
-        nessa_auth::domain::Owner::person(
-            OrganizationId::new("org").unwrap(),
+        crate::domain::Creation::new(
+            nessa_auth::domain::Owner::person(
+                OrganizationId::new("org").unwrap(),
+                PrincipalId::new("person").unwrap(),
+            ),
             PrincipalId::new("person").unwrap(),
-        ),
-        "original-window".into(),
-        "original-create".into(),
-        7,
+            "original-window".into(),
+            "original-create".into(),
+            7,
+        )
+        .unwrap(),
         AgentId::Claude,
         ConversationModelId::new("test").unwrap(),
         ConversationApprovalMode::Ask,
     )
-    .unwrap()
 }
 
 #[tokio::test]
@@ -141,8 +144,8 @@ async fn creation_metadata_target_refuses_foreign_acknowledgement_and_accepts_st
         // The legitimate proposal is durable despite a contradictory acknowledgement.
         let stored = fixture.repository.load(&target).await.unwrap().unwrap();
         assert_eq!(stored.id(), &target);
-        assert_eq!(stored.creation_action(), actor.action_id);
-        assert_eq!(stored.creator_surface(), actor.surface_id);
+        assert_eq!(stored.creation().action(), actor.action_id);
+        assert_eq!(stored.creation().surface(), actor.surface_id);
         assert_eq!(
             fixture
                 .repository
@@ -185,7 +188,7 @@ async fn creation_metadata_target_refuses_foreign_acknowledgement_and_accepts_st
             initiator_principal_id: actor.principal_id.clone(),
             initiator_surface_id: actor.surface_id.clone(),
             correlation_id: actor.action_id.clone(),
-            requested_at_ms: stored.creation_requested_at_ms(),
+            requested_at_ms: stored.creation().requested_at_ms(),
             observed_at_ms: TestClock.unix_milliseconds(),
         };
         assert!(
@@ -314,8 +317,8 @@ async fn creation_created_acknowledgement_preserves_the_admitted_origin() {
             result.unwrap();
         }
         let stored = fixture.repository.load(&target).await.unwrap().unwrap();
-        assert_eq!(stored.creator_surface(), actor.surface_id);
-        assert_eq!(stored.creation_action(), actor.action_id);
+        assert_eq!(stored.creation().surface(), actor.surface_id);
+        assert_eq!(stored.creation().action(), actor.action_id);
         let expected = ConversationCreationAuditRecord {
             conversation_id: target.clone(),
             owner: nessa_auth::domain::Owner::person(
@@ -328,7 +331,7 @@ async fn creation_created_acknowledgement_preserves_the_admitted_origin() {
             initiator_principal_id: actor.principal_id.clone(),
             initiator_surface_id: actor.surface_id.clone(),
             correlation_id: actor.action_id.clone(),
-            requested_at_ms: stored.creation_requested_at_ms(),
+            requested_at_ms: stored.creation().requested_at_ms(),
             observed_at_ms: TestClock.unix_milliseconds(),
         };
         let audits = fixture.audit.0.lock().unwrap().clone();
@@ -396,9 +399,9 @@ async fn creation_mislabeled_historical_created_refuses_before_audit_and_recover
                 && match r.cause {
                     ConversationCreationCause::CallerRequested => {
                         r.before == ConversationOwnershipState::Absent
-                            && r.initiator_surface_id == original.creator_surface()
-                            && r.correlation_id == original.creation_action()
-                            && r.requested_at_ms == original.creation_requested_at_ms()
+                            && r.initiator_surface_id == original.creation().surface()
+                            && r.correlation_id == original.creation().action()
+                            && r.requested_at_ms == original.creation().requested_at_ms()
                     }
                     ConversationCreationCause::IdempotentReopen => {
                         r.before == ConversationOwnershipState::Owned

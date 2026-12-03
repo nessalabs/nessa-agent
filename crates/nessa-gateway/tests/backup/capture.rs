@@ -872,18 +872,21 @@ fn write_worker_bytes(root: &Path, directory: &str, name: &str, bytes: &[u8]) {
 fn owned(id: &ConversationId) -> Conversation {
     Conversation::new(
         id.clone(),
-        nessa_auth::domain::Owner::person(
-            OrganizationId::new("org").unwrap(),
+        crate::conversation::domain::Creation::new(
+            nessa_auth::domain::Owner::person(
+                OrganizationId::new("org").unwrap(),
+                PrincipalId::new("alice").unwrap(),
+            ),
             PrincipalId::new("alice").unwrap(),
-        ),
-        "panel".into(),
-        "create".into(),
-        1,
+            "panel".into(),
+            "create".into(),
+            1,
+        )
+        .unwrap(),
         AgentId::Claude,
         ConversationModelId::new("test-model").unwrap(),
         ConversationApprovalMode::Ask,
     )
-    .unwrap()
 }
 
 fn caller(action: &str) -> ConversationCaller {

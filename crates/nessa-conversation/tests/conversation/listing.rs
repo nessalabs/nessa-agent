@@ -267,18 +267,21 @@ async fn stored_put(
 ) {
     let record = Conversation::new(
         id.clone(),
-        nessa_auth::domain::Owner::person(
-            OrganizationId::new(organization).unwrap(),
+        crate::domain::Creation::new(
+            nessa_auth::domain::Owner::person(
+                OrganizationId::new(organization).unwrap(),
+                PrincipalId::new(principal).unwrap(),
+            ),
             PrincipalId::new(principal).unwrap(),
-        ),
-        "panel".into(),
-        "create".into(),
-        at,
+            "panel".into(),
+            "create".into(),
+            at,
+        )
+        .unwrap(),
         AgentId::Claude,
         ConversationModelId::new("test-model").unwrap(),
         ConversationApprovalMode::Ask,
-    )
-    .unwrap();
+    );
     ConversationRepository::create(stored.store.as_ref(), record)
         .await
         .unwrap();
@@ -316,18 +319,21 @@ fn owner() -> ConversationCaller {
 fn put(listing: &Listing, id: &ConversationId, organization: &str, principal: &str, at: u64) {
     let record = Conversation::new(
         id.clone(),
-        nessa_auth::domain::Owner::person(
-            OrganizationId::new(organization).unwrap(),
+        crate::domain::Creation::new(
+            nessa_auth::domain::Owner::person(
+                OrganizationId::new(organization).unwrap(),
+                PrincipalId::new(principal).unwrap(),
+            ),
             PrincipalId::new(principal).unwrap(),
-        ),
-        "panel".into(),
-        "create".into(),
-        at,
+            "panel".into(),
+            "create".into(),
+            at,
+        )
+        .unwrap(),
         AgentId::Claude,
         ConversationModelId::new("test-model").unwrap(),
         ConversationApprovalMode::Ask,
-    )
-    .unwrap();
+    );
     listing
         .repository
         .records
@@ -1654,18 +1660,21 @@ impl ConversationListing for Answering {
 fn listed_record(organization: &str, principal: &str, deleted: bool) -> Conversation {
     let record = Conversation::new(
         id(),
-        nessa_auth::domain::Owner::person(
-            OrganizationId::new(organization).unwrap(),
+        crate::domain::Creation::new(
+            nessa_auth::domain::Owner::person(
+                OrganizationId::new(organization).unwrap(),
+                PrincipalId::new(principal).unwrap(),
+            ),
             PrincipalId::new(principal).unwrap(),
-        ),
-        "panel".into(),
-        "create".into(),
-        1,
+            "panel".into(),
+            "create".into(),
+            1,
+        )
+        .unwrap(),
         AgentId::Claude,
         ConversationModelId::new("test-model").unwrap(),
         ConversationApprovalMode::Ask,
-    )
-    .unwrap();
+    );
     if !deleted {
         return record;
     }

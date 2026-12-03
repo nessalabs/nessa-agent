@@ -115,15 +115,18 @@ fn principal(name: &str) -> PrincipalId {
 fn conversation(org: &str, owner: &str, deleted: bool) -> Conversation {
     let live = Conversation::new(
         ConversationId::new("00000000-0000-4000-8000-000000000001").unwrap(),
-        nessa_auth::domain::Owner::person(organization(org), principal(owner)),
-        "panel".into(),
-        "create".into(),
-        1,
+        crate::domain::Creation::new(
+            nessa_auth::domain::Owner::person(organization(org), principal(owner)),
+            principal(owner),
+            "panel".into(),
+            "create".into(),
+            1,
+        )
+        .unwrap(),
         AgentId::Claude,
         ConversationModelId::new("test-model").unwrap(),
         ConversationApprovalMode::Ask,
-    )
-    .unwrap();
+    );
     if deleted {
         live.deleted(
             ConversationDeletion::new(
@@ -2367,7 +2370,8 @@ fn content_is_allowed_only_to_its_person_owner_and_never_to_a_group_yet() {
                 asked_of: None,
             },
         ];
-        let mine = owner.organization() == &home && owner.subject().as_person() == Some(&me);
+        let mine = owner.organization() == &home
+            && owner.subject() == &nessa_auth::domain::OwnerRef::Person(me.clone());
         for resource in resources {
             for action in AccessAction::ALL {
                 for held in held {

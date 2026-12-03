@@ -318,22 +318,23 @@ impl Peer {
     async fn conversation_for(&self, agent: AgentId) -> ConversationId {
         let id = ConversationId::new(&uuid()).unwrap();
         self.metadata
-            .create(
-                Conversation::new(
-                    id.clone(),
+            .create(Conversation::new(
+                id.clone(),
+                crate::conversation::domain::Creation::new(
                     nessa_auth::domain::Owner::person(
                         OrganizationId::new(self.organization.clone()).unwrap(),
                         PrincipalId::new(self.owner.clone()).unwrap(),
                     ),
+                    PrincipalId::new(self.owner.clone()).unwrap(),
                     "peer".into(),
                     uuid(),
                     SystemClock.unix_milliseconds(),
-                    agent,
-                    ConversationModelId::new("model").unwrap(),
-                    ConversationApprovalMode::Ask,
                 )
                 .unwrap(),
-            )
+                agent,
+                ConversationModelId::new("model").unwrap(),
+                ConversationApprovalMode::Ask,
+            ))
             .await
             .unwrap();
         let session =

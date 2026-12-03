@@ -163,6 +163,9 @@ async fn a_lead_sees_posts_moves_and_splits_and_a_stranger_sees_nothing() {
                 external: Vec::new(),
                 lead: Some(thread("lead")),
             },
+            &nessa_auth::application::owner_moves::OwnerMoves::default()
+                .steady()
+                .await,
         )
         .await
         .unwrap();
@@ -345,6 +348,9 @@ async fn a_lead_sees_posts_moves_and_splits_and_a_stranger_sees_nothing() {
             IssueRef::Id(id.clone()),
             current.version,
             PersonChange::Move(nessa_issues::domain::PersonMove::Close),
+            &nessa_auth::application::owner_moves::OwnerMoves::default()
+                .steady()
+                .await,
         )
         .await
         .unwrap();
@@ -411,6 +417,9 @@ async fn a_large_description_edit_reads_cut_and_keeps_every_older_entry() {
                 external: Vec::new(),
                 lead: Some(thread("lead")),
             },
+            &nessa_auth::application::owner_moves::OwnerMoves::default()
+                .steady()
+                .await,
         )
         .await
         .unwrap();
@@ -424,6 +433,9 @@ async fn a_large_description_edit_reads_cut_and_keeps_every_older_entry() {
                 description: Some(Description::new(&after).unwrap()),
                 ..nessa_issues::domain::IssueEdit::default()
             }),
+            &nessa_auth::application::owner_moves::OwnerMoves::default()
+                .steady()
+                .await,
         )
         .await
         .unwrap();

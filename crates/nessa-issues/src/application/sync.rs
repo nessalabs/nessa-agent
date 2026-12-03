@@ -285,12 +285,15 @@ impl IssueSources {
         })
     }
 
+    /// Set `project`'s issue source on `owner`'s board, with owners held
+    /// steady: the caller read `owner` as the board the project belongs on.
     pub async fn set(
         &self,
         owner: Owner,
         project: ProjectId,
         repository: Option<GithubRepo>,
         expected: Option<u64>,
+        _steady: &nessa_auth::application::owner_moves::OwnersSteady,
     ) -> Result<SourceView, SourceRefused> {
         let kind = match &repository {
             None => SourceKind::Nessa,

@@ -26,7 +26,7 @@ use nessa_attachments::{
 use nessa_auth::{
     application::{
         credential_admin::CredentialAdmin,
-        group_admin::{GroupAdmin, GroupResources},
+        group_admin::{GroupAdmin, OwnerWorkStores},
         pairing::OwnerPhonePurposeSource,
         ports::{AccessReader, Clock, CredentialVerifier, PolicyEvaluator},
     },
@@ -276,7 +276,8 @@ pub struct AccountRoutes {
     /// `group_store_unavailable`.
     pub groups: Option<Arc<dyn GroupAdmin>>,
     /// Every store that can own work, asked before a group is deleted.
-    pub group_resources: Vec<Arc<dyn GroupResources>>,
+    /// `None` without groups.
+    pub group_resources: Option<OwnerWorkStores>,
     /// The registry's admission fence: held while work is given to a group,
     /// so no membership change, disable or group delete lands in between.
     pub group_admission: Option<Arc<dyn nessa_auth::application::ports::AccessAdmission>>,
@@ -516,8 +517,9 @@ impl ProductRouteState {
         Option<nessa_auth::application::ports::AccessHold>,
         nessa_auth::application::ports::AccessError,
     > {
-        if owner.subject().as_person().is_some() {
-            return Ok(None);
+        match owner.subject() {
+            nessa_auth::domain::OwnerRef::Person(_) => return Ok(None),
+            nessa_auth::domain::OwnerRef::Group(_) => {}
         }
         let admission = self
             .accounts
@@ -527,17 +529,26 @@ impl ProductRouteState {
         admission.hold(credential).await.map(Some)
     }
 
+    /// The one boundary owner moves are ordered by. Without conversations
+    /// nothing moves owners, so a boundary of its own is as steady.
+    pub(super) fn owner_moves(&self) -> nessa_auth::application::owner_moves::OwnerMoves {
+        self.conversation
+            .service
+            .as_ref()
+            .map_or_else(Default::default, |service| service.owner_moves().clone())
+    }
+
     /// Register the organization's groups, and every store that can own
     /// work, asked before a group is deleted; without them `group.*` fails
     /// closed.
     pub fn with_groups(
         mut self,
         groups: Arc<dyn GroupAdmin>,
-        resources: Vec<Arc<dyn GroupResources>>,
+        resources: OwnerWorkStores,
         admission: Arc<dyn nessa_auth::application::ports::AccessAdmission>,
     ) -> Self {
         self.accounts.groups = Some(groups);
-        self.accounts.group_resources = resources;
+        self.accounts.group_resources = Some(resources);
         self.accounts.group_admission = Some(admission);
         self
     }

@@ -1,6 +1,6 @@
 use super::super::tests::{bootstrap, member_issue, open_store, ready};
 use super::*;
-use crate::application::group_admin::GroupAdmin;
+use crate::application::group_admin::{GroupAdmin, GroupResources, OwnerWorkStores, WorkStore};
 use std::sync::Mutex;
 
 fn organization() -> OrganizationId {
@@ -16,14 +16,27 @@ fn change(
     base: u64,
     change: GroupChange,
 ) -> Result<u64, GroupAdminError> {
-    change_with(store, base, change, &[])
+    change_with(store, base, change, &holding(empty()))
+}
+
+fn empty() -> WorkStore {
+    WorkStore::Open(Arc::new(Owns(Mutex::new(vec![]))))
+}
+
+/// Every store owning nothing, but `issues`.
+fn holding(issues: WorkStore) -> OwnerWorkStores {
+    OwnerWorkStores {
+        conversations: empty(),
+        channels: empty(),
+        issues,
+    }
 }
 
 fn change_with(
     store: &LocalCredentialStore,
     base: u64,
     change: GroupChange,
-    resources: &[Arc<dyn GroupResources>],
+    resources: &OwnerWorkStores,
 ) -> Result<u64, GroupAdminError> {
     ready(store.change(
         GroupChangeRequest {
@@ -174,33 +187,33 @@ fn a_group_that_owns_work_or_has_children_is_not_deleted() {
         Err(GroupAdminError::Refused(GroupRefusal::HasChildren))
     );
     let owner = Owner::new(organization(), OwnerRef::Group(id("web")));
-    let owns: Arc<dyn GroupResources> = Arc::new(Owns(Mutex::new(vec![owner])));
+    let owns = WorkStore::Open(Arc::new(Owns(Mutex::new(vec![owner]))));
     assert_eq!(
         change_with(
             &store,
             revision,
             GroupChange::Delete { id: id("web") },
-            std::slice::from_ref(&owns),
+            &holding(owns),
         ),
         Err(GroupAdminError::Refused(GroupRefusal::OwnsResources))
     );
-    let unchecked: Arc<dyn GroupResources> = Arc::new(CannotTell);
-    assert_eq!(
-        change_with(
-            &store,
-            revision,
-            GroupChange::Delete { id: id("web") },
-            &[unchecked],
-        ),
-        Err(GroupAdminError::Unavailable),
-        "a store that cannot answer keeps the group"
-    );
-    let nothing: Arc<dyn GroupResources> = Arc::new(Owns(Mutex::new(vec![])));
+    for unchecked in [WorkStore::Open(Arc::new(CannotTell)), WorkStore::NotOpened] {
+        assert_eq!(
+            change_with(
+                &store,
+                revision,
+                GroupChange::Delete { id: id("web") },
+                &holding(unchecked),
+            ),
+            Err(GroupAdminError::Unavailable),
+            "a store that cannot answer, or was not opened, keeps the group"
+        );
+    }
     let revision = change_with(
         &store,
         revision,
         GroupChange::Delete { id: id("web") },
-        &[nothing],
+        &holding(empty()),
     )
     .unwrap();
     assert!(change(&store, revision, GroupChange::Delete { id: id("design") }).is_ok());
@@ -271,7 +284,8 @@ fn a_change_waits_for_held_effects() {
         change: create("design", &root),
         at: 130,
     };
-    let mut pending = store.change(request, &[]);
+    let stores = holding(empty());
+    let mut pending = store.change(request, &stores);
     let waker = std::task::Waker::noop();
     let mut context = std::task::Context::from_waker(waker);
     assert!(pending.as_mut().poll(&mut context).is_pending());

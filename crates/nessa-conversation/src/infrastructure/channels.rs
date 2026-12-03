@@ -780,6 +780,7 @@ impl ChannelStore for LocalChannelStore {
         &self,
         channel: &ChannelId,
         transfer: &OwnerTransfer,
+        _moving: &nessa_auth::application::owner_moves::OwnerMoving,
     ) -> ConversationFuture<'_, bool> {
         let channel = channel.as_str().to_owned();
         let transfer = transfer.clone();

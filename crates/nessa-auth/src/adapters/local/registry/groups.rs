@@ -12,7 +12,7 @@ use crate::{
         dto::{InitiatorDto, MembershipStateDto},
         group_admin::{
             GroupAdmin, GroupAdminError, GroupChangeOutcome, GroupChangeRequest, GroupClosure,
-            GroupClosureReader, GroupMember, GroupResources, GroupsView,
+            GroupClosureReader, GroupMember, GroupsView, OwnerWorkStores,
         },
         ports::{AccessError, PortFuture},
     },
@@ -349,7 +349,7 @@ impl LocalCredentialStore {
     fn change_group_in_slot(
         &self,
         request: GroupChangeRequest,
-        resources: &[Arc<dyn GroupResources>],
+        resources: &OwnerWorkStores,
         slot: &mut RegistrySlot<'_>,
     ) -> Result<GroupChangeOutcome, GroupAdminError> {
         let current = slot.as_ref().ok_or(GroupAdminError::Unavailable)?;
@@ -369,12 +369,10 @@ impl LocalCredentialStore {
         admit(current, &request, &next)?;
         if let GroupChange::Delete { id } = &request.change {
             let owner = Owner::new(request.organization.clone(), OwnerRef::Group(id.clone()));
-            for store in resources {
-                match store.owns_any(&owner) {
-                    Ok(false) => {}
-                    Ok(true) => return Err(GroupAdminError::Refused(GroupRefusal::OwnsResources)),
-                    Err(_) => return Err(GroupAdminError::Unavailable),
-                }
+            match resources.owns_any(&owner) {
+                Ok(false) => {}
+                Ok(true) => return Err(GroupAdminError::Refused(GroupRefusal::OwnsResources)),
+                Err(_) => return Err(GroupAdminError::Unavailable),
             }
         }
         let mut registry = current.clone();
@@ -461,7 +459,7 @@ impl GroupAdmin for LocalCredentialStore {
     fn change<'a>(
         &'a self,
         request: GroupChangeRequest,
-        resources: &'a [Arc<dyn GroupResources>],
+        resources: &'a OwnerWorkStores,
     ) -> PortFuture<'a, GroupChangeOutcome, GroupAdminError> {
         Box::pin(async move {
             let fence = Arc::clone(&self.admission).write_owned().await;

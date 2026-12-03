@@ -109,12 +109,32 @@ async fn call(
     }
 }
 
+struct OwnsNothing;
+impl nessa_auth::application::group_admin::GroupResources for OwnsNothing {
+    fn owns_any(
+        &self,
+        _: &nessa_auth::domain::Owner,
+    ) -> Result<bool, nessa_auth::application::ports::AccessError> {
+        Ok(false)
+    }
+}
+
+fn owning_nothing() -> nessa_auth::application::group_admin::OwnerWorkStores {
+    use nessa_auth::application::group_admin::{OwnerWorkStores, WorkStore};
+    let nothing = || WorkStore::Open(Arc::new(OwnsNothing));
+    OwnerWorkStores {
+        conversations: nothing(),
+        channels: nothing(),
+        issues: nothing(),
+    }
+}
+
 async fn session(
     role: MembershipRole,
     store: Arc<LocalCredentialStore>,
 ) -> (ProductRouteState, AuthenticatedSession) {
     let (state, _) = fixture(role);
-    let state = state.with_groups(store.clone(), Vec::new(), store);
+    let state = state.with_groups(store.clone(), owning_nothing(), store);
     let session = AuthenticateSession {
         policy: state.policy.as_ref(),
         verifier: state.verifier.as_ref(),

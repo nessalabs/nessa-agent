@@ -115,11 +115,13 @@ pub trait ChannelStore: Send + Sync {
     fn is_home_box(&self, box_id: &PlaceBox) -> ConversationFuture<'_, bool>;
     /// Give `channel`, and where it runs, to `transfer.to`, and record the
     /// move with who asked. `false`, and nothing written, when it is not
-    /// `transfer.from`'s now.
+    /// `transfer.from`'s now. Only an owner move, holding `moving`, writes
+    /// one.
     fn transfer(
         &self,
         channel: &ChannelId,
         transfer: &crate::application::OwnerTransfer,
+        moving: &nessa_auth::application::owner_moves::OwnerMoving,
     ) -> ConversationFuture<'_, bool>;
     /// Every conversation placed in `channel`.
     fn conversations_in(&self, channel: &ChannelId) -> ConversationFuture<'_, Vec<ConversationId>>;

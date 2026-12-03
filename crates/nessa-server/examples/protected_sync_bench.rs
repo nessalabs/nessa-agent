@@ -1043,22 +1043,23 @@ fn seed(
         let root = gateway.namespace().join("conversations");
         let metadata = LocalConversationStore::open(&root.join("metadata.sqlite3")).unwrap();
         metadata
-            .create(
-                Conversation::new(
-                    ConversationId::new(conversation).unwrap(),
+            .create(Conversation::new(
+                ConversationId::new(conversation).unwrap(),
+                nessa_server::conversation::domain::Creation::new(
                     nessa_auth::domain::Owner::person(
                         OrganizationId::new(organization).unwrap(),
                         PrincipalId::new(owner).unwrap(),
                     ),
+                    PrincipalId::new(owner).unwrap(),
                     "bench".into(),
                     uuid(),
                     1,
-                    AgentId::Claude,
-                    ConversationModelId::new("claude-sonnet-5").unwrap(),
-                    ConversationApprovalMode::Ask,
                 )
                 .unwrap(),
-            )
+                AgentId::Claude,
+                ConversationModelId::new("claude-sonnet-5").unwrap(),
+                ConversationApprovalMode::Ask,
+            ))
             .await
             .unwrap();
         let storage = RecordStorage::new(root.join("sessions")).unwrap();

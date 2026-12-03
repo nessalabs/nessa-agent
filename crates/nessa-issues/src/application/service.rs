@@ -12,6 +12,7 @@ use crate::domain::{
     IssueEdit, IssueEvent, IssueId, IssueNumber, IssueRefusal, Labels, LinkedWork, PersonMove,
     Priority, ProjectId, Role, Status, Tally, ThreadId, Title, MAX_LINKED_ISSUES,
 };
+use nessa_auth::application::owner_moves::OwnersSteady;
 use nessa_auth::domain::{OrganizationId, Owner, PrincipalId};
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, PoisonError, Weak};
@@ -297,11 +298,15 @@ impl IssuesService {
             .collect()
     }
 
+    /// Open an issue on `owner`'s board, with owners held steady: the
+    /// caller read `owner` as the board its project belongs on, and no move
+    /// lands before it is written.
     pub async fn create(
         &self,
         owner: Owner,
         author: Actor,
         create: CreateIssue,
+        _steady: &OwnersSteady,
     ) -> Result<Issue, IssueError> {
         let parent = match &create.parent {
             Some(parent) => Some(self.resolve(&owner, parent.clone()).await?.id),
@@ -504,6 +509,8 @@ impl IssuesService {
         entry_text(&entry, field).ok_or(IssueError::NotFound)
     }
 
+    /// A person's change to an issue on `owner`'s board, with owners held
+    /// steady as [`Self::create`].
     pub async fn person_change(
         &self,
         owner: Owner,
@@ -511,6 +518,7 @@ impl IssuesService {
         issue: IssueRef,
         base: u64,
         change: PersonChange,
+        _steady: &OwnersSteady,
     ) -> Result<Issue, IssueError> {
         let issue = self.resolve(&owner, issue).await?;
         let now = self.clock.now_millis().max(issue.updated_at);

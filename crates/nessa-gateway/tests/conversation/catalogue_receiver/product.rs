@@ -73,17 +73,8 @@ fn organization() -> OrganizationId {
     OrganizationId::new("organization").unwrap()
 }
 fn conversation(id: ConversationId, owner: &str) -> Conversation {
-    Conversation::new(
-        id,
-        nessa_auth::domain::Owner::person(organization(), PrincipalId::new(owner).unwrap()),
-        "fixture".into(),
-        "seed".into(),
-        1,
-        AgentId::Claude,
-        ConversationModelId::new("test").unwrap(),
-        ConversationApprovalMode::Ask,
-    )
-    .unwrap()
+    Conversation::new(id, crate::conversation::domain::Creation::new(nessa_auth::domain::Owner::person(organization(), PrincipalId::new(owner).unwrap()), PrincipalId::new(owner).unwrap(), "fixture".into(), "seed".into(), 1)
+.unwrap(), AgentId::Claude, ConversationModelId::new("test").unwrap(), ConversationApprovalMode::Ask)
 }
 
 struct Owners {

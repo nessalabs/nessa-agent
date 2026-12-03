@@ -746,8 +746,9 @@ impl ConversationRepository for Unfenceable {
         &self,
         id: &ConversationId,
         transfer: &crate::application::OwnerTransfer,
+        moving: &nessa_auth::application::owner_moves::OwnerMoving,
     ) -> ConversationFuture<'_, bool> {
-        self.0.transfer(id, transfer)
+        self.0.transfer(id, transfer, moving)
     }
     fn begin_agent_switch(
         &self,
@@ -986,8 +987,9 @@ impl ConversationRepository for Faulty {
         &self,
         id: &ConversationId,
         transfer: &crate::application::OwnerTransfer,
+        moving: &nessa_auth::application::owner_moves::OwnerMoving,
     ) -> ConversationFuture<'_, bool> {
-        self.repository.transfer(id, transfer)
+        self.repository.transfer(id, transfer, moving)
     }
     fn begin_agent_switch(
         &self,
@@ -2176,8 +2178,9 @@ impl ConversationRepository for PausingRepository {
         &self,
         id: &ConversationId,
         transfer: &crate::application::OwnerTransfer,
+        moving: &nessa_auth::application::owner_moves::OwnerMoving,
     ) -> ConversationFuture<'_, bool> {
-        self.inner.transfer(id, transfer)
+        self.inner.transfer(id, transfer, moving)
     }
     fn begin_agent_switch(
         &self,
@@ -2668,18 +2671,21 @@ fn never_opened(fixture: &Deleting) -> ConversationId {
         id.clone(),
         Conversation::new(
             id.clone(),
-            nessa_auth::domain::Owner::person(
-                OrganizationId::new("org").unwrap(),
+            crate::domain::Creation::new(
+                nessa_auth::domain::Owner::person(
+                    OrganizationId::new("org").unwrap(),
+                    PrincipalId::new("person").unwrap(),
+                ),
                 PrincipalId::new("person").unwrap(),
-            ),
-            "panel".into(),
-            "create".into(),
-            1,
+                "panel".into(),
+                "create".into(),
+                1,
+            )
+            .unwrap(),
             AgentId::Claude,
             ConversationModelId::new("test-model").unwrap(),
             ConversationApprovalMode::Ask,
-        )
-        .unwrap(),
+        ),
     );
     id
 }
@@ -3238,18 +3244,21 @@ async fn a_history_that_names_another_session_is_refused_and_nothing_is_erased()
         id.clone(),
         Conversation::new(
             id.clone(),
-            nessa_auth::domain::Owner::person(
-                OrganizationId::new("org").unwrap(),
+            crate::domain::Creation::new(
+                nessa_auth::domain::Owner::person(
+                    OrganizationId::new("org").unwrap(),
+                    PrincipalId::new("person").unwrap(),
+                ),
                 PrincipalId::new("person").unwrap(),
-            ),
-            "panel".into(),
-            "create".into(),
-            1,
+                "panel".into(),
+                "create".into(),
+                1,
+            )
+            .unwrap(),
             AgentId::Claude,
             ConversationModelId::new("test-model").unwrap(),
             ConversationApprovalMode::Ask,
-        )
-        .unwrap(),
+        ),
     );
     summaries.summaries.lock().unwrap().insert(
         id.clone(),
@@ -3290,9 +3299,7 @@ async fn a_conversation_naming_an_unknown_agent_is_listed_and_deleted_but_not_op
         Conversation::restore(
             known.id().clone(),
             known.owner().clone(),
-            known.creator_surface().into(),
-            known.creation_action().into(),
-            known.creation_requested_at_ms(),
+            known.creation().clone(),
             None,
             ConversationModelId::new("test").unwrap(),
             ConversationApprovalMode::Ask,
@@ -3388,22 +3395,23 @@ async fn deleting_a_conversation_that_never_opened_creates_no_history_lock() {
     .unwrap();
     let id = new_id();
     repository
-        .create(
-            Conversation::new(
-                id.clone(),
+        .create(Conversation::new(
+            id.clone(),
+            crate::domain::Creation::new(
                 nessa_auth::domain::Owner::person(
                     OrganizationId::new("org").unwrap(),
                     PrincipalId::new("person").unwrap(),
                 ),
+                PrincipalId::new("person").unwrap(),
                 "panel".into(),
                 "create".into(),
                 1,
-                AgentId::Claude,
-                ConversationModelId::new("test-model").unwrap(),
-                ConversationApprovalMode::Ask,
             )
             .unwrap(),
-        )
+            AgentId::Claude,
+            ConversationModelId::new("test-model").unwrap(),
+            ConversationApprovalMode::Ask,
+        ))
         .await
         .unwrap();
     assert!(service
@@ -4816,9 +4824,7 @@ async fn a_conversation_nobody_can_ask_about_takes_no_agent_slot() {
         Conversation::restore(
             known.id().clone(),
             known.owner().clone(),
-            known.creator_surface().into(),
-            known.creation_action().into(),
-            known.creation_requested_at_ms(),
+            known.creation().clone(),
             None,
             ConversationModelId::new("test").unwrap(),
             ConversationApprovalMode::Ask,
@@ -5625,18 +5631,21 @@ async fn a_clock_stepped_back_since_creation_still_deletes() {
         id.clone(),
         Conversation::new(
             id.clone(),
-            nessa_auth::domain::Owner::person(
-                OrganizationId::new("org").unwrap(),
+            crate::domain::Creation::new(
+                nessa_auth::domain::Owner::person(
+                    OrganizationId::new("org").unwrap(),
+                    PrincipalId::new("person").unwrap(),
+                ),
                 PrincipalId::new("person").unwrap(),
-            ),
-            "panel".into(),
-            "create".into(),
-            created,
+                "panel".into(),
+                "create".into(),
+                created,
+            )
+            .unwrap(),
             AgentId::Claude,
             ConversationModelId::new("test-model").unwrap(),
             ConversationApprovalMode::Ask,
-        )
-        .unwrap(),
+        ),
     );
     assert!(fixture
         .service
