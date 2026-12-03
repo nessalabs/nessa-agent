@@ -33,7 +33,7 @@ const boxHome = fakes.homes.box
 const opened = join(scratch, "opened.txt")
 writeFileSync(
   join(bin, "browser"),
-  `#!/bin/sh\nsed -n 's/.*url=\\([^"]*\\)".*/\\1/p' "$1" > ${opened}\n`,
+  `#!/bin/sh\nsed -n 's/.*url=\\([^"]*\\)".*/\\1/p' "$1" > ${opened}.part && mv ${opened}.part ${opened}\n`,
   { mode: 0o755 },
 )
 mkdirSync(join(laptop, ".ssh"), { recursive: true, mode: 0o700 })
