@@ -43,6 +43,8 @@ struct FakeEngine {
     starts: std::sync::atomic::AtomicUsize,
     during_start: Mutex<Option<DuringStart>>,
     next_error: Mutex<Option<TerminalError>>,
+    refuse_close: std::sync::atomic::AtomicBool,
+    refuse_forget: std::sync::atomic::AtomicBool,
 }
 
 impl TerminalEngine for FakeEngine {
@@ -63,6 +65,20 @@ impl TerminalEngine for FakeEngine {
             return Err(error);
         }
         Ok(Box::new(FakeRunning(self.recorded.clone())))
+    }
+
+    fn close_session(&self, _id: &str) -> Result<SessionClose, TerminalError> {
+        if self.refuse_close.load(std::sync::atomic::Ordering::SeqCst) {
+            return Err(TerminalError::Unavailable);
+        }
+        Ok(SessionClose::Local)
+    }
+
+    fn forget_resume(&self, _id: &str) -> Result<(), TerminalError> {
+        if self.refuse_forget.load(std::sync::atomic::Ordering::SeqCst) {
+            return Err(TerminalError::Unavailable);
+        }
+        Ok(())
     }
 }
 
@@ -106,6 +122,22 @@ fn setup() -> (Arc<TerminalHub>, Arc<FakeEngine>) {
 
 fn log(engine: &FakeEngine) -> Vec<String> {
     std::mem::take(&mut *engine.recorded.0.lock().unwrap())
+}
+
+#[test]
+fn a_close_the_helper_does_not_record_leaves_the_row() {
+    let (hub, engine) = setup();
+    engine
+        .refuse_close
+        .store(true, std::sync::atomic::Ordering::SeqCst);
+    let (link, _out) = hub.connect(owner("p"));
+    let id = link
+        .open(request(&owner("p"), "r1"), "/bin/sh".into())
+        .unwrap()
+        .id;
+    assert_eq!(link.close(&id), Err(TerminalError::Unavailable));
+    assert_eq!(hub.list(&owner("p")).len(), 1);
+    assert!(log(&engine).is_empty());
 }
 
 #[test]
@@ -647,6 +679,21 @@ fn a_report_made_as_a_resumed_program_starts_is_kept_over_the_old_record() {
 }
 
 #[test]
+fn a_forget_the_helper_does_not_record_leaves_the_file() {
+    let store = Arc::new(MemoryResumeStore::default());
+    let (hub, engine) = resuming(store.clone());
+    assert_eq!(hub.resume_saved(&Here), 1);
+    engine
+        .refuse_forget
+        .store(true, std::sync::atomic::Ordering::SeqCst);
+    assert_eq!(
+        hub.forget_saved(&owner("ana"), "t_kept"),
+        Err(TerminalError::Unavailable)
+    );
+    assert_eq!(store.saved().len(), 1);
+}
+
+#[test]
 fn forgetting_a_kept_program_whose_file_stays_is_refused() {
     let (hub, _engine) = resuming(Arc::new(Unremovable::default()));
     assert!(matches!(
@@ -960,13 +1007,14 @@ fn an_inventory_snapshot_registers_rows_before_resume_starts_anything() {
         ipc::InventoryResume::Saved { record: resume },
     )];
     hook(engine.sessions.lock().unwrap().clone(), Vec::new());
-    assert!(hub
-        .list(&owner("ana"))
+    let listed = hub.list(&owner("ana"));
+    assert!(listed
         .iter()
         .find(|entry| entry.id == "t_live")
         .unwrap()
         .ended
         .is_some());
+    assert!(listed.iter().all(|entry| entry.id != "t_exited"));
     assert!(store.saved().iter().all(|saved| saved.id != "t_live"));
 }
 

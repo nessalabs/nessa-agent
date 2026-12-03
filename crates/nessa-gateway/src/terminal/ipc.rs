@@ -62,6 +62,12 @@ pub enum HelperMessage {
     Close {
         id: String,
     },
+    Closed {
+        id: String,
+    },
+    ForgetResume {
+        id: String,
+    },
     Saturated {
         id: String,
         connection: u64,
@@ -140,6 +146,8 @@ pub fn session_id(message: &HelperMessage) -> Option<&str> {
         | HelperMessage::Resize { id, .. }
         | HelperMessage::History { id, .. }
         | HelperMessage::Close { id }
+        | HelperMessage::Closed { id }
+        | HelperMessage::ForgetResume { id }
         | HelperMessage::Saturated { id, .. }
         | HelperMessage::Output { id, .. }
         | HelperMessage::Exited { id, .. }

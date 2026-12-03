@@ -8,7 +8,10 @@ fn main() {
 #[cfg(unix)]
 mod unix_stub {
     use nessa_gateway::terminal::helper_socket::{bind, same_user};
-    use nessa_gateway::terminal::ipc::{self, HelperMessage, InventorySession, SessionLife};
+    use nessa_gateway::terminal::ipc::{
+        self, HelperMessage, InventoryResume, InventorySession, SessionLife,
+    };
+    use nessa_gateway::terminal::ResumeChange;
     use nessa_gateway::terminal::StartSpec;
     use std::collections::HashMap;
     use std::io::{BufReader, Read};
@@ -19,6 +22,7 @@ mod unix_stub {
     struct Shell {
         pid: i32,
         spec: StartSpec,
+        resume: InventoryResume,
     }
 
     struct Guardian {
@@ -143,7 +147,7 @@ mod unix_stub {
                     spec: shell.spec.clone(),
                     life: SessionLife::Running,
                     program_status: None,
-                    resume: nessa_gateway::terminal::ipc::InventoryResume::Unset,
+                    resume: shell.resume.clone(),
                 })
                 .collect(),
         )
@@ -175,7 +179,14 @@ mod unix_stub {
                         shells
                             .lock()
                             .unwrap_or_else(|poisoned| poisoned.into_inner())
-                            .insert(id.clone(), Shell { pid, spec });
+                            .insert(
+                                id.clone(),
+                                Shell {
+                                    pid,
+                                    spec,
+                                    resume: InventoryResume::Unset,
+                                },
+                            );
                         if std::env::var_os("NESSA_STUB_HOLD_OPEN").is_some() {
                             Vec::new()
                         } else {
@@ -219,11 +230,24 @@ mod unix_stub {
             HelperMessage::Close { id } => {
                 reap(guardian, shells, &id);
                 let _ = std::fs::remove_file(pid_path(socket, &id));
+                shells
+                    .lock()
+                    .unwrap_or_else(|poisoned| poisoned.into_inner())
+                    .remove(&id);
                 views.remove(&id);
-                vec![HelperMessage::Exited {
+                vec![HelperMessage::Closed { id }]
+            }
+            HelperMessage::ForgetResume { id } => {
+                if let Some(shell) = shells
+                    .lock()
+                    .unwrap_or_else(|poisoned| poisoned.into_inner())
+                    .get_mut(&id)
+                {
+                    shell.resume = InventoryResume::Forgotten;
+                }
+                vec![HelperMessage::Resume {
                     id,
-                    status: Some(0),
-                    program_status: None,
+                    change: ResumeChange::Forget,
                 }]
             }
             HelperMessage::Shutdown => std::process::exit(0),

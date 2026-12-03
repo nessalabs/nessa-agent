@@ -167,6 +167,8 @@ struct State {
     child: Option<Arc<Mutex<Box<dyn HelperChild>>>>,
     sessions: HashMap<String, LiveSession>,
     pending: HashMap<String, Arc<OpenWait>>,
+    closing: HashMap<String, Arc<OpenWait>>,
+    forgetting: HashMap<String, Arc<OpenWait>>,
     inventory: Vec<InventorySession>,
     omitted: Vec<String>,
     peer: u32,
@@ -241,6 +243,8 @@ impl SupervisedEngine {
                 child: None,
                 sessions: HashMap::new(),
                 pending: HashMap::new(),
+                closing: HashMap::new(),
+                forgetting: HashMap::new(),
                 inventory: Vec::new(),
                 omitted: Vec::new(),
                 peer: 0,
@@ -383,6 +387,17 @@ impl TerminalEngine for SupervisedEngine {
         self.supervisor.wait_ready(limit)
     }
 
+    fn close_session(&self, id: &str) -> Result<super::SessionClose, TerminalError> {
+        self.supervisor
+            .request(id, HelperMessage::Close { id: id.to_owned() }, false)?;
+        Ok(super::SessionClose::Confirmed)
+    }
+
+    fn forget_resume(&self, id: &str) -> Result<(), TerminalError> {
+        self.supervisor
+            .request(id, HelperMessage::ForgetResume { id: id.to_owned() }, true)
+    }
+
     fn on_inventory(&self, hook: InventoryHook) {
         *self
             .supervisor
@@ -515,6 +530,72 @@ impl Supervisor {
             .unwrap_or_else(|poisoned| poisoned.into_inner())
     }
 
+    fn request(&self, id: &str, message: HelperMessage, forget: bool) -> Result<(), TerminalError> {
+        let pending = Arc::new(OpenWait {
+            result: Mutex::new(None),
+            done: Condvar::new(),
+        });
+        let queued = {
+            let mut state = self.lock();
+            let Some(writer) = state.writer.clone() else {
+                return Err(TerminalError::Unavailable);
+            };
+            let waits = if forget {
+                &mut state.forgetting
+            } else {
+                &mut state.closing
+            };
+            waits.insert(id.to_owned(), Arc::clone(&pending));
+            writer.push_control(message)
+        };
+        if !queued {
+            let mut state = self.lock();
+            if forget {
+                state.forgetting.remove(id);
+            } else {
+                state.closing.remove(id);
+            }
+            return Err(TerminalError::Unavailable);
+        }
+        pending
+            .wait(OPEN_WAIT)
+            .map_err(|_| TerminalError::Unavailable)
+    }
+
+    fn settle_closing(&self, sessions: &[InventorySession], omitted: &[String]) {
+        let gone = {
+            let mut state = self.lock();
+            let ids: Vec<String> = state
+                .closing
+                .keys()
+                .filter(|id| {
+                    !omitted.iter().any(|held| held == *id)
+                        && !sessions.iter().any(|session| &session.id == *id)
+                })
+                .cloned()
+                .collect();
+            ids.into_iter()
+                .filter_map(|id| state.closing.remove(&id))
+                .collect::<Vec<_>>()
+        };
+        for waiter in gone {
+            waiter.finish(Ok(()));
+        }
+    }
+
+    fn fail_waits(&self) {
+        let (closing, forgetting) = {
+            let mut state = self.lock();
+            (
+                std::mem::take(&mut state.closing),
+                std::mem::take(&mut state.forgetting),
+            )
+        };
+        for waiter in closing.into_values().chain(forgetting.into_values()) {
+            waiter.finish(Err("terminal helper stopped".into()));
+        }
+    }
+
     fn steward(self: Arc<Self>) {
         loop {
             if self.lock().phase == Phase::Stopping || self.lock().phase == Phase::Stopped {
@@ -566,6 +647,7 @@ impl Supervisor {
                 writer.close();
             }
             self.finish_sessions(sessions, pending);
+            self.fail_waits();
             self.changed.notify_all();
             if self.lock().phase == Phase::Stopping {
                 break;
@@ -1047,8 +1129,9 @@ impl Supervisor {
                         .unwrap_or_else(|poisoned| poisoned.into_inner())
                         .clone();
                     if let Some(hook) = hook {
-                        hook(described, held);
+                        hook(described.clone(), held.clone());
                     }
+                    self.settle_closing(&described, &held);
                     let mut state = self.lock();
                     if state.generation == generation
                         && state.phase == Phase::Starting
@@ -1112,7 +1195,17 @@ impl Supervisor {
                     .get(&id)
                     .map(|session| Arc::clone(&session.events));
                 if let Some(events) = events {
-                    events.resume(&id, change);
+                    events.resume(&id, change.clone());
+                }
+                if matches!(change, super::ResumeChange::Forget) {
+                    if let Some(waiter) = self.lock().forgetting.remove(&id) {
+                        waiter.finish(Ok(()));
+                    }
+                }
+            }
+            HelperMessage::Closed { id } => {
+                if let Some(waiter) = self.lock().closing.remove(&id) {
+                    waiter.finish(Ok(()));
                 }
             }
             HelperMessage::Fail { id } => {

@@ -80,6 +80,14 @@ pub(crate) struct SessionPump {
 }
 
 impl SessionPump {
+    #[cfg(test)]
+    pub(crate) fn inert() -> Self {
+        let (sender, _receiver) = std_mpsc::channel();
+        Self {
+            commands: Mutex::new(sender),
+        }
+    }
+
     pub(crate) fn send(&self, command: PumpCommand) {
         if let Ok(sender) = self.commands.lock() {
             let _ = sender.send(command);

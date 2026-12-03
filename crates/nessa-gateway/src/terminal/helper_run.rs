@@ -55,7 +55,7 @@ impl Outbox {
 }
 
 struct Record {
-    pump: SessionPump,
+    pump: Option<SessionPump>,
     spec: StartSpec,
     life: SessionLife,
     program_status: Option<ProgramStatus>,
@@ -350,7 +350,9 @@ fn write_frames(
                             .unwrap_or_else(|poisoned| poisoned.into_inner())
                             .get(&id)
                         {
-                            record.pump.send(PumpCommand::Fail);
+                            if let Some(pump) = &record.pump {
+                                pump.send(PumpCommand::Fail);
+                            }
                         }
                     } else {
                         return;
@@ -383,7 +385,9 @@ fn write_frames(
                             .unwrap_or_else(|poisoned| poisoned.into_inner())
                             .get(&id)
                         {
-                            record.pump.send(PumpCommand::Fail);
+                            if let Some(pump) = &record.pump {
+                                pump.send(PumpCommand::Fail);
+                            }
                         }
                         break;
                     }
@@ -415,7 +419,7 @@ fn dispatch(
     match message {
         HelperMessage::Open { id, spec } => {
             let spec = *spec;
-            if pumps(sessions).contains_key(&id) {
+            if !begin_record(sessions, &id, spec.clone()) {
                 outbox.push(Item::Control(HelperMessage::OpenFailed {
                     id,
                     reason: "already open".into(),
@@ -428,19 +432,11 @@ fn dispatch(
             });
             match engine.spawn_session(&id, &spec, events) {
                 Ok(pump) => {
-                    pumps(sessions).insert(
-                        id.clone(),
-                        Record {
-                            pump,
-                            spec,
-                            life: SessionLife::Running,
-                            program_status: None,
-                            resume: InventoryResume::Unset,
-                        },
-                    );
+                    store_pump(sessions, &id, pump);
                     outbox.push(Item::Control(HelperMessage::Opened { id }));
                 }
                 Err(error) => {
+                    pumps(sessions).remove(&id);
                     outbox.push(Item::Control(HelperMessage::OpenFailed {
                         id,
                         reason: format!("{error:?}"),
@@ -534,16 +530,92 @@ fn dispatch(
         }
         HelperMessage::Close { id } => {
             views.remove(&id);
-            if let Some(record) = pumps(sessions).remove(&id) {
-                record.pump.send(PumpCommand::Close);
+            let pump = pumps(sessions).remove(&id).and_then(|record| record.pump);
+            if let Some(pump) = pump {
+                pump.send(PumpCommand::Close);
             }
+            outbox.push(Item::Control(HelperMessage::Closed { id }));
+        }
+        HelperMessage::ForgetResume { id } => {
+            if let Some(record) = pumps(sessions).get_mut(&id) {
+                record.resume = InventoryResume::Forgotten;
+            }
+            link.send(HelperMessage::Resume {
+                id,
+                change: ResumeChange::Forget,
+            });
         }
         _ => {}
     }
 }
 
+fn begin_record(sessions: &Mutex<HashMap<String, Record>>, id: &str, spec: StartSpec) -> bool {
+    let mut records = pumps(sessions);
+    if records.contains_key(id) {
+        return false;
+    }
+    records.insert(
+        id.to_owned(),
+        Record {
+            pump: None,
+            spec,
+            life: SessionLife::Running,
+            program_status: None,
+            resume: InventoryResume::Unset,
+        },
+    );
+    true
+}
+
+fn store_pump(sessions: &Mutex<HashMap<String, Record>>, id: &str, pump: SessionPump) {
+    if let Some(record) = pumps(sessions).get_mut(id) {
+        record.pump = Some(pump);
+    }
+}
+
 fn send(sessions: &Mutex<HashMap<String, Record>>, id: &str, command: PumpCommand) {
     if let Some(record) = pumps(sessions).get(id) {
-        record.pump.send(command);
+        if let Some(pump) = &record.pump {
+            pump.send(command);
+        }
+    }
+}
+
+#[cfg(test)]
+mod record_order {
+    use super::{begin_record, store_pump, HelperEvents, Link, LinkSlot, SessionLife};
+    use crate::terminal::{EngineEvents, GridSize, TerminalKind};
+    use std::collections::HashMap;
+    use std::path::PathBuf;
+    use std::sync::{Arc, Mutex};
+
+    #[test]
+    fn an_exit_before_the_pump_is_stored_stays_exited() {
+        let records = Arc::new(Mutex::new(HashMap::new()));
+        let link = Arc::new(Link {
+            slot: Mutex::new(LinkSlot { outbox: None }),
+        });
+        assert!(begin_record(
+            &records,
+            "t",
+            crate::terminal::StartSpec {
+                folder: PathBuf::from("/tmp"),
+                shell: PathBuf::from("/bin/sh"),
+                kind: TerminalKind::Shell,
+                size: GridSize { cols: 80, rows: 24 },
+                resume_token: None,
+                resume: None,
+                identity: None,
+            },
+        ));
+        HelperEvents {
+            records: Arc::clone(&records),
+            link,
+        }
+        .exited("t", Some(9), None);
+        store_pump(&records, "t", super::SessionPump::inert());
+        let life = records.lock().unwrap().get("t").unwrap().life.clone();
+        assert_eq!(life, SessionLife::Exited { status: Some(9) });
+        assert!(records.lock().unwrap().get("t").unwrap().pump.is_some());
     }
 }

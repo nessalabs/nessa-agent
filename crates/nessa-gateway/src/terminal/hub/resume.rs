@@ -237,17 +237,30 @@ impl TerminalHub {
     /// Forget one of `owner`'s kept programs; it does not come back.
     pub fn forget_saved(&self, owner: &TerminalOwner, id: &str) -> Result<(), TerminalError> {
         let resume = self.resume.as_ref().ok_or(TerminalError::Unavailable)?;
-        let _writing = resume.writing();
-        let held = resume.store.saved().into_iter().any(|saved| {
-            saved.id == id
-                && saved.organization == owner.organization
-                && saved.principal == owner.principal
-        });
+        let held = {
+            let _writing = resume.writing();
+            resume.store.saved().into_iter().any(|saved| {
+                saved.id == id
+                    && saved.organization == owner.organization
+                    && saved.principal == owner.principal
+            })
+        };
         if !held {
             return Err(TerminalError::NotFound);
         }
+        let live = self
+            .lock()
+            .terminals
+            .iter()
+            .any(|live| live.entry.id == id && live.entry.ended.is_none());
+        if live {
+            if let Some(engine) = &self.engine {
+                engine.forget_resume(id)?;
+            }
+        }
         // An explicit forget answers only once the file is gone; otherwise
         // the program would still come back.
+        let _writing = resume.writing();
         resume.store.remove(id).map_err(TerminalError::Storage)?;
         let mut hub = self.lock();
         if let Some(live) = hub.terminals.iter_mut().find(|live| live.entry.id == id) {

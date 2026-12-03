@@ -20,6 +20,15 @@ pub trait EngineEvents: Send + Sync {
     }
 }
 
+/// Who records that a close landed.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SessionClose {
+    /// This engine has no helper record. The hub closes the terminal it holds.
+    Local,
+    /// The helper record no longer has the session.
+    Confirmed,
+}
+
 /// A running terminal's engine side.
 pub trait RunningTerminal: Send + Sync {
     /// Ask its thread; a thread that has gone ignores it.
@@ -56,6 +65,22 @@ pub trait TerminalEngine: Send + Sync {
     fn wait_ready(&self, limit: std::time::Duration) -> bool {
         let _ = limit;
         false
+    }
+
+    /// Ask the helper to drop `id`. `Local` means this engine has no helper
+    /// record, so the hub closes the running terminal itself. `Confirmed`
+    /// means the helper record no longer has the session.
+    fn close_session(&self, id: &str) -> Result<SessionClose, TerminalError> {
+        let _ = id;
+        Ok(SessionClose::Local)
+    }
+
+    /// Write a forget onto the helper record for a live session. `Ok`
+    /// means there is no helper record to update, or the record now says
+    /// forgotten.
+    fn forget_resume(&self, id: &str) -> Result<(), TerminalError> {
+        let _ = id;
+        Ok(())
     }
 
     /// A session the helper already has. Does not spawn.

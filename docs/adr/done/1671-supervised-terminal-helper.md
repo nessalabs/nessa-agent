@@ -136,6 +136,17 @@ person pastes is split until each piece fits. Views belong to the server.
 After the inventory is complete the server sends `Attach` again for every
 view it still holds.
 
+A close is a change to that record. The helper takes the session out of
+the record before it reports the close. The server drops its row only
+after that report, or when a completed snapshot neither describes the id
+nor lists it as omitted. A close that does not change the record leaves
+the row, and the call fails. A forget of a program the helper still has
+writes `Forgotten` on the record before the server removes the saved
+file. If that write does not land, the file stays, so a later snapshot
+cannot recreate it. The record is inserted before the session thread can
+report, and storing the pump afterwards does not mark the session
+running again.
+
 An inventory row whose program has already exited is the program-exit row.
 The gateway is not freezing, so it drops that id's OSC 7577 record and does
 not start the program. A later helper death then finds nothing to start
@@ -272,7 +283,10 @@ does not adopt it. A server exit is not that loss.
 | H20 | Detached | Save, forget, status, or exit | Detached | The helper record changes. Nothing is queued on a socket that has no reader |
 | H21 | Detached | Next server accepts | Starting | `Ready`, then snapshot pages, then the outbox. A later event follows the snapshot |
 | H22 | Starting, last inventory page | Rows registered | Ready | A described id is a row before the next frame is read. An omitted id is held and is not started. `resume_saved` has not run yet |
-| H23 | Ready, socket dropped, same server | Inventory complete | Ready | Views this server still has are attached again. A row that already existed is reconciled from the snapshot before ready is signaled |
+| H23 | Ready, socket dropped, same server | Inventory complete | Ready | Views this server still has are attached again. A row that already existed is reconciled from the snapshot before ready is signaled. A started row the snapshot neither describes nor omits is gone |
+| H24 | Ready, or the socket is being replaced | Person closes a session | Row stays, or the row is gone | The row is gone only after the helper record no longer has the session. A close the record did not take fails and leaves the row |
+| H25 | Ready, program has a saved command | Person forgets it | File stays, or the file is gone | The file is removed only after the helper record says `Forgotten`. A forget the record did not take leaves the file |
+| H26 | Session starting | The program exits before the pump is stored | Exited on the record | The snapshot says exited. Storing the pump does not put `Running` back |
 
 ## Invariants
 
@@ -282,6 +296,7 @@ does not adopt it. A server exit is not that loss.
 | One helper process per gateway, one generation accepted for that process. | One kept name. A second server gets busy and does not spawn. Bodies with another generation are dropped. A new process picks a new generation. |
 | A server exit does not kill the helper or its shells, and the next server does not start those shells again. | The socket closes before `Leave`, and `Leave` sends no `Close`. The launch spec has no parent pid. A refused connection is not a readiness error. `resume_saved` runs after the rows exist and opens only an id that is absent and not already exited. An omitted id is not absent. `Open` of a live id is refused and does not finish it. |
 | A fact the helper has recorded is in the snapshot or in a frame after `Ready`, and the row exists before that frame is read. | The record is written before any send. The outbox is published only after `Ready` and the snapshot are queued. The reader registers rows before it signals ready and before it reads the next frame. A resume command the helper was not told about does not clear one the server kept. A recorded forget does. |
+| A close or a forget the helper record did not take is not success. | The server drops a row only after the record drops the session, or when the snapshot no longer has that id. The server removes a saved file for a live session only after the record says `Forgotten`. The record exists before the session thread can report, and a later pump store does not mark it running. |
 | A session that does not fit in one frame fails that session's inventory in the open. | Its id is on the completing page's omitted list. `done` with an empty page and an empty omitted list is the zero-session inventory only. |
 | A frame that cannot be encoded ends that session. | The writer reports the failure for that id and keeps writing other sessions. It does not drop the frame and continue as if the write had landed. |
 | While the server is gone, the helper keeps reading every PTY into the same model. | The session thread does not wait on the socket. Frames are dropped. The model is not rebuilt. |
@@ -340,6 +355,18 @@ owner.
   The socket read would stall behind the hub, and an exit on the helper
   could not record itself. The reader registers rows from the page it
   already holds, then reads the next frame.
+- **Queue a close or a forget until the next socket and replay it.** That
+  is another log beside the record. A close the helper already applied
+  would be sent again, and a close it never saw would look like success
+  as soon as the server had hidden the row. The snapshot already says
+  whether the session and the resume command are still there.
+- **Treat a missing saved file as a forget.** A save the helper recorded
+  while the server was away has no file yet. The next snapshot would
+  delete that command. `Forgotten` is the forget. An absent file is not.
+- **Insert the session record after the thread starts.** The thread can
+  exit in that gap, the exit finds no record, and the insert then
+  publishes `Running`. The next server adopts a program that has already
+  ended.
 
 ## Consequences
 
@@ -381,6 +408,10 @@ command; no lifecycle message has to arrive before `Ready`; an omitted id
 is not an empty inventory and is not started; rows exist before the next
 frame is read and before ready is signaled; a frame that does not encode
 fails that session and not the helper; views this server still holds are
-attached again after the inventory is complete. Do not review the
+attached again after the inventory is complete. Also try to falsify a
+close or a forget that succeeds while the helper record still has the
+old life or the old resume command, a started row the snapshot no longer
+has, and an exit that lands before the pump is stored and is then
+published as running. Do not review the
 size-owner rules except where a reconnect would create a second owner or a
 second model. The state model does not yet check the frame budget.

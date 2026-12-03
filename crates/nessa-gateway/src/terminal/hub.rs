@@ -488,7 +488,7 @@ impl TerminalHub {
             return;
         };
         let events: Arc<dyn EngineEvents> = Arc::new(HubEvents(self.me.clone()));
-        for session in sessions {
+        for session in &sessions {
             let Some(identity) = session.spec.identity.clone() else {
                 continue;
             };
@@ -499,7 +499,7 @@ impl TerminalHub {
                 .any(|live| live.entry.id == session.id)
             {
                 if reconcile {
-                    self.reconcile_session(&session);
+                    self.reconcile_session(session);
                 }
                 continue;
             }
@@ -558,7 +558,27 @@ impl TerminalHub {
                 });
                 self.announce(&mut hub, &owner);
             }
-            self.apply_resume(&id, &session);
+            self.apply_resume(&id, session);
+        }
+        if !reconcile {
+            return;
+        }
+        let stale: Vec<String> = {
+            let hub = self.lock();
+            hub.terminals
+                .iter()
+                .filter(|live| {
+                    matches!(live.running, Process::Started(_))
+                        && !hub.omitted.contains(&live.entry.id)
+                        && !sessions.iter().any(|session| session.id == live.entry.id)
+                })
+                .map(|live| live.entry.id.clone())
+                .collect()
+        };
+        for id in stale {
+            if self.take_running(&id, None).is_some() {
+                self.forget_kept(&id, true);
+            }
         }
     }
 
@@ -833,10 +853,29 @@ impl TerminalHub {
 
     /// End `id` and take it off the list.
     pub fn close(&self, owner: &TerminalOwner, id: &str) -> Result<(), TerminalError> {
-        let mut running = self
-            .take_running(id, Some(owner))
-            .ok_or(TerminalError::NotFound)?;
-        running.send(EngineCommand::Close);
+        let owned = self
+            .lock()
+            .terminals
+            .iter()
+            .any(|live| live.entry.id == id && &live.owner == owner);
+        if !owned {
+            return Err(TerminalError::NotFound);
+        }
+        let confirmed = if let Some(engine) = &self.engine {
+            matches!(engine.close_session(id)?, super::SessionClose::Confirmed)
+        } else {
+            false
+        };
+        let Some(mut running) = self.take_running(id, Some(owner)) else {
+            if confirmed {
+                self.forget_kept(id, true);
+                return Ok(());
+            }
+            return Err(TerminalError::NotFound);
+        };
+        if !confirmed {
+            running.send(EngineCommand::Close);
+        }
         self.forget_kept(id, true);
         Ok(())
     }

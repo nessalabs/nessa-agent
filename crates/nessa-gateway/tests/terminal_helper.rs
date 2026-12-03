@@ -355,6 +355,28 @@ async fn a_restarted_gateway_adopts_the_helper_and_its_shells() {
     assert_eq!(after, shells[0].1);
 }
 
+#[tokio::test]
+async fn closing_a_shell_reaps_it_and_drops_the_row() {
+    let dir = tempfile::tempdir().unwrap();
+    let (engine, socket) = helper(dir.path());
+    let hub = TerminalHub::new(Some(engine), Arc::new(SystemTerminalClock));
+    let (link, _signals) = hub.connect(TerminalOwner {
+        organization: "org".into(),
+        principal: "ada".into(),
+    });
+    let entry = link
+        .open(request(dir.path(), "closed"), PathBuf::from("/bin/sh"))
+        .unwrap();
+    let pid = std::fs::read_to_string(format!("{}.{}.pid", socket.display(), entry.id))
+        .unwrap()
+        .trim()
+        .parse::<i32>()
+        .unwrap();
+    link.close(&entry.id).unwrap();
+    assert!(!process_exists(pid));
+    assert!(link.list().unwrap().iter().all(|row| row.id != entry.id));
+}
+
 struct HoldingHelper;
 
 struct HoldingChild {
