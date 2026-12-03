@@ -11,11 +11,13 @@ mod call;
 mod commands;
 mod skills;
 mod surface;
+mod web_link;
 pub use call::{invoke, refusal_body, CallFailure};
 pub use commands::{
     issue_token, BrowserToken, Gateway, GatewayCallError, GatewayIdentity, TokenRequest,
 };
 pub use skills::skills;
 pub use surface::{prepare, tools, Prepared};
+pub use web_link::web_link;
 mod error;
 pub use error::CliError;

@@ -2,7 +2,7 @@
 use super::local_auth::SystemClock;
 use crate::{
     cli::{
-        application::{invoke, issue_token, refusal_body, Gateway},
+        application::{invoke, issue_token, refusal_body, web_link, Gateway},
         infrastructure::{serve_mcp, LocalGateway},
     },
     core::{local_timings, RunError},
@@ -31,6 +31,18 @@ pub(super) fn call(
         .map_err(|_| failure("call --params must be one JSON value"))?;
     let mut gateway = connect(credential_file, ProductCaller::CLI)?;
     finish(invoke(&mut gateway, method, params))
+}
+
+pub(super) fn print_web_link(credential_file: Option<PathBuf>) -> Result<(), RunError> {
+    let link = sign_in_link(credential_file)?;
+    writeln!(io::stdout(), "{link}").map_err(|_| failure("web link output failed"))
+}
+
+pub(super) fn sign_in_link(credential_file: Option<PathBuf>) -> Result<String, RunError> {
+    let config = Environment::from_system()?;
+    let address = gateway_address(&config)?;
+    let mut gateway = connect(credential_file, ProductCaller::CLI)?;
+    web_link(&mut gateway, address).map_err(|error| failure(error.to_string()))
 }
 
 /// Serve the catalog as MCP tools on stdin and stdout, as the nessa-mcp credential.

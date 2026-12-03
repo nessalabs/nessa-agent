@@ -70,7 +70,7 @@ export function createBrowserAuth(request: typeof fetch, storage: StoragePort) {
       rememberLogout(false)
     },
     /**
-     * Spends a one-time login code from `nessa service login-code`. The
+     * Spends a one-time login code from `nessa web link`. The
      * gateway mints this browser's credential and sets its cookie; a code
      * that is spent, unknown or expired signs nothing in.
      */
