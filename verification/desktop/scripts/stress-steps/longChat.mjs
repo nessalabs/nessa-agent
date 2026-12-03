@@ -14,7 +14,7 @@ export const DRAWN_MESSAGES = LONG_CHAT_TURNS
 export const plan = {
   knob: "longChats",
   default: 1,
-  what: `chats of ${LONG_CHAT_TURNS} demo turns (code, tool runs, diffs, plans, a table) scrolled back to their first turn and down again in the window: the page draws only the turns near the screen, every turn shows once and in order on the way down, the reader's place holds as earlier turns load above it, a diff opens to its changes, and Jump to Latest lands on the newest turn`,
+  what: `chats of ${LONG_CHAT_TURNS} demo turns (code, tool runs, diffs, plans, a table) scrolled back to their first turn and down again in the window: the page draws only the turns near the screen, every turn shows once and in order on the way down, the reader's place holds as earlier turns load above it, a diff opens to its changes and takes its colours, and Jump to Latest lands on the newest turn`,
   after: 320,
 }
 
@@ -187,6 +187,18 @@ export default async function longChatStep(run, step, failures) {
       10_000,
     )
     if (!changed) failures.push("the diff turn's edit did not open to its changed lines")
+    // Highlighting runs in workers: the diff draws as plain text first and
+    // must still take its colours.
+    const coloured = await waitFor(
+      () =>
+        reply.evaluate((element) =>
+          [...element.querySelectorAll('[data-slot="tool-call-diff"] *')].some(
+            (node) => (node.shadowRoot?.querySelectorAll("span[style]").length ?? 0) > 0,
+          ),
+        ),
+      10_000,
+    )
+    if (!coloured) failures.push("the diff turn's edit never took its colours")
     if (run.evidence)
       await reply.screenshot({
         path: join(run.evidence, `long-chat-diff-r${step.index}.png`),

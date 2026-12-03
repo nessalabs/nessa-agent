@@ -221,6 +221,9 @@ export default defineConfig({
     dedupe: [...sharedPackages],
   },
   envPrefix: ["VITE_", "TAURI_ENV_*"],
+  // The syntax-highlighting worker loads each language's grammar when it
+  // first meets it, which takes a worker split into modules.
+  worker: { format: "es" },
   build: {
     // The webview is WKWebView on macOS and WebKit2GTK elsewhere; both are
     // comfortably past this baseline, and Tauri sets the env vars in CI builds.
