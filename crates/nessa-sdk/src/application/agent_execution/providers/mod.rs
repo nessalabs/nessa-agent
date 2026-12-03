@@ -106,7 +106,7 @@ pub use ports::{
 };
 pub use reports::{
     CleanupFuture, CleanupReport, ExecutionReport, ExecutionReportSource, ObservationFailure,
-    ObservationFailureCause, ProviderExecutionFuture, ProviderExecutionReply,
+    ObservationFailureCause, PromptUsage, ProviderExecutionFuture, ProviderExecutionReply,
     ProviderObservationFuture, ProviderOperationFailure, ProviderOperationFuture,
     ProviderOperationResult, ProviderOperationStage, ProviderSessionState, ResourceCleanup,
 };

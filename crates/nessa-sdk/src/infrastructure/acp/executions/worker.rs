@@ -46,7 +46,7 @@ use crate::application::agent_execution::permissions::{
 use crate::application::agent_execution::providers::{
     ApprovalMode, CleanupReport, ExecutionReport, ImageInputRefusal, ModelChange,
     ModelChangeEffect, NativeExecutionHandoff, ObservationFailureCause, OperationCapabilities,
-    ProviderExecutionReply, ProviderOperationCapabilities, ProviderOperationFailure,
+    PromptUsage, ProviderExecutionReply, ProviderOperationCapabilities, ProviderOperationFailure,
     ProviderOperationResult, ProviderSessionState, ResourceCleanup, SessionCloseRequest,
     SteeringOutcome,
 };
@@ -561,6 +561,9 @@ struct Worker<P> {
     /// answer, as it would have found them in the queue.
     carried: VecDeque<Command>,
     provider_result: Option<Result<ExecutionOutcome, AgentError>>,
+    /// The tokens the prompt result reported, kept with `provider_result`
+    /// and settled in the same report.
+    provider_usage: Option<PromptUsage>,
     settlement_facts: SettlementFacts,
     correlation_sequence: u64,
     failure_cause: ObservationFailureCause,
@@ -644,6 +647,7 @@ pub(in crate::infrastructure::acp) async fn run<P: AcpProfile>(
         deferred_outcome: None,
         carried: VecDeque::new(),
         provider_result: None,
+        provider_usage: None,
         settlement_facts: SettlementFacts::new(),
         correlation_sequence: 0,
         failure_cause: ObservationFailureCause::ExecutionFailed,
@@ -726,7 +730,8 @@ pub(in crate::infrastructure::acp) async fn run<P: AcpProfile>(
                 resources,
                 None,
                 projection,
-            );
+            )
+            .with_usage(worker.provider_usage.take());
             let ProviderSessionState::CleanupReported(cleanup) = settlement.session_state() else {
                 unreachable!("finalized worker panic always reports cleanup")
             };
@@ -958,6 +963,7 @@ impl<P: AcpProfile> Worker<P> {
                 None,
                 projection,
             )
+            .with_usage(self.provider_usage.take())
         };
         let ProviderSessionState::CleanupReported(cleanup) = settlement.session_state() else {
             unreachable!("finalized worker settlement always reports cleanup")
@@ -2145,6 +2151,7 @@ impl<P: AcpProfile> Worker<P> {
             deadline,
         });
         self.provider_result = None;
+        self.provider_usage = None;
         self.profile.begin_execution();
         if let Err(error) = self.send_encoded(frame, deadline).await {
             self.traces.release_usage_before_turn();
@@ -2734,8 +2741,14 @@ impl<P: AcpProfile> Worker<P> {
                 return Err(WorkerFailure::new(error, [id]));
             }
             PromptReply::Outcome(result) => {
-                if let Some(value) = message.result.as_ref() {
-                    self.traces.usage(super::usage::reported_usage(value));
+                let prompt_id = active.id;
+                let at_ms = self.config.clock.unix_ms_at(self.config.clock.now());
+                let reported = message.result.as_ref().map(super::usage::reported_usage);
+                self.provider_usage = reported
+                    .as_ref()
+                    .and_then(|reported| super::usage::prompt_usage(prompt_id, at_ms, reported));
+                if let Some(reported) = reported {
+                    self.traces.usage(reported);
                 }
                 self.provider_result = Some(Ok(result));
                 let active_turn = self
@@ -2766,14 +2779,10 @@ impl<P: AcpProfile> Worker<P> {
                     self.emit(event)?;
                     self.discard_unclaimed_arguments();
                     let active = self.active.take().expect("validated active prompt");
-                    let _ =
-                        active
-                            .reply
-                            .send(ProviderExecutionReply::Finished(ExecutionReport::new(
-                                Some(Ok(result)),
-                                None,
-                                ProviderSessionState::Usable,
-                            )));
+                    let _ = active.reply.send(ProviderExecutionReply::Finished(
+                        ExecutionReport::new(Some(Ok(result)), None, ProviderSessionState::Usable)
+                            .with_usage(self.provider_usage.take()),
+                    ));
                     self.provider_result = None;
                 }
             }
@@ -3808,8 +3817,17 @@ impl<P: AcpProfile> Worker<P> {
         } else {
             ProviderSessionState::Usable
         };
+        // A stopped prompt's own result still says what it spent.
+        let at_ms = self.config.clock.unix_ms_at(self.config.clock.now());
+        let usage = message.result.as_ref().and_then(|value| {
+            super::usage::prompt_usage(
+                stopped.prompt_id,
+                at_ms,
+                &super::usage::reported_usage(value),
+            )
+        });
         let _ = stopped.reply.send(ProviderExecutionReply::Finished(
-            ExecutionReport::stopped_by_policy(session_state),
+            ExecutionReport::stopped_by_policy(session_state).with_usage(usage),
         ));
         if self.stopped_prompts.is_empty() {
             self.stop_reply_deadline = None;

@@ -144,6 +144,16 @@ export const STRESS = {
    * with {@link CHANGE_GUIDE} at the version it read, both said back.
    */
   changes: "stress changes",
+  /** Says the prompt back and ends with {@link TOKENS} in its prompt result. */
+  tokens: "stress tokens counted",
+}
+
+/** The token counts a `tokens` turn's prompt result reports. */
+export const TOKENS = {
+  inputTokens: 1234,
+  outputTokens: 56,
+  thoughtTokens: 7,
+  cachedReadTokens: 890,
 }
 
 /**
@@ -645,6 +655,13 @@ export function stressScenario({
       {
         when: STRESS.reply,
         steps: [{ do: "text", chunks: [SAYS.echo, "${prompt.text}"] }, { do: "end" }],
+      },
+      {
+        when: STRESS.tokens,
+        steps: [
+          { do: "text", chunks: [SAYS.echo, "${prompt.text}"] },
+          { do: "end", usage: TOKENS },
+        ],
       },
       ...[STRESS.providerStart, STRESS.providerReopen].map((when) => ({
         when,

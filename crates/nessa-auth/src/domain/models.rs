@@ -148,7 +148,16 @@ pub struct Resource {
     id: ResourceId,
     owner_membership: Option<MembershipId>,
     panel_membership: Option<MembershipId>,
+    group_member: Option<GroupMemberFacts>,
     app_call: Option<AppCall>,
+}
+
+/// Who a group membership change is about and who asks for it, each as the
+/// person their membership stands for: facts for policy, not a verdict.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub(crate) struct GroupMemberFacts {
+    pub(crate) caller_person: MembershipId,
+    pub(crate) member_person: MembershipId,
 }
 
 /// What an app session asks to call, and the operations its owner approved:
@@ -185,6 +194,7 @@ impl Resource {
             id,
             owner_membership: None,
             panel_membership: None,
+            group_member: None,
             app_call: None,
         }
     }
@@ -208,6 +218,16 @@ impl Resource {
 
     pub(crate) fn panel_membership(&self) -> Option<&MembershipId> {
         self.panel_membership.as_ref()
+    }
+
+    /// Attach who a group membership change is about and who asks for it.
+    pub(crate) fn with_group_member(mut self, facts: GroupMemberFacts) -> Self {
+        self.group_member = Some(facts);
+        self
+    }
+
+    pub(crate) fn group_member(&self) -> Option<&GroupMemberFacts> {
+        self.group_member.as_ref()
     }
 
     /// Attach the method an app session asks to call and its approved

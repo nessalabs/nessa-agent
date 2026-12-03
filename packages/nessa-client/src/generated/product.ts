@@ -175,6 +175,119 @@ export interface CredentialRevokeResult {
   /** Authorization-state revision returned by the mutation. */
   revision: number
 }
+/** The caller's organization's groups, read at one registry revision. Only an organization admin may list them or their members (Cedar group.manage). */
+export interface GroupListResult {
+  /** The registry revision this list was read at. Every group change names it. */
+  revision: number
+  /** The organization's live groups, the root group first. Deleted groups are not listed. */
+  groups: GroupView[]
+}
+/** One live group. */
+export interface GroupView {
+  /** The group's id. */
+  id: string
+  /** The group this one sits under; null only for the organization's root group, which every member reaches and which is never moved or deleted. */
+  parentId: string | null
+  /** The group's name: 1 to 80 characters, no surrounding whitespace or control characters. */
+  name: string
+  /** How many memberships are put directly in this group; group.members lists them. */
+  memberCount: number
+}
+/** A membership in a group, and the principal it belongs to. */
+export interface GroupMemberView {
+  /** The membership's id. */
+  membershipId: string
+  /** The principal the membership belongs to. */
+  principalId: string
+}
+/** List the memberships put directly in one group. */
+export interface GroupMembersParams {
+  /** A live group of the caller's organization. */
+  groupId: string
+}
+/** One group's direct members at one registry revision. */
+export interface GroupMembersResult {
+  /** The registry revision the members were read at. */
+  revision: number
+  /** The group read. */
+  groupId: string
+  /** The memberships put directly in the group. A member also reaches every group above it. */
+  members: GroupMemberView[]
+}
+/** Make a group under a live group. A chain from any group up to the root holds at most 8 groups, the root included; past it the change is refused group_too_deep. */
+export interface GroupCreateParams {
+  /** The registry revision the change was made from, as group.list last read it. Any other revision is refused revision_conflict and nothing changes. */
+  revision: number
+  /** The live group to put it under. */
+  parentId: string
+  /** The group's name: 1 to 80 characters, no surrounding whitespace or control characters. */
+  name: string
+}
+/** Rename a live group, the root included. */
+export interface GroupRenameParams {
+  /** The registry revision the change was made from, as group.list last read it. Any other revision is refused revision_conflict and nothing changes. */
+  revision: number
+  /** The group to rename. */
+  groupId: string
+  /** The group's name: 1 to 80 characters, no surrounding whitespace or control characters. */
+  name: string
+}
+/** Put a group, with everything under it, under another live group. Refused group_cycle when the new parent sits under the group, group_too_deep past the depth cap, and group_root_fixed for the root. */
+export interface GroupMoveParams {
+  /** The registry revision the change was made from, as group.list last read it. Any other revision is refused revision_conflict and nothing changes. */
+  revision: number
+  /** The group to move. */
+  groupId: string
+  /** The live group to put it under. */
+  parentId: string
+}
+/** Delete a group and its memberships. Refused while it has child groups (group_has_children) or still owns channels, conversations or issues (group_owns_resources), and always for the root. Its id is never used again. */
+export interface GroupDeleteParams {
+  /** The registry revision the change was made from, as group.list last read it. Any other revision is refused revision_conflict and nothing changes. */
+  revision: number
+  /** The group to delete. */
+  groupId: string
+}
+/** Put a membership of the caller's organization in a group (group.addMember, active memberships only) or take it out (group.removeMember). An admin never changes their own membership, through their own window either: that is refused group_self_membership. A disabled membership leaves every group at once without a change here. */
+export interface GroupMemberParams {
+  /** The registry revision the change was made from, as group.list last read it. Any other revision is refused revision_conflict and nothing changes. */
+  revision: number
+  /** The group. */
+  groupId: string
+  /** A membership of the caller's organization. */
+  membershipId: string
+}
+/** A saved group change, recorded with who made it. */
+export interface GroupChangeResult {
+  /** The registry revision that saved the change. The next change names it. */
+  revision: number
+  /** The group the change was about; for group.create, the new group's id. */
+  groupId: string
+}
+/** Attached to a refusal coded revision_conflict. */
+export interface GroupRevisionConflictDetails {
+  /** The registry revision now. List again before making the change again. */
+  revision: number
+}
+/** Why the gateway refused a group method; nothing changed. invalid_request: a name or id that is not one a group holds. revision_conflict: the registry moved past the revision the change named (details: GroupRevisionConflictDetails). group_not_found: no live group has that id in the caller's organization. group_parent_not_found: the parent is not a live group of the organization. group_root_fixed: the root group is never moved or deleted. group_cycle: the new parent sits under the group. group_too_deep: a chain would hold more than 8 groups. group_has_children: the group has child groups. group_owns_resources: the group still owns channels, conversations or issues; move them first. group_self_membership: an admin never changes their own membership. group_member_not_found: no membership of the organization has that id, or it is disabled. group_already_member and group_not_member: the membership is already in, or not in, the group. group_capacity: the organization keeps 64 live groups or 512 ever made, or the group holds 32 members. group_store_unavailable: the registry could not be read or the change saved. */
+export const GroupErrorCode = {
+  InvalidRequest: "invalid_request",
+  RevisionConflict: "revision_conflict",
+  GroupNotFound: "group_not_found",
+  GroupParentNotFound: "group_parent_not_found",
+  GroupRootFixed: "group_root_fixed",
+  GroupCycle: "group_cycle",
+  GroupTooDeep: "group_too_deep",
+  GroupHasChildren: "group_has_children",
+  GroupOwnsResources: "group_owns_resources",
+  GroupSelfMembership: "group_self_membership",
+  GroupMemberNotFound: "group_member_not_found",
+  GroupAlreadyMember: "group_already_member",
+  GroupNotMember: "group_not_member",
+  GroupCapacity: "group_capacity",
+  GroupStoreUnavailable: "group_store_unavailable",
+} as const
+export type GroupErrorCode = (typeof GroupErrorCode)[keyof typeof GroupErrorCode]
 /** Product session termination reasons used to determine whether connection recovery is allowed. Revocation, expiry, authorization loss, and incompatible protocols are terminal; transient transport and gateway failures may retry. */
 export const SessionCloseReason = {
   AuthenticationFailed: "authentication_failed",
@@ -5941,7 +6054,7 @@ export const bounds = {
   maxAppTransferPartBytes: 32768,
   maxPlanSteps: 256,
   maxRequestFrameBytes: 65536,
-  maxReadyMethods: 198,
+  maxReadyMethods: 206,
   maxAuthCredentialCharacters: 16384,
   maxProductClientIdCharacters: 256,
   maxProductSurfaceInstanceCharacters: 256,
@@ -6172,6 +6285,14 @@ export const ProductMethod = {
   CredentialIssue: "credential.issue",
   CredentialList: "credential.list",
   CredentialRevoke: "credential.revoke",
+  GroupList: "group.list",
+  GroupMembers: "group.members",
+  GroupCreate: "group.create",
+  GroupRename: "group.rename",
+  GroupMove: "group.move",
+  GroupDelete: "group.delete",
+  GroupAddMember: "group.addMember",
+  GroupRemoveMember: "group.removeMember",
   BrowserLoginCode: "browser.loginCode",
   ConversationCreate: "conversation.create",
   ConversationRead: "conversation.read",
@@ -6393,6 +6514,14 @@ export const productReadyMethods = [
   "credential.issue",
   "credential.list",
   "credential.revoke",
+  "group.list",
+  "group.members",
+  "group.create",
+  "group.rename",
+  "group.move",
+  "group.delete",
+  "group.addMember",
+  "group.removeMember",
   "browser.loginCode",
   "conversation.create",
   "conversation.read",
@@ -6595,6 +6724,14 @@ export const productMethodGrants = {
   "credential.issue": "credential.manage",
   "credential.list": "credential.manage",
   "credential.revoke": "credential.manage",
+  "group.list": "group.manage",
+  "group.members": "group.manage",
+  "group.create": "group.manage",
+  "group.rename": "group.manage",
+  "group.move": "group.manage",
+  "group.delete": "group.manage",
+  "group.addMember": "group.manage",
+  "group.removeMember": "group.manage",
   "browser.loginCode": "credential.manage",
   "conversation.create": "conversation.write",
   "conversation.read": "conversation.write",

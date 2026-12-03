@@ -1,0 +1,342 @@
+//! `group.*` against a real registry: Cedar admits only an organization
+//! admin, the registry decides every rule, and each refusal reaches the wire
+//! as its own code.
+use super::super::socket::{dispatch as socket_dispatch, route_fixture::fixture};
+use super::*;
+use nessa_auth::adapters::cedar::CedarPolicyEvaluator;
+use nessa_auth::adapters::local::{BootstrapRequest, LocalCredentialStore};
+use nessa_auth::application::credential_admin::{CredentialIssuePurpose, IssueCredentialRequest};
+use nessa_auth::application::dto::{
+    CredentialGrantDto, MembershipInputDto, MembershipRoleDto, MembershipStateDto,
+    OrganizationInputDto, PrincipalInputDto, PrincipalKindDto, ResourceDto,
+};
+use nessa_auth::application::ports::CredentialEvidence;
+use nessa_auth::application::session::AuthenticateSession;
+use nessa_auth::domain::MembershipRole;
+use serde_json::Value;
+use std::sync::Arc;
+
+fn grant(action: &str) -> CredentialGrantDto {
+    CredentialGrantDto {
+        action: action.into(),
+        resource: ResourceDto {
+            organization_id: "organization".into(),
+            id: "gateway".into(),
+        },
+    }
+}
+
+/// A registry whose admin is the fixture's own principal, with a second
+/// member, "reader-membership".
+fn registry(directory: &tempfile::TempDir) -> Arc<LocalCredentialStore> {
+    let auth = directory.path().join("auth");
+    nessa_local_storage::create_directory(&auth).unwrap();
+    let store = LocalCredentialStore::open(
+        &auth,
+        "credentials.json",
+        Arc::new(CedarPolicyEvaluator::new().unwrap()),
+    )
+    .unwrap();
+    store
+        .bootstrap(BootstrapRequest {
+            gateway_id: "gateway".into(),
+            organization: OrganizationInputDto {
+                id: "organization".into(),
+            },
+            principal: PrincipalInputDto {
+                id: "principal".into(),
+                kind: PrincipalKindDto::Human,
+            },
+            membership: MembershipInputDto {
+                id: "membership".into(),
+                principal_id: "principal".into(),
+                organization_id: "organization".into(),
+                role: MembershipRoleDto::Admin,
+                state: MembershipStateDto::Active,
+            },
+            credential_id: "credential".into(),
+            issued_at: 50,
+            expires_at: None,
+            grants: vec![grant("credential.manage")],
+        })
+        .unwrap();
+    store
+        .issue_sync(IssueCredentialRequest {
+            purpose: CredentialIssuePurpose::Product,
+            request_id: "reader".into(),
+            issuer_principal_id: "principal".into(),
+            credential_id: "reader-credential".into(),
+            principal: PrincipalInputDto {
+                id: "reader".into(),
+                kind: PrincipalKindDto::Human,
+            },
+            membership: MembershipInputDto {
+                id: "reader-membership".into(),
+                principal_id: "reader".into(),
+                organization_id: "organization".into(),
+                role: MembershipRoleDto::Member,
+                state: MembershipStateDto::Active,
+            },
+            audience_id: "gateway".into(),
+            issued_at: 60,
+            expires_at: None,
+            grants: vec![grant("server.read")],
+        })
+        .unwrap();
+    Arc::new(store)
+}
+
+async fn call(
+    state: &ProductRouteState,
+    session: &AuthenticatedSession,
+    method: &str,
+    params: Value,
+) -> Result<Value, (String, Option<Value>)> {
+    let frame = RequestFrame {
+        kind: "req".into(),
+        id: "group".into(),
+        method: method.into(),
+        params,
+    };
+    let OutgoingMessage::Response(response) = socket_dispatch(state, session, frame).await else {
+        panic!("response expected")
+    };
+    if response.ok {
+        Ok(response.payload.unwrap())
+    } else {
+        let error = response.error.unwrap();
+        Err((error.code, error.details))
+    }
+}
+
+async fn session(
+    role: MembershipRole,
+    store: Arc<LocalCredentialStore>,
+) -> (ProductRouteState, AuthenticatedSession) {
+    let (state, _) = fixture(role);
+    let state = state.with_groups(store);
+    let session = AuthenticateSession {
+        policy: state.policy.as_ref(),
+        verifier: state.verifier.as_ref(),
+        access: state.access.as_ref(),
+        clock: state.clock.as_ref(),
+    }
+    .execute(
+        &CredentialEvidence::new(b"secret".to_vec()).unwrap(),
+        state.audience(),
+    )
+    .await
+    .unwrap();
+    (state, session)
+}
+
+fn code(answer: Result<Value, (String, Option<Value>)>) -> String {
+    answer.expect_err("refused").0
+}
+
+#[tokio::test]
+async fn an_admin_changes_groups_and_every_rule_reaches_the_wire() {
+    let directory = tempfile::tempdir().unwrap();
+    let (state, session) = session(MembershipRole::Admin, registry(&directory)).await;
+    let listed = call(&state, &session, "group.list", json!({}))
+        .await
+        .unwrap();
+    let root = listed["groups"][0]["id"].as_str().unwrap().to_owned();
+    assert_eq!(listed["groups"][0]["parentId"], Value::Null);
+    let revision = listed["revision"].as_u64().unwrap();
+
+    let made = call(
+        &state,
+        &session,
+        "group.create",
+        json!({"revision": revision, "parentId": root, "name": "Design"}),
+    )
+    .await
+    .unwrap();
+    let design = made["groupId"].as_str().unwrap().to_owned();
+    assert_eq!(made["revision"], revision + 1);
+    let (code_now, details) = call(
+        &state,
+        &session,
+        "group.rename",
+        json!({"revision": revision, "groupId": design, "name": "Research"}),
+    )
+    .await
+    .unwrap_err();
+    assert_eq!(code_now, "revision_conflict");
+    assert_eq!(details.unwrap()["revision"], revision + 1);
+
+    let revision = revision + 1;
+    let web = call(
+        &state,
+        &session,
+        "group.create",
+        json!({"revision": revision, "parentId": design, "name": "Web"}),
+    )
+    .await
+    .unwrap();
+    let revision = web["revision"].as_u64().unwrap();
+    let web = web["groupId"].as_str().unwrap().to_owned();
+    assert_eq!(
+        code(
+            call(
+                &state,
+                &session,
+                "group.delete",
+                json!({"revision": revision, "groupId": design})
+            )
+            .await
+        ),
+        "group_has_children"
+    );
+    assert_eq!(
+        code(
+            call(
+                &state,
+                &session,
+                "group.move",
+                json!({"revision": revision, "groupId": design, "parentId": web})
+            )
+            .await
+        ),
+        "group_cycle"
+    );
+    assert_eq!(
+        code(
+            call(
+                &state,
+                &session,
+                "group.delete",
+                json!({"revision": revision, "groupId": root})
+            )
+            .await
+        ),
+        "group_root_fixed"
+    );
+    assert_eq!(
+        code(
+            call(
+                &state,
+                &session,
+                "group.addMember",
+                json!({"revision": revision, "groupId": web, "membershipId": "membership"}),
+            )
+            .await
+        ),
+        "group_self_membership"
+    );
+    let added = call(
+        &state,
+        &session,
+        "group.addMember",
+        json!({"revision": revision, "groupId": web, "membershipId": "reader-membership"}),
+    )
+    .await
+    .unwrap();
+    let listed = call(&state, &session, "group.list", Value::Null)
+        .await
+        .unwrap();
+    assert_eq!(listed["revision"], added["revision"]);
+    let web_view = listed["groups"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|group| group["id"] == web.as_str())
+        .unwrap();
+    assert_eq!(web_view["memberCount"], 1);
+    let members = call(&state, &session, "group.members", json!({"groupId": web}))
+        .await
+        .unwrap();
+    assert_eq!(
+        members["members"],
+        json!([{"membershipId": "reader-membership", "principalId": "reader"}])
+    );
+    assert_eq!(
+        code(
+            call(
+                &state,
+                &session,
+                "group.members",
+                json!({"groupId": "group-gone"})
+            )
+            .await
+        ),
+        "group_not_found"
+    );
+    assert_eq!(
+        code(
+            call(
+                &state,
+                &session,
+                "group.create",
+                json!({"revision": 1, "parentId": root, "name": " padded"})
+            )
+            .await
+        ),
+        "invalid_request"
+    );
+}
+
+#[tokio::test]
+async fn a_member_is_forbidden_every_group_method() {
+    let directory = tempfile::tempdir().unwrap();
+    let (state, session) = session(MembershipRole::Member, registry(&directory)).await;
+    for method in [
+        "group.list",
+        "group.members",
+        "group.create",
+        "group.rename",
+        "group.move",
+        "group.delete",
+        "group.addMember",
+        "group.removeMember",
+    ] {
+        assert_eq!(
+            nessa_protocol::product::generated::action_for_method(method),
+            Some("group.manage")
+        );
+        assert_eq!(
+            code(call(&state, &session, method, json!({})).await),
+            "forbidden",
+            "{method}"
+        );
+    }
+}
+
+/// The largest list and the largest member page the registry can hold each
+/// fit one frame, with ids at their longest and every byte escaped.
+#[test]
+fn the_largest_answers_fit_one_frame() {
+    use nessa_auth::domain::{MAX_GROUP_NAME_CHARS, MAX_IDENTIFIER_BYTES};
+    use nessa_protocol::product::generated::MAX_PAYLOAD_BYTES;
+    let escaped = "\\".repeat(MAX_IDENTIFIER_BYTES);
+    let list = GroupListResult {
+        revision: 9_007_199_254_740_991,
+        groups: (0..64)
+            .map(|_| GroupView {
+                id: format!("group-{}", Uuid::nil().simple()),
+                parent_id: Some(format!("group-{}", Uuid::nil().simple())),
+                name: "\"".repeat(MAX_GROUP_NAME_CHARS),
+                member_count: 32,
+            })
+            .collect(),
+    };
+    let page = GroupMembersResult {
+        revision: 9_007_199_254_740_991,
+        group_id: escaped.clone(),
+        members: (0..32)
+            .map(|_| GroupMemberView {
+                membership_id: escaped.clone(),
+                principal_id: escaped.clone(),
+            })
+            .collect(),
+    };
+    // Room is left for the response envelope and the longest request id.
+    let budget = MAX_PAYLOAD_BYTES as usize - 1024;
+    for bytes in [
+        serde_json::to_vec(&list).unwrap().len(),
+        serde_json::to_vec(&page).unwrap().len(),
+    ] {
+        assert!(bytes < budget, "{bytes}");
+    }
+}

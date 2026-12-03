@@ -71,6 +71,7 @@ mod cloud_boxes;
 mod conversation;
 mod directory;
 mod github;
+mod groups;
 mod installed_apps;
 mod issue_github;
 mod issue_source;
