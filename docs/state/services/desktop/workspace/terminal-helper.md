@@ -3,6 +3,7 @@ id: desktop-terminal-helper
 title: Supervised terminal helper
 kind: statechart
 status: proposed
+sourceRevision: "1af04843dd212154d1cb7a3418bab35eb80772a8"
 summary: One helper process owns the PTY pump and the Ghostty model. The gateway restarts that process without dying with it.
 parent: desktop-workspace
 sources:
