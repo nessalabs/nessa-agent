@@ -205,6 +205,82 @@ async fn an_open_that_never_answers_does_not_leave_the_shell() {
     assert!(!Path::new(&format!("/proc/{shell}")).exists());
 }
 
+#[tokio::test]
+async fn a_restarted_gateway_adopts_the_helper_and_its_shells() {
+    let dir = tempfile::tempdir().unwrap();
+    let socket = dir.path().join("helper.sock");
+    let program = PathBuf::from(env!("CARGO_BIN_EXE_terminal-helper-stub"));
+    let engine = SupervisedEngine::spawn_kept(socket.clone(), program.clone());
+    let hub = TerminalHub::new(
+        Some(Arc::clone(&engine) as Arc<dyn TerminalEngine>),
+        Arc::new(SystemTerminalClock),
+    );
+    let (link, signals) = hub.connect(TerminalOwner {
+        organization: "org".into(),
+        principal: "ada".into(),
+    });
+    let mut shells = Vec::new();
+    for name in ["kept", "other"] {
+        let entry = link
+            .open(request(dir.path(), name), PathBuf::from("/bin/sh"))
+            .unwrap();
+        let shell = std::fs::read_to_string(format!("{}.{}.pid", socket.display(), entry.id))
+            .unwrap()
+            .trim()
+            .parse::<i32>()
+            .unwrap();
+        shells.push((entry.id, shell));
+    }
+    let helper_pid = engine.helper_process_id().unwrap();
+    drop(signals);
+    drop(link);
+    drop(hub);
+    drop(engine);
+    for (_, shell) in &shells {
+        assert!(Path::new(&format!("/proc/{shell}")).exists());
+    }
+    assert!(Path::new(&format!("/proc/{helper_pid}")).exists());
+    let engine = SupervisedEngine::spawn_kept(socket.clone(), program);
+    let hub = TerminalHub::new(
+        Some(Arc::clone(&engine) as Arc<dyn TerminalEngine>),
+        Arc::new(SystemTerminalClock),
+    );
+    assert!(hub.restore_when_ready(Duration::from_secs(5)));
+    assert_eq!(engine.helper_process_id(), Some(helper_pid));
+    let (link, mut signals) = hub.connect(TerminalOwner {
+        organization: "org".into(),
+        principal: "ada".into(),
+    });
+    let listed = link.list().unwrap();
+    for (id, shell) in &shells {
+        assert!(listed
+            .iter()
+            .any(|row| row.id == *id && row.ended.is_none()));
+        let again = std::fs::read_to_string(format!("{}.{}.pid", socket.display(), id))
+            .unwrap()
+            .trim()
+            .parse::<i32>()
+            .unwrap();
+        assert_eq!(again, *shell);
+        assert!(Path::new(&format!("/proc/{shell}")).exists());
+    }
+    link.attach(&shells[0].0, "pane", GridSize { cols: 80, rows: 24 })
+        .unwrap();
+    assert!(output_containing(&mut signals, "attached")
+        .await
+        .contains("attached"));
+    link.input(&shells[0].0, b"still-here".to_vec()).unwrap();
+    assert!(output_containing(&mut signals, "still-here")
+        .await
+        .contains("still-here"));
+    let after = std::fs::read_to_string(format!("{}.{}.pid", socket.display(), shells[0].0))
+        .unwrap()
+        .trim()
+        .parse::<i32>()
+        .unwrap();
+    assert_eq!(after, shells[0].1);
+}
+
 struct HoldingHelper;
 
 struct HoldingChild {
@@ -217,10 +293,6 @@ impl HelperSpawner for HoldingHelper {
         let child = std::process::Command::new(&spec.program)
             .arg("--socket")
             .arg(&spec.socket)
-            .arg("--parent")
-            .arg(spec.parent.to_string())
-            .arg("--generation")
-            .arg(spec.generation.to_string())
             .env("NESSA_STUB_HOLD_OPEN", "1")
             .stdin(std::process::Stdio::null())
             .stdout(std::process::Stdio::null())

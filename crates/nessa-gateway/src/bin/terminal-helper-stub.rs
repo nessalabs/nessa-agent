@@ -1,15 +1,18 @@
 #![cfg_attr(not(test), warn(clippy::disallowed_methods, clippy::disallowed_types))]
 
 use nessa_gateway::terminal::helper_socket::{bind, same_user};
-use nessa_gateway::terminal::ipc::{self, HelperMessage};
-use nessa_gateway::terminal::parent_death;
+use nessa_gateway::terminal::ipc::{self, HelperMessage, InventorySession, SessionLife};
+use nessa_gateway::terminal::StartSpec;
 use std::collections::HashMap;
-use std::io::BufReader;
+use std::io::{BufReader, Read};
 use std::os::fd::{AsRawFd, FromRawFd, OwnedFd};
-use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
-use std::sync::mpsc::{self, Receiver, Sender};
 use std::sync::{Arc, Mutex};
+
+struct Shell {
+    pid: i32,
+    spec: StartSpec,
+}
 
 struct Guardian {
     command: OwnedFd,
@@ -18,51 +21,32 @@ struct Guardian {
 
 fn main() {
     let mut socket = None;
-    let mut parent = None;
-    let mut generation = None;
     let mut args = std::env::args().skip(1);
     while let Some(arg) = args.next() {
-        match arg.as_str() {
-            "--socket" => socket = args.next().map(PathBuf::from),
-            "--parent" => parent = args.next().and_then(|value| value.parse().ok()),
-            "--generation" => generation = args.next().and_then(|value| value.parse().ok()),
-            _ => {}
+        if arg == "--socket" {
+            socket = args.next().map(PathBuf::from);
         }
     }
-    let (Some(socket), Some(parent), Some(generation)) = (socket, parent, generation) else {
+    let Some(socket) = socket else {
         std::process::exit(2);
     };
-    parent_death::arm(parent);
+    let generation = fresh_generation();
     let guardian = start_guardian();
     let listener = bind(&socket).unwrap_or_else(|_| std::process::exit(1));
-    let (incoming, outgoing) = mpsc::channel();
-    let shared = Arc::new(Mutex::new(HashMap::<String, i32>::new()));
-    let path = socket.clone();
-    let shells = Arc::clone(&shared);
-    std::thread::Builder::new()
-        .name("terminal-helper-stub".into())
-        .spawn(move || serve(listener, generation, path, guardian, shells, incoming))
-        .ok();
-    let writer = outgoing;
-    std::thread::Builder::new()
-        .name("terminal-helper-stub-write".into())
-        .spawn(move || write_loop(generation, writer))
-        .ok();
-    parent_death::wait();
+    let shells = Arc::new(Mutex::new(HashMap::<String, Shell>::new()));
+    serve(listener, generation, socket, guardian, shells);
 }
 
-fn write_loop(generation: u64, outgoing: Receiver<(UnixStream, HelperMessage)>) {
-    let mut current: Option<UnixStream> = None;
-    while let Ok((stream, message)) = outgoing.recv() {
-        if current.is_none() {
-            current = Some(stream);
-        }
-        let Some(writer) = current.as_mut() else {
-            continue;
-        };
-        if ipc::write_frame(writer, generation, &message).is_err() {
-            break;
-        }
+fn fresh_generation() -> u64 {
+    let mut bytes = [0u8; 8];
+    if let Ok(mut file) = std::fs::File::open("/dev/urandom") {
+        let _ = file.read_exact(&mut bytes);
+    }
+    let generation = u64::from_ne_bytes(bytes);
+    if generation == 0 {
+        1
+    } else {
+        generation
     }
 }
 
@@ -71,63 +55,99 @@ fn serve(
     generation: u64,
     socket: PathBuf,
     guardian: Guardian,
-    shells: Arc<Mutex<HashMap<String, i32>>>,
-    incoming: Sender<(UnixStream, HelperMessage)>,
+    shells: Arc<Mutex<HashMap<String, Shell>>>,
 ) {
-    let Ok((stream, _)) = listener.accept() else {
-        return;
-    };
-    if !same_user(&stream) {
-        std::process::exit(1);
-    }
-    let Ok(writer) = stream.try_clone() else {
-        return;
-    };
-    let _ = incoming.send((writer, HelperMessage::Ready));
-    let mut reader = BufReader::new(stream);
-    let mut views: HashMap<String, Vec<(u64, String)>> = HashMap::new();
-    while let Ok(envelope) = ipc::read_frame(&mut reader) {
-        if envelope.generation != generation {
+    loop {
+        let Ok((stream, _)) = listener.accept() else {
+            return;
+        };
+        if !same_user(&stream) {
             continue;
         }
-        let reply = handle(&socket, &guardian, &shells, &mut views, envelope.message);
-        for message in reply {
-            let Ok(writer) = reader.get_ref().try_clone() else {
-                return;
-            };
-            if incoming.send((writer, message)).is_err() {
-                return;
+        let Ok(mut writer) = stream.try_clone() else {
+            continue;
+        };
+        let _ = ipc::write_frame(&mut writer, generation, &HelperMessage::Ready);
+        let _ = ipc::write_frame(&mut writer, generation, &inventory(&shells));
+        let mut reader = BufReader::new(stream);
+        let mut views: HashMap<String, Vec<(u64, String)>> = HashMap::new();
+        while let Ok(envelope) = ipc::read_frame(&mut reader) {
+            if envelope.generation != generation {
+                continue;
+            }
+            if matches!(envelope.message, HelperMessage::Shutdown) {
+                std::process::exit(0);
+            }
+            let reply = handle(&socket, &guardian, &shells, &mut views, envelope.message);
+            let mut failed = false;
+            for message in reply {
+                if ipc::write_frame(&mut writer, generation, &message).is_err() {
+                    failed = true;
+                    break;
+                }
+            }
+            if failed {
+                break;
             }
         }
+    }
+}
+
+fn inventory(shells: &Mutex<HashMap<String, Shell>>) -> HelperMessage {
+    let shells = shells
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    HelperMessage::Inventory {
+        sessions: shells
+            .iter()
+            .map(|(id, shell)| InventorySession {
+                id: id.clone(),
+                spec: shell.spec.clone(),
+                life: SessionLife::Running,
+            })
+            .collect(),
     }
 }
 
 fn handle(
     socket: &Path,
     guardian: &Guardian,
-    shells: &Mutex<HashMap<String, i32>>,
+    shells: &Mutex<HashMap<String, Shell>>,
     views: &mut HashMap<String, Vec<(u64, String)>>,
     message: HelperMessage,
 ) -> Vec<HelperMessage> {
     match message {
-        HelperMessage::Open { id, .. } => match guardian.spawn_shell() {
-            Some(pid) => {
-                let _ = std::fs::write(pid_path(socket, &id), pid.to_string());
-                shells
-                    .lock()
-                    .unwrap_or_else(|poisoned| poisoned.into_inner())
-                    .insert(id.clone(), pid);
-                if std::env::var_os("NESSA_STUB_HOLD_OPEN").is_some() {
-                    Vec::new()
-                } else {
-                    vec![HelperMessage::Opened { id }]
-                }
+        HelperMessage::Open { id, spec } => {
+            let spec = *spec;
+            if shells
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner())
+                .contains_key(&id)
+            {
+                return vec![HelperMessage::OpenFailed {
+                    id,
+                    reason: "already open".into(),
+                }];
             }
-            None => vec![HelperMessage::OpenFailed {
-                id,
-                reason: "stub could not start a shell".into(),
-            }],
-        },
+            match guardian.spawn_shell() {
+                Some(pid) => {
+                    let _ = std::fs::write(pid_path(socket, &id), pid.to_string());
+                    shells
+                        .lock()
+                        .unwrap_or_else(|poisoned| poisoned.into_inner())
+                        .insert(id.clone(), Shell { pid, spec });
+                    if std::env::var_os("NESSA_STUB_HOLD_OPEN").is_some() {
+                        Vec::new()
+                    } else {
+                        vec![HelperMessage::Opened { id }]
+                    }
+                }
+                None => vec![HelperMessage::OpenFailed {
+                    id,
+                    reason: "stub could not start a shell".into(),
+                }],
+            }
+        }
         HelperMessage::Attach {
             id,
             connection,
@@ -329,11 +349,12 @@ impl Guardian {
     }
 }
 
-fn reap(guardian: &Guardian, shells: &Mutex<HashMap<String, i32>>, id: &str) {
+fn reap(guardian: &Guardian, shells: &Mutex<HashMap<String, Shell>>, id: &str) {
     let pid = shells
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner())
-        .remove(id);
+        .remove(id)
+        .map(|shell| shell.pid);
     if let Some(pid) = pid {
         guardian.kill_shell(pid);
     }

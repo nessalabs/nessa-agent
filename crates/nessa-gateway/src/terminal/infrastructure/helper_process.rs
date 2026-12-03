@@ -7,8 +7,6 @@ use std::process::{Child, Command, Stdio};
 pub struct HelperSpawn {
     pub program: PathBuf,
     pub socket: PathBuf,
-    pub parent: u32,
-    pub generation: u64,
 }
 
 pub trait HelperChild: Send {
@@ -16,6 +14,8 @@ pub trait HelperChild: Send {
     fn try_wait(&mut self) -> bool;
     fn kill(&mut self);
     fn wait(&mut self);
+    fn attached(&mut self, _pid: u32) {}
+    fn release(&mut self) {}
 }
 
 pub trait HelperSpawner: Send + Sync {
@@ -29,10 +29,6 @@ impl HelperSpawner for SystemHelper {
         let child = Command::new(&spec.program)
             .arg("--socket")
             .arg(&spec.socket)
-            .arg("--parent")
-            .arg(spec.parent.to_string())
-            .arg("--generation")
-            .arg(spec.generation.to_string())
             .stdin(Stdio::null())
             .stdout(Stdio::null())
             .stderr(Stdio::null())

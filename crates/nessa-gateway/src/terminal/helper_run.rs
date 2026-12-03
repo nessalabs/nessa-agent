@@ -1,16 +1,16 @@
 use super::batch::BatchSlot;
 use super::engine::{GhosttyEngine, PumpCommand, SessionPump};
 use super::helper_socket::{bind, same_user};
-use super::ipc::{self, HelperMessage};
-use super::parent_death;
-use super::{EngineEvents, Processes, ProgramStatus, ResumeChange, SystemProcesses, ViewKey};
+use super::ipc::{self, HelperMessage, InventorySession, SessionLife};
+use super::{
+    EngineEvents, Processes, ProgramStatus, ResumeChange, StartSpec, SystemProcesses, ViewKey,
+};
 use pty_runtime::Runtime;
 use std::collections::{HashMap, VecDeque};
-use std::io::BufReader;
+use std::io::{BufReader, Read};
 use std::os::unix::net::UnixStream;
 use std::path::PathBuf;
 use std::sync::{Arc, Condvar, Mutex};
-use std::thread::JoinHandle;
 
 struct Outbox {
     items: Mutex<VecDeque<Item>>,
@@ -18,6 +18,7 @@ struct Outbox {
 }
 
 enum Item {
+    Stop,
     Control(HelperMessage),
     View {
         id: String,
@@ -53,32 +54,81 @@ impl Outbox {
     }
 }
 
+struct Record {
+    pump: SessionPump,
+    spec: StartSpec,
+    life: SessionLife,
+}
+
+struct Link {
+    outbox: Mutex<Option<Arc<Outbox>>>,
+}
+
+impl Link {
+    fn set(&self, outbox: Arc<Outbox>) {
+        *self
+            .outbox
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner()) = Some(outbox);
+    }
+
+    fn clear(&self) {
+        *self
+            .outbox
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner()) = None;
+    }
+
+    fn get(&self) -> Option<Arc<Outbox>> {
+        self.outbox
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .clone()
+    }
+}
+
 struct HelperEvents {
-    outbox: Arc<Outbox>,
+    records: Arc<Mutex<HashMap<String, Record>>>,
+    link: Arc<Link>,
+}
+
+impl HelperEvents {
+    fn send(&self, message: HelperMessage) {
+        if let Some(outbox) = self.link.get() {
+            outbox.push(Item::Control(message));
+        }
+    }
 }
 
 impl EngineEvents for HelperEvents {
     fn exited(&self, terminal: &str, status: Option<i32>, program_status: Option<ProgramStatus>) {
-        self.outbox.push(Item::Control(HelperMessage::Exited {
+        if let Some(record) = self
+            .records
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .get_mut(terminal)
+        {
+            record.life = SessionLife::Exited { status };
+        }
+        self.send(HelperMessage::Exited {
             id: terminal.to_owned(),
             status,
             program_status,
-        }));
+        });
     }
 
     fn program_status(&self, terminal: &str, status: Option<ProgramStatus>) {
-        self.outbox
-            .push(Item::Control(HelperMessage::ProgramStatus {
-                id: terminal.to_owned(),
-                status,
-            }));
+        self.send(HelperMessage::ProgramStatus {
+            id: terminal.to_owned(),
+            status,
+        });
     }
 
     fn resume(&self, terminal: &str, change: ResumeChange) {
-        self.outbox.push(Item::Control(HelperMessage::Resume {
+        self.send(HelperMessage::Resume {
             id: terminal.to_owned(),
             change,
-        }));
+        });
     }
 
     fn processes(&self) -> Arc<dyn Processes> {
@@ -86,17 +136,11 @@ impl EngineEvents for HelperEvents {
     }
 }
 
-struct Args {
-    socket: PathBuf,
-    parent: u32,
-    generation: u64,
-}
-
 pub fn engine_main() {
-    let Some(args) = arguments() else {
+    let Some(socket) = socket_argument() else {
         std::process::exit(2);
     };
-    parent_death::arm(args.parent);
+    let generation = fresh_generation();
     let runtime = match Runtime::new(
         vec![PathBuf::from("/")],
         pty_runtime::RuntimeOptions {
@@ -109,101 +153,140 @@ pub fn engine_main() {
         Err(_) => std::process::exit(1),
     };
     let engine = Arc::new(GhosttyEngine::new(Arc::clone(&runtime)));
-    let listener = match bind(&args.socket) {
+    let listener = match bind(&socket) {
         Ok(listener) => listener,
         Err(_) => std::process::exit(1),
     };
-    let main = unsafe { libc::pthread_self() };
-    let generation = args.generation;
-    let _worker: JoinHandle<()> = std::thread::Builder::new()
-        .name("terminal-helper".into())
-        .spawn(move || serve(listener, engine, generation, main))
-        .unwrap_or_else(|_| std::process::exit(1));
-    parent_death::wait();
+    let records = Arc::new(Mutex::new(HashMap::new()));
+    let link = Arc::new(Link {
+        outbox: Mutex::new(None),
+    });
+    serve(listener, engine, generation, records, link);
     runtime.shutdown();
 }
 
-fn arguments() -> Option<Args> {
-    let mut socket = None;
-    let mut parent = None;
-    let mut generation = None;
+fn socket_argument() -> Option<PathBuf> {
     let mut args = std::env::args().skip(1);
     while let Some(arg) = args.next() {
-        match arg.as_str() {
-            "--socket" => socket = args.next().map(PathBuf::from),
-            "--parent" => parent = args.next().and_then(|value| value.parse().ok()),
-            "--generation" => generation = args.next().and_then(|value| value.parse().ok()),
-            _ => {}
+        if arg == "--socket" {
+            return args.next().map(PathBuf::from);
         }
     }
-    Some(Args {
-        socket: socket?,
-        parent: parent?,
-        generation: generation?,
-    })
+    None
+}
+
+fn fresh_generation() -> u64 {
+    let mut bytes = [0u8; 8];
+    if let Ok(mut file) = std::fs::File::open("/dev/urandom") {
+        let _ = file.read_exact(&mut bytes);
+    }
+    let generation = u64::from_ne_bytes(bytes);
+    if generation == 0 {
+        1
+    } else {
+        generation
+    }
 }
 
 fn serve(
     listener: std::os::unix::net::UnixListener,
     engine: Arc<GhosttyEngine>,
     generation: u64,
-    main: libc::pthread_t,
+    records: Arc<Mutex<HashMap<String, Record>>>,
+    link: Arc<Link>,
 ) {
-    let Ok((stream, _)) = listener.accept() else {
-        return;
-    };
-    if !same_user(&stream) {
-        return;
-    }
-    let Ok(writer) = stream.try_clone() else {
-        return;
-    };
-    let outbox = Arc::new(Outbox {
-        items: Mutex::new(VecDeque::new()),
-        wake: Condvar::new(),
-    });
-    let sessions: Arc<Mutex<HashMap<String, SessionPump>>> = Arc::new(Mutex::new(HashMap::new()));
-    outbox.push(Item::Control(HelperMessage::Ready));
-    let writing = Arc::clone(&outbox);
-    let pumps = Arc::clone(&sessions);
-    std::thread::Builder::new()
-        .name("terminal-helper-write".into())
-        .spawn(move || write_frames(writer, generation, writing, pumps, main))
-        .ok();
-    let mut reader = BufReader::new(stream);
-    while let Ok(envelope) = ipc::read_frame(&mut reader) {
-        if envelope.generation != generation {
+    loop {
+        let Ok((stream, _)) = listener.accept() else {
+            return;
+        };
+        if !same_user(&stream) {
             continue;
         }
-        if matches!(envelope.message, HelperMessage::Shutdown) {
-            wake_main(main);
-            return;
+        let Ok(writer) = stream.try_clone() else {
+            continue;
+        };
+        let outbox = Arc::new(Outbox {
+            items: Mutex::new(VecDeque::new()),
+            wake: Condvar::new(),
+        });
+        link.set(Arc::clone(&outbox));
+        let writing = Arc::clone(&outbox);
+        let pumps = Arc::clone(&records);
+        std::thread::Builder::new()
+            .name("terminal-helper-write".into())
+            .spawn(move || write_frames(writer, generation, writing, pumps))
+            .ok();
+        outbox.push(Item::Control(HelperMessage::Ready));
+        outbox.push(Item::Control(inventory(&records)));
+        let mut reader = BufReader::new(stream);
+        let mut views: HashMap<String, Vec<ViewKey>> = HashMap::new();
+        while let Ok(envelope) = ipc::read_frame(&mut reader) {
+            if envelope.generation != generation {
+                continue;
+            }
+            if matches!(envelope.message, HelperMessage::Shutdown) {
+                outbox.push(Item::Stop);
+                return;
+            }
+            dispatch(
+                &engine,
+                &records,
+                &link,
+                &outbox,
+                &mut views,
+                envelope.message,
+            );
         }
-        dispatch(&engine, &sessions, &outbox, envelope.message);
+        detach_views(&records, &views);
+        link.clear();
+        outbox.push(Item::Stop);
     }
 }
 
-fn wake_main(main: libc::pthread_t) {
-    parent_death::wake(main);
+fn inventory(records: &Mutex<HashMap<String, Record>>) -> HelperMessage {
+    let records = records
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    HelperMessage::Inventory {
+        sessions: records
+            .iter()
+            .map(|(id, record)| InventorySession {
+                id: id.clone(),
+                spec: record.spec.clone(),
+                life: record.life.clone(),
+            })
+            .collect(),
+    }
+}
+
+fn detach_views(records: &Mutex<HashMap<String, Record>>, views: &HashMap<String, Vec<ViewKey>>) {
+    for (id, keys) in views {
+        for key in keys {
+            send(
+                records,
+                id,
+                PumpCommand::Detach {
+                    key: ViewKey {
+                        connection: key.connection,
+                        view: key.view.clone(),
+                    },
+                },
+            );
+        }
+    }
 }
 
 fn write_frames(
     mut writer: UnixStream,
     generation: u64,
     outbox: Arc<Outbox>,
-    sessions: Arc<Mutex<HashMap<String, SessionPump>>>,
-    main: libc::pthread_t,
+    sessions: Arc<Mutex<HashMap<String, Record>>>,
 ) {
     loop {
         match outbox.pop() {
-            Item::Control(HelperMessage::Shutdown) => {
-                let _ = ipc::write_frame(&mut writer, generation, &HelperMessage::Shutdown);
-                wake_main(main);
-                return;
-            }
+            Item::Stop => return,
             Item::Control(message) => {
                 if ipc::write_frame(&mut writer, generation, &message).is_err() {
-                    wake_main(main);
                     return;
                 }
             }
@@ -227,17 +310,16 @@ fn write_frames(
                         messages: vec![raw],
                     };
                     if ipc::encode(generation, &message).is_err() {
-                        if let Some(pump) = sessions
+                        if let Some(record) = sessions
                             .lock()
                             .unwrap_or_else(|poisoned| poisoned.into_inner())
                             .get(&id)
                         {
-                            pump.send(PumpCommand::Fail);
+                            record.pump.send(PumpCommand::Fail);
                         }
                         break;
                     }
                     if ipc::write_frame(&mut writer, generation, &message).is_err() {
-                        wake_main(main);
                         return;
                     }
                 }
@@ -247,8 +329,8 @@ fn write_frames(
 }
 
 fn pumps(
-    sessions: &Mutex<HashMap<String, SessionPump>>,
-) -> std::sync::MutexGuard<'_, HashMap<String, SessionPump>> {
+    sessions: &Mutex<HashMap<String, Record>>,
+) -> std::sync::MutexGuard<'_, HashMap<String, Record>> {
     sessions
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner())
@@ -256,18 +338,36 @@ fn pumps(
 
 fn dispatch(
     engine: &GhosttyEngine,
-    sessions: &Mutex<HashMap<String, SessionPump>>,
+    sessions: &Arc<Mutex<HashMap<String, Record>>>,
+    link: &Arc<Link>,
     outbox: &Arc<Outbox>,
+    views: &mut HashMap<String, Vec<ViewKey>>,
     message: HelperMessage,
 ) {
     match message {
         HelperMessage::Open { id, spec } => {
+            let spec = *spec;
+            if pumps(sessions).contains_key(&id) {
+                outbox.push(Item::Control(HelperMessage::OpenFailed {
+                    id,
+                    reason: "already open".into(),
+                }));
+                return;
+            }
             let events = Arc::new(HelperEvents {
-                outbox: Arc::clone(outbox),
+                records: Arc::clone(sessions),
+                link: Arc::clone(link),
             });
             match engine.spawn_session(&id, &spec, events) {
                 Ok(pump) => {
-                    pumps(sessions).insert(id.clone(), pump);
+                    pumps(sessions).insert(
+                        id.clone(),
+                        Record {
+                            pump,
+                            spec,
+                            life: SessionLife::Running,
+                        },
+                    );
                     outbox.push(Item::Control(HelperMessage::Opened { id }));
                 }
                 Err(error) => {
@@ -299,6 +399,10 @@ fn dispatch(
                     slot,
                 });
             }));
+            views.entry(id.clone()).or_default().push(ViewKey {
+                connection,
+                view: view.clone(),
+            });
             send(
                 sessions,
                 &id,
@@ -313,6 +417,9 @@ fn dispatch(
             connection,
             view,
         } => {
+            if let Some(keys) = views.get_mut(&id) {
+                keys.retain(|key| key.connection != connection || key.view != view);
+            }
             send(
                 sessions,
                 &id,
@@ -356,16 +463,17 @@ fn dispatch(
             );
         }
         HelperMessage::Close { id } => {
-            if let Some(pump) = pumps(sessions).remove(&id) {
-                pump.send(PumpCommand::Close);
+            views.remove(&id);
+            if let Some(record) = pumps(sessions).remove(&id) {
+                record.pump.send(PumpCommand::Close);
             }
         }
         _ => {}
     }
 }
 
-fn send(sessions: &Mutex<HashMap<String, SessionPump>>, id: &str, command: PumpCommand) {
-    if let Some(pump) = pumps(sessions).get(id) {
-        pump.send(command);
+fn send(sessions: &Mutex<HashMap<String, Record>>, id: &str, command: PumpCommand) {
+    if let Some(record) = pumps(sessions).get(id) {
+        record.pump.send(command);
     }
 }

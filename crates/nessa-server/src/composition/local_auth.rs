@@ -686,10 +686,8 @@ pub(super) async fn product_state(
                 .map(|path| path.with_file_name("nessa-terminal-helper"))
         });
     if let Some(engine) = crate::terminal::prepared_engine(namespace, helper) {
-        // Programs that asked to come back (OSC 7577) are kept in
-        // `<namespace>/terminals`, readable by the person only, and the ones
-        // the person's rules allow are started again now, in terminals of
-        // the same ids, before any window lists them.
+        // The helper's live terminals come back first. A program kept by
+        // OSC 7577 is started again only once that session has ended.
         let hub = crate::terminal::TerminalHub::with_resume(
             Some(engine),
             Arc::new(crate::terminal::SystemTerminalClock),
@@ -701,9 +699,24 @@ pub(super) async fn product_state(
             }),
         );
         let host = Arc::new(crate::terminal::SystemTerminalHost);
-        let resumed = hub.resume_saved(host.as_ref());
-        if resumed > 0 {
-            tracing::info!(target: "nessa::terminal", resumed, "terminal programs resumed after restart");
+        if hub.restore_when_ready(std::time::Duration::from_secs(2)) {
+            let resumed = hub.resume_saved(host.as_ref());
+            if resumed > 0 {
+                tracing::info!(target: "nessa::terminal", resumed, "terminal programs resumed after restart");
+            }
+        } else {
+            let later = Arc::clone(&hub);
+            let later_host = Arc::clone(&host);
+            let _ = std::thread::Builder::new()
+                .name("terminal-restore".into())
+                .spawn(move || {
+                    if later.restore_when_ready(std::time::Duration::from_secs(24 * 60 * 60)) {
+                        let resumed = later.resume_saved(later_host.as_ref());
+                        if resumed > 0 {
+                            tracing::info!(target: "nessa::terminal", resumed, "terminal programs resumed after restart");
+                        }
+                    }
+                });
         }
         product = product.with_terminals(hub, host);
     } else if let Some(reason) = crate::terminal::unprepared_reason() {

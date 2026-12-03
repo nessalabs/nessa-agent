@@ -32,6 +32,28 @@ pub trait TerminalEngine: Send + Sync {
         spec: &StartSpec,
         events: Arc<dyn EngineEvents>,
     ) -> Result<Box<dyn RunningTerminal>, TerminalError>;
+
+    /// Sessions the helper still has. `None` until it has answered; an empty
+    /// vec is a helper with no sessions, not a helper that has not answered.
+    fn inventory(&self) -> Option<Vec<super::ipc::InventorySession>> {
+        None
+    }
+
+    /// Block until the helper has answered, or until `limit`.
+    fn wait_ready(&self, limit: std::time::Duration) -> bool {
+        let _ = limit;
+        false
+    }
+
+    /// A session the helper already has. Does not spawn.
+    fn bind(
+        &self,
+        id: &str,
+        events: Arc<dyn EngineEvents>,
+    ) -> Result<Box<dyn RunningTerminal>, TerminalError> {
+        let _ = (id, events);
+        Err(TerminalError::Unavailable)
+    }
 }
 
 /// Milliseconds since the epoch, injected so tests can fix it.

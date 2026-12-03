@@ -15,10 +15,13 @@ pub struct Envelope {
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum HelperMessage {
     Ready,
+    Inventory {
+        sessions: Vec<InventorySession>,
+    },
     Shutdown,
     Open {
         id: String,
-        spec: StartSpec,
+        spec: Box<StartSpec>,
     },
     Opened {
         id: String,
@@ -83,6 +86,24 @@ pub enum HelperMessage {
     Fail {
         id: String,
     },
+}
+
+/// Whether a session the helper still knows is running.
+///
+/// An exit with no status (`Exited { status: None }`) is still an exit.
+/// `Running` is the only state `resume_saved` may leave in place.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "state", rename_all = "snake_case")]
+pub enum SessionLife {
+    Running,
+    Exited { status: Option<i32> },
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct InventorySession {
+    pub id: String,
+    pub spec: StartSpec,
+    pub life: SessionLife,
 }
 
 pub fn encode(generation: u64, message: &HelperMessage) -> io::Result<Vec<u8>> {
@@ -161,6 +182,7 @@ mod tests {
             size: GridSize { cols: 80, rows: 24 },
             resume_token: None,
             resume: None,
+            identity: None,
         }
     }
 
@@ -168,7 +190,7 @@ mod tests {
     fn a_frame_round_trips() {
         let message = HelperMessage::Open {
             id: "t1".into(),
-            spec: spec(),
+            spec: Box::new(spec()),
         };
         let bytes = encode(7, &message).unwrap();
         let envelope = read_frame(&mut Cursor::new(bytes)).unwrap();

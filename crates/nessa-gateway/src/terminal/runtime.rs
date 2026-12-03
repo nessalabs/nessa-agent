@@ -28,7 +28,7 @@ pub fn prepared_engine(
             let _ = UNPREPARED.set("terminal helper directory could not be created".into());
             return None;
         }
-        Some(SupervisedEngine::spawn(socket, helper))
+        Some(SupervisedEngine::spawn_kept(socket, helper))
     }
     #[cfg(not(all(unix, feature = "terminals")))]
     {

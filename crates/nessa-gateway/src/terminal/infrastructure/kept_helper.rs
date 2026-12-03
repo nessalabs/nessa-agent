@@ -1,0 +1,210 @@
+use super::helper_process::{HelperChild, HelperSpawn, HelperSpawner};
+use async_trait::async_trait;
+use shepherd::{
+    kept_processes, service_supervisor, EnvPolicy, KeptName, ProcessSpec, Service, ServiceFailure,
+    ServiceInstance, ServiceLaunch, ServiceOptions, ServiceStatus, ServiceStop, SupervisorBuilder,
+};
+use std::io;
+use std::path::PathBuf;
+use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::{Arc, Mutex};
+use tokio::sync::watch;
+
+pub struct KeptHelper {
+    seen: Arc<AtomicU32>,
+    inner: Mutex<Option<Arc<KeptInner>>>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Halt {
+    Leave,
+}
+
+struct KeptInner {
+    pid: watch::Receiver<u32>,
+    connected: AtomicU32,
+    stop: watch::Sender<Option<Halt>>,
+}
+
+pub struct KeptHandle {
+    inner: Arc<KeptInner>,
+}
+
+impl KeptHelper {
+    pub fn new(seen: Arc<AtomicU32>) -> Self {
+        Self {
+            seen,
+            inner: Mutex::new(None),
+        }
+    }
+}
+
+impl HelperSpawner for KeptHelper {
+    fn spawn(&self, spec: &HelperSpawn) -> io::Result<Box<dyn HelperChild>> {
+        let mut slot = self
+            .inner
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        if let Some(inner) = slot.as_ref() {
+            return Ok(Box::new(KeptHandle {
+                inner: Arc::clone(inner),
+            }));
+        }
+        let inner = start(spec, Arc::clone(&self.seen))?;
+        *slot = Some(Arc::clone(&inner));
+        Ok(Box::new(KeptHandle { inner }))
+    }
+}
+
+impl HelperChild for KeptHandle {
+    fn id(&self) -> u32 {
+        *self.inner.pid.borrow()
+    }
+
+    fn try_wait(&mut self) -> bool {
+        let connected = self.inner.connected.load(Ordering::Acquire);
+        connected != 0 && !process_alive(connected)
+    }
+
+    fn kill(&mut self) {
+        let pid = self.inner.connected.load(Ordering::Acquire);
+        if pid != 0 {
+            unsafe { libc::kill(pid as i32, libc::SIGKILL) };
+        }
+    }
+
+    fn wait(&mut self) {}
+
+    fn attached(&mut self, pid: u32) {
+        if pid != 0 {
+            self.inner.connected.store(pid, Ordering::Release);
+        }
+    }
+
+    fn release(&mut self) {
+        let _ = self.inner.stop.send(Some(Halt::Leave));
+    }
+}
+
+struct HelperService {
+    program: PathBuf,
+    socket: PathBuf,
+    directory: PathBuf,
+    seen: Arc<AtomicU32>,
+}
+
+#[async_trait]
+impl Service for HelperService {
+    type Ready = ();
+
+    async fn launch(&self) -> Result<ServiceLaunch, ServiceFailure> {
+        let spec = ProcessSpec::new(&self.program)
+            .arg("--socket")
+            .arg(&self.socket)
+            .env(EnvPolicy::Clear(Vec::new()))
+            .cwd(&self.directory);
+        Ok(ServiceLaunch::new(spec).log(self.directory.join("helper.log")))
+    }
+
+    async fn ready(&self, instance: &ServiceInstance) -> Result<Option<()>, ServiceFailure> {
+        let seen = self.seen.load(Ordering::Acquire);
+        if seen != 0 && seen == instance.os_pid {
+            Ok(Some(()))
+        } else {
+            Ok(None)
+        }
+    }
+}
+
+fn process_alive(pid: u32) -> bool {
+    let rc = unsafe { libc::kill(pid as i32, 0) };
+    rc == 0 || std::io::Error::last_os_error().raw_os_error() == Some(libc::EPERM)
+}
+
+fn start(spec: &HelperSpawn, seen: Arc<AtomicU32>) -> io::Result<Arc<KeptInner>> {
+    let directory = spec
+        .socket
+        .parent()
+        .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "socket has no directory"))?
+        .to_path_buf();
+    std::fs::create_dir_all(&directory)?;
+    let (pid_tx, pid_rx) = watch::channel(0u32);
+    let (stop_tx, stop_rx) = watch::channel(None);
+    let program = spec.program.clone();
+    let socket = spec.socket.clone();
+    let directory_for_service = directory.clone();
+    std::thread::Builder::new()
+        .name("terminal-helper-kept".into())
+        .spawn(move || {
+            let runtime = match tokio::runtime::Builder::new_current_thread()
+                .enable_all()
+                .build()
+            {
+                Ok(runtime) => runtime,
+                Err(_) => return,
+            };
+            runtime.block_on(run_service(
+                program,
+                socket,
+                directory_for_service,
+                seen,
+                pid_tx,
+                stop_rx,
+            ));
+        })
+        .map_err(io::Error::other)?;
+    Ok(Arc::new(KeptInner {
+        pid: pid_rx,
+        connected: AtomicU32::new(0),
+        stop: stop_tx,
+    }))
+}
+
+async fn run_service(
+    program: PathBuf,
+    socket: PathBuf,
+    directory: PathBuf,
+    seen: Arc<AtomicU32>,
+    pid: watch::Sender<u32>,
+    mut stop: watch::Receiver<Option<Halt>>,
+) {
+    let kept = match kept_processes(directory.join("kept"), "nessa-gateway") {
+        Ok(kept) => kept,
+        Err(_) => return,
+    };
+    let name = match KeptName::new("terminal-helper") {
+        Ok(name) => name,
+        Err(_) => return,
+    };
+    let service = HelperService {
+        program,
+        socket,
+        directory,
+        seen,
+    };
+    let supervisor = service_supervisor(&SupervisorBuilder::new().build());
+    let options = ServiceOptions {
+        kept: Some(kept),
+        ..ServiceOptions::default()
+    };
+    let Ok(handle) = supervisor.start(name, service, options) else {
+        return;
+    };
+    let mut status = handle.status();
+    loop {
+        let latest = status.borrow_and_update().clone();
+        let _ = pid.send(match &latest {
+            ServiceStatus::Ready { os_pid, .. } => *os_pid,
+            _ => 0,
+        });
+        tokio::select! {
+            changed = status.changed() => {
+                if changed.is_err() {
+                    break;
+                }
+            }
+            _ = stop.wait_for(|halt| halt.is_some()) => break,
+        }
+    }
+    handle.stop(ServiceStop::Leave).await;
+}

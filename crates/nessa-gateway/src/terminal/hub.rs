@@ -425,6 +425,16 @@ impl TerminalHub {
             size: request.size,
             resume_token: self.resume_token(),
             resume: request.reopen.map(|reopen| reopen.start),
+            identity: Some(super::SessionIdentity {
+                organization: request.owner.organization.clone(),
+                principal: request.owner.principal.clone(),
+                request_id: entry.request_id.clone(),
+                title: entry.title.clone(),
+                channel_id: entry.channel_id.clone(),
+                conversation_id: entry.conversation_id.clone(),
+                runs_on: entry.runs_on.clone(),
+                started_at_ms: entry.started_at_ms,
+            }),
         };
         let events: Arc<dyn EngineEvents> = Arc::new(HubEvents(self.me.clone()));
         // A start that fails or panics takes its reservation with it.
@@ -435,6 +445,89 @@ impl TerminalHub {
         let started = engine.start(&entry.id, &spec, events);
         std::mem::forget(reservation);
         self.commit(&request.owner, &entry.id, started)
+    }
+
+    /// Rows the helper still had when this server connected. A running row is
+    /// the same shell. An exited row drops its resume record on the next
+    /// `resume_saved` and is not started again. `false` when the helper has
+    /// not answered yet: that is not an empty list.
+    pub fn restore(&self) -> bool {
+        let Some(engine) = self.engine.clone() else {
+            return false;
+        };
+        let Some(sessions) = engine.inventory() else {
+            return false;
+        };
+        let events: Arc<dyn EngineEvents> = Arc::new(HubEvents(self.me.clone()));
+        for session in sessions {
+            let Some(identity) = session.spec.identity.clone() else {
+                continue;
+            };
+            if self
+                .lock()
+                .terminals
+                .iter()
+                .any(|live| live.entry.id == session.id)
+            {
+                continue;
+            }
+            let owner = TerminalOwner {
+                organization: identity.organization.clone(),
+                principal: identity.principal.clone(),
+            };
+            let Ok(running) = engine.bind(&session.id, Arc::clone(&events)) else {
+                continue;
+            };
+            let ended = match session.life {
+                ipc::SessionLife::Running => None,
+                ipc::SessionLife::Exited { status } => Some(TerminalEnd {
+                    status,
+                    at_ms: self.clock.now_ms(),
+                }),
+            };
+            let mut hub = self.lock();
+            if hub.terminals.iter().any(|live| live.entry.id == session.id) {
+                continue;
+            }
+            hub.terminals.push(Live {
+                owner: owner.clone(),
+                entry: TerminalEntry {
+                    id: session.id.clone(),
+                    request_id: identity.request_id,
+                    title: identity.title,
+                    kind: session.spec.kind.clone(),
+                    channel_id: identity.channel_id,
+                    conversation_id: identity.conversation_id,
+                    folder: session.spec.folder.display().to_string(),
+                    shell: session.spec.shell.display().to_string(),
+                    runs_on: identity.runs_on,
+                    started_at_ms: identity.started_at_ms,
+                    ended,
+                    program_status: None,
+                    resume_command: None,
+                    resumed_at_ms: None,
+                },
+                saved: None,
+                running: Process::Started(running),
+                views: HashMap::new(),
+                size_owner: None,
+                size: session.spec.size,
+            });
+            self.announce(&mut hub, &owner);
+        }
+        true
+    }
+
+    /// `restore` once the helper has answered, or `false` if it has not
+    /// within `limit`.
+    pub fn restore_when_ready(&self, limit: std::time::Duration) -> bool {
+        let Some(engine) = &self.engine else {
+            return false;
+        };
+        if !engine.wait_ready(limit) {
+            return false;
+        }
+        self.restore()
     }
 
     fn ended(&self, terminal: &str, status: Option<i32>, program_status: Option<ProgramStatus>) {

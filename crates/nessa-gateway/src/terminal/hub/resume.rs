@@ -271,6 +271,20 @@ impl TerminalHub {
         let own_uid = resume.processes.own_uid();
         let mut resumed = 0;
         for saved in resume.store.saved() {
+            let existing = {
+                let hub = self.lock();
+                hub.terminals
+                    .iter()
+                    .find(|live| live.entry.id == saved.id)
+                    .map(|live| live.entry.ended.is_some())
+            };
+            if let Some(ended) = existing {
+                if ended {
+                    let _writing = resume.writing();
+                    resume.forget(&saved.id);
+                }
+                continue;
+            }
             let shell = host.login_shell();
             let planned =
                 decide(&settings, own_uid, &saved).and_then(|()| plan(&saved, host, &shell));
@@ -328,6 +342,7 @@ impl TerminalHub {
                 }
             }
             match self.open(request, shell) {
+                Err(TerminalError::Unavailable) => continue,
                 Ok(entry) => {
                     resumed += 1;
                     tracing::info!(

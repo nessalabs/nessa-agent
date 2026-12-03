@@ -48,6 +48,19 @@ pub enum TerminalKind {
     Run { command: String },
 }
 
+/// Who opened a session, so a later server can show the same row.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SessionIdentity {
+    pub organization: String,
+    pub principal: String,
+    pub request_id: String,
+    pub title: String,
+    pub channel_id: Option<String>,
+    pub conversation_id: Option<String>,
+    pub runs_on: String,
+    pub started_at_ms: u64,
+}
+
 /// What to start, once the place is resolved.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct StartSpec {
@@ -60,6 +73,9 @@ pub struct StartSpec {
     pub resume_token: Option<String>,
     /// A program a restart brings back: the shell starts, then runs it.
     pub resume: Option<ResumeStart>,
+    /// Set when the hub opens the session. Absent on a spec built for a test frame.
+    #[serde(default)]
+    pub identity: Option<SessionIdentity>,
 }
 
 /// A saved command a restart runs again in its terminal.

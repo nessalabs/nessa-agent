@@ -46,8 +46,6 @@ mod hub;
 mod infrastructure;
 pub mod ipc;
 mod model;
-#[cfg(unix)]
-pub mod parent_death;
 mod ports;
 mod processes;
 mod program_status;
