@@ -39,7 +39,14 @@ pub struct SshHosts {
     stop_within: Duration,
     forwards: Arc<Mutex<Forwards>>,
     running: Mutex<HashSet<String>>,
-    opens: Mutex<HashMap<String, Child>>,
+    opens: Mutex<Opens>,
+}
+
+#[derive(Default)]
+struct Opens {
+    closed: bool,
+    next: u64,
+    children: HashMap<String, (u64, Child)>,
 }
 
 impl SshHosts {
@@ -55,7 +62,7 @@ impl SshHosts {
             stop_within,
             forwards: Arc::new(Mutex::new(Forwards::default())),
             running: Mutex::new(HashSet::new()),
-            opens: Mutex::new(HashMap::new()),
+            opens: Mutex::new(Opens::default()),
         }
     }
 
@@ -271,7 +278,14 @@ impl SshHosts {
         let opens: Vec<Child> = self
             .opens
             .lock()
-            .map(|mut opens| opens.drain().map(|(_, child)| child).collect())
+            .map(|mut opens| {
+                opens.closed = true;
+                opens
+                    .children
+                    .drain()
+                    .map(|(_, (_, child))| child)
+                    .collect()
+            })
             .unwrap_or_default();
         for child in opens {
             end_open(child);
@@ -328,14 +342,31 @@ impl SshHosts {
     pub fn open(&self, alias: &str) -> Result<(), String> {
         use std::io::{BufRead, Read};
         self.close_open(alias);
-        let mut child = self
-            .command(&["open", alias])?
-            .stdout(Stdio::piped())
-            .stderr(Stdio::piped())
-            .spawn()
-            .map_err(|error| format!("nessa host open could not start: {error}"))?;
+        let mut command = self.command(&["open", alias])?;
+        let (number, stdout, stderr, earlier) = {
+            let mut opens = self
+                .opens
+                .lock()
+                .map_err(|_| "SSH hosts are unavailable.")?;
+            if opens.closed {
+                return Err("The app is quitting.".into());
+            }
+            let mut child = command
+                .stdout(Stdio::piped())
+                .stderr(Stdio::piped())
+                .spawn()
+                .map_err(|error| format!("nessa host open could not start: {error}"))?;
+            opens.next += 1;
+            let number = opens.next;
+            let (stdout, stderr) = (child.stdout.take(), child.stderr.take());
+            let earlier = opens.children.insert(alias.to_owned(), (number, child));
+            (number, stdout, stderr, earlier)
+        };
+        if let Some((_, earlier)) = earlier {
+            end_open(earlier);
+        }
         let (ready, opened) = std::sync::mpsc::channel::<()>();
-        if let Some(stderr) = child.stderr.take() {
+        if let Some(stderr) = stderr {
             std::thread::spawn(move || {
                 for line in std::io::BufReader::new(stderr)
                     .lines()
@@ -347,7 +378,7 @@ impl SshHosts {
                 }
             });
         }
-        let receipt = child.stdout.take().map(|mut stdout| {
+        let receipt = stdout.map(|mut stdout| {
             std::thread::spawn(move || {
                 let mut text = String::new();
                 let _ = stdout.read_to_string(&mut text);
@@ -356,30 +387,58 @@ impl SshHosts {
         });
         let started = nessa_timer::clock::os::now();
         loop {
-            if opened.try_recv().is_ok() {
-                break;
-            }
-            if let Ok(Some(_)) = child.try_wait() {
-                let text = receipt
-                    .and_then(|reader| reader.join().ok())
-                    .unwrap_or_default();
-                return Err(open_refusal(&text));
+            let state = self.open_state(alias, number, opened.try_recv().is_ok())?;
+            match state {
+                OpenState::Ready => return Ok(()),
+                OpenState::Ended => {
+                    let text = receipt
+                        .and_then(|reader| reader.join().ok())
+                        .unwrap_or_default();
+                    return Err(open_refusal(&text));
+                }
+                OpenState::Waiting => {}
             }
             if nessa_timer::clock::os::now() - started > OPEN_READY_WAIT {
-                end_open(child);
+                self.close_numbered(alias, number);
                 return Err("nessa host open did not open the browser in time.".into());
             }
             nessa_timer::clock::os::sleep(Duration::from_millis(50));
         }
-        let earlier = self
+    }
+
+    fn open_state(&self, alias: &str, number: u64, ready: bool) -> Result<OpenState, String> {
+        let mut opens = self
             .opens
             .lock()
-            .map_err(|_| "SSH hosts are unavailable.")?
-            .insert(alias.to_owned(), child);
-        if let Some(earlier) = earlier {
-            end_open(earlier);
+            .map_err(|_| "SSH hosts are unavailable.")?;
+        let Some((held, child)) = opens.children.get_mut(alias) else {
+            return Err("Open was stopped.".into());
+        };
+        if *held != number {
+            return Err("Open was stopped.".into());
         }
-        Ok(())
+        if ready {
+            return Ok(OpenState::Ready);
+        }
+        if let Ok(Some(_)) = child.try_wait() {
+            opens.children.remove(alias);
+            return Ok(OpenState::Ended);
+        }
+        Ok(OpenState::Waiting)
+    }
+
+    fn close_numbered(&self, alias: &str, number: u64) {
+        let open = self
+            .opens
+            .lock()
+            .ok()
+            .and_then(|mut opens| match opens.children.get(alias) {
+                Some((held, _)) if *held == number => opens.children.remove(alias),
+                _ => None,
+            });
+        if let Some((_, child)) = open {
+            end_open(child);
+        }
     }
 
     fn close_open(&self, alias: &str) {
@@ -387,11 +446,17 @@ impl SshHosts {
             .opens
             .lock()
             .ok()
-            .and_then(|mut opens| opens.remove(alias));
-        if let Some(child) = open {
+            .and_then(|mut opens| opens.children.remove(alias));
+        if let Some((_, child)) = open {
             end_open(child);
         }
     }
+}
+
+enum OpenState {
+    Waiting,
+    Ready,
+    Ended,
 }
 
 impl Drop for SshHosts {
@@ -485,6 +550,71 @@ mod tests {
             .lines()
             .map(str::to_owned)
             .collect()
+    }
+
+    fn opening(log: &std::path::Path) -> (tempfile::TempDir, Arc<SshHosts>) {
+        let home = tempfile::tempdir().unwrap();
+        let nessa = home.path().join("nessa");
+        std::fs::write(
+            &nessa,
+            format!("#!/bin/sh\necho $$ >> {}\nexec sleep 600\n", log.display()),
+        )
+        .unwrap();
+        std::fs::set_permissions(&nessa, std::fs::Permissions::from_mode(0o755)).unwrap();
+        let hosts = Arc::new(SshHosts::new(SshPlace {
+            cli: Some(CliPlace {
+                nessa,
+                stage: "prod".into(),
+                data_dir: None,
+                instance: None,
+            }),
+            ssh: "ssh".into(),
+            home: Some(home.path().to_path_buf()),
+            login_path: Arc::new(|| None),
+        }));
+        (home, hosts)
+    }
+
+    fn waiting_open(
+        hosts: &Arc<SshHosts>,
+        log: &std::path::Path,
+    ) -> (std::thread::JoinHandle<Result<(), String>>, String) {
+        let opener = {
+            let hosts = hosts.clone();
+            std::thread::spawn(move || hosts.open("box"))
+        };
+        let started = nessa_timer::clock::os::now();
+        while masters(log).is_empty()
+            && nessa_timer::clock::os::now() - started < Duration::from_secs(10)
+        {
+            nessa_timer::clock::os::sleep(Duration::from_millis(20));
+        }
+        let pid = masters(log).pop().expect("nessa host open started");
+        (opener, pid)
+    }
+
+    #[test]
+    fn quitting_while_open_waits_ends_it_and_refuses_new_opens() {
+        let scratch = tempfile::tempdir().unwrap();
+        let log = scratch.path().join("opens");
+        let (_home, hosts) = opening(&log);
+        let (opener, pid) = waiting_open(&hosts, &log);
+        hosts.end();
+        assert!(opener.join().unwrap().is_err());
+        assert!(!alive(&pid));
+        assert_eq!(hosts.open("box"), Err("The app is quitting.".into()));
+        assert_eq!(masters(&log).len(), 1);
+    }
+
+    #[test]
+    fn removing_a_host_while_open_waits_ends_it() {
+        let scratch = tempfile::tempdir().unwrap();
+        let log = scratch.path().join("opens");
+        let (_home, hosts) = opening(&log);
+        let (opener, pid) = waiting_open(&hosts, &log);
+        hosts.close_open("box");
+        assert_eq!(opener.join().unwrap(), Err("Open was stopped.".into()));
+        assert!(!alive(&pid));
     }
 
     #[test]
