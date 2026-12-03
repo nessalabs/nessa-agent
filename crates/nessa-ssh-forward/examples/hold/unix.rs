@@ -23,7 +23,7 @@ fn line(view: &ForwardView) -> String {
     )
 }
 
-fn main() {
+pub fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let value = |name: &str| {
         args.iter()
