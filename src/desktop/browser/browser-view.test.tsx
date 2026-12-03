@@ -1,10 +1,22 @@
+import type { ReactNode } from "react"
 // @vitest-environment jsdom
 import { StrictMode, act } from "react"
 import { createRoot } from "react-dom/client"
 import { afterEach, beforeEach, expect, it, vi } from "vitest"
 import { previewPane } from "../../host/window"
 import { browserFavicons } from "./favicon-cache"
-import { BrowserView } from "./browser-view"
+import { BrowserView, type BrowserControls } from "./browser-view"
+import { ClockProvider } from "../../clock"
+
+const ticks = 0
+const clockNow = () => ticks
+function show(node: ReactNode) {
+  root.render(
+    <ClockProvider now={clockNow} elapsed={clockNow}>
+      {node}
+    </ClockProvider>,
+  )
+}
 
 vi.mock("../../host/window", () => ({ previewPane: vi.fn() }))
 
@@ -43,6 +55,9 @@ it("mounts outside the sidebar, parks its hidden webview, and restores the last 
           url: current,
           favicon: null,
           faviconSettled: true,
+          title: null,
+          audible: false,
+          snapshot: null,
           canGoBack: false,
           canGoForward: false,
         }
@@ -50,7 +65,7 @@ it("mounts outside the sidebar, parks its hidden webview, and restores the last 
   )
   const render = (active: boolean) =>
     act(async () => {
-      root.render(
+      show(
         <StrictMode>
           <BrowserView initialUrl={start} active={active} onLocationChange={changed} />
         </StrictMode>,
@@ -58,14 +73,28 @@ it("mounts outside the sidebar, parks its hidden webview, and restores the last 
     })
   await render(true)
   expect(invoke.mock.calls.filter(([, a]) => a.kind === "show")).toHaveLength(1)
-  expect(changed).toHaveBeenCalledWith({ url: start, favicon: initialIcon })
-  expect(changed).toHaveBeenCalledWith({ url: current, favicon: null })
+  expect(changed).toHaveBeenCalledWith({
+    url: start,
+    favicon: initialIcon,
+    title: null,
+    audible: false,
+  })
+  expect(changed).toHaveBeenCalledWith({
+    url: current,
+    favicon: null,
+    title: null,
+    audible: false,
+  })
   await render(false)
   invoke.mockClear()
   await act(async () => vi.advanceTimersByTimeAsync(299999))
-  expect(invoke).not.toHaveBeenCalled()
+  expect(new Set(invoke.mock.calls.map(([, a]) => a.kind))).toEqual(new Set(["read"]))
+  invoke.mockClear()
   await act(async () => vi.advanceTimersByTimeAsync(1))
-  expect(invoke.mock.calls.map(([, a]) => a.kind)).toEqual(["close"])
+  expect(invoke.mock.calls.map(([, a]) => a.kind).at(-1)).toBe("close")
+  invoke.mockClear()
+  await act(async () => vi.advanceTimersByTimeAsync(5000))
+  expect(invoke).not.toHaveBeenCalled()
   await render(true)
   expect(invoke).toHaveBeenCalledWith(
     expect.any(String),
@@ -83,7 +112,7 @@ it("keeps the ten live views when the host rejects creating the eleventh", async
   })
   const render = (count: number, firstVisible: boolean) =>
     act(async () => {
-      root.render(
+      show(
         urls
           .slice(0, count)
           .map((url, i) => (
@@ -122,7 +151,7 @@ it.each([false, true])(
     )
     const changed = vi.fn()
     await act(async () =>
-      root.render(<BrowserView initialUrl={start} onLocationChange={changed} />),
+      show(<BrowserView initialUrl={start} onLocationChange={changed} />),
     )
     expect(resolveRead).toBeDefined()
     const field = host.querySelector("input")
@@ -146,12 +175,20 @@ it.each([false, true])(
             url: start,
             favicon: null,
             faviconSettled: true,
+            title: null,
+            audible: false,
+            snapshot: null,
             canGoBack: false,
             canGoForward: false,
           }),
     )
     expect(host.querySelector('[role="alert"]')).toBeNull()
-    expect(changed).toHaveBeenLastCalledWith({ url: next, favicon: null })
+    expect(changed).toHaveBeenLastCalledWith({
+      url: next,
+      favicon: null,
+      title: null,
+      audible: false,
+    })
   },
 )
 
@@ -162,7 +199,7 @@ it.each([
   ["http://app.local:3000", "http://app.local:3000/"],
 ])("opens the address %s", async (input, expected) => {
   invoke.mockResolvedValue(null)
-  await act(async () => root.render(<BrowserView initialUrl={input} />))
+  await act(async () => show(<BrowserView initialUrl={input} />))
   expect(invoke).toHaveBeenCalledWith(
     expect.any(String),
     expect.objectContaining({ kind: "show", url: expected }),
@@ -173,7 +210,7 @@ it.each(["file:///etc/hosts", "javascript:123", "example.com:65536"])(
   "refuses the invalid web address %s",
   async (input) => {
     invoke.mockResolvedValue(null)
-    await act(async () => root.render(<BrowserView initialUrl={input} />))
+    await act(async () => show(<BrowserView initialUrl={input} />))
     expect(host.querySelector('[role="alert"]')?.textContent).toBeTruthy()
     expect(invoke.mock.calls.some(([, action]) => action.kind === "show")).toBe(false)
   },
@@ -189,7 +226,7 @@ it("releases the failed view, keeps its sibling usable, and retries the same add
   })
   const render = (active: boolean) =>
     act(async () => {
-      root.render(
+      show(
         <>
           <button onClick={sibling}>Chat</button>
           <BrowserView active={active} initialUrl={url} />
@@ -223,7 +260,7 @@ it("contains browser component exceptions and can remount the tab", async () => 
   try {
     invoke.mockResolvedValue(null)
     await act(async () =>
-      root.render(
+      show(
         <>
           <span>Chat</span>
           <BrowserView />
@@ -255,7 +292,7 @@ it("clears tab metadata and offers reconnection after the active cloud port disc
   const changed = vi.fn()
   invoke.mockResolvedValue(null)
   await act(async () =>
-    root.render(
+    show(
       <BrowserView
         forwardSource={{ acquire: async () => lease }}
         initialUrl="http://localhost:8080"
@@ -287,6 +324,9 @@ it("keeps a forward live across a React failure and restores the last observed U
           url: current,
           favicon: null,
           faviconSettled: true,
+          title: null,
+          audible: false,
+          snapshot: null,
           canGoBack: true,
           canGoForward: false,
         }
@@ -294,7 +334,7 @@ it("keeps a forward live across a React failure and restores the last observed U
   )
   const render = (invalid: boolean) =>
     act(async () =>
-      root.render(
+      show(
         <BrowserView
           initialUrl={first}
           forwardSource={source}
@@ -335,7 +375,7 @@ it("hides and retries a failed close using only the failed view's key", async ()
       }
       return null
     })
-    await act(async () => root.render(<BrowserView initialUrl="https://gii/" />))
+    await act(async () => show(<BrowserView initialUrl="https://gii/" />))
     const key = invoke.mock.calls[0][0]
     expect(invoke.mock.calls.slice(1)).toEqual([
       [key, { kind: "close" }],
@@ -367,7 +407,7 @@ it("discards a native show that finishes after its forwarded listener closes", a
     return null
   })
   await act(async () =>
-    root.render(
+    show(
       <BrowserView
         initialUrl="http://localhost:8080/app"
         forwardSource={{ acquire: async () => lease }}
@@ -397,8 +437,128 @@ it("shows a safe fallback even when the rejected error cannot be inspected", asy
     if (action.kind === "show") throw cause
     return null
   })
-  await act(async () => root.render(<BrowserView initialUrl="https://gii/" />))
+  await act(async () => show(<BrowserView initialUrl="https://gii/" />))
   expect(host.querySelector('[role="alert"] p')?.textContent).toBe(
     "The browser could not complete this action.",
   )
+})
+
+it("drops a picture taken before the page left its address and came back", async () => {
+  const first = "https://a.test/"
+  let at = first
+  const page = (url: string, snapshot: string | null = null) => ({
+    url,
+    favicon: null,
+    faviconSettled: true,
+    title: null,
+    audible: false,
+    snapshot,
+    canGoBack: false,
+    canGoForward: false,
+  })
+  const pending: Array<() => void> = []
+  invoke.mockImplementation(async (_, action) => {
+    if (action.kind === "read") return page(at)
+    if (action.kind === "snapshot") {
+      const pictured = at
+      return new Promise((done) =>
+        pending.push(() => done(page(pictured, "data:image/png;base64,old"))),
+      )
+    }
+    return null
+  })
+  const pictured = vi.fn()
+  const controls = { current: null as BrowserControls | null }
+  await act(async () => {
+    show(
+      <BrowserView
+        initialUrl={first}
+        onPicture={pictured}
+        controlRef={(value) => {
+          controls.current = value
+        }}
+      />,
+    )
+  })
+  const settle = () => act(async () => vi.advanceTimersByTimeAsync(1_000))
+  await settle()
+  act(() => controls.current?.takePicture?.())
+  at = "https://b.test/"
+  await settle()
+  at = first
+  await settle()
+  await act(async () => pending.shift()?.())
+  expect(pictured).not.toHaveBeenCalled()
+  act(() => controls.current?.takePicture?.())
+  await act(async () => pending.shift()?.())
+  expect(pictured).toHaveBeenCalledWith({
+    url: first,
+    image: "data:image/png;base64,old",
+  })
+})
+
+it("reports the page gone when a failed read tears the native view down", async () => {
+  let fails = false
+  invoke.mockImplementation(async (_, action) => {
+    if (action.kind !== "read") return null
+    if (fails) throw new Error("native view crashed")
+    return {
+      url: "https://a.test/",
+      favicon: null,
+      faviconSettled: true,
+      title: null,
+      audible: true,
+      snapshot: null,
+      canGoBack: false,
+      canGoForward: false,
+    }
+  })
+  const changed = vi.fn()
+  const gone = vi.fn()
+  await act(async () => {
+    show(
+      <BrowserView
+        initialUrl="https://a.test/"
+        onLocationChange={changed}
+        onPageGone={gone}
+      />,
+    )
+  })
+  await act(async () => vi.advanceTimersByTimeAsync(1_000))
+  expect(changed).toHaveBeenCalledWith(expect.objectContaining({ audible: true }))
+  expect(gone).not.toHaveBeenCalled()
+  fails = true
+  await act(async () => vi.advanceTimersByTimeAsync(1_000))
+  expect(gone).toHaveBeenCalled()
+})
+
+it("reports a hidden page gone when its background read fails", async () => {
+  let fails = false
+  invoke.mockImplementation(async (_, action) => {
+    if (action.kind !== "read") return null
+    if (fails) throw new Error("native view crashed")
+    return {
+      url: "https://a.test/",
+      favicon: null,
+      faviconSettled: true,
+      title: null,
+      audible: true,
+      snapshot: null,
+      canGoBack: false,
+      canGoForward: false,
+    }
+  })
+  const gone = vi.fn()
+  const render = (active: boolean) =>
+    act(async () => {
+      show(<BrowserView initialUrl="https://a.test/" active={active} onPageGone={gone} />)
+    })
+  await render(true)
+  await act(async () => vi.advanceTimersByTimeAsync(1_000))
+  await render(false)
+  await act(async () => vi.advanceTimersByTimeAsync(1_500))
+  expect(gone).not.toHaveBeenCalled()
+  fails = true
+  await act(async () => vi.advanceTimersByTimeAsync(1_500))
+  expect(gone).toHaveBeenCalled()
 })

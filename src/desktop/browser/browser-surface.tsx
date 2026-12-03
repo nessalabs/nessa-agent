@@ -7,6 +7,7 @@ import {
   type Ref,
 } from "react"
 import { previewPane, type BrowserPage } from "../../host/window"
+import { useElapsed } from "../../clock"
 import { RotateCw } from "lucide-react"
 import { IconButton } from "../ui/icon-button"
 import type { HTMLAttributes } from "react"
@@ -58,6 +59,18 @@ async function closeSurface(key: string) {
 export interface BrowserControls {
   /** Puts the caret in the address bar with the address selected, as ⌘L does in a browser. */
   focusAddress(): void
+  takePicture?(): void
+}
+
+export type BrowserPicture = { url: string; image: string }
+
+const coverFreshMs = 4_000
+const settleTicks = 12
+const refreshTicks = 150
+const hiddenReadMs = 1_000
+
+function coveredByCard(): boolean {
+  return document.querySelector("[data-browser-card]") !== null
 }
 
 /** The mounted native child and its trusted navigation controls. */
@@ -65,6 +78,8 @@ export function BrowserSurface({
   active,
   initialUrl,
   onLocationChange,
+  onPicture,
+  onPageGone,
   onAttach,
   onFailure,
   onDetach,
@@ -78,6 +93,8 @@ export function BrowserSurface({
   active: boolean
   initialUrl: string
   onLocationChange: (location: BrowserLocation) => void
+  onPicture?: (picture: BrowserPicture) => void
+  onPageGone?: () => void
   cloud: boolean
   initialError: string
   controlRef?: Ref<BrowserControls>
@@ -99,8 +116,48 @@ export function BrowserSurface({
   const opening = useRef(false)
   const current = useRef("")
   const favicon = useRef<string | null>(null)
+  const title = useRef<string | null>(null)
+  const audible = useRef(false)
+  const asked = useRef(0)
+  const frame = useRef<(BrowserPicture & { at: number }) | null>(null)
+  const [cover, setCover] = useState<string | null>(null)
   const resume = useRef(initialUrl)
   const visible = useRef(active)
+  const now = useElapsed()
+  const pictureListener = useRef(onPicture)
+  const goneListener = useRef(onPageGone)
+  useLayoutEffect(() => {
+    pictureListener.current = onPicture
+    goneListener.current = onPageGone
+  }, [onPicture, onPageGone])
+  const takePicture = useCallback(async () => {
+    const key = owner.current
+    if (!key || !native.current || opening.current) return
+    const ask = ++asked.current
+    const generation = navigation.current
+    const page = await previewPane(key, { kind: "snapshot" }).catch(() => null)
+    if (
+      owner.current !== key ||
+      ask !== asked.current ||
+      generation !== navigation.current ||
+      !page?.snapshot ||
+      page.url !== current.current
+    )
+      return
+    const picture = { url: page.url, image: page.snapshot }
+    frame.current = { ...picture, at: now() }
+    pictureListener.current?.(picture)
+  }, [now])
+  const report = useCallback(
+    (url: string) =>
+      onLocationChange({
+        url,
+        favicon: favicon.current,
+        title: title.current,
+        audible: audible.current,
+      }),
+    [onLocationChange],
+  )
   useImperativeHandle(
     controlRef,
     () => ({
@@ -108,8 +165,11 @@ export function BrowserSurface({
         input.current?.focus()
         input.current?.select()
       },
+      takePicture() {
+        void takePicture()
+      },
     }),
-    [],
+    [takePicture],
   )
   useLayoutEffect(() => {
     const key = crypto.randomUUID()
@@ -118,6 +178,7 @@ export function BrowserSurface({
       owner.current = null
       native.current = false
       onDetach()
+      goneListener.current?.()
       void closeSurface(key)
     }
   }, [onDetach])
@@ -159,7 +220,9 @@ export function BrowserSurface({
         native.current = true
         current.current = url
         favicon.current = browserFavicons.lookup(url)
-        onLocationChange({ url, favicon: favicon.current })
+        title.current = null
+        audible.current = false
+        report(url)
         if (creating) onAttach(visible.current)
         if (!visible.current) await previewPane(key, { kind: "place", bounds: null })
         editing.current = false
@@ -171,18 +234,80 @@ export function BrowserSurface({
         opening.current = false
       }
     },
-    [fail, onAttach, onLocationChange, resolveAddress],
+    [fail, onAttach, report, resolveAddress],
+  )
+  const observe = useCallback(
+    (observed: BrowserPage): boolean => {
+      if (!observed.url || observed.url === "about:blank") return false
+      const moved = current.current !== observed.url
+      const icon = observed.faviconSettled
+        ? observed.favicon
+        : moved
+          ? browserFavicons.lookup(observed.url)
+          : favicon.current
+      const named = observed.title ?? null
+      if (
+        moved ||
+        favicon.current !== icon ||
+        title.current !== named ||
+        audible.current !== observed.audible
+      ) {
+        if (observed.faviconSettled) browserFavicons.remember(observed.url, icon)
+        favicon.current = icon
+        title.current = named
+        audible.current = observed.audible
+        report(observed.url)
+      }
+      if (moved) {
+        frame.current = null
+        navigation.current++
+      }
+      current.current = observed.url
+      if (!editing.current) setDraft(observed.url)
+      return moved
+    },
+    [report],
   )
   useLayoutEffect(() => {
     visible.current = active
     const key = owner.current
     if (!key) return
     if (!active) {
+      setCover(null)
       if (native.current)
         void previewPane(key, { kind: "place", bounds: null }).catch((cause) => {
           if (!visible.current) fail(key, cause)
         })
-      return
+      if (!ready) return
+      let stopped = false
+      let timer: ReturnType<typeof setTimeout>
+      const listen = async () => {
+        if (stopped || owner.current !== key) return
+        if (native.current && !opening.current) {
+          const generation = navigation.current
+          let observed: BrowserPage | null
+          try {
+            observed = await previewPane(key, { kind: "read" })
+          } catch (cause) {
+            if (!stopped && navigation.current === generation) fail(key, cause)
+            return
+          }
+          if (
+            observed &&
+            !stopped &&
+            !visible.current &&
+            generation === navigation.current &&
+            owner.current === key
+          )
+            observe(observed)
+        }
+        if (!stopped && owner.current === key) timer = setTimeout(listen, hiddenReadMs)
+      }
+      timer = setTimeout(listen, hiddenReadMs)
+      return () => {
+        stopped = true
+        clearTimeout(timer)
+      }
     }
     if (!native.current) {
       if (resume.current) {
@@ -198,6 +323,7 @@ export function BrowserSurface({
     let stopped = false
     let timer: ReturnType<typeof setTimeout>
     let ticksUntilRead = 0
+    let ticksUntilPicture = settleTicks
     let lastBounds = ""
     const tick = async () => {
       if (stopped || owner.current !== key) return
@@ -205,10 +331,25 @@ export function BrowserSurface({
         const generation = navigation.current
         try {
           const bounds = visible.current ? browserViewport(slot.current) : null
+          const shown = frame.current
+          setCover(
+            visible.current &&
+              bounds === null &&
+              shown !== null &&
+              shown.url === current.current &&
+              now() - shown.at < coverFreshMs &&
+              coveredByCard()
+              ? shown.image
+              : null,
+          )
           const geometry = JSON.stringify(bounds)
           if (geometry !== lastBounds) {
             await previewPane(key, { kind: "place", bounds })
             lastBounds = geometry
+          }
+          if (bounds && ticksUntilPicture-- <= 0) {
+            ticksUntilPicture = refreshTicks
+            void takePicture()
           }
           if (visible.current && ticksUntilRead-- <= 0 && owner.current === key) {
             ticksUntilRead = 7
@@ -227,22 +368,7 @@ export function BrowserSurface({
                   ? previous
                   : observed,
               )
-              if (observed.url && observed.url !== "about:blank") {
-                const moved = current.current !== observed.url
-                const icon = observed.faviconSettled
-                  ? observed.favicon
-                  : moved
-                    ? browserFavicons.lookup(observed.url)
-                    : favicon.current
-                if (moved || favicon.current !== icon) {
-                  if (observed.faviconSettled)
-                    browserFavicons.remember(observed.url, icon)
-                  favicon.current = icon
-                  onLocationChange({ url: observed.url, favicon: icon })
-                }
-                current.current = observed.url
-                if (!editing.current) setDraft(observed.url)
-              }
+              if (observe(observed)) ticksUntilPicture = settleTicks
             }
           }
         } catch (cause) {
@@ -256,7 +382,7 @@ export function BrowserSurface({
       stopped = true
       clearTimeout(timer)
     }
-  }, [active, fail, ready, onLocationChange, visit])
+  }, [active, fail, ready, now, observe, takePicture, visit])
   function command(kind: "back" | "forward" | "reload" | "openInBrowser") {
     const key = owner.current
     if (key)
@@ -332,7 +458,11 @@ export function BrowserSurface({
         />
       </div>
       {error && <p role="alert">{error}</p>}
-      <div ref={slot} className="workspace-browser-page" />
+      <div ref={slot} className="workspace-browser-page">
+        {cover ? (
+          <img alt="" className="workspace-browser-cover" src={cover} draggable={false} />
+        ) : null}
+      </div>
     </section>
   )
 }
