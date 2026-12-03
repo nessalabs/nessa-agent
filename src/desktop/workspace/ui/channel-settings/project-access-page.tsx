@@ -33,7 +33,7 @@ export function ProjectAccessPage({ channelId }: { channelId: string }) {
     useCallback(() => dispatch(readOwnerChoices({ gatewayId })), [dispatch, gatewayId]),
     `${gatewayId} ${ownerKey}`,
   )
-  const [people] = useTeamRead(
+  const [people, rereadPeople] = useTeamRead(
     useCallback(
       () =>
         owner
@@ -69,6 +69,8 @@ export function ProjectAccessPage({ channelId }: { channelId: string }) {
         choices={shown}
         people={reached}
         complete={people.value?.complete ?? true}
+        peopleRead={people.value ? "read" : people.failed ? "failed" : "reading"}
+        onRetryPeople={rereadPeople}
         refusal={moveRefusal}
         onMove={async (to) => {
           try {

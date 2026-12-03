@@ -89,7 +89,12 @@ export function channelOwnersRead(
 ): WorkspaceState {
   const flow = state.channelCreation
   if (!flow || flow.opening !== opening) return state
-  return { ...state, channelCreation: { ...flow, owners } }
+  const read = { ...state, channelCreation: { ...flow, owners } }
+  if (flow.asking !== null || flow.creating) return read
+  return {
+    ...read,
+    channelCreation: { ...flow, owners, asking: nextAsked(read, flow.answered) },
+  }
 }
 
 /** Closes the flow, whatever it was doing; a Create on its way still settles at the source. */

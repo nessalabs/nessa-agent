@@ -15,6 +15,8 @@ export function ProjectAccess({
   choices,
   people,
   complete = true,
+  peopleRead = "read",
+  onRetryPeople,
   onMove,
   refusal,
 }: {
@@ -22,6 +24,8 @@ export function ProjectAccess({
   choices: readonly OwnerChoice[]
   people: readonly TeamPerson[]
   complete?: boolean
+  peopleRead?: "read" | "reading" | "failed"
+  onRetryPeople?: () => void
   onMove: (owner: TeamOwner) => Promise<void>
   refusal?: (error: unknown) => string
 }) {
@@ -54,21 +58,39 @@ export function ProjectAccess({
       <div className="teams-section">
         <div className="teams-section-head">
           <h3>Who can use it</h3>
-          <span className="teams-quiet">{peopleCount(reach)}</span>
+          {peopleRead === "read" ? (
+            <span className="teams-quiet">{peopleCount(reach)}</span>
+          ) : null}
         </div>
         <div className="teams-card" data-flat>
-          {shown.map((person) => (
-            <div key={person.principalId} className="teams-item">
-              <PersonMark id={person.principalId} name={person.name} />
-              <span className="teams-row-text">
-                <span className="teams-row-name">
-                  {person.name}
-                  {person.you ? <span className="teams-quiet"> (you)</span> : null}
-                </span>
-              </span>
-            </div>
-          ))}
-          {people.length > peopleShown ? (
+          {peopleRead === "failed" ? (
+            <p className="teams-empty" role="status">
+              Who can use it couldn’t be read.{" "}
+              {onRetryPeople ? (
+                <button
+                  type="button"
+                  className="teams-text-button"
+                  onClick={onRetryPeople}
+                >
+                  Try again
+                </button>
+              ) : null}
+            </p>
+          ) : null}
+          {peopleRead !== "read"
+            ? null
+            : shown.map((person) => (
+                <div key={person.principalId} className="teams-item">
+                  <PersonMark id={person.principalId} name={person.name} />
+                  <span className="teams-row-text">
+                    <span className="teams-row-name">
+                      {person.name}
+                      {person.you ? <span className="teams-quiet"> (you)</span> : null}
+                    </span>
+                  </span>
+                </div>
+              ))}
+          {peopleRead === "read" && people.length > peopleShown ? (
             <button
               type="button"
               className="teams-more"
@@ -81,7 +103,7 @@ export function ProjectAccess({
                 : "Show fewer"}
             </button>
           ) : null}
-          {complete ? null : (
+          {complete || peopleRead !== "read" ? null : (
             <p className="teams-empty">
               {reach > people.length
                 ? `${reach - people.length} more aren’t listed here.`

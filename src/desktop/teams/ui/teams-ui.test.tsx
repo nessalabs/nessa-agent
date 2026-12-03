@@ -470,6 +470,24 @@ describe("ProjectAccess", () => {
     { owner: { kind: "group", id: "eng" }, name: "Engineering", people: 9 },
   ]
 
+  it("says the people could not be read, and reads them again, instead of listing nobody", () => {
+    const retry = vi.fn()
+    render(
+      <ProjectAccess
+        projectName="Atlas"
+        choices={choices}
+        people={[]}
+        peopleRead="failed"
+        onRetryPeople={retry}
+        onMove={() => Promise.resolve()}
+      />,
+    )
+    expect(document.body.textContent).toContain("Who can use it couldn’t be read.")
+    expect(document.body.textContent).not.toContain("0 people")
+    click(button("Try again"))
+    expect(retry).toHaveBeenCalledTimes(1)
+  })
+
   it("counts everyone who reaches the owner when the gateway listed only the first", () => {
     render(
       <ProjectAccess

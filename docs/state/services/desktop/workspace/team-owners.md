@@ -27,7 +27,7 @@ model:
   config: tla/services/desktop/workspace/TeamOwners.cfg
 modelCheck:
   checker: tlc-1.7.4
-  date: 2026-12-03T22:35:43.219Z
+  date: 2026-12-03T23:34:17.790Z
   config: tla/services/desktop/workspace/TeamOwners.cfg
   modelDigest: 9740623ec0c6e3b90ece51d36c33d0802ebea4bc8f6ce691fee0325c9653099d
   states: 1204
@@ -76,6 +76,7 @@ work. It sends the change and shows what the gateway answers.
 stateDiagram-v2
     [*] --> Reading: open the page, or after any change
     Reading --> Shown: answer with seq n, newer than the one shown
+    Reading --> Unread: failed, nothing shown yet / says so, Try again reads
     Reading --> Reading: answer older than the one shown, or asked for another page / dropped
     Shown --> Sending: rename, move, delete or give, naming the revision read
     Sending --> Reading: saved
@@ -126,6 +127,11 @@ each guard (the gateway checking only the owner the work leaves, delete
 without the owns check, a save from any revision, an answer shown whatever its
 sequence, an answer shown whatever page it was asked for) and each breaks its
 rule.
+
+A page never shows a read it has not had as an empty answer: until the
+people arrive it shows no count, and a failed read says so with Try again.
+New project asks who should own it even when the owners arrive after every
+other step was answered.
 
 A move from the Access page or from a blocked team delete goes through one
 dialog that owns the send: it closes only when the move lands, and a refusal
