@@ -519,14 +519,13 @@ pub(super) async fn product_state(
     let issues = super::issues::compose(namespace, issue_source, linked_work, live_closure(&store));
     // Every store that can hold work a group owns, asked before a group is
     // deleted.
+    // A store that did not come up may still hold a group's work on disk, so
+    // it answers "cannot tell" and the deletion is refused.
     let mut group_resources: Vec<Arc<dyn nessa_auth::application::group_admin::GroupResources>> =
-        issues
-            .iter()
-            .map(|issues| {
-                issues.store.clone()
-                    as Arc<dyn nessa_auth::application::group_admin::GroupResources>
-            })
-            .collect();
+        vec![match &issues {
+            Some(issues) => issues.store.clone(),
+            None => Arc::new(Unchecked),
+        }];
     let (conversations, agent_probe, warm_ups, mcp) = match (&settings.agents, receivers.clone()) {
         (Some(agents), Some(receivers)) => {
             let mut built = conversations(
@@ -611,15 +610,18 @@ pub(super) async fn product_state(
                 built.mcp.take(),
             )
         }
-        _ => (
-            None,
-            Arc::new(LocalAgentProbe::from_environment(
-                HashMap::new(),
-                agent_credentials.clone(),
-            )) as Arc<dyn AgentProbe>,
-            Vec::new(),
-            None,
-        ),
+        _ => {
+            group_resources.push(Arc::new(Unchecked));
+            (
+                None,
+                Arc::new(LocalAgentProbe::from_environment(
+                    HashMap::new(),
+                    agent_credentials.clone(),
+                )) as Arc<dyn AgentProbe>,
+                Vec::new(),
+                None,
+            )
+        }
     };
     // Offline recovery and surface rotation commit without a running gateway.
     // Reconcile after receiver adoption and metadata migrations, before routes
@@ -2247,5 +2249,19 @@ impl nessa_auth::application::group_admin::GroupClosureReader for LiveClosure {
             .upgrade()
             .ok_or(nessa_auth::application::ports::AccessError::Unavailable)?
             .closure(organization, principal)
+    }
+}
+
+/// The work stores this gateway did not open: conversations and channels when
+/// agents are off, issues when their store failed. Asked whether a group owns
+/// anything there, it cannot tell, so a group is never deleted past them.
+struct Unchecked;
+
+impl nessa_auth::application::group_admin::GroupResources for Unchecked {
+    fn owns_any(
+        &self,
+        _: &nessa_auth::domain::Owner,
+    ) -> Result<bool, nessa_auth::application::ports::AccessError> {
+        Err(nessa_auth::application::ports::AccessError::Unavailable)
     }
 }
