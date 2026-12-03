@@ -24,6 +24,7 @@ export const plan = {
 
 export default async function remoteHostStep(run, step, failures) {
   const stack = run.stack.gateway
+  await run.stack.vault.unlock()
   const scratch = mkdtempSync(join(tmpdir(), "nessa-stress-remote-"))
   const fakes = fakeHosts(scratch, { box: null })
   const home = join(scratch, "laptop")
