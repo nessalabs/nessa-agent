@@ -45,6 +45,7 @@ const settingsParts = {
   boat: {} as import("@nessa/client").BoatApi,
   agent37: {} as import("@nessa/client").Agent37Api,
   cloud: {} as import("@nessa/client").CloudApi,
+  remote: {} as import("@nessa/client").RemoteApi,
   replyStyle: {} as import("@nessa/client").ReplyStyleApi,
   apps: {} as import("@nessa/client").AppsApi,
   // Read back only for a file a view names; none here does.

@@ -1,5 +1,8 @@
 import {
   AppWindow,
+  ArrowUpFromLine,
+  ExternalLink,
+  Server,
   MonitorDown,
   RotateCw,
   CircleCheck,
@@ -124,6 +127,9 @@ export const lucideIcons: DesktopIconFamily = {
   chatContext: lucide(ListCollapse),
   device: lucide(Laptop),
   cloudDevice: lucide(Cloud),
+  server: lucide(Server),
+  update: lucide(ArrowUpFromLine),
+  openInBrowser: lucide(ExternalLink),
   sessionList: lucide(List),
   splitRight: lucide(Columns2),
   splitDown: lucide(Rows2),

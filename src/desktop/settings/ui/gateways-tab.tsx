@@ -5,7 +5,8 @@
  * box, with wake, sleep, delete and remove. Nobody makes a box or types an
  * address here: picking Cloud box for a project signs in to Boat and makes
  * the box (project-place.md). Connecting a gateway by address stays as an
- * escape hatch, folded away under Advanced.
+ * escape hatch, folded away under Advanced. The SSH hosts are their own
+ * list under it (`SshHostsGroup`), shown in Advanced mode.
  */
 import {
   createContext,
@@ -19,22 +20,26 @@ import {
   gatewayStatusLabel,
   type GatewayRegistryPort,
   type GatewaySnapshot,
+  type SshHostsController,
 } from "../../workspace"
 import { DesktopIcon } from "../../ui/icons"
 import { Group, ItemRow, RowAction } from "./settings-controls"
+import { MachineGlyph, SshHostsGroup, SshHostsProvider } from "./ssh-hosts-group"
 
 const GatewayRegistryContext = createContext<GatewayRegistryPort | undefined>(undefined)
 
 export function GatewayRegistryProvider({
   registry,
+  sshHosts,
   children,
 }: {
   registry: GatewayRegistryPort | undefined
+  sshHosts?: SshHostsController
   children: ReactNode
 }) {
   return (
     <GatewayRegistryContext.Provider value={registry}>
-      {children}
+      <SshHostsProvider hosts={sshHosts}>{children}</SshHostsProvider>
     </GatewayRegistryContext.Provider>
   )
 }
@@ -118,104 +123,115 @@ export function GatewaysTab() {
 
   return (
     <>
-      <Group title="Gateways" note={rowError ?? undefined}>
-        {gateways.map((gateway) => {
-          const isPending = pendingIds.has(gateway.gatewayId)
-          const cloudBox = gateway.cloudBox
-          const wake = registry.wake
-          const sleepCloudBox = registry.sleepCloudBox
-          const deleteCloudBox = registry.deleteCloudBox
-          return (
-            <ItemRow
-              key={gateway.gatewayId}
-              data-gateway-row={gateway.gatewayId}
-              data-gateway-status={gateway.status}
-              data-cloud-box={cloudBox?.boxId}
-              data-gateway-url={gateway.isLocal ? undefined : gateway.url}
-              label={gateway.label}
-              detail={
-                gateway.isLocal
-                  ? `Local host · ${gatewayStatusLabel(gateway.status)}`
-                  : `${cloudBox ? (cloudBox.cloud === "boat" ? "Boat" : "Agent37") : gateway.url} · ${gatewayStatusLabel(gateway.status)}${
-                      gateway.detail ? ` — ${gateway.detail}` : ""
-                    }`
-              }
-              control={
-                <div style={{ display: "flex", gap: "8px", alignItems: "center" }}>
-                  {cloudBox &&
-                    wake &&
-                    gateway.status !== "connected" &&
-                    gateway.status !== "waking" &&
-                    gateway.status !== "auth-refused" && (
+      <Group title="Gateways" note={rowError ?? undefined} leading>
+        {gateways
+          .filter((gateway) => !gateway.sshHost)
+          .map((gateway) => {
+            const isPending = pendingIds.has(gateway.gatewayId)
+            const cloudBox = gateway.cloudBox
+            const wake = registry.wake
+            const sleepCloudBox = registry.sleepCloudBox
+            const deleteCloudBox = registry.deleteCloudBox
+            return (
+              <ItemRow
+                key={gateway.gatewayId}
+                data-gateway-row={gateway.gatewayId}
+                data-gateway-status={gateway.status}
+                data-cloud-box={cloudBox?.boxId}
+                data-gateway-url={gateway.isLocal ? undefined : gateway.url}
+                leading={
+                  <MachineGlyph
+                    icon={
+                      gateway.isLocal ? "device" : cloudBox ? "cloudDevice" : "server"
+                    }
+                  />
+                }
+                label={gateway.label}
+                detail={
+                  gateway.isLocal
+                    ? `Local host · ${gatewayStatusLabel(gateway.status)}`
+                    : `${cloudBox ? (cloudBox.cloud === "boat" ? "Boat" : "Agent37") : gateway.url} · ${gatewayStatusLabel(gateway.status)}${
+                        gateway.detail ? ` — ${gateway.detail}` : ""
+                      }`
+                }
+                control={
+                  <div style={{ display: "flex", gap: "8px", alignItems: "center" }}>
+                    {cloudBox &&
+                      wake &&
+                      gateway.status !== "connected" &&
+                      gateway.status !== "waking" &&
+                      gateway.status !== "auth-refused" && (
+                        <RowAction
+                          disabled={isPending}
+                          onClick={() =>
+                            void runRowAction(
+                              gateway.gatewayId,
+                              () => wake(gateway.gatewayId),
+                              "Could not wake Cloud Box.",
+                            )
+                          }
+                        >
+                          Wake
+                        </RowAction>
+                      )}
+                    {cloudBox && sleepCloudBox && gateway.status === "connected" && (
                       <RowAction
                         disabled={isPending}
                         onClick={() =>
                           void runRowAction(
                             gateway.gatewayId,
-                            () => wake(gateway.gatewayId),
-                            "Could not wake Cloud Box.",
+                            () => sleepCloudBox(gateway.gatewayId),
+                            "Could not sleep Cloud Box.",
                           )
                         }
                       >
-                        Wake
+                        Sleep
                       </RowAction>
                     )}
-                  {cloudBox && sleepCloudBox && gateway.status === "connected" && (
-                    <RowAction
-                      disabled={isPending}
-                      onClick={() =>
-                        void runRowAction(
-                          gateway.gatewayId,
-                          () => sleepCloudBox(gateway.gatewayId),
-                          "Could not sleep Cloud Box.",
-                        )
-                      }
-                    >
-                      Sleep
-                    </RowAction>
-                  )}
-                  {!gateway.isLocal &&
-                    !cloudBox &&
-                    gateway.status !== "connected" &&
-                    gateway.status !== "auth-refused" && (
-                      <RowAction onClick={() => registry.reconnect(gateway.gatewayId)}>
-                        Reconnect
+                    {!gateway.isLocal &&
+                      !cloudBox &&
+                      gateway.status !== "connected" &&
+                      gateway.status !== "auth-refused" && (
+                        <RowAction onClick={() => registry.reconnect(gateway.gatewayId)}>
+                          Reconnect
+                        </RowAction>
+                      )}
+                    {cloudBox && deleteCloudBox && (
+                      <RowAction
+                        disabled={isPending}
+                        onClick={() =>
+                          void runRowAction(
+                            gateway.gatewayId,
+                            () => deleteCloudBox(gateway.gatewayId),
+                            "Could not delete Cloud Box VM.",
+                          )
+                        }
+                      >
+                        Delete VM
                       </RowAction>
                     )}
-                  {cloudBox && deleteCloudBox && (
-                    <RowAction
-                      disabled={isPending}
-                      onClick={() =>
-                        void runRowAction(
-                          gateway.gatewayId,
-                          () => deleteCloudBox(gateway.gatewayId),
-                          "Could not delete Cloud Box VM.",
-                        )
-                      }
-                    >
-                      Delete VM
-                    </RowAction>
-                  )}
-                  {!gateway.isLocal && (
-                    <RowAction
-                      disabled={isPending}
-                      onClick={() =>
-                        void runRowAction(
-                          gateway.gatewayId,
-                          () => registry.remove(gateway.gatewayId),
-                          "Could not remove gateway.",
-                        )
-                      }
-                    >
-                      Remove
-                    </RowAction>
-                  )}
-                </div>
-              }
-            />
-          )
-        })}
+                    {!gateway.isLocal && (
+                      <RowAction
+                        disabled={isPending}
+                        onClick={() =>
+                          void runRowAction(
+                            gateway.gatewayId,
+                            () => registry.remove(gateway.gatewayId),
+                            "Could not remove gateway.",
+                          )
+                        }
+                      >
+                        Remove
+                      </RowAction>
+                    )}
+                  </div>
+                }
+              />
+            )
+          })}
       </Group>
+
+      <SshHostsGroup />
 
       {!advanced ? (
         <div className="settings-advanced">

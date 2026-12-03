@@ -30,9 +30,7 @@ pub fn quoted(text: &str) -> String {
 }
 
 fn nonce() -> String {
-    let mut bytes = [0u8; 16];
-    getrandom::fill(&mut bytes).expect("the system has randomness");
-    hex::encode(bytes)
+    nessa_ssh_forward::infrastructure::fresh_nonce()
 }
 
 fn binary(program: &Program) -> String {
@@ -55,8 +53,7 @@ fn tail(text: &str) -> String {
 
 fn receipt(stdout: &[u8], stderr: &str, nonce: &str) -> Result<Value, LinkFailure> {
     let text = String::from_utf8_lossy(stdout);
-    let prefix = format!("NESSA-RECEIPT {nonce} ");
-    let Some(line) = text.lines().find_map(|line| line.strip_prefix(&prefix)) else {
+    let Some(line) = nessa_ssh_forward::infrastructure::receipt_line(&text, nonce) else {
         return Err(LinkFailure::Protocol(format!(
             "nessa service printed no receipt: {}",
             tail(stderr)
@@ -113,6 +110,7 @@ impl SshHostLink {
             directory,
             OwnerKind::Cli,
             std::process::id(),
+            0,
             alias.as_str(),
             0,
         )

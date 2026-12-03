@@ -587,6 +587,7 @@ export {
 } from "./generated/product.js"
 
 export type { DevicesApi } from "./presentation/devices-api.js"
+export type { RemoteApi } from "./presentation/remote-api.js"
 export type { ReplyStyleApi } from "./presentation/reply-style-api.js"
 export { type GroupApi, groupRefusal } from "./presentation/group-api.js"
 export {
@@ -614,6 +615,7 @@ export {
   type ChangesTotals,
 } from "./generated/product.js"
 export type { DeviceDisk, DeviceMachine, DevicesListResult } from "./generated/product.js"
+export type { RemoteGateway, RemoteListResult } from "./generated/product.js"
 export type {
   ReplyStyleChoice,
   ReplyStyleMode,

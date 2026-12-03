@@ -51,6 +51,13 @@ export const appFeatures = [
     simple: false,
     advanced: true,
   },
+  {
+    id: "ssh-hosts",
+    label: "SSH hosts",
+    detail: "Use Nessa on the machines in your SSH config.",
+    simple: false,
+    advanced: true,
+  },
 ] as const satisfies readonly AppFeatureShape[]
 
 /** A row of the table; `detail` only where a row has one. */

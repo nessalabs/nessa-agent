@@ -138,3 +138,12 @@ export {
   toBase64,
   type OutputWindowFile,
 } from "./window"
+export {
+  canHoldSshForwards,
+  holdSshForwards,
+  onSshForwardChanged,
+  openSshHost,
+  retrySshForward,
+  runSshHost,
+  type SshForward,
+} from "./window"

@@ -16,6 +16,8 @@ const MAX_STDOUT: u64 = 16 * 1024 * 1024;
 const MAX_STDERR: usize = 64 * 1024;
 const POLL: Duration = Duration::from_millis(100);
 const STOP_WAIT: Duration = Duration::from_secs(5);
+const SAID_WAIT: Duration = Duration::from_secs(1);
+const CONTROL_WAIT: Duration = Duration::from_secs(5);
 
 #[derive(Debug, Clone)]
 pub struct SshProgram {
@@ -44,7 +46,7 @@ pub enum SshFailure {
 }
 
 impl SshFailure {
-    fn read(stderr: String) -> Self {
+    pub(crate) fn read(stderr: String) -> Self {
         match read_exit(&stderr) {
             ExitReading::NeedsInteractiveAuth => Self::NeedsInteractiveAuth(stderr),
             ExitReading::ForwardingDisabled => Self::ForwardingDisabled(stderr),
@@ -95,16 +97,105 @@ fn collect(mut reader: impl Read + Send + 'static, into: Arc<Mutex<String>>) -> 
     })
 }
 
+#[derive(Default)]
+struct SlotState {
+    stopped: bool,
+    child: Option<Child>,
+}
+
+#[derive(Default)]
+pub struct MasterSlot {
+    state: Mutex<SlotState>,
+}
+
+impl MasterSlot {
+    pub fn new() -> Arc<Self> {
+        Arc::new(Self::default())
+    }
+
+    pub fn stop(&self) {
+        let Ok(mut state) = self.state.lock() else {
+            return;
+        };
+        state.stopped = true;
+        if let Some(child) = state.child.as_mut() {
+            if matches!(child.try_wait(), Ok(None)) {
+                // SAFETY: the child is not reaped while this lock is held, so its pid is still ours.
+                let _ = unsafe { libc::kill(child.id() as libc::pid_t, libc::SIGTERM) };
+            }
+        }
+    }
+
+    pub fn kill(&self) {
+        let Ok(mut state) = self.state.lock() else {
+            return;
+        };
+        state.stopped = true;
+        if let Some(child) = state.child.as_mut() {
+            if matches!(child.try_wait(), Ok(None)) {
+                let _ = child.kill();
+            }
+        }
+    }
+
+    pub fn stopped(&self) -> bool {
+        self.state.lock().map_or(true, |state| state.stopped)
+    }
+
+    fn put(&self, mut child: Child) -> bool {
+        let Ok(mut state) = self.state.lock() else {
+            let _ = child.kill();
+            let _ = child.wait();
+            return false;
+        };
+        if state.stopped {
+            let _ = child.kill();
+            let _ = child.wait();
+            return false;
+        }
+        state.child = Some(child);
+        true
+    }
+
+    fn alive(&self) -> bool {
+        let Ok(mut state) = self.state.lock() else {
+            return false;
+        };
+        match state.child.as_mut() {
+            Some(child) => matches!(child.try_wait(), Ok(None)),
+            None => false,
+        }
+    }
+
+    fn take(&self) -> Option<Child> {
+        self.state
+            .lock()
+            .ok()
+            .and_then(|mut state| state.child.take())
+    }
+}
+
 pub struct Master {
     program: SshProgram,
     alias: SshAlias,
     names: ForwardNames,
-    child: Option<Child>,
+    slot: Arc<MasterSlot>,
     said: Arc<Mutex<String>>,
+    reader: Option<JoinHandle<()>>,
 }
 
 impl Master {
     pub fn start(
+        program: &SshProgram,
+        alias: &SshAlias,
+        names: ForwardNames,
+        within: Duration,
+    ) -> Result<Self, SshFailure> {
+        Self::start_in(MasterSlot::new(), program, alias, names, within)
+    }
+
+    pub fn start_in(
+        slot: Arc<MasterSlot>,
         program: &SshProgram,
         alias: &SshAlias,
         names: ForwardNames,
@@ -121,24 +212,25 @@ impl Master {
             .spawn()
             .map_err(|error| SshFailure::Spawn(error.to_string()))?;
         let said = Arc::new(Mutex::new(String::new()));
-        if let Some(stderr) = child.stderr.take() {
-            collect(stderr, said.clone());
+        let reader = child
+            .stderr
+            .take()
+            .map(|stderr| collect(stderr, said.clone()));
+        if !slot.put(child) {
+            return Err(SshFailure::Lost("stopped".into()));
         }
         let mut master = Self {
             program: program.clone(),
             alias: alias.clone(),
             names,
-            child: Some(child),
+            slot,
             said,
+            reader,
         };
         let deadline = clock::now() + within;
         loop {
-            if let Some(child) = master.child.as_mut() {
-                if let Ok(Some(_)) = child.try_wait() {
-                    master.child = None;
-                    clock::sleep(POLL);
-                    return Err(SshFailure::read(master.said()));
-                }
+            if !master.alive() {
+                return Err(SshFailure::read(master.said_after_exit()));
             }
             if master.control(Control::Check) {
                 return Ok(master);
@@ -162,21 +254,46 @@ impl Master {
             .unwrap_or_default()
     }
 
-    pub fn alive(&mut self) -> bool {
-        match self.child.as_mut() {
-            Some(child) => matches!(child.try_wait(), Ok(None)),
-            None => false,
+    pub fn said_after_exit(&mut self) -> String {
+        if let Some(reader) = self.reader.take() {
+            let deadline = clock::now() + SAID_WAIT;
+            while !reader.is_finished() && clock::now() < deadline {
+                clock::sleep(Duration::from_millis(10));
+            }
+            if reader.is_finished() {
+                let _ = reader.join();
+            }
         }
+        self.said()
+    }
+
+    pub fn alive(&self) -> bool {
+        self.slot.alive()
     }
 
     fn control(&self, request: Control) -> bool {
-        self.program
+        let Ok(mut client) = self
+            .program
             .command(&control_args(&self.names.control, &self.alias, request))
             .stdin(Stdio::null())
             .stdout(Stdio::null())
             .stderr(Stdio::null())
-            .status()
-            .is_ok_and(|status| status.success())
+            .spawn()
+        else {
+            return false;
+        };
+        let deadline = clock::now() + CONTROL_WAIT;
+        loop {
+            match client.try_wait() {
+                Ok(Some(status)) => return status.success(),
+                Ok(None) if clock::now() < deadline => clock::sleep(Duration::from_millis(10)),
+                _ => {
+                    let _ = client.kill();
+                    let _ = client.wait();
+                    return false;
+                }
+            }
+        }
     }
 
     pub fn run(&self, remote: &[&str], input: Vec<u8>) -> Result<RemoteOutput, SshFailure> {
@@ -245,17 +362,33 @@ impl Master {
         }
     }
 
+    pub fn gateway_socket(&self) -> Result<String, SshFailure> {
+        let nonce = super::status::fresh_nonce();
+        let script =
+            format!("exec \"$HOME/.nessa/host/current/nessa\" service status --nonce {nonce}\n");
+        let output = self.run(&["sh", "-s"], script.into_bytes())?;
+        let reading = super::status::read_status(&output.stdout, &nonce);
+        match reading {
+            Some(super::status::GatewayStatus::Serving { socket }) => Ok(socket),
+            Some(super::status::GatewayStatus::NotServing(why)) => Err(SshFailure::Lost(why)),
+            None => Err(SshFailure::Lost(format!(
+                "nessa service status printed no receipt: {}",
+                output.stderr.trim().lines().last().unwrap_or("")
+            ))),
+        }
+    }
+
     fn stop_now(&mut self) {
-        if let Some(mut child) = self.child.take() {
-            if matches!(child.try_wait(), Ok(None)) {
-                self.control(Control::Exit);
-                let deadline = clock::now() + STOP_WAIT;
-                while matches!(child.try_wait(), Ok(None)) && clock::now() < deadline {
-                    clock::sleep(POLL);
-                }
-                let _ = child.kill();
-                let _ = child.wait();
+        if self.slot.alive() {
+            self.control(Control::Exit);
+            let deadline = clock::now() + STOP_WAIT;
+            while self.slot.alive() && clock::now() < deadline {
+                clock::sleep(POLL);
             }
+        }
+        self.slot.kill();
+        if let Some(mut child) = self.slot.take() {
+            let _ = child.wait();
         }
         for socket in [&self.names.control, &self.names.local] {
             let _ = std::fs::remove_file(socket);

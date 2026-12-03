@@ -181,6 +181,7 @@ pub struct HostDependencies {
     /// the system's Install or Cancel before an install
     /// (`crate::installed_apps`). None where no launcher folder resolves.
     pub installed_apps: Option<Arc<crate::installed_apps::InstalledApps>>,
+    pub ssh_hosts: Arc<crate::ssh_hosts::SshHosts>,
 }
 
 impl HostDependencies {
@@ -358,6 +359,27 @@ impl HostDependencies {
                 .join("runtime")
                 .join(if cfg!(windows) { "nessa.exe" } else { "nessa" })
         };
+        let ssh_hosts = {
+            let login = gateway::infrastructure::login_shell_path();
+            Arc::new(crate::ssh_hosts::SshHosts::new(
+                crate::ssh_hosts::SshPlace {
+                    cli: Some(crate::ssh_hosts::CliPlace {
+                        nessa: vault_binary.clone(),
+                        stage: service_configuration.stage().to_owned(),
+                        data_dir: Some(service_configuration.data_root().to_path_buf()),
+                        instance: service_configuration.instance().map(str::to_owned),
+                    }),
+                    ssh: std::env::var_os("NESSA_SSH_PROGRAM").unwrap_or_else(|| "ssh".into()),
+                    home: std::env::var_os("HOME").map(std::path::PathBuf::from),
+                    login_path: Arc::new(move || {
+                        login
+                            .resolve()
+                            .ok()
+                            .map(|path| std::ffi::OsString::from(path.as_str()))
+                    }),
+                },
+            ))
+        };
         let vault = Arc::new(crate::vault::infrastructure::NativeVault::new(
             vault_binary,
             endpoint.clone(),
@@ -417,6 +439,7 @@ impl HostDependencies {
             tray_geometry: crate::tray::tray_geometry(app),
             call_pill: crate::call_pill::call_pill(app),
             installed_apps,
+            ssh_hosts,
         })
     }
 }

@@ -38,6 +38,7 @@ mod saving;
 mod settings;
 mod shortcut;
 mod shortcuts;
+mod ssh_hosts;
 mod vault;
 // Read by the launchd registration alone, which is the macOS gateway adapter:
 // the table it consults says which loopback port a stage's background service
@@ -142,6 +143,10 @@ fn main() {
             preview_pane::preview_pane,
             preview_forward::start_forward,
             preview_forward::stop_forward,
+            ssh_hosts::ssh_forwards_hold,
+            ssh_hosts::ssh_forward_retry,
+            ssh_hosts::ssh_host_run,
+            ssh_hosts::ssh_host_open,
             panel::finish_setup,
             panel::retry_setup_record,
             panel::chosen_agent,
@@ -492,6 +497,7 @@ fn main() {
                 // what it needs as parameters and lives below.
                 if let Some(deps) = composition::resolve(app) {
                     deps.vault.close();
+                    deps.ssh_hosts.end();
                     // A notice outliving the app would name a review nobody
                     // is told has settled.
                     review_notices::infrastructure::leave_before_exit(app);

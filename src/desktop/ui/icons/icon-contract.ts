@@ -50,6 +50,9 @@ const desktopRoles = [
   // Where a chat's agent runs
   "device",
   "cloudDevice",
+  "server",
+  "update",
+  "openInBrowser",
   "sessionList",
   "splitRight",
   "splitDown",

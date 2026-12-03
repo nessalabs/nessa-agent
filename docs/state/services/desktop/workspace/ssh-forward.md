@@ -2,7 +2,7 @@
 id: desktop-ssh-forward
 title: Keep an SSH forward for an SSH gateway
 kind: statechart
-status: proposed
+status: implemented
 summary: The app holds a loopback listener per SSH gateway until the gateway is
   removed and joins each connection to a socket that one private ssh master
   forwards to the gateway's unix socket on the host. Both ends are sockets only
@@ -11,10 +11,21 @@ summary: The app holds a loopback listener per SSH gateway until the gateway is
 parent: desktop-workspace
 sourceRevision: "f77badd841e430d3c09dbcd446e3c2f23ddbf0c2"
 sources:
+  - crates/nessa-ssh-forward/src/domain/owner.rs
+  - crates/nessa-ssh-forward/tests/domain/owner.rs
+  - crates/nessa-ssh-forward/src/infrastructure/forward.rs
+  - crates/nessa-ssh-forward/src/infrastructure/join.rs
+  - crates/nessa-ssh-forward/src/infrastructure/master.rs
+  - src-tauri/src/ssh_hosts/mod.rs
+  - src-tauri/src/ssh_hosts/infrastructure/process.rs
+  - src/desktop/workspace/application/ssh-hosts.ts
+  - src/desktop/workspace/model/ssh-hosts.ts
   - src/desktop/workspace/application/gateway-registry.ts
   - src/desktop/workspace/adapters/gateway/gateway-registry-adapter.ts
   - src/desktop/workspace/model/gateway-entry.ts
-  - src-tauri/src/preview_forward.rs
+  - src/desktop/settings/ui/ssh-hosts-group.tsx
+  - verification/host-service/remote-host.mjs
+  - verification/desktop/scripts/stress-steps/remoteHost.mjs
   - crates/nessa-gateway/src/product/socket.rs
   - docs/design/auth/tunnel.md
 diagramLinks:
@@ -101,7 +112,7 @@ One Rust module, the `nessa-ssh-forward` crate, owns all this and is used by bot
 
 The browser's listener is not the app's: `nessa host open` owns it for as long as it runs, through the same module ([browser login](../../host/startup/browser-login-claim.md#known-risk-the-laptops-loopback)).
 
-Nothing here is built yet. Shepherd's `ServiceSupervisor` keeps `cloudflared` running with a ready wait and a doubling backoff ([tunnel design](../../../../design/auth/tunnel.md#running-cloudflared)); the master's owner is built the same way.
+Shepherd's `ServiceSupervisor` keeps `cloudflared` running with a ready wait and a doubling backoff ([tunnel design](../../../../design/auth/tunnel.md#running-cloudflared)); the master's owner is built the same way.
 
 ~~~mermaid card=lifecycle
 stateDiagram-v2
@@ -113,6 +124,7 @@ stateDiagram-v2
     Starting --> NeedsAuth: Exited needing interactive auth
     Starting --> Lost: No ready in time / ask it to stop
     Up --> Backoff: Current generation exited
+    Up --> NeedsAuth: Exited needing interactive auth
     Lost --> Backoff: Exited, not an auth failure, under K in a row
     Lost --> Unreachable: K fast failures in a row
     Lost --> NeedsAuth: Exited needing interactive auth
@@ -239,3 +251,84 @@ Twelve negative controls in `scripts/state-docs/probes/ssh-web.mjs` each remove 
 - The webview CSP allows `ws://127.0.0.1:*` and `http://127.0.0.1:*` (R36).
 - Masters never share the person's connection and never prompt; exits are classified from stderr, and an auth failure or five fast failures stop until Retry (R2, R21).
 - The listener reuses the gateway's last port when it is free (C2).
+
+## As built
+
+The owner is `nessa_ssh_forward::domain::Owner`, a reducer with the model's
+phases: `step(event)` returns effects (`Spawn`, `StopMaster`, `TimeStart`,
+`Wait`, `Unbind`) and drops any notice whose generation is not the current
+one. `tests/domain/owner.rs` replays 4,000 seeded random runs of 300 events
+each against it, with notices out of order, and checks `OneMaster`,
+`DownMeansDown`, `UpIsCurrent`, `RemoveEndsAll` and `NoRetryWhileStopped`
+after every step; two negative controls (an owner that takes any generation's
+ready, and one that spawns without waiting for the exit) each break a rule.
+
+- `infrastructure::HeldForward` runs the owner on one thread fed by a channel.
+  Each generation's `run_master` starts the master, asks the host's installed
+  `nessa service status` for the gateway's socket, forwards a socket named
+  for this owner and generation to it, and proves the path with `GET /health`
+  before it reports ready. Everything it learns is one notice with its
+  generation.
+- `infrastructure::HeldListener` binds the loopback port once (the last port
+  when free) and keeps it until Remove. A connection waits up to 10 seconds
+  for the current generation's socket, is joined to it by two copying threads,
+  and closes when that generation ends. The model's `copy_bidirectional` is
+  this pair of copies; the CLI's `JoinedListener` is the same listener with
+  one fixed target.
+- Each generation's master sits in a `MasterSlot` shared with the owner, and
+  stays there until it is reaped. `StopMaster` sends the live master SIGTERM
+  through it, so a start stuck in `nessa service status` or the health proof
+  ends at once rather than at its own timeout, and a slot already stopped
+  refuses the master it is handed. Every `-O` request is killed after five
+  seconds. An exit is read only after waiting up to a second for ssh's stderr
+  to end, so a password prompt is not read as a lost connection. Socket names
+  carry a per-process forward number besides the generation, so two forwards
+  for one gateway never share a path.
+- A forward ends itself. `remove()` only sends Remove; on entering Removing
+  the forward sets its own deadline (`stop_within`, ten seconds), and at the
+  deadline kills every master it still has. A start that timed out (Lost)
+  gets the same deadline for its own generation's master. Reaching Removed is reported like
+  any other change and wakes anyone in `wait_removed`. No caller waits on a
+  removal to make progress.
+- The Tauri host (`src-tauri/src/ssh_hosts/`) holds one forward per host the
+  window names (`ssh_forwards_hold`), sends each change as
+  `ssh-forward-changed` with its forward number and a sequence number, and
+  runs the bundled `nessa host list|add|update|remove` and `open` for the
+  window with the app's own stage, data directory and instance. It accepts
+  only those words and only an ssh name. Holds run one at a time on the
+  blocking pool. One lock owns every forward: those held, and those stopping,
+  which stay listed until their own Removed report takes them off. A host let
+  go or changed moves to stopping, is sent Remove and has its browser sign-in
+  ended once; a gateway still stopping gets no new forward in that hold, so a
+  gateway never has two masters, and the hold answers at once with what is
+  held. Quitting closes the set (a hold in flight puts what it made into
+  stopping instead of holding it), sends Remove to every forward, waits for
+  the hold in flight and then for Removed, five seconds in all, and kills what
+  is left. The processes live in the adapter
+  `ssh_hosts/infrastructure/process.rs`; the ssh program and home are read
+  once at composition.
+- The window's `createSshHosts` reads `remote.list` (R41), holds the forwards,
+  reads each credential with `remote.credential`, and hands the registry one
+  entry per host at `ws://127.0.0.1:<port>` (`syncSshHosts`). Those entries are
+  never written to the window's store or credential store: the laptop gateway
+  is their one owner, read again on each start. Reports are ordered by forward
+  number, then sequence: a later forward wins over an earlier one for the same
+  gateway, and a hold answer never overrides a report at least as new. A
+  report is kept even when it arrives before the sync that asked for it ends.
+  A `removed` report for a host still in `remote.list` syncs again, which is
+  how a changed host gets its new forward once the old one has ended. A host gone from `remote.list` leaves the
+  registry before its forward is let go, so the window never dials a port
+  nobody holds.
+- Settings › Connections › Gateways lists the hosts in Advanced mode
+  (`ssh-hosts`): the ssh config's names from `nessa host list`, then any host
+  added but gone from the config. A row says Connected only when the forward
+  is up and the entry connected; `needsAuth` asks for `ssh <alias>` in a
+  terminal and Retry; `unreachable` offers Retry; `authRefused` and
+  `wrongGateway` offer Add again. Update shows when the host's build is older
+  than this Mac's gateway's (D11).
+- `verification/host-service/remote-host.mjs` runs the real forward (the
+  `hold` example) against fake ssh: up on the kept port, a dead master backed
+  off and replaced on the same port, `needsAuth` holding until Retry, a start
+  stuck in `nessa service status` ended by Remove with no master left, and the
+  port let go on Remove. The stress step `remoteHost` drives the window's row
+  through the same forward, then its Remove.
