@@ -450,6 +450,7 @@ describe("run-all's sum", () => {
       "approval-deadline",
       "send-failure",
       "refused-messages",
+      "teams",
     ])
     assert.deepEqual(checksUnder("prod", ["smoke", ...devServerOnlyChecks]), {
       run: ["smoke"],

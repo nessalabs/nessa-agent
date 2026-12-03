@@ -71,6 +71,7 @@ const functional = [
   "turn-outcomes",
   "send-failure",
   "refused-messages",
+  "teams",
 ]
 
 const options = cli({

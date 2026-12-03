@@ -134,9 +134,10 @@ jobs:
             printf 'build=false\n' >> "$GITHUB_OUTPUT"
             exit 0
           fi
-          object="$(gh api "repos/${GITHUB_REPOSITORY}/git/ref/tags/${TAG}" \
-            --jq '.object.type + " " + .object.sha' 2>/dev/null || true)"
-          if [ -n "$object" ]; then
+          # Decided by gh's exit status, not by what it printed: on a 404 gh
+          # still writes the error body to stdout, which reads as a tag.
+          if object="$(gh api "repos/${GITHUB_REPOSITORY}/git/ref/tags/${TAG}" \
+            --jq '.object.type + " " + .object.sha' 2>/dev/null)"; then
             kind="${object%% *}"
             sha="${object##* }"
             # An annotated tag's ref points at the tag object, not the commit, and
