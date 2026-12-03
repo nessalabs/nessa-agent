@@ -18,29 +18,32 @@ function completedProbe(result, name) {
   return result
 }
 
-/** Verify the three native entry points without starting a service. */
+function stagedName(executables, name) {
+  if (!Array.isArray(executables) || !executables.includes(name))
+    throw new Error(`runtime is missing ${name}`)
+  return name
+}
+
+/** Verify the native entry points without starting a service. */
 export function verifyLinuxRuntimeExecutables({ executables, out, probe = spawnSync }) {
   const options = { encoding: "utf8", timeout: PROBE_TIMEOUT_MS }
-  const node = completedProbe(
-    probe(join(out, executables.node), ["--version"], options),
-    executables.node,
-  )
+  const nodeName = stagedName(executables, "node")
+  const node = completedProbe(probe(join(out, nodeName), ["--version"], options), nodeName)
   if (node.status !== 0 || node.stdout.trim() !== `v${NODE_VERSION}`)
-    throw new Error(`runtime/${executables.node} did not report v${NODE_VERSION}`)
+    throw new Error(`runtime/${nodeName} did not report v${NODE_VERSION}`)
 
+  const gatewayName = stagedName(executables, "nessa")
   const gateway = completedProbe(
-    probe(join(out, executables.gateway), ["--help"], options),
-    executables.gateway,
+    probe(join(out, gatewayName), ["--help"], options),
+    gatewayName,
   )
   if (gateway.status !== 0 || !gateway.stdout.startsWith("Nessa\n"))
-    throw new Error(`runtime/${executables.gateway} did not answer its help probe`)
+    throw new Error(`runtime/${gatewayName} did not answer its help probe`)
 
-  const mcp = completedProbe(
-    probe(join(out, executables.mcp), ["--help"], options),
-    executables.mcp,
-  )
+  const mcpName = stagedName(executables, "nessa-mcp")
+  const mcp = completedProbe(probe(join(out, mcpName), ["--help"], options), mcpName)
   if (mcp.status === 0 || !mcp.stderr.includes("expected --workspace PATH"))
-    throw new Error(`runtime/${executables.mcp} did not answer its argument probe`)
+    throw new Error(`runtime/${mcpName} did not answer its argument probe`)
 }
 
 /** Assemble the Linux x86_64 runtime resource. */

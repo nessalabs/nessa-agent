@@ -54,7 +54,10 @@ builds the helper and a later stage that copies only `nessa` leaves the
 server looking beside itself and finding nothing, and terminals stay
 unavailable. The headless image copies both into `/usr/local/bin`. The
 desktop and host runtime assembler copies the helper when that build
-enables terminals. A runtime that does not enable terminals does not
+enables terminals. The executables that copy actually staged are one
+list. Platform signing and the runtime's own validation both use that
+list. The helper is on it only when it was copied. It is not signed with
+Node's JIT entitlements. A runtime that does not enable terminals does not
 install the helper. A missing helper is `terminal_unavailable`.
 
 The server composition starts one Shepherd service named `terminal-helper`,
@@ -194,6 +197,14 @@ now. It also copies program status. A described session whose status is
 empty had that status cleared. Reconciling the row copies the empty
 value. Nothing is queued on the socket to replay a resize or a rename the
 record already holds.
+
+The record is a session the pump can still serve. When the pump thread
+leaves `drive`, the record is removed before `ThreadEnded` is sent, and
+it is removed even when that send has no reader. The next inventory does
+not describe the id, so adopt does not bind it again. A program exit is
+not that. `drive` records the exit and keeps looping, and the pump still
+serves the retained screen, so the record stays and the next inventory
+still describes it.
 
 An inventory row whose program has already exited is the program-exit row.
 The gateway is not freezing, so it drops that id's OSC 7577 record and does
@@ -342,6 +353,9 @@ does not adopt it. A server exit is not that loss.
 | H31 | Ready, resume off, the helper may not have been told | A program saves, or the socket returns | The save is not a command that comes back | While the helper has recorded that retention is off, a save does not become `Saved`. Turning resume on stores the settings as on only after the helper has been told. Until that tell lands, a snapshot's `Saved` row is not kept. On the next connection, resume still off is written on the helper before that row is kept, and a save recorded before the tell is forgotten |
 | H32 | Running, the data queue is full | Attach, detach, resize, or history | The frame is queued, or the call fails | The output destination is registered before `Attach` can be taken, and removed if the frame is not queued. The hub's view and the cached size change only after the call succeeds. A full queue waits for room, bounded by the same open wait, except on a current-thread runtime worker, which rejects. The wait does not hold the supervisor lock. A rejected resize leaves the cached size, so the same fit is sent again. The frame stays behind input already queued |
 | H33 | Running, the view cannot take a frame | The data queue is also full | The helper is asked to redraw | The redraw request is sent on the control queue. A full data queue does not drop it. If the writer is gone, the request stays until a writer can take it |
+| H34 | Running | The pump thread leaves `drive` | The record is gone | The next inventory does not describe the id, including when `ThreadEnded` cannot be delivered. Adopt does not bind that id again. A close had already removed the record |
+| H35 | Running | The program exits and the pump keeps serving the screen | Exited on the record | The next inventory describes the exit. The pump is still there. Resume does not start that program again |
+| H36 | Desktop runtime prepare | Terminals are enabled, or they are not | The staged executable list is what signing and validation see | The helper is on that list only when it was copied. It is signed without Node's JIT entitlements. A prepare that did not copy it does not sign or validate it |
 
 ## Invariants
 
@@ -359,7 +373,8 @@ does not adopt it. A server exit is not that loss.
 | A redraw request is kept until the helper can receive it. | When a view cannot take a frame, `Saturated` is sent on the control queue. A full data queue does not drop it. If the writer is gone, the request stays on the session until a writer can take it. |
 | The snapshot's size and title are the ones the helper last recorded. | `Resize` writes `spec.size` when the pump takes it. `Rename` writes `identity.title` before `Renamed`. Inventory copies `spec`. A new row and a row reconciled from the snapshot take that size and that title. |
 | A rename the helper record did not take is not success. | The server changes the row and the saved file only after `Renamed`. An engine with no helper record reports success, as a close with no record does. |
-| A terminals build installs the helper beside `nessa`. | The headless image copies both into `/usr/local/bin`. The desktop and host assembler copies the helper when it builds with terminals. The server resolves the sibling of its own executable unless `NESSA_TERMINAL_HELPER` names the program. |
+| A terminals build installs the helper beside `nessa`. | The headless image copies both into `/usr/local/bin`. The desktop and host assembler copies the helper when it builds with terminals. The staged executable list is what signing and validation use, and the helper is on that list only when it was copied. The helper is not signed with Node's JIT entitlements. The server resolves the sibling of its own executable unless `NESSA_TERMINAL_HELPER` names the program. |
+| A session whose pump can no longer serve it is not in the inventory. | The pump thread removes the record when it leaves `drive`, including when `ThreadEnded` has no reader. A program exit that leaves the pump running stays, and the next inventory describes it. |
 | A session that does not fit in one frame fails that session's inventory in the open. | Its id is on the completing page's omitted list. `done` with an empty page and an empty omitted list is the zero-session inventory only. |
 | A frame that cannot be encoded ends that session. | The writer reports the failure for that id and keeps writing other sessions. It does not drop the frame and continue as if the write had landed. |
 | While the server is gone, the helper keeps reading every PTY into the same model. | The session thread does not wait on the socket. Frames are dropped. The model is not rebuilt. |
@@ -503,6 +518,26 @@ owner.
   data queue is the case that drops it. The helper has already advanced
   that view's diff, so later frames are not a full redraw. The control
   queue is not bounded by input, and the request does not write the PTY.
+- **Sign every file in the runtime stage.** The agent harness ships a
+  binary that is already signed by its publisher. Re-signing it replaces
+  a signature that notarization accepts. The staged executable list is
+  the runtime's own programs, not every file beside them.
+- **Add the helper to the platform executable table unconditionally.** A
+  prepare that did not build terminals would then fail validation for a
+  file it never copied. The helper belongs on the list only when it was
+  staged.
+- **Sign the helper with Node's JIT entitlements.** The helper does not
+  compile code at runtime. Those entitlements are the exception the
+  hardened runtime makes for Node, and giving them to the helper widens
+  that exception.
+- **Mark a pump that has ended as `Exited` and leave the record.** The
+  next inventory describes a session whose pump cannot answer. Adopt
+  binds it, and a later attach has nowhere to send. Removing the record
+  is what makes the next snapshot omit it, including when `ThreadEnded`
+  was not delivered.
+- **Remove the record when the program exits.** The pump is still
+  serving the retained screen. The next server would treat that screen
+  as absent and could start the saved command again.
 
 ## Consequences
 
@@ -563,9 +598,16 @@ while the socket was down and the next inventory left in place, an initial
 frame that arrives after `Attach` is queued and before the caller
 continues and does not reach the view, a rejected attach that leaves the
 destination registered, and a redraw request lost while the data queue is
-full. Do not review the
+full. Also try to falsify a terminals runtime whose signing and validation
+omit the helper, or sign it with Node's JIT entitlements, and a prepare
+without terminals that signs or validates a helper it did not copy. Also
+try to falsify a pump thread that has ended and is still in the next
+inventory, including when `ThreadEnded` was not delivered, and a program
+exit whose pump still serves the screen and is missing from that
+inventory. Do not review the
 size-owner rules except where a reconnect would create a second owner or a
 second model. The state model does not yet check the frame budget, and it
 does not check the recorded size, the recorded title, a bulk forget,
 paste delivery, retention, attach and resize delivery, a cleared program
-status, the attach destination, or redraw delivery. The helper tests are that evidence.
+status, the attach destination, redraw delivery, the staged executable
+list, or a pump that has ended. The helper tests are that evidence.

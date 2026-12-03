@@ -885,6 +885,7 @@ struct SnapshotEngine {
     omitted: Mutex<Vec<String>>,
     starts: std::sync::atomic::AtomicUsize,
     hook: Mutex<Option<ipc::InventoryHook>>,
+    bound: Mutex<Vec<(String, Arc<dyn EngineEvents>)>>,
     refuse_rename: std::sync::atomic::AtomicBool,
     refuse_forget: std::sync::atomic::AtomicBool,
     retain: std::sync::atomic::AtomicBool,
@@ -921,9 +922,10 @@ impl TerminalEngine for SnapshotEngine {
 
     fn bind(
         &self,
-        _id: &str,
-        _events: Arc<dyn EngineEvents>,
+        id: &str,
+        events: Arc<dyn EngineEvents>,
     ) -> Result<Box<dyn RunningTerminal>, TerminalError> {
+        self.bound.lock().unwrap().push((id.to_owned(), events));
         Ok(Box::new(Idle))
     }
 
@@ -1065,6 +1067,7 @@ fn an_inventory_snapshot_registers_rows_before_resume_starts_anything() {
         omitted: Mutex::new(vec!["t_held".into()]),
         starts: std::sync::atomic::AtomicUsize::new(0),
         hook: Mutex::new(None),
+        bound: Mutex::new(Vec::new()),
         refuse_rename: std::sync::atomic::AtomicBool::new(false),
         refuse_forget: std::sync::atomic::AtomicBool::new(false),
         retain: std::sync::atomic::AtomicBool::new(true),
@@ -1135,6 +1138,7 @@ fn a_cleared_program_status_is_gone_after_the_next_inventory() {
         omitted: Mutex::new(Vec::new()),
         starts: std::sync::atomic::AtomicUsize::new(0),
         hook: Mutex::new(None),
+        bound: Mutex::new(Vec::new()),
         refuse_rename: std::sync::atomic::AtomicBool::new(false),
         refuse_forget: std::sync::atomic::AtomicBool::new(false),
         retain: std::sync::atomic::AtomicBool::new(true),
@@ -1156,6 +1160,55 @@ fn a_cleared_program_status_is_gone_after_the_next_inventory() {
 }
 
 #[test]
+fn a_pump_that_ended_is_not_adopted_again() {
+    let session = described(
+        "t_live",
+        ipc::SessionLife::Running,
+        ipc::InventoryResume::Unset,
+    );
+    let engine = Arc::new(SnapshotEngine {
+        sessions: Mutex::new(vec![session.clone()]),
+        omitted: Mutex::new(Vec::new()),
+        starts: std::sync::atomic::AtomicUsize::new(0),
+        hook: Mutex::new(None),
+        bound: Mutex::new(Vec::new()),
+        refuse_rename: std::sync::atomic::AtomicBool::new(false),
+        refuse_forget: std::sync::atomic::AtomicBool::new(false),
+        retain: std::sync::atomic::AtomicBool::new(true),
+        refuse_retention: std::sync::atomic::AtomicBool::new(false),
+    });
+    let hub = TerminalHub::new(Some(engine.clone()), Arc::new(Fixed));
+    let hook = engine.hook.lock().unwrap().clone().unwrap();
+    hook(vec![session], Vec::new());
+    assert_eq!(hub.list(&owner("ana"))[0].id, "t_live");
+    let events = engine
+        .bound
+        .lock()
+        .unwrap()
+        .iter()
+        .find(|(id, _)| id == "t_live")
+        .map(|(_, events)| Arc::clone(events))
+        .expect("bound");
+    events.thread_ended("t_live");
+    assert!(hub.list(&owner("ana")).is_empty());
+    hook(Vec::new(), Vec::new());
+    assert!(hub
+        .list(&owner("ana"))
+        .iter()
+        .all(|entry| entry.id != "t_live"));
+    let exited = described(
+        "t_screen",
+        ipc::SessionLife::Exited { status: Some(0) },
+        ipc::InventoryResume::Unset,
+    );
+    hook(vec![exited], Vec::new());
+    let listed = hub.list(&owner("ana"));
+    assert!(listed.iter().all(|entry| entry.id != "t_live"));
+    let screen = listed.iter().find(|entry| entry.id == "t_screen").unwrap();
+    assert!(screen.ended.is_some());
+}
+
+#[test]
 fn a_later_snapshot_replaces_the_size_and_the_title() {
     let mut session = described(
         "t_live",
@@ -1167,6 +1220,7 @@ fn a_later_snapshot_replaces_the_size_and_the_title() {
         omitted: Mutex::new(Vec::new()),
         starts: std::sync::atomic::AtomicUsize::new(0),
         hook: Mutex::new(None),
+        bound: Mutex::new(Vec::new()),
         refuse_rename: std::sync::atomic::AtomicBool::new(false),
         refuse_forget: std::sync::atomic::AtomicBool::new(false),
         retain: std::sync::atomic::AtomicBool::new(true),
@@ -1202,6 +1256,7 @@ fn a_rename_the_record_refuses_leaves_the_row() {
         omitted: Mutex::new(Vec::new()),
         starts: std::sync::atomic::AtomicUsize::new(0),
         hook: Mutex::new(None),
+        bound: Mutex::new(Vec::new()),
         refuse_rename: std::sync::atomic::AtomicBool::new(true),
         refuse_forget: std::sync::atomic::AtomicBool::new(false),
         retain: std::sync::atomic::AtomicBool::new(true),
@@ -1273,6 +1328,7 @@ fn turning_resume_off_forgets_the_record_before_the_file_can_return() {
         omitted: Mutex::new(Vec::new()),
         starts: std::sync::atomic::AtomicUsize::new(0),
         hook: Mutex::new(None),
+        bound: Mutex::new(Vec::new()),
         refuse_rename: std::sync::atomic::AtomicBool::new(false),
         refuse_forget: std::sync::atomic::AtomicBool::new(false),
         retain: std::sync::atomic::AtomicBool::new(true),
@@ -1345,6 +1401,7 @@ fn a_forget_resume_off_does_not_take_leaves_the_file() {
         omitted: Mutex::new(Vec::new()),
         starts: std::sync::atomic::AtomicUsize::new(0),
         hook: Mutex::new(None),
+        bound: Mutex::new(Vec::new()),
         refuse_rename: std::sync::atomic::AtomicBool::new(false),
         refuse_forget: std::sync::atomic::AtomicBool::new(true),
         retain: std::sync::atomic::AtomicBool::new(true),
@@ -1410,6 +1467,7 @@ fn a_save_after_resume_is_off_stays_gone_when_resume_comes_back() {
         omitted: Mutex::new(Vec::new()),
         starts: std::sync::atomic::AtomicUsize::new(0),
         hook: Mutex::new(None),
+        bound: Mutex::new(Vec::new()),
         refuse_rename: std::sync::atomic::AtomicBool::new(false),
         refuse_forget: std::sync::atomic::AtomicBool::new(false),
         retain: std::sync::atomic::AtomicBool::new(true),
@@ -1482,6 +1540,7 @@ fn a_save_while_the_helper_was_not_told_is_forgotten_on_the_next_connection() {
         omitted: Mutex::new(Vec::new()),
         starts: std::sync::atomic::AtomicUsize::new(0),
         hook: Mutex::new(None),
+        bound: Mutex::new(Vec::new()),
         refuse_rename: std::sync::atomic::AtomicBool::new(false),
         refuse_forget: std::sync::atomic::AtomicBool::new(false),
         retain: std::sync::atomic::AtomicBool::new(true),

@@ -26,7 +26,7 @@ const HARNESSES = {
 
 function validatePreparedRuntime(out, executables) {
   for (const name of [
-    ...Object.values(executables),
+    ...executables,
     "models.json",
     "NODE-LICENSE",
     join("web", WEB_PAGE),
@@ -37,7 +37,7 @@ function validatePreparedRuntime(out, executables) {
       throw new Error(`Desktop runtime output is not a nonempty file: ${name}`)
   }
   if (process.platform !== "win32")
-    for (const name of Object.values(executables)) {
+    for (const name of executables) {
       if ((lstatSync(join(out, name)).mode & 0o111) === 0)
         throw new Error(`Desktop runtime output is not executable: ${name}`)
     }
@@ -208,8 +208,9 @@ export function assembleDesktopRuntime({
     cpSync(join(root, "crates/nessa-sdk/data/models.json"), join(stage, "models.json"))
     copyWebBundle({ dist: join(root, "dist"), out: stage })
 
-    finalizeExecutables({ executables, out: stage })
-    validatePreparedRuntime(stage, executables)
+    const staged = [executables.node, ...produced]
+    finalizeExecutables({ executables: staged, out: stage })
+    validatePreparedRuntime(stage, staged)
     const fingerprint = runtimeFingerprint(stage)
     const manifest = {
       node: nodeVersion,

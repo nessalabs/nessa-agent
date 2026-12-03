@@ -176,7 +176,7 @@ test("Linux requires the native Rust target before build or output mutation", (t
 })
 
 test("Linux executable validation rejects wrong Node and unfinished probes", () => {
-  const executables = runtimeExecutables("linux")
+  const executables = Object.values(runtimeExecutables("linux"))
   assert.throws(
     () =>
       verifyLinuxRuntimeExecutables({

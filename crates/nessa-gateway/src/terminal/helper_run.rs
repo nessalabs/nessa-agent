@@ -175,14 +175,10 @@ impl EngineEvents for HelperEvents {
     }
 
     fn thread_ended(&self, terminal: &str) {
-        if let Some(record) = self
-            .records
+        self.records
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner())
-            .get_mut(terminal)
-        {
-            record.life = SessionLife::Exited { status: None };
-        }
+            .remove(terminal);
         self.send(HelperMessage::ThreadEnded {
             id: terminal.to_owned(),
         });
@@ -705,6 +701,55 @@ mod record_order {
         store_pump(&records, "t", super::SessionPump::inert());
         let life = records.lock().unwrap().get("t").unwrap().life.clone();
         assert_eq!(life, SessionLife::Exited { status: Some(9) });
+        assert!(records.lock().unwrap().get("t").unwrap().pump.is_some());
+    }
+
+    #[test]
+    fn a_pump_that_ends_is_absent_from_the_next_inventory() {
+        let records = Arc::new(Mutex::new(HashMap::new()));
+        let link = Arc::new(Link {
+            slot: Mutex::new(LinkSlot { outbox: None }),
+            retain: AtomicBool::new(true),
+        });
+        assert!(begin_record(&records, "t", spec(None)));
+        store_pump(&records, "t", super::SessionPump::open());
+        let events = HelperEvents {
+            records: Arc::clone(&records),
+            link,
+        };
+        events.thread_ended("t");
+        let pages = inventory(1, &records);
+        assert!(pages.iter().all(|page| match page {
+            HelperMessage::Inventory {
+                sessions, omitted, ..
+            } => {
+                sessions.iter().all(|session| session.id != "t")
+                    && !omitted.iter().any(|id| id == "t")
+            }
+            _ => false,
+        }));
+        assert!(records.lock().unwrap().get("t").is_none());
+    }
+
+    #[test]
+    fn a_program_that_exited_while_its_pump_serves_the_screen_stays_in_the_inventory() {
+        let records = Arc::new(Mutex::new(HashMap::new()));
+        let link = Arc::new(Link {
+            slot: Mutex::new(LinkSlot { outbox: None }),
+            retain: AtomicBool::new(true),
+        });
+        assert!(begin_record(&records, "t", spec(None)));
+        store_pump(&records, "t", super::SessionPump::open());
+        HelperEvents {
+            records: Arc::clone(&records),
+            link,
+        }
+        .exited("t", Some(0), None);
+        let pages = inventory(1, &records);
+        let HelperMessage::Inventory { sessions, .. } = &pages[0] else {
+            panic!("snapshot");
+        };
+        assert_eq!(sessions[0].life, SessionLife::Exited { status: Some(0) });
         assert!(records.lock().unwrap().get("t").unwrap().pump.is_some());
     }
 

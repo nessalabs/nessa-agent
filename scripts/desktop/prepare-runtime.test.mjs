@@ -102,9 +102,10 @@ test("assembly publishes one complete relocatable runtime manifest", (t) => {
       return "26.8.1"
     },
     finalizeExecutables({ executables, out: runtime }) {
-      for (const name of Object.values(executables))
+      assert.deepEqual(executables, ["node", "nessa", "nessa-mcp"])
+      for (const name of executables)
         assert.equal(typeof readFileSync(join(runtime, name), "utf8"), "string")
-      writeFileSync(join(runtime, executables.gateway), "signed gateway")
+      writeFileSync(join(runtime, "nessa"), "signed gateway")
       assert.equal(readFileSync(join(runtime, "models.json"), "utf8"), '{"models":[]}')
     },
   })
@@ -351,8 +352,8 @@ test(
             writeFileSync(join(runtime, "NODE-LICENSE"), "license")
             return "26.8.1"
           },
-          finalizeExecutables({ executables, out: runtime }) {
-            chmodSync(join(runtime, executables.gateway), 0o644)
+          finalizeExecutables({ out: runtime }) {
+            chmodSync(join(runtime, "nessa"), 0o644)
           },
         }),
       /not executable: nessa/,
@@ -360,3 +361,40 @@ test(
     assert.throws(() => readFileSync(join(out, "manifest.json")), /ENOENT/)
   },
 )
+
+test("a terminals build signs and validates the helper it staged", (t) => {
+  const { out, root, target } = fixture(t)
+  const helper = join(target, "release/nessa-terminal-helper")
+  writeFileSync(helper, "helper", { mode: 0o644 })
+  const seen = []
+  const assemble = (environment) =>
+    assembleDesktopRuntime({
+      environment,
+      root,
+      out,
+      executables: runtimeExecutables("darwin"),
+      requestedTarget: "aarch64-apple-darwin",
+      run: fakeCommands(target, []),
+      prepareNode({ executable, out: runtime }) {
+        writeFileSync(join(runtime, executable), "node", { mode: 0o755 })
+        writeFileSync(join(runtime, "NODE-LICENSE"), "license")
+        return "26.8.1"
+      },
+      finalizeExecutables({ executables }) {
+        seen.push(executables)
+      },
+    })
+
+  assemble({})
+  assert.deepEqual(seen, [["node", "nessa", "nessa-mcp"]])
+
+  assert.throws(
+    () => assemble({ PTY_RUNTIME_GHOSTTY_SOURCE: "/ghostty" }),
+    /not executable: nessa-terminal-helper/,
+  )
+
+  chmodSync(helper, 0o755)
+  assemble({ PTY_RUNTIME_GHOSTTY_SOURCE: "/ghostty" })
+  assert.deepEqual(seen[1], ["node", "nessa", "nessa-mcp", "nessa-terminal-helper"])
+  assert.equal(readFileSync(join(out, "nessa-terminal-helper"), "utf8"), "helper")
+})
