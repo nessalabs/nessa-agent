@@ -1,11 +1,11 @@
-use super::store::{failed, unreadable, LocalIssueStore};
+use super::store::{failed, owner_from, unreadable, LocalIssueStore};
 use crate::application::{BriefRow, BriefState, IssueFuture, LeadBriefs, StoreError};
-use crate::domain::{AssignmentId, Description, IssueId, IssueNumber, Owner, ThreadId, Title};
-use nessa_auth::domain::{OrganizationId, PrincipalId};
+use crate::domain::{AssignmentId, Description, IssueId, IssueNumber, ThreadId, Title};
 use nessa_local_database::rusqlite::{params, OptionalExtension};
 
 type Raw = (
     i64,
+    String,
     String,
     String,
     String,
@@ -21,6 +21,7 @@ fn decode(raw: Raw) -> Result<BriefRow, StoreError> {
     let (
         assignment,
         organization,
+        kind,
         owner,
         issue,
         number,
@@ -32,10 +33,7 @@ fn decode(raw: Raw) -> Result<BriefRow, StoreError> {
     ) = raw;
     Ok(BriefRow {
         assignment: AssignmentId(assignment),
-        owner: Owner::new(
-            OrganizationId::new(organization).map_err(|_| unreadable("brief owner"))?,
-            PrincipalId::new(owner).map_err(|_| unreadable("brief owner"))?,
-        ),
+        owner: owner_from(&organization, &kind, &owner)?,
         issue: IssueId::new(&issue).map_err(|_| unreadable("brief issue"))?,
         number: u32::try_from(number)
             .ok()
@@ -54,7 +52,7 @@ impl LeadBriefs for LocalIssueStore {
         self.run(move |connection| {
             let mut statement = connection
                 .prepare(
-                    "SELECT b.assignment_id, b.organization_id, b.owner_id, b.issue, i.number, \
+                    "SELECT b.assignment_id, b.organization_id, b.owner_kind, b.owner_id, b.issue, i.number, \
                      b.thread, i.title, i.description, b.attempts, b.generation \
                      FROM issue_lead_briefs b JOIN issues i ON i.id = b.issue \
                      WHERE b.state = 'owed' AND b.next_attempt_at <= ?1 \
@@ -76,6 +74,7 @@ impl LeadBriefs for LocalIssueStore {
                             row.get(7)?,
                             row.get(8)?,
                             row.get(9)?,
+                            row.get(10)?,
                         ))
                     },
                 )

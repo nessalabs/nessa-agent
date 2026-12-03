@@ -1,10 +1,11 @@
 use super::socket::{failure, success};
 use super::state::ProductRouteState;
 use nessa_auth::application::session::AuthenticatedSession;
+use nessa_auth::domain::Owner;
 use nessa_issues::application::{
     IssueSources, RunnerState, SourceError, SourceKind, SourceRefused, SourceState, SourceView,
 };
-use nessa_issues::domain::{GithubRepo, Owner, ProjectId};
+use nessa_issues::domain::{GithubRepo, ProjectId};
 use nessa_protocol::product::generated as wire;
 use nessa_protocol::protocol::{OutgoingMessage, RequestFrame};
 use std::sync::Arc;
@@ -247,7 +248,7 @@ pub(super) async fn create_channel(
         .issues
         .as_ref()
         .and_then(|service| service.sources().cloned());
-    let owner = Owner::new(caller.organization_id.clone(), caller.principal_id.clone());
+    let owner = Owner::person(caller.organization_id.clone(), caller.principal_id.clone());
     let id = ConversationService::channel_id(&caller, &request_id);
     let project = ProjectId::new(id.as_str()).map_err(|_| CreateRefused::Invalid)?;
     let _making = match &sources {

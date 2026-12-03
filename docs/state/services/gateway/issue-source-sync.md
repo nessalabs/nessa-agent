@@ -43,7 +43,7 @@ tracks the build.
 | Whether a sync is running | the project's runner, in memory | ask the runner |
 | When the last sync of this version finished, and how | issue store, written under the version fence | show it |
 
-Every key is the owner (organization and person) plus the project. Each
+Every key is the owner (organization, owner kind and id) plus the project. Each
 person's default channel is called `default`, so a project id alone is
 never a key. Every `issue.*` call checks that the caller may use the
 project, the same check as the channel.

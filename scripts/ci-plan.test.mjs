@@ -175,10 +175,42 @@ test("anything outside the members and the frontend roots reaches every crate", 
 })
 
 test("only an explicit pull request narrows, and nothing else reads the tree", () => {
-  for (const event of ["push", "workflow_dispatch", "merge_group"]) {
+  for (const event of ["push", "workflow_dispatch"]) {
     const all = planChange([{ filename: "src/styles.css" }], null, { event })
     assert.deepEqual(all.rustPackages, RUST_TEST_PACKAGES)
     assert.equal(all.platformTests, true)
+    assert.equal(all.full, true)
+  }
+})
+
+test("a merge queue entry lints every crate and leaves the long suites to its pull request", () => {
+  for (const files of [
+    [],
+    [{ filename: "README.md" }],
+    [{ filename: "src/styles.css" }],
+  ]) {
+    const merge = planChange(files, null, { event: "merge_group" })
+    assert.equal(merge.code, true)
+    assert.equal(merge.rust, true)
+    assert.deepEqual(merge.rustPackages, RUST_TEST_PACKAGES)
+    assert.equal(merge.full, false)
+    assert.equal(merge.sdk, false)
+    assert.equal(merge.platformTests, false)
+    assert.match(githubOutput(merge), /^full=false$/m)
+  }
+})
+
+test("every plan outside the merge queue runs the long suites", () => {
+  const plans = [
+    planChange([], graph),
+    planChange([{ filename: "README.md" }], graph),
+    planChange([{ filename: "src/styles.css" }], graph),
+    planChange([{ filename: "crates/nessa-sdk/src/lib.rs" }], graph),
+    planChange([{ filename: "Cargo.lock" }], graph),
+  ]
+  for (const plan of plans) {
+    assert.equal(plan.full, true)
+    assert.match(githubOutput(plan), /^full=true$/m)
   }
 })
 
@@ -390,6 +422,7 @@ test("the GitHub output spells every answer, the package list as cargo takes it"
       "rust_packages=-p nessa-server",
       "sdk=false",
       "platform_tests=false",
+      "full=true",
       "",
     ].join("\n"),
   )

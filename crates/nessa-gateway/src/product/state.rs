@@ -130,7 +130,7 @@ pub struct TerminalRoutes {
 #[derive(Clone, Default)]
 pub struct BrowserRoutes {
     pub sessions: Option<Arc<dyn crate::browser_session::application::SessionStore>>,
-    pub http_allowed: bool,
+    pub login_codes: Arc<crate::browser_session::application::LoginCodes>,
     pub session_id: Option<String>,
     pub session_origin: Option<String>,
 }

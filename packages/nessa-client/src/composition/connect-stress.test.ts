@@ -85,6 +85,7 @@ it("cleans up 80 concurrent real connections through repeated drops and auth rej
           payload: {
             version: 1,
             gatewayId: "gateway",
+            buildVersion: "0.2.1",
             audienceId: "gateway",
             principalId: `reader-${id}`,
             organizationId: "org",
@@ -209,6 +210,7 @@ it("reauthenticates 40 live clients after dropped RPCs without replaying those R
             payload: {
               version: 1,
               gatewayId: "gateway",
+              buildVersion: "0.2.1",
               audienceId: "gateway",
               principalId: "reader",
               organizationId: "org",

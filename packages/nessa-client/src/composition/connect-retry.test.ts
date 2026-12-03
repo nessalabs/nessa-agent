@@ -115,6 +115,7 @@ class FakeSocket extends EventTarget {
         version: 1,
         gatewayId:
           this.scenario === "different-gateway" ? "different-gateway" : "gateway",
+        buildVersion: "0.2.1",
         audienceId: "gateway",
         principalId: "reader",
         organizationId: "org",

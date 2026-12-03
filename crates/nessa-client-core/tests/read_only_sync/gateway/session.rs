@@ -166,6 +166,7 @@ fn ready() -> ProductSessionReady {
     ProductSessionReady {
         version: PRODUCT_VERSION,
         gateway_id: "gateway".into(),
+        build_version: "0.2.1".into(),
         principal_id: "owner".into(),
         organization_id: "org".into(),
         membership_id: "membership".into(),

@@ -34,6 +34,7 @@ import { probes as groupAccess } from "./probes/group-access.mjs"
 import { probes as remoteHost } from "./probes/remote-host.mjs"
 import { probes as sshWeb } from "./probes/ssh-web.mjs"
 import { probes as tokenUsageLedger } from "./probes/token-usage-ledger.mjs"
+import { probes as hostBundle } from "./probes/host-bundle.mjs"
 
 const probes = [
   ...desktop,
@@ -67,6 +68,7 @@ const probes = [
   ...remoteHost,
   ...sshWeb,
   ...tokenUsageLedger,
+  ...hostBundle,
 ]
 async function main() {
   const args = process.argv.slice(2)

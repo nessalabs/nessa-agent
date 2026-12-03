@@ -19,6 +19,7 @@ use tokio::sync::{Notify, Semaphore};
 fn headers() -> HeaderMap {
     let mut value = HeaderMap::new();
     value.insert(header::ORIGIN, "https://127.0.0.1:1443".parse().unwrap());
+    value.insert(header::HOST, "127.0.0.1:1443".parse().unwrap());
     value.insert("x-nessa-browser", "1".parse().unwrap());
     value
 }
@@ -32,6 +33,12 @@ fn with_cookie(value: &str) -> HeaderMap {
         value.split(';').next().unwrap().parse().unwrap(),
     );
     headers
+}
+
+fn session_cookie(headers: &HeaderMap) -> Option<String> {
+    entrypoint::PageOrigin::of(headers)?
+        .cookie(headers)
+        .map(str::to_owned)
 }
 
 fn set_browser_sessions(state: &mut ProductRouteState, store: Arc<dyn SessionStore>) {
@@ -182,6 +189,7 @@ async fn browser_login_cookie_restore_origin_binding_logout_and_expiry() {
     );
     let mut foreign = h.clone();
     foreign.insert(header::ORIGIN, "https://127.0.0.1:1555".parse().unwrap());
+    foreign.insert(header::HOST, "127.0.0.1:1555".parse().unwrap());
     assert_eq!(
         entrypoint::check(State(state.clone()), foreign)
             .await
@@ -190,7 +198,7 @@ async fn browser_login_cookie_restore_origin_binding_logout_and_expiry() {
     );
     let identity = authenticate(&state).await;
     let mut socket_state = state.clone();
-    socket_state.browser.session_id = entrypoint::cookie(&h).map(str::to_owned);
+    socket_state.browser.session_id = session_cookie(&h);
     socket_state.browser.session_origin = Some("https://127.0.0.1:1443".into());
     assert!(current_snapshot(&socket_state, &identity).await.is_ok());
     assert_eq!(
@@ -238,7 +246,7 @@ async fn browser_session_reads_current_membership_role_grants_and_revision() {
     let cookie = response.headers()[header::SET_COOKIE].to_str().unwrap();
     let identity = authenticate(&state).await;
     let mut socket_state = state;
-    socket_state.browser.session_id = entrypoint::cookie(&with_cookie(cookie)).map(str::to_owned);
+    socket_state.browser.session_id = session_cookie(&with_cookie(cookie));
     socket_state.browser.session_origin = Some("https://127.0.0.1:1443".into());
 
     let mut updated = snapshot(MembershipRole::Member, MembershipStatus::Active);
@@ -413,7 +421,12 @@ async fn concurrent_renewals_return_the_authoritative_current_session() {
 async fn browser_rejects_csrf_http_and_invalid_credentials() {
     let (state, _) = fixture(MembershipRole::Admin);
     let state = state.with_browser_sessions(Arc::new(MemorySessions::default()));
-    for origin in ["http://127.0.0.1:1443", "https://evil.example", "null"] {
+    for origin in [
+        "http://127.0.0.1:1444",
+        "https://127.0.0.1:1444",
+        "https://evil.example",
+        "null",
+    ] {
         let mut h = headers();
         h.insert(header::ORIGIN, origin.parse().unwrap());
         let body = Json(serde_json::from_value(json!({"token":"secret"})).unwrap());
@@ -806,9 +819,7 @@ async fn timed_out_logout_finishes_the_exact_signout_transition() {
         .to_str()
         .unwrap()
         .to_owned();
-    let id = entrypoint::cookie(&with_cookie(&cookie))
-        .unwrap()
-        .to_owned();
+    let id = session_cookie(&with_cookie(&cookie)).unwrap();
     let mut timed = state;
     timed.settings = timed
         .settings
@@ -1029,18 +1040,19 @@ async fn check_returns_service_unavailable_when_admission_or_deadline_is_exhaust
 }
 
 #[tokio::test]
-async fn development_http_cookie_is_separate_and_origin_bound() {
-    let (mut state, _) = fixture(MembershipRole::Admin);
-    state.browser.http_allowed = true;
+async fn loopback_http_cookie_is_named_for_the_port_and_bound_to_the_exact_page() {
+    let (state, _) = fixture(MembershipRole::Admin);
     let state = state.with_browser_sessions(Arc::new(MemorySessions::default()));
-    for origin in ["http://127.0.0.1:1420", "http://[::1]:1420"] {
+    for host in ["127.0.0.1:1420", "[::1]:1420"] {
+        let origin = format!("http://{host}");
         let mut h = headers();
         h.insert(header::ORIGIN, origin.parse().unwrap());
+        h.insert(header::HOST, host.parse().unwrap());
         let body = Json(serde_json::from_value(json!({"token":"secret"})).unwrap());
         let login = entrypoint::login(State(state.clone()), h.clone(), body).await;
         assert_eq!(login.status(), StatusCode::NO_CONTENT);
         let cookie = login.headers()[header::SET_COOKIE].to_str().unwrap();
-        assert!(cookie.starts_with("nessa-local-session="));
+        assert!(cookie.starts_with("nessa-local-session-1420="));
         assert!(!cookie.contains("Secure"));
         assert!(cookie.contains("HttpOnly; SameSite=Strict"));
         h.insert(
@@ -1064,40 +1076,58 @@ async fn development_http_cookie_is_separate_and_origin_bound() {
                 .status(),
             StatusCode::UNAUTHORIZED
         );
-        let mut disabled = state.clone();
-        disabled.browser.http_allowed = false;
+        let mut other_port = h.clone();
+        other_port.insert(header::HOST, host.replace("1420", "1421").parse().unwrap());
+        other_port.insert(
+            header::ORIGIN,
+            origin.replace("1420", "1421").parse().unwrap(),
+        );
         assert_eq!(
-            entrypoint::check(State(disabled), h.clone()).await.status(),
-            StatusCode::FORBIDDEN
+            entrypoint::check(State(state.clone()), other_port)
+                .await
+                .status(),
+            StatusCode::UNAUTHORIZED
         );
         let logout = entrypoint::logout(State(state.clone()), h.clone()).await;
         assert_eq!(logout.status(), StatusCode::NO_CONTENT);
         assert!(logout.headers()[header::SET_COOKIE]
             .to_str()
             .unwrap()
-            .starts_with("nessa-local-session=;"));
+            .starts_with("nessa-local-session-1420=;"));
         assert_eq!(
             entrypoint::check(State(state.clone()), h).await.status(),
             StatusCode::UNAUTHORIZED
         );
     }
-    for origin in [
-        "http://localhost:1420",
-        "http://192.168.1.2:1420",
-        "http://127.0.0.1.evil.example",
-        "http://127.0.0.1:1420@evil.example",
-        "null",
+    for (origin, host) in [
+        ("http://127.0.0.1:3000", "127.0.0.1:1420"),
+        ("http://localhost:1420", "localhost:1420"),
+        ("http://evil:1420", "evil:1420"),
+        ("https://evil.example", "127.0.0.1:1420"),
+        ("http://192.168.1.2:1420", "192.168.1.2:1420"),
+        ("http://127.0.0.1.evil.example", "127.0.0.1.evil.example"),
+        ("http://127.0.0.1:1420@evil.example", "127.0.0.1:1420"),
+        ("null", "127.0.0.1:1420"),
     ] {
         let mut h = headers();
         h.insert(header::ORIGIN, origin.parse().unwrap());
+        h.insert(header::HOST, host.parse().unwrap());
         let body = Json(serde_json::from_value(json!({"token":"secret"})).unwrap());
         assert_eq!(
             entrypoint::login(State(state.clone()), h, body)
                 .await
                 .status(),
-            StatusCode::FORBIDDEN
+            StatusCode::FORBIDDEN,
+            "{origin} at {host}"
         );
     }
+    let mut no_host = headers();
+    no_host.remove(header::HOST);
+    let body = Json(serde_json::from_value(json!({"token":"secret"})).unwrap());
+    assert_eq!(
+        entrypoint::login(State(state), no_host, body).await.status(),
+        StatusCode::FORBIDDEN
+    );
 }
 
 struct HostileStore {
@@ -1405,4 +1435,363 @@ async fn hostile_store_cannot_restore_an_expired_domain_session() {
         *store.removals.lock().unwrap(),
         vec![RemovalReason::IdleExpired]
     );
+}
+
+#[derive(Default)]
+struct IssuingAdmin {
+    issued: Mutex<Vec<nessa_auth::application::credential_admin::IssueCredentialRequest>>,
+}
+
+impl nessa_auth::application::credential_admin::CredentialAdmin for IssuingAdmin {
+    fn issue<'a>(
+        &'a self,
+        request: nessa_auth::application::credential_admin::IssueCredentialRequest,
+    ) -> PortFuture<
+        'a,
+        nessa_auth::application::credential_admin::IssueCredentialOutcome,
+        nessa_auth::application::credential_admin::CredentialAdminError,
+    > {
+        Box::pin(async move {
+            let metadata = nessa_auth::application::dto::CredentialMetadataDto {
+                id: request.credential_id.clone(),
+                principal_id: request.principal.id.clone(),
+                organization_id: request.membership.organization_id.clone(),
+                audience_id: request.audience_id.clone(),
+                issued_at: request.issued_at,
+                expires_at: request.expires_at,
+                revoked_at: None,
+                grants: request.grants.clone(),
+            };
+            self.issued.lock().unwrap().push(request);
+            Ok(
+                nessa_auth::application::credential_admin::IssueCredentialOutcome::Issued {
+                    metadata,
+                    evidence: nessa_auth::application::ports::CredentialEvidence::new(
+                        b"secret".to_vec(),
+                    )
+                    .unwrap(),
+                    transitions: Vec::new(),
+                },
+            )
+        })
+    }
+    fn list<'a>(
+        &'a self,
+        _: nessa_auth::application::credential_admin::ListCredentialsRequest,
+    ) -> PortFuture<
+        'a,
+        Vec<nessa_auth::application::dto::CredentialMetadataDto>,
+        nessa_auth::application::credential_admin::CredentialAdminError,
+    > {
+        Box::pin(async { Ok(Vec::new()) })
+    }
+    fn revoke<'a>(
+        &'a self,
+        _: nessa_auth::application::credential_admin::RevokeCredentialRequest,
+    ) -> PortFuture<
+        'a,
+        nessa_auth::application::credential_admin::RevokeCredentialOutcome,
+        nessa_auth::application::credential_admin::CredentialAdminError,
+    > {
+        Box::pin(async {
+            Err(nessa_auth::application::credential_admin::CredentialAdminError::NotFound)
+        })
+    }
+}
+
+fn page_headers(origin: &str, host: &str) -> HeaderMap {
+    let mut value = HeaderMap::new();
+    value.insert(header::ORIGIN, origin.parse().unwrap());
+    value.insert(header::HOST, host.parse().unwrap());
+    value.insert("x-nessa-browser", "1".parse().unwrap());
+    value
+}
+
+fn login_grant(credential: &str) -> crate::browser_session::domain::value_objects::LoginGrant {
+    crate::browser_session::domain::value_objects::LoginGrant {
+        credential_id: credential.into(),
+        principal_id: credential.into(),
+        issuer_principal_id: "principal".into(),
+        organization_id: "organization".into(),
+        credential_expires_at: Some(10_000),
+    }
+}
+
+fn claim_body(code: &crate::browser_session::domain::value_objects::LoginCode) -> Json<entrypoint::Claim> {
+    Json(serde_json::from_value(json!({ "code": code.as_str() })).unwrap())
+}
+
+#[tokio::test]
+async fn a_login_code_signs_in_only_its_own_page_once_and_mints_the_browser_credential() {
+    let (state, authority) = fixture(MembershipRole::Admin);
+    let admin = Arc::new(IssuingAdmin::default());
+    let state = state
+        .with_browser_sessions(Arc::new(MemorySessions::default()))
+        .with_admin(admin.clone());
+    let code = entrypoint::new_login_code().unwrap();
+    let expires_at = state
+        .browser
+        .login_codes
+        .mint(&code, 100, login_grant("browser-1"))
+        .unwrap();
+    assert_eq!(
+        expires_at,
+        100 + crate::browser_session::domain::value_objects::LOGIN_CODE_SECONDS
+    );
+
+    for (origin, host) in [
+        ("http://127.0.0.1:3000", "127.0.0.1:51235"),
+        ("http://evil:51235", "evil:51235"),
+        ("https://evil.example", "127.0.0.1:51235"),
+    ] {
+        assert_eq!(
+            entrypoint::claim(State(state.clone()), page_headers(origin, host), claim_body(&code))
+                .await
+                .status(),
+            StatusCode::FORBIDDEN,
+            "{origin} at {host}"
+        );
+    }
+    assert!(admin.issued.lock().unwrap().is_empty());
+
+    let ours = page_headers("http://127.0.0.1:51235", "127.0.0.1:51235");
+    let claimed =
+        entrypoint::claim(State(state.clone()), ours.clone(), claim_body(&code)).await;
+    assert_eq!(claimed.status(), StatusCode::NO_CONTENT);
+    let cookie = claimed.headers()[header::SET_COOKIE].to_str().unwrap();
+    assert!(cookie.starts_with("nessa-local-session-51235="));
+    assert!(!cookie.contains("Secure"));
+    {
+        let issued = admin.issued.lock().unwrap();
+        assert_eq!(issued.len(), 1);
+        let request = &issued[0];
+        assert_eq!(request.credential_id, "browser-1");
+        assert_eq!(request.principal.id, "browser-1");
+        assert_eq!(
+            request.principal.kind,
+            nessa_auth::application::dto::PrincipalKindDto::Integration
+        );
+        assert_eq!(
+            request.membership.role,
+            nessa_auth::application::dto::MembershipRoleDto::Member
+        );
+        assert_eq!(request.issuer_principal_id, "principal");
+        assert_eq!(request.expires_at, Some(10_000));
+        assert_eq!(
+            request
+                .grants
+                .iter()
+                .map(|grant| grant.action.as_str())
+                .collect::<Vec<_>>(),
+            crate::browser_session::domain::value_objects::BROWSER_ACTIONS.to_vec()
+        );
+    }
+    let mut signed_in = ours.clone();
+    signed_in.insert(
+        header::COOKIE,
+        cookie.split(';').next().unwrap().parse().unwrap(),
+    );
+    assert_eq!(
+        entrypoint::check(State(state.clone()), signed_in).await.status(),
+        StatusCode::NO_CONTENT
+    );
+
+    assert_eq!(
+        entrypoint::claim(State(state.clone()), ours.clone(), claim_body(&code))
+            .await
+            .status(),
+        StatusCode::UNAUTHORIZED
+    );
+    assert_eq!(admin.issued.lock().unwrap().len(), 1);
+
+    let late = entrypoint::new_login_code().unwrap();
+    state
+        .browser
+        .login_codes
+        .mint(&late, 100, login_grant("browser-2"))
+        .unwrap();
+    authority.now.store(expires_at, Ordering::SeqCst);
+    assert_eq!(
+        entrypoint::claim(State(state.clone()), ours.clone(), claim_body(&late))
+            .await
+            .status(),
+        StatusCode::UNAUTHORIZED
+    );
+    assert_eq!(admin.issued.lock().unwrap().len(), 1);
+
+    assert_eq!(
+        entrypoint::claim(
+            State(state),
+            ours,
+            Json(serde_json::from_value(json!({ "code": "not-a-code" })).unwrap())
+        )
+        .await
+        .status(),
+        StatusCode::UNAUTHORIZED
+    );
+}
+
+#[tokio::test]
+async fn a_claim_without_a_credential_store_answers_unavailable_and_keeps_the_code() {
+    let (state, _) = fixture(MembershipRole::Admin);
+    let state = state.with_browser_sessions(Arc::new(MemorySessions::default()));
+    let code = entrypoint::new_login_code().unwrap();
+    state
+        .browser
+        .login_codes
+        .mint(&code, 100, login_grant("browser-1"))
+        .unwrap();
+    let ours = page_headers("http://127.0.0.1:51235", "127.0.0.1:51235");
+    assert_eq!(
+        entrypoint::claim(State(state.clone()), ours, claim_body(&code))
+            .await
+            .status(),
+        StatusCode::SERVICE_UNAVAILABLE
+    );
+    assert!(state.browser.login_codes.take(&code, 100).is_some());
+}
+
+#[test]
+fn login_codes_wait_in_bounded_number_and_expired_ones_make_room() {
+    let codes = crate::browser_session::application::LoginCodes::default();
+    let minted: Vec<_> = (0..crate::browser_session::application::LOGIN_CODE_CAPACITY)
+        .map(|n| {
+            let code = entrypoint::new_login_code().unwrap();
+            codes.mint(&code, 100, login_grant(&format!("b{n}"))).unwrap();
+            code
+        })
+        .collect();
+    let extra = entrypoint::new_login_code().unwrap();
+    assert_eq!(
+        codes.mint(&extra, 100, login_grant("extra")),
+        Err(crate::browser_session::application::LoginCodeRefusal::TooMany)
+    );
+    let later = 100 + crate::browser_session::domain::value_objects::LOGIN_CODE_SECONDS;
+    assert!(codes.mint(&extra, later, login_grant("extra")).is_ok());
+    assert!(codes.take(&minted[0], later).is_none());
+    assert_eq!(
+        codes.take(&extra, later).map(|grant| grant.credential_id),
+        Some("extra".to_owned())
+    );
+}
+
+struct Seeded(u64);
+impl Seeded {
+    fn below(&mut self, bound: u64) -> u64 {
+        self.0 ^= self.0 << 13;
+        self.0 ^= self.0 >> 7;
+        self.0 ^= self.0 << 17;
+        self.0 % bound
+    }
+}
+
+#[derive(Clone, Copy)]
+struct ModelCode {
+    expires_at: u64,
+    spent: bool,
+}
+
+#[tokio::test]
+async fn login_claims_in_random_order_follow_the_browser_login_claim_model() {
+    use crate::browser_session::application::{LoginCodeRefusal, LOGIN_CODE_CAPACITY};
+    use crate::browser_session::domain::value_objects::LOGIN_CODE_SECONDS;
+    let ours = page_headers("http://127.0.0.1:51235", "127.0.0.1:51235");
+    let refused = [
+        page_headers("http://127.0.0.1:51236", "127.0.0.1:51235"),
+        page_headers("http://evil.example:51235", "evil.example:51235"),
+        page_headers("null", "127.0.0.1:51235"),
+    ];
+    for seed in 1..=150_u64 {
+        let (state, authority) = fixture(MembershipRole::Admin);
+        *authority.proof_expires_at.lock().unwrap() = None;
+        {
+            let mut snapshot = authority.snapshot.lock().unwrap();
+            snapshot.credential = Credential::new(
+                CredentialId::new("credential").unwrap(),
+                PrincipalId::new("principal").unwrap(),
+                OrganizationId::new("organization").unwrap(),
+                AudienceId::new("gateway").unwrap(),
+                100,
+                None,
+                vec![],
+            )
+            .unwrap();
+            snapshot.origin = test_product_origin(&snapshot.credential);
+        }
+        let admin = Arc::new(IssuingAdmin::default());
+        let state = state
+            .with_browser_sessions(Arc::new(MemorySessions::default()))
+            .with_admin(admin.clone());
+        let mut random = Seeded(seed.wrapping_mul(0x9E37_79B9_7F4A_7C15));
+        let mut now = 100_u64;
+        let mut codes = Vec::new();
+        let mut model: Vec<ModelCode> = Vec::new();
+        let mut sessions = 0_usize;
+        for _ in 0..60 {
+            match random.below(4) {
+                0 => {
+                    let code = entrypoint::new_login_code().unwrap();
+                    let waiting = model
+                        .iter()
+                        .filter(|each| !each.spent && now < each.expires_at)
+                        .count();
+                    let minted = state.browser.login_codes.mint(
+                        &code,
+                        now,
+                        login_grant(&format!("browser-{}", codes.len())),
+                    );
+                    if waiting >= LOGIN_CODE_CAPACITY {
+                        assert_eq!(minted, Err(LoginCodeRefusal::TooMany), "seed {seed}");
+                    } else {
+                        assert_eq!(minted, Ok(now + LOGIN_CODE_SECONDS), "seed {seed}");
+                        codes.push(code);
+                        model.push(ModelCode {
+                            expires_at: now + LOGIN_CODE_SECONDS,
+                            spent: false,
+                        });
+                    }
+                }
+                1 if !codes.is_empty() => {
+                    let pick = random.below(codes.len() as u64) as usize;
+                    let headers = refused[random.below(refused.len() as u64) as usize].clone();
+                    let status = entrypoint::claim(
+                        State(state.clone()),
+                        headers,
+                        claim_body(&codes[pick]),
+                    )
+                    .await
+                    .status();
+                    assert_eq!(status, StatusCode::FORBIDDEN, "seed {seed}");
+                }
+                2 if !codes.is_empty() => {
+                    let pick = random.below(codes.len() as u64) as usize;
+                    authority.now.store(now, Ordering::SeqCst);
+                    let claimed = entrypoint::claim(
+                        State(state.clone()),
+                        ours.clone(),
+                        claim_body(&codes[pick]),
+                    )
+                    .await;
+                    let expected = &mut model[pick];
+                    if !expected.spent && now < expected.expires_at {
+                        assert_eq!(claimed.status(), StatusCode::NO_CONTENT, "seed {seed}");
+                        let cookie = claimed.headers()[header::SET_COOKIE].to_str().unwrap();
+                        assert!(cookie.starts_with("nessa-local-session-51235="), "seed {seed}");
+                        sessions += 1;
+                    } else {
+                        assert_eq!(claimed.status(), StatusCode::UNAUTHORIZED, "seed {seed}");
+                        assert!(claimed.headers().get(header::SET_COOKIE).is_none());
+                    }
+                    expected.spent = true;
+                }
+                _ => now += random.below(LOGIN_CODE_SECONDS),
+            }
+            let issued = admin.issued.lock().unwrap();
+            assert_eq!(issued.len(), sessions, "seed {seed}");
+            let mut ids: Vec<_> = issued.iter().map(|each| each.credential_id.clone()).collect();
+            ids.sort();
+            ids.dedup();
+            assert_eq!(ids.len(), sessions, "seed {seed}: one session per code");
+        }
+    }
 }
