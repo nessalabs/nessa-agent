@@ -613,8 +613,8 @@ impl TerminalHub {
             if !already_ended {
                 self.ended(&session.id, *status, session.program_status.clone());
             }
-        } else if let Some(status) = &session.program_status {
-            self.program_status_changed(&session.id, Some(status.clone()));
+        } else {
+            self.program_status_changed(&session.id, session.program_status.clone());
         }
         self.apply_resume(&session.id, session);
         self.apply_recorded_fit(session);

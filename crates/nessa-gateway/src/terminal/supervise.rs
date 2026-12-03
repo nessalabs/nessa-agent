@@ -5,7 +5,7 @@ use super::{
     TerminalSignal, ViewKey,
 };
 use crate::timer::clock;
-use std::collections::{HashMap, VecDeque};
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::io::BufReader;
 use std::os::unix::net::UnixStream;
 use std::path::PathBuf;
@@ -34,6 +34,7 @@ enum Phase {
 struct LiveSession {
     events: Arc<dyn EngineEvents>,
     views: HashMap<ViewKey, mpsc::Sender<TerminalSignal>>,
+    redraw_pending: HashSet<ViewKey>,
 }
 
 struct OpenWait {
@@ -118,6 +119,7 @@ impl Mailbox {
         true
     }
 
+    #[cfg(test)]
     fn try_push(&self, message: HelperMessage) -> bool {
         let mut queues = self.lock();
         if queues.closed || queues.data.len() >= DATA_QUEUE {
@@ -383,6 +385,7 @@ impl TerminalEngine for SupervisedEngine {
                 LiveSession {
                     events,
                     views: HashMap::new(),
+                    redraw_pending: HashSet::new(),
                 },
             );
             state.pending.insert(id.to_owned(), Arc::clone(&pending));
@@ -507,6 +510,7 @@ impl TerminalEngine for SupervisedEngine {
             LiveSession {
                 events,
                 views: HashMap::new(),
+                redraw_pending: HashSet::new(),
             },
         );
         Ok(Box::new(RemoteTerminal {
@@ -598,23 +602,48 @@ impl RunningTerminal for RemoteTerminal {
                 Ok(())
             }
             Outgoing::Data(message) => self.supervisor.enqueue_frames(vec![message]),
-            Outgoing::Attach { message, key, out } => {
-                self.supervisor.enqueue_frames(vec![message])?;
-                let mut state = self.supervisor.lock();
-                if let Some(session) = state.sessions.get_mut(&self.id) {
-                    session.views.insert(key, out);
-                }
-                Ok(())
-            }
+            Outgoing::Attach { message, key, out } => self.register_attach(message, key, out),
             Outgoing::Detach { message, key } => {
                 self.supervisor.enqueue_frames(vec![message])?;
                 let mut state = self.supervisor.lock();
                 if let Some(session) = state.sessions.get_mut(&self.id) {
                     session.views.remove(&key);
+                    session.redraw_pending.remove(&key);
                 }
                 Ok(())
             }
         }
+    }
+}
+
+impl RemoteTerminal {
+    fn register_attach(
+        &self,
+        message: HelperMessage,
+        key: super::ViewKey,
+        out: mpsc::Sender<TerminalSignal>,
+    ) -> Result<(), TerminalError> {
+        {
+            let mut state = self.supervisor.lock();
+            let Some(session) = state.sessions.get_mut(&self.id) else {
+                return Err(TerminalError::Unavailable);
+            };
+            session.views.insert(key.clone(), out.clone());
+        }
+        if let Err(error) = self.supervisor.enqueue_frames(vec![message]) {
+            let mut state = self.supervisor.lock();
+            if let Some(session) = state.sessions.get_mut(&self.id) {
+                if session
+                    .views
+                    .get(&key)
+                    .is_some_and(|held| held.same_channel(&out))
+                {
+                    session.views.remove(&key);
+                }
+            }
+            return Err(error);
+        }
+        Ok(())
     }
 }
 
@@ -1046,13 +1075,6 @@ impl Supervisor {
             .is_some_and(|writer| writer.push_control(message))
     }
 
-    fn try_send(&self, message: HelperMessage) -> bool {
-        self.lock()
-            .writer
-            .as_ref()
-            .is_some_and(|writer| writer.try_push(message))
-    }
-
     fn enqueue_frames(&self, messages: Vec<HelperMessage>) -> Result<(), TerminalError> {
         let Some(writer) = self.lock().writer.clone() else {
             return Err(TerminalError::Unavailable);
@@ -1275,6 +1297,7 @@ impl Supervisor {
                 for message in replay {
                     self.push_control(message);
                 }
+                self.flush_redraws();
                 if let Some(described) = described {
                     let hook = self
                         .adopt
@@ -1391,6 +1414,66 @@ impl Supervisor {
         }
     }
 
+    fn note_saturated(&self, id: String, connection: u64, view: String) {
+        let key = ViewKey { connection, view };
+        let message = HelperMessage::Saturated {
+            id: id.clone(),
+            connection: key.connection,
+            view: key.view.clone(),
+        };
+        if self.push_control(message) {
+            let mut state = self.lock();
+            if let Some(session) = state.sessions.get_mut(&id) {
+                session.redraw_pending.remove(&key);
+            }
+            return;
+        }
+        let mut state = self.lock();
+        if let Some(session) = state.sessions.get_mut(&id) {
+            session.redraw_pending.insert(key);
+        }
+    }
+
+    fn flush_redraws(&self) {
+        let pending: Vec<HelperMessage> = {
+            let mut state = self.lock();
+            let mut messages = Vec::new();
+            for (id, session) in &mut state.sessions {
+                for key in session.redraw_pending.drain() {
+                    messages.push(HelperMessage::Saturated {
+                        id: id.clone(),
+                        connection: key.connection,
+                        view: key.view,
+                    });
+                }
+            }
+            messages
+        };
+        let mut failed = Vec::new();
+        for message in pending {
+            if !self.push_control(message.clone()) {
+                failed.push(message);
+            }
+        }
+        if failed.is_empty() {
+            return;
+        }
+        let mut state = self.lock();
+        for message in failed {
+            let HelperMessage::Saturated {
+                id,
+                connection,
+                view,
+            } = message
+            else {
+                continue;
+            };
+            if let Some(session) = state.sessions.get_mut(&id) {
+                session.redraw_pending.insert(ViewKey { connection, view });
+            }
+        }
+    }
+
     fn deliver_output(
         &self,
         generation: u64,
@@ -1399,6 +1482,7 @@ impl Supervisor {
         view: String,
         messages: Vec<serde_json::Value>,
     ) {
+        let _ = generation;
         let sender = {
             let state = self.lock();
             let key = ViewKey {
@@ -1420,12 +1504,7 @@ impl Supervisor {
                 message: serde_json::to_string(&message).unwrap_or_default(),
             };
             if sender.try_send(signal).is_err() {
-                self.try_send(HelperMessage::Saturated {
-                    id,
-                    connection,
-                    view,
-                });
-                let _ = generation;
+                self.note_saturated(id, connection, view);
                 return;
             }
         }
@@ -1598,5 +1677,208 @@ mod input_queue {
         assert!(kinds[..attach_at].iter().all(|kind| *kind == "input"));
         mailbox.close();
         assert!(!mailbox.push_inputs(vec![attach(), resize()], true));
+    }
+}
+
+#[cfg(test)]
+mod delivery {
+    use super::{
+        EngineCommand, EngineEvents, HelperMessage, LiveSession, Mailbox, Phase, RemoteTerminal,
+        RunningTerminal, SupervisedEngine, SystemHelper, TerminalError, TerminalSignal, ViewKey,
+        DATA_QUEUE,
+    };
+    use crate::terminal::ProgramStatus;
+    use crate::timer::clock;
+    use std::collections::{HashMap, HashSet};
+    use std::path::PathBuf;
+    use std::sync::atomic::AtomicU32;
+    use std::sync::Arc;
+    use std::time::Duration;
+    use tokio::sync::mpsc;
+
+    struct Idle;
+
+    impl EngineEvents for Idle {
+        fn exited(&self, _: &str, _: Option<i32>, _: Option<ProgramStatus>) {}
+        fn thread_ended(&self, _: &str) {}
+        fn program_status(&self, _: &str, _: Option<ProgramStatus>) {}
+    }
+
+    fn ready_session() -> (Arc<SupervisedEngine>, Arc<Mailbox>) {
+        let engine = SupervisedEngine::start_supervisor(
+            PathBuf::from("/tmp/nessa-terminal-delivery"),
+            PathBuf::from("/tmp/nessa-terminal-helper"),
+            Arc::new(SystemHelper),
+            false,
+            Arc::new(AtomicU32::new(0)),
+        );
+        let mailbox = Arc::new(Mailbox::new());
+        {
+            let mut state = engine.supervisor.lock();
+            state.phase = Phase::Ready;
+            state.writer = Some(Arc::clone(&mailbox));
+            state.sessions.insert(
+                "t".into(),
+                LiveSession {
+                    events: Arc::new(Idle),
+                    views: HashMap::new(),
+                    redraw_pending: HashSet::new(),
+                },
+            );
+        }
+        (engine, mailbox)
+    }
+
+    fn pad() -> HelperMessage {
+        HelperMessage::Input {
+            id: "t".into(),
+            bytes: b"pad".to_vec(),
+        }
+    }
+
+    #[test]
+    fn an_attach_whose_initial_output_arrives_before_the_caller_continues_still_reaches_the_view() {
+        let (engine, mailbox) = ready_session();
+        for _ in 0..DATA_QUEUE {
+            assert!(mailbox.try_push(pad()));
+        }
+        let (out, mut incoming) = mpsc::channel(4);
+        let key = ViewKey {
+            connection: 7,
+            view: "pane".into(),
+        };
+        let watching = Arc::clone(&engine.supervisor);
+        let freeing = Arc::clone(&mailbox);
+        let waiter = std::thread::spawn(move || {
+            let deadline = clock::os::now() + Duration::from_secs(2);
+            loop {
+                let registered = watching.lock().sessions.get("t").is_some_and(|session| {
+                    session.views.contains_key(&ViewKey {
+                        connection: 7,
+                        view: "pane".into(),
+                    })
+                });
+                if registered {
+                    break;
+                }
+                assert!(
+                    clock::os::now() < deadline,
+                    "destination was not registered"
+                );
+                std::thread::yield_now();
+            }
+            watching.deliver_output(
+                0,
+                "t".into(),
+                7,
+                "pane".into(),
+                vec![serde_json::json!({"seq": 1})],
+            );
+            assert!(freeing.recv().is_some());
+        });
+        let remote = RemoteTerminal {
+            id: "t".into(),
+            supervisor: Arc::clone(&engine.supervisor),
+        };
+        remote
+            .send(EngineCommand::Attach {
+                key: key.clone(),
+                out,
+            })
+            .unwrap();
+        waiter.join().unwrap();
+        match incoming.try_recv() {
+            Ok(TerminalSignal::Output {
+                view_id, message, ..
+            }) => {
+                assert_eq!(view_id, "pane");
+                assert!(message.contains("seq"));
+            }
+            other => panic!("initial frame was dropped: {other:?}"),
+        }
+        assert!(engine
+            .supervisor
+            .lock()
+            .sessions
+            .get("t")
+            .unwrap()
+            .views
+            .contains_key(&key));
+    }
+
+    #[test]
+    fn a_rejected_attach_enqueue_does_not_leave_that_view_registered() {
+        let (engine, mailbox) = ready_session();
+        mailbox.close();
+        let (out, _incoming) = mpsc::channel(1);
+        let key = ViewKey {
+            connection: 7,
+            view: "pane".into(),
+        };
+        let remote = RemoteTerminal {
+            id: "t".into(),
+            supervisor: Arc::clone(&engine.supervisor),
+        };
+        assert!(matches!(
+            remote.send(EngineCommand::Attach {
+                key: key.clone(),
+                out
+            }),
+            Err(TerminalError::Unavailable)
+        ));
+        assert!(!engine
+            .supervisor
+            .lock()
+            .sessions
+            .get("t")
+            .unwrap()
+            .views
+            .contains_key(&key));
+    }
+
+    #[test]
+    fn a_saturated_redraw_is_not_lost_when_the_data_queue_is_full() {
+        let (engine, mailbox) = ready_session();
+        let (out, _incoming) = mpsc::channel(1);
+        assert!(out.try_send(TerminalSignal::Listed).is_ok());
+        let key = ViewKey {
+            connection: 7,
+            view: "pane".into(),
+        };
+        engine
+            .supervisor
+            .lock()
+            .sessions
+            .get_mut("t")
+            .unwrap()
+            .views
+            .insert(key, out);
+        for _ in 0..DATA_QUEUE {
+            assert!(mailbox.try_push(pad()));
+        }
+        engine.supervisor.deliver_output(
+            0,
+            "t".into(),
+            7,
+            "pane".into(),
+            vec![serde_json::json!({"seq": 2})],
+        );
+        assert!(mailbox.lock().control.iter().any(|message| matches!(
+            message,
+            HelperMessage::Saturated { view, .. } if view == "pane"
+        )));
+        assert!(mailbox
+            .lock()
+            .data
+            .iter()
+            .all(|message| matches!(message, HelperMessage::Input { .. })));
+        assert!(engine
+            .supervisor
+            .lock()
+            .sessions
+            .get("t")
+            .unwrap()
+            .redraw_pending
+            .is_empty());
     }
 }

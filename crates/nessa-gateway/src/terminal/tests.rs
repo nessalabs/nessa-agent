@@ -1116,6 +1116,46 @@ fn an_inventory_snapshot_registers_rows_before_resume_starts_anything() {
 }
 
 #[test]
+fn a_cleared_program_status_is_gone_after_the_next_inventory() {
+    let mut session = described(
+        "t_live",
+        ipc::SessionLife::Running,
+        ipc::InventoryResume::Unset,
+    );
+    session.program_status = Some(ProgramStatus {
+        state: ProgramStatusState::Working,
+        kind: None,
+        progress: None,
+        app: Some("nvim".into()),
+        title: None,
+        msg: None,
+    });
+    let engine = Arc::new(SnapshotEngine {
+        sessions: Mutex::new(vec![session.clone()]),
+        omitted: Mutex::new(Vec::new()),
+        starts: std::sync::atomic::AtomicUsize::new(0),
+        hook: Mutex::new(None),
+        refuse_rename: std::sync::atomic::AtomicBool::new(false),
+        refuse_forget: std::sync::atomic::AtomicBool::new(false),
+        retain: std::sync::atomic::AtomicBool::new(true),
+        refuse_retention: std::sync::atomic::AtomicBool::new(false),
+    });
+    let hub = TerminalHub::new(Some(engine.clone()), Arc::new(Fixed));
+    let hook = engine.hook.lock().unwrap().clone().unwrap();
+    hook(vec![session.clone()], Vec::new());
+    assert_eq!(
+        hub.list(&owner("ana"))[0]
+            .program_status
+            .as_ref()
+            .map(|status| status.status.state),
+        Some(ProgramStatusState::Working)
+    );
+    session.program_status = None;
+    hook(vec![session], Vec::new());
+    assert_eq!(hub.list(&owner("ana"))[0].program_status, None);
+}
+
+#[test]
 fn a_later_snapshot_replaces_the_size_and_the_title() {
     let mut session = described(
         "t_live",

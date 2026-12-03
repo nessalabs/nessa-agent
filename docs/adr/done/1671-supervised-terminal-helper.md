@@ -148,9 +148,14 @@ bounded by the same open wait, unless that wait would stall a
 current-thread runtime worker, in which case the paste is rejected. A
 wait that ends without room fails the call. A closed writer is a failure.
 Attach, detach, resize, and history are the same delivery: the call
-fails unless the frame is queued, and the view and the cached size change
-only after that. They stay on the data queue, behind input already
-queued. Views belong to the server.
+fails unless the frame is queued, and the hub's view and the cached size
+change only after that. The output destination is registered before an
+`Attach` can be taken by the writer, and it is removed if that frame is
+not queued. The supervisor lock is not held while waiting for room. They
+stay on the data queue, behind input already queued. A frame the view
+cannot take asks the helper to redraw. That request goes on the control
+queue, which is not bounded by input. If the writer is gone, the request
+stays until a writer can take it. Views belong to the server.
 After the inventory is complete the server sends `Attach` again for every
 view it still holds.
 
@@ -185,7 +190,9 @@ The helper writes `spec.identity.title` before it reports the rename. The
 server changes the row, and the saved resume file, only after that report.
 A rename the record did not take leaves both. The snapshot copies the
 spec, so the next server adopts the size and the title the session has
-now. Nothing is queued on the socket to replay a resize or a rename the
+now. It also copies program status. A described session whose status is
+empty had that status cleared. Reconciling the row copies the empty
+value. Nothing is queued on the socket to replay a resize or a rename the
 record already holds.
 
 An inventory row whose program has already exited is the program-exit row.
@@ -307,7 +314,7 @@ does not adopt it. A server exit is not that loss.
 | H3 | Ready | `Open` | Session Starting | The model and the 7501 scanner are created only in the helper. Cedar already allowed the person |
 | H4 | Session Starting | `Opened` | Running | The gateway does not keep the process id. Only this thread writes query replies |
 | H5 | Running | Input, resize, history, a second view | Running | `Resize` is sent for the size owner's fit, including a later box change. The helper records that size when the pump takes it. Frames stay row frames, 16 ms / 48 KiB |
-| H6 | Running | View queue cannot take the batch, or the socket would block | Running | That view's unsent batch stays. The next tick sends a full frame. `saturated` is sent only when `try_send` fails. The pump does not block |
+| H6 | Running | View queue cannot take the batch, or the socket would block | Running | That view's unsent batch stays. The next tick sends a full frame. The redraw request is sent on the control queue when the view cannot take the batch. If the writer is gone, the request stays until a writer can take it. The pump does not block |
 | H7 | Running | Program exits | Ended | Views get `Exit`. Guardian reaps the shell. A resume record is dropped unless the gateway is freezing |
 | H8 | Running | Caught panic in `drive` | Ended | Hub is told, views get `Error` and `Exit`, then `finish()` runs. Helper stays Ready |
 | H9 | Ready, session Running | Helper `SIGKILL` or abort | Crashed, session Ended | The list watch is the ended state a view is guaranteed. `Error` and `Exit` are `try_send`s and may be dropped. The server stays up. Guardian sweeps. The gateway signals no shell. The next helper's inventory is empty |
@@ -324,7 +331,7 @@ does not adopt it. A server exit is not that loss.
 | H20 | Detached | Save, forget, status, or exit | Detached | The helper record changes. Nothing is queued on a socket that has no reader |
 | H21 | Detached | Next server accepts | Starting | `Ready`, then snapshot pages, then the outbox. A later event follows the snapshot |
 | H22 | Starting, last inventory page | Rows registered | Ready | A described id is a row before the next frame is read. An omitted id is held and is not started. `resume_saved` has not run yet |
-| H23 | Ready, socket dropped, same server | Inventory complete | Ready | Views this server still has are attached again. A row that already existed is reconciled from the snapshot before ready is signaled. A started row the snapshot neither describes nor omits is gone |
+| H23 | Ready, socket dropped, same server | Inventory complete | Ready | Views this server still has are attached again. A row that already existed is reconciled from the snapshot before ready is signaled, including a program status the record cleared. A started row the snapshot neither describes nor omits is gone |
 | H24 | Ready, or the socket is being replaced | Person closes a session | Row stays, or the row is gone | The row is gone only after the helper record no longer has the session. A close the record did not take fails and leaves the row |
 | H25 | Ready, program has a saved command | Person forgets it | File stays, or the file is gone | The file is removed only after the helper record says `Forgotten`. A forget the record did not take leaves the file |
 | H26 | Session starting | The program exits before the pump is stored | Exited on the record | The snapshot says exited. Storing the pump does not put `Running` back |
@@ -333,7 +340,8 @@ does not adopt it. A server exit is not that loss.
 | H29 | Ready, saved commands, some sessions still on the helper | Resume is turned off | The settings are off. A file remains only when its helper write did not land | Each retained record is `Forgotten` before that file is removed and before the live saved state is cleared. A saved program that is not a helper session has no record to update. Turning resume back on and adopting does not recreate a file the record forgot |
 | H30 | Running | The person pastes | Running, and the paste was queued, or the call failed | Every frame is queued in order. A paste that fits in the data queue is queued entirely or not at all. A full queue waits for room, bounded by the same open wait, except on a current-thread runtime worker, which rejects instead of waiting. A wait that ends without room fails the call. A closed writer fails the call |
 | H31 | Ready, resume off, the helper may not have been told | A program saves, or the socket returns | The save is not a command that comes back | While the helper has recorded that retention is off, a save does not become `Saved`. Turning resume on stores the settings as on only after the helper has been told. Until that tell lands, a snapshot's `Saved` row is not kept. On the next connection, resume still off is written on the helper before that row is kept, and a save recorded before the tell is forgotten |
-| H32 | Running, the data queue is full | Attach, detach, resize, or history | The frame is queued, or the call fails | The view is added and the cached size changes only after the frame is queued. A full queue waits for room, bounded by the same open wait, except on a current-thread runtime worker, which rejects. A rejected resize leaves the cached size, so the same fit is sent again. The frame stays behind input already queued |
+| H32 | Running, the data queue is full | Attach, detach, resize, or history | The frame is queued, or the call fails | The output destination is registered before `Attach` can be taken, and removed if the frame is not queued. The hub's view and the cached size change only after the call succeeds. A full queue waits for room, bounded by the same open wait, except on a current-thread runtime worker, which rejects. The wait does not hold the supervisor lock. A rejected resize leaves the cached size, so the same fit is sent again. The frame stays behind input already queued |
+| H33 | Running, the view cannot take a frame | The data queue is also full | The helper is asked to redraw | The redraw request is sent on the control queue. A full data queue does not drop it. If the writer is gone, the request stays until a writer can take it |
 
 ## Invariants
 
@@ -346,7 +354,9 @@ does not adopt it. A server exit is not that loss.
 | A close or a forget the helper record did not take is not success. | The server drops a row only after the record drops the session, or when the snapshot no longer has that id. The server removes a saved file for a live session only after the record says `Forgotten`, including when resume is turned off for every retained session. A saved program that is not a helper session has no record to update. The record exists before the session thread can report, and a later pump store does not mark it running. |
 | A paste is delivered in order or it is not success. | Input frames are queued together when they fit in the data queue. A later frame is not queued after an earlier one was dropped. The call fails when the writer is closed or the frames were not queued. A multi-thread runtime waits off the worker, bounded by the open wait. A current-thread runtime worker rejects instead of waiting. |
 | A save while retention is off does not come back. | The helper stores whether retention is on. While it is off, a save does not become `Saved`, and turning it off forgets the `Saved` records it already has. The server stores settings as on only after the helper has been told. Until that tell lands, a snapshot's `Saved` row is not kept. On the next connection, resume still off is written to the helper before that row is kept. |
-| A data-queue frame the caller treats as done is queued, or the call fails. | Attach, detach, resize, history, and input wait for a slot on the data queue, bounded by the open wait, off a multi-thread worker. A current-thread worker rejects instead of waiting. The view is added and the cached size changes only after the frame is queued. A rejected resize leaves the cached size, so the same fit is sent again. Those frames stay behind input already queued. |
+| A described session's program status is the helper record's, including when it is empty. | Reconciling a running row copies `program_status` whether or not it is present. An empty value clears the status the hub was showing. |
+| A data-queue frame the caller treats as done is queued, or the call fails. | Attach, detach, resize, history, and input wait for a slot on the data queue, bounded by the open wait, off a multi-thread worker. A current-thread worker rejects instead of waiting. The output destination is registered before `Attach` can be taken by the writer, and removed if the frame is not queued. The hub's view and the cached size change only after the call succeeds. A rejected resize leaves the cached size, so the same fit is sent again. Those frames stay behind input already queued. The supervisor lock is not held while waiting for room. |
+| A redraw request is kept until the helper can receive it. | When a view cannot take a frame, `Saturated` is sent on the control queue. A full data queue does not drop it. If the writer is gone, the request stays on the session until a writer can take it. |
 | The snapshot's size and title are the ones the helper last recorded. | `Resize` writes `spec.size` when the pump takes it. `Rename` writes `identity.title` before `Renamed`. Inventory copies `spec`. A new row and a row reconciled from the snapshot take that size and that title. |
 | A rename the helper record did not take is not success. | The server changes the row and the saved file only after `Renamed`. An engine with no helper record reports success, as a close with no record does. |
 | A terminals build installs the helper beside `nessa`. | The headless image copies both into `/usr/local/bin`. The desktop and host assembler copies the helper when it builds with terminals. The server resolves the sibling of its own executable unless `NESSA_TERMINAL_HELPER` names the program. |
@@ -475,6 +485,24 @@ owner.
 - **Commit the view and the cached size, then retry a frame the queue
   refused.** The retry can pass input queued after the refusal, and the
   cached size makes the same fit look unchanged, so it is not sent again.
+- **Treat an empty program status on a described session as "not
+  mentioned."** The inventory field is the helper record. Empty means the
+  status was cleared. Leaving the previous Working or Blocked value in
+  place shows a program state the record no longer has. A third "unknown"
+  state would be a second representation of the same field.
+- **Register the output destination only after `Attach` is queued.** A
+  rejected queue then cannot leave a destination behind, but the writer
+  can take the frame and the helper can send the initial batch before the
+  destination exists. That batch is dropped, and the helper does not send
+  it again.
+- **Hold the supervisor lock while waiting for room in the data queue, so
+  the destination and the frame are published together.** The writer takes
+  a mailbox item and then locks the supervisor. Waiting for room under
+  that lock deadlocks when the queue is full.
+- **Send the redraw request with `try_send` on the data queue.** A full
+  data queue is the case that drops it. The helper has already advanced
+  that view's diff, so later frames are not a full redraw. The control
+  queue is not bounded by input, and the request does not write the PTY.
 
 ## Consequences
 
@@ -530,8 +558,14 @@ the server acknowledged while a middle frame was never queued. Also try
 to falsify a save that arrives while resume is off and is restored when
 resume is turned on, including when the socket was down for that save,
 and an attach or a resize the server committed while the data queue never
-took the frame. Do not review the
+took the frame. Also try to falsify a program status the helper cleared
+while the socket was down and the next inventory left in place, an initial
+frame that arrives after `Attach` is queued and before the caller
+continues and does not reach the view, a rejected attach that leaves the
+destination registered, and a redraw request lost while the data queue is
+full. Do not review the
 size-owner rules except where a reconnect would create a second owner or a
 second model. The state model does not yet check the frame budget, and it
 does not check the recorded size, the recorded title, a bulk forget,
-paste delivery, retention, or attach and resize delivery. The helper tests are that evidence.
+paste delivery, retention, attach and resize delivery, a cleared program
+status, the attach destination, or redraw delivery. The helper tests are that evidence.
