@@ -96,9 +96,7 @@ export function nessaHost(nessa, env, ...args) {
     encoding: "utf8",
     timeout: 300_000,
   })
-  let receipt = null
-  try {
-    receipt = JSON.parse(result.stdout.trim().split("\n").at(-1))
-  } catch {}
+  const last = result.stdout.trim().split("\n").at(-1) ?? ""
+  const receipt = last.startsWith("{") ? JSON.parse(last) : null
   return { receipt, status: result.status, stderr: result.stderr.slice(-2000) }
 }
