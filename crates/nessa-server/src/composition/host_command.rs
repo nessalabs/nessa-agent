@@ -1,6 +1,6 @@
 use crate::core::RunError;
 use crate::host_client::application::Receipt;
-use crate::host_client::entrypoint::arguments::{HostAction, HostInvocation};
+use crate::host_client::entrypoint::arguments::HostInvocation;
 use std::io::Write;
 
 #[cfg(unix)]
@@ -12,6 +12,7 @@ mod compose {
     };
     use crate::host_client::domain::Cause;
     use crate::host_client::entrypoint::arguments::BundleSource;
+    use crate::host_client::entrypoint::arguments::HostAction;
     use crate::host_client::infrastructure::{
         ClockWaits, ConfigSshHosts, FileBundle, GatewayClaims, HostRunLock, LaptopRegistry,
         ProductReady, ReleaseBundle, SshHostLink, SystemBrowser, UnreachableRegistry,
