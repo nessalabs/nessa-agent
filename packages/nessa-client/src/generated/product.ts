@@ -5956,6 +5956,54 @@ export interface PreviewOpenParams {
 }
 /** An answer that carries nothing: the call was done. The terminal view and input methods answer with it. */
 export interface EmptyResult {}
+/** One thing a folder grant allows inside its one folder, through Nessa's directory tools only. read: list folders and read files. write: create or replace files, and only once this computer's owner allows each write. Running commands is never granted: no capability lets a remote turn run a program here. */
+export const DirectoryCapability = { Read: "read", Write: "write" } as const
+export type DirectoryCapability =
+  (typeof DirectoryCapability)[keyof typeof DirectoryCapability]
+/** Grant (directory.share) one paired device or peer gateway one folder on this computer, replacing the folder and capabilities it held. Only this computer's owner shares; a paired session is refused forbidden. While a party holds or held a folder grant, every turn it starts here can use only Nessa's directory tools, inside that folder, and every call is decided by Cedar and recorded. A path that is not an existing folder is refused not_found or not_a_file; a credential with no paired receiver is refused share_target_not_paired. */
+export interface DirectoryShareParams {
+  /** Stable action identifier retained for retries of one logical command. Reused with other values it is refused request_conflict. */
+  requestId: string
+  /** The paired device or peer gateway's credential, as credential.list names it. */
+  credentialId: string
+  /** The folder, as an absolute path on this computer. It is shared by its canonical path. */
+  path: string
+  /** What the grant allows, in any order. */
+  capabilities: DirectoryCapability[]
+}
+/** Result of directory.share. */
+export interface DirectoryShareResult {
+  /** The revision of the folder grant change. */
+  revision: number
+}
+/** Revoke (directory.revoke) the folder a paired device or peer gateway holds. It stays revoked, not ungranted: its later turns here still use only the directory tools, and each is refused. */
+export interface DirectoryRevokeParams {
+  /** Stable action identifier retained for retries of one logical command. Reused with other values it is refused request_conflict. */
+  requestId: string
+  /** The paired device or peer gateway's credential, as credential.list names it. */
+  credentialId: string
+}
+/** Result of directory.revoke. revision is absent when the party held no live folder grant, and nothing changed. */
+export interface DirectoryRevokeResult {
+  /** The revision of the folder grant change. */
+  revision?: number
+}
+/** One party's folder grant: live with its folder and capabilities, or revoked without them. */
+export interface DirectoryGrant {
+  /** The paired receiver the grant is for. */
+  receiverId: string
+  /** The revision of the folder grant change. */
+  revision: number
+  /** The folder's canonical path. Absent once revoked. */
+  path?: string
+  /** What it allows. Empty once revoked. */
+  capabilities: DirectoryCapability[]
+}
+/** Result of directory.grants: every party that holds or held a folder grant on this computer. */
+export interface DirectoryGrantsResult {
+  /** The grants, live and revoked. */
+  grants: DirectoryGrant[]
+}
 export const vmLifetimeSeconds = { minimum: 1, maximum: 4294967295 } as const
 export const maxIssueCountsProjects = 1024 as const
 export const subscriptionLimits = {
@@ -6028,7 +6076,7 @@ export const bounds = {
   maxAppTransferPartBytes: 32768,
   maxPlanSteps: 256,
   maxRequestFrameBytes: 65536,
-  maxReadyMethods: 203,
+  maxReadyMethods: 206,
   maxAuthCredentialCharacters: 16384,
   maxProductClientIdCharacters: 256,
   maxProductSurfaceInstanceCharacters: 256,
@@ -6369,6 +6417,9 @@ export const ProductMethod = {
   ConversationShare: "conversation.share",
   ConversationUnshare: "conversation.unshare",
   ConversationShares: "conversation.shares",
+  DirectoryShare: "directory.share",
+  DirectoryRevoke: "directory.revoke",
+  DirectoryGrants: "directory.grants",
   ConversationPermissionRules: "conversation.permissionRules",
   ConversationRevokePermissionRule: "conversation.revokePermissionRule",
   WorkspacePublish: "workspace.publish",
@@ -6595,6 +6646,9 @@ export const productReadyMethods = [
   "conversation.share",
   "conversation.unshare",
   "conversation.shares",
+  "directory.share",
+  "directory.revoke",
+  "directory.grants",
   "conversation.permissionRules",
   "conversation.revokePermissionRule",
   "workspace.publish",
@@ -6802,6 +6856,9 @@ export const productMethodGrants = {
   "conversation.share": "credential.manage",
   "conversation.unshare": "credential.manage",
   "conversation.shares": "credential.manage",
+  "directory.share": "credential.manage",
+  "directory.revoke": "credential.manage",
+  "directory.grants": "credential.manage",
   "conversation.permissionRules": "conversation.write",
   "conversation.revokePermissionRule": "conversation.write",
   "workspace.publish": "conversation.write",

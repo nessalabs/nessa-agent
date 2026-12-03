@@ -125,6 +125,11 @@ impl DirectoryCapabilities {
         }
     }
 
+    /// The read (1), write (2) and exec (4) bits.
+    pub fn bits(self) -> u8 {
+        self.0
+    }
+
     pub(crate) fn facts(self) -> [bool; 3] {
         [self.0 & 1 != 0, self.0 & 2 != 0, self.0 & 4 != 0]
     }
@@ -227,17 +232,28 @@ impl DirectoryGrant {
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct InvalidDirectoryGrant;
 
-/// Grant lifecycle facts. Never holding a grant differs from revocation.
+/// What a subject that once held a directory grant holds now. A subject that
+/// never held one has no constraint (`Option::None`); a revoked one keeps
+/// its constraint, so it is never treated as one that never held a grant.
 #[derive(Clone, Debug, Eq, PartialEq)]
-pub enum DirectoryGrantState {
-    Absent,
+pub enum DirectoryConstraint {
     Live {
+        resource: DirectoryResource,
         grant: DirectoryGrant,
         revision: i64,
     },
     Revoked {
         revision: i64,
     },
+}
+
+impl DirectoryConstraint {
+    /// The grant change that set this state.
+    pub fn revision(&self) -> i64 {
+        match self {
+            Self::Live { revision, .. } | Self::Revoked { revision } => *revision,
+        }
+    }
 }
 
 #[cfg(test)]

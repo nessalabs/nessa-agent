@@ -213,7 +213,7 @@ policy engine, a new crate, or a grant-by-list.
 | `policy_revision` | Stays, under the name grant epoch. |
 | `paired.peer_gateway` | Not in this build's Cedar policies. `grant.comment` and `grant.drive` require the capability. A gateway principal is admitted by that capability. Startup does not delete the id out of an older conversation file. An older grant store is refused whole. That refusal does not open or delete the conversation file. |
 | A stored Drive role that a peer cannot use | `conversation.share` asks those permits before it writes. A denial writes nothing and returns the policy ids. The use case does not match a gateway principal on its own. The same permits deny a hand-built row at admission. |
-| `share_grants` key `(receiver_id, conversation_id)` | This build writes `(subject_kind, subject_id, resource_kind, resource_id)`. A paired device or gateway uses subject kind `receiver` and its receiver id, so two devices of one owner stay two rows. An integration or a later agent uses subject kind `principal`. One integration principal has one active webhook registration. The same-person link is not the subject. The directory slice does not change the key. A directory resource and its marker are minted once, and later subject grants on that same directory reuse that resource id. The grant store is its own file. A grant store at any other version is refused and not rewritten. Old `share_grants` rows left in the conversation file are not read and are not migrated. Refusing or deleting the grant store leaves conversations, deletions, and summaries in place. |
+| `share_grants` key `(receiver_id, conversation_id)` | This build writes `(subject_kind, subject_id, resource_kind, resource_id)`. A paired device or gateway uses subject kind `receiver` and its receiver id, so two devices of one owner stay two rows. An integration or a later agent uses subject kind `principal`. One integration principal has one active webhook registration. The same-person link is not the subject. The directory slice does not change the key. A directory resource is minted once per `(environment, canonical path)`, and later subject grants on that same directory reuse it; there is no marker file. The grant store is its own file. A grant store at any other version is refused and not rewritten. Old `share_grants` rows left in the conversation file are not read and are not migrated. Refusing or deleting the grant store leaves conversations, deletions, and summaries in place. |
 | Credential `conversation.read`, `conversation.write`, `environment.serve` | Stay. They say whether this credential may read, may be the conversation authority, or may serve. They do not name a conversation or a directory. `hold.peer` stays as written. |
 | `grants.json` on the environment | Stays on that machine, so the gateway cannot widen it. The same capability and constraint words. `domain::unwritten` stays the default facts (an absent ssh entry is the host's own set; an absent dialed gateway is empty). |
 | Gateway `denyPrograms` / `allowPrograms` | Stay the host's own program list in `commands.cedar`. A grant's command rules are a further constraint, deny wins. |
@@ -251,60 +251,32 @@ hooks are not allowed to answer first.
 
 ## Directory resource and command rules
 
-The resource is one canonical directory in an environment the grantor
-enforces. The environment is this gateway's own machine, a remote
-environment it already leases over SSH or a paired connection, or a cloud
-environment a later agent slice will run. Marker states are the directory
-binding table in [Lifecycles](#lifecycles). This section does not add a
-binding state. The decision is one directory
-resource, minted once, with one marker. The resource id is not the path.
-The resource row stores the environment, the canonical path, and a
-directory binding. The binding is 32 random bytes. The environment, the
-canonical path, and those bytes are the identity a share checks. Share
-reads `.nessa-binding` through a directory handle on the path being
-shared. Share writes the file only when it is absent, with a create that
-leaves an existing file unchanged, then commits the resource row for this
-environment and this canonical path, then the grant. When the file is
-present and a resource already stores those bytes for this same
-environment and canonical path, share attaches the subject grant to that
-resource id and does not rewrite the file. When the file is present and
-no resource stores those bytes, share reads at most 33 bytes. Exactly 32
-bytes and no further byte are adopted for this path, and the file is not
-rewritten. Any other size, or a read that fails, is refused: no resource
-is minted, no grant is attached, and the file is not rewritten or migrated. When the bytes equal a resource stored for a
-different environment or a different canonical path, share refuses. It
-writes no grant, and it does not rewrite or delete the file. The existing
-resource stays on its stored path. Binding bytes alone do not attach a
-grant. If the resource commit fails, and this attempt created the file
-and no committed resource stores that binding, the grant store records
-cleanup-pending for that path. That write does not claim the file is
-absent. The unlink and its audit commit as later writes. A failed unlink
-leaves the file. A failed audit leaves the gap and does not restore the
-file. A share of that path does not adopt it while cleanup-pending names
-it. A failed grant commit leaves the marker and every grant already
-stored. A second subject on the same directory gets another grant row for
-the same resource id. The first subject's grant stays, and the marker
-bytes stay. The first open reads `.nessa-binding` through a directory
-handle on the resource's stored path in its environment. A missing root,
-a missing marker, or different bytes refuse the use and revoke the grants
-for that resource. A directory created later at the same path has no
-marker, so it does not receive those grants. That holds when the
-filesystem reuses the device and inode numbers of the deleted directory.
-Copying `.nessa-binding` into another directory does not make that
-directory this resource. The share is refused. No operating-system
-generation is added. The reuse test creates
-a new directory at the same path, on a filesystem that reuses device and
-inode numbers, and does not copy the marker. The open is refused and the
-grants are revoked. The no-follow walk starts from the handle whose
-marker matched. `read` lists and reads named paths under that directory.
-`write` creates and edits named paths under it. The marker file is refused
-to `read`, `write`, and `exec`, including a sandboxed command. The check
-is the directory entry the filesystem opens, so a case-folded alias of
-`.nessa-binding` is that same file. The grantor's open is the reader of
-that file. `exec` is admitted only when the process cannot open the marker
-file at all, including such an alias. A profile that exposes that name is
-refused `exec`. An allowed program cannot read,
-unlink, or rewrite the marker.
+The resource is one canonical directory on this computer: the laptop's
+own Cedar is the only decider, and its owner the only grantor
+([directory grants](../state/services/gateway/directory-grants.md) is the
+model). There is no marker file. The identity is the stored
+`(environment, canonical path)` pair, minted once in the grant store
+(`access-grants/directory-grants.sqlite3`), and a second subject on the
+same folder gets another grant on that one resource. A folder deleted and
+made again at the same path is the same resource: the grant names the
+path the owner chose, not an inode. A subject holds one folder at a time;
+sharing another replaces it. Revoking keeps the subject constrained
+(`DirectoryConstraint::Revoked`), so its later turns are refused, not
+returned to the ungranted state. The grant is not published in the peer
+grant log: no other gateway replays it, so no `resource_kind` or receiver
+tombstone is needed for it.
+
+Every allow or deny comes from `DirectoryAccess::decide_and_audit`, which
+asks Cedar and writes the decision record before answering, under the
+subject's read guard; share and revoke take the write guard, so neither
+lands between a decision and its effect. A record the store cannot take is
+kept (bounded) and written on the next use, and that call is refused.
+A constrained subject's turn can use only Nessa's directory tools
+(`directory_list`, `directory_read`, `directory_write` on `nessa-agents`);
+every other tool it asks for is refused and recorded, and a call the
+harness ran without asking is recorded after the turn. Each `write` is
+asked of this computer's owner first, as a tool review only the owner can
+allow.
 The environment walks from a directory handle on the granted directory,
 and opens each component no-follow against the parent handle: publish, a
 file tool that names a path, and the working directory of a command. A
@@ -932,8 +904,7 @@ that names it commit in the same write. A non-terminal in-flight row is
 reconciled by the live sender when the next read or write of that store
 succeeds. Restart uses that same reconciler. Process exit is not the
 reconciler. Every effect still owed after another store committed is that
-same gap, including a registration stop, a marker unlink, and that
-unlink's audit. The next write of the owing store finishes it while the
+same gap, including a registration stop. The next write of the owing store finishes it while the
 process stays up, and it does not wait for an unrelated row. A retained
 log has a ceiling. A terminal row is deleted only after its audit has
 committed. A nonterminal webhook backlog has that same ceiling. At the
@@ -943,9 +914,8 @@ position. A mismatch of any of those fields is reset-required rather than
 a cursor that is behind. An equal subset is not same scope. The conversation
 store and the outbox are not one store, so the outbox scan fills the gap
 between them. The snapshot pin stays process memory. Each incomplete grant
-prefix is one staging page of at most 64 KiB and is not the replica. A
-pre-existing binding marker is read with a fixed bound, and any other
-length is refused. X2 names the rows.
+prefix is one staging page of at most 64 KiB and is not the replica. X2
+names the rows.
 
 ### Grant
 
@@ -985,7 +955,6 @@ decision.
 | G-unlink | link present or initial insertion still owed | `credential.revoke`, credential expiry, or enrollment revoke | The evidence names the exact enrollment credential, and its removal has no committed receipt | That credential's link absent. Grant rows stay. A later credential does not inherit it. | The owner, or expiry | Only that credential's link is removed, if present; another credential's link stays. The removal receipt commits even if the initial insertion never did. The credential store commits first: credential revoke, or the phase `Revoked` for enrollment revoke. This removal commits next. A failure of that next write, while the process stays up, is G-unlink-retry. A crash between them is C-G-unlink. | Target the gateway principal, before that credential's person link or absent, after absent, cause credential revoked, expired, or enrollment revoked, initiator the owner or expiry |
 | G-unlink-retry | credential revoked or expired, or phase `Revoked`, and the removal receipt is still owed | The next successful write of the grant store, live or on restart | The evidence names that exact enrollment credential. A new enrollment of that gateway key is refused until this removal commits. | That credential's link absent. A later credential does not inherit it. | The live process, or restart | Only that credential's link is removed in this write, if present; its receipt commits in either case. No new link is written. P-active does not commit while the old removal remains owed. | Target the gateway principal, before that credential's person link or absent, after absent, cause credential revoked, expired, or enrollment revoked, initiator the owner or expiry. The live process or restart is the writer, not a new initiator. |
 | G-cred | active | `credential.revoke` or a read that derives expiry | The credential is the one that subject uses. Nothing runs at `expires_at`. This row does not stop the registration. | active, same epoch | The owner, or the reader that derived expiry | Nothing on the grant row | None on the grant row. W-observe records an expiry reader. W-cred or W-issue-expired records the stop and copies that initiator. |
-| G-marker | active | Directory open finds a missing root, a missing marker, or different bytes | The grant's resource is that directory resource | absent | The open | Every grant for that resource is removed. Each receiver subject's grant log gets a tombstone in this same write. The cause and the audit-failure rule are D-open-bad and D-audit-down. | D12. This row does not add a second cause |
 | G-current | grant store at this build's version | Process open | The grant store is this build's version | Open. The process serves that grant store. The conversation metadata file is a different store and is not rewritten by this open. | Startup | Nothing. Startup does not rewrite the grant store. | None |
 | G-refuse-old | grant store at another version | Process open | The version is not this build's, including the previous share shape | Refused. The process does not serve that grant store. Conversations, deletions, and summaries stay in the conversation metadata file. A conversation file at another version stays that file's existing refusal. | Startup | Nothing. Startup does not migrate, does not delete, and does not rewrite the grant store. The owner may copy the grant store aside and delete it. Startup does not delete the conversation metadata file. Old share rows in that file are not read. | Refusal, target the grant store, before the other version, after refused, cause grant store version, initiator startup |
 
@@ -1247,105 +1216,12 @@ not mean a public revoke's subsequent private stop publication acknowledged.
 
 ### Directory binding
 
-**Source of truth.** The directory resource row: environment, minted
-resource id, canonical path, and the 32-byte binding. A share attaches a
-grant only when the stored environment, the stored canonical path, and
-the binding bytes are the directory being shared. Subject grants point
-at that resource id. The binding checked at open is the bytes of
-`.nessa-binding`, read through a directory handle on that stored path.
-A grant row does not store a second binding. Device and inode numbers
-are not a source. Binding bytes alone are not a source.
-
-**Invariants.**
-
-1. **D1.** The resource id is not the path. Open checks the resource's stored environment and canonical path, then the marker bytes. Device and inode numbers are not an identity. A copy of the marker at another path is not this resource. Rows: D-open-ok, D-open-bad, D-prec-marker, D-copy.
-2. **D2.** One binding value is one resource, and the environment and canonical path are part of that identity. A second share of the same directory does not mint another resource. A share at a different environment or path that presents the same bytes is refused. Rows: D-second, D-adopt, D-copy.
-3. **D3.** The marker is created only when the file is absent. A create leaves an existing file unchanged. A later share does not rewrite the marker. Rows: D-create, D-second.
-4. **D4.** A failed grant commit leaves the marker and every grant already stored. Rows: D-grant-fail.
-5. **D5.** The marker is removed only when this attempt created the file and no committed resource stores that binding. The grant store records cleanup-pending first. That write does not claim the file is absent. The unlink and the audit commit later, and each can fail alone. Rows: D-cleanup, D-cleanup-retry, D-cleanup-keep.
-6. **D6.** An orphan marker is adopted only when a bounded read finds exactly 32 bytes and no resource row stores them. The file is not rewritten. Any other size is refused. A path named by cleanup-pending is not adopted. Rows: D-adopt, D-adopt-bad.
-7. **D7.** One share of a directory runs at a time. The lease is the canonical path in that environment, taken after canonicalization. The next share reads the file only after the earlier attempt has committed its resource or D-cleanup-retry has removed the marker that attempt created and that no committed resource stores. Rows: D-lease.
-8. **D8.** Open reads the marker through a directory handle. A missing root, a missing marker, or different bytes refuse the use and revoke every grant for that resource. A directory recreated at the same path, including when device and inode numbers are reused, does not receive the grants. Rows: D-open-ok, D-open-bad.
-9. **D9.** The named-path walk is no-follow from the handle whose marker matched. A component that is `..`, a symlink, or otherwise leaves that directory is refused. Rows: D-walk.
-10. **D10.** The marker file is refused to `read`, `write`, and `exec`. The check is the directory entry the filesystem opens, so a case-folded alias of `.nessa-binding` is that same marker name. A case-sensitive string compare is not the check. The grantor's open is the reader of that file. Grants stay. Rows: D-name.
-11. **D11.** `exec` is admitted only when the process cannot open the marker file at all, including a filesystem-equivalent alias, and every sandbox root is inside the granted directory. A profile that exposes that name is refused `exec`. Sandbox `none` is refused `exec`. A root outside the granted directory is refused `exec`. Rows: D-exec, D-exec-hide, D-exec-none, D-exec-root.
-12. **D12.** A marker mismatch records the resource id, before active, after absent, cause marker missing or marker bytes differ, and the open as initiator. A repeated open keeps that first cause. If the audit sink is unavailable, the grants are still removed, the use is still refused, and the result says the audit was not recorded. The next successful write of the audit sink records that same evidence. Another unavailable sink leaves the gap. Rows: D-open-bad, D-open-again, D-audit-down, D-audit-retry.
-13. **D13.** Copying the marker into another directory is refused. The copied bytes do not attach a grant. This proposal adds no operating-system generation. Rows: D-copy.
-14. **D14.** The binding is 32 bytes. Share reads a pre-existing `.nessa-binding` through the directory handle and stops at 33 bytes. Exactly 32 bytes and no further byte is D-adopt. Empty, short, a 33rd byte, or a read error is D-adopt-bad. The refusal mints no resource, attaches no grant, and does not rewrite the file. There is no migration of a malformed marker. Rows: D-adopt, D-adopt-bad.
-
-| Row | State | Event | Guard | Next state | Who may cause it | Durable write in the same commit | Audit record |
-| --- | --- | --- | --- | --- | --- | --- | --- |
-| D-create | absent, file absent | First share | This attempt holds the directory lease. The create finds the file absent. No resource stores these bytes. | minted, after the resource commit. The grant follows in its own commit. | The owner's share | The file create is not the resource commit. The resource commit stores the environment, the canonical path, and those 32 bytes. The grant commit is the next commit, G-share. A crash between the create and the resource commit is C-D-create. | Target the resource id, before absent, after minted, cause first share, initiator the owner. Written with the resource commit. |
-| D-adopt | absent, file present | Share finds an orphan marker | The bounded read is exactly 32 bytes and no further byte. The read stops at 33 bytes. No resource row stores those bytes. This attempt holds the lease. The path is not named by cleanup-pending. | minted | The owner's share | Commit the resource row for this environment, this canonical path, and those 32 bytes. The file is not rewritten. Then G-share. | Target the resource id, before absent, after minted, cause adopt, initiator the owner |
-| D-adopt-bad | absent, file present | Share finds an orphan marker | The read stops at 33 bytes. It returns anything other than exactly 32 bytes, including a short read, a 33rd byte, or a read error. It does not continue. No resource row stores a binding for this path. This attempt holds the lease. The path is not named by cleanup-pending. | absent. No resource. No grant. | The owner's share | Nothing. The file is not rewritten and not removed. | Refusal, target the path, before no resource, after no resource, cause marker size, initiator the share |
-| D-second | minted | Share to another subject of this same directory | A resource stores that binding, and its stored environment and canonical path are this directory | minted, same marker bytes | The owner's share | Another grant row for the same resource id. No marker write. | The new grant's G-share audit. The first grant is not rewritten. |
-| D-grant-fail | minted | The grant commit fails | The resource commit has already happened | minted. Existing grants stay. | The owner's share | Nothing further. The marker stays. | None for the failed grant. The resource audit from D-create or D-adopt stays. |
-| D-cleanup | absent | The resource commit fails | This attempt created the file. No committed resource stores that binding. | cleanup-pending. The file may still be present. | The owner's share. The lease stays until D-cleanup-retry commits. | The grant store records cleanup-pending: the path, the binding, cause resource commit failed, initiator the share. This write does not claim the file is absent. | None yet. |
-| D-cleanup-retry | cleanup-pending | The next successful filesystem unlink and the next successful audit write, independently, live or on restart | No committed resource stores that binding. This attempt created the file. | The file is absent once the unlink commits. The audit has committed once the sink accepts the original evidence. The pending fact stays until both writes have committed. | The live process, or restart | Remove the marker this attempt created when the unlink commits. The unlink and the audit are not one commit. A failed unlink leaves the file and does not let the audit say absent. A failed audit leaves the gap and does not restore the file. | Target the path, before file created, after file absent only when the unlink has committed, cause resource commit failed, initiator the share. The retrying process is not a new initiator. |
-| D-cleanup-keep | minted | Cleanup runs | A committed resource stores that binding | minted. The file stays. | The owner's share | Nothing | None |
-| D-lease | any | A second share of that canonical directory | A share already holds the lease for that canonical path in that environment | The second share has not read the file yet | The second share waits | None until the lease holder commits its resource or finishes D-cleanup-retry | None until the waiter proceeds |
-| D-open-ok | minted | Open | The directory handle is the resource's stored canonical path in its environment, and that handle's `.nessa-binding` bytes equal the resource binding. A copy at another path is not an open of this resource. | minted | The grantee's use, checked by the grantor | Nothing. The no-follow walk starts from that handle. | None |
-| D-open-bad | minted | Open | The root is missing, the marker is missing, or the bytes differ. Device and inode reuse without the same marker bytes is this guard. | revoked. Every grant for that resource is removed. | The open | Remove those grant rows even when the audit write fails. G-marker writes each receiver tombstone in that removal. See D-audit-down. | Target the resource id, before active, after absent, cause marker missing or marker bytes differ, initiator the open |
-| D-open-again | revoked | A later open finds the same mismatch | A mismatch audit for that resource has already committed. No committed audit takes D-audit-retry, not this row. | revoked. Grants stay absent. | The open | Nothing | None. The first cause stays. |
-| D-audit-down | minted | Open, and the audit sink is unavailable | The same guard as D-open-bad | revoked. The use is refused. The missing audit is D-audit-retry. | The open | The grant rows are still removed. The original mismatch evidence stays for D-audit-retry: resource id, before active, after absent, cause marker missing or marker bytes differ, initiator the open. | No audit record. The refusal says the audit was not recorded. |
-| D-audit-retry | revoked, grants absent, no committed mismatch audit | The next successful write of the audit sink, live or on restart | D-open-bad or D-audit-down already removed the grants. The original mismatch evidence is still known. A later open does not replace that cause. Another unavailable sink does not commit this row. | revoked. The audit record has committed. The use stays refused. | The live process, or restart | The original audit record. No grant row is reinserted. | Target the resource id, before active, after absent, cause marker missing or marker bytes differ, initiator the open. The live process or restart is the writer, not a new initiator. Until this write commits, the refusal says the audit was not recorded. |
-| D-name | minted | `read`, `write`, or `exec` names the marker | The opened directory entry is the marker file, including a filesystem-equivalent alias of `.nessa-binding` such as a case-folded name | minted. Grants stay. | The grantee's use | Nothing | Refusal, cause marker name, initiator the use. The grantor's open remains the reader. |
-| D-walk | minted | A named-path walk | The walk starts from the handle whose marker matched, and opens each component no-follow against the parent handle | minted when every component stays inside. Refused when a component is `..`, a symlink, or otherwise leaves the directory. | The grantee's publish, file tool, or command working directory | Nothing on the resource row | Refusal when the walk leaves, cause path leaves the directory, initiator the use |
-| D-exec | minted | `exec` | The process cannot open the marker file at all, including a filesystem-equivalent alias of `.nessa-binding`. Every sandbox root is inside the granted directory. The name is also refused by D-name. | minted. The process may start. | The grantor, admitting the command | Nothing on the marker | Admission, the sandbox profile applied, initiator the command |
-| D-exec-hide | minted | `exec` | The sandbox can expose the marker file to the process, including a filesystem-equivalent alias and including read-only | minted. `exec` is refused. The process does not start. | The grantor | Nothing | Refusal, cause marker visible to the process, initiator the command |
-| D-exec-none | minted | `exec` | The environment can only run sandbox `none` | minted. `exec` is refused. | The grantor | Nothing | Refusal, cause sandbox none, initiator the command |
-| D-exec-root | minted | `exec` | A sandbox root is outside the granted directory | minted. `exec` is refused. | The grantor | Nothing | Refusal, cause root outside the grant, initiator the command |
-| D-copy | minted | Share of a directory whose environment or canonical path differs | The marker bytes equal a stored binding, and the stored environment or canonical path is not this directory | No grant. The existing resource and its path stay. The file at this path is not rewritten and not removed. No generation is added. | The owner's share | Nothing | Refusal, target the existing resource id and the path offered, before no grant, after no grant, cause binding belongs to another directory, initiator the share |
-
-```mermaid
-sequenceDiagram
-  participant Share
-  participant Marker as Binding file
-  participant Resource as Directory resource
-  participant Grant as Subject grant
-  Share->>Marker: create the file only when it is absent
-  Share->>Resource: commit the resource row
-  Share->>Grant: commit the first grant
-  Share->>Grant: a second subject on that same path attaches to the same resource
-  Note over Marker,Grant: a failed grant commit leaves the marker and the first grant
-  Share->>Marker: open reads the file through the directory handle
-  Marker-->>Grant: missing or different bytes revoke the grants
-```
-
-**Crash.**
-
-| Row | Crash point | On disk | Restart |
-| --- | --- | --- | --- |
-| C-D-create | After the create, before the resource commit | An orphan marker. No resource row. | Restart does not delete the file. The next share of this same path takes D-adopt when that marker is exactly 32 bytes, and D-adopt-bad otherwise. A share of another path that presents the same 32 bytes, once a resource exists, takes D-copy. |
-| C-D-resource | After the resource commit, before the grant commit | Minted resource, marker, no new grant | The next share takes D-second. D-cleanup-keep. |
-| C-D-cleanup | During D-cleanup or D-cleanup-retry, before the unlink and the cleanup audit have both committed | cleanup-pending names the path. The file may still be present. | D-cleanup-retry. A share of this path does not take D-adopt or D-adopt-bad while cleanup-pending names it. |
-| C-D-revoke | During D-open-bad, before the grant removal commits | Grants still present. Marker still missing or different. | The next open takes D-open-bad again. |
-| C-D-audit | After the grants are removed, before the mismatch audit commits | Grants absent. No audit record. The original mismatch evidence is kept. | D-audit-retry. The next successful audit write records that evidence. D-open-again does not apply until that audit commits. Another unavailable sink leaves the gap. The use stays refused. |
-
-**Concurrency.**
-
-| Row | Pair | Winner |
-| --- | --- | --- |
-| D-lease | Two shares of one canonical directory | One lease on that canonical path, taken after canonicalization. The waiter reads the file only after the holder commits the resource or finishes D-cleanup-retry. |
-| D-bind-race | Two shares of different paths whose marker bytes are equal, and neither resource has committed | One resource insert wins. The loser reloads and takes D-copy. No second resource is minted. The loser's subject gets no grant on the winner's path. |
-| D-share-open | Share against open, before the resource commit | Open sees no resource, so it sees no grants. An orphan marker is not a grant. Open does not mint. |
-| D-name-race | A grantee names the marker, including a case-folded alias, against the grantor's open | D-name. The grantee does not become a reader. |
-| D-exec-race | `exec` against a profile that can open the marker | D-exec-hide. The process does not start. |
-
-**Precedence.**
-
-| Row | Higher | Lower | Result |
-| --- | --- | --- | --- |
-| D-prec-marker | Marker bytes on the stored path | The path alone, the device, and the inode | A recreated directory with no marker, or with different bytes, takes D-open-bad. A copy at another path is D-copy. |
-| D-prec-resource | A resource row that stores the binding for this environment and canonical path | A second mint, D-adopt, or D-cleanup | D-second or D-cleanup-keep. The file is not rewritten. D-adopt does not apply once a resource stores those bytes. A different path is D-copy, not D-second. |
-| D-prec-orphan | An orphan file of exactly 32 bytes | A fresh 32-byte mint | D-adopt. A path named by cleanup-pending is not this row. A file of any other size is D-adopt-bad, not a mint and not an adopt. |
-| D-prec-size | A marker whose bounded read is not exactly 32 bytes | Adopting those bytes, or minting a new marker over them | D-adopt-bad. The read stopped at 33 bytes. The file stays. No resource is minted. |
-| D-prec-cleanup | A cleanup-pending fact for this path | D-adopt or D-adopt-bad of the file that fact names | D-cleanup-retry. Neither row applies while cleanup-pending names the path. |
-| D-prec-cause | The first committed mismatch cause | A later open | D-open-again. |
-| D-prec-audit | The original mismatch evidence, with no committed audit | A later open that would invent a new cause | D-audit-retry. The initiator stays the open that saw the mismatch. |
-| D-prec-exec | A sandbox that cannot hide `.nessa-binding`, sandbox `none`, or a root outside the grant | `exec` admission | D-exec-hide, D-exec-none, or D-exec-root. |
-
-**Rejected.** The path as the resource id follows a later directory. Device and inode numbers are reused. An operating-system generation is not added. Rewriting the marker on every share drops the first subject's binding. A count of in-flight sharers is a second protocol beside the one lease. Attaching a grant because the marker bytes match a resource stored at another path would open that other path. Treating only the literal spelling `.nessa-binding` as the marker would let a case-folded alias open that file. Leaving a revoked resource with no later write of the original mismatch audit would drop a required record. Claiming the marker absent before the unlink commits, or unlinking it with no later audit, would record a file that is still present or drop the cleanup record. Adopting a path named by cleanup-pending would keep a marker this attempt was removing. Adopting a marker that is not exactly 32 bytes, or reading that file without a bound, would store an identity this proposal does not define or read an unbounded file. Rewriting or migrating a malformed marker would change bytes this attempt did not mint.
+There is no binding marker. The directory resource row (environment and
+canonical path) is the only identity, and the grant store is its source
+of truth; [directory grants](../state/services/gateway/directory-grants.md)
+models the decision and the effect, with its invariants and negative
+controls. The earlier marker lifecycle (rows D1 to D14) was dropped with
+the marker.
 
 ### Grant subscription stream and cursor
 
@@ -1598,7 +1474,7 @@ not add a rule.
 **Invariant.**
 
 1. **X1.** Issues `#889` through `#897` are filed. A fence states the slice delta and the gate. A fence does not add a lifecycle state. Rows: X-filed.
-2. **X2.** Inside one store, a change a peer can observe, the cursor that names every part of it, and the audit record that transition requires commit in the same write. A cursor does not advance over a part that write did not apply. A snapshot split across frames is one part: each incomplete prefix is one staging page of at most 64 KiB, and the completing write names those pages as the replica and stores `after`. The follower does not hold the snapshot in process memory. A non-terminal gap is the uncommitted part: a grant-store effect after a credential-store commit, or an audit record whose cleanup already committed. Every effect still owed after another store has committed is that same gap, including a registration stop, a marker unlink, and that unlink's audit. The next successful write of the owing store finishes it while the process stays up. The retry does not wait for an unrelated row and does not wait for process exit. Restart uses that same reconciler. Process exit is not the reconciler. The retry writes the original target, before, after, cause, and initiator. The retrying process is not a new initiator. A retained operational log has a ceiling. A terminal row is deleted only after its audit has committed. A nonterminal webhook backlog has that same ceiling. At the ceiling the next insert does not commit, and the replay cursor stays at the last checkpoint whose row committed. A cursor is not set to a head the stored records do not include. Reset staging stores each bounded page before the cache swap. Staging is not the cache. The cache cursor moves in the publish write, and only to the last staged record. A reset pass records one fixed head and its initiator before the first staging page. Publish runs when staging reaches that head. A later same-scope head is the ordinary page path after publish. An expiry stop copies the initiator stored before the stop. Restart as the first reader is that stored initiator. A stopped registration is deleted with its URL, mac key, and replay cursors once no nonterminal row remains and every terminal audit has committed. A stopped registration is not a second retained log. A peer reads the committed record the cursor names. An older grant-log position stores the grant contents of that write. A lost live hint is recovered when subscribe or reconnect compares the cache cursor to the committed head. A record hint carries every reset-relevant scope field and the head position. An equal subset of those fields is not same scope. That mismatch is reset-required. It is not a cursor that is behind. Every multi-frame follower copy is staged in bounded pages. The published replica and its cursor move only in the write that names those pages. An external identity byte string has a fixed length. The read is bounded to that length. Any other length is a typed refusal and is not migrated. An announcement requires a current credential. Phase Active does not replace that check. The conversation store and the outbox are not one store. The grant store and the conversation file are not one store. The credential store and the grant store are not one store. The audit sink is not the grant store. The filesystem and the audit sink are not one store. Rows: U-done, U-page, U-lost, U-log, U-resume, U-hint, U-fix, U-stage, U-reset, W-observe, W-issue-expired, W-cred, W-retire-reg, G-link-retry, G-unlink-retry, D-adopt, D-adopt-bad, D-audit-retry, D-cleanup-retry, P-revoke, P-announce, P-quiet, W-reconcile, W-rescan, W-cred-retry, W-trim, W-backlog, W-retire, P-rekey.
+2. **X2.** Inside one store, a change a peer can observe, the cursor that names every part of it, and the audit record that transition requires commit in the same write. A cursor does not advance over a part that write did not apply. A snapshot split across frames is one part: each incomplete prefix is one staging page of at most 64 KiB, and the completing write names those pages as the replica and stores `after`. The follower does not hold the snapshot in process memory. A non-terminal gap is the uncommitted part: a grant-store effect after a credential-store commit, or an audit record whose cleanup already committed. Every effect still owed after another store has committed is that same gap, including a registration stop. The next successful write of the owing store finishes it while the process stays up. The retry does not wait for an unrelated row and does not wait for process exit. Restart uses that same reconciler. Process exit is not the reconciler. The retry writes the original target, before, after, cause, and initiator. The retrying process is not a new initiator. A retained operational log has a ceiling. A terminal row is deleted only after its audit has committed. A nonterminal webhook backlog has that same ceiling. At the ceiling the next insert does not commit, and the replay cursor stays at the last checkpoint whose row committed. A cursor is not set to a head the stored records do not include. Reset staging stores each bounded page before the cache swap. Staging is not the cache. The cache cursor moves in the publish write, and only to the last staged record. A reset pass records one fixed head and its initiator before the first staging page. Publish runs when staging reaches that head. A later same-scope head is the ordinary page path after publish. An expiry stop copies the initiator stored before the stop. Restart as the first reader is that stored initiator. A stopped registration is deleted with its URL, mac key, and replay cursors once no nonterminal row remains and every terminal audit has committed. A stopped registration is not a second retained log. A peer reads the committed record the cursor names. An older grant-log position stores the grant contents of that write. A lost live hint is recovered when subscribe or reconnect compares the cache cursor to the committed head. A record hint carries every reset-relevant scope field and the head position. An equal subset of those fields is not same scope. That mismatch is reset-required. It is not a cursor that is behind. Every multi-frame follower copy is staged in bounded pages. The published replica and its cursor move only in the write that names those pages. An external identity byte string has a fixed length. The read is bounded to that length. Any other length is a typed refusal and is not migrated. An announcement requires a current credential. Phase Active does not replace that check. The conversation store and the outbox are not one store. The grant store and the conversation file are not one store. The credential store and the grant store are not one store. The audit sink is not the grant store. The filesystem and the audit sink are not one store. Rows: U-done, U-page, U-lost, U-log, U-resume, U-hint, U-fix, U-stage, U-reset, W-observe, W-issue-expired, W-cred, W-retire-reg, G-link-retry, G-unlink-retry, D-adopt, D-adopt-bad, D-audit-retry, D-cleanup-retry, P-revoke, P-announce, P-quiet, W-reconcile, W-rescan, W-cred-retry, W-trim, W-backlog, W-retire, P-rekey.
 
 | Row | State | Event | Guard | Next state | Who may cause it | Durable write in the same commit | Audit record |
 | --- | --- | --- | --- | --- | --- | --- | --- |

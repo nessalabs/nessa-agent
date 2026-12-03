@@ -5,6 +5,8 @@ action "directory" appliesTo {
     resource: DirectoryResource,
     context: {
         live: Bool, within: Bool, enforced_exec_boundary: Bool,
+        approval: String, approver: String,
+        manage: String, paired: Bool, owns_target: Bool, target_active: Bool,
         read: Bool, write: Bool, exec: Bool,
         operation: String, program: String, argc: Long,
         arg0: String, arg1: String, arg2: String, arg3: String,
