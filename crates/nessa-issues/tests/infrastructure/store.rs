@@ -1348,3 +1348,17 @@ async fn every_new_lead_is_owed_one_brief_and_an_ended_lead_drops_an_unsent_one(
         Some(BriefState::Sent)
     );
 }
+
+#[tokio::test]
+async fn a_project_holds_work_only_under_the_owner_that_keeps_its_issues() {
+    let (_directory, store) = store();
+    assert!(!store.holds_project(&owner("a"), "default").unwrap());
+    store
+        .create(owner("a"), draft("One"))
+        .await
+        .unwrap()
+        .unwrap();
+    assert!(store.holds_project(&owner("a"), "default").unwrap());
+    assert!(!store.holds_project(&owner("b"), "default").unwrap());
+    assert!(!store.holds_project(&owner("a"), "ch_elsewhere").unwrap());
+}

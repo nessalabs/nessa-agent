@@ -29,7 +29,7 @@
 //! - Otherwise the surface is the credential the person signed in with, and
 //!   the credential registry says what it was issued to: their phone, a token
 //!   on a computer, or another device.
-use super::{ConversationCaller, ConversationError, ConversationService};
+use super::{load_conversation, ConversationCaller, ConversationError, ConversationService};
 use nessa_auth::{
     application::pairing::{CredentialDevice, CredentialDeviceSource},
     domain::CredentialId,
@@ -154,17 +154,27 @@ impl ConversationService {
         &self,
         thread: &ConversationId,
         origin: Option<&TurnOrigin>,
+        sender: &ConversationCaller,
     ) -> Option<String> {
         if !matches!(origin, Some(TurnOrigin::Person { .. })) {
             return None;
         }
-        match self.inner.summaries.load(thread).await {
-            Ok(summary) => Some(summary?.ask()?.ask_id.clone()),
+        let ask = match self.inner.summaries.load(thread).await {
+            Ok(summary) => summary?.ask()?.clone(),
             Err(error) => {
                 tracing::warn!(%thread, ?error, "the waiting ask could not be read");
-                None
+                return None;
             }
-        }
+        };
+        let record = match load_conversation(self.inner.metadata.as_ref(), thread).await {
+            Ok(record) => record?,
+            Err(error) => {
+                tracing::warn!(%thread, ?error, "the waiting ask's conversation could not be read");
+                return None;
+            }
+        };
+        self.ask_is_for(&record, ask.asked_of.as_deref(), sender)
+            .then_some(ask.ask_id)
     }
 
     /// How a submission about to be saved arrived, read as `read_turn` will

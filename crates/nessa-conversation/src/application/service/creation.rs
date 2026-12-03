@@ -212,7 +212,7 @@ impl ConversationService {
         let Some(parent) = load_conversation(self.inner.metadata.as_ref(), &parent).await? else {
             return Ok(None);
         };
-        let Some(person) = parent.owner_person() else {
+        let Some(person) = parent.creator() else {
             return Ok(None);
         };
         let storage = self.commands().ok_or(ConversationError::Unavailable)?;

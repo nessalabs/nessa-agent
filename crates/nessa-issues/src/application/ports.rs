@@ -253,7 +253,15 @@ pub struct GithubReadFacts {
     pub holds_sign_in: bool,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BoardFacts {
+    pub organization: OrganizationId,
+    pub principal: PrincipalId,
+    pub owner: Owner,
+}
+
 pub trait IssuePolicyEvaluator: Send + Sync {
     fn evaluate(&self, facts: ThreadFacts) -> Result<PolicyAnswer, PolicyUnavailable>;
     fn read_github(&self, facts: GithubReadFacts) -> Result<PolicyAnswer, PolicyUnavailable>;
+    fn use_board(&self, facts: BoardFacts) -> Result<PolicyAnswer, PolicyUnavailable>;
 }

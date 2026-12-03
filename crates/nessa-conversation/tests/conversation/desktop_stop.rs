@@ -1164,6 +1164,7 @@ async fn an_access_request_for_access_the_chat_has_is_not_asked() {
             .service
             .request_access(
                 &fixture.id,
+                &PrincipalId::new("person").unwrap(),
                 RaisedAccess::Auto,
                 ask(1),
                 "Installs tools.".into()
@@ -1178,6 +1179,7 @@ async fn an_access_request_for_access_the_chat_has_is_not_asked() {
             .service
             .request_access(
                 &fixture.id,
+                &PrincipalId::new("person").unwrap(),
                 RaisedAccess::Full,
                 ask(2),
                 "Installs tools.".into()

@@ -15,6 +15,7 @@ use std::{
 #[derive(Clone)]
 pub(super) struct ComposedIssues {
     pub(super) service: Arc<IssuesService>,
+    pub(super) store: Arc<LocalIssueStore>,
     #[cfg(unix)]
     pub(super) outbox: Arc<dyn nessa_issues::application::NoteOutbox>,
     #[cfg(unix)]
@@ -44,6 +45,7 @@ pub(super) fn compose(
     namespace: &Path,
     external: Option<Arc<dyn ExternalIssues>>,
     linked: Option<Arc<dyn LinkedWorkSource>>,
+    groups: Arc<dyn nessa_auth::application::group_admin::GroupClosureReader>,
 ) -> Option<ComposedIssues> {
     let root = super::local_auth::conversation_root(namespace);
     let path = root.join("issues.sqlite3");
@@ -63,7 +65,7 @@ pub(super) fn compose(
         }
     };
     let policy = match CedarIssuePolicyEvaluator::new() {
-        Ok(policy) => policy,
+        Ok(policy) => policy.with_groups(groups),
         Err(_) => {
             tracing::error!("issues unavailable: the issue policies did not load");
             return None;
@@ -89,6 +91,7 @@ pub(super) fn compose(
     }
     Some(ComposedIssues {
         service: Arc::new(service),
+        store: store.clone(),
         #[cfg(unix)]
         outbox: store.clone(),
         #[cfg(unix)]
@@ -421,5 +424,19 @@ mod tests {
             identity(&json!({"id": 0, "full_name": "a/b"})),
             Err(SourceError::Unreachable)
         );
+    }
+}
+
+pub(super) struct IssueChannelWork(pub(super) Arc<LocalIssueStore>);
+
+impl crate::conversation::application::ChannelWork for IssueChannelWork {
+    fn holds(
+        &self,
+        owner: &Owner,
+        channel: &crate::conversation::domain::ChannelId,
+    ) -> Result<bool, crate::conversation::application::ConversationError> {
+        self.0
+            .holds_project(owner, channel.as_str())
+            .map_err(|_| crate::conversation::application::ConversationError::Unavailable)
     }
 }

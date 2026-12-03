@@ -742,6 +742,13 @@ async fn an_eraser_answering_capacity_is_a_failure_not_a_slot_wait() {
 /// A repository whose tombstone writes all fail.
 struct Unfenceable(Arc<MemoryRepository>);
 impl ConversationRepository for Unfenceable {
+    fn transfer(
+        &self,
+        id: &ConversationId,
+        transfer: &crate::application::OwnerTransfer,
+    ) -> ConversationFuture<'_, bool> {
+        self.0.transfer(id, transfer)
+    }
     fn begin_agent_switch(
         &self,
         request: crate::application::ConversationAgentSwitch,
@@ -975,6 +982,13 @@ impl Faulty {
     }
 }
 impl ConversationRepository for Faulty {
+    fn transfer(
+        &self,
+        id: &ConversationId,
+        transfer: &crate::application::OwnerTransfer,
+    ) -> ConversationFuture<'_, bool> {
+        self.repository.transfer(id, transfer)
+    }
     fn begin_agent_switch(
         &self,
         request: crate::application::ConversationAgentSwitch,
@@ -2158,6 +2172,13 @@ struct PausingRepository {
     pause: StdMutex<Option<LoadPause>>,
 }
 impl ConversationRepository for PausingRepository {
+    fn transfer(
+        &self,
+        id: &ConversationId,
+        transfer: &crate::application::OwnerTransfer,
+    ) -> ConversationFuture<'_, bool> {
+        self.inner.transfer(id, transfer)
+    }
     fn begin_agent_switch(
         &self,
         request: crate::application::ConversationAgentSwitch,

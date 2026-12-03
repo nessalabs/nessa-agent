@@ -299,6 +299,7 @@ impl Fixture {
         self.service
             .create_channel(
                 caller("person", request_id),
+                caller("person", request_id).owner(),
                 request_id.into(),
                 request(folder),
             )
@@ -378,7 +379,12 @@ async fn a_channel_with_no_folder_gets_one_made_and_a_retry_answers_it() {
     assert_eq!(
         fixture
             .service
-            .create_channel(caller("person", "again"), "request-1".into(), other)
+            .create_channel(
+                caller("person", "again"),
+                caller("person", "again").owner(),
+                "request-1".into(),
+                other
+            )
             .await,
         Err(ChannelError::RequestConflict)
     );
@@ -427,6 +433,7 @@ async fn a_chosen_folder_is_kept_resolved_and_a_refused_one_says_why() {
                 .service
                 .create_channel(
                     caller("person", &folder),
+                    caller("person", &folder).owner(),
                     folder.clone(),
                     request(Some(&folder))
                 )
@@ -440,7 +447,12 @@ async fn a_chosen_folder_is_kept_resolved_and_a_refused_one_says_why() {
     assert_eq!(
         fixture
             .service
-            .create_channel(caller("person", "r"), "resources".into(), missing)
+            .create_channel(
+                caller("person", "r"),
+                caller("person", "r").owner(),
+                "resources".into(),
+                missing
+            )
             .await,
         Err(ChannelError::ResourceNotFound)
     );
@@ -454,7 +466,12 @@ async fn a_channel_is_only_for_an_agent_this_gateway_has() {
     assert_eq!(
         fixture
             .service
-            .create_channel(caller("person", "o"), "opencode".into(), opencode)
+            .create_channel(
+                caller("person", "o"),
+                caller("person", "o").owner(),
+                "opencode".into(),
+                opencode
+            )
             .await,
         Err(ChannelError::InvalidInput)
     );
@@ -758,7 +775,12 @@ async fn a_retry_is_answered_with_the_kept_channel_after_what_it_named_is_gone()
     assert_eq!(
         fixture
             .service
-            .create_channel(caller("person", "new"), "request-2".into(), request(None))
+            .create_channel(
+                caller("person", "new"),
+                caller("person", "new").owner(),
+                "request-2".into(),
+                request(None)
+            )
             .await,
         Err(ChannelError::ResourceNotFound)
     );
@@ -890,6 +912,7 @@ async fn a_person_keeps_at_most_the_channels_the_rules_allow() {
             .service
             .create_channel(
                 caller("person", "one-more"),
+                caller("person", "one-more").owner(),
                 "one-more".into(),
                 request(None)
             )
@@ -901,7 +924,12 @@ async fn a_person_keeps_at_most_the_channels_the_rules_allow() {
     fixture.channel("request-0", None).await;
     fixture
         .service
-        .create_channel(caller("other", "first"), "first".into(), request(None))
+        .create_channel(
+            caller("other", "first"),
+            caller("other", "first").owner(),
+            "first".into(),
+            request(None),
+        )
         .await
         .unwrap();
 }
@@ -1427,6 +1455,7 @@ async fn a_channel_made_without_a_coordinator_keeps_one_ready_to_turn_on() {
         .service
         .create_channel(
             caller("person", "quiet"),
+            caller("person", "quiet").owner(),
             "quiet".into(),
             ChannelRequest {
                 coordinator_on: false,
@@ -1441,6 +1470,7 @@ async fn a_channel_made_without_a_coordinator_keeps_one_ready_to_turn_on() {
         .service
         .create_channel(
             caller("person", "quiet"),
+            caller("person", "quiet").owner(),
             "quiet".into(),
             ChannelRequest {
                 coordinator_on: false,
@@ -1523,7 +1553,12 @@ async fn a_channels_threads_run_here_and_are_told_its_folder() {
     // other computer to name.
     let made = fixture
         .service
-        .create_channel(caller("person", "make"), "make".into(), request(None))
+        .create_channel(
+            caller("person", "make"),
+            caller("person", "make").owner(),
+            "make".into(),
+            request(None),
+        )
         .await
         .unwrap();
     let thread = new_id();

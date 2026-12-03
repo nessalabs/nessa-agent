@@ -16,7 +16,7 @@ use crate::conversation::application::{
 use base64::Engine as _;
 use nessa_auth::application::ports::{AccessError, AccessSnapshot};
 use nessa_auth::application::session::{AuthenticatedSession, ReadCurrentSession};
-use nessa_auth::domain::{MembershipRole, Resource};
+use nessa_auth::domain::{GroupId, MembershipRole, OwnerRef, PrincipalId, Resource};
 use nessa_projection::CommittedCursor;
 use nessa_protocol::conversation::view::{
     ConversationList, ConversationModelChangeEffect, ConversationObservation,
@@ -52,7 +52,7 @@ use nessa_protocol::product::generated::{
 use nessa_protocol::product::generated::{
     ArtifactUnpublishParams, ConversationMessageDelivery, ConversationMessageParams,
     ConversationMessageReceipt, ConversationMessageRetiredReason, ConversationMessageState,
-    ConversationMessageStatusParams, ConversationMessageStatusResult,
+    ConversationMessageStatusParams, ConversationMessageStatusResult, WorkOwner,
 };
 use nessa_protocol::product::passive_read::decimal_u64;
 use nessa_protocol::product_contract::generated::ConversationErrorCode;
@@ -2129,6 +2129,10 @@ fn clone_observe_cursor(cursor: &ConversationObserveCursor) -> ConversationObser
         boundary: cursor.boundary.clone(),
         creation: cursor.creation.clone(),
         id: cursor.id.clone(),
+        owner: cursor.owner.as_ref().map(|owner| WorkOwner {
+            kind: owner.kind.clone(),
+            id: owner.id.clone(),
+        }),
     }
 }
 
@@ -2160,6 +2164,7 @@ fn wire_ask(ask: nessa_protocol::conversation::view::OwnerAsk) -> OwnerAsk {
         auto_pick: ask.auto_pick.map(|word| word.as_str().to_owned()),
         background: ask.background,
         steps: (!ask.steps.is_empty()).then_some(ask.steps),
+        asked_of: ask.asked_of,
     }
 }
 
@@ -2214,6 +2219,18 @@ fn observation_cursor(
         boundary: decimal_u64(&cursor.boundary).map_err(|_| ConversationError::InvalidInput)?,
         creation: decimal_u64(&cursor.creation).map_err(|_| ConversationError::InvalidInput)?,
         id: conversation_id(&cursor.id)?.to_string(),
+        owner: match cursor.owner {
+            None => None,
+            Some(owner) => Some(match owner.kind.as_str() {
+                "person" => OwnerRef::Person(
+                    PrincipalId::new(owner.id).map_err(|_| ConversationError::InvalidInput)?,
+                ),
+                "group" => OwnerRef::Group(
+                    GroupId::new(owner.id).map_err(|_| ConversationError::InvalidInput)?,
+                ),
+                _ => return Err(ConversationError::InvalidInput),
+            }),
+        },
     })
 }
 
@@ -2243,6 +2260,10 @@ fn observe_result(observed: ConversationObservation) -> ConversationObserveResul
             boundary: cursor.boundary.to_string(),
             creation: cursor.creation.to_string(),
             id: cursor.id,
+            owner: cursor.owner.map(|owner| WorkOwner {
+                kind: owner.kind().to_owned(),
+                id: owner.id().to_owned(),
+            }),
         }),
     }
 }

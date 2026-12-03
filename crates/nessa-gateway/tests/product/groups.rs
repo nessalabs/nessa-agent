@@ -114,7 +114,7 @@ async fn session(
     store: Arc<LocalCredentialStore>,
 ) -> (ProductRouteState, AuthenticatedSession) {
     let (state, _) = fixture(role);
-    let state = state.with_groups(store);
+    let state = state.with_groups(store.clone(), Vec::new(), store);
     let session = AuthenticateSession {
         policy: state.policy.as_ref(),
         verifier: state.verifier.as_ref(),

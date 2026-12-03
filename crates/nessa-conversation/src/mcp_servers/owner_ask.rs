@@ -80,6 +80,7 @@ impl Ask {
                 .background
                 .map(|background| background.trim().to_owned()),
             steps: trimmed(self.steps),
+            asked_of: None,
         };
         ask.check().map_err(|refusal| refusal.code().to_owned())?;
         Ok(ask)

@@ -1691,6 +1691,11 @@ it("keeps an agent's ask on its row, and refuses one past the schema's bounds", 
   expect((await listing({ ...summary, ask: access }).list()).conversations).toEqual([
     { ...summary, ask: access },
   ])
+  // In a group's conversation the ask names the person it is for.
+  const forOne = { ...ask, askedOf: "person-b" }
+  expect((await listing({ ...summary, ask: forOne }).list()).conversations).toEqual([
+    { ...summary, ask: forOne },
+  ])
 
   const detailed = {
     ...ask,
@@ -1925,6 +1930,22 @@ it("observes one catalogue page and keeps an unfinished page unfinished", async 
   expect(unfinished.cursor).toBeUndefined()
   expect(request).toHaveBeenLastCalledWith("conversation.observe", {})
   await expect(api.observe({ archived: true })).rejects.toThrow(/archived filter/)
+})
+
+it("echoes the owner a walk's cursor names, so the next page is that group's catalogue", async () => {
+  const groupCursor = { ...observeCursor, owner: { kind: "group" as const, id: "team" } }
+  const request = vi
+    .fn()
+    .mockResolvedValue({ conversations: [], complete: false, cursor: groupCursor })
+  const api = createConversationApi({ request }, () => "id")
+  const page = await api.observe({ cursor: groupCursor })
+  expect(page.cursor).toEqual(groupCursor)
+  expect(request).toHaveBeenCalledWith("conversation.observe", { cursor: groupCursor })
+  await expect(
+    api.observe({
+      cursor: { ...observeCursor, owner: { kind: "team" as "group", id: "x" } },
+    }),
+  ).rejects.toThrow(/observe cursor/)
 })
 
 it("refuses an observation page past the catalogue bound, or a cursor that does not advance as a decimal", async () => {

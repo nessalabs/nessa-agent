@@ -691,7 +691,7 @@ impl ConversationService {
         let Some(record) = super::load_conversation(self.inner.metadata.as_ref(), id).await? else {
             return Ok(None);
         };
-        let Some(person) = record.owner_person() else {
+        let Some(person) = record.creator() else {
             return Ok(None);
         };
         if creation_request(

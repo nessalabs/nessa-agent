@@ -62,9 +62,10 @@ export default async function storeResetStep(run, step, failures) {
       database.exec(`INSERT INTO catalogue_owners VALUES ('org', 'person', 'older', 1);
         INSERT INTO conversations (id, organization_id, owner_kind, owner_id,
           creator_surface, creation_action, creation_requested_at_ms, agent, model,
-          approval_mode, creation_revision, change_revision)
+          approval_mode, creation_revision, change_revision, creator_id,
+          creation_owner_kind, creation_owner_id)
         VALUES ('older-chat', 'org', 'person', 'older', 'panel', 'create', 1,
-          'claude', 'm', 'ask', 1, 1);
+          'claude', 'm', 'ask', 1, 1, 'older', 'person', 'older');
         PRAGMA user_version = ${CURRENT - 1};`)
       database.close()
       mkdirSync(sessions, { recursive: true, mode: 0o700 })
@@ -98,9 +99,10 @@ export default async function storeResetStep(run, step, failures) {
         database.exec(`INSERT INTO catalogue_owners VALUES ('org', 'person', 'newer', 1);
           INSERT INTO conversations (id, organization_id, owner_kind, owner_id,
             creator_surface, creation_action, creation_requested_at_ms, agent, model,
-            approval_mode, creation_revision, change_revision)
+            approval_mode, creation_revision, change_revision, creator_id,
+          creation_owner_kind, creation_owner_id)
           VALUES ('newer-chat', 'org', 'person', 'newer', 'panel', 'create', 1,
-            'claude', 'm', 'ask', 1, 1);
+            'claude', 'm', 'ask', 1, 1, 'newer', 'person', 'newer');
           PRAGMA user_version = ${CURRENT + 1};`)
         database.close()
       })
@@ -118,6 +120,8 @@ export default async function storeResetStep(run, step, failures) {
 }
 
 const INSTANCE = "store-reset"
+
+const OWNER_KINDS = new Set(["person", "group"])
 
 /** The metadata version this build writes (`schema.sql`'s last line). */
 const CURRENT = Number(
@@ -160,8 +164,8 @@ function rows(path) {
 
 /**
  * What is wrong with the owners the run's own gateway keeps: every
- * conversation and every channel names a person, in an organization, and
- * no group (no person is in one yet).
+ * conversation and every channel names a person or a group, in an
+ * organization.
  */
 function ownersArePeople(run) {
   const failures = []
@@ -180,7 +184,7 @@ function ownersArePeople(run) {
   )
   if (owners.length === 0) failures.push("the run's gateway holds no conversation")
   for (const owner of owners)
-    if (owner.owner_kind !== "person" || !owner.organization_id || !owner.owner_id)
+    if (!OWNER_KINDS.has(owner.owner_kind) || !owner.organization_id || !owner.owner_id)
       failures.push(`a conversation is owned by ${JSON.stringify(owner)}`)
   const channels = join(path, "..", "channels.sqlite3")
   if (existsSync(channels))
@@ -188,7 +192,7 @@ function ownersArePeople(run) {
       channels,
       "SELECT DISTINCT organization_id, owner_kind, owner_id FROM channels",
     ))
-      if (owner.owner_kind !== "person")
+      if (!OWNER_KINDS.has(owner.owner_kind) || !owner.organization_id || !owner.owner_id)
         failures.push(`a channel is owned by ${JSON.stringify(owner)}`)
   return failures
 }

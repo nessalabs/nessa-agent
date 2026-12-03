@@ -1443,6 +1443,9 @@ function ownerAsk(value: unknown): OwnerAsk {
       ? { background: multiline(ask, "background", 3000) }
       : {}),
     ...(Object.hasOwn(ask, "steps") ? { steps: lines(ask, "steps", 6) } : {}),
+    ...(Object.hasOwn(ask, "askedOf")
+      ? { askedOf: text(ask, "askedOf", 256, false) }
+      : {}),
   }
 }
 
@@ -1686,8 +1689,18 @@ export function conversationObserve(
       boundary: cursor.boundary,
       creation: cursor.creation,
       id,
+      ...(Object.hasOwn(cursor, "owner") ? { owner: observedOwner(cursor.owner) } : {}),
     },
   }
+}
+
+/** The owner whose catalogue an observe cursor is in: a person or a group. */
+function observedOwner(value: unknown): { kind: "person" | "group"; id: string } {
+  const owner = record(value)
+  const kind = owner.kind
+  if (kind !== "person" && kind !== "group")
+    throw new Error("Invalid conversation observe cursor")
+  return { kind, id: text(owner, "id", bounds.maxPrincipalIdBytes, false) }
 }
 
 /**

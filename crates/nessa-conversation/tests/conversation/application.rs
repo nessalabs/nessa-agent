@@ -2921,6 +2921,13 @@ struct GatedCreateRepository {
     started: Notify,
 }
 impl ConversationRepository for GatedCreateRepository {
+    fn transfer(
+        &self,
+        id: &ConversationId,
+        transfer: &crate::application::OwnerTransfer,
+    ) -> ConversationFuture<'_, bool> {
+        self.inner.transfer(id, transfer)
+    }
     fn begin_agent_switch(
         &self,
         request: crate::application::ConversationAgentSwitch,

@@ -136,6 +136,12 @@ struct Stored {
     _directory: tempfile::TempDir,
 }
 fn stored(limits: ConversationLimits) -> Stored {
+    stored_under(limits, crate::conversation_test_support::access_policy())
+}
+fn stored_under(
+    limits: ConversationLimits,
+    policy: Arc<dyn ConversationAccessPolicyEvaluator>,
+) -> Stored {
     let directory = tempfile::tempdir().unwrap();
     let private = directory.path().join("conversations");
     nessa_local_storage::create_directory(&private).unwrap();
@@ -143,14 +149,14 @@ fn stored(limits: ConversationLimits) -> Stored {
     let store = Arc::new(
         LocalConversationStore::open(&path)
             .unwrap()
-            .with_access_policy(crate::conversation_test_support::access_policy()),
+            .with_access_policy(policy.clone()),
     );
     let provider = Arc::new(ProviderFactory::default());
     let storage = Arc::new(CountingStorage::default());
     let service = ConversationService::new(
         ConversationDependencies {
             input_files: None,
-            access_policy: crate::conversation_test_support::access_policy(),
+            access_policy: policy,
             agents: only(Arc::new(Provider::new(provider.clone()))),
             storage: storage.clone(),
             metadata: store.clone(),
@@ -195,26 +201,49 @@ fn stored_many(
     archived: bool,
     at: impl Fn(u64) -> u64,
 ) -> Vec<ConversationId> {
+    stored_owned(
+        stored,
+        organization,
+        ("person", principal),
+        count,
+        archived,
+        at,
+    )
+}
+/// [`stored_many`] for any owner `(kind, id)`. A group's are made by `person`.
+fn stored_owned(
+    stored: &Stored,
+    organization: &str,
+    (kind, principal): (&str, &str),
+    count: u64,
+    archived: bool,
+    at: impl Fn(u64) -> u64,
+) -> Vec<ConversationId> {
+    let maker = if kind == "person" {
+        principal
+    } else {
+        "person"
+    };
     let mut raw = Connection::open(&stored.path).unwrap();
     let transaction = raw.transaction().unwrap();
     let written = (0..count)
         .map(|n| {
             let conversation = id();
             transaction.execute(
-                "INSERT OR IGNORE INTO catalogue_owners (organization_id, owner_kind, owner_id, head) VALUES (?1, 'person', ?2, 0)",
-                params![organization, principal],
+                "INSERT OR IGNORE INTO catalogue_owners (organization_id, owner_kind, owner_id, head) VALUES (?1, ?3, ?2, 0)",
+                params![organization, principal, kind],
             ).unwrap();
             let revision: i64 = transaction.query_row(
-                "UPDATE catalogue_owners SET head = head + 1 WHERE organization_id = ?1 AND owner_kind = 'person' AND owner_id = ?2 RETURNING head",
-                params![organization, principal], |row| row.get(0),
+                "UPDATE catalogue_owners SET head = head + 1 WHERE organization_id = ?1 AND owner_kind = ?3 AND owner_id = ?2 RETURNING head",
+                params![organization, principal, kind], |row| row.get(0),
             ).unwrap();
             transaction
                 .execute(
-                    "INSERT INTO conversations (id, organization_id, owner_kind, owner_id, creator_surface, creation_action,
+                    "INSERT INTO conversations (id, organization_id, owner_kind, owner_id, creator_surface, creator_id, creation_action,
                         creation_requested_at_ms, agent, model, approval_mode, creation_revision,
-                        change_revision, app_namespace)
-                     VALUES (?1, ?2, 'person', ?3, 'panel', 'create', ?4, 'claude', 'test-model', 'ask', ?5, ?5, 'nessa')",
-                    params![conversation.to_string(), organization, principal, at(n) as i64, revision],
+                        change_revision, app_namespace, creation_owner_kind, creation_owner_id)
+                     VALUES (?1, ?2, ?6, ?3, 'panel', ?7, 'create', ?4, 'claude', 'test-model', 'ask', ?5, ?5, 'nessa', ?6, ?3)",
+                    params![conversation.to_string(), organization, principal, at(n) as i64, revision, kind, maker],
                 )
                 .unwrap();
             transaction
@@ -1954,6 +1983,7 @@ async fn an_observation_cursor_from_another_catalogue_is_refused() {
                 boundary: 1,
                 creation: 1,
                 id: id().to_string(),
+                owner: None,
             }),
         )
         .await;
@@ -1972,6 +2002,7 @@ async fn an_observation_cursor_from_another_catalogue_is_refused() {
                 boundary: 1,
                 creation: 1,
                 id: id().to_string(),
+                owner: None,
             }),
         )
         .await;
@@ -2010,4 +2041,148 @@ async fn the_catalogue_names_every_owner() {
         ]
     );
     stored.service.shutdown().await.unwrap();
+}
+
+/// `person` is in the groups `root` and `team`, and in no other.
+struct InRootAndTeam;
+
+impl nessa_auth::application::group_admin::GroupClosureReader for InRootAndTeam {
+    fn closure(
+        &self,
+        _: &OrganizationId,
+        principal: &PrincipalId,
+    ) -> Result<
+        nessa_auth::application::group_admin::GroupClosure,
+        nessa_auth::application::ports::AccessError,
+    > {
+        use nessa_auth::domain::GroupId;
+        if principal.as_str() != "person" {
+            return Err(nessa_auth::application::ports::AccessError::Denied);
+        }
+        Ok(nessa_auth::application::group_admin::GroupClosure {
+            revision: 1,
+            groups: vec![GroupId::new("team").unwrap(), GroupId::new("root").unwrap()],
+        })
+    }
+}
+
+#[tokio::test]
+async fn an_observation_walks_the_callers_catalogue_then_each_group_they_are_in() {
+    use nessa_auth::domain::{GroupId, OwnerRef};
+    let closure = Arc::new(InRootAndTeam);
+    let policy: Arc<dyn ConversationAccessPolicyEvaluator> = Arc::new(
+        crate::infrastructure::CedarConversationAccessPolicy::new()
+            .unwrap()
+            .with_groups(closure.clone()),
+    );
+    let listing = stored_under(ConversationLimits::default(), policy);
+    listing.service.bind_group_closure(closure);
+    let mine = stored_many(&listing, "org", "person", 2, false, |n| n + 1);
+    let team = stored_owned(&listing, "org", ("group", "team"), 2, false, |n| n + 10);
+    let root = stored_owned(&listing, "org", ("group", "root"), 1, false, |n| n + 20);
+    stored_owned(&listing, "org", ("group", "other"), 1, false, |n| n + 30);
+    let mut seen = Vec::new();
+    let mut owners = Vec::new();
+    let mut cursor = None;
+    for _ in 0..10 {
+        let page = listing
+            .service
+            .observe(owner(), false, cursor.take())
+            .await
+            .unwrap();
+        seen.extend(
+            page.conversations
+                .into_iter()
+                .map(|row| row.conversation_id),
+        );
+        if page.complete {
+            assert!(page.cursor.is_none());
+            break;
+        }
+        let next = page
+            .cursor
+            .expect("an unfinished walk names where it goes on");
+        owners.push(next.owner.clone());
+        cursor = Some(next);
+    }
+    let expected = mine
+        .iter()
+        .chain(&root)
+        .chain(&team)
+        .map(ToString::to_string)
+        .collect::<Vec<_>>();
+    assert_eq!(seen, expected);
+    assert_eq!(
+        owners,
+        vec![
+            Some(OwnerRef::Group(GroupId::new("root").unwrap())),
+            Some(OwnerRef::Group(GroupId::new("team").unwrap())),
+        ]
+    );
+    let forged = listing
+        .service
+        .observe(
+            owner(),
+            false,
+            Some(ConversationObservationCursor {
+                incarnation: "start".into(),
+                boundary: 0,
+                creation: 0,
+                id: "00000000-0000-0000-0000-000000000000".into(),
+                owner: Some(OwnerRef::Group(GroupId::new("other").unwrap())),
+            }),
+        )
+        .await
+        .unwrap();
+    assert_eq!(
+        forged
+            .conversations
+            .into_iter()
+            .map(|row| row.conversation_id)
+            .collect::<Vec<_>>(),
+        root.iter().map(ToString::to_string).collect::<Vec<_>>(),
+        "a cursor naming a group the caller is not in goes on with the next one they are in"
+    );
+    listing.service.shutdown().await.unwrap();
+}
+
+#[tokio::test]
+async fn a_pending_change_on_group_work_is_settled_for_a_member_and_not_for_a_stranger() {
+    let closure = Arc::new(InRootAndTeam);
+    let policy: Arc<dyn ConversationAccessPolicyEvaluator> = Arc::new(
+        crate::infrastructure::CedarConversationAccessPolicy::new()
+            .unwrap()
+            .with_groups(closure.clone()),
+    );
+    let listing = stored_under(ConversationLimits::default(), policy);
+    listing.service.bind_group_closure(closure);
+    let team = stored_owned(&listing, "org", ("group", "team"), 1, false, |n| n + 1);
+    let id = team[0].clone();
+    let pending = |initiator: &str| {
+        Connection::open(&listing.path).unwrap().execute(
+            "INSERT INTO model_requests(conversation_id,request_id,initiator,surface,prior_model,prior_mode,requested_model,state,requested_at_ms,prior_provider,prior_context,requested_provider,requested_context) VALUES(?1,?2,?2,'panel','test-model','ask','second-model','pending',1,'gateway-test','test-model','gateway-test','second-model')",
+            params![id.to_string(), initiator],
+        ).unwrap();
+    };
+    pending("person");
+    assert!(
+        !matches!(
+            listing.service.read(id.clone(), owner()).await,
+            Err(ConversationError::ModelChangeUncertain)
+        ),
+        "a member's change outlives the move to the group"
+    );
+    Connection::open(&listing.path)
+        .unwrap()
+        .execute(
+            "DELETE FROM model_requests WHERE conversation_id=?1",
+            [id.to_string()],
+        )
+        .unwrap();
+    pending("stranger");
+    assert!(matches!(
+        listing.service.read(id.clone(), owner()).await,
+        Err(ConversationError::ModelChangeUncertain)
+    ));
+    listing.service.shutdown().await.unwrap();
 }

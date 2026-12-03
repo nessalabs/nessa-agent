@@ -2357,12 +2357,14 @@ fn content_is_allowed_only_to_its_person_owner_and_never_to_a_group_yet() {
                 app_namespace: &AppNamespace::DEFAULT,
                 deleted: false,
                 created_by: None,
+                asked_of: None,
             },
             AccessResource::Conversation {
                 owner,
                 app_namespace: &AppNamespace::DEFAULT,
                 deleted: true,
                 created_by: None,
+                asked_of: None,
             },
         ];
         let mine = owner.organization() == &home && owner.subject().as_person() == Some(&me);
@@ -2402,4 +2404,164 @@ fn content_is_allowed_only_to_its_person_owner_and_never_to_a_group_yet() {
         }
     }
     assert_eq!(asked, owners.len() * 4 * AccessAction::ALL.len() * 2 * 2);
+}
+
+/// One person's closure, as the auth registry answers it: `owner` is in
+/// `team` (and the root), everyone else in no group, and `broken` cannot be
+/// read.
+struct Closures;
+
+impl nessa_auth::application::group_admin::GroupClosureReader for Closures {
+    fn closure(
+        &self,
+        _: &OrganizationId,
+        principal: &PrincipalId,
+    ) -> Result<
+        nessa_auth::application::group_admin::GroupClosure,
+        nessa_auth::application::ports::AccessError,
+    > {
+        use nessa_auth::application::ports::AccessError;
+        use nessa_auth::domain::GroupId;
+        match principal.as_str() {
+            "owner" => Ok(nessa_auth::application::group_admin::GroupClosure {
+                revision: 1,
+                groups: vec![GroupId::new("root").unwrap(), GroupId::new("team").unwrap()],
+            }),
+            "broken" => Err(AccessError::Unavailable),
+            _ => Err(AccessError::Denied),
+        }
+    }
+}
+
+/// Enterprise piece 1, phase 4: with the closure read, a person reaches
+/// work a group in their closure owns, and only through what content
+/// allows: a terminal or the disk's changes are a person's own machine, so a
+/// group's are refused even to its members. Someone outside the group is
+/// refused, and a closure that cannot be read decides nothing.
+#[test]
+fn a_groups_work_is_reached_through_its_members_closure_read_now() {
+    use nessa_auth::domain::{AppNamespace, GroupId, Owner, OwnerRef};
+    let policy = policy().with_groups(std::sync::Arc::new(Closures));
+    let home = organization("org");
+    let team = Owner::new(home.clone(), OwnerRef::Group(GroupId::new("team").unwrap()));
+    let other = Owner::new(
+        home.clone(),
+        OwnerRef::Group(GroupId::new("other").unwrap()),
+    );
+    let ask = |who: &str, action, owner: &Owner| {
+        let who = principal(who);
+        policy.evaluate(&AccessAsk {
+            subject: AccessSubject::Person {
+                organization: &home,
+                principal: &who,
+                app_namespace: &AppNamespace::DEFAULT,
+            },
+            action,
+            resource: AccessResource::Conversation {
+                owner,
+                app_namespace: &AppNamespace::DEFAULT,
+                deleted: false,
+                created_by: None,
+                asked_of: None,
+            },
+            held: None,
+            request: RequestShape::default(),
+            target: None,
+        })
+    };
+    assert!(allowed(&ask("owner", AccessAction::Read, &team)));
+    assert!(allowed(&ask("owner", AccessAction::Act, &team)));
+    assert!(allowed(&ask("owner", AccessAction::OwnerTransfer, &team)));
+    assert!(!allowed(&ask("owner", AccessAction::Read, &other)));
+    assert!(!allowed(&ask("stranger", AccessAction::Read, &team)));
+    assert!(!allowed(&ask("owner", AccessAction::TerminalUse, &team)));
+    assert!(!allowed(&ask("owner", AccessAction::ChangesRead, &team)));
+    assert!(matches!(
+        ask("broken", AccessAction::Read, &team),
+        AccessDecision::Deny(AccessDenial::Unavailable)
+    ));
+    // A person's own work is decided without reading any closure.
+    let mine = Owner::person(home.clone(), principal("broken"));
+    assert!(allowed(&ask("broken", AccessAction::Read, &mine)));
+    // Moving work needs the mover in the owner it goes to as well.
+    let target = |who: &str, owner: &Owner| {
+        let who = principal(who);
+        policy.evaluate(&AccessAsk {
+            subject: AccessSubject::Person {
+                organization: &home,
+                principal: &who,
+                app_namespace: &AppNamespace::DEFAULT,
+            },
+            action: AccessAction::OwnerTransfer,
+            resource: AccessResource::Catalogue {
+                owner,
+                app_namespace: &AppNamespace::DEFAULT,
+            },
+            held: None,
+            request: RequestShape::default(),
+            target: None,
+        })
+    };
+    assert!(allowed(&target("owner", &team)));
+    assert!(!allowed(&target("owner", &other)));
+    assert!(!allowed(&target(
+        "owner",
+        &Owner::person(home.clone(), principal("other"))
+    )));
+    // A member who is no admin still gets the permission reviews of the
+    // group's work, and only while the group is in their closure.
+    let review = |who: &str, owner: &Owner| {
+        let who = principal(who);
+        policy.evaluate(&AccessAsk {
+            subject: AccessSubject::ReviewRecipient {
+                organization: &home,
+                principal: &who,
+                membership: MembershipRole::Member,
+                app_namespace: &AppNamespace::DEFAULT,
+            },
+            action: AccessAction::ReviewNotice,
+            resource: AccessResource::Conversation {
+                owner,
+                app_namespace: &AppNamespace::DEFAULT,
+                deleted: false,
+                created_by: None,
+                asked_of: None,
+            },
+            held: None,
+            request: RequestShape::default(),
+            target: None,
+        })
+    };
+    assert!(allowed(&review("owner", &team)));
+    assert!(!allowed(&review("owner", &other)));
+    assert!(!allowed(&review("stranger", &team)));
+    // A question on a group's work is for the member whose turn asked it;
+    // on a person's own work, for that person whoever it names.
+    let answer = |who: &str, owner: &Owner, asked_of: Option<&str>| {
+        let who = principal(who);
+        policy.evaluate(&AccessAsk {
+            subject: AccessSubject::Person {
+                organization: &home,
+                principal: &who,
+                app_namespace: &AppNamespace::DEFAULT,
+            },
+            action: AccessAction::AskAnswer,
+            resource: AccessResource::Conversation {
+                owner,
+                app_namespace: &AppNamespace::DEFAULT,
+                deleted: false,
+                created_by: None,
+                asked_of,
+            },
+            held: None,
+            request: RequestShape::default(),
+            target: None,
+        })
+    };
+    assert!(allowed(&answer("owner", &team, Some("owner"))));
+    assert!(!allowed(&answer("owner", &team, Some("member"))));
+    assert!(!allowed(&answer("owner", &team, None)));
+    assert!(!allowed(&answer("stranger", &team, Some("stranger"))));
+    assert!(allowed(&answer("broken", &mine, None)));
+    assert!(!allowed(&answer("owner", &mine, Some("owner"))));
 }
