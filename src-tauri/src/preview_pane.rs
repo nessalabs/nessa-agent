@@ -270,8 +270,8 @@ pub async fn preview_pane(
                 // A navigation can finish between reading the URL and querying
                 // the document. Never label the new page with the old site's icon.
                 if json.len() <= 16_384 {
-                    if let Ok((url, png, settled, title, audible)) =
-                        serde_json::from_str::<(String, Option<String>, bool, String, bool)>(&json)
+                    if let Ok((url, png, settled, title)) =
+                        serde_json::from_str::<(String, Option<String>, bool, String)>(&json)
                     {
                         if url == page.url {
                             page.favicon_settled = settled;
@@ -280,7 +280,6 @@ pub async fn preview_pane(
                             });
                             page.title = Some(title.chars().take(300).collect())
                                 .filter(|title: &String| !title.is_empty());
-                            page.audible |= audible;
                         }
                     }
                 }
@@ -320,7 +319,6 @@ fn browser_builder<'a>(url: &str, rect: Rect, visible: bool) -> WebViewBuilder<'
         .with_visible(visible)
         .with_bounds(rect)
         .with_url(url)
-        .with_initialization_script(include_str!("browser-audio.js"))
         .with_navigation_handler(|target| website(&target).is_ok())
         .with_new_window_req_handler(|_, _| NewWindowResponse::Deny)
 }

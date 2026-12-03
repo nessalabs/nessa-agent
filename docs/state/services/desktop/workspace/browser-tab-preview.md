@@ -18,7 +18,6 @@ sources:
   - src-tauri/src/preview_pane.rs
   - src-tauri/src/preview_pane/snapshot.rs
   - src-tauri/src/browser-probe.js
-  - src-tauri/src/browser-audio.js
 diagramLinks: {}
 model:
   spec: tla/services/desktop/workspace/BrowserTabPreview.tla
@@ -134,6 +133,7 @@ remove one guard each and each breaks the invariant it protects.
 | macOS (WKWebView) | `takeSnapshotWithConfiguration` at 480px, JPEG | `requestMediaPlaybackState` is playing, answered async so a read reports the one before |
 | Windows (WebView2) | `CapturePreview` as JPEG | `IsDocumentPlayingAudio` |
 
-The native answer covers the whole web view, its frames included. The page's
-own top-level media (`audio` and `video` elements that are playing, unmuted
-and not silent, and any running Web Audio context) are added to it.
+The native answer covers the whole web view, its frames included, and it is
+the only answer: the window never adds a guess of its own from the page's
+scripts, so a page that keeps an audio context running in silence shows no
+speaker.
