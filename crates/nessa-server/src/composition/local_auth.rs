@@ -637,6 +637,7 @@ pub(super) async fn product_state(
     ))
     .with_vault(vault)
     .with_caller_kinds(caller_kinds)
+    .with_windows(admin.clone())
     .with_admin(admin)
     .with_fence_capture(inventory)
     .with_settings(settings.session()?)
@@ -2026,6 +2027,27 @@ fn wire_mode_choice(choice: ApprovalModeChoice) -> WireApprovalModeChoice {
 struct LocalAdmin {
     store: Arc<LocalCredentialStore>,
     inventory: Option<Arc<dyn FenceCapture>>,
+}
+impl nessa_auth::application::credential_admin::WindowCredentials for LocalAdmin {
+    fn issue_window<'a>(
+        &'a self,
+        request: nessa_auth::application::credential_admin::IssueWindowRequest,
+    ) -> PortFuture<'a, IssueCredentialOutcome, CredentialAdminError> {
+        let store = self.store.clone();
+        Box::pin(async move {
+            tokio::task::spawn_blocking(move || {
+                store.issue_window(
+                    request.credential_id,
+                    &request.minter_credential_id,
+                    request.issued_at,
+                    request.expires_at,
+                )
+            })
+            .await
+            .map_err(|_| CredentialAdminError::Unavailable)?
+            .map_err(CredentialAdminError::from)
+        })
+    }
 }
 impl CredentialAdmin for LocalAdmin {
     fn issue<'a>(

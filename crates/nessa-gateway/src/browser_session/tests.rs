@@ -1438,29 +1438,32 @@ async fn hostile_store_cannot_restore_an_expired_domain_session() {
 }
 
 #[derive(Default)]
-struct IssuingAdmin {
-    issued: Mutex<Vec<nessa_auth::application::credential_admin::IssueCredentialRequest>>,
+struct IssuingWindows {
+    issued: Mutex<Vec<nessa_auth::application::credential_admin::IssueWindowRequest>>,
 }
 
-impl nessa_auth::application::credential_admin::CredentialAdmin for IssuingAdmin {
-    fn issue<'a>(
+impl nessa_auth::application::credential_admin::WindowCredentials for IssuingWindows {
+    fn issue_window<'a>(
         &'a self,
-        request: nessa_auth::application::credential_admin::IssueCredentialRequest,
+        request: nessa_auth::application::credential_admin::IssueWindowRequest,
     ) -> PortFuture<
         'a,
         nessa_auth::application::credential_admin::IssueCredentialOutcome,
         nessa_auth::application::credential_admin::CredentialAdminError,
     > {
         Box::pin(async move {
+            if request.minter_credential_id == "ended" {
+                return Err(nessa_auth::application::credential_admin::CredentialAdminError::NotFound);
+            }
             let metadata = nessa_auth::application::dto::CredentialMetadataDto {
                 id: request.credential_id.clone(),
-                principal_id: request.principal.id.clone(),
-                organization_id: request.membership.organization_id.clone(),
-                audience_id: request.audience_id.clone(),
+                principal_id: "surface:nessa-panel".into(),
+                organization_id: "organization".into(),
+                audience_id: "gateway".into(),
                 issued_at: request.issued_at,
                 expires_at: request.expires_at,
                 revoked_at: None,
-                grants: request.grants.clone(),
+                grants: Vec::new(),
             };
             self.issued.lock().unwrap().push(request);
             Ok(
@@ -1473,28 +1476,6 @@ impl nessa_auth::application::credential_admin::CredentialAdmin for IssuingAdmin
                     transitions: Vec::new(),
                 },
             )
-        })
-    }
-    fn list<'a>(
-        &'a self,
-        _: nessa_auth::application::credential_admin::ListCredentialsRequest,
-    ) -> PortFuture<
-        'a,
-        Vec<nessa_auth::application::dto::CredentialMetadataDto>,
-        nessa_auth::application::credential_admin::CredentialAdminError,
-    > {
-        Box::pin(async { Ok(Vec::new()) })
-    }
-    fn revoke<'a>(
-        &'a self,
-        _: nessa_auth::application::credential_admin::RevokeCredentialRequest,
-    ) -> PortFuture<
-        'a,
-        nessa_auth::application::credential_admin::RevokeCredentialOutcome,
-        nessa_auth::application::credential_admin::CredentialAdminError,
-    > {
-        Box::pin(async {
-            Err(nessa_auth::application::credential_admin::CredentialAdminError::NotFound)
         })
     }
 }
@@ -1510,10 +1491,7 @@ fn page_headers(origin: &str, host: &str) -> HeaderMap {
 fn login_grant(credential: &str) -> crate::browser_session::domain::value_objects::LoginGrant {
     crate::browser_session::domain::value_objects::LoginGrant {
         credential_id: credential.into(),
-        principal_id: credential.into(),
-        issuer_principal_id: "principal".into(),
-        organization_id: "organization".into(),
-        credential_expires_at: Some(10_000),
+        minter_credential_id: "minter".into(),
     }
 }
 
@@ -1524,10 +1502,10 @@ fn claim_body(code: &crate::browser_session::domain::value_objects::LoginCode) -
 #[tokio::test]
 async fn a_login_code_signs_in_only_its_own_page_once_and_mints_the_browser_credential() {
     let (state, authority) = fixture(MembershipRole::Admin);
-    let admin = Arc::new(IssuingAdmin::default());
+    let admin = Arc::new(IssuingWindows::default());
     let state = state
         .with_browser_sessions(Arc::new(MemorySessions::default()))
-        .with_admin(admin.clone());
+        .with_windows(admin.clone());
     let code = entrypoint::new_login_code().unwrap();
     let expires_at = state
         .browser
@@ -1566,24 +1544,13 @@ async fn a_login_code_signs_in_only_its_own_page_once_and_mints_the_browser_cred
         assert_eq!(issued.len(), 1);
         let request = &issued[0];
         assert_eq!(request.credential_id, "browser-1");
-        assert_eq!(request.principal.id, "browser-1");
+        assert_eq!(request.minter_credential_id, "minter");
         assert_eq!(
-            request.principal.kind,
-            nessa_auth::application::dto::PrincipalKindDto::Integration
-        );
-        assert_eq!(
-            request.membership.role,
-            nessa_auth::application::dto::MembershipRoleDto::Member
-        );
-        assert_eq!(request.issuer_principal_id, "principal");
-        assert_eq!(request.expires_at, Some(10_000));
-        assert_eq!(
-            request
-                .grants
-                .iter()
-                .map(|grant| grant.action.as_str())
-                .collect::<Vec<_>>(),
-            crate::browser_session::domain::value_objects::BROWSER_ACTIONS.to_vec()
+            request.expires_at,
+            Some(
+                request.issued_at
+                    + crate::browser_session::domain::value_objects::WINDOW_CREDENTIAL_SECONDS
+            )
         );
     }
     let mut signed_in = ours.clone();
@@ -1629,6 +1596,28 @@ async fn a_login_code_signs_in_only_its_own_page_once_and_mints_the_browser_cred
         .status(),
         StatusCode::UNAUTHORIZED
     );
+}
+
+#[tokio::test]
+async fn a_code_whose_minter_ended_signs_nobody_in() {
+    let (state, _) = fixture(MembershipRole::Admin);
+    let windows = Arc::new(IssuingWindows::default());
+    let state = state
+        .with_browser_sessions(Arc::new(MemorySessions::default()))
+        .with_windows(windows.clone());
+    let code = entrypoint::new_login_code().unwrap();
+    let mut grant = login_grant("browser-1");
+    grant.minter_credential_id = "ended".into();
+    state.browser.login_codes.mint(&code, 100, grant).unwrap();
+    let claimed = entrypoint::claim(
+        State(state.clone()),
+        page_headers("http://127.0.0.1:51235", "127.0.0.1:51235"),
+        claim_body(&code),
+    )
+    .await;
+    assert_eq!(claimed.status(), StatusCode::UNAUTHORIZED);
+    assert!(claimed.headers().get(header::SET_COOKIE).is_none());
+    assert!(windows.issued.lock().unwrap().is_empty());
 }
 
 #[tokio::test]
@@ -1718,10 +1707,10 @@ async fn login_claims_in_random_order_follow_the_browser_login_claim_model() {
             .unwrap();
             snapshot.origin = test_product_origin(&snapshot.credential);
         }
-        let admin = Arc::new(IssuingAdmin::default());
+        let admin = Arc::new(IssuingWindows::default());
         let state = state
             .with_browser_sessions(Arc::new(MemorySessions::default()))
-            .with_admin(admin.clone());
+            .with_windows(admin.clone());
         let mut random = Seeded(seed.wrapping_mul(0x9E37_79B9_7F4A_7C15));
         let mut now = 100_u64;
         let mut codes = Vec::new();

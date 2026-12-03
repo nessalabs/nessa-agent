@@ -2305,16 +2305,10 @@ fn browser_login_code(
     let Ok(code) = crate::browser_session::entrypoint::new_login_code() else {
         return failure(id, "temporarily_unavailable");
     };
-    let context = session.context();
     let credential_id = format!("browser-{}", Uuid::new_v4());
     let grant = crate::browser_session::domain::value_objects::LoginGrant {
-        principal_id: crate::browser_session::domain::value_objects::browser_principal(
-            context.principal_id().as_str(),
-        ),
         credential_id: credential_id.clone(),
-        issuer_principal_id: context.principal_id().as_str().to_owned(),
-        organization_id: context.organization_id().as_str().to_owned(),
-        credential_expires_at: session.expires_at(),
+        minter_credential_id: session.context().credential_id().as_str().to_owned(),
     };
     match state
         .browser

@@ -2,13 +2,16 @@
 id: host-startup-browser-window-credential
 title: A browser signed in with a login link is the person's window
 kind: statechart
-status: proposed
+status: implemented
 summary: A claim adds one credential to the principal the desktop window lists
   chats as, with its grants, on an issue path that never rotates. A window is
   the operator. A code is claimed only while its minter is live, and
   provisioning the panel or recovering the owner ends every window.
 parent: host-startup
 sources:
+  - crates/nessa-auth/src/adapters/local/registry/windows.rs
+  - crates/nessa-auth/src/application/credential_admin.rs
+  - crates/nessa-gateway/src/browser_session/domain/value_objects/login_code.rs
   - crates/nessa-auth/src/adapters/cedar/policies.cedar
   - crates/nessa-auth/src/adapters/local/registry.rs
   - crates/nessa-auth/src/application/ports.rs
@@ -83,7 +86,7 @@ stateDiagram-v2
 
 ## What a claim issues
 
-The claim issues one credential on a new issue path, `window`, to the catalogue owner with its membership and grants, as the store reads them at the claim. The store, not the caller, chooses the principal, and a claim refuses when the catalogue owner has no membership to copy. The path only adds: the panel's or the owner's own credential and every other window stay live. Cedar accepts the `window` path for an admin, and a session whose credential came from it enters as `window_issue`. A stored `window_issue` credential whose principal is not the catalogue owner is refused when the registry is read. The gateway asks a `WindowCredentials` port for the credential, with the credential id as the request id; the server backs it with the local credential store. A window credential lives 30 days, and each browser holds its own, so the person can revoke one browser without the others. A claim refuses when 32 windows are live, or when the registry has fewer than 16 free credential or receipt slots, so windows never take the room the operator's recovery and provisioning need. The registry's journal is append-only, so ended windows are not removed.
+The claim issues one credential on a new issue path, `window`, to the catalogue owner with its membership and grants, as the store reads them at the claim. The store, not the caller, chooses the principal, and a claim refuses when the catalogue owner has no membership to copy. The path only adds: the panel's or the owner's own credential and every other window stay live. Cedar accepts the `window` path for an admin, and a session whose credential came from it enters as `window_issue`. A stored `window_issue` credential whose principal is not the catalogue owner is refused when the registry is read. The gateway asks the `WindowCredentials` port for the credential, with the credential id as the request id; the server backs it with the local credential store (`registry/windows.rs`), which runs every check above under its write lock, in the commit that issues the credential. A window credential lives 30 days, and each browser holds its own, so the person can revoke one browser without the others. A claim refuses when 32 windows are live, or when the registry has fewer than 16 free credential or receipt slots, so windows never take the room the operator's recovery and provisioning need. The registry's journal is append-only, so ended windows are not removed.
 
 ## The operator's offline paths end every window
 

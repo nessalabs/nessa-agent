@@ -15,8 +15,8 @@ use crate::{
         credential_admin::{
             AuthRevisionSource, CredentialAdmin, CredentialAdminError, CredentialIssuePurpose,
             CredentialTransitionReader, IssueCredentialOutcome, IssueCredentialRequest,
-            ListCredentialsRequest, ListTransitionsRequest, RevokeCredentialOutcome,
-            RevokeCredentialRequest,
+            IssueWindowRequest, ListCredentialsRequest, ListTransitionsRequest,
+            RevokeCredentialOutcome, RevokeCredentialRequest, WindowCredentials,
         },
         credential_registry::{
             CredentialRegistryFault, CredentialRegistryStorageRole, JsonFaultCategory,
@@ -1481,6 +1481,23 @@ impl CredentialAdmin for LocalCredentialStore {
             let _fence = Arc::clone(&self.admission).write_owned().await;
             self.revoke_fenced(request, _fence)
                 .map_err(CredentialAdminError::from)
+        })
+    }
+}
+
+impl WindowCredentials for LocalCredentialStore {
+    fn issue_window<'a>(
+        &'a self,
+        request: IssueWindowRequest,
+    ) -> PortFuture<'a, IssueCredentialOutcome, CredentialAdminError> {
+        Box::pin(async move {
+            self.issue_window(
+                request.credential_id,
+                &request.minter_credential_id,
+                request.issued_at,
+                request.expires_at,
+            )
+            .map_err(CredentialAdminError::from)
         })
     }
 }

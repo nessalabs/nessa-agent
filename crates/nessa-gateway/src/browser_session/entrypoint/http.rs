@@ -94,13 +94,12 @@ pub async fn claim(
         let code = LoginCode::new(&body.code).ok_or(AccessError::InvalidCredential)?;
         ClaimLoginCode {
             codes: state.browser.login_codes.as_ref(),
-            admin: state
+            windows: state
                 .accounts
-                .admin
+                .windows
                 .as_deref()
                 .ok_or(AccessError::Unavailable)?,
             clock: state.clock.as_ref(),
-            audience: &state.audience,
         }
         .execute(&code)
         .await
