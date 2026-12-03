@@ -50,6 +50,12 @@ import { keysFor, pageKeys, type TabCommand } from "./tab-keys"
 import { AgentTile } from "../../workspace/ui/chrome/agent-tile"
 import { PopoverSurface } from "@nessa-ui/react/popover-surface"
 import { noCard, shownTab, stepCard, tabCard } from "../model/tab-card"
+import {
+  stepTabPages,
+  type TabPage,
+  type TabPageEvent,
+  type TabPages,
+} from "../model/tab-pages"
 import "./project-page.css"
 
 type WithIssues = { issues: IssuesState }
@@ -90,28 +96,7 @@ export function ProjectPage({ project, panes }: { project: string; panes: ReactN
       return next
     })
   }, [])
-  const [pages, setPages] = useState<ReadonlyMap<string, BrowserTabPage>>(() => new Map())
-  const pageMoved = useCallback((tab: string, moved: BrowserTabPage | undefined) => {
-    setPages((previous) => {
-      const before = previous.get(tab)
-      if (!moved) {
-        if (!before) return previous
-        const next = new Map(previous)
-        next.delete(tab)
-        return next
-      }
-      const picture =
-        moved.picture ?? (before?.picture?.url === moved.url ? before.picture : undefined)
-      if (
-        before &&
-        before.url === moved.url &&
-        before.audible === moved.audible &&
-        before.picture === picture
-      )
-        return previous
-      return new Map(previous).set(tab, { ...moved, picture })
-    })
-  }, [])
+  const [pages, pageEvent] = useReducer(stepTabPages, new Map() as TabPages)
   const addresses = useRef(new Map<string, BrowserControls>())
   const addressRef = useCallback(
     (tab: string) => (controls: BrowserControls | null) => {
@@ -188,8 +173,7 @@ export function ProjectPage({ project, panes }: { project: string; panes: ReactN
               tab={tab}
               active={tab.id === state.front}
               onFavicon={faviconMoved}
-              onPage={pageMoved}
-              page={pages.get(tab.id)}
+              onPage={pageEvent}
               controlRef={addressRef(tab.id)}
             />
           ) : null,
@@ -205,15 +189,13 @@ function BrowserTab({
   active,
   onFavicon,
   onPage,
-  page,
   controlRef,
 }: {
   project: string
   tab: Extract<ProjectTab, { kind: "browser" }>
   active: boolean
   onFavicon: (tab: string, icon: string | null | undefined) => void
-  onPage: (tab: string, page: BrowserTabPage | undefined) => void
-  page: BrowserTabPage | undefined
+  onPage: (event: TabPageEvent) => void
   controlRef: (controls: BrowserControls | null) => void
 }) {
   const dispatch = useDispatch()
@@ -221,9 +203,18 @@ function BrowserTab({
   const source = useCloudBrowserSource(lead ?? null)
   const moved = useCallback(
     (location: BrowserLocation | null) => {
-      if (!location?.url) return
+      if (!location?.url) {
+        onFavicon(tab.id, undefined)
+        onPage({ kind: "gone", tab: tab.id })
+        return
+      }
       onFavicon(tab.id, location.parked ? undefined : location.favicon)
-      onPage(tab.id, { url: location.url, audible: location.audible === true })
+      onPage({
+        kind: "moved",
+        tab: tab.id,
+        url: location.url,
+        audible: location.audible === true,
+      })
       dispatch(
         issuesActions.browserMoved({
           project,
@@ -236,14 +227,13 @@ function BrowserTab({
     [dispatch, onFavicon, onPage, project, tab.id],
   )
   const pictured = useCallback(
-    (picture: BrowserPicture) =>
-      onPage(tab.id, { url: picture.url, audible: page?.audible ?? false, picture }),
-    [onPage, page?.audible, tab.id],
+    (picture: BrowserPicture) => onPage({ kind: "pictured", tab: tab.id, picture }),
+    [onPage, tab.id],
   )
   useLayoutEffect(
     () => () => {
       onFavicon(tab.id, undefined)
-      onPage(tab.id, undefined)
+      onPage({ kind: "gone", tab: tab.id })
     },
     [onFavicon, onPage, tab.id],
   )
@@ -287,7 +277,7 @@ function TabStrip({
   tabs: readonly ProjectTab[]
   front: string
   favicons: ReadonlyMap<string, string | null>
-  pages: ReadonlyMap<string, BrowserTabPage>
+  pages: TabPages
   pictureFront: () => void
 }) {
   const dispatch = useWorkspaceDispatch()
@@ -523,8 +513,6 @@ function ProjectTabButton({
   )
 }
 
-type BrowserTabPage = { url: string; audible: boolean; picture?: BrowserPicture }
-
 function cardId(project: string, tab: string): string {
   return `${tabId(project, tab)}-card`
 }
@@ -540,7 +528,7 @@ function BrowserTabCard({
   project: string
   tab: ProjectTab | undefined
   favicon: string | null | undefined
-  page: BrowserTabPage | undefined
+  page: TabPage | undefined
   strip: RefObject<HTMLDivElement | null>
   instant: boolean
 }) {
