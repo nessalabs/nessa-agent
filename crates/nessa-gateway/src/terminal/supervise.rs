@@ -505,6 +505,9 @@ impl TerminalEngine for SupervisedEngine {
                 supervisor: Arc::clone(&self.supervisor),
             }));
         }
+        if state.inventory_complete && !state.inventory.iter().any(|session| session.id == id) {
+            return Err(TerminalError::NotFound);
+        }
         state.sessions.insert(
             id.to_owned(),
             LiveSession {
@@ -1404,6 +1407,8 @@ impl Supervisor {
             HelperMessage::ThreadEnded { id } => {
                 let events = {
                     let mut state = self.lock();
+                    state.inventory.retain(|session| session.id != id);
+                    state.omitted.retain(|held| held != &id);
                     state.sessions.remove(&id).map(|session| session.events)
                 };
                 if let Some(events) = events {
@@ -1684,8 +1689,8 @@ mod input_queue {
 mod delivery {
     use super::{
         EngineCommand, EngineEvents, HelperMessage, LiveSession, Mailbox, Phase, RemoteTerminal,
-        RunningTerminal, SupervisedEngine, SystemHelper, TerminalError, TerminalSignal, ViewKey,
-        DATA_QUEUE,
+        RunningTerminal, SupervisedEngine, SystemHelper, TerminalEngine, TerminalError,
+        TerminalSignal, ViewKey, DATA_QUEUE,
     };
     use crate::terminal::ProgramStatus;
     use crate::timer::clock;
@@ -1880,5 +1885,81 @@ mod delivery {
             .unwrap()
             .redraw_pending
             .is_empty());
+    }
+
+    fn hold_steward(engine: &SupervisedEngine) {
+        let supervisor = Arc::clone(&engine.supervisor);
+        let thread = std::thread::Builder::new()
+            .name("terminal-helper-test".into())
+            .spawn(move || {
+                let mut state = supervisor.lock();
+                while !matches!(state.phase, Phase::Stopping | Phase::Stopped) {
+                    state = supervisor
+                        .changed
+                        .wait(state)
+                        .unwrap_or_else(|poisoned| poisoned.into_inner());
+                }
+                state.phase = Phase::Stopped;
+                supervisor.changed.notify_all();
+            })
+            .unwrap();
+        *engine
+            .steward
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner()) = Some(thread);
+    }
+
+    fn cached_session() -> super::InventorySession {
+        super::InventorySession {
+            id: "t".into(),
+            spec: super::StartSpec {
+                folder: PathBuf::from("/tmp"),
+                shell: PathBuf::from("/bin/sh"),
+                kind: crate::terminal::TerminalKind::Shell,
+                size: crate::terminal::GridSize { cols: 80, rows: 24 },
+                resume_token: None,
+                resume: None,
+                identity: None,
+            },
+            life: super::ipc::SessionLife::Running,
+            program_status: None,
+            resume: super::ipc::InventoryResume::Unset,
+        }
+    }
+
+    #[test]
+    fn bind_does_not_register_a_session_a_completed_inventory_dropped() {
+        let engine = SupervisedEngine::start_supervisor(
+            PathBuf::from("/tmp/nessa-terminal-delivery"),
+            PathBuf::from("/tmp/nessa-terminal-helper"),
+            Arc::new(SystemHelper),
+            false,
+            Arc::new(AtomicU32::new(0)),
+        );
+        hold_steward(&engine);
+        {
+            let mut state = engine.supervisor.lock();
+            state.phase = Phase::Ready;
+            state.inventory_complete = true;
+            state.inventory = vec![cached_session()];
+            state.omitted = vec!["t".into()];
+        }
+        assert!(engine.bind("t", Arc::new(Idle)).is_ok());
+        engine
+            .supervisor
+            .on_message(0, HelperMessage::ThreadEnded { id: "t".into() });
+        let state = engine.supervisor.lock();
+        assert!(state.inventory.is_empty());
+        assert!(state.omitted.is_empty());
+        assert!(!state.sessions.contains_key("t"));
+        drop(state);
+        assert!(matches!(
+            engine.bind("t", Arc::new(Idle)),
+            Err(TerminalError::NotFound)
+        ));
+        assert!(!engine.supervisor.lock().sessions.contains_key("t"));
+        assert!(engine
+            .inventory()
+            .is_some_and(|sessions| sessions.is_empty()));
     }
 }

@@ -1208,6 +1208,108 @@ fn a_pump_that_ended_is_not_adopted_again() {
     assert!(screen.ended.is_some());
 }
 
+fn snapshot_of(sessions: Vec<ipc::InventorySession>) -> Arc<SnapshotEngine> {
+    Arc::new(SnapshotEngine {
+        sessions: Mutex::new(sessions),
+        omitted: Mutex::new(Vec::new()),
+        starts: std::sync::atomic::AtomicUsize::new(0),
+        hook: Mutex::new(None),
+        bound: Mutex::new(Vec::new()),
+        refuse_rename: std::sync::atomic::AtomicBool::new(false),
+        refuse_forget: std::sync::atomic::AtomicBool::new(false),
+        retain: std::sync::atomic::AtomicBool::new(true),
+        refuse_retention: std::sync::atomic::AtomicBool::new(false),
+    })
+}
+
+fn kept_hub(engine: Arc<SnapshotEngine>) -> (Arc<TerminalHub>, Arc<MemoryResumeStore>) {
+    let store = Arc::new(MemoryResumeStore::default());
+    store
+        .save_settings(&ResumeSettings {
+            enabled: true,
+            rules: vec![ResumeRule {
+                program: "nvim".into(),
+                folder: None,
+                args: Vec::new(),
+                action: RuleAction::Allow,
+            }],
+        })
+        .unwrap();
+    let hub = TerminalHub::with_resume(
+        Some(engine),
+        Arc::new(Fixed),
+        Some(ResumeParts {
+            store: store.clone(),
+            processes: Arc::new(OneAccount),
+        }),
+    );
+    (hub, store)
+}
+
+#[test]
+fn a_pump_that_ends_before_restore_is_not_adopted_again() {
+    let record = AcceptedRecord {
+        pid: 20,
+        started: None,
+        uid: 501,
+        argv: vec!["nvim".into()],
+        cwd: None,
+        owner_cwd: None,
+        time: 2,
+    };
+    let session = described(
+        "t_live",
+        ipc::SessionLife::Running,
+        ipc::InventoryResume::Saved { record },
+    );
+    let engine = snapshot_of(vec![session.clone()]);
+    let (hub, store) = kept_hub(engine.clone());
+    let hook = engine.hook.lock().unwrap().clone().unwrap();
+    hook(vec![session], Vec::new());
+    assert_eq!(hub.open_count(), 1);
+    assert_eq!(store.saved().len(), 1);
+    let events = engine
+        .bound
+        .lock()
+        .unwrap()
+        .iter()
+        .find(|(id, _)| id == "t_live")
+        .map(|(_, events)| Arc::clone(events))
+        .expect("bound");
+    events.thread_ended("t_live");
+    assert_eq!(hub.open_count(), 0);
+    assert!(store.saved().is_empty());
+    assert!(hub.restore_when_ready(std::time::Duration::from_secs(1)));
+    assert!(hub.restore());
+    assert!(hub.list(&owner("ana")).is_empty());
+    assert_eq!(hub.open_count(), 0);
+    assert!(store.saved().is_empty());
+    assert_eq!(engine.bound.lock().unwrap().len(), 1);
+    assert_eq!(hub.resume_saved(&Here), 0);
+    assert_eq!(engine.starts.load(std::sync::atomic::Ordering::SeqCst), 0);
+}
+
+#[test]
+fn restore_adopts_a_snapshot_once() {
+    let session = described(
+        "t_live",
+        ipc::SessionLife::Running,
+        ipc::InventoryResume::Unset,
+    );
+    let engine = snapshot_of(vec![session]);
+    let hub = TerminalHub::new(Some(engine.clone()), Arc::new(Fixed));
+    assert!(hub.restore());
+    assert_eq!(hub.list(&owner("ana"))[0].id, "t_live");
+    assert_eq!(hub.open_count(), 1);
+    let events = Arc::clone(&engine.bound.lock().unwrap()[0].1);
+    events.thread_ended("t_live");
+    assert!(hub.list(&owner("ana")).is_empty());
+    assert!(hub.restore());
+    assert!(hub.list(&owner("ana")).is_empty());
+    assert_eq!(hub.open_count(), 0);
+    assert_eq!(engine.bound.lock().unwrap().len(), 1);
+}
+
 #[test]
 fn a_later_snapshot_replaces_the_size_and_the_title() {
     let mut session = described(

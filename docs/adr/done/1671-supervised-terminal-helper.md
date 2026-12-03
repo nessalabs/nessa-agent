@@ -206,6 +206,19 @@ not that. `drive` records the exit and keeps looping, and the pump still
 serves the retained screen, so the record stays and the next inventory
 still describes it.
 
+The server applies one completed snapshot once. The inventory hook
+registers those rows before ready is signaled and before the reader
+takes the next frame. The call that was waiting for ready does not
+read that snapshot again. `wait_ready` is the answer that call needs
+before `resume_saved`. A pump that ends in the gap is already off the
+list; reading the cache would `bind` the id a second time, and the row
+would count as open with no pump behind it. The cache stays for a
+later snapshot. `ThreadEnded` drops the id from it before the hub drops
+the row, so a later adoption cannot `bind` a pump that has ended.
+`bind` does not register an id a completed inventory no longer
+contains. A later snapshot is a new hook call, and it reconciles. An
+engine that never calls the hook is applied by that waiting call, once.
+
 A resume notification is the record's transition, not a second log.
 For each session, the order of resume notifications on the outgoing
 control queue, including the resume state inside a snapshot, is the
@@ -369,6 +382,7 @@ does not adopt it. A server exit is not that loss.
 | H35 | Running | The program exits and the pump keeps serving the screen | Exited on the record | The next inventory describes the exit. The pump is still there. Resume does not start that program again |
 | H36 | Desktop runtime prepare | Terminals are enabled, or they are not | The staged executable list is what signing and validation see | The helper is on that list only when it was copied. It is signed without Node's JIT entitlements. A prepare that did not copy it does not sign or validate it |
 | H37 | Running, a save is on the record and its notification is not yet queued | Forget, or retention is turned off | Forgotten. The queued notifications follow the record | The save is queued before the records lock is released, so the forget cannot be queued ahead of it. The next inventory says Forgotten. A `Saved` notification is not delivered after that forget |
+| H38 | Starting, the hook has registered the snapshot, and the call waiting for ready has not continued | The pump thread ends | The row stays gone | `ThreadEnded` drops the cached id and the hub row before that call continues. The call does not adopt the snapshot again, so `bind` does not register the id. The row is not open. The next inventory does not describe it. An engine that never called the hook is adopted by that call, once |
 
 ## Invariants
 
@@ -389,6 +403,7 @@ does not adopt it. A server exit is not that loss.
 | A rename the helper record did not take is not success. | The server changes the row and the saved file only after `Renamed`. An engine with no helper record reports success, as a close with no record does. |
 | A terminals build installs the helper beside `nessa`. | The headless image copies both into `/usr/local/bin`. The desktop and host assembler copies the helper when it builds with terminals. The staged executable list is what signing and validation use, and the helper is on that list only when it was copied. The helper is not signed with Node's JIT entitlements. The server resolves the sibling of its own executable unless `NESSA_TERMINAL_HELPER` names the program. |
 | A session whose pump can no longer serve it is not in the inventory. | The pump thread removes the record when it leaves `drive`, including when `ThreadEnded` has no reader. A program exit that leaves the pump running stays, and the next inventory describes it. |
+| A completed snapshot is adopted once, before the next frame. | The inventory hook registers rows before ready is signaled. The call that was waiting for ready does not read that snapshot again. `wait_ready` is how that call knows the helper answered. A later snapshot is a new hook call. `ThreadEnded` removes the id from the cached snapshot before the hub row is dropped, so a later adoption cannot bind it. `bind` does not register an id a completed inventory no longer contains. An engine that never calls the hook is adopted by the waiting call, once. |
 | A session that does not fit in one frame fails that session's inventory in the open. | Its id is on the completing page's omitted list. `done` with an empty page and an empty omitted list is the zero-session inventory only. |
 | A frame that cannot be encoded ends that session. | The writer reports the failure for that id and keeps writing other sessions. It does not drop the frame and continue as if the write had landed. |
 | While the server is gone, the helper keeps reading every PTY into the same model. | The session thread does not wait on the socket. Frames are dropped. The model is not rebuilt. |
@@ -568,6 +583,24 @@ owner.
   the records lock to fail a session. Waiting on the socket while holding
   that lock stalls every session behind a slow client. Enqueueing on the
   outbox does not write the socket.
+- **Adopt the cached startup snapshot again after ready, and skip ids
+  that have already ended.** The cache is a copy of the snapshot, not
+  the log. The copy can be taken before `ThreadEnded`, and `bind` then
+  runs after the row is gone. A skip list has to win that race for every
+  later removal, not only a pump ending. The hook already applied the
+  snapshot before the next frame was read. Applying it again is a second
+  log.
+- **Number the snapshot against later lifecycle messages and drop a
+  stale adopt on the server.** The helper record is the log. A sequence
+  makes the cached snapshot a fact the server has to judge, which is the
+  split these races keep coming back to. The reader already applies the
+  snapshot before it reads the next frame. The call that was waiting for
+  ready does not need a second copy.
+- **Read the cached snapshot after ready only to learn whether the
+  helper answered.** That read is the snapshot. `wait_ready` already
+  says the helper answered, because the hook runs before ready is
+  signaled. `resume_saved` needs that answer, not a second copy of the
+  rows.
 
 ## Consequences
 
@@ -637,11 +670,16 @@ exit whose pump still serves the screen and is missing from that
 inventory. Also try to falsify a save whose notification is queued
 after the forget that passed that save on the record, including when
 retention turning off forgets every saved session, and a snapshot whose
-resume state is older than a notification already queued. Do not review the
+resume state is older than a notification already queued. Also try to
+falsify a pump that ends after the inventory hook has registered its
+row and before the call waiting for ready continues, so that call
+adopts the cached snapshot and the row comes back with no pump. The
+state model does not check that second adopt. Do not review the
 size-owner rules except where a reconnect would create a second owner or a
 second model. The state model does not yet check the frame budget, and it
 does not check the recorded size, the recorded title, a bulk forget,
 paste delivery, retention, attach and resize delivery, a cleared program
 status, the attach destination, redraw delivery, the staged executable
-list, a pump that has ended, or the order of a resume notification
-against its record. The helper tests are that evidence.
+list, a pump that has ended, the order of a resume notification
+against its record, or a startup snapshot adopted a second time. The
+helper tests are that evidence.

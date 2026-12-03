@@ -136,6 +136,7 @@ pub struct TerminalHub {
     next_connection: AtomicU64,
     /// Ticks whenever any list changes, for tests and diagnostics.
     changes: watch::Sender<u64>,
+    snapshot_applied: AtomicBool,
     me: std::sync::Weak<TerminalHub>,
 }
 
@@ -233,6 +234,7 @@ impl TerminalHub {
             hub: Mutex::new(Hub::default()),
             next_connection: AtomicU64::new(1),
             changes: watch::channel(0).0,
+            snapshot_applied: AtomicBool::new(false),
             me: me.clone(),
         });
         if let Some(engine) = hooked {
@@ -240,6 +242,7 @@ impl TerminalHub {
             engine.on_inventory(Arc::new(move |sessions, omitted| {
                 if let Some(hub) = weak.upgrade() {
                     hub.adopt(sessions, omitted, true);
+                    hub.snapshot_applied.store(true, Ordering::Release);
                     hub.sync_retention_after_inventory();
                 }
             }));
@@ -485,8 +488,12 @@ impl TerminalHub {
     /// Rows the helper still had when this server connected. A running row is
     /// the same shell. An exited row drops its resume record on the next
     /// `resume_saved` and is not started again. `false` when the helper has
-    /// not answered yet: that is not an empty list.
+    /// not answered yet: that is not an empty list. A snapshot the inventory
+    /// hook already applied is not read again.
     pub fn restore(&self) -> bool {
+        if self.snapshot_applied.load(Ordering::Acquire) {
+            return true;
+        }
         let Some(engine) = self.engine.clone() else {
             return false;
         };
@@ -494,6 +501,7 @@ impl TerminalHub {
             return false;
         };
         self.adopt(sessions, engine.omitted(), false);
+        self.snapshot_applied.store(true, Ordering::Release);
         true
     }
 
@@ -658,14 +666,19 @@ impl TerminalHub {
         }
     }
 
-    /// `restore` once the helper has answered, or `false` if it has not
-    /// within `limit`.
+    /// `true` once the helper has answered, or `false` if it has not within
+    /// `limit`. The inventory hook has already adopted that answer. This
+    /// does not adopt it again. An engine that never calls the hook is
+    /// adopted here, once.
     pub fn restore_when_ready(&self, limit: std::time::Duration) -> bool {
         let Some(engine) = &self.engine else {
             return false;
         };
         if !engine.wait_ready(limit) {
             return false;
+        }
+        if self.snapshot_applied.load(Ordering::Acquire) {
+            return true;
         }
         self.restore()
     }
