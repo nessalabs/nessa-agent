@@ -1958,12 +1958,12 @@ impl SessionManager {
     /// host decides what a valid plan is and passes only plans it accepted.
     ///
     /// A retained plan is written at once, and a write that fails leaves it
-    /// retained for the next save: [`PlanRecordError::Storage`].
+    /// retained for the next save: [`PlanRecordError::Storage`](super::PlanRecordError::Storage).
     ///
     /// # Errors
-    /// [`PlanRecordError::NotLoaded`] before the conversation is loaded;
-    /// [`PlanRecordError::UnknownTurn`] for a turn it does not hold;
-    /// [`PlanRecordError::Storage`] when retained but not saved.
+    /// [`PlanRecordError::NotLoaded`](super::PlanRecordError::NotLoaded) before the conversation is loaded;
+    /// [`PlanRecordError::UnknownTurn`](super::PlanRecordError::UnknownTurn) for a turn it does not hold;
+    /// [`PlanRecordError::Storage`](super::PlanRecordError::Storage) when retained but not saved.
     pub async fn record_plan(
         &self,
         turn: ExecutionId,
