@@ -58,6 +58,13 @@ impl ConversationService {
         let _ = self.inner.channel_work.set(work);
     }
 
+    /// Held while work under a channel's project is written in another
+    /// store: no owner moves until it is dropped. Take it after any call
+    /// that may make a conversation, never around one.
+    pub async fn owners_steady(&self) -> tokio::sync::OwnedRwLockReadGuard<()> {
+        self.inner.owner_moves.clone().read_owned().await
+    }
+
     /// Bind the one read of group membership. Unbound, a person reaches only
     /// their own work. A second bind is ignored.
     pub fn bind_group_closure(&self, groups: Arc<dyn GroupClosureReader>) {
@@ -119,7 +126,7 @@ impl ConversationService {
         to: Owner,
     ) -> Result<OwnerTransferred, ChannelError> {
         let _admission = self.admit().await.map_err(|_| ChannelError::Unavailable)?;
-        let _moving = self.inner.owner_moves.lock().await;
+        let _moving = self.inner.owner_moves.write().await;
         caller.actor().map_err(|_| ChannelError::InvalidInput)?;
         if to.organization() != &caller.organization_id {
             return Err(ChannelError::Forbidden);
@@ -243,7 +250,7 @@ impl ConversationService {
         let (Some(channel), Some(store)) = (channel, self.channel_store()) else {
             return Ok(record);
         };
-        let _moving = self.inner.owner_moves.lock().await;
+        let _moving = self.inner.owner_moves.write().await;
         let Some(now) = store.get(channel.id()).await? else {
             return Ok(record);
         };

@@ -355,11 +355,21 @@ impl Call<'_> {
             }
             (None, None) => None,
         };
-        let issue = match self
+        let steady = match self.state.conversation.service.as_ref() {
+            Some(conversations) => Some(conversations.owners_steady().await),
+            None => None,
+        };
+        if let Err(refused) = self.project_allowed(&project).await {
+            drop(steady);
+            self.abandon(started).await;
+            return Err(refused);
+        }
+        let created = self
             .service
             .create(self.owner.clone(), self.author.clone(), create)
-            .await
-        {
+            .await;
+        drop(steady);
+        let issue = match created {
             Ok(issue) => issue,
             Err(error) => {
                 self.abandon(started).await;

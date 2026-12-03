@@ -291,11 +291,11 @@ impl ConversationCaller {
         Owner::person(self.organization_id.clone(), self.principal_id.clone())
     }
 
-    /// The person who made `record`, acting through `surface` under
-    /// `action`: how the gateway acts for a conversation when no request is
-    /// in hand (resume, recovery, a scheduled send). That is the owner for a
-    /// person's work and the creator for a group's; the policy still decides
-    /// each action on that person's closure, read then.
+    /// The person who acts for `record`, through `surface` under `action`:
+    /// how the gateway acts for a conversation when no request is in hand
+    /// (resume, recovery, a scheduled send). That is the owner for a
+    /// person's work, whoever made it, and the creator for a group's; the
+    /// policy still decides each action on that person's closure, read then.
     pub fn owner_of(
         record: &Conversation,
         surface: impl Into<String>,
@@ -303,7 +303,11 @@ impl ConversationCaller {
     ) -> Result<Self, ConversationError> {
         Ok(Self {
             organization_id: record.organization().clone(),
-            principal_id: record.creator().ok_or(ConversationError::NotFound)?.clone(),
+            principal_id: record
+                .owner_person()
+                .or_else(|| record.creator())
+                .ok_or(ConversationError::NotFound)?
+                .clone(),
             surface_id: surface.into(),
             action_id: action.into(),
         })
@@ -1183,11 +1187,13 @@ struct Inner {
     /// The one read of group membership, for lists of work a group owns.
     /// Unbound, a person reaches only their own.
     group_closure: OnceLock<Arc<dyn nessa_auth::application::group_admin::GroupClosureReader>>,
-    /// Held for every change of owner, a channel's with all its
+    /// Written for every change of owner, a channel's with all its
     /// conversations as one: two transfers never interleave, and a
     /// conversation made in a channel follows the owner the channel has once
-    /// any transfer running has finished.
-    owner_moves: tokio::sync::Mutex<()>,
+    /// any transfer running has finished. Read by a write of work another
+    /// store keeps under a channel's project (`owners_steady`), so a
+    /// transfer's check of that work and its move are one step.
+    owner_moves: Arc<tokio::sync::RwLock<()>>,
     /// Stores that keep work under a channel's project for its owner.
     channel_work: OnceLock<Vec<Arc<dyn group_owners::ChannelWork>>>,
     /// Where each settled turn's sign-in outcome goes. Unbound reports nothing.
@@ -1783,7 +1789,7 @@ impl ConversationService {
                 scheduled_messages: OnceLock::new(),
                 credential_devices: OnceLock::new(),
                 group_closure: OnceLock::new(),
-                owner_moves: tokio::sync::Mutex::new(()),
+                owner_moves: Arc::new(tokio::sync::RwLock::new(())),
                 channel_work: OnceLock::new(),
                 telemetry: OnceLock::new(),
                 preference_policy: OnceLock::new(),

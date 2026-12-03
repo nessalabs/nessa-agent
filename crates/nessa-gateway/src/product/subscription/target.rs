@@ -28,7 +28,7 @@ use crate::product::{
 };
 use crate::timer::clock;
 use nessa_auth::application::session::AuthenticatedSession;
-use nessa_auth::domain::{Owner, PrincipalId};
+use nessa_auth::domain::Owner;
 use nessa_projection::CommittedCursor;
 use nessa_protocol::conversation::domain::ConversationId;
 use nessa_protocol::product::generated::{
@@ -255,7 +255,7 @@ impl Sources {
         service: Option<&ConversationService>,
         session: &AuthenticatedSession,
         target: &Target,
-        catalogue_owner: Option<&PrincipalId>,
+        scope: Option<&read_access::CatalogueReader>,
     ) -> Result<Self, String> {
         let unavailable = || code_of(&ConversationError::Unavailable);
         let records = || state.reads.record_watches.as_ref().ok_or_else(unavailable);
@@ -295,10 +295,18 @@ impl Sources {
                     .ok_or_else(unavailable)?;
                 let first = Owner::person(
                     owner.organization_id.clone(),
-                    catalogue_owner.unwrap_or(&owner.principal_id).clone(),
+                    scope
+                        .map_or(&owner.principal_id, |scope| &scope.owner)
+                        .clone(),
                 );
-                let owners = match (catalogue_owner, service) {
-                    (None, Some(service)) => service
+                let reaches_groups = scope.is_none_or(|scope| {
+                    matches!(
+                        scope.reader,
+                        crate::conversation::application::Reader::Owner
+                    )
+                });
+                let owners = match service {
+                    Some(service) if reaches_groups => service
                         .reached_catalogues(&owner, first)
                         .map_err(|error| code_of(&error))?,
                     _ => vec![first],
@@ -999,7 +1007,7 @@ pub(super) async fn run(run: Run) {
         service.as_deref(),
         &session,
         &target,
-        initial_scope.as_ref().map(|scope| &scope.owner),
+        initial_scope.as_ref(),
     ) {
         Ok(sources) => sources,
         Err(code) => return refuse(&code, slot),
