@@ -1,5 +1,5 @@
 pub mod application;
 pub mod domain;
 pub mod entrypoint;
-#[cfg(unix)]
+#[cfg(target_os = "linux")]
 pub mod infrastructure;

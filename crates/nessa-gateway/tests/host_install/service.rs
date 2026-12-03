@@ -423,6 +423,7 @@ impl RunningGateway for Machine {
                 socket: None,
                 tcp: "127.0.0.1:1".into(),
                 pid: 1,
+                executable: None,
                 started_at: 0,
             }))
     }

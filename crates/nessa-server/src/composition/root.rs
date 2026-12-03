@@ -423,6 +423,7 @@ impl CompositionRoot {
                 socket: None,
                 tcp: bound_address.to_string(),
                 pid: std::process::id(),
+                executable: std::env::current_exe().ok(),
                 started_at: nessa_auth::application::ports::Clock::unix_milliseconds(
                     &super::local_auth::SystemClock,
                 ),
