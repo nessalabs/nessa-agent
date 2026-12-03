@@ -126,7 +126,7 @@ it("paints the fitting row, not a below row the next frame removes", () => {
     () =>
       ({
         getPropertyValue: () => "0px",
-      }) as CSSStyleDeclaration,
+      }) as unknown as CSSStyleDeclaration,
   )
   try {
     act(() =>

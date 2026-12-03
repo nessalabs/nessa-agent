@@ -360,6 +360,7 @@ mod tests {
         assert!(matches!(error, EnvironmentError::InsecureBind { .. }));
     }
 
+    #[cfg(unix)]
     #[test]
     fn socket_directory_must_be_absolute_and_names_a_socket_per_namespace() {
         let error =
