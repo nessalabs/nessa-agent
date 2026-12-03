@@ -24,7 +24,7 @@ fn real_schema(directory: &Path) -> Option<u32> {
 }
 
 struct Machine {
-    _serial: std::sync::MutexGuard<'static, ()>,
+    _serial: Serial,
     _home: tempfile::TempDir,
     paths: HostPaths,
     crash_after: Cell<Option<u32>>,
@@ -41,6 +41,36 @@ struct Machine {
 
 static SERIAL: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
+thread_local! {
+    static HELD: Cell<u32> = const { Cell::new(0) };
+}
+
+struct Serial {
+    _guard: Option<std::sync::MutexGuard<'static, ()>>,
+}
+
+impl Serial {
+    fn take() -> Self {
+        let first = HELD.with(|held| {
+            held.set(held.get() + 1);
+            held.get() == 1
+        });
+        Self {
+            _guard: first.then(|| {
+                SERIAL
+                    .lock()
+                    .unwrap_or_else(std::sync::PoisonError::into_inner)
+            }),
+        }
+    }
+}
+
+impl Drop for Serial {
+    fn drop(&mut self) {
+        HELD.with(|held| held.set(held.get() - 1));
+    }
+}
+
 impl Machine {
     fn new(bad: &[&str]) -> Self {
         let home = tempfile::tempdir().unwrap();
@@ -48,9 +78,7 @@ impl Machine {
         paths.machine_id = home.path().join("machine-id");
         std::fs::write(&paths.machine_id, "m1\n").unwrap();
         Self {
-            _serial: SERIAL
-                .lock()
-                .unwrap_or_else(std::sync::PoisonError::into_inner),
+            _serial: Serial::take(),
             _home: home,
             paths,
             crash_after: Cell::new(None),
@@ -267,9 +295,9 @@ impl HostDisk for Disk<'_> {
         self.0.step()?;
         self.1.drop_copies_except(keep)
     }
-    fn remove_install(&self, purge: bool) -> Result<(), HostFailure> {
+    fn remove_install(&self) -> Result<(), HostFailure> {
         self.0.step()?;
-        self.1.remove_install(purge)
+        self.1.remove_install()
     }
     fn lock_host(&self) -> Result<Box<dyn Held>, LockRefusal> {
         self.1.lock_host()
@@ -714,6 +742,69 @@ fn a_crash_at_every_durable_step_of_an_update_is_repaired() {
             }
         }
     }
+}
+
+#[test]
+fn a_crash_at_every_durable_step_of_a_first_install_leaves_it_resumable() {
+    for healthy in [true, false] {
+        let bad: &[&str] = if healthy { &[] } else { &["1"] };
+        for reboot in [false, true] {
+            for crash_at in 0.. {
+                let machine = Machine::new(bad);
+                stage(&machine, "1").unwrap();
+                machine.crash_after.set(Some(crash_at));
+                let answer = activate(&machine, "1");
+                let crashed = machine.crashed.get();
+                if reboot {
+                    machine.reboot();
+                } else {
+                    machine.crashed.set(false);
+                    machine.crash_after.set(None);
+                }
+                check_invariants(&machine);
+                let context = format!("healthy {healthy}, crash at {crash_at}, reboot {reboot}");
+                if machine.state().current.is_none() {
+                    let repaired = with_service(&machine, |service| service.repair());
+                    assert!(repaired.is_ok(), "{context}: {repaired:?}");
+                    check_invariants(&machine);
+                    assert!(!machine.active.get(), "{context}: uncommitted version runs");
+                    assert_eq!(machine.disk().link().unwrap(), None, "{context}");
+                    assert_eq!(machine.disk().live().unwrap(), Data::Absent, "{context}");
+                    let again = activate(&machine, "1");
+                    assert_eq!(again.is_ok(), healthy, "{context}: {again:?}");
+                }
+                if healthy {
+                    settled(&machine);
+                }
+                if !crashed {
+                    assert!(answer.is_ok() == healthy, "{answer:?}");
+                    break;
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn uninstall_keeps_the_committed_install_so_an_update_can_follow() {
+    let machine = installed(&[]);
+    stage(&machine, "2").unwrap();
+    with_service(&machine, |service| service.uninstall(false)).unwrap();
+    assert!(!machine.active.get());
+    let state = machine.state();
+    assert_eq!(state.current, Some(machine.name("1")));
+    assert_eq!(state.pending, None);
+    check_invariants(&machine);
+    stage(&machine, "2").unwrap();
+    activate(&machine, "2").unwrap();
+    settled(&machine);
+    assert_eq!(machine.state().previous, Some(machine.name("1")));
+    drop(machine);
+
+    let machine = installed(&[]);
+    with_service(&machine, |service| service.uninstall(false)).unwrap();
+    with_service(&machine, |service| service.repair()).unwrap();
+    settled(&machine);
 }
 
 struct Rng(u64);

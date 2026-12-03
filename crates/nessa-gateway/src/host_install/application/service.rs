@@ -228,7 +228,7 @@ impl HostService<'_> {
         };
         let plan = repair_plan(&call.state, link.as_ref(), &live, copy)
             .map_err(|refusal| refused(refusal, "the live data matches no committed version"))?;
-        if plan.changes_anything() {
+        if plan.changes_anything() || call.state.current.is_none() {
             self.unit.stop().map_err(io)?;
             let namespace = if plan.touches_data() && live != Data::Absent {
                 Some(self.take_namespace(false)?)
@@ -260,6 +260,7 @@ impl HostService<'_> {
                 self.gateway.reopen(&record).map_err(io)?;
             }
         } else {
+            self.unit.install().map_err(io)?;
             self.unit.start().map_err(io)?;
         }
         match self.healthy(current)? {
@@ -311,9 +312,22 @@ impl HostService<'_> {
     }
 
     pub fn uninstall(&self, purge: bool) -> Outcome {
-        let _call = self.begin()?;
+        let call = self.begin()?;
         self.unit.uninstall().map_err(io)?;
-        let _namespace = if purge {
+        if !purge {
+            let kept = call.state.unreserved();
+            self.disk.write_state(&kept).map_err(io)?;
+            let link = self.disk.link().map_err(io)?;
+            let retained = retained_versions(&kept, link.as_ref());
+            for version in self.disk.versions().map_err(io)? {
+                if !retained.contains(&version) {
+                    self.disk.remove_version(&version).map_err(io)?;
+                }
+            }
+            self.disk.remove_leftovers().map_err(io)?;
+            return Ok(json!({"uninstalled": true, "purged": false, "kept": kept.current}));
+        }
+        let _namespace = {
             match self.disk.lock_namespace(false) {
                 Ok(held) => Some(held),
                 Err(LockRefusal::Missing) => None,
@@ -330,11 +344,9 @@ impl HostService<'_> {
                     ))
                 }
             }
-        } else {
-            None
         };
-        self.disk.remove_install(purge).map_err(io)?;
-        Ok(json!({"uninstalled": true, "purged": purge}))
+        self.disk.remove_install().map_err(io)?;
+        Ok(json!({"uninstalled": true, "purged": true}))
     }
 
     fn serving(&self, call: &Call) -> Result<ListenRecord, (Refusal, String)> {

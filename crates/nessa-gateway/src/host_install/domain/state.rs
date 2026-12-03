@@ -25,6 +25,13 @@ impl HostState {
         }
     }
 
+    pub fn unreserved(&self) -> Self {
+        Self {
+            pending: None,
+            ..self.clone()
+        }
+    }
+
     pub fn committing(&self, version: VersionName) -> Self {
         Self {
             machine: self.machine.clone(),

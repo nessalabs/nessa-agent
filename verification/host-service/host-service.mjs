@@ -315,6 +315,20 @@ try {
     !existsSync(join(home, ".config/systemd/user/nessa-host.service")),
     "uninstall removes the unit",
   )
+  const back = service("repair")
+  check(
+    back.receipt?.ok === true &&
+      back.receipt.running === third.name &&
+      existsSync(marker),
+    "repair after uninstall serves the kept install and data",
+    back.receipt,
+  )
+  const purged = service("uninstall", "--purge")
+  check(
+    purged.receipt?.ok === true && !existsSync(join(home, ".nessa/host/data")),
+    "uninstall --purge removes the data",
+    purged.receipt,
+  )
 } finally {
   spawnSync(join(bin, "systemctl"), ["--user", "stop", "nessa-host.service"], {
     env: environment,

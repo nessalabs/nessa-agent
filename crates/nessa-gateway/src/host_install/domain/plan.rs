@@ -52,7 +52,7 @@ pub fn repair_plan(
 ) -> Result<RepairPlan, Refusal> {
     let Some(current) = &state.current else {
         return Ok(RepairPlan {
-            set_aside: false,
+            set_aside: *live != Data::Absent,
             relink: link.is_some(),
             copy_in: None,
         });

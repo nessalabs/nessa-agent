@@ -368,26 +368,21 @@ impl HostDisk for FileHostDisk {
         Ok(())
     }
 
-    fn remove_install(&self, purge: bool) -> Result<(), HostFailure> {
+    fn remove_install(&self) -> Result<(), HostFailure> {
         remove_tree(&self.paths.current())?;
         remove_tree(&self.paths.versions())?;
         remove_tree(&self.paths.state())?;
         remove_tree(&self.paths.clients())?;
         self.remove_leftovers()?;
-        if purge {
-            for entry in fs::read_dir(&self.paths.root)? {
-                let entry = entry?;
-                let name = entry.file_name();
-                let name = name.to_string_lossy();
-                if name.starts_with(BEFORE)
-                    || name.starts_with(FAILED)
-                    || name == "vault-passphrase"
-                {
-                    remove_tree(&entry.path())?;
-                }
+        for entry in fs::read_dir(&self.paths.root)? {
+            let entry = entry?;
+            let name = entry.file_name();
+            let name = name.to_string_lossy();
+            if name.starts_with(BEFORE) || name.starts_with(FAILED) || name == "vault-passphrase" {
+                remove_tree(&entry.path())?;
             }
-            remove_tree(&self.paths.data)?;
         }
+        remove_tree(&self.paths.data)?;
         Ok(())
     }
 

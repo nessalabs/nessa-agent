@@ -330,6 +330,18 @@ answers, otherwise a typed failure. After an ok, the committed current runs,
 open, healthy and on its own data: the old version or the new one, never
 neither.
 
+With no committed current (a first install that was cut short), nothing may
+run: repair stops the service, renames any live data aside and removes the
+link, so the host is empty again and the same activate can run once more.
+
+## Uninstall keeps what the data needs
+
+`uninstall` stops the service and removes its unit. Without `--purge` it keeps
+the data, `state.json` (with pending cleared), the vault passphrase and the
+current and previous versions, so the host is an installed host whose service
+is stopped: `repair` starts current again, and an `activate` updates from it.
+`--purge` takes the namespace flock and removes everything.
+
 ## What prune keeps
 
 prune keeps `current`, `previous`, `pending` and whatever the link names, and
@@ -367,6 +379,13 @@ in the middle of any call except a stage or a prune (which touch neither the
 data nor the service; left out to fit the checker's 2,000-state limit), and
 its gateway tries to start at every step. The aside directory is not
 tracked, since nothing reads it again.
+
+The model starts from an installed host. A first install from an empty host,
+and uninstall, are checked by exhaustive crash tests instead
+(`crates/nessa-gateway/tests/host_install/service.rs`): a crash after every
+durable step of a first install, healthy or not, with and without a reboot,
+then repair and the same activate again; and uninstall followed by repair or
+by an update.
 
 | Rule | What it means |
 | --- | --- |

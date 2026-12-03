@@ -137,6 +137,9 @@ impl GatewayUnit for SystemdUserUnit {
     }
 
     fn stop(&self) -> Result<(), HostFailure> {
+        if !self.unit_directory.join(UNIT_NAME).exists() {
+            return Ok(());
+        }
         self.expect(&["stop", UNIT_NAME])
     }
 

@@ -52,7 +52,7 @@ pub trait HostDisk {
     fn set_live_aside(&self, failed: &str) -> Result<(), HostFailure>;
     fn copy_in(&self, before: &VersionName) -> Result<(), HostFailure>;
     fn drop_copies_except(&self, keep: &VersionName) -> Result<(), HostFailure>;
-    fn remove_install(&self, purge: bool) -> Result<(), HostFailure>;
+    fn remove_install(&self) -> Result<(), HostFailure>;
     fn lock_host(&self) -> Result<Box<dyn Held>, LockRefusal>;
     fn lock_namespace(&self, create: bool) -> Result<Box<dyn Held>, LockRefusal>;
     fn machine_id(&self) -> Result<String, HostFailure>;
