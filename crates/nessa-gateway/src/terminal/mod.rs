@@ -40,10 +40,10 @@ mod wire;
 pub use helper_run::engine_main;
 
 #[cfg(unix)]
-mod helper_process;
-#[cfg(unix)]
 pub mod helper_socket;
 mod hub;
+#[cfg(unix)]
+mod infrastructure;
 pub mod ipc;
 mod model;
 #[cfg(unix)]
@@ -62,10 +62,10 @@ mod system_host;
 mod title;
 
 #[cfg(unix)]
-pub use helper_process::{HelperChild, HelperSpawn, HelperSpawner};
-#[cfg(unix)]
 pub use helper_socket::{bind as bind_helper_socket, same_user};
 pub use hub::*;
+#[cfg(unix)]
+pub use infrastructure::{HelperChild, HelperSpawn, HelperSpawner};
 pub use ipc::{ended_messages, HelperMessage, MAX_FRAME_BYTES, MAX_SOCKET_PATH};
 pub use model::*;
 pub use ports::*;

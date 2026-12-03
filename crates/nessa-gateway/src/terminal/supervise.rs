@@ -1,4 +1,4 @@
-use super::helper_process::{HelperChild, HelperSpawn, HelperSpawner, SystemHelper};
+use super::infrastructure::{HelperChild, HelperSpawn, HelperSpawner, SystemHelper};
 use super::ipc::{self, HelperMessage};
 use super::{
     EngineCommand, EngineEvents, RunningTerminal, StartSpec, TerminalEngine, TerminalError,
