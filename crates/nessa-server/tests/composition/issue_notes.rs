@@ -7,7 +7,7 @@ use std::sync::Mutex;
 fn row(body: &str) -> OutboxRow {
     OutboxRow {
         entry: EntryId::new("ent_0123456789abcdef0123456789abcdef").unwrap(),
-        owner: Owner::new(
+        owner: Owner::person(
             OrganizationId::new("org").unwrap(),
             PrincipalId::new("person").unwrap(),
         ),

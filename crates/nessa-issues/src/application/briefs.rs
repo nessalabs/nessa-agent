@@ -1,5 +1,6 @@
 use super::IssueFuture;
-use crate::domain::{AssignmentId, Description, IssueId, IssueNumber, Owner, ThreadId, Title};
+use crate::domain::{AssignmentId, Description, IssueId, IssueNumber, ThreadId, Title};
+use nessa_auth::domain::Owner;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum BriefState {

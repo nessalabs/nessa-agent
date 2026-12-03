@@ -1,4 +1,4 @@
-use nessa_auth::domain::{OrganizationId, PrincipalId};
+use nessa_auth::domain::PrincipalId;
 use std::fmt;
 
 use super::ValueError;
@@ -79,29 +79,6 @@ impl IssueNumber {
 
     pub fn get(self) -> u32 {
         self.0
-    }
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Hash)]
-pub struct Owner {
-    organization: OrganizationId,
-    principal: PrincipalId,
-}
-
-impl Owner {
-    pub fn new(organization: OrganizationId, principal: PrincipalId) -> Self {
-        Self {
-            organization,
-            principal,
-        }
-    }
-
-    pub fn organization(&self) -> &OrganizationId {
-        &self.organization
-    }
-
-    pub fn principal(&self) -> &PrincipalId {
-        &self.principal
     }
 }
 
