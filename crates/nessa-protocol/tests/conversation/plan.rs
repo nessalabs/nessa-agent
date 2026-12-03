@@ -5,31 +5,6 @@ fn step(text: &str, status: &str) -> Value {
     json!({"text": text, "status": status})
 }
 
-fn tool(input: &str, arguments: Option<&str>) -> ConversationTool {
-    ConversationTool {
-        background_task_id: None,
-        input: input.into(),
-        details: String::new(),
-        execution_id: "e".into(),
-        tool_id: "t".into(),
-        title: "update_plan".into(),
-        kind: String::new(),
-        status: "completed".into(),
-        mcp: Some(ConversationMcpTool {
-            server: PLAN_SERVER.into(),
-            tool: PLAN_TOOL.into(),
-            resource_uri: None,
-            arguments_json: arguments.map(str::to_owned),
-        }),
-        structured_content: None,
-        native_hooks: None,
-        started_at_ms: None,
-        ended_at_ms: None,
-        changes: Vec::new(),
-        changes_cut: false,
-    }
-}
-
 #[test]
 fn every_status_is_accepted_and_text_is_trimmed() {
     let steps = checked(json!({"steps": [
@@ -98,49 +73,4 @@ fn refusals_name_what_to_fix() {
     ] {
         assert_eq!(refused(bad), "invalid_request");
     }
-}
-
-#[test]
-fn a_plan_past_its_byte_bound_is_too_long() {
-    let wide = "語".repeat(MAX_PLAN_TEXT_CHARS);
-    let steps: Vec<Value> = (0..MAX_PLAN_STEPS)
-        .map(|_| json!({"text": wide, "status": "failed", "note": wide}))
-        .collect();
-    assert_eq!(
-        checked(json!({"steps": steps})).unwrap_err(),
-        PlanRefusal::TooLong
-    );
-    let fits: Vec<Value> = (0..MAX_PLAN_STEPS)
-        .map(|_| step("short step", "pending"))
-        .collect();
-    assert!(checked(json!({"steps": fits})).is_ok());
-}
-
-#[test]
-fn only_nessa_agents_update_plan_is_a_plan_call() {
-    assert!(is_plan_call(tool("{}", None).mcp.as_ref()));
-    assert!(!is_plan_call(None));
-    let mut other = tool("{}", None);
-    other.mcp.as_mut().unwrap().server = "charts".into();
-    assert!(!is_plan_call(other.mcp.as_ref()));
-}
-
-#[test]
-fn arguments_come_from_the_connection_then_the_reported_input() {
-    let plan = r#"{"steps":[{"text":"a","status":"done"}]}"#;
-    assert_eq!(
-        plan_arguments(&tool("not json", Some(plan))),
-        Some(serde_json::from_str(plan).unwrap())
-    );
-    assert_eq!(
-        plan_arguments(&tool(plan, None)),
-        Some(serde_json::from_str(plan).unwrap())
-    );
-    let codex = format!(r#"{{"server":"nessa-agents","tool":"update_plan","arguments":{plan}}}"#);
-    assert_eq!(
-        plan_arguments(&tool(&codex, None)),
-        Some(serde_json::from_str(plan).unwrap())
-    );
-    assert_eq!(plan_arguments(&tool("[]", None)), None);
-    assert_eq!(plan_arguments(&tool("", None)), None);
 }

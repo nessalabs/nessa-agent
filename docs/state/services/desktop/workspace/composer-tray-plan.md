@@ -32,9 +32,10 @@ their plan with `update_plan` instead of a todo tool of their own. Each call
 gives the whole plan: every step with its status (pending, in_progress, done,
 failed or skipped) and, for a failed or skipped step, a one-line note. The
 tool checks the shape with `nessa_protocol::conversation::plan::checked` (at
-most 64 steps and 16384 bytes, one line of at most 200 characters each) and
-refuses anything else by name (`plan_too_long`, `plan_step_text`,
-`plan_step_note`, `invalid_request`).
+most 64 steps, one line of at most 200 characters each) and the size with
+the session record's own bound (`PlanSteps::MAX_BYTES`, 16384 bytes of the
+encoded steps), and refuses anything else by name (`plan_too_long`,
+`plan_step_text`, `plan_step_note`, `invalid_request`).
 
 ```text
 update_plan ──checked──▶ admit (Cedar plan.write) ──record_plan──▶ SessionChange::Plan

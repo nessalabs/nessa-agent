@@ -1,8 +1,9 @@
 //! An agent's plan: what `update_plan` on Nessa's own agents server takes,
 //! what makes one valid, and how a view says which plan a conversation shows.
 //! The tool and the projection both read a plan through [`checked`], so a plan
-//! the tool refused is never shown and one it showed is never refused.
-use super::view::{ConversationMcpTool, ConversationTool};
+//! the tool refused is never shown and one it showed is never refused. How
+//! many bytes a saved plan takes is the session record's bound
+//! (`nessa_sdk`'s `PlanSteps::MAX_BYTES`), which the tool applies.
 use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::Value;
 
@@ -11,9 +12,6 @@ pub const PLAN_TOOL: &str = "update_plan";
 pub const MAX_PLAN_STEPS: usize = 64;
 /// Characters in one step's text, and in its note.
 pub const MAX_PLAN_TEXT_CHARS: usize = 200;
-/// Bytes of the checked steps, encoded as the view sends them. A view sends
-/// the plan whole, so its size is bounded apart from the transcript's.
-pub const MAX_PLAN_BYTES: usize = 16_384;
 
 #[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
@@ -117,10 +115,6 @@ pub fn checked(arguments: Value) -> Result<Vec<ConversationPlanStep>, PlanRefusa
             })
         })
         .collect::<Result<Vec<_>, _>>()?;
-    let bytes = serde_json::to_vec(&steps).map_or(usize::MAX, |encoded| encoded.len());
-    if bytes > MAX_PLAN_BYTES {
-        return Err(PlanRefusal::TooLong);
-    }
     Ok(steps)
 }
 
@@ -133,39 +127,6 @@ pub fn finished(steps: &[ConversationPlanStep]) -> bool {
                 ConversationPlanStatus::Done | ConversationPlanStatus::Skipped
             )
         })
-}
-
-pub fn is_plan_call(mcp: Option<&ConversationMcpTool>) -> bool {
-    mcp.is_some_and(|mcp| mcp.server == PLAN_SERVER && mcp.tool == PLAN_TOOL)
-}
-
-/// The arguments a plan call was made with: as the gateway's MCP connection
-/// saw them, else as the agent reported its input. Codex reports an MCP
-/// call's input as `{server, tool, arguments}`; the others report the
-/// arguments bare.
-pub fn plan_arguments(tool: &ConversationTool) -> Option<Value> {
-    let object = |text: &str| {
-        serde_json::from_str::<Value>(text)
-            .ok()
-            .filter(Value::is_object)
-    };
-    if let Some(arguments) = tool
-        .mcp
-        .as_ref()
-        .and_then(|mcp| mcp.arguments_json.as_deref())
-        .and_then(object)
-    {
-        return Some(arguments);
-    }
-    let input = object(&tool.input)?;
-    let wrapped = input.get("server").is_some_and(Value::is_string)
-        && input.get("tool").is_some_and(Value::is_string)
-        && input.get("arguments").is_some_and(Value::is_object);
-    Some(if wrapped {
-        input["arguments"].clone()
-    } else {
-        input
-    })
 }
 
 #[cfg(test)]

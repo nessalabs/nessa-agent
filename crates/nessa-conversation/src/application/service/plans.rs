@@ -27,9 +27,8 @@ impl ConversationService {
     pub async fn agent_record_plan(
         &self,
         source: &AgentToolSource,
-        steps: String,
+        steps: PlanSteps,
     ) -> Result<u64, PlanWriteError> {
-        let steps = PlanSteps::new(steps).map_err(|_| PlanWriteError::Unavailable)?;
         let live = self
             .live(&source.source)
             .await
