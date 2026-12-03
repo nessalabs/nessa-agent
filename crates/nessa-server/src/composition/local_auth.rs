@@ -2266,10 +2266,8 @@ impl nessa_auth::application::group_admin::GroupResources for Unchecked {
     fn keeps(
         &self,
         _: &nessa_auth::domain::Owner,
-    ) -> Result<
-        Option<nessa_auth::domain::GroupRefusal>,
-        nessa_auth::application::ports::AccessError,
-    > {
+    ) -> Result<Option<nessa_auth::domain::GroupRefusal>, nessa_auth::application::ports::AccessError>
+    {
         Err(nessa_auth::application::ports::AccessError::Unavailable)
     }
 }
