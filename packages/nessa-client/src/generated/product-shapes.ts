@@ -1835,7 +1835,7 @@ export const productShapes: Readonly<Record<ProductShapeName, ProductShapeNode>>
     '{"type":["object"],"additionalProperties":false,"required":["revision","groupId"],"properties":{"revision":{"type":["integer"],"minimum":0,"maximum":9007199254740991},"groupId":{"type":["string"],"minLength":1,"maxLength":256,"x-utf8MaxBytes":256}}}',
   ),
   GroupErrorCode: JSON.parse(
-    '{"type":["string"],"enum":["invalid_request","revision_conflict","group_not_found","group_parent_not_found","group_root_fixed","group_cycle","group_too_deep","group_has_children","group_owns_resources","group_self_membership","group_member_not_found","group_already_member","group_not_member","group_capacity","group_store_unavailable"]}',
+    '{"type":["string"],"enum":["invalid_request","revision_conflict","group_not_found","group_parent_not_found","group_root_fixed","group_cycle","group_too_deep","group_has_children","group_owns_resources","group_member_not_found","group_already_member","group_not_member","group_capacity","group_store_unavailable"]}',
   ),
   GroupListResult: JSON.parse(
     '{"type":["object"],"additionalProperties":false,"required":["revision","groups"],"properties":{"revision":{"type":["integer"],"minimum":0,"maximum":9007199254740991},"groups":{"type":["array"],"maxItems":64,"items":{"$ref":"GroupView"}}}}',

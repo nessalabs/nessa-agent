@@ -213,23 +213,19 @@ async fn an_admin_changes_groups_and_every_rule_reaches_the_wire() {
         ),
         "group_root_fixed"
     );
-    assert_eq!(
-        code(
-            call(
-                &state,
-                &session,
-                "group.addMember",
-                json!({"revision": revision, "groupId": web, "membershipId": "membership"}),
-            )
-            .await
-        ),
-        "group_self_membership"
-    );
+    let joined = call(
+        &state,
+        &session,
+        "group.addMember",
+        json!({"revision": revision, "groupId": web, "membershipId": "membership"}),
+    )
+    .await
+    .expect("an admin puts themselves in a group");
     let added = call(
         &state,
         &session,
         "group.addMember",
-        json!({"revision": revision, "groupId": web, "membershipId": "reader-membership"}),
+        json!({"revision": joined["revision"], "groupId": web, "membershipId": "reader-membership"}),
     )
     .await
     .unwrap();
@@ -243,13 +239,16 @@ async fn an_admin_changes_groups_and_every_rule_reaches_the_wire() {
         .iter()
         .find(|group| group["id"] == web.as_str())
         .unwrap();
-    assert_eq!(web_view["memberCount"], 1);
+    assert_eq!(web_view["memberCount"], 2);
     let members = call(&state, &session, "group.members", json!({"groupId": web}))
         .await
         .unwrap();
     assert_eq!(
         members["members"],
-        json!([{"membershipId": "reader-membership", "principalId": "reader"}])
+        json!([
+            {"membershipId": "membership", "principalId": "principal"},
+            {"membershipId": "reader-membership", "principalId": "reader"}
+        ])
     );
     assert_eq!(
         code(

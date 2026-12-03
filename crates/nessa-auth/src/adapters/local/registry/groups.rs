@@ -18,8 +18,8 @@ use crate::{
         ports::{AccessError, PortFuture},
     },
     domain::{
-        Group, GroupChange, GroupId, GroupMemberFacts, GroupName, GroupRefusal, GroupStatus,
-        GroupTree, MembershipId, OrganizationId, Owner, OwnerRef, PrincipalId, Resource,
+        Group, GroupChange, GroupId, GroupName, GroupRefusal, GroupStatus, GroupTree, MembershipId,
+        OrganizationId, Owner, OwnerRef, PrincipalId,
     },
 };
 use serde::{Deserialize, Serialize};
@@ -330,7 +330,7 @@ fn owner_reach(
 
 /// The person a membership stands for. A surface is the owner's own window,
 /// and only offline provisioning mints a surface id, so it stands for the
-/// owner. Cedar's `group.changeMember` compares these.
+/// owner.
 fn person_of<'a>(registry: &'a Registry, membership: &'a str) -> &'a str {
     if membership.starts_with(super::SURFACE_PREFIX) {
         &registry.owner_membership_id
@@ -508,37 +508,6 @@ impl GroupAdmin for LocalCredentialStore {
         organization: &'a OrganizationId,
     ) -> PortFuture<'a, GroupsView, GroupAdminError> {
         Box::pin(async move { self.groups_sync(organization) })
-    }
-
-    fn member_change_resource<'a>(
-        &'a self,
-        organization: &'a OrganizationId,
-        resource: Resource,
-        caller: &'a MembershipId,
-        member: &'a MembershipId,
-    ) -> PortFuture<'a, Resource, GroupAdminError> {
-        Box::pin(async move {
-            let slot = self.registry().map_err(|_| GroupAdminError::Unavailable)?;
-            let registry = slot.as_ref().ok_or(GroupAdminError::Unavailable)?;
-            let person = |membership: &MembershipId| {
-                registry
-                    .memberships
-                    .iter()
-                    .find(|candidate| {
-                        candidate.id == membership.as_str()
-                            && candidate.organization_id == organization.as_str()
-                    })
-                    .ok_or(GroupAdminError::Refused(GroupRefusal::MemberNotFound))
-                    .and_then(|candidate| {
-                        MembershipId::new(person_of(registry, &candidate.id))
-                            .map_err(|_| GroupAdminError::Unavailable)
-                    })
-            };
-            Ok(resource.with_group_member(GroupMemberFacts {
-                caller_person: person(caller)?,
-                member_person: person(member)?,
-            }))
-        })
     }
 
     fn change<'a>(

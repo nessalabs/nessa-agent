@@ -787,7 +787,7 @@
           "description": "A membership of the caller's organization."
         }
       },
-      "description": "Put a membership of the caller's organization in a group (group.addMember, active memberships only) or take it out (group.removeMember). An admin never changes their own membership, through their own window either: that is refused group_self_membership. A disabled membership leaves every group at once without a change here."
+      "description": "Put a membership of the caller's organization in a group (group.addMember, active memberships only) or take it out (group.removeMember). An admin may change any membership, their own included. A disabled membership leaves every group at once without a change here."
     },
     "GroupChangeResult": {
       "type": "object",
@@ -836,14 +836,13 @@
         "group_too_deep",
         "group_has_children",
         "group_owns_resources",
-        "group_self_membership",
         "group_member_not_found",
         "group_already_member",
         "group_not_member",
         "group_capacity",
         "group_store_unavailable"
       ],
-      "description": "Why the gateway refused a group method; nothing changed. invalid_request: a name or id that is not one a group holds. revision_conflict: the registry moved past the revision the change named (details: GroupRevisionConflictDetails). group_not_found: no live group has that id in the caller's organization. group_parent_not_found: the parent is not a live group of the organization. group_root_fixed: the root group is never moved or deleted. group_cycle: the new parent sits under the group. group_too_deep: a chain would hold more than 8 groups. group_has_children: the group has child groups. group_owns_resources: the group still owns channels, conversations or issues; move them first. group_self_membership: an admin never changes their own membership. group_member_not_found: no membership of the organization has that id, or it is disabled. group_already_member and group_not_member: the membership is already in, or not in, the group. group_capacity: the organization keeps 64 live groups or 512 ever made, or the group holds 32 members. group_store_unavailable: the registry could not be read or the change saved."
+      "description": "Why the gateway refused a group method; nothing changed. invalid_request: a name or id that is not one a group holds. revision_conflict: the registry moved past the revision the change named (details: GroupRevisionConflictDetails). group_not_found: no live group has that id in the caller's organization. group_parent_not_found: the parent is not a live group of the organization. group_root_fixed: the root group is never moved or deleted. group_cycle: the new parent sits under the group. group_too_deep: a chain would hold more than 8 groups. group_has_children: the group has child groups. group_owns_resources: the group still owns channels, conversations or issues; move them first. group_member_not_found: no membership of the organization has that id, or it is disabled. group_already_member and group_not_member: the membership is already in, or not in, the group. group_capacity: the organization keeps 64 live groups or 512 ever made, or the group holds 32 members. group_store_unavailable: the registry could not be read or the change saved."
     },
     "SessionCloseReason": {
       "type": "string",

@@ -248,7 +248,7 @@ export interface GroupDeleteParams {
   /** The group to delete. */
   groupId: string
 }
-/** Put a membership of the caller's organization in a group (group.addMember, active memberships only) or take it out (group.removeMember). An admin never changes their own membership, through their own window either: that is refused group_self_membership. A disabled membership leaves every group at once without a change here. */
+/** Put a membership of the caller's organization in a group (group.addMember, active memberships only) or take it out (group.removeMember). An admin may change any membership, their own included. A disabled membership leaves every group at once without a change here. */
 export interface GroupMemberParams {
   /** The registry revision the change was made from, as group.list last read it. Any other revision is refused revision_conflict and nothing changes. */
   revision: number
@@ -269,7 +269,7 @@ export interface GroupRevisionConflictDetails {
   /** The registry revision now. List again before making the change again. */
   revision: number
 }
-/** Why the gateway refused a group method; nothing changed. invalid_request: a name or id that is not one a group holds. revision_conflict: the registry moved past the revision the change named (details: GroupRevisionConflictDetails). group_not_found: no live group has that id in the caller's organization. group_parent_not_found: the parent is not a live group of the organization. group_root_fixed: the root group is never moved or deleted. group_cycle: the new parent sits under the group. group_too_deep: a chain would hold more than 8 groups. group_has_children: the group has child groups. group_owns_resources: the group still owns channels, conversations or issues; move them first. group_self_membership: an admin never changes their own membership. group_member_not_found: no membership of the organization has that id, or it is disabled. group_already_member and group_not_member: the membership is already in, or not in, the group. group_capacity: the organization keeps 64 live groups or 512 ever made, or the group holds 32 members. group_store_unavailable: the registry could not be read or the change saved. */
+/** Why the gateway refused a group method; nothing changed. invalid_request: a name or id that is not one a group holds. revision_conflict: the registry moved past the revision the change named (details: GroupRevisionConflictDetails). group_not_found: no live group has that id in the caller's organization. group_parent_not_found: the parent is not a live group of the organization. group_root_fixed: the root group is never moved or deleted. group_cycle: the new parent sits under the group. group_too_deep: a chain would hold more than 8 groups. group_has_children: the group has child groups. group_owns_resources: the group still owns channels, conversations or issues; move them first. group_member_not_found: no membership of the organization has that id, or it is disabled. group_already_member and group_not_member: the membership is already in, or not in, the group. group_capacity: the organization keeps 64 live groups or 512 ever made, or the group holds 32 members. group_store_unavailable: the registry could not be read or the change saved. */
 export const GroupErrorCode = {
   InvalidRequest: "invalid_request",
   RevisionConflict: "revision_conflict",
@@ -280,7 +280,6 @@ export const GroupErrorCode = {
   GroupTooDeep: "group_too_deep",
   GroupHasChildren: "group_has_children",
   GroupOwnsResources: "group_owns_resources",
-  GroupSelfMembership: "group_self_membership",
   GroupMemberNotFound: "group_member_not_found",
   GroupAlreadyMember: "group_already_member",
   GroupNotMember: "group_not_member",

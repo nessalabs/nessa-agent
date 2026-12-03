@@ -107,48 +107,6 @@ fn groups_and_their_history_survive_reopen() {
     assert_eq!(view.members[0].principal.as_str(), "reader");
 }
 
-/// The facts Cedar's `group.changeMember` compares: each membership as the
-/// person it stands for, so the owner's window stands for the owner.
-#[test]
-fn a_membership_change_names_the_people_it_is_about() {
-    let directory = tempfile::tempdir().unwrap();
-    let (store, _, _) = store(&directory);
-    store
-        .provision_surface(
-            "nessa-panel",
-            "panel".into(),
-            "panel-credential".into(),
-            vec!["credential.manage".into()],
-            125,
-            None,
-        )
-        .unwrap();
-    let gateway = Resource::new(
-        organization(),
-        crate::domain::ResourceId::new("gateway-1").unwrap(),
-    );
-    let facts = |caller: &str, member: &str| {
-        ready(store.member_change_resource(
-            &organization(),
-            gateway.clone(),
-            &MembershipId::new(caller).unwrap(),
-            &MembershipId::new(member).unwrap(),
-        ))
-        .map(|resource| resource.group_member().cloned().unwrap())
-    };
-    let owner = MembershipId::new("owner-membership").unwrap();
-    let through_window = facts("surface:nessa-panel", "owner-membership").unwrap();
-    assert_eq!(through_window.caller_person, owner);
-    assert_eq!(through_window.member_person, owner);
-    let other = facts("owner-membership", "reader-membership").unwrap();
-    assert_eq!(other.caller_person, owner);
-    assert_eq!(other.member_person.as_str(), "reader-membership");
-    assert_eq!(
-        facts("owner-membership", "nobody").map(|_| ()),
-        Err(GroupAdminError::Refused(GroupRefusal::MemberNotFound))
-    );
-}
-
 struct Owns(Mutex<Vec<Owner>>);
 impl GroupResources for Owns {
     fn owns_any(&self, owner: &Owner) -> Result<bool, AccessError> {

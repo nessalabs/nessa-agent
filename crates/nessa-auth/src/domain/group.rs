@@ -113,8 +113,6 @@ pub enum GroupRefusal {
     HasChildren,
     /// The group still owns channels, conversations or issues.
     OwnsResources,
-    /// An admin never changes their own membership.
-    SelfMembership,
     MemberNotFound,
     AlreadyMember,
     NotMember,

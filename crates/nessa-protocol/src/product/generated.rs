@@ -215,8 +215,6 @@ pub enum GroupErrorCode {
     GroupHasChildren,
     #[serde(rename = "group_owns_resources")]
     GroupOwnsResources,
-    #[serde(rename = "group_self_membership")]
-    GroupSelfMembership,
     #[serde(rename = "group_member_not_found")]
     GroupMemberNotFound,
     #[serde(rename = "group_already_member")]
@@ -240,7 +238,6 @@ impl GroupErrorCode {
             Self::GroupTooDeep => "group_too_deep",
             Self::GroupHasChildren => "group_has_children",
             Self::GroupOwnsResources => "group_owns_resources",
-            Self::GroupSelfMembership => "group_self_membership",
             Self::GroupMemberNotFound => "group_member_not_found",
             Self::GroupAlreadyMember => "group_already_member",
             Self::GroupNotMember => "group_not_member",
