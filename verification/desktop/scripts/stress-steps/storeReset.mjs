@@ -6,6 +6,7 @@ import {
   readlinkSync,
   writeFileSync,
 } from "node:fs"
+import { spawnSync } from "node:child_process"
 import { join } from "node:path"
 import { DatabaseSync } from "node:sqlite"
 import { connectClient, scriptedLaunch } from "../lib/gateway-stack.mjs"
@@ -140,17 +141,37 @@ const CURRENT = Number(
 function removedFilesHeld(pid) {
   const fds = `/proc/${pid}/fd`
   if (!existsSync(fds)) return []
-  return readdirSync(fds)
-    .map((fd) => {
+  return openTargets(fds).filter(
+    (target) => target.includes("/conversations") && target.endsWith(" (deleted)"),
+  )
+}
+
+/** The fd targets, read through sudo when the non-dumpable gateway closes them to this user. */
+function openTargets(fds) {
+  try {
+    return readdirSync(fds).map((fd) => {
       try {
         return readlinkSync(join(fds, fd))
       } catch {
         return ""
       }
     })
-    .filter(
-      (target) => target.includes("/conversations") && target.endsWith(" (deleted)"),
+  } catch (error) {
+    if (error?.code !== "EACCES") throw error
+    const listed = spawnSync(
+      "sudo",
+      ["-n", "find", fds, "-mindepth", "1", "-printf", "%l\n"],
+      {
+        encoding: "utf8",
+      },
     )
+    if (listed.status !== 0)
+      throw new Error(
+        `${fds} is closed to this user and sudo could not read it: ${listed.stderr.trim()}`,
+        { cause: error },
+      )
+    return listed.stdout.split("\n").filter(Boolean)
+  }
 }
 
 function rows(path) {
