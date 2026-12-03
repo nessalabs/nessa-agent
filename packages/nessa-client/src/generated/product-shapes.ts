@@ -522,6 +522,11 @@ export type ProductShapeName =
   | "RecordReadErrorCode"
   | "RecordScope"
   | "RecordWireRecord"
+  | "RemoteAddParams"
+  | "RemoteCredentialResult"
+  | "RemoteGateway"
+  | "RemoteIdParams"
+  | "RemoteListResult"
   | "ReplyStyleChoice"
   | "ReplyStyleEffective"
   | "ReplyStyleMode"
@@ -743,6 +748,10 @@ export const productMethodResults: Readonly<Record<string, readonly string[] | n
   "peer.forget": ["PeerGateway"],
   "peer.relay": ["PeerGateway"],
   "peer.follow": ["PeerFollowResult"],
+  "remote.list": ["RemoteListResult"],
+  "remote.add": ["RemoteGateway"],
+  "remote.remove": ["RemoteGateway"],
+  "remote.credential": ["RemoteCredentialResult"],
   "grants.subscribe": ["ConversationSubscribeResult"],
   "grants.page": null,
   "grants.unsubscribe": ["ConversationSubscribeResult"],
@@ -2373,7 +2382,7 @@ export const productShapes: Readonly<Record<ProductShapeName, ProductShapeNode>>
     '{"type":["object"],"additionalProperties":false,"properties":{"organizationId":{"type":["string"],"minLength":1,"maxLength":256},"id":{"type":["string"],"minLength":1,"maxLength":256}},"required":["organizationId","id"]}',
   ),
   ProductSessionReady: JSON.parse(
-    '{"type":["object"],"additionalProperties":false,"properties":{"version":{"type":["integer"],"const":1},"gatewayId":{"type":["string"],"minLength":1,"maxLength":256},"buildVersion":{"type":["string"],"minLength":1,"maxLength":64},"principalId":{"type":["string"],"minLength":1,"maxLength":256},"organizationId":{"type":["string"],"minLength":1,"maxLength":256},"membershipId":{"type":["string"],"minLength":1,"maxLength":256},"credentialId":{"type":["string"],"minLength":1,"maxLength":256},"audienceId":{"type":["string"],"minLength":1,"maxLength":256},"expiresAt":{"type":["integer","null"],"minimum":0,"maximum":9007199254740991},"grants":{"type":["array"],"items":{"$ref":"ProductGrant"},"maxItems":16},"methods":{"type":["array"],"items":{"type":["string"]},"maxItems":206}},"required":["version","gatewayId","buildVersion","principalId","organizationId","membershipId","credentialId","audienceId","expiresAt","grants","methods"]}',
+    '{"type":["object"],"additionalProperties":false,"properties":{"version":{"type":["integer"],"const":1},"gatewayId":{"type":["string"],"minLength":1,"maxLength":256},"buildVersion":{"type":["string"],"minLength":1,"maxLength":64},"principalId":{"type":["string"],"minLength":1,"maxLength":256},"organizationId":{"type":["string"],"minLength":1,"maxLength":256},"membershipId":{"type":["string"],"minLength":1,"maxLength":256},"credentialId":{"type":["string"],"minLength":1,"maxLength":256},"audienceId":{"type":["string"],"minLength":1,"maxLength":256},"expiresAt":{"type":["integer","null"],"minimum":0,"maximum":9007199254740991},"grants":{"type":["array"],"items":{"$ref":"ProductGrant"},"maxItems":16},"methods":{"type":["array"],"items":{"type":["string"]},"maxItems":210}},"required":["version","gatewayId","buildVersion","principalId","organizationId","membershipId","credentialId","audienceId","expiresAt","grants","methods"]}',
   ),
   ProductSurface: JSON.parse(
     '{"type":["object"],"additionalProperties":false,"properties":{"kind":{"$ref":"ProductSurfaceKind"},"instance":{"type":["string"],"minLength":1,"maxLength":256}},"required":["kind","instance"]}',
@@ -2392,6 +2401,21 @@ export const productShapes: Readonly<Record<ProductShapeName, ProductShapeNode>>
   ),
   RecordWireRecord: JSON.parse(
     '{"type":["object"],"additionalProperties":false,"properties":{"position":{"type":["string"],"pattern":"^(0|[1-9][0-9]{0,19})$","maxLength":20},"id":{"type":["string"],"x-utf8MaxBytes":128},"payload":{"type":["string"],"minLength":4,"maxLength":87396,"pattern":"^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$"}},"required":["position","id","payload"]}',
+  ),
+  RemoteAddParams: JSON.parse(
+    '{"type":["object"],"additionalProperties":false,"properties":{"sshAlias":{"type":["string"],"minLength":1,"maxLength":255,"pattern":"^[A-Za-z0-9._@:][A-Za-z0-9._@:-]*$"},"gatewayId":{"type":["string"],"minLength":1,"maxLength":128,"pattern":"^[A-Za-z0-9._:-]+$"},"buildVersion":{"type":["string"],"minLength":1,"maxLength":128},"credential":{"type":["string"],"minLength":1,"maxLength":16384}},"required":["sshAlias","gatewayId","buildVersion","credential"]}',
+  ),
+  RemoteCredentialResult: JSON.parse(
+    '{"type":["object"],"additionalProperties":false,"properties":{"id":{"type":["string"],"minLength":1,"maxLength":64},"credential":{"type":["string"],"minLength":1,"maxLength":16384}},"required":["id","credential"]}',
+  ),
+  RemoteGateway: JSON.parse(
+    '{"type":["object"],"additionalProperties":false,"properties":{"id":{"type":["string"],"minLength":1,"maxLength":64},"sshAlias":{"type":["string"],"minLength":1,"maxLength":255,"pattern":"^[A-Za-z0-9._@:][A-Za-z0-9._@:-]*$"},"gatewayId":{"type":["string"],"minLength":1,"maxLength":128,"pattern":"^[A-Za-z0-9._:-]+$"},"buildVersion":{"type":["string"],"minLength":1,"maxLength":128},"localPort":{"type":["integer"],"minimum":1,"maximum":65535},"addedAt":{"type":["integer"],"minimum":0,"maximum":9007199254740991}},"required":["id","sshAlias","gatewayId","buildVersion","localPort","addedAt"]}',
+  ),
+  RemoteIdParams: JSON.parse(
+    '{"type":["object"],"additionalProperties":false,"properties":{"id":{"type":["string"],"minLength":1,"maxLength":64}},"required":["id"]}',
+  ),
+  RemoteListResult: JSON.parse(
+    '{"type":["object"],"additionalProperties":false,"properties":{"items":{"type":["array"],"items":{"$ref":"RemoteGateway"},"maxItems":64}},"required":["items"]}',
   ),
   ReplyStyleChoice: JSON.parse(
     '{"type":["object"],"additionalProperties":false,"required":["mode"],"properties":{"mode":{"$ref":"ReplyStyleMode"},"text":{"type":["string"],"minLength":1,"maxLength":4096,"x-utf8MaxBytes":4096}}}',

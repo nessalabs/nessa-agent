@@ -53,6 +53,7 @@ pub trait HostDisk {
     fn copy_in(&self) -> Result<(), HostFailure>;
     fn remove_install(&self) -> Result<(), HostFailure>;
     fn lock_host(&self) -> Result<Box<dyn Held>, LockRefusal>;
+    fn host_locked(&self) -> Result<bool, HostFailure>;
     fn lock_namespace(&self, create: bool) -> Result<Box<dyn Held>, LockRefusal>;
     fn machine_id(&self) -> Result<String, HostFailure>;
     fn desktop_unit_present(&self) -> Result<bool, HostFailure>;
@@ -79,6 +80,12 @@ pub struct IssuedCredential {
     pub secret: String,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Revoked {
+    Revoked,
+    NeverIssued,
+}
+
 pub trait RunningGateway {
     fn listening(&self) -> Result<Option<ListenRecord>, HostFailure>;
     fn serves(&self, record: &ListenRecord, version: &VersionName) -> bool;
@@ -93,7 +100,7 @@ pub trait RunningGateway {
         &self,
         record: &ListenRecord,
         credential_id: &str,
-    ) -> Result<(), HostFailure>;
+    ) -> Result<Revoked, HostFailure>;
     fn client_credentials(
         &self,
         record: &ListenRecord,

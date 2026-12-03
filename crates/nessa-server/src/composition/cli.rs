@@ -195,7 +195,7 @@ pub(super) fn online(
     Ok(())
 }
 
-fn connect(
+pub(super) fn connect(
     credential_file: Option<PathBuf>,
     caller: ProductCaller,
 ) -> Result<LocalGateway, RunError> {

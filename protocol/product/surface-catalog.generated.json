@@ -139,6 +139,14 @@
     {
       "method": "issue.unsubscribe",
       "reason": "Stops an issue subscription on this connection. It names a subscription the stream minted."
+    },
+    {
+      "method": "remote.add",
+      "reason": "A remote gateway is registered by `nessa host add`, after it installed the host and the gateway accepted its credential. No agent, CLI call or MCP tool registers one."
+    },
+    {
+      "method": "remote.credential",
+      "reason": "A remote gateway's credential is a secret for Nessa's own clients: the app's listener and `nessa host update`. No agent, CLI call or MCP tool is answered one."
     }
   ],
   "methods": [
@@ -841,6 +849,20 @@
       "grant": "credential.manage",
       "readOnly": false,
       "destructive": false
+    },
+    {
+      "name": "remote.list",
+      "params": null,
+      "grant": "server.read",
+      "readOnly": true,
+      "destructive": false
+    },
+    {
+      "name": "remote.remove",
+      "params": "RemoteIdParams",
+      "grant": "credential.manage",
+      "readOnly": false,
+      "destructive": true
     },
     {
       "name": "conversation.unsubscribe",

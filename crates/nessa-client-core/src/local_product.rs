@@ -151,6 +151,7 @@ impl LocalProduct {
             retired: false,
             identity: LocalProductIdentity {
                 gateway_id: String::new(),
+                build_version: String::new(),
                 organization_id: String::new(),
                 principal_id: String::new(),
                 expires_at: None,
@@ -179,6 +180,7 @@ impl LocalProduct {
         }
         result.identity = LocalProductIdentity {
             gateway_id: ready.gateway_id,
+            build_version: ready.build_version,
             organization_id: ready.organization_id,
             principal_id: ready.principal_id,
             expires_at: ready.expires_at,
@@ -466,6 +468,8 @@ pub enum LocalProductError {
 pub struct LocalProductIdentity {
     /// Gateway proven by the handshake.
     pub gateway_id: String,
+    /// The gateway's build, from its ready reply.
+    pub build_version: String,
     /// Organization of the authenticated gateway.
     pub organization_id: String,
     /// Authenticated principal.

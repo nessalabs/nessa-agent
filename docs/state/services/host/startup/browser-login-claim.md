@@ -123,6 +123,8 @@ The browser attaches the cookie to a request whatever page sends it, so a cookie
 
 Consuming is one store step: it checks that the code is unused and unexpired, by the clock it reads in that step, and marks it used. Two claims racing for one code cannot both pass it. The winner mints the browser credential and inserts the session. If the reply cannot be sent, the session is removed as an abandoned login, and the person runs `nessa host open` again for a new code.
 
+A claim (take the code, issue its credential) and a withdrawal are ordered by one lock. `credential.revoke` of a browser credential first withdraws any waiting code the caller minted for it, after a claim already under way has issued that credential, so the revoke then finds it. A code withdrawn this way is never claimed, and a credential issued just before is revoked. `nessa host open` relies on this when it closes.
+
 ## Sessions and cookies
 
 A session lives in the store of the gateway that made it. Cookies are not separated by port, so the cookie's name carries the port (`nessa-local-session-<port>`): two gateways open in one browser on different ports do not overwrite each other's cookie. When a `nessa host open` process ends and another gateway's browser listener later gets the same port, the browser sends the old cookie to the new gateway; its store has no such session, so it refuses it. Each use also verifies the credential again, so revoking the browser credential ends its session at the next use. A revocation between the claim's mint and its insert can leave a session row for a moment; its first use removes it, and nothing is served on it.

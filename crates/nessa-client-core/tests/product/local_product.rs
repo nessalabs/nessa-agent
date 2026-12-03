@@ -34,6 +34,7 @@ fn peer(
         LocalProduct {
             socket: WebSocket::from_raw_socket(stream, Role::Client, None),
             identity: LocalProductIdentity {
+                build_version: String::new(),
                 gateway_id: "synthetic-gateway".into(),
                 organization_id: "synthetic-org".into(),
                 principal_id: "synthetic-owner".into(),

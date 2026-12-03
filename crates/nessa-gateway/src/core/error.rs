@@ -119,6 +119,7 @@ pub enum RunError {
     Restore(String),
     NamespaceInUse(PathBuf),
     ServiceRefused(String),
+    HostRefused(String),
 }
 
 /// Where the receiver journal was looked for, and was not.
@@ -416,6 +417,7 @@ impl fmt::Display for RunError {
             ),
             Self::Restore(message) => write!(f, "{message}"),
             Self::ServiceRefused(refusal) => write!(f, "nessa service refused: {refusal}"),
+            Self::HostRefused(refusal) => write!(f, "nessa host refused: {refusal}"),
             Self::NamespaceInUse(lock) => write!(
                 f,
                 "namespace_in_use: another gateway or nessa service step holds {}",
@@ -447,7 +449,8 @@ impl std::error::Error for RunError {
             | Self::ReceiverJournal(_)
             | Self::Restore(_)
             | Self::NamespaceInUse(_)
-            | Self::ServiceRefused(_) => None,
+            | Self::ServiceRefused(_)
+            | Self::HostRefused(_) => None,
         }
     }
 }

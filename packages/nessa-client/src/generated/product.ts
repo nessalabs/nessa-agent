@@ -6004,6 +6004,49 @@ export interface DirectoryGrantsResult {
   /** The grants, live and revoked. */
   grants: DirectoryGrant[]
 }
+/** A gateway on another machine this gateway keeps, added with `nessa host add <ssh-name>`. Its credential stays in this gateway's vault; only remote.credential reads it. */
+export interface RemoteGateway {
+  /** This laptop's id for the registration. */
+  id: string
+  /** The host as the person's ssh config names it (what `nessa host add` was given). */
+  sshAlias: string
+  /** The remote gateway's id, as its ready reply names it. Pinned when the host was added. */
+  gatewayId: string
+  /** The remote gateway's build, from its ready reply when it was last added or updated. */
+  buildVersion: string
+  /** The loopback port the desktop app holds for this gateway's listener, kept across restarts. */
+  localPort: number
+  /** Unix seconds when the host was first added. */
+  addedAt: number
+}
+/** Result of remote.list. */
+export interface RemoteListResult {
+  /** Every remote gateway this gateway keeps. */
+  items: RemoteGateway[]
+}
+/** Wire input for remote.add: register a gateway `nessa host add` installed and checked. The same ssh host and gateway again updates its build and credential and keeps its id and port; the same host with another gateway is refused wrongGateway (a reinstalled host: remove it, then add it). */
+export interface RemoteAddParams {
+  /** The host as the person's ssh config names it (what `nessa host add` was given). */
+  sshAlias: string
+  /** The remote gateway's id, as its ready reply names it. Pinned when the host was added. */
+  gatewayId: string
+  /** The remote gateway's build, from its ready reply when it was last added or updated. */
+  buildVersion: string
+  /** The credential the remote gateway minted for this laptop and accepted in its ready reply. Kept in the vault, never shown. */
+  credential: string
+}
+/** Wire input for remote.remove and remote.credential: the registration, by its id. */
+export interface RemoteIdParams {
+  /** This laptop's id for the registration. */
+  id: string
+}
+/** Result of remote.credential: the credential for one remote gateway, for Nessa's own clients to connect with. */
+export interface RemoteCredentialResult {
+  /** This laptop's id for the registration. */
+  id: string
+  /** The bearer credential the remote gateway accepts from this laptop. */
+  credential: string
+}
 export const vmLifetimeSeconds = { minimum: 1, maximum: 4294967295 } as const
 export const maxIssueCountsProjects = 1024 as const
 export const subscriptionLimits = {
@@ -6076,7 +6119,7 @@ export const bounds = {
   maxAppTransferPartBytes: 32768,
   maxPlanSteps: 256,
   maxRequestFrameBytes: 65536,
-  maxReadyMethods: 206,
+  maxReadyMethods: 210,
   maxAuthCredentialCharacters: 16384,
   maxProductClientIdCharacters: 256,
   maxProductSurfaceInstanceCharacters: 256,
@@ -6408,6 +6451,10 @@ export const ProductMethod = {
   PeerForget: "peer.forget",
   PeerRelay: "peer.relay",
   PeerFollow: "peer.follow",
+  RemoteList: "remote.list",
+  RemoteAdd: "remote.add",
+  RemoteRemove: "remote.remove",
+  RemoteCredential: "remote.credential",
   GrantsSubscribe: "grants.subscribe",
   GrantsPage: "grants.page",
   GrantsUnsubscribe: "grants.unsubscribe",
@@ -6637,6 +6684,10 @@ export const productReadyMethods = [
   "peer.forget",
   "peer.relay",
   "peer.follow",
+  "remote.list",
+  "remote.add",
+  "remote.remove",
+  "remote.credential",
   "grants.subscribe",
   "grants.page",
   "grants.unsubscribe",
@@ -6847,6 +6898,10 @@ export const productMethodGrants = {
   "peer.forget": "credential.manage",
   "peer.relay": "credential.manage",
   "peer.follow": "credential.manage",
+  "remote.list": "server.read",
+  "remote.add": "credential.manage",
+  "remote.remove": "credential.manage",
+  "remote.credential": "credential.manage",
   "grants.subscribe": "conversation.write",
   "grants.page": "conversation.write",
   "grants.unsubscribe": "conversation.write",

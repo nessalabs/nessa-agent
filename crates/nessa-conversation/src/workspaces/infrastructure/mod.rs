@@ -18,7 +18,10 @@ pub use agent37_settings::Agent37VaultSettings;
 pub use boat::BoatProvider;
 pub use boat_callback::LoopbackCallbacks;
 pub use boat_oauth::{BoatApp, BoatAppProblem, BoatOAuthHttps};
-pub use box_release::{BoxRelease, BoxReleases, GitHubBoxReleases};
+pub use box_release::{
+    checked_host_release, host_manifest_url, release_identity, BoxRelease, BoxReleases,
+    GitHubBoxReleases, HostRelease,
+};
 pub use cloud_boxes::{
     FileCloudBoxAudit, FileCloudBoxStore, ProviderBoxGateway, WorkspaceCloudBoxProvider,
 };

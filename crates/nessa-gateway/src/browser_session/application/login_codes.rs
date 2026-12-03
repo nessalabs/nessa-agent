@@ -30,6 +30,12 @@ struct Waiting {
 #[derive(Default)]
 pub struct LoginCodes {
     waiting: Mutex<Vec<Waiting>>,
+    claims: tokio::sync::Mutex<()>,
+}
+
+pub struct Withdrawal<'a> {
+    _claims: tokio::sync::MutexGuard<'a, ()>,
+    pub withdrew: bool,
 }
 
 impl LoginCodes {
@@ -51,6 +57,19 @@ impl LoginCodes {
             grant,
         });
         Ok(expires_at)
+    }
+
+    pub async fn withdraw(&self, credential_id: &str, minter: &str) -> Withdrawal<'_> {
+        let claims = self.claims.lock().await;
+        let mut waiting = self.waiting.lock().unwrap_or_else(PoisonError::into_inner);
+        let before = waiting.len();
+        waiting.retain(|entry| {
+            entry.grant.credential_id != credential_id || entry.grant.minter_credential_id != minter
+        });
+        Withdrawal {
+            _claims: claims,
+            withdrew: waiting.len() != before,
+        }
     }
 
     pub fn take(&self, code: &LoginCode, now: u64) -> Option<LoginGrant> {
@@ -75,6 +94,7 @@ pub struct ClaimLoginCode<'a> {
 
 impl ClaimLoginCode<'_> {
     pub async fn execute(&self, code: &LoginCode) -> Result<String, AccessError> {
+        let _claims = self.codes.claims.lock().await;
         let now = self.clock.unix_seconds();
         let grant = self
             .codes

@@ -10,6 +10,10 @@ import { noProseComments } from "./eslint/no-prose-comments.mjs"
 
 export const cleanRust = [
   "crates/nessa-issues/",
+  "crates/nessa-ssh-forward/",
+  "crates/nessa-gateway/src/host_client/",
+  "crates/nessa-gateway/src/remote_gateways/",
+  "crates/nessa-gateway/tests/host_client/",
   "crates/nessa-conversation/src/application/service/host_notes.rs",
   "crates/nessa-conversation/src/mcp_servers/owner_ask.rs",
   "crates/nessa-gateway/src/product/issue_source.rs",

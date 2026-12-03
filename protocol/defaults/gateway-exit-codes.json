@@ -18,6 +18,7 @@
     "serveAndShutdown": 34,
     "receiverJournalMissing": 35,
     "restoreNotAccepted": 36,
-    "serviceRefused": 37
+    "serviceRefused": 37,
+    "hostRefused": 38
   }
 }
