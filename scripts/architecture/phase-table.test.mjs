@@ -1,6 +1,7 @@
 import assert from "node:assert/strict"
 import { readFileSync } from "node:fs"
 import test from "node:test"
+import { fileURLToPath } from "node:url"
 import {
   changedFiles,
   inventoryHits,
@@ -278,6 +279,6 @@ test("the outcome page is rendered from the table", () => {
 })
 
 test("the repository's table, outcomes and code agree", () => {
-  const root = new URL("../..", import.meta.url).pathname
+  const root = fileURLToPath(new URL("../..", import.meta.url))
   assert.deepEqual(treeChecks(root).failures, [])
 })

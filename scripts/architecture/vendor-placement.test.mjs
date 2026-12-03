@@ -1,6 +1,7 @@
 import assert from "node:assert/strict"
 import { readFileSync } from "node:fs"
 import test from "node:test"
+import { fileURLToPath } from "node:url"
 import { loadAllowlist } from "./logical-gateway.mjs"
 import {
   adapterCrates,
@@ -18,7 +19,7 @@ const fixture = (name) =>
 const ADAPTERS = ["crates/nessa-local-database"]
 const rules = (path, name) =>
   vendorPlacementViolations(path, fixture(name), ADAPTERS).map((v) => v.rule)
-const root = new URL("../..", import.meta.url).pathname
+const root = fileURLToPath(new URL("../..", import.meta.url))
 
 test("a vendor crate named in domain or application code is refused", () => {
   assert.deepEqual(
