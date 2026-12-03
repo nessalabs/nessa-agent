@@ -85,24 +85,34 @@ test("another crate's schema is refused, composition included; a crate's own is 
 
 test("an allowlisted break passes until its phase removes it, then the entry must go", () => {
   const path = "crates/nessa-x/src/domain/store.rs"
-  const entry = { path, rule: "vendor", phase: "P2-3", since: "2026-12-03" }
+  const entry = { path, rule: "vendor", phase: "P2-3", count: 1, since: "2026-12-03" }
   const broken = new Map([[path, fixture("domain-names-rusqlite.rs")]])
   assert.deepEqual(vendorPlacementFailures(broken, [], "2026-12-03").length, 1)
   assert.deepEqual(vendorPlacementFailures(broken, [entry], "2026-12-03"), [])
   const fixed = new Map([[path, "pub struct Store;\n"]])
   assert.match(
     vendorPlacementFailures(fixed, [entry], "2026-12-03")[0],
-    /no longer matches/,
+    /matches fewer breaks than its count/,
   )
 })
 
-test("every allowlist entry names its removing phase and the date it was added", () => {
+test("every allowlist entry names its removing phase, its count and the date it was added", () => {
   assert.deepEqual(allowlistViolations(loadAllowlist(root), "2026-12-03"), [])
   assert.equal(
     allowlistViolations([{ path: "a.rs", rule: "vendor", phase: "later" }], "2026-12-03")
       .length,
-    2,
+    3,
   )
+})
+
+test("an allowlisted file may not gain more breaks than its entry counts", () => {
+  const path = "crates/nessa-x/src/domain/store.rs"
+  const twice = new Map([[path, fixture("application-names-postgres.rs")]])
+  const one = { path, rule: "vendor", phase: "P2-3", count: 1, since: "2026-12-03" }
+  const two = { ...one, count: 2 }
+  assert.equal(vendorPlacementFailures(twice, [one], "2026-12-03").length, 1)
+  assert.deepEqual(vendorPlacementFailures(twice, [two], "2026-12-03"), [])
+  assert.match(addedAllowlistEntries([one], [two])[0], /added or raised/)
 })
 
 test("a domain or application module named infrastructure is still not an adapter", () => {
@@ -177,8 +187,8 @@ test("the repository's adapter crates are declared in their manifests", async ()
 })
 
 test("an allowlist file may only lose entries", () => {
-  const entry = { path: "a.rs", rule: "vendor", since: "2026-12-03" }
-  const other = { path: "b.rs", rule: "vendor", since: "2026-12-03" }
+  const entry = { path: "a.rs", rule: "vendor", count: 1, since: "2026-12-03" }
+  const other = { path: "b.rs", rule: "vendor", count: 1, since: "2026-12-03" }
   assert.deepEqual(addedAllowlistEntries([entry, other], [entry]), [])
   assert.match(addedAllowlistEntries([entry], [entry, other])[0], /only shrinks/)
 })

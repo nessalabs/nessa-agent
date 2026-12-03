@@ -147,7 +147,7 @@ test("an untitled pull request may not touch what only a phase creates", () => {
   )
   assert.match(
     untitledViolations(table(), ["crates/nessa-deployment/src/application/lease.rs"])[0],
-    /start its title with "P2-2: "/,
+    /adds files only P2-2 creates; start its title with "P2-2: "/,
   )
 })
 

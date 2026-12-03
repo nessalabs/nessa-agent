@@ -126,7 +126,7 @@ export function untitledViolations(table, changed) {
         named.add(ownerOf(table, path))
   return [...named].map(
     (phase) =>
-      `this pull request changes files only ${phase} creates; start its title with "${phase}: "`,
+      `this pull request adds files only ${phase} creates; start its title with "${phase}: "`,
   )
 }
 
@@ -366,16 +366,42 @@ function diffOf(root, base) {
   }
 }
 
+const quietGit = (root, args) =>
+  execFileSync("git", args, {
+    cwd: root,
+    encoding: "utf8",
+    maxBuffer: 1 << 28,
+    stdio: ["ignore", "pipe", "ignore"],
+  })
+
+function hasTable(root, ref) {
+  try {
+    quietGit(root, ["cat-file", "-e", `${ref}:${TABLE}`])
+    return true
+  } catch {
+    return false
+  }
+}
+
 function allowlistAt(root, ref) {
   let names = []
   try {
-    names = git(root, ["ls-tree", "--name-only", `${ref}:${ALLOWLIST_DIR}`]).split("\n")
+    names = quietGit(root, ["ls-tree", "--name-only", `${ref}:${ALLOWLIST_DIR}`]).split(
+      "\n",
+    )
   } catch {
     return []
   }
   return names
     .filter((name) => name.endsWith(".json"))
-    .flatMap((name) => JSON.parse(git(root, ["show", `${ref}:${ALLOWLIST_DIR}/${name}`])))
+    .flatMap((name) =>
+      JSON.parse(quietGit(root, ["show", `${ref}:${ALLOWLIST_DIR}/${name}`])),
+    )
+}
+
+function laneTable(root, base) {
+  if (!hasTable(root, base)) return loadTable(root)
+  return JSON.parse(quietGit(root, ["show", `${base}:${TABLE}`]))
 }
 
 export function phaseChecks(root, phase, base) {
@@ -383,21 +409,27 @@ export function phaseChecks(root, phase, base) {
   const { changed, added } = diffOf(root, base)
   return [
     ...failures,
-    ...laneViolations(table, phase, changed, added),
+    ...laneViolations(laneTable(root, base), phase, changed, added),
     ...stressViolations(table, phase, (step) => stepExists(root, step)),
   ]
 }
 
 export function pullRequestChecks(root, title, base) {
   const phase = titlePhase(title)
-  const shrinks = existsSync(join(root, TABLE))
+  const shrinks = hasTable(root, base)
     ? addedAllowlistEntries(allowlistAt(root, base), allowlistAt(root, "HEAD"))
     : []
   if (phase) return { phase, failures: [...phaseChecks(root, phase, base), ...shrinks] }
-  const { changed } = diffOf(root, base)
+  const { changed, added } = diffOf(root, base)
   return {
     phase,
-    failures: [...untitledViolations(loadTable(root), changed), ...shrinks],
+    failures: [
+      ...untitledViolations(
+        laneTable(root, base),
+        changed.filter((path) => added.has(path)),
+      ),
+      ...shrinks,
+    ],
   }
 }
 

@@ -9,6 +9,16 @@ export const VENDOR_CRATES = [
   "deadpool",
   "deadpool_postgres",
   "aws_\\w+",
+  "azure_\\w+",
+  "google_cloud_\\w+",
+  "openidconnect",
+  "jsonwebtoken",
+  "async_openai",
+  "kube",
+  "k8s_openapi",
+  "bollard",
+  "s3",
+  "object_store",
   "workos",
   "cloudflare",
   "e2b",
@@ -127,6 +137,8 @@ export function allowlistViolations(allowlist, today) {
       failures.push(
         `${entry.path}: allowlist entry must sit in the file of the phase that removes it`,
       )
+    if (!Number.isInteger(entry.count) || entry.count < 1)
+      failures.push(`${entry.path}: allowlist entry needs the number of breaks it allows`)
     if (!/^\d{4}-\d{2}-\d{2}$/.test(entry.since ?? "") || entry.since > today)
       failures.push(`${entry.path}: allowlist entry needs the date it was added`)
   }
@@ -134,12 +146,16 @@ export function allowlistViolations(allowlist, today) {
 }
 
 export function addedAllowlistEntries(before, after) {
-  const keys = new Set(before.map((entry) => `${entry.path} ${entry.rule}`))
+  const counts = new Map(
+    before.map((entry) => [`${entry.path} ${entry.rule}`, entry.count ?? 1]),
+  )
   return after
-    .filter((entry) => !keys.has(`${entry.path} ${entry.rule}`))
+    .filter(
+      (entry) => (entry.count ?? 1) > (counts.get(`${entry.path} ${entry.rule}`) ?? 0),
+    )
     .map(
       (entry) =>
-        `${entry.path}: a ${entry.rule} allowlist entry was added; the allowlist only shrinks (ADR 1705)`,
+        `${entry.path}: a ${entry.rule} allowlist entry was added or raised; the allowlist only shrinks (ADR 1705)`,
     )
 }
 
@@ -160,14 +176,14 @@ export function vendorPlacementFailures(files, allowlist, today, manifests = new
   const allowed = new Map(
     allowlist.map((entry) => [`${entry.path} ${entry.rule}`, entry]),
   )
-  const used = new Set()
+  const used = new Map()
   for (const [path, source] of files) {
     for (const violation of vendorPlacementViolations(path, source, adapters)) {
       const key = `${violation.path} ${violation.rule}`
-      if (allowed.has(key)) {
-        used.add(key)
-        continue
-      }
+      const entry = allowed.get(key)
+      const seen = (used.get(key) ?? 0) + 1
+      used.set(key, seen)
+      if (entry && seen <= (entry.count ?? 1)) continue
       failures.push(`${violation.path}:${violation.line}: ${violation.message}`)
     }
   }
@@ -175,9 +191,9 @@ export function vendorPlacementFailures(files, allowlist, today, manifests = new
     for (const violation of cargoRenameViolations(path, manifest, adapters))
       failures.push(`${violation.path}:${violation.line}: ${violation.message}`)
   for (const [key, entry] of allowed)
-    if (!used.has(key))
+    if ((used.get(key) ?? 0) < (entry.count ?? 1))
       failures.push(
-        `${entry.path}: the ${entry.rule} allowlist entry (${entry.phase}) no longer matches; remove it`,
+        `${entry.path}: the ${entry.rule} allowlist entry (${entry.phase}) matches fewer breaks than its count; lower it or remove it`,
       )
   return failures
 }
