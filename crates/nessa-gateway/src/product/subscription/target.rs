@@ -186,7 +186,14 @@ impl Target {
             // One grant subscription is the connection's capacity, checked
             // before this, so a second is not reported as a duplicate.
             (Self::Grants { .. }, Self::Grants { .. }) => false,
-            (Self::Issues { project, .. }, Self::Issues { project: other, .. }) => project == other,
+            (
+                Self::Issues { project, owner, .. },
+                Self::Issues {
+                    project: other,
+                    owner: other_owner,
+                    ..
+                },
+            ) => project == other && owner == other_owner,
             _ => false,
         }
     }
@@ -1118,6 +1125,18 @@ mod tests {
     use super::*;
     use crate::product::event_sequence::EventSequence;
     use nessa_protocol::product::generated::ConversationSummary;
+
+    #[test]
+    fn two_boards_with_one_project_filter_are_two_subscriptions() {
+        let board = |owner: Option<(&str, &str)>| Target::Issues {
+            project: None,
+            after: None,
+            owner: owner.map(|(kind, id)| (kind.to_owned(), id.to_owned())),
+        };
+        assert!(!board(None).same(&board(Some(("group", "g1")))));
+        assert!(!board(Some(("group", "g1"))).same(&board(Some(("group", "g2")))));
+        assert!(board(Some(("group", "g1"))).same(&board(Some(("group", "g1")))));
+    }
 
     fn row(n: usize, preview: usize) -> ConversationSummary {
         ConversationSummary {

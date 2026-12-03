@@ -79,6 +79,13 @@ pub(super) async fn dispatch(
         }
         Err(_) => return failure(&frame.id, wire::IssueErrorCode::IssuesUnavailable.as_str()),
     }
+    let makes_threads = matches!(frame.method.as_str(), "issue.create" | "issue.handOff");
+    let _steady = match state.conversation.service.as_ref() {
+        Some(conversations) if !reads && !makes_threads => {
+            Some(conversations.owners_steady().await)
+        }
+        _ => None,
+    };
     let call = Call {
         state,
         session,
