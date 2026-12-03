@@ -1351,21 +1351,44 @@ async fn contain_mode_terminal<T>(effect: impl Future<Output = T>) -> Result<T, 
 /// it can authorize cleanup or be joined into a publication.
 /// `terminal_pending_query_is_correlated_before_cleanup_and_publication`.
 fn pending_for(
+    access: OwnerAccess<'_>,
     id: &ConversationId,
     record: &Conversation,
     request: ConversationModeRequest,
 ) -> Result<ConversationModeRequest, ConversationError> {
     if request.conversation_id != *id
         || request.organization_id != *record.organization()
-        || record
-            .owner_person()
-            .is_some_and(|owner| owner != &request.initiator_principal_id)
         || request.prior != record.approval_mode()
         || request.state != ConversationModeRequestState::Pending
     {
         return Err(ConversationError::ApprovalModeUncertain);
     }
+    initiator_may_act(
+        access,
+        record,
+        &request.initiator_principal_id,
+        ConversationError::ApprovalModeUncertain,
+    )?;
     Ok(request)
+}
+
+/// A retained request is settled only for someone the policy lets act on the
+/// conversation now, whoever owns it: a transfer keeps a mover's request, and a
+/// row naming a stranger is refused as uncertain.
+fn initiator_may_act(
+    access: OwnerAccess<'_>,
+    record: &Conversation,
+    initiator: &PrincipalId,
+    uncertain: ConversationError,
+) -> Result<(), ConversationError> {
+    match access.admit_to(AccessAction::Act, record, record.organization(), initiator) {
+        Ok(()) => Ok(()),
+        Err(crate::domain::ConversationRefusal::Unavailable) => Err(ConversationError::Metadata),
+        Err(
+            crate::domain::ConversationRefusal::NotFound
+            | crate::domain::ConversationRefusal::Deleted,
+        ) => Err(uncertain),
+    }
 }
 /// What a reader of the gateway log is told about a failed provider opening.
 /// Kept apart from the tracing call so the wording has its own regression.
@@ -3086,7 +3109,7 @@ impl ConversationService {
         let Some(request) = self.inner.metadata.pending_mode_change(id).await? else {
             return Ok(());
         };
-        let mut request = pending_for(id, &record, request)?;
+        let mut request = pending_for(self.access(), id, &record, request)?;
         if request.prior == request.requested {
             match request.application {
                 None
@@ -4018,7 +4041,7 @@ impl ConversationService {
         let Some(request) = self.inner.metadata.pending_mode_change(id).await? else {
             return Ok(None);
         };
-        let request = pending_for(id, &record, request)?;
+        let request = pending_for(self.access(), id, &record, request)?;
         let change =
             (request.prior != request.requested).then(|| ConversationApprovalModeChangeView {
                 request_id: request.request_id,

@@ -2145,3 +2145,44 @@ async fn an_observation_walks_the_callers_catalogue_then_each_group_they_are_in(
     );
     listing.service.shutdown().await.unwrap();
 }
+
+#[tokio::test]
+async fn a_pending_change_on_group_work_is_settled_for_a_member_and_not_for_a_stranger() {
+    let closure = Arc::new(InRootAndTeam);
+    let policy: Arc<dyn ConversationAccessPolicyEvaluator> = Arc::new(
+        crate::infrastructure::CedarConversationAccessPolicy::new()
+            .unwrap()
+            .with_groups(closure.clone()),
+    );
+    let listing = stored_under(ConversationLimits::default(), policy);
+    listing.service.bind_group_closure(closure);
+    let team = stored_owned(&listing, "org", ("group", "team"), 1, false, |n| n + 1);
+    let id = team[0].clone();
+    let pending = |initiator: &str| {
+        Connection::open(&listing.path).unwrap().execute(
+            "INSERT INTO model_requests(conversation_id,request_id,initiator,surface,prior_model,prior_mode,requested_model,state,requested_at_ms,prior_provider,prior_context,requested_provider,requested_context) VALUES(?1,?2,?2,'panel','test-model','ask','second-model','pending',1,'gateway-test','test-model','gateway-test','second-model')",
+            params![id.to_string(), initiator],
+        ).unwrap();
+    };
+    pending("person");
+    assert!(
+        !matches!(
+            listing.service.read(id.clone(), owner()).await,
+            Err(ConversationError::ModelChangeUncertain)
+        ),
+        "a member's change outlives the move to the group"
+    );
+    Connection::open(&listing.path)
+        .unwrap()
+        .execute(
+            "DELETE FROM model_requests WHERE conversation_id=?1",
+            [id.to_string()],
+        )
+        .unwrap();
+    pending("stranger");
+    assert!(matches!(
+        listing.service.read(id.clone(), owner()).await,
+        Err(ConversationError::ModelChangeUncertain)
+    ));
+    listing.service.shutdown().await.unwrap();
+}
