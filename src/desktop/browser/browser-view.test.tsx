@@ -496,3 +496,38 @@ it("drops a picture taken before the page left its address and came back", async
     image: "data:image/png;base64,old",
   })
 })
+
+it("reports the page gone when a failed read tears the native view down", async () => {
+  let fails = false
+  invoke.mockImplementation(async (_, action) => {
+    if (action.kind !== "read") return null
+    if (fails) throw new Error("native view crashed")
+    return {
+      url: "https://a.test/",
+      favicon: null,
+      faviconSettled: true,
+      title: null,
+      audible: true,
+      snapshot: null,
+      canGoBack: false,
+      canGoForward: false,
+    }
+  })
+  const changed = vi.fn()
+  const gone = vi.fn()
+  await act(async () => {
+    show(
+      <BrowserView
+        initialUrl="https://a.test/"
+        onLocationChange={changed}
+        onPageGone={gone}
+      />,
+    )
+  })
+  await act(async () => vi.advanceTimersByTimeAsync(1_000))
+  expect(changed).toHaveBeenCalledWith(expect.objectContaining({ audible: true }))
+  expect(gone).not.toHaveBeenCalled()
+  fails = true
+  await act(async () => vi.advanceTimersByTimeAsync(1_000))
+  expect(gone).toHaveBeenCalled()
+})

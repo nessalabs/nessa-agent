@@ -205,7 +205,6 @@ function BrowserTab({
     (location: BrowserLocation | null) => {
       if (!location?.url) {
         onFavicon(tab.id, undefined)
-        onPage({ kind: "gone", tab: tab.id })
         return
       }
       onFavicon(tab.id, location.parked ? undefined : location.favicon)
@@ -226,6 +225,7 @@ function BrowserTab({
     },
     [dispatch, onFavicon, onPage, project, tab.id],
   )
+  const gone = useCallback(() => onPage({ kind: "gone", tab: tab.id }), [onPage, tab.id])
   const pictured = useCallback(
     (picture: BrowserPicture) => onPage({ kind: "pictured", tab: tab.id, picture }),
     [onPage, tab.id],
@@ -245,6 +245,7 @@ function BrowserTab({
       initialUrl={tab.url}
       onLocationChange={moved}
       onPicture={pictured}
+      onPageGone={gone}
       controlRef={controlRef}
       aria-label={tab.title ?? "Browser"}
     />

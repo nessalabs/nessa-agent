@@ -60,14 +60,16 @@ its host.
 | The page's address, title and sound | the native page | a `read` every 800ms while shown, every 1s while hidden |
 | A picture of the page | the native page | a `snapshot`, answered with a PNG or JPEG data URL |
 | Which request a picture answers | the browser surface (`asked`, `navigation`) | stamped on the request, checked on the reply |
-| A tab's address, sound and picture, for its card and speaker | the project page, changed only by `stepTabPages` (`model/tab-pages.ts`) | `moved` from each location report, `pictured` from `onPicture`, `gone` when the page goes away |
+| A tab's address, sound and picture, for its card and speaker | the project page, changed only by `stepTabPages` (`model/tab-pages.ts`) | `moved` from each location report, `pictured` from `onPicture`, `gone` from `onPageGone`, sent where the browser view lets its native page go |
 | Whether a card is open, waiting or warm | the tab strip (`stepCard` in `model/tab-card.ts`) | pointer, timer and tab events |
 
 The window never guesses a page's address or sound.
 A tab keeps a picture only while it is of the address the tab is on. When the
-page goes away (its tab closes, or a cloud page's connection closes and the
-view reports no location), the tab forgets its address, speaker and picture
-at once; the model's `Close` covers both. `tab-pages.test.ts` runs random
+native page goes away for any reason (its tab closes, a read fails, the tab
+is parked, or a cloud page's connection closes), the browser view reports it
+gone from the one place that lets the page go, and the tab forgets its
+address, speaker and picture at once; the model's `Close` covers all of
+these. `tab-pages.test.ts` runs random
 orders of these events. A hidden page is still
 read, because its tab shows its sound and its title; a parked tab
 (one hidden long enough that its native view was let go) has no page and

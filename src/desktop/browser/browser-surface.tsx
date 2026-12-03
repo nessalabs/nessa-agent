@@ -85,6 +85,7 @@ export function BrowserSurface({
   initialUrl,
   onLocationChange,
   onPicture,
+  onPageGone,
   onAttach,
   onFailure,
   onDetach,
@@ -99,6 +100,7 @@ export function BrowserSurface({
   initialUrl: string
   onLocationChange: (location: BrowserLocation) => void
   onPicture?: (picture: BrowserPicture) => void
+  onPageGone?: () => void
   cloud: boolean
   initialError: string
   controlRef?: Ref<BrowserControls>
@@ -129,9 +131,11 @@ export function BrowserSurface({
   const visible = useRef(active)
   const now = useElapsed()
   const pictureListener = useRef(onPicture)
+  const goneListener = useRef(onPageGone)
   useLayoutEffect(() => {
     pictureListener.current = onPicture
-  }, [onPicture])
+    goneListener.current = onPageGone
+  }, [onPicture, onPageGone])
   const takePicture = useCallback(async () => {
     const key = owner.current
     if (!key || !native.current || opening.current) return
@@ -180,6 +184,7 @@ export function BrowserSurface({
       owner.current = null
       native.current = false
       onDetach()
+      goneListener.current?.()
       void closeSurface(key)
     }
   }, [onDetach])

@@ -34,6 +34,8 @@ type BrowserProps = HTMLAttributes<HTMLElement> & {
   initialUrl?: string
   onLocationChange?: (location: BrowserLocation | null) => void
   onPicture?: (picture: BrowserPicture) => void
+  /** The native page this view drew is gone: closed, failed, parked or disconnected. */
+  onPageGone?: () => void
   controlRef?: Ref<BrowserControls>
 }
 
@@ -42,6 +44,7 @@ export function BrowserView({
   initialUrl,
   onLocationChange,
   onPicture,
+  onPageGone,
   controlRef,
   active = true,
   ...region
@@ -59,6 +62,7 @@ export function BrowserView({
           initialUrl={initialUrl}
           onLocationChange={onLocationChange}
           onPicture={onPicture}
+          onPageGone={onPageGone}
           controlRef={controlRef}
           active={active}
         />
@@ -72,6 +76,7 @@ function OwnedBrowser({
   initialUrl = "",
   onLocationChange,
   onPicture,
+  onPageGone,
   forwardSource,
   controlRef,
   ...region
@@ -165,6 +170,7 @@ function OwnedBrowser({
           initialUrl={address.current}
           onLocationChange={remember}
           onPicture={onPicture}
+          onPageGone={onPageGone}
           controlRef={controlRef}
           resolveAddress={resolveAddress}
           onAttach={attach}
