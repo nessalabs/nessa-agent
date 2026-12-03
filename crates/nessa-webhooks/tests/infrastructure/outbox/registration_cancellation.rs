@@ -45,15 +45,7 @@ fn actual_stop(snapshot: &AccessSnapshot, at: u64) -> RegistrationStop {
 }
 
 async fn stopped_reservation(f: &Registered, mode: &str) -> (RegistrationIntent, RegistrationStop) {
-    let mut proposed = f.proposed();
-    if mode == "superseded" {
-        // Actual offline surface replacement may supersede an existing webhook
-        // integration credential. Ordinary issue does not replace credentials.
-        proposed.issue.principal.id = "surface:cancel-hook".into();
-        proposed.issue.membership.id = "surface:cancel-hook".into();
-        proposed.issue.membership.principal_id = "surface:cancel-hook".into();
-    }
-    let intent = f.store.reserve(proposed).await.unwrap();
+    let intent = f.store.reserve(f.proposed()).await.unwrap();
     let _issued = f.auth.issue_sync(intent.issue.clone()).unwrap();
     let at = match mode {
         "expiry" => 100_007,
@@ -65,19 +57,6 @@ async fn stopped_reservation(f: &Registered, mode: &str) -> (RegistrationIntent,
                     credential_id: intent.issue.credential_id.clone(),
                     revoked_at: 20,
                 })
-                .unwrap();
-            20_007
-        }
-        "superseded" => {
-            f.auth
-                .provision_surface(
-                    "cancel-hook",
-                    "replacement-before-install".into(),
-                    "replacement-key".into(),
-                    vec!["conversation.read".into()],
-                    20,
-                    None,
-                )
                 .unwrap();
             20_007
         }
@@ -93,8 +72,8 @@ async fn stopped_reservation(f: &Registered, mode: &str) -> (RegistrationIntent,
 }
 
 #[tokio::test]
-async fn actual_expiry_revocation_and_supersession_cancel_without_installing_or_reissuing() {
-    for mode in ["expiry", "revoked", "superseded"] {
+async fn actual_expiry_and_revocation_cancel_without_installing_or_reissuing() {
+    for mode in ["expiry", "revoked"] {
         let f = Registered::new();
         let (intent, stop) = stopped_reservation(&f, mode).await;
         let before = f

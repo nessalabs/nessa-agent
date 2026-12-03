@@ -63,6 +63,9 @@ struct SnapshotCodec<I, Q> {
     /// Absent while the conversation was never forked or switched.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     handoffs: Vec<WireHandoff>,
+    /// Absent before the agent recorded a plan.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    plan: Option<super::plans::WirePlan>,
     /// Absent while no removed file still owes a release.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     unreleased: Vec<WireArtifactFile>,
@@ -94,6 +97,7 @@ impl Serialize for SnapshotRef<'_> {
             artifacts: value.artifacts.iter().map(WireArtifact::from).collect(),
             notes: value.notes.iter().map(WireNote::from).collect(),
             handoffs: value.handoffs.iter().map(WireHandoff::from).collect(),
+            plan: value.plan.as_ref().map(super::plans::WirePlan::from),
             unreleased: value
                 .unreleased
                 .iter()
@@ -205,6 +209,7 @@ impl Snapshot {
                 .into_iter()
                 .map(WireHandoff::decode)
                 .collect::<Result<_, _>>()?,
+            plan: value.plan.map(super::plans::WirePlan::decode).transpose()?,
             unreleased: value
                 .unreleased
                 .into_iter()
@@ -259,6 +264,7 @@ pub(crate) fn history_fixture(count: usize) -> SessionSnapshot {
         artifacts: Vec::new(),
         handoffs: Vec::new(),
         notes: Vec::new(),
+        plan: None,
         unreleased: Vec::new(),
     }
 }

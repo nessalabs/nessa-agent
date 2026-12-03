@@ -33,6 +33,7 @@ fn snapshot(invocations: Vec<InvocationRecord>) -> SessionSnapshot {
         lease: None,
         artifacts: Vec::new(),
         handoffs: Vec::new(),
+        plan: None,
         unreleased: Vec::new(),
         notes: Vec::new(),
     }

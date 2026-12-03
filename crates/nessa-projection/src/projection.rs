@@ -5,6 +5,9 @@ use nessa_protocol::agents::AgentId;
 use nessa_protocol::conversation::domain::{
     ConversationApprovalMode, ConversationId, LATEST_TIME_MS,
 };
+use nessa_protocol::conversation::plan::{
+    checked, finished, ConversationAgentPlan, ConversationPlanStep,
+};
 use nessa_protocol::conversation::view::{
     ConversationAnswerOption, ConversationApprovalModeChangeView, ConversationArtifact,
     ConversationAsked, ConversationCapabilities, ConversationEarlier, ConversationHandoffKind,
@@ -339,6 +342,58 @@ pub struct Projection {
     /// clipped tool id, so a call's later updates find it without a scan.
     /// Rows only leave with their message, and the map is rebuilt then.
     tool_rows: HashMap<(String, String), usize>,
+    /// The plan the conversation's history holds ([`SessionSnapshot::plan`]),
+    /// as `update_plan` recorded it. Read into [`ConversationView::plan`]
+    /// when the view is read; the projection never makes one.
+    plan: Option<SavedPlan>,
+    /// The turns folded here that the person started ([`starts_turn`]), read
+    /// from their records, which the view's messages do not carry.
+    person_turns: HashSet<String>,
+}
+
+#[derive(Clone, Debug)]
+struct SavedPlan {
+    execution_id: String,
+    sequence: u64,
+    steps: Vec<ConversationPlanStep>,
+    /// A turn the person started came after the plan's own. Kept here, not
+    /// read off the listed turns alone, which may have let that turn go.
+    superseded: bool,
+}
+
+/// The history's plan, with whether a turn the person started came after
+/// its own: the turns are read from the newest back to the plan's, and
+/// stop at the first such turn.
+fn saved_plan(snapshot: &SessionSnapshot) -> Option<SavedPlan> {
+    let record = snapshot.plan.as_ref()?;
+    let value = serde_json::from_str::<serde_json::Value>(record.steps.as_str()).ok()?;
+    let steps = checked(serde_json::json!({ "steps": value })).ok()?;
+    let superseded = snapshot
+        .invocations
+        .iter()
+        .rev()
+        .take_while(|invocation| invocation.request.execution_id != record.turn)
+        .any(starts_turn);
+    Some(SavedPlan {
+        execution_id: record.turn.as_str().to_owned(),
+        sequence: record.sequence,
+        steps,
+        superseded,
+    })
+}
+
+/// A turn the person started, themselves or through an app on their behalf:
+/// not Nessa's own continuation, not another agent's message, not a steering
+/// message into a running turn, and not a turn sent again.
+fn starts_turn(record: &InvocationRecord) -> bool {
+    matches!(
+        record.request.user_message.sender(),
+        MessageSender::Person | MessageSender::App(_)
+    ) && record.resumed_from.is_none()
+        && !record
+            .scheduling
+            .iter()
+            .any(|event| event.stage == InvocationStage::Injected && event.target.is_some())
 }
 pub fn clipped(value: &str, bytes: usize) -> String {
     let mut end = value.len().min(bytes);
@@ -837,6 +892,8 @@ impl Projection {
                 .map(|snapshot| steering_points(&snapshot.invocations))
                 .unwrap_or_default(),
             tool_rows: HashMap::new(),
+            plan: snapshot.and_then(saved_plan),
+            person_turns: HashSet::new(),
             view: ConversationView {
                 selection: None,
                 approval_mode_change: None,
@@ -849,6 +906,7 @@ impl Projection {
                 permissions: Vec::new(),
                 questions: Vec::new(),
                 tools: Vec::new(),
+                plan: None,
                 runtime: None,
                 capabilities,
                 lifecycle: ConversationLifecycle {
@@ -1301,6 +1359,7 @@ impl Projection {
                 .iter()
                 .position(|message| !self.live_here.contains(&message.execution_id))
                 .unwrap_or(0);
+            self.note_leaving(oldest);
             let evicted = self.view.messages.remove(oldest);
             self.tool_parts.remove(&evicted.execution_id);
             self.execution_hooks.remove(&evicted.execution_id);
@@ -1951,6 +2010,57 @@ impl Projection {
         }
         self.bump();
     }
+    /// The listed message at `leaving` is let go: if it started a turn after
+    /// the plan's, the plan keeps that it was superseded.
+    fn note_leaving(&mut self, leaving: usize) {
+        let messages = &self.view.messages;
+        let Some(plan) = self.plan.as_mut() else {
+            return;
+        };
+        let own = messages
+            .iter()
+            .position(|message| message.execution_id == plan.execution_id);
+        if own.is_none_or(|own| own < leaving)
+            && self.person_turns.contains(&messages[leaving].execution_id)
+        {
+            plan.superseded = true;
+        }
+    }
+
+    /// The plan to show beside `messages`: none when the call cleared it, or
+    /// when it is finished and a turn the person started came after its own.
+    /// A steering message or a turn sent again carries on a turn already
+    /// listed, so it is not a later one.
+    fn plan_view(&self, messages: &[ConversationMessage]) -> Option<ConversationAgentPlan> {
+        let plan = self.plan.as_ref().filter(|plan| !plan.steps.is_empty())?;
+        let from = messages
+            .iter()
+            .position(|message| message.execution_id == plan.execution_id);
+        let after = match from {
+            Some(at) => &messages[at + 1..],
+            None => messages,
+        };
+        let later = plan.superseded
+            || after
+                .iter()
+                .any(|message| self.person_turns.contains(&message.execution_id));
+        if finished(&plan.steps) && later {
+            return None;
+        }
+        let running = messages[from.unwrap_or(0)..].iter().any(|message| {
+            matches!(
+                message.status,
+                ConversationMessageStatus::Running | ConversationMessageStatus::Queued
+            )
+        });
+        Some(ConversationAgentPlan {
+            version: format!("{}/{}", plan.execution_id, plan.sequence),
+            execution_id: plan.execution_id.clone(),
+            steps: plan.steps.clone(),
+            running,
+        })
+    }
+
     fn record(&mut self, record: &InvocationRecord, restarted: bool) {
         let id = record.request.execution_id.as_str();
         if let Some((target, offset)) = steering_point(record) {
@@ -1958,6 +2068,11 @@ impl Projection {
             if !points.contains(&offset) {
                 points.push(offset);
             }
+        }
+        if starts_turn(record) {
+            self.person_turns.insert(id.to_owned());
+        } else {
+            self.person_turns.remove(id);
         }
         let index = self.ensure_message(id);
         self.view.messages[index].steering_target = record
@@ -2081,6 +2196,7 @@ impl Projection {
         change: Option<ConversationApprovalModeChangeView>,
     ) -> ConversationView {
         let mut view = self.view.clone();
+        view.plan = self.plan_view(&view.messages);
         if let Some(change) = change {
             let digest = Sha256::digest(
                 format!(
@@ -2812,6 +2928,10 @@ mod tool_part_tests;
 #[cfg(test)]
 #[path = "../tests/earlier_turns.rs"]
 mod earlier_turn_tests;
+
+#[cfg(test)]
+#[path = "../tests/plan.rs"]
+mod plan_tests;
 
 /// The words the person sent with a turn: a successor turn's own text opens
 /// with a notice for the model, which is dropped. The queued preview and the

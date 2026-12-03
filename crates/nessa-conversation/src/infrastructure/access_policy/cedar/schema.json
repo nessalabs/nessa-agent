@@ -608,6 +608,15 @@
             "type": "Ask"
           }
         }
+      },
+      "plan.write": {
+        "appliesTo": {
+          "principalTypes": ["AgentTurn"],
+          "resourceTypes": ["Conversation"],
+          "context": {
+            "type": "Ask"
+          }
+        }
       }
     }
   }

@@ -50,6 +50,10 @@ pub const CLOSE_THREAD_TOOL: &str = "close_thread";
 
 pub const PUBLISH_FILE_TOOL: &str = "publish_file";
 
+/// The agent tool that records the agent's plan, admitted under
+/// [`AccessAction::PlanWrite`] in any turn of the owner's.
+pub const UPDATE_PLAN_TOOL: &str = nessa_protocol::conversation::plan::PLAN_TOOL;
+
 impl ConversationService {
     /// Keep the question an admitted turn asked its conversation's owner, in
     /// place of any earlier one, until the owner writes in the conversation,
@@ -364,6 +368,7 @@ impl ConversationService {
                 READ_CHANGES_TOOL => AccessAction::ChangesRead,
                 SET_CHANGE_GUIDE_TOOL => AccessAction::ChangesGuideWrite,
                 PUBLISH_FILE_TOOL => AccessAction::PublishFile,
+                UPDATE_PLAN_TOOL => AccessAction::PlanWrite,
                 _ => AccessAction::AgentTools,
             },
             resource: AccessResource::of(&record),

@@ -279,6 +279,7 @@ test("the legacy seed preserves the existing non-model work's relative order", (
         outsideKeys: "0",
         chatDetails: "0",
         publishes: "0",
+        agentPlans: "0",
         seeThroughs: "0",
         githubs: "0",
         boatSignIns: "0",

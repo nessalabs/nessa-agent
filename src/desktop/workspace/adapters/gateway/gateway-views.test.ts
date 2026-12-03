@@ -172,6 +172,44 @@ describe("what a bounded view says about history it did not draw", () => {
 })
 
 describe("a conversation view as a transcript", () => {
+  it("takes the plan the gateway gives and draws no step for a plan call", () => {
+    const plan = {
+      version: "e1/p1",
+      executionId: "e1",
+      steps: [
+        { text: "Read the test", status: "done" as const },
+        { text: "Write it", status: "skipped" as const, note: "Named already" },
+      ],
+      running: false,
+    }
+    const transcript = transcriptFrom(
+      view("c", {
+        transcriptState: "complete",
+        messages: [turn({ parts: [toolPart("p1", 0), toolPart("t1", 1)] })],
+        tools: [
+          tool({ toolId: "p1", mcp: { server: "nessa-agents", tool: "update_plan" } }),
+          tool(),
+        ],
+        plan,
+      }),
+      1,
+      at,
+      GATEWAY_NOW_MS,
+    )
+    expect(transcript.plan).toEqual(plan)
+    const reply = transcript.messages.find((message) => message.id === replyId("e1"))
+    expect(JSON.stringify(reply)).not.toContain('"p1"')
+    expect(JSON.stringify(reply)).toContain('"t1"')
+    expect(
+      transcriptFrom(
+        view("c", { transcriptState: "complete", messages: [turn()] }),
+        1,
+        at,
+        GATEWAY_NOW_MS,
+      ).plan,
+    ).toBeUndefined()
+  })
+
   it("names the step its cloud machine is on instead of Thinking, and puts a finished one on the reply it waited for", () => {
     const S = GATEWAY_NOW_MS
     const running = transcriptFrom(

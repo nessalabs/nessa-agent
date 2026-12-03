@@ -292,7 +292,8 @@ fn the_checked_in_bundle_validates_and_names_every_action() {
             | AccessAction::AskOwner
             | AccessAction::RequestAccess
             | AccessAction::CloseCreated
-            | AccessAction::PublishFile => AccessSubject::AgentTurn {
+            | AccessAction::PublishFile
+            | AccessAction::PlanWrite => AccessSubject::AgentTurn {
                 organization: &org,
                 principal: &owner,
                 owner_initiated: true,
@@ -2244,6 +2245,52 @@ fn changes_are_the_owners_and_the_owners_agents_and_nobody_elses() {
             assert!(!allowed(&paired(&policy, action, on(&live), &facts)));
         }
     }
+}
+
+/// The plan is written by any turn of the owner's agent in the owner's live
+/// conversation, and by nobody else: not a person, not a paired reader, not
+/// another owner's turn, not in a deleted conversation.
+#[test]
+fn only_the_owners_agent_writes_the_plan() {
+    let policy = policy();
+    let action = AccessAction::PlanWrite;
+    let live = conversation("org", "owner", false);
+    let deleted = conversation("org", "owner", true);
+    let (org, owner, someone) = (
+        organization("org"),
+        principal("owner"),
+        principal("someone"),
+    );
+    let turn = |principal, conversation: &Conversation, owner_initiated| {
+        policy.evaluate(&AccessAsk {
+            subject: AccessSubject::AgentTurn {
+                organization: &org,
+                principal,
+                owner_initiated,
+                conversation: "source",
+            },
+            action,
+            resource: on(conversation),
+            held: None,
+            request: RequestShape::default(),
+            target: None,
+        })
+    };
+    for owner_initiated in [true, false] {
+        assert_eq!(
+            allowed_by(&turn(&owner, &live, owner_initiated)),
+            Some(&["agent.plan_write".to_owned()][..])
+        );
+        assert!(!allowed(&turn(&owner, &deleted, owner_initiated)));
+        assert!(!allowed(&turn(&someone, &live, owner_initiated)));
+    }
+    assert!(!allowed(&person(&policy, action, &live, "org", "owner")));
+    assert!(!allowed(&paired(
+        &policy,
+        action,
+        on(&live),
+        &Paired::default()
+    )));
 }
 
 #[test]
