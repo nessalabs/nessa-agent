@@ -1866,6 +1866,8 @@ async fn conversations(
         metadata.clone(),
         crate::conversation::application::FailureBackoff::default(),
     );
+    // Each turn's token counts, once, in the same file as its mark.
+    service.bind_usage_ledger(metadata.clone());
     // A Drive grant's turn runs only where its tools are checked: against
     // the grant journal's policy, by the Cedar evaluator (slice J4 of #707).
     // The same table's revision hold is that one grant. It refuses the turn

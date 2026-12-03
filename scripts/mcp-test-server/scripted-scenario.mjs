@@ -35,6 +35,7 @@
  * | running | wait-cancel | waiting for `session/cancel` |
  * | waiting for cancel | `session/cancel` | stop `cancelled` |
  * | running | end, or the steps run out | stop `end_turn` |
+ * | running | end with `usage` | stop `end_turn`, the prompt result carrying those token counts |
  * | running | `session/cancel` between steps | stop `cancelled`; nothing further is sent |
  *
  * A session in its harness's full-access mode (Claude's `bypassPermissions`,
@@ -132,7 +133,11 @@ const OPTIONAL = {
   text: ["continues"],
   tool: ["server", "save", "times", "title", "keepErrors"],
   question: ["save"],
+  end: ["usage"],
 }
+
+/** The token counts an ACP prompt result may carry, by the names agents send. */
+const USAGE_FIELDS = ["inputTokens", "outputTokens", "thoughtTokens", "cachedReadTokens"]
 
 /** The most things one scripted question asks, and options one field offers. */
 const MAX_QUESTION_FIELDS = 4
@@ -210,6 +215,20 @@ function parseSteps(steps, branch) {
   if (terminal !== -1 && terminal !== parsed.length - 1)
     throw new Error(`steps follow ${parsed[terminal].do}, which ends the turn`)
   return parsed
+}
+
+/** A prompt result's token counts: some of {@link USAGE_FIELDS}, each a whole number. */
+function usageOf(usage) {
+  if (
+    !plain(usage) ||
+    Object.keys(usage).length === 0 ||
+    Object.entries(usage).some(
+      ([key, value]) =>
+        !USAGE_FIELDS.includes(key) || !Number.isSafeInteger(value) || value < 0,
+    )
+  )
+    throw new Error(`an end's usage holds whole counts of: ${USAGE_FIELDS.join(", ")}`)
+  return { ...usage }
 }
 
 function parseStep(step, branch) {
@@ -294,6 +313,10 @@ function parseStep(step, branch) {
       return { do: step.do, on: answers(step.on) }
     case "question":
       return questionStep(step)
+    case "end":
+      return Object.hasOwn(step, "usage")
+        ? { do: "end", usage: usageOf(step.usage) }
+        : { do: "end" }
     default:
       return { do: step.do }
   }
@@ -916,7 +939,9 @@ async function runStep(step, ctx) {
       await ctx.untilCancelled()
       return { stopReason: "cancelled" }
     case "end":
-      return { stopReason: "end_turn" }
+      return step.usage
+        ? { stopReason: "end_turn", usage: { ...step.usage } }
+        : { stopReason: "end_turn" }
     case "question": {
       if (ctx.cancelled()) return { stopReason: "cancelled" }
       if (!ctx.requestQuestion) return { fail: "this agent cannot ask a question" }

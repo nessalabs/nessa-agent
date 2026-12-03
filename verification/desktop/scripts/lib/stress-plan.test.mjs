@@ -300,6 +300,7 @@ test("the legacy seed preserves the existing non-model work's relative order", (
         asks: "0",
         awaits: "0",
         closes: "0",
+        tokenUsages: "0",
         provenances: "0",
         fresh: "0",
         renames: "0",

@@ -834,7 +834,9 @@ async function scenarioTurn({ sessionId, prompt: blocks }) {
       clearCall: (name) => calls.delete(name),
     })
     if (outcome.fail) throw new Error(outcome.fail)
-    return { stopReason: outcome.stopReason }
+    return outcome.usage
+      ? { stopReason: outcome.stopReason, usage: outcome.usage }
+      : { stopReason: outcome.stopReason }
   } finally {
     session.prompt = null
   }

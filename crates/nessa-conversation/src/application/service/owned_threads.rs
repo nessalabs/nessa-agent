@@ -1002,7 +1002,8 @@ impl Resources {
             if !has_decline {
                 let acknowledged = self.sdk_cleanup_acknowledged(service, acquisition).await?;
                 if acknowledged {
-                    service.clear_mark(&self.id).await?;
+                    let history = committed.as_ref().and_then(|session| session.snapshot());
+                    service.clear_mark(&self.id, history).await?;
                 }
                 return Ok(acknowledged);
             }
@@ -1051,6 +1052,7 @@ impl Resources {
             .session_manager()
             .save_retained_lease_records()
             .await?;
+        let settled = agent.session_manager().snapshot().await;
         // Startup may not have loaded the live retry index yet. Join the durable mark owner.
         // This writer has acknowledged its own history. The existing Resources
         // adapter, not a redundant storage lease, retains the other obligations.
@@ -1058,7 +1060,7 @@ impl Resources {
         if !self.sdk_cleanup_acknowledged(service, acquisition).await? {
             return Ok(false);
         }
-        service.clear_mark(&self.id).await?;
+        service.clear_mark(&self.id, settled.as_ref()).await?;
         Ok(true)
     }
 

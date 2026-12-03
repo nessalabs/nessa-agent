@@ -9,6 +9,7 @@ mod model_changes;
 mod person_links;
 pub use person_links::LocalPersonLinks;
 mod share_grants;
+mod usage_ledger;
 
 pub use export::{
     ExportFacts, ExportFences, ExportSkip, MetadataSnapshot, NamedRecord, RevocationFact,
@@ -130,7 +131,7 @@ const DEFINITION: &str = include_str!("schema.sql");
 
 /// What brings a file from an older build to [`DEFINITION`]'s version, one
 /// version at a time. Each only adds what that version added.
-static UPGRADES: [Upgrade; 7] = [
+static UPGRADES: [Upgrade; 8] = [
     Upgrade::new(6, include_str!("schema_upgrades/6.sql")),
     Upgrade::new(7, include_str!("schema_upgrades/7.sql")),
     Upgrade::new(8, include_str!("schema_upgrades/8.sql")),
@@ -138,6 +139,7 @@ static UPGRADES: [Upgrade; 7] = [
     Upgrade::new(10, include_str!("schema_upgrades/10.sql")),
     Upgrade::new(11, include_str!("schema_upgrades/11.sql")),
     Upgrade::new(12, include_str!("schema_upgrades/12.sql")),
+    Upgrade::new(13, include_str!("schema_upgrades/13.sql")),
 ];
 
 /// The metadata schema, with the steps that bring an older file to it.
