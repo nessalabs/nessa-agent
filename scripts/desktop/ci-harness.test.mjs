@@ -1140,8 +1140,14 @@ test("publication names the tagged or checked commit and states the channel", ()
   assert.match(workflow, /grep -Eq '\^\[0-9a-f\]\{40\}\$'/)
   // gh prints a 404's body on stdout, so the tag lookup is judged by its exit
   // status. Run 47169018827 read that body as a tag and refused to build.
-  assert.match(workflow, /if object="\$\(gh api "repos\/\$\{GITHUB_REPOSITORY\}\/git\/ref\/tags\/\$\{TAG\}"/)
-  assert.doesNotMatch(workflow, /git\/ref\/tags\/\$\{TAG\}" \\\n\s+--jq '[^']*' 2>\/dev\/null \|\| true/)
+  assert.match(
+    workflow,
+    /if object="\$\(gh api "repos\/\$\{GITHUB_REPOSITORY\}\/git\/ref\/tags\/\$\{TAG\}"/,
+  )
+  assert.doesNotMatch(
+    workflow,
+    /git\/ref\/tags\/\$\{TAG\}" \\\n\s+--jq '[^']*' 2>\/dev\/null \|\| true/,
+  )
   assert.match(workflow, /\$\{PRERELEASE:\+--prerelease\}/)
   // A draft from a run before the channel was set is corrected rather than left.
   assert.match(workflow, /gh release edit "\$TAG" --prerelease=/)
