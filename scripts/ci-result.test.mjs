@@ -395,13 +395,47 @@ test("a merge queue entry lints every crate in the job that always compiles", ()
   )
 })
 
-test("main keeps one run going and one waiting, and a newer pull request run replaces the older", () => {
+test("every main push starts at once, and a newer pull request run replaces the older", () => {
   const workflow = readFileSync(
     new URL("../.github/workflows/local-auth.yml", import.meta.url),
     "utf8",
   )
   assert.match(
     workflow,
-    /^concurrency:\r?\n {2}group: \$\{\{ github\.workflow \}\}-\$\{\{ github\.ref \}\}\r?\n {2}cancel-in-progress: \$\{\{ github\.event_name == 'pull_request' \}\}\r?$/m,
+    /^concurrency:\r?\n {2}group: \$\{\{ github\.workflow \}\}-\$\{\{ github\.event_name == 'push' && github\.sha \|\| github\.ref \}\}\r?\n {2}cancel-in-progress: \$\{\{ github\.event_name == 'pull_request' \}\}\r?$/m,
   )
+})
+
+test("a main run that a newer main commit replaced plans nothing and still reports green", () => {
+  const workflow = readFileSync(
+    new URL("../.github/workflows/local-auth.yml", import.meta.url),
+    "utf8",
+  )
+  assert.match(
+    workflow,
+    /newest=\$\(gh api "repos\/\$\{GITHUB_REPOSITORY\}\/commits\/\$\{GITHUB_REF_NAME\}" --jq \.sha\)\r?\n\s+if \[ "\$newest" != "\$GITHUB_SHA" \]; then[\s\S]*?EVENT=superseded node scripts\/ci-plan\.mjs --github-output\r?\n\s+exit 0/,
+  )
+  const plan = planChange([], null, { event: "superseded" })
+  const outputs = Object.fromEntries(
+    githubOutput(plan)
+      .trim()
+      .split("\n")
+      .map((line) => line.split(/=(.*)/s).slice(0, 2)),
+  )
+  const skipped = { result: "skipped" }
+  const needs = {
+    changes: { result: "success", outputs },
+    workflows: { result: "success" },
+    "state-models": { result: "success" },
+    "gateway-contract": skipped,
+    frontend: skipped,
+    "local-auth": skipped,
+    "conversation-stress": skipped,
+    "conversation-checks": skipped,
+    "linux-desktop": skipped,
+    "windows-server-tests": skipped,
+    "sdk-domain-coverage": skipped,
+  }
+  assert.equal(outputs.code, "false")
+  assert.deepEqual(evaluateChecks(needs), { ok: true, failures: [] })
 })
