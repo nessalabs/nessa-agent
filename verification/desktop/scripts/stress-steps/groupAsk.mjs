@@ -8,7 +8,7 @@ import { prompt, settled } from "../lib/stress-shared.mjs"
 export const plan = {
   knob: "groupAsks",
   default: 1,
-  what: "an agent in a group's conversation asks a decision: it is for the person who started the turn, whose list row carries it, and not for the other person in the group, whose own message leaves it waiting",
+  what: "an agent in a group's conversation asks a decision: it is for the person who started the turn, whose list row carries it, and not for the other person in the group, who cannot pause it and whose own message leaves it waiting",
   after: 310,
 }
 
@@ -17,7 +17,8 @@ export const plan = {
  * owner one decision (`ask_owner`). The ask names the second person, their
  * list row carries it and their decisions list it; the first person, in the
  * same group and listing the same conversation, sees no ask on it and no
- * decision, and their own next message does not answer it.
+ * decision, cannot pause its auto-pick, and their own next message does
+ * not answer it.
  */
 export default async function groupAskStep(run, step, failures) {
   const group = await groupWithPeople(run, step, "ga")
@@ -65,6 +66,8 @@ export default async function groupAskStep(run, step, failures) {
       failures.push("the asker's decisions do not list the ask")
     if (others.decisions?.length)
       failures.push("the other person in the group lists the asker's decision")
+    if (await first.client.conversation.pauseAutoPick(conversationId, asked.askId, true))
+      failures.push("the other person in the group paused the asker's auto-pick")
     const aside = prompt(run, STRESS.reply, step, " group aside")
     await first.client.conversation.submit(
       first.client.conversation.prepare(conversationId, aside),

@@ -1604,6 +1604,7 @@ fn agent_review_entries(
 fn agent_question_entries(
     agent: &Agent,
     snapshot: Option<&SessionSnapshot>,
+    shown: &dyn Fn(Option<&str>) -> bool,
 ) -> Vec<ConversationQuestionEntry> {
     let questions = agent.pending_questions().unwrap_or_default();
     if questions.is_empty() {
@@ -1613,7 +1614,10 @@ fn agent_question_entries(
     for record in snapshot.map_or(&[][..], |snapshot| &snapshot.invocations[..]) {
         for event in &record.events {
             if let ExecutionUpdate::QuestionAsked { id, question } = event.update() {
-                recorded.insert((&record.request.execution_id, id), question);
+                recorded.insert(
+                    (&record.request.execution_id, id),
+                    (question, record.actor.principal_id()),
+                );
             }
         }
     }
@@ -1622,7 +1626,9 @@ fn agent_question_entries(
         .filter(|pending| {
             recorded
                 .get(&(&pending.execution_id, &pending.id))
-                .is_some_and(|asked| **asked == *pending.question)
+                .is_some_and(|(asked, initiator)| {
+                    **asked == *pending.question && shown(Some(initiator))
+                })
         })
         .map(|pending| question_entry(&pending.key(), pending.question.message()))
         .collect()
@@ -3712,7 +3718,9 @@ impl ConversationService {
             view,
             agent_review_entries(&live.agent, committed.snapshot()),
             live.app_reviews.entries(),
-            agent_question_entries(&live.agent, committed.snapshot()),
+            agent_question_entries(&live.agent, committed.snapshot(), &|initiator| {
+                self.question_shown(&record, initiator, &caller)
+            }),
         );
         self.check_view_access(&id, &caller).await?;
         let slot = self
@@ -5556,6 +5564,45 @@ impl ConversationService {
             .unwrap_or(false)
     }
 
+    /// Whether an agent's question on `record` asked of `asked_of` is shown
+    /// to, and answered by, `caller`. Who may see a person's conversation at
+    /// all is decided before this, so only a group's questions are narrowed
+    /// to the person each is for.
+    pub(super) fn question_shown(
+        &self,
+        record: &Conversation,
+        asked_of: Option<&str>,
+        caller: &ConversationCaller,
+    ) -> bool {
+        record.owner_person().is_some() || self.ask_is_for(record, asked_of, caller)
+    }
+
+    /// [`Self::question_shown`] for a question the live turn `execution`
+    /// asked, its asker read from the session's record of that turn.
+    async fn live_question_shown(
+        &self,
+        id: &ConversationId,
+        live: &LiveConversation,
+        execution: &ExecutionId,
+        caller: &ConversationCaller,
+    ) -> Result<bool, ConversationError> {
+        let record = load_conversation(self.inner.metadata.as_ref(), id)
+            .await?
+            .ok_or(ConversationError::NotFound)?;
+        if record.owner_person().is_some() {
+            return Ok(true);
+        }
+        let snapshot = live.agent.session_manager().snapshot().await;
+        let initiator = snapshot.as_ref().and_then(|snapshot| {
+            snapshot
+                .invocations
+                .iter()
+                .find(|invocation| &invocation.request.execution_id == execution)
+                .map(|invocation| invocation.actor.principal_id())
+        });
+        Ok(self.question_shown(&record, initiator, caller))
+    }
+
     /// [`Self::ask_is_for`] over the rows of one list, each distinct
     /// question decided once.
     fn asks_for_list<'c>(
@@ -5653,7 +5700,7 @@ impl ConversationService {
         let mut turns = HashMap::new();
         for (id, live) in live {
             if let Some(snapshot) = live.agent.session_manager().snapshot().await {
-                let questions = agent_question_entries(&live.agent, Some(&snapshot));
+                let questions = agent_question_entries(&live.agent, Some(&snapshot), &|_| true);
                 turns.insert(
                     id,
                     LiveTurn {
@@ -5862,6 +5909,12 @@ impl ConversationService {
                 })
                 .transpose()?;
             let live = service.resolve_holding_reviews(&id, &caller).await?;
+            if !service
+                .live_question_shown(&id, &live, &execution_id, &caller)
+                .await?
+            {
+                return Err(ConversationError::NotFound);
+            }
             // Only the question the person was shown: one asked again under
             // the same identities has a key of its own, and the agent that
             // holds it refuses another as stale.
@@ -6037,13 +6090,20 @@ impl ConversationService {
         let Some(live) = self.live_now(&id, &caller).await? else {
             return Err(stale());
         };
-        live.agent
+        let pending = live
+            .agent
             .pending_questions()
             .unwrap_or_default()
-            .iter()
+            .into_iter()
             .find(|pending| pending.key() == question)
-            .map(agent_question)
-            .ok_or_else(stale)
+            .ok_or_else(stale)?;
+        if !self
+            .live_question_shown(&id, &live, &pending.execution_id, &caller)
+            .await?
+        {
+            return Err(stale());
+        }
+        Ok(agent_question(&pending))
     }
     /// One range of all the waiting question a view lists under `question`
     /// asks: the UTF-8 JSON of its [`ConversationQuestion`], from the

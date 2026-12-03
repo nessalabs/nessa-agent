@@ -252,6 +252,12 @@ impl ConversationService {
         let Some(waiting) = waiting else {
             return Ok(false);
         };
+        if !self
+            .access()
+            .ask_is_for(&record, waiting.ask.asked_of.as_deref(), &caller)?
+        {
+            return Ok(false);
+        }
         if waiting.auto_pick_paused == paused {
             return Ok(false);
         }

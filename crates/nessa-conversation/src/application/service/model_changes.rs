@@ -684,7 +684,9 @@ impl ConversationService {
                 view,
                 agent_review_entries(&live.agent, snapshot),
                 live.app_reviews.entries(),
-                agent_question_entries(&live.agent, snapshot),
+                agent_question_entries(&live.agent, snapshot, &|initiator| {
+                    self.question_shown(record, initiator, caller)
+                }),
             )
         } else {
             bound_view(view)
