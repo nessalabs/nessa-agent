@@ -90,6 +90,35 @@ fn row_of(
         })
 }
 
+fn reaches_registered(
+    operation: &str,
+    alias: &str,
+    row: Option<&RemoteRow>,
+    link: &mut dyn HostLink,
+) -> Result<(), Receipt> {
+    let Some(row) = row else { return Ok(()) };
+    let reading = link.probe().map_err(|failure| {
+        Receipt::refused(operation, alias, failure.cause(), failure.detail().into())
+    })?;
+    let seen = reading
+        .status
+        .as_ref()
+        .and_then(|status| status["listening"]["gatewayId"].as_str());
+    if seen == Some(row.gateway_id.as_str()) {
+        return Ok(());
+    }
+    Err(Receipt::refused(
+        operation,
+        alias,
+        Cause::WrongGateway,
+        format!(
+            "{alias} reaches gateway {}, registered as {}",
+            seen.unwrap_or("none"),
+            row.gateway_id
+        ),
+    ))
+}
+
 fn row_json(row: &RemoteRow) -> Value {
     json!({
         "id": row.id,
@@ -169,12 +198,17 @@ pub fn remove_host(
     };
     let mut uninstalled = Value::Null;
     if let Some((purge, link)) = uninstall {
-        let args: &[&str] = if purge {
-            &["uninstall", "--purge"]
-        } else {
-            &["uninstall"]
-        };
-        match link.service(&Program::Current, args) {
+        if let Err(receipt) = reaches_registered("remove", alias, row.as_ref(), link) {
+            return receipt;
+        }
+        let mut args = vec!["uninstall"];
+        if purge {
+            args.push("--purge");
+        }
+        if let Some(row) = &row {
+            args.extend(["--gateway", row.gateway_id.as_str()]);
+        }
+        match link.service(&Program::Current, &args) {
             Ok(answer) => uninstalled = answer,
             Err(failure) => {
                 return Receipt::refused("remove", alias, failure.cause(), failure.detail().into())
@@ -231,10 +265,13 @@ pub fn open_host(
     alias: &str,
     link: &mut dyn HostLink,
     browser: &dyn BrowserOpener,
+    registry: &mut dyn Registry,
 ) -> Result<(OpenSession, String), Receipt> {
     let refuse = |failure: LinkFailure| {
         Receipt::refused("open", alias, failure.cause(), failure.detail().into())
     };
+    let row = row_of("open", alias, registry)?;
+    reaches_registered("open", alias, row.as_ref(), link)?;
     let status = link
         .service(&Program::Current, &["status"])
         .map_err(refuse)?;

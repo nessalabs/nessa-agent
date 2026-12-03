@@ -43,6 +43,7 @@ pub enum ServiceAction {
     Prune,
     Uninstall {
         purge: bool,
+        gateway: Option<String>,
     },
 }
 
@@ -58,7 +59,7 @@ pub struct ServiceInvocation {
     pub action: ServiceAction,
 }
 
-pub const USAGE: &str = "service takes stage --archive PATH --sha256 HEX --version V | activate --version NAME | status | repair | drain | reopen | credential --gateway ID --client KEY | identity | login-code | revoke --credential browser-ID | prune | uninstall [--purge], and --nonce N";
+pub const USAGE: &str = "service takes stage --archive PATH --sha256 HEX --version V | activate --version NAME | status | repair | drain | reopen | credential --gateway ID --client KEY | identity | login-code | revoke --credential browser-ID | prune | uninstall [--purge] [--gateway ID], and --nonce N";
 
 pub fn parse(args: &[String]) -> Result<ServiceInvocation, String> {
     let [verb, rest @ ..] = args else {
@@ -94,7 +95,7 @@ pub fn parse(args: &[String]) -> Result<ServiceInvocation, String> {
         "stage" => &["--nonce", "--archive", "--sha256", "--version"],
         "activate" => &["--nonce", "--version"],
         "credential" => &["--nonce", "--gateway", "--client"],
-        "uninstall" => &["--nonce", "--purge"],
+        "uninstall" => &["--nonce", "--purge", "--gateway"],
         "revoke" => &["--nonce", "--credential"],
         "status" | "repair" | "drain" | "reopen" | "identity" | "login-code" | "prune" => {
             &["--nonce"]
@@ -142,6 +143,7 @@ pub fn parse(args: &[String]) -> Result<ServiceInvocation, String> {
         },
         "uninstall" => ServiceAction::Uninstall {
             purge: options.iter().any(|(flag, _)| *flag == "--purge"),
+            gateway: take("--gateway").map(str::to_owned),
         },
         "status" => ServiceAction::Status,
         "repair" => ServiceAction::Repair,
@@ -205,7 +207,19 @@ mod tests {
             parse(&words("uninstall --purge --nonce 12345678"))
                 .unwrap()
                 .action,
-            ServiceAction::Uninstall { purge: true }
+            ServiceAction::Uninstall {
+                purge: true,
+                gateway: None
+            }
+        );
+        assert_eq!(
+            parse(&words("uninstall --gateway g --nonce 12345678"))
+                .unwrap()
+                .action,
+            ServiceAction::Uninstall {
+                purge: false,
+                gateway: Some("g".into())
+            }
         );
         for verb in ["status", "repair", "drain", "reopen", "identity", "prune"] {
             parse(&words(&format!("{verb} --nonce 12345678"))).unwrap();

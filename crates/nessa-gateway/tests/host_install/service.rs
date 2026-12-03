@@ -939,7 +939,7 @@ fn a_crash_at_every_durable_step_of_a_first_install_leaves_it_resumable() {
 fn uninstall_keeps_the_committed_install_so_an_update_can_follow() {
     let machine = installed(&[]);
     stage(&machine, "2").unwrap();
-    with_service(&machine, |service| service.uninstall(false)).unwrap();
+    with_service(&machine, |service| service.uninstall(false, None)).unwrap();
     assert!(!machine.active.get());
     let state = machine.state();
     assert_eq!(state.current, Some(machine.name("1")));
@@ -952,9 +952,26 @@ fn uninstall_keeps_the_committed_install_so_an_update_can_follow() {
     drop(machine);
 
     let machine = installed(&[]);
-    with_service(&machine, |service| service.uninstall(false)).unwrap();
+    with_service(&machine, |service| service.uninstall(false, None)).unwrap();
     with_service(&machine, |service| service.repair()).unwrap();
     settled(&machine);
+}
+
+#[test]
+fn uninstall_naming_another_gateway_changes_nothing() {
+    let machine = installed(&[]);
+    let refused = with_service(&machine, |service| {
+        service.uninstall(true, Some("gateway-2"))
+    })
+    .unwrap_err();
+    assert_eq!(refused.0, Refusal::WrongGateway);
+    assert!(machine.active.get());
+    assert_eq!(machine.state().current, Some(machine.name("1")));
+    with_service(&machine, |service| {
+        service.uninstall(false, Some("gateway-1"))
+    })
+    .unwrap();
+    assert!(!machine.active.get());
 }
 
 struct Rng(u64);
@@ -1081,7 +1098,7 @@ fn a_refused_call_is_recorded_with_what_was_asked() {
 fn a_purge_records_the_install_it_removed() {
     let machine = installed(&[]);
     let current = machine.name("1");
-    with_service(&machine, |service| service.uninstall(true)).unwrap();
+    with_service(&machine, |service| service.uninstall(true, None)).unwrap();
     let receipt = last_receipt(&machine).unwrap();
     assert_eq!(receipt["operation"], "uninstall");
     assert_eq!(receipt["arguments"]["purge"], true);

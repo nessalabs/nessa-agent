@@ -113,7 +113,28 @@ fn remove_forgets_the_host_and_uninstalls_only_when_asked() {
     );
     let mut laptop = Laptop(vec![row()]);
     assert!(remove_host("box", Some((true, &mut link)), &mut laptop).is_ok());
-    assert_eq!(link.0.borrow().calls, ["uninstall --purge"]);
+    assert_eq!(link.0.borrow().calls, ["uninstall --purge --gateway g1"]);
+    let mut link = Link(RefCell::default());
+    assert!(remove_host("box", Some((false, &mut link)), &mut Laptop(vec![])).is_ok());
+    assert_eq!(link.0.borrow().calls, ["uninstall"]);
+}
+
+#[test]
+fn a_name_that_reaches_another_gateway_is_neither_uninstalled_nor_opened() {
+    let moved = RemoteRow {
+        gateway_id: "g2".into(),
+        ..row()
+    };
+    let mut link = Link(RefCell::default());
+    let mut laptop = Laptop(vec![moved.clone()]);
+    let receipt = remove_host("box", Some((true, &mut link)), &mut laptop);
+    assert_eq!(receipt.refusal(), Some("wrongGateway"), "{receipt:?}");
+    assert_eq!(laptop.0.len(), 1);
+    let browser = Browser(RefCell::default(), true);
+    let refused = open_host("box", &mut link, &browser, &mut Laptop(vec![moved])).unwrap_err();
+    assert_eq!(refused.refusal(), Some("wrongGateway"));
+    assert!(link.0.borrow().calls.is_empty());
+    assert!(browser.0.borrow().is_empty());
 }
 
 #[test]
@@ -132,7 +153,7 @@ fn a_refused_uninstall_keeps_the_registration() {
 fn open_hands_the_browser_a_one_time_link_and_ending_revokes_it() {
     let mut link = Link(RefCell::default());
     let browser = Browser(RefCell::default(), true);
-    let (session, page) = open_host("box", &mut link, &browser).unwrap();
+    let (session, page) = open_host("box", &mut link, &browser, &mut Laptop(vec![row()])).unwrap();
     assert_eq!(page, "http://127.0.0.1:41000/");
     assert_eq!(
         browser.0.borrow()[0],
@@ -146,7 +167,7 @@ fn open_hands_the_browser_a_one_time_link_and_ending_revokes_it() {
 fn a_browser_that_will_not_open_revokes_the_code_it_was_given() {
     let mut link = Link(RefCell::default());
     let browser = Browser(RefCell::default(), false);
-    assert!(open_host("box", &mut link, &browser).is_err());
+    assert!(open_host("box", &mut link, &browser, &mut Laptop(vec![row()])).is_err());
     assert_eq!(link.0.borrow().revoked, ["browser-1"]);
 }
 

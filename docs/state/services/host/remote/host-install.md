@@ -395,6 +395,10 @@ the data, `state.json` (with pending cleared), the vault passphrase and the
 current and previous versions, so the host is an installed host whose service
 is stopped: `repair` starts current again, and an `activate` updates from it.
 `--purge` takes the namespace flock and removes everything.
+`--gateway ID` (what `nessa host remove --uninstall` sends for a registered
+host) first checks, under the flock, that the gateway this namespace
+published is that id, and refuses `wrongGateway` without changing anything
+otherwise, including when it published none.
 
 ## What prune keeps
 

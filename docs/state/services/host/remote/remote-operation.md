@@ -313,6 +313,16 @@ flock is held and one that never claims, break it.
   master's local socket, and proven with `GET /health` through it before the
   ready check. A refusal sshd reports per channel (`administratively
   prohibited`) is `forwarding_disabled`.
+- One rule for every command: an ssh name is only a way to reach a host, and
+  a registered host is the gateway id it was registered with. Before any
+  command changes a registered host, or hands out a way into it, its probe must
+  show that id; otherwise it refuses `wrongGateway` and changes nothing. In
+  `add` and `update` this is the reducer's probe (`ChangesOnlyRegistered`);
+  `remove --uninstall` and `open` share one check (`reaches_registered`) before
+  their first host call. Where the host can also check under its flock, the
+  call names the id: `credential --gateway` and `uninstall --gateway`. Stage,
+  activate and repair run on the host's installed `nessa`, which may be an
+  older build than the CLI, so they take no new flag and rely on the probe.
 - `nessa host open` uses the same forward, mints a login code with `nessa
   service login-code`, hands the browser a 0600 redirect page (never the code
   on a command line), and on Ctrl-C closes the forward before `nessa service
@@ -375,6 +385,7 @@ still at that version now: another client can roll it back a moment later.
 | The host is not Linux x86_64, or its glibc is older than the bundle's | `unsupported_platform` | nothing is uploaded |
 | The host runs a newer version than the one asked for, without `--version` | `downgrade` | name the version to go back |
 | The host is already added under another ssh name | `already_added` | use that name; nothing on the host changed |
+| `remove --uninstall` or `open` reaches a host with another gateway id | `wrongGateway` | nothing on the host changed and the registration is kept |
 | Another run on this laptop holds the host's gateway claim | `locked` | run again when it ends |
 
 ## What the model checks

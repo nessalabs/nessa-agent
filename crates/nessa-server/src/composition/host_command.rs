@@ -249,7 +249,8 @@ mod compose {
                     Err(failure) => return refused(failure),
                 };
                 let browser = browser(&places);
-                let (session, page) = match open_host(alias.as_str(), &mut link, &browser) {
+                let (session, page) = match open_host(alias.as_str(), &mut link, &browser, registry)
+                {
                     Ok(opened) => opened,
                     Err(receipt) => {
                         browser.forget();

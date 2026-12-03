@@ -98,7 +98,9 @@ fn receipt_for(invocation: &ServiceInvocation) -> Receipt {
         ServiceAction::LoginCode => service.login_code(),
         ServiceAction::Revoke { credential } => service.revoke(credential),
         ServiceAction::Prune => service.prune(),
-        ServiceAction::Uninstall { purge } => service.uninstall(*purge),
+        ServiceAction::Uninstall { purge, gateway } => {
+            service.uninstall(*purge, gateway.as_deref())
+        }
     };
     match outcome {
         Ok(fields) => Receipt::ok(fields),

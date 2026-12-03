@@ -238,6 +238,21 @@ try {
     "refused hosts are not registered",
   )
 
+  const hostsDir = fakes.laptop.NESSA_FAKE_SSH_HOSTS
+  const boxEnvironment = readFileSync(join(hostsDir, "box", "environment.json"), "utf8")
+  writeFileSync(
+    join(hostsDir, "box", "environment.json"),
+    readFileSync(join(hostsDir, "walled", "environment.json"), "utf8"),
+  )
+  const elsewhere = nessaHost("remove", "box", "--uninstall")
+  writeFileSync(join(hostsDir, "box", "environment.json"), boxEnvironment)
+  check(
+    elsewhere.receipt?.refusal === "wrongGateway" &&
+      (call("remote.list").items ?? []).length === 1 &&
+      existsSync(join(boxHome, ".config/systemd/user/nessa-host.service")),
+    "remove --uninstall of a name that now reaches another host changes nothing",
+    elsewhere,
+  )
   const removed = nessaHost("remove", "box", "--uninstall")
   check(removed.receipt?.ok, "remove --uninstall", removed)
   check((call("remote.list").items ?? []).length === 0, "box is forgotten")

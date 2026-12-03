@@ -98,10 +98,31 @@ impl HostService<'_> {
         self.audited("prune", json!({}), |call| self.prune_in(call))
     }
 
-    pub fn uninstall(&self, purge: bool) -> Outcome {
-        self.audited("uninstall", json!({"purge": purge}), |call| {
-            self.uninstall_in(call, purge)
-        })
+    pub fn uninstall(&self, purge: bool, gateway: Option<&str>) -> Outcome {
+        self.audited(
+            "uninstall",
+            json!({"purge": purge, "gateway": gateway}),
+            |call| {
+                if let Some(expected) = gateway {
+                    self.expect_gateway(expected)?;
+                }
+                self.uninstall_in(call, purge)
+            },
+        )
+    }
+
+    fn expect_gateway(&self, expected: &str) -> Result<(), (Refusal, String)> {
+        match self.gateway.listening().map_err(io)? {
+            Some(record) if record.gateway_id == expected => Ok(()),
+            Some(record) => Err(refused(
+                Refusal::WrongGateway,
+                format!("this host's gateway is {}", record.gateway_id),
+            )),
+            None => Err(refused(
+                Refusal::WrongGateway,
+                "this host shows no gateway id; remove the host without --uninstall",
+            )),
+        }
     }
 
     pub fn login_code(&self) -> Outcome {
