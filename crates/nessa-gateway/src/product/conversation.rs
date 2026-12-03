@@ -861,6 +861,7 @@ async fn answer(
                         params.review,
                         params.option_id,
                         permission_caller,
+                        initiation.clone(),
                     )
                     .await?;
                 Ok(success(

@@ -33,6 +33,7 @@ fn person() -> ReviewAnswerer {
         principal_id: PrincipalId::new("person").unwrap(),
         surface_id: "desktop".into(),
         request_id: "answer-1".into(),
+        owner: true,
     }
 }
 

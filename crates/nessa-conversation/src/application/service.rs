@@ -6,6 +6,7 @@ mod changes;
 mod channels;
 mod creation;
 mod decision_traces;
+mod directory_tools;
 mod folder_copies;
 mod model_changes;
 mod mutation;
@@ -68,6 +69,10 @@ pub use channels::{
     AgentBrief, AgentPlace, ChannelError, ChannelFolders, ChannelListing, ChannelStore,
     CopyRefusal, DefaultChannel, FolderPack, FolderRefusal, HomeBoxHold, HomeBoxes, PlaceWrite,
     PlacedChannel, SeedChunk, SeedState,
+};
+pub use directory_tools::{
+    DirectoryToolAnswer, DirectoryToolRequest, MAX_DIRECTORY_LIST_ENTRIES,
+    MAX_DIRECTORY_READ_BYTES, MAX_DIRECTORY_WRITE_BYTES,
 };
 use futures_util::{future::join_all, FutureExt};
 use nessa_auth::application::ports::Clock;
@@ -1279,6 +1284,9 @@ struct Inner {
     /// What checks a Drive grant's tools. Composition binds it; until then
     /// no Drive turn is admitted (`drive_policy_unenforceable`).
     drive: Arc<OnceLock<DriveTools>>,
+    /// This computer's directory grants (`bind_directory_access`).
+    directory: Arc<OnceLock<Arc<super::DirectoryAccess>>>,
+    directory_files: OnceLock<Arc<dyn super::DirectoryFiles>>,
     folder_files: OnceLock<Arc<dyn super::FolderFiles>>,
     /// What getting each conversation's cloud machine ready is doing
     /// (`bind_setup_steps`); unbound, no view lists any.
@@ -1798,6 +1806,8 @@ impl ConversationService {
                 failure_backoff: OnceLock::new(),
                 retry_scheduled: tokio::sync::Notify::new(),
                 drive: Arc::new(OnceLock::new()),
+                directory: Arc::new(OnceLock::new()),
+                directory_files: OnceLock::new(),
                 folder_files: OnceLock::new(),
                 setup: OnceLock::new(),
                 permission_rules: Arc::new(OnceLock::new()),
@@ -2546,6 +2556,8 @@ impl ConversationService {
                             if let Some(source) = tool_source {
                                 agent.add_invocation_hook(Arc::new(DriveToolHook {
                                     drive: service.inner.drive.clone(),
+                                    directory: service.inner.directory.clone(),
+                                    conversation: id.to_string(),
                                     admitted: admitted_policies.clone(),
                                     source,
                                 }));
@@ -4212,6 +4224,11 @@ impl ConversationService {
         if live.tool_source.is_none() || non_default_mode {
             return refused;
         }
+        if self.inner.directory.get().is_some_and(|directory| {
+            super::drive_tools::folder_grant_unkept(directory, grant.grant(), live.tool_source)
+        }) {
+            return refused;
+        }
         // What the agent asks about is decided as it attaches: its approval
         // mode and whether its own hooks may answer first.
         let _ = live.join_attachment_owner().await;
@@ -5776,6 +5793,7 @@ impl ConversationService {
             review,
             option,
             permission_caller,
+            Initiation::owner(),
         )
         .await
     }
@@ -5793,10 +5811,11 @@ impl ConversationService {
         review: String,
         option: String,
         permission_caller: PermissionCaller,
+        initiation: Initiation,
     ) -> Result<(), ConversationError> {
         let service = self.clone();
         let caller = access;
-        let answered_by = answerer_of(&actor)?;
+        let answered_by = answerer_of(&actor, matches!(initiation.initiator(), Initiator::Owner))?;
         supervised(async move {
             let _admission = service.admit().await?;
             let execution_id =
@@ -5962,7 +5981,7 @@ impl ConversationService {
     ) -> Result<(), ConversationError> {
         let service = self.clone();
         let caller = access;
-        let answered_by = answerer_of(&actor)?;
+        let answered_by = answerer_of(&actor, false)?;
         supervised(async move {
             let _admission = service.admit().await?;
             if reason.len() > 1024 {
@@ -8034,12 +8053,15 @@ fn initiator_of(actor: &ActionContext) -> McpAppInitiator {
 }
 
 /// Who answered an app's review: the caller of `conversation.answer`.
-fn answerer_of(actor: &ActionContext) -> Result<ReviewAnswerer, ConversationError> {
+/// Who answered a review: `owner` when the answer came as this computer's
+/// owner's, not a granted peer's.
+fn answerer_of(actor: &ActionContext, owner: bool) -> Result<ReviewAnswerer, ConversationError> {
     Ok(ReviewAnswerer {
         principal_id: PrincipalId::new(actor.principal_id())
             .map_err(|_| ConversationError::InvalidInput)?,
         surface_id: actor.surface_id().to_owned(),
         request_id: actor.request_id().to_owned(),
+        owner,
     })
 }
 
@@ -8048,6 +8070,7 @@ fn answerer(caller: &ConversationCaller) -> ReviewAnswerer {
         principal_id: caller.principal_id.clone(),
         surface_id: caller.surface_id.clone(),
         request_id: caller.action_id.clone(),
+        owner: false,
     }
 }
 

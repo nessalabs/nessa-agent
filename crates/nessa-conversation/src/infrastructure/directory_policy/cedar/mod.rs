@@ -11,54 +11,76 @@ use crate::application::{
     DirectoryDenialReason, DirectoryOperation, DirectoryPolicyAnswer, DirectoryPolicyError,
     DirectoryPolicyEvaluator,
 };
-use crate::domain::{DirectoryCommandRule, DirectoryGrantState, DirectoryRuleEffect};
+use crate::domain::{DirectoryCommandRule, DirectoryConstraint, DirectoryRuleEffect};
 use crate::infrastructure::validated::Validated;
 
 struct DirectoryPolicyFacts<'a> {
     operation: &'a str,
     within: bool,
     enforced_exec_boundary: bool,
+    approval: &'a str,
+    approver: &'a str,
+    manage: (&'a str, bool, bool, bool),
     program: &'a str,
     argv: &'a [Box<str>],
 }
 
-/// Cedar adapter for the application's unmounted observation port.
+/// Cedar adapter for the application's directory policy port.
 pub struct CedarDirectoryPolicyEvaluator;
 
 impl DirectoryPolicyEvaluator for CedarDirectoryPolicyEvaluator {
     fn evaluate(
         &self,
-        state: &DirectoryGrantState,
+        constraint: Option<&DirectoryConstraint>,
         operation: &DirectoryOperation,
     ) -> Result<DirectoryPolicyAnswer, DirectoryPolicyError> {
-        if matches!(
-            state,
-            DirectoryGrantState::Live { revision, .. }
-                | DirectoryGrantState::Revoked { revision } if *revision <= 0
-        ) {
+        if constraint.is_some_and(|constraint| constraint.revision() <= 0) {
             return Err(DirectoryPolicyError::InvalidFacts);
         }
-        let (operation, within, enforced_exec_boundary, program, argv) = match operation {
-            DirectoryOperation::Read { within } => ("read", *within, false, "", &[][..]),
-            DirectoryOperation::Write { within } => ("write", *within, false, "", &[][..]),
+        let none: &[Box<str>] = &[];
+        let (within, enforced_exec_boundary, program, argv) = match operation {
+            DirectoryOperation::Read { within } | DirectoryOperation::Write { within, .. } => {
+                (*within, false, "", none)
+            }
             DirectoryOperation::Exec {
                 within,
                 enforced_boundary,
                 command,
+                ..
             } => (
-                "exec",
                 *within,
                 *enforced_boundary,
                 command.program(),
                 command.argv(),
             ),
+            DirectoryOperation::Tool | DirectoryOperation::Manage { .. } => {
+                (false, false, "", none)
+            }
+        };
+        let manage = match operation {
+            DirectoryOperation::Manage {
+                action,
+                paired,
+                owns_target,
+                target_active,
+            } => (*action, *paired, *owns_target, *target_active),
+            _ => ("", true, false, false),
+        };
+        let approval = operation.approval();
+        let approver = match approval.and_then(|approval| approval.answerer.as_ref()) {
+            Some(answerer) if answerer.owner => "owner",
+            Some(_) => "other",
+            None => "none",
         };
         evaluate(
-            state,
+            constraint,
             &DirectoryPolicyFacts {
-                operation,
+                operation: operation.name(),
                 within,
                 enforced_exec_boundary,
+                approval: approval.map_or("not_asked", |approval| approval.answer),
+                approver,
+                manage,
                 program,
                 argv,
             },
@@ -81,12 +103,12 @@ static BASE: LazyLock<Result<(Schema, PolicySet), ()>> = LazyLock::new(|| {
 static RULE_SETS: LazyLock<RuleSets> = LazyLock::new(Validated::new);
 
 fn evaluate(
-    state: &DirectoryGrantState,
+    constraint: Option<&DirectoryConstraint>,
     facts: &DirectoryPolicyFacts<'_>,
 ) -> Result<DirectoryPolicyAnswer, ()> {
     let (schema, base) = BASE.as_ref().map_err(|_| ())?;
-    let (live, capabilities, rules) = match state {
-        DirectoryGrantState::Live { grant, .. } => {
+    let (live, capabilities, rules) = match constraint {
+        Some(DirectoryConstraint::Live { grant, .. }) => {
             (true, grant.capabilities().facts(), grant.command_rules())
         }
         _ => (false, [false; 3], &[][..]),
@@ -94,6 +116,9 @@ fn evaluate(
     let policies = RULE_SETS.get(&(), rules, || command_policies(schema, base, rules))?;
     let mut context = json!({
         "live":live,"within":facts.within,"enforced_exec_boundary":facts.enforced_exec_boundary,
+        "approval":facts.approval,"approver":facts.approver,
+        "manage":facts.manage.0,"paired":facts.manage.1,
+        "owns_target":facts.manage.2,"target_active":facts.manage.3,
         "read":capabilities[0],"write":capabilities[1],"exec":capabilities[2],
         "operation":facts.operation,"program":facts.program,"argc":facts.argv.len(),
     });
@@ -119,7 +144,13 @@ fn evaluate(
     let mut policy_ids: Vec<Box<str>> = answer
         .diagnostics()
         .reason()
-        .map(|id| id.to_string().into_boxed_str())
+        .map(|id| {
+            policies
+                .policy(id)
+                .and_then(|policy| policy.annotation("id"))
+                .map_or_else(|| id.to_string(), str::to_owned)
+                .into_boxed_str()
+        })
         .collect();
     policy_ids.sort_unstable();
     let policy_ids = policy_ids.into_boxed_slice();
@@ -153,6 +184,8 @@ fn command_policies(
             attr("within"),
             attr("exec"),
             attr("enforced_exec_boundary"),
+            json!({"==":{"left":attr("approval"),"right":{"Value":"allowed"}}}),
+            json!({"==":{"left":attr("approver"),"right":{"Value":"owner"}}}),
         ];
         if !rule.argv().is_empty() {
             conditions

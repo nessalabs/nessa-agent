@@ -871,6 +871,27 @@
       "destructive": false
     },
     {
+      "name": "directory.share",
+      "params": "DirectoryShareParams",
+      "grant": "credential.manage",
+      "readOnly": false,
+      "destructive": false
+    },
+    {
+      "name": "directory.revoke",
+      "params": "DirectoryRevokeParams",
+      "grant": "credential.manage",
+      "readOnly": false,
+      "destructive": true
+    },
+    {
+      "name": "directory.grants",
+      "params": null,
+      "grant": "credential.manage",
+      "readOnly": true,
+      "destructive": false
+    },
+    {
       "name": "conversation.permissionRules",
       "params": "ConversationPermissionRulesParams",
       "grant": "conversation.write",

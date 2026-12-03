@@ -442,7 +442,7 @@ permit (
     resource is NessaConversation::Conversation
 )
 when {
+    principal in resource.owner &&
     principal.organization == resource.organization &&
-    principal.id == resource.owner &&
     !resource.deleted
 };

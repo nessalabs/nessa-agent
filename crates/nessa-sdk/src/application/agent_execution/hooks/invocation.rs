@@ -76,6 +76,9 @@ pub struct InvocationContext<'a> {
     /// Empty before the provider emits anything. At settlement it is the same
     /// window a permission-review callback receives. Every event kind is visible.
     pub observations: InvocationObservationWindow<'a>,
+    /// Who started the turn, as its saved record says; `None` when the
+    /// record could not be read.
+    pub initiation: Option<&'a Initiation>,
 }
 
 /// Callback failure reported without replacing the underlying execution evidence.
@@ -347,6 +350,7 @@ impl InvocationHooks {
         session_id: &ExecutionSessionId,
         request: &ExecutionRequest,
         evaluation: &EvaluationSuffix,
+        initiation: &Initiation,
     ) -> Result<(), AgentError> {
         for (index, handler) in self.handlers.iter().enumerate() {
             let observations = evaluation.window();
@@ -354,6 +358,7 @@ impl InvocationHooks {
                 session_id,
                 request,
                 observations,
+                initiation: Some(initiation),
             };
             if let Err(error) = invoke(|| handler.before_invocation(&context)) {
                 return Err(
@@ -429,6 +434,7 @@ impl InvocationHooks {
         session_id: &ExecutionSessionId,
         request: &ExecutionRequest,
         evaluation: &EvaluationSuffix,
+        initiation: Option<&Initiation>,
         result: Result<ExecutionOutcome, AgentError>,
     ) -> Result<ExecutionOutcome, AgentError> {
         let result = result.map_err(AgentError::bounded);
@@ -442,6 +448,7 @@ impl InvocationHooks {
                     session_id,
                     request,
                     observations,
+                    initiation,
                 };
                 invoke(|| handler.after_invocation(&context, &result))
                     .err()

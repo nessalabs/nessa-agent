@@ -62,6 +62,12 @@ export const STRESS = {
    * a step of two lines, then the plan with a step done and one skipped.
    */
   agentPlan: "stress agent plan",
+  /**
+   * A turn of a party a folder is shared with: reads `notes.txt` there,
+   * asks for the file beside the folder, and writes `reply.txt` once the
+   * folder's owner allows it.
+   */
+  folder: "stress shared folder",
   /** Writes LARGE_PAGE in its folder and publishes it to Outputs. */
   largePage: "stress large page publish",
   parentStop: "stress parent stop",
@@ -308,6 +314,8 @@ export const SAYS = {
   /** The first and second digests, the second's `kept`, and the outside file's refusal. */
   published: "Published: ",
   planKept: "Plan kept: ",
+  /** The shared notes, the outside file's refusal, and whether the write was made. */
+  folder: "Folder: ",
   awaited: "Awaited ",
   closed: "Closing this thread: ",
   provenance: "Provenance: ",
@@ -1256,6 +1264,54 @@ export function stressScenario({
               "${bad.error}",
               " | ",
               "${last.settled}",
+            ],
+          },
+          { do: "end" },
+        ],
+      },
+      {
+        when: STRESS.folder,
+        steps: [
+          {
+            do: "tool",
+            server: "nessa-agents",
+            tool: "directory_read",
+            arguments: { path: "notes.txt", offset: 0 },
+            save: "read",
+          },
+          {
+            do: "tool",
+            server: "nessa-agents",
+            tool: "directory_list",
+            arguments: { path: "" },
+            save: "listed",
+          },
+          {
+            do: "tool",
+            server: "nessa-agents",
+            tool: "directory_read",
+            arguments: { path: "../outside.txt" },
+            save: "outside",
+            keepErrors: true,
+          },
+          {
+            do: "tool",
+            server: "nessa-agents",
+            tool: "directory_write",
+            arguments: { path: "reply.txt", content: "written ${prompt.text}" },
+            save: "written",
+          },
+          {
+            do: "text",
+            chunks: [
+              SAYS.folder,
+              "${read.content}",
+              " | ",
+              "${outside.error}",
+              " | ",
+              "${written.written}",
+              " | ",
+              "${listed.entries.0.name}",
             ],
           },
           { do: "end" },

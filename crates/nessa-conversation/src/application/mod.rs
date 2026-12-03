@@ -330,6 +330,10 @@ pub use service::{
 };
 pub use service::{ChangesFailure, ConversationChanges};
 pub use service::{ConversationFolder, TerminalOrigin, TerminalPlace};
+pub use service::{
+    DirectoryToolAnswer, DirectoryToolRequest, MAX_DIRECTORY_LIST_ENTRIES,
+    MAX_DIRECTORY_READ_BYTES, MAX_DIRECTORY_WRITE_BYTES,
+};
 pub use service::{ExportAdmission, ExportHoldFailure, OpenPreparation, FENCE_LEASE_MS};
 pub use service::{
     PaneConversation, WindowControlError, WindowControlled, WindowReading, WindowTarget,
@@ -398,6 +402,9 @@ pub mod background_tasks;
 
 mod directory_grants;
 pub use directory_grants::{
-    DirectoryCommand, DirectoryDenialReason, DirectoryOperation, DirectoryPolicyAnswer,
-    DirectoryPolicyError, DirectoryPolicyEvaluator,
+    Decided, DirectoryAccess, DirectoryAnswerer, DirectoryApproval, DirectoryCall, DirectoryChange,
+    DirectoryCommand, DirectoryDecisionRecord, DirectoryDenialReason, DirectoryEntry,
+    DirectoryFiles, DirectoryGrantStore, DirectoryOperation, DirectoryPolicyAnswer,
+    DirectoryPolicyError, DirectoryPolicyEvaluator, DirectoryStoreError, DirectoryTarget,
+    WalkRefusal, WalkedPath, MAX_PENDING_DIRECTORY_RECORDS,
 };
