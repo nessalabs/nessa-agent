@@ -173,10 +173,19 @@ fn connect(
             config
                 .auth_directory
                 .as_ref()
-                .map(|root| root.join(format!("surfaces/{}.token", caller.instance)))
+                .map(|auth| default_credential(auth, caller))
         })
         .ok_or_else(|| failure("local credential directory unavailable"))?;
     LocalGateway::connect_as(address, &file, caller).map_err(|error| failure(error.to_string()))
+}
+
+fn default_credential(auth: &std::path::Path, caller: ProductCaller) -> PathBuf {
+    let surface = auth.join(format!("surfaces/{}.token", caller.instance));
+    let provisioned_owner = auth.parent().map(|root| root.join("owner.token"));
+    match provisioned_owner {
+        Some(owner) if caller == ProductCaller::CLI && !surface.exists() && owner.exists() => owner,
+        _ => surface,
+    }
 }
 
 fn gateway_address(config: &Environment) -> Result<SocketAddr, RunError> {
@@ -216,4 +225,27 @@ fn finish_doctor(report: serde_json::Value) -> Result<(), RunError> {
 
 fn failure(message: impl Into<String>) -> RunError {
     RunError::Authentication(message.into())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_cli_reads_its_own_token_or_else_the_provisioned_owner_token() {
+        let root = tempfile::tempdir().unwrap();
+        let auth = root.path().join("auth");
+        std::fs::create_dir_all(auth.join("surfaces")).unwrap();
+        let surface = auth.join("surfaces/nessa-cli.token");
+        let owner = root.path().join("owner.token");
+        assert_eq!(default_credential(&auth, ProductCaller::CLI), surface);
+        std::fs::write(&owner, "owner").unwrap();
+        assert_eq!(default_credential(&auth, ProductCaller::CLI), owner);
+        assert_eq!(
+            default_credential(&auth, ProductCaller::MCP),
+            auth.join("surfaces/nessa-mcp.token")
+        );
+        std::fs::write(&surface, "cli").unwrap();
+        assert_eq!(default_credential(&auth, ProductCaller::CLI), surface);
+    }
 }
