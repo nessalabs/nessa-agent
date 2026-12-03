@@ -9,6 +9,8 @@
  * window and the gateway's view can be read for exactly that round.
  */
 
+import { demoTurns } from "./demo.mjs"
+
 /** Where a publish turn writes the file it publishes, under its folder. */
 export const PUBLISHED_PATH = "stress-outputs/report.md"
 /** The page a large-page turn publishes, past one socket frame once packaged. */
@@ -1727,6 +1729,7 @@ export function stressScenario({
           { do: "end" },
         ],
       },
+      ...demoTurns(),
     ],
   }
 }

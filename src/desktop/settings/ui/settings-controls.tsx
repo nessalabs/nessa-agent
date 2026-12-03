@@ -94,16 +94,18 @@ function footnoteOf(noteId: string | undefined, note: string | undefined): React
 export function Group({
   title,
   note,
+  leading,
   children,
 }: {
   title?: string
   note?: string
+  leading?: boolean
   children: ReactNode
 }) {
   return (
     <SettingsGroup
       surface="flat"
-      className="settings-group"
+      className={leading ? "settings-group settings-group-leading" : "settings-group"}
       title={title}
       footnote={note}
     >

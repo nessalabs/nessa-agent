@@ -44,6 +44,7 @@ import {
   type AddGatewayInput,
   type CloudKind,
   type GatewayRegistryPort,
+  type SshGatewayInput,
 } from "../../application/gateway-registry"
 import type {
   ChannelSource,
@@ -279,6 +280,7 @@ export type ManagedDesktopGateway = ManagedWorkspaceGateway &
   ManagedChannelGateway
 
 export interface DesktopGatewayRegistry extends GatewayRegistryPort {
+  syncSshHosts(hosts: readonly SshGatewayInput[]): void
   entries(): readonly ManagedDesktopGateway[]
   entry(gatewayId: string): ManagedDesktopGateway | undefined
   remoteAttachmentApi(gatewayId: string): Promise<AttachmentApi>
@@ -303,6 +305,15 @@ export function createGatewayRegistry(
   let registryDisposed = false
   let localLabel = options.local.label
   let persisted: readonly PersistedRemoteGateway[] = options.store.read()
+  const sshCredentials = new Map<string, string>()
+
+  function saveRecords(): void {
+    options.store.write(persisted.filter((record) => !record.sshHost))
+  }
+
+  function credentialOf(gatewayId: string): string | null {
+    return sshCredentials.get(gatewayId) ?? credentialStore.read(gatewayId)
+  }
 
   const localEntry = (): ManagedDesktopGateway => ({
     gatewayId: LOCAL_GATEWAY_ID,
@@ -334,6 +345,7 @@ export function createGatewayRegistry(
       detail: view.detail,
       serverGatewayId: entry.record.gatewayId,
       ...(entry.record.cloudBox ? { cloudBox: entry.record.cloudBox } : {}),
+      ...(entry.record.sshHost ? { sshHost: entry.record.sshHost } : {}),
       updatedAtMs: entry.updatedAtMs,
     }
   }
@@ -584,7 +596,7 @@ export function createGatewayRegistry(
           // The registry is gone, but the box is: forget its record anyway.
           credentialStore.remove(gatewayId)
           persisted = removeRemoteGateway(persisted, gatewayId)
-          options.store.write(persisted)
+          saveRecords()
           return null
         }
         return { kind: "deleteAnswered" }
@@ -594,7 +606,7 @@ export function createGatewayRegistry(
   function saveUrl(entry: ManagedRemoteEntry, url: string): void {
     entry.record = { ...entry.record, url }
     persisted = upsertRemoteGateway(persisted, entry.record)
-    options.store.write(persisted)
+    saveRecords()
   }
 
   /** Dispose `entry` and forget it, its credential and its record. */
@@ -602,9 +614,10 @@ export function createGatewayRegistry(
     const gatewayId = entry.record.gatewayId
     disposeRemoteEntry(entry)
     if (remotes.get(gatewayId) === entry) remotes.delete(gatewayId)
+    sshCredentials.delete(gatewayId)
     credentialStore.remove(gatewayId)
     persisted = removeRemoteGateway(persisted, gatewayId)
-    options.store.write(persisted)
+    saveRecords()
     notifyTopology()
   }
 
@@ -612,7 +625,7 @@ export function createGatewayRegistry(
     record: PersistedRemoteGateway,
     preconnected?: RemoteClient,
   ): ManagedRemoteEntry {
-    const hasCredential = credentialStore.read(record.gatewayId) !== null
+    const hasCredential = credentialOf(record.gatewayId) !== null
     const entry: ManagedRemoteEntry = {
       record,
       machine: initialGatewayEntry({ hasCredential, connected: Boolean(preconnected) }),
@@ -686,7 +699,7 @@ export function createGatewayRegistry(
         initialClient = null
         return reused
       }
-      const credential = credentialStore.read(entry.record.gatewayId)
+      const credential = credentialOf(entry.record.gatewayId)
       if (!credential) {
         say({ kind: "authRefused", mount: version, detail: REPAIR_TO_RECONNECT })
         throw new GatewayRegistryError("auth-refused", REPAIR_TO_RECONNECT)
@@ -859,9 +872,64 @@ export function createGatewayRegistry(
       const mounted = createEntry(record, client)
       remotes.set(verifiedGatewayId, mounted)
       persisted = upsertRemoteGateway(persisted, record)
-      options.store.write(persisted)
+      saveRecords()
       notifyTopology()
       return snapshotOf(mounted)
+    },
+
+    syncSshHosts(hosts: readonly SshGatewayInput[]): void {
+      if (registryDisposed) return
+      let changed = false
+      const wanted = new Set(hosts.map((host) => host.gatewayId))
+      for (const entry of Array.from(remotes.values())) {
+        if (entry.record.sshHost && !wanted.has(entry.record.gatewayId)) {
+          sshCredentials.delete(entry.record.gatewayId)
+          forget(entry)
+        }
+      }
+      for (const host of hosts) {
+        const url = normalizeGatewayUrl(host.url)
+        if (url === null || host.credential === "") continue
+        const sshHost = { alias: host.alias, registrationId: host.registrationId }
+        const existing = remotes.get(host.gatewayId)
+        if (
+          existing?.record.sshHost &&
+          existing.record.url === url &&
+          sshCredentials.get(host.gatewayId) === host.credential
+        ) {
+          if (
+            existing.record.label !== host.alias ||
+            existing.record.sshHost.registrationId !== host.registrationId
+          ) {
+            existing.record = { ...existing.record, label: host.alias, sshHost }
+            changed = true
+          }
+          continue
+        }
+        if (existing && gatewayEntryHeld(existing.machine)) continue
+        if (existing) {
+          disposeRemoteEntry(existing)
+          if (!existing.record.sshHost) {
+            credentialStore.remove(host.gatewayId)
+            persisted = removeRemoteGateway(persisted, host.gatewayId)
+          }
+        }
+        sshCredentials.set(host.gatewayId, host.credential)
+        const record: PersistedRemoteGateway = {
+          gatewayId: host.gatewayId,
+          label: host.alias,
+          url,
+          sshHost,
+          addedAtMs: existing?.record.addedAtMs ?? options.now(),
+        }
+        remotes.set(host.gatewayId, createEntry(record))
+        persisted = upsertRemoteGateway(persisted, record)
+        changed = true
+      }
+      if (changed) {
+        saveRecords()
+        notifyTopology()
+      }
     },
 
     rename(gatewayId: string, label: string): void {
@@ -877,7 +945,7 @@ export function createGatewayRegistry(
       entry.record = { ...entry.record, label: trimmed }
       entry.updatedAtMs = options.now()
       persisted = upsertRemoteGateway(persisted, entry.record)
-      options.store.write(persisted)
+      saveRecords()
       notifyTopology()
     },
 

@@ -406,6 +406,7 @@ fn bench_evaluations(count: usize, cedar: &CedarConversationAccessPolicy) {
             app_namespace: &nessa_auth::domain::AppNamespace::DEFAULT,
             deleted: false,
             created_by: None,
+            asked_of: None,
         },
         held: Some(Capabilities::read()),
         request: RequestShape::default(),

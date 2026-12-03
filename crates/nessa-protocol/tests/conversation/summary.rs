@@ -283,6 +283,7 @@ fn asked(ask_id: &str, at_ms: u64) -> crate::conversation::view::OwnerAsk {
         auto_pick: None,
         background: None,
         steps: Vec::new(),
+        asked_of: None,
     }
 }
 
@@ -440,6 +441,7 @@ fn the_largest_ask_fits_where_asks_are_kept() {
     let ask = OwnerAsk {
         background: None,
         steps: Vec::new(),
+        asked_of: None,
         ask_id: "0123456789abcdef0123456789abcdef".into(),
         question: format!("a {}", quoted(MAX_ASK_QUESTION_BYTES - 2)),
         choices: (0..MAX_ASK_CHOICES)

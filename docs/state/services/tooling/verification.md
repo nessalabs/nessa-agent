@@ -212,9 +212,13 @@ started. Instead, the `changes` job of a `main` run asks for the branch's
 newest commit. When `main` has moved on, it plans nothing (`superseded`): every
 compile and browser job is skipped, `Required checks passed` accepts that like
 a documentation-only change, and the runners go to the newer run, which checks
-the older commit's change too. `tag-release.yml` tags a version only from a
+the older commit's change too. `tag-release.yml` starts a release only from a
 run whose `gateway-contract` job ran and passed, so a skipped run never claims
-a release tag. Main merges without the queue while threads
+a release. The workflow token may not create tags, so the release is a draft
+that targets that commit, and publishing it makes the tag. This release paragraph
+was reconciled with `.github/workflows/tag-release.yml` and
+`.github/workflows/release.yml` after this page's checkpoint. The rest of the
+page was not reviewed again, so the checkpoint stays where it was. Main merges without the queue while threads
 merge on a clean review, so this is what keeps a busy day from stacking dozens
 of full `main` runs ahead of every pull request.
 

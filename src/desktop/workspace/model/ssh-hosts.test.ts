@@ -1,0 +1,177 @@
+import { describe, expect, it } from "vitest"
+import {
+  heldForwards,
+  newerForward,
+  olderVersion,
+  readHostListing,
+  refusalOf,
+  sshHostRows,
+  type SshForwardView,
+  type SshHostRowsInput,
+} from "./ssh-hosts"
+
+const forward = (over: Partial<SshForwardView> = {}): SshForwardView => ({
+  forward: 1,
+  seq: 1,
+  gatewayId: "gw-lab",
+  sshAlias: "lab",
+  port: 51234,
+  phase: "up",
+  generation: 1,
+  fails: 0,
+  detail: null,
+  ...over,
+})
+
+const registration = {
+  id: "reg-1",
+  sshAlias: "lab",
+  gatewayId: "gw-lab",
+  buildVersion: "0.2.1",
+  localPort: 51234,
+}
+
+function input(over: Partial<SshHostRowsInput> = {}): SshHostRowsInput {
+  return {
+    listing: [{ name: "lab", resolves: "lab.example.com" }, { name: "pi" }],
+    registrations: [registration],
+    forwards: new Map([["gw-lab", forward()]]),
+    statuses: new Map([["gw-lab", "connected"]]),
+    runs: new Map(),
+    appVersion: "0.2.2",
+    ...over,
+  }
+}
+
+describe("SSH host rows", () => {
+  it("offers Update only when the host runs an older release than the app", () => {
+    const [lab, pi] = sshHostRows(input())
+    expect(lab).toMatchObject({
+      alias: "lab",
+      added: true,
+      detail: "lab.example.com · Connected · Nessa 0.2.1, 0.2.2 is out",
+      buttons: ["update", "open", "remove"],
+      updateTo: "0.2.2",
+    })
+    expect(pi).toMatchObject({ alias: "pi", added: false, detail: "", buttons: ["add"] })
+    const [current] = sshHostRows(input({ appVersion: "0.2.1" }))
+    expect(current.buttons).toEqual(["open", "remove"])
+    expect(current.detail).toBe("lab.example.com · Connected · Nessa 0.2.1")
+  })
+
+  it("says what the forward needs: sign in, or retry after it gave up", () => {
+    const [needs] = sshHostRows(
+      input({ forwards: new Map([["gw-lab", forward({ phase: "needsAuth" })]]) }),
+    )
+    expect(needs).toMatchObject({ command: "ssh lab", buttons: ["retry", "remove"] })
+    const [gaveUp] = sshHostRows(
+      input({
+        forwards: new Map([["gw-lab", forward({ phase: "unreachable", fails: 5 })]]),
+      }),
+    )
+    expect(gaveUp.detail).toBe("lab.example.com · Not reachable after 5 tries")
+    expect(gaveUp.buttons).toEqual(["retry", "remove"])
+  })
+
+  it("offers Add again for a refused credential or another gateway at the host", () => {
+    for (const status of ["auth-refused", "refused"] as const) {
+      const [row] = sshHostRows(input({ statuses: new Map([["gw-lab", status]]) }))
+      expect(row.buttons).toEqual(["addAgain", "remove"])
+    }
+  })
+
+  it("is connecting until both the forward is up and the entry connected", () => {
+    const [starting] = sshHostRows(
+      input({ forwards: new Map([["gw-lab", forward({ phase: "backoff" })]]) }),
+    )
+    expect(starting).toMatchObject({
+      detail: "lab.example.com · Connecting…",
+      buttons: ["remove"],
+    })
+    const [entry] = sshHostRows(input({ statuses: new Map([["gw-lab", "connecting"]]) }))
+    expect(entry.buttons).toEqual(["remove"])
+  })
+
+  it("shows a press under way with no buttons, and a refusal on the row after", () => {
+    const [, busy] = sshHostRows(
+      input({ runs: new Map([["pi", { kind: "running", action: "add" }]]) }),
+    )
+    expect(busy).toMatchObject({ detail: "Installing Nessa…", buttons: [], busy: "add" })
+    const [, failed] = sshHostRows(
+      input({
+        runs: new Map([
+          ["pi", { kind: "failed", action: "add", detail: "musl is not supported" }],
+        ]),
+      }),
+    )
+    expect(failed).toMatchObject({
+      detail: "Could not add: musl is not supported",
+      buttons: ["add"],
+    })
+  })
+
+  it("lists a host added but gone from the config after the config's own", () => {
+    const rows = sshHostRows(input({ listing: [{ name: "pi" }] }))
+    expect(rows.map((row) => row.alias)).toEqual(["pi", "lab"])
+    expect(rows[1].added).toBe(true)
+  })
+})
+
+describe("forward reports", () => {
+  it("takes the later report of one forward, and a later forward over an earlier one", () => {
+    expect(newerForward(forward({ seq: 2 }), forward({ seq: 1 })).seq).toBe(2)
+    expect(
+      newerForward(forward({ seq: 1, phase: "starting" }), forward({ seq: 2 })).phase,
+    ).toBe("up")
+    expect(
+      newerForward(
+        forward({ forward: 1, seq: 9, phase: "removing", generation: 5 }),
+        forward({ forward: 2, seq: 1, phase: "up", generation: 1 }),
+      ).phase,
+    ).toBe("up")
+    expect(
+      newerForward(
+        forward({ forward: 2, seq: 1, phase: "up", generation: 1 }),
+        forward({ forward: 1, seq: 9, phase: "removed", generation: 5 }),
+      ).phase,
+    ).toBe("up")
+    const reports = new Map([["gw-lab", forward({ phase: "up", seq: 3 })]])
+    expect(
+      heldForwards(reports, [forward({ phase: "starting", seq: 3 })]).get("gw-lab")
+        ?.phase,
+    ).toBe("up")
+    expect(
+      heldForwards(reports, [forward({ phase: "starting", seq: 4 })]).get("gw-lab")
+        ?.phase,
+    ).toBe("starting")
+    expect(heldForwards(reports, []).size).toBe(0)
+  })
+})
+
+describe("versions and receipts", () => {
+  it("orders releases by number, a pre-release before its release", () => {
+    expect(olderVersion("0.2.1", "0.2.2")).toBe(true)
+    expect(olderVersion("0.10.0", "0.9.9")).toBe(false)
+    expect(olderVersion("0.2.2", "0.2.2")).toBe(false)
+    expect(olderVersion("0.2.2-rc.1", "0.2.2")).toBe(true)
+    expect(olderVersion("dev", "0.2.2")).toBe(false)
+  })
+
+  it("reads host list receipts and refusals", () => {
+    expect(
+      readHostListing({
+        hosts: [
+          { name: "lab", resolves: "lab.example.com" },
+          { name: "" },
+          { name: "pi", resolves: null },
+        ],
+      }),
+    ).toEqual([{ name: "lab", resolves: "lab.example.com" }, { name: "pi" }])
+    expect(readHostListing("nope")).toEqual([])
+    expect(refusalOf({ ok: true })).toBeUndefined()
+    expect(refusalOf({ ok: false, refusal: "unsupported_libc", detail: "musl" })).toBe(
+      "musl",
+    )
+    expect(refusalOf({ ok: false, refusal: "unreachable" })).toBe("unreachable")
+  })
+})

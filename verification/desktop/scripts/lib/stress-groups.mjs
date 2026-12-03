@@ -1,0 +1,117 @@
+/**
+ * A group with two people in it, for the group steps (`stress-steps/group*.mjs`):
+ * the owner, an organization admin in the root group only, makes a group
+ * under the root and issues two people, each with their own credential and
+ * client, and puts both in it. The owner is never in it: an admin cannot put
+ * themselves in a group.
+ *
+ * `close()` gives every channel the group still owns to the first person, so
+ * the group owns nothing, deletes the group and closes every client.
+ */
+import { CannotRun } from "./cli.mjs"
+import { connectApp, connectClient } from "./gateway-stack.mjs"
+import { readWithReviews } from "../../../../scripts/conversation-smoke/reviews.mjs"
+import { INSTANCE } from "./stress-shared.mjs"
+
+export async function groupWithPeople(run, step, tag) {
+  const admin = await connectClient(run.stack.gateway, INSTANCE)
+  const people = []
+  const channels = []
+  let groupId
+  const close = async () => {
+    try {
+      if (groupId) {
+        for (const channelId of channels)
+          await people[0]?.client.channels
+            .transfer({
+              requestId: `${channelId}-back`,
+              channelId,
+              to: { kind: "person", id: people[0].principalId },
+            })
+            .catch(() => {})
+        const { revision } = await admin.groups.list()
+        await admin.groups.delete(revision, groupId).catch(() => {})
+      }
+    } finally {
+      admin.close()
+      for (const person of people) person.client.close()
+    }
+  }
+  try {
+    const base = `stress-${tag}${step.index}-s${run.knobs.seed}`
+    const { organizationId, gatewayId } = await admin.auth.session()
+    const listed = await admin.groups.list()
+    const root = listed.groups[0]
+    const made = await admin.groups.create(listed.revision, root.id, `${base} team`)
+    groupId = made.groupId
+    for (const name of ["a", "b"]) {
+      const principalId = `${base}-${name}`
+      const membershipId = `${principalId}-membership`
+      const issued = await admin.credentials.issue({
+        principal: { id: principalId, kind: "human" },
+        membership: {
+          id: membershipId,
+          principalId,
+          organizationId,
+          role: "member",
+          state: "active",
+        },
+        expiresAt: null,
+        grants: ["conversation.read", "conversation.write"].map((action) => ({
+          action,
+          resource: { organizationId, id: gatewayId },
+        })),
+      })
+      if (typeof issued.secret !== "string")
+        throw new CannotRun(`${principalId} was issued no secret to connect with`)
+      // Issuing a credential moves the registry's revision too.
+      const { revision } = await admin.groups.list()
+      await admin.groups.addMember(revision, groupId, membershipId)
+      const client = await connectApp(
+        run.stack.gateway,
+        `${INSTANCE}-${base}-${name}`,
+        issued.secret,
+      )
+      people.push({ principalId, membershipId, client })
+    }
+    const model = (await readWithReviews(run.client, run.main.id)).runtime?.model
+    if (!model) throw new CannotRun("the main conversation names no model for a channel")
+    const owner = { kind: "group", id: groupId }
+    return {
+      admin,
+      groupId,
+      owner,
+      people,
+      /** A channel the group owns, made by `person`. */
+      async channel(person, name) {
+        const made = await person.client.channels.create({
+          requestId: `${base}-${name}`,
+          name: `${base} ${name}`,
+          agent: run.stack.agent,
+          model,
+          coordinator: false,
+          owner,
+        })
+        channels.push(made.channelId)
+        return made
+      },
+      close,
+    }
+  } catch (error) {
+    await close()
+    throw error
+  }
+}
+
+/** The run, read and written through `person`'s own client. */
+export const as = (run, person) => ({ ...run, client: person.client })
+
+/** The code a refused request was refused with. */
+export const refusal = (promise) =>
+  promise.then(
+    () => "allowed",
+    (error) => {
+      for (let each = error; each; each = each.cause) if (each.code) return each.code
+      return String(error)
+    },
+  )

@@ -725,6 +725,60 @@ html:not(.dark) :is(.settings, .settings-surface) .settings-card {
   display: flex;
 }
 
+.settings-row-glyph {
+  display: flex;
+  width: 20px;
+  height: 20px;
+  align-self: center;
+  color: var(--desktop-muted);
+}
+
+.settings-row-glyph[data-quiet] {
+  opacity: 0.55;
+}
+
+:is(.settings, .settings-surface)
+  [data-settings-surface="flat"].settings-group-leading
+  > :is([data-slot="settings-group-title"], [data-slot="settings-group-footnote"]) {
+  padding-inline-start: 36px;
+}
+
+.settings-row-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.settings-row-working {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  color: var(--desktop-muted);
+}
+
+.settings-row-working svg {
+  animation: settings-row-working 0.8s linear infinite;
+}
+
+@keyframes settings-row-working {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .settings-row-working svg {
+    animation-duration: 2.4s;
+  }
+}
+
+.settings-row-detail-code {
+  font-family: var(--font-mono);
+  font-size: var(--desktop-text-footnote);
+}
+
 /*
  * Not available yet, or not in this layout: the name stays readable, and
  * the control rests, dimmed, taking no pointer — the kit's disabled row,

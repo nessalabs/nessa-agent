@@ -3705,6 +3705,7 @@ dependencies = [
  "nessa-desktop-notices",
  "nessa-gateway-endpoint",
  "nessa-local-storage",
+ "nessa-ssh-forward",
  "nessa-timer",
  "nessa-types",
  "objc2",
@@ -4335,8 +4336,11 @@ dependencies = [
 name = "nessa-ssh-forward"
 version = "0.1.0"
 dependencies = [
+ "getrandom 0.3.4",
  "hex",
+ "libc",
  "nessa-timer",
+ "serde_json",
  "sha2",
  "tempfile",
 ]

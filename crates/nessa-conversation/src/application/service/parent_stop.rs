@@ -659,7 +659,7 @@ impl ConversationService {
                     if let Some(record) =
                         super::load_conversation(self.inner.metadata.as_ref(), &id).await?
                     {
-                        if let Some(person) = record.owner_person() {
+                        if let Some(person) = record.creator() {
                             owners.insert(person.as_str().to_owned());
                         }
                     }
@@ -698,11 +698,15 @@ impl ConversationService {
                     surface_id: binding.actor().surface_id().into(),
                     action_id: binding.actor().request_id().into(),
                 };
-                let Some(person) = record.owner_person() else {
+                let Ok(acting) = ConversationCaller::owner_of(
+                    &record,
+                    binding.actor().surface_id(),
+                    binding.actor().request_id(),
+                ) else {
                     continue;
                 };
                 let mut access = command.clone();
-                access.principal_id = person.clone();
+                access.principal_id = acting.principal_id;
                 let base = stop_binding(&id, &command, binding.turn_id().as_str())?;
                 if binding == &base {
                     continue;

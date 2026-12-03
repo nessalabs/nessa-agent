@@ -7,7 +7,7 @@ use crate::conversation::application::{
 };
 use crate::conversation::domain::ChannelId;
 use nessa_auth::application::session::AuthenticatedSession;
-use nessa_auth::domain::Owner;
+use nessa_auth::domain::{GroupId, Owner, OwnerRef, PrincipalId};
 use nessa_issues::application::{
     CreateIssue, GithubReader, IssueCursor, IssueError, IssueFilter, IssueRef, IssuesService,
     PersonChange, Refresh, TextField,
@@ -50,10 +50,42 @@ pub(super) async fn dispatch(
         return failure(&frame.id, wire::IssueErrorCode::IssuesUnavailable.as_str());
     };
     let context = session.context();
-    let owner = Owner::person(
-        context.organization_id().clone(),
-        context.principal_id().clone(),
+    let named = match frame.params.get("owner") {
+        None => None,
+        Some(value) => match serde_json::from_value::<wire::WorkOwner>(value.clone()) {
+            Ok(owner) => Some((owner.kind, owner.id)),
+            Err(_) => return failure(&frame.id, wire::IssueErrorCode::InvalidRequest.as_str()),
+        },
+    };
+    let Some(owner) = requested_owner(session, named.as_ref()) else {
+        return failure(&frame.id, wire::IssueErrorCode::InvalidRequest.as_str());
+    };
+    let reads = matches!(
+        frame.method.as_str(),
+        "issue.list" | "issue.read" | "issue.readText" | "issue.readGithub"
     );
+    let held = if reads {
+        Ok(None)
+    } else {
+        state.group_hold(context.credential_id(), &owner).await
+    };
+    let Ok(_held) = held else {
+        return failure(&frame.id, wire::IssueErrorCode::IssuesUnavailable.as_str());
+    };
+    match board_allowed(&service, session, &owner) {
+        Ok(true) => {}
+        Ok(false) => {
+            return failure(&frame.id, wire::IssueErrorCode::IssueNotPermitted.as_str());
+        }
+        Err(_) => return failure(&frame.id, wire::IssueErrorCode::IssuesUnavailable.as_str()),
+    }
+    let makes_threads = matches!(frame.method.as_str(), "issue.create" | "issue.handOff");
+    let _steady = match state.conversation.service.as_ref() {
+        Some(conversations) if !reads && !makes_threads => {
+            Some(conversations.owners_steady().await)
+        }
+        _ => None,
+    };
     let call = Call {
         state,
         session,
@@ -216,7 +248,14 @@ impl Call<'_> {
     }
 
     async fn project_allowed(&self, project: &ProjectId) -> Result<(), Refused> {
-        allowed(self.state, self.session, &self.frame.id, project).await
+        allowed(
+            self.state,
+            self.session,
+            &self.frame.id,
+            &self.owner,
+            project,
+        )
+        .await
     }
 
     async fn allowed_issue(&self, issue: &str) -> Result<Issue, Refused> {
@@ -330,11 +369,21 @@ impl Call<'_> {
             }
             (None, None) => None,
         };
-        let issue = match self
+        let steady = match self.state.conversation.service.as_ref() {
+            Some(conversations) => Some(conversations.owners_steady().await),
+            None => None,
+        };
+        if let Err(refused) = self.project_allowed(&project).await {
+            drop(steady);
+            self.abandon(started).await;
+            return Err(refused);
+        }
+        let created = self
             .service
             .create(self.owner.clone(), self.author.clone(), create)
-            .await
-        {
+            .await;
+        drop(steady);
+        let issue = match created {
             Ok(issue) => issue,
             Err(error) => {
                 self.abandon(started).await;
@@ -850,6 +899,7 @@ async fn allowed(
     state: &ProductRouteState,
     session: &AuthenticatedSession,
     request: &str,
+    board: &Owner,
     project: &ProjectId,
 ) -> Result<(), Refused> {
     let channel = ChannelId::new(project.as_str()).map_err(|_| Refused::Project)?;
@@ -861,20 +911,48 @@ async fn allowed(
         };
     };
     let caller = super::conversation::caller(session, request.to_owned());
-    match conversations.admits_channel_use(&caller, &channel).await {
-        Ok(()) => Ok(()),
+    match conversations.channel_use_owner(&caller, &channel).await {
+        Ok(None) => Ok(()),
+        Ok(Some(owner)) if &owner == board => Ok(()),
+        Ok(Some(_)) => Err(Refused::Project),
         Err(ConversationError::Unavailable) => Err(Refused::Unavailable),
         Err(_) => Err(Refused::Project),
     }
+}
+
+pub(super) fn requested_owner(
+    session: &AuthenticatedSession,
+    named: Option<&(String, String)>,
+) -> Option<Owner> {
+    let context = session.context();
+    let subject = match named {
+        None => OwnerRef::Person(context.principal_id().clone()),
+        Some((kind, id)) => match kind.as_str() {
+            "person" => OwnerRef::Person(PrincipalId::new(id.clone()).ok()?),
+            "group" => OwnerRef::Group(GroupId::new(id.clone()).ok()?),
+            _ => return None,
+        },
+    };
+    Some(Owner::new(context.organization_id().clone(), subject))
+}
+
+pub(super) fn board_allowed(
+    service: &IssuesService,
+    session: &AuthenticatedSession,
+    owner: &Owner,
+) -> Result<bool, nessa_issues::application::PolicyUnavailable> {
+    let context = session.context();
+    service.admits_board(context.organization_id(), context.principal_id(), owner)
 }
 
 pub(super) async fn project_allowed(
     state: &ProductRouteState,
     session: &AuthenticatedSession,
     request: &str,
+    board: &Owner,
     project: &ProjectId,
 ) -> Result<bool, wire::IssueErrorCode> {
-    match allowed(state, session, request, project).await {
+    match allowed(state, session, request, board, project).await {
         Ok(()) => Ok(true),
         Err(Refused::Project) => Ok(false),
         Err(other) => Err(code(&other)),

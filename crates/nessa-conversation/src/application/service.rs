@@ -8,6 +8,8 @@ mod creation;
 mod decision_traces;
 mod directory_tools;
 mod folder_copies;
+mod group_owners;
+pub use group_owners::{ChannelWork, OwnerTransferred, TransferredWork};
 mod model_changes;
 mod mutation;
 mod opening_resources;
@@ -289,10 +291,11 @@ impl ConversationCaller {
         Owner::person(self.organization_id.clone(), self.principal_id.clone())
     }
 
-    /// The owner of `record`, acting through `surface` under `action`: how
-    /// the gateway acts for a conversation's owner when no request is in
-    /// hand (resume, recovery, a scheduled send). Only a person acts, so a
-    /// conversation a group owns has nobody to act as and is `NotFound`.
+    /// The person who acts for `record`, through `surface` under `action`:
+    /// how the gateway acts for a conversation when no request is in hand
+    /// (resume, recovery, a scheduled send). That is the owner for a
+    /// person's work, whoever made it, and the creator for a group's; the
+    /// policy still decides each action on that person's closure, read then.
     pub fn owner_of(
         record: &Conversation,
         surface: impl Into<String>,
@@ -302,6 +305,7 @@ impl ConversationCaller {
             organization_id: record.organization().clone(),
             principal_id: record
                 .owner_person()
+                .or_else(|| record.creator())
                 .ok_or(ConversationError::NotFound)?
                 .clone(),
             surface_id: surface.into(),
@@ -1180,6 +1184,18 @@ struct Inner {
     /// What each credential was issued to, for telling which device sent a
     /// turn. Unbound reads every device as unknown.
     credential_devices: OnceLock<Arc<dyn nessa_auth::application::pairing::CredentialDeviceSource>>,
+    /// The one read of group membership, for lists of work a group owns.
+    /// Unbound, a person reaches only their own.
+    group_closure: OnceLock<Arc<dyn nessa_auth::application::group_admin::GroupClosureReader>>,
+    /// Written for every change of owner, a channel's with all its
+    /// conversations as one: two transfers never interleave, and a
+    /// conversation made in a channel follows the owner the channel has once
+    /// any transfer running has finished. Read by a write of work another
+    /// store keeps under a channel's project (`owners_steady`), so a
+    /// transfer's check of that work and its move are one step.
+    owner_moves: Arc<tokio::sync::RwLock<()>>,
+    /// Stores that keep work under a channel's project for its owner.
+    channel_work: OnceLock<Vec<Arc<dyn group_owners::ChannelWork>>>,
     /// Where each settled turn's sign-in outcome goes. Unbound reports nothing.
     sign_in_reports: OnceLock<Arc<dyn super::sign_in_reports::AgentSignInReports>>,
     /// Cedar for the gateway usage-limit preference. Unbound refuses the change.
@@ -1335,19 +1351,44 @@ async fn contain_mode_terminal<T>(effect: impl Future<Output = T>) -> Result<T, 
 /// it can authorize cleanup or be joined into a publication.
 /// `terminal_pending_query_is_correlated_before_cleanup_and_publication`.
 fn pending_for(
+    access: OwnerAccess<'_>,
     id: &ConversationId,
     record: &Conversation,
     request: ConversationModeRequest,
 ) -> Result<ConversationModeRequest, ConversationError> {
     if request.conversation_id != *id
         || request.organization_id != *record.organization()
-        || record.owner_person() != Some(&request.initiator_principal_id)
         || request.prior != record.approval_mode()
         || request.state != ConversationModeRequestState::Pending
     {
         return Err(ConversationError::ApprovalModeUncertain);
     }
+    initiator_may_act(
+        access,
+        record,
+        &request.initiator_principal_id,
+        ConversationError::ApprovalModeUncertain,
+    )?;
     Ok(request)
+}
+
+/// A retained request is settled only for someone the policy lets act on the
+/// conversation now, whoever owns it: a transfer keeps a mover's request, and a
+/// row naming a stranger is refused as uncertain.
+fn initiator_may_act(
+    access: OwnerAccess<'_>,
+    record: &Conversation,
+    initiator: &PrincipalId,
+    uncertain: ConversationError,
+) -> Result<(), ConversationError> {
+    match access.admit_to(AccessAction::Act, record, record.organization(), initiator) {
+        Ok(()) => Ok(()),
+        Err(crate::domain::ConversationRefusal::Unavailable) => Err(ConversationError::Metadata),
+        Err(
+            crate::domain::ConversationRefusal::NotFound
+            | crate::domain::ConversationRefusal::Deleted,
+        ) => Err(uncertain),
+    }
 }
 /// What a reader of the gateway log is told about a failed provider opening.
 /// Kept apart from the tracing call so the wording has its own regression.
@@ -1586,6 +1627,7 @@ fn agent_review_entries(
 fn agent_question_entries(
     agent: &Agent,
     snapshot: Option<&SessionSnapshot>,
+    shown: &dyn Fn(Option<&str>) -> bool,
 ) -> Vec<ConversationQuestionEntry> {
     let questions = agent.pending_questions().unwrap_or_default();
     if questions.is_empty() {
@@ -1595,7 +1637,10 @@ fn agent_question_entries(
     for record in snapshot.map_or(&[][..], |snapshot| &snapshot.invocations[..]) {
         for event in &record.events {
             if let ExecutionUpdate::QuestionAsked { id, question } = event.update() {
-                recorded.insert((&record.request.execution_id, id), question);
+                recorded.insert(
+                    (&record.request.execution_id, id),
+                    (question, record.actor.principal_id()),
+                );
             }
         }
     }
@@ -1604,7 +1649,9 @@ fn agent_question_entries(
         .filter(|pending| {
             recorded
                 .get(&(&pending.execution_id, &pending.id))
-                .is_some_and(|asked| **asked == *pending.question)
+                .is_some_and(|(asked, initiator)| {
+                    **asked == *pending.question && shown(Some(initiator))
+                })
         })
         .map(|pending| question_entry(&pending.key(), pending.question.message()))
         .collect()
@@ -1770,6 +1817,9 @@ impl ConversationService {
                 channel_switches: tokio::sync::Mutex::new(()),
                 scheduled_messages: OnceLock::new(),
                 credential_devices: OnceLock::new(),
+                group_closure: OnceLock::new(),
+                owner_moves: Arc::new(tokio::sync::RwLock::new(())),
+                channel_work: OnceLock::new(),
                 telemetry: OnceLock::new(),
                 preference_policy: OnceLock::new(),
                 sign_in_reports: OnceLock::new(),
@@ -1987,18 +2037,21 @@ impl ConversationService {
             }
         };
         let selected_model = configured.provider.identity();
-        let proposed = Conversation::new(
-            id.clone(),
-            caller.owner(),
-            caller.surface_id.clone(),
-            caller.action_id.clone(),
-            requested_at_ms,
-            agent,
-            ConversationModelId::new(selected_model.model_id())
-                .map_err(|_| ConversationError::InvalidInput)?,
-            approval_mode,
-        )
-        .map_err(|_| ConversationError::InvalidInput)?;
+        let proposed_under = |owner: Owner| {
+            Conversation::new(
+                id.clone(),
+                owner,
+                caller.surface_id.clone(),
+                caller.action_id.clone(),
+                requested_at_ms,
+                agent,
+                ConversationModelId::new(selected_model.model_id())
+                    .map_err(|_| ConversationError::InvalidInput)?,
+                approval_mode,
+            )
+            .map(|record| record.with_creator(caller.principal_id.clone()))
+            .map_err(|_| ConversationError::InvalidInput)
+        };
         // Past the cap, an idle agent is let go to make room; only when
         // every live agent is at work is the creation refused.
         let place = loop {
@@ -2029,12 +2082,32 @@ impl ConversationService {
         // and a fence, find this one by its record (`principals`). A repeat of a create
         // that already took effect was answered above, from its record.
         let _principal = service.admit_principal(&caller, None).await?;
+        // A conversation in a channel is the channel owner's, a group's
+        // included, read and written with no owner move in between: a
+        // transfer waits, then finds it in the channel and moves it too.
+        let steady = service.owners_steady().await;
+        let owner = match (channel.as_ref(), service.channel_store()) {
+            (Some(channel), Some(store)) => store
+                .get(channel.id())
+                .await?
+                .map_or_else(|| channel.owner().clone(), |now| now.owner().clone()),
+            (Some(channel), None) => channel.owner().clone(),
+            (None, _) => caller.owner(),
+        };
+        let proposed = proposed_under(owner)?;
+        // Decided on the owner just read, before anything is written: a
+        // channel moved to someone the caller does not reach takes no row.
+        service
+            .access()
+            .admit(&proposed, &caller)
+            .map_err(ConversationError::from)?;
         service.place_in_channel(&id, channel.as_ref()).await?;
         // How its agent talks is fixed now, before it exists.
         service
             .pin_reply_style(&id, &caller, channel.as_ref())
             .await?;
         let outcome = service.inner.metadata.create(proposed.clone()).await?;
+        drop(steady);
         let record = &outcome.conversation;
         validate_target(&id, record)?;
         service.access().admit(record, &caller).map_err(|cause| {
@@ -2058,6 +2131,7 @@ impl ConversationService {
         {
             return Err(ConversationError::Metadata);
         }
+        let record = &outcome.conversation;
         service.reconcile_creation_audit(record).await?;
         if outcome.disposition == super::ConversationCreationDisposition::Existing
             && caller.action_id != record.creation_action()
@@ -2149,12 +2223,12 @@ impl ConversationService {
             .creation_audit
             .record(super::ConversationCreationAuditRecord {
                 conversation_id: record.id().clone(),
-                owner: record.owner().clone(),
+                owner: record.creation_owner().clone(),
                 before: super::ConversationOwnershipState::Absent,
                 after: super::ConversationOwnershipState::Owned,
                 cause: super::ConversationCreationCause::CallerRequested,
                 initiator_principal_id: record
-                    .owner_person()
+                    .creator()
                     .ok_or(ConversationError::Metadata)?
                     .clone(),
                 initiator_surface_id: record.creator_surface().to_owned(),
@@ -2523,11 +2597,11 @@ impl ConversationService {
                                 EnvironmentRef::Here => workspace.clone().map(BackgroundTarget::Local),
                                 _ => None,
                             };
-                            if let (Some(attachments), Some(_), Some(delivery), Some(person)) = (&service.inner.attachments, &opening.hold, &service.inner.input_files, record.owner_person()) {
+                            if let (Some(attachments), Some(_), Some(delivery)) = (&service.inner.attachments, &opening.hold, &service.inner.input_files) {
                                 if let Some(workspace) = workspace {
                                     let local = matches!(opening.terms.environment, nessa_sdk::domain::agent_execution::leases::EnvironmentRef::Here).then(|| delivery.local.clone());
                                     opening.fence.set_input_files(Arc::new(super::ConversationInputFiles::new(
-                                        attachments.clone(), service.inner.file_link_audit.clone(), service.inner.clock.clone(), record.organization().clone(), person.clone(), id.clone(), opening.lease.clone(), workspace, local, opening.fence.input_stop(),
+                                        attachments.clone(), service.inner.file_link_audit.clone(), service.inner.clock.clone(), record.organization().clone(), service.inner.storage.clone(), id.clone(), opening.lease.clone(), workspace, local, opening.fence.input_stop(),
                                             service.inner.input_file_slots.clone(),
                                             delivery.timer.clone(),
                                     )));
@@ -3035,7 +3109,7 @@ impl ConversationService {
         let Some(request) = self.inner.metadata.pending_mode_change(id).await? else {
             return Ok(());
         };
-        let mut request = pending_for(id, &record, request)?;
+        let mut request = pending_for(self.access(), id, &record, request)?;
         if request.prior == request.requested {
             match request.application {
                 None
@@ -3678,7 +3752,9 @@ impl ConversationService {
             view,
             agent_review_entries(&live.agent, committed.snapshot()),
             live.app_reviews.entries(),
-            agent_question_entries(&live.agent, committed.snapshot()),
+            agent_question_entries(&live.agent, committed.snapshot(), &|initiator| {
+                self.ask_is_for(&record, initiator, &caller)
+            }),
         );
         self.check_view_access(&id, &caller).await?;
         let slot = self
@@ -3965,7 +4041,7 @@ impl ConversationService {
         let Some(request) = self.inner.metadata.pending_mode_change(id).await? else {
             return Ok(None);
         };
-        let request = pending_for(id, &record, request)?;
+        let request = pending_for(self.access(), id, &record, request)?;
         let change =
             (request.prior != request.requested).then(|| ConversationApprovalModeChangeView {
                 request_id: request.request_id,
@@ -5024,7 +5100,9 @@ impl ConversationService {
             let _writing = (!auto && writer.is_person()).then(|| service.person_writing(&id));
             let answered = match &origin {
                 Some(origin) if !auto && writer.is_person() => {
-                    service.waiting_ask_answered(&id, origin.as_ref()).await
+                    service
+                        .waiting_ask_answered(&id, origin.as_ref(), &caller)
+                        .await
                 }
                 _ => None,
             };
@@ -5289,17 +5367,42 @@ impl ConversationService {
     ) -> Result<(ConversationList, Option<CatalogueHead>), ConversationError> {
         let _admission = self.admit().await?;
         caller.actor()?;
+        // An owner's own surface also lists what each group they are in
+        // owns; a paired reader lists only its binding owner's.
+        let own = Owner::person(caller.organization_id.clone(), owner.clone());
+        let owners = match reader {
+            Reader::Owner => self.reached_owners(&caller, own)?,
+            _ => vec![own],
+        };
         // One past the bound, so the list can say whether it left any out.
-        let listed = self
-            .inner
-            .listing
-            .list(
-                &Owner::person(caller.organization_id.clone(), owner.clone()),
-                archived,
-                MAX_LISTED_CONVERSATIONS + 1,
-                reader,
-            )
-            .await?;
+        let mut listed = super::ports::ListedConversations::default();
+        for owner in &owners {
+            let part = self
+                .inner
+                .listing
+                .list(owner, archived, MAX_LISTED_CONVERSATIONS + 1, reader)
+                .await?;
+            listed.head = listed.head.or(part.head);
+            listed.unreadable += part.unreadable;
+            listed.conversations.extend(part.conversations);
+        }
+        // One catalogue is already in the listing's order; several are
+        // merged into it: latest first, then by id.
+        if owners.len() > 1 {
+            listed.conversations.sort_by(|left, right| {
+                right
+                    .summary
+                    .updated_at_ms()
+                    .cmp(&left.summary.updated_at_ms())
+                    .then_with(|| {
+                        left.conversation
+                            .id()
+                            .to_string()
+                            .cmp(&right.conversation.id().to_string())
+                    })
+            });
+        }
+        listed.conversations.truncate(MAX_LISTED_CONVERSATIONS + 1);
         let complete =
             listed.unreadable == 0 && listed.conversations.len() <= MAX_LISTED_CONVERSATIONS;
         let head = if matches!(reader, Reader::PairedDevice { .. }) {
@@ -5320,7 +5423,13 @@ impl ConversationService {
         let channels = self.listed_channels(listed_ids(&owned)).await?;
         Ok((
             ConversationList {
-                conversations: list_entries(&owned, &running, &channels, reader),
+                conversations: list_entries(
+                    &owned,
+                    &running,
+                    &channels,
+                    reader,
+                    &self.asks_for_list(&caller),
+                ),
                 complete,
             },
             head,
@@ -5359,43 +5468,93 @@ impl ConversationService {
     ) -> Result<ConversationObservation, ConversationError> {
         let _admission = self.admit().await?;
         caller.actor()?;
-        let cursor = match cursor {
-            None => None,
-            Some(cursor) => Some(ObservationCursor {
-                incarnation: cursor.incarnation,
-                boundary: cursor.boundary,
-                creation: cursor.creation,
-                id: ConversationId::new(&cursor.id).map_err(|_| ConversationError::InvalidInput)?,
-            }),
+        let own = Owner::person(caller.organization_id.clone(), owner.clone());
+        let mut owners = match reader {
+            Reader::Owner => self.reached_owners(&caller, own.clone())?,
+            _ => vec![own.clone()],
+        };
+        owners.sort_by(|left, right| left.subject().cmp(right.subject()));
+        owners.dedup();
+        let (at, position) = match cursor {
+            None => (0, None),
+            Some(cursor) => {
+                let named = cursor
+                    .owner
+                    .clone()
+                    .unwrap_or_else(|| own.subject().clone());
+                match owners.iter().position(|each| each.subject() == &named) {
+                    Some(at) if cursor.boundary == 0 => (at, None),
+                    Some(at) => (
+                        at,
+                        Some(ObservationCursor {
+                            incarnation: cursor.incarnation,
+                            boundary: cursor.boundary,
+                            creation: cursor.creation,
+                            id: ConversationId::new(&cursor.id)
+                                .map_err(|_| ConversationError::InvalidInput)?,
+                        }),
+                    ),
+                    None => (
+                        owners
+                            .iter()
+                            .position(|each| each.subject() > &named)
+                            .unwrap_or(owners.len()),
+                        None,
+                    ),
+                }
+            }
+        };
+        let Some(walked) = owners.get(at) else {
+            return Ok(ConversationObservation {
+                conversations: Vec::new(),
+                complete: true,
+                cursor: None,
+            });
         };
         let observed = self
             .inner
             .listing
-            .observe(
-                &Owner::person(caller.organization_id.clone(), owner.clone()),
-                archived,
-                cursor,
-                reader,
-            )
+            .observe(walked, archived, position, reader)
             .await?;
+        let named = (walked != &own).then(|| walked.subject().clone());
         let ObservedConversations {
             conversations,
             complete,
             cursor,
         } = observed;
+        let next = owners.get(at + 1).filter(|_| complete);
+        let cursor = match (cursor, next) {
+            (Some(cursor), _) => Some(ConversationObservationCursor {
+                incarnation: cursor.incarnation,
+                boundary: cursor.boundary,
+                creation: cursor.creation,
+                id: cursor.id.to_string(),
+                owner: named,
+            }),
+            (None, Some(next)) => Some(ConversationObservationCursor {
+                incarnation: "start".to_owned(),
+                boundary: 0,
+                creation: 0,
+                id: "00000000-0000-0000-0000-000000000000".to_owned(),
+                owner: Some(next.subject().clone()),
+            }),
+            (None, None) => None,
+        };
+        let complete = complete && next.is_none();
         let owned: Vec<ListedConversation> =
             self.admitted_for(conversations, &caller, reader, owner, paired_policy)?;
         let running = self.running_ids(&owned).await;
         let channels = self.listed_channels(listed_ids(&owned)).await?;
         Ok(ConversationObservation {
-            conversations: list_entries(&owned, &running, &channels, reader),
+            conversations: list_entries(
+                &owned,
+                &running,
+                &channels,
+                reader,
+                &self.asks_for_list(&caller),
+            ),
             complete,
-            cursor: cursor.map(|cursor| ConversationObservationCursor {
-                incarnation: cursor.incarnation,
-                boundary: cursor.boundary,
-                creation: cursor.creation,
-                id: cursor.id.to_string(),
-            }),
+            cursor,
         })
     }
     /// Whether `caller` may list the catalogue `owner` holds. Cedar's
@@ -5434,6 +5593,7 @@ impl ConversationService {
                 // A replica is not a local thread, so who created it is not
                 // what this read asks.
                 created_by: None,
+                asked_of: None,
             },
         )
     }
@@ -5466,6 +5626,66 @@ impl ConversationService {
     /// The access policy, as every command's admission asks it.
     fn access(&self) -> OwnerAccess<'_> {
         OwnerAccess::new(self.inner.access_policy.as_ref())
+    }
+
+    /// Whether a question on `record` asked of `asked_of` is `caller`'s, as
+    /// the policy decides (`ask.answer`). One that cannot be decided is not
+    /// shown.
+    pub(super) fn ask_is_for(
+        &self,
+        record: &Conversation,
+        asked_of: Option<&str>,
+        caller: &ConversationCaller,
+    ) -> bool {
+        self.access()
+            .ask_is_for(record, asked_of, caller)
+            .unwrap_or(false)
+    }
+
+    /// [`Self::ask_is_for`] for a question the live turn `execution`
+    /// asked, its asker read from the session's record of that turn.
+    async fn live_ask_is_for(
+        &self,
+        id: &ConversationId,
+        live: &LiveConversation,
+        execution: &ExecutionId,
+        caller: &ConversationCaller,
+    ) -> Result<bool, ConversationError> {
+        let record = load_conversation(self.inner.metadata.as_ref(), id)
+            .await?
+            .ok_or(ConversationError::NotFound)?;
+        let snapshot = live.agent.session_manager().snapshot().await;
+        let initiator = snapshot.as_ref().and_then(|snapshot| {
+            snapshot
+                .invocations
+                .iter()
+                .find(|invocation| &invocation.request.execution_id == execution)
+                .map(|invocation| invocation.actor.principal_id())
+        });
+        Ok(self.ask_is_for(&record, initiator, caller))
+    }
+
+    /// [`Self::ask_is_for`] over the rows of one list, each distinct
+    /// question decided once.
+    fn asks_for_list<'c>(
+        &'c self,
+        caller: &'c ConversationCaller,
+    ) -> impl Fn(&Conversation, Option<&str>) -> bool + 'c {
+        let decided = std::cell::RefCell::new(HashMap::new());
+        move |record: &Conversation, asked_of: Option<&str>| {
+            let key = (
+                record.owner().clone(),
+                record.app_namespace().clone(),
+                record.deletion().is_some(),
+                asked_of.map(str::to_owned),
+            );
+            if let Some(known) = decided.borrow().get(&key) {
+                return *known;
+            }
+            let known = self.ask_is_for(record, asked_of, caller);
+            decided.borrow_mut().insert(key, known);
+            known
+        }
     }
     /// The listed conversations `caller` may act on, in order: a listing is
     /// an index, and each row it found is admitted again here, rows that
@@ -5542,7 +5762,7 @@ impl ConversationService {
         let mut turns = HashMap::new();
         for (id, live) in live {
             if let Some(snapshot) = live.agent.session_manager().snapshot().await {
-                let questions = agent_question_entries(&live.agent, Some(&snapshot));
+                let questions = agent_question_entries(&live.agent, Some(&snapshot), &|_| true);
                 turns.insert(
                     id,
                     LiveTurn {
@@ -5751,6 +5971,12 @@ impl ConversationService {
                 })
                 .transpose()?;
             let live = service.resolve_holding_reviews(&id, &caller).await?;
+            if !service
+                .live_ask_is_for(&id, &live, &execution_id, &caller)
+                .await?
+            {
+                return Err(ConversationError::NotFound);
+            }
             // Only the question the person was shown: one asked again under
             // the same identities has a key of its own, and the agent that
             // holds it refuses another as stale.
@@ -5926,13 +6152,20 @@ impl ConversationService {
         let Some(live) = self.live_now(&id, &caller).await? else {
             return Err(stale());
         };
-        live.agent
+        let pending = live
+            .agent
             .pending_questions()
             .unwrap_or_default()
-            .iter()
+            .into_iter()
             .find(|pending| pending.key() == question)
-            .map(agent_question)
-            .ok_or_else(stale)
+            .ok_or_else(stale)?;
+        if !self
+            .live_ask_is_for(&id, &live, &pending.execution_id, &caller)
+            .await?
+        {
+            return Err(stale());
+        }
+        Ok(agent_question(&pending))
     }
     /// One range of all the waiting question a view lists under `question`
     /// asks: the UTF-8 JSON of its [`ConversationQuestion`], from the
@@ -8382,6 +8615,7 @@ fn list_entries(
     turns: &HashMap<ConversationId, LiveTurn>,
     channels: &HashMap<ConversationId, crate::domain::ChannelId>,
     reader: &Reader,
+    asks_for: &dyn Fn(&Conversation, Option<&str>) -> bool,
 ) -> Vec<ConversationListEntry> {
     // An agent asks its owner: a device a conversation is shared with sees
     // the conversation, not the question
@@ -8394,6 +8628,13 @@ fn list_entries(
                 .get(listed.conversation.id())
                 .cloned()
                 .unwrap_or_default();
+            let questions = owners
+                && !turn.questions.is_empty()
+                && asks_for(&listed.conversation, turn.initiator.as_deref());
+            let ask = listed
+                .summary
+                .ask()
+                .filter(|ask| owners && asks_for(&listed.conversation, ask.asked_of.as_deref()));
             ConversationListEntry {
                 conversation_id: listed.conversation.id().to_string(),
                 title: listed
@@ -8409,12 +8650,16 @@ fn list_entries(
                 running: turn.running,
                 running_since_ms: turn.running.then_some(turn.since_ms).flatten(),
                 plan: turn.plan,
-                questions: if owners { turn.questions } else { Vec::new() },
+                questions: if questions {
+                    turn.questions
+                } else {
+                    Vec::new()
+                },
                 archived: listed.summary.archived(),
                 channel_id: channels
                     .get(listed.conversation.id())
                     .map(|channel| channel.as_str().to_owned()),
-                ask: owners.then(|| listed.summary.ask().cloned()).flatten(),
+                ask: ask.cloned(),
             }
         })
         .collect()
@@ -8429,6 +8674,8 @@ struct LiveTurn {
     since_ms: Option<u64>,
     plan: Option<ListedPlan>,
     questions: Vec<ConversationQuestionEntry>,
+    /// Who started that turn: whom its questions are for.
+    initiator: Option<String>,
 }
 
 fn live_turn(snapshot: &SessionSnapshot) -> LiveTurn {
@@ -8458,6 +8705,7 @@ fn live_turn(snapshot: &SessionSnapshot) -> LiveTurn {
         since_ms: running_edge.and_then(|edge| edge.at_ms),
         plan,
         questions: Vec::new(),
+        initiator: Some(turn.actor.principal_id().to_owned()),
     }
 }
 

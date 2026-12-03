@@ -1,0 +1,245 @@
+import type { GatewayConnectionState } from "./gateway-id"
+
+export type SshHostAction = "add" | "update" | "remove"
+
+export interface HostListing {
+  readonly name: string
+  readonly resolves?: string
+}
+
+export interface SshRegistration {
+  readonly id: string
+  readonly sshAlias: string
+  readonly gatewayId: string
+  readonly buildVersion: string
+  readonly localPort: number
+}
+
+export type SshForwardPhase =
+  | "idle"
+  | "starting"
+  | "up"
+  | "lost"
+  | "backoff"
+  | "needsAuth"
+  | "unreachable"
+  | "removing"
+  | "removed"
+
+export interface SshForwardView {
+  readonly forward: number
+  readonly seq: number
+  readonly gatewayId: string
+  readonly sshAlias: string
+  readonly port: number
+  readonly phase: SshForwardPhase
+  readonly generation: number
+  readonly fails: number
+  readonly detail: string | null
+}
+
+export type SshHostRun =
+  | { readonly kind: "running"; readonly action: SshHostAction }
+  | {
+      readonly kind: "failed"
+      readonly action: SshHostAction | "open"
+      readonly detail: string
+    }
+
+export type SshHostButton = "add" | "addAgain" | "update" | "open" | "retry" | "remove"
+
+export interface SshHostRow {
+  readonly alias: string
+  readonly added: boolean
+  readonly gatewayId?: string
+  readonly detail: string
+  readonly command?: string
+  readonly buttons: readonly SshHostButton[]
+  readonly updateTo?: string
+  readonly busy?: SshHostAction
+}
+
+export function newerForward(
+  held: SshForwardView | undefined,
+  incoming: SshForwardView,
+): SshForwardView {
+  if (!held || held.gatewayId !== incoming.gatewayId) return incoming
+  if (incoming.forward !== held.forward)
+    return incoming.forward > held.forward ? incoming : held
+  return incoming.seq > held.seq ? incoming : held
+}
+
+export function heldForwards(
+  reports: ReadonlyMap<string, SshForwardView>,
+  answer: readonly SshForwardView[],
+): Map<string, SshForwardView> {
+  const next = new Map<string, SshForwardView>()
+  for (const view of answer) {
+    next.set(view.gatewayId, newerForward(reports.get(view.gatewayId), view))
+  }
+  return next
+}
+
+export function olderVersion(version: string, than: string): boolean {
+  const parse = (text: string) => {
+    const [core = "", pre] = text.trim().replace(/^v/, "").split("-", 2)
+    const parts = core.split(".").map((part) => Number.parseInt(part, 10))
+    return { parts, pre }
+  }
+  const a = parse(version)
+  const b = parse(than)
+  if (a.parts.some(Number.isNaN) || b.parts.some(Number.isNaN)) return false
+  for (let index = 0; index < Math.max(a.parts.length, b.parts.length); index += 1) {
+    const left = a.parts[index] ?? 0
+    const right = b.parts[index] ?? 0
+    if (left !== right) return left < right
+  }
+  if (a.pre !== undefined && b.pre === undefined) return true
+  if (a.pre === undefined || b.pre === undefined) return false
+  return a.pre < b.pre
+}
+
+const busyWords: Record<SshHostAction, (alias: string, version?: string) => string> = {
+  add: () => "Installing Nessa…",
+  update: (_alias, version) => (version ? `Updating to ${version}…` : "Updating…"),
+  remove: () => "Removing…",
+}
+
+const failedWords: Record<SshHostAction | "open", string> = {
+  open: "Could not open",
+  add: "Could not add",
+  update: "Could not update",
+  remove: "Could not remove",
+}
+
+export interface SshHostRowsInput {
+  readonly listing: readonly HostListing[]
+  readonly registrations: readonly SshRegistration[]
+  readonly forwards: ReadonlyMap<string, SshForwardView>
+  readonly statuses: ReadonlyMap<string, GatewayConnectionState>
+  readonly runs: ReadonlyMap<string, SshHostRun>
+  readonly appVersion?: string
+}
+
+function joined(...parts: (string | undefined)[]): string {
+  return parts.filter((part): part is string => Boolean(part)).join(" · ")
+}
+
+function rowOf(
+  host: HostListing,
+  gateway: SshRegistration | undefined,
+  input: SshHostRowsInput,
+): SshHostRow {
+  const run = input.runs.get(host.name)
+  const where = host.resolves
+  if (run?.kind === "running") {
+    return {
+      alias: host.name,
+      added: Boolean(gateway),
+      gatewayId: gateway?.gatewayId,
+      detail: joined(where, busyWords[run.action](host.name, input.appVersion)),
+      buttons: [],
+      busy: run.action,
+    }
+  }
+  const failed =
+    run?.kind === "failed" ? `${failedWords[run.action]}: ${run.detail}` : undefined
+  if (!gateway) {
+    return {
+      alias: host.name,
+      added: false,
+      detail: joined(where, failed),
+      buttons: ["add"],
+    }
+  }
+  const base = { alias: host.name, added: true, gatewayId: gateway.gatewayId }
+  const status = input.statuses.get(gateway.gatewayId)
+  if (status === "auth-refused" || status === "refused") {
+    return {
+      ...base,
+      detail: joined(
+        where,
+        failed ??
+          (status === "refused"
+            ? "Another Nessa answers there now. Add it again."
+            : "Nessa there was reinstalled and no longer knows this Mac. Add it again."),
+      ),
+      buttons: ["addAgain", "remove"],
+    }
+  }
+  const forward = input.forwards.get(gateway.gatewayId)
+  if (forward?.phase === "needsAuth") {
+    return {
+      ...base,
+      detail: joined(where, failed, "Needs you to sign in: run"),
+      command: `ssh ${host.name}`,
+      buttons: ["retry", "remove"],
+    }
+  }
+  if (forward?.phase === "unreachable") {
+    return {
+      ...base,
+      detail: joined(where, failed, `Not reachable after ${forward.fails} tries`),
+      buttons: ["retry", "remove"],
+    }
+  }
+  if (forward?.phase === "up" && status === "connected") {
+    const updateTo =
+      input.appVersion && olderVersion(gateway.buildVersion, input.appVersion)
+        ? input.appVersion
+        : undefined
+    return {
+      ...base,
+      detail: joined(
+        where,
+        failed,
+        "Connected",
+        updateTo
+          ? `Nessa ${gateway.buildVersion}, ${updateTo} is out`
+          : `Nessa ${gateway.buildVersion}`,
+      ),
+      buttons: updateTo ? ["update", "open", "remove"] : ["open", "remove"],
+      ...(updateTo ? { updateTo } : {}),
+    }
+  }
+  return { ...base, detail: joined(where, failed, "Connecting…"), buttons: ["remove"] }
+}
+
+export function sshHostRows(input: SshHostRowsInput): readonly SshHostRow[] {
+  const added = new Map(input.registrations.map((each) => [each.sshAlias, each]))
+  const named = new Set(input.listing.map((host) => host.name))
+  return [
+    ...input.listing.map((host) => rowOf(host, added.get(host.name), input)),
+    ...input.registrations
+      .filter((each) => !named.has(each.sshAlias))
+      .map((each) => rowOf({ name: each.sshAlias }, each, input)),
+  ]
+}
+
+export function readHostListing(receipt: unknown): readonly HostListing[] {
+  if (typeof receipt !== "object" || receipt === null) return []
+  const hosts = (receipt as { hosts?: unknown }).hosts
+  if (!Array.isArray(hosts)) return []
+  const listed: HostListing[] = []
+  for (const host of hosts) {
+    if (typeof host !== "object" || host === null) continue
+    const { name, resolves } = host as Record<string, unknown>
+    if (typeof name !== "string" || name === "") continue
+    listed.push(
+      typeof resolves === "string" && resolves !== "" ? { name, resolves } : { name },
+    )
+  }
+  return listed
+}
+
+export function refusalOf(receipt: unknown): string | undefined {
+  if (typeof receipt !== "object" || receipt === null) return "No answer"
+  const body = receipt as Record<string, unknown>
+  if (body.ok === true) return undefined
+  const detail =
+    typeof body.detail === "string" && body.detail !== "" ? body.detail : undefined
+  const advice =
+    typeof body.advice === "string" && body.advice !== "" ? body.advice : undefined
+  const refusal = typeof body.refusal === "string" ? body.refusal : "refused"
+  return detail ?? advice ?? refusal
+}

@@ -823,6 +823,7 @@ policy: &nessa_auth::adapters::cedar::CedarPolicyEvaluator::new().unwrap(),
             nessa_protocol::conversation::domain::ConversationId::new(id).unwrap();
         asks.ask_owner(
             &conversation,
+            &nessa_auth::domain::PrincipalId::new("owner").unwrap(),
             OwnerAsk {
                 ask_id: "0123456789abcdef0123456789abcdef".into(),
                 question: "Ship it?".into(),
@@ -852,6 +853,7 @@ policy: &nessa_auth::adapters::cedar::CedarPolicyEvaluator::new().unwrap(),
                 auto_pick: Some(AutoPick::Allowed),
                 background: None,
                 steps: Vec::new(),
+                asked_of: None,
             },
         )
         .await

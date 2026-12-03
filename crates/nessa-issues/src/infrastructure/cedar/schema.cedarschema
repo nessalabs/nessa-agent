@@ -1,6 +1,7 @@
 namespace NessaIssues {
     // Who owns an issue: `person:<id>` or `group:<id>`, inside one
-    // organization. A person is a member of their own owner.
+    // organization. A person is a member of their own owner and of every
+    // group in their closure.
     entity Owner;
     entity Person in [Owner] {
         organization: String
@@ -18,6 +19,11 @@ namespace NessaIssues {
             role: String,
             closed: Bool
         }
+    };
+    action "use" appliesTo {
+        principal: Person,
+        resource: Issue,
+        context: {}
     };
     action "readGithub" appliesTo {
         principal: [Person, Thread],

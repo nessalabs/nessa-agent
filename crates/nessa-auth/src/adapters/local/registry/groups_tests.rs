@@ -156,6 +156,13 @@ impl GroupResources for Owns {
     }
 }
 
+struct CannotTell;
+impl GroupResources for CannotTell {
+    fn owns_any(&self, _: &Owner) -> Result<bool, AccessError> {
+        Err(AccessError::Unavailable)
+    }
+}
+
 #[test]
 fn a_group_that_owns_work_or_has_children_is_not_deleted() {
     let directory = tempfile::tempdir().unwrap();
@@ -176,6 +183,17 @@ fn a_group_that_owns_work_or_has_children_is_not_deleted() {
             std::slice::from_ref(&owns),
         ),
         Err(GroupAdminError::Refused(GroupRefusal::OwnsResources))
+    );
+    let unchecked: Arc<dyn GroupResources> = Arc::new(CannotTell);
+    assert_eq!(
+        change_with(
+            &store,
+            revision,
+            GroupChange::Delete { id: id("web") },
+            &[unchecked],
+        ),
+        Err(GroupAdminError::Unavailable),
+        "a store that cannot answer keeps the group"
     );
     let nothing: Arc<dyn GroupResources> = Arc::new(Owns(Mutex::new(vec![])));
     let revision = change_with(

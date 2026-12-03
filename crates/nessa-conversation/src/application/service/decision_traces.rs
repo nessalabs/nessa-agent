@@ -295,6 +295,7 @@ mod tests {
             auto_pick: Some(AutoPick::Allowed),
             background: None,
             steps: Vec::new(),
+            asked_of: None,
         }
     }
 

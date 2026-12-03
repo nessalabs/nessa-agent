@@ -1,0 +1,166 @@
+import { css } from "../lib/selectors.mjs"
+import { demoPlan, demoSpec } from "../lib/demo-plan.mjs"
+import { join } from "node:path"
+import { log } from "../lib/cli.mjs"
+import { openStressConversation } from "../lib/stress-conversation.mjs"
+import { seedChat } from "../lib/demo-seed.mjs"
+import { waitFor } from "../lib/gateway-stack.mjs"
+import { backToMain } from "../lib/stress-shared.mjs"
+
+export const LONG_CHAT_TURNS = 40
+
+export const plan = {
+  knob: "longChats",
+  default: 1,
+  what: `chats of ${LONG_CHAT_TURNS} demo turns (code, tool runs, diffs, plans, a table) scrolled back to their first turn and returned to the latest in the window: every turn shows once and in order, the reader's place holds as earlier turns load above it, a diff opens to its changes, and Jump to Latest lands on the newest turn`,
+  after: 320,
+}
+
+const FIRST_LINE = (text) => text.split("\n")[0]
+
+function watchPlace({ transcript, message }) {
+  const watched = { moves: [], last: null, on: true }
+  window.__longChatPlace = watched
+  const tick = () => {
+    if (!watched.on) return
+    const scroller = document.querySelector(transcript)
+    if (scroller) {
+      const held = watched.last
+      if (
+        held &&
+        held.element.isConnected &&
+        Math.abs(scroller.scrollTop - held.scroll) < 1
+      ) {
+        const top = held.element.getBoundingClientRect().top
+        if (Math.abs(top - held.top) > 2) watched.moves.push(Math.round(top - held.top))
+      }
+      const box = scroller.getBoundingClientRect()
+      const under = document
+        .elementFromPoint(box.left + box.width / 2, box.top + 8)
+        ?.closest(message)
+      watched.last = under
+        ? {
+            element: under,
+            top: under.getBoundingClientRect().top,
+            scroll: scroller.scrollTop,
+          }
+        : null
+    }
+    requestAnimationFrame(tick)
+  }
+  requestAnimationFrame(tick)
+}
+
+function stopWatching() {
+  const watched = window.__longChatPlace
+  delete window.__longChatPlace
+  if (!watched) return []
+  watched.on = false
+  return watched.moves
+}
+
+const userLines = (transcript) =>
+  transcript
+    .locator(`${css.message}[data-role="user"]`)
+    .evaluateAll((nodes) => nodes.map((node) => node.innerText.trim().split("\n")[0]))
+
+export default async function longChatStep(run, step, failures) {
+  const spec = demoSpec({
+    size: "small",
+    seed: (run.knobs.seed + step.index) >>> 0,
+    projects: 0,
+    loose: 0,
+    longTurns: LONG_CHAT_TURNS,
+  })
+  const chat = {
+    ...demoPlan(spec).long,
+    title: `Long chat r${step.index} s${run.knobs.seed}`,
+    agent: run.stack.agent,
+  }
+  const seeded = await seedChat(run.client, chat)
+  run.checked.push(seeded.conversationId)
+  const page = run.page
+  await openStressConversation(page, seeded.conversationId, chat.title)
+  const transcript = page.locator(css.transcript).first()
+  const newest = FIRST_LINE(chat.prompts.at(-1).text)
+  const opened = await waitFor(
+    async () => (await userLines(transcript)).at(-1) === newest,
+    20_000,
+  )
+  if (!opened) {
+    failures.push("the long chat did not open on its newest turn")
+    return
+  }
+  if (!(await transcript.locator(css.historyEarlier).count()))
+    failures.push(
+      `the long chat of ${LONG_CHAT_TURNS} turns showed no earlier turns to load`,
+    )
+  await page.evaluate(watchPlace, { transcript: css.transcript, message: css.message })
+  let atTop = false
+  let moves
+  try {
+    const box = await transcript.boundingBox()
+    if (box) {
+      await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
+      atTop = await waitFor(async () => {
+        await page.mouse.wheel(0, -20_000)
+        return transcript.evaluate(
+          (element, earlier) => !element.querySelector(earlier) && element.scrollTop < 1,
+          css.historyEarlier,
+        )
+      }, 60_000)
+    }
+  } finally {
+    moves = await page.evaluate(stopWatching)
+  }
+  if (!atTop) failures.push("wheeling up never reached the long chat's first turn")
+  if (moves.length)
+    failures.push(
+      `the message under the top edge moved ${JSON.stringify(moves.slice(0, 5))} px while the scroll stood still`,
+    )
+  const shown = await userLines(transcript)
+  const sent = chat.prompts.map((each) => FIRST_LINE(each.text))
+  const missing = sent.filter((text) => !shown.includes(text))
+  const order = shown.filter((line) => sent.includes(line))
+  if (missing.length)
+    failures.push(
+      `${missing.length} sent turns never showed, first ${JSON.stringify(missing[0])}`,
+    )
+  if (order.length !== sent.length || order.some((line, at) => line !== sent[at]))
+    failures.push(
+      `the long chat shows ${order.length} turns, not the ${sent.length} sent once each in order`,
+    )
+  const diffTurn = chat.prompts.find((each) => each.kind === "diff")
+  if (diffTurn) {
+    const reply = transcript
+      .locator(`${css.message}[data-role="agent"]`)
+      .filter({ hasText: FIRST_LINE(diffTurn.text) })
+      .first()
+    await reply.scrollIntoViewIfNeeded()
+    const trace = reply.locator('[data-slot="tool-trace"]')
+    await trace.locator('[data-slot="tool-trace-line"]').first().click()
+    await trace.getByText("Edit src/compute.ts").first().click()
+    const changed = await waitFor(
+      async () => /\+16\s*-16/.test(await reply.innerText()),
+      10_000,
+    )
+    if (!changed) failures.push("the diff turn's edit did not open to its changed lines")
+    if (run.evidence)
+      await reply.screenshot({
+        path: join(run.evidence, `long-chat-diff-r${step.index}.png`),
+      })
+  }
+  await page.getByRole("button", { name: "Jump to Latest" }).first().click()
+  const latest = await waitFor(
+    () =>
+      transcript.evaluate(
+        (element) => element.scrollHeight - element.scrollTop - element.clientHeight < 2,
+      ),
+    15_000,
+  )
+  if (!latest) failures.push("Jump to Latest did not land at the long chat's end")
+  await backToMain(run)
+  log(
+    `long chat: ${seeded.turns} turns, ${shown.length} shown after wheeling to the top, ${moves.length} place moves`,
+  )
+}

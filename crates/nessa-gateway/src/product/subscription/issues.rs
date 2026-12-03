@@ -91,7 +91,12 @@ pub(super) async fn run(run: Run, mut pages: mpsc::Receiver<PageAsk>) {
         reply_by,
         ..
     } = run;
-    let Target::Issues { project, after } = target else {
+    let Target::Issues {
+        project,
+        after,
+        owner,
+    } = target
+    else {
         return;
     };
     let refuse = |code: &str, slot: Arc<OwnedSemaphorePermit>| {
@@ -108,11 +113,9 @@ pub(super) async fn run(run: Run, mut pages: mpsc::Receiver<PageAsk>) {
     let Ok(project) = project.as_deref().map(ProjectId::new).transpose() else {
         return refuse(IssueErrorCode::InvalidRequest.as_str(), slot);
     };
-    let context = session.context();
-    let owner = Owner::person(
-        context.organization_id().clone(),
-        context.principal_id().clone(),
-    );
+    let Some(owner) = super::super::issues::requested_owner(&session, owner.as_ref()) else {
+        return refuse(IssueErrorCode::InvalidRequest.as_str(), slot);
+    };
     let mut feed = Feed {
         state,
         session,
@@ -241,10 +244,19 @@ impl Feed {
         let current = admit_now(&self.state, &self.session, product_method::ISSUE_SUBSCRIBE)
             .await
             .map_err(|code| Stop::Refused(code.to_owned()))?;
+        match super::super::issues::board_allowed(&self.service, &current, &self.owner) {
+            Ok(true) => {}
+            Ok(false) => {
+                return Err(Stop::Refused(
+                    IssueErrorCode::IssueNotPermitted.as_str().to_owned(),
+                ))
+            }
+            Err(_) => return Err(Stop::SourceClosed),
+        }
         let Some(project) = &self.project else {
             return Ok(current);
         };
-        match project_allowed(&self.state, &current, request, project).await {
+        match project_allowed(&self.state, &current, request, &self.owner, project).await {
             Ok(true) => Ok(current),
             Ok(false) => Err(Stop::Refused(
                 IssueErrorCode::IssueNotPermitted.as_str().to_owned(),
@@ -269,7 +281,7 @@ impl Feed {
         if let Some(known) = seen.get(project) {
             return Ok(*known);
         }
-        let known = project_allowed(&self.state, current, request, project)
+        let known = project_allowed(&self.state, current, request, &self.owner, project)
             .await
             .map_err(|_| Stop::SourceClosed)?;
         seen.insert(project.clone(), known);

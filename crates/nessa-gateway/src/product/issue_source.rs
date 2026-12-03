@@ -68,7 +68,14 @@ impl Call<'_> {
     }
 
     async fn admitted(&self, project: &ProjectId) -> Result<bool, wire::IssueErrorCode> {
-        super::issues::project_allowed(self.state, self.session, &self.frame.id, project).await
+        super::issues::project_allowed(
+            self.state,
+            self.session,
+            &self.frame.id,
+            self.owner,
+            project,
+        )
+        .await
     }
 
     async fn project(&self, id: &str) -> Result<ProjectId, wire::IssueErrorCode> {
@@ -222,6 +229,7 @@ pub(super) enum CreateRefused {
 pub(super) async fn create_channel(
     state: &ProductRouteState,
     caller: crate::conversation::application::ConversationCaller,
+    owner: Owner,
     request_id: String,
     request: crate::conversation::domain::ChannelRequest,
     issues: Option<&wire::IssueSource>,
@@ -248,15 +256,14 @@ pub(super) async fn create_channel(
         .issues
         .as_ref()
         .and_then(|service| service.sources().cloned());
-    let owner = Owner::person(caller.organization_id.clone(), caller.principal_id.clone());
-    let id = ConversationService::channel_id(&caller, &request_id);
+    let id = ConversationService::channel_id(&owner, &request_id);
     let project = ProjectId::new(id.as_str()).map_err(|_| CreateRefused::Invalid)?;
     let _making = match &sources {
         Some(sources) => Some(sources.making(owner.clone(), project.clone()).await),
         None => None,
     };
     let retry = conversations
-        .channel_by_request(&caller, &request_id)
+        .channel_by_request(&owner, &request_id)
         .await
         .map_err(CreateRefused::Channel)?
         .is_some();
@@ -274,7 +281,7 @@ pub(super) async fn create_channel(
         _ => None,
     };
     let channel = match conversations
-        .create_channel(caller, request_id, request)
+        .create_channel(caller, owner.clone(), request_id, request)
         .await
     {
         Ok(channel) => channel,

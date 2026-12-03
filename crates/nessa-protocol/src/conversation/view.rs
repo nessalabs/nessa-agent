@@ -812,6 +812,9 @@ pub struct ConversationObservationCursor {
     pub boundary: u64,
     pub creation: u64,
     pub id: String,
+    /// Whose catalogue the pass is in. `None` is the caller's own. With a
+    /// boundary of 0 the pass has not begun that owner's catalogue.
+    pub owner: Option<nessa_auth::domain::OwnerRef>,
 }
 /// One conversation as a row in a list of them: what it is called, the last
 /// thing said in it, and when. The product boundary maps it to the wire.
@@ -920,6 +923,10 @@ pub struct OwnerAsk {
     /// What the agent did to get to the question, one line each, in order.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub steps: Vec<String>,
+    /// The person it is for: who started the turn that asked it. Kept for
+    /// every ask, so it stays theirs when the conversation moves to a group.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub asked_of: Option<String>,
 }
 
 /// Whether an ask may be answered with its recommended choice when nobody
@@ -1083,6 +1090,7 @@ impl RaisedAccess {
             auto_pick: None,
             background: None,
             steps: Vec::new(),
+            asked_of: None,
         }
     }
 }
@@ -1261,6 +1269,7 @@ impl OwnerAsk {
         if let Some(access) = self.access {
             let mut written = access.ask(self.ask_id.clone(), self.reason.clone());
             written.asked_at_ms = self.asked_at_ms;
+            written.asked_of = self.asked_of.clone();
             if written != *self {
                 return Err(OwnerAskRefusal::Access);
             }

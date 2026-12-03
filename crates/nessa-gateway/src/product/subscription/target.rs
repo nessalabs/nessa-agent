@@ -28,7 +28,7 @@ use crate::product::{
 };
 use crate::timer::clock;
 use nessa_auth::application::session::AuthenticatedSession;
-use nessa_auth::domain::{Owner, PrincipalId};
+use nessa_auth::domain::Owner;
 use nessa_projection::CommittedCursor;
 use nessa_protocol::conversation::domain::ConversationId;
 use nessa_protocol::product::generated::{
@@ -154,6 +154,9 @@ pub(in crate::product) enum Target {
     Issues {
         project: Option<String>,
         after: Option<nessa_issues::application::IssueCursor>,
+        /// Whose issues, as the request named them: kind and id. `None`
+        /// is the caller's own.
+        owner: Option<(String, String)>,
     },
 }
 
@@ -183,7 +186,14 @@ impl Target {
             // One grant subscription is the connection's capacity, checked
             // before this, so a second is not reported as a duplicate.
             (Self::Grants { .. }, Self::Grants { .. }) => false,
-            (Self::Issues { project, .. }, Self::Issues { project: other, .. }) => project == other,
+            (
+                Self::Issues { project, owner, .. },
+                Self::Issues {
+                    project: other,
+                    owner: other_owner,
+                    ..
+                },
+            ) => project == other && owner == other_owner,
             _ => false,
         }
     }
@@ -217,7 +227,11 @@ impl Target {
 /// A source a target does not follow is `None`, and never wakes it.
 pub(super) struct Sources {
     records: Option<CommittedChangeWatch>,
-    catalogue: Option<CatalogueChangeWatch>,
+    /// The owner's catalogue and, for a person's own list, each catalogue
+    /// of a group in their closure, read again after every wake.
+    catalogue: Vec<CatalogueChangeWatch>,
+    /// Whose catalogues `catalogue` watches, in the same order.
+    catalogue_owners: Vec<Owner>,
     live: Option<watch::Receiver<u64>>,
     /// The native hooks choice's commands, for the agent catalog.
     hooks: Option<watch::Receiver<u64>>,
@@ -245,12 +259,34 @@ struct Drained {
 }
 
 impl Sources {
+    /// A list's catalogue watches again, for the owners the person reaches
+    /// now: a group they joined since is watched from here on, and one they
+    /// left is not. Unchanged owners keep their watches.
+    pub(super) fn rewatch(
+        &mut self,
+        state: &ProductRouteState,
+        service: Option<&ConversationService>,
+        session: &AuthenticatedSession,
+        target: &Target,
+        scope: Option<&read_access::CatalogueReader>,
+    ) -> Result<(), String> {
+        if !matches!(target, Target::List { .. }) {
+            return Ok(());
+        }
+        let fresh = Self::register(state, service, session, target, scope)?;
+        if fresh.catalogue_owners != self.catalogue_owners {
+            self.catalogue = fresh.catalogue;
+            self.catalogue_owners = fresh.catalogue_owners;
+        }
+        Ok(())
+    }
+
     pub(super) fn register(
         state: &ProductRouteState,
         service: Option<&ConversationService>,
         session: &AuthenticatedSession,
         target: &Target,
-        catalogue_owner: Option<&PrincipalId>,
+        scope: Option<&read_access::CatalogueReader>,
     ) -> Result<Self, String> {
         let unavailable = || code_of(&ConversationError::Unavailable);
         let records = || state.reads.record_watches.as_ref().ok_or_else(unavailable);
@@ -258,14 +294,16 @@ impl Sources {
         Ok(match target {
             Target::Events { conversation, .. } => Self {
                 records: Some(records()?.watch(conversation).map_err(closed)?),
-                catalogue: None,
+                catalogue: Vec::new(),
+                catalogue_owners: Vec::new(),
                 live: None,
                 hooks: None,
                 shared_chats: None,
             },
             Target::View { conversation, .. } => Self {
                 records: Some(records()?.watch(conversation).map_err(closed)?),
-                catalogue: None,
+                catalogue: Vec::new(),
+                catalogue_owners: Vec::new(),
                 // A view also shows what is live and not a record.
                 live: Some(
                     service
@@ -283,20 +321,36 @@ impl Sources {
             },
             Target::List { .. } => {
                 let owner = caller(session, String::new());
-                let catalogue = state
+                let watches = state
                     .reads
                     .catalogue_watches
                     .as_ref()
-                    .ok_or_else(unavailable)?
-                    .watch(&Owner::person(
-                        owner.organization_id.clone(),
-                        catalogue_owner.unwrap_or(&owner.principal_id).clone(),
-                    ));
+                    .ok_or_else(unavailable)?;
+                let first = Owner::person(
+                    owner.organization_id.clone(),
+                    scope
+                        .map_or(&owner.principal_id, |scope| &scope.owner)
+                        .clone(),
+                );
+                let reaches_groups = scope.is_none_or(|scope| {
+                    matches!(
+                        scope.reader,
+                        crate::conversation::application::Reader::Owner
+                    )
+                });
+                let owners = match service {
+                    Some(service) if reaches_groups => service
+                        .reached_catalogues(&owner, first)
+                        .map_err(|error| code_of(&error))?,
+                    _ => vec![first],
+                };
+                let catalogue = owners.iter().map(|owner| watches.watch(owner)).collect();
                 Self {
+                    catalogue_owners: owners,
                     // A list row's `running` follows a turn's commits, which
                     // change no summary (row L2).
                     records: Some(records()?.watch_any().map_err(closed)?),
-                    catalogue: Some(catalogue),
+                    catalogue,
                     live: None,
                     hooks: None,
                     shared_chats: state
@@ -311,14 +365,16 @@ impl Sources {
             // frame is its last (row AC1).
             Target::Agents => Self {
                 records: None,
-                catalogue: None,
+                catalogue: Vec::new(),
+                catalogue_owners: Vec::new(),
                 live: None,
                 hooks: state.native_hooks_changes(),
                 shared_chats: None,
             },
             Target::Grants { .. } | Target::Issues { .. } => Self {
                 records: None,
-                catalogue: None,
+                catalogue: Vec::new(),
+                catalogue_owners: Vec::new(),
                 live: None,
                 hooks: None,
                 shared_chats: None,
@@ -353,10 +409,14 @@ impl Sources {
             }
         };
         let catalogue = async {
-            match self.catalogue.as_mut() {
-                Some(catalogue) => catalogue.changed().await,
-                None => std::future::pending().await,
+            if self.catalogue.is_empty() {
+                return std::future::pending().await;
             }
+            let waits = self
+                .catalogue
+                .iter_mut()
+                .map(|catalogue| Box::pin(catalogue.changed()));
+            futures_util::future::select_all(waits).await.0
         };
         let live = async {
             match self.live.as_mut() {
@@ -983,7 +1043,7 @@ pub(super) async fn run(run: Run) {
         service.as_deref(),
         &session,
         &target,
-        initial_scope.as_ref().map(|scope| &scope.owner),
+        initial_scope.as_ref(),
     ) {
         Ok(sources) => sources,
         Err(code) => return refuse(&code, slot),
@@ -1085,6 +1145,18 @@ pub(super) async fn run(run: Run) {
             if drained.shared {
                 sent.shared += 1;
             }
+            if let Ok((_, scope)) = authorize_batch(&state, &session, &target).await {
+                if let Err(code) = sources.rewatch(
+                    &state,
+                    service.as_deref(),
+                    &session,
+                    &target,
+                    scope.as_ref(),
+                ) {
+                    sent.end(ConversationSubscriptionEndReason::Refused, Some(code));
+                    return;
+                }
+            }
         }
     }
 }
@@ -1094,6 +1166,18 @@ mod tests {
     use super::*;
     use crate::product::event_sequence::EventSequence;
     use nessa_protocol::product::generated::ConversationSummary;
+
+    #[test]
+    fn two_boards_with_one_project_filter_are_two_subscriptions() {
+        let board = |owner: Option<(&str, &str)>| Target::Issues {
+            project: None,
+            after: None,
+            owner: owner.map(|(kind, id)| (kind.to_owned(), id.to_owned())),
+        };
+        assert!(!board(None).same(&board(Some(("group", "g1")))));
+        assert!(!board(Some(("group", "g1"))).same(&board(Some(("group", "g2")))));
+        assert!(board(Some(("group", "g1"))).same(&board(Some(("group", "g1")))));
+    }
 
     fn row(n: usize, preview: usize) -> ConversationSummary {
         ConversationSummary {
@@ -1439,10 +1523,11 @@ mod tests {
         let (live, receiver) = watch::channel(0u64);
         let mut sources = Sources {
             records: Some(changes.watch_any_committed().unwrap()),
-            catalogue: Some(CatalogueChangeWatch::new(
+            catalogue_owners: Vec::new(),
+            catalogue: vec![CatalogueChangeWatch::new(
                 signal.clone(),
                 Box::new(Unregistered),
-            )),
+            )],
             live: Some(receiver),
             hooks: None,
             shared_chats: None,
@@ -1480,8 +1565,9 @@ mod tests {
         .unwrap();
         let records = changes.watch_any_committed().unwrap();
         let mut sources = Sources {
+            catalogue_owners: Vec::new(),
             records: Some(records),
-            catalogue: None,
+            catalogue: Vec::new(),
             live: None,
             hooks: None,
             shared_chats: None,

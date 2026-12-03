@@ -18,6 +18,18 @@ export const probes = [
   },
   {
     document: access,
+    name: "Delete the group while a give-to-group hold is kept",
+    expectedRules: ["OwnedByLiveOwner"],
+    mutate: (spec) => spec.replace(`DeleteG2 ==\n  /\\ Registry\n`, `DeleteG2 ==\n`),
+  },
+  {
+    document: access,
+    name: "Send a group-owned turn's question to its owner",
+    expectedRules: ["AskToInitiator"],
+    mutate: (spec) => spec.replace(`AskTarget == "p"`, `AskTarget == owner.id`),
+  },
+  {
+    document: access,
     name: "Transfer to an owner the actor is not in",
     expectedRules: ["TransferByMember"],
     mutate: (spec) =>

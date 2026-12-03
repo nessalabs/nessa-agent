@@ -57,6 +57,7 @@ export type FakeGatewayClient = {
   readonly boat: import("@nessa/client").BoatApi
   readonly agent37: import("@nessa/client").Agent37Api
   readonly cloud: import("@nessa/client").CloudApi
+  readonly remote: import("@nessa/client").RemoteApi
   readonly replyStyle: import("@nessa/client").ReplyStyleApi
   readonly apps: import("@nessa/client").AppsApi
 } & GatewayClient &
@@ -722,6 +723,15 @@ export function fakeGateway(
     },
     replyStyle: fakeReplyStyle(),
     apps: fakeApps(),
+    remote: {
+      list: async () => ({ items: [] }),
+      credential: async () => {
+        throw new Error("No SSH hosts are added in this fixture")
+      },
+      remove: async () => {
+        throw new Error("No SSH hosts are added in this fixture")
+      },
+    },
     cloud: {
       read: async () => ({ cloud: "boat" as const }),
       choose: async (cloud) => {

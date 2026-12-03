@@ -203,6 +203,10 @@
               "name": "Owner",
               "required": true
             },
+            "ownerKind": {
+              "type": "String",
+              "required": true
+            },
             "appNamespace": {
               "type": "String",
               "required": true
@@ -212,6 +216,10 @@
               "required": true
             },
             "createdBy": {
+              "type": "String",
+              "required": false
+            },
+            "askedOf": {
               "type": "String",
               "required": false
             }
@@ -230,6 +238,10 @@
             "owner": {
               "type": "Entity",
               "name": "Owner",
+              "required": true
+            },
+            "ownerKind": {
+              "type": "String",
               "required": true
             },
             "appNamespace": {
@@ -309,6 +321,10 @@
             "owner": {
               "type": "Entity",
               "name": "Owner",
+              "required": true
+            },
+            "ownerKind": {
+              "type": "String",
               "required": true
             }
           },
@@ -508,6 +524,15 @@
           }
         }
       },
+      "ask.answer": {
+        "appliesTo": {
+          "principalTypes": ["Person"],
+          "resourceTypes": ["Conversation"],
+          "context": {
+            "type": "Ask"
+          }
+        }
+      },
       "conversation.publish_file": {
         "appliesTo": {
           "principalTypes": ["AgentTurn", "WebhookReader"],
@@ -575,6 +600,15 @@
         "appliesTo": {
           "principalTypes": ["Person"],
           "resourceTypes": ["Channel"],
+          "context": {
+            "type": "Ask"
+          }
+        }
+      },
+      "owner.transfer": {
+        "appliesTo": {
+          "principalTypes": ["Person"],
+          "resourceTypes": ["Conversation", "Channel", "Catalogue"],
           "context": {
             "type": "Ask"
           }

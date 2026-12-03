@@ -1,5 +1,5 @@
 use crate::conversation::application::{
-    ConversationCaller, ConversationError, ConversationService, SubmissionMode, SubmittedMessage,
+    ConversationError, ConversationService, SubmissionMode, SubmittedMessage,
 };
 use nessa_issues::application::{BriefRow, BriefState, IssuesService, LeadBriefs};
 use nessa_protocol::conversation::domain::ConversationId;
@@ -176,15 +176,16 @@ impl IssueBriefs {
         let Some(storage) = service.commands() else {
             return;
         };
-        let Some(person) = row.owner.subject().as_person() else {
-            return;
-        };
         let key = send_key(row);
-        let caller = ConversationCaller {
-            organization_id: row.owner.organization().clone(),
-            principal_id: person.clone(),
-            surface_id: SURFACE.into(),
-            action_id: key.request,
+        // Sent as the person who made the lead thread: the owner for a
+        // person's issue, whoever started the lead for a group's.
+        let caller = match service.maker_of(&id, SURFACE, &key.request).await {
+            Ok(Some(caller)) => caller,
+            Ok(None) => {
+                self.dead(row).await;
+                return;
+            }
+            Err(_) => return,
         };
         let answer = service
             .submit_command(

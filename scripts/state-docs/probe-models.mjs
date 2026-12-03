@@ -39,6 +39,7 @@ import { probes as tokenUsageLedger } from "./probes/token-usage-ledger.mjs"
 import { probes as hostBundle } from "./probes/host-bundle.mjs"
 import { probes as cloudBoxInstall } from "./probes/cloud-box-install.mjs"
 import { probes as browserTabPreview } from "./probes/browser-tab-preview.mjs"
+import { probes as demoRun } from "./probes/demo-run.mjs"
 
 const probes = [
   ...desktop,
@@ -77,6 +78,7 @@ const probes = [
   ...hostBundle,
   ...cloudBoxInstall,
   ...browserTabPreview,
+  ...demoRun,
 ]
 async function main() {
   const args = process.argv.slice(2)

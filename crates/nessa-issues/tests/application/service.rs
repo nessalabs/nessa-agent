@@ -23,6 +23,13 @@ impl IssuePolicyEvaluator for Broken {
     fn read_github(&self, _: GithubReadFacts) -> Result<PolicyAnswer, PolicyUnavailable> {
         Err(PolicyUnavailable)
     }
+
+    fn use_board(
+        &self,
+        _: crate::application::BoardFacts,
+    ) -> Result<PolicyAnswer, PolicyUnavailable> {
+        Err(PolicyUnavailable)
+    }
 }
 
 fn owner() -> Owner {
@@ -1059,6 +1066,15 @@ impl IssuePolicyEvaluator for DenyAll {
     }
 
     fn read_github(&self, _: GithubReadFacts) -> Result<PolicyAnswer, PolicyUnavailable> {
+        Ok(PolicyAnswer::Deny {
+            policy_ids: Box::new([]),
+        })
+    }
+
+    fn use_board(
+        &self,
+        _: crate::application::BoardFacts,
+    ) -> Result<PolicyAnswer, PolicyUnavailable> {
         Ok(PolicyAnswer::Deny {
             policy_ids: Box::new([]),
         })

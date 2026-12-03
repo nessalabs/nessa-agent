@@ -12,6 +12,7 @@ diagramLinks:
   Owner0: "tooling-runtime"
   HostBundle: "tooling-host-bundle"
   Verification: "tooling-verification"
+  DemoRun: "tooling-demo-run"
 ---
 
 # Build and release tooling
@@ -29,6 +30,7 @@ flowchart TB
     Owner0["Runtime and release assembly"]
     HostBundle["Headless host bundle"]
     Verification["Verification commands and model evidence"]
+    DemoRun["Demo gateway"]
 ```
 
 ## Browse this area
@@ -36,6 +38,7 @@ flowchart TB
 - [Runtime and release assembly](tooling-runtime.md)
 - [Headless host bundle](host-bundle.md)
 - [Verification commands and model evidence](verification.md)
+- [Demo gateway](demo-run.md)
 
 ## Model coverage
 

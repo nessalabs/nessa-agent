@@ -103,4 +103,20 @@ CREATE TABLE channel_places (
     PRIMARY KEY (organization_id, owner_kind, owner_id, channel)
 ) STRICT;
 CREATE INDEX channel_places_by_home ON channel_places (home_box) WHERE home_box IS NOT NULL;
-PRAGMA user_version = 12;
+-- Each move of a channel to another owner (`owner.transfer`): the owner it
+-- left and the one it joined, who asked, through which surface and action,
+-- and when. Written with the move; never changed or removed.
+CREATE TABLE channel_transfers (
+    channel TEXT NOT NULL,
+    organization_id TEXT NOT NULL,
+    from_kind TEXT NOT NULL CHECK (from_kind IN ('person', 'group')),
+    from_id TEXT NOT NULL,
+    to_kind TEXT NOT NULL CHECK (to_kind IN ('person', 'group')),
+    to_id TEXT NOT NULL,
+    initiator_id TEXT NOT NULL,
+    surface TEXT NOT NULL,
+    action TEXT NOT NULL,
+    at_ms INTEGER NOT NULL CHECK (at_ms >= 0)
+) STRICT;
+CREATE INDEX channel_transfers_by_channel ON channel_transfers (channel);
+PRAGMA user_version = 13;

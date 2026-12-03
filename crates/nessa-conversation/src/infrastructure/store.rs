@@ -27,8 +27,8 @@ use crate::application::{
     ConversationModeApplication, ConversationModeRequest, ConversationModeRequestState,
     ConversationModelApplication, ConversationModelRequest, ConversationModelRequestState,
     ConversationRepository, ConversationSummaries, ListedConversation, ListedConversations,
-    ObservationCursor, ObservedConversations, Reader, UnfinishedDeletions, UnfinishedMark,
-    UnfinishedTurns, WatchCatalogue,
+    ObservationCursor, ObservedConversations, OwnerTransfer, Reader, UnfinishedDeletions,
+    UnfinishedMark, UnfinishedTurns, WatchCatalogue,
 };
 use crate::domain::{
     Conversation, ConversationDeletion, DeletionContradiction, ProviderSessionErasure,
@@ -358,6 +358,29 @@ impl LocalConversationStore {
     }
 }
 
+/// A group that owns a conversation not yet erased is not deleted.
+impl nessa_auth::application::group_admin::GroupResources for LocalConversationStore {
+    fn owns_any(&self, owner: &Owner) -> Result<bool, nessa_auth::application::ports::AccessError> {
+        let connection = self
+            .connection
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        connection
+            .query_row(
+                "SELECT EXISTS (SELECT 1 FROM conversations AS c \
+                 WHERE c.organization_id = ?1 AND c.owner_kind = ?2 AND c.owner_id = ?3 \
+                 AND NOT EXISTS (SELECT 1 FROM deletions AS d \
+                                 WHERE d.conversation_id = c.id AND d.erased = 1))",
+                owned_by(owner),
+                |row| row.get(0),
+            )
+            .map_err(|error| {
+                tracing::warn!(%error, "the conversation store did not answer");
+                nessa_auth::application::ports::AccessError::Unavailable
+            })
+    }
+}
+
 /// Whether `error` is one row's value that cannot be taken as the type its
 /// column holds — text that is not UTF-8, say, which `STRICT` does not refuse —
 /// rather than the database failing to answer. The first is that row's damage,
@@ -530,8 +553,9 @@ fn catalogue_head(
     })
 }
 
-/// The head and the latest retained row are one fact. No row for a new owner
-/// means zero; a missing counter beside existing conversations is damage.
+/// The head and the latest retained change are one fact: a conversation's
+/// revision or a departure to another owner. No row for a new owner means
+/// zero; a missing counter beside existing changes is damage.
 fn owner_head(connection: &Connection, owner: &Owner) -> Result<i64, ConversationError> {
     let head: Option<i64> = connection
         .cached_row(
@@ -543,7 +567,13 @@ fn owner_head(connection: &Connection, owner: &Owner) -> Result<i64, Conversatio
         .map_err(failed)?;
     let latest: Option<i64> = connection
         .cached_row(
-            &format!("SELECT MAX(change_revision) FROM conversations WHERE {OWNED_BY}"),
+            &format!(
+                "SELECT MAX(revision) FROM (
+                     SELECT change_revision AS revision FROM conversations WHERE {OWNED_BY}
+                     UNION ALL
+                     SELECT departure_revision FROM owner_transfers
+                     WHERE organization_id = ?1 AND from_kind = ?2 AND from_id = ?3)"
+            ),
             owned_by(owner),
             |row| row.get(0),
         )
@@ -559,10 +589,9 @@ fn owner_head(connection: &Connection, owner: &Owner) -> Result<i64, Conversatio
 /// A missing owner row for an existing conversation is damage, not a new epoch.
 fn next_revision(
     connection: &Connection,
-    conversation: &Conversation,
+    owner: &Owner,
     creating: bool,
 ) -> Result<i64, ConversationError> {
-    let owner = conversation.owner();
     let head = owner_head(connection, owner)?;
     if creating && head == 0 {
         connection
@@ -617,7 +646,7 @@ fn stored_owner(organization: String, kind: &str, id: &str) -> Option<Owner> {
 }
 
 /// A conversation row as its columns hold it, in [`Self::COLUMNS`] order.
-struct StoredConversation {
+pub(super) struct StoredConversation {
     id: String,
     organization: String,
     owner_kind: String,
@@ -629,11 +658,19 @@ struct StoredConversation {
     model: String,
     approval_mode: String,
     app_namespace: String,
+    creator: String,
+    creation_owner_kind: String,
+    creation_owner: String,
 }
 impl StoredConversation {
-    const COLUMNS: &'static str = "id, organization_id, owner_kind, owner_id, creator_surface, \
+    pub(super) const COLUMNS: &'static str =
+        "id, organization_id, owner_kind, owner_id, creator_surface, \
                                    creation_action, creation_requested_at_ms, agent, model, \
-                                   approval_mode, app_namespace";
+                                   approval_mode, app_namespace, creator_id, \
+                                   creation_owner_kind, creation_owner_id";
+    /// How many columns [`Self::COLUMNS`] names: where a query's own
+    /// columns after them start.
+    pub(super) const WIDTH: usize = 14;
     fn from_row(row: &Row<'_>) -> rusqlite::Result<Self> {
         Ok(Self {
             id: row.get(0)?,
@@ -647,6 +684,9 @@ impl StoredConversation {
             model: row.get(8)?,
             approval_mode: row.get(9)?,
             app_namespace: row.get(10)?,
+            creator: row.get(11)?,
+            creation_owner_kind: row.get(12)?,
+            creation_owner: row.get(13)?,
         })
     }
     /// A record naming an agent this server has no adapter for is read with
@@ -655,6 +695,12 @@ impl StoredConversation {
     /// is still its owner's to see in a list and to delete.
     fn read(self) -> Option<Conversation> {
         let app_namespace = AppNamespace::parse(&self.app_namespace).ok()?;
+        let creator = PrincipalId::new(self.creator).ok()?;
+        let creation_owner = stored_owner(
+            self.organization.clone(),
+            &self.creation_owner_kind,
+            &self.creation_owner,
+        )?;
         Conversation::restore(
             ConversationId::new(&self.id).ok()?,
             stored_owner(self.organization, &self.owner_kind, &self.owner)?,
@@ -666,7 +712,12 @@ impl StoredConversation {
             ConversationApprovalMode::parse(&self.approval_mode)?,
         )
         .ok()
-        .map(|conversation| conversation.with_app_namespace(app_namespace))
+        .map(|conversation| {
+            conversation
+                .with_app_namespace(app_namespace)
+                .with_creator(creator)
+                .with_creation_owner(creation_owner)
+        })
     }
 }
 
@@ -972,10 +1023,10 @@ type StoredDescriptor = (StoredConversation, i64, i64, bool, Option<String>);
 fn catalogue_descriptor(row: &Row<'_>) -> rusqlite::Result<StoredDescriptor> {
     Ok((
         StoredConversation::from_row(row)?,
-        row.get(11)?,
-        row.get(12)?,
-        row.get(13)?,
-        row.get(14)?,
+        row.get(StoredConversation::WIDTH)?,
+        row.get(StoredConversation::WIDTH + 1)?,
+        row.get(StoredConversation::WIDTH + 2)?,
+        row.get(StoredConversation::WIDTH + 3)?,
     ))
 }
 
@@ -1239,6 +1290,70 @@ impl ConversationRepository for LocalConversationStore {
         let id = id.clone();
         self.run(move |connection| read(connection, &id))
     }
+    fn transfer(
+        &self,
+        id: &ConversationId,
+        transfer: &OwnerTransfer,
+    ) -> ConversationFuture<'_, bool> {
+        let id = id.clone();
+        let transfer = transfer.clone();
+        let changes = self.changes.clone();
+        self.run(move |connection| {
+            let transaction = connection
+                .transaction_with_behavior(TransactionBehavior::Immediate)
+                .map_err(failed)?;
+            let Some(current) = read(&transaction, &id)? else {
+                return Ok(false);
+            };
+            if current.owner() != &transfer.from
+                || current.deletion().is_some()
+                || transfer.to.organization() != transfer.from.organization()
+                || transfer.to == transfer.from
+            {
+                return Ok(false);
+            }
+            let departure = next_revision(&transaction, &transfer.from, false)?;
+            let arrival = next_revision(&transaction, &transfer.to, true)?;
+            transaction
+                .cached_execute(
+                    "UPDATE conversations SET owner_kind = ?1, owner_id = ?2,
+                         creation_revision = ?3, change_revision = ?3
+                     WHERE id = ?4",
+                    params![
+                        transfer.to.subject().kind(),
+                        transfer.to.subject().id(),
+                        arrival,
+                        id.to_string()
+                    ],
+                )
+                .map_err(failed)?;
+            transaction
+                .cached_execute(
+                    "INSERT INTO owner_transfers (conversation_id, organization_id,
+                         from_kind, from_id, to_kind, to_id, initiator_id, surface, action,
+                         at_ms, departure_revision)
+                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)",
+                    params![
+                        id.to_string(),
+                        transfer.from.organization().as_str(),
+                        transfer.from.subject().kind(),
+                        transfer.from.subject().id(),
+                        transfer.to.subject().kind(),
+                        transfer.to.subject().id(),
+                        transfer.initiator.as_str(),
+                        transfer.surface,
+                        transfer.action,
+                        stored_time(transfer.at_ms)?,
+                        departure,
+                    ],
+                )
+                .map_err(failed)?;
+            transaction.commit().map_err(failed)?;
+            changes.publish(&transfer.from);
+            changes.publish(&transfer.to);
+            Ok(true)
+        })
+    }
     fn load_admission_snapshot(
         &self,
         id: &ConversationId,
@@ -1276,12 +1391,12 @@ impl ConversationRepository for LocalConversationStore {
             let agent = conversation
                 .agent()
                 .ok_or(ConversationError::AgentUnsupported)?;
-            let revision = next_revision(&transaction, &conversation, true)?;
+            let revision = next_revision(&transaction, conversation.owner(), true)?;
             transaction
                 .cached_execute(
                     &format!(
                         "INSERT INTO conversations ({}, creation_revision, change_revision)
-                         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?12)",
+                         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?15)",
                         StoredConversation::COLUMNS
                     ),
                     params![
@@ -1296,6 +1411,12 @@ impl ConversationRepository for LocalConversationStore {
                         conversation.model().as_str(),
                         conversation.approval_mode().as_str(),
                         conversation.app_namespace().as_str(),
+                        conversation
+                            .creator()
+                            .ok_or(ConversationError::InvalidInput)?
+                            .as_str(),
+                        conversation.creation_owner().subject().kind(),
+                        conversation.creation_owner().subject().id(),
                         revision,
                     ],
                 )
@@ -1545,7 +1666,7 @@ impl ConversationRepository for LocalConversationStore {
                 return Err(ConversationError::ApprovalModeUncertain);
             }
             if state == ConversationModeRequestState::Applied {
-                let revision = next_revision(&transaction, &current, false)?;
+                let revision = next_revision(&transaction, current.owner(), false)?;
                 transaction
                     .cached_execute(
                         "UPDATE conversations SET approval_mode = ?1, change_revision = ?4
@@ -1592,7 +1713,7 @@ impl ConversationRepository for LocalConversationStore {
             let tombstone = deleted.deletion().ok_or(ConversationError::Metadata)?;
             write_deletion(&transaction, &id, tombstone)?;
             if first_deletion {
-                let revision = next_revision(&transaction, &deleted, false)?;
+                let revision = next_revision(&transaction, deleted.owner(), false)?;
                 transaction
                     .cached_execute(
                         "UPDATE conversations SET change_revision = ?1 WHERE id = ?2",
@@ -1835,7 +1956,7 @@ impl ConversationSummaries for LocalConversationStore {
             if conversation.deletion().is_some() {
                 return Err(ConversationError::Deleted);
             }
-            let revision = next_revision(&transaction, &conversation, false)?;
+            let revision = next_revision(&transaction, conversation.owner(), false)?;
             transaction
                 .cached_execute(
                     "INSERT INTO summaries (conversation_id, title, preview, updated_at_ms, archived, ask)
@@ -1923,14 +2044,16 @@ impl ConversationSummaries for LocalConversationStore {
         self.run(move |connection| {
             let mut statement = connection
                 .prepare_cached(
-                    "SELECT d.conversation_id, d.ask, c.organization_id, c.owner_id,
+                    "SELECT w.conversation_id, w.ask, w.organization_id, w.person,
                          s.auto_pick, s.auto_pick_after_seconds
-                     FROM owner_decisions d
-                     JOIN conversations c ON c.id = d.conversation_id
+                     FROM (SELECT d.conversation_id, d.ask, c.organization_id,
+                               json_extract(d.ask, '$.askedOf') AS person
+                           FROM owner_decisions d
+                           JOIN conversations c ON c.id = d.conversation_id
+                           WHERE d.outcome IS NULL AND d.auto_pick_paused_at_ms IS NULL) w
                      LEFT JOIN decision_settings s
-                         ON s.organization = c.organization_id AND s.owner = c.owner_id
-                     WHERE c.owner_kind = 'person'
-                       AND d.outcome IS NULL AND d.auto_pick_paused_at_ms IS NULL",
+                         ON s.organization = w.organization_id AND s.owner = w.person
+                     WHERE w.person IS NOT NULL",
                 )
                 .map_err(failed)?;
             let rows = statement
@@ -2078,7 +2201,7 @@ impl ConversationSummaries for LocalConversationStore {
             let changed_owner = if let Some(conversation) =
                 conversation.filter(|conversation| removed > 0 && conversation.deletion().is_none())
             {
-                let revision = next_revision(&transaction, &conversation, false)?;
+                let revision = next_revision(&transaction, conversation.owner(), false)?;
                 transaction
                     .cached_execute(
                         "UPDATE conversations SET change_revision = ?1 WHERE id = ?2",
@@ -2177,11 +2300,11 @@ impl ConversationListing for LocalConversationStore {
                 let conversation = StoredConversation::from_row(row);
                 let summary = (|| {
                     Ok(StoredSummary {
-                        title: row.get(11)?,
-                        preview: row.get(12)?,
-                        updated_at_ms: row.get(13)?,
-                        archived: row.get(14)?,
-                        ask: row.get(15)?,
+                        title: row.get(StoredConversation::WIDTH)?,
+                        preview: row.get(StoredConversation::WIDTH + 1)?,
+                        updated_at_ms: row.get(StoredConversation::WIDTH + 2)?,
+                        archived: row.get(StoredConversation::WIDTH + 3)?,
+                        ask: row.get(StoredConversation::WIDTH + 4)?,
                     })
                 })();
                 let conversation = cells(conversation)?;
@@ -2196,7 +2319,7 @@ impl ConversationListing for LocalConversationStore {
                     (Some(conversation), Some(summary)) => {
                         listed.conversations.push(ListedConversation {
                             held: share_grants::stored_capabilities(
-                                row.get(16).map_err(failed)?,
+                                row.get(StoredConversation::WIDTH + 5).map_err(failed)?,
                                 &conversation.id().to_string(),
                             )?,
                             conversation,

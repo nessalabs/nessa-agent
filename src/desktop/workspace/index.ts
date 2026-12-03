@@ -190,13 +190,27 @@ export {
   type GatewayConnectionState,
   type GatewaySnapshot,
   type PersistedRemoteGateway,
+  type SshHostMetadata,
 } from "./model/gateway-id"
 export {
   GatewayRegistryError,
   type AddGatewayInput,
   type GatewayRegistryFailure,
   type GatewayRegistryPort,
+  type SshGatewayInput,
 } from "./application/gateway-registry"
+export {
+  createSshHosts,
+  type SshHostsController,
+  type SshHostsPorts,
+  type SshHostsView,
+} from "./application/ssh-hosts"
+export type {
+  SshForwardView,
+  SshHostButton,
+  SshHostRow,
+  SshRegistration,
+} from "./model/ssh-hosts"
 export {
   createGatewayRegistry,
   type DesktopGatewayRegistry,

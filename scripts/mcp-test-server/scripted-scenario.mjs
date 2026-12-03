@@ -31,6 +31,7 @@
  * | running | usage-limit | the selected harness's terminal usage-limit RPC error; no successful completion |
  * | running | auth-required | ACP's `-32000` Authentication required, as a signed-out harness answers; no successful completion |
  * | running | sign-in-expired | the selected harness's own expired-login frame: Claude's `-32603` with `errorKind: "authentication_failed"`, Codex's `-32603` with `codexErrorInfo: "unauthorized"`; no successful completion |
+ * | running | edit | `newText` is written to `path` in the session's folder, then one completed `edit` tool call carrying that file's diff from `oldText` (null for a new file) |
  * | running | pause | waits `ms`, or until `session/cancel`, then the next step |
  * | running | wait-cancel | waiting for `session/cancel` |
  * | waiting for cancel | `session/cancel` | stop `cancelled` |
@@ -113,6 +114,7 @@ const FIELDS = {
   "opencode-resource-review": ["do", "on"],
   tool: ["do", "tool", "arguments"],
   write: ["do", "path", "text"],
+  edit: ["do", "path", "oldText", "newText"],
   pause: ["do", "ms"],
   plan: ["do", "steps"],
   fail: ["do", "message"],
@@ -281,6 +283,22 @@ function parseStep(step, branch) {
       if (typeof step.text !== "string" || step.text.length > MAX_WRITE_CHARS)
         throw new Error(`a write's text is a string of at most ${MAX_WRITE_CHARS}`)
       return { do: "write", path: step.path, text: step.text }
+    case "edit":
+      if (
+        typeof step.path !== "string" ||
+        !/^[A-Za-z0-9_.-]+(?:\/[A-Za-z0-9_.-]+)*$/.test(step.path) ||
+        step.path.split("/").some((part) => part === "." || part === "..")
+      )
+        throw new Error("an edit's path is relative, inside the session's folder")
+      if (
+        (step.oldText !== null && typeof step.oldText !== "string") ||
+        typeof step.newText !== "string" ||
+        (step.oldText?.length ?? 0) + step.newText.length > MAX_WRITE_CHARS
+      )
+        throw new Error(
+          `an edit's oldText is a string or null and its newText a string, at most ${MAX_WRITE_CHARS} together`,
+        )
+      return { do: "edit", path: step.path, oldText: step.oldText, newText: step.newText }
     case "pause":
       if (!Number.isInteger(step.ms) || step.ms < 0 || step.ms > MAX_PAUSE_MS)
         throw new Error(`a pause is a whole number of ms from 0 to ${MAX_PAUSE_MS}`)
@@ -896,6 +914,27 @@ async function runStep(step, ctx) {
       const text = filled(step.text, ctx.saved)
       await mkdir(dirname(target), { recursive: true })
       await writeFile(target, typeof text === "string" ? text : JSON.stringify(text))
+      return null
+    }
+    case "edit": {
+      if (ctx.cancelled()) return { stopReason: "cancelled" }
+      const cwd = ctx.saved.get("session")?.cwd
+      if (typeof cwd !== "string" || !isAbsolute(cwd))
+        return { fail: "an edit needs the folder the session was opened in" }
+      const target = join(cwd, step.path)
+      await mkdir(dirname(target), { recursive: true })
+      await writeFile(target, step.newText)
+      ctx.update({
+        sessionUpdate: "tool_call",
+        toolCallId: ctx.toolId(),
+        title: `Edit ${step.path}`,
+        kind: "edit",
+        status: "completed",
+        locations: [{ path: target }],
+        content: [
+          { type: "diff", path: target, oldText: step.oldText, newText: step.newText },
+        ],
+      })
       return null
     }
     case "pause": {

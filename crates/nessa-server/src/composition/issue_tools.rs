@@ -320,7 +320,7 @@ fn entry_preview(entry: &Entry) -> Value {
 async fn ask(
     issues: &IssuesService,
     conversations: &ConversationService,
-    source: &ConversationId,
+    source: &crate::conversation::application::AgentToolSource,
     thread: ThreadId,
     issue: IssueId,
     ask: OwnerAsk,
@@ -336,7 +336,10 @@ async fn ask(
         Ok(body) => body,
         Err(_) => return failed(INVALID),
     };
-    if let Err(error) = conversations.ask_owner(source, ask).await {
+    if let Err(error) = conversations
+        .ask_owner(source.conversation(), &source.caller().principal_id, ask)
+        .await
+    {
         return failed(crate::conversation::application::error_code(&error).as_str());
     }
     match issues
@@ -605,7 +608,7 @@ impl BuiltInServer for IssueTools {
                 } else {
                     format!("{SERVER_NAME}.{tool}:{target}")
                 };
-                if conversations
+                let Ok(admitted) = conversations
                     .admit_agent_tool(
                         source.clone(),
                         call.clone(),
@@ -618,12 +621,11 @@ impl BuiltInServer for IssueTools {
                         stop,
                     )
                     .await
-                    .is_err()
-                {
+                else {
                     return failed("issue_source_refused");
-                }
+                };
                 if let Request::Ask { issue, ask: asked } = request {
-                    return ask(&issues, &conversations, &source, thread, issue, *asked).await;
+                    return ask(&issues, &conversations, &admitted, thread, issue, *asked).await;
                 }
                 run(&issues, thread, request).await
             }

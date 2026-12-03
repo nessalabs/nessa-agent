@@ -139,9 +139,14 @@ test("create starts both processes and prints the app tunnel and the desktop cre
   // as `nessa server --provision-local` does, and records how it was started.
   program(
     "nessa",
-    `[ "$1 $2" = "call server.reopen" ] && { touch "${root}/reopened"; exit 0; }
+    `if [ "$1 $2" = "call server.reopen" ]; then
+  [ "$5" = --credential-file ] && [ "$6" = "$NESSA_DATA_DIR/auth/surfaces/nessa-cli.token" ] && [ -s "$6" ] || exit 22
+  touch "${root}/reopened"
+  exit 0
+fi
 [ "$1" = server ] || exit 9
 mkdir -p "$NESSA_DATA_DIR/auth/surfaces"
+printf 'owner-secret\\n' > "$NESSA_DATA_DIR/auth/surfaces/nessa-cli.token"
 printf 'desktop-secret\\n' > "$NESSA_DATA_DIR/auth/surfaces/nessa-panel.token"
 printf '%s\\n' "$*" > "${root}/server-args"
 touch "${root}/healthy"

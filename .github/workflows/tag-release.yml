@@ -2,16 +2,17 @@
 # git and the right to push tags: merging a version bump is the act.
 #
 #   version bump merged ─▶ "Local authentication platforms" green on that commit
-#                       ─▶ tag: tauri.conf.json there says X.Y.Z, and no vX.Y.Z yet
-#                       ─▶ vX.Y.Z made at that commit
-#                       ─▶ release.yml (called) ─▶ draft release with latest.json
+#                       ─▶ tauri.conf.json there says X.Y.Z, no vX.Y.Z tag or release yet
+#                       ─▶ release.yml (called with that commit)
+#                       ─▶ draft release vX.Y.Z targeting that commit, with latest.json
+#                       ─▶ a person publishes the draft, which makes the tag
 #
-# Only a green run of main's required checks tags anything, and only the commit
-# that run checked. A version that already has its tag is left alone, so every
-# commit after a bump passes through without tagging. The tag is made with this
-# workflow's own token, and a tag made that way starts no workflow, which is why
-# release.yml is called from here rather than left to its own tag trigger.
-# Publishing the draft stays a person's act, as release.yml explains.
+# Only a green run of main's required checks starts a release, and only for the
+# commit that run checked. A version that already has its tag or a release
+# (draft included) is left alone, so every commit after a bump passes through.
+# This workflow's token may not create the tag itself: GitHub answered 403 to
+# every attempt on main. So the draft names the commit, and publishing it, the
+# step that stays a person's act as release.yml explains, makes the tag.
 name: Tag release
 on:
   workflow_run:
@@ -33,6 +34,8 @@ jobs:
     if: github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push'
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    # Write only so a draft release is visible to the check below; drafts are
+    # hidden from a read-only token, and every green run would rebuild.
     permissions:
       actions: read
       contents: write
@@ -48,6 +51,7 @@ jobs:
       - id: tag
         env:
           GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
           SHA: ${{ github.event.workflow_run.head_sha }}
           RUN_ID: ${{ github.event.workflow_run.id }}
         run: |
@@ -64,12 +68,14 @@ jobs:
             echo "${tag} is already tagged; nothing to release."
             exit 0
           fi
+          if gh release view "$tag" >/dev/null 2>&1; then
+            echo "${tag} already has a release; nothing to release."
+            exit 0
+          fi
           # The same agreement release.yml checks first, so a bump that missed
-          # one of the three files fails here and makes no tag at all.
+          # one of the three files fails here and starts no release at all.
           node scripts/desktop/release-version.mjs --tag "$tag" >/dev/null
-          gh api "repos/${GITHUB_REPOSITORY}/git/refs" \
-            -f ref="refs/tags/${tag}" -f sha="$SHA" >/dev/null
-          echo "Tagged ${SHA} as ${tag}."
+          echo "Releasing ${SHA} as ${tag}."
           printf 'tag=%s\n' "$tag" >> "$GITHUB_OUTPUT"
 
   release:
@@ -81,4 +87,5 @@ jobs:
     uses: ./.github/workflows/release.yml
     with:
       tag: ${{ needs.tag.outputs.tag }}
+      sha: ${{ github.event.workflow_run.head_sha }}
     secrets: inherit

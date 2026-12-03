@@ -276,8 +276,10 @@ pub struct AccountRoutes {
     /// `group_store_unavailable`.
     pub groups: Option<Arc<dyn GroupAdmin>>,
     /// Every store that can own work, asked before a group is deleted.
-    /// None can hold a group owner yet.
     pub group_resources: Vec<Arc<dyn GroupResources>>,
+    /// The registry's admission fence: held while work is given to a group,
+    /// so no membership change, disable or group delete lands in between.
+    pub group_admission: Option<Arc<dyn nessa_auth::application::ports::AccessAdmission>>,
     pub webhooks: Option<Arc<WebhookRuntime>>,
     /// The GitHub sign-in (`github.*`). `None` — no agents run here —
     /// answers `github_not_configured`.
@@ -500,9 +502,43 @@ impl ProductRouteState {
         self
     }
 
-    /// Register the organization's groups; without them `group.*` fails closed.
-    pub fn with_groups(mut self, groups: Arc<dyn GroupAdmin>) -> Self {
+    /// The registry's admission hold, taken while work is given to a group:
+    /// a group change waits for it, so the group the write checked is the
+    /// group it writes to. A person owner needs none.
+    ///
+    /// # Errors
+    /// `Unavailable` when no registry is bound or it cannot be held.
+    pub(super) async fn group_hold(
+        &self,
+        credential: &nessa_auth::domain::CredentialId,
+        owner: &nessa_auth::domain::Owner,
+    ) -> Result<
+        Option<nessa_auth::application::ports::AccessHold>,
+        nessa_auth::application::ports::AccessError,
+    > {
+        if owner.subject().as_person().is_some() {
+            return Ok(None);
+        }
+        let admission = self
+            .accounts
+            .group_admission
+            .as_ref()
+            .ok_or(nessa_auth::application::ports::AccessError::Unavailable)?;
+        admission.hold(credential).await.map(Some)
+    }
+
+    /// Register the organization's groups, and every store that can own
+    /// work, asked before a group is deleted; without them `group.*` fails
+    /// closed.
+    pub fn with_groups(
+        mut self,
+        groups: Arc<dyn GroupAdmin>,
+        resources: Vec<Arc<dyn GroupResources>>,
+        admission: Arc<dyn nessa_auth::application::ports::AccessAdmission>,
+    ) -> Self {
         self.accounts.groups = Some(groups);
+        self.accounts.group_resources = resources;
+        self.accounts.group_admission = Some(admission);
         self
     }
 
