@@ -46,6 +46,7 @@ const failures: Record<ChannelErrorCode, ChannelFailure> = {
   [ChannelErrorCode.ChannelFolderTooLarge]: "folder-too-large",
   [ChannelErrorCode.ChannelCopyGone]: "copy-lost",
   [ChannelErrorCode.ChannelCopyMismatch]: "copy-lost",
+  [ChannelErrorCode.ChannelHoldsIssues]: "conflict",
 }
 
 export function channelGateway(options: {

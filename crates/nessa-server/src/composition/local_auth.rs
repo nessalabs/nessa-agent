@@ -969,7 +969,7 @@ fn launch_files(
 struct BuiltConversations {
     service: ConversationService,
     /// The channel store, which can own work: asked before a group is deleted.
-    channels: Arc<LocalChannelStore>,
+    channels: Arc<crate::conversation::infrastructure::LocalChannelStore>,
     record_reader: Arc<NessaRecordReadSource>,
     catalogue_reader: Arc<NessaCatalogueReadSource>,
     record_watches: Arc<dyn WatchRecords>,
