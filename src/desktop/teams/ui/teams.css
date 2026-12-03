@@ -1,0 +1,418 @@
+.teams-list,
+.teams-page,
+.teams-access,
+.teams-dialog,
+.teams-choices {
+  --teams-line: color-mix(in oklab, var(--foreground) 9%, transparent);
+  --teams-surface: color-mix(in oklab, var(--foreground) 3%, transparent);
+  --teams-mark-fill: color-mix(in oklab, var(--foreground) 8%, transparent);
+  --teams-row-inset: 14px;
+  --teams-indent: 18px;
+  color: var(--foreground);
+  font-size: var(--desktop-text-body);
+}
+
+.teams-list,
+.teams-page,
+.teams-access {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.teams-list-head,
+.teams-section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 8px;
+}
+
+.teams-find {
+  width: 220px;
+}
+
+.teams-section {
+  margin-top: 22px;
+}
+
+.teams-section-head h3 {
+  margin: 0;
+  font-size: var(--desktop-text-footnote);
+  font-weight: 400;
+  color: var(--desktop-muted);
+}
+
+.teams-card {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border: 0.5px solid var(--teams-line);
+  border-radius: var(--desktop-radius-sm);
+  background: var(--teams-surface);
+}
+
+.teams-row,
+.teams-item,
+.teams-choice {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-width: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  transition: background-color var(--desktop-fast) var(--desktop-ease);
+}
+
+.teams-row + .teams-row,
+.teams-item + .teams-item,
+.teams-item + .teams-more,
+.teams-choice + .teams-choice {
+  border-top: 0.5px solid var(--teams-line);
+}
+
+.teams-row {
+  align-items: stretch;
+  min-height: 40px;
+  padding-left: 8px;
+}
+
+.teams-item,
+.teams-choice {
+  min-height: 44px;
+  padding: 8px var(--teams-row-inset);
+}
+
+button.teams-item,
+.teams-choice,
+.teams-row-main,
+.teams-disclosure,
+.teams-more {
+  cursor: pointer;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .teams-row:hover,
+  button.teams-item:hover,
+  .teams-choice:hover:not(:disabled) {
+    background: var(--desktop-hover);
+  }
+}
+
+.teams-choice:disabled {
+  cursor: default;
+  opacity: 0.45;
+}
+
+.teams-guide {
+  position: relative;
+  flex: none;
+  width: var(--teams-indent);
+}
+
+.teams-guide::before {
+  position: absolute;
+  top: -1px;
+  bottom: -1px;
+  left: 8px;
+  border-left: 0.5px solid var(--teams-line);
+  content: "";
+}
+
+.teams-disclosure {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 22px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--desktop-muted);
+}
+
+.teams-disclosure svg {
+  width: 12px;
+  height: 12px;
+  transition: transform var(--desktop-fast) var(--desktop-ease);
+}
+
+.teams-disclosure[data-open] svg {
+  transform: rotate(90deg);
+}
+
+.teams-row-main {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  padding: 7px var(--teams-row-inset) 7px 4px;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+}
+
+.teams-list .teams-card[role="list"] .teams-row-main {
+  padding-left: 6px;
+}
+
+.teams-row-text {
+  display: grid;
+  flex: 1;
+  gap: 1px;
+  min-width: 0;
+}
+
+.teams-row-name,
+.teams-row-detail {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.teams-row-detail {
+  color: var(--desktop-muted);
+  font-size: var(--desktop-text-footnote);
+}
+
+.teams-row-side {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 12px;
+  color: var(--desktop-muted);
+  font-size: var(--desktop-text-footnote);
+  font-variant-numeric: tabular-nums;
+}
+
+.teams-quiet {
+  color: var(--desktop-muted);
+}
+
+.teams-chevron {
+  flex: none;
+  width: 10px;
+  height: 10px;
+  color: var(--desktop-faint);
+}
+
+.teams-item-icon {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  color: var(--desktop-muted);
+}
+
+.teams-check {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  opacity: 0;
+  transform: scale(0.8);
+  transition:
+    opacity var(--desktop-fast) var(--desktop-ease),
+    transform var(--desktop-fast) var(--desktop-ease);
+}
+
+[aria-checked="true"] > .teams-check {
+  opacity: 1;
+  transform: none;
+}
+
+.teams-mark {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border-radius: var(--desktop-radius-xs);
+  background: var(--teams-mark-fill);
+  color: var(--foreground);
+  font-size: var(--desktop-text-caption);
+  font-weight: 600;
+}
+
+.teams-mark[data-size="small"] {
+  width: 16px;
+  height: 16px;
+  border-radius: var(--desktop-radius-xs);
+  font-size: 9px;
+}
+
+.teams-person {
+  flex: none;
+  width: 22px;
+  height: 22px;
+}
+
+.teams-empty {
+  margin: 0;
+  padding: 12px var(--teams-row-inset);
+  color: var(--desktop-muted);
+}
+
+.teams-more {
+  min-height: 38px;
+  padding: 8px var(--teams-row-inset);
+  border: 0;
+  background: none;
+  color: var(--desktop-muted);
+  font: inherit;
+  text-align: left;
+  transition: color var(--desktop-fast) var(--desktop-ease);
+}
+
+.teams-text-button {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--foreground);
+  font: inherit;
+  cursor: pointer;
+}
+
+.teams-text-button[data-quiet] {
+  color: var(--desktop-muted);
+}
+
+.teams-text-button:disabled {
+  color: var(--desktop-faint);
+  cursor: default;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .teams-more:hover {
+    color: var(--foreground);
+  }
+
+  .teams-text-button:hover:not(:disabled) {
+    text-decoration: underline;
+    text-decoration-thickness: 0.5px;
+    text-underline-offset: 3px;
+  }
+}
+
+.teams-crumb {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 10px;
+  color: var(--desktop-muted);
+}
+
+.teams-crumb button {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.teams-crumb-step {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.teams-crumb-step svg {
+  width: 8px;
+  height: 8px;
+  color: var(--desktop-faint);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .teams-crumb button:hover {
+    color: var(--foreground);
+  }
+}
+
+.teams-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 32px;
+}
+
+.teams-title,
+.teams-rename {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  font-size: var(--desktop-text-display);
+  font-weight: 600;
+  line-height: 1.3;
+  letter-spacing: -0.02em;
+}
+
+.teams-rename {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font-family: inherit;
+  outline: none;
+}
+
+.teams-rename:focus-visible {
+  outline: none;
+}
+
+.teams-refusal {
+  margin: 6px 0 0;
+  color: var(--desktop-muted);
+}
+
+.teams-owner {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.teams-owner-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.teams-dialog .teams-choices {
+  max-height: 320px;
+  overflow-y: auto;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .teams-disclosure svg,
+  .teams-check {
+    transition: opacity var(--desktop-fast) linear;
+  }
+
+  .teams-check {
+    transform: none;
+  }
+}
+
+.teams-card[data-flat] {
+  border-width: 0.5px 0;
+  border-radius: 0;
+  background: none;
+}
+
+.teams-card[data-flat] > .teams-item,
+.teams-card[data-flat] > .teams-more,
+.teams-card[data-flat] > .teams-empty {
+  padding-inline: 0;
+}
+
+.teams-card :focus-visible {
+  outline-offset: -2px;
+}

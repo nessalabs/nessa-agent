@@ -1,0 +1,87 @@
+# Teams in the desktop window
+
+The desktop pieces for enterprise piece 1, phase 7: managing teams (the
+protocol's groups), choosing who owns a project, and moving work between
+owners. This change adds the components and their state only. Wiring them into
+Settings (Advanced mode, behind `useFeature`), the new-project flow and project
+settings comes with the backend in phase 4, together with the stress e2e step
+that drives them against a seeded gateway.
+
+The approved mock is
+[claude.ai/artifact/6MQvNds39wEBkiESCc8FN8](https://claude.ai/artifact/6MQvNds39wEBkiESCc8FN8).
+The UI says "team"; the code and the protocol say "group".
+
+## Module map
+
+| File | Owns |
+| --- | --- |
+| `src/desktop/teams/model/team-tree.ts` | The tree read from `group.list`: paths, subtrees, which rows show, search, where a team may move (8 deep at most), why a team can't be deleted, how many people show |
+| `src/desktop/teams/model/team-page.ts` | The team page's one state machine: rename, move and delete, each sent once and answered by sequence number |
+| `src/desktop/teams/model/owner.ts` | Owner and person shapes the components take, and counts in words |
+| `src/desktop/teams/ui/teams-list.tsx` | The Teams tree with Find a team |
+| `src/desktop/teams/ui/radio-list.tsx` | The keyboard radio group both pickers use |
+| `src/desktop/teams/ui/team-page.tsx` | One team: name as the title, ⋯ menu, People, Teams inside, Owns |
+| `src/desktop/teams/ui/move-into-dialog.tsx` | Move a team into another team |
+| `src/desktop/teams/ui/delete-team-dialog.tsx` | Delete, or what still has to move first |
+| `src/desktop/teams/ui/owner-choices.tsx` | A list of owners to pick from (new project, move sheet) |
+| `src/desktop/teams/ui/move-owner-dialog.tsx` | Move a project to another owner |
+| `src/desktop/teams/ui/project-access.tsx` | Project settings › Access |
+| `src/desktop/teams/preview.tsx` | Dev-only page with sample teams, served at `/teams-preview.html` |
+
+## Team page state
+
+Only the page's reducer decides what is being changed. The component sends a
+change once for each sequence number and the answer comes back stamped with
+it, so an answer for an older change is dropped.
+
+```mermaid
+stateDiagram-v2
+  [*] --> idle
+  idle --> renaming: rename
+  idle --> moving: move
+  idle --> deleting: delete
+  renaming --> renaming: edit
+  moving --> moving: pick
+  renaming --> idle: cancel, or commit with no change
+  moving --> idle: cancel
+  deleting --> idle: cancel
+  renaming --> sending: commit with a new valid name (seq + 1)
+  moving --> sending: commit with a new parent (seq + 1)
+  deleting --> sending: commit (seq + 1)
+  sending --> idle: settled with this seq
+  sending --> idle: refused with this seq (shows why)
+```
+
+`team-page.test.ts` checks every event in every state: the sequence number
+never goes down, only `commit` raises it, and only an answer with the current
+number leaves `sending`.
+
+The host's `onChange` resolves once the gateway has answered and the host has
+read the tree again, so the page shows the new name or place from the tree it
+is given. A refusal is read with `groupRefusal` and said in one short line.
+
+## One page per team
+
+`TeamPage` keys its state by `teamId`, so opening another team starts from
+idle: a rename or refusal for the team you left never shows on the next one.
+
+## Keyboard and focus
+
+- The Teams tree is a list. Each team with teams inside has a disclosure
+  button with `aria-expanded`; the row itself opens the team.
+- Pickers (move into a team, owner choices) are one radio group with one tab
+  stop and arrow, Home and End keys. A choice you can't pick is
+  `aria-disabled` and skipped by the arrows.
+- The ⋯ menu would hand focus back to its button when it closes. When the pick
+  started a rename or opened a dialog, the page keeps focus there instead: the
+  rename field takes it and selects the name, and a dialog keeps its own.
+- When a rename, move or delete ends and nothing else holds focus, focus goes
+  back to the ⋯ button.
+- A dialog can't be closed while its change is being sent.
+
+## Limits
+
+The 8-level depth limit (`maxTeamDepth`) and the 80-character name limit
+(`maxTeamName`, counted in characters) live in the model and match the
+gateway (`crates/nessa-auth/src/domain/group.rs`). The model keeps its own list
+of refusals it can explain; any other code reads as "That didn't go through."

@@ -1,0 +1,116 @@
+import { Button } from "@nessa-ui/react/button"
+import { Dialog } from "@nessa-ui/react/dialog"
+import { DesktopIcon } from "../../ui/icons"
+import { countOf, type OwnedWork } from "../model/owner"
+import { childrenOf, deleteBlock, type TeamTree } from "../model/team-tree"
+import { TeamMark } from "./team-marks"
+import "./teams.css"
+
+export function DeleteTeamDialog({
+  tree,
+  teamId,
+  owned,
+  sending,
+  onMoveWork,
+  onOpenTeam,
+  onDelete,
+  onCancel,
+}: {
+  tree: TeamTree
+  teamId: string
+  owned: readonly OwnedWork[]
+  sending: boolean
+  onMoveWork?: (workId: string) => void
+  onOpenTeam: (teamId: string) => void
+  onDelete: () => void
+  onCancel: () => void
+}) {
+  const team = tree.byId.get(teamId)
+  const name = team?.name ?? ""
+  const block = deleteBlock(tree, teamId, owned.length)
+  const inside = childrenOf(tree, teamId)
+  const close = (open: boolean) => {
+    if (!open && !sending) onCancel()
+  }
+  if (block === undefined)
+    return (
+      <Dialog
+        open
+        size="sm"
+        title={`Delete ${name}?`}
+        className="teams-dialog"
+        onOpenChange={close}
+        footer={
+          <>
+            <Button variant="tinted" size="30" disabled={sending} onClick={onCancel}>
+              Cancel
+            </Button>
+            <Button variant="inverse" size="30" disabled={sending} onClick={onDelete}>
+              Delete
+            </Button>
+          </>
+        }
+      />
+    )
+  return (
+    <Dialog
+      open
+      size="sm"
+      title={
+        block === "children"
+          ? `${name} still has teams inside`
+          : `${name} still owns work`
+      }
+      className="teams-dialog"
+      onOpenChange={close}
+      footer={
+        <Button variant="tinted" size="30" disabled={sending} onClick={onCancel}>
+          Done
+        </Button>
+      }
+    >
+      <div className="teams-card">
+        {owned.map((work) => (
+          <div key={work.id} className="teams-item">
+            <DesktopIcon name="folder" className="teams-item-icon" />
+            <span className="teams-row-text">
+              <span className="teams-row-name">{work.name}</span>
+              <span className="teams-row-detail">
+                {[
+                  countOf(work.chats, "chat"),
+                  work.issues > 0 ? countOf(work.issues, "issue") : "",
+                ]
+                  .filter(Boolean)
+                  .join(", ")}
+              </span>
+            </span>
+            {onMoveWork ? (
+              <button
+                type="button"
+                className="teams-text-button"
+                onClick={() => onMoveWork(work.id)}
+              >
+                Move…
+              </button>
+            ) : null}
+          </div>
+        ))}
+        {inside.map((child) => (
+          <div key={child.id} className="teams-item">
+            <TeamMark name={child.name} />
+            <span className="teams-row-text">
+              <span className="teams-row-name">{child.name}</span>
+            </span>
+            <button
+              type="button"
+              className="teams-text-button"
+              onClick={() => onOpenTeam(child.id)}
+            >
+              Open
+            </button>
+          </div>
+        ))}
+      </div>
+    </Dialog>
+  )
+}

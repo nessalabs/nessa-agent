@@ -1,0 +1,140 @@
+import { describe, expect, it } from "vitest"
+import {
+  initialTeamPage,
+  maxTeamName,
+  teamName,
+  teamPageReducer,
+  teamRefusal,
+  type TeamPageEvent,
+  type TeamPageState,
+} from "./team-page"
+
+const states: readonly TeamPageState[] = [
+  { kind: "idle", seq: 3 },
+  { kind: "idle", seq: 3, refusal: "revision_conflict" },
+  { kind: "renaming", seq: 3, draft: "Design studio" },
+  { kind: "renaming", seq: 3, draft: "  " },
+  { kind: "moving", seq: 3 },
+  { kind: "moving", seq: 3, pick: "platform" },
+  { kind: "moving", seq: 3, pick: "labs" },
+  { kind: "deleting", seq: 3 },
+  { kind: "sending", seq: 3, change: { kind: "delete" } },
+]
+
+const events: readonly TeamPageEvent[] = [
+  { type: "rename", name: "Design" },
+  { type: "edit", draft: "Brand" },
+  { type: "move" },
+  { type: "pick", parentId: "platform" },
+  { type: "delete" },
+  { type: "commit", currentName: "Design", currentParent: "labs" },
+  { type: "cancel" },
+  { type: "settled", seq: 3 },
+  { type: "settled", seq: 2 },
+  { type: "refused", seq: 3, code: "group_owns_resources" },
+  { type: "refused", seq: 4, code: "group_owns_resources" },
+]
+
+describe("team page", () => {
+  it("keeps its rules for every state and event", () => {
+    for (const state of states)
+      for (const event of events) {
+        const next = teamPageReducer(state, event)
+        expect(next.seq).toBeGreaterThanOrEqual(state.seq)
+        if (next.seq !== state.seq) {
+          expect(event.type).toBe("commit")
+          expect(next.kind).toBe("sending")
+          expect(next.seq).toBe(state.seq + 1)
+        }
+        if (state.kind === "sending") {
+          const answers =
+            (event.type === "settled" || event.type === "refused") &&
+            event.seq === state.seq
+          expect(next === state).toBe(!answers)
+          if (answers) expect(next.kind).toBe("idle")
+        }
+        if (
+          (event.type === "settled" || event.type === "refused") &&
+          state.kind !== "sending"
+        )
+          expect(next).toBe(state)
+        if (next.kind === "idle" && next.refusal !== undefined)
+          expect(event.type === "refused" || next === state).toBe(true)
+      }
+  })
+
+  it("renames to a trimmed new name, and a blank or unchanged one just ends the edit", () => {
+    const send = (draft: string) =>
+      teamPageReducer(
+        { kind: "renaming", seq: 0, draft },
+        { type: "commit", currentName: "Design", currentParent: "labs" },
+      )
+    expect(send("  Design studio ")).toEqual({
+      kind: "sending",
+      seq: 1,
+      change: { kind: "rename", name: "Design studio" },
+    })
+    expect(send("   ")).toEqual({ kind: "idle", seq: 0 })
+    expect(send("Design")).toEqual({ kind: "idle", seq: 0 })
+  })
+
+  it("moves only to a different parent, and stays picking otherwise", () => {
+    const at: TeamPageState = { kind: "moving", seq: 0, pick: "labs" }
+    const commit: TeamPageEvent = {
+      type: "commit",
+      currentName: "Design",
+      currentParent: "labs",
+    }
+    expect(teamPageReducer(at, commit)).toBe(at)
+    expect(teamPageReducer({ ...at, pick: "platform" }, commit)).toEqual({
+      kind: "sending",
+      seq: 1,
+      change: { kind: "move", parentId: "platform" },
+    })
+  })
+
+  it("walks rename, answer, and a late answer that is dropped", () => {
+    let state = teamPageReducer(initialTeamPage, { type: "rename", name: "Design" })
+    state = teamPageReducer(state, { type: "edit", draft: "Studio" })
+    state = teamPageReducer(state, {
+      type: "commit",
+      currentName: "Design",
+      currentParent: "labs",
+    })
+    expect(state).toMatchObject({ kind: "sending", seq: 1 })
+    state = teamPageReducer(state, { type: "refused", seq: 1, code: "revision_conflict" })
+    expect(state).toEqual({ kind: "idle", seq: 1, refusal: "revision_conflict" })
+    const late = teamPageReducer(state, { type: "settled", seq: 1 })
+    expect(late).toBe(state)
+  })
+
+  it("takes names the gateway keeps", () => {
+    expect(teamName(" Brand ")).toBe("Brand")
+    expect(teamName("")).toBeUndefined()
+    expect(teamName("a".repeat(81))).toBeUndefined()
+    expect(teamName("tab\there")).toBeUndefined()
+  })
+})
+
+describe("teamRefusal", () => {
+  it("keeps codes it can explain and folds the rest into unavailable", () => {
+    expect(teamRefusal("group_owns_resources")).toBe("group_owns_resources")
+    expect(teamRefusal("group_already_member")).toBe("unavailable")
+    expect(teamRefusal(undefined)).toBe("unavailable")
+  })
+})
+
+describe("rename draft", () => {
+  it("never holds more than the longest name, counted in characters", () => {
+    const long = "🙂".repeat(100)
+    const next = teamPageReducer(
+      { kind: "renaming", seq: 0, draft: "" },
+      { type: "edit", draft: long },
+    )
+    expect(next.kind === "renaming" && [...next.draft].length).toBe(maxTeamName)
+  })
+
+  it("refuses C1 control characters as the gateway does", () => {
+    expect(teamName("Design\u0085")).toBeUndefined()
+  })
+})
