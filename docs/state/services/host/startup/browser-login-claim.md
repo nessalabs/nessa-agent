@@ -105,6 +105,8 @@ stateDiagram-v2
 
 The gateway stores a random code with its expiry, and only the code's digest. No credential is made yet, so a link nobody opens leaves nothing that could sign in. Minting runs on the gateway, asked by `nessa host open` over SSH, so only someone who can already run commands as the gateway's user can mint one.
 
+On the host itself, two commands hand the person a link they only click. `nessa web link` asks the running gateway for a code with the CLI's own credential (the owner's: by default `auth/surfaces/nessa-cli.token`, which `nessa auth init` and `nessa server --provision-local` both write) and prints `http://127.0.0.1:<port>/#login=<code>`. `nessa server`, when it serves the window and its stderr is a terminal, does the same once it listens and prints the link there. A gateway run as a service writes no link to its log, so a code never lands in a file. Through a port forward to the same port, the printed link opens as it is. Both go through `browser.loginCode`, so the code is minted by a live operator session as above, and the claim checks that session again.
+
 ## Origin and Host rules by kind of authentication
 
 A browser sets `Origin` from the page that sends a request, and `Host` from where the request goes. The gateway sees only those two headers. Which rule applies depends on what authenticates the request:

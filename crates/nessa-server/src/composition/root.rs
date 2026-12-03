@@ -106,6 +106,7 @@ impl CompositionRoot {
                 credential_file,
             } => super::cli::call(&method, &params, credential_file),
             Command::Mcp { credential_file } => super::cli::mcp(credential_file),
+            Command::WebLink { credential_file } => super::cli::print_web_link(credential_file),
             Command::InstallAgent { agent } => super::install_command::execute(&agent).await,
             Command::Limits => print_limits(),
             Command::GithubConnect {
@@ -398,6 +399,7 @@ impl CompositionRoot {
             });
         let shutdown_product = product.clone();
         let mut router = http::router(product);
+        let mut serves_window = false;
         if let Some(web) = options.web.clone().or_else(|| {
             bundle
                 .map(|runtime| runtime.join("web"))
@@ -408,6 +410,7 @@ impl CompositionRoot {
                     tracing::info!(bundle = %web.display(), "serving the desktop window to browsers");
                     router =
                         router.merge(crate::web_app::entrypoint::router(std::sync::Arc::new(app)));
+                    serves_window = true;
                 }
                 Err(error) => {
                     tracing::error!(bundle = %web.display(), %error, "the desktop window will not be served to browsers");
@@ -424,6 +427,11 @@ impl CompositionRoot {
             stage = config.stage.as_str(),
             "nessa server listening",
         );
+        if serves_window {
+            tokio::task::spawn_blocking(|| {
+                super::cli::announce_sign_in(&super::cli::Stderr, || super::cli::sign_in_link(None))
+            });
+        }
 
         // Only now: the runtime's first launch is slow because the operating
         // system scans it, and that wait belongs here, with the window already
