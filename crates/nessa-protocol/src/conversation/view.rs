@@ -812,6 +812,9 @@ pub struct ConversationObservationCursor {
     pub boundary: u64,
     pub creation: u64,
     pub id: String,
+    /// Whose catalogue the pass is in. `None` is the caller's own. With a
+    /// boundary of 0 the pass has not begun that owner's catalogue.
+    pub owner: Option<nessa_auth::domain::OwnerRef>,
 }
 /// One conversation as a row in a list of them: what it is called, the last
 /// thing said in it, and when. The product boundary maps it to the wire.

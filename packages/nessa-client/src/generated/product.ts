@@ -1452,6 +1452,8 @@ export interface ConversationObserveCursor {
   creation: string
   /** Conversation identity of that last descriptor. Compared only when the creation revision is the same. */
   id: string
+  /** Whose catalogue this pass is in. Absent is the caller's own. A pass walks the caller's own catalogue, then each group the caller is in, in id order. A cursor naming an owner with boundary 0 starts that owner's catalogue. */
+  owner?: WorkOwner
 }
 /** One page of the caller's conversation catalogue. Opens no provider. Does not raise the 500-row list. */
 export interface ConversationObserveParams {

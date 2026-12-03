@@ -1619,10 +1619,10 @@ impl ConversationService {
         let Some(record) = super::load_conversation(self.inner.metadata.as_ref(), id).await? else {
             return Ok(None);
         };
-        // A continuation is sent as the person who made the conversation.
-        let Some(person) = record.creator() else {
+        let Ok(acting) = ConversationCaller::owner_of(&record, "", "") else {
             return Ok(None);
         };
+        let person = &acting.principal_id;
         let Some(agent) = record.agent() else {
             return Ok(Some(UsageLimitFacts {
                 conversation: id.to_string(),

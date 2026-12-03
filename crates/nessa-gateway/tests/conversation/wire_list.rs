@@ -71,6 +71,7 @@ fn an_observation_page_keeps_complete_and_its_cursor_on_the_wire() {
             boundary: 10,
             creation: 9,
             id: entry.conversation_id,
+            owner: None,
         }),
     }))
     .unwrap();

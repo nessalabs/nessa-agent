@@ -1932,6 +1932,22 @@ it("observes one catalogue page and keeps an unfinished page unfinished", async 
   await expect(api.observe({ archived: true })).rejects.toThrow(/archived filter/)
 })
 
+it("echoes the owner a walk's cursor names, so the next page is that group's catalogue", async () => {
+  const groupCursor = { ...observeCursor, owner: { kind: "group" as const, id: "team" } }
+  const request = vi
+    .fn()
+    .mockResolvedValue({ conversations: [], complete: false, cursor: groupCursor })
+  const api = createConversationApi({ request }, () => "id")
+  const page = await api.observe({ cursor: groupCursor })
+  expect(page.cursor).toEqual(groupCursor)
+  expect(request).toHaveBeenCalledWith("conversation.observe", { cursor: groupCursor })
+  await expect(
+    api.observe({
+      cursor: { ...observeCursor, owner: { kind: "team" as "group", id: "x" } },
+    }),
+  ).rejects.toThrow(/observe cursor/)
+})
+
 it("refuses an observation page past the catalogue bound, or a cursor that does not advance as a decimal", async () => {
   const over = createConversationApi(
     {

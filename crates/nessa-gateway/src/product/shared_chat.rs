@@ -25,7 +25,9 @@ use nessa_protocol::conversation::view::{
     ConversationCapabilities, ConversationEarlier, ConversationPoint, ConversationSelectionView,
     ConversationTranscriptState, ConversationView,
 };
-use nessa_protocol::product::generated::{ConversationObserveCursor, ConversationSummary};
+use nessa_protocol::product::generated::{
+    ConversationObserveCursor, ConversationSummary, WorkOwner,
+};
 use nessa_protocol::product_contract::generated::ConversationErrorCode;
 use nessa_sync::replication::catalogue::{EntryKey, MAX_CATALOGUE_ENTRIES};
 use tokio::task::spawn_blocking;
@@ -455,6 +457,12 @@ pub(super) fn shared_page_cursor(
         boundary,
         creation,
         id: format!("{fingerprint:08x}-ffff-ffff-ffff-{offset:012x}"),
+        owner: base
+            .and_then(|base| base.owner.as_ref())
+            .map(|owner| WorkOwner {
+                kind: owner.kind.clone(),
+                id: owner.id.clone(),
+            }),
     }
 }
 
@@ -1952,8 +1960,16 @@ mod tests {
             boundary: "4".into(),
             creation: "9".into(),
             id: "00000000-0000-4000-8000-000000000001".into(),
+            owner: Some(super::WorkOwner {
+                kind: "group".into(),
+                id: "team".into(),
+            }),
         };
         let next = super::shared_page_cursor(Some(&local), 0, 0xab);
+        assert_eq!(
+            next.owner.as_ref().map(|owner| owner.id.as_str()),
+            Some("team")
+        );
         assert_eq!(next.incarnation, local.incarnation);
         assert_eq!(next.boundary, local.boundary);
         assert_eq!(next.creation, "10");

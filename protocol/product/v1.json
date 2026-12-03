@@ -3990,6 +3990,10 @@
           "maxLength": 36,
           "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
           "description": "Conversation identity of that last descriptor. Compared only when the creation revision is the same."
+        },
+        "owner": {
+          "$ref": "#/$defs/WorkOwner",
+          "description": "Whose catalogue this pass is in. Absent is the caller's own. A pass walks the caller's own catalogue, then each group the caller is in, in id order. A cursor naming an owner with boundary 0 starts that owner's catalogue."
         }
       },
       "required": ["incarnation", "boundary", "creation", "id"],

@@ -1494,6 +1494,8 @@ pub struct ConversationObserveCursor {
     pub boundary: String,
     pub creation: String,
     pub id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub owner: Option<WorkOwner>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]

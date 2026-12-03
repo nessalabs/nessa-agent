@@ -2665,6 +2665,8 @@ function cursorAdvances(
   next: ConversationObserveCursor,
 ): boolean {
   if (previous === undefined) return true
+  const owner = ownerOrder(previous.owner, next.owner)
+  if (owner !== 0) return owner < 0
   if (next.incarnation !== previous.incarnation || next.boundary !== previous.boundary)
     return false
   let creation: bigint
@@ -2678,6 +2680,23 @@ function cursorAdvances(
   if (creation > earlier) return true
   if (creation < earlier) return false
   return next.id > previous.id
+}
+
+/**
+ * Where two cursors' owners sit in a walk: the caller's own catalogue
+ * (no owner, or a person) first, then each group in id order, as the gateway
+ * walks them. Negative when `previous` comes first.
+ */
+function ownerOrder(
+  previous: ConversationObserveCursor["owner"],
+  next: ConversationObserveCursor["owner"],
+): number {
+  const rank = (owner: ConversationObserveCursor["owner"]) =>
+    owner === undefined || owner.kind === "person" ? "" : `group:${owner.id}`
+  const before = rank(previous)
+  const after = rank(next)
+  if (before === after) return 0
+  return before < after ? -1 : 1
 }
 
 function readTrace(subject: "index" | "conversation", sessionId?: string) {

@@ -8,7 +8,7 @@ import { prompt, settled } from "../lib/stress-shared.mjs"
 export const plan = {
   knob: "groupAsks",
   default: 1,
-  what: "an agent in a group's conversation asks a decision: it is for the person who started the turn, whose list row carries it, and not for the other person in the group, who cannot pause it and whose own message leaves it waiting",
+  what: "an agent in a group's conversation asks a decision: it is for the person who started the turn, whose list row carries it, and not for the other person in the group, who cannot pause it and whose own message leaves it waiting; a page-by-page catalogue walk reaches the group's conversation",
   after: 310,
 }
 
@@ -18,7 +18,8 @@ export const plan = {
  * list row carries it and their decisions list it; the first person, in the
  * same group and listing the same conversation, sees no ask on it and no
  * decision, cannot pause its auto-pick, and their own next message does
- * not answer it.
+ * not answer it. Walking the catalogue with conversation.observe goes on
+ * from the person's own chats into the group's and reaches it.
  */
 export default async function groupAskStep(run, step, failures) {
   const group = await groupWithPeople(run, step, "ga")
@@ -55,6 +56,10 @@ export default async function groupAskStep(run, step, failures) {
     }
     if (asked.askedOf !== second.principalId)
       failures.push(`the ask is for ${asked.askedOf}, not the person whose turn asked it`)
+    if (!(await walked(second.client)).has(conversationId))
+      failures.push(
+        "walking the catalogue page by page leaves out the group's conversation",
+      )
     const firstRow = await rowAsk(first)
     if (!firstRow)
       failures.push("the other person in the group does not list the conversation")
@@ -86,4 +91,19 @@ export default async function groupAskStep(run, step, failures) {
   } finally {
     await group.close()
   }
+}
+
+/** Every conversation id a `conversation.observe` walk returns, to its end. */
+async function walked(client) {
+  const ids = new Set()
+  let cursor
+  for (let page = 0; page < 50; page += 1) {
+    const observed = await client.conversation.observe(
+      cursor === undefined ? {} : { cursor },
+    )
+    for (const row of observed.conversations) ids.add(row.conversationId)
+    if (observed.complete || !observed.cursor) break
+    cursor = observed.cursor
+  }
+  return ids
 }

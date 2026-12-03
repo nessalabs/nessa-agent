@@ -626,6 +626,18 @@ function boundedText(value: string, name: string, maxBytes: number): string {
     throw new TypeError(`${name} must contain 1-${maxBytes} UTF-8 bytes`)
   return value
 }
+function observeOwner(owner: { kind: string; id: string }): {
+  kind: "person" | "group"
+  id: string
+} {
+  if (owner.kind !== "person" && owner.kind !== "group")
+    throw new TypeError("Invalid conversation observe cursor")
+  return {
+    kind: owner.kind,
+    id: boundedText(owner.id, "Owner", bounds.maxPrincipalIdBytes),
+  }
+}
+
 function observeDecimal(value: string): string {
   if (!decimal(value)) throw new TypeError("Invalid observation cursor")
   return value
@@ -1057,6 +1069,9 @@ export function createConversationApi(
                 boundary: observeDecimal(options.cursor.boundary),
                 creation: observeDecimal(options.cursor.creation),
                 id: validConversationId(options.cursor.id),
+                ...(options.cursor.owner === undefined
+                  ? {}
+                  : { owner: observeOwner(options.cursor.owner) }),
               },
             }
       return conversationObserve(

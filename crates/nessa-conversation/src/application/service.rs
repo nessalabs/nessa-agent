@@ -5434,30 +5434,79 @@ impl ConversationService {
     ) -> Result<ConversationObservation, ConversationError> {
         let _admission = self.admit().await?;
         caller.actor()?;
-        let cursor = match cursor {
-            None => None,
-            Some(cursor) => Some(ObservationCursor {
-                incarnation: cursor.incarnation,
-                boundary: cursor.boundary,
-                creation: cursor.creation,
-                id: ConversationId::new(&cursor.id).map_err(|_| ConversationError::InvalidInput)?,
-            }),
+        let own = Owner::person(caller.organization_id.clone(), owner.clone());
+        let mut owners = match reader {
+            Reader::Owner => self.reached_owners(&caller, own.clone())?,
+            _ => vec![own.clone()],
+        };
+        owners.sort_by(|left, right| left.subject().cmp(right.subject()));
+        owners.dedup();
+        let (at, position) = match cursor {
+            None => (0, None),
+            Some(cursor) => {
+                let named = cursor
+                    .owner
+                    .clone()
+                    .unwrap_or_else(|| own.subject().clone());
+                match owners.iter().position(|each| each.subject() == &named) {
+                    Some(at) if cursor.boundary == 0 => (at, None),
+                    Some(at) => (
+                        at,
+                        Some(ObservationCursor {
+                            incarnation: cursor.incarnation,
+                            boundary: cursor.boundary,
+                            creation: cursor.creation,
+                            id: ConversationId::new(&cursor.id)
+                                .map_err(|_| ConversationError::InvalidInput)?,
+                        }),
+                    ),
+                    None => (
+                        owners
+                            .iter()
+                            .position(|each| each.subject() > &named)
+                            .unwrap_or(owners.len()),
+                        None,
+                    ),
+                }
+            }
+        };
+        let Some(walked) = owners.get(at) else {
+            return Ok(ConversationObservation {
+                conversations: Vec::new(),
+                complete: true,
+                cursor: None,
+            });
         };
         let observed = self
             .inner
             .listing
-            .observe(
-                &Owner::person(caller.organization_id.clone(), owner.clone()),
-                archived,
-                cursor,
-                reader,
-            )
+            .observe(walked, archived, position, reader)
             .await?;
+        let named = (walked != &own).then(|| walked.subject().clone());
         let ObservedConversations {
             conversations,
             complete,
             cursor,
         } = observed;
+        let next = owners.get(at + 1).filter(|_| complete);
+        let cursor = match (cursor, next) {
+            (Some(cursor), _) => Some(ConversationObservationCursor {
+                incarnation: cursor.incarnation,
+                boundary: cursor.boundary,
+                creation: cursor.creation,
+                id: cursor.id.to_string(),
+                owner: named,
+            }),
+            (None, Some(next)) => Some(ConversationObservationCursor {
+                incarnation: "start".to_owned(),
+                boundary: 0,
+                creation: 0,
+                id: "00000000-0000-0000-0000-000000000000".to_owned(),
+                owner: Some(next.subject().clone()),
+            }),
+            (None, None) => None,
+        };
+        let complete = complete && next.is_none();
         let owned: Vec<ListedConversation> =
             self.admitted_for(conversations, &caller, reader, owner, paired_policy)?;
         let running = self.running_ids(&owned).await;
@@ -5471,12 +5520,7 @@ impl ConversationService {
                 &self.asks_for_list(&caller),
             ),
             complete,
-            cursor: cursor.map(|cursor| ConversationObservationCursor {
-                incarnation: cursor.incarnation,
-                boundary: cursor.boundary,
-                creation: cursor.creation,
-                id: cursor.id.to_string(),
-            }),
+            cursor,
         })
     }
     /// Whether `caller` may list the catalogue `owner` holds. Cedar's
