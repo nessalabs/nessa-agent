@@ -237,6 +237,12 @@ impl HostLink for SshHostLink {
         Ok(directory)
     }
 
+    fn discard(&mut self, upload: &str) {
+        if upload.contains("/.nessa/host/uploads/u.") && !upload.contains("..") {
+            let _ = self.script(format!("rm -rf -- {}\n", quoted(upload)));
+        }
+    }
+
     fn service(&mut self, program: &Program, args: &[&str]) -> Result<Value, LinkFailure> {
         let nonce = nonce();
         let words: Vec<String> = args.iter().map(|arg| quoted(arg)).collect();

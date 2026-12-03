@@ -142,6 +142,8 @@ impl HostLink for Link {
     }
 
     fn unforward(&mut self) {}
+
+    fn discard(&mut self, _: &str) {}
 }
 
 pub(super) struct Check(pub Rc<RefCell<Host>>);

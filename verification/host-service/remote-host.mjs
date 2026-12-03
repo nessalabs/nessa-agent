@@ -9,6 +9,7 @@ import {
   existsSync,
   mkdirSync,
   mkdtempSync,
+  readdirSync,
   readFileSync,
   rmSync,
   writeFileSync,
@@ -160,6 +161,11 @@ try {
       updated.receipt.gatewayId === gatewayId,
     "update to 0.0.3 keeps the gateway",
     updated,
+  )
+  const uploads = join(boxHome, ".nessa/host/uploads")
+  check(
+    !existsSync(uploads) || readdirSync(uploads).length === 0,
+    "each run removes its own upload",
   )
   const again = nessaHost("add", "box", "--bundle", bundle("0.0.3"))
   check(again.receipt?.ok, "adding an added host again only confirms it", again)

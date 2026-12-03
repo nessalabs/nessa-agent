@@ -138,6 +138,25 @@ fn write_new(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
     result
 }
 
+/// How old an upload directory must be before prune removes it: a laptop's
+/// run removes its own, and one still uploading or staging is never this old.
+const STALE_UPLOAD: std::time::Duration = std::time::Duration::from_secs(24 * 60 * 60);
+
+fn remove_stale_uploads(uploads: &Path) -> std::io::Result<()> {
+    let now = nessa_timer::clock::wall_now();
+    for entry in fs::read_dir(uploads)? {
+        let entry = entry?;
+        let modified = entry.metadata()?.modified()?;
+        if now
+            .duration_since(modified)
+            .is_ok_and(|age| age >= STALE_UPLOAD)
+        {
+            remove_tree(&entry.path())?;
+        }
+    }
+    Ok(())
+}
+
 fn stamped(record: &Value) -> Result<Vec<u8>, HostFailure> {
     let mut stamped = record.clone();
     if let Some(fields) = stamped.as_object_mut() {
@@ -323,9 +342,10 @@ impl HostDisk for FileHostDisk {
             if name.starts_with(".stage-")
                 || name.starts_with(".copy-")
                 || name.starts_with(".current-")
-                || name.starts_with("uploads")
             {
                 remove_tree(&entry.path())?;
+            } else if name == "uploads" {
+                remove_stale_uploads(&entry.path())?;
             }
         }
         Ok(sync_dir(&self.paths.root)?)
@@ -397,6 +417,7 @@ impl HostDisk for FileHostDisk {
         remove_synced(&self.paths.versions())?;
         remove_synced(&self.paths.state())?;
         self.remove_leftovers()?;
+        remove_tree(&self.paths.root.join("uploads"))?;
         for entry in fs::read_dir(&self.paths.root)? {
             let entry = entry?;
             let name = entry.file_name();

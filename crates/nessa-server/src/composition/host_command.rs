@@ -15,8 +15,8 @@ mod compose {
     use crate::host_client::domain::Cause;
     use crate::host_client::entrypoint::arguments::BundleSource;
     use crate::host_client::infrastructure::{
-        ClockWaits, ConfigSshHosts, FileBundle, LaptopRegistry, ProductReady, ReleaseBundle,
-        SshHostLink, SystemBrowser, UnreachableRegistry,
+        ClockWaits, ConfigSshHosts, FileBundle, HostRunLock, LaptopRegistry, ProductReady,
+        ReleaseBundle, SshHostLink, SystemBrowser, UnreachableRegistry,
     };
     use nessa_client_core::local_product::ProductCaller;
     use nessa_ssh_forward::domain::SshAlias;
@@ -165,6 +165,17 @@ mod compose {
             |alias: &SshAlias| SshHostLink::open(&program, alias, &places.sockets, MASTER_WAIT);
         let refused = |failure: crate::host_client::application::LinkFailure| {
             Receipt::refused(name, &host, failure.cause(), failure.detail().to_owned())
+        };
+        let _run = match &invocation.action {
+            HostAction::Add { alias, .. }
+            | HostAction::Update { alias, .. }
+            | HostAction::Remove { alias, .. } => {
+                match HostRunLock::acquire(&places.sockets, alias.as_str()) {
+                    Ok(held) => Some(held),
+                    Err(detail) => return Receipt::refused(name, &host, Cause::Locked, detail),
+                }
+            }
+            _ => None,
         };
         match &invocation.action {
             HostAction::List => list_hosts(

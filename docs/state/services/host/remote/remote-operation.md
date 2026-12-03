@@ -258,6 +258,14 @@ while the flock is held, breaks it.
 - Stage and activate run on the installed `nessa` when there is one, so a new
   build that cannot start is caught by the old one's health check and rolled
   back. Only a first install runs the uploaded bundle's own `nessa`.
+- One run per host on a laptop: `nessa host add|update|remove` holds
+  `~/.nessa/s/host-<alias>.lock` for the whole run and refuses `locked` when
+  another holds it. Two runs from one laptop share its client key, so one's
+  mint would revoke the credential the other is about to register. Runs from
+  two laptops have their own keys and are kept apart by the host's flock.
+- Each run uploads into its own directory under `~/.nessa/host/uploads` and
+  removes it when it ends; `prune` removes only upload directories a day old,
+  so it never takes one another run is still uploading or staging from.
 - Every argument sent to the host is single-quoted inside an `sh -s` script on
   stdin; each `nessa service` call has a fresh nonce and its receipt is read
   only under that nonce.

@@ -50,6 +50,8 @@ impl HostLink for Link {
     }
 
     fn unforward(&mut self) {}
+
+    fn discard(&mut self, _: &str) {}
 }
 
 #[derive(Default)]

@@ -455,8 +455,11 @@ pub fn install(
             }
         };
     }
-    if run.upload.is_some() && operation.phase() == Phase::Done {
-        let _ = run.link.service(&Program::Current, &["prune"]);
+    if let Some(upload) = run.upload.clone() {
+        run.link.discard(&upload);
+        if operation.phase() == Phase::Done {
+            let _ = run.link.service(&Program::Current, &["prune"]);
+        }
     }
     match operation.phase() {
         Phase::Done => {

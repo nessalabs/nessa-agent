@@ -58,6 +58,8 @@ pub trait HostLink {
     /// Upload the bundle and its `nessa` into a new private directory under
     /// `~/.nessa/host/uploads`, and name that directory.
     fn upload(&mut self, bundle: &LocalBundle) -> Result<String, LinkFailure>;
+    /// Remove an upload directory this run made, once nothing needs it.
+    fn discard(&mut self, upload: &str);
     /// One `nessa service` call with a fresh nonce; its receipt's body when
     /// it answered ok.
     fn service(&mut self, program: &Program, args: &[&str]) -> Result<Value, LinkFailure>;
