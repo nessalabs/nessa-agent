@@ -7,6 +7,7 @@ use tokio::sync::mpsc::{channel, Receiver};
 use wry::WebView;
 
 /// The card shows the picture at most this many logical pixels wide.
+#[cfg(any(target_os = "linux", target_os = "macos"))]
 const WIDTH: f64 = 480.0;
 
 fn data_url(kind: &str, bytes: &[u8]) -> Option<String> {
