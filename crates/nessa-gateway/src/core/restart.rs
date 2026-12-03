@@ -122,7 +122,7 @@ pub fn restart(error: &RunError) -> Restart {
         // Accepting the backup, or repairing its markers, is a person's act.
         // Starting again reads the same pointer.
         RunError::Restore(_) => Restart::Pointless,
-        RunError::ServiceRefused(_) => Restart::Pointless,
+        RunError::ServiceRefused(_) | RunError::HostRefused(_) => Restart::Pointless,
     }
 }
 

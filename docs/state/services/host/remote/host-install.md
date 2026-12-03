@@ -349,7 +349,17 @@ the host is exactly as before.
 
 `status` reads `state.json`, the link, the data directories, the service,
 the bound socket and port from `run/listen.json`, and the newest receipt, and
-answers. It takes no flock and changes nothing.
+answers. It takes no flock and changes nothing. It also says whether another
+call holds `host.lock` (`locked`), read from `/proc/locks` rather than by
+trying the flock, so a client can wait for that call instead of colliding
+with it.
+
+`revoke --credential browser-<id>` revokes one browser credential a login code
+issued, under the flock, and answers whether the code was ever claimed. The
+gateway's `credential.revoke` first withdraws any waiting code the caller
+minted for that credential, after a claim already under way has issued it, so
+a code nobody claimed can no longer be claimed and a browser that signed in is
+signed out. `nessa host open` calls it when it closes.
 
 `repair` takes the flock and converges from any point a rollback, an update or
 a reboot can leave, in the rollback's order. When the data needs work it
@@ -385,6 +395,10 @@ the data, `state.json` (with pending cleared), the vault passphrase and the
 current and previous versions, so the host is an installed host whose service
 is stopped: `repair` starts current again, and an `activate` updates from it.
 `--purge` takes the namespace flock and removes everything.
+`--gateway ID` (what `nessa host remove --uninstall` sends for a registered
+host) first checks, under the flock, that the gateway this namespace
+published is that id, and refuses `wrongGateway` without changing anything
+otherwise, including when it published none.
 
 ## What prune keeps
 

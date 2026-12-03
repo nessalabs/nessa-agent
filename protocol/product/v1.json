@@ -230,7 +230,7 @@
         "methods": {
           "type": "array",
           "items": { "type": "string" },
-          "maxItems": 206,
+          "maxItems": 210,
           "description": "Registered product methods; permission is checked for every command."
         }
       },
@@ -15233,6 +15233,134 @@
         }
       },
       "required": ["grants"]
+    },
+    "RemoteGateway": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "A gateway on another machine this gateway keeps, added with `nessa host add <ssh-name>`. Its credential stays in this gateway's vault; only remote.credential reads it.",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "description": "This laptop's id for the registration."
+        },
+        "sshAlias": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 255,
+          "pattern": "^[A-Za-z0-9._@:][A-Za-z0-9._@:-]*$",
+          "description": "The host as the person's ssh config names it (what `nessa host add` was given)."
+        },
+        "gatewayId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[A-Za-z0-9._:-]+$",
+          "description": "The remote gateway's id, as its ready reply names it. Pinned when the host was added."
+        },
+        "buildVersion": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "description": "The remote gateway's build, from its ready reply when it was last added or updated."
+        },
+        "localPort": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 65535,
+          "description": "The loopback port the desktop app holds for this gateway's listener, kept across restarts."
+        },
+        "addedAt": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "Unix seconds when the host was first added."
+        }
+      },
+      "required": ["id", "sshAlias", "gatewayId", "buildVersion", "localPort", "addedAt"]
+    },
+    "RemoteListResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Result of remote.list.",
+      "properties": {
+        "items": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/RemoteGateway" },
+          "maxItems": 64,
+          "description": "Every remote gateway this gateway keeps."
+        }
+      },
+      "required": ["items"]
+    },
+    "RemoteAddParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Wire input for remote.add: register a gateway `nessa host add` installed and checked. The same ssh host and gateway again updates its build and credential and keeps its id and port; the same host with another gateway is refused wrongGateway (a reinstalled host: remove it, then add it).",
+      "properties": {
+        "sshAlias": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 255,
+          "pattern": "^[A-Za-z0-9._@:][A-Za-z0-9._@:-]*$",
+          "description": "The host as the person's ssh config names it (what `nessa host add` was given)."
+        },
+        "gatewayId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[A-Za-z0-9._:-]+$",
+          "description": "The remote gateway's id, as its ready reply names it. Pinned when the host was added."
+        },
+        "buildVersion": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "description": "The remote gateway's build, from its ready reply when it was last added or updated."
+        },
+        "credential": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 16384,
+          "description": "The credential the remote gateway minted for this laptop and accepted in its ready reply. Kept in the vault, never shown."
+        }
+      },
+      "required": ["sshAlias", "gatewayId", "buildVersion", "credential"]
+    },
+    "RemoteIdParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Wire input for remote.remove and remote.credential: the registration, by its id.",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "description": "This laptop's id for the registration."
+        }
+      },
+      "required": ["id"]
+    },
+    "RemoteCredentialResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Result of remote.credential: the credential for one remote gateway, for Nessa's own clients to connect with.",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "description": "This laptop's id for the registration."
+        },
+        "credential": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 16384,
+          "description": "The bearer credential the remote gateway accepts from this laptop."
+        }
+      },
+      "required": ["id", "credential"]
     }
   }
 }
