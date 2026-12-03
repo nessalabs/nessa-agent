@@ -121,7 +121,7 @@ If the agent of a chat is signed in with its owner's personal subscription, a sh
 
 ### Channel shares
 
-A channel share reaches every conversation in that channel. This amends row G7 ("no grant by channel") for person and team shares only. The conversation's channel is read from the conversation row at each check, so a conversation that leaves the channel leaves its channel's shares.
+A channel share is how a project is shared: it reaches the project's lead and every conversation in that channel, now and later, with each one's status, and every issue on the project's board, as the Chats and Issues tabs show them to the owner. This amends row G7 ("no grant by channel") for person and team shares only. The conversation's channel is read from the conversation row at each check, so a conversation that leaves the channel leaves its channel's shares.
 
 ### Cedar
 
