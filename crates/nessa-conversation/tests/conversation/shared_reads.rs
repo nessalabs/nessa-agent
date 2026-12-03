@@ -281,8 +281,9 @@ async fn a_retried_grant_answers_its_receipt_before_its_subject_is_checked() {
     service.shutdown().await.unwrap();
 }
 
-/// An owner may not grant themselves a share, but may stop one that names
-/// them: it was made before the work moved to them.
+/// Cedar refuses an owner a share to themselves (`owner.share_grant`
+/// reads the grant's subject), but they may stop one that names them: it
+/// was made before the work moved to them.
 #[tokio::test]
 async fn an_owner_stops_a_share_that_names_them_but_never_grants_one() {
     let (service, shares, id) = shared_chat(84).await;
@@ -295,7 +296,7 @@ async fn an_owner_stops_a_share_that_names_them_but_never_grants_one() {
                 eligible()
             )
             .await,
-        Err(ConversationError::InvalidInput)
+        Err(ConversationError::Deleted | ConversationError::NotFound)
     ));
     assert!(matches!(
         service
