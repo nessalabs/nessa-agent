@@ -30,6 +30,30 @@ export const coveredAttribute = "data-under-cover"
 
 const covers = new WeakMap<HTMLElement, number>()
 
+const skippedBoxes = ".workspace-pane-body, .workspace-list-scroll"
+
+function rememberSkippedBoxes(region: HTMLElement) {
+  for (const element of region.querySelectorAll<HTMLElement>(skippedBoxes)) {
+    if (element.dataset.coverSize === "held") continue
+    const width = element.offsetWidth
+    const height = element.offsetHeight
+    if (width <= 0 || height <= 0) continue
+    element.dataset.coverSize = "held"
+    element.style.containIntrinsicInlineSize = `${width}px`
+    element.style.containIntrinsicBlockSize = `${height}px`
+  }
+}
+
+function forgetSkippedBoxes(region: HTMLElement) {
+  for (const element of region.querySelectorAll<HTMLElement>(
+    `${skippedBoxes}[data-cover-size="held"]`,
+  )) {
+    element.style.containIntrinsicInlineSize = ""
+    element.style.containIntrinsicBlockSize = ""
+    delete element.dataset.coverSize
+  }
+}
+
 /**
  * Whether `element` is under a cover now. A surface that listens on the
  * window, past `inert`, asks this before acting on a key: what a cover hides
@@ -58,6 +82,7 @@ export interface Covering {
  */
 export function coverRegion(region: HTMLElement): Covering {
   covers.set(region, (covers.get(region) ?? 0) + 1)
+  rememberSkippedBoxes(region)
   region.setAttribute("inert", "")
   region.setAttribute(coveredAttribute, "")
   let revealed = false
@@ -67,7 +92,9 @@ export function coverRegion(region: HTMLElement): Covering {
     reveal() {
       if (revealed) return
       revealed = true
-      if (last()) region.removeAttribute(coveredAttribute)
+      if (!last()) return
+      forgetSkippedBoxes(region)
+      region.removeAttribute(coveredAttribute)
     },
     release() {
       if (released) return

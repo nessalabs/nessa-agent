@@ -119,6 +119,7 @@ checks that nothing moves.
 
 | Ordering | Result | Regression |
 | --- | --- | --- |
+| A column title mounts | Read the laid-out widths once, before the first paint, when the row has a width, and commit that placement. An empty box waits. The first real width is still the opening read. The observer's frame is for a later change. | `column-header.test.tsx`, fitting row before paint |
 | Column title widths arrive during ResizeObserver delivery | Record widths without changing DOM. One animation-frame callback commits the latest placement before the next paint. | `column-header.test.tsx`, latest-width delivery |
 | Several width reports arrive before that frame | Use the newest measurements with one pending frame. | Same test, `width.test.tsx` |
 | Overview layer crosses its width threshold | Commit the arrangement outside observer delivery. Focus follows the resulting layout commit. | `width.test.tsx`, overview narrowing regression |

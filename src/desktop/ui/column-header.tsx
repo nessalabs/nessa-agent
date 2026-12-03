@@ -128,7 +128,7 @@ function useTitlePlacement(
       return
     const widths = new Map<Element, number>()
     let frame: number | null = null
-    const place = () => {
+    const place = (fromFrame: boolean) => {
       frame = null
       const next = titlePlacement({
         room: (widths.get(row) ?? 0) - (widths.get(action) ?? 0),
@@ -148,7 +148,8 @@ function useTitlePlacement(
         ? pixels(style.getPropertyValue("--desktop-column-title-block"))
         : 0
       now.current = next
-      flushSync(() => setPlacement(next))
+      if (fromFrame) flushSync(() => setPlacement(next))
+      else setPlacement(next)
       if (first || duration === 0) return
       const moved = row.parentElement?.querySelector<HTMLElement>(
         ":scope > .desktop-column-title, :scope > .desktop-column-bar > .desktop-column-title[data-placement]:not(.desktop-column-sizer)",
@@ -170,9 +171,17 @@ function useTitlePlacement(
           { duration, easing, composite: "add" },
         )
     }
+    const contentWidth = (element: HTMLElement) => {
+      const style = getComputedStyle(element)
+      const padding =
+        Number.parseFloat(style.paddingLeft) + Number.parseFloat(style.paddingRight)
+      return element.clientWidth - (Number.isFinite(padding) ? padding : 0)
+    }
+    for (const element of [row, title, action]) widths.set(element, contentWidth(element))
+    if ((widths.get(row) ?? 0) > 0) place(false)
     const observer = new ResizeObserver((entries) => {
       for (const entry of entries) widths.set(entry.target, entry.contentRect.width)
-      frame ??= requestAnimationFrame(place)
+      frame ??= requestAnimationFrame(() => place(true))
     })
     for (const element of [row, title, action]) observer.observe(element)
     return () => {
