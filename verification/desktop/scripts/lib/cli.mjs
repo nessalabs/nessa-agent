@@ -88,7 +88,12 @@ export function parseOptions({ options = {}, defaults = {} }, argv) {
   const args = argv.filter((arg, i) => !(i === 0 && arg === "--"))
   let values
   try {
-    ;({ values } = parseArgs({ args, options: spec, allowPositionals: false }))
+    ;({ values } = parseArgs({
+      args,
+      options: spec,
+      allowPositionals: false,
+      allowNegative: true,
+    }))
   } catch (error) {
     throw new UsageError(error.message)
   }

@@ -1,6 +1,8 @@
 import {
   useCallback,
+  useEffect,
   useLayoutEffect,
+  useReducer,
   useRef,
   useState,
   type CSSProperties,
@@ -14,6 +16,7 @@ import {
   BrowserView,
   type BrowserControls,
   type BrowserLocation,
+  type BrowserPicture,
 } from "../../browser/browser-view"
 import { browserFavicons } from "../../browser/favicon-cache"
 import { isMac } from "../../adapters/platform"
@@ -45,6 +48,14 @@ import { fitWidth, heldAfterClose, shownWidth, tabWidth } from "../model/tab-wid
 import { NewTab } from "./new-tab"
 import { keysFor, pageKeys, type TabCommand } from "./tab-keys"
 import { AgentTile } from "../../workspace/ui/chrome/agent-tile"
+import { PopoverSurface } from "@nessa-ui/react/popover-surface"
+import { noCard, shownTab, stepCard, tabCard } from "../model/tab-card"
+import {
+  stepTabPages,
+  type TabPage,
+  type TabPageEvent,
+  type TabPages,
+} from "../model/tab-pages"
 import "./project-page.css"
 
 type WithIssues = { issues: IssuesState }
@@ -85,6 +96,7 @@ export function ProjectPage({ project, panes }: { project: string; panes: ReactN
       return next
     })
   }, [])
+  const [pages, pageEvent] = useReducer(stepTabPages, new Map() as TabPages)
   const addresses = useRef(new Map<string, BrowserControls>())
   const addressRef = useCallback(
     (tab: string) => (controls: BrowserControls | null) => {
@@ -113,6 +125,8 @@ export function ProjectPage({ project, panes }: { project: string; panes: ReactN
         tabs={state.tabs}
         front={state.front}
         favicons={favicons}
+        pages={pages}
+        pictureFront={() => addresses.current.get(state.front)?.takePicture?.()}
       />
       <div
         className="project-tab-body nessa-inset-panel"
@@ -159,6 +173,7 @@ export function ProjectPage({ project, panes }: { project: string; panes: ReactN
               tab={tab}
               active={tab.id === state.front}
               onFavicon={faviconMoved}
+              onPage={pageEvent}
               controlRef={addressRef(tab.id)}
             />
           ) : null,
@@ -173,12 +188,14 @@ function BrowserTab({
   tab,
   active,
   onFavicon,
+  onPage,
   controlRef,
 }: {
   project: string
   tab: Extract<ProjectTab, { kind: "browser" }>
   active: boolean
   onFavicon: (tab: string, icon: string | null | undefined) => void
+  onPage: (event: TabPageEvent) => void
   controlRef: (controls: BrowserControls | null) => void
 }) {
   const dispatch = useDispatch()
@@ -186,20 +203,40 @@ function BrowserTab({
   const source = useCloudBrowserSource(lead ?? null)
   const moved = useCallback(
     (location: BrowserLocation | null) => {
-      if (!location?.url) return
+      if (!location?.url) {
+        onFavicon(tab.id, undefined)
+        return
+      }
       onFavicon(tab.id, location.parked ? undefined : location.favicon)
+      onPage({
+        kind: "moved",
+        tab: tab.id,
+        url: location.url,
+        audible: location.audible === true,
+      })
       dispatch(
         issuesActions.browserMoved({
           project,
           tab: tab.id,
           url: location.url,
-          title: hostOf(location.url),
+          title: location.title || hostOf(location.url),
         }),
       )
     },
-    [dispatch, onFavicon, project, tab.id],
+    [dispatch, onFavicon, onPage, project, tab.id],
   )
-  useLayoutEffect(() => () => onFavicon(tab.id, undefined), [onFavicon, tab.id])
+  const gone = useCallback(() => onPage({ kind: "gone", tab: tab.id }), [onPage, tab.id])
+  const pictured = useCallback(
+    (picture: BrowserPicture) => onPage({ kind: "pictured", tab: tab.id, picture }),
+    [onPage, tab.id],
+  )
+  useLayoutEffect(
+    () => () => {
+      onFavicon(tab.id, undefined)
+      onPage({ kind: "gone", tab: tab.id })
+    },
+    [onFavicon, onPage, tab.id],
+  )
   return (
     <BrowserView
       className="project-browser"
@@ -207,6 +244,8 @@ function BrowserTab({
       forwardSource={source}
       initialUrl={tab.url}
       onLocationChange={moved}
+      onPicture={pictured}
+      onPageGone={gone}
       controlRef={controlRef}
       aria-label={tab.title ?? "Browser"}
     />
@@ -232,11 +271,15 @@ function TabStrip({
   tabs,
   front,
   favicons,
+  pages,
+  pictureFront,
 }: {
   project: string
   tabs: readonly ProjectTab[]
   front: string
   favicons: ReadonlyMap<string, string | null>
+  pages: TabPages
+  pictureFront: () => void
 }) {
   const dispatch = useWorkspaceDispatch()
   const name = useWorkspaceSelector(
@@ -261,6 +304,34 @@ function TabStrip({
   if (tabs.length <= 1 && held !== null) setHeld(null)
   const width = shownWidth(fitWidth(room, tabs.length + 1), held)
   const [mounted] = useState(() => new Set(tabs.map((tab) => tab.id)))
+  const [card, step] = useReducer(stepCard, noCard)
+  useEffect(() => step({ kind: "select" }), [front])
+  const open = new Set(tabs.map((tab) => tab.id))
+  for (const tab of card.kind === "idle" ? [] : [card.tab])
+    if (!open.has(tab)) step({ kind: "gone", tab })
+  useEffect(() => {
+    if (card.kind === "wait") {
+      const tab = card.tab
+      const timer = setTimeout(() => step({ kind: "elapse", tab }), tabCard.delayMs)
+      return () => clearTimeout(timer)
+    }
+    if (card.kind === "idle" && card.warm) {
+      const timer = setTimeout(() => step({ kind: "cool" }), tabCard.warmMs)
+      return () => clearTimeout(timer)
+    }
+  }, [card])
+  const frontIsBrowser = tabs.some((tab) => tab.id === front && tab.kind === "browser")
+  const hover = (tab: string) => {
+    if (card.kind === "idle" && frontIsBrowser) pictureFront()
+    step({ kind: "enter", tab, front })
+  }
+  const carded = shownTab(card, front, open)
+  const [instant, setInstant] = useState(false)
+  const shownBefore = useRef<string | null>(null)
+  if (shownBefore.current !== carded) {
+    if (carded) setInstant(shownBefore.current !== null || card.warm)
+    shownBefore.current = carded
+  }
   const shut = (tab: string) => {
     const held = list.current?.contains(document.activeElement) ?? false
     setHeld(
@@ -332,8 +403,12 @@ function TabStrip({
             favicon={favicons.get(tab.id)}
             fresh={tab.kind === "new" && !mounted.has(tab.id)}
             selected={tab.id === front}
+            audible={pages.get(tab.id)?.audible === true}
+            described={carded === tab.id}
             onSelect={choose}
             onClose={shut}
+            onHover={tab.kind === "browser" ? hover : undefined}
+            onUnhover={tab.kind === "browser" ? () => step({ kind: "leave" }) : undefined}
           />
         ))}
       </div>
@@ -348,6 +423,16 @@ function TabStrip({
         <DesktopIcon name="add" />
       </button>
       <span className="project-tabs-space" data-tauri-drag-region />
+      {carded ? (
+        <BrowserTabCard
+          project={project}
+          tab={tabs.find((tab) => tab.id === carded)}
+          favicon={favicons.get(carded)}
+          page={pages.get(carded)}
+          strip={strip}
+          instant={instant}
+        />
+      ) : null}
     </div>
   )
 }
@@ -391,16 +476,24 @@ function ProjectTabButton({
   favicon,
   fresh,
   selected,
+  audible,
+  described,
   onSelect,
   onClose,
+  onHover,
+  onUnhover,
 }: {
   project: string
   tab: ProjectTab
   favicon: string | null | undefined
   fresh: boolean
   selected: boolean
+  audible: boolean
+  described: boolean
   onSelect: (id: string) => void
   onClose: (id: string) => void
+  onHover?: (id: string) => void
+  onUnhover?: () => void
 }) {
   const label = useTabLabel(project, tab, favicon)
   return (
@@ -411,9 +504,101 @@ function ProjectTabButton({
       fresh={fresh}
       label={label.text}
       icon={label.icon}
+      audible={audible}
+      described={described}
       onSelect={onSelect}
       onClose={onClose}
+      onHover={onHover}
+      onUnhover={onUnhover}
     />
+  )
+}
+
+function cardId(project: string, tab: string): string {
+  return `${tabId(project, tab)}-card`
+}
+
+function BrowserTabCard({
+  project,
+  tab,
+  favicon,
+  page,
+  strip,
+  instant,
+}: {
+  project: string
+  tab: ProjectTab | undefined
+  favicon: string | null | undefined
+  page: TabPage | undefined
+  strip: RefObject<HTMLDivElement | null>
+  instant: boolean
+}) {
+  const card = useRef<HTMLDivElement>(null)
+  const [place, setPlace] = useState<{ left: number; top: number } | null>(null)
+  const id = tab?.id ?? ""
+  useLayoutEffect(() => {
+    const anchor = strip.current?.querySelector<HTMLElement>(
+      `[data-tab="${CSS.escape(id)}"]`,
+    )
+    if (!anchor || !card.current) return
+    const at = anchor.getBoundingClientRect()
+    const width = card.current.offsetWidth
+    setPlace({
+      left: Math.max(8, Math.min(at.left, innerWidth - width - 8)),
+      top: at.bottom + 6,
+    })
+  }, [id, strip])
+  if (tab?.kind !== "browser") return null
+  const host = hostOf(tab.url) ?? tab.url
+  const picture =
+    page?.picture && page.picture.url === tab.url ? page.picture.image : null
+  const icon =
+    favicon !== undefined
+      ? favicon
+      : URL.canParse(tab.url)
+        ? browserFavicons.peek(tab.url)
+        : null
+  return (
+    <PopoverSurface
+      ref={card}
+      id={cardId(project, tab.id)}
+      role="tooltip"
+      data-browser-card=""
+      data-instant={instant || undefined}
+      className="project-tab-card"
+      style={
+        place
+          ? { left: place.left, top: place.top }
+          : { left: 0, top: 0, visibility: "hidden" }
+      }
+    >
+      <div className="project-tab-card-text">
+        <p className="project-tab-card-title">{tab.title ?? host}</p>
+        <p className="project-tab-card-host">
+          {icon ? (
+            <img alt="" className="browser-tab-favicon" src={icon} draggable={false} />
+          ) : (
+            <DesktopIcon name="site" />
+          )}
+          <span>{host}</span>
+          {page?.audible ? (
+            <DesktopIcon
+              name="speaker"
+              className="project-tab-card-sound"
+              aria-label="Playing sound"
+            />
+          ) : null}
+        </p>
+      </div>
+      {picture ? (
+        <img
+          alt=""
+          className="project-tab-card-picture"
+          src={picture}
+          draggable={false}
+        />
+      ) : null}
+    </PopoverSurface>
   )
 }
 
@@ -474,8 +659,12 @@ function TabButton({
   fresh = false,
   label,
   icon,
+  audible = false,
+  described = false,
   onSelect,
   onClose,
+  onHover,
+  onUnhover,
 }: {
   project: string
   id: string
@@ -483,8 +672,12 @@ function TabButton({
   fresh?: boolean
   label: string
   icon: ReactNode
+  audible?: boolean
+  described?: boolean
   onSelect: (id: string) => void
   onClose?: (id: string) => void
+  onHover?: (id: string) => void
+  onUnhover?: () => void
 }) {
   return (
     <div
@@ -497,7 +690,11 @@ function TabButton({
       className="project-tab"
       data-tab={id}
       data-fresh={fresh || undefined}
-      title={label}
+      data-audible={audible || undefined}
+      title={onHover ? undefined : label}
+      aria-describedby={described ? cardId(project, id) : undefined}
+      onPointerEnter={onHover ? () => onHover(id) : undefined}
+      onPointerLeave={onUnhover}
       onClick={() => onSelect(id)}
       onAuxClick={(event) => {
         if (event.button === 1 && onClose) onClose(id)
@@ -515,6 +712,13 @@ function TabButton({
     >
       <span className="project-tab-icon">{icon}</span>
       <span className="project-tab-label">{label}</span>
+      {audible ? (
+        <DesktopIcon
+          name="speaker"
+          className="project-tab-sound"
+          aria-label="Playing sound"
+        />
+      ) : null}
       {onClose ? (
         <button
           type="button"

@@ -110,6 +110,78 @@ it("sits inline in the titlebar row when it fits, and below it when it does not"
   expect(title()?.dataset.placement).toBe("inline")
 })
 
+it("paints the fitting row, not a below row the next frame removes", () => {
+  const client = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "clientWidth")
+  Object.defineProperty(HTMLElement.prototype, "clientWidth", {
+    configurable: true,
+    get() {
+      const element = this as HTMLElement
+      if (element.classList.contains("desktop-column-sizer")) return 110
+      if (element.classList.contains("desktop-column-action")) return 28
+      if (element.classList.contains("desktop-column-bar")) return 300
+      return 0
+    },
+  })
+  const computed = vi.spyOn(window, "getComputedStyle").mockImplementation(
+    () =>
+      ({
+        getPropertyValue: () => "0px",
+      }) as CSSStyleDeclaration,
+  )
+  try {
+    act(() =>
+      root.render(<ColumnHeader title="desktop-app" action={<button type="button" />} />),
+    )
+    expect(title()?.dataset.placement).toBe("inline")
+    expect(title()?.parentElement?.classList.contains("desktop-column-bar")).toBe(true)
+    expect(frames.size).toBe(0)
+  } finally {
+    computed.mockRestore()
+    if (client) Object.defineProperty(HTMLElement.prototype, "clientWidth", client)
+    else Reflect.deleteProperty(HTMLElement.prototype, "clientWidth")
+  }
+})
+
+it("treats an empty box as not yet measured, so the first real width does not glide", () => {
+  const starts: string[] = []
+  HTMLElement.prototype.animate = function (keyframes) {
+    const frames = Array.isArray(keyframes) ? keyframes : []
+    const transform = frames[0]?.transform
+    if (typeof transform === "string") starts.push(transform)
+    return { finished: Promise.resolve(), cancel() {} } as unknown as Animation
+  }
+  const client = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "clientWidth")
+  Object.defineProperty(HTMLElement.prototype, "clientWidth", {
+    configurable: true,
+    get() {
+      return 0
+    },
+  })
+  const computed = vi.spyOn(window, "getComputedStyle").mockImplementation(
+    () =>
+      ({
+        getPropertyValue(name: string) {
+          if (name === "--desktop-base") return "160ms"
+          if (name === "--desktop-column-title-block") return "32px"
+          return "0px"
+        },
+      }) as CSSStyleDeclaration,
+  )
+  try {
+    act(() => root.render(<ColumnHeader title="desktop-app" />))
+    expect(title()?.dataset.placement).toBe("below")
+    act(() => layOut({ row: 400, title: 110, action: 0 }))
+    act(paint)
+    expect(title()?.dataset.placement).toBe("inline")
+    expect(starts).toEqual([])
+  } finally {
+    computed.mockRestore()
+    Reflect.deleteProperty(HTMLElement.prototype, "animate")
+    if (client) Object.defineProperty(HTMLElement.prototype, "clientWidth", client)
+    else Reflect.deleteProperty(HTMLElement.prototype, "clientWidth")
+  }
+})
+
 it("draws one title, whichever row it is in, and a column without one measures nothing", () => {
   act(() => root.render(<ColumnHeader title="Running" />))
   act(() => layOut({ row: 400, title: 80, action: 0 }))

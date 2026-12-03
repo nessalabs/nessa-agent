@@ -48,6 +48,9 @@ src-tauri/icons/nessa-avatar.png
 # recording carries whatever else was on screen when it was taken.
 *.mov
 
+# Layout-shift runs: videos, JSON, and the markdown report. The check is manual.
+verification/desktop/evidence/layout-shift/runs/
+
 # Rebuild with pnpm client:docs or client:docs:json.
 docs/generated/client-api/
 docs/generated/client-api.json

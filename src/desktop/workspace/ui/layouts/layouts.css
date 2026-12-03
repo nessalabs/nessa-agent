@@ -73,4 +73,5 @@
 [data-under-cover] .workspace-pane-body,
 [data-under-cover] .workspace-list-scroll {
   content-visibility: hidden;
+  contain-intrinsic-size: auto none;
 }

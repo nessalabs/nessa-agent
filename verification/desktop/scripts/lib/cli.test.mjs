@@ -83,6 +83,24 @@ describe("parseOptions", () => {
     assert.ok(new UsageError("x") instanceof CannotRun)
   })
 
+  it("turns a default-true boolean off with --no-", () => {
+    const flagged = {
+      ...meta,
+      options: {
+        ...meta.options,
+        video: { type: "boolean", default: true },
+        flows: { type: "boolean", default: true },
+      },
+    }
+    const off = parseOptions(flagged, ["--no-video", "--no-flows"])
+    assert.equal(off.video, false)
+    assert.equal(off.flows, false)
+    assert.equal(off.given("video"), true)
+    const on = parseOptions(flagged, [])
+    assert.equal(on.video, true)
+    assert.equal(on.flows, true)
+  })
+
   it("says when help was asked for", () => {
     assert.equal(parseOptions(meta, ["-h"]).help, true)
   })
