@@ -570,15 +570,10 @@ pub(super) async fn product_state(
             built.service.bind_group_closure(live_closure(&store));
             group_resources.push(built.metadata.clone());
             group_resources.push(built.channels.clone());
-            built.service.bind_channel_work(
-                issues
-                    .iter()
-                    .map(|issues| {
-                        Arc::new(super::issues::IssueChannelWork(issues.store.clone()))
-                            as Arc<dyn crate::conversation::application::ChannelWork>
-                    })
-                    .collect(),
-            );
+            built.service.bind_channel_work(vec![match &issues {
+                Some(issues) => Arc::new(super::issues::IssueChannelWork(issues.store.clone())),
+                None => Arc::new(Unchecked),
+            }]);
             // How much an installed app keeps and runs is decided where its
             // work takes effect, by its own credential's policy.
             built.service.bind_principal_admission(Arc::new(
@@ -2253,8 +2248,9 @@ impl nessa_auth::application::group_admin::GroupClosureReader for LiveClosure {
 }
 
 /// The work stores this gateway did not open: conversations and channels when
-/// agents are off, issues when their store failed. Asked whether a group owns
-/// anything there, it cannot tell, so a group is never deleted past them.
+/// agents are off, issues when their store failed. Asked whether an owner
+/// keeps anything there, it cannot tell, so neither a group deletion nor a
+/// channel transfer goes past them.
 struct Unchecked;
 
 impl nessa_auth::application::group_admin::GroupResources for Unchecked {
@@ -2263,5 +2259,15 @@ impl nessa_auth::application::group_admin::GroupResources for Unchecked {
         _: &nessa_auth::domain::Owner,
     ) -> Result<bool, nessa_auth::application::ports::AccessError> {
         Err(nessa_auth::application::ports::AccessError::Unavailable)
+    }
+}
+
+impl crate::conversation::application::ChannelWork for Unchecked {
+    fn holds(
+        &self,
+        _: &nessa_auth::domain::Owner,
+        _: &crate::conversation::domain::ChannelId,
+    ) -> Result<bool, crate::conversation::application::ConversationError> {
+        Err(crate::conversation::application::ConversationError::Unavailable)
     }
 }
