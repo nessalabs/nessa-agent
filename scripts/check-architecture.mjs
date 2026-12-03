@@ -27,6 +27,7 @@ import { importedPaths } from "./architecture/imported-paths.mjs"
 import { splitPanesBoundaryViolations } from "./architecture/split-panes-boundary.mjs"
 import { desktopVerticalViolations } from "./architecture/desktop-verticals.mjs"
 import { workspaceShellSplitViolations } from "./architecture/workspace-shell-split.mjs"
+import { teamsGatewayRuleViolations } from "./architecture/teams-gateway-rules.mjs"
 import {
   normalizedPath,
   rustBoundaryViolations,
@@ -270,6 +271,10 @@ for (const file of walk(src)) {
   }
 
   for (const violation of workspaceShellSplitViolations(path, imports)) {
+    fail(file, violation)
+  }
+
+  for (const violation of teamsGatewayRuleViolations(path, withoutComments(text))) {
     fail(file, violation)
   }
 

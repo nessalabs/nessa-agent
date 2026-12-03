@@ -2947,3 +2947,22 @@ vault dialog blocking the main conversation click.
   named is the interface answering; anything else scores.
   _Check:_ `pnpm check:layout-shift`. The rule is
   `docs/design/layout-shift.md`.
+
+## Teams components
+
+The desktop teams pieces on their dev-only preview page (`/teams-preview.html`).
+Contract: [Teams in the desktop window](../../docs/design/teams-desktop.md).
+
+- [ ] **A tree row's hover covers the whole row.** The hovered row spans the
+  card edge to edge and draws the window's hover. _Check:_ `teams.mjs`
+  (`row-hover`).
+- [ ] **Rename takes focus as the menu closes.** Text typed right after
+  picking Rename lands in the field; after the rename ends, focus is on the ⋯
+  button. _Check:_ `teams.mjs` (`rename-focus`).
+- [ ] **A picker is one tab stop and moves with the arrow keys.** The focused
+  choice is the checked one; closing the dialog returns focus to ⋯.
+  _Check:_ `teams.mjs` (`move-keys`).
+- [ ] **A delete the gateway refuses lists what blocks it.** The dialog first
+  asks, then shows the work the team still owns once the gateway answers
+  `group_owns_resources`. _Check:_ `teams.mjs` (`delete-refused`).
+
