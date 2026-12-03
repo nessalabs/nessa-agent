@@ -5,7 +5,7 @@ import { createRoot } from "react-dom/client"
 import { afterEach, beforeEach, expect, it, vi } from "vitest"
 import { previewPane } from "../../host/window"
 import { browserFavicons } from "./favicon-cache"
-import { BrowserView } from "./browser-view"
+import { BrowserView, type BrowserControls } from "./browser-view"
 import { ClockProvider } from "../../clock"
 
 const ticks = 0
@@ -441,4 +441,58 @@ it("shows a safe fallback even when the rejected error cannot be inspected", asy
   expect(host.querySelector('[role="alert"] p')?.textContent).toBe(
     "The browser could not complete this action.",
   )
+})
+
+it("drops a picture taken before the page left its address and came back", async () => {
+  const first = "https://a.test/"
+  let at = first
+  const page = (url: string, snapshot: string | null = null) => ({
+    url,
+    favicon: null,
+    faviconSettled: true,
+    title: null,
+    audible: false,
+    snapshot,
+    canGoBack: false,
+    canGoForward: false,
+  })
+  const pending: Array<() => void> = []
+  invoke.mockImplementation(async (_, action) => {
+    if (action.kind === "read") return page(at)
+    if (action.kind === "snapshot") {
+      const pictured = at
+      return new Promise((done) =>
+        pending.push(() => done(page(pictured, "data:image/png;base64,old"))),
+      )
+    }
+    return null
+  })
+  const pictured = vi.fn()
+  const controls = { current: null as BrowserControls | null }
+  await act(async () => {
+    show(
+      <BrowserView
+        initialUrl={first}
+        onPicture={pictured}
+        controlRef={(value) => {
+          controls.current = value
+        }}
+      />,
+    )
+  })
+  const settle = () => act(async () => vi.advanceTimersByTimeAsync(1_000))
+  await settle()
+  act(() => controls.current?.takePicture?.())
+  at = "https://b.test/"
+  await settle()
+  at = first
+  await settle()
+  await act(async () => pending.shift()?.())
+  expect(pictured).not.toHaveBeenCalled()
+  act(() => controls.current?.takePicture?.())
+  await act(async () => pending.shift()?.())
+  expect(pictured).toHaveBeenCalledWith({
+    url: first,
+    image: "data:image/png;base64,old",
+  })
 })

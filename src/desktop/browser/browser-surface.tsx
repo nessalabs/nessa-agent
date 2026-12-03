@@ -259,7 +259,10 @@ export function BrowserSurface({
         audible.current = observed.audible
         report(observed.url)
       }
-      if (moved) frame.current = null
+      if (moved) {
+        frame.current = null
+        navigation.current++
+      }
       current.current = observed.url
       if (!editing.current) setDraft(observed.url)
       return moved

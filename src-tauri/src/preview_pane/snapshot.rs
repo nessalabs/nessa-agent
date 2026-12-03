@@ -14,15 +14,53 @@ fn data_url(kind: &str, bytes: &[u8]) -> Option<String> {
     (!bytes.is_empty()).then(|| format!("data:image/{kind};base64,{}", STANDARD.encode(bytes)))
 }
 
+/// Whether the whole web view, its frames included, is playing sound, as the
+/// platform last reported it. macOS answers asynchronously, so its answer
+/// lands here and the next read reports it.
+#[derive(Default)]
+pub(super) struct Sound {
+    #[cfg(target_os = "macos")]
+    heard: std::sync::Arc<std::sync::atomic::AtomicBool>,
+}
+
 #[cfg(target_os = "linux")]
-pub(super) fn playing_audio(view: &WebView) -> bool {
+pub(super) fn playing_audio(view: &WebView, _: &Sound) -> bool {
     use webkit2gtk::WebViewExt;
     use wry::WebViewExtUnix;
     view.webview().is_playing_audio()
 }
 
-#[cfg(not(target_os = "linux"))]
-pub(super) fn playing_audio(_: &WebView) -> bool {
+#[cfg(target_os = "macos")]
+pub(super) fn playing_audio(view: &WebView, sound: &Sound) -> bool {
+    use block2::RcBlock;
+    use objc2_web_kit::WKMediaPlaybackState;
+    use std::sync::atomic::Ordering;
+    use wry::WebViewExtMacOS;
+    let heard = sound.heard.clone();
+    let done = RcBlock::new(move |state: WKMediaPlaybackState| {
+        heard.store(state == WKMediaPlaybackState::Playing, Ordering::Relaxed);
+    });
+    unsafe {
+        view.webview()
+            .requestMediaPlaybackStateWithCompletionHandler(&done)
+    };
+    sound.heard.load(Ordering::Relaxed)
+}
+
+#[cfg(windows)]
+pub(super) fn playing_audio(view: &WebView, _: &Sound) -> bool {
+    use webview2_com::Microsoft::Web::WebView2::Win32::ICoreWebView2_8;
+    use windows_core::{Interface, BOOL};
+    use wry::WebViewExtWindows;
+    let Ok(view) = view.webview().cast::<ICoreWebView2_8>() else {
+        return false;
+    };
+    let mut playing = BOOL(0);
+    unsafe { view.IsDocumentPlayingAudio(&mut playing) }.is_ok() && playing.as_bool()
+}
+
+#[cfg(not(any(target_os = "macos", target_os = "linux", windows)))]
+pub(super) fn playing_audio(_: &WebView, _: &Sound) -> bool {
     false
 }
 

@@ -25,10 +25,10 @@ model:
   config: tla/services/desktop/workspace/BrowserTabPreview.cfg
 modelCheck:
   checker: tlc-1.7.4
-  date: 2026-12-03T04:30:31.379Z
+  date: 2026-12-03T04:48:24.794Z
   config: tla/services/desktop/workspace/BrowserTabPreview.cfg
-  modelDigest: 5b0b4b1658b8c38bcc495deef0764b360d8efe3436d39c8e28b42005f5313991
-  states: 924
+  modelDigest: 7d68a1a7cd1314f7fe21e8d6c610ebcefead11cc3c983be231eab4e3de83dc4a
+  states: 1124
   held:
     - TypeOK
     - CardBehindFront
@@ -94,7 +94,9 @@ the page in front has a recent picture). The picture a tab leaves the front
 with is the one its card shows. Each reply is kept only if:
 
 1. it answers the latest request from that page (`asked`),
-2. the page has not moved since the request (`navigation`), and
+2. the page has not moved since the request (`navigation`): a visit and
+   every move a read finds start a new generation, so a page that went from
+   A to B and back to A drops a picture taken of the first A, and
 3. its address is the address the window knows now.
 
 Anything else is stale and dropped. When a read finds the page on a new
@@ -116,7 +118,9 @@ addresses and two numbered requests. Its invariants:
 
 - **CardBehindFront**: a card shows only for an open tab behind the front.
 - **ClosedForgotten**: a closed tab keeps no picture and no speaker.
-- **PictureIsThePage**: the picture kept is of the address the window knows.
+- **PictureIsThePage**: the picture kept is of the page the window knows: its
+  address, and no earlier visit to that address (the model counts the moves
+  the window has read).
 - **LatestPicture**: only the reply to the latest request is kept.
 
 Six negative controls (`scripts/state-docs/probes/browser-tab-preview.mjs`)
@@ -126,9 +130,10 @@ remove one guard each and each breaks the invariant it protects.
 
 | | Picture | Sound |
 | --- | --- | --- |
-| Linux (WebKitGTK) | `snapshot` of the visible region, scaled to 480px PNG | `is_playing_audio`, and the page's media |
-| macOS (WKWebView) | `takeSnapshotWithConfiguration` at 480px, JPEG | the page's media and Web Audio |
-| Windows (WebView2) | `CapturePreview` as JPEG | the page's media and Web Audio |
+| Linux (WebKitGTK) | `snapshot` of the visible region, scaled to 480px PNG | `is_playing_audio` |
+| macOS (WKWebView) | `takeSnapshotWithConfiguration` at 480px, JPEG | `requestMediaPlaybackState` is playing, answered async so a read reports the one before |
+| Windows (WebView2) | `CapturePreview` as JPEG | `IsDocumentPlayingAudio` |
 
-The page's media are its `audio` and `video` elements that are playing,
-unmuted and not silent, and any Web Audio context that is running.
+The native answer covers the whole web view, its frames included. The page's
+own top-level media (`audio` and `video` elements that are playing, unmuted
+and not silent, and any running Web Audio context) are added to it.

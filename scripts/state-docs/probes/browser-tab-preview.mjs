@@ -9,18 +9,18 @@ export const probes = [
     expectedRules: ["LatestPicture"],
     mutate: (spec) =>
       spec.replace(
-        `  /\\ IF open /\\ f.ask = asked /\\ f.addr = known`,
-        `  /\\ IF open /\\ f.addr = known`,
+        `  /\\ IF open /\\ f.ask = asked /\\ f.seen = seen /\\ f.addr = known`,
+        `  /\\ IF open /\\ f.seen = seen /\\ f.addr = known`,
       ),
   },
   {
     document,
-    name: "Keep a picture of the address the tab has since left",
+    name: "Keep a picture from an earlier visit to the same address (A, B, A)",
     expectedRules: ["PictureIsThePage"],
     mutate: (spec) =>
       spec.replace(
+        `  /\\ IF open /\\ f.ask = asked /\\ f.seen = seen /\\ f.addr = known`,
         `  /\\ IF open /\\ f.ask = asked /\\ f.addr = known`,
-        `  /\\ IF open /\\ f.ask = asked`,
       ),
   },
   {
@@ -29,8 +29,8 @@ export const probes = [
     expectedRules: ["PictureIsThePage"],
     mutate: (spec) =>
       spec.replace(
-        `  /\\ shot' = IF url # known THEN None ELSE shot`,
-        `  /\\ shot' = shot`,
+        `       THEN /\\ seen' = moves /\\ shot' = None /\\ shotAsk' = 0`,
+        `       THEN /\\ seen' = moves /\\ UNCHANGED <<shot, shotAsk>>`,
       ),
   },
   {
@@ -59,8 +59,8 @@ export const probes = [
     expectedRules: ["ClosedForgotten"],
     mutate: (spec) =>
       spec.replace(
-        `  /\\ IF open /\\ f.ask = asked /\\ f.addr = known`,
-        `  /\\ IF f.ask = asked /\\ f.addr = known`,
+        `  /\\ IF open /\\ f.ask = asked /\\ f.seen = seen /\\ f.addr = known`,
+        `  /\\ IF f.ask = asked /\\ f.seen = seen /\\ f.addr = known`,
       ),
   },
 ]
