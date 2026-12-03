@@ -22,13 +22,13 @@ OfflineEndsWindows == TRUE
 \* issue of the owner's and the panel's own credential is live. code: the
 \* waiting code's minter (a kind and a reference), or none. windows: each
 \* window credential's principal, the generations it was issued under and
-\* whether it is live. Ghosts: fromLive (its minter was live at its claim),
+\* whether it is live. Ghosts: fromEnded (its minter had ended before its claim),
 \* operatorLost (a claim ended the owner's or the panel's credential),
 \* offline (how many offline issues happened, to bound the run).
 VARIABLES panel, ownerGen, panelGen, ownerLive, panelLive, code, windows, offline
 vars == <<panel, ownerGen, panelGen, ownerLive, panelLive, code, windows, offline>>
 
-None == [kind |-> "none", ref |-> 0, gen |-> 0]
+None == [kind |-> "none", ref |-> 0, gen |-> 0, ended |-> FALSE]
 
 Catalogue == IF panel THEN "panel" ELSE "owner"
 
@@ -39,9 +39,15 @@ MinterLive(c) ==
     [] OTHER -> FALSE
 
 Sources ==
-  {[kind |-> "owner", ref |-> 0, gen |-> ownerGen]}
-  \cup (IF panel THEN {[kind |-> "panel", ref |-> 0, gen |-> panelGen]} ELSE {})
-  \cup {[kind |-> "window", ref |-> i, gen |-> 0] : i \in 1..Len(windows)}
+  {[kind |-> "owner", ref |-> 0, gen |-> ownerGen, ended |-> FALSE]}
+  \cup (IF panel THEN {[kind |-> "panel", ref |-> 0, gen |-> panelGen, ended |-> FALSE]} ELSE {})
+  \cup {[kind |-> "window", ref |-> i, gen |-> 0, ended |-> FALSE] : i \in 1..Len(windows)}
+
+\* Ghost: the actions that end a credential mark the waiting code when they
+\* end its minter, independently of the claim's own check.
+EndsMinter(c, kinds, ref) ==
+  IF c # None /\ c.kind \in kinds /\ (c.kind # "window" \/ ref = 0 \/ c.ref = ref)
+  THEN [c EXCEPT !.ended = TRUE] ELSE c
 
 Init == /\ panel \in BOOLEAN
         /\ ownerGen = 0 /\ panelGen = 0 /\ ownerLive = TRUE /\ panelLive = TRUE
@@ -60,7 +66,7 @@ Claim ==
   /\ (ClaimChecksMinter => MinterLive(code))
   /\ windows' = Append(windows,
         [principal |-> WindowPrincipal(Catalogue), ownerGen |-> ownerGen,
-         panelGen |-> panelGen, live |-> TRUE, fromLive |-> MinterLive(code)])
+         panelGen |-> panelGen, live |-> TRUE, fromEnded |-> code.ended])
   /\ IF WindowRotates
      THEN IF Catalogue = "panel" THEN panelLive' = FALSE /\ UNCHANGED ownerLive
           ELSE ownerLive' = FALSE /\ UNCHANGED panelLive
@@ -88,7 +94,8 @@ Provision ==
   /\ panelLive' = TRUE
   /\ windows' = EndWindows(windows)
   /\ offline' = offline + 1
-  /\ UNCHANGED <<ownerGen, ownerLive, code>>
+  /\ code' = EndsMinter(code, IF panel THEN {"panel", "window"} ELSE {"window"}, 0)
+  /\ UNCHANGED <<ownerGen, ownerLive>>
 
 \* The local operator replaces the owner credential from the owner token.
 Recover ==
@@ -96,12 +103,14 @@ Recover ==
   /\ ownerGen' = ownerGen + 1 /\ ownerLive' = TRUE
   /\ windows' = EndWindows(windows)
   /\ offline' = offline + 1
-  /\ UNCHANGED <<panel, panelGen, panelLive, code>>
+  /\ code' = EndsMinter(code, {"owner", "window"}, 0)
+  /\ UNCHANGED <<panel, panelGen, panelLive>>
 
 Revoke(i) ==
   /\ i \in 1..Len(windows) /\ windows[i].live
   /\ windows' = [windows EXCEPT ![i].live = FALSE]
-  /\ UNCHANGED <<panel, ownerGen, panelGen, ownerLive, panelLive, code, offline>>
+  /\ code' = EndsMinter(code, {"window"}, i)
+  /\ UNCHANGED <<panel, ownerGen, panelGen, ownerLive, panelLive, offline>>
 
 Next == \/ \E c \in Sources: Mint(c)
         \/ Claim
@@ -116,7 +125,7 @@ TypeOK == /\ panel \in BOOLEAN /\ ownerGen \in 0..2 /\ panelGen \in 0..2
           /\ Len(windows) <= MaxWindows /\ offline \in 0..2
 
 \* Every window came from a code whose minter was still live when claimed.
-ClaimNeedsLiveMinter == \A i \in 1..Len(windows): windows[i].fromLive
+ClaimNeedsLiveMinter == \A i \in 1..Len(windows): ~windows[i].fromEnded
 
 \* A claim never ends the owner's or the panel's own credential.
 WindowNeverEndsOperator == ownerLive /\ panelLive

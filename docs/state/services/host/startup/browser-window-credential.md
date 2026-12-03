@@ -48,9 +48,9 @@ model:
     Revoke: One window credential is revoked by its id.
 modelCheck:
   checker: tlc-1.7.4
-  date: 2026-12-02T23:57:55.202Z
+  date: 2026-12-03T00:00:28.829Z
   config: tla/services/host/startup/BrowserWindowCredential.cfg
-  modelDigest: 95b519f056c8c2751ce87822ec38723e37199145c7336de4a4fd0d7be805fba7
+  modelDigest: 8a0a2dcaca24a0745058e323f1063c63545cee4824ff6c8f4da7f2ba3a8f599d
   states: 335
   held:
     - TypeOK
@@ -79,19 +79,19 @@ stateDiagram-v2
 
 ## Who may mint a code
 
-`browser.loginCode` needs `credential.manage`, and the grant policy decides who may hold it: the owner (bootstrap or recovery), a surface provisioned with it (the panel), and a window. An administrator issued over the product protocol cannot hold it (`hold.administration`), so it cannot mint. A window may mint: it is the operator already, so refusing it would only look like a limit. A waiting code remembers its minter's credential, and the claim checks that credential is still live. A check holds only for the moment it was made: a code minted by a credential revoked a minute later must not sign anyone in.
+`browser.loginCode` needs `credential.manage`, and the grant policy decides who may hold it: the owner (bootstrap or recovery), a surface provisioned with it (the panel), and a window. An administrator issued over the product protocol cannot hold it (`hold.administration`), so it cannot mint. A window may mint: it is the operator already, so refusing it would only look like a limit. A waiting code remembers its minter's credential, and the claim checks that credential is still live; a minter the registry no longer has counts as ended. A check holds only for the moment it was made: a code minted by a credential revoked a minute later must not sign anyone in.
 
 ## What a claim issues
 
-The claim issues one credential on a new issue path, `window`, to the catalogue owner with its membership and grants, as the store reads them at the claim. The store, not the caller, chooses the principal, and a claim refuses when the catalogue owner has no membership to copy. The path only adds: the panel's or the owner's own credential and every other window stay live. Cedar accepts the `window` path for an admin, and a session whose credential came from it enters as `window_issue`. A stored `window_issue` credential whose principal is not the catalogue owner is refused when the registry is read. The gateway asks a `WindowCredentials` port for the credential, with the credential id as the request id; the server backs it with the local credential store. A window credential lives 30 days, and each browser holds its own, so the person can revoke one browser without the others. Before it adds one, a claim removes ended window credentials and their receipts, and it refuses when 32 windows are live, so windows never fill the registry the operator's recovery needs room in.
+The claim issues one credential on a new issue path, `window`, to the catalogue owner with its membership and grants, as the store reads them at the claim. The store, not the caller, chooses the principal, and a claim refuses when the catalogue owner has no membership to copy. The path only adds: the panel's or the owner's own credential and every other window stay live. Cedar accepts the `window` path for an admin, and a session whose credential came from it enters as `window_issue`. A stored `window_issue` credential whose principal is not the catalogue owner is refused when the registry is read. The gateway asks a `WindowCredentials` port for the credential, with the credential id as the request id; the server backs it with the local credential store. A window credential lives 30 days, and each browser holds its own, so the person can revoke one browser without the others. A claim refuses when 32 windows are live, or when the registry has fewer than 16 free credential or receipt slots, so windows never take the room the operator's recovery and provisioning need. The registry's journal is append-only, so ended windows are not removed.
 
 ## The operator's offline paths end every window
 
-Provisioning the panel and recovering the owner are the operator's ways to take the machine back. Both end every window credential in the same commit. Provisioning rotates every credential the panel holds anyway, and the first provisioning on a host changes the catalogue owner from the owner to the panel, so windows issued before it would list other chats. Recovery is what the operator does when the owner token leaked, and a leaked token could have minted windows. After either, each browser asks for a new link.
+Provisioning the panel and recovering the owner are the operator's ways to take the machine back. Both end every window credential in the same commit, chosen by its issuance cause (`window_issue`), not by its principal: on a host with no panel the windows are the owner's, and the owner's own credentials are not windows. Provisioning rotates every credential the panel holds anyway, and the first provisioning on a host changes the catalogue owner from the owner to the panel, so windows issued before it would list other chats. Recovery is what the operator does when the owner token leaked, and a leaked token could have minted windows. After either, each browser asks for a new link.
 
 ## Known limits
 
-A window can revoke the panel's or the owner's own credential, as the operator can. The desktop window then asks to sign in again; it re-provisions only when its token file is missing. 
+A window can revoke the panel's or the owner's own credential, as the operator can. The desktop window then asks to sign in again; it re-provisions only when its token file is missing. Ended windows stay in the registry, so after many hundreds of sign-ins a claim is refused until the registry has room; compacting the journal is a later change. 
 
 ## Failures
 
@@ -99,8 +99,8 @@ A window can revoke the panel's or the owner's own credential, as the operator c
 | --- | --- |
 | A product-issued administrator or a member asks for a code | Refused: it does not hold `credential.manage` |
 | A code is claimed after its minter was revoked or rotated | 401; the code is spent and no credential is issued |
-| A claim | One new credential on the catalogue owner; ended windows are removed; no other credential changes |
-| A claim while 32 windows are live | Refused; the person revokes a browser first |
+| A claim | One new credential on the catalogue owner; no other credential changes |
+| A claim while 32 windows are live, or with the registry nearly full | Refused; the person revokes a browser first |
 | A window credential is revoked | That browser's next use ends its session; the others keep working |
 | The operator provisions the panel or recovers the owner | Every window credential ends |
 | A window revokes the panel's own credential | The desktop window asks to sign in again (known limit) |
