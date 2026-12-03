@@ -48,6 +48,11 @@ and a newer build can still read it. A crash at any point leaves either the old
 folder in place (the next start resets again) or a moved-aside folder (the next
 start removes it).
 
+The reset is the first thing gateway start does with the folder, before any
+service opens a file in it (installed apps, issues, grants, channels,
+metadata). A service that opened its file earlier would keep writing to the
+removed folder and fail.
+
 ```mermaid
 stateDiagram-v2
     [*] --> Inspecting: start / read both versions

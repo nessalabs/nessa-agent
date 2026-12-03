@@ -1,7 +1,14 @@
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs"
+import {
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  readlinkSync,
+  writeFileSync,
+} from "node:fs"
 import { join } from "node:path"
 import { DatabaseSync } from "node:sqlite"
-import { connectClient } from "../lib/gateway-stack.mjs"
+import { connectClient, scriptedLaunch } from "../lib/gateway-stack.mjs"
 import { metadataFile, schemaVersion } from "../lib/stress-upgrade.mjs"
 import { explain } from "../lib/stress-shared.mjs"
 import { log } from "../lib/cli.mjs"
@@ -29,6 +36,7 @@ export const plan = {
  */
 export default async function storeResetStep(run, step, failures) {
   failures.push(...ownersArePeople(run))
+  const launch = scriptedLaunch(run.stack.agent, { scenario: run.stack.scenario })
   let gateway
   try {
     gateway = await startLocalGateway({
@@ -36,7 +44,10 @@ export default async function storeResetStep(run, step, failures) {
       agent: run.stack.agent,
       port: await freePort(),
       instance: INSTANCE,
-      agentArgv: [process.execPath, "-e", "process.exit(1)"],
+      agentArgv: launch.command.argv,
+      stagedRuntime: launch.command.stagedRuntime,
+      semanticArgs: launch.command.semanticArgs,
+      model: launch.command.model,
       mcpServers: [],
     })
   } catch (error) {
@@ -67,6 +78,11 @@ export default async function storeResetStep(run, step, failures) {
     if (rows(path) !== 0) failures.push("an older build's conversations were kept")
     if (existsSync(join(sessions, "older-session")))
       failures.push("an older build's session record outlived its metadata")
+    // Every store under the folder (installed apps, issues, grants as well as
+    // chats) must be open in the new folder, not the one the reset removed.
+    const stale = removedFilesHeld(gateway.server.pid)
+    if (stale.length)
+      failures.push(`the gateway still writes to the removed folder: ${stale.join(", ")}`)
     const client = await connectClient(gateway, INSTANCE)
     try {
       const { conversations } = await client.conversation.list({})
@@ -115,6 +131,23 @@ const CURRENT = Number(
     ),
   )[1],
 )
+
+/** Files under a conversations folder the process holds open after they were removed (Linux only). */
+function removedFilesHeld(pid) {
+  const fds = `/proc/${pid}/fd`
+  if (!existsSync(fds)) return []
+  return readdirSync(fds)
+    .map((fd) => {
+      try {
+        return readlinkSync(join(fds, fd))
+      } catch {
+        return ""
+      }
+    })
+    .filter(
+      (target) => target.includes("/conversations") && target.endsWith(" (deleted)"),
+    )
+}
 
 function rows(path) {
   const database = new DatabaseSync(path, { readOnly: true })
