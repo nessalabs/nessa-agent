@@ -96,12 +96,30 @@ async fn a_request_changes_a_share_once_and_its_revision_moves_only_with_it() {
         first,
         "a retried request answers what it did the first time"
     );
+    let boss = PrincipalId::new("boss").unwrap();
+    assert_eq!(
+        store.replayed(&target("c1"), &boss, "r1").await.unwrap(),
+        Some(first),
+        "the journal answers a request's receipt without writing"
+    );
+    assert_eq!(
+        store.replayed(&target("c1"), &boss, "r2").await.unwrap(),
+        None
+    );
     let same = store
         .change_share(grant("c1", person("kai"), ShareRole::Read, "r2"))
         .await
         .unwrap();
     assert!(!same.applied);
     assert_eq!(same.revision, Some(revision));
+    assert_eq!(
+        store
+            .change_share(grant("c1", person("kai"), ShareRole::Read, "r2"))
+            .await
+            .unwrap(),
+        same,
+        "a retried change that changed nothing answers the share's revision, not its own"
+    );
     let listed = store.shares_of(&target("c1")).await.unwrap();
     assert_eq!(listed.len(), 1);
     assert_eq!(listed[0].role, ShareRole::Read);
@@ -362,4 +380,29 @@ async fn a_chat_is_reached_by_its_own_shares_and_its_projects() {
         )
         .unwrap()
         .is_empty());
+}
+
+#[tokio::test]
+async fn a_share_with_an_end_is_replayed_after_the_end_and_refused_when_new() {
+    let opened = opened();
+    let store = &opened.store;
+    let ending = |request: &str, at_ms: u64| ResourceShareChange {
+        transition: ResourceShareTransition::Grant {
+            role: ShareRole::Read,
+            ends_at_ms: Some(2_000),
+        },
+        at_ms,
+        ..grant("c1", person("kai"), ShareRole::Read, request)
+    };
+    let made = store.change_share(ending("r1", 1_000)).await.unwrap();
+    assert!(made.applied);
+    assert_eq!(
+        store.change_share(ending("r1", 3_000)).await.unwrap(),
+        made,
+        "a retry after the end answers what the first request did"
+    );
+    assert!(matches!(
+        store.change_share(ending("r2", 3_000)).await,
+        Err(ConversationError::InvalidInput)
+    ));
 }

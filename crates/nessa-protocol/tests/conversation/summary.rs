@@ -357,7 +357,10 @@ fn a_withdrawn_ask_stops_waiting_and_another_ask_stays() {
     assert!(withdrawn.ask.is_none());
     let settled = withdrawn.settled().expect("the ask is settled");
     assert_eq!(settled.ask.ask_id, "a");
-    assert_eq!(settled.outcome, OwnerDecisionOutcome::Withdrawn { at_ms: 20 });
+    assert_eq!(
+        settled.outcome,
+        OwnerDecisionOutcome::Withdrawn { at_ms: 20 }
+    );
 }
 
 #[test]

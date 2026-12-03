@@ -14,8 +14,8 @@
 use super::socket::{failure, success};
 use super::state::ProductRouteState;
 use crate::conversation::application::{
-    ConversationError, ReceivedCursor, ResourceShare, ResourceShareTransition, ShareAsk,
-    MAX_RECEIVED_PAGE,
+    ConversationError, ReceivedCursor, ResourceShare, ResourceShareTransition, ShareAnswer,
+    ShareAsk, MAX_RECEIVED_PAGE,
 };
 use nessa_auth::application::resource_shares::{ShareRole, SharedKind};
 use nessa_auth::application::session::AuthenticatedSession;
@@ -107,49 +107,46 @@ async fn change(
         .as_ref()
         .ok_or(ShareErrorCode::ShareStoreUnavailable)?;
     let caller = super::conversation::caller(session, request_id.clone());
-    let granting = matches!(ask.transition, ResourceShareTransition::Grant { .. });
     let _hold = match &ask.subject {
-        OwnerRef::Person(principal) => {
-            if granting
-                && !service
-                    .share_subject_active(&caller.organization_id, principal)
-                    .map_err(code)?
-            {
-                return Err(ShareErrorCode::ShareSubjectNotFound);
-            }
-            None
-        }
-        OwnerRef::Group(group) => {
+        OwnerRef::Person(_) => None,
+        OwnerRef::Group(_) => {
             let owner = Owner::new(caller.organization_id.clone(), ask.subject.clone());
-            let hold = state
+            state
                 .group_hold(session.context().credential_id(), &owner)
                 .await
-                .map_err(|_| ShareErrorCode::ShareStoreUnavailable)?;
-            if granting {
+                .map_err(|_| ShareErrorCode::ShareStoreUnavailable)?
+        }
+    };
+    let subject = ask.subject.clone();
+    let organization = caller.organization_id.clone();
+    let eligible = async {
+        match &subject {
+            OwnerRef::Person(principal) => service.share_subject_active(&organization, principal),
+            OwnerRef::Group(group) => {
                 let groups = state
                     .accounts
                     .groups
                     .as_ref()
-                    .ok_or(ShareErrorCode::ShareStoreUnavailable)?;
+                    .ok_or(ConversationError::Unavailable)?;
                 let view = groups
-                    .groups(&caller.organization_id)
+                    .groups(&organization)
                     .await
-                    .map_err(|_| ShareErrorCode::ShareStoreUnavailable)?;
-                if !view
+                    .map_err(|_| ConversationError::Unavailable)?;
+                Ok(view
                     .groups
                     .iter()
-                    .any(|live| &live.id == group && live.status == GroupStatus::Active)
-                {
-                    return Err(ShareErrorCode::ShareSubjectNotFound);
-                }
+                    .any(|live| &live.id == group && live.status == GroupStatus::Active))
             }
-            hold
         }
     };
-    let receipt = service
-        .share_change(&caller, ask, state.clock.unix_milliseconds())
+    let receipt = match service
+        .share_change(&caller, ask, state.clock.unix_milliseconds(), eligible)
         .await
-        .map_err(code)?;
+        .map_err(code)?
+    {
+        ShareAnswer::Done(receipt) => receipt,
+        ShareAnswer::SubjectNotFound => return Err(ShareErrorCode::ShareSubjectNotFound),
+    };
     Ok(success(
         &frame.id,
         &ShareChangeResult {

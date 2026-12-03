@@ -48,6 +48,16 @@ pub struct ResourceShareReceipt {
     pub revision: Option<u64>,
 }
 
+/// What a share change answered: the receipt of the change (a stored one
+/// for a request already made), or, for a new grant, that its subject is
+/// not someone a share can name now.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[must_use]
+pub enum ShareAnswer {
+    Done(ResourceShareReceipt),
+    SubjectNotFound,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ResourceShare {
     pub target: SharedTarget,
@@ -71,6 +81,14 @@ pub trait ResourceShares: Send + Sync {
         &self,
         change: ResourceShareChange,
     ) -> ConversationFuture<'_, ResourceShareReceipt>;
+
+    /// The receipt `initiator`'s `request` on `target` already answered.
+    fn replayed<'a>(
+        &'a self,
+        target: &'a SharedTarget,
+        initiator: &'a PrincipalId,
+        request: &'a str,
+    ) -> ConversationFuture<'a, Option<ResourceShareReceipt>>;
 
     fn shares_of<'a>(
         &'a self,
