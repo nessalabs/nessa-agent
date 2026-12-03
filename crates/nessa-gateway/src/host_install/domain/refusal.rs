@@ -1,49 +1,54 @@
-use serde::Serialize;
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Refusal {
-    #[serde(rename = "locked")]
     Locked,
-    #[serde(rename = "namespace_in_use")]
     NamespaceInUse,
-    #[serde(rename = "insufficient_space")]
     InsufficientSpace,
-    #[serde(rename = "linger_disabled")]
     LingerDisabled,
-    #[serde(rename = "no_systemd")]
     NoSystemd,
-    #[serde(rename = "unsupported_platform")]
     UnsupportedPlatform,
-    #[serde(rename = "shared_home")]
     SharedHome,
-    #[serde(rename = "desktop_managed")]
     DesktopManaged,
-    #[serde(rename = "desktop_gateway_no_socket")]
     DesktopGatewayNoSocket,
-    #[serde(rename = "digest_mismatch")]
     DigestMismatch,
-    #[serde(rename = "health_failed_rolled_back")]
     HealthFailedRolledBack,
-    #[serde(rename = "authRefused")]
     AuthRefused,
-    #[serde(rename = "wrongGateway")]
     WrongGateway,
-    #[serde(rename = "busy")]
     Busy,
-    #[serde(rename = "not_reserved")]
     NotReserved,
-    #[serde(rename = "needs_repair")]
     NeedsRepair,
-    #[serde(rename = "health_failed")]
     HealthFailed,
-    #[serde(rename = "not_installed")]
     NotInstalled,
-    #[serde(rename = "bad_bundle")]
     BadBundle,
-    #[serde(rename = "data_unknown")]
     DataUnknown,
-    #[serde(rename = "gateway_not_running")]
     GatewayNotRunning,
-    #[serde(rename = "io_failed")]
     IoFailed,
+}
+
+impl Refusal {
+    pub fn code(self) -> &'static str {
+        match self {
+            Self::Locked => "locked",
+            Self::NamespaceInUse => "namespace_in_use",
+            Self::InsufficientSpace => "insufficient_space",
+            Self::LingerDisabled => "linger_disabled",
+            Self::NoSystemd => "no_systemd",
+            Self::UnsupportedPlatform => "unsupported_platform",
+            Self::SharedHome => "shared_home",
+            Self::DesktopManaged => "desktop_managed",
+            Self::DesktopGatewayNoSocket => "desktop_gateway_no_socket",
+            Self::DigestMismatch => "digest_mismatch",
+            Self::HealthFailedRolledBack => "health_failed_rolled_back",
+            Self::AuthRefused => "authRefused",
+            Self::WrongGateway => "wrongGateway",
+            Self::Busy => "busy",
+            Self::NotReserved => "not_reserved",
+            Self::NeedsRepair => "needs_repair",
+            Self::HealthFailed => "health_failed",
+            Self::NotInstalled => "not_installed",
+            Self::BadBundle => "bad_bundle",
+            Self::DataUnknown => "data_unknown",
+            Self::GatewayNotRunning => "gateway_not_running",
+            Self::IoFailed => "io_failed",
+        }
+    }
 }

@@ -1,5 +1,6 @@
 mod ports;
 mod service;
+mod wire;
 
 pub use ports::{
     GatewayUnit, Held, HostDisk, HostFailure, IssuedCredential, LockRefusal, Pause, RunningGateway,

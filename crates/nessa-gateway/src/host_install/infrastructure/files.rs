@@ -159,7 +159,9 @@ impl FileHostDisk {
 impl HostDisk for FileHostDisk {
     fn state(&self) -> Result<Option<HostState>, HostFailure> {
         match fs::read(self.paths.state()) {
-            Ok(bytes) => Ok(Some(serde_json::from_slice(&bytes)?)),
+            Ok(bytes) => Ok(Some(
+                serde_json::from_slice::<StateFile>(&bytes)?.into_state()?,
+            )),
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
             Err(error) => Err(error.into()),
         }
@@ -168,7 +170,7 @@ impl HostDisk for FileHostDisk {
     fn write_state(&self, state: &HostState) -> Result<(), HostFailure> {
         Ok(write_atomic(
             &self.paths.state(),
-            &serde_json::to_vec_pretty(state)?,
+            &serde_json::to_vec_pretty(&StateFile::of(state))?,
         )?)
     }
 
@@ -493,5 +495,36 @@ impl HostDisk for FileHostDisk {
             Some((_, path)) => Ok(Some(serde_json::from_slice(&fs::read(path)?)?)),
             None => Ok(None),
         }
+    }
+}
+
+#[derive(serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct StateFile {
+    machine: String,
+    current: Option<String>,
+    previous: Option<String>,
+    pending: Option<String>,
+}
+
+impl StateFile {
+    fn of(state: &HostState) -> Self {
+        let name = |version: &Option<VersionName>| version.as_ref().map(|v| v.as_str().to_owned());
+        Self {
+            machine: state.machine.clone(),
+            current: name(&state.current),
+            previous: name(&state.previous),
+            pending: name(&state.pending),
+        }
+    }
+
+    fn into_state(self) -> Result<HostState, HostFailure> {
+        let parse = |name: Option<String>| name.as_deref().map(VersionName::parse).transpose();
+        Ok(HostState {
+            machine: self.machine,
+            current: parse(self.current)?,
+            previous: parse(self.previous)?,
+            pending: parse(self.pending)?,
+        })
     }
 }

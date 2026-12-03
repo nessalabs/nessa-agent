@@ -1,8 +1,6 @@
 use super::VersionName;
-use serde::{Deserialize, Serialize};
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct HostState {
     pub machine: String,
     pub current: Option<VersionName>,
