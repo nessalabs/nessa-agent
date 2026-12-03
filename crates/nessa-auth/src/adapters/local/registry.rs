@@ -544,15 +544,16 @@ impl LocalCredentialStore {
     /// the panel surface, so a restore bound only to the human admin would
     /// never appear there. The human remains the owner when no panel exists.
     pub fn catalogue_owner(&self) -> Result<(String, String), LocalStoreError> {
-        let (organization, owner) = self.personal_owner()?;
         let registry = self.registry()?;
         let registry = registry.as_ref().ok_or(LocalStoreError::NotInitialized)?;
-        if registry.memberships.iter().any(|membership| {
-            membership.organization_id == organization && membership.principal_id == PANEL_PRINCIPAL
-        }) {
-            return Ok((organization, PANEL_PRINCIPAL.to_owned()));
-        }
-        Ok((organization, owner))
+        let membership = catalogue_membership(registry).map_err(|error| match error {
+            LocalStoreError::Corrupt => LocalStoreError::NotInitialized,
+            other => other,
+        })?;
+        Ok((
+            membership.organization_id.clone(),
+            membership.principal_id.clone(),
+        ))
     }
 
     pub fn identity(&self) -> Result<LocalIdentity, LocalStoreError> {
