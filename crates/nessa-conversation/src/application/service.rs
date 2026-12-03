@@ -1629,7 +1629,18 @@ fn agent_question_entries(
     snapshot: Option<&SessionSnapshot>,
     shown: &dyn Fn(Option<&str>) -> bool,
 ) -> Vec<ConversationQuestionEntry> {
-    let questions = agent.pending_questions().unwrap_or_default();
+    question_entries(
+        &agent.pending_questions().unwrap_or_default(),
+        snapshot,
+        shown,
+    )
+}
+
+fn question_entries(
+    questions: &[nessa_sdk::domain::agent_execution::permissions::PendingQuestion],
+    snapshot: Option<&SessionSnapshot>,
+    shown: &dyn Fn(Option<&str>) -> bool,
+) -> Vec<ConversationQuestionEntry> {
     if questions.is_empty() {
         return Vec::new();
     }
@@ -5776,15 +5787,17 @@ impl ConversationService {
         };
         let mut turns = HashMap::new();
         for (id, live) in live {
-            if let Some(snapshot) = live.agent.session_manager().snapshot().await {
-                let questions = agent_question_entries(&live.agent, Some(&snapshot), &|_| true);
-                turns.insert(
-                    id,
-                    LiveTurn {
-                        questions,
-                        ..live_turn(&snapshot)
-                    },
-                );
+            let pending = live.agent.pending_questions().unwrap_or_default();
+            let turn = live
+                .agent
+                .session_manager()
+                .read_snapshot(|snapshot| LiveTurn {
+                    questions: question_entries(&pending, Some(snapshot), &|_| true),
+                    ..live_turn(snapshot)
+                })
+                .await;
+            if let Some(turn) = turn {
+                turns.insert(id, turn);
             }
         }
         turns

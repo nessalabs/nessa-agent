@@ -388,8 +388,11 @@ impl Evidence {
     /// units. Its cost is a copy of it plus the pending units, never a
     /// comparison or a second retained copy.
     fn committed(&mut self) -> Option<SessionSnapshot> {
+        self.read_committed(SessionSnapshot::clone)
+    }
+    fn read_committed<T>(&mut self, read: impl FnOnce(&SessionSnapshot) -> T) -> Option<T> {
         self.observed
-            .before_applied(&mut self.applied, |state| state.snapshot.clone())
+            .before_applied(&mut self.applied, |state| state.snapshot.as_ref().map(read))
             .expect("pending units apply again to the state they applied to")
     }
 }
@@ -479,6 +482,16 @@ impl SessionManager {
     pub async fn snapshot(&self) -> Option<SessionSnapshot> {
         let waiter = CallerWaiter::CommittedSnapshot(self.id.clone());
         contain_caller_wake(waiter, async { self.evidence.lock().await.committed() }).await
+    }
+    /// What `read` makes of the last snapshot acknowledged by storage, read
+    /// in place: [`Self::snapshot`] copies every invocation, and a caller
+    /// that wants a few facts from a long conversation should not pay for
+    /// that. `read` runs while this session's evidence is held, so it must
+    /// not wait on the session. `None` until evidence preparation.
+    pub async fn read_snapshot<T>(&self, read: impl FnOnce(&SessionSnapshot) -> T) -> Option<T> {
+        let waiter = CallerWaiter::CommittedSnapshot(self.id.clone());
+        contain_caller_wake(waiter, async { self.evidence.lock().await.read_committed(read) })
+            .await
     }
     #[cfg(test)]
     pub(crate) async fn pending_message_deadline(
