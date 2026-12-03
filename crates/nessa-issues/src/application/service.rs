@@ -228,9 +228,6 @@ impl IssuesService {
         ))
     }
 
-    /// # Errors
-    /// `PolicyUnavailable` when the rows, the closure or the policy could not
-    /// be read.
     pub fn admits_shared(&self, facts: SharedFacts) -> Result<bool, PolicyUnavailable> {
         Ok(matches!(
             self.policy.use_shared(facts)?,
@@ -238,8 +235,6 @@ impl IssuesService {
         ))
     }
 
-    /// # Errors
-    /// `Unavailable` when the store could not be read.
     pub async fn issue_owner(
         &self,
         organization: &OrganizationId,
@@ -248,10 +243,6 @@ impl IssuesService {
         Ok(self.store.owner_of(organization.clone(), id).await?)
     }
 
-    /// # Errors
-    /// `NotFound` when no issue of `organization` has that id or the person
-    /// may not share it; `PolicyUnavailable` or `Unavailable` when it could
-    /// not be decided.
     pub async fn sharing_owner(
         &self,
         organization: &OrganizationId,
