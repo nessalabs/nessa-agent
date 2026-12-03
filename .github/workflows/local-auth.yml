@@ -208,6 +208,8 @@ jobs:
       - run: cargo clippy -p nessa-mcp --all-targets -- -D warnings
       - run: cargo test -p nessa-images
       - run: cargo clippy -p nessa-images --all-targets -- -D warnings
+      - run: cargo test -p nessa-deployment
+      - run: cargo clippy -p nessa-deployment --all-targets -- -D warnings
       - run: node scripts/check-architecture.mjs
       # The official client and protocol checks do not require the desktop UI's
       # separate repository. Install only their tooling in an isolated harness.
@@ -290,6 +292,32 @@ jobs:
       # before the aggregate runs.
       - uses: taiki-e/install-action@just
       - run: pnpm frontend:check
+      # A piece-2 phase PR (ADR 1705) names its phase in its title, such as
+      # "P2-3: ...". Its changed files must stay in that phase's lane in
+      # docs/design/logical-gateway/phases.json, ledgers only grow, and its
+      # stress steps exist.
+      - name: Check the piece-2 phase lane
+        if: ${{ !cancelled() && github.event_name == 'pull_request' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TITLE: ${{ github.event.pull_request.title }}
+          NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          set -euo pipefail
+          phase=$(printf '%s' "$TITLE" | grep -oE '(^|[^A-Za-z0-9])P2-[0-6H]([^A-Za-z0-9]|$)' | grep -oE 'P2-[0-6H]' | head -n 1 || true)
+          if [ -z "$phase" ]; then
+            echo "Not a piece-2 phase pull request."
+            exit 0
+          fi
+          page=1
+          echo '[]' > pr-files.json
+          while :; do
+            gh api "repos/${GITHUB_REPOSITORY}/pulls/${NUMBER}/files?per_page=100&page=${page}" > page.json
+            [ "$(jq length page.json)" -eq 0 ] && break
+            jq -s 'add' pr-files.json page.json > merged.json && mv merged.json pr-files.json
+            page=$((page + 1))
+          done
+          node scripts/architecture/phase-table.mjs --phase "$phase" --pr-files pr-files.json
       - name: Test cloud startup fixtures
         if: ${{ !cancelled() }}
         run: pnpm scripts:cloud:test
@@ -1207,6 +1235,9 @@ jobs:
         if: ${{ steps.scope.outputs.run != 'false' }}
         working-directory: .nessa-docs
         run: npm ci && npm run build:server
+      - name: Test the state-docs scripts and model copies
+        if: ${{ steps.scope.outputs.run != 'false' }}
+        run: node --test scripts/state-docs/*.test.mjs
       - name: Check every model
         if: ${{ steps.scope.outputs.run != 'false' }}
         env:

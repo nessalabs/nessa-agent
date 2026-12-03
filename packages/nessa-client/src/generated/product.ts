@@ -1,5 +1,21 @@
 /* eslint-disable */
 /* Generated from protocol/product/v1.json and manifest.json. Do not edit. */
+/** Wire request for session.refresh on a hosted organization gateway: renew the signed-in session with a new identity token before the current one expires, without reconnecting. The answer is ProductSessionReady with the new expiresAt. A refused token closes the session as credential_expired or authorization_lost. */
+export interface SessionRefreshParams {
+  /** A fresh OpenID Connect ID token from the identity provider named by IdentityProviderDiscovery, issued for this gateway's audience. Send it only to the host it was issued for; do not log it. */
+  identityToken: string
+}
+/** What a hosted organization gateway answers at GET /.well-known/nessa-identity before sign-in: which OpenID Connect provider signs its members in. Clients speak plain OIDC to that issuer and send the resulting ID token to session.authenticate or session.refresh on this host only. */
+export interface IdentityProviderDiscovery {
+  /** The OpenID Connect issuer URL. The client reads the provider's own /.well-known/openid-configuration from it; nothing here names a vendor. */
+  issuer: string
+  /** The OAuth client id this gateway registered with the issuer for its sign-in clients. */
+  clientId: string
+  /** The organization deployment's id. An identity token is accepted only when it names this audience. */
+  audience: string
+  /** Scopes the client asks for; always includes openid. */
+  scopes: string[]
+}
 /** Server challenge received before authentication. The SDK checks version overlap, then returns the nonce with credential evidence; callers normally use NessaClient.connect instead of building this payload. */
 export interface SessionChallenge {
   /** Lowest protocol version accepted by the gateway. */
@@ -288,7 +304,7 @@ export const GroupErrorCode = {
   GroupStoreUnavailable: "group_store_unavailable",
 } as const
 export type GroupErrorCode = (typeof GroupErrorCode)[keyof typeof GroupErrorCode]
-/** Product session termination reasons used to determine whether connection recovery is allowed. Revocation, expiry, authorization loss, and incompatible protocols are terminal; transient transport and gateway failures may retry. */
+/** Product session termination reasons used to determine whether connection recovery is allowed. Revocation, expiry, authorization loss, and incompatible protocols are terminal; transient transport and gateway failures may retry. A gateway that is draining (a deploy, or a hosted deployment handing its leadership to another replica) closes with temporary_unavailable (4010) and a retryAfterMs hint; the client reconnects to the same address, and a standby replica relays it to the leader. */
 export const SessionCloseReason = {
   AuthenticationFailed: "authentication_failed",
   CredentialRevoked: "credential_revoked",

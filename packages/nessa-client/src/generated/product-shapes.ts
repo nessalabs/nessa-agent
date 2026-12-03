@@ -334,6 +334,7 @@ export type ProductShapeName =
   | "GroupRevisionConflictDetails"
   | "GroupView"
   | "GuidePart"
+  | "IdentityProviderDiscovery"
   | "ImageAttachment"
   | "IncomingElicitationSupport"
   | "InstallableAgent"
@@ -547,6 +548,7 @@ export type ProductShapeName =
   | "SessionAuthenticateParams"
   | "SessionChallenge"
   | "SessionCloseReason"
+  | "SessionRefreshParams"
   | "SessionTermination"
   | "TerminalCloseParams"
   | "TerminalDetachParams"
@@ -1860,6 +1862,9 @@ export const productShapes: Readonly<Record<ProductShapeName, ProductShapeNode>>
   GuidePart: JSON.parse(
     '{"type":["object"],"additionalProperties":false,"properties":{"title":{"type":["string"],"minLength":1,"maxLength":120,"x-utf8MaxBytes":480},"body":{"type":["string"],"minLength":1,"maxLength":4000,"x-utf8MaxBytes":16000},"files":{"type":["array"],"items":{"$ref":"FileRef"},"maxItems":2000,"minItems":1}},"required":["title","body","files"]}',
   ),
+  IdentityProviderDiscovery: JSON.parse(
+    '{"type":["object"],"additionalProperties":false,"properties":{"issuer":{"type":["string"],"minLength":1,"maxLength":2048,"x-utf8MaxBytes":2048},"clientId":{"type":["string"],"minLength":1,"maxLength":256,"x-utf8MaxBytes":256},"audience":{"type":["string"],"minLength":1,"maxLength":63,"pattern":"^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$"},"scopes":{"type":["array"],"minItems":1,"maxItems":16,"items":{"type":["string"],"minLength":1,"maxLength":128}}},"required":["issuer","clientId","audience","scopes"]}',
+  ),
   ImageAttachment: JSON.parse(
     '{"type":["object"],"additionalProperties":false,"properties":{"digest":{"type":["string"],"minLength":71,"maxLength":71,"pattern":"^sha256:[0-9a-f]{64}$"},"mimeType":{"type":["string"],"enum":["image/png","image/jpeg","image/gif","image/webp"]},"size":{"type":["integer"],"minimum":1,"maximum":5242880}},"required":["digest","mimeType","size"]}',
   ),
@@ -2476,6 +2481,9 @@ export const productShapes: Readonly<Record<ProductShapeName, ProductShapeNode>>
   ),
   SessionCloseReason: JSON.parse(
     '{"type":["string"],"enum":["authentication_failed","credential_revoked","credential_expired","authorization_lost","protocol_incompatible","handshake_timeout","temporary_unavailable","gateway_restarting","gateway_overloaded","server_shutdown","transport_interrupted"]}',
+  ),
+  SessionRefreshParams: JSON.parse(
+    '{"type":["object"],"additionalProperties":false,"properties":{"identityToken":{"type":["string"],"minLength":1,"maxLength":16384}},"required":["identityToken"]}',
   ),
   SessionTermination: JSON.parse(
     '{"type":["object"],"additionalProperties":false,"properties":{"code":{"$ref":"SessionCloseReason"},"retryable":{"type":["boolean"]},"retryAfterMs":{"type":["integer"],"minimum":0,"maximum":60000}},"required":["code","retryable"]}',

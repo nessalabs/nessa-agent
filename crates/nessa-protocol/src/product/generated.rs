@@ -11,6 +11,19 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct SessionRefreshParams {
+    pub identity_token: String,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct IdentityProviderDiscovery {
+    pub issuer: String,
+    pub client_id: String,
+    pub audience: String,
+    pub scopes: Vec<String>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct SessionChallenge {
     pub min_version: u64,
     pub max_version: u64,

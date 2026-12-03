@@ -1,0 +1,191 @@
+---
+id: gateway-deployment-leader
+title: "One leader per org deployment, fenced at every store"
+kind: statechart
+status: proposed
+parent: gateway
+summary: "One gateway process per org deployment holds the lease at epoch E. On
+  acquire it raises every store's own fence, then replays, rolls torn decisions
+  forward and adopts the sandbox; a paused leader's late writes, commands and
+  outputs are dropped by epoch, and a restarted replica leads again only at a
+  new epoch."
+sources:
+  - docs/state/tla/services/gateway/DeploymentLeader.tla
+  - docs/adr/todo/1705-logical-gateway-per-organization.md
+  - crates/nessa-deployment/src/domain/epoch.rs
+diagramLinks: {}
+model:
+  spec: tla/services/gateway/DeploymentLeader.tla
+  config: tla/services/gateway/DeploymentLeader.cfg
+  steps:
+    Expire: "The lease store's deadline passes; the holder is not told."
+    Acquire: "A process takes the free lease at the next epoch."
+    Raise: "The new leader raises one store's own fence to its epoch, or is refused."
+    Replay: "The new leader reads one store once every fence is raised."
+    Repair: "The new leader copies a decision found in the records into a store that
+      lacks it."
+    Adopt: "The new leader tells the sandbox runner its epoch."
+    Decide: "A ready leader decides one write set over all stores."
+    Write: "The leader applies the next store of its write set, which answers
+      Applied, Stale or Deposed."
+    EffCheck: "The leader re-checks with the lease store before an external effect."
+    EffSend: "The external effect reaches the outside, keyed by its intent."
+    SendCmd: "A ready leader sends the sandbox a command stamped with its epoch."
+    AcceptOut: "The leader commits a sandbox output to the record store."
+    SbAdopt: "The runner adopts a newer controller epoch."
+    SbAct: "The runner acts on one command."
+    SbEmit: "The runner's work finishes with an output stamped by its command's epoch."
+    DropWake: "A wake to the follower is lost."
+    OnWake: "The follower wakes and re-reads the registry store."
+    Poll: "The follower polls the registry store."
+    OnDataWake: "The follower applies a change carried in a wake (a control only)."
+modelCheck:
+  checker: tlc-1.7.4
+  date: 2026-12-03T20:56:08.240Z
+  config: tla/services/gateway/DeploymentLeader.cfg
+  modelDigest: 92f8d5a22f0e3766aafd8717b9422c32df3976502811f2a640c55e8fc399d159
+  states: 1826
+  held:
+    - EpochMonotonePerStore
+    - OneWriterPerEpoch
+    - NoCommitAfterReplay
+    - NoTornDecision
+    - FollowerShowsCommitted
+    - SandboxOneController
+    - OutputFromOwnEpoch
+    - Witness
+  broke: []
+  unchecked: []
+---
+# One leader per org deployment
+
+Plan rev 2, "What changed" 1 and 5, contracts 1-5 and 8, and the lead's
+round-2 decisions: **one fence per store per org**, checked inside that
+store's apply transaction; **external effects are at-least-once with an
+idempotency key**, the epoch re-checked against the lease store just before
+each effect.
+
+## Who owns what
+
+| Fact | Owner | Others |
+|---|---|---|
+| Holder and epoch, deadline | lease store (`DeploymentLease`); the deadline is store-side | a process only *believes* it holds (`mine`) |
+| Fence of store s | store s itself, one per org | never "check another table" |
+| What store s committed (`log[s]`) | store s; append only | leaders keep `expected_revision` read in replay |
+| A decision's write set | the leader that decided it; its **intent goes to the record store first** | other stores receive copies keyed by decision id |
+| Controller epoch of the sandbox | the runner inside the sandbox (`sbEpoch`); only rises | leaders send `Adopt(E)` |
+| Epoch stamped on an output | the runner, **from the command that produced it** | leader compares with its own epoch |
+| Follower's view | the follower; it reads the store | a wake only says "scope changed since R" |
+| Whether an effect reached the outside | nobody inside Nessa; the receiver dedups by key | |
+
+## Leader states (one process, one epoch)
+
+```mermaid
+stateDiagram-v2
+    [*] --> Idle
+    Idle --> Acquiring: Acquire (epoch := E+1)
+    state Acquiring {
+        [*] --> Raising
+        Raising --> Raising: Raise(s), one store at a time
+        Raising --> Replaying: every fence at E
+        Replaying --> Replaying: Replay(s) reads log[s]
+    }
+    Acquiring --> Repairing: all replayed
+    Repairing --> Repairing: copy a torn decision (from records) at E
+    Repairing --> Adopting: nothing torn
+    Adopting --> Ready: send Adopt(E) to the sandbox
+    state Ready {
+        [*] --> Serving
+        Serving --> Writing: Decide (write set, records first)
+        Writing --> Serving: last store Applied
+        Serving --> Effect: EffCheck (lease store: still yours at E?)
+        Effect --> Serving: EffSend (key = intent id)
+    }
+    Acquiring --> Idle: Raise refused (fence above E)
+    Ready --> Idle: any apply returns Deposed, or EffCheck says no
+```
+
+The lease store's deadline passes on its own (`Expire`). The holder is not
+told, which is exactly how a paused leader becomes a zombie: its next steps
+use epoch E while the lease is at E+1.
+
+## Events and transitions
+
+| Event | From | Effect |
+|---|---|---|
+| `Acquire(p)` | Idle, lease free | epoch +1; a restarted incarnation also bumps (contract 1) |
+| `Raise(p, s)` | Raising | store s sets its fence to E, or refuses (fence > E) and p drops |
+| `Replay(p, s)` | Replaying (all fences raised) | p reads `log[s]`; that revision is its `expected_revision` |
+| `Repair(p)` | Repairing | a decision found in records but missing in store s is written to s at E with the same id |
+| `Adopt(p)` | Adopting | `Adopt(E)` sent; delivery may be late, repeated, reordered |
+| `Write(p)` | Writing | `apply(s, expected_revision, {x})` → Applied / Stale (re-read, retry) / Deposed (drop) |
+| `SendCmd`, `SbAct` | Ready / runner | runner acts on a command only if its epoch = `sbEpoch` |
+| `SbAdopt` | runner | `sbEpoch := E` only if E > `sbEpoch` |
+| `SbEmit`, `AcceptOut` | runner / Ready | output stamped with its command's epoch; leader commits it to records only if stamp = E, through a fenced apply |
+| `Notify`, `OnWake`, `Poll` | follower | wake may be lost or repeated; follower re-reads the store; polling recovers a lost wake |
+| `EffCheck`, `EffSend` | Ready | check lease, then send with key = intent id |
+
+## How stale async results are dropped by epoch
+
+- **Store writes.** Each store checks the writer's epoch against its own
+  fence inside the apply transaction, before the revision check. A zombie's
+  write to a store the new leader has already raised returns `Deposed`.
+  Stores not yet raised may still accept it, which is why the new leader
+  replays only after *every* fence is raised, and then repairs torn
+  decisions.
+- **Revision CAS is not a fence.** A zombie whose `expected_revision` still
+  matches (the new leader has not written yet) passes a CAS-only store.
+- **Sandbox commands.** The runner acts only on commands stamped with its
+  adopted epoch, and only raises that epoch.
+- **Sandbox outputs.** The runner stamps an output with the epoch of the
+  command that produced it, not the epoch it has adopted since. The leader
+  accepts only its own epoch, and commits through a fenced apply.
+- **Follower wakes.** A wake carries no data, so a wake that is late, lost,
+  repeated or sent for a write that was then refused cannot put a wrong
+  revision on screen.
+- **External effects.** Nothing downstream holds a fence. The leader
+  re-checks the lease just before sending. That narrows the window but
+  closes it only if a pause between check and send is shorter than the lease
+  remaining. What makes a duplicate safe is the idempotency key = intent id.
+
+## Bounded rule model
+
+The spec follows one org deployment with processes `a1` and `b1`, epoch 1 already established by `a1` and epoch 2 the acquire under test, three stores (registry, records, audit), one decision per leader over all three, one sandbox and one follower. Every invariant reads an effect log (what each store committed, what each leader replayed, what the sandbox did, what reached the outside), never a guard of the action it checks. A `scenario` chosen at Init turns the sandbox, follower, restarted replica or effects on, so each page stays under 2,000 states.
+
+A `scenario` variable is chosen at Init and never changes, so one page checks several scopes side by side. This page's scenarios:
+
+- `follower`: Processes `a1` and `b1`, decisions and a follower that reads the registry store by wake and poll.
+- `retake`: Processes `a1`, `a2` (slot a restarted) and `b1`, decisions only. The control lets `a2` take slot a's lease without a new epoch.
+- `sandbox`: Processes `a1` and `b1`, the sandbox only: adopt messages that may be late, repeated or reordered, commands and outputs.
+
+The model's pages:
+
+- [One leader per org deployment, fenced at every store](deployment-leader.md) checks scenarios `follower`, `retake`, `sandbox` and holds `EpochMonotonePerStore`, `OneWriterPerEpoch`, `NoCommitAfterReplay`, `NoTornDecision`, `FollowerShowsCommitted`, `SandboxOneController`, `OutputFromOwnEpoch`.
+- [External effects are at least once, keyed by intent](deployment-leader-effects.md) checks scenarios `effects` and holds `EpochMonotonePerStore`, `OneWriterPerEpoch`, `NoCommitAfterReplay`, `NoTornDecision`, `EffectDuplicatesShareKey`, `NoEffectAfterSuccessor`.
+
+## Negative controls and witnesses
+
+Each probe in `scripts/state-docs/probes/deployment-leader.mjs` edits the spec in memory: it turns one
+defence definition off, or puts a claim the model must be able to break into
+the `Witness` slot (a witness shows a hard interleaving is reached, so the
+invariants are not vacuous). Every probe narrows `ControlScope` to its
+scenario; one whose counterexample needs only part of that scenario narrows it
+further, so the rules it does not break are still checked under the 2,000-state
+cap. The narrowing is named in the probe.
+
+| Scenario | Probe | Expected to break |
+| --- | --- | --- |
+| `follower` | Read a store before every fence is raised (the new leader decides nothing, follower idle) | `NoCommitAfterReplay` |
+| `follower` | Let the audit store check the record store's fence in a separate step | `NoCommitAfterReplay` |
+| `follower` | Check only expected_revision, with no fence (follower idle) | `NoCommitAfterReplay` |
+| `follower` | Serve after replay without rolling torn decisions forward | `NoTornDecision` |
+| `follower` | Write the intent to the registry first, roll forward from the records | `NoTornDecision` |
+| `follower` | Send the change in the wake and apply it | `FollowerShowsCommitted` |
+| `follower` | Witness: a zombie's decision is rolled forward by the next leader | `Witness` |
+| `follower` | Witness: the epoch-1 leader decides and is then refused | `Witness` |
+| `retake` | Let a restarted incarnation retake its slot's lease without a new epoch (one retake, b1 idle) | `OneWriterPerEpoch` |
+| `sandbox` | Let the runner act on any command | `SandboxOneController` |
+| `sandbox` | Let a late Adopt lower the runner's epoch | `SandboxOneController` |
+| `sandbox` | Stamp an output with the runner's epoch, not its command's | `OutputFromOwnEpoch` |
+| `sandbox` | Accept an output without an epoch check | `OutputFromOwnEpoch` |
+| `sandbox` | Witness: an epoch-1 output is pending after the runner adopted epoch 2 | `Witness` |

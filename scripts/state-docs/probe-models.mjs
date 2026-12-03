@@ -40,6 +40,9 @@ import { probes as hostBundle } from "./probes/host-bundle.mjs"
 import { probes as cloudBoxInstall } from "./probes/cloud-box-install.mjs"
 import { probes as browserTabPreview } from "./probes/browser-tab-preview.mjs"
 import { probes as demoRun } from "./probes/demo-run.mjs"
+import { probes as deploymentLeader } from "./probes/deployment-leader.mjs"
+import { probes as sandboxTurn } from "./probes/sandbox-turn.mjs"
+import { probes as modelEgress } from "./probes/model-egress.mjs"
 
 const probes = [
   ...desktop,
@@ -79,6 +82,9 @@ const probes = [
   ...cloudBoxInstall,
   ...browserTabPreview,
   ...demoRun,
+  ...deploymentLeader,
+  ...sandboxTurn,
+  ...modelEgress,
 ]
 async function main() {
   const args = process.argv.slice(2)
