@@ -244,6 +244,7 @@ enum WireChange<E = Event> {
     Note(WireNote),
     NoteRetired(WireNoteRetired),
     Handoff(WireHandoff),
+    Plan(super::plans::WirePlan),
 }
 
 #[derive(Serialize, Deserialize)]
@@ -380,6 +381,7 @@ impl<'a> From<&'a SessionChange> for WireChange<Event<&'a str>> {
             SessionChange::Note(record) => Self::Note(record.into()),
             SessionChange::NoteRetired(record) => Self::NoteRetired(record.into()),
             SessionChange::Handoff(record) => Self::Handoff(record.into()),
+            SessionChange::Plan(record) => Self::Plan(record.into()),
         }
     }
 }
@@ -502,6 +504,7 @@ impl TryFrom<WireChange> for SessionChange {
             WireChange::Note(record) => Self::Note(record.decode()?),
             WireChange::NoteRetired(record) => Self::NoteRetired(record.decode()?),
             WireChange::Handoff(record) => Self::Handoff(record.decode()?),
+            WireChange::Plan(record) => Self::Plan(record.decode()?),
         })
     }
 }

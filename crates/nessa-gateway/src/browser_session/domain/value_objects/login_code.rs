@@ -3,15 +3,10 @@ use sha2::{Digest, Sha256};
 /// How long a login code waits to be claimed, in seconds.
 pub const LOGIN_CODE_SECONDS: u64 = 120;
 
-/// The grants a browser credential carries: what `nessa auth token` issues and
-/// what a claimed login code mints, and nothing else.
-pub const BROWSER_ACTIONS: [&str; 2] = ["server.read", "conversation.write"];
+pub const WINDOW_CREDENTIAL_SECONDS: u64 = 30 * 24 * 60 * 60;
 
-/// The one principal every browser the same owner signs in with a login code
-/// acts as, so the chats one browser made are there in the next.
-pub fn browser_principal(issuer_principal_id: &str) -> String {
-    format!("browser:{issuer_principal_id}")
-}
+/// The grants `nessa auth token` issues a pasted-token browser.
+pub const BROWSER_ACTIONS: [&str; 2] = ["server.read", "conversation.write"];
 
 /// A login code's text: 64 lowercase hexadecimal characters, the encoding of
 /// 32 random bytes.
@@ -37,13 +32,8 @@ impl LoginCode {
     }
 }
 
-/// Who a claimed code's credential is issued by and as: chosen when the code
-/// is minted, by the owner who asked for it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct LoginGrant {
     pub credential_id: String,
-    pub principal_id: String,
-    pub issuer_principal_id: String,
-    pub organization_id: String,
-    pub credential_expires_at: Option<u64>,
+    pub minter_credential_id: String,
 }

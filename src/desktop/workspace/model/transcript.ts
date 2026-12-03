@@ -1,4 +1,5 @@
 import type { RetryCaption } from "./retry"
+import type { AgentPlan } from "./agent-plan"
 import type { ModelControl } from "./model-choice"
 import type { ModelRef } from "./workspace-index"
 import type { FailureDiagnostic } from "./failure"
@@ -527,6 +528,8 @@ export interface Activity {
 
 export interface Transcript {
   readonly modelControl?: ModelControl
+  /** The agent's plan, as the gateway read it from its newest accepted `update_plan` call. */
+  readonly plan?: AgentPlan
   readonly sessionId: string
   readonly messages: readonly Message[]
   readonly activity: Activity | null

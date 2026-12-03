@@ -64,6 +64,10 @@ use tokio::sync::{OwnedRwLockWriteGuard, RwLock as AdmissionRwLock};
 
 mod app_credentials;
 mod groups;
+mod windows;
+use windows::{catalogue_membership, check_window, window_credential_ids, WindowCommit};
+#[cfg(test)]
+use windows::{RESERVED_ROOM, WINDOW_LIMIT};
 mod pairing;
 use app_credentials::{
     approved_app_binding, check_app_registration, AppIssueCommit, AppProof, StoredAppScope,
@@ -329,6 +333,12 @@ pub(crate) const SURFACE_PREFIX: &str = "surface:";
 /// The principal the desktop window signs in as: the owner's own surface.
 pub(crate) const PANEL_PRINCIPAL: &str = "surface:nessa-panel";
 
+enum IssueAdmission<'a> {
+    Plain,
+    App(AppIssueCommit<'a>),
+    Window(WindowCommit<'a>),
+}
+
 pub struct LocalCredentialStore {
     config: LocalStoreConfig,
     /// Which grants a credential may carry (`GrantPolicyEvaluator`), asked on
@@ -570,15 +580,16 @@ impl LocalCredentialStore {
     /// the panel surface, so a restore bound only to the human admin would
     /// never appear there. The human remains the owner when no panel exists.
     pub fn catalogue_owner(&self) -> Result<(String, String), LocalStoreError> {
-        let (organization, owner) = self.personal_owner()?;
         let registry = self.registry()?;
         let registry = registry.as_ref().ok_or(LocalStoreError::NotInitialized)?;
-        if registry.memberships.iter().any(|membership| {
-            membership.organization_id == organization && membership.principal_id == PANEL_PRINCIPAL
-        }) {
-            return Ok((organization, PANEL_PRINCIPAL.to_owned()));
-        }
-        Ok((organization, owner))
+        let membership = catalogue_membership(registry).map_err(|error| match error {
+            LocalStoreError::Corrupt => LocalStoreError::NotInitialized,
+            other => other,
+        })?;
+        Ok((
+            membership.organization_id.clone(),
+            membership.principal_id.clone(),
+        ))
     }
 
     pub fn identity(&self) -> Result<LocalIdentity, LocalStoreError> {
@@ -700,7 +711,7 @@ impl LocalCredentialStore {
         request: IssueCredentialRequest,
         path: IssuePath,
     ) -> Result<IssueCredentialOutcome, LocalStoreError> {
-        self.commit_issue(request, path, None)
+        self.commit_issue(request, path, IssueAdmission::Plain)
     }
 
     /// Provisioning rotates; the other issuing paths only add. Cedar is the
@@ -709,15 +720,29 @@ impl LocalCredentialStore {
         &self,
         mut request: IssueCredentialRequest,
         path: IssuePath,
-        app: Option<AppIssueCommit<'_>>,
+        admission: IssueAdmission<'_>,
     ) -> Result<IssueCredentialOutcome, LocalStoreError> {
-        if (path == IssuePath::AppIssue) != app.is_some() {
+        let (app, window) = match admission {
+            IssueAdmission::Plain => (None, None),
+            IssueAdmission::App(app) => (Some(app), None),
+            IssueAdmission::Window(window) => (None, Some(window)),
+        };
+        if (path == IssuePath::AppIssue) != app.is_some()
+            || (path == IssuePath::Window) != window.is_some()
+        {
             return Err(LocalStoreError::Corrupt);
         }
         let provisioning = path == IssuePath::SurfaceProvision;
         let fingerprint = issue_fingerprint(&request, app.as_ref().map(|app| &app.scope))?;
         let mut slot = self.slot()?;
         let current = slot.as_ref().ok_or(LocalStoreError::NotInitialized)?;
+        if let Some(window) = &window {
+            let now = window.clock.unix_seconds();
+            request.issued_at = now;
+            request.expires_at = window
+                .lifetime_seconds
+                .map(|lifetime| now.saturating_add(lifetime));
+        }
         if let Some(app) = &app {
             let now = app.clock.unix_seconds();
             if current.revision != app.observed_revision
@@ -780,6 +805,15 @@ impl LocalCredentialStore {
             return Err(LocalStoreError::Capacity);
         }
         validate_issue(self.grants.as_ref(), current, &request, path)?;
+        if let Some(window) = &window {
+            check_window(
+                current,
+                &request,
+                window,
+                self.config.max_credentials,
+                self.config.max_receipts,
+            )?;
+        }
         let metadata = CredentialMetadataDto {
             id: request.credential_id.clone(),
             principal_id: request.principal.id.clone(),
@@ -821,9 +855,14 @@ impl LocalCredentialStore {
                 organization_id: &request.membership.organization_id,
                 requiring_action: None,
             };
+            let windows = if request.principal.id == PANEL_PRINCIPAL {
+                window_credential_ids(&next)
+            } else {
+                HashSet::new()
+            };
             supersede_matching(
                 &mut next,
-                |existing| replaces.matches(existing),
+                |existing| replaces.matches(existing) || windows.contains(&existing.id),
                 request.issued_at,
                 credential.id(),
                 Supersession::Provision,
@@ -853,6 +892,7 @@ impl LocalCredentialStore {
             IssuePath::SurfaceProvision => IssuanceCause::SurfaceProvision,
             IssuePath::AppIssue => IssuanceCause::AppIssue,
             IssuePath::ProductIssue => IssuanceCause::AdminIssue,
+            IssuePath::Window => IssuanceCause::WindowIssue,
             IssuePath::Bootstrap | IssuePath::OwnerRecovery | IssuePath::StoredOnLoad => {
                 return Err(LocalStoreError::Corrupt);
             }
@@ -1076,9 +1116,10 @@ impl LocalCredentialStore {
             .checked_add(1)
             .ok_or(LocalStoreError::Capacity)?;
         let first_transition = next.transitions.len();
+        let windows = window_credential_ids(&next);
         supersede_matching(
             &mut next,
-            |existing| replaces.matches(existing),
+            |existing| replaces.matches(existing) || windows.contains(&existing.id),
             issued_at,
             credential.id(),
             Supersession::OwnerRecovery,
@@ -2038,6 +2079,24 @@ fn validate_registry(
         validate_metadata(&credential.metadata).map_err(|_| {
             CredentialRegistryFault::InvalidState(RegistryInvariant::CredentialMetadata)
         })?;
+        if credential.metadata.revoked_at.is_none()
+            && matches!(
+                original_issuance
+                    .get(credential.metadata.id.as_str())
+                    .map(|record| &record.cause),
+                Some(TransitionCauseDto::Issued {
+                    cause: IssuanceCauseDto::WindowIssue
+                })
+            )
+            && catalogue_membership(registry).map_or(true, |membership| {
+                membership.principal_id != credential.metadata.principal_id
+                    || membership.organization_id != credential.metadata.organization_id
+            })
+        {
+            return Err(CredentialRegistryFault::InvalidState(
+                RegistryInvariant::CredentialBinding,
+            ));
+        }
         if credential.metadata.audience_id != registry.gateway_id
             || !principals.contains(&credential.metadata.principal_id)
             || !organizations.contains(&credential.metadata.organization_id)
@@ -2286,7 +2345,7 @@ fn validate_issue(
     // the kind itself is refused by the policy.
     if request.audience_id != registry.gateway_id
         || request.principal.id.starts_with(PEER_PRINCIPAL_PREFIX)
-        || (path != IssuePath::SurfaceProvision
+        || (!matches!(path, IssuePath::SurfaceProvision | IssuePath::Window)
             && (request.principal.id.starts_with(SURFACE_PREFIX)
                 || request.membership.id.starts_with(SURFACE_PREFIX)))
         || request.request_id.trim().is_empty()
@@ -2615,7 +2674,7 @@ mod tests {
         )
     }
 
-    fn open_store_with_config(
+    pub(super) fn open_store_with_config(
         path: impl AsRef<Path>,
         config: LocalStoreConfig,
     ) -> Result<LocalCredentialStore, LocalStoreError> {
@@ -4307,3 +4366,6 @@ mod tests {
 #[cfg(test)]
 #[path = "../../../tests/adapters/local/webhook_issue.rs"]
 mod webhook_issue_tests;
+#[cfg(test)]
+#[path = "../../../tests/adapters/local/window_issue.rs"]
+mod window_issue_tests;

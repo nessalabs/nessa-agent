@@ -1218,7 +1218,7 @@ pub(super) mod build {
             .text(
                 PromptSource::new(PromptSourceKind::Core, "nessa/gateway")
                     .map_err(|e| RunError::Agent(e.to_string()))?,
-                "You are Nessa, a helpful assistant. Follow the user's request. Use your native tools for file operations and web research. All Nessa tools are provided through MCP. For shell commands use the Nessa MCP shell tool, which tracks execution through Shepherd; never substitute an unmanaged shell path. Report tool failures accurately.",
+                "You are Nessa, a helpful assistant. Follow the user's request. Use your native tools for file operations and web research. All Nessa tools are provided through MCP. For shell commands use the Nessa MCP shell tool, which tracks execution through Shepherd; never substitute an unmanaged shell path. Report tool failures accurately. When work takes more than a couple of steps, keep your plan with the Nessa update_plan tool instead of any todo or plan tool of your own: call it when you start, and again each time a step starts, finishes, fails or is dropped. Mark a step you decide not to do as skipped with a short note rather than removing it.",
             );
         let builder = match &config.channel_instructions {
             Some(channel) => builder.text(

@@ -270,6 +270,7 @@ pub struct MachineRoutes {
 #[derive(Clone, Default)]
 pub struct AccountRoutes {
     pub admin: Option<Arc<dyn CredentialAdmin>>,
+    pub windows: Option<Arc<dyn nessa_auth::application::credential_admin::WindowCredentials>>,
     /// The organization's groups (`group.*`). `None` answers
     /// `group_store_unavailable`.
     pub groups: Option<Arc<dyn GroupAdmin>>,
@@ -487,6 +488,14 @@ impl ProductRouteState {
     /// Register credential lifecycle operations; missing administration fails closed.
     pub fn with_admin(mut self, admin: Arc<dyn CredentialAdmin>) -> Self {
         self.accounts.admin = Some(admin);
+        self
+    }
+
+    pub fn with_windows(
+        mut self,
+        windows: Arc<dyn nessa_auth::application::credential_admin::WindowCredentials>,
+    ) -> Self {
+        self.accounts.windows = Some(windows);
         self
     }
 

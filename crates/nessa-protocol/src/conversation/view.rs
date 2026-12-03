@@ -42,6 +42,13 @@ pub struct ConversationView {
     /// Questions the agent is waiting on, oldest first.
     pub questions: Vec<ConversationQuestionEntry>,
     pub tools: Vec<ConversationTool>,
+    /// The agent's plan, as its newest accepted `update_plan` call set it
+    /// (`super::plan`), however long ago. Its calls stay listed in
+    /// [`Self::tools`]; a reader draws them as this plan, not as steps. A
+    /// small entry of bounded size, never given up for the view's size.
+    /// Absent when there is none to show.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub plan: Option<super::plan::ConversationAgentPlan>,
     pub capabilities: ConversationCapabilities,
     pub lifecycle: ConversationLifecycle,
     /// Something was left out that no read gives back: a gap between the

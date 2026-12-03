@@ -135,6 +135,7 @@ async fn confirmed_producer_snapshot_changes_only_after_successful_save() {
         lease: None,
         artifacts: Vec::new(),
         handoffs: Vec::new(),
+        plan: None,
         unreleased: Vec::new(),
         notes: Vec::new(),
     };
