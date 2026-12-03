@@ -1,17 +1,12 @@
 use crate::browser_session::domain::value_objects::{
-    LoginCode, LoginGrant, BROWSER_ACTIONS, LOGIN_CODE_SECONDS,
+    LoginCode, LoginGrant, LOGIN_CODE_SECONDS, WINDOW_CREDENTIAL_SECONDS,
 };
 use nessa_auth::application::{
     credential_admin::{
-        CredentialAdmin, CredentialIssuePurpose, IssueCredentialOutcome, IssueCredentialRequest,
-    },
-    dto::{
-        CredentialGrantDto, MembershipInputDto, MembershipRoleDto, MembershipStateDto,
-        PrincipalInputDto, PrincipalKindDto, ResourceDto,
+        CredentialAdminError, IssueCredentialOutcome, IssueWindowRequest, WindowCredentials,
     },
     ports::{AccessError, Clock},
 };
-use nessa_auth::domain::AudienceId;
 use std::sync::{Mutex, PoisonError};
 
 /// How many unexpired codes may wait at once.
@@ -67,14 +62,15 @@ impl LoginCodes {
     }
 }
 
-/// Spend a login code and mint the browser credential it names, answering
+/// Spend a login code and issue the window credential it names, answering
 /// that credential's secret for the sign-in that follows. A code that is
-/// unknown, spent or expired is `InvalidCredential`, and mints nothing.
+/// unknown, spent or expired, or whose minter has ended, is
+/// `InvalidCredential` and issues nothing
+/// (docs/state/services/host/startup/browser-window-credential.md).
 pub struct ClaimLoginCode<'a> {
     pub codes: &'a LoginCodes,
-    pub admin: &'a dyn CredentialAdmin,
+    pub windows: &'a dyn WindowCredentials,
     pub clock: &'a dyn Clock,
-    pub audience: &'a AudienceId,
 }
 
 impl ClaimLoginCode<'_> {
@@ -85,39 +81,17 @@ impl ClaimLoginCode<'_> {
             .take(code, now)
             .ok_or(AccessError::InvalidCredential)?;
         let outcome = self
-            .admin
-            .issue(IssueCredentialRequest {
-                purpose: CredentialIssuePurpose::Product,
-                request_id: grant.credential_id.clone(),
-                issuer_principal_id: grant.issuer_principal_id,
+            .windows
+            .issue_window(IssueWindowRequest {
                 credential_id: grant.credential_id,
-                principal: PrincipalInputDto {
-                    id: grant.principal_id.clone(),
-                    kind: PrincipalKindDto::Integration,
-                },
-                membership: MembershipInputDto {
-                    id: grant.principal_id.clone(),
-                    principal_id: grant.principal_id,
-                    organization_id: grant.organization_id.clone(),
-                    role: MembershipRoleDto::Member,
-                    state: MembershipStateDto::Active,
-                },
-                audience_id: self.audience.as_str().to_owned(),
-                issued_at: now,
-                expires_at: grant.credential_expires_at,
-                grants: BROWSER_ACTIONS
-                    .iter()
-                    .map(|action| CredentialGrantDto {
-                        action: (*action).to_owned(),
-                        resource: ResourceDto {
-                            organization_id: grant.organization_id.clone(),
-                            id: self.audience.as_str().to_owned(),
-                        },
-                    })
-                    .collect(),
+                minter_credential_id: grant.minter_credential_id,
+                lifetime_seconds: Some(WINDOW_CREDENTIAL_SECONDS),
             })
             .await
-            .map_err(|_| AccessError::Unavailable)?;
+            .map_err(|error| match error {
+                CredentialAdminError::NotFound => AccessError::InvalidCredential,
+                _ => AccessError::Unavailable,
+            })?;
         match outcome {
             IssueCredentialOutcome::Issued { evidence, .. } => {
                 String::from_utf8(evidence.expose_bytes().to_vec())

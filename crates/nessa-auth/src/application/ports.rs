@@ -253,6 +253,7 @@ pub enum IssuePath {
     SurfaceProvision,
     /// The local operator replaces the owner credential offline.
     OwnerRecovery,
+    Window,
     /// A credential already in the registry, checked again when it is read.
     StoredOnLoad,
 }

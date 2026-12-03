@@ -75,6 +75,7 @@ impl ActorAttributes<'_> {
                         IssuanceCause::DevicePairing => "device_pairing",
                         IssuanceCause::SurfaceProvision => "surface_provision",
                         IssuanceCause::OwnerRecovery => "owner_recovery",
+                        IssuanceCause::WindowIssue => "window_issue",
                     }
                     .to_owned(),
                 ),
@@ -221,6 +222,7 @@ pub(super) fn path(path: IssuePath) -> &'static str {
         IssuePath::WebhookIssue => "webhook",
         IssuePath::SurfaceProvision => "provision",
         IssuePath::OwnerRecovery => "recovery",
+        IssuePath::Window => "window",
         IssuePath::StoredOnLoad => "stored",
     }
 }

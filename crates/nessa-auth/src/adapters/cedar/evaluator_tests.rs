@@ -235,12 +235,13 @@ fn which_grants_each_kind_may_hold() {
     }
 }
 
-const PATHS: [IssuePath; 6] = [
+const PATHS: [IssuePath; 7] = [
     IssuePath::Bootstrap,
     IssuePath::ProductIssue,
     IssuePath::WebhookIssue,
     IssuePath::SurfaceProvision,
     IssuePath::OwnerRecovery,
+    IssuePath::Window,
     IssuePath::StoredOnLoad,
 ];
 
@@ -344,7 +345,8 @@ fn administration_and_server_read_respect_product_and_webhook_paths() {
 
 /// `issue.member` and `issue.admin`: a member may be issued a credential on
 /// ordinary paths; the webhook path requires an integration member. An admin
-/// requires bootstrap, provisioning or recovery; only pairing enrolls a peer.
+/// requires bootstrap, provisioning, recovery or a window's claim; only pairing
+/// enrolls a peer.
 #[test]
 fn who_may_be_issued_a_credential_on_each_path() {
     let evaluator = CedarPolicyEvaluator::new().unwrap();
@@ -369,7 +371,10 @@ fn who_may_be_issued_a_credential_on_each_path() {
             );
             let admin = if matches!(
                 path,
-                IssuePath::Bootstrap | IssuePath::SurfaceProvision | IssuePath::OwnerRecovery
+                IssuePath::Bootstrap
+                    | IssuePath::SurfaceProvision
+                    | IssuePath::OwnerRecovery
+                    | IssuePath::Window
             ) {
                 Decision::Allow
             } else {
@@ -512,6 +517,7 @@ fn session_entry_uses_original_issuance_and_current_identity() {
         IssuanceCause::DevicePairing,
         IssuanceCause::SurfaceProvision,
         IssuanceCause::OwnerRecovery,
+        IssuanceCause::WindowIssue,
     ] {
         let issued = snapshot
             .credential
