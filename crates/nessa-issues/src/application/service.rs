@@ -298,9 +298,6 @@ impl IssuesService {
             .collect()
     }
 
-    /// Open an issue on `owner`'s board, with owners held steady: the
-    /// caller read `owner` as the board its project belongs on, and no move
-    /// lands before it is written.
     pub async fn create(
         &self,
         owner: Owner,
@@ -509,8 +506,6 @@ impl IssuesService {
         entry_text(&entry, field).ok_or(IssueError::NotFound)
     }
 
-    /// A person's change to an issue on `owner`'s board, with owners held
-    /// steady as [`Self::create`].
     pub async fn person_change(
         &self,
         owner: Owner,

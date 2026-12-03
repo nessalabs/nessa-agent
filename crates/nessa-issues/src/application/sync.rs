@@ -285,8 +285,6 @@ impl IssueSources {
         })
     }
 
-    /// Set `project`'s issue source on `owner`'s board, with owners held
-    /// steady: the caller read `owner` as the board the project belongs on.
     pub async fn set(
         &self,
         owner: Owner,

@@ -79,9 +79,6 @@ pub(super) async fn dispatch(
         }
         Err(_) => return failure(&frame.id, wire::IssueErrorCode::IssuesUnavailable.as_str()),
     }
-    // A comment depends on no owner; it is held steady with every other
-    // write all the same. Writes that do depend on one take the hold
-    // themselves, after any thread they start.
     let _steady = match frame.method.as_str() {
         "issue.comment" => Some(state.owner_moves().steady().await),
         _ => None,
