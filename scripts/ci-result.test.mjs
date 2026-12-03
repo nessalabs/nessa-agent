@@ -439,3 +439,15 @@ test("a main run that a newer main commit replaced plans nothing and still repor
   assert.equal(outputs.code, "false")
   assert.deepEqual(evaluateChecks(needs), { ok: true, failures: [] })
 })
+
+test("a release is tagged only from a main run that compiled the commit", () => {
+  const workflow = readFileSync(
+    new URL("../.github/workflows/tag-release.yml", import.meta.url),
+    "utf8",
+  )
+  assert.match(workflow, /^ {6}actions: read\r?$/m)
+  assert.match(
+    workflow,
+    /select\(\.name == "gateway-contract" and \.conclusion == "success"\)\] \| length'\)"\r?\n\s+if \[ "\$checked" = 0 \]; then[\s\S]*?exit 0\r?\n\s+fi\r?\n\s+version=/,
+  )
+})
