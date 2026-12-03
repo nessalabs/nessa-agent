@@ -685,7 +685,7 @@ impl ConversationService {
                 agent_review_entries(&live.agent, snapshot),
                 live.app_reviews.entries(),
                 agent_question_entries(&live.agent, snapshot, &|initiator| {
-                    self.question_shown(record, initiator, caller)
+                    self.ask_is_for(record, initiator, caller)
                 }),
             )
         } else {

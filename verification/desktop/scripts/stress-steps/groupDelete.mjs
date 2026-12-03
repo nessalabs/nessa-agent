@@ -4,7 +4,7 @@ import { as, groupWithPeople, refusal } from "../lib/stress-groups.mjs"
 export const plan = {
   knob: "groupDeletes",
   default: 1,
-  what: "a group that owns a channel is not deleted (group_owns_resources); once the channel is given to a person in it, the delete goes through, and a transfer to a group the person is not in is refused",
+  what: "a group that owns a channel is not deleted (group_owns_resources); once the channel is given to a person in it, the delete goes through, a transfer to a group the person is not in is refused, and a person's own Conversations coordinator is never given away",
   after: 310,
 }
 
@@ -37,6 +37,29 @@ export default async function groupDeleteStep(run, step, failures) {
     )
     if (away !== "forbidden")
       failures.push(`giving a channel to someone else: ${away}, not forbidden`)
+
+    const own = (await first.client.channels.list()).channels.find(
+      (each) => each.channelId === "default",
+    )?.coordinatorConversationId
+    if (!own) failures.push("the person's Conversations channel names no coordinator")
+    else {
+      const started = await refusal(
+        first.client.conversation.create({ conversationId: own, agent: run.stack.agent }),
+      )
+      if (started !== "allowed")
+        failures.push(`starting the person's own coordinator: ${started}`)
+      const given = await refusal(
+        first.client.channels.transfer({
+          requestId: `${own}-coordinator`,
+          conversationId: own,
+          to: group.owner,
+        }),
+      )
+      if (given !== "invalid_request")
+        failures.push(
+          `giving the person's own Conversations coordinator to the group: ${given}, not invalid_request`,
+        )
+    }
 
     const moved = await as(run, first).client.channels.transfer({
       requestId: `${channel.channelId}-mine`,

@@ -3719,7 +3719,7 @@ impl ConversationService {
             agent_review_entries(&live.agent, committed.snapshot()),
             live.app_reviews.entries(),
             agent_question_entries(&live.agent, committed.snapshot(), &|initiator| {
-                self.question_shown(&record, initiator, &caller)
+                self.ask_is_for(&record, initiator, &caller)
             }),
         );
         self.check_view_access(&id, &caller).await?;
@@ -5564,22 +5564,9 @@ impl ConversationService {
             .unwrap_or(false)
     }
 
-    /// Whether an agent's question on `record` asked of `asked_of` is shown
-    /// to, and answered by, `caller`. Who may see a person's conversation at
-    /// all is decided before this, so only a group's questions are narrowed
-    /// to the person each is for.
-    pub(super) fn question_shown(
-        &self,
-        record: &Conversation,
-        asked_of: Option<&str>,
-        caller: &ConversationCaller,
-    ) -> bool {
-        record.owner_person().is_some() || self.ask_is_for(record, asked_of, caller)
-    }
-
-    /// [`Self::question_shown`] for a question the live turn `execution`
+    /// [`Self::ask_is_for`] for a question the live turn `execution`
     /// asked, its asker read from the session's record of that turn.
-    async fn live_question_shown(
+    async fn live_ask_is_for(
         &self,
         id: &ConversationId,
         live: &LiveConversation,
@@ -5589,9 +5576,6 @@ impl ConversationService {
         let record = load_conversation(self.inner.metadata.as_ref(), id)
             .await?
             .ok_or(ConversationError::NotFound)?;
-        if record.owner_person().is_some() {
-            return Ok(true);
-        }
         let snapshot = live.agent.session_manager().snapshot().await;
         let initiator = snapshot.as_ref().and_then(|snapshot| {
             snapshot
@@ -5600,7 +5584,7 @@ impl ConversationService {
                 .find(|invocation| &invocation.request.execution_id == execution)
                 .map(|invocation| invocation.actor.principal_id())
         });
-        Ok(self.question_shown(&record, initiator, caller))
+        Ok(self.ask_is_for(&record, initiator, caller))
     }
 
     /// [`Self::ask_is_for`] over the rows of one list, each distinct
@@ -5910,7 +5894,7 @@ impl ConversationService {
                 .transpose()?;
             let live = service.resolve_holding_reviews(&id, &caller).await?;
             if !service
-                .live_question_shown(&id, &live, &execution_id, &caller)
+                .live_ask_is_for(&id, &live, &execution_id, &caller)
                 .await?
             {
                 return Err(ConversationError::NotFound);
@@ -6098,7 +6082,7 @@ impl ConversationService {
             .find(|pending| pending.key() == question)
             .ok_or_else(stale)?;
         if !self
-            .live_question_shown(&id, &live, &pending.execution_id, &caller)
+            .live_ask_is_for(&id, &live, &pending.execution_id, &caller)
             .await?
         {
             return Err(stale());

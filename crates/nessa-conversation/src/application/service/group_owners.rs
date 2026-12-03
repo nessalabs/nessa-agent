@@ -118,7 +118,7 @@ impl ConversationService {
     /// # Errors
     /// `Forbidden` when the policy refuses either side or there is no such
     /// work, `InvalidInput` for a conversation in a stored channel (move the
-    /// channel), `RequestConflict` when the work changed owner meanwhile.
+    /// channel) or a person's default-channel coordinator, `RequestConflict` when the work changed owner meanwhile.
     pub async fn transfer_owner(
         &self,
         caller: &ConversationCaller,
@@ -141,7 +141,9 @@ impl ConversationService {
                     .filter(|record| record.organization() == &caller.organization_id)
                     .ok_or(ChannelError::Forbidden)?;
                 if let Some(store) = self.channel_store() {
-                    if store.channel_of(id).await?.is_some() {
+                    if store.channel_of(id).await?.is_some()
+                        || store.default_coordinator_of(id).await?.is_some()
+                    {
                         return Err(ChannelError::InvalidInput);
                     }
                 }
