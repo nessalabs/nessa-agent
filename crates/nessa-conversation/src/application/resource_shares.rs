@@ -123,11 +123,14 @@ impl AgentBilling {
     }
 }
 
-/// The gateway's agent credentials, read at each question. An agent with no
-/// credential of its own runs on its owner's sign-in.
+/// What the agent of `conversation` runs on, asked at each question: what
+/// its running process started with, or, when none runs here, what its next
+/// start would read. An agent with no credential of its own runs on its
+/// owner's sign-in.
 pub trait AgentBillings: Send + Sync {
     fn billing(
         &self,
+        conversation: Option<&nessa_protocol::conversation::domain::ConversationId>,
         agent: nessa_protocol::agents::AgentId,
     ) -> Result<AgentBilling, nessa_auth::application::ports::AccessError>;
 }

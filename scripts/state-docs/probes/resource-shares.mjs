@@ -120,6 +120,16 @@ export const probes = [
     document: shares,
     name: "Let a use share drive a chat whose agent runs on its owner's subscription",
     expectedRules: [...access, "RoleRespected"],
-    mutate: (spec) => spec.replace(`  /\\ (want = "read" \\/ apiKey)\n`, ``),
+    mutate: (spec) => spec.replace(`  /\\ (want = "read" \\/ KeyNow)\n`, ``),
+  },
+  {
+    document: shares,
+    name: "Ask about the stored credential instead of what the running agent started with",
+    expectedRules: ["RoleRespected"],
+    mutate: (spec) =>
+      spec.replace(
+        `  /\\ (want = "read" \\/ KeyNow)\n`,
+        `  /\\ (want = "read" \\/ stored)\n`,
+      ),
   },
 ]

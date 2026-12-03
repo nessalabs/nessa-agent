@@ -59,15 +59,18 @@ model:
       question.
     EndTurn: B's turn ends.
     Read: B reads, lists or gets a stream page. Cedar is asked again first.
-    SetKey: The owner signs the channel's agent in with an API key, or with their
-      own subscription. Nothing is written to the shares; the next check reads
-      it.
+    SetKey: The owner stores an API key for the channel's agent, or signs it in with
+      their own subscription. A running agent keeps what it started with; the
+      next start reads this.
+    Launch: The owner's own work starts the channel's agent, and the start records
+      what it read.
+    Park: An idle agent's process ends.
 modelCheck:
   checker: tlc-1.7.4
-  date: 2026-12-03T21:40:46.999Z
+  date: 2026-12-03T22:13:03.568Z
   config: tla/services/auth/ResourceShare.cfg
-  modelDigest: 9a4546043ad77975254a1c979ed02ca59949f4b148a684135a1b20171dedd1b4
-  states: 876
+  modelDigest: 82bf464084963a7bdb050af102a3e43e2ecf1d274d11aca5adaaa38b62cf7589
+  states: 1676
   held:
     - TypeOK
     - NoAccessAfterShareEnds
@@ -134,10 +137,10 @@ Every read path of a chat asks `conversation.read` (`OwnerAccess::admit_reader`)
 - **Who a command acts as.** A command from a person's own surface that is Drive (send, steer, stop, answer, cancel, the review reads) or Comment (`conversation.message`) asks `ConversationService::command_standing` when the person cannot act on the chat: the owner when the policy lets them act, a person a share lets use (or comment on) the chat otherwise, refused `forbidden` when they may only read and `conversation_not_found` when they may not even read. The command then opens the chat as its owner, the way a paired grant's peer does, and a send is saved as `Initiation::shared(person)`: the SDK's new `Initiator::Shared`, always tool-checked.
 - **Comment.** A comment through a share is saved as a note and never handed to the agent: its delivery is `record_only` unless a share lets the person use the chat. A shared note is delivered only while a share still lets its person use the chat (`share_grants::note_candidates`). Issues (8C) follow the same rule.
 - **Use.** A shared turn is admitted only where every call is asked about (a checked tool source, Ask mode, attached, no native hooks), with the share asked again under the guard. Every tool call asks again in the drive hook (`DriveToolHook`, `SharedCalls`): refused, the turn ends (`RefusalOutcome::EndTurn`); unreadable, the call is refused and the turn goes on. Every agent tool call (`ask_owner`, `request_access`, …) asks again too.
-- **The API-key guard (Saurav's decision).** Read and comment work on any chat. Use works only when the chat's agent runs on an API key: the evaluator reads the stored credential for the chat's agent at every drive and answer check (`AgentBillings`, `context.agentCredential`), so signing the agent into a subscription refuses the next call. Codex has no stored key and is never driven through a share. A running agent process keeps the credential it launched with; the check reads what is stored now.
+- **The API-key guard (Saurav's decision).** Read and comment work on any chat. Use works only when the chat's agent runs on an API key (`AgentBillings`, `context.agentCredential`), asked at every drive and answer check. What it runs on is one owned fact, the launch record (`LaunchedAgentCredentials`): every Claude start reads the stored credential and records its kind for that chat, and a check reads that record. Changing the stored credential changes nothing for a process already running; it applies from the chat's next start, which records again. Before Claude first starts for a chat here, and for every other agent, the check reads what a start would read now. Codex has no key of Nessa's and is never driven through a share.
 - **The guard.** `share_change` holds the share guard's write side around the store write and, while still holding it, stops every turn a share started that no share lets its person use any more. A check holds the registry's read side (`RegistryFence`), then the guard's read side, in that order; a team share's write holds the registry first too, so neither waits on the other.
 - **Settling.** A background task wakes on every share write, on the registry's change notice (a member removed, a team deleted), at the next end time a shared turn rests on, and at least every 30 seconds. It stops each shared turn nothing lets its person use any more, and withdraws the open questions that turn asked them (`OwnerDecisionState::withdrawn`).
-- **AskToInitiator.** A shared turn's `ask_owner` and `request_access` questions are asked of its person (`AgentToolSource::asked_of`). Only that person answers that turn's questions and permission reviews, and only while a share still lets them use the chat; a person a share admitted answers nothing else.
+- **AskToInitiator.** Who a turn's questions are for is read in one place (`service::asked_of`): the person a share let start it, else the principal the turn acts as. A shared turn's `ask_owner` and `request_access` questions are asked of its person (`AgentToolSource::asked_of`), and its native questions are listed for them. Whether someone may answer a question, or a permission review of a turn a share started (or by a person a share admitted), is asked of Cedar (`ask.answer`, with `askedOf`): only that person, only while a use share on an API key still lets them.
 - **Resume.** A shared turn owed after a restart resumes only if a share still admits it; a usage-limited shared turn is not continued later.
 - **`drive.text_only`.** The forbid now applies to every principal driving a chat that is not theirs, so a sharee sends text only.
 
@@ -212,6 +215,7 @@ The model follows one person, B, outside the owning team, reaching one channel t
 - send a shared turn's question to the owner
 - take the sharee's answer without asking again
 - let a use share drive a chat whose agent runs on its owner's subscription
+- ask about the stored credential instead of what the running agent started with
 
 ## Stress
 

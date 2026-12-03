@@ -11,11 +11,17 @@ EXTENDS Naturals
 \*   G is live;
 \* - the grant store: the share rows, written under the store's write guard;
 \* - the one clock: `Expire` is the clock passing a share's end time;
-\* - the gateway's agent credentials: whether the chat's agent runs on an API
-\*   key (`apiKey`) or on its owner's personal subscription.
+\* - the gateway's agent credentials: whether the credential stored for the
+\*   chat's agent is an API key (`stored`) or its owner's personal
+\*   subscription;
+\* - the launch record: whether the chat's agent process is running (`proc`)
+\*   and what it started with (`running`), written by each start and never
+\*   by a change of the stored credential.
 \*
-\* Use (drive) needs an API key as well as a use share, so a teammate never
-\* prompts on someone else's subscription. Read and comment do not.
+\* Use (drive) needs the agent to run on an API key as well as a use share,
+\* so a teammate never prompts on someone else's subscription. Read and
+\* comment do not. What it runs on is what the running process started
+\* with; with none running, what its next start would read.
 \*
 \* A tool call is two steps, as the code does it: `Check` takes the grant
 \* store's read guard and asks Cedar; `Start` begins the call and lets the
@@ -31,17 +37,21 @@ Made == [on : {TRUE}, role : Roles, ends : BOOLEAN, past : {FALSE}]
 MadeG == [on : {TRUE}, role : Roles, ends : {FALSE}, past : {FALSE}]
 Shares == {NoShare} \cup Made \cup [on : {TRUE}, role : Roles, ends : {TRUE}, past : {TRUE}]
 
-VARIABLES aIn, bInG, gLive, apiKey, shareB, shareG, gHold,
+VARIABLES aIn, bInG, gLive, stored, proc, running, shareB, shareG, gHold,
           turn, initiator, guard,
           accessBad, roleBad, shareBad, askBad, holdBad
 
-vars == <<aIn, bInG, gLive, apiKey, shareB, shareG, gHold, turn, initiator, guard,
+vars == <<aIn, bInG, gLive, stored, proc, running, shareB, shareG, gHold, turn, initiator, guard,
           accessBad, roleBad, shareBad, askBad, holdBad>>
 
 Covers(have, want) == have = "drive" \/ want = "read"
 
+\* What the chat's agent runs on: the running process's start, else the
+\* next start's read.
+KeyNow == IF proc THEN running ELSE stored
+
 \* Driving also needs the chat's agent to run on an API key.
-Billed(want) == want = "read" \/ apiKey
+Billed(want) == want = "read" \/ KeyNow
 
 \* The rule: B may do `want` only while some share naming B, or a team B is
 \* in, is not past its end and covers it.
@@ -56,7 +66,7 @@ Asks(s, holds, want) ==
   /\ holds
   /\ Covers(s.role, want)
   /\ ~s.past
-  /\ (want = "read" \/ apiKey)
+  /\ (want = "read" \/ KeyNow)
 
 Decide(want) == Asks(shareB, TRUE, want) \/ Asks(shareG, bInG /\ gLive, want)
 
@@ -66,13 +76,14 @@ MayShare(x) == x = "a" /\ aIn
 InOwner(x) == x = "a" /\ aIn
 
 Init ==
-  /\ aIn = TRUE /\ bInG = FALSE /\ gLive = TRUE /\ apiKey \in BOOLEAN
+  /\ aIn = TRUE /\ bInG = FALSE /\ gLive = TRUE /\ stored \in BOOLEAN
+  /\ proc = FALSE /\ running = FALSE
   /\ shareB = NoShare /\ shareG = NoShare /\ gHold = NoShare
   /\ turn = "off" /\ initiator = "b" /\ guard = FALSE
   /\ accessBad = FALSE /\ roleBad = FALSE /\ shareBad = FALSE
   /\ askBad = FALSE /\ holdBad = FALSE
 
-Rows == <<apiKey, shareB, shareG, gHold>>
+Rows == <<stored, proc, running, shareB, shareG, gHold>>
 Work == <<turn, initiator, guard>>
 Flags == <<accessBad, roleBad, shareBad, askBad, holdBad>>
 
@@ -102,11 +113,23 @@ DeleteG ==
   /\ gLive' = FALSE /\ bInG' = FALSE
   /\ UNCHANGED <<aIn, Rows, Work, Flags>>
 
-\* The owner adds or removes the agent's API key. Nothing else is written:
-\* the next check reads the credential again and refuses a drive without one.
+\* The owner stores an API key for the agent, or signs it in with their own
+\* subscription. A running process keeps what it started with; the next
+\* start reads this.
 SetKey(k) ==
-  /\ ~guard /\ apiKey # k /\ apiKey' = k
-  /\ UNCHANGED <<aIn, bInG, gLive, shareB, shareG, gHold, Work, Flags>>
+  /\ stored # k /\ stored' = k
+  /\ UNCHANGED <<aIn, bInG, gLive, proc, running, shareB, shareG, gHold, Work, Flags>>
+
+\* The owner's own work starts the chat's agent: the start records what it
+\* read.
+Launch ==
+  /\ ~proc /\ proc' = TRUE /\ running' = stored
+  /\ UNCHANGED <<aIn, bInG, gLive, stored, shareB, shareG, gHold, Work, Flags>>
+
+\* An idle agent is parked; its process ends.
+Park ==
+  /\ proc /\ turn = "off" /\ ~guard /\ proc' = FALSE /\ running' = FALSE
+  /\ UNCHANGED <<aIn, bInG, gLive, stored, shareB, shareG, gHold, Work, Flags>>
 
 \* resource.share naming B: Cedar admits it for someone in the owner, and
 \* the write waits for the grant store's guard.
@@ -114,7 +137,7 @@ ShareB(x, s) ==
   /\ ~guard /\ MayShare(x)
   /\ shareB' = s
   /\ shareBad' = (shareBad \/ ~InOwner(x))
-  /\ UNCHANGED <<aIn, bInG, gLive, apiKey, shareG, gHold, initiator, guard,
+  /\ UNCHANGED <<aIn, bInG, gLive, stored, proc, running, shareG, gHold, initiator, guard,
                  accessBad, roleBad, askBad, holdBad>>
   /\ Cut
 
@@ -124,7 +147,7 @@ HoldG(x, s) ==
   /\ gHold = NoShare /\ MayShare(x) /\ gLive
   /\ gHold' = s
   /\ shareBad' = (shareBad \/ ~InOwner(x))
-  /\ UNCHANGED <<aIn, bInG, gLive, apiKey, shareB, shareG, Work, accessBad, roleBad, askBad, holdBad>>
+  /\ UNCHANGED <<aIn, bInG, gLive, stored, proc, running, shareB, shareG, Work, accessBad, roleBad, askBad, holdBad>>
 
 \* Second step: the grant store writes the row the hold admitted, then the
 \* hold ends.
@@ -132,20 +155,20 @@ WriteG ==
   /\ gHold # NoShare /\ ~guard
   /\ shareG' = gHold /\ gHold' = NoShare
   /\ holdBad' = (holdBad \/ ~gLive)
-  /\ UNCHANGED <<aIn, bInG, gLive, apiKey, shareB, initiator, guard, accessBad, roleBad, shareBad, askBad>>
+  /\ UNCHANGED <<aIn, bInG, gLive, stored, proc, running, shareB, initiator, guard, accessBad, roleBad, shareBad, askBad>>
   /\ Cut
 
 RevokeB(x) ==
   /\ ~guard /\ MayShare(x) /\ shareB.on /\ shareB' = NoShare
   /\ shareBad' = (shareBad \/ ~InOwner(x))
-  /\ UNCHANGED <<aIn, bInG, gLive, apiKey, shareG, gHold, initiator, guard,
+  /\ UNCHANGED <<aIn, bInG, gLive, stored, proc, running, shareG, gHold, initiator, guard,
                  accessBad, roleBad, askBad, holdBad>>
   /\ Cut
 
 RevokeG(x) ==
   /\ ~guard /\ MayShare(x) /\ shareG.on /\ shareG' = NoShare
   /\ shareBad' = (shareBad \/ ~InOwner(x))
-  /\ UNCHANGED <<aIn, bInG, gLive, apiKey, shareB, gHold, initiator, guard,
+  /\ UNCHANGED <<aIn, bInG, gLive, stored, proc, running, shareB, gHold, initiator, guard,
                  accessBad, roleBad, askBad, holdBad>>
   /\ Cut
 
@@ -154,14 +177,17 @@ RevokeG(x) ==
 ExpireB ==
   /\ ~guard /\ shareB.on /\ shareB.ends /\ ~shareB.past
   /\ shareB' = [shareB EXCEPT !.past = TRUE]
-  /\ UNCHANGED <<aIn, bInG, gLive, apiKey, shareG, gHold, Work, Flags>>
+  /\ UNCHANGED <<aIn, bInG, gLive, stored, proc, running, shareG, gHold, Work, Flags>>
 
-\* B starts a turn. Starting one is using the channel: a use share.
+\* B starts a turn. Starting one is using the channel: a use share. A parked
+\* agent is started for it, with what the start reads.
 StartTurnB ==
   /\ turn = "off" /\ Decide("drive")
   /\ turn' = "on" /\ initiator' = "b"
+  /\ proc' = TRUE /\ running' = KeyNow
   /\ roleBad' = (roleBad \/ ~Truth("drive"))
-  /\ UNCHANGED <<aIn, bInG, gLive, Rows, guard, accessBad, shareBad, askBad, holdBad>>
+  /\ UNCHANGED <<aIn, bInG, gLive, stored, shareB, shareG, gHold, guard,
+                 accessBad, shareBad, askBad, holdBad>>
 
 \* A call of B's turn takes the read guard and asks Cedar again. A refused
 \* call stops the turn.
@@ -228,6 +254,7 @@ Next ==
   /\ \/ LeaveOwner \/ DeleteG \/ WriteG \/ ExpireB
      \/ \E b \in BOOLEAN : SetBG(b)
      \/ \E k \in BOOLEAN : SetKey(k)
+     \/ Launch \/ Park
      \/ \E x \in {"a", "b"} :
           \/ RevokeB(x) \/ RevokeG(x)
           \/ \E s \in Made : ShareB(x, s)
@@ -238,7 +265,8 @@ Next ==
 Spec == Init /\ [][Next]_vars
 
 TypeOK ==
-  /\ aIn \in BOOLEAN /\ bInG \in BOOLEAN /\ gLive \in BOOLEAN /\ apiKey \in BOOLEAN
+  /\ aIn \in BOOLEAN /\ bInG \in BOOLEAN /\ gLive \in BOOLEAN /\ stored \in BOOLEAN
+  /\ proc \in BOOLEAN /\ running \in BOOLEAN
   /\ shareB \in Shares /\ shareG \in Shares /\ gHold \in {NoShare} \cup Made
   /\ turn \in {"off", "on", "asking"} /\ initiator \in {"a", "b"}
   /\ guard \in BOOLEAN

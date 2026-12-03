@@ -26,6 +26,7 @@ mod resource_shares;
 mod running;
 mod scheduled_messages;
 mod shared_use;
+use shared_use::answering;
 pub use shared_use::{CommandStanding, SharedRefusal, SharedUse};
 mod sign_in;
 mod terminals;
@@ -1657,7 +1658,7 @@ fn agent_question_entries(
             if let ExecutionUpdate::QuestionAsked { id, question } = event.update() {
                 recorded.insert(
                     (&record.request.execution_id, id),
-                    (question, record.actor.principal_id()),
+                    (question, asked_of(record)),
                 );
             }
         }
@@ -5728,7 +5729,7 @@ impl ConversationService {
                 .invocations
                 .iter()
                 .find(|invocation| &invocation.request.execution_id == execution)
-                .map(|invocation| invocation.actor.principal_id())
+                .map(asked_of)
         });
         Ok(self.ask_is_for(&record, initiator, caller))
     }
@@ -6050,11 +6051,8 @@ impl ConversationService {
                 .transpose()?;
             let live = service.resolve_holding_reviews(&id, &caller).await?;
             if !service
-                .answerer_holds(&id, &live, &execution_id, &initiation)
+                .live_ask_is_for(&id, &live, &execution_id, &answering(&caller, &initiation))
                 .await?
-                || !service
-                    .live_ask_is_for(&id, &live, &execution_id, &caller)
-                    .await?
             {
                 return Err(ConversationError::NotFound);
             }
@@ -6145,7 +6143,7 @@ impl ConversationService {
             }
             let live = service.resolve_holding_reviews(&id, &caller).await?;
             if !service
-                .answerer_holds(&id, &live, &execution_id, &initiation)
+                .review_is_for(&id, &live, &execution_id, &caller, &initiation)
                 .await?
             {
                 return Err(ConversationError::NotFound);
@@ -6325,7 +6323,7 @@ impl ConversationService {
                 PermissionId::new(&permission).map_err(|_| ConversationError::InvalidInput)?;
             let live = service.resolve_holding_reviews(&id, &caller).await?;
             if !service
-                .answerer_holds(&id, &live, &execution_id, &initiation)
+                .review_is_for(&id, &live, &execution_id, &caller, &initiation)
                 .await?
             {
                 return Err(ConversationError::NotFound);
@@ -8781,6 +8779,16 @@ struct LiveTurn {
     initiator: Option<String>,
 }
 
+/// Who the questions of the turn `record` are for: the person a share let
+/// start it, or else the principal the turn acts as. Every reader of "whose
+/// question is this" asks here.
+pub(super) fn asked_of(record: &InvocationRecord) -> &str {
+    match record.initiation.initiator() {
+        Initiator::Shared(person) => person.person(),
+        Initiator::Owner | Initiator::Grant(_) | Initiator::Agent(_) => record.actor.principal_id(),
+    }
+}
+
 fn live_turn(snapshot: &SessionSnapshot) -> LiveTurn {
     let Some(turn) = row_turn(snapshot) else {
         return LiveTurn::default();
@@ -8808,7 +8816,7 @@ fn live_turn(snapshot: &SessionSnapshot) -> LiveTurn {
         since_ms: running_edge.and_then(|edge| edge.at_ms),
         plan,
         questions: Vec::new(),
-        initiator: Some(turn.actor.principal_id().to_owned()),
+        initiator: Some(asked_of(turn).to_owned()),
     }
 }
 

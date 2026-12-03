@@ -2966,6 +2966,7 @@ struct Billed(bool);
 impl AgentBillings for Billed {
     fn billing(
         &self,
+        _: Option<&ConversationId>,
         _: AgentId,
     ) -> Result<AgentBilling, nessa_auth::application::ports::AccessError> {
         Ok(if self.0 {
@@ -2981,8 +2982,40 @@ struct BillingUnreadable;
 impl AgentBillings for BillingUnreadable {
     fn billing(
         &self,
+        _: Option<&ConversationId>,
         _: AgentId,
     ) -> Result<AgentBilling, nessa_auth::application::ports::AccessError> {
         Err(nessa_auth::application::ports::AccessError::Unavailable)
     }
+}
+
+/// A shared turn's question is answered by the person it was asked of, and
+/// only while a use share on an API key still lets them use the chat; the
+/// owner does not answer it, and the person answers no question asked of
+/// someone else.
+#[test]
+fn a_shared_turns_question_is_answered_only_by_its_person() {
+    let rows = vec![row(
+        nessa_auth::domain::OwnerRef::Person(principal("kai")),
+        ShareRole::Use,
+        None,
+    )];
+    let chat = conversation("org", "boss", false);
+    let shared = |api_key| {
+        policy()
+            .with_groups(std::sync::Arc::new(KaiInTeam(false)))
+            .with_shares(std::sync::Arc::new(Rows(Ok(rows.clone()))))
+            .with_billings(std::sync::Arc::new(Billed(api_key)))
+    };
+    let answers = |policy: &CedarConversationAccessPolicy, who: &str, asked_of: &str| {
+        let (org, who) = (organization("org"), principal(who));
+        let mut ask = AccessAsk::person(AccessAction::AskAnswer, &chat, &org, &who);
+        ask.resource = AccessResource::asked(&chat, Some(asked_of));
+        allowed(&policy.evaluate(&ask))
+    };
+    assert!(answers(&shared(true), "kai", "kai"));
+    assert!(!answers(&shared(false), "kai", "kai"));
+    assert!(!answers(&shared(true), "boss", "kai"));
+    assert!(!answers(&shared(true), "kai", "boss"));
+    assert!(answers(&shared(true), "boss", "boss"));
 }

@@ -19,6 +19,11 @@ pub enum AgentCredentialFailure {
 pub trait AgentCredentialSource: Send + Sync {
     /// Read the current credential for `agent`, or `None` when Nessa stores none.
     fn read(&self, agent: AgentId) -> Result<Option<AgentCredential>, AgentCredentialFailure>;
+    /// A process for `session` was just started with a credential of `kind`
+    /// (`None`: none of Nessa's, so the agent's own sign-in). A source that
+    /// keeps what each running agent started with records it; the rest
+    /// ignore it.
+    fn launched(&self, _session: &str, _kind: Option<AgentCredentialKind>) {}
 }
 
 /// Why this machine could not answer a question about an agent.

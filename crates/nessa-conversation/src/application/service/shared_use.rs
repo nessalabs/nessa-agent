@@ -289,40 +289,36 @@ impl ConversationService {
         self.inner.shared_turns.notify_one();
     }
 
-    /// Whether the one `initiation` names may answer what the turn
-    /// `execution` waits on: a turn a share started is answered only by its
-    /// person, while a share still lets them use the chat, and a person a
-    /// share admitted answers nothing else. Everyone else is decided as
-    /// before.
-    pub(super) async fn answerer_holds(
+    /// Whether the permission review the turn `execution` waits on is for
+    /// the one answering, when a share started that turn or admitted the one
+    /// answering: asked of the policy as a question of that turn is
+    /// (`ask.answer`), so only the person a share let start it answers it,
+    /// and only while a share still lets them. Any other review is answered
+    /// as before.
+    pub(super) async fn review_is_for(
         &self,
         id: &ConversationId,
         live: &LiveConversation,
         execution: &ExecutionId,
+        caller: &ConversationCaller,
         initiation: &Initiation,
     ) -> Result<bool, ConversationError> {
-        let snapshot = live.agent.session_manager().snapshot().await;
-        let asked = snapshot.as_ref().and_then(|snapshot| {
-            snapshot
-                .invocations
-                .iter()
-                .find(|invocation| &invocation.request.execution_id == execution)
-                .and_then(|invocation| match invocation.initiation.initiator() {
-                    Initiator::Shared(person) => Some(person.person().to_owned()),
-                    Initiator::Owner | Initiator::Grant(_) | Initiator::Agent(_) => None,
+        let shared_turn = live
+            .agent
+            .session_manager()
+            .snapshot()
+            .await
+            .is_some_and(|snapshot| {
+                snapshot.invocations.iter().any(|invocation| {
+                    &invocation.request.execution_id == execution
+                        && matches!(invocation.initiation.initiator(), Initiator::Shared(_))
                 })
-        });
-        let answering = match initiation.initiator() {
-            Initiator::Shared(person) => Some(person.person()),
-            Initiator::Owner | Initiator::Grant(_) | Initiator::Agent(_) => None,
-        };
-        match (asked.as_deref(), answering) {
-            (None, None) => Ok(true),
-            (Some(asked), Some(answering)) if asked == answering => {
-                self.shared_call(id, answering).await
-            }
-            _ => Ok(false),
+            });
+        if !shared_turn && !matches!(initiation.initiator(), Initiator::Shared(_)) {
+            return Ok(true);
         }
+        self.live_ask_is_for(id, live, execution, &answering(caller, initiation))
+            .await
     }
 
     /// Stop every turn a share started, on every chat open here, that no
@@ -580,5 +576,23 @@ async fn settle_shared_turns(service: Weak<super::Inner>) {
             () = wake.notified() => {}
             () = clock::sleep(wait) => {}
         }
+    }
+}
+
+/// Who is answering: the person a share admitted, acting through the chat's
+/// owner as `caller`, or else `caller`.
+pub(super) fn answering(
+    caller: &ConversationCaller,
+    initiation: &Initiation,
+) -> ConversationCaller {
+    match initiation.initiator() {
+        Initiator::Shared(person) => match PrincipalId::new(person.person()) {
+            Ok(principal_id) => ConversationCaller {
+                principal_id,
+                ..caller.clone()
+            },
+            Err(_) => caller.clone(),
+        },
+        Initiator::Owner | Initiator::Grant(_) | Initiator::Agent(_) => caller.clone(),
     }
 }
