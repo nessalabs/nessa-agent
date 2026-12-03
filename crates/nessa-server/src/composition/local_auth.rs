@@ -14,9 +14,9 @@ use crate::{
         },
         domain::Cloud,
         infrastructure::{
-            agent37_template, boat_cloud_box_image, boat_image, Agent37Provider,
-            Agent37VaultSettings, BoatApp, BoatOAuthHttps, BoatProvider, FileCloudBoxAudit,
-            FileCloudBoxStore, FileCloudChoice, LocalBoxHost, LocalBoxSettings, LoopbackCallbacks,
+            agent37_template, boat_image, Agent37Provider, Agent37VaultSettings, BoatApp,
+            BoatOAuthHttps, BoatProvider, BoxReleases, FileCloudBoxAudit, FileCloudBoxStore,
+            FileCloudChoice, GitHubBoxReleases, LocalBoxHost, LocalBoxSettings, LoopbackCallbacks,
             ProviderBoxGateway, SdkAgent37Enrollment, VaultSettings, WorkspaceCloudBoxProvider,
         },
     },
@@ -336,11 +336,22 @@ pub(super) async fn product_state(
         };
         // Boat's machines make a Cloud Box's VM, unless a check stands in
         // for them on this machine (`cloud_box_host`).
-        let (box_settings, box_provider): (Arc<dyn Settings>, Arc<dyn Provider>) =
-            match cloud_box_host() {
-                Some(host) => (Arc::new(LocalBoxSettings), Arc::new(host)),
-                None => (boat_settings.clone(), boat_provider.clone()),
-            };
+        let (box_settings, box_provider, box_releases): (
+            Arc<dyn Settings>,
+            Arc<dyn Provider>,
+            Arc<dyn BoxReleases>,
+        ) = match cloud_box_host() {
+            Some(host) => (
+                Arc::new(LocalBoxSettings),
+                Arc::new(host.clone()),
+                Arc::new(host),
+            ),
+            None => (
+                boat_settings.clone(),
+                boat_provider.clone(),
+                Arc::new(GitHubBoxReleases::default()),
+            ),
+        };
         let cloud_boxes = Arc::new(CloudBoxes::new(
             vec![
                 CloudBoxBackend {
@@ -352,7 +363,8 @@ pub(super) async fn product_state(
                     provider: Arc::new(
                         WorkspaceCloudBoxProvider::new(
                             box_provider.clone(),
-                            boat_cloud_box_image(),
+                            boat_image(),
+                            box_releases.clone(),
                         )
                         .with_stable_address(Arc::new(
                             nessa_gateway::cloud_boxes::infrastructure::WebSocketGatewayProbe,
@@ -365,12 +377,13 @@ pub(super) async fn product_state(
                     provider: Arc::new(WorkspaceCloudBoxProvider::new(
                         agent37_provider.clone(),
                         agent37_template(),
+                        box_releases,
                     )),
                 },
             ],
             Arc::new(FileCloudBoxStore::new(namespace.join("cloud-boxes"))),
             Arc::new(ProviderBoxGateway::new(vec![
-                (Cloud::Boat, box_provider, boat_cloud_box_image()),
+                (Cloud::Boat, box_provider, boat_image()),
                 (Cloud::Agent37, agent37_provider, agent37_template()),
             ])),
             audit,

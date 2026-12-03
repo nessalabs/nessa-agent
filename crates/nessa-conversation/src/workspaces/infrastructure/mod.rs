@@ -6,6 +6,7 @@ mod agent37_settings;
 mod boat;
 mod boat_callback;
 mod boat_oauth;
+mod box_release;
 mod cloud_boxes;
 mod cloud_choice;
 mod local_box_host;
@@ -17,6 +18,7 @@ pub use agent37_settings::Agent37VaultSettings;
 pub use boat::BoatProvider;
 pub use boat_callback::LoopbackCallbacks;
 pub use boat_oauth::{BoatApp, BoatAppProblem, BoatOAuthHttps};
+pub use box_release::{BoxRelease, BoxReleases, GitHubBoxReleases};
 pub use cloud_boxes::{
     FileCloudBoxAudit, FileCloudBoxStore, ProviderBoxGateway, WorkspaceCloudBoxProvider,
 };
@@ -25,4 +27,4 @@ pub use local_box_host::{LocalBoxHost, LocalBoxSettings};
 pub use settings::VaultSettings;
 
 mod release;
-pub use release::{agent37_template, boat_cloud_box_image, boat_image};
+pub use release::{agent37_template, boat_image};

@@ -88,11 +88,29 @@ Use the reported `wss://` tunnel address and pairing code to pair Phone or
 Desktop. Native ⌘J shells and Run blocks run directly inside this VM via
 in-process `pty-runtime` + Ghostty and keep running when clients disconnect.
 
-## 5. Cloud Box image
+## 5. Cloud Box
 
-A Cloud Box is a VM made from a Boat image that runs this gateway for one
-person, created from Desktop's Settings › Gateways. The gateway that creates
-it runs `/opt/nessa/bin/nessa-gateway-bootstrap` in the box:
+A Cloud Box is a VM that runs this gateway for one person, created from
+Desktop's Settings › Gateways. It is made from the same workspace image as any
+other cloud VM: no image carries the gateway. The gateway that makes the box
+installs its own release in it
+([cloud-box-install.md](../../state/services/gateway/cloud-box-install.md)):
+
+1. Before any VM is made, it reads `host-manifest.json` and its signature from
+   its own release on GitHub, checks them with the app's updater key, and
+   takes the `linux-x86_64` bundle's URL and sha256. A build whose version has
+   no published release cannot make a box.
+2. It puts the helper ([`nessa-gateway-bootstrap`](./nessa-gateway-bootstrap)),
+   [`gateway.env`](./gateway.env) and [`install-cloud-box`](./install-cloud-box)
+   in the VM's `~/.nessa-box/`.
+3. `install-cloud-box` downloads the bundle, refuses bytes whose sha256
+   differs, unpacks it beside any earlier tree and switches
+   `~/.nessa-box/runtime` to it only once complete, and installs the pinned
+   `cloudflared` (checked against `tunnel-releases.json`). The VM needs
+   `curl`, `sha256sum`, `tar`, `zstd` and `setsid`, and runs it as its own
+   user: nothing needs root.
+
+Then the gateway runs `~/.nessa-box/bin/nessa-gateway-bootstrap` in the box:
 
 | Command | Prints |
 | --- | --- |
@@ -101,29 +119,9 @@ it runs `/opt/nessa/bin/nessa-gateway-bootstrap` in the box:
 | `drain` | `{"drained":true}` only when `server.drain` closed the gateway to new work because nothing ran; the box is stopped only after it |
 | `reopen` | `{"reopened":true}` once a drained gateway admits work again, after a stop that did not happen |
 
-The **Rebuild Cloud Box image** workflow (Actions, run it from `main`) makes
-the image and opens a pull request pinning it. It needs the
-`BOAT_ACCESS_TOKEN` repository secret, a Boat token for the account that owns
-the images. It runs `scripts/workspaces/cloud-box-image.mjs`, which does what
-follows on a fresh Boat VM.
-
-To make the image by hand, start a VM from Nessa's Boat image, check this
-repository out in it, prepare the Linux desktop runtime with terminals, and
-install:
-
-```bash
-eval "$(scripts/terminal/ghostty.sh)"
-node scripts/desktop/prepare-linux.mjs
-sudo docs/guides/headless-gateway/install-cloud-box src-tauri/runtime
-```
-
-`install-cloud-box` puts the runtime in `/opt/nessa/runtime`, the pinned
-`cloudflared` (checked against `tunnel-releases.json`) and the helper in
-`/opt/nessa/bin`, and [`gateway.env`](./gateway.env) in `/etc/nessa`. It
-starts nothing and leaves no secret, so every box made from the snapshot makes
-its own vault passphrase, owner token and desktop credential on its first
-`create`. Snapshot the VM and pin the image's code in
-`crates/nessa-conversation/src/workspaces/infrastructure/release.rs`.
+Any failure from making the VM to the first `create` removes the VM. Every box
+makes its own vault passphrase, owner token and desktop credential on its
+first `create`.
 
 ### The box's address
 
@@ -153,5 +151,5 @@ Two things to know about this address:
   address; the gateway's own pairing and credentials are the only lock.
 - The box answers at both addresses: the helper still starts its quick
   tunnel on every start, even once the published address works. Taking the
-  tunnel away, and unpublishing the port when the probe fails, needs a new
-  box image, and is a follow-up.
+  tunnel away, and unpublishing the port when the probe fails, is a
+  follow-up.

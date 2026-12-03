@@ -85,6 +85,7 @@ models link back to the source that owns those decisions.
 - [Pair a device through current receiver holding](device-pairing.md)
 - [Pair a gateway as the same person and recover attribution](same-person.md)
 - [Release a native connection pool slot](pool-membership.md)
+- [Install the gateway's release on a new cloud box](cloud-box-install.md)
 - [Put a persistent cloud gateway to sleep](cloud-box-sleep.md)
 - [Let a remote agent use one folder on this computer](directory-grants.md)
 - [Stop captured parent and descendant turns](parent-stop.md)

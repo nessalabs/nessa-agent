@@ -46,6 +46,7 @@ getrandom = "0.3"
 flate2 = "1"
 tar = "0.4"
 futures-util = "0.3"
+minisign-verify = "0.2"
 # Keying each MCP server's configuration digest with a per-process secret.
 hmac = "0.12"
 regex = "1"

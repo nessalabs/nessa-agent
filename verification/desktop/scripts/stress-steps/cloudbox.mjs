@@ -3,6 +3,7 @@ import {
   boxCredential,
   boxEvents,
   boxGatewayRunning,
+  boxRuntime,
   boxVms,
   endBoxTunnel,
   loseNextCreate,
@@ -181,6 +182,9 @@ export default async function cloudboxStep(run, step, failures) {
       failures.push(
         `a lost create was not asked for again as the same box: ${events.join("; ")}`,
       )
+    const installed = boxRuntime(root, vm)
+    if (!installed?.startsWith("versions/0.0.0-stress-"))
+      failures.push(`the box runs no release it installed itself: ${installed}`)
     const first = await address()
     if (!first) {
       failures.push(`the row names no box address: ${await detail()}`)
