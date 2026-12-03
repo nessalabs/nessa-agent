@@ -157,6 +157,24 @@ export function stagedAssets(productName, version, target) {
   ]
 }
 
+const HOST_TARGETS = {
+  "x86_64-unknown-linux-gnu": { key: "linux-x86_64", machine: "x86_64", glibc: "2.28" },
+}
+
+export const HOST_BUNDLE_TARGETS = Object.keys(HOST_TARGETS)
+
+export const HOST_MANIFEST = "host-manifest.json"
+
+export function hostTarget(target) {
+  if (!Object.hasOwn(HOST_TARGETS, target))
+    throw new Error(`No host bundle is built for ${target}`)
+  return HOST_TARGETS[target]
+}
+
+export function hostBundleName(version, target) {
+  return `nessa-host-${version}-${hostTarget(target).key}.tar.zst`
+}
+
 /** The URL a release asset is downloaded from once the release is published. */
 export function releaseAssetUrl(repository, tag, name) {
   return `https://github.com/${repository}/releases/download/${encodeURIComponent(tag)}/${encodeURIComponent(name)}`

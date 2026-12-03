@@ -1,5 +1,6 @@
 use super::{SourceError, SourceFuture, WallClock};
-use crate::domain::{GithubIssueRef, IssueId, LinkedWork, Owner, ProjectId};
+use crate::domain::{GithubIssueRef, IssueId, LinkedWork, ProjectId};
+use nessa_auth::domain::Owner;
 use std::collections::{HashMap, VecDeque};
 use std::sync::{Arc, Mutex, PoisonError};
 use tokio::sync::Semaphore;
@@ -54,7 +55,7 @@ pub enum LinkedError {
     RateLimited { retry_at: i64 },
 }
 
-type Key = (String, String, String);
+type Key = (Owner, String);
 
 struct Held {
     owner: Owner,
@@ -93,7 +94,7 @@ struct State {
     flights: HashMap<Key, Arc<tokio::sync::Mutex<()>>>,
     limited_until: i64,
     seq: u64,
-    changes: HashMap<(String, String, String), VecDeque<(u64, IssueId)>>,
+    changes: HashMap<Key, VecDeque<(u64, IssueId)>>,
     hooks: u64,
     marks: HashMap<String, u64>,
     marks_floor: u64,
@@ -131,19 +132,11 @@ pub struct LinkedWorkReads {
 }
 
 fn key(owner: &Owner, issue: &IssueId) -> Key {
-    (
-        owner.organization().as_str().to_owned(),
-        owner.principal().as_str().to_owned(),
-        issue.as_str().to_owned(),
-    )
+    (owner.clone(), issue.as_str().to_owned())
 }
 
 fn project_key(owner: &Owner, project: &ProjectId) -> Key {
-    (
-        owner.organization().as_str().to_owned(),
-        owner.principal().as_str().to_owned(),
-        project.as_str().to_owned(),
-    )
+    (owner.clone(), project.as_str().to_owned())
 }
 
 struct Asked<'a> {
@@ -193,7 +186,7 @@ impl LinkedWorkReads {
                 .held
                 .iter()
                 .filter(|(_, held)| !state.marked(held) && held.repositories.contains(&repo))
-                .filter_map(|((_, _, issue), held)| {
+                .filter_map(|((_, issue), held)| {
                     Some((
                         held.owner.clone(),
                         held.project.clone(),
@@ -242,11 +235,8 @@ impl LinkedWorkReads {
             .is_some_and(|(first, _)| *first > after + 1)
             && changes.is_some_and(|changes| changes.len() == MAX_CHANGES);
         if gap {
-            for ((organization, principal, issue), held) in &state.held {
-                if &held.project == project
-                    && organization == owner.organization().as_str()
-                    && principal == owner.principal().as_str()
-                {
+            for ((held_owner, issue), held) in &state.held {
+                if &held.project == project && held_owner == owner {
                     if let Ok(issue) = IssueId::new(issue) {
                         seen.push(issue);
                     }
@@ -578,7 +568,7 @@ mod tests {
             source,
             clock,
             told,
-            owner: Owner::new(
+            owner: Owner::person(
                 OrganizationId::new("org".to_owned()).unwrap(),
                 PrincipalId::new("person".to_owned()).unwrap(),
             ),

@@ -53,6 +53,8 @@ export interface ProductSessionReady {
   version: 1
   /** Identifier of the connected gateway. */
   gatewayId: string
+  /** The release version this gateway was built as, such as 0.2.1. A client compares it with its own to tell a gateway that needs updating. It is not the protocol version. */
+  buildVersion: string
   /** Authenticated human, integration, agent, or paired peer gateway identity. */
   principalId: string
   /** Organization in which this session operates. */
@@ -3375,6 +3377,15 @@ export interface ServerDrainResult {
   drained: boolean
   activity: ServerActivityResult
 }
+/** Result of browser.loginCode: a one-time login code for a browser, shown once. The page posts it to POST /browser/claim within two minutes, which spends it, mints the browser credential named here, and signs the page in. A code nobody claims leaves no credential. Revoking credentialId with credential.revoke ends the browser's session. */
+export interface BrowserLoginCodeResult {
+  /** The code, 64 lowercase hexadecimal characters. Pass it to the page in the URL fragment (#login=<code>), never in a query or a command line. */
+  code: string
+  /** The credential a claim of this code mints: server.read and conversation.write on this gateway, the same as nessa auth token issues. */
+  credentialId: string
+  /** Exclusive Unix seconds after which the code is refused. */
+  expiresAt: number
+}
 /** Result of server.reach: the addresses this gateway can be reached at beyond the local network, for a paired device to keep. */
 export interface ServerReachResult {
   /** The web tunnel's public address, https://host[:port], when a tunnel is ready; null otherwise. Open wss://<host>/native and speak the native connection inside its binary messages. */
@@ -5930,7 +5941,7 @@ export const bounds = {
   maxAppTransferPartBytes: 32768,
   maxPlanSteps: 256,
   maxRequestFrameBytes: 65536,
-  maxReadyMethods: 197,
+  maxReadyMethods: 198,
   maxAuthCredentialCharacters: 16384,
   maxProductClientIdCharacters: 256,
   maxProductSurfaceInstanceCharacters: 256,
@@ -6161,6 +6172,7 @@ export const ProductMethod = {
   CredentialIssue: "credential.issue",
   CredentialList: "credential.list",
   CredentialRevoke: "credential.revoke",
+  BrowserLoginCode: "browser.loginCode",
   ConversationCreate: "conversation.create",
   ConversationRead: "conversation.read",
   ConversationRecordsHead: "conversation.recordsHead",
@@ -6381,6 +6393,7 @@ export const productReadyMethods = [
   "credential.issue",
   "credential.list",
   "credential.revoke",
+  "browser.loginCode",
   "conversation.create",
   "conversation.read",
   "conversation.recordsHead",
@@ -6582,6 +6595,7 @@ export const productMethodGrants = {
   "credential.issue": "credential.manage",
   "credential.list": "credential.manage",
   "credential.revoke": "credential.manage",
+  "browser.loginCode": "credential.manage",
   "conversation.create": "conversation.write",
   "conversation.read": "conversation.write",
   "conversation.recordsHead": "conversation.read",

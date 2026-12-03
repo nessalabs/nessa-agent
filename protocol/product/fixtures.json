@@ -21,6 +21,7 @@
   "ProductSessionReady": {
     "version": 1,
     "gatewayId": "gateway",
+    "buildVersion": "0.2.1",
     "principalId": "owner",
     "organizationId": "personal",
     "membershipId": "member",
@@ -35,6 +36,11 @@
     "credentialId": "reader-1"
   },
   "CredentialListParams": {},
+  "BrowserLoginCodeResult": {
+    "code": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+    "credentialId": "browser-1",
+    "expiresAt": 320
+  },
   "SessionTermination": {
     "code": "gateway_overloaded",
     "retryable": true,

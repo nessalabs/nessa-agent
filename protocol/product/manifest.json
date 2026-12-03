@@ -62,6 +62,12 @@
       "lane": "requests",
       "result": "CredentialRevokeResult"
     },
+    "browser.loginCode": {
+      "params": null,
+      "grant": "credential.manage",
+      "lane": "requests",
+      "result": "BrowserLoginCodeResult"
+    },
     "conversation.create": {
       "params": "ConversationCreateParams",
       "grant": "conversation.write",

@@ -26,6 +26,8 @@ function fixture(t) {
     ["target/release/nessa", "gateway"],
     ["target/release/nessa-mcp", "mcp"],
     ["crates/nessa-sdk/data/models.json", '{"models":[]}'],
+    ["dist/desktop.html", "<!doctype html>"],
+    ["dist/assets/desktop.js", "window"],
   ]) {
     const file = join(root, name)
     mkdirSync(dirname(file), { recursive: true })
@@ -107,6 +109,8 @@ test("Linux assembly publishes and freshly verifies the complete runtime", (t) =
     "models.json",
     "NODE-LICENSE",
     "manifest.json",
+    "web/desktop.html",
+    "web/assets/desktop.js",
   ])
     assert.equal(typeof readFileSync(join(out, path), "utf8"), "string")
   assert.deepEqual(

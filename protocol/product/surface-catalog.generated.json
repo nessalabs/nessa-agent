@@ -206,6 +206,13 @@
       "destructive": true
     },
     {
+      "name": "browser.loginCode",
+      "params": null,
+      "grant": "credential.manage",
+      "readOnly": false,
+      "destructive": false
+    },
+    {
       "name": "conversation.create",
       "params": "ConversationCreateParams",
       "grant": "conversation.write",

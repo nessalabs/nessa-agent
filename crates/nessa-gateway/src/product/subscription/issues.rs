@@ -8,8 +8,9 @@ use crate::product::{
 };
 use crate::timer::clock;
 use nessa_auth::application::session::AuthenticatedSession;
+use nessa_auth::domain::Owner;
 use nessa_issues::application::{IssueCursor, IssuesService};
-use nessa_issues::domain::{IssueId, Owner, ProjectId};
+use nessa_issues::domain::{IssueId, ProjectId};
 use nessa_protocol::product::generated::{
     product_event, product_method, ConversationSubscriptionEndReason,
     ConversationSubscriptionEnded, IssueChanged, IssueCounts, IssueErrorCode, IssueGithubChanged,
@@ -108,7 +109,7 @@ pub(super) async fn run(run: Run, mut pages: mpsc::Receiver<PageAsk>) {
         return refuse(IssueErrorCode::InvalidRequest.as_str(), slot);
     };
     let context = session.context();
-    let owner = Owner::new(
+    let owner = Owner::person(
         context.organization_id().clone(),
         context.principal_id().clone(),
     );

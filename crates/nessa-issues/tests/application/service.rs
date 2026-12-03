@@ -26,7 +26,7 @@ impl IssuePolicyEvaluator for Broken {
 }
 
 fn owner() -> Owner {
-    Owner::new(
+    Owner::person(
         OrganizationId::new("org").unwrap(),
         PrincipalId::new("p").unwrap(),
     )
@@ -290,7 +290,7 @@ async fn another_owner_cannot_read_or_change_the_issue() {
         .create(owner(), person(), create(None))
         .await
         .unwrap();
-    let stranger = Owner::new(
+    let stranger = Owner::person(
         OrganizationId::new("org").unwrap(),
         PrincipalId::new("q").unwrap(),
     );

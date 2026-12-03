@@ -1,7 +1,8 @@
 use crate::domain::{
-    AssignmentId, AssignmentRecord, Change, Entry, EntryId, Issue, IssueId, IssueNumber, Owner,
-    ProjectId, Role, Status, ThreadId,
+    AssignmentId, AssignmentRecord, Change, Entry, EntryId, Issue, IssueId, IssueNumber, ProjectId,
+    Role, Status, ThreadId,
 };
+use nessa_auth::domain::{OrganizationId, Owner, PrincipalId};
 use std::{future::Future, pin::Pin};
 
 pub type IssueFuture<'a, T> = Pin<Box<dyn Future<Output = Result<T, StoreError>> + Send + 'a>>;
@@ -236,15 +237,19 @@ pub struct DecisionRecord {
     pub at: i64,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum GithubReader {
-    Person,
+    Person {
+        organization: OrganizationId,
+        principal: PrincipalId,
+    },
     Thread,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct GithubReadFacts {
     pub reader: GithubReader,
+    pub owner: Owner,
     pub holds_sign_in: bool,
 }
 

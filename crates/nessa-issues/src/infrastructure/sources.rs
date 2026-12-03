@@ -1,12 +1,12 @@
-use super::store::{begin, commit_in, failed, insert_issue, read_id, unreadable, LocalIssueStore};
+use super::store::{
+    begin, commit_in, failed, insert_issue, owner_from, read_id, unreadable, LocalIssueStore,
+};
 use crate::application::{
     Fenced, GithubSource, IssueFuture, MirrorLink, NewIssue, Scan, Seeing, SourceKind, SourceRow,
     SourceStale, SourceState, SourceStore, StoreError, SyncOutcome,
 };
-use crate::domain::{
-    Change, Entry, ExternalIssue, GithubRepo, Issue, LinkRole, Owner, ProjectId, Seen,
-};
-use nessa_auth::domain::{OrganizationId, PrincipalId};
+use crate::domain::{Change, Entry, ExternalIssue, GithubRepo, Issue, LinkRole, ProjectId, Seen};
+use nessa_auth::domain::Owner;
 use nessa_local_database::rusqlite::{params, Connection, OptionalExtension, Row, Transaction};
 
 const SOURCE_COLUMNS: &str =
@@ -123,11 +123,12 @@ fn read_source(
         .query_row(
             &format!(
                 "SELECT {SOURCE_COLUMNS} FROM project_sources \
-                 WHERE organization_id = ?1 AND owner_id = ?2 AND project = ?3"
+                 WHERE organization_id = ?1 AND owner_kind = ?2 AND owner_id = ?3 AND project = ?4"
             ),
             params![
                 owner.organization().as_str(),
-                owner.principal().as_str(),
+                owner.subject().kind(),
+                owner.subject().id(),
                 project.as_str()
             ],
             source_row,
@@ -147,11 +148,12 @@ fn fence(
     transaction
         .query_row(
             "SELECT EXISTS (SELECT 1 FROM project_sources \
-             WHERE organization_id = ?1 AND owner_id = ?2 AND project = ?3 \
-             AND kind = 'github' AND state = 'armed' AND source_version = ?4)",
+             WHERE organization_id = ?1 AND owner_kind = ?2 AND owner_id = ?3 AND project = ?4 \
+             AND kind = 'github' AND state = 'armed' AND source_version = ?5)",
             params![
                 owner.organization().as_str(),
-                owner.principal().as_str(),
+                owner.subject().kind(),
+                owner.subject().id(),
                 project.as_str(),
                 int(version)?
             ],
@@ -170,12 +172,13 @@ fn open_link(
 ) -> Result<usize, StoreError> {
     transaction
         .execute(
-            "INSERT INTO issue_links (organization_id, owner_id, project, repo_id, number, issue, \
-             role, seen, seen_updated_at, body_hash, reference) \
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)",
+            "INSERT INTO issue_links (organization_id, owner_kind, owner_id, project, repo_id, \
+             number, issue, role, seen, seen_updated_at, body_hash, reference) \
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)",
             params![
                 owner.organization().as_str(),
-                owner.principal().as_str(),
+                owner.subject().kind(),
+                owner.subject().id(),
                 project.as_str(),
                 int(seeing.repo_id)?,
                 int(seeing.number)?,
@@ -199,12 +202,13 @@ fn record_seen(
 ) -> Result<usize, StoreError> {
     transaction
         .execute(
-            "UPDATE issue_links SET seen = ?7, seen_updated_at = ?8, body_hash = ?9 \
-             WHERE organization_id = ?1 AND owner_id = ?2 AND project = ?3 \
-             AND repo_id = ?4 AND number = ?5 AND issue = ?6 AND role = 'mirror'",
+            "UPDATE issue_links SET seen = ?8, seen_updated_at = ?9, body_hash = ?10 \
+             WHERE organization_id = ?1 AND owner_kind = ?2 AND owner_id = ?3 AND project = ?4 \
+             AND repo_id = ?5 AND number = ?6 AND issue = ?7 AND role = 'mirror'",
             params![
                 owner.organization().as_str(),
-                owner.principal().as_str(),
+                owner.subject().kind(),
+                owner.subject().id(),
                 project.as_str(),
                 int(seeing.repo_id)?,
                 int(seeing.number)?,
@@ -227,11 +231,12 @@ fn mirror_link(
     let row: Option<(String, String, i64, String)> = connection
         .query_row(
             "SELECT issue, seen, seen_updated_at, body_hash FROM issue_links \
-             WHERE organization_id = ?1 AND owner_id = ?2 AND project = ?3 \
-             AND repo_id = ?4 AND number = ?5 AND role = 'mirror'",
+             WHERE organization_id = ?1 AND owner_kind = ?2 AND owner_id = ?3 AND project = ?4 \
+             AND repo_id = ?5 AND number = ?6 AND role = 'mirror'",
             params![
                 owner.organization().as_str(),
-                owner.principal().as_str(),
+                owner.subject().kind(),
+                owner.subject().id(),
                 project.as_str(),
                 int(repo_id)?,
                 int(number)?
@@ -290,13 +295,13 @@ fn write_source(
         SourceState::Pending => ("pending", Some(at)),
         SourceState::Armed => ("armed", None),
     };
-    let [organization, principal, project_id] = key(owner, project);
+    let [organization, kind, id, project_id] = key(owner, project);
     transaction
         .execute(
-            "INSERT INTO project_sources (organization_id, owner_id, project, kind, state, \
-             repo_id, repo_name, source_version, pending_since) \
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9) \
-             ON CONFLICT (organization_id, owner_id, project) DO UPDATE SET \
+            "INSERT INTO project_sources (organization_id, owner_kind, owner_id, project, kind, \
+             state, repo_id, repo_name, source_version, pending_since) \
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10) \
+             ON CONFLICT (organization_id, owner_kind, owner_id, project) DO UPDATE SET \
              kind = excluded.kind, state = excluded.state, repo_id = excluded.repo_id, \
              repo_name = excluded.repo_name, source_version = excluded.source_version, \
              pending_since = excluded.pending_since, watermark = NULL, read_count = 0, \
@@ -305,7 +310,8 @@ fn write_source(
              swept_at = NULL, sweep_after = 0",
             params![
                 organization,
-                principal,
+                kind,
+                id,
                 project_id,
                 kind_text,
                 state_text,
@@ -319,10 +325,11 @@ fn write_source(
     read_source(transaction, owner, project)?.ok_or(StoreError::Unavailable)
 }
 
-fn key(owner: &Owner, project: &ProjectId) -> [String; 3] {
+fn key(owner: &Owner, project: &ProjectId) -> [String; 4] {
     [
         owner.organization().as_str().to_owned(),
-        owner.principal().as_str().to_owned(),
+        owner.subject().kind().to_owned(),
+        owner.subject().id().to_owned(),
         project.as_str().to_owned(),
     ]
 }
@@ -412,12 +419,12 @@ impl SourceStore for LocalIssueStore {
                     )?)
                 }
                 (Some(row), _) if row.state == SourceState::Pending => {
-                    let [organization, principal, project_id] = key(&owner, &project);
+                    let [organization, kind, id, project_id] = key(&owner, &project);
                     transaction
                         .execute(
                             "UPDATE project_sources SET state = 'armed', pending_since = NULL \
-                             WHERE organization_id = ?1 AND owner_id = ?2 AND project = ?3",
-                            params![organization, principal, project_id],
+                             WHERE organization_id = ?1 AND owner_kind = ?2 AND owner_id = ?3 AND project = ?4",
+                            params![organization, kind, id, project_id],
                         )
                         .map_err(failed)?;
                     read_source(&transaction, &owner, &project)?
@@ -440,12 +447,12 @@ impl SourceStore for LocalIssueStore {
 
     fn drop_pending(&self, owner: Owner, project: ProjectId) -> IssueFuture<'_, ()> {
         self.run(move |connection| {
-            let [organization, principal, project_id] = key(&owner, &project);
+            let [organization, kind, id, project_id] = key(&owner, &project);
             connection
                 .execute(
-                    "DELETE FROM project_sources WHERE organization_id = ?1 AND owner_id = ?2 \
-                     AND project = ?3 AND state = 'pending'",
-                    params![organization, principal, project_id],
+                    "DELETE FROM project_sources WHERE organization_id = ?1 AND owner_kind = ?2 AND owner_id = ?3 \
+                     AND project = ?4 AND state = 'pending'",
+                    params![organization, kind, id, project_id],
                 )
                 .map_err(failed)?;
             Ok(())
@@ -467,7 +474,7 @@ impl SourceStore for LocalIssueStore {
         self.run(move |connection| {
             let mut statement = connection
                 .prepare(
-                    "SELECT organization_id, owner_id, project, repo_id FROM project_sources \
+                    "SELECT organization_id, owner_kind, owner_id, project, repo_id FROM project_sources \
                      WHERE kind = 'github' AND state = 'armed' ORDER BY repo_id, project",
                 )
                 .map_err(failed)?;
@@ -477,19 +484,17 @@ impl SourceStore for LocalIssueStore {
                         row.get::<_, String>(0)?,
                         row.get::<_, String>(1)?,
                         row.get::<_, String>(2)?,
-                        row.get::<_, i64>(3)?,
+                        row.get::<_, String>(3)?,
+                        row.get::<_, i64>(4)?,
                     ))
                 })
                 .map_err(failed)?
                 .collect::<Result<Vec<_>, _>>()
                 .map_err(failed)?;
             rows.into_iter()
-                .map(|(organization, principal, project, repo_id)| {
+                .map(|(organization, kind, id, project, repo_id)| {
                     Ok((
-                        Owner::new(
-                            OrganizationId::new(organization).map_err(|_| unreadable("owner"))?,
-                            PrincipalId::new(principal).map_err(|_| unreadable("owner"))?,
-                        ),
+                        owner_from(&organization, &kind, &id)?,
                         ProjectId::new(&project).map_err(|_| unreadable("project"))?,
                         count(repo_id)?,
                     ))
@@ -590,16 +595,17 @@ impl SourceStore for LocalIssueStore {
     ) -> IssueFuture<'_, Result<(), Fenced>> {
         self.run(move |connection| {
             fenced(connection, &owner, &project, version, |transaction| {
-                let [organization, principal, project_id] = key(&owner, &project);
+                let [organization, kind, id, project_id] = key(&owner, &project);
                 transaction
                     .execute(
-                        "UPDATE project_sources SET watermark = ?4, read_count = ?5, \
-                         scan_on = ?6, scan_since = ?7, scan_began = ?8, scan_offset = ?9, \
-                         scan_floor = ?10, scan_last = ?11 \
-                         WHERE organization_id = ?1 AND owner_id = ?2 AND project = ?3",
+                        "UPDATE project_sources SET watermark = ?5, read_count = ?6, \
+                         scan_on = ?7, scan_since = ?8, scan_began = ?9, scan_offset = ?10, \
+                         scan_floor = ?11, scan_last = ?12 \
+                         WHERE organization_id = ?1 AND owner_kind = ?2 AND owner_id = ?3 AND project = ?4",
                         params![
                             organization,
-                            principal,
+                            kind,
+                            id,
                             project_id,
                             watermark,
                             int(read)?,
@@ -628,15 +634,16 @@ impl SourceStore for LocalIssueStore {
     ) -> IssueFuture<'_, Result<(), Fenced>> {
         self.run(move |connection| {
             fenced(connection, &owner, &project, version, |transaction| {
-                let [organization, principal, project_id] = key(&owner, &project);
+                let [organization, kind, id, project_id] = key(&owner, &project);
                 transaction
                     .execute(
-                        "UPDATE project_sources SET outcome = ?4, attempted_at = ?5, \
-                         synced_at = CASE WHEN ?6 THEN ?5 ELSE synced_at END \
-                         WHERE organization_id = ?1 AND owner_id = ?2 AND project = ?3",
+                        "UPDATE project_sources SET outcome = ?5, attempted_at = ?6, \
+                         synced_at = CASE WHEN ?7 THEN ?6 ELSE synced_at END \
+                         WHERE organization_id = ?1 AND owner_kind = ?2 AND owner_id = ?3 AND project = ?4",
                         params![
                             organization,
-                            principal,
+                            kind,
+                            id,
                             project_id,
                             outcome.as_str(),
                             at,
@@ -658,12 +665,12 @@ impl SourceStore for LocalIssueStore {
     ) -> IssueFuture<'_, Result<(), Fenced>> {
         self.run(move |connection| {
             fenced(connection, &owner, &project, version, |transaction| {
-                let [organization, principal, project_id] = key(&owner, &project);
+                let [organization, kind, id, project_id] = key(&owner, &project);
                 transaction
                     .execute(
-                        "UPDATE project_sources SET repo_name = ?4 \
-                         WHERE organization_id = ?1 AND owner_id = ?2 AND project = ?3",
-                        params![organization, principal, project_id, name.to_string()],
+                        "UPDATE project_sources SET repo_name = ?5 \
+                         WHERE organization_id = ?1 AND owner_kind = ?2 AND owner_id = ?3 AND project = ?4",
+                        params![organization, kind, id, project_id, name.to_string()],
                     )
                     .map_err(failed)?;
                 Ok(Ok(()))
@@ -683,18 +690,19 @@ impl SourceStore for LocalIssueStore {
             let mut statement = connection
                 .prepare(
                     "SELECT l.number, l.issue FROM issue_links l JOIN issues i ON i.id = l.issue \
-                     WHERE l.organization_id = ?1 AND l.owner_id = ?2 AND l.project = ?3 \
-                     AND l.repo_id = ?4 AND l.role = 'mirror' AND l.seen != 'gone' \
-                     AND l.number > ?5 AND i.status NOT IN ('done', 'canceled') \
-                     ORDER BY l.number LIMIT ?6",
+                     WHERE l.organization_id = ?1 AND l.owner_kind = ?2 AND l.owner_id = ?3 AND l.project = ?4 \
+                     AND l.repo_id = ?5 AND l.role = 'mirror' AND l.seen != 'gone' \
+                     AND l.number > ?6 AND i.status NOT IN ('done', 'canceled') \
+                     ORDER BY l.number LIMIT ?7",
                 )
                 .map_err(failed)?;
-            let [organization, principal, project_id] = key(&owner, &project);
+            let [organization, kind, id, project_id] = key(&owner, &project);
             let rows = statement
                 .query_map(
                     params![
                         organization,
-                        principal,
+                        kind,
+                        id,
                         project_id,
                         int(repo_id)?,
                         int(after)?,
@@ -727,12 +735,12 @@ impl SourceStore for LocalIssueStore {
     ) -> IssueFuture<'_, Result<(), Fenced>> {
         self.run(move |connection| {
             fenced(connection, &owner, &project, version, |transaction| {
-                let [organization, principal, project_id] = key(&owner, &project);
+                let [organization, kind, id, project_id] = key(&owner, &project);
                 transaction
                     .execute(
-                        "UPDATE project_sources SET swept_at = ?4, sweep_after = ?5 \
-                         WHERE organization_id = ?1 AND owner_id = ?2 AND project = ?3",
-                        params![organization, principal, project_id, at, int(after)?],
+                        "UPDATE project_sources SET swept_at = ?5, sweep_after = ?6 \
+                         WHERE organization_id = ?1 AND owner_kind = ?2 AND owner_id = ?3 AND project = ?4",
+                        params![organization, kind, id, project_id, at, int(after)?],
                     )
                     .map_err(failed)?;
                 Ok(Ok(()))

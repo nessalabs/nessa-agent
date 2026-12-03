@@ -14,6 +14,7 @@ import {
 } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
+import { request as httpRequest } from "node:http"
 import { createServer } from "node:net"
 import { setTimeout as sleep } from "node:timers/promises"
 import { fileURLToPath } from "node:url"
@@ -38,6 +39,41 @@ const binary = join(
   process.platform === "win32" ? "nessa.exe" : "nessa",
 )
 let port
+
+// The vite proxy keeps the page's Host, and the gateway binds its cookie to
+// that authority, so each request names the page's host as its own.
+function browserPost(host, path, { origin = `http://${host}`, cookie, body } = {}) {
+  return new Promise((done, fail) => {
+    const sent = httpRequest(
+      {
+        host: "127.0.0.1",
+        port,
+        path: `/browser/${path}`,
+        method: "POST",
+        timeout: 5000,
+        headers: {
+          Host: host,
+          Origin: origin,
+          "X-Nessa-Browser": "1",
+          "Content-Type": "application/json",
+          ...(cookie ? { Cookie: cookie } : {}),
+        },
+      },
+      (answer) => {
+        answer.resume()
+        answer.on("end", () =>
+          done({
+            status: answer.statusCode,
+            setCookie: [answer.headers["set-cookie"] ?? []].flat().join(", "),
+          }),
+        )
+      },
+    )
+    sent.on("timeout", () => sent.destroy(new Error(`browser ${path} timed out`)))
+    sent.on("error", fail)
+    sent.end(body === undefined ? undefined : JSON.stringify(body))
+  })
+}
 do {
   const listener = createServer().listen(0, "127.0.0.1")
   await once(listener, "listening")
@@ -224,22 +260,17 @@ try {
   // Exercise the browser proxy's loopback upstream, including route isolation.
   // Real-browser TLS/cookie handling is separate from this gateway contract test.
   for (const browserOrigin of ["https://127.0.0.1:1443", "http://127.0.0.1:1420"]) {
+    const browserHost = new URL(browserOrigin).host
     const browserRequest = (path, cookie, token, origin = browserOrigin) =>
-      fetch(`http://127.0.0.1:${port}/browser/${path}`, {
-        method: "POST",
-        headers: {
-          Origin: origin,
-          "X-Nessa-Browser": "1",
-          "Content-Type": "application/json",
-          ...(cookie ? { Cookie: cookie } : {}),
-        },
-        ...(token === undefined ? {} : { body: JSON.stringify({ token }) }),
-        signal: AbortSignal.timeout(5000),
+      browserPost(browserHost, path, {
+        origin,
+        cookie,
+        body: token === undefined ? undefined : { token },
       })
     assert.equal((await browserRequest("login", undefined, "invalid")).status, 401)
     const browserLogin = await browserRequest("login", undefined, ownerSecret)
     assert.equal(browserLogin.status, 204)
-    const setCookie = browserLogin.headers.get("set-cookie")
+    const setCookie = browserLogin.setCookie
     for (const flag of ["HttpOnly", "SameSite=Strict", "Path=/"])
       assert.ok(setCookie.includes(flag))
     assert.equal(setCookie.includes("Secure"), browserOrigin.startsWith("https:"))
@@ -249,11 +280,11 @@ try {
     assert.equal(
       (await browserRequest("check", browserCookie, undefined, "https://localhost:1443"))
         .status,
-      401,
+      403,
     )
     async function browserHandshake(path) {
       const socket = new WebSocket(`${url}${path}`, {
-        headers: { Origin: browserOrigin, Cookie: browserCookie },
+        headers: { Host: browserHost, Origin: browserOrigin, Cookie: browserCookie },
         handshakeTimeout: 5000,
       })
       const closed = once(socket, "close")
@@ -783,40 +814,24 @@ try {
   assert.notEqual(deniedToken.status, 0)
   assert.equal(deniedToken.stdout, "")
   assert.ok(!deniedToken.stderr.includes(browserToken))
-  const browserSignIn = await fetch(`http://127.0.0.1:${port}/browser/login`, {
-    method: "POST",
-    headers: {
-      Origin: "http://127.0.0.1:1420",
-      "X-Nessa-Browser": "1",
-      "Content-Type": "application/json",
-    },
-    body: JSON.stringify({ token: browserToken }),
+  const browserSignIn = await browserPost("127.0.0.1:1420", "login", {
+    body: { token: browserToken },
   })
   assert.equal(browserSignIn.status, 204)
-  const persistedCookie = browserSignIn.headers.get("set-cookie").split(";")[0]
+  const persistedCookie = browserSignIn.setCookie.split(";")[0]
   await stop()
   await start()
-  const restoredBrowser = await fetch(`http://127.0.0.1:${port}/browser/check`, {
-    method: "POST",
-    headers: {
-      Origin: "http://127.0.0.1:1420",
-      "X-Nessa-Browser": "1",
-      Cookie: persistedCookie,
-    },
+  const restoredBrowser = await browserPost("127.0.0.1:1420", "check", {
+    cookie: persistedCookie,
   })
   assert.equal(restoredBrowser.status, 204)
-  assert.ok(restoredBrowser.headers.get("set-cookie").includes("Max-Age="))
+  assert.ok(restoredBrowser.setCookie.includes("Max-Age="))
   recovered = await connect(readFileSync(recoveredPath, "utf8").trim())
 
   await recovered.credentials.revoke(browserCredentialId, "cli-token-revoke")
   await assert.rejects(connect(browserToken))
-  const revokedBrowser = await fetch(`http://127.0.0.1:${port}/browser/check`, {
-    method: "POST",
-    headers: {
-      Origin: "http://127.0.0.1:1420",
-      "X-Nessa-Browser": "1",
-      Cookie: persistedCookie,
-    },
+  const revokedBrowser = await browserPost("127.0.0.1:1420", "check", {
+    cookie: persistedCookie,
   })
   assert.equal(revokedBrowser.status, 401)
   const ttlCommand = spawnSync(

@@ -662,7 +662,6 @@ pub(super) async fn product_state(
                     .join("agents"),
             }));
     }
-    product.browser.http_allowed = config.browser_http_allowed();
     #[cfg(unix)]
     {
         product = product

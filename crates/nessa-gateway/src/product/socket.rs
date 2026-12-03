@@ -2294,6 +2294,47 @@ async fn server_reopen(state: &ProductRouteState) {
     }
 }
 
+/// `browser.loginCode`: mint a one-time login code for a browser, whose
+/// claim mints a browser credential issued by this caller
+/// (docs/state/services/host/startup/browser-login-claim.md).
+fn browser_login_code(
+    state: &ProductRouteState,
+    session: &AuthenticatedSession,
+    id: &str,
+) -> OutgoingMessage {
+    let Ok(code) = crate::browser_session::entrypoint::new_login_code() else {
+        return failure(id, "temporarily_unavailable");
+    };
+    let context = session.context();
+    let credential_id = format!("browser-{}", Uuid::new_v4());
+    let grant = crate::browser_session::domain::value_objects::LoginGrant {
+        principal_id: crate::browser_session::domain::value_objects::browser_principal(
+            context.principal_id().as_str(),
+        ),
+        credential_id: credential_id.clone(),
+        issuer_principal_id: context.principal_id().as_str().to_owned(),
+        organization_id: context.organization_id().as_str().to_owned(),
+        credential_expires_at: session.expires_at(),
+    };
+    match state
+        .browser
+        .login_codes
+        .mint(&code, state.clock.unix_seconds(), grant)
+    {
+        Ok(expires_at) => success(
+            id,
+            &nessa_protocol::product::generated::BrowserLoginCodeResult {
+                code: code.as_str().to_owned(),
+                credential_id,
+                expires_at,
+            },
+        ),
+        Err(crate::browser_session::application::LoginCodeRefusal::TooMany) => {
+            failure(id, "browser_login_codes_full")
+        }
+    }
+}
+
 async fn dispatch_authorized(
     state: &ProductRouteState,
     session: &AuthenticatedSession,
@@ -2517,6 +2558,12 @@ async fn dispatch_authorized(
                     tunnel: tunnel.map(String::from),
                 },
             )
+        }
+        ProductMethod::BrowserLoginCode => {
+            if frame.params != json!({}) {
+                return failure(&frame.id, "invalid_request");
+            }
+            browser_login_code(state, session, &frame.id)
         }
         ProductMethod::ServerActivity => {
             if frame.params != json!({}) {

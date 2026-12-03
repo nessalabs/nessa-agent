@@ -26,6 +26,11 @@ function fixture(t) {
     ["target/release/nessa", "gateway"],
     ["target/release/nessa-mcp", "mcp"],
     ["crates/nessa-sdk/data/models.json", '{"models":[]}'],
+    ["dist/desktop.html", "<!doctype html>"],
+    ["dist/assets/desktop-abc.js", "run()"],
+    ["dist/index.html", "panel"],
+    ["dist/output.html", "output"],
+    ["dist/nessa-stage.json", "{}"],
   ]) {
     const file = join(root, name)
     mkdirSync(dirname(file), { recursive: true })
@@ -119,6 +124,11 @@ test("assembly publishes one complete relocatable runtime manifest", (t) => {
   assert.equal(manifest.fingerprint, runtimeFingerprint(out))
   assert.equal(verifyRuntimeFingerprint(out), manifest.fingerprint)
   assert.throws(() => readFileSync(join(out, "removed-resource")), /ENOENT/)
+  assert.equal(readFileSync(join(out, "web/desktop.html"), "utf8"), "<!doctype html>")
+  assert.equal(readFileSync(join(out, "web/assets/desktop-abc.js"), "utf8"), "run()")
+  assert.equal(readFileSync(join(out, "web/output.html"), "utf8"), "output")
+  assert.equal(readFileSync(join(out, "web/index.html"), "utf8"), "panel")
+  assert.throws(() => readFileSync(join(out, "web/nessa-stage.json")), /ENOENT/)
   assert.equal(
     readFileSync(join(out, "claude-acp/node_modules/.bin/agent"), "utf8"),
     "entry",
@@ -136,6 +146,33 @@ test("assembly publishes one complete relocatable runtime manifest", (t) => {
       ["npm", "ci"],
       ["npm", "ci"],
     ],
+  )
+})
+
+test("a runtime is not assembled before the window it serves is built", (t) => {
+  const { out, root, target } = fixture(t)
+  rmSync(join(root, "dist"), { recursive: true, force: true })
+  const calls = []
+  assert.throws(
+    () =>
+      assembleDesktopRuntime({
+        root,
+        out,
+        executables: runtimeExecutables("darwin"),
+        requestedTarget: "aarch64-apple-darwin",
+        run: fakeCommands(target, calls),
+        prepareNode() {
+          assert.fail("Node preparation ran without a built window")
+        },
+        finalizeExecutables() {
+          assert.fail("finalization ran without a built window")
+        },
+      }),
+    /pnpm build/,
+  )
+  assert.deepEqual(
+    calls.map(({ command }) => command),
+    ["rustc"],
   )
 })
 
