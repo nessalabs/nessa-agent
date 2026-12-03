@@ -90,17 +90,13 @@ impl ConversationService {
     ) -> Result<ResourceShareReceipt, ConversationError> {
         caller.actor()?;
         let action = match &ask.transition {
-            ResourceShareTransition::Grant { ends_at_ms, .. } => {
-                if ends_at_ms.is_some_and(|ends| ends <= at_ms) {
-                    return Err(ConversationError::InvalidInput);
-                }
-                AccessAction::ShareGrant
-            }
+            ResourceShareTransition::Grant { .. } => AccessAction::ShareGrant,
             ResourceShareTransition::Revoke => AccessAction::ShareManage,
         };
         if ask.subject.as_person() == Some(&caller.principal_id) {
             return Err(ConversationError::InvalidInput);
         }
+        let _steady = self.owners_steady().await;
         self.admit_share(caller, action, ask.kind, &ask.id).await?;
         self.resource_shares()?
             .change_share(ResourceShareChange {
