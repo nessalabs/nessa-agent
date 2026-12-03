@@ -79,6 +79,9 @@ pub(crate) struct SessionPump {
     commands: Mutex<std_mpsc::Sender<PumpCommand>>,
 }
 
+#[cfg(test)]
+static OPEN_RECEIVERS: Mutex<Vec<std_mpsc::Receiver<PumpCommand>>> = Mutex::new(Vec::new());
+
 impl SessionPump {
     #[cfg(test)]
     pub(crate) fn inert() -> Self {
@@ -88,10 +91,22 @@ impl SessionPump {
         }
     }
 
-    pub(crate) fn send(&self, command: PumpCommand) {
-        if let Ok(sender) = self.commands.lock() {
-            let _ = sender.send(command);
+    #[cfg(test)]
+    pub(crate) fn open() -> Self {
+        let (sender, receiver) = std_mpsc::channel();
+        OPEN_RECEIVERS
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .push(receiver);
+        Self {
+            commands: Mutex::new(sender),
         }
+    }
+
+    pub(crate) fn send(&self, command: PumpCommand) -> bool {
+        self.commands
+            .lock()
+            .is_ok_and(|sender| sender.send(command).is_ok())
     }
 }
 

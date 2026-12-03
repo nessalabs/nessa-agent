@@ -497,9 +497,7 @@ fn dispatch(
         HelperMessage::Input { id, bytes } => send(sessions, &id, PumpCommand::Input(bytes)),
         HelperMessage::Resize { id, cols, rows } => {
             if let Some(size) = super::GridSize::new(u64::from(cols), u64::from(rows)) {
-                if record_resize(sessions, &id, size) {
-                    send(sessions, &id, PumpCommand::Resize(size));
-                }
+                record_resize(sessions, &id, size);
             }
         }
         HelperMessage::Rename { id, title } => {
@@ -589,7 +587,10 @@ fn record_resize(
     let Some(record) = records.get_mut(id) else {
         return false;
     };
-    if record.pump.is_none() {
+    let Some(pump) = &record.pump else {
+        return false;
+    };
+    if !pump.send(PumpCommand::Resize(size)) {
         return false;
     }
     record.spec.size = size;
@@ -697,6 +698,9 @@ mod record_order {
         assert!(!record_resize(&records, "t", next));
         assert_eq!(recorded_size(&records), GridSize { cols: 80, rows: 24 });
         store_pump(&records, "t", super::SessionPump::inert());
+        assert!(!record_resize(&records, "t", next));
+        assert_eq!(recorded_size(&records), GridSize { cols: 80, rows: 24 });
+        store_pump(&records, "t", super::SessionPump::open());
         assert!(record_resize(&records, "t", next));
         assert_eq!(recorded_size(&records), next);
     }
