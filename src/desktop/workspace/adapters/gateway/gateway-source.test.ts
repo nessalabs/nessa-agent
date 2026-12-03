@@ -432,8 +432,9 @@ describe("the index and the list subscription", () => {
     expect(gateway.count("observe")).toBe(5)
   })
 
-  it("D6: the walk goes on from the caller's own chats into each group's", async () => {
+  it("D6: the walk goes on from the caller's own chats into each group's, over several pages", async () => {
     const { gateway, source } = started()
+    gateway.rows.set("d", row("d", { updatedAtMs: 4 }))
     gateway.rows.set(conversationA, row(conversationA, { updatedAtMs: 2 }))
     gateway.rows.set(conversationB, row(conversationB, { updatedAtMs: 1 }))
     gateway.rows.set("c", row("c", { updatedAtMs: 3 }))
@@ -466,12 +467,25 @@ describe("the index and the list subscription", () => {
     gateway.once("observe", () =>
       Promise.resolve({
         conversations: [row(conversationB, { updatedAtMs: 1 })],
+        complete: false,
+        cursor: {
+          incarnation: "catalogue",
+          boundary: "3",
+          creation: "1",
+          id: "00000000-0000-4000-8000-000000000002",
+          owner: { kind: "group", id: "team" },
+        },
+      }),
+    )
+    gateway.once("observe", () =>
+      Promise.resolve({
+        conversations: [row("d", { updatedAtMs: 4 })],
         complete: true,
       }),
     )
     const ids = (await source.index()).sessions.map((session) => session.id).sort()
-    expect(ids).toEqual([conversationA, conversationB, "c"])
-    expect(gateway.count("observe")).toBe(3)
+    expect(ids).toEqual([conversationA, conversationB, "c", "d"])
+    expect(gateway.count("observe")).toBe(4)
   })
 
   it("D18: every incomplete frame walks, so a row it left out that went is taken out though the rows it names are the same", async () => {

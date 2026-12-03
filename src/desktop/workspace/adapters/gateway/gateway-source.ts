@@ -2667,6 +2667,9 @@ function cursorAdvances(
   if (previous === undefined) return true
   const owner = ownerOrder(previous.owner, next.owner)
   if (owner !== 0) return owner < 0
+  // Boundary 0 starts an owner's catalogue: its first page names the
+  // catalogue's own incarnation and boundary.
+  if (previous.boundary === "0") return next.boundary !== "0"
   if (next.incarnation !== previous.incarnation || next.boundary !== previous.boundary)
     return false
   let creation: bigint
