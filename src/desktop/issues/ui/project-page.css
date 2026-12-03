@@ -294,7 +294,7 @@
 }
 
 .project-tab-card > * {
-  transition: opacity 140ms var(--issues-ease);
+  transition: opacity var(--desktop-medium) var(--issues-ease);
 
   @starting-style {
     opacity: 0;
