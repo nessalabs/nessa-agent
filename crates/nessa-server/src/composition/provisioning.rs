@@ -1,7 +1,7 @@
 //! Create the local credentials a single-user namespace needs, once.
 //!
 //! ```text
-//! auth/credentials.v1.json absent ──► auth init          ──► <root>/owner.token
+//! auth/credentials.v1.json absent ──► auth init          ──► auth/surfaces/nessa-cli.token
 //! auth/surfaces/nessa-panel.token absent ──► provision-surface ──► panel token
 //! auth/surfaces/nessa-mcp.token absent ──► provision-surface ──► mcp token
 //! ```
@@ -54,7 +54,14 @@ fn provision_with(auth_command: &dyn AuthCommand, config: &Environment) -> Resul
         ))
     })?;
     if !auth.join("credentials.v1.json").exists() {
-        let owner_token = root.join("owner.token");
+        let surfaces = auth.join("surfaces");
+        nessa_local_storage::create_directory(&surfaces).map_err(|error| {
+            failure(format!(
+                "could not create the local credential directory {}: {error}",
+                surfaces.display()
+            ))
+        })?;
+        let owner_token = surfaces.join("nessa-cli.token");
         tracing::info!(
             stage = config.stage.as_str(),
             registry = %auth.join("credentials.v1.json").display(),
@@ -197,7 +204,7 @@ mod tests {
             std::fs::read_to_string(auth.join("credentials.v1.json")).unwrap(),
             "fixture-registry"
         );
-        assert!(!root.join("owner.token").exists());
+        assert!(!auth.join("surfaces/nessa-cli.token").exists());
     }
 
     /// A namespace nobody could write to fails with the directory in the message,
@@ -305,6 +312,11 @@ mod minting_tests {
         let asked = auth.invocations();
         assert_eq!(asked.len(), 3);
         assert_eq!(asked[0].get(1).map(String::as_str), Some("init"));
+        let auth_directory = config.auth_directory.clone().unwrap();
+        assert_eq!(
+            asked[0].get(3).map(std::path::PathBuf::from),
+            Some(auth_directory.join("surfaces/nessa-cli.token"))
+        );
         assert_eq!(surface_argument(&asked[1]), Some("nessa-panel"));
         assert_eq!(surface_argument(&asked[2]), Some("nessa-mcp"));
     }
