@@ -1,7 +1,7 @@
 use crate::env::{MissingNamespace, NamespaceLock};
 use crate::host_install::application::{
-    GatewayUnit, Held, HostDisk, HostFailure, HostService, IssuedCredential, LockRefusal, Pause,
-    RunningGateway, StageFailure, UnitReadiness,
+    GatewayUnit, Held, HostAudit, HostDisk, HostFailure, HostService, Initiator, IssuedCredential,
+    LockRefusal, Pause, RunningGateway, StageFailure, UnitReadiness,
 };
 use crate::host_install::domain::{Data, HostState, Refusal, VersionName};
 use crate::host_install::infrastructure::{FileHostDisk, HostPaths};
@@ -12,6 +12,12 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
 const REAL: &str = "schema-real";
+
+static INITIATOR: std::sync::LazyLock<Initiator> = std::sync::LazyLock::new(|| Initiator {
+    user: "operator".into(),
+    uid: 1000,
+    from: Some("192.0.2.7".into()),
+});
 
 fn rank(version: &VersionName) -> u32 {
     version.version().parse().unwrap()
@@ -30,6 +36,9 @@ struct Machine {
     crash_after: Cell<Option<u32>>,
     crashed: Cell<bool>,
     fail_after: Cell<Option<u32>>,
+    keeps_left: Cell<Option<u32>>,
+    calls: Cell<u32>,
+    receipts: RefCell<BTreeMap<String, Value>>,
     active: Cell<bool>,
     running: RefCell<Option<VersionName>>,
     drained: Cell<bool>,
@@ -85,6 +94,9 @@ impl Machine {
             crash_after: Cell::new(None),
             crashed: Cell::new(false),
             fail_after: Cell::new(None),
+            keeps_left: Cell::new(None),
+            calls: Cell::new(0),
+            receipts: RefCell::new(BTreeMap::new()),
             active: Cell::new(false),
             running: RefCell::new(None),
             drained: Cell::new(false),
@@ -316,11 +328,29 @@ impl HostDisk for Disk<'_> {
     fn desktop_unit_present(&self) -> Result<bool, HostFailure> {
         self.1.desktop_unit_present()
     }
-    fn write_receipt(&self, nonce: &str, receipt: &Value) -> Result<(), HostFailure> {
-        self.1.write_receipt(nonce, receipt)
+}
+
+impl HostAudit for Machine {
+    fn keep(&self, nonce: &str, record: &Value) -> Result<(), HostFailure> {
+        self.step()?;
+        if let Some(left) = self.keeps_left.get() {
+            if left == 0 {
+                return Err(HostFailure("disk full".into()));
+            }
+            self.keeps_left.set(Some(left - 1));
+        }
+        self.receipts
+            .borrow_mut()
+            .insert(nonce.to_owned(), record.clone());
+        Ok(())
     }
-    fn latest_receipt(&self) -> Result<Option<Value>, HostFailure> {
-        self.1.latest_receipt()
+    fn latest(&self) -> Result<Option<Value>, HostFailure> {
+        Ok(self
+            .receipts
+            .borrow()
+            .iter()
+            .max_by_key(|(nonce, _)| nonce[1..].parse::<u32>().unwrap_or(0))
+            .map(|(_, record)| record.clone()))
     }
 }
 
@@ -423,12 +453,17 @@ impl Pause for Machine {
 }
 
 fn with_service<T>(machine: &Machine, call: impl FnOnce(&HostService<'_>) -> T) -> T {
+    machine.calls.set(machine.calls.get() + 1);
+    let nonce = format!("n{}", machine.calls.get());
     let disk = Disk(machine, machine.disk());
     let service = HostService {
         disk: &disk,
         unit: machine,
         gateway: machine,
         pause: machine,
+        audit: machine,
+        nonce: &nonce,
+        initiator: &INITIATOR,
     };
     call(&service)
 }
@@ -441,6 +476,14 @@ fn stage(machine: &Machine, version: &str) -> Result<Value, (Refusal, String)> {
 fn activate(machine: &Machine, version: &str) -> Result<Value, (Refusal, String)> {
     let name = machine.name(version);
     with_service(machine, |service| service.activate(name.as_str()))
+}
+
+fn last_receipt(machine: &Machine) -> Option<Value> {
+    machine
+        .receipts
+        .borrow()
+        .get(&format!("n{}", machine.calls.get()))
+        .cloned()
 }
 
 fn installed(bad: &[&str]) -> Machine {
@@ -652,6 +695,9 @@ fn a_desktop_gateway_that_takes_the_namespace_stops_the_copy() {
         unit: &racing,
         gateway: &machine,
         pause: &machine,
+        audit: &machine,
+        nonce: "n1",
+        initiator: &INITIATOR,
     };
     let name = machine.name("2");
     assert_eq!(
@@ -930,4 +976,112 @@ fn random_calls_with_crashes_and_reboots_keep_the_model_rules() {
         assert!(repaired.is_ok(), "seed {seed}: {repaired:?}");
         settled(&machine);
     }
+}
+
+#[test]
+fn every_change_is_recorded_before_it_starts_and_when_it_ends() {
+    for crash_at in 0.. {
+        let machine = installed(&[]);
+        stage(&machine, "2").unwrap();
+        let before = machine.snapshot();
+        machine.crash_after.set(Some(crash_at));
+        let answer = activate(&machine, "2");
+        let crashed = machine.crashed.get();
+        let receipt = last_receipt(&machine);
+        if crash_at == 0 {
+            assert!(receipt.is_none());
+            assert_eq!(machine.snapshot(), before);
+            continue;
+        }
+        let receipt = receipt.unwrap_or_else(|| panic!("crash at {crash_at}: no intent kept"));
+        assert_eq!(receipt["operation"], "activate");
+        assert_eq!(receipt["arguments"]["version"], machine.name("2").as_str());
+        assert_eq!(receipt["initiator"]["user"], "operator");
+        assert_eq!(receipt["initiator"]["from"], "192.0.2.7");
+        assert_eq!(
+            receipt["before"]["state"]["current"],
+            machine.name("1").as_str()
+        );
+        assert_eq!(
+            receipt["before"]["state"]["pending"],
+            machine.name("2").as_str()
+        );
+        if !crashed {
+            assert!(answer.is_ok(), "{answer:?}");
+            assert_eq!(receipt["outcome"]["ok"], true);
+            assert_eq!(
+                receipt["after"]["state"]["current"],
+                machine.name("2").as_str()
+            );
+            assert_eq!(receipt["after"]["data"], machine.name("2").as_str());
+            break;
+        }
+    }
+}
+
+#[test]
+fn a_refused_call_is_recorded_with_what_was_asked() {
+    let machine = installed(&[]);
+    let held = machine.disk().lock_host().unwrap();
+    assert_eq!(stage(&machine, "2").unwrap_err().0, Refusal::Locked);
+    drop(held);
+    let receipt = last_receipt(&machine).unwrap();
+    assert_eq!(receipt["operation"], "stage");
+    assert_eq!(receipt["arguments"]["version"], "2");
+    assert_eq!(receipt["outcome"]["refusal"], "locked");
+    assert_eq!(receipt["initiator"]["uid"], 1000);
+}
+
+#[test]
+fn a_purge_records_the_install_it_removed() {
+    let machine = installed(&[]);
+    let current = machine.name("1");
+    with_service(&machine, |service| service.uninstall(true)).unwrap();
+    let receipt = last_receipt(&machine).unwrap();
+    assert_eq!(receipt["operation"], "uninstall");
+    assert_eq!(receipt["arguments"]["purge"], true);
+    assert_eq!(receipt["before"]["state"]["current"], current.as_str());
+    assert_eq!(receipt["before"]["versions"], json!([current]));
+    assert_eq!(receipt["before"]["data"], current.as_str());
+    assert_eq!(receipt["after"]["state"], Value::Null);
+    assert_eq!(receipt["after"]["data"], Value::Null);
+    assert_eq!(receipt["outcome"]["purged"], true);
+}
+
+#[test]
+fn a_minted_credential_is_recorded_without_its_secret() {
+    let machine = installed(&[]);
+    let first = with_service(&machine, |service| {
+        service.credential("gateway-1", "laptop")
+    })
+    .unwrap();
+    with_service(&machine, |service| {
+        service.credential("gateway-1", "laptop")
+    })
+    .unwrap();
+    let receipt = last_receipt(&machine).unwrap();
+    assert_eq!(receipt["arguments"]["client"], "laptop");
+    assert!(receipt["outcome"].get("credential").is_none());
+    assert_eq!(
+        receipt["outcome"]["revoked"],
+        json!([first["credentialId"]])
+    );
+}
+
+#[test]
+fn a_receipt_that_cannot_be_kept_fails_the_call() {
+    let machine = installed(&[]);
+    stage(&machine, "2").unwrap();
+    let before = machine.snapshot();
+    machine.keeps_left.set(Some(0));
+    let refused = activate(&machine, "2").unwrap_err();
+    assert_eq!(refused.0, Refusal::ReceiptNotKept);
+    assert!(refused.1.starts_with("nothing was changed"));
+    assert_eq!(machine.snapshot(), before);
+    machine.keeps_left.set(Some(1));
+    let refused = activate(&machine, "2").unwrap_err();
+    assert_eq!(refused.0, Refusal::ReceiptNotKept);
+    assert!(refused.1.starts_with("the call finished"), "{}", refused.1);
+    machine.keeps_left.set(None);
+    settled(&machine);
 }

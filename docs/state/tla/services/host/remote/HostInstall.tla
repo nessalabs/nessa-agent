@@ -61,14 +61,14 @@ ActSteps == {"act.check", "act.copy", "act.swap", "act.start", "act.health",
              "act.aside", "act.relink", "act.copyin", "act.back"}
 Steps == {"idle", "stage.unpack", "stage.rename", "stage.reserve",
           "repair.aside", "repair.copyin", "repair.fix", "prune.delete"} \cup ActSteps
-Data == Versions \cup {None, "fresh"}
+Data == Versions \cup {None, "fresh", "torn"}
 
 VARIABLES dir, link, st, svc, live, copy, desk, ns, lock, pc, arg, from,
           calls, crashes, bad, orphan, settled, seen, statusChanged,
-          clash, lateStart
+          clash, lateStart, loose
 host == <<dir, link, st, svc, live, copy, desk>>
 vars == <<host, ns, lock, pc, arg, from, calls, crashes, bad, orphan,
-          settled, seen, statusChanged, clash, lateStart>>
+          settled, seen, statusChanged, clash, lateStart, loose>>
 
 NoSnap == [cur |-> None, prev |-> None]
 NoSeen == [res |-> None, good |-> TRUE]
@@ -89,7 +89,7 @@ Init ==
   /\ st = [machine |-> "m1", cur |-> "v1", prev |-> None, pend |-> "v2"]
   /\ svc = [ver |-> "v1", drained |-> FALSE]
   /\ live = "v1" /\ copy = None /\ desk = "none"
-  /\ ns = None /\ clash = FALSE /\ lateStart = FALSE
+  /\ ns = None /\ clash = FALSE /\ lateStart = FALSE /\ loose = {}
   /\ lock = [m \in Machines |-> None] /\ pc = [p \in Procs |-> "idle"]
   /\ arg = [p \in Procs |-> None] /\ from = [p \in Procs |-> NoSnap]
   /\ calls = Calls /\ crashes = Crashes
@@ -303,6 +303,12 @@ PruneDelete(p) ==
   /\ Done(p)
   /\ UNCHANGED <<link, st, svc, Store, desk, ns, clash>>
 
+\* loose: trees renamed into place (a staged version, the copy) whose
+\* contents are not yet on disk. A reboot drops what is loose: the version
+\* is partial again, the copy torn. Every tree is flushed before its rename
+\* publishes it, so nothing is ever loose.
+Loose(p) == loose
+
 Step(p) ==
   \/ StageUnpack(p) \/ StageRename(p) \/ StageReserve(p)
   \/ ActCheck(p) \/ ActCopy(p) \/ ActSwap(p) \/ ActStart(p) \/ ActHealth(p)
@@ -315,7 +321,7 @@ Status ==
   /\ UNCHANGED host
   /\ statusChanged' = (host' # host)
   /\ UNCHANGED <<ns, lock, pc, arg, from, calls, crashes, bad, orphan, settled, seen,
-                 clash, lateStart>>
+                 clash, lateStart, loose>>
 
 \* The desktop app is installed on the same namespace at any time, even
 \* while a call runs (bounded to fit the state limit: not during a stage or
@@ -332,22 +338,31 @@ DeskStart ==
   /\ desk' = "running"
   /\ UNCHANGED <<dir, link, st, svc, Store>>
 
+\* A reboot loses what was not on disk: a loose version is partial again and
+\* a loose copy is torn. A killed call keeps the page cache.
+Drop ==
+  /\ dir' = [v \in Versions |-> IF v \in loose THEN "partial" ELSE dir[v]]
+  /\ copy' = IF "copy" \in loose THEN "torn" ELSE copy
+  /\ loose' = {}
+
 \* A call is killed, or the machine reboots: the kernel drops the flocks.
 \* After a reboot systemd starts both units and one gets the namespace.
 Crash ==
   /\ crashes > 0 /\ crashes' = crashes - 1
   /\ pc' = [p \in Procs |-> "idle"] /\ lock' = [m \in Machines |-> None] /\ ns' = None
   /\ from' = [p \in Procs |-> NoSnap] /\ arg' = [p \in Procs |-> None]
-  /\ \/ UNCHANGED <<svc, live, desk>>
+  /\ \/ UNCHANGED <<svc, live, desk, dir, copy, loose>>
      \/ \* Reboot; this install's gateway gets the namespace.
         /\ desk' = IF desk = "none" THEN "none" ELSE "stopped"
         /\ svc' = IF live \in Versions THEN [ver |-> link, drained |-> FALSE] ELSE Down
         /\ live' = IF live \in Versions /\ Rank(link) > Rank(live) THEN link ELSE live
+        /\ Drop
      \/ \* Reboot; the desktop gateway gets it.
         /\ desk # "none" /\ desk' = "running" /\ svc' = Down /\ UNCHANGED live
+        /\ Drop
   /\ orphan' = svc'.drained /\ settled' = FALSE /\ seen' = NoSeen
   /\ statusChanged' = FALSE
-  /\ UNCHANGED <<dir, link, st, copy, calls, bad, clash, lateStart>>
+  /\ UNCHANGED <<link, st, calls, bad, clash, lateStart>>
 
 \* orphan: a drain left by a call that died, until something restarts or
 \* reopens the gateway. settled: the last repair answered ok and nothing
@@ -357,7 +372,7 @@ Crash ==
 Next ==
   \/ \E p \in Procs, c \in Commands, v \in Targets:
        Start(p, c, v) /\ seen' = NoSeen /\ statusChanged' = FALSE
-       /\ UNCHANGED <<crashes, bad, orphan>>
+       /\ UNCHANGED <<crashes, bad, orphan, loose>>
   \/ \E p \in Procs:
        /\ Step(p)
        /\ pc[p] \notin {"act.health", "act.back"} => seen' = NoSeen
@@ -366,12 +381,13 @@ Next ==
        /\ settled' = (pc[p] = "repair.fix" /\ Healthy(svc'.ver))
        /\ arg' = IF pc'[p] = "idle" THEN [arg EXCEPT ![p] = None] ELSE arg
        /\ statusChanged' = FALSE
+       /\ loose' = Loose(p)
        /\ UNCHANGED <<calls, crashes, bad, lateStart>>
   \/ Status
   \/ (DeskInstall \/ DeskStart) /\ seen' = NoSeen /\ statusChanged' = FALSE
      /\ settled' = FALSE
      /\ UNCHANGED <<ns, lock, pc, arg, from, calls, crashes, bad, orphan,
-                    clash, lateStart>>
+                    clash, lateStart, loose>>
   \/ Crash
 
 Spec == Init /\ [][Next]_vars
@@ -386,6 +402,7 @@ TypeOK ==
   /\ desk \in {"none", "stopped", "running"}
   /\ lock \in [Machines -> Procs \cup {None}] /\ pc \in [Procs -> Steps]
   /\ ns \in Procs \cup {None}
+  /\ loose \subseteq Versions \cup {"copy"}
 
 \* current, as both the symlink and state.json name it, is fully staged.
 CurrentStaged == dir[link] = "staged" /\ dir[st.cur] = "staged"

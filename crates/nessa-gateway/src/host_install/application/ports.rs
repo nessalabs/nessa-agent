@@ -56,8 +56,6 @@ pub trait HostDisk {
     fn lock_namespace(&self, create: bool) -> Result<Box<dyn Held>, LockRefusal>;
     fn machine_id(&self) -> Result<String, HostFailure>;
     fn desktop_unit_present(&self) -> Result<bool, HostFailure>;
-    fn write_receipt(&self, nonce: &str, receipt: &Value) -> Result<(), HostFailure>;
-    fn latest_receipt(&self) -> Result<Option<Value>, HostFailure>;
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

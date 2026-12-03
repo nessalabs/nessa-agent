@@ -45,7 +45,7 @@ pub use platform::{
 };
 #[cfg(unix)]
 pub use platform::{
-    create_private_directory_path, create_shared_directory_path, verify_shared_directory_file,
+    create_private_directory_path, sync_tree, create_shared_directory_path, verify_shared_directory_file,
 };
 pub use retained_directory::{
     PrivateDirectory, PrivateDirectoryEntries, PrivateDirectoryEntry, PrivateDirectoryTempFile,

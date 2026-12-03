@@ -1,3 +1,4 @@
+use super::audit::{HostAudit, Initiator, Transition};
 use super::ports::{
     GatewayUnit, Held, HostDisk, HostFailure, LockRefusal, Pause, RunningGateway, StageFailure,
     UnitReadiness,
@@ -17,6 +18,9 @@ pub struct HostService<'a> {
     pub unit: &'a dyn GatewayUnit,
     pub gateway: &'a dyn RunningGateway,
     pub pause: &'a dyn Pause,
+    pub audit: &'a dyn HostAudit,
+    pub nonce: &'a str,
+    pub initiator: &'a Initiator,
 }
 
 fn io(failure: HostFailure) -> (Refusal, String) {
@@ -64,6 +68,125 @@ impl HostService<'_> {
         Ok(Call { state, _lock: lock })
     }
 
+    pub fn stage(&self, archive: &Path, sha256: &str, version: &str) -> Outcome {
+        self.audited(
+            "stage",
+            json!({"archive": archive.display().to_string(), "sha256": sha256, "version": version}),
+            |call| self.stage_in(call, archive, sha256, version),
+        )
+    }
+
+    pub fn activate(&self, target: &str) -> Outcome {
+        self.audited("activate", json!({"version": target}), |call| {
+            self.activate_in(call, target)
+        })
+    }
+
+    pub fn repair(&self) -> Outcome {
+        self.audited("repair", json!({}), |call| self.repair_in(call))
+    }
+
+    pub fn drain(&self) -> Outcome {
+        self.audited("drain", json!({}), |call| self.drain_in(call))
+    }
+
+    pub fn reopen(&self) -> Outcome {
+        self.audited("reopen", json!({}), |call| self.reopen_in(call))
+    }
+
+    pub fn prune(&self) -> Outcome {
+        self.audited("prune", json!({}), |call| self.prune_in(call))
+    }
+
+    pub fn uninstall(&self, purge: bool) -> Outcome {
+        self.audited("uninstall", json!({"purge": purge}), |call| {
+            self.uninstall_in(call, purge)
+        })
+    }
+
+    pub fn login_code(&self) -> Outcome {
+        self.audited("login-code", json!({}), |call| self.login_code_in(call))
+    }
+
+    pub fn credential(&self, gateway_id: &str, client: &str) -> Outcome {
+        self.audited(
+            "credential",
+            json!({"gateway": gateway_id, "client": client}),
+            |call| self.credential_in(call, gateway_id, client),
+        )
+    }
+
+    fn audited(
+        &self,
+        operation: &str,
+        arguments: Value,
+        body: impl FnOnce(&Call) -> Outcome,
+    ) -> Outcome {
+        let mut transition = Transition::new(self.nonce, operation, arguments, self.initiator);
+        let call = match self.begin() {
+            Ok(call) => call,
+            Err(refusal) => {
+                let outcome = Err(refusal);
+                transition.outcome(&outcome);
+                return self.kept(&transition, outcome);
+            }
+        };
+        transition.before(self.snapshot());
+        if let Err(failure) = self.audit.keep(self.nonce, &transition.record()) {
+            return Err(refused(
+                Refusal::ReceiptNotKept,
+                format!(
+                    "nothing was changed; the receipt could not be written: {}",
+                    failure.0
+                ),
+            ));
+        }
+        let outcome = body(&call);
+        transition.after(self.snapshot());
+        transition.outcome(&outcome);
+        let outcome = self.kept(&transition, outcome);
+        drop(call);
+        outcome
+    }
+
+    fn kept(&self, transition: &Transition, outcome: Outcome) -> Outcome {
+        match self.audit.keep(self.nonce, &transition.record()) {
+            Ok(()) => outcome,
+            Err(failure) => {
+                let what = match &outcome {
+                    Ok(_) => "the call finished".to_owned(),
+                    Err((refusal, detail)) => {
+                        format!("the call was refused ({}: {detail})", refusal.code())
+                    }
+                };
+                Err(refused(
+                    Refusal::ReceiptNotKept,
+                    format!(
+                        "{what}, but its receipt could not be written: {}",
+                        failure.0
+                    ),
+                ))
+            }
+        }
+    }
+
+    fn snapshot(&self) -> Value {
+        fn read(value: Result<Value, HostFailure>) -> Value {
+            value.unwrap_or_else(|failure| json!({"unreadable": failure.0}))
+        }
+        json!({
+            "state": read(self.disk.state().map(|state| state.map_or(Value::Null, |state| json!({
+                "current": state.current,
+                "previous": state.previous,
+                "pending": state.pending,
+            })))),
+            "link": read(self.disk.link().map(|link| json!(link))),
+            "data": read(self.disk.live().map(|data| data_json(&data))),
+            "copy": read(self.disk.copy().map(|data| data_json(&data))),
+            "versions": read(self.disk.versions().map(|versions| json!(versions))),
+        })
+    }
+
     fn take_namespace(&self, create: bool) -> Result<Box<dyn Held>, (Refusal, String)> {
         self.disk
             .lock_namespace(create)
@@ -95,8 +218,7 @@ impl HostService<'_> {
         Ok(None)
     }
 
-    pub fn stage(&self, archive: &Path, sha256: &str, version: &str) -> Outcome {
-        let call = self.begin()?;
+    fn stage_in(&self, call: &Call, archive: &Path, sha256: &str, version: &str) -> Outcome {
         let name = VersionName::staged(version, sha256)
             .map_err(|error| refused(Refusal::BadBundle, error.to_string()))?;
         let already = self.disk.is_staged(&name).map_err(io)?;
@@ -118,8 +240,7 @@ impl HostService<'_> {
         Ok(json!({"version": name, "alreadyStaged": already}))
     }
 
-    pub fn activate(&self, target: &str) -> Outcome {
-        let call = self.begin()?;
+    fn activate_in(&self, call: &Call, target: &str) -> Outcome {
         let target = VersionName::parse(target)
             .map_err(|error| refused(Refusal::NotReserved, error.to_string()))?;
         let staged = self.disk.is_staged(&target).map_err(io)?;
@@ -217,8 +338,7 @@ impl HostService<'_> {
         self.unit.stop().map_err(io)
     }
 
-    pub fn repair(&self) -> Outcome {
-        let call = self.begin()?;
+    fn repair_in(&self, call: &Call) -> Outcome {
         let link = self.disk.link().map_err(io)?;
         let live = self.disk.live().map_err(io)?;
         let copy_holds_current = self
@@ -276,8 +396,7 @@ impl HostService<'_> {
         }
     }
 
-    pub fn drain(&self) -> Outcome {
-        let _call = self.begin()?;
+    fn drain_in(&self, _call: &Call) -> Outcome {
         match self.gateway.listening().map_err(io)? {
             Some(record) if self.unit.is_active().map_err(io)? => {
                 Ok(json!({"drained": self.gateway.drain(&record).map_err(io)?}))
@@ -286,8 +405,7 @@ impl HostService<'_> {
         }
     }
 
-    pub fn reopen(&self) -> Outcome {
-        let _call = self.begin()?;
+    fn reopen_in(&self, _call: &Call) -> Outcome {
         if let Some(record) = self.gateway.listening().map_err(io)? {
             if self.unit.is_active().map_err(io)? {
                 self.gateway.reopen(&record).map_err(io)?;
@@ -296,8 +414,7 @@ impl HostService<'_> {
         Ok(json!({"reopened": true}))
     }
 
-    pub fn prune(&self) -> Outcome {
-        let call = self.begin()?;
+    fn prune_in(&self, call: &Call) -> Outcome {
         let link = self.disk.link().map_err(io)?;
         let kept = retained_versions(&call.state, link.as_ref());
         let mut removed = Vec::new();
@@ -311,8 +428,7 @@ impl HostService<'_> {
         Ok(json!({"kept": kept, "removed": removed}))
     }
 
-    pub fn uninstall(&self, purge: bool) -> Outcome {
-        let call = self.begin()?;
+    fn uninstall_in(&self, call: &Call, purge: bool) -> Outcome {
         self.unit.uninstall().map_err(io)?;
         if !purge {
             let kept = call.state.unreserved();
@@ -360,9 +476,8 @@ impl HostService<'_> {
             .ok_or_else(|| refused(Refusal::GatewayNotRunning, "the gateway is not answering"))
     }
 
-    pub fn login_code(&self) -> Outcome {
-        let call = self.begin()?;
-        let record = self.serving(&call)?;
+    fn login_code_in(&self, call: &Call) -> Outcome {
+        let record = self.serving(call)?;
         let answer = self.gateway.login_code(&record).map_err(io)?;
         Ok(json!({
             "gatewayId": record.gateway_id,
@@ -372,9 +487,8 @@ impl HostService<'_> {
         }))
     }
 
-    pub fn credential(&self, gateway_id: &str, client: &str) -> Outcome {
-        let call = self.begin()?;
-        let record = self.serving(&call)?;
+    fn credential_in(&self, call: &Call, gateway_id: &str, client: &str) -> Outcome {
+        let record = self.serving(call)?;
         if record.gateway_id != gateway_id {
             return Err(refused(
                 Refusal::WrongGateway,
@@ -382,6 +496,7 @@ impl HostService<'_> {
             ));
         }
         let issued = self.gateway.issue_credential(&record, client).map_err(io)?;
+        let mut revoked = Vec::new();
         for earlier in self
             .gateway
             .client_credentials(&record, client)
@@ -392,11 +507,13 @@ impl HostService<'_> {
             self.gateway
                 .revoke_credential(&record, &earlier)
                 .map_err(io)?;
+            revoked.push(earlier);
         }
         Ok(json!({
             "gatewayId": record.gateway_id,
             "credentialId": issued.credential_id,
             "credential": issued.secret,
+            "revoked": revoked,
         }))
     }
 
@@ -440,7 +557,7 @@ impl HostService<'_> {
             "active": active,
             "serving": serving,
             "listening": record.as_ref().map(listening_json),
-            "lastReceipt": self.disk.latest_receipt().map_err(io)?,
+            "lastReceipt": self.audit.latest().map_err(io)?,
         }))
     }
 }

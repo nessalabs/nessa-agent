@@ -22,6 +22,7 @@ pub enum Refusal {
     DataUnknown,
     GatewayNotRunning,
     IoFailed,
+    ReceiptNotKept,
 }
 
 impl Refusal {
@@ -49,6 +50,7 @@ impl Refusal {
             Self::DataUnknown => "data_unknown",
             Self::GatewayNotRunning => "gateway_not_running",
             Self::IoFailed => "io_failed",
+            Self::ReceiptNotKept => "receipt_not_kept",
         }
     }
 }

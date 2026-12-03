@@ -179,6 +179,26 @@ export const probes = [
   },
   {
     document: install,
+    name: "Rename the cold copy into place before its contents are flushed",
+    expectedRules: ["DataKept"],
+    mutate: (spec) =>
+      spec.replace(
+        "Loose(p) == loose\n",
+        'Loose(p) == IF pc[p] = "act.copy" /\\ copy\' # copy /\\ arg[p] = "v3" THEN loose \\cup {"copy"} ELSE loose\n',
+      ),
+  },
+  {
+    document: install,
+    name: "Rename a staged version into place before its contents are flushed",
+    expectedRules: ["PendingKept"],
+    mutate: (spec) =>
+      spec.replace(
+        "Loose(p) == loose\n",
+        'Loose(p) == IF pc[p] = "stage.rename" THEN loose \\cup {arg[p]} ELSE loose\n',
+      ),
+  },
+  {
+    document: install,
     name: "Reserve the version in pending before it is renamed into place",
     expectedRules: ["PendingKept"],
     mutate: (spec) =>

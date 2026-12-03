@@ -5,7 +5,7 @@ use crate::host_install::entrypoint::arguments::{ServiceAction, ServiceInvocatio
 use crate::host_install::entrypoint::receipt::Receipt;
 #[cfg(target_os = "linux")]
 use crate::host_install::{
-    application::HostDisk,
+    application::Initiator,
     infrastructure::{FileHostDisk, HostPaths, LocalRunningGateway, SleepPause, SystemdUserUnit},
 };
 use std::time::Duration;
@@ -18,30 +18,11 @@ pub(super) fn execute(invocation: ServiceInvocation) -> Result<(), RunError> {
         ignore_hangup();
     }
     let receipt = receipt_for(&invocation);
-    let receipt = if invocation.action.mutates() {
-        let kept = keep_receipt(&invocation, &receipt);
-        receipt.kept_or_flagged(kept)
-    } else {
-        receipt
-    };
     receipt.print(&invocation.nonce)?;
     match receipt.failure() {
         None => Ok(()),
         Some(code) => Err(RunError::ServiceRefused(code.to_owned())),
     }
-}
-
-#[cfg(target_os = "linux")]
-fn keep_receipt(invocation: &ServiceInvocation, receipt: &Receipt) -> Result<(), String> {
-    let home = crate::env::home_folder_from_system().ok_or("HOME is not set")?;
-    FileHostDisk::new(host_paths(&home))
-        .write_receipt(invocation.nonce.as_str(), &receipt.kept())
-        .map_err(|error| error.0)
-}
-
-#[cfg(not(target_os = "linux"))]
-fn keep_receipt(_: &ServiceInvocation, _: &Receipt) -> Result<(), String> {
-    Ok(())
 }
 
 #[cfg(not(target_os = "linux"))]
@@ -71,10 +52,16 @@ fn receipt_for(invocation: &ServiceInvocation) -> Receipt {
     let program = |variable: &str, default: &str| {
         std::env::var_os(variable).unwrap_or_else(|| default.into())
     };
-    let user = std::env::var("USER").unwrap_or_else(|_| {
-        // SAFETY: getuid has no preconditions and cannot fail.
-        unsafe { libc::getuid() }.to_string()
-    });
+    // SAFETY: getuid has no preconditions and cannot fail.
+    let uid = unsafe { libc::getuid() };
+    let user = std::env::var("USER").unwrap_or_else(|_| uid.to_string());
+    let initiator = Initiator {
+        user: user.clone(),
+        uid,
+        from: std::env::var("SSH_CONNECTION")
+            .ok()
+            .and_then(|connection| connection.split_whitespace().next().map(str::to_owned)),
+    };
     let unit = SystemdUserUnit::new(
         program("NESSA_SYSTEMCTL_PROGRAM", "systemctl"),
         program("NESSA_LOGINCTL_PROGRAM", "loginctl"),
@@ -91,6 +78,9 @@ fn receipt_for(invocation: &ServiceInvocation) -> Receipt {
         unit: &unit,
         gateway: &gateway,
         pause: &pause,
+        audit: &disk,
+        nonce: invocation.nonce.as_str(),
+        initiator: &initiator,
     };
     let outcome = match &invocation.action {
         ServiceAction::Stage {

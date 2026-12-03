@@ -219,6 +219,37 @@ step under the flock, and writes its receipt under `~/.nessa/host/receipts/`.
 A call still dies when it is killed or the machine reboots; the kernel then
 drops its flock.
 
+## Receipts record the transition
+
+Every call that can change the host keeps one receipt, `<nonce>.json`, written
+in two steps while it holds `host.lock`:
+
+1. Before its first change: the operation, its arguments, who ran it (user,
+   uid, and the ssh client address when there is one), and the host before
+   (state, link, live data, copy, staged versions).
+2. Before it releases the lock: the outcome (or refusal) and the host after.
+
+A call refused before it gets the lock (`locked`, `shared_home`,
+`desktop_managed`) still keeps a receipt naming what was asked. A receipt
+never holds a secret: the minted credential and the login code are left out,
+and a mint lists the credential ids it revoked. When the first write fails the
+call changes nothing and answers `receipt_not_kept`; when the second fails the
+change stands and the call answers `receipt_not_kept` too, so a receipt is never
+missing in silence. After a crash, the intent alone says which call was cut
+short and what the host looked like before it. The model leaves receipts out
+(they record the steps, they are not one of them); the service tests check
+each part above, a crash at every step included.
+
+## Saved before it is published
+
+A rename makes a tree visible, not saved: a staged version or the cold copy
+written by an unpacker or `cp` may still sit in the page cache when its rename
+lands, and a reboot can leave the name with torn contents. So every tree is
+flushed (each file and directory, children first) before its rename publishes
+it, and the parent directory is flushed after. Removals flush their parent
+too. The model holds this as `loose`: a tree renamed in before it was flushed,
+which a reboot turns back into a partial version or a torn copy.
+
 `nessa host add` also refuses `forwarding_disabled` (a real test forward to
 a unix socket fails, which includes `AllowStreamLocalForwarding no`) and `linger_disabled` (with the `sudo loginctl enable-linger $USER`
 command) before it changes anything; the model leaves them out because they
@@ -417,7 +448,7 @@ guard, which is what shows the rule checks something:
 | `CurrentStaged` | prune keeps whatever the link names | a prune that forgets the link |
 | `StagingKept` | prune and stage share `host.lock` | the same shared-home control (prune runs beside a stage) |
 
-Eighteen negative controls each remove one guard and break their rule: no
+Twenty negative controls each remove one guard and break their rule: no
 `host.lock` on the owning machine, no machine check, an update on a desktop-managed namespace, the desktop gateway
 started while this install's runs, the copy taken without the namespace
 flock, `insufficient_space` that leaves the gateway drained, a prune that
@@ -426,19 +457,20 @@ the namespace, a prune that keeps only current, a commit on any health answer,
 no pending fence, an activate over half-rolled-back data, renaming the copy in
 before pointing current back, a repair that ignores the aside directory and
 provisions a new store, a repair that trusts the symlink, a repair that leaves
-the drain, a status that reopens, and a pending written before the rename.
-Four are bounded to fit the state limit: the second call on the owning
+the drain, a status that reopens, a pending written before the rename, and a staged
+version or a cold copy renamed into place before its contents are flushed.
+Five are bounded to fit the state limit: the second call on the owning
 machine gets past `host.lock` only while an activate waits for health, the
 other machine joins only as a prune at that same moment (the harm in both is
 a second call beside a live update), the desktop-managed control lets
 only an activate through while the desktop gateway runs, and the reopening
 status acts only while an update holds its drain, which is the harm: it takes
-the drain away.
+the drain away, and the unflushed copy is left loose only on the update to v3.
 
 The model makes no progress claim; timing is left to tests. It assumes the
 kernel releases a flock when its holder dies, that `rename(2)` is atomic, and
-that the cold copy appears atomically (copied under a temp name, then
-renamed). Where a call releases the namespace flock and starts its gateway in
+that `fsync` on a file or directory puts it on disk. A tree renamed in before
+it was flushed is modeled as `loose` and torn by a reboot. Where a call releases the namespace flock and starts its gateway in
 one branch (after a failed swap) the model takes the two as one step; the desktop gateway winning in between ends the same way as
 the modeled `namespace_in_use`. repair renames aside and points `current`
 back in one step: with no live data, nothing can start in between. Fresh

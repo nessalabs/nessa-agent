@@ -1,7 +1,9 @@
 #![allow(clippy::disallowed_types)]
 use super::unpack;
 use crate::env::{MissingNamespace, NamespaceLock, NamespaceLockError};
-use crate::host_install::application::{Held, HostDisk, HostFailure, LockRefusal, StageFailure};
+use crate::host_install::application::{
+    Held, HostAudit, HostDisk, HostFailure, LockRefusal, StageFailure,
+};
 use crate::host_install::domain::{Data, HostState, VersionName};
 use fs2::FileExt;
 use serde_json::Value;
@@ -70,7 +72,24 @@ fn private_dir(path: &Path) -> std::io::Result<()> {
 }
 
 fn sync_dir(path: &Path) -> std::io::Result<()> {
-    File::open(path)?.sync_all()
+    nessa_local_storage::sync_directory(path)
+}
+
+fn publish_tree(temporary: &Path, destination: &Path) -> std::io::Result<()> {
+    let parent = destination
+        .parent()
+        .ok_or_else(|| std::io::Error::other("no parent"))?;
+    nessa_local_storage::sync_tree(temporary)?;
+    fs::rename(temporary, destination)?;
+    sync_dir(parent)
+}
+
+fn remove_synced(path: &Path) -> std::io::Result<()> {
+    remove_tree(path)?;
+    match path.parent() {
+        Some(parent) if parent.is_dir() => sync_dir(parent),
+        _ => Ok(()),
+    }
 }
 
 fn write_atomic(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
@@ -222,8 +241,7 @@ impl HostDisk for FileHostDisk {
             .sibling(&format!(".stage-{}", uuid::Uuid::new_v4().simple()));
         private_dir(&temporary).map_err(|error| StageFailure::Io(error.into()))?;
         let unpacked = unpack::unpack(archive, &temporary).and_then(|()| {
-            fs::rename(&temporary, versions.join(version.as_str()))
-                .and_then(|()| sync_dir(&versions))
+            publish_tree(&temporary, &versions.join(version.as_str()))
                 .map_err(|error| StageFailure::Io(error.into()))
         });
         if unpacked.is_err() {
@@ -254,7 +272,9 @@ impl HostDisk for FileHostDisk {
     }
 
     fn remove_version(&self, version: &VersionName) -> Result<(), HostFailure> {
-        Ok(remove_tree(&self.paths.versions().join(version.as_str()))?)
+        Ok(remove_synced(
+            &self.paths.versions().join(version.as_str()),
+        )?)
     }
 
     fn remove_leftovers(&self) -> Result<(), HostFailure> {
@@ -270,7 +290,7 @@ impl HostDisk for FileHostDisk {
                 remove_tree(&entry.path())?;
             }
         }
-        Ok(())
+        Ok(sync_dir(&self.paths.root)?)
     }
 
     fn live(&self) -> Result<Data, HostFailure> {
@@ -319,9 +339,8 @@ impl HostDisk for FileHostDisk {
             let _ = remove_tree(&temporary);
             return Err(HostFailure(format!("cp exited with {status}")));
         }
-        remove_tree(&target)?;
-        fs::rename(&temporary, &target)?;
-        Ok(sync_dir(&self.paths.root)?)
+        remove_synced(&target)?;
+        Ok(publish_tree(&temporary, &target)?)
     }
 
     fn set_live_aside(&self, failed: &str) -> Result<(), HostFailure> {
@@ -336,9 +355,9 @@ impl HostDisk for FileHostDisk {
     }
 
     fn remove_install(&self) -> Result<(), HostFailure> {
-        remove_tree(&self.paths.current())?;
-        remove_tree(&self.paths.versions())?;
-        remove_tree(&self.paths.state())?;
+        remove_synced(&self.paths.current())?;
+        remove_synced(&self.paths.versions())?;
+        remove_synced(&self.paths.state())?;
         self.remove_leftovers()?;
         for entry in fs::read_dir(&self.paths.root)? {
             let entry = entry?;
@@ -348,8 +367,7 @@ impl HostDisk for FileHostDisk {
                 remove_tree(&entry.path())?;
             }
         }
-        remove_tree(&self.paths.data)?;
-        Ok(())
+        Ok(remove_synced(&self.paths.data)?)
     }
 
     fn lock_host(&self) -> Result<Box<dyn Held>, LockRefusal> {
@@ -410,15 +428,24 @@ impl HostDisk for FileHostDisk {
             Err(error) => Err(error.into()),
         }
     }
+}
 
-    fn write_receipt(&self, nonce: &str, receipt: &Value) -> Result<(), HostFailure> {
+impl HostAudit for FileHostDisk {
+    fn keep(&self, nonce: &str, record: &Value) -> Result<(), HostFailure> {
+        let mut stamped = record.clone();
+        if let Some(fields) = stamped.as_object_mut() {
+            let at = nessa_timer::clock::wall_now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map_or(0, |since| since.as_millis() as u64);
+            fields.insert("at".into(), Value::from(at));
+        }
         Ok(write_atomic(
             &self.paths.receipts().join(format!("{nonce}.json")),
-            &serde_json::to_vec(receipt)?,
+            &serde_json::to_vec(&stamped)?,
         )?)
     }
 
-    fn latest_receipt(&self) -> Result<Option<Value>, HostFailure> {
+    fn latest(&self) -> Result<Option<Value>, HostFailure> {
         let entries = match fs::read_dir(self.paths.receipts()) {
             Ok(entries) => entries,
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),

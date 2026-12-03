@@ -191,8 +191,14 @@ try {
     readFileSync(join(home, ".nessa/host/receipts", `${issued.nonce}.json`), "utf8"),
   )
   check(
-    kept.ok && kept.credentialId && !("credential" in kept),
-    "the kept receipt holds no secret",
+    kept.operation === "credential" &&
+      kept.arguments.client === "laptop" &&
+      kept.initiator.user === "nessa-host-test" &&
+      kept.before?.state?.current === first.name &&
+      kept.outcome.ok &&
+      kept.outcome.credentialId === issued.receipt?.credentialId &&
+      !JSON.stringify(kept).includes(issued.receipt?.credential ?? "-"),
+    "the kept receipt records the call and holds no secret",
     kept,
   )
   const wrong = service(
@@ -324,6 +330,16 @@ try {
     back.receipt,
   )
   const purged = service("uninstall", "--purge")
+  const purgeReceipt = JSON.parse(
+    readFileSync(join(home, ".nessa/host/receipts", `${purged.nonce}.json`), "utf8"),
+  )
+  check(
+    purgeReceipt.before?.state?.current === third.name &&
+      purgeReceipt.before.versions.includes(third.name) &&
+      purgeReceipt.after?.state === null,
+    "the purge receipt names the install it removed",
+    purgeReceipt,
+  )
   check(
     purged.receipt?.ok === true && !existsSync(join(home, ".nessa/host/data")),
     "uninstall --purge removes the data",
