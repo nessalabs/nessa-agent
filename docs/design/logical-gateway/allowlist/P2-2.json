@@ -1,0 +1,12 @@
+[
+  {
+    "path": "crates/nessa-sdk/src/infrastructure/session_storage/creation.rs",
+    "rule": "event-stream-tables",
+    "since": "2026-12-03"
+  },
+  {
+    "path": "crates/nessa-sdk/src/infrastructure/session_storage/record.rs",
+    "rule": "event-stream-tables",
+    "since": "2026-12-03"
+  }
+]

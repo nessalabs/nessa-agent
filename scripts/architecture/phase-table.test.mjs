@@ -2,6 +2,7 @@ import assert from "node:assert/strict"
 import { readFileSync } from "node:fs"
 import test from "node:test"
 import {
+  appendOnlyPaths,
   changedFiles,
   dependencyViolations,
   inventoryHits,
@@ -13,7 +14,9 @@ import {
   partitionViolations,
   renderOutcomes,
   stressViolations,
+  titlePhase,
   treeChecks,
+  untitledViolations,
 } from "./phase-table.mjs"
 
 const fixture = (name) =>
@@ -73,7 +76,11 @@ test("check 2: a phase PR stays in its lane, ledgers and its own stubs included"
     "crates/nessa-deployment/src/application/mod.rs",
     "Cargo.toml",
   ]
-  assert.deepEqual(laneViolations(table(), "P2-0", changed), [])
+  const added = new Set(["crates/nessa-deployment/src/application/mod.rs"])
+  assert.deepEqual(laneViolations(table(), "P2-0", changed, { added }), [])
+  assert.deepEqual(laneViolations(table(), "P2-0", changed), [
+    "crates/nessa-deployment/src/application/mod.rs: P2-0 may create this stub for P2-2, not edit it",
+  ])
   assert.deepEqual(
     laneViolations(table(), "P2-0", ["crates/nessa-issues/src/infrastructure/store.rs"]),
     ["crates/nessa-issues/src/infrastructure/store.rs: owned by P2-3, not P2-0"],
@@ -87,6 +94,65 @@ test("check 2: a phase PR stays in its lane, ledgers and its own stubs included"
       "docs/design/logical-gateway/storage-outcomes.md",
     ]),
     [],
+  )
+})
+
+test("check 2: wiring files and crate tests are shared, wiring append-only", () => {
+  const dir = (path) => path === "crates/nessa-auth/src/adapters/local/registry/"
+  const shared = [
+    "crates/nessa-auth/Cargo.toml",
+    "crates/nessa-auth/src/adapters/mod.rs",
+    "crates/nessa-auth/src/lib.rs",
+    "crates/nessa-auth/src/adapters/local/registry.rs",
+    "crates/nessa-auth/tests/registry.rs",
+  ]
+  assert.deepEqual(laneViolations(table(), "P2-3", shared, { present: dir }), [])
+  assert.deepEqual(
+    appendOnlyPaths(table(), "P2-3", shared, dir),
+    shared.filter((path) => !path.includes("/tests/")),
+  )
+  assert.deepEqual(
+    laneViolations(table(), "P2-3", ["crates/nessa-auth/src/adapters/local/registry.rs"]),
+    ["crates/nessa-auth/src/adapters/local/registry.rs: owned by no phase, not P2-3"],
+  )
+})
+
+test("check 2: another phase's outcome file may change only in its site lines", () => {
+  const path = "docs/design/logical-gateway/outcomes/P2-2.json"
+  const sites =
+    '@@ -4 +4 @@\n-      "crates/a/src/old.rs",\n+      "crates/a/src/new.rs",\n'
+  const note = '@@ -9 +9 @@\n-    "note": "a"\n+    "note": "b"\n'
+  assert.deepEqual(
+    laneViolations(table(), "P2-3", [path], { patches: new Map([[path, sites]]) }),
+    [],
+  )
+  assert.equal(
+    laneViolations(table(), "P2-3", [path], { patches: new Map([[path, note]]) }).length,
+    1,
+  )
+})
+
+test("an untitled pull request may not touch what only a phase creates", () => {
+  assert.equal(titlePhase("P2-3: every other store"), "P2-3")
+  assert.equal(titlePhase("Fix AP2-3x"), null)
+  assert.deepEqual(untitledViolations(table(), ["src/desktop/app.tsx"]), [])
+  assert.match(
+    untitledViolations(table(), ["crates/nessa-deployment/src/application/lease.rs"])[0],
+    /P2-2/,
+  )
+  assert.match(
+    untitledViolations(table(), ["docs/design/logical-gateway/allowlist/P2-3.json"])[0],
+    /P2-3/,
+  )
+})
+
+test("check 1: a path nested in another phase's entry needs the phases ordered", () => {
+  const broken = table()
+  broken.phases["P2-1"].repository = "nessalabs/nessa-agent"
+  broken.phases["P2-1"].creates = ["crates/nessa-deployment/src/domain/extra.rs"]
+  assert.match(
+    partitionViolations(broken, everything).join("\n"),
+    /P2-1 claims a path inside crates\/nessa-deployment\/src\/domain\/ of P2-0, and neither phase consumes the other/,
   )
 })
 
@@ -123,7 +189,7 @@ test("check 3: a removed line is caught even when it starts with dashes", () => 
     ["docs/adr/README.md", fixture("dash-line-removed.patch")],
   ])
   assert.deepEqual(failures, [
-    'docs/adr/README.md: a ledger file only grows; "--- a page break" was removed or changed',
+    'docs/adr/README.md: an append-only file only grows; "--- a page break" was removed or changed',
   ])
 })
 
@@ -249,12 +315,14 @@ test("check 5: a store, boot loop or process-local map needs an outcome row", ()
   ])
 })
 
-test("check 5: a phase's own rows must name sites that exist; other phases' rows are not its concern", () => {
-  const gone = () => false
-  assert.deepEqual(inventoryViolations(table(), new Map(), gone), [])
-  assert.deepEqual(inventoryViolations(table(), new Map(), gone, "P2-3"), [
-    "outcome S10: crates/nessa-issues/src/infrastructure/store.rs does not exist",
-  ])
+test("check 5: every outcome row names sites that exist", () => {
+  const gone = (path) =>
+    path !== "crates/nessa-sdk/src/infrastructure/session_storage/record.rs"
+  assert.deepEqual(inventoryViolations(table(), new Map(), everything), [])
+  assert.deepEqual(
+    inventoryViolations(table(), new Map(), (path) => !gone(path)),
+    ["outcome S10: crates/nessa-issues/src/infrastructure/store.rs does not exist"],
+  )
 })
 
 test("outcome rows are ordered by group, then number, then suffix", () => {

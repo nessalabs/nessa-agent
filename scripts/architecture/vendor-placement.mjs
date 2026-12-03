@@ -14,90 +14,42 @@ export const VENDOR_CRATES = [
   "e2b",
 ]
 
-export const ADAPTER_CRATES = ["nessa-local-database"]
+export const ADAPTER_METADATA =
+  /^\[package\.metadata\.nessa\][^[]*^\s*adapter\s*=\s*true\s*$/m
 
-export const ADAPTER_CRATE_ALIASES = ["nessa_local_database"]
+export function adapterCrates(manifests) {
+  const crates = []
+  for (const [path, manifest] of manifests) {
+    const root = crateRoot(normalizedPath(path))
+    if (root && ADAPTER_METADATA.test(manifest)) crates.push(root)
+  }
+  return crates.sort()
+}
 
 export const EVENT_STREAM_TABLES = /\bevent_(?:records|streams|stream_names)\b/
-
-export const ALLOWLIST = [
-  {
-    path: "crates/nessa-gateway/src/core/error.rs",
-    rule: "vendor",
-    phase: "P2-3",
-    since: "2026-12-03",
-  },
-  {
-    path: "crates/nessa-gateway/src/github_relay/application/ports.rs",
-    rule: "vendor",
-    phase: "P2-3",
-    since: "2026-12-03",
-  },
-  {
-    path: "crates/nessa-sdk/src/infrastructure/session_storage/creation.rs",
-    rule: "event-stream-tables",
-    phase: "P2-2",
-    since: "2026-12-03",
-  },
-  {
-    path: "crates/nessa-sdk/src/infrastructure/session_storage/record.rs",
-    rule: "event-stream-tables",
-    phase: "P2-2",
-    since: "2026-12-03",
-  },
-  {
-    path: "crates/nessa-backup/src/infrastructure/snapshot.rs",
-    rule: "event-stream-tables",
-    phase: "P2-3",
-    since: "2026-12-03",
-  },
-  {
-    path: "crates/nessa-backup/src/infrastructure/quarantine.rs",
-    rule: "event-stream-tables",
-    phase: "P2-3",
-    since: "2026-12-03",
-  },
-  {
-    path: "crates/nessa-server/src/composition/serving_restore.rs",
-    rule: "event-stream-tables",
-    phase: "P2-3",
-    since: "2026-12-03",
-  },
-  {
-    path: "crates/nessa-server/src/composition/serving_restore.rs",
-    rule: "foreign-schema",
-    phase: "P2-3",
-    since: "2026-12-03",
-  },
-  {
-    path: "crates/nessa-server/src/composition/stress_restore.rs",
-    rule: "foreign-schema",
-    phase: "P2-3",
-    since: "2026-12-03",
-  },
-]
-
-const PHASES = new Set(["P2-1", "P2-2", "P2-3", "P2-4", "P2-5", "P2-6", "P2-H"])
 
 function crateRoot(path) {
   const match = /^(crates\/[^/]+|src-tauri)\//.exec(path)
   return match ? match[1] : null
 }
 
-export function adapterPath(path) {
+export function adapterPath(path, adapters = []) {
   path = normalizedPath(path)
   const root = crateRoot(path)
-  if (root && ADAPTER_CRATES.includes(root.replace(/^crates\//, ""))) return true
+  if (root && adapters.includes(root)) return true
   if (path.startsWith("crates/nessa-server/src/composition/")) return true
   if (/\/(?:domain|application)(?:\/|\.rs$)/.test(path)) return false
   return /\/(?:adapters|infrastructure)(?:\/|\.rs$)/.test(path)
 }
 
-const vendorNames = [...VENDOR_CRATES, ...ADAPTER_CRATE_ALIASES].join("|")
-const vendorUse = new RegExp(
-  `(?:^|[^A-Za-z0-9_:])(?:::)?(${vendorNames})\\s*::|\\buse\\s+(?:::)?(${vendorNames})\\b|\\bextern\\s+crate\\s+(${vendorNames})\\b`,
-  "gm",
-)
+const aliases = (adapters) =>
+  adapters.map((root) => root.replace(/^crates\//, "").replaceAll("-", "_"))
+const vendorNames = (adapters) => [...VENDOR_CRATES, ...aliases(adapters)].join("|")
+const vendorUse = (adapters) =>
+  new RegExp(
+    `(?:^|[^A-Za-z0-9_:])(?:::)?(${vendorNames(adapters)})\\s*::|\\buse\\s+(?:::)?(${vendorNames(adapters)})\\b|\\bextern\\s+crate\\s+(${vendorNames(adapters)})\\b`,
+    "gm",
+  )
 const sqlInclude =
   /include_(?:str|bytes)!\s*[([{]\s*(?:"([^"]+\.sql)"|r(#*)"([^"]+\.sql)"\2)\s*[)\]}]/g
 
@@ -105,12 +57,12 @@ function lineOf(source, index) {
   return source.slice(0, index).split("\n").length
 }
 
-export function vendorPlacementViolations(path, source) {
+export function vendorPlacementViolations(path, source, adapters = []) {
   path = normalizedPath(path)
   const violations = []
-  if (!adapterPath(path)) {
+  if (!adapterPath(path, adapters)) {
     const masked = maskRustNonCode(source)
-    for (const match of masked.matchAll(vendorUse)) {
+    for (const match of masked.matchAll(vendorUse(adapters))) {
       const name = match[1] ?? match[2] ?? match[3]
       violations.push({
         path,
@@ -145,12 +97,11 @@ export function vendorPlacementViolations(path, source) {
   return violations
 }
 
-const vendorPackage = new RegExp(`^(?:${vendorNames})$`)
-
-export function cargoRenameViolations(path, manifest) {
+export function cargoRenameViolations(path, manifest, adapters = []) {
   path = normalizedPath(path)
   const root = crateRoot(path)
-  if (root && ADAPTER_CRATES.includes(root.replace(/^crates\//, ""))) return []
+  if (root && adapters.includes(root)) return []
+  const vendorPackage = new RegExp(`^(?:${vendorNames(adapters)})$`)
   const violations = []
   for (const match of manifest.matchAll(/\bpackage\s*=\s*["']([^"']+)["']/g)) {
     const name = match[1].replaceAll("-", "_")
@@ -172,22 +123,35 @@ export function allowlistViolations(allowlist, today) {
     const key = `${entry.path} ${entry.rule}`
     if (seen.has(key)) failures.push(`${entry.path}: allowlist lists ${entry.rule} twice`)
     seen.add(key)
-    if (!PHASES.has(entry.phase))
-      failures.push(`${entry.path}: allowlist entry must name the phase that removes it`)
+    if (!/^P2-[1-6H]$/.test(entry.phase ?? ""))
+      failures.push(
+        `${entry.path}: allowlist entry must sit in the file of the phase that removes it`,
+      )
     if (!/^\d{4}-\d{2}-\d{2}$/.test(entry.since ?? "") || entry.since > today)
       failures.push(`${entry.path}: allowlist entry needs the date it was added`)
   }
   return failures
 }
 
+export function addedAllowlistEntries(before, after) {
+  const keys = new Set(before.map((entry) => `${entry.path} ${entry.rule}`))
+  return after
+    .filter((entry) => !keys.has(`${entry.path} ${entry.rule}`))
+    .map(
+      (entry) =>
+        `${entry.path}: a ${entry.rule} allowlist entry was added; the allowlist only shrinks (ADR 1705)`,
+    )
+}
+
 export function vendorPlacementFailures(files, allowlist, today, manifests = new Map()) {
+  const adapters = adapterCrates(manifests)
   const failures = allowlistViolations(allowlist, today)
   const allowed = new Map(
     allowlist.map((entry) => [`${entry.path} ${entry.rule}`, entry]),
   )
   const used = new Set()
   for (const [path, source] of files) {
-    for (const violation of vendorPlacementViolations(path, source)) {
+    for (const violation of vendorPlacementViolations(path, source, adapters)) {
       const key = `${violation.path} ${violation.rule}`
       if (allowed.has(key)) {
         used.add(key)
@@ -197,7 +161,7 @@ export function vendorPlacementFailures(files, allowlist, today, manifests = new
     }
   }
   for (const [path, manifest] of manifests)
-    for (const violation of cargoRenameViolations(path, manifest))
+    for (const violation of cargoRenameViolations(path, manifest, adapters))
       failures.push(`${violation.path}:${violation.line}: ${violation.message}`)
   for (const [key, entry] of allowed)
     if (!used.has(key))

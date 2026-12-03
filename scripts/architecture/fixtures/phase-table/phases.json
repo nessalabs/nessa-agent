@@ -27,7 +27,10 @@
     "P2-2": {
       "title": "Leader",
       "repository": "nessalabs/nessa-agent",
-      "owns": ["crates/nessa-sdk/src/infrastructure/session_storage/record.rs"],
+      "owns": [
+        "crates/nessa-sdk/src/infrastructure/session_storage/record.rs",
+        "docs/design/logical-gateway/outcomes/P2-2.json"
+      ],
       "creates": ["crates/nessa-deployment/src/application/", "crates/nessa-postgres/"],
       "stubs": ["crates/nessa-server/src/composition/stores/issues.rs"],
       "consumes": ["P2-0", "P2-1"],
@@ -39,7 +42,8 @@
       "repository": "nessalabs/nessa-agent",
       "owns": [
         "crates/nessa-issues/src/infrastructure/store.rs",
-        "crates/nessa-conversation/src/application/"
+        "crates/nessa-conversation/src/application/",
+        "docs/design/logical-gateway/allowlist/P2-3.json"
       ],
       "creates": ["crates/nessa-server/src/composition/stores/issues.rs"],
       "stubs": [],

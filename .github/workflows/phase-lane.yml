@@ -1,0 +1,29 @@
+# Enterprise piece 2 (ADR 1705) is built in phases P2-0 to P2-H, each owning
+# the files listed in docs/design/logical-gateway/phases.json. A phase pull
+# request names its phase in its title, such as "P2-3: ...": its diff must
+# stay in that phase's lane, append-only files only grow and allowlists only
+# shrink. A pull request without a phase in its title may not change files
+# only a phase creates or the phase-table data. A title edit reruns the check.
+name: Piece-2 phase lane
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, edited]
+permissions:
+  contents: read
+jobs:
+  lane:
+    name: Check the piece-2 phase lane
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Check the piece-2 phase lane
+        env:
+          TITLE: ${{ github.event.pull_request.title }}
+        run: node scripts/architecture/phase-table.mjs --title "$TITLE" --base HEAD^1

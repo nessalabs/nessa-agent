@@ -46,6 +46,7 @@
         "scripts/architecture/vendor-placement.test.mjs",
         "scripts/architecture/fixtures/vendor-placement/",
         "protocol/product/v1.json",
+        ".github/workflows/phase-lane.yml",
         "crates/nessa-protocol/src/product/generated.rs",
         "packages/nessa-client/src/generated/product.ts",
         "packages/nessa-client/src/generated/product-shapes.ts"
@@ -58,7 +59,9 @@
         "docs/design/logical-gateway/outcomes/P2-4.json",
         "docs/design/logical-gateway/outcomes/P2-5.json",
         "docs/design/logical-gateway/outcomes/P2-6.json",
-        "docs/design/logical-gateway/outcomes/P2-H.json"
+        "docs/design/logical-gateway/outcomes/P2-H.json",
+        "docs/design/logical-gateway/allowlist/P2-2.json",
+        "docs/design/logical-gateway/allowlist/P2-3.json"
       ],
       "consumes": [],
       "provides": ["CellId", "DeploymentId", "ReplicaId", "Epoch"],
@@ -133,7 +136,8 @@
         "packages/nessa-client/src/application/managed-session.ts",
         "packages/nessa-client/src/application/connection-closed-error.ts",
         "verification/desktop/scripts/lib/stress-shared.mjs",
-        "docs/design/logical-gateway/outcomes/P2-2.json"
+        "docs/design/logical-gateway/outcomes/P2-2.json",
+        "docs/design/logical-gateway/allowlist/P2-2.json"
       ],
       "creates": [
         "crates/nessa-postgres/",
@@ -244,7 +248,8 @@
         "crates/nessa-server/src/composition/serving_restore.rs",
         "crates/nessa-server/src/composition/stress_restore.rs",
         "crates/nessa-server/src/composition/restore_command.rs",
-        "docs/design/logical-gateway/outcomes/P2-3.json"
+        "docs/design/logical-gateway/outcomes/P2-3.json",
+        "docs/design/logical-gateway/allowlist/P2-3.json"
       ],
       "creates": [
         "crates/nessa-conversation/src/infrastructure/postgres/",
@@ -261,7 +266,10 @@
         "verification/desktop/scripts/stress-steps/attachmentGcVsHold.mjs",
         "verification/desktop/scripts/stress-steps/ownerTransferVsCreate.mjs"
       ],
-      "stubs": [],
+      "stubs": [
+        "crates/nessa-conversation/src/application/ports/usage.rs",
+        "crates/nessa-conversation/src/infrastructure/store/usage_ledger.rs"
+      ],
       "consumes": ["P2-2", "P2-1"],
       "provides": [
         "ConversationStore",

@@ -292,10 +292,6 @@ jobs:
       # before the aggregate runs.
       - uses: taiki-e/install-action@just
       - run: pnpm frontend:check
-      # A piece-2 phase PR (ADR 1705) names its phase in its title, such as
-      # "P2-3: ...". Its changed files must stay in that phase's lane in
-      # docs/design/logical-gateway/phases.json, ledgers only grow, and its
-      # stress steps exist.
       - name: Test cloud startup fixtures
         if: ${{ !cancelled() }}
         run: pnpm scripts:cloud:test
@@ -1178,27 +1174,6 @@ jobs:
       contents: read
       pull-requests: read
     steps:
-      - id: phase
-        env:
-          TITLE: ${{ github.event.pull_request.title }}
-        run: |
-          set -euo pipefail
-          phase=$(printf '%s' "$TITLE" | grep -oE '(^|[^A-Za-z0-9])P2-[0-6H]([^A-Za-z0-9]|$)' | grep -oE 'P2-[0-6H]' | head -n 1 || true)
-          echo "phase=${phase}" >> "$GITHUB_OUTPUT"
-          [ -n "$phase" ] || echo "Not a piece-2 phase pull request."
-      - uses: actions/checkout@v4
-        if: ${{ steps.phase.outputs.phase != '' }}
-        with:
-          fetch-depth: 2
-      - uses: actions/setup-node@v4
-        if: ${{ steps.phase.outputs.phase != '' }}
-        with:
-          node-version: 24
-      - name: Check the piece-2 phase lane
-        if: ${{ steps.phase.outputs.phase != '' }}
-        env:
-          PHASE: ${{ steps.phase.outputs.phase }}
-        run: node scripts/architecture/phase-table.mjs --phase "$PHASE" --base HEAD^1
       - id: scope
         env:
           GH_TOKEN: ${{ github.token }}

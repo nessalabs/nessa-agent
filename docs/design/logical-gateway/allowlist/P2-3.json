@@ -1,0 +1,37 @@
+[
+  {
+    "path": "crates/nessa-gateway/src/core/error.rs",
+    "rule": "vendor",
+    "since": "2026-12-03"
+  },
+  {
+    "path": "crates/nessa-gateway/src/github_relay/application/ports.rs",
+    "rule": "vendor",
+    "since": "2026-12-03"
+  },
+  {
+    "path": "crates/nessa-backup/src/infrastructure/snapshot.rs",
+    "rule": "event-stream-tables",
+    "since": "2026-12-03"
+  },
+  {
+    "path": "crates/nessa-backup/src/infrastructure/quarantine.rs",
+    "rule": "event-stream-tables",
+    "since": "2026-12-03"
+  },
+  {
+    "path": "crates/nessa-server/src/composition/serving_restore.rs",
+    "rule": "event-stream-tables",
+    "since": "2026-12-03"
+  },
+  {
+    "path": "crates/nessa-server/src/composition/serving_restore.rs",
+    "rule": "foreign-schema",
+    "since": "2026-12-03"
+  },
+  {
+    "path": "crates/nessa-server/src/composition/stress_restore.rs",
+    "rule": "foreign-schema",
+    "since": "2026-12-03"
+  }
+]

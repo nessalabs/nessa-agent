@@ -1,9 +1,11 @@
 import { existsSync, readFileSync, readdirSync } from "node:fs"
 import { join } from "node:path"
-import { ALLOWLIST, vendorPlacementFailures } from "./vendor-placement.mjs"
+import { vendorPlacementFailures } from "./vendor-placement.mjs"
 import { treeChecks } from "./phase-table.mjs"
 
-function crateManifests(root) {
+export const ALLOWLIST_DIR = "docs/design/logical-gateway/allowlist"
+
+export function crateManifests(root) {
   const manifests = new Map()
   const dirs = [
     ...readdirSync(join(root, "crates")).map((name) => `crates/${name}`),
@@ -17,13 +19,33 @@ function crateManifests(root) {
   return manifests
 }
 
+export function allowlistOf(phase, text) {
+  return JSON.parse(text).map((entry) => ({ ...entry, phase }))
+}
+
+export function loadAllowlist(root) {
+  const dir = join(root, ALLOWLIST_DIR)
+  if (!existsSync(dir)) return []
+  return readdirSync(dir)
+    .filter((name) => name.endsWith(".json"))
+    .sort()
+    .flatMap((name) =>
+      allowlistOf(name.replace(/\.json$/, ""), readFileSync(join(dir, name), "utf8")),
+    )
+}
+
 export function logicalGatewayFailures(
   root,
   rustSources,
   today = new Date().toISOString().slice(0, 10),
 ) {
   return [
-    ...vendorPlacementFailures(rustSources, ALLOWLIST, today, crateManifests(root)),
+    ...vendorPlacementFailures(
+      rustSources,
+      loadAllowlist(root),
+      today,
+      crateManifests(root),
+    ),
     ...treeChecks(root).failures,
   ]
 }

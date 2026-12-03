@@ -3,6 +3,7 @@ import { existsSync, readFileSync, readdirSync, statSync } from "node:fs"
 import { dirname, join, relative } from "node:path"
 import { fileURLToPath, pathToFileURL } from "node:url"
 import { maskRustNonCode, normalizedPath } from "./rust-boundaries.mjs"
+import { addedAllowlistEntries } from "./vendor-placement.mjs"
 
 export const HOME = "nessalabs/nessa-agent"
 export const OUTCOMES = new Set(["port", "leader", "replica", "disabled", "client"])
@@ -61,6 +62,17 @@ export function partitionViolations(table, present) {
           `${entry}: a ledger file is append-only and owned by no phase (${phase})`,
         )
     }
+    for (const entry of [...row.owns, ...row.creates])
+      for (const outer of claims(table, entry).filter(
+        (claim) => claim.entry !== entry && claim.phase !== phase,
+      ))
+        if (
+          !consumedBy(table, phase).has(outer.phase) &&
+          !consumedBy(table, outer.phase).has(phase)
+        )
+          failures.push(
+            `${entry}: ${phase} claims a path inside ${outer.entry} of ${outer.phase}, and neither phase consumes the other`,
+          )
     for (const entry of row.owns)
       if (!present(entry))
         failures.push(
@@ -79,21 +91,80 @@ export function partitionViolations(table, present) {
   return failures
 }
 
-export function laneViolations(table, phase, changed) {
+export const OUTCOME_DIR = "docs/design/logical-gateway/outcomes"
+export const ALLOWLIST_DIR = "docs/design/logical-gateway/allowlist"
+export const TABLE = "docs/design/logical-gateway/phases.json"
+
+export function wiringPath(path, present = () => false) {
+  if (/^crates\/[^/]+\/Cargo\.toml$/.test(path)) return true
+  if (/^crates\/[^/]+\/src\/(?:.+\/)?(?:mod|lib|main)\.rs$/.test(path)) return true
+  return /^crates\/.+\.rs$/.test(path) && present(`${path.slice(0, -3)}/`)
+}
+
+export const crateTestPath = (path) => /^crates\/[^/]+\/tests\//.test(path)
+
+const siteLine = (line) => /^\s*"crates\/[^"]+",?\s*$/.test(line)
+
+export function siteOnlyEdit(patch) {
+  if (patch === null || patch === undefined) return false
+  const { removed, added } = patchLines(patch)
+  return removed.length + added.length > 0 && [...removed, ...added].every(siteLine)
+}
+
+export function laneViolations(table, phase, changed, context = {}) {
   const row = table.phases[phase]
   if (!row) return [`unknown phase ${phase}`]
+  const added = context.added ?? new Set()
+  const patches = context.patches ?? new Map()
+  const present = context.present ?? (() => false)
   const failures = []
   for (const path of changed) {
     if (table.ledgers.includes(path)) continue
     if (table.generated?.includes(path)) continue
-    if (row.stubs.includes(path)) continue
     const owner = ownerOf(table, path)
     if (owner === phase) continue
+    if (row.stubs.includes(path)) {
+      if (added.has(path)) continue
+      failures.push(`${path}: ${phase} may create this stub for ${owner}, not edit it`)
+      continue
+    }
+    if (wiringPath(path, present) || crateTestPath(path)) continue
+    if (path.startsWith(`${OUTCOME_DIR}/`) && siteOnlyEdit(patches.get(path))) continue
     failures.push(
       `${path}: ${owner ? `owned by ${owner}` : "owned by no phase"}, not ${phase}`,
     )
   }
   return failures
+}
+
+export function appendOnlyPaths(table, phase, changed, present = () => false) {
+  return changed.filter(
+    (path) =>
+      table.ledgers.includes(path) ||
+      (wiringPath(path, present) && ownerOf(table, path) !== phase),
+  )
+}
+
+export function phaseData(table, path) {
+  if (path === TABLE) return "P2-0"
+  if (path.startsWith(`${OUTCOME_DIR}/`) || path.startsWith(`${ALLOWLIST_DIR}/`))
+    return ownerOf(table, path) ?? "P2-0"
+  for (const [phase, row] of Object.entries(table.phases))
+    if (row.repository === HOME && row.creates.some((entry) => covers(entry, path)))
+      return ownerOf(table, path)
+  return null
+}
+
+export function titlePhase(title) {
+  return /(?:^|[^A-Za-z0-9])(P2-[0-6H])(?:[^A-Za-z0-9]|$)/.exec(title ?? "")?.[1] ?? null
+}
+
+export function untitledViolations(table, changed) {
+  const named = new Set(changed.map((path) => phaseData(table, path)).filter(Boolean))
+  return [...named].map(
+    (phase) =>
+      `this pull request changes files only ${phase} creates or phase-table data; name the phase in its title, such as "${phase}: ..."`,
+  )
 }
 
 export function patchLines(patch) {
@@ -138,10 +209,10 @@ const memberPattern = /["'](crates\/[^"']+)["']/g
 const members = (lines) =>
   new Set(lines.flatMap((line) => [...line.matchAll(memberPattern)].map((m) => m[1])))
 
-export function ledgerViolations(table, phase, patches) {
+export function ledgerViolations(table, phase, patches, appendOnly = table.ledgers) {
   const failures = []
   for (const [path, patch] of patches) {
-    if (!table.ledgers.includes(path)) continue
+    if (!appendOnly.includes(path)) continue
     if (patch === null) {
       failures.push(`${path}: a ledger file is append-only; its diff could not be read`)
       continue
@@ -161,7 +232,7 @@ export function ledgerViolations(table, phase, patches) {
         !take(line, inlineListGrows)
       )
         failures.push(
-          `${path}: a ledger file only grows; "${line.trim()}" was removed or changed`,
+          `${path}: an append-only file only grows; "${line.trim()}" was removed or changed`,
         )
     if (path !== "Cargo.toml") continue
     const before = members(removed)
@@ -241,14 +312,14 @@ export function inventoryHits(path, source) {
   return kinds
 }
 
-export function inventoryViolations(table, sources, present, phase = null) {
+export function inventoryViolations(table, sources, present) {
   const failures = []
   const sited = new Set()
   const ids = new Set()
   for (const row of table.outcomes) {
     if (ids.has(row.id)) failures.push(`outcome ${row.id}: listed twice`)
     ids.add(row.id)
-    const checked = (row.repository ?? HOME) === HOME && phase && row.home === phase
+    const checked = (row.repository ?? HOME) === HOME
     for (const site of row.sites) {
       sited.add(site)
       if (checked && !present(site))
@@ -351,8 +422,6 @@ function rustSources(root) {
   return files
 }
 
-export const TABLE = "docs/design/logical-gateway/phases.json"
-export const OUTCOME_DIR = "docs/design/logical-gateway/outcomes"
 export const OUTCOME_PAGE = "docs/design/logical-gateway/storage-outcomes.md"
 
 export function loadTable(root) {
@@ -382,12 +451,12 @@ export function outcomeOrder(a, b) {
   return 0
 }
 
-export function treeChecks(root, phase = null) {
+export function treeChecks(root) {
   const table = loadTable(root)
   const present = (entry) => existsSync(join(root, entry))
   const failures = [
     ...partitionViolations(table, present),
-    ...inventoryViolations(table, rustSources(root), present, phase),
+    ...inventoryViolations(table, rustSources(root), present),
     ...stressViolations(table, null, () => true),
   ]
   const page = join(root, OUTCOME_PAGE)
@@ -432,28 +501,75 @@ export function changedFiles(nameStatus) {
 const git = (root, args) =>
   execFileSync("git", args, { cwd: root, encoding: "utf8", maxBuffer: 1 << 28 })
 
-export function phaseChecks(root, phase, base) {
-  const { table, failures } = treeChecks(root, phase)
+function diffOf(root, base) {
   const files = changedFiles(git(root, ["diff", "--name-status", "-M", base, "HEAD"]))
-  const changed = files.flatMap((file) => file.paths)
-  const added = new Set(
-    files.filter((file) => file.status === "A").map((file) => file.paths[0]),
+  return {
+    changed: files.flatMap((file) => file.paths),
+    added: new Set(
+      files.filter((file) => file.status === "A").map((file) => file.paths[0]),
+    ),
+  }
+}
+
+const shownAt = (root, ref, path) => {
+  try {
+    return git(root, ["show", `${ref}:${path}`])
+  } catch {
+    return "[]"
+  }
+}
+
+export function phaseChecks(root, phase, base) {
+  const { table, failures } = treeChecks(root)
+  const { changed, added } = diffOf(root, base)
+  const present = (entry) => existsSync(join(root, entry))
+  const appendOnly = appendOnlyPaths(table, phase, changed, present)
+  const patches = new Map(
+    changed
+      .filter(
+        (path) =>
+          appendOnly.includes(path) ||
+          (path.startsWith(`${OUTCOME_DIR}/`) && ownerOf(table, path) !== phase),
+      )
+      .filter((path) => present(path) || !added.has(path))
+      .map((path) => [
+        path,
+        git(root, ["diff", "--unified=0", base, "HEAD", "--", path]),
+      ]),
   )
-  const patches = changed
-    .filter((path) => table.ledgers.includes(path))
-    .map((path) => [path, git(root, ["diff", "--unified=0", base, "HEAD", "--", path])])
+  const shrinks = changed
+    .filter(
+      (path) => path.startsWith(`${ALLOWLIST_DIR}/`) && present(path) && !added.has(path),
+    )
+    .flatMap((path) =>
+      addedAllowlistEntries(
+        JSON.parse(shownAt(root, base, path)),
+        JSON.parse(readFileSync(join(root, path), "utf8")),
+      ),
+    )
   const packages = cratePackages(root)
   const onMain = new Set(
     packages.map((pkg) => pkg.dir).filter((dir) => !added.has(`${dir}/Cargo.toml`)),
   )
   return [
     ...failures,
-    ...laneViolations(table, phase, changed),
-    ...ledgerViolations(table, phase, patches),
+    ...laneViolations(table, phase, changed, { added, patches, present }),
+    ...ledgerViolations(table, phase, [...patches], appendOnly),
+    ...shrinks,
     ...dependencyViolations(table, phase, packages, onMain),
     ...stressViolations(table, phase, (step) => stepExists(root, step)),
   ]
 }
+
+export function pullRequestChecks(root, title, base) {
+  const phase = titlePhase(title)
+  if (phase) return { phase, failures: phaseChecks(root, phase, base) }
+  const { changed } = diffOf(root, base)
+  return { phase, failures: untitledViolations(loadTable(root), changed) }
+}
+
+const option = (args, name) =>
+  args.includes(name) ? (args[args.indexOf(name) + 1] ?? null) : undefined
 
 async function main() {
   const root = join(dirname(fileURLToPath(import.meta.url)), "../..")
@@ -463,21 +579,30 @@ async function main() {
     writeFileSync(join(root, OUTCOME_PAGE), renderOutcomes(loadTable(root)))
     return 0
   }
-  const phase = args.includes("--phase") ? args[args.indexOf("--phase") + 1] : null
-  const base = args.includes("--base") ? args[args.indexOf("--base") + 1] : "HEAD^1"
-  if (!phase || !base) {
+  const base = option(args, "--base") ?? "HEAD^1"
+  const phase = option(args, "--phase")
+  const title = option(args, "--title")
+  if (
+    (phase === undefined) === (title === undefined) ||
+    phase === null ||
+    title === null
+  ) {
     console.error(
-      "usage: node scripts/architecture/phase-table.mjs --write-outcomes | --phase P2-n [--base <git ref>, default HEAD^1]",
+      "usage: node scripts/architecture/phase-table.mjs --write-outcomes | --phase P2-n | --title <pull request title> [--base <git ref>, default HEAD^1]",
     )
     return 2
   }
-  const failures = phaseChecks(root, phase, base)
-  if (failures.length) {
-    console.error(`phase ${phase} check failed:\n`)
-    for (const line of failures) console.error(`  ${line}`)
+  const result =
+    phase !== undefined
+      ? { phase, failures: phaseChecks(root, phase, base) }
+      : pullRequestChecks(root, title, base)
+  const name = result.phase ? `phase ${result.phase}` : "piece-2 lane"
+  if (result.failures.length) {
+    console.error(`${name} check failed:\n`)
+    for (const line of result.failures) console.error(`  ${line}`)
     return 1
   }
-  console.log(`phase ${phase} check passed`)
+  console.log(`${name} check passed`)
   return 0
 }
 

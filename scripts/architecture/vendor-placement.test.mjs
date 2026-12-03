@@ -1,8 +1,10 @@
 import assert from "node:assert/strict"
 import { readFileSync } from "node:fs"
 import test from "node:test"
+import { loadAllowlist } from "./logical-gateway.mjs"
 import {
-  ALLOWLIST,
+  adapterCrates,
+  addedAllowlistEntries,
   adapterPath,
   allowlistViolations,
   cargoRenameViolations,
@@ -13,8 +15,10 @@ import {
 const fixture = (name) =>
   readFileSync(new URL(`./fixtures/vendor-placement/${name}`, import.meta.url), "utf8")
 
+const ADAPTERS = ["crates/nessa-local-database"]
 const rules = (path, name) =>
-  vendorPlacementViolations(path, fixture(name)).map((v) => v.rule)
+  vendorPlacementViolations(path, fixture(name), ADAPTERS).map((v) => v.rule)
+const root = new URL("../..", import.meta.url).pathname
 
 test("a vendor crate named in domain or application code is refused", () => {
   assert.deepEqual(
@@ -42,7 +46,7 @@ test("adapter paths, adapter crates and composition may name vendor crates", () 
     "crates/nessa-local-database/src/lib.rs",
     "crates/nessa-server/src/composition/stores/mod.rs",
   ]) {
-    assert.equal(adapterPath(path), true, path)
+    assert.equal(adapterPath(path, ADAPTERS), true, path)
     assert.deepEqual(rules(path, "application-names-postgres.rs"), [], path)
   }
   assert.equal(adapterPath("crates/nessa-server/src/bootstrap.rs"), false)
@@ -93,7 +97,7 @@ test("an allowlisted break passes until its phase removes it, then the entry mus
 })
 
 test("every allowlist entry names its removing phase and the date it was added", () => {
-  assert.deepEqual(allowlistViolations(ALLOWLIST, "2026-12-03"), [])
+  assert.deepEqual(allowlistViolations(loadAllowlist(root), "2026-12-03"), [])
   assert.equal(
     allowlistViolations([{ path: "a.rs", rule: "vendor", phase: "later" }], "2026-12-03")
       .length,
@@ -134,11 +138,13 @@ test("include_bytes!, brackets and raw strings read a schema too; a commented on
 test("a vendor crate renamed in a manifest is refused outside adapter crates", () => {
   const manifest = fixture("renamed-vendor.toml")
   assert.deepEqual(
-    cargoRenameViolations("crates/nessa-x/Cargo.toml", manifest).map((v) => v.line),
+    cargoRenameViolations("crates/nessa-x/Cargo.toml", manifest, ADAPTERS).map(
+      (v) => v.line,
+    ),
     [5, 6],
   )
   assert.deepEqual(
-    cargoRenameViolations("crates/nessa-local-database/Cargo.toml", manifest),
+    cargoRenameViolations("crates/nessa-local-database/Cargo.toml", manifest, ADAPTERS),
     [],
   )
   assert.match(
@@ -150,4 +156,29 @@ test("a vendor crate renamed in a manifest is refused outside adapter crates", (
     )[0],
     /rusqlite is renamed/,
   )
+})
+
+test("a crate is an adapter crate when its own manifest says so", () => {
+  const manifests = new Map([
+    ["crates/nessa-postgres/Cargo.toml", fixture("adapter-crate.toml")],
+    ["crates/nessa-x/Cargo.toml", fixture("renamed-vendor.toml")],
+  ])
+  assert.deepEqual(adapterCrates(manifests), ["crates/nessa-postgres"])
+  assert.equal(
+    adapterPath("crates/nessa-postgres/src/pool.rs", adapterCrates(manifests)),
+    true,
+  )
+  assert.deepEqual(adapterCrates(new Map([["Cargo.toml", "[workspace]\n"]])), [])
+})
+
+test("the repository's adapter crates are declared in their manifests", async () => {
+  const { crateManifests } = await import("./logical-gateway.mjs")
+  assert.ok(adapterCrates(crateManifests(root)).includes("crates/nessa-local-database"))
+})
+
+test("an allowlist file may only lose entries", () => {
+  const entry = { path: "a.rs", rule: "vendor", since: "2026-12-03" }
+  const other = { path: "b.rs", rule: "vendor", since: "2026-12-03" }
+  assert.deepEqual(addedAllowlistEntries([entry, other], [entry]), [])
+  assert.match(addedAllowlistEntries([entry], [entry, other])[0], /only shrinks/)
 })
