@@ -5,7 +5,7 @@ kind: guide
 status: reference
 summary: Choose catalog, model, scripted, browser and provider checks by the behavior they exercise.
 parent: tooling
-sourceRevision: "34b45f262c5e915d722246193bc19e1274ac4b97"
+sourceRevision: "c23970a0b61590115744f480f95e9981743ac8fa"
 sources:
   - package.json
   - scripts/check-changed.mjs
@@ -212,7 +212,9 @@ started. Instead, the `changes` job of a `main` run asks for the branch's
 newest commit. When `main` has moved on, it plans nothing (`superseded`): every
 compile and browser job is skipped, `Required checks passed` accepts that like
 a documentation-only change, and the runners go to the newer run, which checks
-the older commit's change too. Main merges without the queue while threads
+the older commit's change too. `tag-release.yml` tags a version only from a
+run whose `gateway-contract` job ran and passed, so a skipped run never claims
+a release tag. Main merges without the queue while threads
 merge on a clean review, so this is what keeps a busy day from stacking dozens
 of full `main` runs ahead of every pull request.
 
