@@ -1,7 +1,7 @@
 //! The person's terminals and the rules for several views of one: who owns
 //! the size, which views are attached, and who hears the list.
 use super::*;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
@@ -47,6 +47,7 @@ struct Hub {
     /// Set while the box service puts this gateway to sleep: no terminal
     /// opens until it is reopened.
     closed: bool,
+    omitted: HashSet<String>,
 }
 
 /// What keeps programs across restarts (OSC 7577): where records and
@@ -207,7 +208,8 @@ impl TerminalHub {
             frozen: AtomicBool::new(false),
             writing: Mutex::new(()),
         });
-        Arc::new_cyclic(|me| Self {
+        let hooked = engine.clone();
+        let hub = Arc::new_cyclic(|me| Self {
             engine,
             clock,
             resume,
@@ -215,7 +217,16 @@ impl TerminalHub {
             next_connection: AtomicU64::new(1),
             changes: watch::channel(0).0,
             me: me.clone(),
-        })
+        });
+        if let Some(engine) = hooked {
+            let weak = Arc::downgrade(&hub);
+            engine.on_inventory(Arc::new(move |sessions, omitted| {
+                if let Some(hub) = weak.upgrade() {
+                    hub.adopt(sessions, omitted, true);
+                }
+            }));
+        }
+        hub
     }
 
     /// Whether this build can start a terminal at all.
@@ -344,7 +355,7 @@ impl TerminalHub {
         {
             return Ok(Reserved::Existing(live.entry.clone()));
         }
-        if hub.closed {
+        if hub.closed || hub.omitted.contains(&entry.id) {
             return Err(TerminalError::Unavailable);
         }
         if hub
@@ -464,6 +475,18 @@ impl TerminalHub {
         let Some(sessions) = engine.inventory() else {
             return false;
         };
+        self.adopt(sessions, engine.omitted(), false);
+        true
+    }
+
+    fn adopt(&self, sessions: Vec<ipc::InventorySession>, omitted: Vec<String>, reconcile: bool) {
+        {
+            let mut hub = self.lock();
+            hub.omitted = omitted.into_iter().collect();
+        }
+        let Some(engine) = self.engine.clone() else {
+            return;
+        };
         let events: Arc<dyn EngineEvents> = Arc::new(HubEvents(self.me.clone()));
         for session in sessions {
             let Some(identity) = session.spec.identity.clone() else {
@@ -475,53 +498,101 @@ impl TerminalHub {
                 .iter()
                 .any(|live| live.entry.id == session.id)
             {
+                if reconcile {
+                    self.reconcile_session(&session);
+                }
                 continue;
             }
+            let Ok(running) = engine.bind(&session.id, Arc::clone(&events)) else {
+                continue;
+            };
+            let at_ms = self.clock.now_ms();
+            let ended = match &session.life {
+                ipc::SessionLife::Running => None,
+                ipc::SessionLife::Exited { status } => Some(TerminalEnd {
+                    status: *status,
+                    at_ms,
+                }),
+            };
+            let program_status =
+                session
+                    .program_status
+                    .clone()
+                    .map(|status| StampedProgramStatus {
+                        status,
+                        updated_at_ms: at_ms,
+                    });
             let owner = TerminalOwner {
                 organization: identity.organization.clone(),
                 principal: identity.principal.clone(),
             };
-            let Ok(running) = engine.bind(&session.id, Arc::clone(&events)) else {
-                continue;
-            };
-            let ended = match session.life {
-                ipc::SessionLife::Running => None,
-                ipc::SessionLife::Exited { status } => Some(TerminalEnd {
-                    status,
-                    at_ms: self.clock.now_ms(),
-                }),
-            };
-            let mut hub = self.lock();
-            if hub.terminals.iter().any(|live| live.entry.id == session.id) {
-                continue;
+            let id = session.id.clone();
+            {
+                let mut hub = self.lock();
+                if hub.terminals.iter().any(|live| live.entry.id == session.id) {
+                    continue;
+                }
+                hub.terminals.push(Live {
+                    owner: owner.clone(),
+                    entry: TerminalEntry {
+                        id: session.id.clone(),
+                        request_id: identity.request_id,
+                        title: identity.title,
+                        kind: session.spec.kind.clone(),
+                        channel_id: identity.channel_id,
+                        conversation_id: identity.conversation_id,
+                        folder: session.spec.folder.display().to_string(),
+                        shell: session.spec.shell.display().to_string(),
+                        runs_on: identity.runs_on,
+                        started_at_ms: identity.started_at_ms,
+                        ended,
+                        program_status,
+                        resume_command: None,
+                        resumed_at_ms: None,
+                    },
+                    saved: None,
+                    running: Process::Started(running),
+                    views: HashMap::new(),
+                    size_owner: None,
+                    size: session.spec.size,
+                });
+                self.announce(&mut hub, &owner);
             }
-            hub.terminals.push(Live {
-                owner: owner.clone(),
-                entry: TerminalEntry {
-                    id: session.id.clone(),
-                    request_id: identity.request_id,
-                    title: identity.title,
-                    kind: session.spec.kind.clone(),
-                    channel_id: identity.channel_id,
-                    conversation_id: identity.conversation_id,
-                    folder: session.spec.folder.display().to_string(),
-                    shell: session.spec.shell.display().to_string(),
-                    runs_on: identity.runs_on,
-                    started_at_ms: identity.started_at_ms,
-                    ended,
-                    program_status: None,
-                    resume_command: None,
-                    resumed_at_ms: None,
-                },
-                saved: None,
-                running: Process::Started(running),
-                views: HashMap::new(),
-                size_owner: None,
-                size: session.spec.size,
-            });
-            self.announce(&mut hub, &owner);
+            self.apply_resume(&id, &session);
         }
-        true
+    }
+
+    fn reconcile_session(&self, session: &ipc::InventorySession) {
+        let already_ended = self
+            .lock()
+            .terminals
+            .iter()
+            .any(|live| live.entry.id == session.id && live.entry.ended.is_some());
+        if already_ended && matches!(session.life, ipc::SessionLife::Running) {
+            return;
+        }
+        if let ipc::SessionLife::Exited { status } = &session.life {
+            if !already_ended {
+                self.ended(&session.id, *status, session.program_status.clone());
+            }
+        } else if let Some(status) = &session.program_status {
+            self.program_status_changed(&session.id, Some(status.clone()));
+        }
+        self.apply_resume(&session.id, session);
+    }
+
+    fn apply_resume(&self, id: &str, session: &ipc::InventorySession) {
+        if matches!(session.life, ipc::SessionLife::Exited { .. }) {
+            self.resume_changed(id, ResumeChange::Forget);
+            return;
+        }
+        match &session.resume {
+            ipc::InventoryResume::Unset => {}
+            ipc::InventoryResume::Saved { record } => {
+                self.resume_changed(id, ResumeChange::Saved(record.clone()));
+            }
+            ipc::InventoryResume::Forgotten => self.resume_changed(id, ResumeChange::Forget),
+        }
     }
 
     /// `restore` once the helper has answered, or `false` if it has not

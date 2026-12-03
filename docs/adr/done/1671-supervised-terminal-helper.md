@@ -105,15 +105,36 @@ view attaches. The helper applies `Resize` and does not decide who owns
 the size. Clients still receive `terminal.output` row frames. Raw PTY
 bytes do not cross the gateway.
 
-On connect the helper sends `Ready`, then one inventory of the sessions it
-still has. Each row carries the owner (organization and principal), the
-list fields the hub shows, the size, program status, and an exit if the
-program has already exited. The gateway replaces its list with those rows,
-under that owner, same ids. It does not spawn. `resume_saved` runs only
-after that replacement. It may open only an id the inventory does not
-contain, and only when that id's program is not already recorded as
-exited. `Open` for an id the helper still has is refused: nothing is
+The helper's session record is the log. It holds the start spec, whether
+the program is running or has exited, the program status, and the current
+resume command. A save, a forget, an exit, or a status change writes that
+record whether or not a server is connected. The socket is not the log.
+Nothing is queued there for a server that has not finished the handshake.
+
+On accept the helper queues `Ready`, then pages of a snapshot of that
+record, and only then publishes the outbox. A later event is appended
+after those pages, so it cannot arrive before `Ready` or before the
+snapshot. The server inserts a missing row, or reconciles a row it already
+has, on the reader thread, in the same step as the last page, and before
+it tells anyone the helper is ready. `resume_saved` runs only after that.
+It may open only an id the snapshot does not contain. An id the snapshot
+lists as exited is not started. An id the helper still has but could not
+fit in one frame is listed as omitted on the completing page. That page is
+not an empty inventory, the id is not absent, and `resume_saved` does not
+start it. `Open` for an id the helper still has is refused: nothing is
 spawned, and the existing session is not finished.
+
+Each described row carries the owner (organization and principal), the
+list fields the hub shows, the size, life, program status, and the resume
+command. A command the helper has not been told about is not a forget, so
+a server that already kept one leaves it. A forget with no server
+connected is its own value and clears that command when the row is
+registered. The gateway does not spawn to rebuild that list. A frame that
+does not fit the 64 KiB budget ends that session. It does not wedge the
+writer and it does not look like a session that was never there. Input the
+person pastes is split until each piece fits. Views belong to the server.
+After the inventory is complete the server sends `Attach` again for every
+view it still holds.
 
 An inventory row whose program has already exited is the program-exit row.
 The gateway is not freezing, so it drops that id's OSC 7577 record and does
@@ -245,9 +266,13 @@ does not adopt it. A server exit is not that loss.
 | H14 | Detached, session Running | Next server starts | Ready, same session | `adopt` takes the pid. A refused connection is not ready yet and is polled, not a reason to terminate. `Ready` carries the same generation. The inventory restores the list under the same owner. `resume_saved` runs after that and skips a running id. `Open` of that id is refused and does not finish it. No second shell, no second model. A later attach gets a full frame |
 | H15 | Detached | Helper dies | Crashed, no row | Guardian sweeps. The next server starts a new helper. Nothing was connected to paint an ended row |
 | H16 | Ready | A second server starts | Ready | The kept name is busy. The second server does not spawn |
-| H17 | Running | One encoded frame exceeds 64 KiB | Ended | That session fails. The writer is not wedged |
+| H17 | Running | One encoded frame exceeds 64 KiB | Ended | That session fails. The writer is not wedged and the helper stays up. The miss is not treated as a successful write or as an absent session |
 | H18 | Detached or Ready | A program writes more than the PTY buffer while no client is reading | Same state | The helper is still reading, so the write completes |
 | H19 | Detached, program then exits | Next server's inventory | Ended, resume record dropped | The row carries the exit. The gateway drops the OSC 7577 record and does not start the program. `resume_saved` does not skip it as if it were still running |
+| H20 | Detached | Save, forget, status, or exit | Detached | The helper record changes. Nothing is queued on a socket that has no reader |
+| H21 | Detached | Next server accepts | Starting | `Ready`, then snapshot pages, then the outbox. A later event follows the snapshot |
+| H22 | Starting, last inventory page | Rows registered | Ready | A described id is a row before the next frame is read. An omitted id is held and is not started. `resume_saved` has not run yet |
+| H23 | Ready, socket dropped, same server | Inventory complete | Ready | Views this server still has are attached again. A row that already existed is reconciled from the snapshot before ready is signaled |
 
 ## Invariants
 
@@ -255,7 +280,10 @@ does not adopt it. A server exit is not that loss.
 | --- | --- |
 | The serving process does not construct a runtime or a Ghostty terminal. | `Runtime::new` and `GhosttyTerminalFactory` exist only in the helper binary. The server resolve does not enable pty-runtime's `ghostty` feature. |
 | One helper process per gateway, one generation accepted for that process. | One kept name. A second server gets busy and does not spawn. Bodies with another generation are dropped. A new process picks a new generation. |
-| A server exit does not kill the helper or its shells, and the next server does not start those shells again. | The socket closes before `Leave`, and `Leave` sends no `Close`. The launch spec has no parent pid. A refused connection is not a readiness error. `resume_saved` runs after the inventory and opens only an id that is absent and not already exited. `Open` of a live id is refused and does not finish it. |
+| A server exit does not kill the helper or its shells, and the next server does not start those shells again. | The socket closes before `Leave`, and `Leave` sends no `Close`. The launch spec has no parent pid. A refused connection is not a readiness error. `resume_saved` runs after the rows exist and opens only an id that is absent and not already exited. An omitted id is not absent. `Open` of a live id is refused and does not finish it. |
+| A fact the helper has recorded is in the snapshot or in a frame after `Ready`, and the row exists before that frame is read. | The record is written before any send. The outbox is published only after `Ready` and the snapshot are queued. The reader registers rows before it signals ready and before it reads the next frame. A resume command the helper was not told about does not clear one the server kept. A recorded forget does. |
+| A session that does not fit in one frame fails that session's inventory in the open. | Its id is on the completing page's omitted list. `done` with an empty page and an empty omitted list is the zero-session inventory only. |
+| A frame that cannot be encoded ends that session. | The writer reports the failure for that id and keeps writing other sessions. It does not drop the frame and continue as if the write had landed. |
 | While the server is gone, the helper keeps reading every PTY into the same model. | The session thread does not wait on the socket. Frames are dropped. The model is not rebuilt. |
 | The 7501 scanner and one Ghostty model per session are the only PTY writers of query replies, and both are in the helper. | They share the session thread. The gateway's socket writes are input, resize, and close. Adopt does not construct a model. |
 | A full view or a full socket does not stall the pump or another view. | One writer thread. One unsent batch per view. `saturated` does not block the pump. A missing socket drops the frame. |
@@ -295,6 +323,23 @@ owner.
   always-on process would be another thing to install, supervise, and
   upgrade, to get a record and an adopt the library already provides.
 - **One shared kept helper.** This is the decision.
+- **Another queue for each message that arrives too early.** An exit buffer,
+  a resume buffer, and a view buffer each remember one finding and forget
+  the next message that has the same shape. The record already has the
+  fact. A second queue can drop it again at the next boundary.
+- **Raise the 64 KiB frame cap until a large session fits.** The next
+  program status or paste is larger than the new cap, and every peer has
+  to move together. Splitting input, and failing one session that cannot
+  be described, keeps the cap.
+- **Accept frames that arrive before `Ready`.** The first `Ready` is what
+  pins the generation. Reading earlier frames accepts a generation the
+  helper has not named, or delivers a fact the server cannot attribute.
+- **Send the snapshot and no later events.** A program that exits after the
+  snapshot would stay running on the server until the next reconnect.
+- **Hold the helper's record lock until the server has finished restoring.**
+  The socket read would stall behind the hub, and an exit on the helper
+  could not record itself. The reader registers rows from the page it
+  already holds, then reads the next frame.
 
 ## Consequences
 
@@ -330,6 +375,12 @@ server exit does not kill the helper. Try to falsify: one helper, one
 model, a server exit that leaves the shells running, an adopt that does not
 spawn and does not rebuild the model, a helper that keeps reading the PTY
 while the server is gone, no unowned shell after helper death, and a launch
-spec that stays the same across a restart. Do not review the size-owner
-rules except where a reconnect would create a second owner or a second
-model.
+spec that stays the same across a restart. Also try to falsify the
+handshake: the snapshot includes life, program status, and the resume
+command; no lifecycle message has to arrive before `Ready`; an omitted id
+is not an empty inventory and is not started; rows exist before the next
+frame is read and before ready is signaled; a frame that does not encode
+fails that session and not the helper; views this server still holds are
+attached again after the inventory is complete. Do not review the
+size-owner rules except where a reconnect would create a second owner or a
+second model. The state model does not yet check the frame budget.

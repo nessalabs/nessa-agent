@@ -1,7 +1,7 @@
 use super::batch::BatchSlot;
 use super::engine::{GhosttyEngine, PumpCommand, SessionPump};
 use super::helper_socket::{bind, same_user};
-use super::ipc::{self, HelperMessage, InventorySession, SessionLife};
+use super::ipc::{self, HelperMessage, InventoryResume, InventorySession, SessionLife};
 use super::{
     EngineEvents, Processes, ProgramStatus, ResumeChange, StartSpec, SystemProcesses, ViewKey,
 };
@@ -58,6 +58,8 @@ struct Record {
     pump: SessionPump,
     spec: StartSpec,
     life: SessionLife,
+    program_status: Option<ProgramStatus>,
+    resume: InventoryResume,
 }
 
 struct Link {
@@ -66,22 +68,25 @@ struct Link {
 
 struct LinkSlot {
     outbox: Option<Arc<Outbox>>,
-    pending: Vec<HelperMessage>,
 }
 
 impl Link {
-    fn set(&self, outbox: Arc<Outbox>) {
-        let pending = {
-            let mut slot = self
-                .slot
-                .lock()
-                .unwrap_or_else(|poisoned| poisoned.into_inner());
-            slot.outbox = Some(Arc::clone(&outbox));
-            std::mem::take(&mut slot.pending)
-        };
-        for message in pending {
-            outbox.push(Item::Control(message));
+    fn publish(
+        &self,
+        records: &Mutex<HashMap<String, Record>>,
+        generation: u64,
+        outbox: Arc<Outbox>,
+    ) {
+        let mut slot = self
+            .slot
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let pages = inventory(generation, records);
+        outbox.push(Item::Control(HelperMessage::Ready));
+        for page in pages {
+            outbox.push(Item::Control(page));
         }
+        slot.outbox = Some(outbox);
     }
 
     fn clear(&self) {
@@ -92,14 +97,12 @@ impl Link {
     }
 
     fn send(&self, message: HelperMessage) {
-        let mut slot = self
+        let slot = self
             .slot
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner());
         if let Some(outbox) = &slot.outbox {
             outbox.push(Item::Control(message));
-        } else {
-            slot.pending.push(message);
         }
     }
 }
@@ -124,6 +127,7 @@ impl EngineEvents for HelperEvents {
             .get_mut(terminal)
         {
             record.life = SessionLife::Exited { status };
+            record.program_status = program_status.clone();
         }
         self.send(HelperMessage::Exited {
             id: terminal.to_owned(),
@@ -133,6 +137,14 @@ impl EngineEvents for HelperEvents {
     }
 
     fn program_status(&self, terminal: &str, status: Option<ProgramStatus>) {
+        if let Some(record) = self
+            .records
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .get_mut(terminal)
+        {
+            record.program_status = status.clone();
+        }
         self.send(HelperMessage::ProgramStatus {
             id: terminal.to_owned(),
             status,
@@ -140,6 +152,19 @@ impl EngineEvents for HelperEvents {
     }
 
     fn resume(&self, terminal: &str, change: ResumeChange) {
+        if let Some(record) = self
+            .records
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .get_mut(terminal)
+        {
+            record.resume = match &change {
+                ResumeChange::Saved(saved) => InventoryResume::Saved {
+                    record: saved.clone(),
+                },
+                ResumeChange::Forget => InventoryResume::Forgotten,
+            };
+        }
         self.send(HelperMessage::Resume {
             id: terminal.to_owned(),
             change,
@@ -188,10 +213,7 @@ pub fn engine_main() {
     };
     let records = Arc::new(Mutex::new(HashMap::new()));
     let link = Arc::new(Link {
-        slot: Mutex::new(LinkSlot {
-            outbox: None,
-            pending: Vec::new(),
-        }),
+        slot: Mutex::new(LinkSlot { outbox: None }),
     });
     serve(listener, engine, generation, records, link);
     runtime.shutdown();
@@ -241,17 +263,13 @@ fn serve(
             items: Mutex::new(VecDeque::new()),
             wake: Condvar::new(),
         });
-        link.set(Arc::clone(&outbox));
         let writing = Arc::clone(&outbox);
         let pumps = Arc::clone(&records);
         std::thread::Builder::new()
             .name("terminal-helper-write".into())
             .spawn(move || write_frames(writer, generation, writing, pumps))
             .ok();
-        outbox.push(Item::Control(HelperMessage::Ready));
-        for page in inventory(generation, &records) {
-            outbox.push(Item::Control(page));
-        }
+        link.publish(&records, generation, Arc::clone(&outbox));
         let mut reader = BufReader::new(stream);
         let mut views: HashMap<String, Vec<ViewKey>> = HashMap::new();
         while let Ok(envelope) = ipc::read_frame(&mut reader) {
@@ -289,6 +307,8 @@ fn inventory(generation: u64, records: &Mutex<HashMap<String, Record>>) -> Vec<H
                 id: id.clone(),
                 spec: record.spec.clone(),
                 life: record.life.clone(),
+                program_status: record.program_status.clone(),
+                resume: record.resume.clone(),
             })
             .collect(),
     )
@@ -322,7 +342,20 @@ fn write_frames(
             Item::Stop => return,
             Item::Control(message) => match ipc::write_frame(&mut writer, generation, &message) {
                 Ok(()) => {}
-                Err(error) if error.kind() == std::io::ErrorKind::InvalidData => {}
+                Err(error) if error.kind() == std::io::ErrorKind::InvalidData => {
+                    if let Some(id) = ipc::session_id(&message) {
+                        let id = id.to_owned();
+                        if let Some(record) = sessions
+                            .lock()
+                            .unwrap_or_else(|poisoned| poisoned.into_inner())
+                            .get(&id)
+                        {
+                            record.pump.send(PumpCommand::Fail);
+                        }
+                    } else {
+                        return;
+                    }
+                }
                 Err(_) => return,
             },
             Item::View {
@@ -401,6 +434,8 @@ fn dispatch(
                             pump,
                             spec,
                             life: SessionLife::Running,
+                            program_status: None,
+                            resume: InventoryResume::Unset,
                         },
                     );
                     outbox.push(Item::Control(HelperMessage::Opened { id }));

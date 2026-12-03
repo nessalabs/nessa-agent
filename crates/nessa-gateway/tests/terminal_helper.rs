@@ -10,6 +10,15 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+fn process_exists(pid: impl std::fmt::Display) -> bool {
+    let pid = pid.to_string();
+    pid != "0"
+        && std::process::Command::new("kill")
+            .args(["-0", &pid])
+            .status()
+            .is_ok_and(|status| status.success())
+}
+
 fn helper(dir: &Path) -> (Arc<SupervisedEngine>, PathBuf) {
     let socket = dir.join("helper.sock");
     let program = PathBuf::from(env!("CARGO_BIN_EXE_terminal-helper-stub"));
@@ -146,7 +155,7 @@ async fn a_dropped_socket_reattaches_the_open_view() {
         .trim()
         .parse::<i32>()
         .unwrap();
-    assert!(Path::new(&format!("/proc/{shell}")).exists());
+    assert!(process_exists(shell));
     drop(signals);
     drop(link);
     drop(hub);
@@ -155,7 +164,7 @@ async fn a_dropped_socket_reattaches_the_open_view() {
         .args(["-9", &helper_pid.to_string()])
         .status();
     let deadline = Instant::now() + Duration::from_secs(2);
-    while Path::new(&format!("/proc/{shell}")).exists() && Instant::now() < deadline {
+    while process_exists(shell) && Instant::now() < deadline {
         std::thread::sleep(Duration::from_millis(20));
     }
 }
@@ -185,7 +194,7 @@ async fn a_killed_helper_ends_the_view_and_reaps_its_shell() {
             .trim()
             .parse::<i32>()
             .unwrap();
-        assert!(Path::new(&format!("/proc/{shell}")).exists());
+        assert!(process_exists(shell));
         shells.push((entry.id, shell));
     }
     let helper_pid = engine.helper_process_id().unwrap();
@@ -210,13 +219,10 @@ async fn a_killed_helper_ends_the_view_and_reaps_its_shell() {
     }
     let deadline = Instant::now() + Duration::from_secs(2);
     for (_, shell) in &shells {
-        while Path::new(&format!("/proc/{shell}")).exists() && Instant::now() < deadline {
+        while process_exists(shell) && Instant::now() < deadline {
             std::thread::sleep(Duration::from_millis(20));
         }
-        assert!(
-            !Path::new(&format!("/proc/{shell}")).exists(),
-            "shell {shell} was still running"
-        );
+        assert!(!process_exists(shell), "shell {shell} was still running");
     }
     let again = link
         .open(request(dir.path(), "after"), PathBuf::from("/bin/sh"))
@@ -267,10 +273,10 @@ async fn an_open_that_never_answers_does_not_leave_the_shell() {
     assert!(error.is_some());
     let shell = watcher.await.unwrap();
     let deadline = Instant::now() + Duration::from_secs(2);
-    while Path::new(&format!("/proc/{shell}")).exists() && Instant::now() < deadline {
+    while process_exists(shell) && Instant::now() < deadline {
         std::thread::sleep(Duration::from_millis(20));
     }
-    assert!(!Path::new(&format!("/proc/{shell}")).exists());
+    assert!(!process_exists(shell));
 }
 
 #[tokio::test]
@@ -305,9 +311,9 @@ async fn a_restarted_gateway_adopts_the_helper_and_its_shells() {
     drop(hub);
     drop(engine);
     for (_, shell) in &shells {
-        assert!(Path::new(&format!("/proc/{shell}")).exists());
+        assert!(process_exists(shell));
     }
-    assert!(Path::new(&format!("/proc/{helper_pid}")).exists());
+    assert!(process_exists(helper_pid as i32));
     let engine = SupervisedEngine::spawn_kept(socket.clone(), program);
     let hub = TerminalHub::new(
         Some(Arc::clone(&engine) as Arc<dyn TerminalEngine>),
@@ -330,7 +336,7 @@ async fn a_restarted_gateway_adopts_the_helper_and_its_shells() {
             .parse::<i32>()
             .unwrap();
         assert_eq!(again, *shell);
-        assert!(Path::new(&format!("/proc/{shell}")).exists());
+        assert!(process_exists(shell));
     }
     link.attach(&shells[0].0, "pane", GridSize { cols: 80, rows: 24 })
         .unwrap();

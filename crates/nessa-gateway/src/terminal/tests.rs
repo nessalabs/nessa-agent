@@ -797,6 +797,179 @@ fn a_close_reaches_the_engine_while_resume_writes_are_held() {
     assert!(store.saved().is_empty());
 }
 
+struct Idle;
+
+impl RunningTerminal for Idle {
+    fn send(&self, _command: EngineCommand) {}
+}
+
+struct SnapshotEngine {
+    sessions: Mutex<Vec<ipc::InventorySession>>,
+    omitted: Mutex<Vec<String>>,
+    starts: std::sync::atomic::AtomicUsize,
+    hook: Mutex<Option<ipc::InventoryHook>>,
+}
+
+impl TerminalEngine for SnapshotEngine {
+    fn start(
+        &self,
+        _id: &str,
+        _spec: &StartSpec,
+        _events: Arc<dyn EngineEvents>,
+    ) -> Result<Box<dyn RunningTerminal>, TerminalError> {
+        self.starts
+            .fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        Ok(Box::new(Idle))
+    }
+
+    fn inventory(&self) -> Option<Vec<ipc::InventorySession>> {
+        Some(self.sessions.lock().unwrap().clone())
+    }
+
+    fn omitted(&self) -> Vec<String> {
+        self.omitted.lock().unwrap().clone()
+    }
+
+    fn on_inventory(&self, hook: ipc::InventoryHook) {
+        *self.hook.lock().unwrap() = Some(hook);
+    }
+
+    fn wait_ready(&self, _limit: std::time::Duration) -> bool {
+        true
+    }
+
+    fn bind(
+        &self,
+        _id: &str,
+        _events: Arc<dyn EngineEvents>,
+    ) -> Result<Box<dyn RunningTerminal>, TerminalError> {
+        Ok(Box::new(Idle))
+    }
+}
+
+fn described(
+    id: &str,
+    life: ipc::SessionLife,
+    resume: ipc::InventoryResume,
+) -> ipc::InventorySession {
+    ipc::InventorySession {
+        id: id.into(),
+        spec: StartSpec {
+            folder: "/tmp".into(),
+            shell: "/bin/zsh".into(),
+            kind: TerminalKind::Shell,
+            size: size(80, 24),
+            resume_token: None,
+            resume: None,
+            identity: Some(SessionIdentity {
+                organization: "org".into(),
+                principal: "ana".into(),
+                request_id: format!("r_{id}"),
+                title: id.into(),
+                channel_id: None,
+                conversation_id: None,
+                runs_on: "here".into(),
+                started_at_ms: 1,
+            }),
+        },
+        life,
+        program_status: None,
+        resume,
+    }
+}
+
+#[test]
+fn an_inventory_snapshot_registers_rows_before_resume_starts_anything() {
+    let store = Arc::new(MemoryResumeStore::default());
+    store
+        .save_settings(&ResumeSettings {
+            enabled: true,
+            rules: vec![ResumeRule {
+                program: "nvim".into(),
+                folder: None,
+                args: Vec::new(),
+                action: RuleAction::Allow,
+            }],
+        })
+        .unwrap();
+    for id in ["t_live", "t_exited", "t_held"] {
+        let mut saved = kept_nvim();
+        saved.id = id.into();
+        saved.request_id = format!("r_{id}");
+        store.save(&saved).unwrap();
+    }
+    let resume = AcceptedRecord {
+        pid: 20,
+        started: None,
+        uid: 501,
+        argv: vec!["nvim".into(), "notes".into()],
+        cwd: None,
+        owner_cwd: None,
+        time: 2,
+    };
+    let engine = Arc::new(SnapshotEngine {
+        sessions: Mutex::new(vec![
+            described(
+                "t_live",
+                ipc::SessionLife::Running,
+                ipc::InventoryResume::Saved {
+                    record: resume.clone(),
+                },
+            ),
+            described(
+                "t_exited",
+                ipc::SessionLife::Exited { status: Some(0) },
+                ipc::InventoryResume::Unset,
+            ),
+        ]),
+        omitted: Mutex::new(vec!["t_held".into()]),
+        starts: std::sync::atomic::AtomicUsize::new(0),
+        hook: Mutex::new(None),
+    });
+    let hub = TerminalHub::with_resume(
+        Some(engine.clone()),
+        Arc::new(Fixed),
+        Some(ResumeParts {
+            store: store.clone(),
+            processes: Arc::new(OneAccount),
+        }),
+    );
+    let hook = engine.hook.lock().unwrap().clone().unwrap();
+    hook(
+        engine.sessions.lock().unwrap().clone(),
+        engine.omitted.lock().unwrap().clone(),
+    );
+    let listed = hub.list(&owner("ana"));
+    let live = listed.iter().find(|entry| entry.id == "t_live").unwrap();
+    assert!(live.ended.is_none());
+    assert_eq!(live.resume_command.as_deref(), Some("nvim notes"));
+    let exited = listed.iter().find(|entry| entry.id == "t_exited").unwrap();
+    assert!(exited.ended.is_some());
+    assert!(listed.iter().all(|entry| entry.id != "t_held"));
+    let saved = store.saved();
+    assert!(saved
+        .iter()
+        .any(|saved| saved.id == "t_live" && saved.record.argv == ["nvim", "notes"]));
+    assert!(saved.iter().all(|saved| saved.id != "t_exited"));
+    assert!(saved.iter().any(|saved| saved.id == "t_held"));
+    assert_eq!(hub.resume_saved(&Here), 0);
+    assert_eq!(engine.starts.load(std::sync::atomic::Ordering::SeqCst), 0);
+    *engine.sessions.lock().unwrap() = vec![described(
+        "t_live",
+        ipc::SessionLife::Exited { status: None },
+        ipc::InventoryResume::Saved { record: resume },
+    )];
+    hook(engine.sessions.lock().unwrap().clone(), Vec::new());
+    assert!(hub
+        .list(&owner("ana"))
+        .iter()
+        .find(|entry| entry.id == "t_live")
+        .unwrap()
+        .ended
+        .is_some());
+    assert!(store.saved().iter().all(|saved| saved.id != "t_live"));
+}
+
 #[test]
 fn closing_while_the_gateway_is_frozen_still_forgets_the_record() {
     let store = Arc::new(MemoryResumeStore::default());

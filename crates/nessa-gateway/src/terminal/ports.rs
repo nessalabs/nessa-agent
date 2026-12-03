@@ -41,6 +41,17 @@ pub trait TerminalEngine: Send + Sync {
         None
     }
 
+    /// Sessions the helper still has but could not describe in one frame.
+    /// They are not absent.
+    fn omitted(&self) -> Vec<String> {
+        Vec::new()
+    }
+
+    /// Called with each completed inventory before the engine reports ready.
+    /// The hook runs on the reader thread and returns before the next frame
+    /// is read.
+    fn on_inventory(&self, _hook: super::ipc::InventoryHook) {}
+
     /// Block until the helper has answered, or until `limit`.
     fn wait_ready(&self, limit: std::time::Duration) -> bool {
         let _ = limit;

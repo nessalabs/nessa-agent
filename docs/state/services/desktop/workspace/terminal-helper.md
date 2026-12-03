@@ -35,7 +35,7 @@ stateDiagram-v2
     Restarting --> Starting: New process, empty inventory
 ```
 
-While the helper is ready or detached, a session moves from absent to starting to running, and from running to ended when the program exits or a caught panic finishes that session only. Leave and adopt do not change the session. A crash while the server is connected ends a starting or running session and tells its view. A crash while the server is away ends the shell with Guardian and leaves no row. The next helper does not wait for that sweep and does not adopt the shell.
+While the helper is ready or detached, a session moves from absent to starting to running, and from running to ended when the program exits or a caught panic finishes that session only. Leave and adopt do not change the session. On accept the helper sends `Ready`, then a snapshot of each session's life, program status, and resume command, and only then later events. The server registers those rows before it treats the helper as ready. A session that does not fit in one frame is omitted on that snapshot and is not treated as absent. This sentence records the handshake in ADR 1671. It is not a review of this page against source since `8f478483de97fdb180d58569ecc877827d195064`, so `sourceRevision` stays. A crash while the server is connected ends a starting or running session and tells its view. A crash while the server is away ends the shell with Guardian and leaves no row. The next helper does not wait for that sweep and does not adopt the shell.
 
 ## Model coverage
 

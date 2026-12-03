@@ -1,4 +1,4 @@
-use super::{ProgramStatus, ResumeChange, StartSpec};
+use super::{AcceptedRecord, ProgramStatus, ResumeChange, StartSpec};
 use serde::{Deserialize, Serialize};
 use std::io::{self, Read, Write};
 
@@ -17,6 +17,7 @@ pub enum HelperMessage {
     Ready,
     Inventory {
         sessions: Vec<InventorySession>,
+        omitted: Vec<String>,
         page: u32,
         done: bool,
     },
@@ -109,6 +110,45 @@ pub struct InventorySession {
     pub id: String,
     pub spec: StartSpec,
     pub life: SessionLife,
+    pub program_status: Option<ProgramStatus>,
+    pub resume: InventoryResume,
+}
+
+/// The resume command a session has now.
+///
+/// `Unset` is not a forget: the helper has not been told either way, and a
+/// server that already kept a command leaves it. `Forgotten` is a forget
+/// that happened with no server connected.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "state", rename_all = "snake_case")]
+pub enum InventoryResume {
+    Unset,
+    Saved { record: AcceptedRecord },
+    Forgotten,
+}
+
+pub type InventoryHook = std::sync::Arc<dyn Fn(Vec<InventorySession>, Vec<String>) + Send + Sync>;
+
+pub fn session_id(message: &HelperMessage) -> Option<&str> {
+    match message {
+        HelperMessage::Open { id, .. }
+        | HelperMessage::Opened { id }
+        | HelperMessage::OpenFailed { id, .. }
+        | HelperMessage::Attach { id, .. }
+        | HelperMessage::Detach { id, .. }
+        | HelperMessage::Input { id, .. }
+        | HelperMessage::Resize { id, .. }
+        | HelperMessage::History { id, .. }
+        | HelperMessage::Close { id }
+        | HelperMessage::Saturated { id, .. }
+        | HelperMessage::Output { id, .. }
+        | HelperMessage::Exited { id, .. }
+        | HelperMessage::ThreadEnded { id }
+        | HelperMessage::ProgramStatus { id, .. }
+        | HelperMessage::Resume { id, .. }
+        | HelperMessage::Fail { id } => Some(id),
+        HelperMessage::Ready | HelperMessage::Inventory { .. } | HelperMessage::Shutdown => None,
+    }
 }
 
 pub fn encode(generation: u64, message: &HelperMessage) -> io::Result<Vec<u8>> {
@@ -207,13 +247,17 @@ fn input_frame_fits(id: &str, bytes: &[u8]) -> bool {
 
 pub fn inventory_pages(generation: u64, sessions: Vec<InventorySession>) -> Vec<HelperMessage> {
     let mut pages: Vec<Vec<InventorySession>> = Vec::new();
+    let mut omitted = Vec::new();
     let mut batch = Vec::new();
     for session in sessions {
+        let id = session.id.clone();
         if !inventory_fits(
             generation,
             pages.len() as u32,
             std::slice::from_ref(&session),
+            &[],
         ) {
+            omitted.push(id);
             continue;
         }
         if batch.is_empty() {
@@ -223,7 +267,7 @@ pub fn inventory_pages(generation: u64, sessions: Vec<InventorySession>) -> Vec<
         let mut trial = batch.clone();
         trial.push(session.clone());
         let page = pages.len() as u32;
-        if inventory_fits(generation, page, &trial) {
+        if inventory_fits(generation, page, &trial, &[]) {
             batch = trial;
         } else {
             pages.push(std::mem::take(&mut batch));
@@ -236,27 +280,54 @@ pub fn inventory_pages(generation: u64, sessions: Vec<InventorySession>) -> Vec<
     if pages.is_empty() {
         return vec![HelperMessage::Inventory {
             sessions: Vec::new(),
+            omitted,
             page: 0,
             done: true,
         }];
     }
     let last = pages.len() - 1;
-    pages
+    let mut messages: Vec<HelperMessage> = pages
         .into_iter()
         .enumerate()
         .map(|(index, sessions)| HelperMessage::Inventory {
             sessions,
+            omitted: if index == last {
+                omitted.clone()
+            } else {
+                Vec::new()
+            },
             page: index as u32,
             done: index == last,
         })
-        .collect()
+        .collect();
+    if encode(generation, messages.last().expect("pages")).is_err() {
+        let Some(HelperMessage::Inventory { omitted, done, .. }) = messages.last_mut() else {
+            return messages;
+        };
+        let held = std::mem::take(omitted);
+        *done = false;
+        let page = messages.len() as u32;
+        messages.push(HelperMessage::Inventory {
+            sessions: Vec::new(),
+            omitted: held,
+            page,
+            done: true,
+        });
+    }
+    messages
 }
 
-fn inventory_fits(generation: u64, page: u32, sessions: &[InventorySession]) -> bool {
+fn inventory_fits(
+    generation: u64,
+    page: u32,
+    sessions: &[InventorySession],
+    omitted: &[String],
+) -> bool {
     encode(
         generation,
         &HelperMessage::Inventory {
             sessions: sessions.to_vec(),
+            omitted: omitted.to_vec(),
             page,
             done: true,
         },
@@ -266,14 +337,18 @@ fn inventory_fits(generation: u64, page: u32, sessions: &[InventorySession]) -> 
 
 pub fn extend_inventory(
     current: &mut Vec<InventorySession>,
+    omitted: &mut Vec<String>,
     page: u32,
     sessions: Vec<InventorySession>,
+    page_omitted: Vec<String>,
     done: bool,
 ) -> bool {
     if page == 0 {
         *current = sessions;
+        *omitted = page_omitted;
     } else {
         current.extend(sessions);
+        omitted.extend(page_omitted);
     }
     done
 }
@@ -389,10 +464,13 @@ mod tests {
                     ..spec()
                 },
                 life: SessionLife::Running,
+                program_status: None,
+                resume: InventoryResume::Unset,
             })
             .collect();
         let whole = HelperMessage::Inventory {
             sessions: sessions.clone(),
+            omitted: Vec::new(),
             page: 0,
             done: true,
         };
@@ -404,15 +482,25 @@ mod tests {
             encode(1, page).expect("inventory page fits");
             let HelperMessage::Inventory {
                 sessions,
+                omitted,
                 page,
                 done,
             } = page
             else {
                 panic!("page was not inventory");
             };
+            assert!(omitted.is_empty());
             assert_eq!(*page, index as u32);
             assert_eq!(*done, index + 1 == pages.len());
-            let finished = extend_inventory(&mut joined, *page, sessions.clone(), *done);
+            let mut held = Vec::new();
+            let finished = extend_inventory(
+                &mut joined,
+                &mut held,
+                *page,
+                sessions.clone(),
+                omitted.clone(),
+                *done,
+            );
             assert_eq!(finished, index + 1 == pages.len());
         }
         assert_eq!(joined, sessions);
@@ -425,9 +513,47 @@ mod tests {
             pages,
             vec![HelperMessage::Inventory {
                 sessions: Vec::new(),
+                omitted: Vec::new(),
                 page: 0,
                 done: true,
             }]
+        );
+    }
+
+    #[test]
+    fn a_session_that_does_not_fit_is_omitted_and_is_not_an_empty_inventory() {
+        let sessions = vec![InventorySession {
+            id: "too-big".into(),
+            spec: StartSpec {
+                kind: TerminalKind::Run {
+                    command: "x".repeat(MAX_FRAME_BYTES),
+                },
+                ..spec()
+            },
+            life: SessionLife::Exited { status: Some(1) },
+            program_status: None,
+            resume: InventoryResume::Unset,
+        }];
+        let pages = inventory_pages(u64::MAX, sessions);
+        assert_eq!(pages.len(), 1);
+        let HelperMessage::Inventory {
+            sessions,
+            omitted,
+            page,
+            done,
+        } = &pages[0]
+        else {
+            panic!("page was not inventory");
+        };
+        assert!(sessions.is_empty());
+        assert_eq!(omitted, &vec!["too-big".to_owned()]);
+        assert_eq!(*page, 0);
+        assert!(*done);
+        encode(u64::MAX, &pages[0]).expect("omitted page fits");
+        assert_ne!(
+            pages,
+            inventory_pages(u64::MAX, Vec::new()),
+            "an omitted id is not a helper with no sessions"
         );
     }
 

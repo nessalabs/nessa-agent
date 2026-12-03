@@ -1,5 +1,5 @@
 use super::infrastructure::{HelperChild, HelperSpawn, HelperSpawner, KeptHelper, SystemHelper};
-use super::ipc::{self, HelperMessage, InventorySession};
+use super::ipc::{self, HelperMessage, InventoryHook, InventorySession};
 use super::{
     EngineCommand, EngineEvents, RunningTerminal, StartSpec, TerminalEngine, TerminalError,
     TerminalSignal, ViewKey,
@@ -162,11 +162,13 @@ struct State {
     wedged: bool,
     pinned: bool,
     replay_attaches: bool,
+    inventory_complete: bool,
     writer: Option<Arc<Mailbox>>,
     child: Option<Arc<Mutex<Box<dyn HelperChild>>>>,
     sessions: HashMap<String, LiveSession>,
     pending: HashMap<String, Arc<OpenWait>>,
     inventory: Vec<InventorySession>,
+    omitted: Vec<String>,
     peer: u32,
 }
 
@@ -179,6 +181,7 @@ struct Supervisor {
     seen: Arc<std::sync::atomic::AtomicU32>,
     state: Mutex<State>,
     changed: Condvar,
+    adopt: Mutex<Option<InventoryHook>>,
 }
 
 pub struct SupervisedEngine {
@@ -233,26 +236,37 @@ impl SupervisedEngine {
                 wedged: false,
                 pinned: false,
                 replay_attaches: false,
+                inventory_complete: false,
                 writer: None,
                 child: None,
                 sessions: HashMap::new(),
                 pending: HashMap::new(),
                 inventory: Vec::new(),
+                omitted: Vec::new(),
                 peer: 0,
             }),
             changed: Condvar::new(),
+            adopt: Mutex::new(None),
         });
-        let steward = {
-            let supervisor = Arc::clone(&supervisor);
-            std::thread::Builder::new()
-                .name("terminal-helper".into())
-                .spawn(move || supervisor.steward())
-                .ok()
-        };
         Arc::new(Self {
             supervisor,
-            steward: Mutex::new(steward),
+            steward: Mutex::new(None),
         })
+    }
+
+    fn ensure_started(&self) {
+        let mut steward = self
+            .steward
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        if steward.is_some() {
+            return;
+        }
+        let supervisor = Arc::clone(&self.supervisor);
+        *steward = std::thread::Builder::new()
+            .name("terminal-helper".into())
+            .spawn(move || supervisor.steward())
+            .ok();
     }
 
     pub fn helper_process_id(&self) -> Option<u32> {
@@ -272,14 +286,16 @@ impl SupervisedEngine {
 
 impl Drop for SupervisedEngine {
     fn drop(&mut self) {
-        self.supervisor.shutdown();
-        if let Some(steward) = self
+        let steward = self
             .steward
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner())
-            .take()
-        {
+            .take();
+        if let Some(steward) = steward {
+            self.supervisor.shutdown();
             let _ = steward.join();
+        } else {
+            self.supervisor.lock().phase = Phase::Stopped;
         }
     }
 }
@@ -291,6 +307,7 @@ impl TerminalEngine for SupervisedEngine {
         spec: &StartSpec,
         events: Arc<dyn EngineEvents>,
     ) -> Result<Box<dyn RunningTerminal>, TerminalError> {
+        self.ensure_started();
         if !self.supervisor.wait_ready(OPEN_WAIT) {
             return Err(TerminalError::Unavailable);
         }
@@ -353,8 +370,26 @@ impl TerminalEngine for SupervisedEngine {
         Some(state.inventory.clone())
     }
 
+    fn omitted(&self) -> Vec<String> {
+        let state = self.supervisor.lock();
+        if state.phase != Phase::Ready && !state.inventory_complete {
+            return Vec::new();
+        }
+        state.omitted.clone()
+    }
+
     fn wait_ready(&self, limit: Duration) -> bool {
+        self.ensure_started();
         self.supervisor.wait_ready(limit)
+    }
+
+    fn on_inventory(&self, hook: InventoryHook) {
+        *self
+            .supervisor
+            .adopt
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner()) = Some(hook);
+        self.ensure_started();
     }
 
     fn bind(
@@ -362,11 +397,16 @@ impl TerminalEngine for SupervisedEngine {
         id: &str,
         events: Arc<dyn EngineEvents>,
     ) -> Result<Box<dyn RunningTerminal>, TerminalError> {
-        if !self.supervisor.wait_ready(OPEN_WAIT) {
+        self.ensure_started();
+        let admitted = {
+            let state = self.supervisor.lock();
+            state.phase == Phase::Ready || state.inventory_complete
+        };
+        if !admitted && !self.supervisor.wait_ready(OPEN_WAIT) {
             return Err(TerminalError::Unavailable);
         }
         let mut state = self.supervisor.lock();
-        if state.phase != Phase::Ready {
+        if state.phase != Phase::Ready && !state.inventory_complete {
             return Err(TerminalError::Unavailable);
         }
         if state.sessions.contains_key(id) {
@@ -488,6 +528,7 @@ impl Supervisor {
                 state.link_dead = false;
                 state.wedged = false;
                 state.pinned = false;
+                state.inventory_complete = false;
                 state.writer = None;
                 state.generation
             };
@@ -667,6 +708,7 @@ impl Supervisor {
             state.link_dead = false;
             state.pinned = false;
             state.phase = Phase::Starting;
+            state.inventory_complete = false;
             state.replay_attaches = true;
             state.peer = peer;
         }
@@ -846,7 +888,19 @@ impl Supervisor {
                             supervisor.mark_wedged(generation);
                             break;
                         }
-                        Err(error) if error.kind() == std::io::ErrorKind::InvalidData => {}
+                        Err(error) if error.kind() == std::io::ErrorKind::InvalidData => {
+                            match ipc::session_id(&message) {
+                                Some(id) => {
+                                    let id = id.to_owned();
+                                    let close = !matches!(message, HelperMessage::Close { .. });
+                                    supervisor.fail_unencodable(&id, close);
+                                }
+                                None => {
+                                    supervisor.mark_dead(generation);
+                                    break;
+                                }
+                            }
+                        }
                         Err(_) => {
                             supervisor.mark_dead(generation);
                             break;
@@ -901,6 +955,20 @@ impl Supervisor {
         self.changed.notify_all();
     }
 
+    fn fail_unencodable(&self, id: &str, close: bool) {
+        let events = self
+            .lock()
+            .sessions
+            .get(id)
+            .map(|session| Arc::clone(&session.events));
+        if let Some(events) = events {
+            events.exited(id, None, None);
+        }
+        if close {
+            self.push_control(HelperMessage::Close { id: id.to_owned() });
+        }
+    }
+
     fn mark_wedged(&self, generation: u64) {
         let mut state = self.lock();
         if state.generation == generation {
@@ -924,23 +992,33 @@ impl Supervisor {
             }
             HelperMessage::Inventory {
                 sessions,
+                omitted,
                 page,
                 done,
             } => {
-                let replay = {
+                let (replay, described, held) = {
                     let mut state = self.lock();
-                    let ready = ipc::extend_inventory(&mut state.inventory, page, sessions, done)
+                    let mut inventory = std::mem::take(&mut state.inventory);
+                    let mut omitted_ids = std::mem::take(&mut state.omitted);
+                    let finished = ipc::extend_inventory(
+                        &mut inventory,
+                        &mut omitted_ids,
+                        page,
+                        sessions,
+                        omitted,
+                        done,
+                    );
+                    state.inventory = inventory;
+                    state.omitted = omitted_ids;
+                    let finished = finished
                         && state.generation == generation
                         && state.phase == Phase::Starting
                         && state.pinned;
-                    if !ready {
-                        Vec::new()
+                    if !finished {
+                        (Vec::new(), None, Vec::new())
                     } else {
-                        state.phase = Phase::Ready;
-                        state.reached_ready = true;
-                        if !state.replay_attaches {
-                            Vec::new()
-                        } else {
+                        state.inventory_complete = true;
+                        let replay = if state.replay_attaches {
                             state.replay_attaches = false;
                             state
                                 .sessions
@@ -953,11 +1031,32 @@ impl Supervisor {
                                     })
                                 })
                                 .collect()
-                        }
+                        } else {
+                            Vec::new()
+                        };
+                        (replay, Some(state.inventory.clone()), state.omitted.clone())
                     }
                 };
                 for message in replay {
                     self.push_control(message);
+                }
+                if let Some(described) = described {
+                    let hook = self
+                        .adopt
+                        .lock()
+                        .unwrap_or_else(|poisoned| poisoned.into_inner())
+                        .clone();
+                    if let Some(hook) = hook {
+                        hook(described, held);
+                    }
+                    let mut state = self.lock();
+                    if state.generation == generation
+                        && state.phase == Phase::Starting
+                        && state.pinned
+                    {
+                        state.phase = Phase::Ready;
+                        state.reached_ready = true;
+                    }
                 }
                 self.changed.notify_all();
             }

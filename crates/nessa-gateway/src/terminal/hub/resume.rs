@@ -271,6 +271,9 @@ impl TerminalHub {
         let own_uid = resume.processes.own_uid();
         let mut resumed = 0;
         for saved in resume.store.saved() {
+            if self.lock().omitted.contains(&saved.id) {
+                continue;
+            }
             let existing = {
                 let hub = self.lock();
                 hub.terminals
