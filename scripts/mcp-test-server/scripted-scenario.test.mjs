@@ -1461,6 +1461,109 @@ test("a write step saves text under the session's folder and refuses a path that
   )
 })
 
+test("an edit step writes the new text and reports one completed edit call with its diff", async () => {
+  const parsed = parseScenario({
+    turns: [
+      {
+        steps: [
+          { do: "edit", path: "src/a.ts", oldText: "a\nb\n", newText: "a\nB\n" },
+          { do: "edit", path: "src/new.ts", oldText: null, newText: "fresh\n" },
+        ],
+      },
+    ],
+  })
+  const folder = mkdtempSync(join(tmpdir(), "scripted-edit-"))
+  try {
+    const said = []
+    let next = 0
+    const outcome = await runSteps(parsed.turns[0].steps, {
+      agent: "claude",
+      saved: new Map([["session", { cwd: folder }]]),
+      cancelled: () => false,
+      messageId: () => "m",
+      toolId: () => `call-${(next += 1)}`,
+      update: (frame) => said.push(frame),
+    })
+    assert.equal(outcome.stopReason, "end_turn")
+    assert.equal(readFileSync(join(folder, "src/a.ts"), "utf8"), "a\nB\n")
+    assert.equal(readFileSync(join(folder, "src/new.ts"), "utf8"), "fresh\n")
+    assert.deepEqual(said, [
+      {
+        sessionUpdate: "tool_call",
+        toolCallId: "call-1",
+        title: "Edit src/a.ts",
+        kind: "edit",
+        status: "completed",
+        locations: [{ path: join(folder, "src/a.ts") }],
+        content: [
+          {
+            type: "diff",
+            path: join(folder, "src/a.ts"),
+            oldText: "a\nb\n",
+            newText: "a\nB\n",
+          },
+        ],
+      },
+      {
+        sessionUpdate: "tool_call",
+        toolCallId: "call-2",
+        title: "Edit src/new.ts",
+        kind: "edit",
+        status: "completed",
+        locations: [{ path: join(folder, "src/new.ts") }],
+        content: [
+          {
+            type: "diff",
+            path: join(folder, "src/new.ts"),
+            oldText: null,
+            newText: "fresh\n",
+          },
+        ],
+      },
+    ])
+    const unopened = await runSteps(parsed.turns[0].steps, {
+      agent: "claude",
+      saved: new Map(),
+      cancelled: () => false,
+      messageId: () => "m",
+      toolId: () => "x",
+      update: () => {},
+    })
+    assert.match(unopened.fail, /folder the session was opened in/)
+    const cancelled = await runSteps(parsed.turns[0].steps, {
+      agent: "claude",
+      saved: new Map([["session", { cwd: folder }]]),
+      cancelled: () => true,
+      messageId: () => "m",
+      toolId: () => "x",
+      update: () => assert.fail("a cancelled turn reports no edit"),
+    })
+    assert.equal(cancelled.stopReason, "cancelled")
+  } finally {
+    rmSync(folder, { recursive: true, force: true })
+  }
+  for (const path of ["../x", "/etc/x", "a/../b", "./a", "", "a//b"])
+    assert.throws(
+      () =>
+        parseScenario({
+          turns: [{ steps: [{ do: "edit", path, oldText: null, newText: "x" }] }],
+        }),
+      /inside the session's folder/,
+    )
+  for (const bad of [
+    { oldText: 1, newText: "x" },
+    { oldText: null, newText: null },
+    { oldText: "x".repeat(40_000), newText: "y".repeat(40_000) },
+  ])
+    assert.throws(
+      () => parseScenario({ turns: [{ steps: [{ do: "edit", path: "a", ...bad }] }] }),
+      /an edit's oldText/,
+    )
+  assert.throws(() =>
+    parseScenario({ turns: [{ steps: [{ do: "edit", path: "a", newText: "x" }] }] }),
+  )
+})
+
 test("a plan step sends the plan's statuses as one ACP plan update", async () => {
   const sent = []
   const [step] = parseScenario({

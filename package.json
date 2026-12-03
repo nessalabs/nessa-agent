@@ -69,6 +69,7 @@
     "desktop:dev": "vite --host 127.0.0.1 --port 1438 --strictPort",
     "test:e2e:scripted": "node verification/desktop/scripts/scripted-e2e.mjs",
     "test:e2e:stress": "node verification/desktop/scripts/conversation-stress.mjs",
+    "demo": "cargo build -p nessa-server && node verification/desktop/scripts/demo.mjs",
     "test:e2e:chaos": "node verification/desktop/scripts/conversation-chaos.mjs",
     "test:scale": "node scripts/scale/gateway-scale.mjs",
     "verify:desktop": "node verification/desktop/scripts/run-all.mjs",
