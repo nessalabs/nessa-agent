@@ -1827,10 +1827,6 @@ async fn an_unreadable_row_inside_a_cut_window_costs_the_list_that_row() {
     );
 }
 
-/// A page asked with less room walks only that many descriptors, and its
-/// cursor resumes right after them: the gateway asks again with fewer rows
-/// when a full page would not fit its frame, and the walk still names every
-/// row once, in order.
 #[tokio::test]
 async fn a_page_asked_with_less_room_resumes_where_it_stopped() {
     let count = 23;
@@ -1858,7 +1854,6 @@ async fn a_page_asked_with_less_room_resumes_where_it_stopped() {
                 .await
                 .unwrap();
             pages += 1;
-            // Zero is no room at all; the store still walks one descriptor.
             assert!(page.conversations.len() <= room.max(1));
             seen.extend(page.conversations);
             if page.complete {

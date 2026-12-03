@@ -1,17 +1,3 @@
-//! An observe page is bounded in rows and its frame in bytes. These check the
-//! page's state machine (`observe_room`) and walk it exhaustively over small
-//! catalogues, with the real frame encoding, against the properties the
-//! desktop's walk relies on:
-//!
-//! - every frame sent fits [`MAX_PAYLOAD_BYTES`];
-//! - a walk that finishes returned every row once, in creation order;
-//! - a walk that cannot hold a row stops unfinished with no cursor, so the
-//!   desktop drops nothing it left out;
-//! - each page is asked at most its first room's number of times, even when
-//!   rows change size between asks.
-//!
-//! States: `Asking(room)`, then `Sent`, `Retry(fewer)` or `Unfinished`. The
-//! room is owned by the one request; nothing outside it reads or keeps it.
 use super::{clone_observe_cursor, observe_room, rows_within_frame, success, ObserveRoom};
 use nessa_protocol::product::generated::{
     ConversationObserveCursor, ConversationObserveResult, ConversationSummary,
@@ -34,7 +20,6 @@ fn rows_past_the_frame_ask_again_with_room_for_those_that_fit() {
 
 #[test]
 fn the_room_always_falls_and_never_reaches_zero() {
-    // Rows that grew since the last ask: the fit can be no smaller room.
     assert_eq!(observe_room(5, 3, 7), ObserveRoom::Send);
     assert_eq!(observe_room(5, 5, 5), ObserveRoom::Send);
     assert_eq!(observe_room(5, 6, 5), ObserveRoom::Retry(4));
@@ -59,7 +44,6 @@ fn row(index: usize, bytes: usize) -> ConversationSummary {
     .unwrap()
 }
 
-/// What one page of the walk ended as.
 enum Page {
     Sent {
         rows: Vec<String>,
@@ -68,9 +52,6 @@ enum Page {
     Unfinished,
 }
 
-/// One observe request, as the gateway runs it: ask with room, measure the
-/// real frame, and ask again or send. `size(ask, index)` is a row's title
-/// length on that ask, so rows may change between asks.
 fn page(
     start: usize,
     total: usize,
@@ -124,7 +105,6 @@ fn page(
     panic!("a page was asked more than its first room");
 }
 
-/// Walk the whole catalogue from no cursor, as the desktop does.
 fn walk(total: usize, first_room: usize, size: &dyn Fn(usize, usize) -> usize) {
     let mut start = 0;
     let mut seen = Vec::new();
@@ -146,7 +126,6 @@ fn walk(total: usize, first_room: usize, size: &dyn Fn(usize, usize) -> usize) {
                 }
             }
             Page::Unfinished => {
-                // Only a row no frame can hold stops a walk.
                 assert!((0..=first_room).any(|ask| size(ask, start) >= BUDGET / 2));
                 return;
             }
@@ -163,8 +142,6 @@ fn walk(total: usize, first_room: usize, size: &dyn Fn(usize, usize) -> usize) {
 
 #[test]
 fn every_small_catalogue_walks_to_the_end_in_frames_that_fit() {
-    // A small row, one of which a third of a frame holds, and one no frame
-    // holds. Every catalogue of up to five rows, every first room up to four.
     let sizes = [40, BUDGET / 3, BUDGET + 1];
     for total in 0..=5 {
         for code in 0..sizes.len().pow(total as u32) {
@@ -180,8 +157,6 @@ fn every_small_catalogue_walks_to_the_end_in_frames_that_fit() {
 
 #[test]
 fn rows_that_change_size_between_asks_still_end_the_asking() {
-    // Each ask sees every row grow or shrink, so a fit measured on one ask is
-    // wrong on the next. The room still falls on every ask.
     for total in 1..=6 {
         for first_room in 1..=5 {
             walk(total, first_room, &|ask, index| {

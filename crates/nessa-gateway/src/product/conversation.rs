@@ -480,10 +480,6 @@ async fn answer(
                     .and_then(super::shared_chat::shared_page_mark);
                 let shared_skip = shared_mark.as_ref().map(|mark| mark.offset).unwrap_or(0);
                 let shared_expected = shared_mark.as_ref().map(|mark| mark.fingerprint);
-                // The page is bounded in rows, and the frame in bytes. A page
-                // whose rows do not fit is asked again with room for only the
-                // rows that did, so its cursor still resumes exactly where the
-                // shorter page stopped (`observe_room` and its walk model).
                 let mut room = nessa_sync::replication::catalogue::MAX_CATALOGUE_ENTRIES;
                 loop {
                     let mut observed = if shared_mark.is_some() {
@@ -515,9 +511,6 @@ async fn answer(
                     };
                     super::read_access::admit_index_rows(state, session, &observed.conversations)
                         .await?;
-                    // Shared chats use the room this page has left. A full
-                    // local page stays incomplete and carries a cursor, so the
-                    // walk can take the ones that did not fit.
                     if let Some(appended) = append_shared(
                         state,
                         session,
@@ -555,9 +548,6 @@ async fn answer(
                     match observe_room(room, observed.conversations.len(), fitting) {
                         ObserveRoom::Send => return Ok(success(&frame.id, &observed)),
                         ObserveRoom::Retry(fewer) => room = fewer,
-                        // Not even one row fits a frame. The page cannot say
-                        // where to resume, so the walk keeps what it has and
-                        // drops nothing it left out.
                         ObserveRoom::Unfinished => {
                             super::state::note_limit("product.max_payload_bytes");
                             return Ok(success(
@@ -2092,11 +2082,6 @@ fn fitted_list(mut list: ConversationListResult, request_id: &str) -> Conversati
     list
 }
 
-/// How many of `rows`, in order, fit one response frame whose result is
-/// `empty` with those rows in its list. Both the list and an observe page
-/// are bounded in rows and sent in a frame bounded in bytes; this is the one
-/// place the two are reconciled. An `empty` frame that cannot be encoded
-/// counts every row, the bound it would have had before.
 fn rows_within_frame<T: serde::Serialize>(
     request_id: &str,
     empty: &T,
@@ -2122,23 +2107,13 @@ fn rows_within_frame<T: serde::Serialize>(
     keep
 }
 
-/// What an observe page does next, from the room it was asked with, the rows
-/// it holds and how many of them fit its frame.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum ObserveRoom {
-    /// Every row fits: send the page as it is.
     Send,
-    /// Ask the page again with this much room. Always less than before, so
-    /// the asking ends.
     Retry(usize),
-    /// Room for one row and it still does not fit.
     Unfinished,
 }
 
-/// A page holds at most `room` rows, and a page asked with less room is a
-/// prefix of it, so room for exactly the rows that fit makes a page that
-/// fits. A row's size can change between asks; the room still falls by at
-/// least one each time, so the asking is bounded by the first room.
 fn observe_room(room: usize, rows: usize, fitting: usize) -> ObserveRoom {
     if fitting >= rows {
         ObserveRoom::Send
