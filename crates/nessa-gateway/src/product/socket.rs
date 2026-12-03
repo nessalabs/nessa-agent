@@ -2736,6 +2736,14 @@ async fn dispatch_authorized(
                 Ok(id) => id,
                 Err(_) => return failure(&frame.id, "invalid_request"),
             };
+            let _withdrawal = state
+                .browser
+                .login_codes
+                .withdraw(
+                    &params.credential_id,
+                    session.context().credential_id().as_str(),
+                )
+                .await;
             let target = match state.access.read(&target_id).await {
                 Ok(snapshot) => snapshot,
                 Err(AccessError::InvalidCredential) => {

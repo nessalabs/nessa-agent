@@ -1661,6 +1661,31 @@ fn login_codes_wait_in_bounded_number_and_expired_ones_make_room() {
     );
 }
 
+#[tokio::test]
+async fn a_withdrawn_code_cannot_be_claimed_and_only_its_minter_withdraws_it() {
+    let codes = crate::browser_session::application::LoginCodes::default();
+    let code = entrypoint::new_login_code().unwrap();
+    codes.mint(&code, 100, login_grant("browser-a")).unwrap();
+    assert!(!codes.withdraw("browser-a", "someone-else").await.withdrew);
+    assert!(!codes.withdraw("browser-b", "minter").await.withdrew);
+    assert!(codes.withdraw("browser-a", "minter").await.withdrew);
+    assert!(codes.take(&code, 101).is_none());
+}
+
+#[tokio::test]
+async fn a_withdrawal_waits_for_a_claim_under_way() {
+    let codes = std::sync::Arc::new(crate::browser_session::application::LoginCodes::default());
+    let held = codes.withdraw("browser-x", "minter").await;
+    let waiting = {
+        let codes = codes.clone();
+        tokio::spawn(async move { codes.withdraw("browser-x", "minter").await.withdrew })
+    };
+    tokio::task::yield_now().await;
+    assert!(!waiting.is_finished());
+    drop(held);
+    assert!(!waiting.await.unwrap());
+}
+
 struct Seeded(u64);
 impl Seeded {
     fn below(&mut self, bound: u64) -> u64 {

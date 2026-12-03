@@ -27,9 +27,23 @@ struct Waiting {
 /// (docs/state/services/host/startup/browser-login-claim.md). Taking a code
 /// is one step under one lock that also judges its expiry by the clock the
 /// caller read for that step, so two claims of one code cannot both pass.
+///
+/// `claims` orders a claim (take the code, issue its credential) against a
+/// withdrawal: a revoke of a credential a code names either removes the code
+/// before any claim takes it, or waits until the claim has issued the
+/// credential, so the revoke then finds it.
 #[derive(Default)]
 pub struct LoginCodes {
     waiting: Mutex<Vec<Waiting>>,
+    claims: tokio::sync::Mutex<()>,
+}
+
+/// Held while a revoke of a withdrawn code's credential runs; no claim
+/// starts or finishes meanwhile.
+pub struct Withdrawal<'a> {
+    _claims: tokio::sync::MutexGuard<'a, ()>,
+    /// Whether a waiting code naming the credential was removed.
+    pub withdrew: bool,
 }
 
 impl LoginCodes {
@@ -51,6 +65,21 @@ impl LoginCodes {
             grant,
         });
         Ok(expires_at)
+    }
+
+    /// Remove every waiting code that `minter` minted for `credential_id`,
+    /// after any claim already under way has issued its credential.
+    pub async fn withdraw(&self, credential_id: &str, minter: &str) -> Withdrawal<'_> {
+        let claims = self.claims.lock().await;
+        let mut waiting = self.waiting.lock().unwrap_or_else(PoisonError::into_inner);
+        let before = waiting.len();
+        waiting.retain(|entry| {
+            entry.grant.credential_id != credential_id || entry.grant.minter_credential_id != minter
+        });
+        Withdrawal {
+            _claims: claims,
+            withdrew: waiting.len() != before,
+        }
     }
 
     pub fn take(&self, code: &LoginCode, now: u64) -> Option<LoginGrant> {
@@ -75,6 +104,7 @@ pub struct ClaimLoginCode<'a> {
 
 impl ClaimLoginCode<'_> {
     pub async fn execute(&self, code: &LoginCode) -> Result<String, AccessError> {
+        let _claims = self.codes.claims.lock().await;
         let now = self.clock.unix_seconds();
         let grant = self
             .codes

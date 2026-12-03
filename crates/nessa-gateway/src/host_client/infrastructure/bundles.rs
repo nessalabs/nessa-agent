@@ -236,7 +236,6 @@ impl Bundles for ReleaseBundle {
         if archive.exists() && sha256_file(&archive)? == target.sha256 {
             return unpacked(archive, &self.work);
         }
-        let part = self.cache.join(format!("{}.part", target.sha256));
         let client = Self::client(DOWNLOAD_TIMEOUT)?;
         let unavailable = |why: String| format!("{} could not be downloaded: {why}", release.url);
         let response = client
@@ -246,27 +245,21 @@ impl Bundles for ReleaseBundle {
         if !response.status().is_success() {
             return Err(unavailable(response.status().to_string()));
         }
-        {
-            use std::os::unix::fs::OpenOptionsExt;
-            let mut out = std::fs::OpenOptions::new()
-                .write(true)
-                .create(true)
-                .truncate(true)
-                .mode(0o600)
-                .open(&part)
-                .map_err(|error| unavailable(error.to_string()))?;
-            std::io::copy(&mut response.take(MAX_BUNDLE_BYTES), &mut out)
-                .and_then(|_| out.sync_all())
-                .map_err(|error| unavailable(error.to_string()))?;
-        }
-        if sha256_file(&part)? != target.sha256 {
-            let _ = std::fs::remove_file(&part);
+        let mut part = tempfile::Builder::new()
+            .prefix(".download-")
+            .tempfile_in(&self.cache)
+            .map_err(|error| unavailable(error.to_string()))?;
+        std::io::copy(&mut response.take(MAX_BUNDLE_BYTES), part.as_file_mut())
+            .and_then(|_| part.as_file().sync_all())
+            .map_err(|error| unavailable(error.to_string()))?;
+        if sha256_file(part.path())? != target.sha256 {
             return Err(format!(
                 "{} does not match the sha256 its signed manifest names",
                 release.url
             ));
         }
-        std::fs::rename(&part, &archive).map_err(|error| unavailable(error.to_string()))?;
+        part.persist(&archive)
+            .map_err(|error| unavailable(error.to_string()))?;
         unpacked(archive, &self.work)
     }
 }

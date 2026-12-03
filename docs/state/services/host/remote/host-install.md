@@ -355,10 +355,11 @@ trying the flock, so a client can wait for that call instead of colliding
 with it.
 
 `revoke --credential browser-<id>` revokes one browser credential a login code
-issued, under the flock; it answers whether the code was ever claimed. `nessa
-host open` calls it when it closes, so a browser that signed in is signed out;
-a code nobody claimed no longer reaches the host once the forward is closed,
-and expires within two minutes.
+issued, under the flock, and answers whether the code was ever claimed. The
+gateway's `credential.revoke` first withdraws any waiting code the caller
+minted for that credential, after a claim already under way has issued it, so
+a code nobody claimed can no longer be claimed and a browser that signed in is
+signed out. `nessa host open` calls it when it closes.
 
 `repair` takes the flock and converges from any point a rollback, an update or
 a reboot can leave, in the rollback's order. When the data needs work it
