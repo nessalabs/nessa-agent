@@ -182,3 +182,16 @@ test("an allowlist file may only lose entries", () => {
   assert.deepEqual(addedAllowlistEntries([entry, other], [entry]), [])
   assert.match(addedAllowlistEntries([entry], [entry, other])[0], /only shrinks/)
 })
+
+test("a crate that says it is an adapter crate may not have a domain or application layer", () => {
+  const manifests = new Map([
+    ["crates/nessa-x/Cargo.toml", fixture("adapter-crate.toml")],
+  ])
+  const files = new Map([
+    ["crates/nessa-x/src/application/open.rs", fixture("domain-names-rusqlite.rs")],
+  ])
+  assert.match(
+    vendorPlacementFailures(files, [], "2026-12-03", manifests).join("\n"),
+    /says it is an adapter crate, and an adapter crate has no domain or application layer/,
+  )
+})

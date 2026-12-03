@@ -52,17 +52,7 @@
         "packages/nessa-client/src/generated/product-shapes.ts"
       ],
       "creates": [],
-      "stubs": [
-        "crates/nessa-deployment/src/application/mod.rs",
-        "docs/design/logical-gateway/outcomes/P2-2.json",
-        "docs/design/logical-gateway/outcomes/P2-3.json",
-        "docs/design/logical-gateway/outcomes/P2-4.json",
-        "docs/design/logical-gateway/outcomes/P2-5.json",
-        "docs/design/logical-gateway/outcomes/P2-6.json",
-        "docs/design/logical-gateway/outcomes/P2-H.json",
-        "docs/design/logical-gateway/allowlist/P2-2.json",
-        "docs/design/logical-gateway/allowlist/P2-3.json"
-      ],
+      "stubs": ["crates/nessa-deployment/src/application/mod.rs"],
       "consumes": [],
       "provides": ["CellId", "DeploymentId", "ReplicaId", "Epoch"],
       "stress": ["models"]
@@ -135,9 +125,7 @@
         "crates/nessa-gateway/src/env/namespace_lock.rs",
         "packages/nessa-client/src/application/managed-session.ts",
         "packages/nessa-client/src/application/connection-closed-error.ts",
-        "verification/desktop/scripts/lib/stress-shared.mjs",
-        "docs/design/logical-gateway/outcomes/P2-2.json",
-        "docs/design/logical-gateway/allowlist/P2-2.json"
+        "verification/desktop/scripts/lib/stress-shared.mjs"
       ],
       "creates": [
         "crates/nessa-postgres/",
@@ -173,8 +161,7 @@
         "WorkloadIdentity",
         "ChangeNotify",
         "AuditSink",
-        "RegistryStore",
-        "EventStore"
+        "RegistryStore"
       ],
       "stress": [
         "two-replica",
@@ -247,9 +234,7 @@
         "crates/nessa-server/src/composition/runtime_config.rs",
         "crates/nessa-server/src/composition/serving_restore.rs",
         "crates/nessa-server/src/composition/stress_restore.rs",
-        "crates/nessa-server/src/composition/restore_command.rs",
-        "docs/design/logical-gateway/outcomes/P2-3.json",
-        "docs/design/logical-gateway/allowlist/P2-3.json"
+        "crates/nessa-server/src/composition/restore_command.rs"
       ],
       "creates": [
         "crates/nessa-conversation/src/infrastructure/postgres/",
@@ -266,10 +251,7 @@
         "verification/desktop/scripts/stress-steps/attachmentGcVsHold.mjs",
         "verification/desktop/scripts/stress-steps/ownerTransferVsCreate.mjs"
       ],
-      "stubs": [
-        "crates/nessa-conversation/src/application/ports/usage.rs",
-        "crates/nessa-conversation/src/infrastructure/store/usage_ledger.rs"
-      ],
+      "stubs": [],
       "consumes": ["P2-2", "P2-1"],
       "provides": [
         "ConversationStore",
@@ -285,7 +267,6 @@
         "PermissionRules",
         "AppsStore",
         "BrowserSessionStore",
-        "RegistryStore",
         "BackupCut"
       ],
       "stress": [
@@ -317,8 +298,7 @@
         "crates/nessa-gateway/src/cli/infrastructure/gateway.rs",
         "packages/nessa-client/src/application/product-connect-flow.ts",
         "src/desktop/workspace/adapters/gateway/",
-        "crates/nessa-device-client/src/native_session.rs",
-        "docs/design/logical-gateway/outcomes/P2-4.json"
+        "crates/nessa-device-client/src/native_session.rs"
       ],
       "creates": [
         "crates/nessa-auth/src/application/identity_verifier.rs",
@@ -351,7 +331,6 @@
       "repository": "nessalabs/nessa-agent",
       "owns": [
         "crates/nessa-conversation/src/application/service/usage_ledger.rs",
-        "crates/nessa-conversation/src/infrastructure/store/usage_ledger.rs",
         "crates/nessa-conversation/src/infrastructure/usage_limit_policy/",
         "crates/nessa-mcp-authorization/src/application/",
         "crates/nessa-mcp-authorization/src/domain/",
@@ -359,13 +338,11 @@
         "crates/nessa-gateway/src/agents/infrastructure/codex.rs",
         "crates/nessa-gateway/src/agents/infrastructure/credentialed_claude.rs",
         "crates/nessa-server/src/composition/mcp_servers.rs",
-        "scripts/mcp-test-server/scripted-agent.mjs",
-        "docs/design/logical-gateway/outcomes/P2-5.json"
+        "scripts/mcp-test-server/scripted-agent.mjs"
       ],
       "creates": [
         "crates/nessa-model-egress/",
         "crates/nessa-conversation/src/application/agent_profiles.rs",
-        "crates/nessa-conversation/src/application/ports/usage.rs",
         "crates/nessa-conversation/src/infrastructure/access_policy/cedar/profiles.cedar",
         "crates/nessa-server/src/composition/profiles.rs",
         "crates/nessa-server/src/composition/egress.rs",
@@ -377,7 +354,7 @@
       ],
       "stubs": [],
       "consumes": ["P2-0", "P2-2", "P2-3"],
-      "provides": ["AgentProfile", "ModelGateway", "UsageLedger", "SecretStore"],
+      "provides": ["AgentProfile", "ModelGateway", "UsageLedger"],
       "stress": [
         "tokenUsage",
         "usageLimit",
@@ -395,8 +372,7 @@
       "repository": "nessalabs/nessa-agent",
       "owns": [
         "crates/nessa-conversation/src/application/environment.rs",
-        "crates/nessa-sdk/src/domain/agent_execution/leases/value_objects.rs",
-        "docs/design/logical-gateway/outcomes/P2-6.json"
+        "crates/nessa-sdk/src/domain/agent_execution/leases/value_objects.rs"
       ],
       "creates": [
         "crates/nessa-sandbox/",
@@ -425,7 +401,7 @@
     "P2-H": {
       "title": "First hosted team gateway",
       "repository": "nessalabs/nessa-agent",
-      "owns": ["docs/design/logical-gateway/outcomes/P2-H.json"],
+      "owns": [],
       "creates": [
         "deploy/hosted/",
         "docs/guides/hosted-gateway/",
@@ -437,19 +413,5 @@
       "provides": ["HostedCell"],
       "stress": ["two-replica", "restore"]
     }
-  },
-  "ledgers": [
-    "Cargo.toml",
-    "crates/nessa-server/Cargo.toml",
-    "crates/nessa-server/src/composition/mod.rs",
-    "docs/adr/README.md",
-    "docs/state/README.md",
-    "docs/state/services/gateway/README.md",
-    "scripts/state-docs/probe-models.mjs",
-    "verification/desktop/scripts/lib/stress-plan.test.mjs",
-    "scripts/check-architecture.mjs",
-    "scripts/source-comments.mjs",
-    ".github/workflows/local-auth.yml"
-  ],
-  "generated": ["Cargo.lock", "docs/design/logical-gateway/storage-outcomes.md"]
+  }
 }

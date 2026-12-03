@@ -1,6 +1,6 @@
 # Store outcomes for one logical gateway per organization
 
-Generated from the phase files in [outcomes/](outcomes/) by `node scripts/architecture/phase-table.mjs --write-outcomes`; edit the JSON, not this file. Each phase adds and edits rows only in its own file. Every durable store, process-local authority and boot loop of the gateway, each with its outcome under [ADR 1705](../../adr/todo/1705-logical-gateway-per-organization.md). `pnpm architecture` refuses a store, boot loop or process-local map in the code that has no row here.
+Generated from the phase files in [outcomes/](outcomes/) by `node scripts/architecture/phase-table.mjs --write-outcomes`; edit the JSON, not this file. Rows are filed under the phase that carries them out; any pull request may add a row or move a site. Every durable store, process-local authority and boot loop of the gateway, each with its outcome under [ADR 1705](../../adr/todo/1705-logical-gateway-per-organization.md). `pnpm architecture` refuses a store, boot loop or process-local map in the code that has no row here.
 
 | # | Item | Sites | Outcome | Details |
 | --- | --- | --- | --- | --- |

@@ -146,6 +146,17 @@ export function addedAllowlistEntries(before, after) {
 export function vendorPlacementFailures(files, allowlist, today, manifests = new Map()) {
   const adapters = adapterCrates(manifests)
   const failures = allowlistViolations(allowlist, today)
+  for (const root of adapters) {
+    const layered = [...files.keys()].find(
+      (path) =>
+        normalizedPath(path).startsWith(`${root}/`) &&
+        /\/(?:domain|application)(?:\/|\.rs$)/.test(normalizedPath(path)),
+    )
+    if (layered)
+      failures.push(
+        `${layered}: ${root} says it is an adapter crate, and an adapter crate has no domain or application layer (ADR 1705)`,
+      )
+  }
   const allowed = new Map(
     allowlist.map((entry) => [`${entry.path} ${entry.rule}`, entry]),
   )
