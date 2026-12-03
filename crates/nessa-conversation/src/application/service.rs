@@ -2072,6 +2072,12 @@ impl ConversationService {
             (None, _) => caller.owner(),
         };
         let proposed = proposed_under(owner)?;
+        // Decided on the owner just read, before anything is written: a
+        // channel moved to someone the caller does not reach takes no row.
+        service
+            .access()
+            .admit(&proposed, &caller)
+            .map_err(ConversationError::from)?;
         service.place_in_channel(&id, channel.as_ref()).await?;
         // How its agent talks is fixed now, before it exists.
         service

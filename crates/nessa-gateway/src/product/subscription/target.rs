@@ -228,8 +228,10 @@ impl Target {
 pub(super) struct Sources {
     records: Option<CommittedChangeWatch>,
     /// The owner's catalogue and, for a person's own list, each catalogue
-    /// of a group in their closure when the subscription began.
+    /// of a group in their closure, read again after every wake.
     catalogue: Vec<CatalogueChangeWatch>,
+    /// Whose catalogues `catalogue` watches, in the same order.
+    catalogue_owners: Vec<Owner>,
     live: Option<watch::Receiver<u64>>,
     /// The native hooks choice's commands, for the agent catalog.
     hooks: Option<watch::Receiver<u64>>,
@@ -257,6 +259,28 @@ struct Drained {
 }
 
 impl Sources {
+    /// A list's catalogue watches again, for the owners the person reaches
+    /// now: a group they joined since is watched from here on, and one they
+    /// left is not. Unchanged owners keep their watches.
+    pub(super) fn rewatch(
+        &mut self,
+        state: &ProductRouteState,
+        service: Option<&ConversationService>,
+        session: &AuthenticatedSession,
+        target: &Target,
+        scope: Option<&read_access::CatalogueReader>,
+    ) -> Result<(), String> {
+        if !matches!(target, Target::List { .. }) {
+            return Ok(());
+        }
+        let fresh = Self::register(state, service, session, target, scope)?;
+        if fresh.catalogue_owners != self.catalogue_owners {
+            self.catalogue = fresh.catalogue;
+            self.catalogue_owners = fresh.catalogue_owners;
+        }
+        Ok(())
+    }
+
     pub(super) fn register(
         state: &ProductRouteState,
         service: Option<&ConversationService>,
@@ -271,6 +295,7 @@ impl Sources {
             Target::Events { conversation, .. } => Self {
                 records: Some(records()?.watch(conversation).map_err(closed)?),
                 catalogue: Vec::new(),
+                catalogue_owners: Vec::new(),
                 live: None,
                 hooks: None,
                 shared_chats: None,
@@ -278,6 +303,7 @@ impl Sources {
             Target::View { conversation, .. } => Self {
                 records: Some(records()?.watch(conversation).map_err(closed)?),
                 catalogue: Vec::new(),
+                catalogue_owners: Vec::new(),
                 // A view also shows what is live and not a record.
                 live: Some(
                     service
@@ -320,6 +346,7 @@ impl Sources {
                 };
                 let catalogue = owners.iter().map(|owner| watches.watch(owner)).collect();
                 Self {
+                    catalogue_owners: owners,
                     // A list row's `running` follows a turn's commits, which
                     // change no summary (row L2).
                     records: Some(records()?.watch_any().map_err(closed)?),
@@ -339,6 +366,7 @@ impl Sources {
             Target::Agents => Self {
                 records: None,
                 catalogue: Vec::new(),
+                catalogue_owners: Vec::new(),
                 live: None,
                 hooks: state.native_hooks_changes(),
                 shared_chats: None,
@@ -346,6 +374,7 @@ impl Sources {
             Target::Grants { .. } | Target::Issues { .. } => Self {
                 records: None,
                 catalogue: Vec::new(),
+                catalogue_owners: Vec::new(),
                 live: None,
                 hooks: None,
                 shared_chats: None,
@@ -1116,6 +1145,18 @@ pub(super) async fn run(run: Run) {
             if drained.shared {
                 sent.shared += 1;
             }
+            if let Ok((_, scope)) = authorize_batch(&state, &session, &target).await {
+                if let Err(code) = sources.rewatch(
+                    &state,
+                    service.as_deref(),
+                    &session,
+                    &target,
+                    scope.as_ref(),
+                ) {
+                    sent.end(ConversationSubscriptionEndReason::Refused, Some(code));
+                    return;
+                }
+            }
         }
     }
 }
@@ -1482,6 +1523,7 @@ mod tests {
         let (live, receiver) = watch::channel(0u64);
         let mut sources = Sources {
             records: Some(changes.watch_any_committed().unwrap()),
+            catalogue_owners: Vec::new(),
             catalogue: vec![CatalogueChangeWatch::new(
                 signal.clone(),
                 Box::new(Unregistered),
@@ -1523,6 +1565,7 @@ mod tests {
         .unwrap();
         let records = changes.watch_any_committed().unwrap();
         let mut sources = Sources {
+            catalogue_owners: Vec::new(),
             records: Some(records),
             catalogue: Vec::new(),
             live: None,
