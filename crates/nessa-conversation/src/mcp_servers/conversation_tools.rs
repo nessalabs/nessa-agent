@@ -324,11 +324,12 @@ Use this server to coordinate multi-thread work and desktop layout.\n\n\
             }),
             json!({
                 "name": "directory_list",
-                "description": "List a folder inside the one folder its owner shared with the person who started this turn. Only such a turn can use it (no_folder_grant). path is relative to the shared folder; leave it empty for the folder itself. A path or link that leads outside is refused (outside_folder). Answers each entry's name and whether it is a folder or a file, at most 1000.",
+                "description": "List a folder inside the one folder its owner shared with the person who started this turn. Only such a turn can use it (no_folder_grant). path is relative to the shared folder; leave it empty for the folder itself. A path or link that leads outside is refused (outside_folder). Answers each entry's name and whether it is a folder or a file, by name, at most 1000 in all. When the answer has after, call again with it for the next entries.",
                 "inputSchema": {
                     "type": "object",
                     "properties": {
                         "path": {"type": "string", "maxLength": 4096, "description": "Relative to the shared folder."},
+                        "after": {"type": "string", "maxLength": 4096, "description": "The after of the previous answer: list the entries named after it."},
                     },
                     "additionalProperties": false,
                 },
@@ -336,11 +337,12 @@ Use this server to coordinate multi-thread work and desktop layout.\n\n\
             }),
             json!({
                 "name": "directory_read",
-                "description": "Read a UTF-8 text file inside the folder shared with the person who started this turn (no_folder_grant otherwise). path is relative to the shared folder. Refused: outside_folder, not_found, not_a_file, too_large (over 1 MiB), not_text.",
+                "description": "Read a UTF-8 text file inside the folder shared with the person who started this turn (no_folder_grant otherwise). path is relative to the shared folder. Answers as much of the file from offset as one answer holds, the file's size in bytes, and next when more is left: call again with offset next for the rest. Refused: outside_folder, not_found, not_a_file, too_large (over 1 MiB), not_text, bad_offset (past the end or inside a character).",
                 "inputSchema": {
                     "type": "object",
                     "properties": {
                         "path": {"type": "string", "minLength": 1, "maxLength": 4096, "description": "Relative to the shared folder."},
+                        "offset": {"type": "integer", "minimum": 0, "description": "The byte to start at: 0, or the next of the previous answer."},
                     },
                     "required": ["path"],
                     "additionalProperties": false,
@@ -436,11 +438,15 @@ struct Publish {
 struct DirectoryPath {
     #[serde(default)]
     path: String,
+    #[serde(default, deserialize_with = "supplied")]
+    after: Option<String>,
 }
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct DirectoryFile {
     path: String,
+    #[serde(default, deserialize_with = "supplied")]
+    offset: Option<usize>,
 }
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -1237,38 +1243,45 @@ async fn run(
             }))
         }
         "directory_list" | "directory_read" | "directory_write" => {
-            let request = match tool.as_str() {
-                "directory_list" => DirectoryToolRequest::List {
-                    path: parse::<DirectoryPath>(arguments)?.path,
-                },
-                "directory_read" => DirectoryToolRequest::Read {
-                    path: parse::<DirectoryFile>(arguments)?.path,
-                },
+            let (request, from) = match tool.as_str() {
+                "directory_list" => {
+                    let args: DirectoryPath = parse(arguments)?;
+                    (
+                        DirectoryToolRequest::List { path: args.path },
+                        Page::After(args.after),
+                    )
+                }
+                "directory_read" => {
+                    let args: DirectoryFile = parse(arguments)?;
+                    (
+                        DirectoryToolRequest::Read { path: args.path },
+                        Page::Offset(args.offset.unwrap_or(0)),
+                    )
+                }
                 _ => {
                     let args: DirectoryWrite = parse(arguments)?;
-                    DirectoryToolRequest::Write {
+                    let request = DirectoryToolRequest::Write {
                         path: args.path,
                         content: args.content,
-                    }
+                    };
+                    (request, Page::Offset(0))
                 }
             };
-            match service
-                .directory_tool(&source, &call, request, stop)
-                .await?
-            {
-                DirectoryToolAnswer::Listed(entries) => Ok(json!({
-                    "entries": entries
-                        .iter()
-                        .map(|entry| json!({
-                            "name": entry.name,
-                            "kind": if entry.directory { "folder" } else if entry.file { "file" } else { "other" },
-                        }))
-                        .collect::<Vec<_>>(),
-                })),
-                DirectoryToolAnswer::Read(bytes) => Ok(json!({
-                    "content": String::from_utf8(bytes).map_err(|_| "not_text".to_owned())?,
-                })),
-                DirectoryToolAnswer::Written => Ok(json!({"written": true})),
+            match (
+                service
+                    .directory_tool(&source, &call, request, stop)
+                    .await?,
+                from,
+            ) {
+                (DirectoryToolAnswer::Listed(entries), Page::After(after)) => {
+                    Ok(listed_page(&entries, after.as_deref()))
+                }
+                (DirectoryToolAnswer::Read(bytes), Page::Offset(offset)) => {
+                    let text = String::from_utf8(bytes).map_err(|_| "not_text".to_owned())?;
+                    read_page(&text, offset)
+                }
+                (DirectoryToolAnswer::Written, _) => Ok(json!({"written": true})),
+                _ => Err("directory_unavailable".to_owned()),
             }
         }
         "close_thread" => {
@@ -1454,6 +1467,78 @@ fn cut_text(text: &str, most: usize) -> (String, bool) {
 }
 fn fits(value: &Value) -> bool {
     serde_json::to_string(value).is_ok_and(|text| text.len() <= MAX_ANSWER_BYTES)
+}
+
+/// Where a directory answer starts: past an entry name, or at a byte.
+enum Page {
+    After(Option<String>),
+    Offset(usize),
+}
+
+/// The largest `n` in `low..=high` for which `fits(n)`, given `fits(low)`
+/// and that a larger `n` never fits once a smaller one does not.
+fn most_that_fits(mut low: usize, mut high: usize, fits: impl Fn(usize) -> bool) -> usize {
+    while low < high {
+        let middle = low + (high - low).div_ceil(2);
+        if fits(middle) {
+            low = middle;
+        } else {
+            high = middle - 1;
+        }
+    }
+    low
+}
+
+/// The entries named after `after`, as many as one answer holds once
+/// encoded; `after` names the last when more are left.
+fn listed_page(entries: &[crate::application::DirectoryEntry], after: Option<&str>) -> Value {
+    let start = after.map_or(0, |after| {
+        entries.partition_point(|entry| entry.name.as_str() <= after)
+    });
+    let rest = &entries[start..];
+    let page = |count: usize| {
+        json!({
+            "entries": rest[..count]
+                .iter()
+                .map(|entry| json!({
+                    "name": entry.name,
+                    "kind": if entry.directory { "folder" } else if entry.file { "file" } else { "other" },
+                }))
+                .collect::<Vec<_>>(),
+            "after": (count < rest.len()).then(|| {
+                rest[..count]
+                    .last()
+                    .map_or(after.unwrap_or_default(), |entry| entry.name.as_str())
+            }),
+        })
+    };
+    page(most_that_fits(0, rest.len(), |count| fits(&page(count))))
+}
+
+/// As much of `text` from byte `offset` as one answer holds once encoded,
+/// cut on a character; `next` is where the rest starts.
+fn read_page(text: &str, offset: usize) -> Result<Value, String> {
+    if !text.is_char_boundary(offset) {
+        return Err("bad_offset".to_owned());
+    }
+    let boundary = |mut end: usize| {
+        while !text.is_char_boundary(end) {
+            end -= 1;
+        }
+        end
+    };
+    let page = |end: usize| {
+        let end = boundary(end);
+        json!({
+            "content": &text[offset..end],
+            "offset": offset,
+            "bytes": text.len(),
+            "next": (end < text.len()).then_some(end),
+        })
+    };
+    Ok(page(most_that_fits(offset, text.len(), |end| {
+        fits(&page(end))
+    })))
 }
 
 /// `read_window`, as the agent reads it: every window, the most recently
@@ -1985,6 +2070,55 @@ mod tests {
         MAX_ASK_LABEL_BYTES, MAX_ASK_STEPS, MAX_ASK_STEP_BYTES,
     };
     use serde_json::Map;
+
+    #[test]
+    fn a_directory_read_or_list_of_any_supported_size_comes_back_in_pages_that_fit() {
+        for text in [
+            "a".repeat(40 * 1024),
+            "\\".repeat(MAX_ANSWER_BYTES),
+            "é\u{1}".repeat(20_000),
+            String::new(),
+        ] {
+            let (mut offset, mut read, mut pages) = (0, String::new(), 0);
+            loop {
+                let page = read_page(&text, offset).expect("page");
+                assert!(fits(&page), "every page fits one answer");
+                assert_eq!(page["bytes"], text.len());
+                read.push_str(page["content"].as_str().unwrap());
+                pages += 1;
+                match page["next"].as_u64() {
+                    Some(next) => offset = next as usize,
+                    None => break,
+                }
+            }
+            assert_eq!(read, text, "the pages make the whole file");
+            assert!(pages <= text.len() / 1024 + 1);
+        }
+        assert_eq!(read_page("é", 1).unwrap_err(), "bad_offset");
+        assert_eq!(read_page("é", 3).unwrap_err(), "bad_offset");
+
+        let entries: Vec<crate::application::DirectoryEntry> = (0..1000)
+            .map(|index| crate::application::DirectoryEntry {
+                name: format!("{index:04}-{}", "\"".repeat(60)),
+                directory: false,
+                file: true,
+            })
+            .collect();
+        let (mut after, mut listed) = (None::<String>, Vec::new());
+        loop {
+            let page = listed_page(&entries, after.as_deref());
+            assert!(fits(&page), "every page fits one answer");
+            for entry in page["entries"].as_array().unwrap() {
+                listed.push(entry["name"].as_str().unwrap().to_owned());
+            }
+            match page["after"].as_str() {
+                Some(next) => after = Some(next.to_owned()),
+                None => break,
+            }
+        }
+        let names: Vec<String> = entries.iter().map(|entry| entry.name.clone()).collect();
+        assert_eq!(listed, names, "the pages list every entry once, in order");
+    }
 
     #[test]
     fn the_largest_directory_write_fits_one_built_in_message() {

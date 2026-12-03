@@ -450,7 +450,7 @@ fn catalogue() -> &'static [Limit] {
             id: "directory.read_bytes",
             tier: "fixed",
             owner: "MAX_DIRECTORY_READ_BYTES in crates/nessa-conversation/src/application/service/directory_tools.rs",
-            meaning: "a directory_read of a file larger than this is refused too_large",
+            meaning: "a directory_read of a file larger than this is refused too_large; smaller files are answered in pages that each fit one tool answer",
         },
         Limit {
             id: "directory.write_bytes",
@@ -462,7 +462,7 @@ fn catalogue() -> &'static [Limit] {
             id: "directory.list_entries",
             tier: "fixed",
             owner: "MAX_DIRECTORY_LIST_ENTRIES in crates/nessa-conversation/src/application/service/directory_tools.rs",
-            meaning: "a directory_list answers at most this many entries of a folder",
+            meaning: "a directory_list answers at most this many entries of a folder, in pages that each fit one tool answer",
         },
         Limit {
             id: "directory.pending_records",

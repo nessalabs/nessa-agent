@@ -325,9 +325,9 @@ async function sharedFolder(
   })
   const said = (turn?.parts ?? []).map((part) => part.text ?? "").join("")
   const expected = `${SAYS.folder}${notes} | the folder grant does not allow this`
-  if (!said.includes(expected) || !said.endsWith("| true"))
+  if (!said.includes(expected) || !said.endsWith("| true | notes.txt"))
     failures.push(
-      `the folder turn said ${said.slice(0, 300)}, not ${expected} ... | true`,
+      `the folder turn said ${said.slice(0, 300)}, not ${expected} ... | true | notes.txt`,
     )
   const written = join(folder, "reply.txt")
   if (!existsSync(written) || readFileSync(written, "utf8") !== `written ${text}`)

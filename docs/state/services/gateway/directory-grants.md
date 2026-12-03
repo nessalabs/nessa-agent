@@ -82,7 +82,7 @@ stateDiagram-v2
 
 | Call in a constrained turn | What happens |
 | --- | --- |
-| Nessa `directory_read` / `directory_list` | Walked from a handle on the granted folder, no-follow, one component at a time. Cedar allows it only inside a live grant with `read`. |
+| Nessa `directory_read` / `directory_list` | Walked from a handle on the granted folder, no-follow, one component at a time. Cedar allows it only inside a live grant with `read`. Answers come in pages that each fit one tool answer (`offset` / `after`); each page is its own decided, recorded read. |
 | Nessa `directory_write` | A review is shown in the chat with the path, size and start of the content. How it ended (allowed, denied, expired, withdrawn) and who answered are facts given to Cedar and kept in the decision record; Cedar allows the write only inside a live grant with `write` and an allow from this computer's owner. The file is opened through the parent's handle, no-follow. |
 | A command (`Bash`, Codex `shell`, `exec_command`, a Codex MCP envelope) | Parsed to a literal argv where it can be. Cedar refuses it: `exec` needs an enforced sandbox boundary, which no host has yet. |
 | Any native file or search tool (`Read`, `Write`, `Edit`, `Grep`, `apply_patch`, …) and any other tool | Refused by Cedar. The harness cannot be bounded to the folder. |
