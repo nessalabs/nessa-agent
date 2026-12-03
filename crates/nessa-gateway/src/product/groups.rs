@@ -8,15 +8,20 @@
 //!   ──▶ GroupAdmin::change(revision) ──▶ { revision, groupId }
 //! ```
 //!
-//! Cedar has answered who may call these before dispatch. Whether a change
-//! keeps the groups valid, whether its revision is still current, and that an
-//! admin never changes their own membership are the registry's rules: they
-//! are not repeated here.
+//! Cedar has answered who may call these before dispatch. A membership change
+//! also asks Cedar `group.changeMember` with the people it is about, which
+//! the registry gives: an admin never changes their own membership. Whether a
+//! change keeps the groups valid and whether its revision is still current
+//! are the registry's rules: they are not repeated here.
 use super::socket::{failure, failure_with_details, success};
 use super::state::ProductRouteState;
-use nessa_auth::application::group_admin::{GroupAdminError, GroupChangeRequest, GroupsView};
+use nessa_auth::application::authorization::AuthorizeAction;
+use nessa_auth::application::group_admin::{
+    GroupAdmin, GroupAdminError, GroupChangeRequest, GroupsView,
+};
+use nessa_auth::application::ports::Decision;
 use nessa_auth::application::session::AuthenticatedSession;
-use nessa_auth::domain::{GroupChange, GroupId, GroupName, GroupRefusal, MembershipId};
+use nessa_auth::domain::{Action, GroupChange, GroupId, GroupName, GroupRefusal, MembershipId};
 use nessa_protocol::product::generated::{
     GroupChangeResult, GroupCreateParams, GroupDeleteParams, GroupListResult, GroupMemberParams,
     GroupMemberView, GroupMembersParams, GroupMembersResult, GroupMoveParams, GroupRenameParams,
@@ -64,6 +69,16 @@ pub(super) async fn dispatch(
     let Some((revision, change)) = change(method, frame.params) else {
         return failure(&frame.id, "invalid_request");
     };
+    if let GroupChange::AddMember { membership, .. }
+    | GroupChange::RemoveMember { membership, .. } = &change
+    {
+        if let Err(code) = admit_member_change(state, session, groups.as_ref(), membership).await {
+            return match code {
+                Ok(code) => failure(&frame.id, code),
+                Err(error) => refusal(&frame.id, error),
+            };
+        }
+    }
     let group_id = change.group().as_str().to_owned();
     let request = GroupChangeRequest {
         organization,
@@ -84,6 +99,43 @@ pub(super) async fn dispatch(
             },
         ),
         Err(error) => refusal(&frame.id, error),
+    }
+}
+
+/// Cedar's answer to a change of `membership`, asked with the people it is
+/// about: `Err(Ok(code))` for a refusal Cedar or the session gives,
+/// `Err(Err(error))` for one the registry gives.
+async fn admit_member_change(
+    state: &ProductRouteState,
+    session: &AuthenticatedSession,
+    groups: &dyn GroupAdmin,
+    membership: &MembershipId,
+) -> Result<(), Result<&'static str, GroupAdminError>> {
+    let context = session.context();
+    let resource = groups
+        .member_change_resource(
+            context.organization_id(),
+            state.gateway.clone(),
+            context.membership_id(),
+            membership,
+        )
+        .await
+        .map_err(Err)?;
+    let decision = AuthorizeAction {
+        access: state.access.as_ref(),
+        clock: state.clock.as_ref(),
+        policy: state.policy.as_ref(),
+    }
+    .execute(
+        session,
+        &Action::new("group.changeMember").expect("static action is valid"),
+        &resource,
+    )
+    .await;
+    match decision {
+        Ok(Decision::Allow) => Ok(()),
+        Ok(Decision::Deny) => Err(Ok("group_self_membership")),
+        Err(_) => Err(Ok("unauthorized")),
     }
 }
 

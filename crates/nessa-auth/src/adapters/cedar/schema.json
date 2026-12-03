@@ -76,6 +76,14 @@
               "type": "String",
               "required": false
             },
+            "groupCallerPersonId": {
+              "type": "String",
+              "required": false
+            },
+            "groupMemberPersonId": {
+              "type": "String",
+              "required": false
+            },
             "appMethod": {
               "type": "String",
               "required": false
@@ -156,6 +164,21 @@
         }
       },
       "group.manage": {
+        "appliesTo": {
+          "principalTypes": [
+            "Actor"
+          ],
+          "resourceTypes": [
+            "Resource"
+          ],
+          "context": {
+            "type": "Record",
+            "attributes": {},
+            "additionalAttributes": false
+          }
+        }
+      },
+      "group.changeMember": {
         "appliesTo": {
           "principalTypes": [
             "Actor"

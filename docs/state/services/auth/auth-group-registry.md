@@ -66,7 +66,8 @@ stateDiagram-v2
     [*] --> Current
     Current --> Fenced: admin change naming revision N
     Fenced --> Current: revision moved, revision_conflict, nothing changed
-    Fenced --> Current: cycle, depth over 8, root, children, owned work or own membership, refused, nothing changed
+    Current --> Current: membership change about the admin's own person, Cedar group.changeMember denies, group_self_membership
+    Fenced --> Current: cycle, depth over 8, root, children or owned work, refused, nothing changed
     Fenced --> Current: whole tree valid, saved with its transition, revision N + 1
 ```
 
@@ -75,7 +76,7 @@ stateDiagram-v2
 | `group.list`, `group.members` | An org admin (Cedar `group.manage`) reads the live groups, root first, and one group's direct members at one revision. |
 | `group.create`, `group.rename`, `group.move` | Saved when the revision is current and every group still reaches the root within 8 groups, with no cycle and a live parent. |
 | `group.delete` | Refused for the root, while the group has child groups, and while any store says it owns work (`GroupResources`, asked under the write fence). Its members leave it and its id is never reused. |
-| `group.addMember`, `group.removeMember` | An admin never changes their own membership, through their own window (a surface) either. Only an active membership is put in a group. |
+| `group.addMember`, `group.removeMember` | Cedar `group.changeMember` decides, with the people the change is about as facts the registry gives (a surface, the owner's own window, stands for the owner): an admin never changes their own membership. A membership's person never changes, so the facts still hold under the fence. Only an active membership is put in a group. |
 | Concurrent edits | Two edits made from the same revision cannot both apply. The second gets `revision_conflict` with the revision now. |
 | Disabled membership | `closure` answers `InactiveMembership`: it reaches no group, without a group change. |
 
@@ -94,5 +95,6 @@ stateDiagram-v2
 
 - The model: `GroupRegistry.tla`, 7 negative controls in `scripts/state-docs/probes/group-access.mjs` (delete the owned group, skip the cycle check, skip the depth cap, let an admin add themselves, apply an edit from an older revision, keep a deleted group's members, give a disabled membership its groups).
 - The tree rules: `crates/nessa-auth/src/domain/group_tests.rs` applies every sequence of up to three changes over a small tree and checks the whole tree and the closure after each.
-- The registry: `registry/groups_tests.rs` (revision conflict, reopen, self membership through the window, owned and parent deletes, closure, the write fence, schema conversion, a stored cycle refused on open).
+- Cedar: `group.changeMember` allows another person's membership and denies the admin's own or a change asked without the facts (`cedar/evaluator_tests.rs`).
+- The registry: `registry/groups_tests.rs` (revision conflict, reopen, the people a membership change is about through the window, owned and parent deletes, closure, the write fence, schema conversion, before and after kept in each transition, a stored cycle or history that does not add up refused on open).
 - The wire: `crates/nessa-gateway/tests/product/groups.rs` and the `groups` conversation stress step.

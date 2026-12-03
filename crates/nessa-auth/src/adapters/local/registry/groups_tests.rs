@@ -107,22 +107,12 @@ fn groups_and_their_history_survive_reopen() {
     assert_eq!(view.members[0].principal.as_str(), "reader");
 }
 
+/// The facts Cedar's `group.changeMember` compares: each membership as the
+/// person it stands for, so the owner's window stands for the owner.
 #[test]
-fn an_admin_never_changes_their_own_membership_even_through_their_window() {
+fn a_membership_change_names_the_people_it_is_about() {
     let directory = tempfile::tempdir().unwrap();
-    let (store, root, base) = store(&directory);
-    let revision = change(&store, base, create("design", &root)).unwrap();
-    assert_eq!(
-        change(
-            &store,
-            revision,
-            GroupChange::AddMember {
-                id: id("design"),
-                membership: MembershipId::new("owner-membership").unwrap(),
-            },
-        ),
-        Err(GroupAdminError::Refused(GroupRefusal::SelfMembership))
-    );
+    let (store, _, _) = store(&directory);
     store
         .provision_surface(
             "nessa-panel",
@@ -133,17 +123,29 @@ fn an_admin_never_changes_their_own_membership_even_through_their_window() {
             None,
         )
         .unwrap();
-    let revision = store.groups_sync(&organization()).unwrap().revision;
+    let gateway = Resource::new(
+        organization(),
+        crate::domain::ResourceId::new("gateway-1").unwrap(),
+    );
+    let facts = |caller: &str, member: &str| {
+        ready(store.member_change_resource(
+            &organization(),
+            gateway.clone(),
+            &MembershipId::new(caller).unwrap(),
+            &MembershipId::new(member).unwrap(),
+        ))
+        .map(|resource| resource.group_member().cloned().unwrap())
+    };
+    let owner = MembershipId::new("owner-membership").unwrap();
+    let through_window = facts("surface:nessa-panel", "owner-membership").unwrap();
+    assert_eq!(through_window.caller_person, owner);
+    assert_eq!(through_window.member_person, owner);
+    let other = facts("owner-membership", "reader-membership").unwrap();
+    assert_eq!(other.caller_person, owner);
+    assert_eq!(other.member_person.as_str(), "reader-membership");
     assert_eq!(
-        change(
-            &store,
-            revision,
-            GroupChange::AddMember {
-                id: id("design"),
-                membership: MembershipId::new("surface:nessa-panel").unwrap(),
-            },
-        ),
-        Err(GroupAdminError::Refused(GroupRefusal::SelfMembership))
+        facts("owner-membership", "nobody").map(|_| ()),
+        Err(GroupAdminError::Refused(GroupRefusal::MemberNotFound))
     );
 }
 
@@ -392,4 +394,62 @@ fn only_surface_provisioning_mints_a_surface_id() {
         store.issue_sync(by_principal),
         Err(LocalStoreError::Conflict)
     ));
+}
+
+/// Saved history is checked on open: each change's before and after must be
+/// one its change can make, chain one to the next, end at the group as saved,
+/// and name an organization and initiator the registry knows.
+#[test]
+fn saved_group_history_that_does_not_add_up_is_refused() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("auth/credentials.v1.json");
+    {
+        let (store, root, base) = store(&directory);
+        let revision = change(&store, base, create("design", &root)).unwrap();
+        change(
+            &store,
+            revision,
+            GroupChange::Rename {
+                id: id("design"),
+                name: GroupName::new("Product").unwrap(),
+            },
+        )
+        .unwrap();
+    }
+    let saved: serde_json::Value = serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
+    type Tamper = fn(&mut serde_json::Value);
+    let tampered: [(&str, Tamper); 5] = [
+        ("a rename's after says deleted", |value| {
+            value["groupTransitions"][1]["after"]["deleted"] = true.into();
+        }),
+        ("a rename's after is not its name", |value| {
+            value["groupTransitions"][1]["after"]["name"] = "Other".into();
+        }),
+        ("a change does not follow the one before", |value| {
+            value["groupTransitions"][1]["before"]["name"] = "Other".into();
+        }),
+        ("an unknown initiator", |value| {
+            value["groupTransitions"][1]["initiator"]["id"] = "stranger".into();
+        }),
+        ("an unknown organization", |value| {
+            value["groupTransitions"][1]["organizationId"] = "org-2".into();
+        }),
+    ];
+    for (case, tamper) in tampered {
+        let mut value = saved.clone();
+        tamper(&mut value);
+        std::fs::write(&path, serde_json::to_vec(&value).unwrap()).unwrap();
+        assert!(
+            matches!(
+                open_store(&path),
+                Err(LocalStoreError::InvalidRegistry {
+                    fault: CredentialRegistryFault::InvalidState(RegistryInvariant::Groups),
+                    ..
+                })
+            ),
+            "{case}"
+        );
+    }
+    std::fs::write(&path, serde_json::to_vec(&saved).unwrap()).unwrap();
+    assert!(open_store(&path).is_ok());
 }

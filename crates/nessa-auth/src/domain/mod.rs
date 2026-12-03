@@ -42,7 +42,7 @@ pub use identifiers::{
     Action, AudienceId, CredentialId, GroupId, MembershipId, OrganizationId, PrincipalId,
     ResourceId, MAX_IDENTIFIER_BYTES,
 };
-pub(crate) use models::{AppCall, AppCallUsage};
+pub(crate) use models::{AppCall, AppCallUsage, GroupMemberFacts};
 pub use models::{
     Credential, Grant, Membership, MembershipRole, MembershipStatus, Organization, Principal,
     PrincipalKind, Resource,

@@ -17,12 +17,15 @@ use crate::{
         ports::{AccessError, PortFuture},
     },
     domain::{
-        Group, GroupChange, GroupId, GroupName, GroupRefusal, GroupStatus, GroupTree, MembershipId,
-        OrganizationId, Owner, OwnerRef, PrincipalId,
+        Group, GroupChange, GroupId, GroupMemberFacts, GroupName, GroupRefusal, GroupStatus,
+        GroupTree, MembershipId, OrganizationId, Owner, OwnerRef, PrincipalId, Resource,
     },
 };
 use serde::{Deserialize, Serialize};
-use std::{collections::BTreeSet, sync::Arc};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    sync::Arc,
+};
 
 /// The most live groups an organization keeps, the root included.
 pub const MAX_LIVE_GROUPS: usize = 64;
@@ -83,7 +86,7 @@ enum StoredGroupChange {
 }
 
 /// A group's own fields at one side of a change.
-#[derive(Clone, Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
 struct StoredGroupState {
     parent_id: Option<String>,
@@ -254,7 +257,7 @@ fn membership_of<'a>(
 
 /// The person a membership stands for. A surface is the owner's own window,
 /// and only offline provisioning mints a surface id, so it stands for the
-/// owner.
+/// owner. Cedar's `group.changeMember` compares these.
 fn person_of<'a>(registry: &'a Registry, membership: &'a str) -> &'a str {
     if membership.starts_with(super::SURFACE_PREFIX) {
         &registry.owner_membership_id
@@ -263,12 +266,11 @@ fn person_of<'a>(registry: &'a Registry, membership: &'a str) -> &'a str {
     }
 }
 
-/// The checks a change needs beyond the tree's own: who it is about and how
-/// much the organization keeps.
+/// The checks a change needs beyond the tree's own: that its member is in
+/// the organization, and how much the organization keeps.
 fn admit(
     registry: &Registry,
     request: &GroupChangeRequest,
-    initiator: &str,
     next: &GroupTree,
 ) -> Result<(), GroupAdminError> {
     let refused = |refusal| Err(GroupAdminError::Refused(refusal));
@@ -281,9 +283,6 @@ fn admit(
             }) else {
                 return refused(GroupRefusal::MemberNotFound);
             };
-            if person_of(registry, &target.id) == person_of(registry, initiator) {
-                return refused(GroupRefusal::SelfMembership);
-            }
             if matches!(request.change, GroupChange::AddMember { .. })
                 && target.state != MembershipStateDto::Active
             {
@@ -359,17 +358,15 @@ impl LocalCredentialStore {
                 revision: current.revision,
             });
         }
-        let initiator = membership_of(current, &request.organization, &request.initiator)
+        membership_of(current, &request.organization, &request.initiator)
             .filter(|membership| membership.state == MembershipStateDto::Active)
-            .ok_or(GroupAdminError::Refused(GroupRefusal::MemberNotFound))?
-            .id
-            .clone();
+            .ok_or(GroupAdminError::Refused(GroupRefusal::MemberNotFound))?;
         let before =
             tree(current, &request.organization).map_err(|_| GroupAdminError::Unavailable)?;
         let next = before
             .apply(&request.change)
             .map_err(GroupAdminError::Refused)?;
-        admit(current, &request, &initiator, &next)?;
+        admit(current, &request, &next)?;
         if let GroupChange::Delete { id } = &request.change {
             let owner = Owner::new(request.organization.clone(), OwnerRef::Group(id.clone()));
             for store in resources {
@@ -428,6 +425,37 @@ impl GroupAdmin for LocalCredentialStore {
         organization: &'a OrganizationId,
     ) -> PortFuture<'a, GroupsView, GroupAdminError> {
         Box::pin(async move { self.groups_sync(organization) })
+    }
+
+    fn member_change_resource<'a>(
+        &'a self,
+        organization: &'a OrganizationId,
+        resource: Resource,
+        caller: &'a MembershipId,
+        member: &'a MembershipId,
+    ) -> PortFuture<'a, Resource, GroupAdminError> {
+        Box::pin(async move {
+            let slot = self.registry().map_err(|_| GroupAdminError::Unavailable)?;
+            let registry = slot.as_ref().ok_or(GroupAdminError::Unavailable)?;
+            let person = |membership: &MembershipId| {
+                registry
+                    .memberships
+                    .iter()
+                    .find(|candidate| {
+                        candidate.id == membership.as_str()
+                            && candidate.organization_id == organization.as_str()
+                    })
+                    .ok_or(GroupAdminError::Refused(GroupRefusal::MemberNotFound))
+                    .and_then(|candidate| {
+                        MembershipId::new(person_of(registry, &candidate.id))
+                            .map_err(|_| GroupAdminError::Unavailable)
+                    })
+            };
+            Ok(resource.with_group_member(GroupMemberFacts {
+                caller_person: person(caller)?,
+                member_person: person(member)?,
+            }))
+        })
     }
 
     fn change<'a>(
@@ -533,12 +561,91 @@ pub(super) fn validate_groups(registry: &Registry) -> Result<(), CredentialRegis
             pair[1].sequence != pair[0].sequence + 1 || pair[1].revision <= pair[0].revision
         })
         || registry.group_transitions.iter().any(|transition| {
-            transition.revision > registry.revision || !ids.contains(transition.group_id.as_str())
+            transition.revision > registry.revision || !transition_is_legal(registry, transition)
         })
     {
         return invalid;
     }
+    // Each group's retained changes chain, one's after to the next's before,
+    // and the newest ends at the group as saved.
+    let mut newest: BTreeMap<&str, &StoredGroupState> = BTreeMap::new();
+    for transition in &registry.group_transitions {
+        if let Some(previous) = newest.get(transition.group_id.as_str()) {
+            if transition.before.as_ref() != Some(*previous) {
+                return invalid;
+            }
+        }
+        newest.insert(&transition.group_id, &transition.after);
+    }
+    for (id, after) in newest {
+        let Some(group) = registry.groups.iter().find(|group| group.id == id) else {
+            return invalid;
+        };
+        let saved = StoredGroupState {
+            parent_id: group.parent_id.clone(),
+            name: group.name.clone(),
+            deleted: group.deleted,
+        };
+        if &saved != after {
+            return invalid;
+        }
+    }
     Ok(())
+}
+
+/// Whether one saved transition names its group in its organization, an
+/// initiator with a membership there, and a before and after its change can
+/// make.
+fn transition_is_legal(registry: &Registry, transition: &StoredGroupTransition) -> bool {
+    let in_organization = registry.groups.iter().any(|group| {
+        group.id == transition.group_id && group.organization_id == transition.organization_id
+    });
+    let InitiatorDto::Principal { id: initiator } = &transition.initiator else {
+        return false;
+    };
+    let initiator_known = registry.memberships.iter().any(|membership| {
+        &membership.principal_id == initiator
+            && membership.organization_id == transition.organization_id
+    });
+    let membership_known = |id: &str| {
+        registry.memberships.iter().any(|membership| {
+            membership.id == id && membership.organization_id == transition.organization_id
+        })
+    };
+    let after = &transition.after;
+    let legal = match (&transition.change, &transition.before) {
+        (StoredGroupChange::Create { parent_id, name }, None) => {
+            after.parent_id.as_ref() == Some(parent_id) && &after.name == name && !after.deleted
+        }
+        (StoredGroupChange::Rename { name }, Some(before)) => {
+            !before.deleted
+                && &after.name == name
+                && after.parent_id == before.parent_id
+                && !after.deleted
+        }
+        (StoredGroupChange::Move { parent_id }, Some(before)) => {
+            !before.deleted
+                && after.parent_id.as_ref() == Some(parent_id)
+                && before.parent_id.is_some()
+                && after.name == before.name
+                && !after.deleted
+        }
+        (StoredGroupChange::Delete { membership_ids }, Some(before)) => {
+            !before.deleted
+                && before.parent_id.is_some()
+                && after.deleted
+                && after.name == before.name
+                && after.parent_id == before.parent_id
+                && membership_ids.iter().all(|id| membership_known(id))
+        }
+        (
+            StoredGroupChange::AddMember { membership_id }
+            | StoredGroupChange::RemoveMember { membership_id },
+            Some(before),
+        ) => !before.deleted && before == after && membership_known(membership_id),
+        _ => false,
+    };
+    in_organization && initiator_known && legal
 }
 
 #[cfg(test)]

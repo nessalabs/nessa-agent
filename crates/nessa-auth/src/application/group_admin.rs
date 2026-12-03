@@ -10,6 +10,7 @@
 use super::ports::{AccessError, PortFuture};
 use crate::domain::{
     Group, GroupChange, GroupId, GroupRefusal, MembershipId, OrganizationId, Owner, PrincipalId,
+    Resource,
 };
 
 /// One admin change, made from the registry revision the admin last read.
@@ -82,6 +83,18 @@ pub trait GroupAdmin: Send + Sync {
         &'a self,
         organization: &'a OrganizationId,
     ) -> PortFuture<'a, GroupsView, GroupAdminError>;
+
+    /// `resource` with who a membership change is about and who asks for it,
+    /// for Cedar's `group.changeMember`. A membership's person never changes,
+    /// so the facts still hold when the change is saved.
+    /// `MemberNotFound` when either membership is not in `organization`.
+    fn member_change_resource<'a>(
+        &'a self,
+        organization: &'a OrganizationId,
+        resource: Resource,
+        caller: &'a MembershipId,
+        member: &'a MembershipId,
+    ) -> PortFuture<'a, Resource, GroupAdminError>;
 
     /// Save `request` when its base revision is current and the registry
     /// passes every group rule with it applied. A delete also asks every
