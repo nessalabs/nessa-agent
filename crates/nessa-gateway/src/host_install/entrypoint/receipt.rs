@@ -25,6 +25,20 @@ impl Receipt {
         self.0["ok"] == Value::Bool(true)
     }
 
+    pub fn kept_or_flagged(mut self, kept: Result<(), String>) -> Self {
+        if let (Err(detail), Some(body)) = (kept, self.0.as_object_mut()) {
+            body.insert("receiptNotKept".into(), Value::String(detail));
+        }
+        self
+    }
+
+    pub fn failure(&self) -> Option<&str> {
+        if !self.is_ok() {
+            return Some(self.0["refusal"].as_str().unwrap_or("io_failed"));
+        }
+        self.0.get("receiptNotKept").map(|_| "receipt_not_kept")
+    }
+
     pub fn body(&self) -> &Value {
         &self.0
     }
@@ -72,6 +86,19 @@ mod tests {
             serde_json::to_value(Refusal::WrongGateway).unwrap(),
             json!("wrongGateway")
         );
+    }
+
+    #[test]
+    fn a_receipt_that_could_not_be_kept_says_so_and_fails_the_call() {
+        let done = Receipt::ok(json!({"activated": "1.0.0-0123abcd"}));
+        assert_eq!(done.clone().kept_or_flagged(Ok(())).failure(), None);
+        let unkept = done.kept_or_flagged(Err("disk full".into()));
+        assert!(unkept.is_ok());
+        assert_eq!(unkept.body()["activated"], "1.0.0-0123abcd");
+        assert_eq!(unkept.body()["receiptNotKept"], "disk full");
+        assert_eq!(unkept.failure(), Some("receipt_not_kept"));
+        let refused = Receipt::refused(Refusal::Busy, "work").kept_or_flagged(Ok(()));
+        assert_eq!(refused.failure(), Some("busy"));
     }
 
     #[test]

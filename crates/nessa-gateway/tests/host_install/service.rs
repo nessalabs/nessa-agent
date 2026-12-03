@@ -253,8 +253,8 @@ impl HostDisk for Disk<'_> {
     fn live(&self) -> Result<Data, HostFailure> {
         self.1.live()
     }
-    fn copies(&self) -> Result<Vec<(VersionName, Data)>, HostFailure> {
-        self.1.copies()
+    fn copy(&self) -> Result<Data, HostFailure> {
+        self.1.copy()
     }
     fn create_live(&self) -> Result<(), HostFailure> {
         self.0.step()?;
@@ -267,13 +267,13 @@ impl HostDisk for Disk<'_> {
     fn room_for_copy(&self) -> Result<bool, HostFailure> {
         self.1.room_for_copy()
     }
-    fn copy_live(&self, before: &VersionName) -> Result<(), HostFailure> {
+    fn copy_live(&self) -> Result<(), HostFailure> {
         self.0.step()?;
         assert!(
             !self.0.active.get(),
             "the copy is taken while a gateway runs"
         );
-        self.1.copy_live(before)
+        self.1.copy_live()
     }
     fn set_live_aside(&self, failed: &str) -> Result<(), HostFailure> {
         self.0.step()?;
@@ -283,17 +283,13 @@ impl HostDisk for Disk<'_> {
         );
         self.1.set_live_aside(failed)
     }
-    fn copy_in(&self, before: &VersionName) -> Result<(), HostFailure> {
+    fn copy_in(&self) -> Result<(), HostFailure> {
         self.0.step()?;
         assert!(
             !self.0.active.get(),
             "data is copied in while a gateway runs"
         );
-        self.1.copy_in(before)
-    }
-    fn drop_copies_except(&self, keep: &VersionName) -> Result<(), HostFailure> {
-        self.0.step()?;
-        self.1.drop_copies_except(keep)
+        self.1.copy_in()
     }
     fn remove_install(&self) -> Result<(), HostFailure> {
         self.0.step()?;
@@ -310,13 +306,6 @@ impl HostDisk for Disk<'_> {
     }
     fn desktop_unit_present(&self) -> Result<bool, HostFailure> {
         self.1.desktop_unit_present()
-    }
-    fn client_credential(&self, client: &str) -> Result<Option<String>, HostFailure> {
-        self.1.client_credential(client)
-    }
-    fn set_client_credential(&self, client: &str, id: &str) -> Result<(), HostFailure> {
-        self.0.step()?;
-        self.1.set_client_credential(client, id)
     }
     fn write_receipt(&self, nonce: &str, receipt: &Value) -> Result<(), HostFailure> {
         self.1.write_receipt(nonce, receipt)
@@ -401,6 +390,16 @@ impl RunningGateway for Machine {
         self.clients.borrow_mut().insert(id.to_owned(), false);
         Ok(())
     }
+    fn client_credentials(&self, _: &ListenRecord, _: &str) -> Result<Vec<String>, HostFailure> {
+        self.step()?;
+        Ok(self
+            .clients
+            .borrow()
+            .iter()
+            .filter(|(_, valid)| **valid)
+            .map(|(id, _)| id.clone())
+            .collect())
+    }
     fn login_code(&self, _: &ListenRecord) -> Result<Value, HostFailure> {
         self.step()?;
         Ok(json!({"code": "c0de", "credentialId": "browser-1", "expiresAt": 120}))
@@ -472,10 +471,7 @@ fn check_invariants(machine: &Machine) {
     }
     if let Some(current) = &state.current {
         let live = real_schema(&machine.paths.data) == Some(rank(current));
-        let copied = disk.copies().unwrap().into_iter().any(|(name, _)| {
-            real_schema(&machine.paths.root.join(format!("data.before-{name}")))
-                == Some(rank(current))
-        });
+        let copied = real_schema(&machine.paths.root.join("data.before")) == Some(rank(current));
         assert!(live || copied, "the committed current's data is gone");
     }
 }
@@ -509,8 +505,7 @@ fn an_update_copies_the_data_cold_and_commits_the_new_version() {
     assert_eq!(state.current, Some(machine.name("2")));
     assert_eq!(state.previous, Some(machine.name("1")));
     settled(&machine);
-    let copies = machine.disk().copies().unwrap();
-    assert_eq!(copies, [(machine.name("2"), Data::At(machine.name("1")))]);
+    assert_eq!(machine.disk().copy().unwrap(), Data::At(machine.name("1")));
 }
 
 #[test]
@@ -635,7 +630,7 @@ fn a_desktop_gateway_that_takes_the_namespace_stops_the_copy() {
         service.activate(name.as_str()).unwrap_err().0,
         Refusal::NamespaceInUse
     );
-    assert!(machine.disk().copies().unwrap().is_empty());
+    assert_eq!(machine.disk().copy().unwrap(), Data::Absent);
     assert_eq!(machine.disk().link().unwrap(), Some(machine.name("1")));
     machine.desktop.replace(None);
 }
@@ -691,6 +686,42 @@ fn a_client_key_minted_again_revokes_its_earlier_credential() {
         .0,
         Refusal::WrongGateway
     );
+}
+
+#[test]
+fn a_mint_cut_short_at_any_step_never_leaves_an_earlier_credential_valid() {
+    for crash_at in 0.. {
+        let machine = installed(&[]);
+        let first = with_service(&machine, |service| {
+            service.credential("gateway-1", "laptop")
+        })
+        .unwrap();
+        machine.crash_after.set(Some(crash_at));
+        let cut = with_service(&machine, |service| {
+            service.credential("gateway-1", "laptop")
+        });
+        let crashed = machine.crashed.get();
+        machine.crashed.set(false);
+        machine.crash_after.set(None);
+        let last = with_service(&machine, |service| {
+            service.credential("gateway-1", "laptop")
+        })
+        .unwrap();
+        let keep = last["credentialId"].as_str().unwrap();
+        let clients = machine.clients.borrow();
+        assert!(
+            !clients[first["credentialId"].as_str().unwrap()],
+            "crash at {crash_at}"
+        );
+        for (id, valid) in clients.iter() {
+            assert_eq!(*valid, id == keep, "crash at {crash_at}: {id}");
+        }
+        drop(clients);
+        if !crashed {
+            assert!(cut.is_ok());
+            break;
+        }
+    }
 }
 
 #[test]

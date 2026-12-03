@@ -137,7 +137,7 @@ The gateway's data directory is `~/.nessa/host/data`, set by the unit as
 and renames. It cannot be `~/.nessa` itself, which holds the install. A desktop
 gateway on the same machine uses its own namespace; its unit file still makes
 every change refuse `desktop_managed`. Beside the data directory the install
-keeps `data.before-<version>`, a cold copy taken before each update,
+keeps `data.before`, the one cold copy taken before each update (a new update replaces it),
 `data.failed-<version>`, live data a rollback set aside, and
 `data/host-version`, the version that data was last made live for.
 
@@ -250,7 +250,7 @@ would start on v3's data.
 With the gateway drained, activate checks free space (without room it
 reopens the gateway and answers `insufficient_space`), stops the service,
 takes the namespace flock, and copies the data directory with
-`cp -a --reflink=auto` into a temp name renamed to `data.before-<version>`.
+`cp -a --reflink=auto` into a temp name renamed to `data.before`, replacing the copy from the update before.
 Then it swaps `current`, releases the flock and starts the target, which
 migrates the live data. The copy stays until the next successful update.
 

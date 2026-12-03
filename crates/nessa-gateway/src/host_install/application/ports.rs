@@ -44,21 +44,18 @@ pub trait HostDisk {
     fn remove_version(&self, version: &VersionName) -> Result<(), HostFailure>;
     fn remove_leftovers(&self) -> Result<(), HostFailure>;
     fn live(&self) -> Result<Data, HostFailure>;
-    fn copies(&self) -> Result<Vec<(VersionName, Data)>, HostFailure>;
+    fn copy(&self) -> Result<Data, HostFailure>;
     fn create_live(&self) -> Result<(), HostFailure>;
     fn mark_live(&self, version: &VersionName) -> Result<(), HostFailure>;
     fn room_for_copy(&self) -> Result<bool, HostFailure>;
-    fn copy_live(&self, before: &VersionName) -> Result<(), HostFailure>;
+    fn copy_live(&self) -> Result<(), HostFailure>;
     fn set_live_aside(&self, failed: &str) -> Result<(), HostFailure>;
-    fn copy_in(&self, before: &VersionName) -> Result<(), HostFailure>;
-    fn drop_copies_except(&self, keep: &VersionName) -> Result<(), HostFailure>;
+    fn copy_in(&self) -> Result<(), HostFailure>;
     fn remove_install(&self) -> Result<(), HostFailure>;
     fn lock_host(&self) -> Result<Box<dyn Held>, LockRefusal>;
     fn lock_namespace(&self, create: bool) -> Result<Box<dyn Held>, LockRefusal>;
     fn machine_id(&self) -> Result<String, HostFailure>;
     fn desktop_unit_present(&self) -> Result<bool, HostFailure>;
-    fn client_credential(&self, client: &str) -> Result<Option<String>, HostFailure>;
-    fn set_client_credential(&self, client: &str, credential_id: &str) -> Result<(), HostFailure>;
     fn write_receipt(&self, nonce: &str, receipt: &Value) -> Result<(), HostFailure>;
     fn latest_receipt(&self) -> Result<Option<Value>, HostFailure>;
 }
@@ -99,6 +96,11 @@ pub trait RunningGateway {
         record: &ListenRecord,
         credential_id: &str,
     ) -> Result<(), HostFailure>;
+    fn client_credentials(
+        &self,
+        record: &ListenRecord,
+        client: &str,
+    ) -> Result<Vec<String>, HostFailure>;
     fn login_code(&self, record: &ListenRecord) -> Result<Value, HostFailure>;
 }
 

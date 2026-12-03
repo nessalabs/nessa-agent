@@ -171,7 +171,7 @@ impl HostService<'_> {
         self.unit.stop().map_err(io)?;
         let namespace = self.take_namespace(start == ActivateStart::FirstInstall)?;
         match start {
-            ActivateStart::Update => self.disk.copy_live(&target).map_err(io)?,
+            ActivateStart::Update => self.disk.copy_live().map_err(io)?,
             ActivateStart::FirstInstall => self.disk.create_live().map_err(io)?,
         }
         self.disk.mark_live(&target).map_err(io)?;
@@ -181,7 +181,6 @@ impl HostService<'_> {
         if let Some(listening) = self.healthy(&target)? {
             let committed = call.state.committing(target.clone());
             self.disk.write_state(&committed).map_err(io)?;
-            self.disk.drop_copies_except(&target).map_err(io)?;
             return Ok(json!({
                 "activated": target,
                 "previous": committed.previous,
@@ -194,7 +193,7 @@ impl HostService<'_> {
         let current = call.state.current.clone();
         self.disk.set_link(current.as_ref()).map_err(io)?;
         if current.is_some() {
-            self.disk.copy_in(&target).map_err(io)?;
+            self.disk.copy_in().map_err(io)?;
         }
         drop(namespace);
         if let Some(current) = &current {
@@ -216,17 +215,12 @@ impl HostService<'_> {
         let call = self.begin()?;
         let link = self.disk.link().map_err(io)?;
         let live = self.disk.live().map_err(io)?;
-        let copy = match &call.state.current {
-            Some(current) => self
-                .disk
-                .copies()
-                .map_err(io)?
-                .into_iter()
-                .find(|(_, data)| data.is_at(Some(current)))
-                .map(|(name, _)| name),
-            None => None,
-        };
-        let plan = repair_plan(&call.state, link.as_ref(), &live, copy)
+        let copy_holds_current = self
+            .disk
+            .copy()
+            .map_err(io)?
+            .is_at(call.state.current.as_ref());
+        let plan = repair_plan(&call.state, link.as_ref(), &live, copy_holds_current)
             .map_err(|refusal| refused(refusal, "the live data matches no committed version"))?;
         if plan.changes_anything() || call.state.current.is_none() {
             self.unit.stop().map_err(io)?;
@@ -247,8 +241,8 @@ impl HostService<'_> {
                     .set_link(call.state.current.as_ref())
                     .map_err(io)?;
             }
-            if let Some(copy) = &plan.copy_in {
-                self.disk.copy_in(copy).map_err(io)?;
+            if plan.copy_in {
+                self.disk.copy_in().map_err(io)?;
             }
             drop(namespace);
         }
@@ -381,12 +375,14 @@ impl HostService<'_> {
                 format!("this host's gateway is {}", record.gateway_id),
             ));
         }
-        let earlier = self.disk.client_credential(client).map_err(io)?;
         let issued = self.gateway.issue_credential(&record, client).map_err(io)?;
-        self.disk
-            .set_client_credential(client, &issued.credential_id)
-            .map_err(io)?;
-        if let Some(earlier) = earlier {
+        for earlier in self
+            .gateway
+            .client_credentials(&record, client)
+            .map_err(io)?
+            .into_iter()
+            .filter(|id| *id != issued.credential_id)
+        {
             self.gateway
                 .revoke_credential(&record, &earlier)
                 .map_err(io)?;

@@ -18,26 +18,30 @@ pub(super) fn execute(invocation: ServiceInvocation) -> Result<(), RunError> {
         ignore_hangup();
     }
     let receipt = receipt_for(&invocation);
-    #[cfg(target_os = "linux")]
-    if invocation.action.mutates() {
-        if let Some(home) = crate::env::home_folder_from_system() {
-            let disk = FileHostDisk::new(host_paths(&home));
-            if let Err(error) = disk.write_receipt(invocation.nonce.as_str(), &receipt.kept()) {
-                tracing::warn!(error = %error.0, "nessa service receipt could not be kept");
-            }
-        }
-    }
-    receipt.print(&invocation.nonce)?;
-    if receipt.is_ok() {
-        Ok(())
+    let receipt = if invocation.action.mutates() {
+        let kept = keep_receipt(&invocation, &receipt);
+        receipt.kept_or_flagged(kept)
     } else {
-        Err(RunError::ServiceRefused(
-            receipt.body()["refusal"]
-                .as_str()
-                .unwrap_or("io_failed")
-                .to_owned(),
-        ))
+        receipt
+    };
+    receipt.print(&invocation.nonce)?;
+    match receipt.failure() {
+        None => Ok(()),
+        Some(code) => Err(RunError::ServiceRefused(code.to_owned())),
     }
+}
+
+#[cfg(target_os = "linux")]
+fn keep_receipt(invocation: &ServiceInvocation, receipt: &Receipt) -> Result<(), String> {
+    let home = crate::env::home_folder_from_system().ok_or("HOME is not set")?;
+    FileHostDisk::new(host_paths(&home))
+        .write_receipt(invocation.nonce.as_str(), &receipt.kept())
+        .map_err(|error| error.0)
+}
+
+#[cfg(not(target_os = "linux"))]
+fn keep_receipt(_: &ServiceInvocation, _: &Receipt) -> Result<(), String> {
+    Ok(())
 }
 
 #[cfg(not(target_os = "linux"))]

@@ -26,8 +26,11 @@ impl LocalRunningGateway {
 
     fn session(&self, record: &ListenRecord) -> Result<LocalGateway, HostFailure> {
         let address: SocketAddr = record.tcp.parse()?;
-        LocalGateway::connect(address, &self.namespace.join("owner.token"))
-            .map_err(|error| HostFailure(error.to_string()))
+        LocalGateway::connect(
+            address,
+            &self.namespace.join("auth/surfaces/nessa-cli.token"),
+        )
+        .map_err(|error| HostFailure(error.to_string()))
     }
 
     fn call(
@@ -106,7 +109,7 @@ impl RunningGateway for LocalRunningGateway {
         let identity = session.identity();
         let organization = identity.organization_id.clone();
         let gateway = identity.gateway_id.clone();
-        let principal = format!("host-client:{client}");
+        let principal = client_principal(client);
         let answer = session
             .call(
                 "credential.issue",
@@ -152,9 +155,31 @@ impl RunningGateway for LocalRunningGateway {
         .map(drop)
     }
 
+    fn client_credentials(
+        &self,
+        record: &ListenRecord,
+        client: &str,
+    ) -> Result<Vec<String>, HostFailure> {
+        let principal = client_principal(client);
+        let answer = self.call(record, "credential.list", json!({}))?;
+        Ok(answer["credentials"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter(|credential| {
+                credential["principalId"] == principal.as_str() && credential["revokedAt"].is_null()
+            })
+            .filter_map(|credential| credential["id"].as_str().map(str::to_owned))
+            .collect())
+    }
+
     fn login_code(&self, record: &ListenRecord) -> Result<Value, HostFailure> {
         self.call(record, "browser.loginCode", json!({}))
     }
+}
+
+fn client_principal(client: &str) -> String {
+    format!("host-client:{client}")
 }
 
 pub struct SleepPause {

@@ -5,14 +5,13 @@ use crate::host_install::application::{Held, HostDisk, HostFailure, LockRefusal,
 use crate::host_install::domain::{Data, HostState, VersionName};
 use fs2::FileExt;
 use serde_json::Value;
-use std::collections::BTreeMap;
 use std::fs::{self, File, OpenOptions};
 use std::io::Write;
 use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
 use std::path::{Path, PathBuf};
 
 const MARKER: &str = "host-version";
-const BEFORE: &str = "data.before-";
+const BEFORE: &str = "data.before";
 const FAILED: &str = "data.failed-";
 
 #[derive(Debug, Clone)]
@@ -47,10 +46,6 @@ impl HostPaths {
 
     fn receipts(&self) -> PathBuf {
         self.root.join("receipts")
-    }
-
-    fn clients(&self) -> PathBuf {
-        self.root.join("clients.json")
     }
 
     fn sibling(&self, name: &str) -> PathBuf {
@@ -145,14 +140,6 @@ impl FileHostDisk {
         }
         self.paths
             .sibling(&format!("{prefix}{name}.{}", uuid::Uuid::new_v4().simple()))
-    }
-
-    fn read_clients(&self) -> Result<BTreeMap<String, String>, HostFailure> {
-        match fs::read(self.paths.clients()) {
-            Ok(bytes) => Ok(serde_json::from_slice(&bytes)?),
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(BTreeMap::new()),
-            Err(error) => Err(error.into()),
-        }
     }
 }
 
@@ -290,20 +277,12 @@ impl HostDisk for FileHostDisk {
         Ok(read_marker(&self.paths.data)?)
     }
 
-    fn copies(&self) -> Result<Vec<(VersionName, Data)>, HostFailure> {
-        let mut found = Vec::new();
-        for entry in fs::read_dir(&self.paths.root)? {
-            let entry = entry?;
-            let name = entry.file_name();
-            let Some(version) = name.to_str().and_then(|name| name.strip_prefix(BEFORE)) else {
-                continue;
-            };
-            if let Ok(version) = VersionName::parse(version) {
-                found.push((version, read_marker(&entry.path())?));
-            }
+    fn copy(&self) -> Result<Data, HostFailure> {
+        let copy = self.paths.sibling(BEFORE);
+        if !copy.exists() {
+            return Ok(Data::Absent);
         }
-        found.sort_by(|a, b| a.0.cmp(&b.0));
-        Ok(found)
+        Ok(read_marker(&copy)?)
     }
 
     fn create_live(&self) -> Result<(), HostFailure> {
@@ -324,9 +303,8 @@ impl HostDisk for FileHostDisk {
         Ok(available > needed.saturating_add(needed / 10).saturating_add(64 << 20))
     }
 
-    fn copy_live(&self, before: &VersionName) -> Result<(), HostFailure> {
-        let target = self.paths.sibling(&format!("{BEFORE}{before}"));
-        remove_tree(&target)?;
+    fn copy_live(&self) -> Result<(), HostFailure> {
+        let target = self.paths.sibling(BEFORE);
         let temporary = self
             .paths
             .sibling(&format!(".copy-{}", uuid::Uuid::new_v4().simple()));
@@ -341,6 +319,7 @@ impl HostDisk for FileHostDisk {
             let _ = remove_tree(&temporary);
             return Err(HostFailure(format!("cp exited with {status}")));
         }
+        remove_tree(&target)?;
         fs::rename(&temporary, &target)?;
         Ok(sync_dir(&self.paths.root)?)
     }
@@ -351,34 +330,21 @@ impl HostDisk for FileHostDisk {
         Ok(sync_dir(&self.paths.root)?)
     }
 
-    fn copy_in(&self, before: &VersionName) -> Result<(), HostFailure> {
-        fs::rename(
-            self.paths.sibling(&format!("{BEFORE}{before}")),
-            &self.paths.data,
-        )?;
+    fn copy_in(&self) -> Result<(), HostFailure> {
+        fs::rename(self.paths.sibling(BEFORE), &self.paths.data)?;
         Ok(sync_dir(&self.paths.root)?)
-    }
-
-    fn drop_copies_except(&self, keep: &VersionName) -> Result<(), HostFailure> {
-        for (version, _) in self.copies()? {
-            if &version != keep {
-                remove_tree(&self.paths.sibling(&format!("{BEFORE}{version}")))?;
-            }
-        }
-        Ok(())
     }
 
     fn remove_install(&self) -> Result<(), HostFailure> {
         remove_tree(&self.paths.current())?;
         remove_tree(&self.paths.versions())?;
         remove_tree(&self.paths.state())?;
-        remove_tree(&self.paths.clients())?;
         self.remove_leftovers()?;
         for entry in fs::read_dir(&self.paths.root)? {
             let entry = entry?;
             let name = entry.file_name();
             let name = name.to_string_lossy();
-            if name.starts_with(BEFORE) || name.starts_with(FAILED) || name == "vault-passphrase" {
+            if name == BEFORE || name.starts_with(FAILED) || name == "vault-passphrase" {
                 remove_tree(&entry.path())?;
             }
         }
@@ -443,19 +409,6 @@ impl HostDisk for FileHostDisk {
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(false),
             Err(error) => Err(error.into()),
         }
-    }
-
-    fn client_credential(&self, client: &str) -> Result<Option<String>, HostFailure> {
-        Ok(self.read_clients()?.get(client).cloned())
-    }
-
-    fn set_client_credential(&self, client: &str, credential_id: &str) -> Result<(), HostFailure> {
-        let mut clients = self.read_clients()?;
-        clients.insert(client.to_owned(), credential_id.to_owned());
-        Ok(write_atomic(
-            &self.paths.clients(),
-            &serde_json::to_vec(&clients)?,
-        )?)
     }
 
     fn write_receipt(&self, nonce: &str, receipt: &Value) -> Result<(), HostFailure> {

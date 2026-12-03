@@ -31,12 +31,12 @@ pub fn activate_start(
 pub struct RepairPlan {
     pub set_aside: bool,
     pub relink: bool,
-    pub copy_in: Option<VersionName>,
+    pub copy_in: bool,
 }
 
 impl RepairPlan {
     pub fn touches_data(&self) -> bool {
-        self.set_aside || self.copy_in.is_some()
+        self.set_aside || self.copy_in
     }
 
     pub fn changes_anything(&self) -> bool {
@@ -48,13 +48,13 @@ pub fn repair_plan(
     state: &HostState,
     link: Option<&VersionName>,
     live: &Data,
-    copy_holding_current: Option<VersionName>,
+    copy_holds_current: bool,
 ) -> Result<RepairPlan, Refusal> {
     let Some(current) = &state.current else {
         return Ok(RepairPlan {
             set_aside: *live != Data::Absent,
             relink: link.is_some(),
-            copy_in: None,
+            copy_in: false,
         });
     };
     let relink = link != Some(current);
@@ -62,24 +62,19 @@ pub fn repair_plan(
         Data::At(at) if at == current => Ok(RepairPlan {
             set_aside: false,
             relink,
-            copy_in: None,
+            copy_in: false,
         }),
-        Data::Absent => match copy_holding_current {
-            Some(copy) => Ok(RepairPlan {
-                set_aside: false,
-                relink,
-                copy_in: Some(copy),
-            }),
-            None => Err(Refusal::DataUnknown),
-        },
-        Data::At(_) => match copy_holding_current {
-            Some(copy) => Ok(RepairPlan {
-                set_aside: true,
-                relink,
-                copy_in: Some(copy),
-            }),
-            None => Err(Refusal::DataUnknown),
-        },
+        Data::Absent if copy_holds_current => Ok(RepairPlan {
+            set_aside: false,
+            relink,
+            copy_in: true,
+        }),
+        Data::At(_) if copy_holds_current => Ok(RepairPlan {
+            set_aside: true,
+            relink,
+            copy_in: true,
+        }),
+        Data::Absent | Data::At(_) => Err(Refusal::DataUnknown),
         Data::Unmarked => Err(Refusal::DataUnknown),
     }
 }
@@ -161,35 +156,35 @@ mod tests {
     fn repair_sets_aside_data_past_current_and_brings_the_copy_back() {
         let settled = state(Some("1"), None);
         assert_eq!(
-            repair_plan(&settled, Some(&v("2")), &Data::At(v("2")), Some(v("2"))),
+            repair_plan(&settled, Some(&v("2")), &Data::At(v("2")), true),
             Ok(RepairPlan {
                 set_aside: true,
                 relink: true,
-                copy_in: Some(v("2")),
+                copy_in: true,
             })
         );
         assert_eq!(
-            repair_plan(&settled, Some(&v("1")), &Data::Absent, Some(v("2"))),
+            repair_plan(&settled, Some(&v("1")), &Data::Absent, true),
             Ok(RepairPlan {
                 set_aside: false,
                 relink: false,
-                copy_in: Some(v("2")),
+                copy_in: true,
             })
         );
         assert_eq!(
-            repair_plan(&settled, Some(&v("1")), &Data::At(v("1")), None),
+            repair_plan(&settled, Some(&v("1")), &Data::At(v("1")), false),
             Ok(RepairPlan {
                 set_aside: false,
                 relink: false,
-                copy_in: None,
+                copy_in: false,
             })
         );
         assert_eq!(
-            repair_plan(&settled, Some(&v("1")), &Data::At(v("2")), None),
+            repair_plan(&settled, Some(&v("1")), &Data::At(v("2")), false),
             Err(Refusal::DataUnknown)
         );
         assert_eq!(
-            repair_plan(&settled, None, &Data::Unmarked, Some(v("2"))),
+            repair_plan(&settled, None, &Data::Unmarked, true),
             Err(Refusal::DataUnknown)
         );
     }

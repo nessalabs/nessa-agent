@@ -6,6 +6,8 @@ use super::stage_port::stage_port;
 use std::path::PathBuf;
 
 /// Fully parsed runtime configuration for this process.
+const MAX_SOCKET_DIRECTORY: usize = 107 - "/0123456789abcdef/gateway.sock".len();
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Environment {
     pub stage: Stage,
@@ -64,6 +66,11 @@ impl Environment {
             instance.as_deref(),
         )?;
         let socket_directory = match read_optional(source, key::SOCKET_DIR)? {
+            Some(value) if value.len() > MAX_SOCKET_DIRECTORY => {
+                return Err(EnvironmentError::Backend(
+                    "NESSA_SOCKET_DIR is too long for a unix socket path",
+                ))
+            }
             Some(value) if std::path::Path::new(&value).is_absolute() => Some(PathBuf::from(value)),
             Some(_) => {
                 return Err(EnvironmentError::Backend(
@@ -371,6 +378,18 @@ mod tests {
         let socket = config.gateway_socket().unwrap();
         assert!(socket.starts_with("/run/user/1/nessa"));
         assert!(socket.ends_with("gateway.sock"));
+        let long = format!("/{}", "d".repeat(MAX_SOCKET_DIRECTORY));
+        let error = Environment::load(&MockEnv::new().set("NESSA_SOCKET_DIR", &long)).unwrap_err();
+        assert!(matches!(error, EnvironmentError::Backend(_)));
+        let fits = format!("/{}", "d".repeat(MAX_SOCKET_DIRECTORY - 1));
+        let config = Environment::load(
+            &MockEnv::new()
+                .set("NESSA_DATA_DIR", "/data")
+                .set(STAGE, "prod")
+                .set("NESSA_SOCKET_DIR", &fits),
+        )
+        .unwrap();
+        assert!(config.gateway_socket().unwrap().as_os_str().len() <= 107);
     }
 
     #[test]
