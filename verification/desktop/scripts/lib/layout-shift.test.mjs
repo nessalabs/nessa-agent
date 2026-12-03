@@ -18,7 +18,6 @@ import {
   isExpected,
   markExpected,
   msUntilLengthChange,
-  observeShifts,
   rememberRemoval,
   sessionScore,
   stampedRegion,
