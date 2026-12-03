@@ -459,11 +459,6 @@ async function projectTabKeys(run, { front, frontIs, tabIds, tab }, failures) {
   await frontIs(browser)
 }
 
-/**
- * A browser tab's hover card (`model/tab-card.ts`, `BrowserTabPreview.tla`).
- * The fake host answers `preview_pane` with pages keyed by their native key,
- * so the step can set a page's sound or move it while its tab is hidden.
- */
 async function browserTabCards(run, { front, frontIs, tab }, failures) {
   const page = run.page
   const browser = await front()
@@ -570,6 +565,27 @@ async function browserTabCards(run, { front, frontIs, tab }, failures) {
       failures.push(
         `a browser tab reads "${await tab(alpha).locator(".project-tab-label").textContent()}", not its page's title`,
       )
+    await page.evaluate(() => {
+      const seen = { least: 1, frames: 0, running: true }
+      window.__cardOpacity = seen
+      const sample = () => {
+        if (!seen.running) return
+        const surface = document.querySelector(".project-tab-card")
+        if (surface && getComputedStyle(surface).visibility === "visible") {
+          seen.frames += 1
+          let product = 1
+          for (
+            let at = surface;
+            at && at !== document.documentElement;
+            at = at.parentElement
+          )
+            product *= Number(getComputedStyle(at).opacity)
+          seen.least = Math.min(seen.least, product)
+        }
+        requestAnimationFrame(sample)
+      }
+      requestAnimationFrame(sample)
+    })
     await tab(alpha).hover()
     await page.waitForTimeout(200)
     if (await card.count()) failures.push("a tab card opened before its delay")
@@ -603,6 +619,14 @@ async function browserTabCards(run, { front, frontIs, tab }, failures) {
         .catch(() => false)
       if (!covered)
         failures.push("the front page under a tab card shows no picture of itself")
+      const entrance = await page.evaluate(() => {
+        window.__cardOpacity.running = false
+        return window.__cardOpacity
+      })
+      if (!entrance.frames || entrance.least < 0.999)
+        failures.push(
+          `a tab card's surface was drawn at opacity ${entrance.least.toFixed(2)} over ${entrance.frames} frames of its entrance`,
+        )
       await projectShot(run, "tab-card")
     }
     await page.locator(".issues-side-head").hover()

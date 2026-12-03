@@ -291,14 +291,13 @@
   width: 260px;
   overflow: hidden;
   pointer-events: none;
-  transform-origin: top left;
-  transition:
-    opacity 140ms var(--issues-ease),
-    transform 140ms var(--issues-ease);
+}
+
+.project-tab-card > * {
+  transition: opacity 140ms var(--issues-ease);
 
   @starting-style {
     opacity: 0;
-    transform: scale(0.97) translateY(-2px);
   }
 }
 
@@ -356,7 +355,7 @@
   object-position: top left;
 }
 
-.project-tab-card[data-instant],
-:root[data-motion="reduced"] .project-tab-card {
+.project-tab-card[data-instant] > *,
+:root[data-motion="reduced"] .project-tab-card > * {
   transition: none;
 }

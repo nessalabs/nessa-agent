@@ -1,12 +1,7 @@
-//! A small picture of a browser child's page for its tab's card, and whether
-//! the page is playing sound. Each platform's web view takes the picture on
-//! the UI thread and reports it later; the command waits for it off-thread.
-
 use base64::{engine::general_purpose::STANDARD, Engine};
 use tokio::sync::mpsc::{channel, Receiver};
 use wry::WebView;
 
-/// The card shows the picture at most this many logical pixels wide.
 #[cfg(any(target_os = "linux", target_os = "macos"))]
 const WIDTH: f64 = 480.0;
 
@@ -14,9 +9,6 @@ fn data_url(kind: &str, bytes: &[u8]) -> Option<String> {
     (!bytes.is_empty()).then(|| format!("data:image/{kind};base64,{}", STANDARD.encode(bytes)))
 }
 
-/// Whether the whole web view, its frames included, is playing sound, as the
-/// platform last reported it. macOS answers asynchronously, so its answer
-/// lands here and the next read reports it.
 #[derive(Default)]
 pub(super) struct Sound {
     #[cfg(target_os = "macos")]

@@ -531,3 +531,34 @@ it("reports the page gone when a failed read tears the native view down", async 
   await act(async () => vi.advanceTimersByTimeAsync(1_000))
   expect(gone).toHaveBeenCalled()
 })
+
+it("reports a hidden page gone when its background read fails", async () => {
+  let fails = false
+  invoke.mockImplementation(async (_, action) => {
+    if (action.kind !== "read") return null
+    if (fails) throw new Error("native view crashed")
+    return {
+      url: "https://a.test/",
+      favicon: null,
+      faviconSettled: true,
+      title: null,
+      audible: true,
+      snapshot: null,
+      canGoBack: false,
+      canGoForward: false,
+    }
+  })
+  const gone = vi.fn()
+  const render = (active: boolean) =>
+    act(async () => {
+      show(<BrowserView initialUrl="https://a.test/" active={active} onPageGone={gone} />)
+    })
+  await render(true)
+  await act(async () => vi.advanceTimersByTimeAsync(1_000))
+  await render(false)
+  await act(async () => vi.advanceTimersByTimeAsync(1_500))
+  expect(gone).not.toHaveBeenCalled()
+  fails = true
+  await act(async () => vi.advanceTimersByTimeAsync(1_500))
+  expect(gone).toHaveBeenCalled()
+})

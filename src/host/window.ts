@@ -1879,11 +1879,8 @@ export type BrowserPage = {
   url: string
   favicon: string | null
   faviconSettled: boolean
-  /** The document's title, as the page itself last set it. */
   title: string | null
-  /** The page is playing sound. */
   audible: boolean
-  /** A small picture of the page, after a `snapshot` only: a PNG or JPEG data URL. */
   snapshot: string | null
   canGoBack: boolean
   canGoForward: boolean

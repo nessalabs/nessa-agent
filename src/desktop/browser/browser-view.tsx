@@ -34,7 +34,6 @@ type BrowserProps = HTMLAttributes<HTMLElement> & {
   initialUrl?: string
   onLocationChange?: (location: BrowserLocation | null) => void
   onPicture?: (picture: BrowserPicture) => void
-  /** The native page this view drew is gone: closed, failed, parked or disconnected. */
   onPageGone?: () => void
   controlRef?: Ref<BrowserControls>
 }

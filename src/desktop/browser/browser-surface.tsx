@@ -59,20 +59,14 @@ async function closeSurface(key: string) {
 export interface BrowserControls {
   /** Puts the caret in the address bar with the address selected, as ⌘L does in a browser. */
   focusAddress(): void
-  /** Takes a picture of the page as it is now, for a card or a cover. */
   takePicture?(): void
 }
 
-/** A picture of a page, stamped with the address it shows. */
 export type BrowserPicture = { url: string; image: string }
 
-/** The cover shows the page's picture while a tab card is over it, only if
- * the picture is this recent. */
 const coverFreshMs = 4_000
-/** While shown, a page is pictured this long after it moves, then this often. */
 const settleTicks = 12
 const refreshTicks = 150
-/** A hidden page is read this often, for its sound and title. */
 const hiddenReadMs = 1_000
 
 function coveredByCard(): boolean {
@@ -291,7 +285,13 @@ export function BrowserSurface({
         if (stopped || owner.current !== key) return
         if (native.current && !opening.current) {
           const generation = navigation.current
-          const observed = await previewPane(key, { kind: "read" }).catch(() => null)
+          let observed: BrowserPage | null
+          try {
+            observed = await previewPane(key, { kind: "read" })
+          } catch (cause) {
+            if (!stopped && navigation.current === generation) fail(key, cause)
+            return
+          }
           if (
             observed &&
             !stopped &&

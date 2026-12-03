@@ -71,7 +71,8 @@ gone from the one place that lets the page go, and the tab forgets its
 address, speaker and picture at once; the model's `Close` covers all of
 these. `tab-pages.test.ts` runs random
 orders of these events. A hidden page is still
-read, because its tab shows its sound and its title; a parked tab
+read, because its tab shows its sound and its title, and a hidden read that
+fails ends the page the same way a shown one does; a parked tab
 (one hidden long enough that its native view was let go) has no page and
 reports no sound.
 
@@ -88,7 +89,8 @@ stateDiagram-v2
     Idle --> Idle: 400ms after the last card (no longer warm)
 ```
 
-Once one card has shown, moving straight to the next tab opens its card at
+The card's surface is opaque from its first frame, since it covers a
+picture of the page; only its contents fade in, over 140ms. Once one card has shown, moving straight to the next tab opens its card at
 once and without motion, the same as tooltips. `tab-card.test.ts` drives
 random runs of every event and checks that a card only ever names an open tab
 behind the front one.

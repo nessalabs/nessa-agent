@@ -24,8 +24,6 @@ use linux::Browser;
 #[cfg(not(target_os = "linux"))]
 type Browser = WebView;
 
-/// What a page still owes after the main thread answered: the probe's JSON
-/// or a picture's data URL, both reported later on the UI thread.
 enum Pending {
     Probe(tokio::sync::mpsc::Receiver<String>),
     Picture(tokio::sync::mpsc::Receiver<String>),

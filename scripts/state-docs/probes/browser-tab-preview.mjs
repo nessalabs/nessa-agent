@@ -1,5 +1,3 @@
-// Finite safety weakenings for the browser tab card and speaker.
-// The harness resolves each document through the catalog and never edits its model.
 const document = "desktop-workspace-browser-tab-preview"
 
 export const probes = [
