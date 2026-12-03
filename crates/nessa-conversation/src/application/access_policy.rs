@@ -42,6 +42,7 @@ use crate::domain::{Capabilities, Conversation, ConversationRefusal, Setting};
 use nessa_auth::domain::{
     AppNamespace, Grant, MembershipRole, OrganizationId, Owner, PrincipalId, Resource,
 };
+use nessa_protocol::conversation::domain::ConversationId;
 use std::collections::HashMap;
 
 /// Who is asking.
@@ -498,6 +499,22 @@ pub fn setting_change(
     })
 }
 
+/// The policy's yes to `ask.answer`: a question asked on this conversation
+/// is the caller's to see and answer. Made only by [`OwnerAccess::asked_of`],
+/// and what records an answer takes one, so no answer is recorded on a
+/// comparison of principals in Rust.
+#[derive(Debug, PartialEq, Eq)]
+pub struct AskedOf {
+    conversation: ConversationId,
+}
+
+impl AskedOf {
+    /// The conversation the question was asked on.
+    pub fn conversation(&self) -> &ConversationId {
+        &self.conversation
+    }
+}
+
 /// Whether a person may take an owner's action on a conversation, as the
 /// refusal a caller is told: only someone the policy lets locate it learns
 /// that it was deleted; to anybody else it is not found.
@@ -582,17 +599,18 @@ impl<'a> OwnerAccess<'a> {
         }
     }
 
-    /// Whether a question on `conversation` asked of `asked_of` is
-    /// `caller`'s to see and answer (`ask.answer`).
+    /// The policy's yes when a question on `conversation` asked of
+    /// `asked_of` is `caller`'s to see and answer (`ask.answer`), `None`
+    /// when it is not. The only way to an [`AskedOf`].
     ///
     /// # Errors
     /// `Unavailable` when the policy could not decide.
-    pub fn ask_is_for(
+    pub fn asked_of(
         &self,
         conversation: &Conversation,
         asked_of: Option<&str>,
         caller: &ConversationCaller,
-    ) -> Result<bool, ConversationRefusal> {
+    ) -> Result<Option<AskedOf>, ConversationRefusal> {
         let mut ask = AccessAsk::person(
             AccessAction::AskAnswer,
             conversation,
@@ -601,8 +619,10 @@ impl<'a> OwnerAccess<'a> {
         );
         ask.resource = AccessResource::asked(conversation, asked_of);
         match answer(self.policy, &ask) {
-            Answer::Allowed => Ok(true),
-            Answer::Refused => Ok(false),
+            Answer::Allowed => Ok(Some(AskedOf {
+                conversation: conversation.id().clone(),
+            })),
+            Answer::Refused => Ok(None),
             Answer::Unavailable => Err(ConversationRefusal::Unavailable),
         }
     }

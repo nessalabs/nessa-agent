@@ -37,6 +37,7 @@ use super::background_tasks::BackgroundTarget;
 use super::metadata_target::{load_conversation, validate_target};
 use super::session_key::conversation_session;
 use super::source_permits::SourcePermits;
+use super::AskedOf;
 use super::{
     app_reviews::{AppReviews, ReviewAnswer, ReviewAnswerer, Taken},
     drive_tools::{checked_source, AdmittedPolicies, DriveToolHook, DriveTools},
@@ -1349,6 +1350,25 @@ async fn contain_mode_terminal<T>(effect: impl Future<Output = T>) -> Result<T, 
             Err(())
         }
     }
+}
+/// Give `id`'s live agent a person's answer to the question `asked` proves
+/// is theirs.
+async fn answer_asked(
+    id: &ConversationId,
+    live: &LiveConversation,
+    asked: &AskedOf,
+    answer: QuestionAnswer,
+) -> Result<(), ConversationError> {
+    if asked.conversation() != id {
+        return Err(ConversationError::NotFound);
+    }
+    live.agent
+        .answer_question(answer)
+        .await
+        .map_err(|error| match error {
+            AgentError::StalePermission => error.into(),
+            _ => ConversationError::Unavailable,
+        })
 }
 /// Correlate a retained pending envelope with the loaded conversation, before
 /// it can authorize cleanup or be joined into a publication.
@@ -5189,7 +5209,7 @@ impl ConversationService {
             // the list never shows the message and the question still up.
             if !known && !matches!(writer, Writer::Internal) {
                 service
-                    .summarize_message(&id, &message, answered.as_deref())
+                    .summarize_message(&id, &message, answered.as_ref())
                     .await;
             }
             match delivery {
@@ -5626,29 +5646,32 @@ impl ConversationService {
         OwnerAccess::new(self.inner.access_policy.as_ref())
     }
 
-    /// Whether a question on `record` asked of `asked_of` is `caller`'s, as
-    /// the policy decides (`ask.answer`). One that cannot be decided is not
-    /// shown.
+    /// Whether a question on `record` asked of `asked_of` is shown to
+    /// `caller`, as the policy decides (`ask.answer`). One that cannot be
+    /// decided is not shown. Showing only: an answer takes the
+    /// [`AskedOf`] itself.
     pub(super) fn ask_is_for(
         &self,
         record: &Conversation,
         asked_of: Option<&str>,
         caller: &ConversationCaller,
     ) -> bool {
-        self.access()
-            .ask_is_for(record, asked_of, caller)
-            .unwrap_or(false)
+        matches!(
+            self.access().asked_of(record, asked_of, caller),
+            Ok(Some(_))
+        )
     }
 
-    /// [`Self::ask_is_for`] for a question the live turn `execution`
-    /// asked, its asker read from the session's record of that turn.
-    async fn live_ask_is_for(
+    /// The policy's yes for a question the live turn `execution` asked, its
+    /// asker read from the session's record of that turn; `None` when it is
+    /// not `caller`'s.
+    async fn live_asked_of(
         &self,
         id: &ConversationId,
         live: &LiveConversation,
         execution: &ExecutionId,
         caller: &ConversationCaller,
-    ) -> Result<bool, ConversationError> {
+    ) -> Result<Option<AskedOf>, ConversationError> {
         let record = load_conversation(self.inner.metadata.as_ref(), id)
             .await?
             .ok_or(ConversationError::NotFound)?;
@@ -5660,7 +5683,7 @@ impl ConversationService {
                 .find(|invocation| &invocation.request.execution_id == execution)
                 .map(|invocation| invocation.actor.principal_id())
         });
-        Ok(self.ask_is_for(&record, initiator, caller))
+        Ok(self.access().asked_of(&record, initiator, caller)?)
     }
 
     /// [`Self::ask_is_for`] over the rows of one list, each distinct
@@ -5777,7 +5800,7 @@ impl ConversationService {
         &self,
         id: &ConversationId,
         message: &UserMessage,
-        answered: Option<&str>,
+        answered: Option<&turn_origins::AnsweredAsk>,
     ) {
         let at_ms = self.inner.clock.unix_milliseconds();
         let first_file = message
@@ -5788,7 +5811,11 @@ impl ConversationService {
         self.change_summary(id, |previous| {
             Some(
                 ConversationSummary::after_message(previous, message.text_str(), first_file, at_ms)
-                    .answering(answered, message.text_str(), false),
+                    .answering(
+                        answered.map(turn_origins::AnsweredAsk::ask_id),
+                        message.text_str(),
+                        false,
+                    ),
             )
         })
         .await;
@@ -5969,28 +5996,26 @@ impl ConversationService {
                 })
                 .transpose()?;
             let live = service.resolve_holding_reviews(&id, &caller).await?;
-            if !service
-                .live_ask_is_for(&id, &live, &execution_id, &caller)
+            let asked = service
+                .live_asked_of(&id, &live, &execution_id, &caller)
                 .await?
-            {
-                return Err(ConversationError::NotFound);
-            }
+                .ok_or(ConversationError::NotFound)?;
             // Only the question the person was shown: one asked again under
             // the same identities has a key of its own, and the agent that
             // holds it refuses another as stale.
-            live.agent
-                .answer_question(QuestionAnswer {
+            answer_asked(
+                &id,
+                &live,
+                &asked,
+                QuestionAnswer {
                     key: Some(key),
                     actor,
                     execution_id,
                     id: question_id,
                     choices,
-                })
-                .await
-                .map_err(|error| match error {
-                    AgentError::StalePermission => error.into(),
-                    _ => ConversationError::Unavailable,
-                })
+                },
+            )
+            .await
         })
         .await
     }
@@ -6157,9 +6182,10 @@ impl ConversationService {
             .into_iter()
             .find(|pending| pending.key() == question)
             .ok_or_else(stale)?;
-        if !self
-            .live_ask_is_for(&id, &live, &pending.execution_id, &caller)
+        if self
+            .live_asked_of(&id, &live, &pending.execution_id, &caller)
             .await?
+            .is_none()
         {
             return Err(stale());
         }
