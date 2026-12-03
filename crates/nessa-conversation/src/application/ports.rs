@@ -593,13 +593,16 @@ pub trait ConversationListing: Send + Sync {
     /// (`an_unreadable_summary_leaves_the_page_unfinished_and_keeps_the_others`).
     /// [`ObservedConversations::complete`] is true only when the pass has
     /// returned every matching summary up to the captured head. This does not
-    /// open a provider. The page size is the catalogue's. It is not the
+    /// open a provider. A page walks at most `max_entries` descriptors,
+    /// clamped to `1..=MAX_CATALOGUE_ENTRIES`; the caller lowers it when the
+    /// rows of a full page would not fit its own frame. It is not the
     /// newest-first list bound.
     fn observe(
         &self,
         owner: &Owner,
         archived: bool,
         cursor: Option<ObservationCursor>,
+        max_entries: usize,
         reader: &Reader,
     ) -> ConversationFuture<'_, ObservedConversations>;
     /// Every catalogue owner. The usage-limit preference scans these, not the
