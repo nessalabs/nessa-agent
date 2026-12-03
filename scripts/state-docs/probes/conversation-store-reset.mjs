@@ -26,13 +26,19 @@ export const probes = [
     name: "Reset even when a store is newer",
     expectedRules: ["NewerPreserved"],
     mutate: (spec) =>
-      spec.replace(`Reset ==\n  /\\ phase = "Start" /\\ Older /\\ ~Newer`, `Reset ==\n  /\\ phase = "Start" /\\ Older`),
+      spec.replace(
+        `Reset ==\n  /\\ phase = "Start" /\\ Older /\\ ~Newer`,
+        `Reset ==\n  /\\ phase = "Start" /\\ Older`,
+      ),
   },
   {
     document: page,
     name: "Reset a current store too",
     expectedRules: ["CurrentKept"],
     mutate: (spec) =>
-      spec.replace(`Reset ==\n  /\\ phase = "Start" /\\ Older /\\ ~Newer`, `Reset ==\n  /\\ phase = "Start" /\\ ~Newer`),
+      spec.replace(
+        `Reset ==\n  /\\ phase = "Start" /\\ Older /\\ ~Newer`,
+        `Reset ==\n  /\\ phase = "Start" /\\ ~Newer`,
+      ),
   },
 ]
