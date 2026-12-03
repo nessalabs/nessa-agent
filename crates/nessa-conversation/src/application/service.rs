@@ -5480,7 +5480,6 @@ impl ConversationService {
 
     /// Continue the current observation cursor in this reader's grant scope.
     /// Uses the existing incarnation/boundary/creation cursor and opens no agent.
-    /// The page walks at most [`ObservationPage::max_entries`] descriptors.
     pub async fn observe_for(
         &self,
         caller: ConversationCaller,
@@ -8972,13 +8971,7 @@ mod approval_mode_tests;
 #[path = "../../tests/conversation/model_changes.rs"]
 mod model_change_tests;
 
-/// Where an observation page starts and how many descriptors it may walk.
 pub struct ObservationPage {
-    /// Absent on the first page; then the cursor the previous page returned.
     pub cursor: Option<ConversationObservationCursor>,
-    /// At most this many descriptors, clamped to `1..=MAX_CATALOGUE_ENTRIES`
-    /// (see [`ConversationListing::observe`]). A caller whose frame cannot
-    /// hold a full page asks again for fewer, and the cursor still resumes
-    /// exactly where the shorter page stopped.
     pub max_entries: usize,
 }

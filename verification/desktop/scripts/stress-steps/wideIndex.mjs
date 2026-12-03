@@ -6,7 +6,6 @@ import { waitFor } from "../lib/gateway-stack.mjs"
 import { prompt, settled } from "../lib/stress-shared.mjs"
 import { unlockRequestedVault } from "../lib/vault.mjs"
 
-/** How many times the plan runs this step, and where (`lib/stress-plan.mjs`). */
 export const plan = {
   knob: "wideIndexes",
   default: 1,
@@ -14,31 +13,14 @@ export const plan = {
   after: 330,
 }
 
-/** Chats this step adds. Each row's preview is near its 512-byte bound, so the
- * list frame is cut and one catalogue page of these is past one frame. */
 const CHATS = 120
-/** Chats seeded at once. */
 const PARALLEL = 8
-/** How long the window is watched for a second socket after it loads. */
 const WATCH_MS = 8_000
-/** The most a rename's list frame may take on the socket. */
 const CHANGE_BYTES = 4_096
 
-/**
- * wideIndex: many chats whose rows are long, so the index is past
- * one frame both as a list and as one observe page. After a reload
- * the window opens exactly one socket and the gateway does not drop
- * it (the page used to be sent whole, the gateway closed the socket,
- * and the window flickered between Connecting and an error). The
- * list arrives as a replay cut into frames, the first replacing and
- * the last complete; the oldest wide chat opens from the list; a
- * rename then sends one frame with that row alone, and the window
- * never walks `conversation.observe`
- */
 export default async function wideIndexStep(run, step, failures) {
   const chats = []
   for (let index = 0; index < CHATS; index += 1) {
-    // The reply echoes the prompt, so the row's preview is this long too.
     const text = prompt(run, STRESS.reply, step, ` wide ${index} ${"w".repeat(460)}`)
     chats.push({
       conversationId: randomUUID(),
