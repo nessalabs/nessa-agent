@@ -37,18 +37,24 @@ impl ConversationService {
         action: AccessAction,
         kind: SharedKind,
         id: &str,
+        grantee: Option<&OwnerRef>,
     ) -> Result<(), ConversationError> {
+        let request = RequestShape {
+            grantee,
+            ..RequestShape::default()
+        };
         match kind {
             SharedKind::Conversation => {
                 let id = ConversationId::new(id).map_err(|_| ConversationError::NotFound)?;
                 let conversation = load_conversation(self.inner.metadata.as_ref(), &id)
                     .await?
                     .ok_or(ConversationError::NotFound)?;
-                self.access().admit_to(
+                self.access().admit_asking(
                     action,
                     &conversation,
                     &caller.organization_id,
                     &caller.principal_id,
+                    request,
                 )?;
                 Ok(())
             }
@@ -72,7 +78,7 @@ impl ConversationService {
                         owner: channel.owner(),
                     },
                     held: None,
-                    request: RequestShape::default(),
+                    request,
                     target: None,
                 };
                 match self.inner.access_policy.evaluate(&ask) {
@@ -98,9 +104,10 @@ impl ConversationService {
 
     /// Changes one share for `caller`, in this order: the caller may grant
     /// or manage the resource; a request already made answers its stored
-    /// receipt; only then is a new change checked (a grant names someone
-    /// other than the caller, and `subject_eligible` says its subject is an
-    /// active person or a live team) and written. Every check that holds
+    /// receipt; only then is a new change checked (`subject_eligible` says
+    /// a grant's subject is an active person or a live team) and written.
+    /// Cedar decides who may grant to whom: the grant's subject is in its
+    /// request (`context.request.grantee`). Every check that holds
     /// only for a new change comes after the replay, so a retry answers what
     /// the first request did whatever changed since.
     pub async fn share_change(
@@ -118,7 +125,9 @@ impl ConversationService {
             AccessAction::ShareManage
         };
         let _steady = self.owners_steady().await;
-        self.admit_share(caller, action, ask.kind, &ask.id).await?;
+        let grantee = granting.then_some(&ask.subject);
+        self.admit_share(caller, action, ask.kind, &ask.id, grantee)
+            .await?;
         let target = SharedTarget {
             organization: caller.organization_id.clone(),
             kind: ask.kind,
@@ -131,13 +140,8 @@ impl ConversationService {
         {
             return Ok(ShareAnswer::Done(receipt));
         }
-        if granting {
-            if ask.subject.as_person() == Some(&caller.principal_id) {
-                return Err(ConversationError::InvalidInput);
-            }
-            if !subject_eligible.await? {
-                return Ok(ShareAnswer::SubjectNotFound);
-            }
+        if granting && !subject_eligible.await? {
+            return Ok(ShareAnswer::SubjectNotFound);
         }
         shares
             .change_share(ResourceShareChange {
@@ -159,7 +163,7 @@ impl ConversationService {
         kind: SharedKind,
         id: String,
     ) -> Result<Vec<ResourceShare>, ConversationError> {
-        self.admit_share(caller, AccessAction::ShareManage, kind, &id)
+        self.admit_share(caller, AccessAction::ShareManage, kind, &id, None)
             .await?;
         let target = SharedTarget {
             organization: caller.organization_id.clone(),

@@ -1353,6 +1353,7 @@ fn drive_text_only_answers_its_truth_table() {
                             attachments,
                             files,
                             receipt_operation,
+                            grantee: None,
                         },
                         ..Paired::default()
                     },
@@ -1373,6 +1374,7 @@ fn drive_text_only_answers_its_truth_table() {
                             attachments,
                             files,
                             receipt_operation,
+                            grantee: None,
                         },
                         ..Paired::default()
                     },
@@ -2760,27 +2762,53 @@ fn only_the_owner_grants_and_manages_shares() {
         None,
     )]);
     let live = conversation("org", "boss", false);
-    for (action, rule) in [
-        (AccessAction::ShareGrant, "owner.share_grant"),
-        (AccessAction::ShareManage, "owner.share_manage"),
+    let deleted = conversation("org", "boss", true);
+    let kai = OwnerRef::Person(principal("kai"));
+    let ask = |action, conversation: &Conversation, who: &str, grantee: Option<&OwnerRef>| {
+        let (org, who) = (organization("org"), principal(who));
+        policy.evaluate(&AccessAsk {
+            request: RequestShape {
+                grantee,
+                ..RequestShape::default()
+            },
+            ..AccessAsk::person(action, conversation, &org, &who)
+        })
+    };
+    for (action, rule, grantee) in [
+        (AccessAction::ShareGrant, "owner.share_grant", Some(&kai)),
+        (AccessAction::ShareManage, "owner.share_manage", None),
     ] {
         assert_eq!(
-            allowed_by(&person(&policy, action, &live, "org", "boss")),
+            allowed_by(&ask(action, &live, "boss", grantee)),
             Some(&[rule.to_owned()][..])
         );
-        assert!(!allowed(&person(&policy, action, &live, "org", "kai")));
+        assert!(!allowed(&ask(action, &live, "kai", grantee)));
         assert_eq!(
-            allowed(&person(
-                &policy,
-                action,
-                &conversation("org", "boss", true),
-                "org",
-                "boss"
-            )),
+            allowed(&ask(action, &deleted, "boss", grantee)),
             action == AccessAction::ShareManage,
             "a deleted chat takes no new share, and its owner still removes old ones"
         );
     }
+    let boss = OwnerRef::Person(principal("boss"));
+    assert!(
+        !allowed(&ask(AccessAction::ShareGrant, &live, "boss", Some(&boss))),
+        "an owner grants no share to themselves"
+    );
+    assert!(
+        !allowed(&ask(AccessAction::ShareGrant, &live, "boss", None)),
+        "a grant that names no one is refused"
+    );
+    assert!(
+        allowed(&ask(
+            AccessAction::ShareGrant,
+            &live,
+            "boss",
+            Some(&OwnerRef::Group(
+                nessa_auth::domain::GroupId::new("team").unwrap()
+            ))
+        )),
+        "an owner shares with a team"
+    );
 }
 
 /// Kai's closure: in `team` or in no group.

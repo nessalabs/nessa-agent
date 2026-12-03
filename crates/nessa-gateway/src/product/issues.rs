@@ -67,7 +67,7 @@ pub(super) async fn dispatch(
     let held = if reads {
         Ok(None)
     } else if shared_action(frame.method.as_str()).is_some() {
-        state.share_hold(context.credential_id()).await
+        state.admission_hold(context.credential_id()).await
     } else {
         state.group_hold(context.credential_id(), &owner).await
     };

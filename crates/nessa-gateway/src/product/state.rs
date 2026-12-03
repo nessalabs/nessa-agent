@@ -527,14 +527,21 @@ impl ProductRouteState {
         admission.hold(credential).await.map(Some)
     }
 
-    pub(super) async fn share_hold(
+    /// The registry's admission, held for the whole of a change a
+    /// membership decides: a membership change, disable or group delete
+    /// waits until it is written. `None` on a gateway with no teams, where
+    /// no membership but the caller's own can decide anything.
+    ///
+    /// # Errors
+    /// `Unavailable` when the registry cannot be held.
+    pub(super) async fn admission_hold(
         &self,
         credential: &nessa_auth::domain::CredentialId,
     ) -> Result<
         Option<nessa_auth::application::ports::AccessHold>,
         nessa_auth::application::ports::AccessError,
     > {
-        match self.accounts.group_admission.as_ref() {
+        match &self.accounts.group_admission {
             Some(admission) => admission.hold(credential).await.map(Some),
             None => Ok(None),
         }
