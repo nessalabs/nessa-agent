@@ -1197,7 +1197,7 @@ jobs:
         if: ${{ steps.scope.outputs.run != 'false' }}
         with:
           repository: nessalabs/nessa-docs
-          ref: 11ce5f492c73bb6a282a2ec32ce356d88920bad5
+          ref: 4046ef45c8e363303e497e73cbd8003f849b74fa
           path: .nessa-docs
       - uses: actions/setup-node@v4
         if: ${{ steps.scope.outputs.run != 'false' }}
