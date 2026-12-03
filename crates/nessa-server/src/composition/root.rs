@@ -427,16 +427,9 @@ impl CompositionRoot {
             stage = config.stage.as_str(),
             "nessa server listening",
         );
-        if serves_window && std::io::IsTerminal::is_terminal(&std::io::stderr()) {
+        if serves_window {
             tokio::task::spawn_blocking(|| {
-                match super::cli::sign_in_link(None) {
-                Ok(link) => eprintln!(
-                    "Open Nessa in a browser: {link}\nThe link works once, within two minutes. `nessa web link` prints another."
-                ),
-                Err(error) => eprintln!(
-                    "Nessa serves its window at this address. Run `nessa web link` for a sign-in link ({error})."
-                ),
-            }
+                super::cli::announce_sign_in(&super::cli::Stderr, || super::cli::sign_in_link(None))
             });
         }
 
