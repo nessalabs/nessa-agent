@@ -117,6 +117,7 @@ mod tests {
         assert!(!namespace.exists());
     }
 
+    #[cfg(unix)]
     #[test]
     fn the_lock_follows_the_directory_when_it_is_renamed() {
         let root = tempfile::tempdir().unwrap();
@@ -127,6 +128,17 @@ mod tests {
             NamespaceLock::acquire(&namespace, MissingNamespace::Refuse),
             Err(NamespaceLockError::Missing(_))
         ));
+        drop(held);
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn a_held_namespace_cannot_be_renamed_away() {
+        let root = tempfile::tempdir().unwrap();
+        let namespace = root.path().join("ns");
+        let held = NamespaceLock::acquire(&namespace, MissingNamespace::Create).unwrap();
+        assert!(std::fs::rename(&namespace, root.path().join("aside")).is_err());
+        assert!(namespace.is_dir());
         drop(held);
     }
 }
