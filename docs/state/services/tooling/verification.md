@@ -5,7 +5,7 @@ kind: guide
 status: reference
 summary: Choose catalog, model, scripted, browser and provider checks by the behavior they exercise.
 parent: tooling
-sourceRevision: "894af5e1dca36dd998c45aac7b03f8c71a9ec54a"
+sourceRevision: "34b45f262c5e915d722246193bc19e1274ac4b97"
 sources:
   - package.json
   - scripts/check-changed.mjs
