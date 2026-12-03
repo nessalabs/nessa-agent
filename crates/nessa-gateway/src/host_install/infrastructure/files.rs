@@ -115,6 +115,40 @@ fn write_atomic(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
     result
 }
 
+fn write_new(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
+    let directory = path
+        .parent()
+        .ok_or_else(|| std::io::Error::other("no parent"))?;
+    private_dir(directory)?;
+    let temporary = directory.join(format!(".tmp-{}", uuid::Uuid::new_v4()));
+    let result = (|| {
+        let mut file = OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .mode(0o600)
+            .open(&temporary)?;
+        file.write_all(bytes)?;
+        file.sync_all()?;
+        nessa_local_storage::publish_new(&temporary, path)?;
+        sync_dir(directory)
+    })();
+    if result.is_err() {
+        let _ = fs::remove_file(&temporary);
+    }
+    result
+}
+
+fn stamped(record: &Value) -> Result<Vec<u8>, HostFailure> {
+    let mut stamped = record.clone();
+    if let Some(fields) = stamped.as_object_mut() {
+        let at = nessa_timer::clock::wall_now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0, |since| since.as_millis() as u64);
+        fields.insert("at".into(), Value::from(at));
+    }
+    Ok(serde_json::to_vec(&stamped)?)
+}
+
 fn read_marker(directory: &Path) -> std::io::Result<Data> {
     if !directory.is_dir() {
         return Ok(Data::Absent);
@@ -150,6 +184,10 @@ fn remove_tree(path: &Path) -> std::io::Result<()> {
 impl FileHostDisk {
     pub fn new(paths: HostPaths) -> Self {
         Self { paths }
+    }
+
+    fn receipt(&self, nonce: &str) -> PathBuf {
+        self.paths.receipts().join(format!("{nonce}.json"))
     }
 
     fn free_name(&self, prefix: &str, name: &str) -> PathBuf {
@@ -431,18 +469,17 @@ impl HostDisk for FileHostDisk {
 }
 
 impl HostAudit for FileHostDisk {
-    fn keep(&self, nonce: &str, record: &Value) -> Result<(), HostFailure> {
-        let mut stamped = record.clone();
-        if let Some(fields) = stamped.as_object_mut() {
-            let at = nessa_timer::clock::wall_now()
-                .duration_since(std::time::UNIX_EPOCH)
-                .map_or(0, |since| since.as_millis() as u64);
-            fields.insert("at".into(), Value::from(at));
+    fn open(&self, nonce: &str, record: &Value) -> Result<(), HostFailure> {
+        match write_new(&self.receipt(nonce), &stamped(record)?) {
+            Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => Err(HostFailure(
+                format!("nonce {nonce} was already used; its receipt is kept as it was"),
+            )),
+            written => Ok(written?),
         }
-        Ok(write_atomic(
-            &self.paths.receipts().join(format!("{nonce}.json")),
-            &serde_json::to_vec(&stamped)?,
-        )?)
+    }
+
+    fn close(&self, nonce: &str, record: &Value) -> Result<(), HostFailure> {
+        Ok(write_atomic(&self.receipt(nonce), &stamped(record)?)?)
     }
 
     fn latest(&self) -> Result<Option<Value>, HostFailure> {

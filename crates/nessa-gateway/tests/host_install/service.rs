@@ -36,6 +36,7 @@ struct Machine {
     crash_after: Cell<Option<u32>>,
     crashed: Cell<bool>,
     fail_after: Cell<Option<u32>>,
+    late: Cell<bool>,
     keeps_left: Cell<Option<u32>>,
     calls: Cell<u32>,
     receipts: RefCell<BTreeMap<String, Value>>,
@@ -94,6 +95,7 @@ impl Machine {
             crash_after: Cell::new(None),
             crashed: Cell::new(false),
             fail_after: Cell::new(None),
+            late: Cell::new(false),
             keeps_left: Cell::new(None),
             calls: Cell::new(0),
             receipts: RefCell::new(BTreeMap::new()),
@@ -108,15 +110,30 @@ impl Machine {
         }
     }
 
-    fn step(&self) -> Result<(), HostFailure> {
-        if self.crashed.get() {
-            return Err(HostFailure("killed".into()));
+    fn after<T>(&self, done: Result<T, HostFailure>) -> Result<T, HostFailure> {
+        let value = done?;
+        if self.late.get() {
+            self.fail()?;
         }
+        Ok(value)
+    }
+
+    fn fail(&self) -> Result<(), HostFailure> {
         if let Some(left) = self.fail_after.get() {
             self.fail_after.set(left.checked_sub(1));
             if left == 0 {
                 return Err(HostFailure("failed".into()));
             }
+        }
+        Ok(())
+    }
+
+    fn step(&self) -> Result<(), HostFailure> {
+        if self.crashed.get() {
+            return Err(HostFailure("killed".into()));
+        }
+        if !self.late.get() {
+            self.fail()?;
         }
         if let Some(left) = self.crash_after.get() {
             if left == 0 {
@@ -238,14 +255,14 @@ impl HostDisk for Disk<'_> {
     }
     fn write_state(&self, state: &HostState) -> Result<(), HostFailure> {
         self.0.step()?;
-        self.1.write_state(state)
+        self.0.after(self.1.write_state(state))
     }
     fn link(&self) -> Result<Option<VersionName>, HostFailure> {
         self.1.link()
     }
     fn set_link(&self, target: Option<&VersionName>) -> Result<(), HostFailure> {
         self.0.step()?;
-        self.1.set_link(target)
+        self.0.after(self.1.set_link(target))
     }
     fn is_staged(&self, version: &VersionName) -> Result<bool, HostFailure> {
         self.1.is_staged(version)
@@ -257,18 +274,20 @@ impl HostDisk for Disk<'_> {
         version: &VersionName,
     ) -> Result<(), StageFailure> {
         self.0.step().map_err(StageFailure::Io)?;
-        self.1.stage(archive, sha256, version)
+        self.1
+            .stage(archive, sha256, version)
+            .and_then(|()| self.0.after(Ok(())).map_err(StageFailure::Io))
     }
     fn versions(&self) -> Result<Vec<VersionName>, HostFailure> {
         self.1.versions()
     }
     fn remove_version(&self, version: &VersionName) -> Result<(), HostFailure> {
         self.0.step()?;
-        self.1.remove_version(version)
+        self.0.after(self.1.remove_version(version))
     }
     fn remove_leftovers(&self) -> Result<(), HostFailure> {
         self.0.step()?;
-        self.1.remove_leftovers()
+        self.0.after(self.1.remove_leftovers())
     }
     fn live(&self) -> Result<Data, HostFailure> {
         self.1.live()
@@ -278,11 +297,11 @@ impl HostDisk for Disk<'_> {
     }
     fn create_live(&self) -> Result<(), HostFailure> {
         self.0.step()?;
-        self.1.create_live()
+        self.0.after(self.1.create_live())
     }
     fn mark_live(&self, version: &VersionName) -> Result<(), HostFailure> {
         self.0.step()?;
-        self.1.mark_live(version)
+        self.0.after(self.1.mark_live(version))
     }
     fn room_for_copy(&self) -> Result<bool, HostFailure> {
         self.0.step()?;
@@ -294,7 +313,7 @@ impl HostDisk for Disk<'_> {
             !self.0.active.get(),
             "the copy is taken while a gateway runs"
         );
-        self.1.copy_live()
+        self.0.after(self.1.copy_live())
     }
     fn set_live_aside(&self, failed: &str) -> Result<(), HostFailure> {
         self.0.step()?;
@@ -302,7 +321,7 @@ impl HostDisk for Disk<'_> {
             !self.0.active.get(),
             "data is set aside while a gateway runs"
         );
-        self.1.set_live_aside(failed)
+        self.0.after(self.1.set_live_aside(failed))
     }
     fn copy_in(&self) -> Result<(), HostFailure> {
         self.0.step()?;
@@ -310,11 +329,11 @@ impl HostDisk for Disk<'_> {
             !self.0.active.get(),
             "data is copied in while a gateway runs"
         );
-        self.1.copy_in()
+        self.0.after(self.1.copy_in())
     }
     fn remove_install(&self) -> Result<(), HostFailure> {
         self.0.step()?;
-        self.1.remove_install()
+        self.0.after(self.1.remove_install())
     }
     fn lock_host(&self) -> Result<Box<dyn Held>, LockRefusal> {
         self.1.lock_host()
@@ -331,7 +350,13 @@ impl HostDisk for Disk<'_> {
 }
 
 impl HostAudit for Machine {
-    fn keep(&self, nonce: &str, record: &Value) -> Result<(), HostFailure> {
+    fn open(&self, nonce: &str, record: &Value) -> Result<(), HostFailure> {
+        if self.receipts.borrow().contains_key(nonce) {
+            return Err(HostFailure(format!("nonce {nonce} was already used")));
+        }
+        self.close(nonce, record)
+    }
+    fn close(&self, nonce: &str, record: &Value) -> Result<(), HostFailure> {
         self.step()?;
         if let Some(left) = self.keeps_left.get() {
             if left == 0 {
@@ -455,6 +480,10 @@ impl Pause for Machine {
 fn with_service<T>(machine: &Machine, call: impl FnOnce(&HostService<'_>) -> T) -> T {
     machine.calls.set(machine.calls.get() + 1);
     let nonce = format!("n{}", machine.calls.get());
+    with_nonce(machine, &nonce, call)
+}
+
+fn with_nonce<T>(machine: &Machine, nonce: &str, call: impl FnOnce(&HostService<'_>) -> T) -> T {
     let disk = Disk(machine, machine.disk());
     let service = HostService {
         disk: &disk,
@@ -462,7 +491,7 @@ fn with_service<T>(machine: &Machine, call: impl FnOnce(&HostService<'_>) -> T) 
         gateway: machine,
         pause: machine,
         audit: machine,
-        nonce: &nonce,
+        nonce,
         initiator: &INITIATOR,
     };
     call(&service)
@@ -604,20 +633,28 @@ fn work_running_answers_busy_and_no_room_reopens() {
 
 #[test]
 fn an_ordinary_failure_at_any_step_of_an_update_leaves_the_host_serving() {
-    for fail_at in 0.. {
-        let machine = installed(&[]);
-        stage(&machine, "2").unwrap();
-        machine.fail_after.set(Some(fail_at));
-        let answer = activate(&machine, "2");
-        let failed = machine.fail_after.get().is_none();
-        assert!(
-            std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| settled(&machine))).is_ok(),
-            "fail at {fail_at}: {answer:?}"
-        );
-        check_invariants(&machine);
-        if !failed {
-            assert!(answer.is_ok());
-            break;
+    for late in [false, true] {
+        for fail_at in 0.. {
+            let machine = installed(&[]);
+            stage(&machine, "2").unwrap();
+            machine.late.set(late);
+            machine.fail_after.set(Some(fail_at));
+            let answer = activate(&machine, "2");
+            let failed = machine.fail_after.get().is_none();
+            machine.fail_after.set(None);
+            assert!(
+                std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| settled(&machine)))
+                    .is_ok(),
+                "late {late}, fail at {fail_at}: {answer:?}"
+            );
+            check_invariants(&machine);
+            let again = with_service(&machine, |service| service.repair());
+            assert!(again.is_ok(), "late {late}, fail at {fail_at}: {again:?}");
+            settled(&machine);
+            if !failed {
+                assert!(answer.is_ok());
+                break;
+            }
         }
     }
 }
@@ -697,7 +734,7 @@ fn a_desktop_gateway_that_takes_the_namespace_stops_the_copy() {
         gateway: &machine,
         pause: &machine,
         audit: &machine,
-        nonce: "n1",
+        nonce: "racing",
         initiator: &INITIATOR,
     };
     let name = machine.name("2");
@@ -1085,4 +1122,32 @@ fn a_receipt_that_cannot_be_kept_fails_the_call() {
     assert!(refused.1.starts_with("the call finished"), "{}", refused.1);
     machine.keeps_left.set(None);
     settled(&machine);
+}
+
+#[test]
+fn a_reused_nonce_never_replaces_the_receipt_it_names() {
+    let machine = installed(&[]);
+    stage(&machine, "2").unwrap();
+    let name = machine.name("2");
+    with_nonce(&machine, "lost", |service| service.activate(name.as_str())).unwrap();
+    let kept = machine.receipts.borrow()["lost"].clone();
+    let before = machine.snapshot();
+    let retried = with_nonce(&machine, "lost", |service| service.activate(name.as_str()));
+    assert_eq!(retried.unwrap_err().0, Refusal::ReceiptNotKept);
+    assert_eq!(machine.receipts.borrow()["lost"], kept);
+    assert_eq!(kept["outcome"]["ok"], true);
+    assert_eq!(machine.snapshot(), before);
+
+    let running = json!({"operation": "activate", "outcome": null});
+    machine
+        .receipts
+        .borrow_mut()
+        .insert("running".into(), running.clone());
+    let held = machine.disk().lock_host().unwrap();
+    let raced = with_nonce(&machine, "running", |service| service.prune());
+    drop(held);
+    let raced = raced.unwrap_err();
+    assert_eq!(raced.0, Refusal::ReceiptNotKept);
+    assert!(raced.1.contains("locked"), "{}", raced.1);
+    assert_eq!(machine.receipts.borrow()["running"], running);
 }

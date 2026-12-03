@@ -11,7 +11,8 @@ pub struct Initiator {
 }
 
 pub trait HostAudit {
-    fn keep(&self, nonce: &str, record: &Value) -> Result<(), HostFailure>;
+    fn open(&self, nonce: &str, record: &Value) -> Result<(), HostFailure>;
+    fn close(&self, nonce: &str, record: &Value) -> Result<(), HostFailure>;
     fn latest(&self) -> Result<Option<Value>, HostFailure>;
 }
 

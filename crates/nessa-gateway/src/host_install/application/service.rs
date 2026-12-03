@@ -128,11 +128,11 @@ impl HostService<'_> {
             Err(refusal) => {
                 let outcome = Err(refusal);
                 transition.outcome(&outcome);
-                return self.kept(&transition, outcome);
+                return self.kept(self.audit.open(self.nonce, &transition.record()), outcome);
             }
         };
         transition.before(self.snapshot());
-        if let Err(failure) = self.audit.keep(self.nonce, &transition.record()) {
+        if let Err(failure) = self.audit.open(self.nonce, &transition.record()) {
             return Err(refused(
                 Refusal::ReceiptNotKept,
                 format!(
@@ -144,13 +144,13 @@ impl HostService<'_> {
         let outcome = body(&call);
         transition.after(self.snapshot());
         transition.outcome(&outcome);
-        let outcome = self.kept(&transition, outcome);
+        let outcome = self.kept(self.audit.close(self.nonce, &transition.record()), outcome);
         drop(call);
         outcome
     }
 
-    fn kept(&self, transition: &Transition, outcome: Outcome) -> Outcome {
-        match self.audit.keep(self.nonce, &transition.record()) {
+    fn kept(&self, written: Result<(), HostFailure>, outcome: Outcome) -> Outcome {
+        match written {
             Ok(()) => outcome,
             Err(failure) => {
                 let what = match &outcome {
@@ -360,16 +360,17 @@ impl HostService<'_> {
     }
 
     fn repair_in(&self, call: &Call) -> Outcome {
+        let state = self
+            .disk
+            .state()
+            .map_err(io)?
+            .unwrap_or_else(|| call.state.clone());
         let link = self.disk.link().map_err(io)?;
         let live = self.disk.live().map_err(io)?;
-        let copy_holds_current = self
-            .disk
-            .copy()
-            .map_err(io)?
-            .is_at(call.state.current.as_ref());
-        let plan = repair_plan(&call.state, link.as_ref(), &live, copy_holds_current)
+        let copy_holds_current = self.disk.copy().map_err(io)?.is_at(state.current.as_ref());
+        let plan = repair_plan(&state, link.as_ref(), &live, copy_holds_current)
             .map_err(|refusal| refused(refusal, "the live data matches no committed version"))?;
-        if plan.changes_anything() || call.state.current.is_none() {
+        if plan.changes_anything() || state.current.is_none() {
             self.unit.stop().map_err(io)?;
             let namespace = if plan.touches_data() && live != Data::Absent {
                 Some(self.take_namespace(false)?)
@@ -384,16 +385,14 @@ impl HostService<'_> {
                 self.disk.set_live_aside(&name).map_err(io)?;
             }
             if plan.relink {
-                self.disk
-                    .set_link(call.state.current.as_ref())
-                    .map_err(io)?;
+                self.disk.set_link(state.current.as_ref()).map_err(io)?;
             }
             if plan.copy_in {
                 self.disk.copy_in().map_err(io)?;
             }
             drop(namespace);
         }
-        let Some(current) = &call.state.current else {
+        let Some(current) = &state.current else {
             return Ok(json!({"repaired": plan.changes_anything(), "running": Value::Null}));
         };
         if self.unit.is_active().map_err(io)? {

@@ -235,7 +235,9 @@ never holds a secret: the minted credential and the login code are left out,
 and a mint lists the credential ids it revoked. When the first write fails the
 call changes nothing and answers `receipt_not_kept`; when the second fails the
 change stands and the call answers `receipt_not_kept` too, so a receipt is never
-missing in silence. After a crash, the intent alone says which call was cut
+missing in silence. The first write only creates: a nonce that already names
+a receipt (a retry after a lost answer, or a second call racing the first) is
+refused with `receipt_not_kept` and the receipt it names stays as it was. After a crash, the intent alone says which call was cut
 short and what the host looked like before it. The model leaves receipts out
 (they record the steps, they are not one of them); the service tests check
 each part above, a crash at every step included.
@@ -368,7 +370,10 @@ link, so the host is empty again and the same activate can run once more.
 An activate whose step fails without a crash (a copy that runs out of disk,
 an `fsync` that errors) does not leave this to a later call: before it answers
 `io_failed` it runs repair under the same `host.lock`, so the committed
-version serves again. A failure before the gateway stops only reopens it. The
+version serves again. A failure before the gateway stops only reopens it.
+Repair reads `state.json` again rather than trusting what the call read at its
+start: a commit whose rename landed before its directory sync failed is
+already the committed version, and repair converges to it. The
 model needs no new step for this: an ordinary failure ends where a crash at
 the same step would, and repair converges from every such point. The service
 tests fail each step of an update in turn and check that the host serves.
