@@ -28,6 +28,8 @@ nessa-agent-credentials = { path = "../crates/nessa-agent-credentials" }
 tauri = { version = "2", features = ["macos-private-api", "tray-icon", "image-png"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+# Already in the tree. A browser tab's picture crosses to the window as a data URL.
+base64 = "0.22"
 sha2 = "0.10"
 libc = "0.2"
 # The operating system's random source, for the one-shot tickets the picker
@@ -76,6 +78,10 @@ fs2 = "0.4"
 
 [target.'cfg(windows)'.dependencies]
 webview2-com = "0.38"
+# Already in the tree under webview2-com, with these features. A browser tab's
+# picture is written into an `IStream` and read back.
+windows = { version = "0.61", features = ["Win32_System_Com"] }
+windows-core = "0.61"
 windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging"] }
 
 [target.'cfg(target_os = "macos")'.dependencies]
@@ -85,7 +91,16 @@ window-vibrancy = "0.6"
 # only so `platform/macos` can observe AppKit's live resize notifications and
 # place the webview inside the window. Nothing new is compiled into the binary.
 objc2 = "0.6"
-objc2-app-kit = { version = "0.3", features = ["NSWindow", "NSResponder", "NSView"] }
+objc2-app-kit = { version = "0.3", features = [
+  "NSWindow",
+  "NSResponder",
+  "NSView",
+  # A browser tab's picture: WebKit hands back an `NSImage`, and
+  # `NSBitmapImageRep` turns it into the JPEG the tab's card shows.
+  "NSImage",
+  "NSImageRep",
+  "NSBitmapImageRep",
+] }
 # `NSURL`, `NSString` and `NSError` are the added features: `attachments`
 # asks the filesystem for a path's content type through `NSURLContentTypeKey`,
 # which answers with a `UTType` and reports its failure as an `NSError`.
@@ -104,6 +119,9 @@ objc2-foundation = { version = "0.3", features = [
   # will serve.
   "NSArray",
   "NSBundle",
+  "NSData",
+  "NSDictionary",
+  "NSValue",
   "block2",
 ] }
 # The one genuinely new crate here, and the sibling of the objc2 crates above.
@@ -113,6 +131,15 @@ objc2-foundation = { version = "0.3", features = [
 # which is the thing this exists to stop.
 objc2-uniform-type-identifiers = { version = "0.3", features = ["UTType"] }
 block2 = "0.6"
+# Already in the tree as wry's own dependency. `takeSnapshotWithConfiguration`
+# is how a browser tab's card gets a picture of its page.
+objc2-web-kit = { version = "0.3", default-features = false, features = [
+  "std",
+  "block2",
+  "objc2-app-kit",
+  "WKWebView",
+  "WKSnapshotConfiguration",
+] }
 # The vault's Touch ID unlock (`vault/infrastructure/biometrics`) asks
 # `LAContext` whether this Mac can check a fingerprint, shows its prompt, and
 # reads the enrolled-fingerprint state that tells a changed set apart.
@@ -149,6 +176,8 @@ objc2-core-foundation = { version = "0.3", features = ["CFRunLoop", "block2"] }
 # back after reparenting — GtkFixed would otherwise paint the panel opaque.
 gtk = "0.18"
 webkit2gtk = { version = "2.0", features = ["v2_20"] }
+# Already in the tree under gtk. `png` writes a browser tab's picture for its card.
+cairo-rs = { version = "0.18", features = ["png"] }
 # Typed blocking access to the user systemd and system logind D-Bus APIs. The
 # adapter keeps native DTOs at this infrastructure boundary.
 zbus = { version = "5", default-features = false, features = ["async-io", "blocking-api"] }

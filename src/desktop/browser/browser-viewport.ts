@@ -39,7 +39,7 @@ export function browserViewport(slot: HTMLElement): PreviewBounds | null {
     if (right - left < 2 || bottom - top < 2) return null
   }
   const overlays = document.querySelectorAll(
-    '[role="dialog"],[role="menu"],[role="listbox"]',
+    '[role="dialog"],[role="menu"],[role="listbox"],[data-browser-card]',
   )
   for (const overlay of overlays) {
     // The expanded panel covers inert workspace columns. Their listboxes

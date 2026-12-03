@@ -38,6 +38,7 @@ import { probes as sshWeb } from "./probes/ssh-web.mjs"
 import { probes as tokenUsageLedger } from "./probes/token-usage-ledger.mjs"
 import { probes as hostBundle } from "./probes/host-bundle.mjs"
 import { probes as cloudBoxInstall } from "./probes/cloud-box-install.mjs"
+import { probes as browserTabPreview } from "./probes/browser-tab-preview.mjs"
 
 const probes = [
   ...desktop,
@@ -75,6 +76,7 @@ const probes = [
   ...tokenUsageLedger,
   ...hostBundle,
   ...cloudBoxInstall,
+  ...browserTabPreview,
 ]
 async function main() {
   const args = process.argv.slice(2)
