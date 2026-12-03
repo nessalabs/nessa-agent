@@ -1,5 +1,3 @@
-// The whole window: the teams module and every place that wires it in
-// (Settings › Teams, New project, project Access).
 const module = "src/desktop/"
 const readers = new Set([
   "src/desktop/teams/model/team-page.ts",
