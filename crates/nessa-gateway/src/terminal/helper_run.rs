@@ -10,6 +10,7 @@ use std::collections::{HashMap, VecDeque};
 use std::io::{BufReader, Read};
 use std::os::unix::net::UnixStream;
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Condvar, Mutex};
 
 struct Outbox {
@@ -64,6 +65,7 @@ struct Record {
 
 struct Link {
     slot: Mutex<LinkSlot>,
+    retain: AtomicBool,
 }
 
 struct LinkSlot {
@@ -152,23 +154,24 @@ impl EngineEvents for HelperEvents {
     }
 
     fn resume(&self, terminal: &str, change: ResumeChange) {
-        if let Some(record) = self
-            .records
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner())
-            .get_mut(terminal)
-        {
-            record.resume = match &change {
-                ResumeChange::Saved(saved) => InventoryResume::Saved {
-                    record: saved.clone(),
-                },
-                ResumeChange::Forget => InventoryResume::Forgotten,
-            };
+        let applied = {
+            let mut records = self
+                .records
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner());
+            match records.get_mut(terminal) {
+                None => false,
+                Some(record) => {
+                    note_resume(record, self.link.retain.load(Ordering::Acquire), &change)
+                }
+            }
+        };
+        if applied {
+            self.send(HelperMessage::Resume {
+                id: terminal.to_owned(),
+                change,
+            });
         }
-        self.send(HelperMessage::Resume {
-            id: terminal.to_owned(),
-            change,
-        });
     }
 
     fn thread_ended(&self, terminal: &str) {
@@ -214,6 +217,7 @@ pub fn engine_main() {
     let records = Arc::new(Mutex::new(HashMap::new()));
     let link = Arc::new(Link {
         slot: Mutex::new(LinkSlot { outbox: None }),
+        retain: AtomicBool::new(true),
     });
     serve(listener, engine, generation, records, link);
     runtime.shutdown();
@@ -550,6 +554,10 @@ fn dispatch(
                 change: ResumeChange::Forget,
             });
         }
+        HelperMessage::Retain { enabled } => {
+            set_retention(sessions, link, enabled);
+            link.send(HelperMessage::Retained { enabled });
+        }
         _ => {}
     }
 }
@@ -609,6 +617,46 @@ fn record_title(sessions: &Mutex<HashMap<String, Record>>, id: &str, title: Stri
     true
 }
 
+fn note_resume(record: &mut Record, retain: bool, change: &super::ResumeChange) -> bool {
+    match change {
+        super::ResumeChange::Saved(_) if !retain => false,
+        super::ResumeChange::Saved(saved) => {
+            record.resume = InventoryResume::Saved {
+                record: saved.clone(),
+            };
+            true
+        }
+        super::ResumeChange::Forget => {
+            record.resume = InventoryResume::Forgotten;
+            true
+        }
+    }
+}
+
+fn set_retention(sessions: &Mutex<HashMap<String, Record>>, link: &Link, enabled: bool) {
+    link.retain.store(enabled, Ordering::Release);
+    if enabled {
+        return;
+    }
+    let forgotten = {
+        let mut records = pumps(sessions);
+        let mut ids = Vec::new();
+        for (id, record) in records.iter_mut() {
+            if matches!(record.resume, InventoryResume::Saved { .. }) {
+                record.resume = InventoryResume::Forgotten;
+                ids.push(id.clone());
+            }
+        }
+        ids
+    };
+    for id in forgotten {
+        link.send(HelperMessage::Resume {
+            id,
+            change: super::ResumeChange::Forget,
+        });
+    }
+}
+
 fn send(sessions: &Mutex<HashMap<String, Record>>, id: &str, command: PumpCommand) {
     if let Some(record) = pumps(sessions).get(id) {
         if let Some(pump) = &record.pump {
@@ -620,12 +668,13 @@ fn send(sessions: &Mutex<HashMap<String, Record>>, id: &str, command: PumpComman
 #[cfg(test)]
 mod record_order {
     use super::{
-        begin_record, inventory, record_resize, record_title, store_pump, HelperEvents,
-        HelperMessage, Link, LinkSlot, SessionLife,
+        begin_record, inventory, record_resize, record_title, set_retention, store_pump,
+        HelperEvents, HelperMessage, Link, LinkSlot, SessionLife,
     };
-    use crate::terminal::{EngineEvents, GridSize, TerminalKind};
+    use crate::terminal::{AcceptedRecord, EngineEvents, GridSize, ResumeChange, TerminalKind};
     use std::collections::HashMap;
     use std::path::PathBuf;
+    use std::sync::atomic::AtomicBool;
     use std::sync::{Arc, Mutex};
 
     #[test]
@@ -633,6 +682,7 @@ mod record_order {
         let records = Arc::new(Mutex::new(HashMap::new()));
         let link = Arc::new(Link {
             slot: Mutex::new(LinkSlot { outbox: None }),
+            retain: AtomicBool::new(true),
         });
         assert!(begin_record(
             &records,
@@ -724,5 +774,52 @@ mod record_order {
                 .map(|identity| identity.title.as_str()),
             Some("logs")
         );
+    }
+
+    fn saved(argv: &str) -> ResumeChange {
+        ResumeChange::Saved(AcceptedRecord {
+            pid: 7,
+            started: None,
+            uid: 1,
+            argv: vec![argv.into()],
+            cwd: None,
+            owner_cwd: None,
+            time: 1,
+        })
+    }
+
+    #[test]
+    fn a_save_while_retention_is_off_does_not_become_saved() {
+        let records = Arc::new(Mutex::new(HashMap::new()));
+        let link = Arc::new(Link {
+            slot: Mutex::new(LinkSlot { outbox: None }),
+            retain: AtomicBool::new(true),
+        });
+        assert!(begin_record(&records, "t", spec(None)));
+        let events = HelperEvents {
+            records: Arc::clone(&records),
+            link: Arc::clone(&link),
+        };
+        events.resume("t", saved("nvim"));
+        set_retention(&records, &link, false);
+        events.resume("t", saved("vim"));
+        set_retention(&records, &link, true);
+        let pages = inventory(1, &records);
+        let HelperMessage::Inventory { sessions, .. } = &pages[0] else {
+            panic!("snapshot");
+        };
+        assert!(matches!(
+            sessions[0].resume,
+            crate::terminal::ipc::InventoryResume::Forgotten
+        ));
+        events.resume("t", saved("vim"));
+        let pages = inventory(1, &records);
+        let HelperMessage::Inventory { sessions, .. } = &pages[0] else {
+            panic!("snapshot");
+        };
+        assert!(matches!(
+            sessions[0].resume,
+            crate::terminal::ipc::InventoryResume::Saved { .. }
+        ));
     }
 }

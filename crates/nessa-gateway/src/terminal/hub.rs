@@ -68,6 +68,8 @@ struct Resume {
     /// since its programs end because the gateway does, not because the
     /// person ended them.
     frozen: AtomicBool,
+    suppress: AtomicBool,
+    syncing: Mutex<()>,
     /// Held across "is it still open" and the write that follows, so a
     /// terminal closed meanwhile never has a record written after its
     /// close forgot it.
@@ -84,6 +86,12 @@ impl Resume {
 
     fn writing(&self) -> std::sync::MutexGuard<'_, ()> {
         self.writing
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+    }
+
+    fn syncing(&self) -> std::sync::MutexGuard<'_, ()> {
+        self.syncing
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner())
     }
@@ -204,12 +212,18 @@ impl TerminalHub {
         clock: Arc<dyn TerminalClock>,
         resume: Option<ResumeParts>,
     ) -> Arc<Self> {
-        let resume = resume.map(|parts| Resume {
-            settings: Mutex::new(parts.store.settings()),
-            store: parts.store,
-            processes: parts.processes,
-            frozen: AtomicBool::new(false),
-            writing: Mutex::new(()),
+        let resume = resume.map(|parts| {
+            let initial = parts.store.settings();
+            let suppress = !initial.enabled;
+            Resume {
+                settings: Mutex::new(initial),
+                store: parts.store,
+                processes: parts.processes,
+                frozen: AtomicBool::new(false),
+                suppress: AtomicBool::new(suppress),
+                syncing: Mutex::new(()),
+                writing: Mutex::new(()),
+            }
         });
         let hooked = engine.clone();
         let hub = Arc::new_cyclic(|me| Self {
@@ -226,6 +240,7 @@ impl TerminalHub {
             engine.on_inventory(Arc::new(move |sessions, omitted| {
                 if let Some(hub) = weak.upgrade() {
                     hub.adopt(sessions, omitted, true);
+                    hub.sync_retention_after_inventory();
                 }
             }));
         }
@@ -766,16 +781,16 @@ impl TerminalHub {
             if !live.views.contains_key(&key) && live.views.len() >= MAX_VIEWS_PER_TERMINAL {
                 return Err(TerminalError::Limit);
             }
-            live.views.insert(key.clone(), fit);
-            let _ = live.running.send(EngineCommand::Attach {
+            live.running.send(EngineCommand::Attach {
                 key: key.clone(),
                 out: link.out.clone(),
-            });
+            })?;
+            live.views.insert(key.clone(), fit);
             // Nobody sizes it (its owner closed, or it was never focused):
             // this view does, so a pane that comes back after its old view
             // went is not left showing a grid sized for a box that is gone.
             if live.size_owner.is_none() {
-                Self::take_size(live, key, fit);
+                Self::take_size(live, key, fit)?;
             }
             Ok(())
         })
@@ -795,18 +810,19 @@ impl TerminalHub {
                 return Err(TerminalError::NotFound);
             }
             live.views.insert(key.clone(), fit);
-            Self::take_size(live, key, fit);
+            Self::take_size(live, key, fit)?;
             Ok(())
         })
     }
 
     /// `key` owns the size from now on; the terminal takes its fit.
-    fn take_size(live: &mut Live, key: ViewKey, fit: GridSize) {
-        live.size_owner = Some(key);
+    fn take_size(live: &mut Live, key: ViewKey, fit: GridSize) -> Result<(), TerminalError> {
         if live.size != fit {
+            live.running.send(EngineCommand::Resize(fit))?;
             live.size = fit;
-            let _ = live.running.send(EngineCommand::Resize(fit));
         }
+        live.size_owner = Some(key);
+        Ok(())
     }
 
     /// The view's box changed. The size owner's change resizes; an unowned
@@ -826,29 +842,32 @@ impl TerminalHub {
             live.views.insert(key.clone(), fit);
             match &live.size_owner {
                 Some(owner) if owner != &key => {}
-                _ => Self::take_size(live, key, fit),
+                _ => Self::take_size(live, key, fit)?,
             }
             Ok(())
         })
     }
 
-    fn detach_key(live: &mut Live, key: &ViewKey) {
-        if live.views.remove(key).is_some() {
-            if live.size_owner.as_ref() == Some(key) {
-                live.size_owner = None;
-            }
-            let _ = live
-                .running
-                .send(EngineCommand::Detach { key: key.clone() });
+    fn detach_key(live: &mut Live, key: &ViewKey) -> Result<(), TerminalError> {
+        if !live.views.contains_key(key) {
+            return Ok(());
+        }
+        live.running
+            .send(EngineCommand::Detach { key: key.clone() })?;
+        Self::forget_view(live, key);
+        Ok(())
+    }
+
+    fn forget_view(live: &mut Live, key: &ViewKey) {
+        live.views.remove(key);
+        if live.size_owner.as_ref() == Some(key) {
+            live.size_owner = None;
         }
     }
 
     fn detach(&self, link: &TerminalLink, id: &str, view: &str) -> Result<(), TerminalError> {
         let key = link.key(view);
-        self.with_terminal(&link.owner, id, |live| {
-            Self::detach_key(live, &key);
-            Ok(())
-        })
+        self.with_terminal(&link.owner, id, |live| Self::detach_key(live, &key))
     }
 
     fn input(&self, owner: &TerminalOwner, id: &str, bytes: Vec<u8>) -> Result<(), TerminalError> {
@@ -873,10 +892,8 @@ impl TerminalHub {
             if !live.views.contains_key(&key) {
                 return Err(TerminalError::NotFound);
             }
-            let _ = live
-                .running
-                .send(EngineCommand::History { key, start, count });
-            Ok(())
+            live.running
+                .send(EngineCommand::History { key, start, count })
         })
     }
 
@@ -1012,7 +1029,10 @@ impl TerminalHub {
                 .cloned()
                 .collect();
             for key in keys {
-                Self::detach_key(live, &key);
+                let _ = live
+                    .running
+                    .send(EngineCommand::Detach { key: key.clone() });
+                Self::forget_view(live, &key);
             }
         }
     }

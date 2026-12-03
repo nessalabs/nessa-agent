@@ -105,6 +105,12 @@ pub enum HelperMessage {
     Fail {
         id: String,
     },
+    Retain {
+        enabled: bool,
+    },
+    Retained {
+        enabled: bool,
+    },
 }
 
 /// Whether a session the helper still knows is running.
@@ -164,7 +170,11 @@ pub fn session_id(message: &HelperMessage) -> Option<&str> {
         | HelperMessage::ProgramStatus { id, .. }
         | HelperMessage::Resume { id, .. }
         | HelperMessage::Fail { id } => Some(id),
-        HelperMessage::Ready | HelperMessage::Inventory { .. } | HelperMessage::Shutdown => None,
+        HelperMessage::Ready
+        | HelperMessage::Inventory { .. }
+        | HelperMessage::Shutdown
+        | HelperMessage::Retain { .. }
+        | HelperMessage::Retained { .. } => None,
     }
 }
 

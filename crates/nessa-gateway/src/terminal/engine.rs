@@ -207,28 +207,27 @@ struct DirectTerminal {
 
 impl RunningTerminal for DirectTerminal {
     fn send(&self, command: EngineCommand) -> Result<(), TerminalError> {
-        let (command, input) = match command {
+        let command = match command {
             EngineCommand::Attach { key, out } => {
                 let slot = bridge_slot(&self.id, &key, out);
-                (PumpCommand::Attach { key, slot }, false)
+                PumpCommand::Attach { key, slot }
             }
-            EngineCommand::Detach { key } => (PumpCommand::Detach { key }, false),
-            EngineCommand::Input(bytes) => (PumpCommand::Input(bytes), true),
-            EngineCommand::Resize(size) => (PumpCommand::Resize(size), false),
+            EngineCommand::Detach { key } => PumpCommand::Detach { key },
+            EngineCommand::Input(bytes) => PumpCommand::Input(bytes),
+            EngineCommand::Resize(size) => PumpCommand::Resize(size),
             EngineCommand::History { key, start, count } => {
-                (PumpCommand::History { key, start, count }, false)
+                PumpCommand::History { key, start, count }
             }
-            EngineCommand::Close => (PumpCommand::Close, false),
+            EngineCommand::Close => PumpCommand::Close,
             #[cfg(test)]
-            EngineCommand::Fault => (PumpCommand::Fault, false),
+            EngineCommand::Fault => PumpCommand::Fault,
             #[cfg(test)]
-            EngineCommand::Fail => (PumpCommand::DriveFail, false),
+            EngineCommand::Fail => PumpCommand::DriveFail,
         };
-        let queued = self.pump.send(command);
-        if input && !queued {
-            Err(TerminalError::Unavailable)
-        } else {
+        if self.pump.send(command) {
             Ok(())
+        } else {
+            Err(TerminalError::Unavailable)
         }
     }
 }

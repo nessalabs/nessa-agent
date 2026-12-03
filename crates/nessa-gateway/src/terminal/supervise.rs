@@ -217,6 +217,7 @@ struct State {
     closing: HashMap<String, Arc<OpenWait>>,
     forgetting: HashMap<String, Arc<OpenWait>>,
     renaming: HashMap<String, Arc<OpenWait>>,
+    retaining: Option<(bool, Arc<OpenWait>)>,
     inventory: Vec<InventorySession>,
     omitted: Vec<String>,
     peer: u32,
@@ -294,6 +295,7 @@ impl SupervisedEngine {
                 closing: HashMap::new(),
                 forgetting: HashMap::new(),
                 renaming: HashMap::new(),
+                retaining: None,
                 inventory: Vec::new(),
                 omitted: Vec::new(),
                 peer: 0,
@@ -453,6 +455,10 @@ impl TerminalEngine for SupervisedEngine {
         )
     }
 
+    fn set_retention(&self, enabled: bool) -> Result<(), TerminalError> {
+        self.supervisor.set_retention(enabled)
+    }
+
     fn rename_session(&self, id: &str, title: &str) -> Result<(), TerminalError> {
         self.supervisor.request(
             id,
@@ -519,8 +525,18 @@ impl RunningTerminal for RemoteTerminal {
     fn send(&self, command: EngineCommand) -> Result<(), TerminalError> {
         enum Outgoing {
             None,
-            One(HelperMessage),
+            Close(HelperMessage),
+            Data(HelperMessage),
             Input(Vec<u8>),
+            Attach {
+                message: HelperMessage,
+                key: super::ViewKey,
+                out: mpsc::Sender<TerminalSignal>,
+            },
+            Detach {
+                message: HelperMessage,
+                key: super::ViewKey,
+            },
         }
         let outgoing = {
             let mut state = self.supervisor.lock();
@@ -535,31 +551,31 @@ impl RunningTerminal for RemoteTerminal {
                         connection: key.connection,
                         view: key.view.clone(),
                     };
-                    session.views.insert(key, out);
                     if defer {
+                        session.views.insert(key, out);
                         Outgoing::None
                     } else {
-                        Outgoing::One(message)
+                        Outgoing::Attach { message, key, out }
                     }
                 }
                 #[cfg(test)]
                 EngineCommand::Fault | EngineCommand::Fail => Outgoing::None,
-                EngineCommand::Detach { key } => {
-                    session.views.remove(&key);
-                    Outgoing::One(HelperMessage::Detach {
+                EngineCommand::Detach { key } => Outgoing::Detach {
+                    message: HelperMessage::Detach {
                         id: self.id.clone(),
                         connection: key.connection,
-                        view: key.view,
-                    })
-                }
+                        view: key.view.clone(),
+                    },
+                    key,
+                },
                 EngineCommand::Input(bytes) => Outgoing::Input(bytes),
-                EngineCommand::Resize(size) => Outgoing::One(HelperMessage::Resize {
+                EngineCommand::Resize(size) => Outgoing::Data(HelperMessage::Resize {
                     id: self.id.clone(),
                     cols: size.cols,
                     rows: size.rows,
                 }),
                 EngineCommand::History { key, start, count } => {
-                    Outgoing::One(HelperMessage::History {
+                    Outgoing::Data(HelperMessage::History {
                         id: self.id.clone(),
                         connection: key.connection,
                         view: key.view,
@@ -567,7 +583,7 @@ impl RunningTerminal for RemoteTerminal {
                         count,
                     })
                 }
-                EngineCommand::Close => Outgoing::One(HelperMessage::Close {
+                EngineCommand::Close => Outgoing::Close(HelperMessage::Close {
                     id: self.id.clone(),
                 }),
             }
@@ -576,13 +592,26 @@ impl RunningTerminal for RemoteTerminal {
             Outgoing::None => Ok(()),
             Outgoing::Input(bytes) => self
                 .supervisor
-                .enqueue_input(super::ipc::fit_input(&self.id, bytes)),
-            Outgoing::One(message) if matches!(message, HelperMessage::Close { .. }) => {
+                .enqueue_frames(super::ipc::fit_input(&self.id, bytes)),
+            Outgoing::Close(message) => {
                 self.supervisor.push_control(message);
                 Ok(())
             }
-            Outgoing::One(message) => {
-                let _ = self.supervisor.try_send(message);
+            Outgoing::Data(message) => self.supervisor.enqueue_frames(vec![message]),
+            Outgoing::Attach { message, key, out } => {
+                self.supervisor.enqueue_frames(vec![message])?;
+                let mut state = self.supervisor.lock();
+                if let Some(session) = state.sessions.get_mut(&self.id) {
+                    session.views.insert(key, out);
+                }
+                Ok(())
+            }
+            Outgoing::Detach { message, key } => {
+                self.supervisor.enqueue_frames(vec![message])?;
+                let mut state = self.supervisor.lock();
+                if let Some(session) = state.sessions.get_mut(&self.id) {
+                    session.views.remove(&key);
+                }
                 Ok(())
             }
         }
@@ -637,6 +666,28 @@ impl Supervisor {
             .map_err(|_| TerminalError::Unavailable)
     }
 
+    fn set_retention(&self, enabled: bool) -> Result<(), TerminalError> {
+        let pending = Arc::new(OpenWait {
+            result: Mutex::new(None),
+            done: Condvar::new(),
+        });
+        let queued = {
+            let mut state = self.lock();
+            let Some(writer) = state.writer.clone() else {
+                return Err(TerminalError::Unavailable);
+            };
+            state.retaining = Some((enabled, Arc::clone(&pending)));
+            writer.push_control(HelperMessage::Retain { enabled })
+        };
+        if !queued {
+            self.lock().retaining = None;
+            return Err(TerminalError::Unavailable);
+        }
+        pending
+            .wait(OPEN_WAIT)
+            .map_err(|_| TerminalError::Unavailable)
+    }
+
     fn settle_closing(&self, sessions: &[InventorySession], omitted: &[String]) {
         let gone = {
             let mut state = self.lock();
@@ -667,11 +718,15 @@ impl Supervisor {
                 std::mem::take(&mut state.renaming),
             )
         };
+        let retaining = self.lock().retaining.take();
         for waiter in closing
             .into_values()
             .chain(forgetting.into_values())
             .chain(renaming.into_values())
         {
+            waiter.finish(Err("terminal helper stopped".into()));
+        }
+        if let Some((_, waiter)) = retaining {
             waiter.finish(Err("terminal helper stopped".into()));
         }
     }
@@ -998,7 +1053,7 @@ impl Supervisor {
             .is_some_and(|writer| writer.try_push(message))
     }
 
-    fn enqueue_input(&self, messages: Vec<HelperMessage>) -> Result<(), TerminalError> {
+    fn enqueue_frames(&self, messages: Vec<HelperMessage>) -> Result<(), TerminalError> {
         let Some(writer) = self.lock().writer.clone() else {
             return Err(TerminalError::Unavailable);
         };
@@ -1311,6 +1366,15 @@ impl Supervisor {
                     waiter.finish(Ok(()));
                 }
             }
+            HelperMessage::Retained { enabled } => {
+                if let Some((expected, waiter)) = self.lock().retaining.take() {
+                    if expected == enabled {
+                        waiter.finish(Ok(()));
+                    } else {
+                        waiter.finish(Err("retention".into()));
+                    }
+                }
+            }
             HelperMessage::Fail { id } => {
                 let _ = id;
             }
@@ -1474,5 +1538,65 @@ mod input_queue {
             .any(|pair| pair == [b"two".to_vec(), b"one".to_vec()]));
         mailbox.close();
         assert!(!mailbox.push_inputs(vec![input(b"one"), input(b"two")], true));
+    }
+
+    fn attach() -> HelperMessage {
+        HelperMessage::Attach {
+            id: "t".into(),
+            connection: 1,
+            view: "a".into(),
+        }
+    }
+
+    fn resize() -> HelperMessage {
+        HelperMessage::Resize {
+            id: "t".into(),
+            cols: 120,
+            rows: 40,
+        }
+    }
+
+    #[test]
+    fn a_full_data_queue_delivers_attach_and_resize_or_rejects_them() {
+        let mailbox = Mailbox::new();
+        for _ in 0..DATA_QUEUE {
+            assert!(mailbox.try_push(input(b"pad")));
+        }
+        assert!(!mailbox.push_inputs(vec![attach(), resize()], false));
+        assert_eq!(queued_bytes(&mailbox).len(), DATA_QUEUE);
+        assert!(mailbox
+            .lock()
+            .data
+            .iter()
+            .all(|message| matches!(message, HelperMessage::Input { .. })));
+
+        let mailbox = std::sync::Arc::new(mailbox);
+        let reading = std::sync::Arc::clone(&mailbox);
+        let reader = std::thread::spawn(move || {
+            let mut got = Vec::new();
+            while got.len() < DATA_QUEUE + 2 {
+                match reading.recv() {
+                    Some(message) => got.push(message),
+                    None => break,
+                }
+            }
+            got
+        });
+        assert!(mailbox.push_inputs(vec![attach(), resize()], true));
+        let got = reader.join().unwrap();
+        let kinds = got
+            .iter()
+            .map(|message| match message {
+                HelperMessage::Input { .. } => "input",
+                HelperMessage::Attach { .. } => "attach",
+                HelperMessage::Resize { .. } => "resize",
+                _ => "other",
+            })
+            .collect::<Vec<_>>();
+        assert!(kinds.windows(2).any(|pair| pair == ["attach", "resize"]));
+        let attach_at = kinds.iter().position(|kind| *kind == "attach").unwrap();
+        assert!(kinds[..attach_at].iter().all(|kind| *kind == "input"));
+        mailbox.close();
+        assert!(!mailbox.push_inputs(vec![attach(), resize()], true));
     }
 }
