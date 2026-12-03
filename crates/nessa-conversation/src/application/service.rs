@@ -3595,9 +3595,16 @@ impl ConversationService {
         opening: ReadOpening,
     ) -> Result<(ConversationView, Option<CommittedCursor>), ConversationError> {
         let setup = self.inner.setup.get().cloned();
-        let (mut view, cursor) = self
-            .read_at_without_setup(id.clone(), caller, opening)
-            .await?;
+        let read = self
+            .read_at_without_setup(id.clone(), caller.clone(), opening)
+            .await;
+        let (mut view, cursor) = match (opening, read) {
+            (ReadOpening::Open, Err(ConversationError::NotFound)) => {
+                self.read_at_without_setup(id.clone(), caller, ReadOpening::LiveOnly)
+                    .await?
+            }
+            (_, read) => read?,
+        };
         // Read after the rest: a step that began during the read is shown,
         // and its change wakes the reader for the next one anyway.
         if let Some(steps) = setup {
@@ -3613,7 +3620,6 @@ impl ConversationService {
         opening: ReadOpening,
     ) -> Result<(ConversationView, Option<CommittedCursor>), ConversationError> {
         let _admission = self.admit().await?;
-        let opening = self.opening_for(&id, &caller, opening).await?;
         // An explicit Open can recover a stopped owner; a follower may only
         // publish a readable owner. The same ordering applies to both controls.
         let ready = if matches!(opening, ReadOpening::Open) {
@@ -4112,25 +4118,6 @@ impl ConversationService {
         caller: &ConversationCaller,
     ) -> Result<(), ConversationError> {
         self.check_view_access(id, caller).await
-    }
-
-    async fn opening_for(
-        &self,
-        id: &ConversationId,
-        caller: &ConversationCaller,
-        opening: ReadOpening,
-    ) -> Result<ReadOpening, ConversationError> {
-        if matches!(opening, ReadOpening::LiveOnly) {
-            return Ok(opening);
-        }
-        let Some(record) = load_conversation(self.inner.metadata.as_ref(), id).await? else {
-            return Ok(opening);
-        };
-        Ok(if self.access().admits(&record, caller)? {
-            opening
-        } else {
-            ReadOpening::LiveOnly
-        })
     }
 
     async fn check_view_access(
@@ -8965,3 +8952,7 @@ mod approval_mode_tests;
 #[cfg(test)]
 #[path = "../../tests/conversation/model_changes.rs"]
 mod model_change_tests;
+
+#[cfg(test)]
+#[path = "../../tests/conversation/shared_reads.rs"]
+mod shared_reads_tests;
