@@ -28,7 +28,10 @@ function stagedName(executables, name) {
 export function verifyLinuxRuntimeExecutables({ executables, out, probe = spawnSync }) {
   const options = { encoding: "utf8", timeout: PROBE_TIMEOUT_MS }
   const nodeName = stagedName(executables, "node")
-  const node = completedProbe(probe(join(out, nodeName), ["--version"], options), nodeName)
+  const node = completedProbe(
+    probe(join(out, nodeName), ["--version"], options),
+    nodeName,
+  )
   if (node.status !== 0 || node.stdout.trim() !== `v${NODE_VERSION}`)
     throw new Error(`runtime/${nodeName} did not report v${NODE_VERSION}`)
 
