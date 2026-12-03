@@ -188,8 +188,8 @@ fn write_metadata(
                 "INSERT INTO conversations(
                     id, organization_id, owner_kind, owner_id, creator_surface, creator_id, creation_action,
                     creation_requested_at_ms, agent, model, approval_mode,
-                    creation_revision, change_revision
-                 ) VALUES (?1, 'restored', 'person', 'restored', 'stress', 'restored', 'restore', 1, 'claude', 'claude-sonnet-5', 'ask', 1, 1)",
+                    creation_revision, change_revision, creation_owner_kind, creation_owner_id
+                 ) VALUES (?1, 'restored', 'person', 'restored', 'stress', 'restored', 'restore', 1, 'claude', 'claude-sonnet-5', 'ask', 1, 1, 'person', 'restored')",
                 params![conversation.id],
             )
             .map_err(|error| error.to_string())?;

@@ -212,8 +212,8 @@ fn stored_many(
                 .execute(
                     "INSERT INTO conversations (id, organization_id, owner_kind, owner_id, creator_surface, creator_id, creation_action,
                         creation_requested_at_ms, agent, model, approval_mode, creation_revision,
-                        change_revision, app_namespace)
-                     VALUES (?1, ?2, 'person', ?3, 'panel', ?3, 'create', ?4, 'claude', 'test-model', 'ask', ?5, ?5, 'nessa')",
+                        change_revision, app_namespace, creation_owner_kind, creation_owner_id)
+                     VALUES (?1, ?2, 'person', ?3, 'panel', ?3, 'create', ?4, 'claude', 'test-model', 'ask', ?5, ?5, 'nessa', 'person', ?3)",
                     params![conversation.to_string(), organization, principal, at(n) as i64, revision],
                 )
                 .unwrap();

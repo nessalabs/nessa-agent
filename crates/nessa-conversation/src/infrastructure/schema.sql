@@ -43,6 +43,10 @@ CREATE TABLE conversations (
     creation_revision INTEGER NOT NULL CHECK (creation_revision > 0),
     change_revision INTEGER NOT NULL CHECK (change_revision >= creation_revision),
     app_namespace TEXT NOT NULL DEFAULT 'nessa',
+    -- The owner it was made under, kept through every move: a creation fact
+    -- like the creator, which its creation audit is reconciled against.
+    creation_owner_kind TEXT NOT NULL CHECK (creation_owner_kind IN ('person', 'group')),
+    creation_owner_id TEXT NOT NULL,
     FOREIGN KEY (organization_id, owner_kind, owner_id)
         REFERENCES catalogue_owners (organization_id, owner_kind, owner_id)
 ) STRICT;
@@ -248,4 +252,4 @@ CREATE TABLE owner_transfers (
     PRIMARY KEY (organization_id, from_kind, from_id, departure_revision)
 ) STRICT, WITHOUT ROWID;
 
-PRAGMA user_version = 16;
+PRAGMA user_version = 17;

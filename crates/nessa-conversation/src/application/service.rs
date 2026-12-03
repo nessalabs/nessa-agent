@@ -2189,7 +2189,7 @@ impl ConversationService {
             .creation_audit
             .record(super::ConversationCreationAuditRecord {
                 conversation_id: record.id().clone(),
-                owner: record.owner().clone(),
+                owner: record.creation_owner().clone(),
                 before: super::ConversationOwnershipState::Absent,
                 after: super::ConversationOwnershipState::Owned,
                 cause: super::ConversationCreationCause::CallerRequested,

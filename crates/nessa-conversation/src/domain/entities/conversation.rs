@@ -25,6 +25,9 @@ pub struct Conversation {
     /// The person who made it, when that is not its owner: set for work a
     /// group owns.
     creator: Option<PrincipalId>,
+    /// The owner it was made under, when that is not its owner now: set once
+    /// it has moved. A creation fact, never changed by a move.
+    created_under: Option<Owner>,
     creator_surface: String,
     creation_action: String,
     creation_requested_at_ms: u64,
@@ -53,12 +56,23 @@ impl Conversation {
     #[must_use]
     pub fn transferred_to(mut self, to: Owner) -> Self {
         let creator = self.creator().cloned();
+        let created_under = self.creation_owner().clone();
         self.owner = to;
         self.creator = None;
+        self = self.with_creation_owner(created_under);
         match creator {
             Some(creator) => self.with_creator(creator),
             None => self,
         }
+    }
+
+    /// Record `owner` as the owner this conversation was made under. The
+    /// owner it has now is kept as that alone, so a conversation never moved
+    /// reads back equal to the one that was saved.
+    #[must_use]
+    pub fn with_creation_owner(mut self, owner: Owner) -> Self {
+        self.created_under = (owner != self.owner).then_some(owner);
+        self
     }
 
     /// Bind this conversation to an explicit owning app namespace.
@@ -141,6 +155,7 @@ impl Conversation {
             id,
             owner,
             creator: None,
+            created_under: None,
             creator_surface,
             creation_action,
             creation_requested_at_ms,
@@ -234,6 +249,10 @@ impl Conversation {
     /// the owner is a person.
     pub fn creator(&self) -> Option<&PrincipalId> {
         self.creator.as_ref().or_else(|| self.owner_person())
+    }
+    /// The owner this conversation was made under, whoever owns it now.
+    pub fn creation_owner(&self) -> &Owner {
+        self.created_under.as_ref().unwrap_or(&self.owner)
     }
     pub fn creator_surface(&self) -> &str {
         &self.creator_surface

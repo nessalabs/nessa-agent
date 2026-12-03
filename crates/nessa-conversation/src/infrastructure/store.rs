@@ -646,7 +646,7 @@ fn stored_owner(organization: String, kind: &str, id: &str) -> Option<Owner> {
 }
 
 /// A conversation row as its columns hold it, in [`Self::COLUMNS`] order.
-struct StoredConversation {
+pub(super) struct StoredConversation {
     id: String,
     organization: String,
     owner_kind: String,
@@ -659,11 +659,18 @@ struct StoredConversation {
     approval_mode: String,
     app_namespace: String,
     creator: String,
+    creation_owner_kind: String,
+    creation_owner: String,
 }
 impl StoredConversation {
-    const COLUMNS: &'static str = "id, organization_id, owner_kind, owner_id, creator_surface, \
+    pub(super) const COLUMNS: &'static str =
+        "id, organization_id, owner_kind, owner_id, creator_surface, \
                                    creation_action, creation_requested_at_ms, agent, model, \
-                                   approval_mode, app_namespace, creator_id";
+                                   approval_mode, app_namespace, creator_id, \
+                                   creation_owner_kind, creation_owner_id";
+    /// How many columns [`Self::COLUMNS`] names: where a query's own
+    /// columns after them start.
+    pub(super) const WIDTH: usize = 14;
     fn from_row(row: &Row<'_>) -> rusqlite::Result<Self> {
         Ok(Self {
             id: row.get(0)?,
@@ -678,6 +685,8 @@ impl StoredConversation {
             approval_mode: row.get(9)?,
             app_namespace: row.get(10)?,
             creator: row.get(11)?,
+            creation_owner_kind: row.get(12)?,
+            creation_owner: row.get(13)?,
         })
     }
     /// A record naming an agent this server has no adapter for is read with
@@ -687,6 +696,11 @@ impl StoredConversation {
     fn read(self) -> Option<Conversation> {
         let app_namespace = AppNamespace::parse(&self.app_namespace).ok()?;
         let creator = PrincipalId::new(self.creator).ok()?;
+        let creation_owner = stored_owner(
+            self.organization.clone(),
+            &self.creation_owner_kind,
+            &self.creation_owner,
+        )?;
         Conversation::restore(
             ConversationId::new(&self.id).ok()?,
             stored_owner(self.organization, &self.owner_kind, &self.owner)?,
@@ -702,6 +716,7 @@ impl StoredConversation {
             conversation
                 .with_app_namespace(app_namespace)
                 .with_creator(creator)
+                .with_creation_owner(creation_owner)
         })
     }
 }
@@ -1008,10 +1023,10 @@ type StoredDescriptor = (StoredConversation, i64, i64, bool, Option<String>);
 fn catalogue_descriptor(row: &Row<'_>) -> rusqlite::Result<StoredDescriptor> {
     Ok((
         StoredConversation::from_row(row)?,
-        row.get(12)?,
-        row.get(13)?,
-        row.get(14)?,
-        row.get(15)?,
+        row.get(StoredConversation::WIDTH)?,
+        row.get(StoredConversation::WIDTH + 1)?,
+        row.get(StoredConversation::WIDTH + 2)?,
+        row.get(StoredConversation::WIDTH + 3)?,
     ))
 }
 
@@ -1381,7 +1396,7 @@ impl ConversationRepository for LocalConversationStore {
                 .cached_execute(
                     &format!(
                         "INSERT INTO conversations ({}, creation_revision, change_revision)
-                         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?13)",
+                         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?15)",
                         StoredConversation::COLUMNS
                     ),
                     params![
@@ -1400,6 +1415,8 @@ impl ConversationRepository for LocalConversationStore {
                             .creator()
                             .ok_or(ConversationError::InvalidInput)?
                             .as_str(),
+                        conversation.creation_owner().subject().kind(),
+                        conversation.creation_owner().subject().id(),
                         revision,
                     ],
                 )
@@ -2287,11 +2304,11 @@ impl ConversationListing for LocalConversationStore {
                 let conversation = StoredConversation::from_row(row);
                 let summary = (|| {
                     Ok(StoredSummary {
-                        title: row.get(12)?,
-                        preview: row.get(13)?,
-                        updated_at_ms: row.get(14)?,
-                        archived: row.get(15)?,
-                        ask: row.get(16)?,
+                        title: row.get(StoredConversation::WIDTH)?,
+                        preview: row.get(StoredConversation::WIDTH + 1)?,
+                        updated_at_ms: row.get(StoredConversation::WIDTH + 2)?,
+                        archived: row.get(StoredConversation::WIDTH + 3)?,
+                        ask: row.get(StoredConversation::WIDTH + 4)?,
                     })
                 })();
                 let conversation = cells(conversation)?;
@@ -2306,7 +2323,7 @@ impl ConversationListing for LocalConversationStore {
                     (Some(conversation), Some(summary)) => {
                         listed.conversations.push(ListedConversation {
                             held: share_grants::stored_capabilities(
-                                row.get(17).map_err(failed)?,
+                                row.get(StoredConversation::WIDTH + 5).map_err(failed)?,
                                 &conversation.id().to_string(),
                             )?,
                             conversation,

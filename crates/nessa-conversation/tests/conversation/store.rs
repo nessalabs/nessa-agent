@@ -1,7 +1,7 @@
 //! Ownership, tombstones and summaries in one database: create-once
 //! ownership, tombstones and summaries that cannot stand without their record,
 //! rows refused rather than repaired, and a list that reads only its owner's.
-use super::store::{list_query, LocalConversationStore, UNFINISHED};
+use super::store::{list_query, LocalConversationStore, StoredConversation, UNFINISHED};
 use super::ConversationStoreOpenError;
 use crate::{
     application::{
@@ -1242,7 +1242,7 @@ fn many(path: &Path, owner: &str, count: usize) {
         ).unwrap();
         transaction
             .execute(
-                "INSERT INTO conversations VALUES (?1, 'org', 'person', ?2, 'panel', ?2, 'create', 1, 'claude', 'test-model', 'ask', ?3, ?3, 'nessa')",
+                "INSERT INTO conversations VALUES (?1, 'org', 'person', ?2, 'panel', ?2, 'create', 1, 'claude', 'test-model', 'ask', ?3, ?3, 'nessa', 'person', ?2)",
                 params![id, owner, revision],
             )
             .unwrap();
@@ -1549,8 +1549,8 @@ async fn unfinished_deletions_are_read_by_their_index_and_an_unnamed_one_is_coun
     raw.execute(
         "INSERT INTO conversations (id, organization_id, owner_kind, owner_id, creator_surface, creator_id, creation_action,
             creation_requested_at_ms, agent, model, approval_mode, creation_revision,
-            change_revision, app_namespace)
-         VALUES (?1, 'org', 'person', 'alice', 'panel', 'alice', 'create', 1, 'claude', 'test-model', 'ask', 1, 1, 'nessa')",
+            change_revision, app_namespace, creation_owner_kind, creation_owner_id)
+         VALUES (?1, 'org', 'person', 'alice', 'panel', 'alice', 'create', 1, 'claude', 'test-model', 'ask', 1, 1, 'nessa', 'person', 'alice')",
         [unnamed],
     )
     .unwrap();
@@ -5690,6 +5690,9 @@ async fn an_owner_transfer_moves_one_conversation_between_catalogues_and_both_he
         .unwrap();
     assert_eq!(moved.owner(), &team);
     assert_eq!(moved.creator(), Some(&alice()));
+    // The owner it was made under is a creation fact a move keeps, so its
+    // creation audit still reconciles.
+    assert_eq!(moved.creation_owner(), &mine);
     assert_eq!(head_of(&opened.store, &team).await, 1);
     assert_eq!(head_of(&opened.store, &mine).await, 3);
     // Moved already: the same transfer again writes nothing.
@@ -5737,4 +5740,12 @@ async fn an_owner_transfer_moves_one_conversation_between_catalogues_and_both_he
     assert!(reopened.transfer(&newest, &back).await.unwrap());
     assert_eq!(head_of(&reopened, &team).await, 4);
     assert_eq!(head_of(&reopened, &mine).await, 8);
+}
+
+#[test]
+fn a_conversation_row_is_as_wide_as_the_columns_it_names() {
+    assert_eq!(
+        StoredConversation::COLUMNS.split(',').count(),
+        StoredConversation::WIDTH
+    );
 }

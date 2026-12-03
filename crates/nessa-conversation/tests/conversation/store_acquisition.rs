@@ -105,13 +105,14 @@ fn conversation_projection_consumes_supported_name_owner_and_compacts_unknown() 
     connection
         .execute(
             "CREATE TABLE saved (id, organization_id, owner_kind, owner_id, creator_surface, creation_action,
-                creation_requested_at_ms, agent, model, approval_mode, app_namespace, creator_id)",
+                creation_requested_at_ms, agent, model, approval_mode, app_namespace, creator_id,
+                creation_owner_kind, creation_owner_id)",
             [],
         )
         .unwrap();
     connection
         .execute(
-            "INSERT INTO saved VALUES (?1, ?2, 'person', ?2, ?3, ?3, 1, 'claude', ?4, 'full', ?5, ?2)",
+            "INSERT INTO saved VALUES (?1, ?2, 'person', ?2, ?3, ?3, 1, 'claude', ?4, 'full', ?5, ?2, 'person', ?2)",
             params![
                 "é".repeat(MAX_ID_BYTES / 2),
                 "é".repeat(MAX_IDENTIFIER_BYTES / 2),
