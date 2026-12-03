@@ -84,7 +84,7 @@ impl RunningGateway for LocalRunningGateway {
         if health_process(&record.tcp) != Some(record.pid) {
             return false;
         }
-        let Ok(executable) = std::fs::read_link(format!("/proc/{}/exe", record.pid)) else {
+        let Some(executable) = &record.executable else {
             return false;
         };
         let Ok(expected) = std::fs::canonicalize(self.versions.join(version.as_str())) else {

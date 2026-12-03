@@ -9,7 +9,7 @@ summary: nessa service on a remote Linux host stages a version, copies the data
   directory holds the namespace flock. status only reads; repair recognizes
   every point a crash can leave and converges. One writer per namespace.
 parent: host-remote
-sourceRevision: "f77badd841e430d3c09dbcd446e3c2f23ddbf0c2"
+sourceRevision: "602f682685b71eb5d1a989d7431705c0a6b82c73"
 sources:
   - crates/nessa-gateway/src/host_install/application/service.rs
   - crates/nessa-gateway/src/host_install/domain/plan.rs
@@ -156,7 +156,12 @@ unix socket sits in a 0700 directory, and its loopback TCP port is whatever
 the kernel gives, since forwards target the socket and a fixed port on a
 shared host can be taken by another user. The gateway writes the socket path
 and port it actually bound to `<namespace>/run/listen.json` (R42), and
-`nessa service status` reports them; no other process recomputes them. A
+`nessa service status` reports them; no other process recomputes them. The
+same record names the executable the gateway runs from: the gateway reads
+its own path at start, because it makes itself non-dumpable, which hides
+`/proc/<pid>/exe` from every other process of its user. A version counts as
+serving only when `/health` answers with the record's process id and that
+executable sits inside the version's directory. A
 stale socket left by a dead gateway is unlinked only while holding the
 namespace flock (R45), so a live gateway's socket is never removed.
 
