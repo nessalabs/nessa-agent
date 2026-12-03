@@ -282,6 +282,16 @@ export function planChange(files, graph, { event = "pull_request" } = {}) {
       full: false,
       reasons: ["merge_group checks how the change builds on the newest main"],
     }
+  if (event === "superseded")
+    return {
+      code: false,
+      rust: false,
+      rustPackages: [],
+      sdk: false,
+      platformTests: false,
+      full: false,
+      reasons: ["a newer commit on the branch has a run that checks this one too"],
+    }
   if (event !== "pull_request") return everything(`${event} runs everything`)
   if (files.length === 0) return everything("no changed files were reported")
   if (files.length >= FILES_API_LIMIT) return everything("the file list may be cut")

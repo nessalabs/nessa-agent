@@ -26,7 +26,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: ${{ github.workflow }}-${{ github.event_name == 'push' && github.sha || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
@@ -132,6 +132,14 @@ jobs:
           NUMBER: ${{ github.event.pull_request.number }}
         run: |
           set -euo pipefail
+          if [ "$EVENT" = push ]; then
+            newest=$(gh api "repos/${GITHUB_REPOSITORY}/commits/${GITHUB_REF_NAME}" --jq .sha)
+            if [ "$newest" != "$GITHUB_SHA" ]; then
+              echo "${GITHUB_REF_NAME} is now at $newest, whose run checks this commit too."
+              : | EVENT=superseded node scripts/ci-plan.mjs --github-output
+              exit 0
+            fi
+          fi
           if [ "$EVENT" != pull_request ]; then
             echo "$EVENT runs everything."
             : | node scripts/ci-plan.mjs --github-output
