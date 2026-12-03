@@ -1,12 +1,17 @@
 use crate::application::{
     BoardFacts, GithubReadFacts, GithubReader, IssuePolicyEvaluator, PolicyAnswer,
-    PolicyUnavailable, ThreadAction, ThreadFacts,
+    PolicyUnavailable, SharedAction, SharedFacts, ThreadAction, ThreadFacts, WallClock,
 };
+use crate::infrastructure::SystemWallClock;
 use cedar_policy::{
     Authorizer, Context, Decision, Entities, Entity, EntityUid, PolicySet, Request,
     RestrictedExpression, Schema, ValidationMode, Validator,
 };
-use nessa_auth::application::{group_admin::GroupClosureReader, ports::AccessError};
+use nessa_auth::application::{
+    group_admin::GroupClosureReader,
+    ports::AccessError,
+    resource_shares::{ShareRow, ShareRows, SharedKind, SharedResource},
+};
 use nessa_auth::domain::{OrganizationId, PrincipalId};
 use nessa_auth::domain::{Owner, OwnerRef};
 use serde_json::json;
@@ -20,15 +25,19 @@ pub struct CedarIssuePolicyEvaluator {
     schema: Schema,
     policies: PolicySet,
     groups: Option<Arc<dyn GroupClosureReader>>,
+    shares: Option<Arc<dyn ShareRows>>,
+    clock: Arc<dyn WallClock>,
 }
 
 impl CedarIssuePolicyEvaluator {
     pub fn new() -> Result<Self, InvalidPolicies> {
+        Self::from_policies(include_str!("policies.cedar"))
+    }
+
+    fn from_policies(text: &str) -> Result<Self, InvalidPolicies> {
         let (schema, _) = Schema::from_cedarschema_str(include_str!("schema.cedarschema"))
             .map_err(|_| InvalidPolicies)?;
-        let policies: PolicySet = include_str!("policies.cedar")
-            .parse()
-            .map_err(|_| InvalidPolicies)?;
+        let policies: PolicySet = text.parse().map_err(|_| InvalidPolicies)?;
         if policies
             .policies()
             .any(|policy| policy.annotation("id").is_none_or(str::is_empty))
@@ -45,6 +54,8 @@ impl CedarIssuePolicyEvaluator {
             schema,
             policies,
             groups: None,
+            shares: None,
+            clock: Arc::new(SystemWallClock),
         })
     }
 
@@ -54,15 +65,27 @@ impl CedarIssuePolicyEvaluator {
         self
     }
 
+    #[must_use]
+    pub fn with_shares(mut self, shares: Arc<dyn ShareRows>) -> Self {
+        self.shares = Some(shares);
+        self
+    }
+
+    #[must_use]
+    pub fn with_clock(mut self, clock: Arc<dyn WallClock>) -> Self {
+        self.clock = clock;
+        self
+    }
+
     fn person(
         &self,
         organization: &OrganizationId,
         principal: &PrincipalId,
-        owner: &Owner,
+        teams: bool,
     ) -> Result<Vec<Entity>, PolicyUnavailable> {
         let own = owner_uid(&OwnerRef::Person(principal.clone()))?;
         let mut parents = HashSet::from([own]);
-        if matches!(owner.subject(), OwnerRef::Group(_)) && owner.organization() == organization {
+        if teams {
             if let Some(groups) = &self.groups {
                 match groups.closure(organization, principal) {
                     Ok(closure) => {
@@ -181,7 +204,11 @@ impl IssuePolicyEvaluator for CedarIssuePolicyEvaluator {
                 organization: reader_organization,
                 principal,
             } => {
-                entities.extend(self.person(reader_organization, principal, &facts.owner)?);
+                entities.extend(self.person(
+                    reader_organization,
+                    principal,
+                    owned_by_team(&facts.owner, reader_organization),
+                )?);
                 named("Person", principal.as_str())?
             }
             GithubReader::Thread => named("Thread", "caller")?,
@@ -196,16 +223,101 @@ impl IssuePolicyEvaluator for CedarIssuePolicyEvaluator {
     }
 
     fn use_board(&self, facts: BoardFacts) -> Result<PolicyAnswer, PolicyUnavailable> {
+        self.owner_action("use", &facts)
+    }
+
+    fn share(&self, facts: BoardFacts) -> Result<PolicyAnswer, PolicyUnavailable> {
+        self.owner_action("share", &facts)
+    }
+
+    fn use_shared(&self, facts: SharedFacts) -> Result<PolicyAnswer, PolicyUnavailable> {
+        let refused = PolicyAnswer::Deny {
+            policy_ids: Box::new([]),
+        };
+        let Some(shares) = &self.shares else {
+            return Ok(refused);
+        };
+        let reaching = |kind, id: &str| {
+            shares
+                .reaching(&facts.organization, SharedResource { kind, id })
+                .map_err(|_| PolicyUnavailable)
+        };
+        let mut rows = match &facts.issue {
+            Some(issue) => reaching(SharedKind::Issue, issue.as_str())?,
+            None => Vec::new(),
+        };
+        rows.extend(reaching(SharedKind::Channel, facts.project.as_str())?);
+        if rows.is_empty() {
+            return Ok(refused);
+        }
+        let teams = owned_by_team(&facts.owner, &facts.organization)
+            || rows
+                .iter()
+                .any(|row| matches!(row.subject, OwnerRef::Group(_)));
         let mut entities = vec![issue(&facts.owner)?];
-        entities.extend(self.person(&facts.organization, &facts.principal, &facts.owner)?);
+        entities.extend(self.person(&facts.organization, &facts.principal, teams)?);
+        with_owner(&mut entities, &facts.owner)?;
+        for row in &rows {
+            let subject = owner_uid(&row.subject)?;
+            if !entities.iter().any(|entity| entity.uid() == subject) {
+                entities.push(Entity::with_uid(subject));
+            }
+        }
+        let action = match facts.action {
+            SharedAction::Read => "readShared",
+            SharedAction::Comment => "commentShared",
+        };
+        let now_ms = self.clock.now_millis();
+        for row in &rows {
+            let answer = self.decide(
+                named("Person", facts.principal.as_str())?,
+                action,
+                share_context(row, now_ms)?,
+                entities.clone(),
+            )?;
+            if matches!(answer, PolicyAnswer::Permit { .. }) {
+                return Ok(answer);
+            }
+        }
+        Ok(refused)
+    }
+}
+
+impl CedarIssuePolicyEvaluator {
+    fn owner_action(
+        &self,
+        action: &str,
+        facts: &BoardFacts,
+    ) -> Result<PolicyAnswer, PolicyUnavailable> {
+        let mut entities = vec![issue(&facts.owner)?];
+        entities.extend(self.person(
+            &facts.organization,
+            &facts.principal,
+            owned_by_team(&facts.owner, &facts.organization),
+        )?);
         with_owner(&mut entities, &facts.owner)?;
         self.decide(
             named("Person", facts.principal.as_str())?,
-            "use",
+            action,
             json!({}),
             entities,
         )
     }
+}
+
+fn owned_by_team(owner: &Owner, organization: &OrganizationId) -> bool {
+    matches!(owner.subject(), OwnerRef::Group(_)) && owner.organization() == organization
+}
+
+fn share_context(row: &ShareRow, now_ms: i64) -> Result<serde_json::Value, PolicyUnavailable> {
+    let mut share = json!({
+        "subject": { "__entity": { "type": "NessaIssues::Owner", "id": row.subject.cedar_id() } },
+        "capabilities": row.role.capabilities(),
+    });
+    if let Some(ends) = row.ends_at_ms {
+        share["endsAtMs"] = json!(i64::try_from(ends).map_err(|_| PolicyUnavailable)?);
+    }
+    Ok(json!({ "share": share, "nowMs": now_ms }))
 }
 
 fn with_owner(entities: &mut Vec<Entity>, owner: &Owner) -> Result<(), PolicyUnavailable> {
@@ -215,6 +327,9 @@ fn with_owner(entities: &mut Vec<Entity>, owner: &Owner) -> Result<(), PolicyUna
     }
     Ok(())
 }
+
+#[cfg(test)]
+mod shares_tests;
 
 #[cfg(test)]
 mod tests {

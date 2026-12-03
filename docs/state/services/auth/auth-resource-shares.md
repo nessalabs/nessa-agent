@@ -121,6 +121,19 @@ A person reaches a share while it is `Shared`, its subject holds them now (they 
 
 Every read path of a chat asks `conversation.read` (`OwnerAccess::admit_reader`); every command still asks `conversation.act`. A read by someone who may read but not act never opens the agent: it is read as a follower (`ReadOpening::LiveOnly`), from the live owner if one is open and from the committed records if not, so a sharee never starts the owner's agent on the owner's machine.
 
+### What phase 8C builds
+
+Issues read the same rows through the same `ShareRows` port, and their own policy (`NessaIssues`, `crates/nessa-issues/src/infrastructure/cedar/policies.cedar`) decides:
+
+- `share` (`issue.person.share`): someone in the issue's owner now shares it, lists its shares or takes one away. `share.grant`, `share.revoke` and `share.list` on `{kind: "issue"}` find the issue's owner by its id and ask this; anyone else is answered `share_not_found`.
+- `readShared` and `commentShared` (`issue.share.read`, `issue.share.comment`): a person outside the owner, once per row that reaches the issue, with the row as `context.share` and the clock as `context.nowMs`. The rows that reach an issue are its own and its project's (the channel's); the project is read from the issue row at each check. The person's parents are their closure whenever the owner or a row names a team.
+
+A person outside a board reaches only these methods, each asking for the one issue or project it names: `issue.read`, `issue.readText` and `issue.comment` (comment needs `comment`), `issue.list` and `issue.subscribe` with a `projectId` (a project share; the board-wide list and feed stay the owner's). The project's channel must be on the board the request names, as it must for the owner. Creating, changing, handing off, linking, sources and GitHub reads stay `use` (`principal in resource.owner`); a use share gives an issue nothing beyond comment. An issue a person may not reach answers `issue_not_permitted` whether or not it exists. A feed asks again before every frame, page and event, so a share that ends or is taken away stops it at its next one; a shared feed carries no source or GitHub events. A comment takes the registry's admission read side, so a team a share names keeps its members until the comment is written.
+
+`share.received` and `share.list` answer each share with `owner`, who owns the resource now, read at the answer and never kept with the row: for an issue, the board to name as `owner` in the calls above.
+
+Verification: `crates/nessa-issues/src/infrastructure/cedar/shares_tests.rs` checks Cedar against the rule written out once for every combination of an issue row and a project row (none, or naming the person, another person, a team they are in or one they are not; read, comment or use; no end, ended, ending now or ahead), with and without an issue named, for read and comment, in and out of the team, owned by a person, a team or another organization. Six negative controls each take one condition out of a permit and must be caught. The stress step `issueShare` drives it end to end.
+
 ### Using a shared chat
 
 A person's or team's use share drives the conversation the way a paired device's drive grant does today ([Driving a shared conversation](../../../design/read-grants.md#driving-a-shared-conversation)): it carries a tool policy (by default the chat's own access when it was shared), the turn is not owner-initiated, it runs in Ask mode, its approvals and hold are keyed by the share's subject instead of the receiver, and `drive.text_only` is widened from `Reader` to any principal not in the owner, so a sharee sends text only. The difference from a paired device is that the grant is read again at every call; for person and team shares this replaces "a turn keeps the epoch it read" (row J36). Paired devices and peer gateways keep J36 and their tests.
@@ -151,7 +164,7 @@ when {
 };
 ```
 
-`context.share` is a new record in the `Ask` context schema: `subject` an `Owner` entity, `capabilities` a set of strings, `endsAtMs` an optional Long. `conversation.comment` needs `comment`, `conversation.drive` and every tool call need `drive`. `shares.cedar` owns these permits for conversations and channels; `NessaIssues` gets the same three in its own `policies.cedar`, which owns issues, reading rows through one `ShareReader` port on the grant store. A paired device or peer gateway keeps its receiver subject and the `bindingOwner` checks it has today.
+`context.share` is a new record in the `Ask` context schema: `subject` an `Owner` entity, `capabilities` a set of strings, `endsAtMs` an optional Long. `conversation.comment` needs `comment`, `conversation.drive` and every tool call need `drive`. `shares.cedar` owns these permits for conversations and channels; `NessaIssues` has its own in `policies.cedar`, which owns issues, reading rows through the same `ShareRows` port on the grant store (see What phase 8C builds). A paired device or peer gateway keeps its receiver subject and the `bindingOwner` checks it has today.
 
 ### Store
 

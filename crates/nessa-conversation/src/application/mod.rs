@@ -305,7 +305,7 @@ pub use record_read::{
     RecordReadValue,
 };
 pub use resource_shares::{
-    ReceivedCursor, ResourceShare, ResourceShareChange, ResourceShareReceipt,
+    IssueShareAdmission, ReceivedCursor, ResourceShare, ResourceShareChange, ResourceShareReceipt,
     ResourceShareTransition, ResourceShares, ShareAsk, SharedTarget, MAX_RECEIVED_PAGE,
     MAX_RESOURCE_SHARES,
 };

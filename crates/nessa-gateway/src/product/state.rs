@@ -527,6 +527,19 @@ impl ProductRouteState {
         admission.hold(credential).await.map(Some)
     }
 
+    pub(super) async fn share_hold(
+        &self,
+        credential: &nessa_auth::domain::CredentialId,
+    ) -> Result<
+        Option<nessa_auth::application::ports::AccessHold>,
+        nessa_auth::application::ports::AccessError,
+    > {
+        match self.accounts.group_admission.as_ref() {
+            Some(admission) => admission.hold(credential).await.map(Some),
+            None => Ok(None),
+        }
+    }
+
     /// Register the organization's groups, and every store that can own
     /// work, asked before a group is deleted; without them `group.*` fails
     /// closed.

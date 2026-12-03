@@ -51,6 +51,7 @@ pub struct ProjectCount {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Appender {
     Person { surface: String },
+    Shared,
     Thread(Decided),
 }
 
@@ -83,6 +84,9 @@ pub trait IssueStore: Send + Sync {
     fn create(&self, owner: Owner, new: NewIssue) -> IssueFuture<'_, Result<Issue, CommitRefusal>>;
 
     fn read(&self, owner: Owner, id: IssueId) -> IssueFuture<'_, Option<Issue>>;
+
+    fn owner_of(&self, organization: OrganizationId, id: IssueId)
+        -> IssueFuture<'_, Option<Owner>>;
 
     fn read_number(&self, owner: Owner, number: IssueNumber) -> IssueFuture<'_, Option<Issue>>;
 
@@ -260,8 +264,26 @@ pub struct BoardFacts {
     pub owner: Owner,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SharedAction {
+    Read,
+    Comment,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SharedFacts {
+    pub organization: OrganizationId,
+    pub principal: PrincipalId,
+    pub owner: Owner,
+    pub project: ProjectId,
+    pub issue: Option<IssueId>,
+    pub action: SharedAction,
+}
+
 pub trait IssuePolicyEvaluator: Send + Sync {
     fn evaluate(&self, facts: ThreadFacts) -> Result<PolicyAnswer, PolicyUnavailable>;
     fn read_github(&self, facts: GithubReadFacts) -> Result<PolicyAnswer, PolicyUnavailable>;
     fn use_board(&self, facts: BoardFacts) -> Result<PolicyAnswer, PolicyUnavailable>;
+    fn use_shared(&self, facts: SharedFacts) -> Result<PolicyAnswer, PolicyUnavailable>;
+    fn share(&self, facts: BoardFacts) -> Result<PolicyAnswer, PolicyUnavailable>;
 }

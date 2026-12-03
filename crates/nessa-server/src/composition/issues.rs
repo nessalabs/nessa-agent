@@ -46,6 +46,7 @@ pub(super) fn compose(
     external: Option<Arc<dyn ExternalIssues>>,
     linked: Option<Arc<dyn LinkedWorkSource>>,
     groups: Arc<dyn nessa_auth::application::group_admin::GroupClosureReader>,
+    shares: Arc<dyn nessa_auth::application::resource_shares::ShareRows>,
 ) -> Option<ComposedIssues> {
     let root = super::local_auth::conversation_root(namespace);
     let path = root.join("issues.sqlite3");
@@ -65,7 +66,7 @@ pub(super) fn compose(
         }
     };
     let policy = match CedarIssuePolicyEvaluator::new() {
-        Ok(policy) => policy.with_groups(groups),
+        Ok(policy) => policy.with_groups(groups).with_shares(shares),
         Err(_) => {
             tracing::error!("issues unavailable: the issue policies did not load");
             return None;
@@ -438,5 +439,45 @@ impl crate::conversation::application::ChannelWork for IssueChannelWork {
         self.0
             .holds_project(owner, channel.as_str())
             .map_err(|_| crate::conversation::application::ConversationError::Unavailable)
+    }
+}
+
+pub(super) struct IssueShares(pub(super) Arc<IssuesService>);
+
+impl crate::conversation::application::IssueShareAdmission for IssueShares {
+    fn admit_issue_share<'a>(
+        &'a self,
+        organization: &'a nessa_auth::domain::OrganizationId,
+        principal: &'a nessa_auth::domain::PrincipalId,
+        issue: &'a str,
+    ) -> crate::conversation::application::ConversationFuture<'a, ()> {
+        use crate::conversation::application::ConversationError;
+        Box::pin(async move {
+            let id = nessa_issues::domain::IssueId::new(issue)
+                .map_err(|_| ConversationError::NotFound)?;
+            match self.0.sharing_owner(organization, principal, id).await {
+                Ok(_) => Ok(()),
+                Err(nessa_issues::application::IssueError::NotFound) => {
+                    Err(ConversationError::NotFound)
+                }
+                Err(_) => Err(ConversationError::Unavailable),
+            }
+        })
+    }
+
+    fn issue_owner<'a>(
+        &'a self,
+        organization: &'a nessa_auth::domain::OrganizationId,
+        issue: &'a str,
+    ) -> crate::conversation::application::ConversationFuture<'a, Option<Owner>> {
+        Box::pin(async move {
+            let Ok(id) = nessa_issues::domain::IssueId::new(issue) else {
+                return Ok(None);
+            };
+            self.0
+                .issue_owner(organization, id)
+                .await
+                .map_err(|_| crate::conversation::application::ConversationError::Unavailable)
+        })
     }
 }

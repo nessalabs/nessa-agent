@@ -1189,6 +1189,7 @@ struct Inner {
     /// Unbound, a person reaches only their own.
     group_closure: OnceLock<Arc<dyn nessa_auth::application::group_admin::GroupClosureReader>>,
     resource_shares: OnceLock<Arc<dyn crate::application::ResourceShares>>,
+    issue_shares: OnceLock<Arc<dyn crate::application::IssueShareAdmission>>,
     /// Written for every change of owner, a channel's with all its
     /// conversations as one: two transfers never interleave, and a
     /// conversation made in a channel follows the owner the channel has once
@@ -1821,6 +1822,7 @@ impl ConversationService {
                 credential_devices: OnceLock::new(),
                 group_closure: OnceLock::new(),
                 resource_shares: OnceLock::new(),
+                issue_shares: OnceLock::new(),
                 owner_moves: Arc::new(tokio::sync::RwLock::new(())),
                 channel_work: OnceLock::new(),
                 telemetry: OnceLock::new(),

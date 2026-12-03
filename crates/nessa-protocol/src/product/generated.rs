@@ -72,6 +72,8 @@ pub struct ShareChangeResult {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct ShareView {
     pub resource: SharedResourceRef,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub owner: Option<WorkOwner>,
     pub subject: ShareSubjectRef,
     pub access: ShareAccessLevel,
     #[serde(default, skip_serializing_if = "Option::is_none")]

@@ -85,3 +85,23 @@ pub trait ResourceShares: Send + Sync {
         limit: usize,
     ) -> ConversationFuture<'a, Vec<ResourceShare>>;
 }
+
+pub trait IssueShareAdmission: Send + Sync {
+    /// # Errors
+    /// `NotFound` when there is no such issue in the organization or the
+    /// person may not share it; `Unavailable` when it could not be decided.
+    fn admit_issue_share<'a>(
+        &'a self,
+        organization: &'a OrganizationId,
+        principal: &'a PrincipalId,
+        issue: &'a str,
+    ) -> ConversationFuture<'a, ()>;
+
+    /// # Errors
+    /// `Unavailable` when the store could not be read.
+    fn issue_owner<'a>(
+        &'a self,
+        organization: &'a OrganizationId,
+        issue: &'a str,
+    ) -> ConversationFuture<'a, Option<nessa_auth::domain::Owner>>;
+}

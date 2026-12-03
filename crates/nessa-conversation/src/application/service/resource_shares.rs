@@ -19,6 +19,10 @@ impl ConversationService {
         let _ = self.inner.resource_shares.set(shares);
     }
 
+    pub fn bind_issue_shares(&self, issues: Arc<dyn crate::application::IssueShareAdmission>) {
+        let _ = self.inner.issue_shares.set(issues);
+    }
+
     fn resource_shares(&self) -> Result<&Arc<dyn ResourceShares>, ConversationError> {
         self.inner
             .resource_shares
@@ -78,7 +82,16 @@ impl ConversationService {
                     AccessDecision::Deny(_) => Err(ConversationError::NotFound),
                 }
             }
-            SharedKind::Issue => Err(ConversationError::InvalidInput),
+            SharedKind::Issue => {
+                let issues = self
+                    .inner
+                    .issue_shares
+                    .get()
+                    .ok_or(ConversationError::NotFound)?;
+                issues
+                    .admit_issue_share(&caller.organization_id, &caller.principal_id, id)
+                    .await
+            }
         }
     }
 
@@ -133,6 +146,38 @@ impl ConversationService {
             id,
         };
         self.resource_shares()?.shares_of(&target).await
+    }
+
+    /// # Errors
+    /// `Unavailable` or `Storage` when it could not be read.
+    pub async fn shared_owner(
+        &self,
+        target: &SharedTarget,
+    ) -> Result<Option<nessa_auth::domain::Owner>, ConversationError> {
+        let owner = match target.kind {
+            SharedKind::Conversation => {
+                let Ok(id) = ConversationId::new(&target.id) else {
+                    return Ok(None);
+                };
+                load_conversation(self.inner.metadata.as_ref(), &id)
+                    .await?
+                    .map(|conversation| conversation.owner().clone())
+            }
+            SharedKind::Channel => {
+                let Ok(id) = ChannelId::new(&target.id) else {
+                    return Ok(None);
+                };
+                match self.channel_store() {
+                    Some(store) => store.get(&id).await?.map(|channel| channel.owner().clone()),
+                    None => None,
+                }
+            }
+            SharedKind::Issue => match self.inner.issue_shares.get() {
+                Some(issues) => issues.issue_owner(&target.organization, &target.id).await?,
+                None => None,
+            },
+        };
+        Ok(owner.filter(|owner| owner.organization() == &target.organization))
     }
 
     /// Whether `principal` is an active person of `organization` now. With

@@ -518,7 +518,13 @@ pub(super) async fn product_state(
     let issue_source = None;
     #[cfg(not(unix))]
     let linked_work = None;
-    let issues = super::issues::compose(namespace, issue_source, linked_work, live_closure(&store));
+    let issues = super::issues::compose(
+        namespace,
+        issue_source,
+        linked_work,
+        live_closure(&store),
+        share_rows.clone(),
+    );
     // Every store that can hold work a group owns, asked before a group is
     // deleted.
     // A store that did not come up may still hold a group's work on disk, so
@@ -577,6 +583,13 @@ pub(super) async fn product_state(
                 Some(issues) => Arc::new(super::issues::IssueChannelWork(issues.store.clone())),
                 None => Arc::new(Unchecked),
             }]);
+            if let Some(issues) = &issues {
+                built
+                    .service
+                    .bind_issue_shares(Arc::new(super::issues::IssueShares(
+                        issues.service.clone(),
+                    )));
+            }
             // How much an installed app keeps and runs is decided where its
             // work takes effect, by its own credential's policy.
             built.service.bind_principal_admission(Arc::new(
@@ -2266,10 +2279,8 @@ impl nessa_auth::application::group_admin::GroupResources for Unchecked {
     fn keeps(
         &self,
         _: &nessa_auth::domain::Owner,
-    ) -> Result<
-        Option<nessa_auth::domain::GroupRefusal>,
-        nessa_auth::application::ports::AccessError,
-    > {
+    ) -> Result<Option<nessa_auth::domain::GroupRefusal>, nessa_auth::application::ports::AccessError>
+    {
         Err(nessa_auth::application::ports::AccessError::Unavailable)
     }
 }

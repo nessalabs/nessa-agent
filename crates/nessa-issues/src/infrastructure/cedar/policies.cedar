@@ -56,6 +56,50 @@ when {
     principal.organization == resource.organization
 };
 
+// Someone in an issue's owner shares it with a person or a team, lists its
+// shares and takes one away. A share is the owner's, not the sharer's.
+@id("issue.person.share")
+permit(
+    principal is NessaIssues::Person,
+    action == NessaIssues::Action::"share",
+    resource is NessaIssues::Issue
+)
+when {
+    principal in resource.owner &&
+    principal.organization == resource.organization
+};
+
+// A person outside the owner reads an issue through a share that names
+// them or a team in their closure, gives read, and has not ended. The
+// gateway asks once per row that reaches the issue: the issue's own and
+// its project's.
+@id("issue.share.read")
+permit(
+    principal is NessaIssues::Person,
+    action == NessaIssues::Action::"readShared",
+    resource is NessaIssues::Issue
+)
+when {
+    principal in context.share.subject &&
+    context.share.capabilities.contains("read") &&
+    principal.organization == resource.organization &&
+    (if context.share has endsAtMs then context.nowMs < context.share.endsAtMs else true)
+};
+
+// The same, to comment: the share gives comment.
+@id("issue.share.comment")
+permit(
+    principal is NessaIssues::Person,
+    action == NessaIssues::Action::"commentShared",
+    resource is NessaIssues::Issue
+)
+when {
+    principal in context.share.subject &&
+    context.share.capabilities.contains("comment") &&
+    principal.organization == resource.organization &&
+    (if context.share has endsAtMs then context.nowMs < context.share.endsAtMs else true)
+};
+
 // Threads never read GitHub through the issue: they use their own tools.
 @id("issue.thread.readGithub")
 forbid(principal is NessaIssues::Thread, action == NessaIssues::Action::"readGithub", resource);
