@@ -1,8 +1,7 @@
 use serde::{Deserialize, Serialize};
-use std::path::PathBuf;
-use std::sync::Arc;
-use tauri::{AppHandle, Emitter, State, WebviewWindow};
+use tauri::{AppHandle, State, WebviewWindow};
 
+#[cfg(unix)]
 pub const FORWARD_CHANGED: &str = "ssh-forward-changed";
 
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
@@ -27,17 +26,20 @@ pub struct ForwardWire {
     pub detail: Option<String>,
 }
 
+#[cfg(unix)]
 #[derive(Debug, Clone)]
 pub struct CliPlace {
-    pub nessa: PathBuf,
+    pub nessa: std::path::PathBuf,
     pub stage: String,
-    pub data_dir: Option<PathBuf>,
+    pub data_dir: Option<std::path::PathBuf>,
     pub instance: Option<String>,
 }
 
 pub mod infrastructure;
 
-pub use infrastructure::{SshHosts, SshPlace};
+pub use infrastructure::SshHosts;
+#[cfg(unix)]
+pub use infrastructure::SshPlace;
 
 #[cfg(unix)]
 fn wire(view: &nessa_ssh_forward::infrastructure::ForwardView) -> ForwardWire {
@@ -84,10 +86,11 @@ pub async fn ssh_forwards_hold(
     let state = dependencies.ssh_hosts.clone();
     #[cfg(unix)]
     {
+        use tauri::Emitter;
         blocking(move || {
             state.hold(
                 &hosts,
-                Arc::new(move |wire| {
+                std::sync::Arc::new(move |wire| {
                     let _ = app.emit(FORWARD_CHANGED, wire);
                 }),
             )

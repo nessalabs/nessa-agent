@@ -15,7 +15,6 @@ use std::time::Duration;
 const MASTER_START: Duration = Duration::from_secs(45);
 const WATCH: Duration = Duration::from_millis(250);
 const PROOF_WAIT: Duration = Duration::from_secs(10);
-pub const STOP_WITHIN: Duration = Duration::from_secs(10);
 
 static NEXT_FORWARD: AtomicU64 = AtomicU64::new(1);
 

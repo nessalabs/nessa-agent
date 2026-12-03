@@ -4,6 +4,7 @@ pub const FAST_FAILURES: u32 = 5;
 pub const START_WITHIN: Duration = Duration::from_secs(60);
 pub const FIRST_BACKOFF: Duration = Duration::from_secs(1);
 pub const LONGEST_BACKOFF: Duration = Duration::from_secs(60);
+pub const STOP_WITHIN: Duration = Duration::from_secs(10);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Phase {

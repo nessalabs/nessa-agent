@@ -12,5 +12,5 @@ pub use resolved::{resolved_from, Resolved};
 mod owner;
 pub use owner::{
     Effect, Event, ExitKind, Owner, Phase, FAST_FAILURES, FIRST_BACKOFF, LONGEST_BACKOFF,
-    START_WITHIN,
+    START_WITHIN, STOP_WITHIN,
 };

@@ -23,10 +23,8 @@ pub struct SshPlace {
     pub login_path: LoginPath,
 }
 
-#[cfg(unix)]
 type Forward = nessa_ssh_forward::infrastructure::HeldForward;
 
-#[cfg(unix)]
 #[derive(Default)]
 struct Forwards {
     closed: bool,
@@ -39,7 +37,6 @@ pub struct SshHosts {
     resolved_path: OnceLock<Option<OsString>>,
     syncing: Mutex<()>,
     stop_within: Duration,
-    #[cfg(unix)]
     forwards: Arc<Mutex<Forwards>>,
     running: Mutex<HashSet<String>>,
     opens: Mutex<HashMap<String, Child>>,
@@ -47,7 +44,7 @@ pub struct SshHosts {
 
 impl SshHosts {
     pub fn new(place: SshPlace) -> Self {
-        Self::stopping_within(place, nessa_ssh_forward::infrastructure::STOP_WITHIN)
+        Self::stopping_within(place, nessa_ssh_forward::domain::STOP_WITHIN)
     }
 
     fn stopping_within(place: SshPlace, stop_within: Duration) -> Self {
@@ -56,7 +53,6 @@ impl SshHosts {
             resolved_path: OnceLock::new(),
             syncing: Mutex::new(()),
             stop_within,
-            #[cfg(unix)]
             forwards: Arc::new(Mutex::new(Forwards::default())),
             running: Mutex::new(HashSet::new()),
             opens: Mutex::new(HashMap::new()),
@@ -69,14 +65,12 @@ impl SshHosts {
             .clone()
     }
 
-    #[cfg(unix)]
     fn forwards(&self) -> Result<std::sync::MutexGuard<'_, Forwards>, String> {
         self.forwards
             .lock()
             .map_err(|_| "SSH hosts are unavailable.".to_owned())
     }
 
-    #[cfg(unix)]
     pub fn hold(&self, hosts: &[HeldHost], emit: Emit) -> Result<Vec<ForwardWire>, String> {
         use nessa_ssh_forward::domain::SshAlias;
         use nessa_ssh_forward::infrastructure::{
@@ -197,7 +191,6 @@ impl SshHosts {
             .collect())
     }
 
-    #[cfg(unix)]
     pub fn retry(&self, gateway_id: &str) -> Result<(), String> {
         let forward = self
             .forwards()?
@@ -211,7 +204,6 @@ impl SshHosts {
     }
 
     pub fn end(&self) {
-        #[cfg(unix)]
         {
             let started = nessa_timer::clock::os::now();
             let forwards: Vec<Arc<Forward>> = match self.forwards.lock() {
@@ -429,7 +421,6 @@ fn open_refusal(text: &str) -> String {
 }
 
 fn end_open(mut child: Child) {
-    #[cfg(unix)]
     {
         // SAFETY: the child is not reaped yet, so its pid is still ours, and SIGINT is a valid signal.
         let _ = unsafe { libc::kill(child.id() as libc::pid_t, libc::SIGINT) };
@@ -444,7 +435,7 @@ fn end_open(mut child: Child) {
     let _ = child.wait();
 }
 
-#[cfg(all(test, unix))]
+#[cfg(test)]
 mod tests {
     use super::*;
 

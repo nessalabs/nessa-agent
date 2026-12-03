@@ -359,6 +359,9 @@ impl HostDependencies {
                 .join("runtime")
                 .join(if cfg!(windows) { "nessa.exe" } else { "nessa" })
         };
+        #[cfg(not(unix))]
+        let ssh_hosts = Arc::new(crate::ssh_hosts::SshHosts::unsupported());
+        #[cfg(unix)]
         let ssh_hosts = {
             let login = gateway::infrastructure::login_shell_path();
             Arc::new(crate::ssh_hosts::SshHosts::new(
