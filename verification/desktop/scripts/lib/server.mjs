@@ -207,6 +207,31 @@ export function functionalPreviewEnv() {
 }
 
 /**
+ * Builds a production bundle of the desktop window into a new temporary
+ * directory and resolves with its path; the caller removes it. A failed
+ * build removes it and is "could not run".
+ */
+export async function buildWindow(options, env = {}, configPath) {
+  const configArgs = configPath ? ["--config", configPath] : []
+  const outDir = mkdtempSync(join(tmpdir(), "nessa-desktop-verify-"))
+  try {
+    log(`building production into ${outDir}…`)
+    const build = child(
+      vite,
+      ["build", ...configArgs, "--outDir", outDir, "--emptyOutDir"],
+      options,
+      { ...process.env, ...env },
+    )
+    if ((await exited(build)) !== 0)
+      throw new CannotRun(`vite build failed\n${build.tail()}`)
+    return outDir
+  } catch (error) {
+    rmSync(outDir, { recursive: true, force: true })
+    throw error
+  }
+}
+
+/**
  * Builds a production bundle and previews it on a free port. `env` is added
  * to the build and the preview: a check that talks to a ci gateway sets
  * `VITE_NESSA_STAGE=ci`, because the stage is inlined at build time and a
@@ -218,19 +243,10 @@ export function functionalPreviewEnv() {
  */
 export async function startPreview(options, env = {}, configPath) {
   const configArgs = configPath ? ["--config", configPath] : []
-  const outDir = mkdtempSync(join(tmpdir(), "nessa-desktop-verify-"))
+  const outDir = await buildWindow(options, env, configPath)
+  const buildEnv = { ...process.env, ...env }
   let preview
   try {
-    log(`building production into ${outDir}…`)
-    const buildEnv = { ...process.env, ...env }
-    const build = child(
-      vite,
-      ["build", ...configArgs, "--outDir", outDir, "--emptyOutDir"],
-      options,
-      buildEnv,
-    )
-    if ((await exited(build)) !== 0)
-      throw new CannotRun(`vite build failed\n${build.tail()}`)
     const port = await freePort()
     const url = `http://127.0.0.1:${port}/desktop.html`
     preview = child(

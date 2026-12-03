@@ -741,6 +741,14 @@ jobs:
       # It is intentionally unique: this is the shipping-profile evidence that
       # the Linux assembler produces the complete fingerprinted resource tree.
       # No other job assembles Linux or consumes this generated directory.
+      # The runtime carries the built window in `web/`, so the window is built
+      # first, as the app build does (`beforeBuildCommand`).
+      # The frontend job is the Ubuntu writer for this store key. A second save
+      # from this step races it on the same run.
+      - name: Install native desktop smoke dependencies
+        uses: ./.github/actions/pnpm-install
+      - name: Build the desktop window the runtime serves
+        run: pnpm build
       - name: Assemble the Linux desktop runtime
         run: node scripts/desktop/prepare.mjs
       # This is the one platform where Tauri has a native WebDriver for the
@@ -750,10 +758,6 @@ jobs:
       # WKWebView has no corresponding WebDriver endpoint.
       - name: Install native desktop WebDriver
         run: cargo install tauri-driver --version 2.0.6 --locked
-      # The frontend job is the Ubuntu writer for this store key. A second save
-      # from this step races it on the same run.
-      - name: Install native desktop smoke dependencies
-        uses: ./.github/actions/pnpm-install
       - name: Exercise the native desktop window
         env:
           NESSA_NATIVE_SMOKE_ARTIFACTS: ${{ runner.temp }}/nessa-native-smoke-artifacts

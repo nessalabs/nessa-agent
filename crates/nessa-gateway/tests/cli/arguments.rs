@@ -58,6 +58,7 @@ fn local_bootstrap_is_explicit_and_cloud_never_falls_back() {
             provisioning: LocalProvisioning::Automatic,
             vault_passphrase_file: Some(PathBuf::from(passphrase_path)),
             runtime: None,
+            web: None,
         })
     );
     assert_eq!(
@@ -72,6 +73,7 @@ fn local_bootstrap_is_explicit_and_cloud_never_falls_back() {
             provisioning: LocalProvisioning::Automatic,
             vault_passphrase_file: Some(PathBuf::from(passphrase_path)),
             runtime: None,
+            web: None,
         })
     );
     assert_eq!(
@@ -85,6 +87,7 @@ fn local_bootstrap_is_explicit_and_cloud_never_falls_back() {
             provisioning: LocalProvisioning::Manual,
             vault_passphrase_file: Some(PathBuf::from(passphrase_path)),
             runtime: None,
+            web: None,
         })
     );
     assert_eq!(
@@ -101,9 +104,29 @@ fn local_bootstrap_is_explicit_and_cloud_never_falls_back() {
             provisioning: LocalProvisioning::Automatic,
             vault_passphrase_file: Some(PathBuf::from(passphrase_path)),
             runtime: Some(PathBuf::from(runtime_path)),
+            web: None,
+        })
+    );
+    assert_eq!(
+        parse(&args(&[
+            "server",
+            "--runtime",
+            runtime_path,
+            "--web",
+            other_path
+        ]))
+        .unwrap(),
+        Command::Server(ServerOptions {
+            provisioning: LocalProvisioning::Manual,
+            vault_passphrase_file: None,
+            runtime: Some(PathBuf::from(runtime_path)),
+            web: Some(PathBuf::from(other_path)),
         })
     );
     for refused in [
+        vec!["server", "--web"],
+        vec!["server", "--web", "relative/web"],
+        vec!["server", "--web", other_path, "--web", other_path],
         vec!["server", "--runtime"],
         vec!["server", "--runtime", "relative/runtime"],
         vec![
@@ -118,6 +141,7 @@ fn local_bootstrap_is_explicit_and_cloud_never_falls_back() {
     }
     assert!(crate::cli::entrypoint::HELP.contains("--vault-passphrase-file"));
     assert!(crate::cli::entrypoint::HELP.contains("--runtime DIR"));
+    assert!(crate::cli::entrypoint::HELP.contains("--web DIR"));
     assert_eq!(parse(&[]).unwrap(), Command::Help);
     for words in [
         vec!["auth", "init"],
