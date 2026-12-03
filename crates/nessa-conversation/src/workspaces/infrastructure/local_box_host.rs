@@ -4,13 +4,13 @@
 //!
 //! Each "VM" is a directory, and the commands the gateway runs in one run
 //! here, with that directory as their home. Everything after the VM is made
-//! is the real path: `WorkspaceCloudBoxProvider` runs the real bootstrap
-//! helper, which starts a real second gateway and a tunnel stand-in.
+//! is the real path: `WorkspaceCloudBoxProvider` puts the real helper and
+//! installer in it, the installer unpacks the release `release.json` names,
+//! and the helper starts a real second gateway and a tunnel stand-in.
 //!
 //! ```text
-//! <root>/bin/          what /opt/nessa/bin/ holds in an image (the helper,
-//!                      nessa, cloudflared): commands naming that directory
-//!                      run from here instead
+//! <root>/release.json  the release new boxes install (`BoxRelease`): a
+//!                      bundle and a tunnel stand-in on this machine
 //! <root>/env           KEY=VALUE lines every command is given
 //! <root>/home/          what an image leaves in its user's home: copied
 //!                      into each new VM's home, modes and all
@@ -42,10 +42,10 @@
 // owns (scripts/workspace-lints.test.mjs lists it).
 #![allow(clippy::disallowed_types)]
 use crate::workspaces::{
-    application::{Provider, RestCause, Settings, WorkspaceReceipt, WorkspaceRuntime},
+    application::{BoxFuture, Provider, RestCause, Settings, WorkspaceReceipt, WorkspaceRuntime},
     domain::{
-        Admitted, BoatConnection, BoxRest, CloudAccount, CloudConnection, EnvironmentIdentity,
-        Failure, PublicOrigin, RefusalDisposition, VmSpec,
+        Admitted, BoatConnection, BoxRest, CloudAccount, CloudBoxError, CloudConnection,
+        EnvironmentIdentity, Failure, PublicOrigin, RefusalDisposition, VmSpec,
     },
 };
 use async_trait::async_trait;
@@ -57,8 +57,6 @@ use std::{
     sync::Arc,
 };
 
-/// Where an image keeps the programs a Cloud Box runs.
-const IMAGE_BIN: &str = "/opt/nessa/bin/";
 /// The helper's own directory under a VM's home (`NESSA_BOX_DIR`'s default).
 const BOX_DIR: &str = ".nessa-box";
 /// Written in a VM's home once its stop took effect; a connect removes it.
@@ -226,8 +224,6 @@ struct LocalRuntime {
 #[async_trait]
 impl WorkspaceRuntime for LocalRuntime {
     async fn run(&self, command: String, input: Option<std::fs::File>) -> io::Result<String> {
-        let bin = format!("{}/", self.root.join("bin").display());
-        let command = command.replace(IMAGE_BIN, &bin);
         let mut process = tokio::process::Command::new("sh");
         process
             .arg("-c")
@@ -421,5 +417,18 @@ impl Settings for LocalBoxSettings {
     }
     async fn clear(&self) -> Result<(), Failure> {
         Err(Failure::InvalidInput)
+    }
+}
+
+impl super::box_release::BoxReleases for LocalBoxHost {
+    fn release(&self) -> BoxFuture<'_, Result<super::BoxRelease, CloudBoxError>> {
+        Box::pin(async move {
+            std::fs::read(self.root.join("release.json"))
+                .ok()
+                .and_then(|bytes| serde_json::from_slice(&bytes).ok())
+                .ok_or_else(|| {
+                    CloudBoxError::BootstrapFailed("the stand-in cloud names no release".into())
+                })
+        })
     }
 }

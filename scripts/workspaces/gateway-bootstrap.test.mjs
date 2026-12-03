@@ -6,6 +6,7 @@ import {
   readFileSync,
   rmSync,
   statSync,
+  symlinkSync,
   writeFileSync,
 } from "node:fs"
 import { tmpdir } from "node:os"
@@ -23,7 +24,11 @@ function sandbox(t) {
   t.after(() => rmSync(root, { recursive: true, force: true }))
   const bin = join(root, "bin")
   mkdirSync(bin)
+  // The helper runs ~/.nessa-box/runtime/nessa and ~/.nessa-box/bin/cloudflared.
   const box = join(root, "box")
+  mkdirSync(box)
+  symlinkSync(bin, join(box, "runtime"))
+  symlinkSync(bin, join(box, "bin"))
   const program = (name, body) =>
     writeFileSync(join(bin, name), `#!/bin/sh\n${body}\n`, { mode: 0o755 })
   const run = (command, env = {}) =>
@@ -34,8 +39,6 @@ function sandbox(t) {
         PATH: bin + ":" + process.env.PATH,
         HOME: root,
         NESSA_BOX_DIR: box,
-        NESSA_BIN: join(bin, "nessa"),
-        NESSA_CLOUDFLARED_BIN: join(bin, "cloudflared"),
         NESSA_BOOTSTRAP_WAIT_SECONDS: "2",
         ...env,
       },

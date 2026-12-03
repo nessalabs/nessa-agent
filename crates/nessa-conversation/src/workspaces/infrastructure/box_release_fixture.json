@@ -1,0 +1,6 @@
+{
+  "publicKey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXkKUldTVGUzU1BDV0tDRkpGeFBSV2tMTGVhR3VqM1JONGV1b1d0Nmc1ejFaVG5rYS9WQ2laMzZ4aTIK",
+  "otherPublicKey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXkKUldUTXhvaUlVelplSE5aTFlrYTE2ME5JMllOZExNNDdHNXVtRXVobG1uVExaNWVXbHY3RFAzeSsK",
+  "manifest": "{\"schema\":1,\"version\":\"9.9.9\",\"bundles\":{\"linux-x86_64\":{\"file\":\"nessa-host-9.9.9-linux-x86_64.tar.zst\",\"sha256\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"size\":1234,\"glibc\":\"2.28\",\"libraries\":[\"libgcc_s.so.1\"]}}}",
+  "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVTVGUzU1BDV0tDRlBzTDBDTEhaNDNNRTlCUVBqWmxXSW5qOFV6YWFLY3kzNGZYSG9Cd1Q2WmpWQk45akVpejJudndaRGUvWHBqazBGMllZUitpKzczWHkxSWkrYUNlM2dBPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxCWZpbGU6aG9zdC1tYW5pZmVzdC5qc29uCm1zMkphRzlrc3RCWlMyNEdMd2NkUVFRUVQzazFvSjJHa3ZmRDRhanBlUjhqNzc0cHZDS3ZCUit2T1JhR2xHckJ5UURZQnNqRzNWTEVEVDh3clUwZERnPT0K"
+}

@@ -3895,6 +3895,7 @@ dependencies = [
  "getrandom 0.3.4",
  "hmac",
  "libc",
+ "minisign-verify",
  "nessa-agent-install",
  "nessa-attachments",
  "nessa-auth",
