@@ -456,6 +456,8 @@ async function startStack(options) {
     mkdirSync(refusals, { recursive: true })
     stack = await startGatewayStack(options, INSTANCE, {
       vault: true,
+      // The `webLogin` step opens the window the gateway itself serves.
+      web: selected.some((step) => step.kind === "webLogin"),
       beforeListen:
         knobs.restores > 0
           ? async ({ directory, stage, instance }) => {

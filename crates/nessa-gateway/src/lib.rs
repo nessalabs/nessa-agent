@@ -31,6 +31,7 @@ pub mod server;
 pub mod terminal;
 pub use nessa_conversation::timer;
 pub mod voice;
+pub mod web_app;
 pub mod webhooks;
 
 #[cfg(any(test, feature = "test-support"))]

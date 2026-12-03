@@ -4,8 +4,6 @@ const operation = "host-remote-remote-operation"
 export const probes = [
   {
     document: install,
-    // Bounded to fit the state limit: the other machine's call is let in
-    // only as a prune while this machine's activate waits for health.
     name: "Let a machine that shares the home in (no machine check)",
     expectedRules: ["OneCall"],
     mutate: (spec) =>
@@ -16,7 +14,16 @@ export const probes = [
   },
   {
     document: install,
-    // Bounded to fit the state limit: only an activate gets past.
+    name: "Let a second call in on the owning machine (no host.lock)",
+    expectedRules: ["OneCall"],
+    mutate: (spec) =>
+      spec.replace(
+        "  /\\ lock[Machine(p)] = None /\\ lock' = [lock EXCEPT ![Machine(p)] = p]\n",
+        '  /\\ (lock[Machine(p)] = None \\/ (p = "c" /\\ pc["a"] = "act.health")) /\\ lock\' = [lock EXCEPT ![Machine(p)] = p]\n',
+      ),
+  },
+  {
+    document: install,
     name: "Update a namespace the desktop app manages",
     expectedRules: ["DesktopManagedUntouched"],
     mutate: (spec) =>
@@ -162,8 +169,6 @@ export const probes = [
   },
   {
     document: install,
-    // Bounded to fit the state limit: status reopens only while an
-    // update holds its drain, which is the harm (it takes the drain away).
     name: "Status reopens a drained gateway as it reads",
     expectedRules: ["StatusReadOnly"],
     mutate: (spec) =>
@@ -216,8 +221,6 @@ export const probes = [
   },
   {
     document: operation,
-    // The status check alone is older than the mint: a reinstall can fall
-    // in between, so the mint call itself names the pinned gateway.
     name: "Mint on the status check alone, without naming the pinned gateway",
     expectedRules: ["MintOnPinned"],
     mutate: (spec) =>
@@ -243,8 +246,6 @@ export const probes = [
   },
   {
     document: operation,
-    // The credential is sent before the ready reply, so the reply's id
-    // check cannot protect it: only an endpoint nobody else can bind does.
     name: "Forward the ready check to a port on the host's shared loopback",
     expectedRules: ["CredentialStaysHome"],
     mutate: (spec) =>

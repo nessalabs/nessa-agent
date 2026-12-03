@@ -1,6 +1,7 @@
 name: Local authentication platforms
 on:
   pull_request:
+  merge_group:
   push:
     branches: [main]
   workflow_dispatch:
@@ -24,19 +25,8 @@ on:
 permissions:
   contents: read
 
-# A pull request that is pushed to again does not need the run it just
-# superseded: six runs of this workflow for one branch is six times four
-# runners, and only the last of them gates anything. Pushes to `main` are left
-# to finish — they are what populates the build caches every later run reads,
-# and a cancelled one leaves the next pull request paying for a cold compile.
-#
-# Each push to `main` has a group of its own, named by its commit. Under one
-# group for the branch they ran one at a time: a push waited for the run
-# before it (runs 43655622363 and 43659129964 each took about 80 minutes, half
-# of it waiting), and a push that arrived while another was already waiting
-# replaced it, so that commit never ran (run 43643818697).
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event_name == 'push' && github.sha || github.ref }}
+  group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
@@ -117,6 +107,7 @@ jobs:
       rust_packages: ${{ steps.decide.outputs.rust_packages }}
       sdk: ${{ steps.decide.outputs.sdk }}
       platform_tests: ${{ steps.decide.outputs.platform_tests }}
+      full: ${{ steps.decide.outputs.full }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -188,6 +179,9 @@ jobs:
         run: node scripts/check-runtime-dependencies.mjs --verify-fixture
       - run: node --test scripts/cargo-test-parallel/e2e.test.mjs scripts/cargo-test-parallel/diagnostics.test.mjs
       - run: cargo fmt --all -- --check
+      - name: Lint every crate as it builds on the newest main
+        if: github.event_name == 'merge_group'
+        run: cargo clippy --locked ${{ needs.changes.outputs.rust_packages }} --all-targets -- -D warnings
       # This pure shared domain is small enough to report denied warnings
       # before its tests without paying a second workspace compile.
       - run: cargo clippy -p nessa-agent-credentials --all-targets -- -D warnings
@@ -308,7 +302,7 @@ jobs:
   conversation-stress:
     name: Conversation stress check
     needs: changes
-    if: ${{ !cancelled() && needs.changes.outputs.code != 'false' }}
+    if: ${{ !cancelled() && needs.changes.outputs.code != 'false' && needs.changes.outputs.full != 'false' }}
     runs-on: ubuntu-latest
     # Planning bound: a cold gateway build, the browser install, the stress
     # check, and the chaos check's seeds (with a shrink if one fails).
@@ -415,7 +409,7 @@ jobs:
   conversation-checks:
     name: Conversation scripted, WebKit and chaos checks
     needs: changes
-    if: ${{ !cancelled() && needs.changes.outputs.code != 'false' }}
+    if: ${{ !cancelled() && needs.changes.outputs.code != 'false' && needs.changes.outputs.full != 'false' }}
     runs-on: ubuntu-latest
     # The browser install may use 45 minutes (run 42079903038 was still
     # fetching at 30); everything after it took at most 16 minutes in the
@@ -696,7 +690,7 @@ jobs:
   linux-desktop:
     name: Linux desktop host and native window
     needs: changes
-    if: ${{ !cancelled() && needs.changes.outputs.code != 'false' }}
+    if: ${{ !cancelled() && needs.changes.outputs.code != 'false' && needs.changes.outputs.full != 'false' }}
     runs-on: ubuntu-22.04
     # The apt step can run 65 minutes. Every other step together took at most
     # 17 minutes warm (run 43811777001), and the runtime assembly compiles the
@@ -753,6 +747,14 @@ jobs:
       # It is intentionally unique: this is the shipping-profile evidence that
       # the Linux assembler produces the complete fingerprinted resource tree.
       # No other job assembles Linux or consumes this generated directory.
+      # The runtime carries the built window in `web/`, so the window is built
+      # first, as the app build does (`beforeBuildCommand`).
+      # The frontend job is the Ubuntu writer for this store key. A second save
+      # from this step races it on the same run.
+      - name: Install native desktop smoke dependencies
+        uses: ./.github/actions/pnpm-install
+      - name: Build the desktop window the runtime serves
+        run: pnpm build
       - name: Assemble the Linux desktop runtime
         run: node scripts/desktop/prepare.mjs
       # This is the one platform where Tauri has a native WebDriver for the
@@ -762,10 +764,6 @@ jobs:
       # WKWebView has no corresponding WebDriver endpoint.
       - name: Install native desktop WebDriver
         run: cargo install tauri-driver --version 2.0.6 --locked
-      # The frontend job is the Ubuntu writer for this store key. A second save
-      # from this step races it on the same run.
-      - name: Install native desktop smoke dependencies
-        uses: ./.github/actions/pnpm-install
       - name: Exercise the native desktop window
         env:
           NESSA_NATIVE_SMOKE_ARTIFACTS: ${{ runner.temp }}/nessa-native-smoke-artifacts
@@ -790,7 +788,7 @@ jobs:
 
   local-auth:
     needs: changes
-    if: ${{ !cancelled() && needs.changes.outputs.code != 'false' }}
+    if: ${{ !cancelled() && needs.changes.outputs.code != 'false' && needs.changes.outputs.full != 'false' }}
     strategy:
       fail-fast: false
       # The Linux leg uses the shipping Linux baseline, the same image as

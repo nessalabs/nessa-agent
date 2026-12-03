@@ -5,9 +5,10 @@ use super::source_ports::{
 };
 use crate::domain::{
     tracker_text, tracker_title, Actor, Change, Entry, EntryId, EntryKind, ExternalIssue,
-    ExternalSource, GithubRepo, Issue, IssueEvent, IssueId, IssueNumber, Labels, Owner, PersonMove,
+    ExternalSource, GithubRepo, Issue, IssueEvent, IssueId, IssueNumber, Labels, PersonMove,
     Priority, ProjectId, Seen, Status, Tally,
 };
+use nessa_auth::domain::Owner;
 use std::{
     collections::HashMap,
     sync::{Arc, Mutex, PoisonError, Weak},

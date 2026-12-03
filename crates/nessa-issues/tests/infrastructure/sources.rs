@@ -4,6 +4,7 @@ use crate::domain::{
     Actor, Description, Entry, EntryId, EntryKind, ExternalSource, IssueEvent, IssueId,
     IssueNumber, Labels, Priority, Status, Tally, Title,
 };
+use nessa_auth::domain::{OrganizationId, PrincipalId};
 
 fn store() -> (tempfile::TempDir, LocalIssueStore) {
     let directory = tempfile::tempdir().unwrap();
@@ -14,7 +15,7 @@ fn store() -> (tempfile::TempDir, LocalIssueStore) {
 }
 
 fn owner() -> Owner {
-    Owner::new(
+    Owner::person(
         OrganizationId::new("org").unwrap(),
         PrincipalId::new("p").unwrap(),
     )

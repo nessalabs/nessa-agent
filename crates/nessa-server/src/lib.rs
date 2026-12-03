@@ -15,7 +15,7 @@ pub use nessa_gateway::{
     agent_warm_up, agents, app, attachments, backup, browser_session, cli, core, desktop_runtime,
     device_pairing, devices, env, external_events, github, github_relay, health, host_install,
     installed_apps, limits, mcp_servers, product, relay, secrets, server, terminal, timer, vault,
-    voice, webhooks,
+    voice, web_app, webhooks,
 };
 
 pub use bootstrap::run;

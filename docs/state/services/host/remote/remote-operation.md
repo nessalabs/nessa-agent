@@ -77,7 +77,7 @@ model:
 modelCheck:
   sourceRevision: "f77badd841e430d3c09dbcd446e3c2f23ddbf0c2"
   checker: tlc-1.7.4
-  date: 2026-12-02T21:18:24.454Z
+  date: 2026-12-02T22:52:10.923Z
   config: tla/services/host/remote/RemoteOperation.cfg
   modelDigest: f26b6c53cff450c92ae71f6aa55785c11a6c78bcf863001815508f6e3f688ce0
   states: 900

@@ -1,6 +1,7 @@
 import { NessaMutationError } from "../application/mutation-error.js"
 import { ProductMethod } from "../protocol/product-types.js"
 import type {
+  BrowserLoginCodeResult,
   CredentialIssueParams,
   CredentialListResult,
   CredentialRevokeResult,
@@ -11,7 +12,13 @@ import type {
   ProductPrincipal,
 } from "../protocol/product-types.js"
 import type { RpcRequester } from "../application/session-port.js"
+import { bounds } from "../generated/product.js"
 import { checkedRequests } from "./checked-requests.js"
+
+/** Limits the gateway publishes for credentials: a principal id is at most this many UTF-8 bytes. */
+export const credentialBounds = {
+  principalIdBytes: bounds.maxPrincipalIdBytes,
+} as const
 
 /** SDK alias for {@link ProductGrant}: an action restricted to an organization-scoped resource. */
 export type CredentialGrant = ProductGrant
@@ -39,6 +46,8 @@ export type CredentialApi = {
     credentialId: string,
     requestId?: string,
   ) => Promise<CredentialRevokeResult & { requestId: string }>
+  /** Mint a single-use, two-minute code that signs one browser window into this gateway. Revoke the browser later with `revoke(credentialId)`. */
+  loginCode: () => Promise<BrowserLoginCodeResult>
 }
 
 function record(value: unknown): Record<string, unknown> {
@@ -150,5 +159,10 @@ export function createCredentialApi(
         }
         return result as unknown as CredentialRevokeResult
       }),
+    loginCode: async () =>
+      (await session.request(
+        ProductMethod.BrowserLoginCode,
+        {},
+      )) as BrowserLoginCodeResult,
   }
 }

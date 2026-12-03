@@ -26,6 +26,7 @@ pub fn router(product: crate::product::ProductRouteState) -> Router {
         .route("/preview/{channel}", get(crate::product::preview::upgrade))
         .route("/session", get(product_upgrade))
         .route("/browser/login", post(browser::login))
+        .route("/browser/claim", post(browser::claim))
         .route("/browser/check", post(browser::check))
         .route("/browser/logout", post(browser::logout))
         .route("/browser/session", get(browser_upgrade))
@@ -71,10 +72,10 @@ async fn browser_upgrade(
     headers: HeaderMap,
     State(mut state): State<crate::product::ProductRouteState>,
 ) -> Response {
-    let Some(request_origin) = browser::origin(&headers, state.browser.http_allowed) else {
+    let Some(page) = browser::PageOrigin::of(&headers) else {
         return StatusCode::FORBIDDEN.into_response();
     };
-    let session = match (&state.browser.sessions, browser::cookie(&headers)) {
+    let session = match (&state.browser.sessions, page.cookie(&headers)) {
         (Some(store), Some(id)) => match tokio::time::timeout(
             state.settings.handshake_timeout(),
             crate::browser_session::application::ReadBrowserSession {
@@ -92,11 +93,11 @@ async fn browser_upgrade(
     let Some(session) = session else {
         return StatusCode::UNAUTHORIZED.into_response();
     };
-    if request_origin != session.origin() {
+    if page.as_str() != session.origin() {
         return StatusCode::FORBIDDEN.into_response();
     }
-    state.browser.session_id = browser::cookie(&headers).map(str::to_owned);
-    state.browser.session_origin = Some(request_origin.to_owned());
+    state.browser.session_id = page.cookie(&headers).map(str::to_owned);
+    state.browser.session_origin = Some(page.as_str().to_owned());
     ws.max_message_size(MAX_PAYLOAD_BYTES as usize)
         .max_frame_size(MAX_PAYLOAD_BYTES as usize)
         .on_upgrade(move |socket| crate::product::handle_socket(socket, state))

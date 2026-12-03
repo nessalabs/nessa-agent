@@ -53,7 +53,7 @@ pub(super) fn send_key(row: &BriefRow) -> SendKey {
         format!(
             "issue-brief\n{}\n{}\n{}\n{}\n{}",
             row.owner.organization().as_str(),
-            row.owner.principal().as_str(),
+            row.owner.subject().cedar_id(),
             row.issue.as_str(),
             row.assignment.0,
             row.generation
@@ -176,10 +176,13 @@ impl IssueBriefs {
         let Some(storage) = service.commands() else {
             return;
         };
+        let Some(person) = row.owner.subject().as_person() else {
+            return;
+        };
         let key = send_key(row);
         let caller = ConversationCaller {
             organization_id: row.owner.organization().clone(),
-            principal_id: row.owner.principal().clone(),
+            principal_id: person.clone(),
             surface_id: SURFACE.into(),
             action_id: key.request,
         };

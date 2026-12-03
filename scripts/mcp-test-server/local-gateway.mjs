@@ -203,6 +203,8 @@ export async function exited(child, ms) {
  *   or audit record contents. A failed evidence write still removes private data.
  * @param {Record<string, string>} [o.environment] more of the gateway's
  *   environment, such as `NESSA_GITHUB_APP`
+ * @param {string[]} [o.serverArgs] more arguments after `nessa server`, on
+ *   every launch, such as `["--web", dir]`
  * @returns the gateway: `{ directory, token, url, log, server, stop, restart }`.
  *   `token` is the owner token file's path; `log()` the gateway's output so
  *   far; `restart(signal, second)` kills it (a crash by default) and starts
@@ -361,7 +363,10 @@ export async function startLocalGateway(o) {
       await o.beforeListen({ directory, stage, instance: o.instance })
     }
     const launch = async () => {
-      server = spawn(nessa, ["server"], { env, stdio: ["ignore", "pipe", "pipe"] })
+      server = spawn(nessa, ["server", ...(o.serverArgs ?? [])], {
+        env,
+        stdio: ["ignore", "pipe", "pipe"],
+      })
       const running = server
       closed = new Promise((done) => running.once("close", done))
       const flushStreams = []

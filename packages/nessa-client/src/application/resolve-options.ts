@@ -66,15 +66,8 @@ export function resolveConnectOptions(
 
   {
     const cookie = options.auth && "browserCookie" in options.auth
-    const localBrowser = loopback && (stage === "dev" || stage === "ci")
-    if (
-      cookie &&
-      ((new URL(url).protocol !== "wss:" && !localBrowser) ||
-        new URL(url).pathname !== "/browser/session")
-    )
-      throw new StageConfigError(
-        "Browser sessions require /browser/session and WSS, except numeric loopback in dev/ci",
-      )
+    if (cookie && new URL(url).pathname !== "/browser/session")
+      throw new StageConfigError("Browser sessions use /browser/session")
     const credential =
       options.auth && "credential" in options.auth
         ? options.auth.credential

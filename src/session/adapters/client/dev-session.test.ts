@@ -25,6 +25,7 @@ describe("connectDevSession", () => {
     const hello = {
       version: 1,
       gatewayId: "gateway",
+      buildVersion: "0.2.1",
       principalId: "panel",
       organizationId: "org",
       membershipId: "panel-member",

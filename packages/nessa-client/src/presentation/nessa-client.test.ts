@@ -103,6 +103,7 @@ describe("NessaClient", () => {
               payload: {
                 version: 1,
                 gatewayId: "gateway-1",
+                buildVersion: "0.2.1",
                 principalId: "principal-1",
                 organizationId: "organization-1",
                 membershipId: "membership-1",
@@ -164,6 +165,7 @@ describe("NessaClient", () => {
               payload: {
                 version: 1,
                 gatewayId: "gateway-1",
+                buildVersion: "0.2.1",
                 principalId: "principal-1",
                 organizationId: "organization-1",
                 membershipId: "membership-1",

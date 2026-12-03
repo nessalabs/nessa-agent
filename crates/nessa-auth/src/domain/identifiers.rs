@@ -68,6 +68,7 @@ string_value!(CredentialId, "credential id");
 string_value!(AudienceId, "audience id");
 string_value!(Action, "action");
 string_value!(ResourceId, "resource id");
+string_value!(GroupId, "group id");
 
 #[cfg(test)]
 mod tests {

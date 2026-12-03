@@ -667,8 +667,10 @@ test("apt installs and every CI job are bounded", () => {
       version: 10,
       "updater-key": 30,
       build: 120,
+      "host-bundle": "host-bundle.yml",
       release: 15,
     },
+    "host-bundle.yml": { build: 120 },
   }
   for (const [file, expected] of Object.entries(bounds)) {
     const original = readFileSync(`.github/workflows/${file}`, "utf8")
@@ -683,6 +685,12 @@ test("apt installs and every CI job are bounded", () => {
         `${file} jobs`,
       )
       for (const [name, body] of jobs) {
+        const called = body.match(/^\s+uses: \.\/\.github\/workflows\/(\S+)\s*$/m)?.[1]
+        if (called) {
+          assert.equal(expected[name], called, `${file} ${name}`)
+          assert.ok(Object.hasOwn(bounds, called), `${called} jobs are bounded`)
+          continue
+        }
         assert.deepEqual(jobTimeoutMinutes(body), [expected[name]], `${file} ${name}`)
       }
     }
@@ -1037,7 +1045,11 @@ test("nothing in a release is built or published before the key pairing gate", (
   )
   assert.match(workflow, /NESSA_REQUIRE_UPDATER_KEY_PAIRING: "1"/)
   assert.match(workflow, /needs: \[version, updater-key\]/)
-  assert.match(workflow, /needs: \[version, build\]/)
+  assert.match(workflow, /needs: \[version, build, host-bundle\]/)
+  assert.match(
+    workflow,
+    /host-bundle:\r?\n\s+name: Host bundle\r?\n\s+needs: \[version, updater-key\]\r?\n/,
+  )
 })
 
 test("a release builds every release target and only the bundles it publishes", () => {
