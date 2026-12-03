@@ -911,8 +911,6 @@ async fn allowed(
         };
     };
     let caller = super::conversation::caller(session, request.to_owned());
-    // A project's issues live on its channel owner's board, so the board a
-    // project is read or written on is the channel's owner now.
     match conversations.channel_use_owner(&caller, &channel).await {
         Ok(None) => Ok(()),
         Ok(Some(owner)) if &owner == board => Ok(()),
