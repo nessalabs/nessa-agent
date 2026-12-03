@@ -10,6 +10,8 @@ import { CannotRun } from "../lib/cli.mjs"
 import { closeSettings, openGateways } from "../lib/stress-shared.mjs"
 import replyStep from "./reply.mjs"
 
+const masterPattern = (sockets) => `/ssh( .*)? -M( .*)? -S ${sockets}/`
+
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "../../../..")
 const HOLD = process.env.NESSA_SSH_HOLD ?? join(root, "target/debug/examples/hold")
 
@@ -242,7 +244,7 @@ async function windowHoldsBox(run, environment, gatewayId, failures) {
     if (!/Connected/.test(shown ?? "")) failures.push(`box's row says ${shown}`)
 
     const generation = view.generation
-    spawnSync("pkill", ["-f", `ssh.*-M.*${sockets}`])
+    spawnSync("pkill", ["-f", masterPattern(sockets)])
     await connected.waitFor({ state: "detached", timeout: 30_000 }).catch(() => {
       failures.push("box's row stayed connected after its ssh master died")
     })
@@ -294,7 +296,7 @@ async function windowHoldsBox(run, environment, gatewayId, failures) {
       failures.push(
         `the window's dials to box failed after its Remove: ${JSON.stringify(refused)}`,
       )
-    const masters = spawnSync("pgrep", ["-f", `ssh.*-M.*${sockets}`], {
+    const masters = spawnSync("pgrep", ["-f", masterPattern(sockets)], {
       encoding: "utf8",
     })
       .stdout.split("\n")
@@ -304,7 +306,7 @@ async function windowHoldsBox(run, environment, gatewayId, failures) {
     run.sshHost = null
     await stopHolding().catch(() => {})
     if (child?.exitCode === null) child.kill("SIGKILL")
-    spawnSync("pkill", ["-f", `ssh.*-M.*${sockets}`])
+    spawnSync("pkill", ["-f", masterPattern(sockets)])
     rmSync(sockets, { recursive: true, force: true })
     await closeSettings(page).catch(() => {})
   }

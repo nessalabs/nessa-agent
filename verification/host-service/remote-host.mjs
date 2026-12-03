@@ -152,10 +152,10 @@ async function heldForward(row) {
     }
     return undefined
   }
-  const killMaster = () =>
-    spawnSync("pkill", ["-f", `ssh.*-M.*${sockets}`], { encoding: "utf8" })
+  const master = `/ssh( .*)? -M( .*)? -S ${sockets}/`
+  const killMaster = () => spawnSync("pkill", ["-f", master], { encoding: "utf8" })
   const masters = () =>
-    spawnSync("pgrep", ["-f", `ssh.*-M.*${sockets}`], { encoding: "utf8" })
+    spawnSync("pgrep", ["-f", master], { encoding: "utf8" })
       .stdout.split("\n")
       .filter(Boolean)
   try {
@@ -230,7 +230,10 @@ async function heldForward(row) {
       views,
       said,
     })
-    check(child.exitCode === null, "the holder is still running after Remove")
+    check(
+      child.exitCode === null && child.signalCode === null,
+      "the holder is still running after Remove",
+    )
     check(!(await portHeld(row.localPort)), "Remove lets the port go")
     check(masters().length === 0, "Remove leaves no ssh master", masters())
     child.stdin.write("exit\n")
