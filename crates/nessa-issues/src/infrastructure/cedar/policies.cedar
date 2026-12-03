@@ -56,8 +56,6 @@ when {
     principal.organization == resource.organization
 };
 
-// Someone in an issue's owner shares it with a person or a team, lists its
-// shares and takes one away. A share is the owner's, not the sharer's.
 @id("issue.person.share")
 permit(
     principal is NessaIssues::Person,
@@ -69,10 +67,6 @@ when {
     principal.organization == resource.organization
 };
 
-// A person outside the owner reads an issue through a share that names
-// them or a team in their closure, gives read, and has not ended. The
-// gateway asks once per row that reaches the issue: the issue's own and
-// its project's.
 @id("issue.share.read")
 permit(
     principal is NessaIssues::Person,
@@ -86,7 +80,6 @@ when {
     (if context.share has endsAtMs then context.nowMs < context.share.endsAtMs else true)
 };
 
-// The same, to comment: the share gives comment.
 @id("issue.share.comment")
 permit(
     principal is NessaIssues::Person,

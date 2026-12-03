@@ -7,8 +7,6 @@ namespace NessaIssues {
         organization: String
     };
     entity Thread;
-    // A share that reaches an issue: the issue's own, or its project's. Its
-    // subject is a person or a team; `endsAtMs` is when it stops reaching.
     type Share = {
         subject: Owner,
         capabilities: Set<String>,
@@ -32,8 +30,6 @@ namespace NessaIssues {
         resource: Issue,
         context: {}
     };
-    // A person outside the issue's owner reading it or commenting on it
-    // through one share row, with the clock read now.
     action "readShared", "commentShared" appliesTo {
         principal: Person,
         resource: Issue,
@@ -42,7 +38,6 @@ namespace NessaIssues {
             nowMs: Long
         }
     };
-    // Sharing an issue, listing its shares or taking one away.
     action "share" appliesTo {
         principal: Person,
         resource: Issue,
