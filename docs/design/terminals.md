@@ -95,10 +95,13 @@ sequenceDiagram
 
 - Every gateway (`nessa-server`, whether on this Mac, a remote Linux box, or a
   persistent Cloud VM) supervises one `nessa-terminal-helper` for its own
-  machine. That helper builds pty-runtime on its main thread before it accepts
-  a connection, and it is the only process that links libghostty-vt. Remote
-  machines run their own `nessa-server` instead of tunneling PTYs over SSH or
-  polling workspace-sdk (`docs/adr/todo/1417-gateways-everywhere.md`).
+  machine. Shepherd keeps that process, so a restart or an upgrade of the
+  server adopts it and the shells keep running
+  (`docs/adr/done/1671-supervised-terminal-helper.md`). The helper builds
+  pty-runtime on its main thread before it accepts a connection, and it is the
+  only process that links libghostty-vt. Remote machines run their own
+  `nessa-server` instead of tunneling PTYs over SSH or polling workspace-sdk
+  (`docs/adr/todo/1417-gateways-everywhere.md`).
 - The Ghostty model is built by `scripts/terminal/ghostty.sh`, which clones
   pty-runtime at the rev the gateway pins, builds the pinned libghostty-vt
   and prints `export PTY_RUNTIME_GHOSTTY_SOURCE=…`. The helper is a separate
@@ -168,8 +171,10 @@ The state page with the TLA+ model is
   before it is sent.
 - The pane kind on the wire is `"terminal"` with no id: an agent reading the
   window sees that a pane shows a terminal, never which one or what it holds.
-- Terminals live in the gateway's memory only. A gateway restart ends them
-  and they leave the list, except a program kept by OSC 7577 (below).
+- The live list is rebuilt from the helper when the server adopts it. A
+  server restart does not end those shells and does not start their commands
+  again. A program kept by OSC 7577 (below) is a command the helper starts
+  again only after that session has actually ended.
 - Audit is the `nessa::terminal` tracing target (open, exit, close, refusals);
   input and output are never logged.
 
@@ -185,10 +190,8 @@ The state page with the TLA+ model is
 
 Closing a pane does not end the session; it only detaches that view, like
 closing a chat pane. The session row's close action, the stop icon, or the
-shell exiting ends it. A gateway restart ends every local session (a PTY
-cannot outlive its process); their rows show Exited with "Ended when Nessa
-restarted". Keeping processes alive across restarts through shepherd is a
-follow-up.
+shell exiting ends it. A server restart leaves the helper running. The next
+server takes the same sessions back. The helper's death ends them.
 
 ## Programs that come back (OSC 7577)
 

@@ -1,13 +1,16 @@
-# 1671. The terminal engine runs in one supervised helper
+# 1671. The terminal engine runs in one kept helper
 
 ## Purpose
 
-A native abort inside Ghostty currently kills `nessa-server`, and with it every
-chat, agent, and the vault. The PTY pump and the one Ghostty model per session
-move into a child process the gateway supervises, so that abort restarts only
-the terminals. The gateway keeps admission, the list, who owns the size, and
-the row frames clients already paint. [#1417](../todo/1417-gateways-everywhere.md) can
-later keep that child across a server restart. This record does not do that.
+A native abort inside Ghostty must not kill `nessa-server`. The PTY pump and
+the one Ghostty model per session run in `nessa-terminal-helper`, one process
+per gateway. That process is a Shepherd kept process, so it also outlives
+`nessa-server`: a restart or an upgrade of the server reconnects to the same
+helper, and the shells already running in it keep running. This is the
+follow-up named in
+[#1417](../todo/1417-gateways-everywhere.md): detach PTY ownership into
+Shepherd so terminals survive `nessa-server` restarts and upgrades on any
+gateway.
 
 - **Date:** 2026-12-03
 - **Status:** accepted
@@ -15,216 +18,318 @@ later keep that child across a server restart. This record does not do that.
 
 ## Context
 
-The engine in `crates/nessa-gateway/src/terminal/` runs one `terminal-{id}`
-thread per session inside the server. Each thread owns a pty-runtime session
-and one Ghostty model. Floods and a Rust panic stay on that thread.
-`libghostty-vt` is linked into the server, and an abort in the model takes the
-process with it. Dropping a pty-runtime `Session` does not kill its child
+The engine used to run one `terminal-{id}` thread per session inside the
+server. `libghostty-vt` was linked into the server, and an abort in the model
+took every chat, agent, and the vault with it. Dropping a pty-runtime
+`Session` does not kill its child
 ([#1670](https://github.com/nessalabs/nessa-agent/issues/1670)); `finish()`
-does, and a panic that skips `finish()` leaves the shell running.
+does. A panic that skips `finish()` leaves the shell running.
 
-pty-runtime already forks two Guardian processes per session. They supervise
-the shell's process group. They do not host the Ghostty model. The model the
-gateway builds with `GhosttyTerminalFactory` is the one that answers DSR and
-the other queries by writing back into the PTY. A second model that also wrote
-those replies would corrupt the program.
+pty-runtime forks two Guardian processes per session. They supervise the
+shell's process group. They do not host the Ghostty model. The model the
+helper builds is the one that answers DSR and the other queries by writing
+back into the PTY. A second model that also wrote those replies would
+corrupt the program.
 
-The server is one per machine. This change is a crash boundary, not a way to
-run more terminals.
+Shepherd (`shepherd::ServiceSupervisor`, kept processes) already keeps a
+named program running after the process that started it exits, and the next
+process adopts it when the recorded spec still matches. The tunnel runs
+`cloudflared` that way. Shepherd is a library in the server process. It is
+not a daemon of its own. The thing that survives is the helper.
+
+The server is one per machine. This change is a crash boundary and a
+lifetime boundary. It is not a way to run more terminals.
 
 ## Decision
 
 One helper process per gateway. The serving process never constructs a
 pty-runtime `Runtime` and never builds a Ghostty terminal. The helper does
-both, on its main thread, before it starts an async runtime. The helper is a
-separate binary, `nessa-terminal-helper`, and it is the only binary that
-links `libghostty-vt`. The server build does not. Packaging builds that binary
-in its own cargo invocation and places it beside `nessa`. One cargo command
+both, on its main thread, before it starts any session thread. The helper
+binary, `nessa-terminal-helper`, is the only image that links
+`libghostty-vt`. The server build does not. Packaging builds that binary in
+its own cargo invocation and places it beside `nessa`. One cargo command
 that builds both unifies features and would link the archive into `nessa`.
-The server build fails if the rustc link line for `nessa` mentions
-`libghostty-vt`. That check is on the link line, before `[profile.release]`
-strips names. A missing helper is `terminal_unavailable`, the same answer as
-a build without terminals.
+A missing helper is `terminal_unavailable`.
 
-The gateway speaks to the helper over one Unix stream socket at
-`<namespace>/terminals/helper.sock`, mode 0600. The path has to fit in
-`sockaddr_un` (100 bytes, under both the Linux and macOS limits). A longer
-path does not start the helper. Frames are a 4-byte big-endian length and a
-JSON body, at most 64 KiB. Each body carries the helper generation. The
-gateway drops a body from any other generation.
+The server composition starts one Shepherd service named `terminal-helper`,
+with `ServiceOptions::kept`, records under `<namespace>/terminals/kept`,
+owner label `nessa-gateway`. Shepherd starts it in its own session. The
+gateway does not spawn it with `Command`, and it does not record shell pids.
+Server shutdown stops supervising with `ServiceStop::Leave`: the record
+stays, the helper stays, and its shells stay. A server crash drops the
+flock with the process, which also leaves the helper running. The next
+server calls `adopt`. The same fingerprint and a live pid take that process
+back and do not spawn. A different fingerprint is Shepherd's existing rule:
+it ends the recorded process and starts a new one, which ends the
+terminals. The launch spec is therefore stable across a restart and an
+in-place upgrade:
 
-The helper is tied to the server process, and the tie is armed before the
-helper checks its parent, on the main thread, before any session exists.
-Linux blocks `SIGTERM` in every thread, calls `PR_SET_PDEATHSIG` from the
-main thread, then checks `getppid` against the pid the gateway passed. The
-main thread `sigwait`s for `SIGTERM` and is the thread that stays alive for
-the life of the helper. macOS registers `kqueue` `NOTE_EXIT` on that parent
-and then exits immediately if the parent is already gone. `NOTE_EXIT` is a
-kevent, not a signal. Either wait shuts the runtime down from that thread.
-`Runtime::shutdown` is not called from an async-signal handler. A later
-change can omit the tie and connect again to the same socket. This record
-always sets the tie, and the helper accepts one connection. The next helper
-unlinks the socket path immediately before `bind`. A failed bind is a crash,
-not a second listener.
+| Part | Value | Why it does not change |
+| --- | --- | --- |
+| Program | One path, the same one every start: the helper beside `nessa`, unless `NESSA_TERMINAL_HELPER` is set, in which case that path is the only one | The fingerprint hashes the path string, not the file bytes. Replacing the file at that path keeps the running image. Switching between the sibling path and `NESSA_TERMINAL_HELPER` is a different program |
+| Arguments | `--socket` and `<namespace>/terminals/helper.sock` only | No parent pid, no generation, no build id |
+| Environment | Cleared | The server's environment is not the spec. A shell is still a login shell and inherits that cleared environment; its profile supplies `PATH`, and `TERM` is set on the command, as it is today |
+| Directory | The namespace's terminals directory | Stable for the machine |
+| Graceful signal | Shepherd's default, `SIGTERM`. The gateway does not set one | The fingerprint hashes it. Setting one, or changing it, is a different program |
+| Revision | None | A build id here would end the terminals on every upgrade |
 
-Cedar, the list, and the size owner stay in the hub. The hub sends `Resize`
-when the size owner's fit is applied, including a later change of that same
-owner's box. The helper applies `Resize` and does not decide who owns the
-size. Clients still receive `terminal.output` row frames. Raw PTY bytes do
-not cross the gateway.
+The helper's stdout and stderr append to `<namespace>/terminals/helper.log`.
+The log path is not part of the fingerprint.
+
+While this server holds the kept record, a second server does not start a
+second helper. `adopt` waits out a brief hold and then returns busy. The
+service treats that as a failed start and retries with its backoff. It does
+not spawn. Opens fail `Unavailable` until a start is holding the record.
+One name, one process.
+
+The helper listens on `<namespace>/terminals/helper.sock`, mode 0600. The
+path has to fit in `sockaddr_un` (100 bytes). A longer path does not start
+the helper. The helper binds, and it unlinks that path immediately before
+`bind`, only inside the process that is starting fresh. `Service::launch`
+does not unlink. The gateway only connects. It does not unlink a socket a
+live helper holds. Frames are a 4-byte
+big-endian length and a JSON body, at most 64 KiB. The helper chooses one
+generation when it starts and sends it in `Ready`. The generation is not in
+the launch spec. The gateway accepts that generation for the connection and
+drops any other. After the connection drops, the helper accepts one new
+connection. A second connection while one is open is closed. The peer uid
+has to be the helper's user.
+
+Cedar, the list, and the size owner stay in the hub. Rebuilding the list
+from a helper the server just adopted is the server recovering its own
+rows. It is not a person opening a terminal, and it does not send `Open`.
+A person's open still goes through Cedar. The hub sends `Resize` when the
+size owner's fit is applied, including a later change of that same owner's
+box. After an adopt, no view is attached, so nobody owns the size until a
+view attaches. The helper applies `Resize` and does not decide who owns
+the size. Clients still receive `terminal.output` row frames. Raw PTY
+bytes do not cross the gateway.
+
+On connect the helper sends `Ready`, then one inventory of the sessions it
+still has. Each row carries the owner (organization and principal), the
+list fields the hub shows, the size, program status, and an exit if the
+program has already exited. The gateway replaces its list with those rows,
+under that owner, same ids. It does not spawn. `resume_saved` runs only
+after that replacement. It may open only an id the inventory does not
+contain, and only when that id's program is not already recorded as
+exited. `Open` for an id the helper still has is refused: nothing is
+spawned, and the existing session is not finished.
+
+An inventory row whose program has already exited is the program-exit row.
+The gateway is not freezing, so it drops that id's OSC 7577 record and does
+not start the program. A later helper death then finds nothing to start
+again. A running row is skipped by `resume_saved` and is not started beside
+the shell the helper still has. An id in neither place is a session that
+ended without an inventory exit, and the existing resume rules may start
+that program.
+
+Server shutdown still freezes the resume store so a shutdown is not the
+person ending a program. It does not end the helper's sessions. The server
+closes its socket first. The helper goes back to `accept`. Only then does
+the server `Leave` the kept record. A connection the helper refuses because
+one is already open is not ready yet: `ready` returns nothing and Shepherd
+polls again until `Ready` or the process is gone. It is not a readiness
+error, so Shepherd does not terminate the process it just adopted.
+`ready_within` stays Shepherd's 30 s default, which covers an old server
+that has not closed yet. The poll expiring, or a readiness error, still
+ends that process; that is a helper that never accepts, which is the crash
+path.
+
+Attaching a view asks the helper for a full frame from the model that has
+been feeding that PTY the whole time. That model is the one that was
+already running.
 
 The OSC 7501 scanner and the one Ghostty model sit on the same helper
-session thread, which is where they sit today. The scanner alone writes the
-7501 probe reply, and only that Ghostty model writes DSR and the other
-terminal replies, both into the PTY before anything else is written. The
-gateway receives program-status and resume events. It does not write PTY
-bytes.
+session thread. The scanner alone writes the 7501 probe reply, and only
+that Ghostty model writes DSR and the other terminal replies, both into
+the PTY before anything else is written. The gateway receives
+program-status and resume events. It does not write PTY bytes. Adoption
+does not build a second model and does not move the model into the gateway.
 
 The drive loop keeps its 16 ms cadence and its 48 KiB frame split. One
 writer thread owns the socket and never writes a second length prefix until
 the current body is fully written. Each view has at most one unsent batch.
 A newer tick leaves that batch in place and sends a full frame on the next
-turn; it does not block the pump. Each piece is its own IPC body, and the
-piece is embedded as raw JSON, so a 48 KiB frame is not escaped a second
-time and stays under the 64 KiB body. The gateway reads without waiting on
-a view queue and `try_send`s as it does today. A failed `try_send` of a live
-frame sends `saturated` for that view. The pump does not wait for it. When
-the helper dies, the hub list is the ended state: that watch is delivered
-ahead of the frame queue, and the `Error` and `Exit` frames are `try_send`s
-that do not stall the steward. A command write that does not finish in 2
-seconds marks the helper dead and the steward kills it. `Open`, `Close`,
-and `Shutdown` are not dropped when the live-command queue is full. An open
-that gets no answer is closed. The helper reads commands in order, so that
-close is applied after the spawn it belongs to. A spawn the helper refused
-is not closed, and does not suppress a later open of the same id.
+turn; it does not block the pump. Each piece is its own IPC body, embedded
+as JSON, so a 48 KiB frame is not escaped a second time and stays under the
+64 KiB body. The gateway reads without waiting on a view queue and
+`try_send`s. A failed `try_send` of a live frame sends `saturated` for that
+view. The pump does not wait for it. When the socket is gone, the session
+thread still reads the PTY and feeds that same model, and it drops the
+frame instead of blocking. A program blocked on a full PTY proceeds. The
+helper does not spool frames to disk while the gateway is away. A command
+write that does not finish in 2 seconds, on a connection the helper is
+supposed to be reading, marks the helper dead and the process is signalled.
+That is the crash path. `Open`, `Close`, and a shutdown of one session are
+not dropped when the live-command queue is full. An open that gets no
+answer is closed only while this server stays connected and gives up on
+that open. A server exit does not send that close, answered or not. The
+shell stays in the helper and is in the next inventory. The helper reads
+commands in order, so a close this server did send is applied after the
+spawn it belongs to. A spawn the helper refused is not closed, and does
+not suppress a later open of the same id. `Open` of an id the helper
+already has is refused without finishing that session.
 
 A panic in one session's drive is caught. The catch tells the hub the
 session ended and sends `Error` and `Exit`, then `finish()` cancels that
-shell ([#1670](https://github.com/nessalabs/nessa-agent/issues/1670)). A drop
-guard runs `finish()` if the notify itself unwinds. The helper stays up.
-`panic = abort`, or a native abort, skips both and kills the helper. That is
-the crash path below, not the guard.
+shell ([#1670](https://github.com/nessalabs/nessa-agent/issues/1670)). A
+drop guard runs `finish()` if the notify itself unwinds. The helper stays
+up. `panic = abort`, or a native abort, skips both and kills the helper.
+That is the crash path below.
 
 Guardian is the only killer of a shell. The gateway does not record a
-process id in order to signal it, and it does not `waitpid` a shell. A
-reported id can be reused as soon as Guardian reaps it, so a later
-`SIGKILL` from the gateway would hit a different process. `spawn` returns
-only after Guardian is linked, including when the open message has not
-reached the gateway yet. The gateway marks the session ended and pushes
-`Error` and `Exit`. The new helper does not adopt the old shell. A shell
-Guardian has not finished sweeping is still Guardian's.
+process id in order to signal it, and it does not `waitpid` a shell.
+`spawn` returns only after Guardian is linked, including when the open
+message has not reached the gateway yet. Helper death marks the session
+ended and pushes `Error` and `Exit` when a gateway is connected to see
+them. The hub list is that ended state: the list watch is delivered ahead
+of the frame queue, and those frames are `try_send`s. Shepherd then starts
+a new helper. The new helper's inventory is empty. It does not adopt the
+old shell. A shell Guardian has not finished sweeping is still Guardian's.
 
-The first crash restarts immediately. A helper that dies again before it is
-ready backs off, and opens fail `Unavailable` until one is ready. Shutdown
-sends `Shutdown`, waits the existing 5 s close grace, then signals the
-helper process only. It does not signal shells. The follow-up that keeps
-terminals across a server restart omits this tie and this kill, and rebuilds
-the hub's list from the helper. It does not have a pid list to delete.
+The first crash while the server is up waits Shepherd's first restart
+delay, one second, then starts a new helper. A helper that
+dies again before it is ready backs off, and opens fail `Unavailable` until
+one is ready. If the helper dies while the server is away, nothing is
+supervising until the next server. Guardian still sweeps, because the
+helper's death is what releases it. The next server finds no live process,
+drops the stale record, and starts a new helper. No view was connected, and
+the list starts empty.
+
+Server shutdown does not send a shutdown that exits the helper, and it does
+not signal the helper. Under systemd's default `KillMode=control-group`,
+restarting the server's unit can still end the helper with the unit, the
+same limit the tunnel's kept `cloudflared` has. A server that exits on its
+own does not.
 
 ## States
 
-The helper and a session move on their own. A shell the helper has lost is
-Guardian's until Guardian sweeps it. The next helper does not adopt it.
+The helper, the server process, and a session move on their own. A shell
+the helper has lost is Guardian's until Guardian sweeps it. The next helper
+does not adopt it. A server exit is not that loss.
 
 | Helper | Meaning | Leaves when |
 | --- | --- | --- |
-| Starting | Process spawned, socket not ready | `Ready`, or the process exits (Crashed) |
-| Ready | Serving this generation | Process exit or a broken socket (Crashed), or gateway `Shutdown` (Stopping) |
-| Crashed | Process is gone. Its sessions are ended. A shell Guardian has not swept is still owed to that Guardian | Views are told (Restarting). The owed shell does not block the next helper |
-| Restarting | Backoff, then one new process. The socket path is unlinked before `bind` | The new process is Starting. The previous generation's messages are ignored. A failed bind is Crashed |
-| Stopping | `Shutdown` sent. The helper process may still be alive | The helper has exited (Stopped), or the 5 s grace fired and the helper process was signalled |
-| Stopped | Gateway shutdown. No restart | The helper process is gone. An unswept shell is still Guardian's, not the gateway's |
+| Starting | This server spawned it, or is waiting for `Ready` on a process it just spawned. Socket not ready | `Ready`, or the process exits (Crashed) |
+| Ready | This server is connected to this generation | The server leaves (Detached), or the process exits or the socket breaks because the process is gone (Crashed) |
+| Detached | The server is gone. The same process is still reading every PTY into the same model | The next server connects and takes the inventory (Ready), or the process exits (Crashed) |
+| Crashed | The process is gone. A connected server has ended its sessions and told their views. A shell Guardian has not swept is still owed to that Guardian | The server is up and the views are told (Restarting). The owed shell does not block the next helper. A server that was away starts a new helper later and shows no row |
+| Restarting | This server is in backoff, then one new process. The helper unlinks the socket before `bind` | The new process is Starting. The previous generation's messages are ignored. A failed bind is Crashed |
+
+| Server | Meaning | Leaves when |
+| --- | --- | --- |
+| Down | Not running. A Detached helper is not its child | Boot, when no helper is alive, or Adopt, when one is |
+| Up | Holding the kept record, or starting the service that will | Leave on shutdown, or the process is gone |
 
 | Session | Meaning | Leaves when |
 | --- | --- | --- |
-| Starting | Open sent. The shell may already exist. Guardian is already linked | `Opened` (Running), start failure (ended), or helper death (ended) |
-| Running | One Ghostty model and the 7501 scanner, both in the helper | The program exits, the person closes it, a caught panic finishes it, or the helper dies |
-| Ended | Row shows an end. Views were sent `Error` and `Exit` | The person opens a new terminal, which is a new session. The old shell is not adopted |
+| Starting | `Open` sent. The shell may already exist. Guardian is already linked | `Opened` (Running), start failure (ended), or helper death (ended) |
+| Running | One Ghostty model and the 7501 scanner, both in the helper. Survives the server leaving | The program exits, the person closes it, a caught panic finishes it, or the helper dies |
+| Ended | A connected server showed an end. Views were sent `Error` and `Exit` | The person opens a new terminal, which is a new session. The old shell is not adopted |
 
 | Row | State | Event | Next | What is true after |
 | --- | --- | --- | --- | --- |
-| H1 | Starting | `Ready` | Ready | Opens are admitted to this generation |
-| H2 | Ready | Open | Session Starting | The model and the 7501 scanner are created only in the helper |
-| H3 | Session Starting | `Opened` | Running | The gateway does not keep the process id to signal it. Only this thread writes query replies |
-| H4 | Running | Input, resize, history, a second view | Running | `Resize` is sent for the size owner's fit, including a later box change. Frames stay row frames, 16 ms / 48 KiB |
-| H5 | Running | View queue cannot take the batch, or the socket would block | Running | That view's unsent batch is replaced by a full redraw. `saturated` is sent only when `try_send` fails. The pump does not block. Other views still move |
-| H6 | Running | Program exits | Ended | Views get `Exit`. Guardian reaps the shell. Resume record dropped unless the gateway is freezing |
-| H7 | Running | Caught panic in `drive` | Ended | Hub is told, views get `Error` and `Exit`, then `finish()` runs. Helper stays Ready |
-| H8 | Ready, session Running | Helper `SIGKILL` or abort | Crashed, session Ended | Views get `Error` and `Exit`. Gateway process stays up. Guardian sweeps. The gateway signals no shell |
-| H9 | Crashed, views told | Restart | Restarting, then Starting | Unlink, then bind. New generation. Old frames ignored. Old shells are not adopted |
-| H10 | Ready | Helper dies again before `Ready` | Crashed, backoff | Opens are `Unavailable` until a later `Ready` |
-| H11 | Starting, open message in flight | Helper dies | Ended | Guardian was linked before `spawn` returned. The gateway has no id, and it does not need one |
-| H12 | Any live helper | Gateway shutdown | Stopping, then Stopped | `Shutdown`, then the 5 s grace, then the helper process only is signalled |
-| H13 | Stopped, or a new server process | Connect to a leftover socket | Refused by this record | The tie has killed the helper. Surviving a server restart is not implemented |
-| H14 | Running | One encoded frame exceeds 64 KiB | Ended | That session fails with the screen-failure path. The writer is not wedged |
+| H1 | Server up, no live helper | Spawn | Starting | Shepherd's record matches the stable spec. The helper binds the socket |
+| H2 | Starting | `Ready` and an empty inventory | Ready | Opens are admitted to this generation |
+| H3 | Ready | `Open` | Session Starting | The model and the 7501 scanner are created only in the helper. Cedar already allowed the person |
+| H4 | Session Starting | `Opened` | Running | The gateway does not keep the process id. Only this thread writes query replies |
+| H5 | Running | Input, resize, history, a second view | Running | `Resize` is sent for the size owner's fit, including a later box change. Frames stay row frames, 16 ms / 48 KiB |
+| H6 | Running | View queue cannot take the batch, or the socket would block | Running | That view's unsent batch stays. The next tick sends a full frame. `saturated` is sent only when `try_send` fails. The pump does not block |
+| H7 | Running | Program exits | Ended | Views get `Exit`. Guardian reaps the shell. A resume record is dropped unless the gateway is freezing |
+| H8 | Running | Caught panic in `drive` | Ended | Hub is told, views get `Error` and `Exit`, then `finish()` runs. Helper stays Ready |
+| H9 | Ready, session Running | Helper `SIGKILL` or abort | Crashed, session Ended | The list watch is the ended state a view is guaranteed. `Error` and `Exit` are `try_send`s and may be dropped. The server stays up. Guardian sweeps. The gateway signals no shell. The next helper's inventory is empty |
+| H10 | Crashed, views told, server up | Restart | Restarting, then Starting | One second, then a new generation. Old frames ignored. Old shells are not adopted |
+| H11 | Ready | Helper dies again before `Ready` | Crashed, backoff | Opens are `Unavailable` until a later `Ready` |
+| H12 | Starting, open in flight | Helper dies | Ended | Guardian was linked before `spawn` returned. The gateway has no shell id |
+| H13 | Ready, or Starting with an unanswered `Open` | Server exits or is upgraded | Detached, same session | The socket is closed first. No `Close`, including for an `Open` that has not been answered. The helper accepts again. Then `Leave`. No signal to the helper. The same model keeps reading the PTY. The shell is the same process |
+| H14 | Detached, session Running | Next server starts | Ready, same session | `adopt` takes the pid. A refused connection is not ready yet and is polled, not a reason to terminate. `Ready` carries the same generation. The inventory restores the list under the same owner. `resume_saved` runs after that and skips a running id. `Open` of that id is refused and does not finish it. No second shell, no second model. A later attach gets a full frame |
+| H15 | Detached | Helper dies | Crashed, no row | Guardian sweeps. The next server starts a new helper. Nothing was connected to paint an ended row |
+| H16 | Ready | A second server starts | Ready | The kept name is busy. The second server does not spawn |
+| H17 | Running | One encoded frame exceeds 64 KiB | Ended | That session fails. The writer is not wedged |
+| H18 | Detached or Ready | A program writes more than the PTY buffer while no client is reading | Same state | The helper is still reading, so the write completes |
+| H19 | Detached, program then exits | Next server's inventory | Ended, resume record dropped | The row carries the exit. The gateway drops the OSC 7577 record and does not start the program. `resume_saved` does not skip it as if it were still running |
 
 ## Invariants
 
 | Guarantee | Enforcer |
 | --- | --- |
-| The serving process does not construct a runtime or a Ghostty terminal. | `Runtime::new` and `GhosttyTerminalFactory` exist only in the helper crate. The server link line must not mention `libghostty-vt`. |
-| One helper process per gateway, one generation accepted. | The supervisor kills the previous helper before it spawns the next. Bodies with another generation are dropped. The socket is unlinked only after that exit, immediately before `bind`. |
-| The 7501 scanner and one Ghostty model per session are the only PTY writers of query replies, and both are in the helper. | They share the session thread. The gateway's socket writes are input, resize, and close. |
-| A full view or a full socket does not stall the pump or another view. | One writer thread. One unsent batch per view, replaced by a full redraw. `saturated` does not block the pump. |
-| Helper death ends its sessions and tells views. Shells stay Guardian's. | Supervisor calls the hub's ended path and pushes `Error` and `Exit`. It has no shell pid to signal. |
-| A caught panic finishes that session in the hub and cancels its shell. An abort is the crash row, not the guard. | Catch notifies, then `finish()`. The drop guard covers an unwind of the notify. `panic = abort` kills the helper. [#1670](https://github.com/nessalabs/nessa-agent/issues/1670). |
-| Gateway shutdown does not leave the helper running, and does not signal shells. | Parent-death tie armed before the parent check, plus `Shutdown`, the grace, and a signal to the helper process only. |
+| The serving process does not construct a runtime or a Ghostty terminal. | `Runtime::new` and `GhosttyTerminalFactory` exist only in the helper binary. The server resolve does not enable pty-runtime's `ghostty` feature. |
+| One helper process per gateway, one generation accepted for that process. | One kept name. A second server gets busy and does not spawn. Bodies with another generation are dropped. A new process picks a new generation. |
+| A server exit does not kill the helper or its shells, and the next server does not start those shells again. | The socket closes before `Leave`, and `Leave` sends no `Close`. The launch spec has no parent pid. A refused connection is not a readiness error. `resume_saved` runs after the inventory and opens only an id that is absent and not already exited. `Open` of a live id is refused and does not finish it. |
+| While the server is gone, the helper keeps reading every PTY into the same model. | The session thread does not wait on the socket. Frames are dropped. The model is not rebuilt. |
+| The 7501 scanner and one Ghostty model per session are the only PTY writers of query replies, and both are in the helper. | They share the session thread. The gateway's socket writes are input, resize, and close. Adopt does not construct a model. |
+| A full view or a full socket does not stall the pump or another view. | One writer thread. One unsent batch per view. `saturated` does not block the pump. A missing socket drops the frame. |
+| Helper death ends its sessions and tells views that are connected. Shells stay Guardian's. | The hub's ended path and `Error` and `Exit`. No shell pid in the gateway. The replacement inventory is empty. |
+| A caught panic finishes that session and cancels its shell. An abort is the crash row. | Catch notifies, then `finish()`. `panic = abort` kills the helper. [#1670](https://github.com/nessalabs/nessa-agent/issues/1670). |
+| The launch spec is the same after a restart or an in-place upgrade. | Fingerprint inputs are the one program path, `--socket`, the socket path, a cleared environment, the terminals directory, and the default graceful signal. |
 
 The state model is
 [the terminal helper](../../state/services/desktop/workspace/terminal-helper.md).
-It checks one helper and one session. It does not check the frame budget,
-Cedar, or the size owner; those stay where they are and already have their
-own checks.
+It checks one helper and one session, including a server that leaves and a
+server that adopts. It does not check the frame budget, Cedar, or the size
+owner.
 
 ## Alternatives considered
 
 - **Keep the in-process threads.** A Rust panic is already confined to one
-  session. A Ghostty abort is not. The threads stay the right shape for a
-  panic and the wrong shape for a native abort, which is the failure this
-  issue exists for.
-- **One helper per session.** A native abort would then take one terminal
-  instead of all of them. It costs a process, a runtime, and a Ghostty link
+  session. A Ghostty abort is not, and a server restart takes the PTY with
+  the server. The threads stay the wrong shape for both failures.
+- **One helper per session, each kept by Shepherd.** A native abort would
+  then take one terminal. It costs a process, a runtime, and a Ghostty link
   per terminal, on top of the two Guardian processes pty-runtime already
-  starts for that session. The server is one per machine, and the goal is to
-  keep the server up, not to keep the other terminals up through a library
-  abort. One shared helper is the smaller machine.
-- **One shared helper.** This is the decision. The cost is that one native
-  abort ends every terminal on that gateway together. They come back only as
-  new sessions, on the replacement helper.
+  starts, plus a kept record each. The server is one per machine. One shared
+  helper is the smaller machine. The cost is that one native abort ends
+  every terminal on that gateway together.
+- **One shared helper, tied to the server with a parent-death signal.** This
+  is the crash boundary without the lifetime. A restart or an upgrade kills
+  the helper, which is the failure [#1417](../todo/1417-gateways-everywhere.md)
+  names. The socket and the generation would let a later change remove the
+  tie, but the tie is what makes the shells die, so this record does not set
+  it.
 - **Reuse pty-runtime's Guardian helpers as the crash boundary.** Guardian
-  supervises the shell's process group. It does not load Ghostty. The model
-  would still run in `nessa-server`, and an abort there would still kill the
-  server. Guardian stays the shell's supervisor inside the helper.
+  supervises the shell's process group. It does not load Ghostty, and it is
+  not a process Shepherd can adopt as the terminal service. The model would
+  still die with the server.
+- **A long-lived supervisor daemon that owns the helper.** Shepherd is not a
+  daemon. The tunnel already uses the library for this shape. A second
+  always-on process would be another thing to install, supervise, and
+  upgrade, to get a record and an adopt the library already provides.
+- **One shared kept helper.** This is the decision.
 
 ## Consequences
 
 A Ghostty abort drops every terminal on that gateway at once. The server
 stays up, and a new terminal can be opened once the replacement helper is
-ready. Keystrokes cross a socket; the 16 ms frame cadence still dominates
-output. The hop is measured against an in-process channel in the helper's
-tests.
+ready. A server restart or an in-place upgrade does not. Keystrokes cross a
+socket; the 16 ms frame cadence still dominates output. The hop is measured
+against an in-process channel.
 
-The socket path, the generation, and the fact that the helper already owns
-the runtime are what a follow-up needs in order to keep terminals across a
-server restart. The gateway keeps no shell pid to signal, so that follow-up
-deletes the parent-death tie and the shutdown kill of the helper, and
-rebuilds the list from the helper. It does not have to move the PTY again.
+An upgrade that changes the helper's path, arguments, environment, or
+directory ends the terminals, because Shepherd treats that as a different
+program. The spec above is how an ordinary upgrade avoids that. systemd's
+`KillMode=control-group` can still end the helper with the unit.
 
-macOS has no `PR_SET_PDEATHSIG`. The parent watch is `kqueue`, and it is not
-executed by the Linux tests. The socket path limit is the same shape on both.
-pty-runtime still has no qualified macOS x86_64 or Linux arm64 run of its own.
+A helper that dies while the server is also down leaves no ended row. The
+shells are swept, and the next server starts empty.
+
+macOS is a supported kept-process target in Shepherd, and this environment
+does not run it. The socket path limit and the peer-uid check have the same
+shape on both. pty-runtime still has no qualified macOS x86_64 or Linux
+arm64 run of its own.
 
 Builds that enable terminals must produce `nessa-terminal-helper` in a
 separate cargo invocation. One invocation that builds the server and the
-helper together unifies features and links Ghostty into `nessa`. The link
-line of `nessa` is what refuses that, not a symbol table read after strip.
+helper together unifies features and links Ghostty into `nessa`.
 
 ## Review brief
 
-Review the decision, the state table, and
-`docs/state/tla/services/desktop/workspace/TerminalHelper.tla` against
-`origin/main`. No engine code has moved. Intended behavior is the table
-above. Scope is this boundary only: do not review the existing size-owner
-rules except where a helper message would create a second owner. Try to
-falsify one helper, one model, no unowned shell, views told on helper death,
-and a gateway that does not die with the helper.
+Review this decision, the state table, and
+`docs/state/tla/services/desktop/workspace/TerminalHelper.tla` against the
+helper that is already in the tree. That code still ties the helper to the
+server and kills it on shutdown. Intended behavior is the table above. Try
+to falsify: one helper, one model, a server exit that leaves the shells
+running, an adopt that does not spawn and does not rebuild the model, a
+helper that keeps reading the PTY while the server is gone, no unowned
+shell after helper death, and a launch spec that stays the same across a
+restart. Do not review the size-owner rules except where a reconnect would
+create a second owner or a second model.

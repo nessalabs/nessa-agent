@@ -424,8 +424,8 @@ export const probes = [
     expectedRules: ["ShellOwned"],
     mutate: (spec) =>
       spec.replace(
-        'helper\' = "restarting"\n  /\\ UNCHANGED <<session, shell, owed, viewTold, model, reply, epoch>>',
-        'helper\' = "restarting"\n  /\\ shell\' = "live"\n  /\\ UNCHANGED <<session, owed, viewTold, model, reply, epoch>>',
+        'helper\' = "restarting"\n  /\\ UNCHANGED <<gateway, session, shell, owed, viewTold, model, reply, epoch, kept>>',
+        'helper\' = "restarting"\n  /\\ shell\' = "live"\n  /\\ UNCHANGED <<gateway, session, owed, viewTold, model, reply, epoch, kept>>',
       ),
   },
   {
@@ -434,8 +434,8 @@ export const probes = [
     expectedRules: ["ModelInHelper"],
     mutate: (spec) =>
       spec.replace(
-        '/\\ shell\' = "none"\n  /\\ model\' = 0\n  /\\ reply\' = "none"\n  /\\ session\' = IF session \\in {"starting", "running"} THEN "ended" ELSE session\n  /\\ viewTold\' = IF session \\in {"starting", "running"} THEN TRUE ELSE viewTold\n  /\\ UNCHANGED epoch',
-        '/\\ shell\' = "none"\n  /\\ UNCHANGED <<model, reply>>\n  /\\ session\' = IF session \\in {"starting", "running"} THEN "ended" ELSE session\n  /\\ viewTold\' = IF session \\in {"starting", "running"} THEN TRUE ELSE viewTold\n  /\\ UNCHANGED epoch',
+        "/\\ shell' = \"none\"\n  /\\ model' = 0\n  /\\ reply' = \"none\"\n  /\\ kept' = FALSE",
+        "/\\ shell' = \"none\"\n  /\\ kept' = FALSE\n  /\\ UNCHANGED <<model, reply>>",
       ),
   },
   {
@@ -444,8 +444,28 @@ export const probes = [
     expectedRules: ["ViewToldBeforeReady"],
     mutate: (spec) =>
       spec.replace(
-        'helper\' = "crashed"\n  /\\ owed\' = (owed \\/ shell = "live")\n  /\\ shell\' = "none"\n  /\\ model\' = 0\n  /\\ reply\' = "none"\n  /\\ session\' = IF session \\in {"starting", "running"} THEN "ended" ELSE session\n  /\\ viewTold\' = IF session \\in {"starting", "running"} THEN TRUE ELSE viewTold',
-        'helper\' = "crashed"\n  /\\ owed\' = (owed \\/ shell = "live")\n  /\\ shell\' = "none"\n  /\\ model\' = 0\n  /\\ reply\' = "none"\n  /\\ session\' = IF session \\in {"starting", "running"} THEN "ended" ELSE session\n  /\\ UNCHANGED viewTold',
+        '/\\ viewTold\' = IF gateway = "up" /\\ session \\in {"starting", "running"} THEN TRUE ELSE viewTold',
+        "/\\ UNCHANGED viewTold",
+      ),
+  },
+  {
+    document: "desktop-terminal-helper",
+    name: "A server exit ends the shell the helper still owns",
+    expectedRules: ["KeptMeansAlive"],
+    mutate: (spec) =>
+      spec.replace(
+        '/\\ helper\' = "detached"\n  /\\ UNCHANGED <<session, shell, owed, viewTold, model, reply, epoch, kept>>',
+        '/\\ helper\' = "detached"\n  /\\ shell\' = "none"\n  /\\ model\' = 0\n  /\\ UNCHANGED <<session, owed, viewTold, reply, epoch, kept>>',
+      ),
+  },
+  {
+    document: "desktop-terminal-helper",
+    name: "Adopting the helper rebuilds its Ghostty model",
+    expectedRules: ["KeptMeansAlive"],
+    mutate: (spec) =>
+      spec.replace(
+        '/\\ helper\' = "ready"\n  /\\ UNCHANGED <<session, shell, owed, viewTold, model, reply, epoch, kept>>',
+        '/\\ helper\' = "ready"\n  /\\ shell\' = "none"\n  /\\ model\' = 0\n  /\\ reply\' = "none"\n  /\\ UNCHANGED <<session, owed, viewTold, epoch, kept>>',
       ),
   },
 ]

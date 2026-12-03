@@ -4,7 +4,7 @@ title: Supervised terminal helper
 kind: statechart
 status: proposed
 sourceRevision: "1af04843dd212154d1cb7a3418bab35eb80772a8"
-summary: One helper process owns the PTY pump and the Ghostty model. The gateway restarts that process without dying with it.
+summary: One kept helper owns the PTY pump and the Ghostty model. A server restart adopts that process instead of ending its shells.
 parent: desktop-workspace
 sources:
   - docs/adr/done/1671-supervised-terminal-helper.md
@@ -17,30 +17,30 @@ model:
 
 # Supervised terminal helper
 
-A terminal's shell and its Ghostty model run in one child of the gateway, not in `nessa-server`. The gateway still decides who may open a terminal, keeps the list, and decides which view owns the size. The child is the only place a Ghostty model is built, and the only place query replies are written back into the PTY.
+A terminal's shell and its Ghostty model run in one helper process, not in `nessa-server`. Shepherd keeps that process, so a server exit leaves it running and the next server adopts it. The gateway still decides who may open a terminal, keeps the list, and decides which view owns the size. The helper is the only place a Ghostty model is built, and the only place query replies are written back into the PTY.
 
 The ordering table is [ADR 1671](../../../../adr/done/1671-supervised-terminal-helper.md#states). This page is the helper and one session. Frame cadence, Cedar, and which view owns the size stay in their own owners.
+
+`sourceRevision` is the helper split before adoption. That revision still ties the helper to the server. The detached and adopt rows are this decision and are not in that revision.
 
 ```mermaid
 stateDiagram-v2
     [*] --> Down
-    Down --> Starting: Gateway spawns the helper
+    Down --> Starting: Server is up and no helper is alive
     Starting --> Ready: Helper accepts the generation
-    Ready --> Crashed: Process abort or lost socket
+    Ready --> Detached: Server leaves
+    Detached --> Ready: Next server adopts the same process
+    Ready --> Crashed: Process abort or the process is gone
+    Detached --> Crashed: Process abort while the server is away
     Starting --> Crashed: Process exits before ready
-    Crashed --> Restarting: Views told
-    Restarting --> Starting: Unlink, then spawn the next generation
-    Starting --> Stopping: Gateway shutdown
-    Ready --> Stopping: Gateway shutdown
-    Crashed --> Stopping: Gateway shutdown
-    Restarting --> Stopping: Gateway shutdown
-    Stopping --> Stopped: Helper process has exited
+    Crashed --> Restarting: Server is up and views are told
+    Restarting --> Starting: New process, empty inventory
 ```
 
-While the helper is ready, a session moves from absent to starting to running, and from running to ended when the program exits or a caught panic finishes that session only. A crash ends a starting or running session and tells its view. The shell stays with Guardian until Guardian sweeps it. The next helper does not wait for that sweep and does not adopt the shell.
+While the helper is ready or detached, a session moves from absent to starting to running, and from running to ended when the program exits or a caught panic finishes that session only. Leave and adopt do not change the session. A crash while the server is connected ends a starting or running session and tells its view. A crash while the server is away ends the shell with Guardian and leaves no row. The next helper does not wait for that sweep and does not adopt the shell.
 
 ## Model coverage
 
-One helper and one session. The model allows Guardian to still own a shell after the helper has died, including while the next helper starts. It checks that the Ghostty model exists only while that helper process does, that a stopped gateway has no session shell and no model, that an owed shell is not the next session's shell, and that a view of an ended session has been told before the replacement helper is ready.
+One helper and one session. The model allows Guardian to still own a shell after the helper has died, including while the next helper starts. It checks that the Ghostty model exists only while that helper process does, that a detached helper still has the same shell and the same model, that leave and adopt do not clear a session the server has seen running, that an owed shell is not the next session's shell, and that a view of a session ended while the server was up has been told before the replacement helper is ready.
 
-Not modelled: more than one session, the 16 ms and 48 KiB frame budgets, Cedar, the size owner, socket framing, and keeping the helper alive across a gateway restart. That survival is a later change. Safety only. No progress claim. The Linux tests of the helper are the execution evidence; this model is not.
+Not modelled: more than one session, the 16 ms and 48 KiB frame budgets, Cedar, the size owner, socket framing, a second server that finds the kept name busy, and OSC 7577 skipping an id the inventory already has. Safety only. No progress claim. The Linux tests of the helper are the execution evidence; this model is not.
