@@ -61,29 +61,46 @@ struct Record {
 }
 
 struct Link {
-    outbox: Mutex<Option<Arc<Outbox>>>,
+    slot: Mutex<LinkSlot>,
+}
+
+struct LinkSlot {
+    outbox: Option<Arc<Outbox>>,
+    pending: Vec<HelperMessage>,
 }
 
 impl Link {
     fn set(&self, outbox: Arc<Outbox>) {
-        *self
-            .outbox
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner()) = Some(outbox);
+        let pending = {
+            let mut slot = self
+                .slot
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner());
+            slot.outbox = Some(Arc::clone(&outbox));
+            std::mem::take(&mut slot.pending)
+        };
+        for message in pending {
+            outbox.push(Item::Control(message));
+        }
     }
 
     fn clear(&self) {
-        *self
-            .outbox
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner()) = None;
-    }
-
-    fn get(&self) -> Option<Arc<Outbox>> {
-        self.outbox
+        self.slot
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner())
-            .clone()
+            .outbox = None;
+    }
+
+    fn send(&self, message: HelperMessage) {
+        let mut slot = self
+            .slot
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        if let Some(outbox) = &slot.outbox {
+            outbox.push(Item::Control(message));
+        } else {
+            slot.pending.push(message);
+        }
     }
 }
 
@@ -94,9 +111,7 @@ struct HelperEvents {
 
 impl HelperEvents {
     fn send(&self, message: HelperMessage) {
-        if let Some(outbox) = self.link.get() {
-            outbox.push(Item::Control(message));
-        }
+        self.link.send(message);
     }
 }
 
@@ -131,6 +146,20 @@ impl EngineEvents for HelperEvents {
         });
     }
 
+    fn thread_ended(&self, terminal: &str) {
+        if let Some(record) = self
+            .records
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .get_mut(terminal)
+        {
+            record.life = SessionLife::Exited { status: None };
+        }
+        self.send(HelperMessage::ThreadEnded {
+            id: terminal.to_owned(),
+        });
+    }
+
     fn processes(&self) -> Arc<dyn Processes> {
         Arc::new(SystemProcesses)
     }
@@ -159,7 +188,10 @@ pub fn engine_main() {
     };
     let records = Arc::new(Mutex::new(HashMap::new()));
     let link = Arc::new(Link {
-        outbox: Mutex::new(None),
+        slot: Mutex::new(LinkSlot {
+            outbox: None,
+            pending: Vec::new(),
+        }),
     });
     serve(listener, engine, generation, records, link);
     runtime.shutdown();

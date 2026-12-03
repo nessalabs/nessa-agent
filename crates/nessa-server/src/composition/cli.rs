@@ -2,7 +2,7 @@
 use super::local_auth::SystemClock;
 use crate::{
     cli::{
-        application::{invoke, issue_token, refusal_body, Gateway},
+        application::{invoke, issue_token, refusal_body, web_link, Gateway},
         infrastructure::{serve_mcp, LocalGateway},
     },
     core::{local_timings, RunError},
@@ -31,6 +31,51 @@ pub(super) fn call(
         .map_err(|_| failure("call --params must be one JSON value"))?;
     let mut gateway = connect(credential_file, ProductCaller::CLI)?;
     finish(invoke(&mut gateway, method, params))
+}
+
+pub(super) fn print_web_link(credential_file: Option<PathBuf>) -> Result<(), RunError> {
+    let link = sign_in_link(credential_file)?;
+    writeln!(io::stdout(), "{link}").map_err(|_| failure("web link output failed"))
+}
+
+pub(super) fn sign_in_link(credential_file: Option<PathBuf>) -> Result<String, RunError> {
+    let config = Environment::from_system()?;
+    let address = gateway_address(&config)?;
+    let mut gateway = connect(credential_file, ProductCaller::CLI)?;
+    web_link(&mut gateway, address).map_err(|error| failure(error.to_string()))
+}
+
+pub(super) trait Console {
+    fn is_terminal(&self) -> bool;
+    fn show(&self, text: &str);
+}
+
+pub(super) struct Stderr;
+
+impl Console for Stderr {
+    fn is_terminal(&self) -> bool {
+        std::io::IsTerminal::is_terminal(&io::stderr())
+    }
+    fn show(&self, text: &str) {
+        let _ = writeln!(io::stderr(), "{text}");
+    }
+}
+
+pub(super) fn announce_sign_in(
+    console: &dyn Console,
+    link: impl FnOnce() -> Result<String, RunError>,
+) {
+    if !console.is_terminal() {
+        return;
+    }
+    console.show(&match link() {
+        Ok(link) => format!(
+            "Open Nessa in a browser: {link}\nThe link works once, within two minutes. `nessa web link` prints another."
+        ),
+        Err(error) => format!(
+            "Nessa serves its window at this address. Run `nessa web link` for a sign-in link ({error})."
+        ),
+    });
 }
 
 /// Serve the catalog as MCP tools on stdin and stdout, as the nessa-mcp credential.
@@ -204,4 +249,57 @@ fn finish_doctor(report: serde_json::Value) -> Result<(), RunError> {
 
 fn failure(message: impl Into<String>) -> RunError {
     RunError::Authentication(message.into())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::cell::{Cell, RefCell};
+
+    struct Fake {
+        terminal: bool,
+        shown: RefCell<Vec<String>>,
+    }
+
+    impl Console for Fake {
+        fn is_terminal(&self) -> bool {
+            self.terminal
+        }
+        fn show(&self, text: &str) {
+            self.shown.borrow_mut().push(text.to_owned());
+        }
+    }
+
+    #[test]
+    fn a_sign_in_link_is_minted_and_shown_only_on_a_terminal() {
+        let minted = Cell::new(0);
+        let service = Fake {
+            terminal: false,
+            shown: RefCell::default(),
+        };
+        announce_sign_in(&service, || {
+            minted.set(minted.get() + 1);
+            Ok("http://127.0.0.1:1/#login=code".into())
+        });
+        assert_eq!((minted.get(), service.shown.borrow().len()), (0, 0));
+
+        let person = Fake {
+            terminal: true,
+            shown: RefCell::default(),
+        };
+        announce_sign_in(&person, || {
+            minted.set(minted.get() + 1);
+            Ok("http://127.0.0.1:1/#login=code".into())
+        });
+        assert_eq!(minted.get(), 1);
+        assert!(person.shown.borrow()[0]
+            .starts_with("Open Nessa in a browser: http://127.0.0.1:1/#login=code\n"));
+
+        let refused = Fake {
+            terminal: true,
+            shown: RefCell::default(),
+        };
+        announce_sign_in(&refused, || Err(failure("no credential")));
+        assert!(refused.shown.borrow()[0].contains("Run `nessa web link`"));
+    }
 }

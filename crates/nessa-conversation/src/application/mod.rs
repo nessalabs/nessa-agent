@@ -291,8 +291,8 @@ pub use ports::{
     ConversationModeRequest, ConversationModeRequestState, ConversationOwnershipState,
     ConversationRepository, ConversationSummaries, HeldRange, HeldRangeError, ListedConversation,
     ListedConversations, ObservationCursor, ObservedConversations, RuntimeReadiness, SentFrom,
-    SubmittedFile, SubmittedImage, SubmittedMessage, SubmittedUpload, UnfinishedDeletions,
-    UnfinishedMark, UnfinishedTurns, WaitingAutoPick,
+    SubmittedFile, SubmittedImage, SubmittedMessage, SubmittedUpload, TurnUsage,
+    UnfinishedDeletions, UnfinishedMark, UnfinishedTurns, UsageLedger, WaitingAutoPick,
 };
 pub use ports::{ConversationTurnOriginAudit, ConversationTurnOriginAuditRecord};
 pub use provider_sessions::{
@@ -310,7 +310,7 @@ pub use service::{
 pub use service::{
     AccessRequestOutcome, ChainEnd, Device, TurnChain, TurnOrigin, TurnReading, ASK_OWNER_TOOL,
     EVENT_SURFACE_PREFIX, MAX_EARLIER_TURNS, MAX_TURN_HOPS, PUBLISH_FILE_TOOL, READ_CHANGES_TOOL,
-    READ_TURN_TOOL, REQUEST_ACCESS_TOOL, SET_CHANGE_GUIDE_TOOL,
+    READ_TURN_TOOL, REQUEST_ACCESS_TOOL, SET_CHANGE_GUIDE_TOOL, UPDATE_PLAN_TOOL,
 };
 pub use service::{
     AgentBrief, AgentPlace, AwaitedTurn, ChannelError, ChannelFolders, ChannelListing,
@@ -330,13 +330,17 @@ pub use service::{
 };
 pub use service::{ChangesFailure, ConversationChanges};
 pub use service::{ConversationFolder, TerminalOrigin, TerminalPlace};
+pub use service::{
+    DirectoryToolAnswer, DirectoryToolRequest, MAX_DIRECTORY_LIST_ENTRIES,
+    MAX_DIRECTORY_READ_BYTES, MAX_DIRECTORY_WRITE_BYTES,
+};
 pub use service::{ExportAdmission, ExportHoldFailure, OpenPreparation, FENCE_LEASE_MS};
 pub use service::{
     PaneConversation, WindowControlError, WindowControlled, WindowReading, WindowTarget,
     WINDOW_ANSWER_TIMEOUT,
 };
+pub use service::{PlanWriteError, PublishFileError, PublishedFileAnswer};
 pub use service::{PrincipalActivity, PrincipalAdmission, PrincipalUsage};
-pub use service::{PublishFileError, PublishedFileAnswer};
 pub use session_key::conversation_session;
 pub use share_grants::{
     binding_of, note_candidates, paired_facts, GrantLogEntry, GrantSnapshotEntry, GrantStream,
@@ -398,6 +402,9 @@ pub mod background_tasks;
 
 mod directory_grants;
 pub use directory_grants::{
-    DirectoryCommand, DirectoryDenialReason, DirectoryOperation, DirectoryPolicyAnswer,
-    DirectoryPolicyError, DirectoryPolicyEvaluator,
+    Decided, DirectoryAccess, DirectoryAnswerer, DirectoryApproval, DirectoryCall, DirectoryChange,
+    DirectoryCommand, DirectoryDecisionRecord, DirectoryDenialReason, DirectoryEntry,
+    DirectoryFiles, DirectoryGrantStore, DirectoryOperation, DirectoryPolicyAnswer,
+    DirectoryPolicyError, DirectoryPolicyEvaluator, DirectoryStoreError, DirectoryTarget,
+    WalkRefusal, WalkedPath, MAX_PENDING_DIRECTORY_RECORDS,
 };

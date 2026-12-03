@@ -1894,7 +1894,7 @@ impl Agent {
         {
             Ok((evaluation, initiation)) => evaluation
                 .map_or(Ok(()), |evaluation| {
-                    hooks.before(&session_id, &input, &evaluation)
+                    hooks.before(&session_id, &input, &evaluation, &initiation)
                 })
                 .map(|()| initiation),
             Err(error) => Err(AgentError::Storage(error)),
@@ -2576,13 +2576,18 @@ impl Agent {
         if hooks.is_empty() {
             return result;
         }
-        let evaluation = self
+        let (evaluation, initiation) = self
             .inner
             .manager
-            .with_invocation_events(index, EvaluationSuffix::capture)
+            .with_invocation(index, |record| {
+                (
+                    EvaluationSuffix::capture(&record.events),
+                    Some(record.initiation.clone()),
+                )
+            })
             .await
-            .unwrap_or_else(|_| EvaluationSuffix::incomplete());
-        hooks.after(session_id, input, &evaluation, result)
+            .unwrap_or_else(|_| (EvaluationSuffix::incomplete(), None));
+        hooks.after(session_id, input, &evaluation, initiation.as_ref(), result)
     }
 
     /// Apply a permission-review refusal after the review has been retained.

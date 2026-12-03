@@ -1,5 +1,6 @@
 use super::*;
 use crate::application::ports::IssuePath;
+use crate::domain::GroupMemberFacts;
 use crate::domain::{
     AudienceId, Credential, CredentialId, Grant, Membership, MembershipId, MembershipRole,
     MembershipStatus, OrganizationId, PrincipalId, PrincipalKind, ResourceId,
@@ -234,12 +235,13 @@ fn which_grants_each_kind_may_hold() {
     }
 }
 
-const PATHS: [IssuePath; 6] = [
+const PATHS: [IssuePath; 7] = [
     IssuePath::Bootstrap,
     IssuePath::ProductIssue,
     IssuePath::WebhookIssue,
     IssuePath::SurfaceProvision,
     IssuePath::OwnerRecovery,
+    IssuePath::Window,
     IssuePath::StoredOnLoad,
 ];
 
@@ -343,7 +345,8 @@ fn administration_and_server_read_respect_product_and_webhook_paths() {
 
 /// `issue.member` and `issue.admin`: a member may be issued a credential on
 /// ordinary paths; the webhook path requires an integration member. An admin
-/// requires bootstrap, provisioning or recovery; only pairing enrolls a peer.
+/// requires bootstrap, provisioning, recovery or a window's claim; only pairing
+/// enrolls a peer.
 #[test]
 fn who_may_be_issued_a_credential_on_each_path() {
     let evaluator = CedarPolicyEvaluator::new().unwrap();
@@ -368,7 +371,10 @@ fn who_may_be_issued_a_credential_on_each_path() {
             );
             let admin = if matches!(
                 path,
-                IssuePath::Bootstrap | IssuePath::SurfaceProvision | IssuePath::OwnerRecovery
+                IssuePath::Bootstrap
+                    | IssuePath::SurfaceProvision
+                    | IssuePath::OwnerRecovery
+                    | IssuePath::Window
             ) {
                 Decision::Allow
             } else {
@@ -511,6 +517,7 @@ fn session_entry_uses_original_issuance_and_current_identity() {
         IssuanceCause::DevicePairing,
         IssuanceCause::SurfaceProvision,
         IssuanceCause::OwnerRecovery,
+        IssuanceCause::WindowIssue,
     ] {
         let issued = snapshot
             .credential
@@ -555,5 +562,120 @@ fn session_entry_uses_original_issuance_and_current_identity() {
             .evaluate(&context, &action, &resource, &snapshot)
             .unwrap(),
         Decision::Deny
+    );
+}
+
+#[test]
+fn only_an_active_admin_who_manages_credentials_manages_groups() {
+    let (context, _, resource, mut snapshot) = request_values();
+    let evaluator = CedarPolicyEvaluator::new().unwrap();
+    let groups = Action::new("group.manage").unwrap();
+    let holding = |grants: Vec<Grant>| {
+        Credential::new(
+            context.credential_id().clone(),
+            context.principal_id().clone(),
+            context.organization_id().clone(),
+            context.audience_id().clone(),
+            100,
+            200,
+            grants,
+        )
+        .unwrap()
+    };
+    let membership = |role, status| {
+        Membership::new(
+            context.membership_id().clone(),
+            context.principal_id().clone(),
+            context.organization_id().clone(),
+            role,
+            status,
+        )
+    };
+    let manage = Grant::new(Action::new("credential.manage").unwrap(), resource.clone());
+    snapshot.credential = holding(vec![manage.clone()]);
+    assert_eq!(
+        evaluator.evaluate(&context, &groups, &resource, &snapshot),
+        Ok(Decision::Deny),
+        "a member holding credential.manage"
+    );
+    snapshot.membership = membership(MembershipRole::Admin, MembershipStatus::Active);
+    assert_eq!(
+        evaluator.evaluate(&context, &groups, &resource, &snapshot),
+        Ok(Decision::Allow)
+    );
+    snapshot.membership = membership(MembershipRole::Admin, MembershipStatus::Disabled);
+    assert_eq!(
+        evaluator.evaluate(&context, &groups, &resource, &snapshot),
+        Ok(Decision::Deny),
+        "a disabled admin"
+    );
+    snapshot.membership = membership(MembershipRole::Admin, MembershipStatus::Active);
+    snapshot.credential = holding(vec![Grant::new(
+        Action::new("conversation.write").unwrap(),
+        resource.clone(),
+    )]);
+    assert_eq!(
+        evaluator.evaluate(&context, &groups, &resource, &snapshot),
+        Ok(Decision::Deny),
+        "an admin whose credential does not manage the gateway"
+    );
+    let elsewhere = Resource::new(
+        OrganizationId::new("organization-2").unwrap(),
+        ResourceId::new("gateway-1").unwrap(),
+    );
+    snapshot.credential = holding(vec![manage]);
+    assert_eq!(
+        evaluator.evaluate(&context, &groups, &elsewhere, &snapshot),
+        Ok(Decision::Deny),
+        "another organization's gateway"
+    );
+}
+
+/// A membership change is allowed only with the people it is about, and
+/// never about the admin's own person.
+#[test]
+fn an_admin_changes_other_peoples_group_membership_and_never_their_own() {
+    let (context, _, resource, mut snapshot) = request_values();
+    let evaluator = CedarPolicyEvaluator::new().unwrap();
+    let change = Action::new("group.changeMember").unwrap();
+    snapshot.membership = Membership::new(
+        context.membership_id().clone(),
+        context.principal_id().clone(),
+        context.organization_id().clone(),
+        MembershipRole::Admin,
+        MembershipStatus::Active,
+    );
+    snapshot.credential = Credential::new(
+        context.credential_id().clone(),
+        context.principal_id().clone(),
+        context.organization_id().clone(),
+        context.audience_id().clone(),
+        100,
+        200,
+        vec![Grant::new(
+            Action::new("credential.manage").unwrap(),
+            resource.clone(),
+        )],
+    )
+    .unwrap();
+    let about = |caller: &str, member: &str| {
+        resource.clone().with_group_member(GroupMemberFacts {
+            caller_person: MembershipId::new(caller).unwrap(),
+            member_person: MembershipId::new(member).unwrap(),
+        })
+    };
+    assert_eq!(
+        evaluator.evaluate(&context, &change, &about("owner", "reader"), &snapshot),
+        Ok(Decision::Allow)
+    );
+    assert_eq!(
+        evaluator.evaluate(&context, &change, &about("owner", "owner"), &snapshot),
+        Ok(Decision::Deny),
+        "the admin's own person"
+    );
+    assert_eq!(
+        evaluator.evaluate(&context, &change, &resource, &snapshot),
+        Ok(Decision::Deny),
+        "a change asked without the people it is about"
     );
 }

@@ -36,6 +36,39 @@ pub(super) fn endpoint_storage(
         .map(|(root, relative)| (root, relative.join("logs"))))
 }
 
+pub(super) fn namespace_directory(
+    data_dir: Option<&str>,
+    home: Option<&str>,
+    stage: &str,
+    instance: Option<&str>,
+) -> Result<Option<PathBuf>, EnvironmentError> {
+    Ok(namespace(data_dir, home, stage, instance)?.map(|(root, relative)| root.join(relative)))
+}
+
+pub fn gateway_lock(namespace: &Path) -> PathBuf {
+    namespace.join("gateway.lock")
+}
+
+pub fn listen_record(namespace: &Path) -> PathBuf {
+    namespace.join("run").join("listen.json")
+}
+
+pub fn gateway_socket(socket_directory: &Path, namespace: &Path) -> PathBuf {
+    use sha2::{Digest, Sha256};
+    let digest = Sha256::digest(namespace.as_os_str().as_encoded_bytes());
+    socket_directory
+        .join(hex::encode(&digest[..8]))
+        .join("gateway.sock")
+}
+
+pub fn host_install_root(home: &Path) -> PathBuf {
+    home.join(".nessa").join("host")
+}
+
+pub fn host_data_root(home: &Path) -> PathBuf {
+    host_install_root(home).join("data")
+}
+
 /// Resolve the stage/instance namespace beneath an absolute data root.
 /// Explicit roots support isolated CI runs; default local data lives in ~/.nessa.
 /// Reject ambiguous segments rather than allowing two instances to share credentials.
@@ -94,6 +127,29 @@ mod tests {
         assert_ne!(path("prod", None), path("prod", Some("worktree")));
         assert_ne!(path("dev", Some("one")), path("dev", Some("two")));
         assert_ne!(path("dev", None), path("ci", None));
+    }
+
+    #[test]
+    fn host_data_root_is_its_own_prod_namespace() {
+        let home = std::env::temp_dir().join("nessa-host-home");
+        let data = host_data_root(&home);
+        let namespace = namespace_directory(data.to_str(), None, "prod", None)
+            .unwrap()
+            .unwrap();
+        assert_eq!(namespace, data);
+        assert!(data.starts_with(host_install_root(&home)));
+        assert_eq!(gateway_lock(&namespace), data.join("gateway.lock"));
+        assert_eq!(listen_record(&namespace), data.join("run/listen.json"));
+    }
+
+    #[test]
+    fn socket_paths_differ_per_namespace_and_fit_the_socket_limit() {
+        let sockets = Path::new("/run/user/1000/nessa");
+        let one = gateway_socket(sockets, Path::new("/home/a/.nessa"));
+        let two = gateway_socket(sockets, Path::new("/home/a/.nessa/dev"));
+        assert_ne!(one, two);
+        assert_eq!(one, gateway_socket(sockets, Path::new("/home/a/.nessa")));
+        assert!(one.as_os_str().len() < 104);
     }
 
     #[test]

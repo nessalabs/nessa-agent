@@ -161,6 +161,7 @@ struct State {
     link_dead: bool,
     wedged: bool,
     pinned: bool,
+    replay_attaches: bool,
     writer: Option<Arc<Mailbox>>,
     child: Option<Arc<Mutex<Box<dyn HelperChild>>>>,
     sessions: HashMap<String, LiveSession>,
@@ -231,6 +232,7 @@ impl SupervisedEngine {
                 link_dead: false,
                 wedged: false,
                 pinned: false,
+                replay_attaches: false,
                 writer: None,
                 child: None,
                 sessions: HashMap::new(),
@@ -396,6 +398,7 @@ impl RunningTerminal for RemoteTerminal {
     fn send(&self, command: EngineCommand) {
         let message = {
             let mut state = self.supervisor.lock();
+            let defer = state.replay_attaches && state.phase == Phase::Starting;
             let Some(session) = state.sessions.get_mut(&self.id) else {
                 return;
             };
@@ -407,8 +410,13 @@ impl RunningTerminal for RemoteTerminal {
                         view: key.view.clone(),
                     };
                     session.views.insert(key, out);
+                    if defer {
+                        return;
+                    }
                     message
                 }
+                #[cfg(test)]
+                EngineCommand::Fault | EngineCommand::Fail => return,
                 EngineCommand::Detach { key } => {
                     session.views.remove(&key);
                     HelperMessage::Detach {
@@ -510,6 +518,7 @@ impl Supervisor {
             {
                 let mut state = self.lock();
                 state.phase = Phase::Restarting;
+                state.replay_attaches = false;
             }
             if early {
                 clock::os::sleep(EARLY_BACKOFF);
@@ -644,6 +653,7 @@ impl Supervisor {
             state.link_dead = false;
             state.pinned = false;
             state.phase = Phase::Starting;
+            state.replay_attaches = true;
             state.peer = peer;
         }
         {
@@ -898,12 +908,37 @@ impl Supervisor {
                 self.changed.notify_all();
             }
             HelperMessage::Inventory { sessions } => {
-                let mut state = self.lock();
-                state.inventory = sessions;
-                if state.generation == generation && state.phase == Phase::Starting && state.pinned
-                {
-                    state.phase = Phase::Ready;
-                    state.reached_ready = true;
+                let replay = {
+                    let mut state = self.lock();
+                    state.inventory = sessions;
+                    let ready = state.generation == generation
+                        && state.phase == Phase::Starting
+                        && state.pinned;
+                    if !ready {
+                        Vec::new()
+                    } else {
+                        state.phase = Phase::Ready;
+                        state.reached_ready = true;
+                        if !state.replay_attaches {
+                            Vec::new()
+                        } else {
+                            state.replay_attaches = false;
+                            state
+                                .sessions
+                                .iter()
+                                .flat_map(|(id, session)| {
+                                    session.views.keys().map(|key| HelperMessage::Attach {
+                                        id: id.clone(),
+                                        connection: key.connection,
+                                        view: key.view.clone(),
+                                    })
+                                })
+                                .collect()
+                        }
+                    }
+                };
+                for message in replay {
+                    self.push_control(message);
                 }
                 self.changed.notify_all();
             }
@@ -964,6 +999,15 @@ impl Supervisor {
             }
             HelperMessage::Fail { id } => {
                 let _ = id;
+            }
+            HelperMessage::ThreadEnded { id } => {
+                let events = {
+                    let mut state = self.lock();
+                    state.sessions.remove(&id).map(|session| session.events)
+                };
+                if let Some(events) = events {
+                    events.thread_ended(&id);
+                }
             }
             _ => {}
         }

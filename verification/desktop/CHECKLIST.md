@@ -2938,3 +2938,12 @@ vault dialog blocking the main conversation click.
   leaves the overview and opens its terminal pane with the agent badge and
   status indicator. `terminal-overview.mjs` owns these checks in Chromium and
   WebKit.
+
+### Layout shift
+
+- A manual check, not part of `run-all` or CI. Slow 4G, cache off, 390×844,
+  1440×900, and the shipped window. Chromium records the Layout Instability
+  API. WebKit samples layout boxes. Movement inside the region a step just
+  named is the interface answering; anything else scores.
+  _Check:_ `pnpm check:layout-shift`. The rule is
+  `docs/design/layout-shift.md`.

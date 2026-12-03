@@ -63,6 +63,11 @@ use subtle::ConstantTimeEq;
 use tokio::sync::{OwnedRwLockWriteGuard, RwLock as AdmissionRwLock};
 
 mod app_credentials;
+mod groups;
+mod windows;
+use windows::{catalogue_membership, check_window, window_credential_ids, WindowCommit};
+#[cfg(test)]
+use windows::{RESERVED_ROOM, WINDOW_LIMIT};
 mod pairing;
 use app_credentials::{
     approved_app_binding, check_app_registration, AppIssueCommit, AppProof, StoredAppScope,
@@ -72,9 +77,11 @@ pub use pairing::GrantorPeer;
 pub use pairing::DeviceCredentialVerifier;
 use pairing::StoredPairing;
 
-/// Schema 2 added the `transitions` list. Earlier files are not read; the
-/// project is pre-alpha and carries no registry compatibility.
-const SCHEMA_VERSION: u32 = 2;
+/// Schema 3 added groups. A schema 2 file is given its root groups when it is
+/// opened, since identity and revocations must survive; earlier files are not
+/// read.
+const SCHEMA_VERSION: u32 = 3;
+const GROUPLESS_SCHEMA_VERSION: u32 = 2;
 const TOKEN_PREFIX: &str = "nessa_v1";
 /// Per-store resource bounds, injected by composition.
 #[derive(Clone, Copy, Debug, Deserialize)]
@@ -290,6 +297,14 @@ struct Registry {
     revoke_receipts: Vec<RevokeReceipt>,
     /// Append-only lifecycle evidence, committed with the state it describes.
     transitions: Vec<CredentialTransitionDto>,
+    /// Every organization's groups, deleted ones included, so no id is reused.
+    #[serde(default)]
+    groups: Vec<groups::StoredGroup>,
+    #[serde(default)]
+    group_members: Vec<groups::StoredGroupMember>,
+    /// The newest group changes, oldest first.
+    #[serde(default)]
+    group_transitions: Vec<groups::StoredGroupTransition>,
 }
 
 /// One-process owner of a local registry. Opening never bootstraps credentials.
@@ -311,8 +326,18 @@ impl Drop for RegistryLock {
         let _ = self.0.unlock();
     }
 }
+/// The id prefix only offline surface provisioning mints, for the principal
+/// and the membership alike. A surface is the owner's own window, so this
+/// prefix is the registry's binding from a membership to the owner.
+pub(crate) const SURFACE_PREFIX: &str = "surface:";
 /// The principal the desktop window signs in as: the owner's own surface.
 pub(crate) const PANEL_PRINCIPAL: &str = "surface:nessa-panel";
+
+enum IssueAdmission<'a> {
+    Plain,
+    App(AppIssueCommit<'a>),
+    Window(WindowCommit<'a>),
+}
 
 pub struct LocalCredentialStore {
     config: LocalStoreConfig,
@@ -437,7 +462,7 @@ impl LocalCredentialStore {
                         },
                     ));
                 }
-                let registry: Registry = serde_json::from_slice(&bytes).map_err(|error| {
+                let mut registry: Registry = serde_json::from_slice(&bytes).map_err(|error| {
                     let fault = unsupported_schema(&bytes).unwrap_or_else(|| {
                         CredentialRegistryFault::MalformedJson {
                             line: error.line(),
@@ -452,14 +477,26 @@ impl LocalCredentialStore {
                     });
                     invalid_registry(&root, &path, fault)
                 })?;
+                let converted = registry.schema_version == GROUPLESS_SCHEMA_VERSION;
+                if converted {
+                    registry.schema_version = SCHEMA_VERSION;
+                    registry.groups = registry
+                        .organizations
+                        .iter()
+                        .map(|organization| groups::root_group(&organization.id))
+                        .collect::<Result<_, _>>()?;
+                }
                 validate_registry(&registry, &config, grants.as_ref())
                     .map_err(|fault| invalid_registry(&root, &path, fault))?;
-                Some(registry)
+                Some((registry, converted))
             }
             Err(LocalStoreError::Io(error)) if error.kind() == io::ErrorKind::NotFound => None,
             Err(error) => return Err(error),
         };
-        Ok(Self {
+        let (registry, converted) = registry.map_or((None, false), |(registry, converted)| {
+            (Some(registry), converted)
+        });
+        let store = Self {
             config,
             grants,
             root,
@@ -478,7 +515,18 @@ impl LocalCredentialStore {
             fail_next_directory_sync: AtomicBool::new(false),
             #[cfg(test)]
             fail_before_replace: AtomicBool::new(false),
-        })
+        };
+        if converted {
+            if let Some(registry) = store
+                .registry
+                .lock()
+                .map_err(|_| LocalStoreError::Corrupt)?
+                .as_ref()
+            {
+                store.persist(registry)?;
+            }
+        }
+        Ok(store)
     }
 
     pub fn is_initialized(&self) -> bool {
@@ -532,15 +580,16 @@ impl LocalCredentialStore {
     /// the panel surface, so a restore bound only to the human admin would
     /// never appear there. The human remains the owner when no panel exists.
     pub fn catalogue_owner(&self) -> Result<(String, String), LocalStoreError> {
-        let (organization, owner) = self.personal_owner()?;
         let registry = self.registry()?;
         let registry = registry.as_ref().ok_or(LocalStoreError::NotInitialized)?;
-        if registry.memberships.iter().any(|membership| {
-            membership.organization_id == organization && membership.principal_id == PANEL_PRINCIPAL
-        }) {
-            return Ok((organization, PANEL_PRINCIPAL.to_owned()));
-        }
-        Ok((organization, owner))
+        let membership = catalogue_membership(registry).map_err(|error| match error {
+            LocalStoreError::Corrupt => LocalStoreError::NotInitialized,
+            other => other,
+        })?;
+        Ok((
+            membership.organization_id.clone(),
+            membership.principal_id.clone(),
+        ))
     }
 
     pub fn identity(&self) -> Result<LocalIdentity, LocalStoreError> {
@@ -617,7 +666,15 @@ impl LocalCredentialStore {
             issue_receipts: vec![],
             revoke_receipts: vec![],
             transitions: vec![],
+            groups: vec![],
+            group_members: vec![],
+            group_transitions: vec![],
         };
+        registry.groups = registry
+            .organizations
+            .iter()
+            .map(|organization| groups::root_group(&organization.id))
+            .collect::<Result<_, _>>()?;
         record_transition(
             &mut registry,
             &credential
@@ -654,7 +711,7 @@ impl LocalCredentialStore {
         request: IssueCredentialRequest,
         path: IssuePath,
     ) -> Result<IssueCredentialOutcome, LocalStoreError> {
-        self.commit_issue(request, path, None)
+        self.commit_issue(request, path, IssueAdmission::Plain)
     }
 
     /// Provisioning rotates; the other issuing paths only add. Cedar is the
@@ -663,15 +720,29 @@ impl LocalCredentialStore {
         &self,
         mut request: IssueCredentialRequest,
         path: IssuePath,
-        app: Option<AppIssueCommit<'_>>,
+        admission: IssueAdmission<'_>,
     ) -> Result<IssueCredentialOutcome, LocalStoreError> {
-        if (path == IssuePath::AppIssue) != app.is_some() {
+        let (app, window) = match admission {
+            IssueAdmission::Plain => (None, None),
+            IssueAdmission::App(app) => (Some(app), None),
+            IssueAdmission::Window(window) => (None, Some(window)),
+        };
+        if (path == IssuePath::AppIssue) != app.is_some()
+            || (path == IssuePath::Window) != window.is_some()
+        {
             return Err(LocalStoreError::Corrupt);
         }
         let provisioning = path == IssuePath::SurfaceProvision;
         let fingerprint = issue_fingerprint(&request, app.as_ref().map(|app| &app.scope))?;
         let mut slot = self.slot()?;
         let current = slot.as_ref().ok_or(LocalStoreError::NotInitialized)?;
+        if let Some(window) = &window {
+            let now = window.clock.unix_seconds();
+            request.issued_at = now;
+            request.expires_at = window
+                .lifetime_seconds
+                .map(|lifetime| now.saturating_add(lifetime));
+        }
         if let Some(app) = &app {
             let now = app.clock.unix_seconds();
             if current.revision != app.observed_revision
@@ -734,6 +805,15 @@ impl LocalCredentialStore {
             return Err(LocalStoreError::Capacity);
         }
         validate_issue(self.grants.as_ref(), current, &request, path)?;
+        if let Some(window) = &window {
+            check_window(
+                current,
+                &request,
+                window,
+                self.config.max_credentials,
+                self.config.max_receipts,
+            )?;
+        }
         let metadata = CredentialMetadataDto {
             id: request.credential_id.clone(),
             principal_id: request.principal.id.clone(),
@@ -775,9 +855,14 @@ impl LocalCredentialStore {
                 organization_id: &request.membership.organization_id,
                 requiring_action: None,
             };
+            let windows = if request.principal.id == PANEL_PRINCIPAL {
+                window_credential_ids(&next)
+            } else {
+                HashSet::new()
+            };
             supersede_matching(
                 &mut next,
-                |existing| replaces.matches(existing),
+                |existing| replaces.matches(existing) || windows.contains(&existing.id),
                 request.issued_at,
                 credential.id(),
                 Supersession::Provision,
@@ -807,6 +892,7 @@ impl LocalCredentialStore {
             IssuePath::SurfaceProvision => IssuanceCause::SurfaceProvision,
             IssuePath::AppIssue => IssuanceCause::AppIssue,
             IssuePath::ProductIssue => IssuanceCause::AdminIssue,
+            IssuePath::Window => IssuanceCause::WindowIssue,
             IssuePath::Bootstrap | IssuePath::OwnerRecovery | IssuePath::StoredOnLoad => {
                 return Err(LocalStoreError::Corrupt);
             }
@@ -895,7 +981,7 @@ impl LocalCredentialStore {
             return Err(LocalStoreError::Conflict);
         }
         let issuer_principal_id = principal.id.clone();
-        principal.id = format!("surface:{surface_id}");
+        principal.id = format!("{SURFACE_PREFIX}{surface_id}");
         principal.kind = PrincipalKindDto::Integration;
         membership.role = if actions.iter().any(|action| action == "credential.manage") {
             MembershipRoleDto::Admin
@@ -903,7 +989,7 @@ impl LocalCredentialStore {
             MembershipRoleDto::Member
         };
         membership.principal_id = principal.id.clone();
-        membership.id = format!("surface:{surface_id}");
+        membership.id = format!("{SURFACE_PREFIX}{surface_id}");
         let grants = actions
             .into_iter()
             .map(|action| CredentialGrantDto {
@@ -1030,9 +1116,10 @@ impl LocalCredentialStore {
             .checked_add(1)
             .ok_or(LocalStoreError::Capacity)?;
         let first_transition = next.transitions.len();
+        let windows = window_credential_ids(&next);
         supersede_matching(
             &mut next,
-            |existing| replaces.matches(existing),
+            |existing| replaces.matches(existing) || windows.contains(&existing.id),
             issued_at,
             credential.id(),
             Supersession::OwnerRecovery,
@@ -1115,11 +1202,19 @@ impl LocalCredentialStore {
         request: RevokeCredentialRequest,
         fence: OwnedRwLockWriteGuard<()>,
     ) -> Result<RevokeCredentialOutcome, LocalStoreError> {
-        let mut slot = RegistrySlot {
+        let mut slot = self.fenced_slot(fence)?;
+        self.revoke_in_slot(request, &mut slot)
+    }
+
+    /// The registry for a writer that already holds the admission write fence.
+    fn fenced_slot(
+        &self,
+        fence: OwnedRwLockWriteGuard<()>,
+    ) -> Result<RegistrySlot<'_>, LocalStoreError> {
+        Ok(RegistrySlot {
             _fence: fence,
             guard: self.unfenced_slot()?,
-        };
-        self.revoke_in_slot(request, &mut slot)
+        })
     }
 
     fn revoke_in_slot(
@@ -1708,12 +1803,12 @@ struct SchemaProbe {
 
 fn unsupported_schema(bytes: &[u8]) -> Option<CredentialRegistryFault> {
     let probe: SchemaProbe = serde_json::from_slice(bytes).ok()?;
-    (probe.schema_version != u64::from(SCHEMA_VERSION)).then_some(
-        CredentialRegistryFault::UnsupportedSchema {
-            found: probe.schema_version,
-            expected: SCHEMA_VERSION,
-        },
-    )
+    (probe.schema_version != u64::from(SCHEMA_VERSION)
+        && probe.schema_version != u64::from(GROUPLESS_SCHEMA_VERSION))
+    .then_some(CredentialRegistryFault::UnsupportedSchema {
+        found: probe.schema_version,
+        expected: SCHEMA_VERSION,
+    })
 }
 
 fn invalid_registry(root: &Path, path: &Path, fault: CredentialRegistryFault) -> LocalStoreError {
@@ -1855,6 +1950,7 @@ fn validate_registry(
         .collect();
     let principals: HashSet<_> = registry.principals.iter().map(|value| &value.id).collect();
     validate_transitions(registry, config, &principals)?;
+    groups::validate_groups(registry)?;
     let original_issuance: HashMap<_, _> = registry
         .transitions
         .iter()
@@ -1983,6 +2079,24 @@ fn validate_registry(
         validate_metadata(&credential.metadata).map_err(|_| {
             CredentialRegistryFault::InvalidState(RegistryInvariant::CredentialMetadata)
         })?;
+        if credential.metadata.revoked_at.is_none()
+            && matches!(
+                original_issuance
+                    .get(credential.metadata.id.as_str())
+                    .map(|record| &record.cause),
+                Some(TransitionCauseDto::Issued {
+                    cause: IssuanceCauseDto::WindowIssue
+                })
+            )
+            && catalogue_membership(registry).map_or(true, |membership| {
+                membership.principal_id != credential.metadata.principal_id
+                    || membership.organization_id != credential.metadata.organization_id
+            })
+        {
+            return Err(CredentialRegistryFault::InvalidState(
+                RegistryInvariant::CredentialBinding,
+            ));
+        }
         if credential.metadata.audience_id != registry.gateway_id
             || !principals.contains(&credential.metadata.principal_id)
             || !organizations.contains(&credential.metadata.organization_id)
@@ -2231,6 +2345,9 @@ fn validate_issue(
     // the kind itself is refused by the policy.
     if request.audience_id != registry.gateway_id
         || request.principal.id.starts_with(PEER_PRINCIPAL_PREFIX)
+        || (!matches!(path, IssuePath::SurfaceProvision | IssuePath::Window)
+            && (request.principal.id.starts_with(SURFACE_PREFIX)
+                || request.membership.id.starts_with(SURFACE_PREFIX)))
         || request.request_id.trim().is_empty()
         || request.request_id.len() > 200
         || request.issuer_principal_id.trim().is_empty()
@@ -2557,7 +2674,7 @@ mod tests {
         )
     }
 
-    fn open_store_with_config(
+    pub(super) fn open_store_with_config(
         path: impl AsRef<Path>,
         config: LocalStoreConfig,
     ) -> Result<LocalCredentialStore, LocalStoreError> {
@@ -3095,6 +3212,8 @@ mod tests {
         next.organizations.push(OrganizationInputDto {
             id: organization_id.clone(),
         });
+        next.groups
+            .push(groups::root_group(&organization_id).unwrap());
         next.memberships.push(MembershipInputDto {
             id: format!("{principal_id}@{organization_id}"),
             principal_id: principal_id.into(),
@@ -3590,7 +3709,7 @@ mod tests {
             })
             .unwrap()
     }
-    fn member_issue(request_id: &str, credential_id: &str) -> IssueCredentialRequest {
+    pub(super) fn member_issue(request_id: &str, credential_id: &str) -> IssueCredentialRequest {
         IssueCredentialRequest {
             purpose: CredentialIssuePurpose::Product,
             request_id: request_id.into(),
@@ -4048,7 +4167,7 @@ mod tests {
 
         assert!(matches!(
             error.invalid_registry(),
-            Some((target, CredentialRegistryFault::UnsupportedSchema { found: 1, expected: 2 }))
+            Some((target, CredentialRegistryFault::UnsupportedSchema { found: 1, expected: 3 }))
                 if target == path
         ));
         let message = error.to_string();
@@ -4247,3 +4366,6 @@ mod tests {
 #[cfg(test)]
 #[path = "../../../tests/adapters/local/webhook_issue.rs"]
 mod webhook_issue_tests;
+#[cfg(test)]
+#[path = "../../../tests/adapters/local/window_issue.rs"]
+mod window_issue_tests;

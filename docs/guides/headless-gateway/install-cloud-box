@@ -1,92 +1,81 @@
 #!/usr/bin/env bash
-# Turn a VM made from Nessa's Boat image into a Cloud Box gateway image
-# (#1427). Run inside the VM, from a checkout of this repository, after
-# preparing the Linux desktop runtime there with terminals built in:
+# Install a released Nessa host bundle in a Cloud Box (cloud-box-install.md).
+# The gateway that makes the box runs it in the VM, as the VM's own user,
+# after putting the helper and gateway.env in ~/.nessa-box:
 #
-#   eval "$(scripts/terminal/ghostty.sh)"
-#   node scripts/desktop/prepare-linux.mjs        # writes src-tauri/runtime
-#   sudo docs/guides/headless-gateway/install-cloud-box src-tauri/runtime
+#   install-cloud-box BUNDLE_URL BUNDLE_SHA256 VERSION CLOUDFLARED_URL CLOUDFLARED_SHA256
 #
-# The runtime is what the desktop app runs its gateway from: nessa (with
-# terminals), nessa-mcp, Node, the Claude and Codex adapters and the model
-# catalog. It is installed as /opt/nessa/runtime, and beside it, under
-# /opt/nessa/bin:
-#   nessa-gateway-bootstrap  what the gateway that made the box runs in it
-#   cloudflared              the pinned release the app tunnel runs, checked
-#                            against its digest in tunnel-releases.json
-# with /etc/nessa/gateway.env pointing the helper at both. It checks that the
-# image already carries what the box needs from it: the workspace supervisor
-# the gateway connects through, jq, curl and setsid.
+# The bundle is the release's `nessa-host-<version>-linux-x86_64.tar.zst`,
+# whose sha256 the gateway read from the release's signed host manifest. It is
+# unpacked beside any earlier tree and switched in only once complete:
 #
-# It starts nothing and leaves no secret: the vault passphrase, the owner
-# token and the desktop credential are made on the box's first `create`, so
-# every box made from the snapshot has its own.
+#   ~/.nessa-box/versions/<version>-<sha8>/   the runtime (nessa, node, agents)
+#   ~/.nessa-box/runtime -> versions/<version>-<sha8>
+#   ~/.nessa-box/bin/cloudflared               the pinned app tunnel
+#
+# It starts nothing and leaves no secret: the helper's first `create` makes
+# the vault passphrase, owner token and desktop credential. It prints one JSON
+# line naming the tree it switched in.
 set -euo pipefail
+umask 022
 
-if [[ "$(id -u)" != 0 ]]; then
-  echo "run as root: it installs into /opt/nessa" >&2
+bundle_url="${1:?usage: install-cloud-box BUNDLE_URL BUNDLE_SHA256 VERSION CLOUDFLARED_URL CLOUDFLARED_SHA256}"
+bundle_sha="${2:?}"
+version="${3:?}"
+cloudflared_url="${4:?}"
+cloudflared_sha="${5:?}"
+
+[[ "${bundle_sha}" =~ ^[0-9a-f]{64}$ && "${cloudflared_sha}" =~ ^[0-9a-f]{64}$ ]] || {
+  echo "a sha256 is not 64 lowercase hex digits" >&2
   exit 1
-fi
-prepared="${1:?usage: install-cloud-box PREPARED_RUNTIME_DIR}"
-here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-repo="$(cd "${here}/../../.." && pwd)"
-releases="${repo}/crates/nessa-device-pairing/data/tunnel-releases.json"
-bin=/opt/nessa/bin
-runtime=/opt/nessa/runtime
-
-for tool in jq curl setsid sha256sum; do
+}
+[[ "${version}" =~ ^[0-9A-Za-z.+-]{1,64}$ ]] || {
+  echo "the version is not a release version" >&2
+  exit 1
+}
+for tool in curl sha256sum tar zstd setsid; do
   command -v "${tool}" >/dev/null || {
     echo "the image has no ${tool}" >&2
     exit 1
   }
 done
-[[ -x "${bin}/workspace-supervisor" ]] || {
-  echo "the image has no ${bin}/workspace-supervisor; start from Nessa's Boat image" >&2
-  exit 1
-}
-for part in nessa nessa-mcp node models.json manifest.json claude-acp codex-acp; do
-  [[ -e "${prepared}/${part}" ]] || {
-    echo "${prepared} is not a prepared desktop runtime: it has no ${part}" >&2
+
+box="${NESSA_BOX_DIR:-${HOME}/.nessa-box}"
+name="${version}-${bundle_sha:0:8}"
+tree="${box}/versions/${name}"
+mkdir -p "${box}/versions" "${box}/bin"
+download="$(mktemp "${box}/download.XXXXXX")"
+trap 'rm -f "${download}"; rm -rf "${tree}.new"' EXIT
+
+fetch() {
+  curl -fsSL --retry 3 -o "${download}" "$1"
+  echo "$2  ${download}" | sha256sum -c - >/dev/null || {
+    echo "$1 does not match its sha256" >&2
     exit 1
   }
-done
-"${prepared}/nessa" --help | head -1 | grep -qx Nessa
-
-case "$(uname -m)" in
-  x86_64) arch=x86_64 ;;
-  aarch64 | arm64) arch=aarch64 ;;
-  *)
-    echo "no pinned cloudflared for $(uname -m)" >&2
-    exit 1
-    ;;
-esac
-release="$(jq -c --arg arch "${arch}" \
-  '.builds[] | select(.operatingSystem == "linux" and .architecture == $arch and .packaging == "program")' \
-  "${releases}")"
-url="$(jq -r .url <<<"${release}")"
-digest="$(jq -r .programDigest <<<"${release}")"
-download="$(mktemp)"
-trap 'rm -f "${download}"' EXIT
-curl -fsSL --retry 3 -o "${download}" "${url}"
-echo "${digest}  ${download}" | sha256sum -c - >/dev/null || {
-  echo "cloudflared from ${url} does not match ${digest}" >&2
-  exit 1
 }
 
-install -d -m 0755 "${bin}" /etc/nessa
-rm -rf "${runtime}.new"
-cp -a "${prepared}" "${runtime}.new"
-chown -R root:root "${runtime}.new"
-# The prepared runtime is private to its builder (0700); the box gateway
-# runs as the VM's own user, so everyone may read and enter it, and only
-# root may change it.
-chmod -R u+rwX,go+rX,go-w "${runtime}.new"
-rm -rf "${runtime}"
-mv "${runtime}.new" "${runtime}"
-install -m 0755 "${download}" "${bin}/cloudflared"
-install -m 0755 "${here}/nessa-gateway-bootstrap" "${bin}/nessa-gateway-bootstrap"
-install -m 0644 "${here}/gateway.env" /etc/nessa/gateway.env
+if [[ ! -e "${tree}/.complete" ]]; then
+  fetch "${bundle_url}" "${bundle_sha}"
+  rm -rf "${tree}.new"
+  mkdir "${tree}.new"
+  zstd -dcq "${download}" | tar -x -C "${tree}.new"
+  [[ -x "${tree}.new/nessa" ]] || {
+    echo "the bundle has no nessa" >&2
+    exit 1
+  }
+  touch "${tree}.new/.complete"
+  rm -rf "${tree}"
+  mv "${tree}.new" "${tree}"
+fi
+ln -sfn "versions/${name}" "${box}/runtime.new"
+mv -T "${box}/runtime.new" "${box}/runtime"
 
-jq -c '{runtime: ., cloudflared: $cloudflared}' \
-  --arg cloudflared "$(sha256sum "${bin}/cloudflared" | cut -d' ' -f1)" \
-  "${runtime}/manifest.json"
+cloudflared="${box}/bin/cloudflared"
+if ! echo "${cloudflared_sha}  ${cloudflared}" | sha256sum -c - >/dev/null 2>&1; then
+  fetch "${cloudflared_url}" "${cloudflared_sha}"
+  install -m 0755 "${download}" "${cloudflared}.new"
+  mv -f "${cloudflared}.new" "${cloudflared}"
+fi
+
+printf '{"runtime":"%s"}\n' "${name}"

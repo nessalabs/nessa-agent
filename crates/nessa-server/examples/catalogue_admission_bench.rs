@@ -203,8 +203,7 @@ fn bench_size(
     for _ in 0..repeats {
         let started = Instant::now();
         let listed = runtime.block_on(store.list(
-            &caller.organization_id,
-            &caller.principal_id,
+            &caller.owner(),
             false,
             MAX_LISTED_CONVERSATIONS + 1,
             &Reader::Owner,
@@ -256,8 +255,7 @@ async fn seed(store: &Arc<LocalConversationStore>, size: usize) -> Result<String
         let at = 1_700_000_000_000 + index as u64;
         let conversation = Conversation::new(
             id.clone(),
-            organization(),
-            owner(),
+            nessa_auth::domain::Owner::person(organization(), owner()),
             "bench".into(),
             format!("create-{index}"),
             at,
@@ -312,7 +310,10 @@ async fn seed(store: &Arc<LocalConversationStore>, size: usize) -> Result<String
         }
     }
     let head = store
-        .head(&organization(), &owner(), &Reader::Owner)
+        .head(
+            &nessa_auth::domain::Owner::person(organization().clone(), owner().clone()),
+            &Reader::Owner,
+        )
         .await?;
     Ok(head.incarnation)
 }
@@ -338,14 +339,14 @@ fn manifest_pass(
     let scope = Scope::new(
         sync_id(RECEIVER)?,
         sync_id("origin")?,
-        conversation_catalogue_stream(&organization(), &owner()),
+        conversation_catalogue_stream(&nessa_auth::domain::Owner::person(organization(), owner())),
         sync_id(incarnation)?,
         conversation_catalogue_schema(),
         sync_id("epoch")?,
     );
     let mut source = NessaCatalogueSource::new(
         store.clone(),
-        caller(),
+        nessa_auth::domain::Owner::person(organization(), owner()),
         CatalogueEntryAccess::new(policy, owner()),
         scope.clone(),
     )
@@ -391,6 +392,7 @@ fn manifest_pass(
 /// owner's act.
 fn bench_evaluations(count: usize, cedar: &CedarConversationAccessPolicy) {
     let (organization, owner) = (organization(), owner());
+    let content_owner = nessa_auth::domain::Owner::person(organization.clone(), owner.clone());
     let entry = AccessAsk {
         subject: AccessSubject::PairedReader {
             organization: &organization,
@@ -400,8 +402,7 @@ fn bench_evaluations(count: usize, cedar: &CedarConversationAccessPolicy) {
         },
         action: AccessAction::CatalogueEntry,
         resource: AccessResource::Conversation {
-            organization: &organization,
-            owner: &owner,
+            owner: &content_owner,
             app_namespace: &nessa_auth::domain::AppNamespace::DEFAULT,
             deleted: false,
             created_by: None,

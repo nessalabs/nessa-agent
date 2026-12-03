@@ -34,6 +34,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
+      actions: read
       contents: write
     outputs:
       tag: ${{ steps.tag.outputs.tag }}
@@ -48,8 +49,15 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           SHA: ${{ github.event.workflow_run.head_sha }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
         run: |
           set -euo pipefail
+          checked="$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${RUN_ID}/jobs?per_page=100" \
+            --jq '[.jobs[] | select(.name == "gateway-contract" and .conclusion == "success")] | length')"
+          if [ "$checked" = 0 ]; then
+            echo "Run ${RUN_ID} skipped its compile checks (superseded or documentation only); not tagging ${SHA}."
+            exit 0
+          fi
           version="$(node -p 'require("./src-tauri/tauri.conf.json").version')"
           tag="v${version}"
           if gh api "repos/${GITHUB_REPOSITORY}/git/ref/tags/${tag}" >/dev/null 2>&1; then

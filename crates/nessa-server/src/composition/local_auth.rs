@@ -14,9 +14,9 @@ use crate::{
         },
         domain::Cloud,
         infrastructure::{
-            agent37_template, boat_cloud_box_image, boat_image, Agent37Provider,
-            Agent37VaultSettings, BoatApp, BoatOAuthHttps, BoatProvider, FileCloudBoxAudit,
-            FileCloudBoxStore, FileCloudChoice, LocalBoxHost, LocalBoxSettings, LoopbackCallbacks,
+            agent37_template, boat_image, Agent37Provider, Agent37VaultSettings, BoatApp,
+            BoatOAuthHttps, BoatProvider, BoxReleases, FileCloudBoxAudit, FileCloudBoxStore,
+            FileCloudChoice, GitHubBoxReleases, LocalBoxHost, LocalBoxSettings, LoopbackCallbacks,
             ProviderBoxGateway, SdkAgent37Enrollment, VaultSettings, WorkspaceCloudBoxProvider,
         },
     },
@@ -264,6 +264,14 @@ pub(super) async fn product_state(
     let namespace = directory
         .parent()
         .ok_or_else(|| setup_error("invalid data root"))?;
+    // Before anything opens a file under the conversations folder: alpha
+    // keeps no upgrade chain, so chats from an older build start again
+    // (docs/state/services/storage/conversation-store-reset.md).
+    if crate::conversation::infrastructure::reset_older_stores(&conversation_root(namespace))
+        .map_err(|error| RunError::Agent(format!("conversation store reset: {error}")))?
+    {
+        tracing::warn!("conversation stores were from an older build and were started again");
+    }
     if let Some(live) = accepted_restore_live(namespace) {
         if super::serving_restore::restore_install_matches(namespace, &live) {
             let (organization_id, principal_id) = store.catalogue_owner().map_err(|error| {
@@ -328,11 +336,22 @@ pub(super) async fn product_state(
         };
         // Boat's machines make a Cloud Box's VM, unless a check stands in
         // for them on this machine (`cloud_box_host`).
-        let (box_settings, box_provider): (Arc<dyn Settings>, Arc<dyn Provider>) =
-            match cloud_box_host() {
-                Some(host) => (Arc::new(LocalBoxSettings), Arc::new(host)),
-                None => (boat_settings.clone(), boat_provider.clone()),
-            };
+        let (box_settings, box_provider, box_releases): (
+            Arc<dyn Settings>,
+            Arc<dyn Provider>,
+            Arc<dyn BoxReleases>,
+        ) = match cloud_box_host() {
+            Some(host) => (
+                Arc::new(LocalBoxSettings),
+                Arc::new(host.clone()),
+                Arc::new(host),
+            ),
+            None => (
+                boat_settings.clone(),
+                boat_provider.clone(),
+                Arc::new(GitHubBoxReleases::default()),
+            ),
+        };
         let cloud_boxes = Arc::new(CloudBoxes::new(
             vec![
                 CloudBoxBackend {
@@ -344,7 +363,8 @@ pub(super) async fn product_state(
                     provider: Arc::new(
                         WorkspaceCloudBoxProvider::new(
                             box_provider.clone(),
-                            boat_cloud_box_image(),
+                            boat_image(),
+                            box_releases.clone(),
                         )
                         .with_stable_address(Arc::new(
                             nessa_gateway::cloud_boxes::infrastructure::WebSocketGatewayProbe,
@@ -357,12 +377,13 @@ pub(super) async fn product_state(
                     provider: Arc::new(WorkspaceCloudBoxProvider::new(
                         agent37_provider.clone(),
                         agent37_template(),
+                        box_releases,
                     )),
                 },
             ],
             Arc::new(FileCloudBoxStore::new(namespace.join("cloud-boxes"))),
             Arc::new(ProviderBoxGateway::new(vec![
-                (Cloud::Boat, box_provider, boat_cloud_box_image()),
+                (Cloud::Boat, box_provider, boat_image()),
                 (Cloud::Agent37, agent37_provider, agent37_template()),
             ])),
             audit,
@@ -604,11 +625,12 @@ pub(super) async fn product_state(
     )
     .await?;
     let caller_kinds = store.clone();
+    let groups = store.clone();
     let catalogue_owner = store
         .catalogue_owner()
         .ok()
         .and_then(|(organization, principal)| {
-            Some((
+            Some(nessa_auth::domain::Owner::person(
                 OrganizationId::new(organization).ok()?,
                 nessa_auth::domain::PrincipalId::new(principal).ok()?,
             ))
@@ -637,7 +659,9 @@ pub(super) async fn product_state(
     ))
     .with_vault(vault)
     .with_caller_kinds(caller_kinds)
+    .with_windows(admin.clone())
     .with_admin(admin)
+    .with_groups(groups)
     .with_fence_capture(inventory)
     .with_settings(settings.session()?)
     .with_limits(limits)
@@ -646,8 +670,8 @@ pub(super) async fn product_state(
         PersistentSessions::open(&path, SystemClock.unix_seconds())
             .map_err(|cause| RunError::opening_browser_sessions(&path, cause))?
     }));
-    if let Some((organization, principal)) = catalogue_owner {
-        product = product.with_catalogue_owner(organization, principal);
+    if let Some(owner) = catalogue_owner {
+        product = product.with_catalogue_owner(owner);
     }
     if let Some(runtime) = &webhooks {
         product = product.with_webhooks(runtime.clone());
@@ -1880,6 +1904,8 @@ async fn conversations(
         metadata.clone(),
         crate::conversation::application::FailureBackoff::default(),
     );
+    // Each turn's token counts, once, in the same file as its mark.
+    service.bind_usage_ledger(metadata.clone());
     // A Drive grant's turn runs only where its tools are checked: against
     // the grant journal's policy, by the Cedar evaluator (slice J4 of #707).
     // The same table's revision hold is that one grant. It refuses the turn
@@ -1900,6 +1926,23 @@ async fn conversations(
     service.bind_folder_files(Arc::new(
         nessa_conversation::infrastructure::LocalFolderFiles,
     ));
+    // This computer's folder grants: one store, decided by Cedar
+    // (docs/state/services/gateway/directory-grants.md).
+    let directory_path = nessa_conversation::infrastructure::directory_grants_path(namespace);
+    let directory_grants = nessa_conversation::infrastructure::SqliteDirectoryGrants::open(
+        &directory_path,
+        clock.clone(),
+    )
+    .map_err(|cause| {
+        RunError::opening(crate::core::Dataset::AccessGrants, &directory_path, cause)
+    })?;
+    service.bind_directory_access(
+        Arc::new(nessa_conversation::application::DirectoryAccess::new(
+            Arc::new(directory_grants),
+            Arc::new(nessa_conversation::infrastructure::CedarDirectoryPolicyEvaluator),
+        )),
+        Arc::new(nessa_conversation::infrastructure::LocalDirectoryFiles),
+    );
     service.bind_setup_steps(setup_steps);
     let sign_in_evidence = Arc::new(SignInEvidenceStore::default());
     service.bind_sign_in_reports(Arc::new(SignInObserver::new(
@@ -2042,6 +2085,27 @@ fn wire_mode_choice(choice: ApprovalModeChoice) -> WireApprovalModeChoice {
 struct LocalAdmin {
     store: Arc<LocalCredentialStore>,
     inventory: Option<Arc<dyn FenceCapture>>,
+}
+impl nessa_auth::application::credential_admin::WindowCredentials for LocalAdmin {
+    fn issue_window<'a>(
+        &'a self,
+        request: nessa_auth::application::credential_admin::IssueWindowRequest,
+    ) -> PortFuture<'a, IssueCredentialOutcome, CredentialAdminError> {
+        let store = self.store.clone();
+        Box::pin(async move {
+            tokio::task::spawn_blocking(move || {
+                store.issue_window(
+                    request.credential_id,
+                    &request.minter_credential_id,
+                    &SystemClock,
+                    request.lifetime_seconds,
+                )
+            })
+            .await
+            .map_err(|_| CredentialAdminError::Unavailable)?
+            .map_err(CredentialAdminError::from)
+        })
+    }
 }
 impl CredentialAdmin for LocalAdmin {
     fn issue<'a>(

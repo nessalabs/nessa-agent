@@ -27,8 +27,7 @@ impl HostProductFixture {
             .create(
                 Conversation::new(
                     id.clone(),
-                    OrganizationId::new("organization").unwrap(),
-                    PrincipalId::new("principal").unwrap(),
+                    nessa_auth::domain::Owner::person(OrganizationId::new("organization").unwrap(), PrincipalId::new("principal").unwrap()),
                     "panel".into(),
                     "create".into(),
                     1,
@@ -95,8 +94,10 @@ impl HostProductFixture {
     pub fn scope(&self) -> ReceiverReadScope {
         ReceiverReadScope {
             receiver_id: "receiver".into(),
-            organization_id: OrganizationId::new("organization").unwrap(),
-            owner_id: PrincipalId::new("principal").unwrap(),
+            owner: nessa_auth::domain::Owner::person(
+                OrganizationId::new("organization").unwrap(),
+                PrincipalId::new("principal").unwrap(),
+            ),
             conversation_id: self.id.clone(),
             access_epoch: 3,
         }

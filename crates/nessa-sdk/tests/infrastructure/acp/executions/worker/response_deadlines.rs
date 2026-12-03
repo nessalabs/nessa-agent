@@ -133,6 +133,7 @@ async fn blocked_worker(
         deferred_outcome: None,
         carried: std::collections::VecDeque::new(),
         provider_result: None,
+        provider_usage: None,
         settlement_facts: SettlementFacts::new(),
         correlation_sequence: 0,
         failure_cause: ObservationFailureCause::ExecutionFailed,
@@ -778,6 +779,44 @@ async fn a_second_stop_keeps_the_first_prompt_reply() {
         report.session_state(),
         ProviderSessionState::Usable
     ));
+}
+
+/// A stopped prompt still spent what its result reports, and that settles
+/// with the stop.
+#[tokio::test]
+async fn a_stopped_prompts_counts_settle_with_the_stop() {
+    let (mut worker, mut execution, _events, _recovery, _clock) = blocked_worker("", false).await;
+    let _ = worker.active.take();
+    let (reply, mut reply_rx) = oneshot::channel();
+    let session_id = execution.id().clone();
+    worker.stopped_prompts.push(StoppedPrompt {
+        prompt_id: 4,
+        execution_id: ExecutionId::new("stopped").unwrap(),
+        session_id,
+        reply,
+        kind: StopKind::EndTurn,
+    });
+    let late = serde_json::from_str::<Envelope>(
+        r#"{"jsonrpc":"2.0","id":4,"result":{"stopReason":"cancelled","usage":{"inputTokens":40,"outputTokens":2}}}"#,
+    )
+    .unwrap();
+    worker
+        .message(&mut execution, late, None)
+        .await
+        .unwrap_or_else(|failure| panic!("{:?}", failure.error()));
+    let ProviderExecutionReply::Finished(report) = reply_rx.try_recv().unwrap() else {
+        panic!("stopped reply missing");
+    };
+    let usage = report.usage().expect("the stop carries the counts");
+    assert_eq!(
+        (
+            usage.prompt_id(),
+            usage.input(),
+            usage.output(),
+            usage.reasoning()
+        ),
+        (4, Some(40), Some(2), None)
+    );
 }
 
 #[tokio::test]

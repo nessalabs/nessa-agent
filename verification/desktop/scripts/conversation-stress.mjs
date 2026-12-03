@@ -444,6 +444,8 @@ async function startStack(options) {
     ...(boat ? { NESSA_BOAT_APP: boat.app(join(directory, "boat-app.json")) } : {}),
     // The `tunnel` step's cloudflared (debug builds only).
     NESSA_TUNNEL_PROGRAM: fakeCloudflared(directory),
+    // The `namespaceLock` step's unix socket, beside the TCP port.
+    NESSA_SOCKET_DIR: join(directory, "sockets"),
     // The `cloudbox` step's cloud, on this machine (debug builds only).
     ...(cloudBoxHost ? { NESSA_CLOUD_BOX_HOST: cloudBoxHost } : {}),
   }

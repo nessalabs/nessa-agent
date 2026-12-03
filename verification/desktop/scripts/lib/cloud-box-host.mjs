@@ -4,21 +4,24 @@
  * (debug builds only), laid out as `LocalBoxHost` in
  * `crates/nessa-conversation/src/workspaces/infrastructure/local_box_host.rs`
  * reads it. Each box is a directory whose commands run on this machine, so
- * the box runs the real bootstrap helper, a real second gateway and the
- * tunnel stand-in.
+ * the box runs the real installer and bootstrap helper, a real second
+ * gateway and the tunnel stand-in.
  */
+import { execFileSync } from "node:child_process"
+import { createHash } from "node:crypto"
 import {
   chmodSync,
-  copyFileSync,
   existsSync,
   mkdirSync,
   readdirSync,
   readFileSync,
+  readlinkSync,
   rmSync,
   symlinkSync,
   writeFileSync,
 } from "node:fs"
 import { join } from "node:path"
+import { pathToFileURL } from "node:url"
 
 import { repoRoot } from "../../../../scripts/mcp-test-server/local-gateway.mjs"
 
@@ -26,32 +29,35 @@ import { repoRoot } from "../../../../scripts/mcp-test-server/local-gateway.mjs"
 const BOX_STAGE = "ci"
 
 /**
- * Lay the stand-in cloud out in `directory`: the helper, this checkout's
- * `nessa` and the tunnel stand-in where an image keeps them. Returns its
- * root, for `NESSA_CLOUD_BOX_HOST`.
+ * Lay the stand-in cloud out in `directory`: a release new boxes install, as
+ * a published one would be (a `.tar.zst` bundle holding this checkout's
+ * `nessa`, and the tunnel stand-in, each named by its sha256). The gateway
+ * puts the real helper and installer in each box. Returns its root, for
+ * `NESSA_CLOUD_BOX_HOST`.
  */
 export function prepareCloudBoxHost(directory, { cloudflared }) {
   const root = join(directory, "cloud-box-host")
-  const bin = join(root, "bin")
-  mkdirSync(bin, { recursive: true })
-  copyFileSync(
-    join(repoRoot, "docs/guides/headless-gateway/nessa-gateway-bootstrap"),
-    join(bin, "nessa-gateway-bootstrap"),
-  )
-  chmodSync(join(bin, "nessa-gateway-bootstrap"), 0o755)
-  symlinkSync(join(repoRoot, "target/debug/nessa"), join(bin, "nessa"))
-  symlinkSync(cloudflared, join(bin, "cloudflared"))
-  // The image's gateway.env, pointing the helper at this host's programs.
+  const runtime = join(root, "release", "runtime")
+  mkdirSync(runtime, { recursive: true })
+  symlinkSync(join(repoRoot, "target/debug/nessa"), join(runtime, "nessa"))
+  const bundle = join(root, "release", "nessa-host.tar.zst")
+  execFileSync("tar", ["--zstd", "-cf", bundle, "-C", runtime, "."])
   writeFileSync(
-    join(root, "env"),
-    [
-      `NESSA_STAGE=${BOX_STAGE}`,
-      `NESSA_BIN=${join(bin, "nessa")}`,
-      `NESSA_CLOUDFLARED_BIN=${join(bin, "cloudflared")}`,
-      "",
-    ].join("\n"),
+    join(root, "release.json"),
+    JSON.stringify({
+      version: "0.0.0-stress",
+      bundleUrl: pathToFileURL(bundle).href,
+      bundleSha256: sha256(bundle),
+      cloudflaredUrl: pathToFileURL(cloudflared).href,
+      cloudflaredSha256: sha256(cloudflared),
+    }),
   )
+  writeFileSync(join(root, "env"), `NESSA_STAGE=${BOX_STAGE}\n`)
   return root
+}
+
+function sha256(file) {
+  return createHash("sha256").update(readFileSync(file)).digest("hex")
 }
 
 /**
@@ -170,6 +176,21 @@ export function boxCredential(root, vm) {
     ),
     "utf8",
   ).trim()
+}
+
+/**
+ * The tree the box's installer switched in (`versions/<version>-<sha8>`),
+ * or null when nothing complete was.
+ */
+export function boxRuntime(root, vm) {
+  const box = join(root, "vms", vm, ".nessa-box")
+  try {
+    return existsSync(join(box, "runtime", ".complete"))
+      ? readlinkSync(join(box, "runtime"))
+      : null
+  } catch {
+    return null
+  }
 }
 
 /** Whether the box's gateway process the helper started is still running. */

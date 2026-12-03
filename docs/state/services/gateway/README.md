@@ -85,12 +85,15 @@ models link back to the source that owns those decisions.
 - [Pair a device through current receiver holding](device-pairing.md)
 - [Pair a gateway as the same person and recover attribution](same-person.md)
 - [Release a native connection pool slot](pool-membership.md)
+- [Install the gateway's release on a new cloud box](cloud-box-install.md)
 - [Put a persistent cloud gateway to sleep](cloud-box-sleep.md)
+- [Let a remote agent use one folder on this computer](directory-grants.md)
 - [Stop captured parent and descendant turns](parent-stop.md)
 - [Count what an installed app keeps and runs](app-principal-gate.md)
 - [End an installed app's work on revoke or uninstall](app-principal-teardown.md)
 - [Delete a file a chat published](output-unpublish.md)
 - [Settle a model change before an agent opens](model-change-settle.md)
+- [Count a turn's tokens once, for the owner it ran for](token-usage-ledger.md)
 - [Call a gateway method from the CLI or MCP](call-a-method-from-the-cli-or-mcp.md)
 
 

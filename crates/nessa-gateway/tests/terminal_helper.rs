@@ -95,6 +95,58 @@ async fn typing_resize_and_two_views_cross_the_helper() {
 }
 
 #[tokio::test]
+async fn a_dropped_socket_reattaches_the_open_view() {
+    let dir = tempfile::tempdir().unwrap();
+    let socket = dir.path().join("helper.sock");
+    let mut marker = socket.as_os_str().to_owned();
+    marker.push(".drop-once");
+    std::fs::write(marker, b"1").unwrap();
+    let program = PathBuf::from(env!("CARGO_BIN_EXE_terminal-helper-stub"));
+    let engine = SupervisedEngine::spawn_kept(socket.clone(), program);
+    let hub = TerminalHub::new(
+        Some(Arc::clone(&engine) as Arc<dyn TerminalEngine>),
+        Arc::new(SystemTerminalClock),
+    );
+    let (link, mut signals) = hub.connect(TerminalOwner {
+        organization: "org".into(),
+        principal: "ada".into(),
+    });
+    let entry = link
+        .open(request(dir.path(), "stay"), PathBuf::from("/bin/sh"))
+        .unwrap();
+    link.attach(&entry.id, "pane", GridSize { cols: 80, rows: 24 })
+        .unwrap();
+    assert!(output_containing(&mut signals, "attached")
+        .await
+        .contains("attached"));
+    assert!(output_containing(&mut signals, "attached")
+        .await
+        .contains("attached"));
+    link.input(&entry.id, b"still-open".to_vec()).unwrap();
+    assert!(output_containing(&mut signals, "still-open")
+        .await
+        .contains("still-open"));
+    let helper_pid = engine.helper_process_id().unwrap();
+    let shell = std::fs::read_to_string(format!("{}.{}.pid", socket.display(), entry.id))
+        .unwrap()
+        .trim()
+        .parse::<i32>()
+        .unwrap();
+    assert!(Path::new(&format!("/proc/{shell}")).exists());
+    drop(signals);
+    drop(link);
+    drop(hub);
+    drop(engine);
+    let _ = std::process::Command::new("kill")
+        .args(["-9", &helper_pid.to_string()])
+        .status();
+    let deadline = Instant::now() + Duration::from_secs(2);
+    while Path::new(&format!("/proc/{shell}")).exists() && Instant::now() < deadline {
+        std::thread::sleep(Duration::from_millis(20));
+    }
+}
+
+#[tokio::test]
 async fn a_killed_helper_ends_the_view_and_reaps_its_shell() {
     let dir = tempfile::tempdir().unwrap();
     let (engine, socket) = helper(dir.path());

@@ -34,27 +34,46 @@ export const probes = [
   },
   {
     document: registry,
-    name: "Skip the cycle check on a move",
+    name: "Skip the cycle check before saving",
     expectedRules: ["Acyclic"],
-    mutate: (spec) => spec.replace(`       /\\ \\A h \\in live : Rooted(par, h)\n`, ``),
+    mutate: (spec) => spec.replace(`    /\\ \\A g \\in live : Rooted(par, g)\n`, ``),
   },
   {
     document: registry,
-    name: "Skip the depth cap on a move",
+    name: "Skip the depth cap before saving",
     expectedRules: ["DepthCapped"],
-    mutate: (spec) => spec.replace(`       /\\ \\A h \\in live : Shallow(par, h)\n`, ``),
+    mutate: (spec) => spec.replace(`    /\\ \\A g \\in live : Shallow(par, g)\n`, ``),
   },
   {
     document: registry,
     name: "Let an admin add themselves to a group",
     expectedRules: ["NoSelfMembership"],
-    mutate: (spec) => spec.replace(`  /\\ x # Admin\n`, ``),
+    mutate: (spec) =>
+      spec.replace(
+        `  /\\ x # Admin\n  /\\ Commit(e, parent, status, [members EXCEPT ![g] = @ \\cup {x}])`,
+        `  /\\ Commit(e, parent, status, [members EXCEPT ![g] = @ \\cup {x}])`,
+      ),
   },
   {
     document: registry,
-    name: "Apply both edits made from the same revision",
+    name: "Apply an edit made from an older revision",
     expectedRules: ["NoLostEdit"],
+    mutate: (spec) => spec.replace(`  /\\ IF base[e] = rev\n`, `  /\\ IF TRUE\n`),
+  },
+  {
+    document: registry,
+    name: "Keep a deleted group's members",
+    expectedRules: ["MembersOnlyInLiveGroups"],
     mutate: (spec) =>
-      spec.replace(`IF pending[e] = rev /\\ rev < MaxRev`, `IF rev < MaxRev`),
+      spec.replace(
+        `[status EXCEPT ![g] = "deleted"], [members EXCEPT ![g] = {}])`,
+        `[status EXCEPT ![g] = "deleted"], members)`,
+      ),
+  },
+  {
+    document: registry,
+    name: "Give a disabled membership its groups",
+    expectedRules: ["DisabledHasNoClosure"],
+    mutate: (spec) => spec.replace(`  IF x \\notin active THEN {}\n  ELSE `, `  `),
   },
 ]

@@ -6,6 +6,7 @@ import {
   mkdtempSync,
   readFileSync,
   readdirSync,
+  realpathSync,
   rmSync,
   writeFileSync,
 } from "node:fs"
@@ -31,13 +32,14 @@ import {
   settled,
   switchLinking,
   titleOf,
+  untilTurn,
 } from "../lib/stress-shared.mjs"
 
 /** How many times the plan runs this step, and where (`lib/stress-plan.mjs`). */
 export const plan = {
   knob: "peers",
   default: 1,
-  what: "paired peer gateways granted comment and drive that leave a note and send a turn the window shows, then change the grant's tool rules twice mid-conversation: denying every tool refuses the next turn's review unasked, and denying none asks again",
+  what: "paired peer gateways granted comment and drive that leave a note and send a turn the window shows, then change the grant's tool rules twice mid-conversation: denying every tool refuses the next turn's review unasked, and denying none asks again; then the owner shares a folder with the peer, whose next turn reads it, is refused the file beside it, writes once the owner allows it, and the revoked grant stays listed",
   after: 20,
 }
 
@@ -163,6 +165,9 @@ export default async function peerStep(run, step, failures) {
       enrollment,
       failures,
     )
+    // Folder grants walk the folder from a held handle, which Windows has not yet.
+    if (process.platform !== "win32")
+      await sharedFolder(run, step, profile, conversationId, enrollment, root, failures)
     log(
       `peer ${enrollment.credentialId} commented and drove ${conversationId} at epoch ${enrollment.accessEpoch}`,
     )
@@ -253,6 +258,93 @@ async function drivenUnderChangedRules(
       await expectShown(run.page, expected, failures)
     })
   }
+}
+
+/**
+ * The owner shares one folder with the paired peer. On Claude the peer's
+ * next turn reads a file there, is refused the file beside the folder, and
+ * writes once the owner allows it; then the grant is revoked and stays
+ * listed. Codex runs commands without asking, so its turn is refused.
+ */
+async function sharedFolder(
+  run,
+  step,
+  profile,
+  conversationId,
+  enrollment,
+  root,
+  failures,
+) {
+  const folder = join(root, "shared")
+  mkdirSync(folder)
+  const notes = `folder notes ${step.index}`
+  writeFileSync(join(folder, "notes.txt"), notes)
+  writeFileSync(join(root, "outside.txt"), "outside")
+  const shared = await run.client.wire.request("directory.share", {
+    requestId: `folder-${step.index}`,
+    credentialId: enrollment.credentialId,
+    path: folder,
+    capabilities: ["read", "write"],
+  })
+  if (!(shared.revision > 0)) {
+    failures.push(`directory.share answered ${JSON.stringify(shared)}`)
+    return
+  }
+  const text = `${STRESS.folder} ${step.index}`
+  const driven = peerExample(["drive", profile, conversationId, text])
+  if (run.stack.agent !== "claude") {
+    const refusal = JSON.stringify(driven.outcome?.refusal ?? driven.stderr)
+    if (driven.outcome?.successful || !refusal.includes("drive_policy_unenforceable"))
+      failures.push(
+        `a ${run.stack.agent} turn under a folder grant was not refused: ${refusal}`,
+      )
+    await run.client.wire.request("directory.revoke", {
+      requestId: `folder-revoke-${step.index}`,
+      credentialId: enrollment.credentialId,
+    })
+    return
+  }
+  if (!driven.outcome?.successful) {
+    failures.push(
+      `the peer's folder turn was refused: ${driven.outcome?.refusal ?? driven.stderr ?? driven.status}`,
+    )
+    return
+  }
+  const { permissionTargets } = await import("@nessa/client")
+  const answered = new Set()
+  const { turn } = await untilTurn(run, conversationId, { text }, (current, view) => {
+    const waiting = view.permissions[0]
+    if (waiting && !answered.has(waiting.review)) {
+      answered.add(waiting.review)
+      const allow = waiting.options.find((each) => each.effect === "allow")
+      void run.client.conversation
+        .answer(permissionTargets(view)[0], allow.id)
+        .catch(() => answered.delete(waiting.review))
+    }
+    return current.status === "completed"
+  })
+  const said = (turn?.parts ?? []).map((part) => part.text ?? "").join("")
+  const expected = `${SAYS.folder}${notes} | the folder grant does not allow this`
+  if (!said.includes(expected) || !said.endsWith("| true | notes.txt"))
+    failures.push(
+      `the folder turn said ${said.slice(0, 300)}, not ${expected} ... | true | notes.txt`,
+    )
+  const written = join(folder, "reply.txt")
+  if (!existsSync(written) || readFileSync(written, "utf8") !== `written ${text}`)
+    failures.push("the owner-approved write did not reach the shared folder")
+  const before = await run.client.wire.request("directory.grants", {})
+  const live = before.grants?.find((each) => each.path === realpathSync(folder))
+  await run.client.wire.request("directory.revoke", {
+    requestId: `folder-revoke-${step.index}`,
+    credentialId: enrollment.credentialId,
+  })
+  const listed = await run.client.wire.request("directory.grants", {})
+  const kept = listed.grants?.find((each) => each.receiverId === live?.receiverId)
+  if (!live || !kept || kept.path !== undefined || kept.capabilities.length !== 0)
+    failures.push(
+      `a revoked folder grant is not listed as revoked: ${JSON.stringify(listed)}`,
+    )
+  else log(`folder ${folder} read, refused outside, written and revoked`)
 }
 
 /**

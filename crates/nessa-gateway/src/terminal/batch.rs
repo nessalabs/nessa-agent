@@ -36,6 +36,7 @@ impl BatchSlot {
         true
     }
 
+    #[cfg(test)]
     pub(crate) fn force(&self, messages: Vec<String>) {
         let mut pending = self
             .pending

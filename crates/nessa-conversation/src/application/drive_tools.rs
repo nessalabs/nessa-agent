@@ -44,16 +44,23 @@
 //! policy refuses the call: nothing stands in for an answer the grant journal
 //! could not give.
 
+use super::directory_grants::{
+    DirectoryAccess, DirectoryApproval, DirectoryCall, DirectoryCommand, DirectoryOperation,
+};
 use super::share_grants::ShareGrants;
 use super::tool_policy::{ToolDecision, ToolInitiator, ToolPolicyEvaluator};
 use super::ConversationFuture;
+use crate::domain::{DirectorySubject, DirectorySubjectKind};
 use crate::domain::{ToolCall, ToolPolicy, ToolSource};
 use nessa_protocol::agents::AgentId;
 use nessa_protocol::conversation::domain::ConversationId;
+use nessa_sdk::application::agent_execution::agents::AgentError;
+use nessa_sdk::application::agent_execution::executions::ExecutionUpdate;
 use nessa_sdk::application::agent_execution::hooks::{
-    HookError, InvocationHook, InvocationObservationWindow, ProposedToolCall, ToolVerdict,
+    HookError, InvocationContext, InvocationHook, InvocationObservationWindow, ProposedToolCall,
+    ToolVerdict,
 };
-use nessa_sdk::domain::agent_execution::executions::{Initiation, Initiator};
+use nessa_sdk::domain::agent_execution::executions::{ExecutionOutcome, Initiation, Initiator};
 use nessa_sdk::domain::agent_execution::permissions::RefusalOutcome;
 use std::collections::VecDeque;
 use std::sync::{Arc, Mutex, OnceLock};
@@ -237,8 +244,16 @@ pub fn refusal(
 /// tool policy of the Drive grant that started its turn, before a person is
 /// asked. A refused call is answered as the hook and the turn goes on; the
 /// refusal and its reason are saved with the review.
+///
+/// When the turn's subject holds or held a directory grant, every call but
+/// Nessa's own directory tools is decided first by that grant
+/// ([`directory_verdict`]): commands and native file and search tools are
+/// refused and recorded, whatever the Drive policy says, and the directory
+/// tools are left to decide each call themselves.
 pub struct DriveToolHook {
     pub drive: Arc<OnceLock<DriveTools>>,
+    pub directory: Arc<OnceLock<Arc<DirectoryAccess>>>,
+    pub conversation: String,
     pub admitted: Arc<AdmittedPolicies>,
     pub source: ToolSource,
 }
@@ -249,6 +264,21 @@ impl InvocationHook for DriveToolHook {
         call: &ProposedToolCall<'_>,
         _: &InvocationObservationWindow<'_>,
     ) -> Result<ToolVerdict, HookError> {
+        if let Some(verdict) = self.directory.get().and_then(|directory| {
+            directory_verdict(
+                directory,
+                &self.conversation,
+                call.initiation(),
+                call.name(),
+                call.arguments_json(),
+                call.tool_id().as_str(),
+            )
+        }) {
+            return Ok(match verdict {
+                Ok(()) => ToolVerdict::Allow,
+                Err(reason) => ToolVerdict::refuse(reason, RefusalOutcome::Continue),
+            });
+        }
         Ok(
             match refusal(
                 &self.drive,
@@ -261,6 +291,227 @@ impl InvocationHook for DriveToolHook {
             },
         )
     }
+
+    /// Record, for a constrained subject, every call the harness ran
+    /// without asking: those ran outside Nessa's gate.
+    fn after_invocation(
+        &self,
+        context: &InvocationContext<'_>,
+        _: &Result<ExecutionOutcome, AgentError>,
+    ) -> Result<(), HookError> {
+        let (Some(directory), Some(initiation)) = (self.directory.get(), context.initiation) else {
+            return Ok(());
+        };
+        let Some(subject) = directory_subject(initiation) else {
+            return Ok(());
+        };
+        if !directory.constrained(&subject) {
+            return Ok(());
+        }
+        let call = |id: &str| DirectoryCall {
+            conversation: self.conversation.clone(),
+            call: id.to_owned(),
+            initiator: subject.id().to_owned(),
+            surface: "agent".to_owned(),
+        };
+        for (id, name) in unasked_calls(&context.observations) {
+            directory.record_unasked(&subject, &bounded(name), &call(&id));
+        }
+        if !context.observations.is_complete() {
+            directory.record_unasked(&subject, "calls before the observed window", &call(""));
+        }
+        Ok(())
+    }
+}
+
+/// The calls `observations` saw run that were never asked about, by id and
+/// name, each once. A directory tool decided and recorded its own call.
+pub fn unasked_calls(observations: &InvocationObservationWindow<'_>) -> Vec<(String, String)> {
+    let mut asked = Vec::new();
+    let mut ran: Vec<(String, String)> = Vec::new();
+    for event in observations.iter() {
+        match event.update() {
+            ExecutionUpdate::PermissionRequested { tool_id, .. } => {
+                asked.push(tool_id.as_str().to_owned())
+            }
+            ExecutionUpdate::Tool(tool) if !ran.iter().any(|(id, _)| id == tool.id().as_str()) => {
+                let name = tool.mcp_tool().map_or_else(
+                    || tool.title().clone().unwrap_or_default(),
+                    |mcp| format!("{}/{}", mcp.server(), mcp.tool()),
+                );
+                ran.push((tool.id().as_str().to_owned(), name));
+            }
+            _ => {}
+        }
+    }
+    ran.retain(|(id, name)| !asked.contains(id) && !is_directory_tool(name));
+    ran
+}
+
+/// The directory subject of a turn: the receiver a grant's turn runs as.
+/// The owner's turns have none.
+pub fn directory_subject(initiation: &Initiation) -> Option<DirectorySubject> {
+    let Initiator::Grant(grant) = initiation.initiator() else {
+        return None;
+    };
+    DirectorySubject::new(DirectorySubjectKind::Receiver, grant.grant().to_owned()).ok()
+}
+
+/// Whether a turn `grant` sends on `source` is held to a folder grant its
+/// harness cannot keep. Only Claude asks before every command; Codex runs
+/// commands in its own sandbox without asking, so a constrained subject's
+/// turn is refused on it, and on any other harness.
+pub fn folder_grant_unkept(
+    directory: &DirectoryAccess,
+    grant: &str,
+    source: Option<ToolSource>,
+) -> bool {
+    source != Some(ToolSource::Claude)
+        && DirectorySubject::new(DirectorySubjectKind::Receiver, grant.to_owned())
+            .map_or(true, |subject| directory.constrained(&subject))
+}
+
+/// The names of Nessa's directory tools, which open paths through the
+/// granted folder's handle and decide each call themselves.
+pub const DIRECTORY_TOOLS: [&str; 3] = ["directory_list", "directory_read", "directory_write"];
+
+/// The most of a call's text a decision record keeps.
+const MAX_RECORDED_INPUT: usize = 4096;
+
+/// A constrained subject's `call`: `Ok` for one of Nessa's directory
+/// tools, which decide and record each call themselves, or why it is
+/// refused, decided and recorded by [`DirectoryAccess`]. `None` when the
+/// subject is not constrained.
+pub fn directory_verdict(
+    directory: &DirectoryAccess,
+    conversation: &str,
+    initiation: &Initiation,
+    name: &str,
+    arguments_json: &str,
+    call: &str,
+) -> Option<Result<(), String>> {
+    let subject = directory_subject(initiation)?;
+    if !directory.constrained(&subject) {
+        return None;
+    }
+    if is_directory_tool(name) {
+        return Some(Ok(()));
+    }
+    let arguments: serde_json::Value = serde_json::from_str(arguments_json).unwrap_or_default();
+    let (operation, target) = classify(mcp_tool(name).1, &arguments);
+    let decided = directory.decide_and_audit(
+        &subject,
+        &operation,
+        &bounded(format!("{name} {target}")),
+        &DirectoryCall {
+            conversation: conversation.to_owned(),
+            call: call.to_owned(),
+            initiator: subject.id().to_owned(),
+            surface: "agent".to_owned(),
+        },
+        None,
+    );
+    Some(Err(decided.refusal().unwrap_or_else(|| {
+        // Cedar admits nothing here today; an allow would still not be
+        // bounded to the folder, so it stays refused.
+        "this folder grant admits only Nessa's directory tools".to_owned()
+    })))
+}
+
+/// The MCP server Nessa's directory tools are on.
+pub const DIRECTORY_TOOL_SERVER: &str = "nessa-agents";
+
+/// The server and tool a call's name gives (`mcp__server__tool`,
+/// `server.tool`, `server/tool`). Only the name the harness gave is read:
+/// arguments are the agent's, and never say which tool is called.
+fn mcp_tool(name: &str) -> (Option<&str>, &str) {
+    if let Some((server, tool)) = name
+        .strip_prefix("mcp__")
+        .and_then(|rest| rest.split_once("__"))
+    {
+        return (Some(server), tool);
+    }
+    match name.split_once(['.', '/']) {
+        Some((server, tool)) => (Some(server), tool),
+        None => (None, name),
+    }
+}
+
+/// Whether `name` is one of Nessa's directory tools.
+fn is_directory_tool(name: &str) -> bool {
+    let (server, tool) = mcp_tool(name);
+    server == Some(DIRECTORY_TOOL_SERVER) && DIRECTORY_TOOLS.contains(&tool)
+}
+
+/// A command tool's literal argv, or the tool as a tool.
+fn classify(tool: &str, arguments: &serde_json::Value) -> (DirectoryOperation, String) {
+    const COMMANDS: [&str; 5] = ["Bash", "shell", "exec_command", "local_shell", "run"];
+    let text = arguments.to_string();
+    if !COMMANDS.contains(&tool) {
+        return (DirectoryOperation::Tool, text);
+    }
+    let argv = match &arguments["command"] {
+        serde_json::Value::String(line) => literal_argv(line),
+        serde_json::Value::Array(parts) => parts
+            .iter()
+            .map(|part| part.as_str().map(str::to_owned))
+            .collect(),
+        _ => arguments["argv"].as_array().and_then(|parts| {
+            parts
+                .iter()
+                .map(|part| part.as_str().map(str::to_owned))
+                .collect()
+        }),
+    };
+    let command = argv.and_then(|mut argv: Vec<String>| {
+        if argv.is_empty() {
+            return None;
+        }
+        let program = argv.remove(0);
+        let program = program.rsplit('/').next().unwrap_or(&program).to_owned();
+        DirectoryCommand::new(program, argv).ok()
+    });
+    match command {
+        Some(command) => (
+            DirectoryOperation::Exec {
+                within: false,
+                enforced_boundary: false,
+                approval: DirectoryApproval::not_asked(),
+                command,
+            },
+            text,
+        ),
+        // Not one program with literal arguments: refused as a tool.
+        None => (DirectoryOperation::Tool, text),
+    }
+}
+
+/// `line` split on spaces when it is one program with literal arguments:
+/// no shell syntax, quoting, substitution or newline.
+fn literal_argv(line: &str) -> Option<Vec<String>> {
+    if line
+        .chars()
+        .any(|c| c.is_control() || ";|&$`<>()'\"\\*?{}[]~#!=".contains(c))
+    {
+        return None;
+    }
+    let argv: Vec<String> = line
+        .split(' ')
+        .filter(|part| !part.is_empty())
+        .map(str::to_owned)
+        .collect();
+    (!argv.is_empty()).then_some(argv)
+}
+
+fn bounded(mut text: String) -> String {
+    if text.len() > MAX_RECORDED_INPUT {
+        let mut end = MAX_RECORDED_INPUT;
+        while !text.is_char_boundary(end) {
+            end -= 1;
+        }
+        text.truncate(end);
+    }
+    text
 }
 
 #[cfg(test)]

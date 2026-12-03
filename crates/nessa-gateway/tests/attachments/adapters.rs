@@ -150,8 +150,7 @@ async fn ownership_by_its_access_policy(action: AccessAction) {
         .create(
             Conversation::new(
                 conversation(CONVERSATION),
-                organization("org"),
-                principal("owner"),
+                nessa_auth::domain::Owner::person(organization("org"), principal("owner")),
                 "panel".into(),
                 "create".into(),
                 1,
@@ -236,8 +235,7 @@ async fn ownership_the_policy_cannot_decide_is_unavailable() {
         .create(
             Conversation::new(
                 conversation(CONVERSATION),
-                organization("org"),
-                principal("owner"),
+                nessa_auth::domain::Owner::person(organization("org"), principal("owner")),
                 "panel".into(),
                 "create".into(),
                 1,

@@ -3,12 +3,14 @@
 //! using atomic temp-file replacement inside a private directory
 //! (`nessa_local_storage::PrivateDirectory`).
 
+use super::box_release::{BoxRelease, BoxReleases};
 use crate::domain::VmLifetime;
 use crate::timer::clock;
 use crate::workspaces::{
     application::{
         BoxFuture, BoxGateway, CloudBoxAudit, CloudBoxAuditEvent, CloudBoxProvider, CloudBoxStore,
         GatewayProbe, Provider, ProvisionedCloudBox, RecoveryAudit, RecoveryEvent, RestCause,
+        WorkspaceRuntime,
     },
     domain::{
         Admitted, BoxRest, Cloud, CloudBoxEndpoint, CloudBoxError, CloudBoxId, CloudBoxName,
@@ -32,30 +34,38 @@ use zeroize::Zeroizing;
 /// Maximum size of one cloud box receipt history file (64 KiB).
 const MAX_HISTORY_BYTES: u64 = 64 * 1024;
 
-/// Bootstrap command in gateway cloud images: starts headless `nessa-server`
-/// and prints `{url, credential}`, the address the server's own `server.reach`
-/// reports and a fresh credential the server issues. Run again on an admitted
-/// box, it issues another credential.
-const BOOTSTRAP_CREATE_CMD: &str = "/opt/nessa/bin/nessa-gateway-bootstrap create";
+/// Where a box keeps what its gateway runs (`NESSA_BOX_DIR`'s default in the
+/// helper): put there by the gateway that makes it, from this build.
+const BOX_DIR: &str = "\"$HOME/.nessa-box\"";
+/// Bootstrap command: starts headless `nessa-server` and prints `{url,
+/// credential}`, the address the server's own `server.reach` reports and a
+/// fresh credential the server issues. Run again on an admitted box, it
+/// issues another credential.
+const BOOTSTRAP_CREATE_CMD: &str = "\"$HOME/.nessa-box/bin/nessa-gateway-bootstrap\" create";
 /// Status command: starts `nessa-server` after a wake and prints `{url}`, as
 /// the server's `server.reach` reports it.
-const BOOTSTRAP_STATUS_CMD: &str = "/opt/nessa/bin/nessa-gateway-bootstrap status";
+const BOOTSTRAP_STATUS_CMD: &str = "\"$HOME/.nessa-box/bin/nessa-gateway-bootstrap\" status";
 /// Drain: closes the box's gateway to new work only if nothing runs on it,
 /// and prints `{drained}`; anything it cannot read is not drained.
-const BOOTSTRAP_DRAIN_CMD: &str = "/opt/nessa/bin/nessa-gateway-bootstrap drain";
+const BOOTSTRAP_DRAIN_CMD: &str = "\"$HOME/.nessa-box/bin/nessa-gateway-bootstrap\" drain";
 /// Reopen: admits work again after a drain whose stop did not happen.
-const BOOTSTRAP_REOPEN_CMD: &str = "/opt/nessa/bin/nessa-gateway-bootstrap reopen";
-/// What a Cloud Box image installs as `/etc/nessa/gateway.env`
-/// (`install-cloud-box`): the one place the box's gateway port is set.
-const IMAGE_GATEWAY_ENV: &str =
+const BOOTSTRAP_REOPEN_CMD: &str = "\"$HOME/.nessa-box/bin/nessa-gateway-bootstrap\" reopen";
+/// What a box's helper reads as `~/.nessa-box/gateway.env`: the one place
+/// the box's gateway port is set.
+const BOX_GATEWAY_ENV: &str =
     include_str!("../../../../../docs/guides/headless-gateway/gateway.env");
+/// The helper every box runs its gateway through.
+const BOX_HELPER: &str =
+    include_str!("../../../../../docs/guides/headless-gateway/nessa-gateway-bootstrap");
+/// The installer a new box runs once, with this build's release.
+const BOX_INSTALLER: &str =
+    include_str!("../../../../../docs/guides/headless-gateway/install-cloud-box");
 
-/// The loopback port a box's gateway listens on: `NESSA_PORT` in the image's
-/// `gateway.env`. A cloud that serves a VM's port at an address of its own
-/// is asked for this one. The pinned image must carry the same file:
-/// `install-cloud-box` installs it from this checkout.
+/// The loopback port a box's gateway listens on: `NESSA_PORT` in the
+/// box's `gateway.env`. A cloud that serves a VM's port at an address of its
+/// own is asked for this one.
 pub(crate) fn box_gateway_port() -> Option<u16> {
-    IMAGE_GATEWAY_ENV
+    BOX_GATEWAY_ENV
         .lines()
         .find_map(|line| line.trim().strip_prefix("NESSA_PORT="))
         .and_then(|port| port.trim().parse().ok())
@@ -543,19 +553,26 @@ fn map_provider_failure(failure: Failure) -> CloudBoxError {
 }
 
 /// Provider-agnostic [`CloudBoxProvider`] adapter backed by an existing
-/// workspace [`Provider`], bootstrapping headless `nessa-server` inside the
-/// provisioned VM over its authenticated runtime connection.
+/// workspace [`Provider`]: it makes a VM from the cloud's workspace image,
+/// installs this build's release in it (cloud-box-install.md) and runs
+/// headless `nessa-server` there over the VM's authenticated connection.
 pub struct WorkspaceCloudBoxProvider {
     provider: Arc<dyn Provider>,
-    pinned_image: Option<&'static str>,
+    image: Option<&'static str>,
+    releases: Arc<dyn BoxReleases>,
     probe: Option<Arc<dyn GatewayProbe>>,
 }
 
 impl WorkspaceCloudBoxProvider {
-    pub fn new(provider: Arc<dyn Provider>, pinned_image: Option<&'static str>) -> Self {
+    pub fn new(
+        provider: Arc<dyn Provider>,
+        image: Option<&'static str>,
+        releases: Arc<dyn BoxReleases>,
+    ) -> Self {
         Self {
             provider,
-            pinned_image,
+            image,
+            releases,
             probe: None,
         }
     }
@@ -641,7 +658,7 @@ impl WorkspaceCloudBoxProvider {
         command: &str,
     ) -> Result<String, CloudBoxError> {
         let account = connection.account();
-        let spec = connection.new_vm(self.pinned_image, VmLifetime::Unlimited);
+        let spec = connection.new_vm(self.image, VmLifetime::Unlimited);
         let runtime = self
             .provider
             .connect(&account, &spec, key, vm, admission)
@@ -652,6 +669,44 @@ impl WorkspaceCloudBoxProvider {
             .await
             .map_err(|error| CloudBoxError::BootstrapFailed(error.to_string()))
     }
+}
+
+/// Write `contents` to `name` under the box's directory, beside it first
+/// and then renamed into place, so a box never runs a half-written file.
+async fn put_in_box(
+    runtime: &dyn WorkspaceRuntime,
+    name: &str,
+    mode: &str,
+    contents: &str,
+) -> Result<(), CloudBoxError> {
+    let failed = |error: std::io::Error| CloudBoxError::BootstrapFailed(error.to_string());
+    let mut file = tempfile::tempfile().map_err(failed)?;
+    file.write_all(contents.as_bytes()).map_err(failed)?;
+    file.seek(SeekFrom::Start(0)).map_err(failed)?;
+    let path = format!("{BOX_DIR}/{name}");
+    let command = format!(
+        "mkdir -p {BOX_DIR}/bin && cat > {path}.new && chmod {mode} {path}.new && mv -f {path}.new {path}"
+    );
+    runtime.run(command, Some(file)).await.map_err(failed)?;
+    Ok(())
+}
+
+/// Put this build's helper, `gateway.env` and installer in a new box and
+/// install `release` there: the box then runs the same version as the
+/// gateway that made it.
+async fn install_in_box(
+    runtime: &dyn WorkspaceRuntime,
+    release: &BoxRelease,
+) -> Result<(), CloudBoxError> {
+    put_in_box(runtime, "bin/nessa-gateway-bootstrap", "0755", BOX_HELPER).await?;
+    put_in_box(runtime, "gateway.env", "0644", BOX_GATEWAY_ENV).await?;
+    put_in_box(runtime, "install-cloud-box", "0755", BOX_INSTALLER).await?;
+    let command = release.install_command(&format!("{BOX_DIR}/install-cloud-box"))?;
+    runtime
+        .run(command, None)
+        .await
+        .map_err(|error| CloudBoxError::BootstrapFailed(error.to_string()))?;
+    Ok(())
 }
 
 /// The endpoint and credential a bootstrap `create` printed, refused when
@@ -675,8 +730,11 @@ impl CloudBoxProvider for WorkspaceCloudBoxProvider {
         box_id: &'a CloudBoxId,
     ) -> BoxFuture<'a, Result<ProvisionedCloudBox, CloudBoxError>> {
         Box::pin(async move {
+            // Read and checked before any VM is made: a build with no
+            // published release costs nothing.
+            let release = self.releases.release().await?;
             let account = connection.account();
-            let spec = connection.new_vm(self.pinned_image, VmLifetime::Unlimited);
+            let spec = connection.new_vm(self.image, VmLifetime::Unlimited);
             let key = format!("box-{}", box_id.as_str());
             let receipt = self
                 .provider
@@ -711,6 +769,12 @@ impl CloudBoxProvider for WorkspaceCloudBoxProvider {
                         .await);
                 }
             };
+
+            if let Err(error) = install_in_box(runtime.as_ref(), &release).await {
+                return Err(self
+                    .rollback_or_uncertain(&account, &receipt.vm, &receipt.admission, error)
+                    .await);
+            }
 
             let raw = match runtime.run(BOOTSTRAP_CREATE_CMD.to_owned(), None).await {
                 Ok(raw) => Zeroizing::new(raw),
@@ -1052,17 +1116,49 @@ mod tests {
 
     struct FakeRuntime {
         output: String,
+        commands: Arc<Mutex<Vec<String>>>,
+        fail_matching: Option<String>,
     }
 
     #[async_trait]
     impl WorkspaceRuntime for FakeRuntime {
         async fn run(
             &self,
-            _command: String,
+            command: String,
             _input: Option<std::fs::File>,
         ) -> std::io::Result<String> {
+            let fails = self
+                .fail_matching
+                .as_deref()
+                .is_some_and(|part| command.contains(part));
+            self.commands.lock().unwrap().push(command);
+            if fails {
+                return Err(std::io::Error::other("command ended with exit status: 1"));
+            }
             Ok(self.output.clone())
         }
+    }
+
+    /// A release whose checks already passed, or a refusal.
+    struct FakeReleases(Option<BoxRelease>);
+    impl BoxReleases for FakeReleases {
+        fn release(&self) -> BoxFuture<'_, Result<BoxRelease, CloudBoxError>> {
+            Box::pin(async move {
+                self.0
+                    .clone()
+                    .ok_or_else(|| CloudBoxError::BootstrapFailed("no release".into()))
+            })
+        }
+    }
+
+    fn released() -> Arc<dyn BoxReleases> {
+        Arc::new(FakeReleases(Some(BoxRelease {
+            version: "9.9.9".into(),
+            bundle_url: "https://example.com/nessa-host.tar.zst".into(),
+            bundle_sha256: "a".repeat(64),
+            cloudflared_url: "https://example.com/cloudflared".into(),
+            cloudflared_sha256: "b".repeat(64),
+        })))
     }
 
     struct FakeWorkspaceProvider {
@@ -1073,6 +1169,8 @@ mod tests {
         /// What `publish` answers, and the (vm, port) pairs it was asked.
         published: Mutex<Result<Option<PublicOrigin>, Failure>>,
         publish_asks: Mutex<Vec<(String, u16)>>,
+        commands: Arc<Mutex<Vec<String>>>,
+        fail_matching: Mutex<Option<String>>,
     }
 
     fn fake_provider(output: &str) -> Arc<FakeWorkspaceProvider> {
@@ -1083,6 +1181,8 @@ mod tests {
             fail_remove: AtomicBool::new(false),
             published: Mutex::new(Ok(None)),
             publish_asks: Mutex::new(Vec::new()),
+            commands: Arc::default(),
+            fail_matching: Mutex::new(None),
         })
     }
 
@@ -1134,6 +1234,8 @@ mod tests {
         ) -> Result<Arc<dyn WorkspaceRuntime>, Failure> {
             Ok(Arc::new(FakeRuntime {
                 output: self.runtime_output.lock().unwrap().clone(),
+                commands: self.commands.clone(),
+                fail_matching: self.fail_matching.lock().unwrap().clone(),
             }))
         }
         async fn stop(
@@ -1241,13 +1343,60 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn a_new_box_installs_this_builds_release_before_its_gateway_starts() {
+        let connection = CloudConnection::Boat(
+            BoatConnection::new("tok".into(), "env".into(), "img".into()).unwrap(),
+        );
+        let id = CloudBoxId::parse("11111111-2222-3333-4444-555555555555").unwrap();
+        let inner = fake_provider(r#"{"url":"wss://gw99.example.com","credential":"tok-99"}"#);
+        let adapter = WorkspaceCloudBoxProvider::new(inner.clone(), None, released());
+        adapter.create_box(&connection, &id).await.unwrap();
+        let commands = inner.commands.lock().unwrap().clone();
+        assert_eq!(commands.len(), 5, "{commands:?}");
+        assert!(commands[0].contains("bin/nessa-gateway-bootstrap.new"));
+        assert!(commands[1].contains("gateway.env.new"));
+        assert!(commands[2].contains("install-cloud-box.new"));
+        assert_eq!(
+            commands[3],
+            format!(
+                "bash {BOX_DIR}/install-cloud-box https://example.com/nessa-host.tar.zst {} 9.9.9 https://example.com/cloudflared {}",
+                "a".repeat(64),
+                "b".repeat(64)
+            )
+        );
+        assert_eq!(commands[4], BOOTSTRAP_CREATE_CMD);
+
+        // A failed install removes the VM and never starts its gateway.
+        inner.commands.lock().unwrap().clear();
+        *inner.fail_matching.lock().unwrap() = Some("bash ".into());
+        assert!(matches!(
+            adapter.create_box(&connection, &id).await.unwrap_err(),
+            CloudBoxError::BootstrapFailed(_)
+        ));
+        assert_eq!(inner.removed.lock().unwrap().as_slice(), ["vm-99"]);
+        assert!(!inner
+            .commands
+            .lock()
+            .unwrap()
+            .contains(&BOOTSTRAP_CREATE_CMD.to_owned()));
+
+        // No checked release: no VM is made at all.
+        inner.commands.lock().unwrap().clear();
+        let unreleased =
+            WorkspaceCloudBoxProvider::new(inner.clone(), None, Arc::new(FakeReleases(None)));
+        assert!(unreleased.create_box(&connection, &id).await.is_err());
+        assert!(inner.commands.lock().unwrap().is_empty());
+        assert_eq!(inner.removed.lock().unwrap().len(), 1);
+    }
+
+    #[tokio::test]
     async fn workspace_cloud_box_provider_bootstraps_rolls_back_and_surfaces_cleanup_uncertain() {
         let connection = CloudConnection::Boat(
             BoatConnection::new("tok".into(), "env".into(), "img".into()).unwrap(),
         );
         let id = CloudBoxId::parse("11111111-2222-3333-4444-555555555555").unwrap();
         let inner = fake_provider(r#"{"url":"wss://gw99.example.com","credential":"tok-99"}"#);
-        let adapter = WorkspaceCloudBoxProvider::new(inner.clone(), None);
+        let adapter = WorkspaceCloudBoxProvider::new(inner.clone(), None, released());
         let provisioned = adapter.create_box(&connection, &id).await.unwrap();
         assert_eq!(provisioned.vm, "vm-99");
         assert_eq!(provisioned.endpoint.url.as_str(), "wss://gw99.example.com/");
@@ -1332,8 +1481,8 @@ mod tests {
             opens: Mutex::new(vec!["wss://box-7420.on.boat.dev/".into()]),
             asked: Mutex::new(Vec::new()),
         });
-        let adapter =
-            WorkspaceCloudBoxProvider::new(inner.clone(), None).with_stable_address(probe.clone());
+        let adapter = WorkspaceCloudBoxProvider::new(inner.clone(), None, released())
+            .with_stable_address(probe.clone());
 
         // Created and woken, the box is at the cloud's address both times,
         // though its quick tunnel moved.
@@ -1386,7 +1535,7 @@ mod tests {
         }
 
         // Without a probe, the cloud is never asked.
-        let plain = WorkspaceCloudBoxProvider::new(inner.clone(), None);
+        let plain = WorkspaceCloudBoxProvider::new(inner.clone(), None, released());
         inner.publish_asks.lock().unwrap().clear();
         plain
             .wake_box(&connection, "vm-99", &provisioned.admission)

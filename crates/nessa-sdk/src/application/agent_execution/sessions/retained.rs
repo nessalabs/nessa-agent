@@ -87,6 +87,15 @@ pub(super) fn note(record: &NoteRecord) -> usize {
         )
 }
 
+/// One plan's payload beyond its slot in the snapshot.
+pub(super) fn plan(record: &super::PlanRecord) -> usize {
+    record
+        .turn
+        .as_str()
+        .len()
+        .saturating_add(record.steps.as_str().len())
+}
+
 /// One handoff's payload beyond its slot in the list: its identities, a
 /// switch's two provider identities, and a fork's copied turns.
 pub(super) fn handoff(record: &HandoffRecord) -> usize {
@@ -299,6 +308,7 @@ fn snapshot_header(value: &SessionSnapshot) -> usize {
                 .as_ref()
                 .map_or(0, |record| record.retained_payload_bytes()),
         )
+        .saturating_add(value.plan.as_ref().map_or(0, plan))
         .saturating_add(
             value
                 .provider_context
@@ -510,7 +520,8 @@ pub(super) fn touched(
         | SessionChange::ModelChanged(_)
         | SessionChange::ConfigurationChanged(_)
         | SessionChange::ProviderIdentityChanged { .. }
-        | SessionChange::Handoff(_) => snapshot_header(snapshot),
+        | SessionChange::Handoff(_)
+        | SessionChange::Plan(_) => snapshot_header(snapshot),
         SessionChange::InputAccepted(_) => {
             if include_input {
                 record.map_or(0, invocation)

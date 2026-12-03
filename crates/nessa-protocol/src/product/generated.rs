@@ -117,6 +117,138 @@ pub struct CredentialRevokeResult {
     pub credential_id: String,
     pub revision: u64,
 }
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct GroupListResult {
+    pub revision: u64,
+    pub groups: Vec<GroupView>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct GroupView {
+    pub id: String,
+    #[serde(deserialize_with = "Option::deserialize")]
+    pub parent_id: Option<String>,
+    pub name: String,
+    pub member_count: u64,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct GroupMemberView {
+    pub membership_id: String,
+    pub principal_id: String,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct GroupMembersParams {
+    pub group_id: String,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct GroupMembersResult {
+    pub revision: u64,
+    pub group_id: String,
+    pub members: Vec<GroupMemberView>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct GroupCreateParams {
+    pub revision: u64,
+    pub parent_id: String,
+    pub name: String,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct GroupRenameParams {
+    pub revision: u64,
+    pub group_id: String,
+    pub name: String,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct GroupMoveParams {
+    pub revision: u64,
+    pub group_id: String,
+    pub parent_id: String,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct GroupDeleteParams {
+    pub revision: u64,
+    pub group_id: String,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct GroupMemberParams {
+    pub revision: u64,
+    pub group_id: String,
+    pub membership_id: String,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct GroupChangeResult {
+    pub revision: u64,
+    pub group_id: String,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct GroupRevisionConflictDetails {
+    pub revision: u64,
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub enum GroupErrorCode {
+    #[serde(rename = "invalid_request")]
+    InvalidRequest,
+    #[serde(rename = "revision_conflict")]
+    RevisionConflict,
+    #[serde(rename = "group_not_found")]
+    GroupNotFound,
+    #[serde(rename = "group_parent_not_found")]
+    GroupParentNotFound,
+    #[serde(rename = "group_root_fixed")]
+    GroupRootFixed,
+    #[serde(rename = "group_cycle")]
+    GroupCycle,
+    #[serde(rename = "group_too_deep")]
+    GroupTooDeep,
+    #[serde(rename = "group_has_children")]
+    GroupHasChildren,
+    #[serde(rename = "group_owns_resources")]
+    GroupOwnsResources,
+    #[serde(rename = "group_self_membership")]
+    GroupSelfMembership,
+    #[serde(rename = "group_member_not_found")]
+    GroupMemberNotFound,
+    #[serde(rename = "group_already_member")]
+    GroupAlreadyMember,
+    #[serde(rename = "group_not_member")]
+    GroupNotMember,
+    #[serde(rename = "group_capacity")]
+    GroupCapacity,
+    #[serde(rename = "group_store_unavailable")]
+    GroupStoreUnavailable,
+}
+impl GroupErrorCode {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::InvalidRequest => "invalid_request",
+            Self::RevisionConflict => "revision_conflict",
+            Self::GroupNotFound => "group_not_found",
+            Self::GroupParentNotFound => "group_parent_not_found",
+            Self::GroupRootFixed => "group_root_fixed",
+            Self::GroupCycle => "group_cycle",
+            Self::GroupTooDeep => "group_too_deep",
+            Self::GroupHasChildren => "group_has_children",
+            Self::GroupOwnsResources => "group_owns_resources",
+            Self::GroupSelfMembership => "group_self_membership",
+            Self::GroupMemberNotFound => "group_member_not_found",
+            Self::GroupAlreadyMember => "group_already_member",
+            Self::GroupNotMember => "group_not_member",
+            Self::GroupCapacity => "group_capacity",
+            Self::GroupStoreUnavailable => "group_store_unavailable",
+        }
+    }
+}
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 pub enum PrincipalKind {
     #[serde(rename = "human")]
@@ -1116,6 +1248,8 @@ pub struct ConversationView {
     pub pending: Vec<ConversationPending>,
     pub permissions: Vec<ConversationReviewEntry>,
     pub tools: Vec<ConversationTool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub plan: Option<ConversationAgentPlan>,
     pub capabilities: ConversationCapabilities,
     pub lifecycle: ConversationLifecycle,
     pub truncated: bool,
@@ -4001,6 +4135,22 @@ impl ConversationMessageRetiredReason {
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ConversationAgentPlan {
+    pub version: String,
+    pub execution_id: String,
+    pub steps: Vec<ConversationPlanStep>,
+    pub running: bool,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ConversationPlanStep {
+    pub text: String,
+    pub status: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub note: Option<String>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct ConversationUnreadable {
     pub id: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -6429,6 +6579,60 @@ pub struct PreviewOpenParams {
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct EmptyResult {}
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub enum DirectoryCapability {
+    #[serde(rename = "read")]
+    Read,
+    #[serde(rename = "write")]
+    Write,
+}
+impl DirectoryCapability {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Read => "read",
+            Self::Write => "write",
+        }
+    }
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct DirectoryShareParams {
+    pub request_id: String,
+    pub credential_id: String,
+    pub path: String,
+    pub capabilities: Vec<DirectoryCapability>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct DirectoryShareResult {
+    pub revision: u64,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct DirectoryRevokeParams {
+    pub request_id: String,
+    pub credential_id: String,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct DirectoryRevokeResult {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub revision: Option<u64>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct DirectoryGrant {
+    pub receiver_id: String,
+    pub revision: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub path: Option<String>,
+    pub capabilities: Vec<DirectoryCapability>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct DirectoryGrantsResult {
+    pub grants: Vec<DirectoryGrant>,
+}
 pub const MAX_PEERS: usize = 64;
 pub const MAX_ISSUE_COUNTS_PROJECTS: usize = 1024;
 pub const MAX_CONNECTION_CONVERSATION_SUBSCRIPTIONS: usize = 8;
@@ -6520,6 +6724,14 @@ pub mod product_method {
     pub const CREDENTIAL_ISSUE: &str = "credential.issue";
     pub const CREDENTIAL_LIST: &str = "credential.list";
     pub const CREDENTIAL_REVOKE: &str = "credential.revoke";
+    pub const GROUP_LIST: &str = "group.list";
+    pub const GROUP_MEMBERS: &str = "group.members";
+    pub const GROUP_CREATE: &str = "group.create";
+    pub const GROUP_RENAME: &str = "group.rename";
+    pub const GROUP_MOVE: &str = "group.move";
+    pub const GROUP_DELETE: &str = "group.delete";
+    pub const GROUP_ADD_MEMBER: &str = "group.addMember";
+    pub const GROUP_REMOVE_MEMBER: &str = "group.removeMember";
     pub const BROWSER_LOGIN_CODE: &str = "browser.loginCode";
     pub const CONVERSATION_CREATE: &str = "conversation.create";
     pub const CONVERSATION_READ: &str = "conversation.read";
@@ -6623,6 +6835,9 @@ pub mod product_method {
     pub const CONVERSATION_SHARE: &str = "conversation.share";
     pub const CONVERSATION_UNSHARE: &str = "conversation.unshare";
     pub const CONVERSATION_SHARES: &str = "conversation.shares";
+    pub const DIRECTORY_SHARE: &str = "directory.share";
+    pub const DIRECTORY_REVOKE: &str = "directory.revoke";
+    pub const DIRECTORY_GRANTS: &str = "directory.grants";
     pub const CONVERSATION_PERMISSION_RULES: &str = "conversation.permissionRules";
     pub const CONVERSATION_REVOKE_PERMISSION_RULE: &str = "conversation.revokePermissionRule";
     pub const WORKSPACE_PUBLISH: &str = "workspace.publish";
@@ -6912,7 +7127,7 @@ pub fn wire_shape_product_session_ready(value: &Value) -> bool {
         }) && object.get("methods").is_some_and(|field| {
             let _ = field;
             field.as_array().is_some_and(|items| {
-                items.len() <= 195
+                items.len() <= 206
                     && items.iter().all(|item| {
                         let _ = item;
                         item.is_string()
@@ -6947,6 +7162,14 @@ pub const PRODUCT_READY_METHODS: &[&str] = &[
     "credential.issue",
     "credential.list",
     "credential.revoke",
+    "group.list",
+    "group.members",
+    "group.create",
+    "group.rename",
+    "group.move",
+    "group.delete",
+    "group.addMember",
+    "group.removeMember",
     "browser.loginCode",
     "conversation.create",
     "conversation.read",
@@ -7049,6 +7272,9 @@ pub const PRODUCT_READY_METHODS: &[&str] = &[
     "conversation.share",
     "conversation.unshare",
     "conversation.shares",
+    "directory.share",
+    "directory.revoke",
+    "directory.grants",
     "conversation.permissionRules",
     "conversation.revokePermissionRule",
     "workspace.publish",
@@ -7220,6 +7446,22 @@ pub enum ProductMethod {
     CredentialList,
     /// `credential.revoke`
     CredentialRevoke,
+    /// `group.list`
+    GroupList,
+    /// `group.members`
+    GroupMembers,
+    /// `group.create`
+    GroupCreate,
+    /// `group.rename`
+    GroupRename,
+    /// `group.move`
+    GroupMove,
+    /// `group.delete`
+    GroupDelete,
+    /// `group.addMember`
+    GroupAddMember,
+    /// `group.removeMember`
+    GroupRemoveMember,
     /// `browser.loginCode`
     BrowserLoginCode,
     /// `conversation.create`
@@ -7424,6 +7666,12 @@ pub enum ProductMethod {
     ConversationUnshare,
     /// `conversation.shares`
     ConversationShares,
+    /// `directory.share`
+    DirectoryShare,
+    /// `directory.revoke`
+    DirectoryRevoke,
+    /// `directory.grants`
+    DirectoryGrants,
     /// `conversation.permissionRules`
     ConversationPermissionRules,
     /// `conversation.revokePermissionRule`
@@ -7607,6 +7855,14 @@ impl ProductMethod {
         ProductMethod::CredentialIssue,
         ProductMethod::CredentialList,
         ProductMethod::CredentialRevoke,
+        ProductMethod::GroupList,
+        ProductMethod::GroupMembers,
+        ProductMethod::GroupCreate,
+        ProductMethod::GroupRename,
+        ProductMethod::GroupMove,
+        ProductMethod::GroupDelete,
+        ProductMethod::GroupAddMember,
+        ProductMethod::GroupRemoveMember,
         ProductMethod::BrowserLoginCode,
         ProductMethod::ConversationCreate,
         ProductMethod::ConversationRead,
@@ -7709,6 +7965,9 @@ impl ProductMethod {
         ProductMethod::ConversationShare,
         ProductMethod::ConversationUnshare,
         ProductMethod::ConversationShares,
+        ProductMethod::DirectoryShare,
+        ProductMethod::DirectoryRevoke,
+        ProductMethod::DirectoryGrants,
         ProductMethod::ConversationPermissionRules,
         ProductMethod::ConversationRevokePermissionRule,
         ProductMethod::WorkspacePublish,
@@ -7809,6 +8068,14 @@ impl ProductMethod {
             "credential.issue" => Some(ProductMethod::CredentialIssue),
             "credential.list" => Some(ProductMethod::CredentialList),
             "credential.revoke" => Some(ProductMethod::CredentialRevoke),
+            "group.list" => Some(ProductMethod::GroupList),
+            "group.members" => Some(ProductMethod::GroupMembers),
+            "group.create" => Some(ProductMethod::GroupCreate),
+            "group.rename" => Some(ProductMethod::GroupRename),
+            "group.move" => Some(ProductMethod::GroupMove),
+            "group.delete" => Some(ProductMethod::GroupDelete),
+            "group.addMember" => Some(ProductMethod::GroupAddMember),
+            "group.removeMember" => Some(ProductMethod::GroupRemoveMember),
             "browser.loginCode" => Some(ProductMethod::BrowserLoginCode),
             "conversation.create" => Some(ProductMethod::ConversationCreate),
             "conversation.read" => Some(ProductMethod::ConversationRead),
@@ -7915,6 +8182,9 @@ impl ProductMethod {
             "conversation.share" => Some(ProductMethod::ConversationShare),
             "conversation.unshare" => Some(ProductMethod::ConversationUnshare),
             "conversation.shares" => Some(ProductMethod::ConversationShares),
+            "directory.share" => Some(ProductMethod::DirectoryShare),
+            "directory.revoke" => Some(ProductMethod::DirectoryRevoke),
+            "directory.grants" => Some(ProductMethod::DirectoryGrants),
             "conversation.permissionRules" => Some(ProductMethod::ConversationPermissionRules),
             "conversation.revokePermissionRule" => {
                 Some(ProductMethod::ConversationRevokePermissionRule)
@@ -8018,6 +8288,14 @@ impl ProductMethod {
             ProductMethod::CredentialIssue => "credential.issue",
             ProductMethod::CredentialList => "credential.list",
             ProductMethod::CredentialRevoke => "credential.revoke",
+            ProductMethod::GroupList => "group.list",
+            ProductMethod::GroupMembers => "group.members",
+            ProductMethod::GroupCreate => "group.create",
+            ProductMethod::GroupRename => "group.rename",
+            ProductMethod::GroupMove => "group.move",
+            ProductMethod::GroupDelete => "group.delete",
+            ProductMethod::GroupAddMember => "group.addMember",
+            ProductMethod::GroupRemoveMember => "group.removeMember",
             ProductMethod::BrowserLoginCode => "browser.loginCode",
             ProductMethod::ConversationCreate => "conversation.create",
             ProductMethod::ConversationRead => "conversation.read",
@@ -8122,6 +8400,9 @@ impl ProductMethod {
             ProductMethod::ConversationShare => "conversation.share",
             ProductMethod::ConversationUnshare => "conversation.unshare",
             ProductMethod::ConversationShares => "conversation.shares",
+            ProductMethod::DirectoryShare => "directory.share",
+            ProductMethod::DirectoryRevoke => "directory.revoke",
+            ProductMethod::DirectoryGrants => "directory.grants",
             ProductMethod::ConversationPermissionRules => "conversation.permissionRules",
             ProductMethod::ConversationRevokePermissionRule => "conversation.revokePermissionRule",
             ProductMethod::WorkspacePublish => "workspace.publish",
@@ -8223,6 +8504,14 @@ impl ProductMethod {
             ProductMethod::CredentialIssue => Some("credential.manage"),
             ProductMethod::CredentialList => Some("credential.manage"),
             ProductMethod::CredentialRevoke => Some("credential.manage"),
+            ProductMethod::GroupList => Some("group.manage"),
+            ProductMethod::GroupMembers => Some("group.manage"),
+            ProductMethod::GroupCreate => Some("group.manage"),
+            ProductMethod::GroupRename => Some("group.manage"),
+            ProductMethod::GroupMove => Some("group.manage"),
+            ProductMethod::GroupDelete => Some("group.manage"),
+            ProductMethod::GroupAddMember => Some("group.manage"),
+            ProductMethod::GroupRemoveMember => Some("group.manage"),
             ProductMethod::BrowserLoginCode => Some("credential.manage"),
             ProductMethod::ConversationCreate => Some("conversation.write"),
             ProductMethod::ConversationRead => Some("conversation.write"),
@@ -8325,6 +8614,9 @@ impl ProductMethod {
             ProductMethod::ConversationShare => Some("credential.manage"),
             ProductMethod::ConversationUnshare => Some("credential.manage"),
             ProductMethod::ConversationShares => Some("credential.manage"),
+            ProductMethod::DirectoryShare => Some("credential.manage"),
+            ProductMethod::DirectoryRevoke => Some("credential.manage"),
+            ProductMethod::DirectoryGrants => Some("credential.manage"),
             ProductMethod::ConversationPermissionRules => Some("conversation.write"),
             ProductMethod::ConversationRevokePermissionRule => Some("conversation.write"),
             ProductMethod::WorkspacePublish => Some("conversation.write"),
@@ -8425,6 +8717,14 @@ impl ProductMethod {
             ProductMethod::CredentialIssue => ProductLane::Requests,
             ProductMethod::CredentialList => ProductLane::Requests,
             ProductMethod::CredentialRevoke => ProductLane::Requests,
+            ProductMethod::GroupList => ProductLane::Requests,
+            ProductMethod::GroupMembers => ProductLane::Requests,
+            ProductMethod::GroupCreate => ProductLane::Requests,
+            ProductMethod::GroupRename => ProductLane::Requests,
+            ProductMethod::GroupMove => ProductLane::Requests,
+            ProductMethod::GroupDelete => ProductLane::Requests,
+            ProductMethod::GroupAddMember => ProductLane::Requests,
+            ProductMethod::GroupRemoveMember => ProductLane::Requests,
             ProductMethod::BrowserLoginCode => ProductLane::Requests,
             ProductMethod::ConversationCreate => ProductLane::Requests,
             ProductMethod::ConversationRead => ProductLane::Requests,
@@ -8527,6 +8827,9 @@ impl ProductMethod {
             ProductMethod::ConversationShare => ProductLane::Requests,
             ProductMethod::ConversationUnshare => ProductLane::Requests,
             ProductMethod::ConversationShares => ProductLane::Requests,
+            ProductMethod::DirectoryShare => ProductLane::Requests,
+            ProductMethod::DirectoryRevoke => ProductLane::Requests,
+            ProductMethod::DirectoryGrants => ProductLane::Requests,
             ProductMethod::ConversationPermissionRules => ProductLane::Requests,
             ProductMethod::ConversationRevokePermissionRule => ProductLane::Requests,
             ProductMethod::WorkspacePublish => ProductLane::Requests,
@@ -8630,6 +8933,14 @@ impl ProductMethod {
             }
             ProductMethod::CredentialList => Some(&["CredentialListResult"]),
             ProductMethod::CredentialRevoke => Some(&["CredentialRevokeResult"]),
+            ProductMethod::GroupList => Some(&["GroupListResult"]),
+            ProductMethod::GroupMembers => Some(&["GroupMembersResult"]),
+            ProductMethod::GroupCreate => Some(&["GroupChangeResult"]),
+            ProductMethod::GroupRename => Some(&["GroupChangeResult"]),
+            ProductMethod::GroupMove => Some(&["GroupChangeResult"]),
+            ProductMethod::GroupDelete => Some(&["GroupChangeResult"]),
+            ProductMethod::GroupAddMember => Some(&["GroupChangeResult"]),
+            ProductMethod::GroupRemoveMember => Some(&["GroupChangeResult"]),
             ProductMethod::BrowserLoginCode => Some(&["BrowserLoginCodeResult"]),
             ProductMethod::ConversationCreate => Some(&["ConversationCreateResult"]),
             ProductMethod::ConversationRead => Some(&["ConversationView"]),
@@ -8744,6 +9055,9 @@ impl ProductMethod {
             ProductMethod::ConversationShare => Some(&["ConversationShareResult"]),
             ProductMethod::ConversationUnshare => Some(&["ConversationMutationResult"]),
             ProductMethod::ConversationShares => Some(&["ConversationSharesResult"]),
+            ProductMethod::DirectoryShare => Some(&["DirectoryShareResult"]),
+            ProductMethod::DirectoryRevoke => Some(&["DirectoryRevokeResult"]),
+            ProductMethod::DirectoryGrants => Some(&["DirectoryGrantsResult"]),
             ProductMethod::ConversationPermissionRules => {
                 Some(&["ConversationPermissionRulesResult"])
             }
@@ -8874,6 +9188,31 @@ impl ProductMethod {
                 _ => return Err(ParamsRefused),
             },
             ProductMethod::CredentialRevoke => ProductParams::CredentialRevoke(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
+            ProductMethod::GroupList => match params {
+                Value::Object(fields) if fields.is_empty() => ProductParams::GroupList,
+                _ => return Err(ParamsRefused),
+            },
+            ProductMethod::GroupMembers => ProductParams::GroupMembers(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
+            ProductMethod::GroupCreate => ProductParams::GroupCreate(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
+            ProductMethod::GroupRename => ProductParams::GroupRename(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
+            ProductMethod::GroupMove => {
+                ProductParams::GroupMove(serde_json::from_value(params).map_err(|_| ParamsRefused)?)
+            }
+            ProductMethod::GroupDelete => ProductParams::GroupDelete(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
+            ProductMethod::GroupAddMember => ProductParams::GroupAddMember(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
+            ProductMethod::GroupRemoveMember => ProductParams::GroupRemoveMember(
                 serde_json::from_value(params).map_err(|_| ParamsRefused)?,
             ),
             ProductMethod::BrowserLoginCode => match params {
@@ -9212,6 +9551,16 @@ impl ProductMethod {
             ProductMethod::ConversationShares => ProductParams::ConversationShares(
                 serde_json::from_value(params).map_err(|_| ParamsRefused)?,
             ),
+            ProductMethod::DirectoryShare => ProductParams::DirectoryShare(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
+            ProductMethod::DirectoryRevoke => ProductParams::DirectoryRevoke(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
+            ProductMethod::DirectoryGrants => match params {
+                Value::Object(fields) if fields.is_empty() => ProductParams::DirectoryGrants,
+                _ => return Err(ParamsRefused),
+            },
             ProductMethod::ConversationPermissionRules => {
                 ProductParams::ConversationPermissionRules(
                     serde_json::from_value(params).map_err(|_| ParamsRefused)?,
@@ -9504,6 +9853,14 @@ pub enum ProductParams {
     CredentialIssue(CredentialIssueParams),
     CredentialList,
     CredentialRevoke(CredentialRevokeParams),
+    GroupList,
+    GroupMembers(GroupMembersParams),
+    GroupCreate(GroupCreateParams),
+    GroupRename(GroupRenameParams),
+    GroupMove(GroupMoveParams),
+    GroupDelete(GroupDeleteParams),
+    GroupAddMember(GroupMemberParams),
+    GroupRemoveMember(GroupMemberParams),
     BrowserLoginCode,
     ConversationCreate(ConversationCreateParams),
     ConversationRead(ConversationReadParams),
@@ -9606,6 +9963,9 @@ pub enum ProductParams {
     ConversationShare(ConversationShareParams),
     ConversationUnshare(ConversationUnshareParams),
     ConversationShares(ConversationSharesParams),
+    DirectoryShare(DirectoryShareParams),
+    DirectoryRevoke(DirectoryRevokeParams),
+    DirectoryGrants,
     ConversationPermissionRules(ConversationPermissionRulesParams),
     ConversationRevokePermissionRule(ConversationRevokePermissionRuleParams),
     WorkspacePublish(WorkspacePublishParams),
@@ -9706,6 +10066,14 @@ impl ProductParams {
             ProductParams::CredentialIssue(_) => ProductMethod::CredentialIssue,
             ProductParams::CredentialList => ProductMethod::CredentialList,
             ProductParams::CredentialRevoke(_) => ProductMethod::CredentialRevoke,
+            ProductParams::GroupList => ProductMethod::GroupList,
+            ProductParams::GroupMembers(_) => ProductMethod::GroupMembers,
+            ProductParams::GroupCreate(_) => ProductMethod::GroupCreate,
+            ProductParams::GroupRename(_) => ProductMethod::GroupRename,
+            ProductParams::GroupMove(_) => ProductMethod::GroupMove,
+            ProductParams::GroupDelete(_) => ProductMethod::GroupDelete,
+            ProductParams::GroupAddMember(_) => ProductMethod::GroupAddMember,
+            ProductParams::GroupRemoveMember(_) => ProductMethod::GroupRemoveMember,
             ProductParams::BrowserLoginCode => ProductMethod::BrowserLoginCode,
             ProductParams::ConversationCreate(_) => ProductMethod::ConversationCreate,
             ProductParams::ConversationRead(_) => ProductMethod::ConversationRead,
@@ -9826,6 +10194,9 @@ impl ProductParams {
             ProductParams::ConversationShare(_) => ProductMethod::ConversationShare,
             ProductParams::ConversationUnshare(_) => ProductMethod::ConversationUnshare,
             ProductParams::ConversationShares(_) => ProductMethod::ConversationShares,
+            ProductParams::DirectoryShare(_) => ProductMethod::DirectoryShare,
+            ProductParams::DirectoryRevoke(_) => ProductMethod::DirectoryRevoke,
+            ProductParams::DirectoryGrants => ProductMethod::DirectoryGrants,
             ProductParams::ConversationPermissionRules(_) => {
                 ProductMethod::ConversationPermissionRules
             }

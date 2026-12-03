@@ -50,6 +50,10 @@ pub const CLOSE_THREAD_TOOL: &str = "close_thread";
 
 pub const PUBLISH_FILE_TOOL: &str = "publish_file";
 
+/// The agent tool that records the agent's plan, admitted under
+/// [`AccessAction::PlanWrite`] in any turn of the owner's.
+pub const UPDATE_PLAN_TOOL: &str = nessa_protocol::conversation::plan::PLAN_TOOL;
+
 impl ConversationService {
     /// Keep the question an admitted turn asked its conversation's owner, in
     /// place of any earlier one, until the owner writes in the conversation,
@@ -108,12 +112,15 @@ impl ConversationService {
         self.inner.summaries.record(conversation, next).await?;
         self.inner.live_changes.publish(conversation);
         // Measured only: settings that cannot be read leave them off the trace.
-        let settings = self
-            .inner
-            .summaries
-            .decision_settings(record.organization(), record.owner())
-            .await
-            .ok();
+        let settings = match record.owner_person() {
+            Some(person) => self
+                .inner
+                .summaries
+                .decision_settings(record.organization(), person)
+                .await
+                .ok(),
+            None => None,
+        };
         if let Some(replaced) = replaced {
             self.inner
                 .decision_traces
@@ -149,7 +156,7 @@ impl ConversationService {
             let settings = self
                 .inner
                 .summaries
-                .decision_settings(record.organization(), record.owner())
+                .decision_settings(&caller.organization_id, &caller.principal_id)
                 .await?;
             for decision in &mut decisions {
                 decision.auto_pick_due_at_ms = decision.auto_pick_due(settings);
@@ -364,6 +371,7 @@ impl ConversationService {
                 READ_CHANGES_TOOL => AccessAction::ChangesRead,
                 SET_CHANGE_GUIDE_TOOL => AccessAction::ChangesGuideWrite,
                 PUBLISH_FILE_TOOL => AccessAction::PublishFile,
+                UPDATE_PLAN_TOOL => AccessAction::PlanWrite,
                 _ => AccessAction::AgentTools,
             },
             resource: AccessResource::of(&record),

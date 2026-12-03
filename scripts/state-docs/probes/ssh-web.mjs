@@ -199,3 +199,38 @@ probes.push(
       ),
   },
 )
+
+const windowCredential = "host-startup-browser-window-credential"
+
+probes.push(
+  {
+    document: windowCredential,
+    name: "Claim a waiting code without checking its minter is still live",
+    expectedRules: ["ClaimNeedsLiveMinter"],
+    mutate: (spec) =>
+      spec.replace(`ClaimChecksMinter == TRUE`, `ClaimChecksMinter == FALSE`),
+  },
+  {
+    document: windowCredential,
+    name: "Issue the window on a path that rotates the principal it joins",
+    expectedRules: ["WindowNeverEndsOperator"],
+    mutate: (spec) => spec.replace(`WindowRotates == FALSE`, `WindowRotates == TRUE`),
+  },
+  {
+    document: windowCredential,
+    name: "Always issue the window to the panel, also on a host with no panel",
+    expectedRules: ["SameChatsAsDesktop"],
+    mutate: (spec) =>
+      spec.replace(
+        `WindowPrincipal(catalogue) == catalogue`,
+        `WindowPrincipal(catalogue) == "panel"`,
+      ),
+  },
+  {
+    document: windowCredential,
+    name: "Leave windows live when the operator provisions the panel or recovers the owner",
+    expectedRules: ["SameChatsAsDesktop", "OfflineIssueEndsWindows"],
+    mutate: (spec) =>
+      spec.replace(`OfflineEndsWindows == TRUE`, `OfflineEndsWindows == FALSE`),
+  },
+)

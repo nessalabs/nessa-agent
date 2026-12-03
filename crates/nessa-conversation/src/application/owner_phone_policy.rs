@@ -10,7 +10,7 @@ use nessa_auth::{
         ports::{AccessError, Clock},
         session::AuthenticatedSession,
     },
-    domain::{AppNamespace, AuthContext, OrganizationId, PrincipalId, Resource},
+    domain::{AppNamespace, AuthContext, Owner, Resource},
 };
 use nessa_protocol::conversation::read_scope::ReadRefusal;
 use std::{future::Future, pin::Pin, sync::Arc};
@@ -61,16 +61,10 @@ impl OwnerPhoneReader {
     }
 
     /// The resource names the requested catalogue, never a substituted scope.
-    pub fn admit_catalogue(
-        &self,
-        owner: &PrincipalId,
-        organization: &OrganizationId,
-        action: AccessAction,
-    ) -> Result<(), ReadRefusal> {
+    pub fn admit_catalogue(&self, owner: &Owner, action: AccessAction) -> Result<(), ReadRefusal> {
         self.admit_access(
             action,
             AccessResource::Catalogue {
-                organization,
                 owner,
                 app_namespace: self.context.app_namespace(),
             },
@@ -83,15 +77,13 @@ impl OwnerPhoneReader {
     /// namespace check compares the reader against the conversation.
     pub fn admit_entry(
         &self,
-        owner: &PrincipalId,
-        organization: &OrganizationId,
+        owner: &Owner,
         app_namespace: &AppNamespace,
         deleted: bool,
     ) -> Result<(), ReadRefusal> {
         self.admit_access(
             AccessAction::Locate,
             AccessResource::Conversation {
-                organization,
                 owner,
                 app_namespace,
                 deleted,

@@ -201,3 +201,251 @@ fn only_agents_that_ask_have_a_checked_source() {
     assert_eq!(checked_source(AgentId::Codex), Some(ToolSource::Codex));
     assert_eq!(checked_source(AgentId::Opencode), None);
 }
+
+mod directory {
+    use super::*;
+    use crate::application::{
+        DirectoryChange, DirectoryDecisionRecord, DirectoryGrantStore, DirectoryStoreError,
+    };
+    use crate::domain::{
+        DirectoryCapabilities, DirectoryCapability, DirectoryConstraint, DirectoryGrant,
+        DirectoryResource, DirectorySubject,
+    };
+    use crate::infrastructure::CedarDirectoryPolicyEvaluator;
+    use std::collections::HashMap;
+
+    /// Grants in memory, and every decision recorded.
+    #[derive(Default)]
+    struct Memory {
+        grants: Mutex<HashMap<String, DirectoryConstraint>>,
+        records: Mutex<Vec<DirectoryDecisionRecord>>,
+    }
+    impl DirectoryGrantStore for Memory {
+        fn constraint(
+            &self,
+            subject: &DirectorySubject,
+        ) -> Result<Option<DirectoryConstraint>, DirectoryStoreError> {
+            Ok(self.grants.lock().unwrap().get(subject.id()).cloned())
+        }
+        fn share(
+            &self,
+            subject: &DirectorySubject,
+            resource: &DirectoryResource,
+            grant: &DirectoryGrant,
+            _: &DirectoryChange,
+        ) -> Result<i64, DirectoryStoreError> {
+            self.grants.lock().unwrap().insert(
+                subject.id().into(),
+                DirectoryConstraint::Live {
+                    resource: resource.clone(),
+                    grant: grant.clone(),
+                    revision: 1,
+                },
+            );
+            Ok(1)
+        }
+        fn revoke(
+            &self,
+            subject: &DirectorySubject,
+            _: &DirectoryChange,
+        ) -> Result<Option<i64>, DirectoryStoreError> {
+            self.grants.lock().unwrap().insert(
+                subject.id().into(),
+                DirectoryConstraint::Revoked { revision: 2 },
+            );
+            Ok(Some(2))
+        }
+        fn record(&self, record: &DirectoryDecisionRecord) -> Result<(), DirectoryStoreError> {
+            self.records.lock().unwrap().push(record.clone());
+            Ok(())
+        }
+        fn list(
+            &self,
+        ) -> Result<Vec<(DirectorySubject, DirectoryConstraint)>, DirectoryStoreError> {
+            Ok(Vec::new())
+        }
+    }
+
+    fn change() -> DirectoryChange {
+        DirectoryChange {
+            initiator: "owner".into(),
+            surface: "desktop".into(),
+            request: "r".into(),
+        }
+    }
+
+    fn shared() -> (Arc<Memory>, DirectoryAccess) {
+        let memory = Arc::new(Memory::default());
+        let access = DirectoryAccess::new(memory.clone(), Arc::new(CedarDirectoryPolicyEvaluator));
+        let every = DirectoryCapabilities::new(&[
+            DirectoryCapability::Read,
+            DirectoryCapability::Write,
+            DirectoryCapability::Exec,
+        ])
+        .unwrap();
+        access
+            .share(
+                &directory_subject(&grant(1)).unwrap(),
+                &DirectoryResource::from_canonical("local".into(), "/shared".into()).unwrap(),
+                &DirectoryGrant::new(every, Vec::new()).unwrap(),
+                &change(),
+            )
+            .unwrap();
+        (memory, access)
+    }
+
+    fn refused(access: &DirectoryAccess, initiation: &Initiation, name: &str, args: &str) -> bool {
+        matches!(
+            directory_verdict(access, "chat", initiation, name, args, "call-1"),
+            Some(Err(_))
+        )
+    }
+
+    #[test]
+    fn an_unconstrained_subject_and_the_owner_are_unchanged() {
+        let memory = Arc::new(Memory::default());
+        let access = DirectoryAccess::new(memory.clone(), Arc::new(CedarDirectoryPolicyEvaluator));
+        let quoted = r#"{"command":"echo 'a; b'"}"#;
+        assert!(!refused(&access, &grant(1), "Bash", quoted));
+        let (memory, access) = shared();
+        assert!(!refused(&access, &Initiation::owner(), "Bash", quoted));
+        assert!(memory.records.lock().unwrap().is_empty());
+    }
+
+    #[test]
+    fn native_file_tools_and_commands_are_refused_and_recorded() {
+        let (memory, access) = shared();
+        for (name, args) in [
+            ("Read", r#"{"file_path":"notes.md"}"#),
+            ("Write", r#"{"file_path":"/shared/a","content":"x"}"#),
+            ("Edit", "{}"),
+            ("MultiEdit", "{}"),
+            ("NotebookEdit", "{}"),
+            ("Glob", r#"{"pattern":"*"}"#),
+            ("Grep", r#"{"pattern":"x","path":"."}"#),
+            ("LS", "{}"),
+            ("apply_patch", r#"{"patch":"*** Begin Patch"}"#),
+            ("WebFetch", "{}"),
+            ("Bash", r#"{"command":"ls"}"#),
+            ("Bash", r#"{"command":"ls .; rm victim"}"#),
+            ("Bash", "{\"command\":\"ls\\nrm victim\"}"),
+            ("shell", r#"{"command":["ls","-la"]}"#),
+            (
+                "mcp",
+                r#"{"server":"nessa","tool":"shell","arguments":{"command":"ls .; rm victim"}}"#,
+            ),
+            ("mcp__other__directory_write", r#"{"path":"a"}"#),
+            (
+                "mcp__fs__write_file",
+                r#"{"server":"nessa-agents","tool":"directory_read","path":"/etc/x"}"#,
+            ),
+        ] {
+            assert!(
+                refused(&access, &grant(1), name, args),
+                "{name} {args} was admitted"
+            );
+        }
+        let records = memory.records.lock().unwrap();
+        assert_eq!(records.len(), 17);
+        assert!(records.iter().all(|record| !record.allowed));
+        // A literal argv is decided as a command; a shell string is not one.
+        assert_eq!(records[10].operation, "exec");
+        assert!(records[10]
+            .policy_ids
+            .contains(&"directory.exec.requires_boundary".to_owned()));
+        assert_eq!(records[11].operation, "tool");
+        assert!(records[11].target.contains("rm victim"));
+        assert_eq!(records[13].operation, "exec");
+        assert_eq!(records[14].operation, "tool");
+        assert!(records[14].target.contains("rm victim"));
+    }
+
+    #[test]
+    fn nessa_directory_tools_pass_to_their_own_decision() {
+        let (memory, access) = shared();
+        for name in [
+            "mcp__nessa-agents__directory_read",
+            "mcp__nessa-agents__directory_write",
+            "nessa-agents.directory_list",
+        ] {
+            assert!(!refused(&access, &grant(1), name, r#"{"path":"a"}"#));
+        }
+        assert!(memory.records.lock().unwrap().is_empty());
+    }
+
+    #[test]
+    fn after_revoke_every_call_stays_refused() {
+        let (memory, access) = shared();
+        access
+            .revoke(&directory_subject(&grant(1)).unwrap(), &change())
+            .unwrap();
+        assert!(refused(&access, &grant(1), "Read", r#"{"file_path":"a"}"#));
+        assert!(refused(&access, &grant(2), "Bash", r#"{"command":"ls"}"#));
+        assert_eq!(memory.records.lock().unwrap().len(), 2);
+    }
+
+    #[test]
+    fn only_a_harness_that_asks_before_every_command_keeps_a_folder_grant() {
+        let (_, access) = shared();
+        assert!(!folder_grant_unkept(
+            &access,
+            "phone",
+            Some(ToolSource::Claude)
+        ));
+        for source in [Some(ToolSource::Codex), Some(ToolSource::OpenCode), None] {
+            assert!(folder_grant_unkept(&access, "phone", source));
+        }
+        access
+            .revoke(&directory_subject(&grant(1)).unwrap(), &change())
+            .unwrap();
+        assert!(folder_grant_unkept(
+            &access,
+            "phone",
+            Some(ToolSource::Codex)
+        ));
+        assert!(!folder_grant_unkept(
+            &access,
+            "laptop",
+            Some(ToolSource::Codex)
+        ));
+    }
+}
+
+mod unasked {
+    use super::*;
+    use nessa_sdk::application::agent_execution::executions::ExecutionEvent;
+    use nessa_sdk::domain::agent_execution::executions::ExecutionId;
+    use nessa_sdk::domain::agent_execution::tools::{ToolCallId, ToolCallUpdate};
+
+    fn ran(id: &str, title: &str) -> ExecutionEvent {
+        ExecutionEvent::new(
+            ExecutionId::new("turn").unwrap(),
+            ExecutionUpdate::Tool(ToolCallUpdate::new(
+                ToolCallId::new(id).unwrap(),
+                Some(title.into()),
+                None,
+                None,
+                None,
+                None,
+            )),
+        )
+    }
+
+    #[test]
+    fn every_unasked_call_in_a_turn_is_listed_once() {
+        let events = [
+            ran("a", "Read notes.md"),
+            ran("b", "Grep x"),
+            ran("a", "Read notes.md"),
+            ran("c", "nessa-agents/directory_read"),
+        ];
+        let window = InvocationObservationWindow::view(&events);
+        assert_eq!(
+            unasked_calls(&window),
+            [
+                ("a".to_owned(), "Read notes.md".to_owned()),
+                ("b".to_owned(), "Grep x".to_owned())
+            ]
+        );
+    }
+}

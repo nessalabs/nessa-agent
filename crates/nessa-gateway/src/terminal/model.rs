@@ -230,4 +230,8 @@ pub enum EngineCommand {
     },
     /// Hang up the program, kill it after 5 s, and end the thread.
     Close,
+    #[cfg(test)]
+    Fault,
+    #[cfg(test)]
+    Fail,
 }

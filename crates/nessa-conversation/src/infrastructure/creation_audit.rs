@@ -36,8 +36,8 @@ impl ConversationCreationAudit for DurableConversationCreationAudit {
             "kind": "conversation_creation_acknowledged",
             "target": {
                 "conversationId": record.conversation_id.to_string(),
-                "organizationId": record.organization_id.as_str(),
-                "ownerId": record.owner_id.as_str(),
+                "organizationId": record.owner.organization().as_str(),
+                "owner": super::audit_mapping::owner_value(&record.owner),
             },
             "transition": {
                 "before": ownership(record.before),
@@ -142,8 +142,10 @@ mod tests {
     fn creation(observed_at_ms: u64) -> ConversationCreationAuditRecord {
         ConversationCreationAuditRecord {
             conversation_id: ConversationId::new("00000000-0000-4000-8000-000000000001").unwrap(),
-            organization_id: OrganizationId::new("org").unwrap(),
-            owner_id: PrincipalId::new("owner").unwrap(),
+            owner: nessa_auth::domain::Owner::person(
+                OrganizationId::new("org").unwrap(),
+                PrincipalId::new("owner").unwrap(),
+            ),
             before: ConversationOwnershipState::Absent,
             after: ConversationOwnershipState::Owned,
             cause: ConversationCreationCause::CallerRequested,

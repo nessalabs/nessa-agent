@@ -7,7 +7,10 @@
 //! they stay on this thread and never meet the async executor.
 use super::batch::BatchSlot;
 use super::wire::{self, Sent, ServerMessage, StyleTable, VERSION};
-use super::{EngineEvents, GridSize, StartSpec, TerminalError, TerminalKind, ViewKey};
+use super::{
+    EngineCommand, EngineEvents, GridSize, RunningTerminal, StartSpec, TerminalEngine,
+    TerminalError, TerminalKind, TerminalSignal, ViewKey,
+};
 use crate::timer::clock;
 use pty_runtime::{
     ports::{ITerminal, ITerminalFactory, ProcessOperation},
@@ -18,7 +21,6 @@ use pty_runtime::{
 use std::collections::{HashMap, VecDeque};
 use std::ffi::OsString;
 use std::future::Future;
-use std::panic::AssertUnwindSafe;
 use std::pin::Pin;
 use std::sync::{mpsc as std_mpsc, Arc, Mutex};
 use std::task::{Context, Poll, Waker};
@@ -66,6 +68,10 @@ pub(crate) enum PumpCommand {
         key: ViewKey,
     },
     Fail,
+    #[cfg(test)]
+    Fault,
+    #[cfg(test)]
+    DriveFail,
     Close,
 }
 
@@ -142,24 +148,26 @@ impl GhosttyEngine {
                     resume,
                     processes,
                 };
-                let transport = LocalPtyTransport {
+                let mut transport = LocalPtyTransport {
                     runtime,
                     session_id,
+                    terminal_id: run.id.clone(),
                     session,
                     observer,
                     writing: None,
                     resizing: None,
                     input_chunk,
                 };
-                let mut guard = FinishOnDrop {
-                    transport: Some(transport),
-                };
-                let panicked = std::panic::catch_unwind(AssertUnwindSafe(|| {
-                    run.drive(guard.transport.as_mut().unwrap(), commands, &*events);
-                }))
-                .is_err();
-                if panicked {
-                    run.fail("terminal thread panicked", &*events);
+                {
+                    let mut end = ThreadEnd {
+                        run: &mut run,
+                        session: transport.session.clone(),
+                        events: &*events,
+                        returned: false,
+                    };
+                    let events = end.events;
+                    end.run.drive(&mut transport, commands, events);
+                    end.returned = true;
                 }
             })
             .map_err(|error| TerminalError::Spawn(error.to_string()))?;
@@ -169,15 +177,73 @@ impl GhosttyEngine {
     }
 }
 
-struct FinishOnDrop {
-    transport: Option<LocalPtyTransport>,
+struct DirectTerminal {
+    id: String,
+    pump: SessionPump,
 }
 
-impl Drop for FinishOnDrop {
-    fn drop(&mut self) {
-        if let Some(transport) = self.transport.take() {
-            transport.finish();
+impl RunningTerminal for DirectTerminal {
+    fn send(&self, command: EngineCommand) {
+        let command = match command {
+            EngineCommand::Attach { key, out } => {
+                let slot = bridge_slot(&self.id, &key, out);
+                PumpCommand::Attach { key, slot }
+            }
+            EngineCommand::Detach { key } => PumpCommand::Detach { key },
+            EngineCommand::Input(bytes) => PumpCommand::Input(bytes),
+            EngineCommand::Resize(size) => PumpCommand::Resize(size),
+            EngineCommand::History { key, start, count } => {
+                PumpCommand::History { key, start, count }
+            }
+            EngineCommand::Close => PumpCommand::Close,
+            #[cfg(test)]
+            EngineCommand::Fault => PumpCommand::Fault,
+            #[cfg(test)]
+            EngineCommand::Fail => PumpCommand::DriveFail,
+        };
+        self.pump.send(command);
+    }
+}
+
+fn bridge_slot(
+    id: &str,
+    key: &ViewKey,
+    out: tokio::sync::mpsc::Sender<TerminalSignal>,
+) -> Arc<BatchSlot> {
+    let slot = BatchSlot::new();
+    let queued = Arc::downgrade(&slot);
+    let id = id.to_owned();
+    let view = key.view.clone();
+    slot.on_push(Arc::new(move || {
+        let Some(slot) = queued.upgrade() else {
+            return;
+        };
+        let Some(messages) = slot.take() else {
+            return;
+        };
+        for message in messages {
+            let _ = out.try_send(TerminalSignal::Output {
+                terminal_id: id.clone(),
+                view_id: view.clone(),
+                message,
+            });
         }
+    }));
+    slot
+}
+
+impl TerminalEngine for GhosttyEngine {
+    fn start(
+        &self,
+        id: &str,
+        spec: &StartSpec,
+        events: Arc<dyn EngineEvents>,
+    ) -> Result<Box<dyn RunningTerminal>, TerminalError> {
+        let pump = self.spawn_session(id, spec, events)?;
+        Ok(Box::new(DirectTerminal {
+            id: id.to_owned(),
+            pump,
+        }))
     }
 }
 
@@ -230,6 +296,7 @@ enum TransportEvent {
 struct LocalPtyTransport {
     runtime: Arc<Runtime>,
     session_id: SessionId,
+    terminal_id: String,
     session: pty_runtime::Session,
     observer: pty_runtime::Attachment,
     writing: Option<(ProcessOperation<WriteOutcome>, Vec<u8>)>,
@@ -238,7 +305,7 @@ struct LocalPtyTransport {
 }
 
 impl LocalPtyTransport {
-    fn finish(self) {
+    fn finish(&mut self) {
         let _ = self.session.cancel();
         if let Ok(mut completion) = self.session.wait() {
             let deadline = clock::os::now() + CLOSE_GRACE;
@@ -246,7 +313,13 @@ impl LocalPtyTransport {
                 clock::os::sleep(Duration::from_millis(5));
             }
         }
-        let _ = self.runtime.forget(&self.session_id);
+        if let Err(pty_runtime::RuntimeError::NotFinished) = self.runtime.forget(&self.session_id) {
+            tracing::warn!(
+                target: "nessa::terminal",
+                terminal = %self.terminal_id,
+                "session not forgotten; the child had not finished"
+            );
+        }
     }
 
     fn pump_io(&mut self, pending_input: &mut VecDeque<u8>, exited: bool) {
@@ -310,6 +383,30 @@ impl LocalPtyTransport {
             Ok(Some(_)) | Ok(None) => Ok(None),
             Err(_) => Err("terminal output failed"),
         }
+    }
+}
+
+impl Drop for LocalPtyTransport {
+    fn drop(&mut self) {
+        self.finish();
+    }
+}
+
+struct ThreadEnd<'a> {
+    run: &'a mut Run,
+    session: pty_runtime::Session,
+    events: &'a dyn EngineEvents,
+    returned: bool,
+}
+
+impl Drop for ThreadEnd<'_> {
+    fn drop(&mut self) {
+        if !self.returned {
+            self.run.seal();
+        }
+        let _ = self.session.cancel();
+        let id = self.run.id.clone();
+        self.events.thread_ended(&id);
     }
 }
 
@@ -427,6 +524,12 @@ impl Run {
                     }
                     Ok(PumpCommand::History { key, start, count }) => {
                         self.history(&key, start, count);
+                    }
+                    #[cfg(test)]
+                    Ok(PumpCommand::Fault) => panic!("terminal drive fault"),
+                    #[cfg(test)]
+                    Ok(PumpCommand::DriveFail) => {
+                        return self.fail("terminal drive fail", events);
                     }
                     Ok(PumpCommand::Close) | Err(std_mpsc::TryRecvError::Disconnected) => {
                         return;
@@ -628,6 +731,21 @@ impl Run {
         }
     }
 
+    fn seal(&mut self) {
+        let text = encode(&ServerMessage::Exit {
+            v: VERSION,
+            status: None,
+        });
+        for target in self.views.values_mut() {
+            if target.exit_told {
+                continue;
+            }
+            if deliver(target, vec![text.clone()]) {
+                target.exit_told = true;
+            }
+        }
+    }
+
     /// Drop live (working/blocked) program status before exiting the thread on error.
     fn clear_live_status(&mut self, events: &dyn EngineEvents) {
         if self.program_status.on_exit() {
@@ -639,21 +757,12 @@ impl Run {
     /// (working/blocked) program status before exiting the thread.
     fn fail(&mut self, message: &str, events: &dyn EngineEvents) {
         self.clear_live_status(events);
-        let error = encode(&ServerMessage::Error {
+        let text = encode(&ServerMessage::Error {
             v: VERSION,
             message: message.to_owned(),
         });
-        let exit = encode(&ServerMessage::Exit {
-            v: VERSION,
-            status: None,
-        });
         for target in self.views.values_mut() {
-            target.slot.force(vec![error.clone(), exit.clone()]);
-            target.exit_told = true;
-        }
-        if self.exit.is_none() {
-            self.exit = Some(None);
-            events.exited(&self.id, None, self.program_status.current().cloned());
+            let _ = deliver(target, vec![text.clone()]);
         }
         tracing::warn!(terminal = %self.id, reason = message, "terminal ended");
     }
@@ -744,5 +853,282 @@ fn run_script(shell: &std::path::Path) -> &'static str {
             r#"if [ "${BASH_VERSINFO[0]}${BASH_VERSINFO[1]}" -ge 44 ] 2>/dev/null; then printf '%s' "${PS1@P}"; else printf '$ '; fi; printf '%s\n' "$NESSA_RUN_COMMAND"; eval "$NESSA_RUN_COMMAND""#
         }
         _ => r#"printf '$ %s\n' "$NESSA_RUN_COMMAND"; eval "$NESSA_RUN_COMMAND""#,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::clock;
+    use crate::terminal::{
+        GridSize, OpenRequest, SystemTerminalClock, TerminalHub, TerminalKind, TerminalLink,
+        TerminalOwner, TerminalSignal, TerminalSignals,
+    };
+    use pty_runtime::{Runtime, RuntimeOptions, SessionId};
+    use std::path::Path;
+    use std::sync::Arc;
+    use std::time::Duration;
+
+    fn exists(pid: u32) -> bool {
+        let Ok(raw) = libc::pid_t::try_from(pid) else {
+            return false;
+        };
+        // SAFETY: signal 0 does not deliver; it asks whether `raw` exists.
+        let result = unsafe { libc::kill(raw, 0) };
+        result == 0
+    }
+
+    fn reaped(pid: u32) -> bool {
+        let Ok(raw) = libc::pid_t::try_from(pid) else {
+            return false;
+        };
+        // SAFETY: signal 0 does not deliver; it asks whether `raw` exists.
+        let result = unsafe { libc::kill(raw, 0) };
+        let exists = result == 0;
+        !exists && std::io::Error::last_os_error().raw_os_error() == Some(libc::ESRCH)
+    }
+
+    fn read_pid(path: &Path) -> Option<u32> {
+        std::fs::read_to_string(path)
+            .ok()
+            .and_then(|text| text.trim().parse().ok())
+            .filter(|pid| *pid > 1)
+    }
+
+    fn drain(signals: &mut TerminalSignals) -> Vec<String> {
+        let mut messages = Vec::new();
+        while let Some(signal) = signals.try_recv() {
+            if let TerminalSignal::Output { message, .. } = signal {
+                messages.push(message);
+            }
+        }
+        messages
+    }
+
+    fn until(limit: Duration, mut done: impl FnMut() -> bool) -> bool {
+        let start = clock::os::now();
+        loop {
+            if done() {
+                return true;
+            }
+            if clock::os::now().saturating_duration_since(start) >= limit {
+                return false;
+            }
+            clock::os::sleep(Duration::from_millis(10));
+        }
+    }
+
+    struct Running {
+        runtime: Arc<Runtime>,
+        hub: Arc<TerminalHub>,
+        person: TerminalOwner,
+        link: TerminalLink,
+        signals: TerminalSignals,
+        id: String,
+        session_id: SessionId,
+    }
+
+    fn start(dir: &Path, request_id: &str, command: String) -> Running {
+        start_with(dir, request_id, command, None)
+    }
+
+    fn start_with(
+        dir: &Path,
+        request_id: &str,
+        command: String,
+        resume: Option<crate::terminal::ResumeParts>,
+    ) -> Running {
+        let runtime = Arc::new(
+            Runtime::new(
+                vec!["/".into()],
+                RuntimeOptions {
+                    max_sessions: 4,
+                    replay_bytes: 64 * 1024,
+                    ..RuntimeOptions::default()
+                },
+            )
+            .expect("pty runtime"),
+        );
+        let engine = Arc::new(super::GhosttyEngine::new(Arc::clone(&runtime)));
+        let hub = TerminalHub::with_resume(Some(engine), Arc::new(SystemTerminalClock), resume);
+        let person = TerminalOwner {
+            organization: "org".into(),
+            principal: "p".into(),
+        };
+        let (link, signals) = hub.connect(person.clone());
+        let opened = link
+            .open(
+                OpenRequest {
+                    owner: person.clone(),
+                    request_id: request_id.into(),
+                    channel_id: None,
+                    conversation_id: None,
+                    folder: dir.to_path_buf(),
+                    runs_on: "here".into(),
+                    kind: TerminalKind::Run { command },
+                    size: GridSize { cols: 80, rows: 24 },
+                    reopen: None,
+                },
+                "/bin/sh".into(),
+            )
+            .expect("terminal opens");
+        let id = opened.id;
+        link.attach(&id, "v", GridSize { cols: 80, rows: 24 })
+            .expect("view attaches");
+        let session_id = SessionId::new(id.clone()).expect("session id");
+        Running {
+            runtime,
+            hub,
+            person,
+            link,
+            signals,
+            id,
+            session_id,
+        }
+    }
+
+    fn sleep_command(pid_path: &Path) -> String {
+        let sleep = if Path::new("/usr/bin/sleep").is_file() {
+            "/usr/bin/sleep"
+        } else {
+            "/bin/sleep"
+        };
+        format!("echo $$ > '{}'; exec {sleep} 86400", pid_path.display())
+    }
+
+    fn listed(running: &Running) -> bool {
+        running
+            .hub
+            .list(&running.person)
+            .iter()
+            .any(|entry| entry.id == running.id)
+    }
+
+    fn child_pid(signals: &mut TerminalSignals, pid_path: &Path) -> Option<u32> {
+        let mut child = None;
+        let started = until(Duration::from_secs(10), || {
+            drop(drain(signals));
+            if let Some(pid) = read_pid(pid_path).filter(|pid| exists(*pid)) {
+                child = Some(pid);
+                true
+            } else {
+                false
+            }
+        });
+        started.then_some(child).flatten()
+    }
+
+    #[test]
+    fn a_panic_while_a_terminal_runs_reaps_the_child_and_drops_it_from_the_hub() {
+        let dir = tempfile::tempdir().expect("temp dir");
+        let pid_path = dir.path().join("child-pid");
+        let mut running = start(dir.path(), "panic", sleep_command(&pid_path));
+        let pid = child_pid(&mut running.signals, &pid_path).expect("the child never started");
+        assert!(listed(&running), "the hub lists the running terminal");
+        assert!(
+            running.runtime.lookup(&running.session_id).is_ok(),
+            "the runtime still has the session"
+        );
+        assert!(exists(pid), "the child died before the fault");
+        running
+            .hub
+            .fault(&running.person, &running.id)
+            .expect("fault reaches the thread");
+        let mut seen = Vec::new();
+        let cleaned = until(Duration::from_secs(10), || {
+            seen.extend(drain(&mut running.signals));
+            reaped(pid) && !listed(&running) && running.runtime.lookup(&running.session_id).is_err()
+        });
+        seen.extend(drain(&mut running.signals));
+        assert!(cleaned, "pid {pid} was not reaped and dropped");
+        assert!(
+            seen.iter().any(|message| {
+                message.contains("\"type\":\"exit\"") && message.contains("\"status\":null")
+            }),
+            "the view was not told the session ended ({} messages)",
+            seen.len()
+        );
+    }
+
+    #[test]
+    fn a_drive_failure_reaps_the_child_drops_the_row_and_sends_error_not_exit() {
+        let dir = tempfile::tempdir().expect("temp dir");
+        let pid_path = dir.path().join("child-pid");
+        let mut running = start(dir.path(), "fail", sleep_command(&pid_path));
+        let pid = child_pid(&mut running.signals, &pid_path).expect("the child never started");
+        assert!(exists(pid), "the child died before the failure");
+        running
+            .hub
+            .fail_drive(&running.person, &running.id)
+            .expect("failure reaches the thread");
+        let mut seen = Vec::new();
+        let cleaned = until(Duration::from_secs(10), || {
+            seen.extend(drain(&mut running.signals));
+            reaped(pid) && !listed(&running) && running.runtime.lookup(&running.session_id).is_err()
+        });
+        seen.extend(drain(&mut running.signals));
+        assert!(cleaned, "pid {pid} was not reaped and dropped");
+        assert!(
+            seen.iter()
+                .any(|message| message.contains("\"type\":\"error\"")),
+            "the view was not told the drive failed"
+        );
+        assert!(
+            seen.iter()
+                .all(|message| !message.contains("\"type\":\"exit\"")),
+            "a drive failure told the view the program exited"
+        );
+    }
+
+    #[test]
+    fn a_panic_kills_the_child_while_resume_writes_are_held() {
+        let dir = tempfile::tempdir().expect("temp dir");
+        let pid_path = dir.path().join("child-pid");
+        let store = Arc::new(crate::terminal::MemoryResumeStore::default());
+        let mut running = start_with(
+            dir.path(),
+            "panic-held",
+            sleep_command(&pid_path),
+            Some(crate::terminal::ResumeParts {
+                store,
+                processes: Arc::new(crate::terminal::SystemProcesses),
+            }),
+        );
+        let pid = child_pid(&mut running.signals, &pid_path).expect("the child never started");
+        let held = running.hub.hold_resume_writes();
+        running
+            .hub
+            .fault(&running.person, &running.id)
+            .expect("fault reaches the thread");
+        let died = until(Duration::from_secs(2), || reaped(pid));
+        assert!(died, "the child lived until resume storage was free");
+        drop(held);
+    }
+
+    #[test]
+    fn a_program_that_exits_stays_listed_and_keeps_its_runtime_session() {
+        let dir = tempfile::tempdir().expect("temp dir");
+        let mut running = start(dir.path(), "exit", "exit 0".into());
+        let mut seen = Vec::new();
+        let exited = until(Duration::from_secs(10), || {
+            seen.extend(drain(&mut running.signals));
+            seen.iter().any(|message| {
+                message.contains("\"type\":\"exit\"") && message.contains("\"status\":0")
+            })
+        });
+        assert!(exited, "the program's exit was not reported");
+        assert!(listed(&running), "an exited program left the hub");
+        assert!(
+            running
+                .hub
+                .list(&running.person)
+                .iter()
+                .any(|entry| entry.id == running.id && entry.ended.is_some()),
+            "the row was not marked exited"
+        );
+        assert!(
+            running.runtime.lookup(&running.session_id).is_ok(),
+            "the runtime forgot a session whose thread is still running"
+        );
+        running.link.close(&running.id).expect("close");
     }
 }

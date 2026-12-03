@@ -6,6 +6,7 @@ mod changes;
 mod channels;
 mod creation;
 mod decision_traces;
+mod directory_tools;
 mod folder_copies;
 mod model_changes;
 mod mutation;
@@ -13,6 +14,7 @@ mod opening_resources;
 mod owned_threads;
 use opening_resources::OpeningResources;
 mod parent_stop;
+mod plans;
 mod principals;
 mod publish_file;
 pub use principals::{PrincipalActivity, PrincipalAdmission, PrincipalUsage};
@@ -60,7 +62,7 @@ use crate::domain::{
 };
 pub use agent_tools::{
     AccessRequestOutcome, ASK_OWNER_TOOL, PUBLISH_FILE_TOOL, READ_CHANGES_TOOL, READ_TURN_TOOL,
-    REQUEST_ACCESS_TOOL, SET_CHANGE_GUIDE_TOOL,
+    REQUEST_ACCESS_TOOL, SET_CHANGE_GUIDE_TOOL, UPDATE_PLAN_TOOL,
 };
 pub use changes::{ChangesFailure, ConversationChanges};
 pub use channels::{
@@ -68,9 +70,13 @@ pub use channels::{
     CopyRefusal, DefaultChannel, FolderPack, FolderRefusal, HomeBoxHold, HomeBoxes, PlaceWrite,
     PlacedChannel, SeedChunk, SeedState,
 };
+pub use directory_tools::{
+    DirectoryToolAnswer, DirectoryToolRequest, MAX_DIRECTORY_LIST_ENTRIES,
+    MAX_DIRECTORY_READ_BYTES, MAX_DIRECTORY_WRITE_BYTES,
+};
 use futures_util::{future::join_all, FutureExt};
 use nessa_auth::application::ports::Clock;
-use nessa_auth::domain::{AppNamespace, AuthContext, OrganizationId, PrincipalId};
+use nessa_auth::domain::{AppNamespace, AuthContext, OrganizationId, Owner, PrincipalId};
 use nessa_projection::{
     agent_question, agent_review, bound_view, clipped, earlier_turns, question_entry, review_entry,
     CommittedCursor, IntoView, McpToolUis, NoMcpToolUis, Projection, MAX_TEXT,
@@ -137,6 +143,7 @@ use nessa_sdk::domain::agent_execution::{
     sessions::{ExecutionSessionId, SessionId},
 };
 use nessa_sdk::domain::common::value_objects::{ImageMediaType, Sha256Digest};
+pub use plans::PlanWriteError;
 pub use publish_file::{PublishFileError, PublishedFileAnswer};
 pub use reply_styles::{PinnedStart, ReplyStyleStore};
 pub use scheduled_messages::FENCE_LEASE_MS;
@@ -277,6 +284,31 @@ pub struct ConversationCaller {
     pub action_id: String,
 }
 impl ConversationCaller {
+    /// Who owns what this caller makes: the person themselves.
+    pub fn owner(&self) -> Owner {
+        Owner::person(self.organization_id.clone(), self.principal_id.clone())
+    }
+
+    /// The owner of `record`, acting through `surface` under `action`: how
+    /// the gateway acts for a conversation's owner when no request is in
+    /// hand (resume, recovery, a scheduled send). Only a person acts, so a
+    /// conversation a group owns has nobody to act as and is `NotFound`.
+    pub fn owner_of(
+        record: &Conversation,
+        surface: impl Into<String>,
+        action: impl Into<String>,
+    ) -> Result<Self, ConversationError> {
+        Ok(Self {
+            organization_id: record.organization().clone(),
+            principal_id: record
+                .owner_person()
+                .ok_or(ConversationError::NotFound)?
+                .clone(),
+            surface_id: surface.into(),
+            action_id: action.into(),
+        })
+    }
+
     /// The attribution every command on this service records, validated once.
     ///
     /// `ActionContext` bounds the length and refuses a blank, and permits
@@ -942,8 +974,6 @@ struct LiveConversation {
     /// the epoch of this opening of it.
     app_reviews: Arc<AppReviews>,
     app_epoch: u64,
-    /// Whose organization the conversation is, as its record says.
-    organization_id: OrganizationId,
     /// Who names its agent's tools, when every call that agent makes outside
     /// its Ask-mode floor is asked about; `None` for OpenCode, which admits
     /// no Drive turn.
@@ -1239,6 +1269,9 @@ struct Inner {
     /// Where a conversation that may have unfinished turns is marked
     /// (`resumption`). Unbound, nothing is marked or resumed.
     unfinished_turns: OnceLock<Arc<dyn super::UnfinishedTurns>>,
+    /// Where each turn's token counts are recorded once (`usage_ledger`).
+    /// Unbound, nothing is recorded.
+    usage_ledger: OnceLock<Arc<dyn super::UsageLedger>>,
     /// The marks as they were read once after this start, into `records`:
     /// by resumption, or by a principal's gate first if it is used sooner
     /// (`resumption::load_unfinished_marks`).
@@ -1251,6 +1284,9 @@ struct Inner {
     /// What checks a Drive grant's tools. Composition binds it; until then
     /// no Drive turn is admitted (`drive_policy_unenforceable`).
     drive: Arc<OnceLock<DriveTools>>,
+    /// This computer's directory grants (`bind_directory_access`).
+    directory: Arc<OnceLock<Arc<super::DirectoryAccess>>>,
+    directory_files: OnceLock<Arc<dyn super::DirectoryFiles>>,
     folder_files: OnceLock<Arc<dyn super::FolderFiles>>,
     /// What getting each conversation's cloud machine ready is doing
     /// (`bind_setup_steps`); unbound, no view lists any.
@@ -1305,7 +1341,7 @@ fn pending_for(
 ) -> Result<ConversationModeRequest, ConversationError> {
     if request.conversation_id != *id
         || request.organization_id != *record.organization()
-        || request.initiator_principal_id != *record.owner()
+        || record.owner_person() != Some(&request.initiator_principal_id)
         || request.prior != record.approval_mode()
         || request.state != ConversationModeRequestState::Pending
     {
@@ -1765,10 +1801,13 @@ impl ConversationService {
                 note_authors: Arc::new(OnceLock::new()),
                 note_gate: Arc::new(OnceLock::new()),
                 unfinished_turns: OnceLock::new(),
+                usage_ledger: OnceLock::new(),
                 loaded_marks: tokio::sync::OnceCell::new(),
                 failure_backoff: OnceLock::new(),
                 retry_scheduled: tokio::sync::Notify::new(),
                 drive: Arc::new(OnceLock::new()),
+                directory: Arc::new(OnceLock::new()),
+                directory_files: OnceLock::new(),
                 folder_files: OnceLock::new(),
                 setup: OnceLock::new(),
                 permission_rules: Arc::new(OnceLock::new()),
@@ -1863,8 +1902,7 @@ impl ConversationService {
                     .creation_audit
                     .record(super::ConversationCreationAuditRecord {
                         conversation_id: record.id().clone(),
-                        organization_id: record.organization().clone(),
-                        owner_id: record.owner().clone(),
+                        owner: record.owner().clone(),
                         before: super::ConversationOwnershipState::Owned,
                         after: super::ConversationOwnershipState::Owned,
                         cause: super::ConversationCreationCause::IdempotentReopen,
@@ -1951,8 +1989,7 @@ impl ConversationService {
         let selected_model = configured.provider.identity();
         let proposed = Conversation::new(
             id.clone(),
-            caller.organization_id.clone(),
-            caller.principal_id.clone(),
+            caller.owner(),
             caller.surface_id.clone(),
             caller.action_id.clone(),
             requested_at_ms,
@@ -2030,8 +2067,7 @@ impl ConversationService {
                 .creation_audit
                 .record(super::ConversationCreationAuditRecord {
                     conversation_id: record.id().clone(),
-                    organization_id: record.organization().clone(),
-                    owner_id: record.owner().clone(),
+                    owner: record.owner().clone(),
                     before: super::ConversationOwnershipState::Owned,
                     after: super::ConversationOwnershipState::Owned,
                     cause: super::ConversationCreationCause::IdempotentReopen,
@@ -2113,12 +2149,14 @@ impl ConversationService {
             .creation_audit
             .record(super::ConversationCreationAuditRecord {
                 conversation_id: record.id().clone(),
-                organization_id: record.organization().clone(),
-                owner_id: record.owner().clone(),
+                owner: record.owner().clone(),
                 before: super::ConversationOwnershipState::Absent,
                 after: super::ConversationOwnershipState::Owned,
                 cause: super::ConversationCreationCause::CallerRequested,
-                initiator_principal_id: record.owner().clone(),
+                initiator_principal_id: record
+                    .owner_person()
+                    .ok_or(ConversationError::Metadata)?
+                    .clone(),
                 initiator_surface_id: record.creator_surface().to_owned(),
                 correlation_id: record.creation_action().to_owned(),
                 requested_at_ms: record.creation_requested_at_ms(),
@@ -2485,11 +2523,11 @@ impl ConversationService {
                                 EnvironmentRef::Here => workspace.clone().map(BackgroundTarget::Local),
                                 _ => None,
                             };
-                            if let (Some(attachments), Some(_), Some(delivery)) = (&service.inner.attachments, &opening.hold, &service.inner.input_files) {
+                            if let (Some(attachments), Some(_), Some(delivery), Some(person)) = (&service.inner.attachments, &opening.hold, &service.inner.input_files, record.owner_person()) {
                                 if let Some(workspace) = workspace {
                                     let local = matches!(opening.terms.environment, nessa_sdk::domain::agent_execution::leases::EnvironmentRef::Here).then(|| delivery.local.clone());
                                     opening.fence.set_input_files(Arc::new(super::ConversationInputFiles::new(
-                                        attachments.clone(), service.inner.file_link_audit.clone(), service.inner.clock.clone(), record.organization().clone(), record.owner().clone(), id.clone(), opening.lease.clone(), workspace, local, opening.fence.input_stop(),
+                                        attachments.clone(), service.inner.file_link_audit.clone(), service.inner.clock.clone(), record.organization().clone(), person.clone(), id.clone(), opening.lease.clone(), workspace, local, opening.fence.input_stop(),
                                             service.inner.input_file_slots.clone(),
                                             delivery.timer.clone(),
                                     )));
@@ -2518,6 +2556,8 @@ impl ConversationService {
                             if let Some(source) = tool_source {
                                 agent.add_invocation_hook(Arc::new(DriveToolHook {
                                     drive: service.inner.drive.clone(),
+                                    directory: service.inner.directory.clone(),
+                                    conversation: id.to_string(),
                                     admitted: admitted_policies.clone(),
                                     source,
                                 }));
@@ -2735,7 +2775,6 @@ impl ConversationService {
                                 opening_failure,
                                 app_reviews,
                                 app_epoch,
-                                organization_id: record.organization().clone(),
                                 tool_source,
                                 admitted_policies,
                                 unsettled_raise: raised_access::UnsettledRaise::default(),
@@ -4185,6 +4224,11 @@ impl ConversationService {
         if live.tool_source.is_none() || non_default_mode {
             return refused;
         }
+        if self.inner.directory.get().is_some_and(|directory| {
+            super::drive_tools::folder_grant_unkept(directory, grant.grant(), live.tool_source)
+        }) {
+            return refused;
+        }
         // What the agent asks about is decided as it attaches: its approval
         // mode and whether its own hooks may answer first.
         let _ = live.join_attachment_owner().await;
@@ -5142,6 +5186,10 @@ impl ConversationService {
         if let Some(_result) = completion.as_mut().now_or_never() {
             self.wake_thread_reports(conversation);
             let snapshot = live.agent.session_manager().snapshot().await;
+            // A retried submission records it again: the row is keyed by the
+            // turn, so the second write is a no-op.
+            self.record_turn_usage(conversation, snapshot.as_ref(), &id)
+                .await;
             if new_submission {
                 self.report_sign_in(live.opened_agent, snapshot.as_ref(), &id);
             }
@@ -5171,6 +5219,9 @@ impl ConversationService {
             // Wake reports before summaries or resumption can wait on other work.
             service.wake_thread_reports(&conversation);
             let snapshot = live.agent.session_manager().snapshot().await;
+            service
+                .record_turn_usage(&conversation, snapshot.as_ref(), &id)
+                .await;
             service.report_sign_in(live.opened_agent, snapshot.as_ref(), &id);
             let reply = completed_reply(snapshot.as_ref(), &id);
             live.watched.lock().await.remove(&id);
@@ -5243,8 +5294,7 @@ impl ConversationService {
             .inner
             .listing
             .list(
-                &caller.organization_id,
-                owner,
+                &Owner::person(caller.organization_id.clone(), owner.clone()),
                 archived,
                 MAX_LISTED_CONVERSATIONS + 1,
                 reader,
@@ -5321,7 +5371,12 @@ impl ConversationService {
         let observed = self
             .inner
             .listing
-            .observe(&caller.organization_id, owner, archived, cursor, reader)
+            .observe(
+                &Owner::person(caller.organization_id.clone(), owner.clone()),
+                archived,
+                cursor,
+                reader,
+            )
             .await?;
         let ObservedConversations {
             conversations,
@@ -5349,14 +5404,12 @@ impl ConversationService {
     pub fn admits_shared_list(
         &self,
         caller: &AuthContext,
-        organization: &OrganizationId,
-        owner: &PrincipalId,
+        owner: &Owner,
     ) -> Result<bool, ConversationError> {
         self.admits_shared(
             caller,
             AccessAction::List,
             AccessResource::Catalogue {
-                organization,
                 owner,
                 app_namespace: &AppNamespace::DEFAULT,
             },
@@ -5369,14 +5422,12 @@ impl ConversationService {
     pub fn admits_shared_read(
         &self,
         caller: &AuthContext,
-        organization: &OrganizationId,
-        owner: &PrincipalId,
+        owner: &Owner,
     ) -> Result<bool, ConversationError> {
         self.admits_shared(
             caller,
             AccessAction::Read,
             AccessResource::Conversation {
-                organization,
                 owner,
                 app_namespace: &AppNamespace::DEFAULT,
                 deleted: false,
@@ -5742,6 +5793,7 @@ impl ConversationService {
             review,
             option,
             permission_caller,
+            Initiation::owner(),
         )
         .await
     }
@@ -5759,10 +5811,11 @@ impl ConversationService {
         review: String,
         option: String,
         permission_caller: PermissionCaller,
+        initiation: Initiation,
     ) -> Result<(), ConversationError> {
         let service = self.clone();
         let caller = access;
-        let answered_by = answerer_of(&actor)?;
+        let answered_by = answerer_of(&actor, matches!(initiation.initiator(), Initiator::Owner))?;
         supervised(async move {
             let _admission = service.admit().await?;
             let execution_id =
@@ -5928,7 +5981,7 @@ impl ConversationService {
     ) -> Result<(), ConversationError> {
         let service = self.clone();
         let caller = access;
-        let answered_by = answerer_of(&actor)?;
+        let answered_by = answerer_of(&actor, false)?;
         supervised(async move {
             let _admission = service.admit().await?;
             if reason.len() > 1024 {
@@ -7074,8 +7127,7 @@ impl ConversationService {
         };
         Some(ConversationDeletionAuditRecord {
             conversation_id: record.id().clone(),
-            organization_id: record.organization().clone(),
-            owner_id: record.owner().clone(),
+            owner: record.owner().clone(),
             before: ConversationOwnershipState::Owned,
             after: ConversationOwnershipState::Deleted,
             cause: ConversationDeletionCause::CallerRequested,
@@ -7759,7 +7811,8 @@ impl ConversationService {
                             }
                         };
                         let closed = if end == AgentEnd::Close && closed.is_ok() {
-                            self.forget_unfinished(id)
+                            let history = live.agent.session_manager().snapshot().await;
+                            self.forget_unfinished(id, history.as_ref())
                                 .await
                                 .map_err(|error| match error {
                                     ConversationError::Storage(error) => AgentError::Storage(error),
@@ -8000,12 +8053,15 @@ fn initiator_of(actor: &ActionContext) -> McpAppInitiator {
 }
 
 /// Who answered an app's review: the caller of `conversation.answer`.
-fn answerer_of(actor: &ActionContext) -> Result<ReviewAnswerer, ConversationError> {
+/// Who answered a review: `owner` when the answer came as this computer's
+/// owner's, not a granted peer's.
+fn answerer_of(actor: &ActionContext, owner: bool) -> Result<ReviewAnswerer, ConversationError> {
     Ok(ReviewAnswerer {
         principal_id: PrincipalId::new(actor.principal_id())
             .map_err(|_| ConversationError::InvalidInput)?,
         surface_id: actor.surface_id().to_owned(),
         request_id: actor.request_id().to_owned(),
+        owner,
     })
 }
 
@@ -8014,6 +8070,7 @@ fn answerer(caller: &ConversationCaller) -> ReviewAnswerer {
         principal_id: caller.principal_id.clone(),
         surface_id: caller.surface_id.clone(),
         request_id: caller.action_id.clone(),
+        owner: false,
     }
 }
 
@@ -8563,6 +8620,7 @@ mod raised_access;
 use parking::ParkWhen;
 mod resumption;
 mod unpublish;
+mod usage_ledger;
 pub use activity::{Drain, GatewayActivity};
 pub use event_read::{
     event_error_code, project_events, validate_event_cursor, ConversationEventError, EventProgress,

@@ -169,7 +169,7 @@ impl LocalCredentialStore {
                 }],
             },
             IssuePath::AppIssue,
-            Some(AppIssueCommit {
+            super::IssueAdmission::App(AppIssueCommit {
                 clock,
                 approval_deadline: [session.expires_at(), snapshot.credential.expires_at()]
                     .into_iter()

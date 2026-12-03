@@ -62,6 +62,54 @@
       "lane": "requests",
       "result": "CredentialRevokeResult"
     },
+    "group.list": {
+      "params": null,
+      "grant": "group.manage",
+      "lane": "requests",
+      "result": "GroupListResult"
+    },
+    "group.members": {
+      "params": "GroupMembersParams",
+      "grant": "group.manage",
+      "lane": "requests",
+      "result": "GroupMembersResult"
+    },
+    "group.create": {
+      "params": "GroupCreateParams",
+      "grant": "group.manage",
+      "lane": "requests",
+      "result": "GroupChangeResult"
+    },
+    "group.rename": {
+      "params": "GroupRenameParams",
+      "grant": "group.manage",
+      "lane": "requests",
+      "result": "GroupChangeResult"
+    },
+    "group.move": {
+      "params": "GroupMoveParams",
+      "grant": "group.manage",
+      "lane": "requests",
+      "result": "GroupChangeResult"
+    },
+    "group.delete": {
+      "params": "GroupDeleteParams",
+      "grant": "group.manage",
+      "lane": "requests",
+      "result": "GroupChangeResult"
+    },
+    "group.addMember": {
+      "params": "GroupMemberParams",
+      "grant": "group.manage",
+      "lane": "requests",
+      "result": "GroupChangeResult"
+    },
+    "group.removeMember": {
+      "params": "GroupMemberParams",
+      "grant": "group.manage",
+      "lane": "requests",
+      "result": "GroupChangeResult"
+    },
     "browser.loginCode": {
       "params": null,
       "grant": "credential.manage",
@@ -673,6 +721,24 @@
       "grant": "credential.manage",
       "lane": "requests",
       "result": "ConversationSharesResult"
+    },
+    "directory.share": {
+      "params": "DirectoryShareParams",
+      "grant": "credential.manage",
+      "lane": "requests",
+      "result": "DirectoryShareResult"
+    },
+    "directory.revoke": {
+      "params": "DirectoryRevokeParams",
+      "grant": "credential.manage",
+      "lane": "requests",
+      "result": "DirectoryRevokeResult"
+    },
+    "directory.grants": {
+      "params": null,
+      "grant": "credential.manage",
+      "lane": "requests",
+      "result": "DirectoryGrantsResult"
     },
     "conversation.permissionRules": {
       "params": "ConversationPermissionRulesParams",

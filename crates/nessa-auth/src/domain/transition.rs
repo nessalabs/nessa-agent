@@ -36,6 +36,7 @@ pub enum IssuanceCause {
     SurfaceProvision,
     /// Offline replacement of the owner credential.
     OwnerRecovery,
+    WindowIssue,
 }
 
 /// Which automatic command replaced a credential.

@@ -30,6 +30,40 @@ when {
     principal.grants.contains({ action: "credential.manage", resourceId: resource.id, organizationId: resource.organizationId })
 };
 
+// An organization's groups are changed by its admins: an active admin who
+// manages this gateway's credentials. Which change keeps the groups valid is
+// the registry's rule.
+@id("group.manage")
+permit (
+    principal is Nessa::Actor,
+    action == Nessa::Action::"group.manage",
+    resource is Nessa::Resource
+)
+when {
+    principal.active &&
+    principal.role == "admin" &&
+    principal.grants.contains({ action: "credential.manage", resourceId: resource.id, organizationId: resource.organizationId })
+};
+
+// Putting a membership in a group or taking it out: what group.manage allows,
+// and never about the admin's own person. A window the owner provisioned
+// stands for the owner, so the owner never changes their own groups through
+// it either. The registry gives both people as facts.
+@id("group.changeMember")
+permit (
+    principal is Nessa::Actor,
+    action == Nessa::Action::"group.changeMember",
+    resource is Nessa::Resource
+)
+when {
+    principal.active &&
+    principal.role == "admin" &&
+    principal.grants.contains({ action: "credential.manage", resourceId: resource.id, organizationId: resource.organizationId }) &&
+    resource has groupCallerPersonId &&
+    resource has groupMemberPersonId &&
+    resource.groupCallerPersonId != resource.groupMemberPersonId
+};
+
 @id("app_credential.owner_only")
 forbid (
     principal is Nessa::Actor,
@@ -162,7 +196,9 @@ when { context.action == "credential.manage" && context.path == "product" };
 // binds its credential to the key it pinned, and an issued bearer secret
 // would be a second way in. The webhook path further restricts members to
 // integrations. An admin requires the local operator's path (bootstrap, surface
-// provisioning and owner recovery), never over the product protocol.
+// provisioning and owner recovery) or a browser window's claim, which the store
+// issues only to the principal the desktop window lists chats as, from a login
+// code a live operator session minted; never over the product protocol.
 @id("issue.member")
 permit (
     principal is Nessa::Recipient,
@@ -183,7 +219,7 @@ permit (
 when {
     ["human", "agent", "integration"].contains(principal.kind) &&
     principal.role == "admin" &&
-    ["bootstrap", "provision", "recovery"].contains(context.path)
+    ["bootstrap", "provision", "recovery", "window"].contains(context.path)
 };
 
 // Outbound registration asks the same credential owner with its issuing path.
@@ -217,7 +253,7 @@ permit (
 )
 when {
     principal.active &&
-    ["bootstrap", "admin_issue", "device_pairing", "surface_provision", "owner_recovery"].contains(principal.issuance)
+    ["bootstrap", "admin_issue", "device_pairing", "surface_provision", "owner_recovery", "window_issue"].contains(principal.issuance)
 };
 
 // A registry-proven app can enter only the separate app session. The marker

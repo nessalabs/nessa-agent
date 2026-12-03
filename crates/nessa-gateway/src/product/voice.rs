@@ -165,8 +165,7 @@ async fn admit_start(
         subject,
         action: AccessAction::ChannelUse,
         resource: AccessResource::Channel {
-            organization,
-            owner,
+            owner: &nessa_auth::domain::Owner::person(organization.clone(), owner.clone()),
         },
         held: None,
         request: RequestShape::default(),

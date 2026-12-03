@@ -198,6 +198,7 @@ results for the other models. [Gateway model evidence](../reviews/gateway-covera
 | [Put a persistent cloud gateway to sleep](services/gateway/cloud-box-sleep.md) | Direct model | 5 rules held; 43 states |
 | [Conversation identity and deletion](services/gateway/conversation.md) | Direct model | 3 rules held; 22 states |
 | [Approve and activate a linked device](services/gateway/device-pairing.md) | Direct model | 4 rules held; 82 states |
+| [Let a remote agent use one folder on this computer](services/gateway/directory-grants.md) | Direct model | 7 rules held; 652 states |
 | [Admit a Drive turn and its tool calls](services/gateway/drive-tool-admission.md) | Direct model | 3 rules held; 80 states |
 | [External event admission](services/gateway/external-events.md) | Direct model | 2 rules held; 12 states |
 | [GitHub reads](services/gateway/github-reads.md) | Direct model | 2 rules held; 15 states |

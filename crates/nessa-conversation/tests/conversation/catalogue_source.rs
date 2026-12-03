@@ -29,16 +29,12 @@ async fn failed_worker_start_returns_unavailable_without_scheduler_panic() {
             .with_access_policy(crate::conversation_test_support::access_policy()),
     );
     let head = store
-        .head(
-            &caller().organization_id,
-            &caller().principal_id,
-            &crate::application::Reader::Owner,
-        )
+        .head(&caller().owner(), &crate::application::Reader::Owner)
         .await
         .unwrap();
     let result = NessaCatalogueSource::start_with_spawn(
         store.clone(),
-        caller(),
+        caller().owner(),
         crate::conversation_test_support::catalogue_entries(caller().principal_id.as_str()),
         scope(&head.incarnation),
         |_run| Err(std::io::Error::other("injected thread failure")),
@@ -52,7 +48,7 @@ async fn failed_worker_start_returns_unavailable_without_scheduler_panic() {
     ));
     let result = NessaCatalogueSource::start_with_spawn(
         store,
-        caller(),
+        caller().owner(),
         crate::conversation_test_support::catalogue_entries(caller().principal_id.as_str()),
         scope(&head.incarnation),
         |run| thread::Builder::new().spawn(run),
@@ -84,17 +80,13 @@ fn source_head_finishes_when_caller_owns_the_only_blocking_slot() {
                 .with_access_policy(crate::conversation_test_support::access_policy()),
         );
         let head = store
-            .head(
-                &caller().organization_id,
-                &caller().principal_id,
-                &crate::application::Reader::Owner,
-            )
+            .head(&caller().owner(), &crate::application::Reader::Owner)
             .await
             .unwrap();
         let scope = scope(&head.incarnation);
         let mut source = NessaCatalogueSource::new(
             store,
-            caller(),
+            caller().owner(),
             crate::conversation_test_support::catalogue_entries(caller().principal_id.as_str()),
             scope.clone(),
         )
@@ -113,8 +105,8 @@ fn source_head_finishes_when_caller_owns_the_only_blocking_slot() {
 fn id(value: &str) -> Id {
     Id::new(value).unwrap()
 }
-fn caller() -> ConversationCaller {
-    ConversationCaller {
+fn caller() -> crate::application::ConversationCaller {
+    crate::application::ConversationCaller {
         organization_id: OrganizationId::new("org").unwrap(),
         principal_id: PrincipalId::new("alice").unwrap(),
         surface_id: "panel".into(),
@@ -125,7 +117,7 @@ fn scope(incarnation: &str) -> Scope {
     Scope::new(
         id("receiver"),
         id("origin"),
-        conversation_catalogue_stream(&caller().organization_id, &caller().principal_id),
+        conversation_catalogue_stream(&caller().owner()),
         id(incarnation),
         conversation_catalogue_schema(),
         id("epoch"),
@@ -134,8 +126,10 @@ fn scope(incarnation: &str) -> Scope {
 fn owned(id: &ConversationId, owner: &str) -> Conversation {
     Conversation::new(
         id.clone(),
-        OrganizationId::new("org").unwrap(),
-        PrincipalId::new(owner).unwrap(),
+        nessa_auth::domain::Owner::person(
+            OrganizationId::new("org").unwrap(),
+            PrincipalId::new(owner).unwrap(),
+        ),
         "panel".into(),
         "create".into(),
         1,
@@ -172,11 +166,7 @@ async fn source_reads_owner_scoped_current_values_and_rejects_wrong_scope() {
     // The scope's receiver reads what it was granted; the grant takes revision 2.
     crate::conversation_test_support::grant_read(store.as_ref(), &alice_id, "receiver").await;
     let head = store
-        .head(
-            &caller().organization_id,
-            &caller().principal_id,
-            &crate::application::Reader::Owner,
-        )
+        .head(&caller().owner(), &crate::application::Reader::Owner)
         .await
         .unwrap();
     let exact = scope(&head.incarnation);
@@ -185,7 +175,7 @@ async fn source_reads_owner_scoped_current_values_and_rejects_wrong_scope() {
     assert!(matches!(
         NessaCatalogueSource::new(
             store.clone(),
-            bob_caller,
+            bob_caller.owner(),
             crate::conversation_test_support::catalogue_entries(caller().principal_id.as_str()),
             exact.clone()
         ),
@@ -195,7 +185,7 @@ async fn source_reads_owner_scoped_current_values_and_rejects_wrong_scope() {
     ));
     let mut source = NessaCatalogueSource::new(
         store.clone(),
-        caller(),
+        caller().owner(),
         crate::conversation_test_support::catalogue_entries(caller().principal_id.as_str()),
         exact.clone(),
     )
@@ -267,7 +257,7 @@ async fn source_reads_owner_scoped_current_values_and_rejects_wrong_scope() {
     let wrong = Scope::new(
         id("other-receiver"),
         id("origin"),
-        conversation_catalogue_stream(&caller().organization_id, &caller().principal_id),
+        conversation_catalogue_stream(&caller().owner()),
         id(&head.incarnation),
         conversation_catalogue_schema(),
         id("epoch"),
@@ -279,7 +269,7 @@ async fn source_reads_owner_scoped_current_values_and_rejects_wrong_scope() {
     let wrong_epoch = Scope::new(
         id("receiver"),
         id("origin"),
-        conversation_catalogue_stream(&caller().organization_id, &caller().principal_id),
+        conversation_catalogue_stream(&caller().owner()),
         id(&head.incarnation),
         conversation_catalogue_schema(),
         id("new-epoch"),
@@ -291,7 +281,7 @@ async fn source_reads_owner_scoped_current_values_and_rejects_wrong_scope() {
     let wrong_incarnation = Scope::new(
         id("receiver"),
         id("origin"),
-        conversation_catalogue_stream(&caller().organization_id, &caller().principal_id),
+        conversation_catalogue_stream(&caller().owner()),
         id("new-incarnation"),
         conversation_catalogue_schema(),
         id("epoch"),
@@ -331,16 +321,12 @@ async fn source_resolves_deletion_after_manifest_and_keeps_newer_revision() {
     crate::conversation_test_support::grant_read(store.as_ref(), &conversation_id, "receiver")
         .await;
     let head = store
-        .head(
-            &caller().organization_id,
-            &caller().principal_id,
-            &crate::application::Reader::Owner,
-        )
+        .head(&caller().owner(), &crate::application::Reader::Owner)
         .await
         .unwrap();
     let source = NessaCatalogueSource::new(
         store.clone(),
-        caller(),
+        caller().owner(),
         crate::conversation_test_support::catalogue_entries(caller().principal_id.as_str()),
         scope(&head.incarnation),
     )
@@ -458,8 +444,7 @@ async fn granted_catalogue(
     }
     let head = store
         .head(
-            &caller().organization_id,
-            &caller().principal_id,
+            &caller().owner(),
             &Reader::PairedDevice {
                 receiver_id: "receiver".into(),
             },
@@ -476,7 +461,7 @@ fn admitted_by(
 ) -> NessaCatalogueSource {
     NessaCatalogueSource::new(
         store.clone(),
-        caller(),
+        caller().owner(),
         CatalogueEntryAccess::new(policy, caller().principal_id),
         scope(incarnation),
     )
@@ -517,8 +502,7 @@ async fn a_catalogue_row_carries_the_role_its_reader_holds() {
     ];
     let (_directory, store, ids, head) = granted_catalogue(&roles).await;
     let request = |reader: Reader| CataloguePageRequest {
-        organization: caller().organization_id,
-        owner: caller().principal_id,
+        owner: nessa_auth::domain::Owner::person(caller().organization_id, caller().principal_id),
         reader,
         manifest: ManifestRequest {
             pass: pass(scope(&head.incarnation), head.revision),
@@ -539,13 +523,7 @@ async fn a_catalogue_row_carries_the_role_its_reader_holds() {
     let owners = store.page(request(Reader::Owner)).await.unwrap();
     assert!(owners.entries.iter().all(|entry| entry.held.is_none()));
     let resolved = store
-        .resolve(
-            &caller().organization_id,
-            &caller().principal_id,
-            &paired,
-            &head.incarnation,
-            &ids[1],
-        )
+        .resolve(&caller().owner(), &paired, &head.incarnation, &ids[1])
         .await
         .unwrap()
         .unwrap();

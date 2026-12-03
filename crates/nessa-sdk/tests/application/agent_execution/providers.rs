@@ -214,6 +214,7 @@ pub(super) async fn provider_agent_with_review(
         lease: None,
         artifacts: Vec::new(),
         handoffs: Vec::new(),
+        plan: None,
         unreleased: Vec::new(),
         notes: Vec::new(),
     };

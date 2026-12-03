@@ -455,6 +455,9 @@ pub struct SessionSnapshot {
     /// Forks and agent switches, oldest first: append-only, at most
     /// [`HandoffRecord::MAX_PER_CONVERSATION`].
     pub handoffs: Vec<HandoffRecord>,
+    /// The agent's plan, as a turn's agent last recorded it, or `None`
+    /// before any was recorded. Each [`SessionChange::Plan`] replaces it.
+    pub plan: Option<super::PlanRecord>,
     /// Files whose records were removed and whose hold is still to be let go
     /// of, oldest first, at most [`ArtifactRecord::MAX_PER_CONVERSATION`].
     /// [`SessionChange::ArtifactRemoved`] adds each file it leaves with no
@@ -610,6 +613,10 @@ pub enum SessionChange {
     /// provider's model and configuration choices. Checked against the
     /// handoffs before it is committed and again when it is read back.
     Handoff(HandoffRecord),
+    /// The agent's plan as the host accepted it, replacing the one before.
+    /// Checked against the snapshot before it is committed and again when it
+    /// is read back: its turn is held and it is the next one recorded.
+    Plan(super::PlanRecord),
 }
 impl SessionSnapshot {
     pub(crate) fn retained_bytes(&self) -> usize {
@@ -1369,6 +1376,7 @@ mod committed_tests {
             lease: None,
             artifacts: Vec::new(),
             handoffs: Vec::new(),
+            plan: None,
             unreleased: Vec::new(),
             notes: Vec::new(),
         };

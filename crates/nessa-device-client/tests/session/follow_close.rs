@@ -128,6 +128,7 @@ fn settled_view(conversation: &str) -> ConversationView {
         earlier: false,
         permissions: Vec::new(),
         tools: Vec::new(),
+        plan: None,
         capabilities: ConversationCapabilities {
             queue: false,
             steer: false,

@@ -116,6 +116,8 @@ export async function waitUntilSettled(page, timeout = 30_000) {
  * @param {(page: import("playwright").Page, context: import("playwright").BrowserContext) => Promise<void>} [o.preparePage]
  *        Runs after the page exists and before navigation, so a CDP session
  *        can disable the cache or enable performance metrics for that load.
+ * @param {string} [o.videoDir]
+ * @param {boolean} [o.settle]
  */
 export async function openPage(browser, o) {
   const lineBase = {
@@ -128,6 +130,14 @@ export async function openPage(browser, o) {
     deviceScaleFactor: o.dsf ?? 2,
     reducedMotion: o.reducedMotion,
     colorScheme: o.colorScheme,
+    ...(o.videoDir
+      ? {
+          recordVideo: {
+            dir: o.videoDir,
+            size: { width: o.width ?? 1440, height: o.height ?? 900 },
+          },
+        }
+      : {}),
     // The harness's chords are ⌘ and the window is marked macOS. Chrome on
     // Linux would otherwise treat Control as the command key.
     userAgent:
@@ -281,7 +291,10 @@ export async function openPage(browser, o) {
     )
   }
   try {
-    await page.goto(o.url, { waitUntil: "domcontentloaded" })
+    await page.goto(o.url, {
+      waitUntil: "domcontentloaded",
+      timeout: o.readyTimeout ?? 30_000,
+    })
     await page.waitForSelector(o.readySelector ?? css.anyReady, {
       timeout: o.readyTimeout ?? 30_000,
     })
@@ -293,13 +306,15 @@ export async function openPage(browser, o) {
   }
   // Ready once its fonts are in and its opening motion has run: a condition,
   // not a guess at how long that takes.
-  try {
-    await waitUntilSettled(page, o.readyTimeout ?? 30_000)
-  } catch (error) {
-    await abandon(
-      `the desktop page never settled at ${o.url}: ${error.message.split("\n")[0]}`,
-      false,
-    )
+  if (o.settle !== false) {
+    try {
+      await waitUntilSettled(page, o.readyTimeout ?? 30_000)
+    } catch (error) {
+      await abandon(
+        `the desktop page never settled at ${o.url}: ${error.message.split("\n")[0]}`,
+        false,
+      )
+    }
   }
   let retiring
   const opened = {

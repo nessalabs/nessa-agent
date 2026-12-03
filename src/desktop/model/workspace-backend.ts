@@ -17,7 +17,7 @@ import type { HostKind } from "../../host/features"
  *   origin signed in to: the window a gateway serves at `/` (it sends `/` to
  *   `/?gateway`), or a browser preview. The window signs in only by spending
  *   the one-time code a sign-in link carries (`#login=<code>`, from
- *   `nessa service login-code`); otherwise sign in through the panel's
+ *   `nessa web link`); otherwise sign in through the panel's
  *   browser surface on the same origin. When that session ends the window
  *   cannot reach the gateway until it signs in again.
  * - `sample`: any other browser page — the in-memory sample, which is what

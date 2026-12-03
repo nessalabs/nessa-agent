@@ -49,8 +49,8 @@ impl ConversationDeletionAudit for DurableConversationDeletionAudit {
             "kind": "conversation_deleted",
             "target": {
                 "conversationId": record.conversation_id.to_string(),
-                "organizationId": record.organization_id.as_str(),
-                "ownerId": record.owner_id.as_str(),
+                "organizationId": record.owner.organization().as_str(),
+                "owner": super::audit_mapping::owner_value(&record.owner),
             },
             "transition": {
                 "before": ownership(record.before),

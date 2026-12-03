@@ -75,6 +75,9 @@ pub enum HelperMessage {
         status: Option<i32>,
         program_status: Option<ProgramStatus>,
     },
+    ThreadEnded {
+        id: String,
+    },
     ProgramStatus {
         id: String,
         status: Option<ProgramStatus>,

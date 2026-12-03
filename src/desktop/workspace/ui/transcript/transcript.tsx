@@ -11,8 +11,10 @@ import {
   useMemo,
   useRef,
   useState,
+  type ReactNode,
   type RefObject,
 } from "react"
+import { createPortal } from "react-dom"
 import { curveToken, durationToken } from "../../../adapters/motion"
 import { IconButton } from "../../../ui/icon-button"
 import {
@@ -125,6 +127,9 @@ const pinnedWithin = 24
  */
 const awayScreens = 0.5
 
+const placeJump = (button: ReactNode, slot: HTMLElement | null) =>
+  slot ? createPortal(button, slot) : button
+
 /** How far `scroller` is from showing its end, in pixels. */
 const distanceFromEnd = (scroller: HTMLElement) =>
   scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight
@@ -146,12 +151,15 @@ export const Transcript = memo(function Transcript({
   sessionId,
   scrollRef,
   onHeadingVisible,
+  jumpSlot = null,
 }: {
   sessionId: string
   /** Set when this conversation replaces the home that sent its first message. */
   scrollRef: RefObject<HTMLDivElement | null>
   /** Reports whether the heading's title is in view, so the pane's header need not repeat it. */
   onHeadingVisible: (visible: boolean) => void
+  /** The tray row's right end, when the tray shows: the way back to the latest sits there. */
+  jumpSlot?: HTMLElement | null
 }) {
   const dispatch = useWorkspaceDispatch()
   const transcript = useRememberedTranscript(sessionId)
@@ -508,19 +516,23 @@ export const Transcript = memo(function Transcript({
             : null}
         </div>
       </div>
-      <IconButton
-        ref={jump}
-        icon="chevronDown"
-        label="Jump to Latest"
-        size="lg"
-        shape="pill"
-        className="workspace-jump"
-        tooltipSide="above"
-        data-hidden={away ? undefined : ""}
-        aria-hidden={away ? undefined : true}
-        tabIndex={away ? undefined : -1}
-        onClick={returnToLatest}
-      />
+      {placeJump(
+        <IconButton
+          ref={jump}
+          icon="chevronDown"
+          label="Jump to Latest"
+          size={jumpSlot ? "md" : "lg"}
+          shape="pill"
+          className="workspace-jump"
+          tooltipSide="above"
+          data-placement={jumpSlot ? "inline" : undefined}
+          data-hidden={away ? undefined : ""}
+          aria-hidden={away ? undefined : true}
+          tabIndex={away ? undefined : -1}
+          onClick={returnToLatest}
+        />,
+        jumpSlot,
+      )}
     </div>
   )
 })

@@ -8,6 +8,8 @@ use std::sync::Arc;
 pub trait EngineEvents: Send + Sync {
     /// The program ended, along with its post-exit OSC 7501 status (live states dropped).
     fn exited(&self, terminal: &str, status: Option<i32>, program_status: Option<ProgramStatus>);
+    /// The engine thread has ended. Drop `terminal` if the hub still lists it.
+    fn thread_ended(&self, terminal: &str);
     /// The terminal's effective OSC 7501 program status changed.
     fn program_status(&self, terminal: &str, status: Option<ProgramStatus>);
     /// The terminal's OSC 7577 record changed.

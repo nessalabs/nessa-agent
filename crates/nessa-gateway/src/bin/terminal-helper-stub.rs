@@ -78,6 +78,7 @@ fn serve(
             if matches!(envelope.message, HelperMessage::Shutdown) {
                 std::process::exit(0);
             }
+            let attached = matches!(envelope.message, HelperMessage::Attach { .. });
             let reply = handle(&socket, &guardian, &shells, &mut views, envelope.message);
             let mut failed = false;
             for message in reply {
@@ -89,8 +90,22 @@ fn serve(
             if failed {
                 break;
             }
+            if attached && drop_connection(&socket) {
+                break;
+            }
         }
     }
+}
+
+fn drop_connection(socket: &Path) -> bool {
+    static ONCE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+    drop_once_marker(socket).is_file() && !ONCE.swap(true, std::sync::atomic::Ordering::Relaxed)
+}
+
+fn drop_once_marker(socket: &Path) -> PathBuf {
+    let mut name = socket.as_os_str().to_owned();
+    name.push(".drop-once");
+    PathBuf::from(name)
 }
 
 fn inventory(shells: &Mutex<HashMap<String, Shell>>) -> HelperMessage {

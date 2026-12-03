@@ -63,6 +63,7 @@ fn opened(id: &SessionId) -> (SessionChange, SessionSnapshot) {
             lease: None,
             artifacts: Vec::new(),
             handoffs: Vec::new(),
+            plan: None,
             unreleased: Vec::new(),
             notes: Vec::new(),
         },

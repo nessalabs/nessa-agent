@@ -325,11 +325,11 @@ helper together unifies features and links Ghostty into `nessa`.
 
 Review this decision, the state table, and
 `docs/state/tla/services/desktop/workspace/TerminalHelper.tla` against the
-helper that is already in the tree. That code still ties the helper to the
-server and kills it on shutdown. Intended behavior is the table above. Try
-to falsify: one helper, one model, a server exit that leaves the shells
-running, an adopt that does not spawn and does not rebuild the model, a
-helper that keeps reading the PTY while the server is gone, no unowned
-shell after helper death, and a launch spec that stays the same across a
-restart. Do not review the size-owner rules except where a reconnect would
-create a second owner or a second model.
+helper in the tree. The kept service stops with `ServiceStop::Leave`, so a
+server exit does not kill the helper. Try to falsify: one helper, one
+model, a server exit that leaves the shells running, an adopt that does not
+spawn and does not rebuild the model, a helper that keeps reading the PTY
+while the server is gone, no unowned shell after helper death, and a launch
+spec that stays the same across a restart. Do not review the size-owner
+rules except where a reconnect would create a second owner or a second
+model.

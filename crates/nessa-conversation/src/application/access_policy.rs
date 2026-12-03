@@ -40,7 +40,7 @@
 use super::ConversationCaller;
 use crate::domain::{Capabilities, Conversation, ConversationRefusal, Setting};
 use nessa_auth::domain::{
-    AppNamespace, Grant, MembershipRole, OrganizationId, PrincipalId, Resource,
+    AppNamespace, Grant, MembershipRole, OrganizationId, Owner, PrincipalId, Resource,
 };
 use std::collections::HashMap;
 
@@ -176,11 +176,14 @@ pub enum AccessAction {
     /// Write the guide for that change: the owner, or a turn of the owner's
     /// agent (`set_change_guide`).
     ChangesGuideWrite,
+    /// Record the agent's plan for its own conversation (`update_plan`):
+    /// any turn of the owner's agent. A person never writes it.
+    PlanWrite,
 }
 
 impl AccessAction {
     /// Every action, in declaration order.
-    pub const ALL: [Self; 32] = [
+    pub const ALL: [Self; 33] = [
         Self::AgentTools,
         Self::ReadTurns,
         Self::CloseCreated,
@@ -213,6 +216,7 @@ impl AccessAction {
         Self::TerminalUse,
         Self::ChangesRead,
         Self::ChangesGuideWrite,
+        Self::PlanWrite,
     ];
 
     /// The action's name, as the policy spells it.
@@ -250,6 +254,7 @@ impl AccessAction {
             Self::TerminalUse => "terminal.use",
             Self::ChangesRead => "changes.read",
             Self::ChangesGuideWrite => "changes.guide_write",
+            Self::PlanWrite => "plan.write",
         }
     }
 }
@@ -259,8 +264,7 @@ impl AccessAction {
 pub enum AccessResource<'a> {
     /// One conversation.
     Conversation {
-        organization: &'a OrganizationId,
-        owner: &'a PrincipalId,
+        owner: &'a Owner,
         app_namespace: &'a AppNamespace,
         /// Whether somebody deleted it.
         deleted: bool,
@@ -271,8 +275,7 @@ pub enum AccessResource<'a> {
     },
     /// One owner's catalogue: the list of their conversations.
     Catalogue {
-        organization: &'a OrganizationId,
-        owner: &'a PrincipalId,
+        owner: &'a Owner,
         app_namespace: &'a AppNamespace,
     },
     /// One owner's workspace: what their desktop windows show.
@@ -281,10 +284,7 @@ pub enum AccessResource<'a> {
         owner: &'a PrincipalId,
     },
     /// One of an owner's channels.
-    Channel {
-        organization: &'a OrganizationId,
-        owner: &'a PrincipalId,
-    },
+    Channel { owner: &'a Owner },
     /// One of an owner's Nessa settings, with the level that decides what an
     /// agent may do with it.
     Setting {
@@ -298,7 +298,6 @@ impl<'a> AccessResource<'a> {
     /// `conversation` as the facts a policy decides on.
     pub fn of(conversation: &'a Conversation) -> Self {
         Self::Conversation {
-            organization: conversation.organization(),
             owner: conversation.owner(),
             app_namespace: conversation.app_namespace(),
             deleted: conversation.deletion().is_some(),
@@ -309,7 +308,6 @@ impl<'a> AccessResource<'a> {
     /// `conversation` as [`Self::of`], with the thread that created it.
     pub fn created(conversation: &'a Conversation, created_by: Option<&'a str>) -> Self {
         Self::Conversation {
-            organization: conversation.organization(),
             owner: conversation.owner(),
             app_namespace: conversation.app_namespace(),
             deleted: conversation.deletion().is_some(),
@@ -769,9 +767,12 @@ impl<'a> PairedAccess<'a> {
     /// `Forbidden` when the policy refuses, `Unavailable` when it could not
     /// decide.
     pub fn admit_catalogue(&self, action: AccessAction) -> Result<(), PairedRefusal> {
+        let owner = Owner::person(
+            self.party.organization.clone(),
+            self.party.binding_owner.clone(),
+        );
         let resource = AccessResource::Catalogue {
-            organization: self.party.organization,
-            owner: self.party.binding_owner,
+            owner: &owner,
             app_namespace: &AppNamespace::DEFAULT,
         };
         match answer(

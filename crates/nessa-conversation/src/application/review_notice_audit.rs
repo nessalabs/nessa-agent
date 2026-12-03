@@ -11,7 +11,7 @@ use crate::domain::Conversation;
 use futures_util::FutureExt;
 use nessa_auth::{
     application::ports::AccessSnapshot,
-    domain::{AuthContext, MembershipRole, OrganizationId, PrincipalId},
+    domain::{AuthContext, MembershipRole, Owner},
 };
 use nessa_protocol::conversation::domain::ConversationId;
 use nessa_sdk::domain::agent_execution::{executions::ExecutionId, permissions::PermissionId};
@@ -36,8 +36,7 @@ const ATTEMPT_BUDGET_MS: u64 = 5_000;
 #[derive(Debug, PartialEq, Eq)]
 pub struct ReviewNoticeAuditRecord {
     conversation_id: ConversationId,
-    organization_id: OrganizationId,
-    owner_id: PrincipalId,
+    owner: Owner,
     deleted: bool,
     execution_id: ExecutionId,
     permission_id: PermissionId,
@@ -69,8 +68,7 @@ impl ReviewNoticeAuditRecord {
     ) -> Self {
         Self {
             conversation_id: conversation.id().clone(),
-            organization_id: conversation.organization().clone(),
-            owner_id: conversation.owner().clone(),
+            owner: conversation.owner().clone(),
             deleted: conversation.deletion().is_some(),
             execution_id,
             permission_id,
@@ -86,13 +84,9 @@ impl ReviewNoticeAuditRecord {
     pub fn conversation_id(&self) -> &ConversationId {
         &self.conversation_id
     }
-    /// Conversation's organization at selection.
-    pub fn organization_id(&self) -> &OrganizationId {
-        &self.organization_id
-    }
     /// Conversation's owner at selection.
-    pub fn owner_id(&self) -> &PrincipalId {
-        &self.owner_id
+    pub fn owner(&self) -> &Owner {
+        &self.owner
     }
     /// Whether the selected metadata was a tombstone.
     pub fn deleted(&self) -> bool {

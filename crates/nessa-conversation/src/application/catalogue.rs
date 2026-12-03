@@ -19,7 +19,7 @@ use super::{
     ConversationAccessPolicyEvaluator, ConversationFuture, Reader, RequestShape,
 };
 use crate::domain::{Capabilities, Conversation};
-use nessa_auth::domain::{AppNamespace, OrganizationId, PrincipalId};
+use nessa_auth::domain::{AppNamespace, Owner, PrincipalId};
 use nessa_protocol::conversation::domain::{ConversationId, ConversationSummary};
 use nessa_sync::replication::catalogue::ManifestRequest;
 use std::collections::HashMap;
@@ -56,8 +56,7 @@ pub struct CataloguePage {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct CataloguePageRequest {
-    pub organization: OrganizationId,
-    pub owner: PrincipalId,
+    pub owner: Owner,
     /// A paired device pages only the rows granted to it; the owner, all.
     pub reader: Reader,
     /// The actual finite-pass request; query fields are derived, not mirrored.
@@ -86,17 +85,11 @@ pub struct CatalogueValue {
 /// progress was saved against the owner's head before this rule finds the
 /// head below it once (`docs/design/auth/peer-gateways.md`, Known limits).
 pub trait ConversationCatalogue: Send + Sync {
-    fn head(
-        &self,
-        organization: &OrganizationId,
-        owner: &PrincipalId,
-        reader: &Reader,
-    ) -> ConversationFuture<'_, CatalogueHead>;
+    fn head(&self, owner: &Owner, reader: &Reader) -> ConversationFuture<'_, CatalogueHead>;
     fn page(&self, request: CataloguePageRequest) -> ConversationFuture<'_, CataloguePage>;
     fn resolve(
         &self,
-        organization: &OrganizationId,
-        owner: &PrincipalId,
+        owner: &Owner,
         reader: &Reader,
         incarnation: &str,
         id: &ConversationId,
@@ -124,18 +117,16 @@ impl CatalogueEntryAccess {
         }
     }
 
-    /// The admission of the entries `receiver`, bound to `owner` in
-    /// `organization`, is shown of that owner's catalogue, for one read.
+    /// The admission of the entries `receiver`, bound to `owner`, is shown
+    /// of that owner's catalogue, for one read.
     pub fn reading<'a>(
         &'a self,
-        organization: &'a OrganizationId,
-        owner: &'a PrincipalId,
+        owner: &'a Owner,
         receiver: &'a str,
         reader: &'a Reader,
     ) -> CatalogueEntryAdmission<'a> {
         CatalogueEntryAdmission {
             access: self,
-            organization,
             owner,
             receiver,
             reader,
@@ -165,8 +156,7 @@ pub enum CatalogueEntryAnswer {
 /// entries it has.
 pub struct CatalogueEntryAdmission<'a> {
     access: &'a CatalogueEntryAccess,
-    organization: &'a OrganizationId,
-    owner: &'a PrincipalId,
+    owner: &'a Owner,
     receiver: &'a str,
     reader: &'a Reader,
     decided: HashMap<(AppNamespace, bool, Option<Capabilities>), CatalogueEntryAnswer>,
@@ -199,28 +189,34 @@ impl CatalogueEntryAdmission<'_> {
     }
 
     fn decide(&self, entry: &CatalogueDescriptor) -> CatalogueEntryAnswer {
+        let organization = self.owner.organization();
+        let subject = if matches!(self.reader, Reader::OwnerPhone(_)) {
+            AccessSubject::Person {
+                organization,
+                principal: &self.access.signed_in_as,
+                app_namespace: &AppNamespace::DEFAULT,
+            }
+        } else {
+            // A receiver is bound to a person; nothing is shared from a
+            // catalogue a group owns.
+            let Some(binding_owner) = self.owner.subject().as_person() else {
+                return CatalogueEntryAnswer::Dropped;
+            };
+            AccessSubject::PairedReader {
+                organization,
+                signed_in_as: &self.access.signed_in_as,
+                binding_owner,
+                receiver: self.receiver,
+            }
+        };
         let ask = AccessAsk {
-            subject: if matches!(self.reader, Reader::OwnerPhone(_)) {
-                AccessSubject::Person {
-                    organization: self.organization,
-                    principal: &self.access.signed_in_as,
-                    app_namespace: &AppNamespace::DEFAULT,
-                }
-            } else {
-                AccessSubject::PairedReader {
-                    organization: self.organization,
-                    signed_in_as: &self.access.signed_in_as,
-                    binding_owner: self.owner,
-                    receiver: self.receiver,
-                }
-            },
+            subject,
             action: if matches!(self.reader, Reader::OwnerPhone(_)) {
                 AccessAction::Locate
             } else {
                 AccessAction::CatalogueEntry
             },
             resource: AccessResource::Conversation {
-                organization: self.organization,
                 owner: self.owner,
                 app_namespace: &entry.app_namespace,
                 deleted: entry.deleted,

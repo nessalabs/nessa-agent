@@ -117,6 +117,28 @@ A large-workspace measurement is specified in
 opt-in (`workspace-load.mjs`). Startup, the pane cap, and one long transcript
 are opt-in too (`alpha-perf.mjs`). Neither is part of `pnpm verify:desktop`.
 
+## Layout shift
+
+`pnpm check:layout-shift` loads the desktop sample and the pages that render
+without a credential, on Slow 4G with the cache off, at 390×844, at 1440×900,
+and at the window that page ships in. It logs each shift with its score and
+the elements that moved, writes
+`verification/desktop/evidence/layout-shift/runs/<label>/report.md` and
+`report.json`, and exits 1 when the unexpected score is above `--threshold`
+(default 0.1) or an interactive element moves by `--move` pixels (default 8).
+It is not part of CI or `pnpm verify:desktop`. The rule for what counts as a
+shift is [layout shift](../docs/design/layout-shift.md).
+
+```sh
+pnpm check:layout-shift -- --label before --engine chromium --pages desktop
+node verification/desktop/scripts/layout-shift.mjs compare before after
+```
+
+A signed-in panel, a real gateway transcript, and a host-backed call or output
+file are named in the report and not opened. The script does not take a credential.
+Video needs Playwright's ffmpeg (`pnpm exec playwright install ffmpeg`);
+`--no-video` records scores without it.
+
 ## Layout
 
 ```

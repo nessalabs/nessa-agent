@@ -2879,7 +2879,7 @@ fn with_second_admission_organization(
         assert_eq!(target["gatewayId"], source_value["gatewayId"]);
         assert_eq!(target["principals"], source_value["principals"]);
         let revision = target["revision"].as_u64().unwrap() + 1;
-        for name in ["organizations", "memberships", "credentials"] {
+        for name in ["organizations", "memberships", "credentials", "groups"] {
             target[name]
                 .as_array_mut()
                 .unwrap()

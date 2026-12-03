@@ -475,7 +475,9 @@ it("keeps the list and the panes under the Agents overview laid out, and only wh
   ).toEqual([
     "[data-under-cover] .workspace-pane-body, [data-under-cover] .workspace-list-scroll",
   ])
-  expect(underCover[0]?.[2].trim()).toBe("content-visibility: hidden;")
+  expect(underCover[0]?.[2].replace(/\s+/g, " ").trim()).toBe(
+    "content-visibility: hidden; contain-intrinsic-size: auto none;",
+  )
   // The overview's own sheet sets nothing on what is under it.
   expect(overview).not.toMatch(/\.workspace-(?:list|chat)\b/)
 })

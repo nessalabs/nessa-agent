@@ -18,6 +18,8 @@
 //! ends the connection. Stopping a call asks it to stop; it records its own
 //! end, whether or not anyone is left to read its answer.
 use super::grants::ConversationGrants;
+use crate::application::MAX_DIRECTORY_WRITE_BYTES;
+use crate::domain::MAX_DIRECTORY_PATH_BYTES;
 use crate::mcp_servers::application::{BuiltInAnswer, BuiltInServer};
 use nessa_sdk::{
     domain::agent_execution::sessions::SessionId,
@@ -32,8 +34,11 @@ use tokio::{
     sync::{mpsc, watch},
 };
 
-/// The longest message a harness may send, newline included.
-pub const MAX_BUILT_IN_LINE_BYTES: usize = 64 * 1024;
+/// The longest message a harness may send, newline included: room for a
+/// call's envelope and the largest `directory_write` its schema admits, every
+/// character escaped as JSON's longest form (`\uXXXX\uXXXX`, 12 bytes).
+pub const MAX_BUILT_IN_LINE_BYTES: usize =
+    64 * 1024 + 12 * (MAX_DIRECTORY_WRITE_BYTES + MAX_DIRECTORY_PATH_BYTES);
 /// Most tool calls one connection runs at once.
 pub const MAX_BUILT_IN_CALLS: usize = 8;
 

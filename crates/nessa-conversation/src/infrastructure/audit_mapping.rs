@@ -29,6 +29,11 @@ use nessa_sdk::domain::agent_execution::{
 };
 use serde_json::{json, Value};
 
+/// An owner as an audit record writes it: its kind and id.
+pub(super) fn owner_value(owner: &nessa_auth::domain::Owner) -> Value {
+    json!({ "kind": owner.subject().kind(), "id": owner.subject().id() })
+}
+
 pub(super) fn record_value(record: &ExecutionAuditRecord) -> Value {
     match record {
         ExecutionAuditRecord::ConfigurationControlled(record) => {

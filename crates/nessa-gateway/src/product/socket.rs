@@ -1987,7 +1987,7 @@ fn passive_access_failure(request_id: &str, error: AccessError) -> WireResponse 
 
 /// A request on a connection with no window to publish: the tests' way in.
 #[cfg(test)]
-async fn dispatch(
+pub(super) async fn dispatch(
     state: &ProductRouteState,
     session: &AuthenticatedSession,
     frame: RequestFrame,
@@ -2305,16 +2305,10 @@ fn browser_login_code(
     let Ok(code) = crate::browser_session::entrypoint::new_login_code() else {
         return failure(id, "temporarily_unavailable");
     };
-    let context = session.context();
     let credential_id = format!("browser-{}", Uuid::new_v4());
     let grant = crate::browser_session::domain::value_objects::LoginGrant {
-        principal_id: crate::browser_session::domain::value_objects::browser_principal(
-            context.principal_id().as_str(),
-        ),
         credential_id: credential_id.clone(),
-        issuer_principal_id: context.principal_id().as_str().to_owned(),
-        organization_id: context.organization_id().as_str().to_owned(),
-        credential_expires_at: session.expires_at(),
+        minter_credential_id: session.context().credential_id().as_str().to_owned(),
     };
     match state
         .browser
@@ -2387,6 +2381,9 @@ async fn dispatch_authorized(
         | ProductMethod::ConversationShares => {
             super::read_access::dispatch_share(state, session, frame).await
         }
+        ProductMethod::DirectoryShare
+        | ProductMethod::DirectoryRevoke
+        | ProductMethod::DirectoryGrants => super::directory::dispatch(state, session, frame).await,
         ProductMethod::ChannelCreate
         | ProductMethod::ChannelList
         | ProductMethod::ChannelSetCoordinator
@@ -2394,6 +2391,16 @@ async fn dispatch_authorized(
         | ProductMethod::ChannelFolderPack
         | ProductMethod::ChannelFolderRead
         | ProductMethod::ChannelFolderSeed => super::channel::dispatch(state, session, frame).await,
+        ProductMethod::GroupList
+        | ProductMethod::GroupMembers
+        | ProductMethod::GroupCreate
+        | ProductMethod::GroupRename
+        | ProductMethod::GroupMove
+        | ProductMethod::GroupDelete
+        | ProductMethod::GroupAddMember
+        | ProductMethod::GroupRemoveMember => {
+            super::groups::dispatch(state, session, method, frame).await
+        }
         ProductMethod::AppsTrusted | ProductMethod::AppsUntrust => {
             super::trusted_apps::dispatch(state, session, frame).await
         }
@@ -3609,8 +3616,10 @@ mod tests {
     fn owned_conversation(id: &str, owner: &str) -> Conversation {
         Conversation::new(
             ConversationId::new(id).unwrap(),
-            OrganizationId::new("organization").unwrap(),
-            PrincipalId::new(owner).unwrap(),
+            nessa_auth::domain::Owner::person(
+                OrganizationId::new("organization").unwrap(),
+                PrincipalId::new(owner).unwrap(),
+            ),
             "panel".into(),
             "create".into(),
             1,
@@ -4973,8 +4982,10 @@ mod tests {
             .create(
                 Conversation::new(
                     id.clone(),
-                    OrganizationId::new("organization").unwrap(),
-                    PrincipalId::new("principal").unwrap(),
+                    nessa_auth::domain::Owner::person(
+                        OrganizationId::new("organization").unwrap(),
+                        PrincipalId::new("principal").unwrap(),
+                    ),
                     "panel".into(),
                     "create".into(),
                     1,
@@ -6694,8 +6705,10 @@ mod tests {
                 id.clone(),
                 Conversation::new(
                     id.clone(),
-                    OrganizationId::new("organization").unwrap(),
-                    PrincipalId::new("principal").unwrap(),
+                    nessa_auth::domain::Owner::person(
+                        OrganizationId::new("organization").unwrap(),
+                        PrincipalId::new("principal").unwrap(),
+                    ),
                     "panel".into(),
                     "create".into(),
                     1,

@@ -57,6 +57,17 @@ export const STRESS = {
    * bytes the second time, then asks for a file outside the folder.
    */
   publish: "stress publish file",
+  /**
+   * Keeps a plan with `update_plan` three times: a first plan, one refused for
+   * a step of two lines, then the plan with a step done and one skipped.
+   */
+  agentPlan: "stress agent plan",
+  /**
+   * A turn of a party a folder is shared with: reads `notes.txt` there,
+   * asks for the file beside the folder, and writes `reply.txt` once the
+   * folder's owner allows it.
+   */
+  folder: "stress shared folder",
   /** Writes LARGE_PAGE in its folder and publishes it to Outputs. */
   largePage: "stress large page publish",
   parentStop: "stress parent stop",
@@ -138,6 +149,16 @@ export const STRESS = {
    * with {@link CHANGE_GUIDE} at the version it read, both said back.
    */
   changes: "stress changes",
+  /** Says the prompt back and ends with {@link TOKENS} in its prompt result. */
+  tokens: "stress tokens counted",
+}
+
+/** The token counts a `tokens` turn's prompt result reports. */
+export const TOKENS = {
+  inputTokens: 1234,
+  outputTokens: 56,
+  thoughtTokens: 7,
+  cachedReadTokens: 890,
 }
 
 /**
@@ -292,6 +313,9 @@ export const SAYS = {
   delegated: "Delegated to ",
   /** The first and second digests, the second's `kept`, and the outside file's refusal. */
   published: "Published: ",
+  planKept: "Plan kept: ",
+  /** The shared notes, the outside file's refusal, and whether the write was made. */
+  folder: "Folder: ",
   awaited: "Awaited ",
   closed: "Closing this thread: ",
   provenance: "Provenance: ",
@@ -637,6 +661,13 @@ export function stressScenario({
       {
         when: STRESS.reply,
         steps: [{ do: "text", chunks: [SAYS.echo, "${prompt.text}"] }, { do: "end" }],
+      },
+      {
+        when: STRESS.tokens,
+        steps: [
+          { do: "text", chunks: [SAYS.echo, "${prompt.text}"] },
+          { do: "end", usage: TOKENS },
+        ],
       },
       ...[STRESS.providerStart, STRESS.providerReopen].map((when) => ({
         when,
@@ -1178,6 +1209,109 @@ export function stressScenario({
               "${second.kept}",
               " | ",
               "${outside.error}",
+            ],
+          },
+          { do: "end" },
+        ],
+      },
+      {
+        when: STRESS.agentPlan,
+        steps: [
+          {
+            do: "tool",
+            server: "nessa-agents",
+            tool: "update_plan",
+            arguments: {
+              steps: [
+                { text: "Read the failing test", status: "done" },
+                { text: "Find where the row is built", status: "in_progress" },
+                { text: "Write the fix", status: "pending" },
+              ],
+            },
+            save: "first",
+          },
+          {
+            do: "tool",
+            server: "nessa-agents",
+            tool: "update_plan",
+            arguments: { steps: [{ text: "two\nlines", status: "done" }] },
+            save: "bad",
+            keepErrors: true,
+          },
+          {
+            do: "tool",
+            server: "nessa-agents",
+            tool: "update_plan",
+            arguments: {
+              steps: [
+                { text: "Read the failing test", status: "done" },
+                {
+                  text: "Find where the row is built",
+                  status: "skipped",
+                  note: "The test already names it",
+                },
+                { text: "Write the fix", status: "pending" },
+              ],
+            },
+            save: "last",
+          },
+          {
+            do: "text",
+            chunks: [
+              SAYS.planKept,
+              "${first.steps}",
+              " | ",
+              "${bad.error}",
+              " | ",
+              "${last.settled}",
+            ],
+          },
+          { do: "end" },
+        ],
+      },
+      {
+        when: STRESS.folder,
+        steps: [
+          {
+            do: "tool",
+            server: "nessa-agents",
+            tool: "directory_read",
+            arguments: { path: "notes.txt", offset: 0 },
+            save: "read",
+          },
+          {
+            do: "tool",
+            server: "nessa-agents",
+            tool: "directory_list",
+            arguments: { path: "" },
+            save: "listed",
+          },
+          {
+            do: "tool",
+            server: "nessa-agents",
+            tool: "directory_read",
+            arguments: { path: "../outside.txt" },
+            save: "outside",
+            keepErrors: true,
+          },
+          {
+            do: "tool",
+            server: "nessa-agents",
+            tool: "directory_write",
+            arguments: { path: "reply.txt", content: "written ${prompt.text}" },
+            save: "written",
+          },
+          {
+            do: "text",
+            chunks: [
+              SAYS.folder,
+              "${read.content}",
+              " | ",
+              "${outside.error}",
+              " | ",
+              "${written.written}",
+              " | ",
+              "${listed.entries.0.name}",
             ],
           },
           { do: "end" },

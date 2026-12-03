@@ -206,6 +206,62 @@
       "destructive": true
     },
     {
+      "name": "group.list",
+      "params": null,
+      "grant": "group.manage",
+      "readOnly": true,
+      "destructive": false
+    },
+    {
+      "name": "group.members",
+      "params": "GroupMembersParams",
+      "grant": "group.manage",
+      "readOnly": true,
+      "destructive": false
+    },
+    {
+      "name": "group.create",
+      "params": "GroupCreateParams",
+      "grant": "group.manage",
+      "readOnly": false,
+      "destructive": false
+    },
+    {
+      "name": "group.rename",
+      "params": "GroupRenameParams",
+      "grant": "group.manage",
+      "readOnly": false,
+      "destructive": false
+    },
+    {
+      "name": "group.move",
+      "params": "GroupMoveParams",
+      "grant": "group.manage",
+      "readOnly": false,
+      "destructive": false
+    },
+    {
+      "name": "group.delete",
+      "params": "GroupDeleteParams",
+      "grant": "group.manage",
+      "readOnly": false,
+      "destructive": true
+    },
+    {
+      "name": "group.addMember",
+      "params": "GroupMemberParams",
+      "grant": "group.manage",
+      "readOnly": false,
+      "destructive": false
+    },
+    {
+      "name": "group.removeMember",
+      "params": "GroupMemberParams",
+      "grant": "group.manage",
+      "readOnly": false,
+      "destructive": true
+    },
+    {
       "name": "browser.loginCode",
       "params": null,
       "grant": "credential.manage",
@@ -810,6 +866,27 @@
     {
       "name": "conversation.shares",
       "params": "ConversationSharesParams",
+      "grant": "credential.manage",
+      "readOnly": true,
+      "destructive": false
+    },
+    {
+      "name": "directory.share",
+      "params": "DirectoryShareParams",
+      "grant": "credential.manage",
+      "readOnly": false,
+      "destructive": false
+    },
+    {
+      "name": "directory.revoke",
+      "params": "DirectoryRevokeParams",
+      "grant": "credential.manage",
+      "readOnly": false,
+      "destructive": true
+    },
+    {
+      "name": "directory.grants",
+      "params": null,
       "grant": "credential.manage",
       "readOnly": true,
       "destructive": false

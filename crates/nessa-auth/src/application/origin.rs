@@ -89,7 +89,8 @@ impl CredentialOrigin {
             | IssuanceCause::WebhookIssue
             | IssuanceCause::DevicePairing
             | IssuanceCause::SurfaceProvision
-            | IssuanceCause::OwnerRecovery => false,
+            | IssuanceCause::OwnerRecovery
+            | IssuanceCause::WindowIssue => false,
         }
     }
 }

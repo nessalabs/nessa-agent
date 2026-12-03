@@ -5,7 +5,7 @@ kind: guide
 status: reference
 summary: Choose catalog, model, scripted, browser and provider checks by the behavior they exercise.
 parent: tooling
-sourceRevision: "894af5e1dca36dd998c45aac7b03f8c71a9ec54a"
+sourceRevision: "c23970a0b61590115744f480f95e9981743ac8fa"
 sources:
   - package.json
   - scripts/check-changed.mjs
@@ -203,13 +203,20 @@ there. They ran on the pull request and run again on the push to `main`.
 `false`, and its tests try every combination of skipped jobs for a queue
 entry.
 
-Pushes to `main` share one concurrency group, and so do runs for one branch
-or queue entry. A newer pull request run cancels the older one. On `main`,
-the running push finishes, because it saves the build caches every later run
-reads, and only the newest waiting push runs after it. The ones in between
-are dropped. That is safe because each of them already passed the queue on
-its exact commit. Before the queue, every `main` commit had a group of its own,
-so a busy day left dozens of `main` runs queued ahead of every pull request.
+Each push to `main` has a concurrency group of its own, named by its commit,
+so it starts as soon as a runner is free. Runs for one branch or queue entry
+share a group, and a newer pull request run cancels the older one. A shared
+`main` group was tried and left every new `main` run pending with no visible
+run holding the group (runs 47003092373 to 47008945630), so `main` never
+started. Instead, the `changes` job of a `main` run asks for the branch's
+newest commit. When `main` has moved on, it plans nothing (`superseded`): every
+compile and browser job is skipped, `Required checks passed` accepts that like
+a documentation-only change, and the runners go to the newer run, which checks
+the older commit's change too. `tag-release.yml` tags a version only from a
+run whose `gateway-contract` job ran and passed, so a skipped run never claims
+a release tag. Main merges without the queue while threads
+merge on a clean review, so this is what keeps a busy day from stacking dozens
+of full `main` runs ahead of every pull request.
 
 To merge, a thread enables auto-merge (squash) on its ready pull request
 instead of merging it directly. The queue picks it up once its own checks and
@@ -268,8 +275,8 @@ lifecycle; this review does not requalify browser evidence or product models.
 
 The review at the recorded checkpoint compared every listed source since the
 previous one. It covers the root pre-push wrapper, the pinned pnpm install
-retry, the merge queue plan and its skip rules, the shared `main` concurrency
-group, the `state-models` job, the product answer-shapes output and the
+retry, the merge queue plan and its skip rules, the per-commit `main` group
+and its superseded plan, the `state-models` job, the product answer-shapes output and the
 source-comment lint. The added browser and stress steps in `local-auth.yml`,
 `run-all.mjs` and the desktop checklist are inventory changes owned by their
 guides; this page does not restate them.

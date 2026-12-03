@@ -15,7 +15,7 @@
 //! (`composition/agent.rs`). Every value here is checked when it is made and
 //! when it is read back; a stored row that is not one is not a channel.
 use super::channel_place::TwinOf;
-use nessa_auth::domain::{OrganizationId, PrincipalId};
+use nessa_auth::domain::{OrganizationId, Owner};
 use nessa_protocol::agents::AgentId;
 use nessa_protocol::conversation::domain::{
     ConversationApprovalMode, ConversationModelId, LATEST_TIME_MS,
@@ -260,8 +260,7 @@ pub struct ChannelDefaults {
 pub struct Channel {
     id: ChannelId,
     coordinator: nessa_protocol::conversation::domain::ConversationId,
-    organization: OrganizationId,
-    owner: PrincipalId,
+    owner: Owner,
     name: ChannelName,
     folder: ChannelFolder,
     defaults: ChannelDefaults,
@@ -292,8 +291,7 @@ impl Channel {
     /// empty or too long, or a creation time a list cannot carry.
     pub fn new(
         id: ChannelId,
-        organization: OrganizationId,
-        owner: PrincipalId,
+        owner: Owner,
         parts: ChannelParts,
         request_id: String,
         created_at_ms: u64,
@@ -318,7 +316,6 @@ impl Channel {
         Ok(Self {
             id,
             coordinator,
-            organization,
             owner,
             name,
             folder,
@@ -336,9 +333,9 @@ impl Channel {
         &self.id
     }
     pub fn organization(&self) -> &OrganizationId {
-        &self.organization
+        self.owner.organization()
     }
-    pub fn owner(&self) -> &PrincipalId {
+    pub fn owner(&self) -> &Owner {
         &self.owner
     }
     pub fn name(&self) -> &ChannelName {

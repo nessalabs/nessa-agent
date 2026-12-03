@@ -137,8 +137,7 @@ impl Fixture {
                 .create(
                     Conversation::new(
                         id.clone(),
-                        org.clone(),
-                        owner.clone(),
+                        nessa_auth::domain::Owner::person(org.clone(), owner.clone()),
                         "test".into(),
                         format!("create-{id}"),
                         1,
@@ -278,11 +277,12 @@ async fn webhook_cedar_subject_has_no_send_or_owner_authority() {
     let f = Fixture::new().await;
     let metadata = f.grants.load(&f.a).await.unwrap().unwrap();
     let snapshot = f.credentials.read(&f.target.credential).await.unwrap();
+    let owner =
+        nessa_auth::domain::Owner::person(f.target.organization.clone(), f.target.owner.clone());
     for action in AccessAction::ALL {
         let resource = match action {
             AccessAction::List | AccessAction::Write => AccessResource::Catalogue {
-                organization: &f.target.organization,
-                owner: &f.target.owner,
+                owner: &owner,
                 app_namespace: &nessa_auth::domain::AppNamespace::DEFAULT,
             },
             AccessAction::WorkspaceRead | AccessAction::WorkspaceControl => {

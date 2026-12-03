@@ -112,6 +112,7 @@ hmac = "0.12"
 subtle = "2.6"
 flate2 = "1"
 tar = "0.4"
+ruzstd = "0.9"
 # Parsing a pinned archive URL, rather than matching on its spelling.
 url = "2"
 sysinfo = { version = "0.33", default-features = false, features = ["disk", "system"] }

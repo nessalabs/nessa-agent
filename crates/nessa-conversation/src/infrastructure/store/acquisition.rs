@@ -36,8 +36,9 @@ pub(super) fn conversation(prefix: &str) -> String {
         .unwrap_or(0);
     [
         text(&column("id"), MAX_ID_BYTES, false),
-        text(&column("organization"), MAX_IDENTIFIER_BYTES, false),
-        text(&column("owner"), MAX_IDENTIFIER_BYTES, false),
+        text(&column("organization_id"), MAX_IDENTIFIER_BYTES, false),
+        text(&column("owner_kind"), "person".len(), false),
+        text(&column("owner_id"), MAX_IDENTIFIER_BYTES, false),
         text(&column("creator_surface"), Conversation::MAX_CREATOR_CONTEXT_BYTES, false),
         text(&column("creation_action"), Conversation::MAX_CREATOR_CONTEXT_BYTES, false),
         column("creation_requested_at_ms"),
