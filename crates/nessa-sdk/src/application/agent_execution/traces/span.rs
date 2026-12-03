@@ -233,16 +233,16 @@ impl ReportedUsage {
         self
     }
 
-    pub(super) fn input_tokens(&self) -> Option<u64> {
+    pub(crate) fn input_tokens(&self) -> Option<u64> {
         self.input_tokens
     }
-    pub(super) fn output_tokens(&self) -> Option<u64> {
+    pub(crate) fn output_tokens(&self) -> Option<u64> {
         self.output_tokens
     }
-    pub(super) fn reasoning_tokens(&self) -> Option<u64> {
+    pub(crate) fn reasoning_tokens(&self) -> Option<u64> {
         self.reasoning_tokens
     }
-    pub(super) fn cache_read_tokens(&self) -> Option<u64> {
+    pub(crate) fn cache_read_tokens(&self) -> Option<u64> {
         self.cache_read_tokens
     }
     pub(super) fn context_used(&self) -> Option<u64> {

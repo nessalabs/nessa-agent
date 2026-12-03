@@ -99,8 +99,9 @@ test("a file with nothing in the newer tables goes back to version 6", (t) => {
   const { directory, path } = current()
   t.after(() => rmSync(directory, { recursive: true, force: true }))
   assert.equal(metadataFile(directory), path)
-  assert.equal(schemaVersion(path), 13)
+  assert.equal(schemaVersion(path), 14)
   assert.equal(asLegacy(path), 6)
+  assert.ok(!tables(path).includes("token_usage"))
   assert.equal(schemaVersion(path), 6)
   assert.ok(!askColumn(path))
   assert.ok(!tables(path).includes("closed_threads"))
@@ -234,23 +235,57 @@ test("version 12 goes forward with the built-in namespace and index again", (t) 
   assert.deepEqual(namespaceShape(path), { column: true, index: true })
 })
 
-test("a non-built-in namespace keeps the whole version 13 file unchanged", (t) => {
+test("a non-built-in namespace keeps its column at version 13", (t) => {
   const { directory, path } = current(
     "UPDATE conversations SET app_namespace = 'sample-extension';",
   )
   t.after(() => rmSync(directory, { recursive: true, force: true }))
-  const before = readFileSync(path)
   assert.equal(asOlderBuild(path), 13)
   assert.equal(schemaVersion(path), 13)
   assert.deepEqual(namespaceShape(path), { column: true, index: true })
+  assert.ok(!tables(path).includes("token_usage"))
+})
+
+test("version 13 goes forward with an empty token usage table again", (t) => {
+  const { directory, path } = current(
+    "UPDATE conversations SET app_namespace = 'sample-extension';",
+  )
+  t.after(() => rmSync(directory, { recursive: true, force: true }))
+  assert.equal(asOlderBuild(path), 13)
+  const database = new DatabaseSync(path)
+  try {
+    database.exec(
+      readFileSync(
+        new URL(
+          "../../../../crates/nessa-conversation/src/infrastructure/schema_upgrades/13.sql",
+          import.meta.url,
+        ),
+        "utf8",
+      ),
+    )
+  } finally {
+    database.close()
+  }
+  assert.equal(schemaVersion(path), 14)
+  assert.ok(tables(path).includes("token_usage"))
+})
+
+test("a token usage row keeps the whole version 14 file unchanged", (t) => {
+  const { directory, path } = current(
+    `INSERT INTO token_usage VALUES ('org', 'person', 'alice', 'c1', 'e1', 1, 10, 2, NULL, NULL, 5);`,
+  )
+  t.after(() => rmSync(directory, { recursive: true, force: true }))
+  const before = readFileSync(path)
+  assert.equal(asOlderBuild(path), 14)
+  assert.equal(schemaVersion(path), 14)
   assert.deepEqual(readFileSync(path), before)
 })
 
 test("a schema this downgrade does not know is left unchanged", (t) => {
-  const { directory, path } = current("PRAGMA user_version = 14;")
+  const { directory, path } = current("PRAGMA user_version = 15;")
   t.after(() => rmSync(directory, { recursive: true, force: true }))
   const before = readFileSync(path)
-  assert.throws(() => asOlderBuild(path), /expected a version 13 metadata file, found 14/)
+  assert.throws(() => asOlderBuild(path), /expected a version 14 metadata file, found 15/)
   assert.deepEqual(readFileSync(path), before)
 })
 

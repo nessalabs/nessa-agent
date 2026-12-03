@@ -127,7 +127,7 @@ async fn a_version_6_file_is_upgraded_and_keeps_its_conversations() {
     assert_eq!(version(&path), 6);
 
     let store = LocalConversationStore::open(&path).unwrap();
-    assert_eq!(version(&path), 13);
+    assert_eq!(version(&path), 14);
     assert_kept(&store).await;
     drop(store);
     assert_eq!(shape(&path), current_shape());
@@ -144,7 +144,7 @@ async fn a_version_7_file_from_before_model_requests_gains_that_table() {
     assert_eq!(version(&path), 7);
 
     let store = LocalConversationStore::open(&path).unwrap();
-    assert_eq!(version(&path), 13);
+    assert_eq!(version(&path), 14);
     assert_kept(&store).await;
     drop(store);
     assert_eq!(shape(&path), current_shape());
@@ -167,10 +167,14 @@ async fn a_version_7_file_that_already_has_model_requests_is_raised_as_it_is() {
                  ALTER TABLE conversations DROP COLUMN app_namespace",
             )
             .unwrap();
+        // Version 14 added `token_usage`.
+        connection
+            .execute_batch("DROP INDEX token_usage_by_owner; DROP TABLE token_usage")
+            .unwrap();
         connection.pragma_update(None, "user_version", 7).unwrap();
     }
     let store = LocalConversationStore::open(&path).unwrap();
-    assert_eq!(version(&path), 13);
+    assert_eq!(version(&path), 14);
     drop(store);
     assert_eq!(shape(&path), current_shape());
 }
@@ -193,10 +197,14 @@ async fn a_version_8_file_gains_the_agent_switch_journal() {
                  ALTER TABLE conversations DROP COLUMN app_namespace",
             )
             .unwrap();
+        // Version 14 added `token_usage`.
+        connection
+            .execute_batch("DROP INDEX token_usage_by_owner; DROP TABLE token_usage")
+            .unwrap();
         connection.pragma_update(None, "user_version", 8).unwrap();
     }
     let store = LocalConversationStore::open(&path).unwrap();
-    assert_eq!(version(&path), 13);
+    assert_eq!(version(&path), 14);
     assert_kept(&store).await;
     let id = ConversationId::new(CONVERSATION).unwrap();
     assert_eq!(
@@ -226,10 +234,14 @@ async fn a_version_9_file_gains_the_closed_threads() {
                  ALTER TABLE conversations DROP COLUMN app_namespace",
             )
             .unwrap();
+        // Version 14 added `token_usage`.
+        connection
+            .execute_batch("DROP INDEX token_usage_by_owner; DROP TABLE token_usage")
+            .unwrap();
         connection.pragma_update(None, "user_version", 9).unwrap();
     }
     let store = LocalConversationStore::open(&path).unwrap();
-    assert_eq!(version(&path), 13);
+    assert_eq!(version(&path), 14);
     assert_kept(&store).await;
     let id = ConversationId::new(CONVERSATION).unwrap();
     assert!(!ConversationRepository::thread_closed(&store, &id)
@@ -265,10 +277,14 @@ async fn a_version_10_file_gains_the_ask_on_its_summaries() {
                  ALTER TABLE conversations DROP COLUMN app_namespace",
             )
             .unwrap();
+        // Version 14 added `token_usage`.
+        connection
+            .execute_batch("DROP INDEX token_usage_by_owner; DROP TABLE token_usage")
+            .unwrap();
         connection.pragma_update(None, "user_version", 10).unwrap();
     }
     let store = LocalConversationStore::open(&path).unwrap();
-    assert_eq!(version(&path), 13);
+    assert_eq!(version(&path), 14);
     assert_kept(&store).await;
     let id = ConversationId::new(CONVERSATION).unwrap();
     let kept = ConversationSummaries::load(&store, &id)
@@ -412,10 +428,14 @@ async fn a_version_11_file_keeps_the_waiting_ask_as_its_first_decision() {
                  ALTER TABLE conversations DROP COLUMN app_namespace",
             )
             .unwrap();
+        // Version 14 added `token_usage`.
+        connection
+            .execute_batch("DROP INDEX token_usage_by_owner; DROP TABLE token_usage")
+            .unwrap();
         connection.pragma_update(None, "user_version", 11).unwrap();
     }
     let store = LocalConversationStore::open(&path).unwrap();
-    assert_eq!(version(&path), 13);
+    assert_eq!(version(&path), 14);
     assert_kept(&store).await;
     assert_eq!(
         ConversationSummaries::decisions(&store, &id).await.unwrap(),
@@ -496,12 +516,16 @@ async fn a_version_12_file_backfills_its_conversations_into_the_nessa_namespace(
                  ALTER TABLE conversations DROP COLUMN app_namespace",
             )
             .unwrap();
+        // Version 14 added `token_usage`.
+        connection
+            .execute_batch("DROP INDEX token_usage_by_owner; DROP TABLE token_usage")
+            .unwrap();
         connection.pragma_update(None, "user_version", 12).unwrap();
     }
     assert_eq!(version(&path), 12);
 
     let store = LocalConversationStore::open(&path).unwrap();
-    assert_eq!(version(&path), 13);
+    assert_eq!(version(&path), 14);
     let stored: String = Connection::open(&path)
         .unwrap()
         .query_row(

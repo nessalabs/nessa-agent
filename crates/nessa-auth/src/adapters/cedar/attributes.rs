@@ -139,6 +139,16 @@ impl ResourceAttributes<'_> {
                 RestrictedExpression::new_string(panel.as_str().to_owned()),
             );
         }
+        if let Some(facts) = self.resource.group_member() {
+            attrs.insert(
+                "groupCallerPersonId".to_owned(),
+                RestrictedExpression::new_string(facts.caller_person.as_str().to_owned()),
+            );
+            attrs.insert(
+                "groupMemberPersonId".to_owned(),
+                RestrictedExpression::new_string(facts.member_person.as_str().to_owned()),
+            );
+        }
         if let Some(call) = self.resource.app_call() {
             attrs.insert(
                 "appMethod".to_owned(),

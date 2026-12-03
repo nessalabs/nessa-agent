@@ -324,6 +324,7 @@ async fn worker_with_ready_frames_boundary(
             deferred_outcome: None,
             carried: std::collections::VecDeque::new(),
             provider_result: None,
+            provider_usage: None,
             settlement_facts: SettlementFacts::new(),
             correlation_sequence: 0,
             failure_cause: ObservationFailureCause::ExecutionFailed,
@@ -1007,6 +1008,79 @@ async fn ready_completion_keeps_native_steering_prompt_fallback() {
     );
     assert_eq!(worker.sequence, 0);
     assert!(worker.active.is_none());
+}
+
+/// The prompt result's own counts settle with the turn, keyed by the prompt
+/// they answered; a result that names none settles with none.
+#[tokio::test]
+async fn a_prompt_results_counts_settle_with_its_report() {
+    for (result, expected) in [
+        (
+            json!({"stopReason":"end_turn","usage":{"inputTokens":120,"outputTokens":30,"thoughtTokens":7,"cachedReadTokens":64}}),
+            Some((Some(120), Some(30), Some(7), Some(64))),
+        ),
+        (
+            json!({"stopReason":"end_turn","usage":{"outputTokens":5}}),
+            Some((None, Some(5), None, None)),
+        ),
+        (json!({"stopReason":"end_turn"}), None),
+    ] {
+        let response = json!({"jsonrpc":"2.0","id":99,"result":result});
+        let (mut worker, _commands, _close, _events) =
+            worker_with_ready_frames(&[response], "").await;
+        worker.audit = Arc::new(CloseAudit {
+            reject: false,
+            records: Mutex::new(Vec::new()),
+        });
+        let mut execution = ExecutionController::new(ExecutionSessionId::new("context").unwrap());
+        execution
+            .begin_execution(ExecutionId::new("active").unwrap())
+            .unwrap();
+        let (active_reply, completed) = oneshot::channel();
+        worker.active = Some(ActiveExecution {
+            first_response_started: None,
+            id: 99,
+            execution_id: ExecutionId::new("active").unwrap(),
+            reply: active_reply,
+            deadline: None,
+        });
+        let (reply, _result) = oneshot::channel();
+        let steering = steered(&*worker.config.clock, request());
+        let _ = worker
+            .command(
+                &mut execution,
+                Command::Steer(
+                    ExecutionId::new("active").unwrap(),
+                    steering,
+                    Box::new(worker.capabilities.clone()),
+                    reply,
+                ),
+            )
+            .await;
+        worker
+            .scope
+            .cleanup(Duration::ZERO, Duration::from_secs(2))
+            .await
+            .unwrap();
+        let ProviderExecutionReply::Finished(report) = completed.await.unwrap() else {
+            panic!("the prompt did not finish");
+        };
+        assert_eq!(
+            report.provider_result(),
+            Some(&Ok(ExecutionOutcome::Completed))
+        );
+        let counts = report.usage().map(|usage| {
+            assert_eq!(usage.prompt_id(), 99);
+            (
+                usage.input(),
+                usage.output(),
+                usage.reasoning(),
+                usage.cache_read(),
+            )
+        });
+        assert_eq!(counts, expected);
+        assert!(worker.provider_usage.is_none());
+    }
 }
 
 #[tokio::test]

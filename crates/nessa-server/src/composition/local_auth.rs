@@ -604,6 +604,7 @@ pub(super) async fn product_state(
     )
     .await?;
     let caller_kinds = store.clone();
+    let groups = store.clone();
     let catalogue_owner = store
         .catalogue_owner()
         .ok()
@@ -639,6 +640,7 @@ pub(super) async fn product_state(
     .with_caller_kinds(caller_kinds)
     .with_windows(admin.clone())
     .with_admin(admin)
+    .with_groups(groups)
     .with_fence_capture(inventory)
     .with_settings(settings.session()?)
     .with_limits(limits)
@@ -1865,6 +1867,8 @@ async fn conversations(
         metadata.clone(),
         crate::conversation::application::FailureBackoff::default(),
     );
+    // Each turn's token counts, once, in the same file as its mark.
+    service.bind_usage_ledger(metadata.clone());
     // A Drive grant's turn runs only where its tools are checked: against
     // the grant journal's policy, by the Cedar evaluator (slice J4 of #707).
     // The same table's revision hold is that one grant. It refuses the turn

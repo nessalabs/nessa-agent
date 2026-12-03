@@ -42,6 +42,7 @@ pub mod credential_admin;
 mod credential_journal;
 pub mod credential_registry;
 pub mod dto;
+pub mod group_admin;
 mod mapping;
 pub mod origin;
 /// Bounded device enrollment through current authentication and policy.

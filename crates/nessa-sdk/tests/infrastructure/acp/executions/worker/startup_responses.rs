@@ -191,6 +191,7 @@ async fn nested_startup_response_writes_observe_remaining_rpc_deadline() {
                     deferred_outcome: None,
                     carried: std::collections::VecDeque::new(),
                     provider_result: None,
+                    provider_usage: None,
                     settlement_facts: SettlementFacts::new(),
                     correlation_sequence: 0,
                     failure_cause: ObservationFailureCause::ExecutionFailed,
