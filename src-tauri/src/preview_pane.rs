@@ -9,6 +9,7 @@ use serde::{Deserialize, Serialize};
 use std::sync::mpsc;
 mod content_process;
 mod lifecycle;
+mod snapshot;
 use content_process::ContentProcess;
 use tauri::{Url, WebviewWindow};
 use wry::{
@@ -23,7 +24,14 @@ use linux::Browser;
 #[cfg(not(target_os = "linux"))]
 type Browser = WebView;
 
-type Reply = (Option<Page>, Option<tokio::sync::mpsc::Receiver<String>>);
+/// What a page still owes after the main thread answered: the probe's JSON
+/// or a picture's data URL, both reported later on the UI thread.
+enum Pending {
+    Probe(tokio::sync::mpsc::Receiver<String>),
+    Picture(tokio::sync::mpsc::Receiver<String>),
+}
+
+type Reply = (Option<Page>, Option<Pending>);
 
 enum Request {
     Apply(
@@ -106,6 +114,7 @@ pub enum Action {
     Navigate { url: String },
     Place { bounds: Option<Bounds> },
     Read,
+    Snapshot,
     Back,
     Forward,
     Reload,
@@ -119,9 +128,30 @@ pub struct Page {
     url: String,
     favicon: Option<String>,
     favicon_settled: bool,
+    title: Option<String>,
+    audible: bool,
+    snapshot: Option<String>,
     can_go_back: bool,
     can_go_forward: bool,
 }
+
+impl Page {
+    fn at(url: String, (can_go_back, can_go_forward): (bool, bool)) -> Self {
+        Page {
+            url,
+            favicon: None,
+            favicon_settled: false,
+            title: None,
+            audible: false,
+            snapshot: None,
+            can_go_back,
+            can_go_forward,
+        }
+    }
+}
+
+const PICTURE_PREFIXES: [&str; 2] = ["data:image/png;base64,", "data:image/jpeg;base64,"];
+const PICTURE_LIMIT: usize = 8 << 20;
 
 fn website(text: &str) -> Result<Url, String> {
     Url::parse(text)
@@ -229,39 +259,63 @@ pub async fn preview_pane(
                 .send(Request::Apply(Box::new(parent), key, action, reply));
         })
         .map_err(|err| err.to_string())?;
-    let (mut page, icon) = result
+    let (mut page, pending) = result
         .await
         .map_err(|_| "Desktop window closed".to_owned())??;
-    if let (Some(page), Some(mut icon)) = (&mut page, icon) {
-        if let Ok(Some(json)) =
-            tokio::time::timeout(std::time::Duration::from_millis(350), icon.recv()).await
-        {
-            // A navigation can finish between reading the URL and querying
-            // the document. Never label the new page with the old site's icon.
-            if json.len() <= 16_384 {
-                if let Ok((url, png, settled)) =
-                    serde_json::from_str::<(String, Option<String>, bool)>(&json)
-                {
-                    if url == page.url {
-                        page.favicon_settled = settled;
-                        page.favicon = png
-                            .filter(|icon| icon.starts_with("data:image/png;base64,iVBORw0KGgo"));
+    match (&mut page, pending) {
+        (Some(page), Some(Pending::Probe(mut probe))) => {
+            if let Ok(Some(json)) =
+                tokio::time::timeout(std::time::Duration::from_millis(350), probe.recv()).await
+            {
+                // A navigation can finish between reading the URL and querying
+                // the document. Never label the new page with the old site's icon.
+                if json.len() <= 16_384 {
+                    if let Ok((url, png, settled, title, audible)) = serde_json::from_str::<(
+                        String,
+                        Option<String>,
+                        bool,
+                        String,
+                        bool,
+                    )>(&json)
+                    {
+                        if url == page.url {
+                            page.favicon_settled = settled;
+                            page.favicon = png.filter(|icon| {
+                                icon.starts_with("data:image/png;base64,iVBORw0KGgo")
+                            });
+                            page.title = Some(title.chars().take(300).collect())
+                                .filter(|title: &String| !title.is_empty());
+                            page.audible |= audible;
+                        }
                     }
                 }
             }
         }
+        (Some(page), Some(Pending::Picture(mut picture))) => {
+            if let Ok(Some(image)) =
+                tokio::time::timeout(std::time::Duration::from_millis(2_000), picture.recv())
+                    .await
+            {
+                if image.len() <= PICTURE_LIMIT
+                    && PICTURE_PREFIXES.iter().any(|prefix| image.starts_with(prefix))
+                {
+                    page.snapshot = Some(image);
+                }
+            }
+        }
+        _ => {}
     }
     Ok(page)
 }
 /// Wry reports a script result on the UI thread. The command waits off-thread
 /// so page navigation or destruction cannot block the native event loop.
-fn favicon(view: &WebView) -> Option<tokio::sync::mpsc::Receiver<String>> {
+fn probe(view: &WebView) -> Option<Pending> {
     let (sender, receiver) = tokio::sync::mpsc::channel(1);
-    view.evaluate_script_with_callback(include_str!("browser-favicon.js"), move |json| {
+    view.evaluate_script_with_callback(include_str!("browser-probe.js"), move |json| {
         let _ = sender.try_send(json);
     })
     .ok()?;
-    Some(receiver)
+    Some(Pending::Probe(receiver))
 }
 
 fn browser_builder<'a>(url: &str, rect: Rect, visible: bool) -> WebViewBuilder<'a> {
@@ -270,6 +324,7 @@ fn browser_builder<'a>(url: &str, rect: Rect, visible: bool) -> WebViewBuilder<'
         .with_visible(visible)
         .with_bounds(rect)
         .with_url(url)
+        .with_initialization_script(include_str!("browser-audio.js"))
         .with_navigation_handler(|target| website(&target).is_ok())
         .with_new_window_req_handler(|_, _| NewWindowResponse::Deny)
 }
@@ -352,23 +407,18 @@ impl NativeBrowser for WryBrowser {
                 return Ok((None, None));
             }
             Action::Read | Action::Back | Action::Forward => {
-                let (can_go_back, can_go_forward) = history(view, &action);
-                let url = current_url(view)?;
-                let icon = if matches!(action, Action::Read) {
-                    favicon(view)
+                let mut page = Page::at(current_url(view)?, history(view, &action));
+                let pending = if matches!(action, Action::Read) {
+                    page.audible = snapshot::playing_audio(view);
+                    probe(view)
                 } else {
                     None
                 };
-                return Ok((
-                    Some(Page {
-                        url,
-                        favicon: None,
-                        favicon_settled: false,
-                        can_go_back,
-                        can_go_forward,
-                    }),
-                    icon,
-                ));
+                return Ok((Some(page), pending));
+            }
+            Action::Snapshot => {
+                let page = Page::at(current_url(view)?, history(view, &action));
+                return Ok((Some(page), snapshot::take(view).map(Pending::Picture)));
             }
             Action::Navigate { .. } | Action::Show { .. } | Action::Close => unreachable!(),
         }

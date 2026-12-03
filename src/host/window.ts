@@ -1879,6 +1879,12 @@ export type BrowserPage = {
   url: string
   favicon: string | null
   faviconSettled: boolean
+  /** The document's title, as the page itself last set it. */
+  title: string | null
+  /** The page is playing sound. */
+  audible: boolean
+  /** A small picture of the page, after a `snapshot` only: a PNG or JPEG data URL. */
+  snapshot: string | null
   canGoBack: boolean
   canGoForward: boolean
 }
@@ -1889,7 +1895,10 @@ export async function previewPane(
     | { kind: "show"; url: string; bounds: PreviewBounds | null }
     | { kind: "navigate"; url: string }
     | { kind: "place"; bounds: PreviewBounds | null }
-    | { kind: "read" | "back" | "forward" | "reload" | "openInBrowser" | "close" },
+    | {
+        kind:
+          "read" | "snapshot" | "back" | "forward" | "reload" | "openInBrowser" | "close"
+      },
 ): Promise<BrowserPage | null> {
   const { invoke } = await import("@tauri-apps/api/core")
   return invoke("preview_pane", { key, action })

@@ -285,6 +285,10 @@ export function gatewayHost({
         return Promise.resolve(window.__fakeHostPicks.resources.shift() ?? [])
       }
       if (command === "home_folder") return Promise.resolve(window.__fakeHostHome)
+      // A step that drives browser tabs installs its own pages; otherwise a
+      // browser view waits, as on a host with no native web view.
+      if (command === "preview_pane" && typeof window.__fakeBrowser === "function")
+        return window.__fakeBrowser(args.key, args.action)
       if (command === "call_pill_set") {
         pillArgs(command, args, ["call", "chatShown"])
         if (typeof args.chatShown !== "boolean")

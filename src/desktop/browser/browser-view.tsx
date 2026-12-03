@@ -9,11 +9,21 @@ import {
 import { BrowserForwards, type BrowserForwardSource } from "./browser-forwards"
 import { BrowserBoundary } from "./browser-failure"
 import { BrowserResidency } from "./browser-residency"
-import { BrowserSurface, type BrowserControls } from "./browser-surface"
+import {
+  BrowserSurface,
+  type BrowserControls,
+  type BrowserPicture,
+} from "./browser-surface"
 
 const residency = new BrowserResidency()
-export type BrowserLocation = { url: string; favicon: string | null; parked?: boolean }
-export type { BrowserControls }
+export type BrowserLocation = {
+  url: string
+  favicon: string | null
+  title?: string | null
+  audible?: boolean
+  parked?: boolean
+}
+export type { BrowserControls, BrowserPicture }
 
 /** Mount in a sized flex container. Set active to false when the host is
  * covered or hidden. Unmounting releases the view immediately. A parked view
@@ -23,6 +33,7 @@ type BrowserProps = HTMLAttributes<HTMLElement> & {
   forwardSource?: BrowserForwardSource
   initialUrl?: string
   onLocationChange?: (location: BrowserLocation | null) => void
+  onPicture?: (picture: BrowserPicture) => void
   controlRef?: Ref<BrowserControls>
 }
 
@@ -30,6 +41,7 @@ export function BrowserView({
   forwardSource,
   initialUrl,
   onLocationChange,
+  onPicture,
   controlRef,
   active = true,
   ...region
@@ -46,6 +58,7 @@ export function BrowserView({
           forwardSource={forwardSource}
           initialUrl={initialUrl}
           onLocationChange={onLocationChange}
+          onPicture={onPicture}
           controlRef={controlRef}
           active={active}
         />
@@ -58,6 +71,7 @@ function OwnedBrowser({
   active = true,
   initialUrl = "",
   onLocationChange,
+  onPicture,
   forwardSource,
   controlRef,
   ...region
@@ -111,7 +125,12 @@ function OwnedBrowser({
   const park = useCallback(() => {
     setParked(true)
     if (address.current)
-      listener.current?.({ url: address.current, favicon: null, parked: true })
+      listener.current?.({
+        url: address.current,
+        favicon: null,
+        audible: false,
+        parked: true,
+      })
   }, [])
   const attach = useCallback(
     (visible: boolean) => residency.attach(park, visible),
@@ -145,6 +164,7 @@ function OwnedBrowser({
           active={active}
           initialUrl={address.current}
           onLocationChange={remember}
+          onPicture={onPicture}
           controlRef={controlRef}
           resolveAddress={resolveAddress}
           onAttach={attach}

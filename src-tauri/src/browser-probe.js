@@ -1,5 +1,6 @@
 // Runs inside the visited page. Canvas reads follow that page's origin and
-// CORS rules. Only a small raster image ever crosses back into toolbar chrome.
+// CORS rules. Only a small raster image, the title and one flag ever cross
+// back into toolbar chrome.
 (() => {
   const declared = [...document.querySelectorAll("link[rel][href]")].reverse()
     .find(link => link.rel.toLowerCase().split(/\s+/).includes("icon"))
@@ -25,5 +26,11 @@
     else cached.settled = true
   }
   const {png,settled} = window[key]
-  return [location.href, typeof png === "string" && png.length <= 12288 ? png : null, settled === true]
+  const media = [...document.querySelectorAll("video,audio")].some(each =>
+    !each.paused && !each.ended && !each.muted && each.volume > 0 && each.readyState > 2)
+  const contexts = window[Symbol.for("nessa.browser.audio")]
+  const synth = contexts instanceof Set &&
+    [...contexts].some(each => each.deref?.()?.state === "running")
+  const title = typeof document.title === "string" ? document.title.trim().slice(0, 300) : ""
+  return [location.href, typeof png === "string" && png.length <= 12288 ? png : null, settled === true, title, media || synth]
 })()
