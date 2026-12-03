@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest"
 import {
   findTeams,
   initiallyOpen,
-  moveTargets,
+  everyTeam,
   pathOf,
   shownOf,
   insideOf,
@@ -90,22 +90,10 @@ describe("team tree", () => {
     expect(findTeams(tree(), " ")).toEqual([])
   })
 
-  it("offers every team but the moved one and those under it", () => {
-    const targets = moveTargets(tree(), "design")
-    expect(ids(targets)).toEqual(["labs", "platform", "gateway", "support"])
-    expect(targets.find((each) => each.team.id === "labs")?.current).toBe(true)
-    expect(moveTargets(tree(), "labs")).toEqual([])
-  })
-
-  it("leaves out a target past the depth the host gives, and none without one", () => {
-    const limit = 5
-    const chain = [team("t0", null)]
-    for (let at = 1; at < limit; at += 1) chain.push(team(`t${at}`, `t${at - 1}`))
-    const deep = [...chain, team("pair", "t0"), team("pairchild", "pair")]
-    const targets = ids(moveTargets(tree(deep), "pair", limit))
-    expect(targets).toContain(`t${limit - 3}`)
-    expect(targets).not.toContain(`t${limit - 2}`)
-    expect(ids(moveTargets(tree(deep), "pair"))).toContain(`t${limit - 1}`)
+  it("lists every team in tree order, whatever its depth", () => {
+    const rows = everyTeam(tree())
+    expect(ids(rows)).toEqual(subtreeOf(tree(), "labs"))
+    expect(rows.find((each) => each.team.id === "mobile")?.depth).toBe(3)
   })
 
   it("shows five people and counts the rest", () => {

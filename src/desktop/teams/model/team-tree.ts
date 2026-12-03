@@ -73,10 +73,6 @@ export function subtreeOf(tree: TeamTree, id: string): readonly string[] {
   return out
 }
 
-function heightOf(tree: TeamTree, id: string): number {
-  return 1 + Math.max(0, ...childrenOf(tree, id).map((child) => heightOf(tree, child.id)))
-}
-
 export interface TeamRow {
   readonly team: Team
   readonly depth: number
@@ -124,31 +120,8 @@ export function findTeams(tree: TeamTree, query: string): readonly FoundTeam[] {
     }))
 }
 
-export interface MoveTarget {
-  readonly team: Team
-  readonly depth: number
-
-  readonly current: boolean
-}
-
-export function moveTargets(
-  tree: TeamTree,
-  id: string,
-  maxDepth = Number.POSITIVE_INFINITY,
-): readonly MoveTarget[] {
-  const team = tree.byId.get(id)
-  if (!team || team.parentId === null) return []
-  const excluded = new Set(subtreeOf(tree, id))
-  const height = heightOf(tree, id)
-  const out: MoveTarget[] = []
-  const walk = (at: Team, depth: number) => {
-    if (excluded.has(at.id)) return
-    if (depth + 1 + height <= maxDepth)
-      out.push({ team: at, depth, current: at.id === team.parentId })
-    for (const child of childrenOf(tree, at.id)) walk(child, depth + 1)
-  }
-  walk(tree.root, 0)
-  return out
+export function everyTeam(tree: TeamTree): readonly TeamRow[] {
+  return visibleRows(tree, new Set(tree.byId.keys()))
 }
 
 export function shownOf<T>(

@@ -36,7 +36,6 @@ type TeamPageProps = {
   onAddPeople?: () => void
   onRemovePerson?: (person: TeamPerson) => void
   onChange: (change: TeamChange) => Promise<void>
-  maxDepth?: number
 }
 
 export function TeamPage(props: TeamPageProps) {
@@ -54,7 +53,6 @@ function OneTeamPage({
   onAddPeople,
   onRemovePerson,
   onChange,
-  maxDepth,
 }: TeamPageProps) {
   const team = tree.byId.get(teamId)
   const [state, dispatch] = useReducer(teamPageReducer, initialTeamPage)
@@ -311,7 +309,6 @@ function OneTeamPage({
       (state.kind === "sending" && state.change.kind === "move") ? (
         <MoveIntoDialog
           tree={tree}
-          maxDepth={maxDepth}
           teamId={teamId}
           pick={
             state.kind === "moving"

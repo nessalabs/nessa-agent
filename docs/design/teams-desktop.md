@@ -15,7 +15,7 @@ The UI says "team"; the code and the protocol say "group".
 
 | File | Owns |
 | --- | --- |
-| `src/desktop/teams/model/team-tree.ts` | The tree read from `group.list`: paths, subtrees, which rows show, search, where a team may move, how many people show |
+| `src/desktop/teams/model/team-tree.ts` | The tree read from `group.list`: paths, subtrees, which rows show, search, how many people show |
 | `src/desktop/teams/model/team-page.ts` | The team page's one state machine: rename, move and delete, each sent once and answered by sequence number |
 | `src/desktop/teams/model/owner.ts` | Owner and person shapes the components take, and counts in words |
 | `src/desktop/teams/ui/teams-list.tsx` | The Teams tree with Find a team |
@@ -84,8 +84,9 @@ idle: a rename or refusal for the team you left never shows on the next one.
 
 The client retypes none of the gateway's rules. Names are trimmed and must not
 be blank; anything else about a name is the gateway's to refuse. The move
-dialog leaves out targets past a depth only when the host passes `maxDepth`,
-which it reads from what the gateway publishes. `ui/refusal-text.ts` gives
+dialog lists every team and starts on where the team is now: moving the root,
+into itself or a team inside it, or too deep is the gateway's to refuse with
+`group_root_fixed`, `group_cycle` or `group_too_deep`. `ui/refusal-text.ts` gives
 every generated `GroupErrorCode` its line, so a new code fails the type check
 until it has one; `invalid_request` blames the name only for a rename. Owner
 moves on the Access page are not group calls, so a failed one says only that it
@@ -98,5 +99,22 @@ first only asks; when the gateway refuses with `group_has_children` or
 owns, with Open or Move… beside each, and Delete to try again. Remove shows
 for a person only when the host passes `onRemovePerson` and does not mark
 them `removable: false`.
+
+### Why the client cannot guess
+
+Review twice found the client deciding what the gateway decides: first
+whether a team could be deleted, then where a team could move. Both started
+because the model had the whole tree, so the rule seemed easy to work out on
+the client. Nothing on the client now asks "may": the model only describes the
+tree, and every change goes to the gateway and comes back settled or refused.
+Two checks keep it that way:
+
+- `teams-ui.test.tsx` "leaves every rule to the gateway" sends every team into
+  every team, and deletes every team, through the page itself. Any client-side
+  filtering or disabled choice fails it.
+- `scripts/architecture/teams-gateway-rules.mjs` refuses a `group_*` refusal
+  code anywhere in the teams module except the files that read the gateway's
+  answer (`team-page.ts`, `refusal-text.ts`) and the preview's stand-in
+  gateway. Naming a code anywhere else would mean predicting a refusal.
 
 Browser check: `verification/desktop/scripts/teams.mjs` (dev server only).

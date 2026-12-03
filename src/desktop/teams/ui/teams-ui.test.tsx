@@ -128,6 +128,67 @@ describe("TeamPage", () => {
     />
   )
 
+  const menuItem = async (label: string) => {
+    const trigger = button("Team actions")
+    await act(async () => {
+      trigger.focus()
+      trigger.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }))
+    })
+    const item = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find(
+      (each) => each.textContent === label,
+    )
+    if (!item) throw new Error(`no menu item ${label}`)
+    expect(item.getAttribute("aria-disabled")).toBeNull()
+    await act(async () => item.click())
+  }
+
+  it("leaves every rule to the gateway: any team can be sent anywhere, and deleted", async () => {
+    const every = [...tree.byId.values()].map((each) => each.id)
+    const names = every.map((id) => tree.byId.get(id)?.name)
+    for (const id of every) {
+      for (const into of every) {
+        const changes: TeamChange[] = []
+        render(
+          page({
+            teamId: id,
+            onChange: (change) => (changes.push(change), Promise.resolve()),
+          }),
+        )
+        await menuItem("Move into another team…")
+        const radios = [...document.querySelectorAll<HTMLElement>("[role=radio]")]
+        expect(
+          radios.map((radio) => radio.querySelector(".teams-row-name")?.textContent),
+        ).toEqual(expect.arrayContaining(names))
+        expect(radios).toHaveLength(every.length)
+        expect(radios.filter((radio) => radio.hasAttribute("aria-disabled"))).toEqual([])
+        const target = radios.find(
+          (radio) =>
+            radio.querySelector(".teams-row-name")?.textContent ===
+            tree.byId.get(into)?.name,
+        )
+        click(target)
+        const move = button("Move")
+        if (into === tree.byId.get(id)?.parentId) expect(move.disabled).toBe(true)
+        else {
+          await act(async () => move.click())
+          expect(changes).toEqual([{ kind: "move", parentId: into }])
+        }
+        act(() => root.render(null))
+      }
+      const changes: TeamChange[] = []
+      render(
+        page({
+          teamId: id,
+          onChange: (change) => (changes.push(change), Promise.resolve()),
+        }),
+      )
+      await menuItem("Delete team…")
+      await act(async () => button("Delete").click())
+      expect(changes).toEqual([{ kind: "delete" }])
+      act(() => root.render(null))
+    }
+  })
+
   it("names the team once and stops the crumb at its parent", () => {
     render(page())
     expect(texts(".teams-title")).toEqual(["Brand"])
@@ -319,7 +380,7 @@ describe("MoveOwnerDialog", () => {
 })
 
 describe("MoveIntoDialog", () => {
-  it("offers only places that keep teams within the depth limit and moves with the keyboard", () => {
+  it("offers every team, starts on where it is now and moves with the keyboard", () => {
     const picks: string[] = []
     render(
       <MoveIntoDialog
@@ -335,15 +396,15 @@ describe("MoveIntoDialog", () => {
     const radios = [...document.querySelectorAll<HTMLButtonElement>("[role=radio]")]
     expect(
       radios.map((radio) => radio.querySelector(".teams-row-name")?.textContent),
-    ).toEqual(["Nessa Labs", "Design", "Engineering"])
-    expect(radios.map((radio) => radio.tabIndex)).toEqual([-1, 0, -1])
+    ).toEqual(["Nessa Labs", "Design", "Brand", "Motion", "Engineering"])
+    expect(radios.map((radio) => radio.tabIndex)).toEqual([-1, 0, -1, -1, -1])
     act(() => {
       radios[1]?.focus()
       radios[1]?.dispatchEvent(
         new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true }),
       )
     })
-    expect(picks).toEqual(["eng"])
+    expect(picks).toEqual(["brand"])
     expect(document.activeElement).toBe(radios[2])
     expect(button("Move").disabled).toBe(true)
   })

@@ -1,6 +1,6 @@
 import { Button } from "@nessa-ui/react/button"
 import { Dialog } from "@nessa-ui/react/dialog"
-import { moveTargets, type TeamTree } from "../model/team-tree"
+import { everyTeam, type TeamTree } from "../model/team-tree"
 import { RadioList } from "./radio-list"
 import { TeamMark } from "./team-marks"
 import "./teams.css"
@@ -13,7 +13,6 @@ export function MoveIntoDialog({
   onPick,
   onMove,
   onCancel,
-  maxDepth,
 }: {
   tree: TeamTree
   teamId: string
@@ -22,11 +21,10 @@ export function MoveIntoDialog({
   onPick: (parentId: string) => void
   onMove: () => void
   onCancel: () => void
-  maxDepth?: number
 }) {
   const team = tree.byId.get(teamId)
-  const targets = moveTargets(tree, teamId, maxDepth)
-  const chosen = pick ?? targets.find((target) => target.current)?.team.id
+  const targets = everyTeam(tree)
+  const chosen = pick ?? team?.parentId ?? undefined
   const changed = pick !== undefined && pick !== team?.parentId
   return (
     <Dialog
