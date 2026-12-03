@@ -1,9 +1,6 @@
-use serde::{Deserialize, Serialize};
-
 pub const MAX_REMOTES: usize = 64;
 
-#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[derive(Clone, PartialEq, Eq)]
 pub struct RemoteGateway {
     pub id: String,
     pub ssh_alias: String,
@@ -78,8 +75,7 @@ pub struct Added {
     pub change: RemoteChange,
 }
 
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(transparent)]
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct RemoteList(Vec<RemoteGateway>);
 
 impl RemoteList {

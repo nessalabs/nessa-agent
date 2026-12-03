@@ -1,7 +1,48 @@
 use crate::remote_gateways::application::{RemoteStore, StoreFailure};
-use crate::remote_gateways::domain::RemoteList;
+use crate::remote_gateways::domain::{RemoteGateway, RemoteList};
 use crate::secrets::{SecretStore, SecretUnavailable};
+use serde::{Deserialize, Serialize};
 use std::sync::Arc;
+
+#[derive(Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct Stored {
+    id: String,
+    ssh_alias: String,
+    gateway_id: String,
+    build_version: String,
+    local_port: u16,
+    added_at: u64,
+    credential: String,
+}
+
+impl From<&RemoteGateway> for Stored {
+    fn from(entry: &RemoteGateway) -> Self {
+        Self {
+            id: entry.id.clone(),
+            ssh_alias: entry.ssh_alias.clone(),
+            gateway_id: entry.gateway_id.clone(),
+            build_version: entry.build_version.clone(),
+            local_port: entry.local_port,
+            added_at: entry.added_at,
+            credential: entry.credential.clone(),
+        }
+    }
+}
+
+impl From<Stored> for RemoteGateway {
+    fn from(stored: Stored) -> Self {
+        Self {
+            id: stored.id,
+            ssh_alias: stored.ssh_alias,
+            gateway_id: stored.gateway_id,
+            build_version: stored.build_version,
+            local_port: stored.local_port,
+            added_at: stored.added_at,
+            credential: stored.credential,
+        }
+    }
+}
 
 pub struct VaultRemoteStore(pub Arc<dyn SecretStore>);
 
@@ -16,13 +57,16 @@ impl RemoteStore for VaultRemoteStore {
     fn load(&self) -> Result<RemoteList, StoreFailure> {
         match self.0.read().map_err(failure)? {
             None => Ok(RemoteList::default()),
-            Some(bytes) => serde_json::from_slice(&bytes).map_err(|_| StoreFailure::Unavailable),
+            Some(bytes) => serde_json::from_slice::<Vec<Stored>>(&bytes)
+                .map(|entries| RemoteList::new(entries.into_iter().map(Into::into).collect()))
+                .map_err(|_| StoreFailure::Unavailable),
         }
     }
 
     fn save(&self, list: &RemoteList) -> Result<(), StoreFailure> {
         let bytes = zeroize::Zeroizing::new(
-            serde_json::to_vec(list).map_err(|_| StoreFailure::Unavailable)?,
+            serde_json::to_vec(&list.entries().iter().map(Stored::from).collect::<Vec<_>>())
+                .map_err(|_| StoreFailure::Unavailable)?,
         );
         self.0.write(&bytes).map_err(failure)
     }
