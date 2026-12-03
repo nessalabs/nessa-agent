@@ -20,6 +20,13 @@ pub trait EngineEvents: Send + Sync {
     }
 }
 
+/// The title the helper recorded for one rename, and which request it was.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RecordedRename {
+    pub token: u64,
+    pub title: String,
+}
+
 /// Who records that a close landed.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SessionClose {
@@ -88,11 +95,16 @@ pub trait TerminalEngine: Send + Sync {
         Ok(())
     }
 
-    /// Write `title` onto the helper record. `Ok` means there is no helper
-    /// record to update, or the record now holds `title`.
-    fn rename_session(&self, id: &str, title: &str) -> Result<(), TerminalError> {
+    /// Write `title` onto the helper record. `Ok(None)` means there is no
+    /// helper record to update. `Ok(Some)` is the title that record now
+    /// holds for this request.
+    fn rename_session(
+        &self,
+        id: &str,
+        title: &str,
+    ) -> Result<Option<RecordedRename>, TerminalError> {
         let _ = (id, title);
-        Ok(())
+        Ok(None)
     }
 
     /// A session the helper already has. Does not spawn.

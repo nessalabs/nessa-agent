@@ -248,8 +248,8 @@ mod unix_stub {
                 else {
                     return Vec::new();
                 };
-                identity.title = title;
-                vec![HelperMessage::Renamed { id, token }]
+                identity.title = title.clone();
+                vec![HelperMessage::Renamed { id, token, title }]
             }
             HelperMessage::Close { id, token } => {
                 reap(guardian, shells, &id);

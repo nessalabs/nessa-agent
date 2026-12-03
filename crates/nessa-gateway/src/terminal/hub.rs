@@ -39,6 +39,9 @@ struct Live {
     /// The view whose fit the terminal has; `None` once it went.
     size_owner: Option<ViewKey>,
     size: GridSize,
+    /// The newest rename token already applied. An older acknowledgement
+    /// does not replace that title.
+    applied_rename: u64,
 }
 
 #[derive(Default)]
@@ -398,6 +401,7 @@ impl TerminalHub {
             views: HashMap::new(),
             size_owner: None,
             size: request.size,
+            applied_rename: 0,
         });
         Ok(Reserved::New { entry, engine })
     }
@@ -581,6 +585,7 @@ impl TerminalHub {
                     views: HashMap::new(),
                     size_owner: None,
                     size: session.spec.size,
+                    applied_rename: 0,
                 });
                 self.announce(&mut hub, &owner);
             }
@@ -1003,9 +1008,11 @@ impl TerminalHub {
                 return Ok(());
             }
         }
-        if let Some(engine) = &self.engine {
-            engine.rename_session(id, &title)?;
-        }
+        let recorded = if let Some(engine) = &self.engine {
+            engine.rename_session(id, &title)?
+        } else {
+            None
+        };
         {
             let mut hub = self.lock();
             let live = hub
@@ -1013,6 +1020,14 @@ impl TerminalHub {
                 .iter_mut()
                 .find(|live| live.entry.id == id && &live.owner == owner)
                 .ok_or(TerminalError::NotFound)?;
+            let title = match &recorded {
+                Some(recorded) if recorded.token < live.applied_rename => return Ok(()),
+                Some(recorded) => {
+                    live.applied_rename = recorded.token;
+                    recorded.title.clone()
+                }
+                None => title,
+            };
             if live.entry.title != title {
                 live.entry.title = title;
                 self.announce(&mut hub, owner);

@@ -75,6 +75,7 @@ pub enum HelperMessage {
     Renamed {
         id: String,
         token: u64,
+        title: String,
     },
     ForgetResume {
         id: String,

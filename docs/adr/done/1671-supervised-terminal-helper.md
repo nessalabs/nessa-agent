@@ -191,12 +191,13 @@ A resize and a rename are changes to that same record. The helper writes
 pump can take it. A fit the pump cannot take leaves the recorded size.
 The helper writes `spec.identity.title` before it reports the rename. The
 server changes the row, and the saved resume file, only after that report.
-A rename the record did not take leaves both. Two renames of one
-session can be in flight together. Each acknowledgement names the
-request it answers, so the first acknowledgement cannot complete the
-second call, and that call does not change the row until the helper
-has applied its own title. A close, a forget, and a retention change
-use the same token. The snapshot copies the
+A rename the record did not take leaves both. A close, a forget, and
+a rename can overlap on one session. Each request has its own token,
+and the acknowledgement echoes that token. The first acknowledgement
+cannot finish the second call. The row's title changes to the title
+the helper recorded for that token. An older acknowledgement does not
+replace a newer title, and it does not rewrite the saved file. A
+retention change uses the same token. The snapshot copies the
 spec, so the next server adopts the size and the title the session has
 now. It also copies program status. A described session whose status is
 empty had that status cleared. Reconciling the row copies the empty
@@ -388,7 +389,16 @@ does not adopt it. A server exit is not that loss.
 | H36 | Desktop runtime prepare | Terminals are enabled, or they are not | The staged executable list is what signing and validation see | The helper is on that list only when it was copied. It is signed without Node's JIT entitlements. A prepare that did not copy it does not sign or validate it |
 | H37 | Running, a save is on the record and its notification is not yet queued | Forget, or retention is turned off | Forgotten. The queued notifications follow the record | The save is queued before the records lock is released, so the forget cannot be queued ahead of it. The next inventory says Forgotten. A `Saved` notification is not delivered after that forget |
 | H38 | Starting, the hook has registered the snapshot, and the call waiting for ready has not continued | The pump thread ends | The row stays gone | `ThreadEnded` drops the cached id and the hub row before that call continues. The call does not adopt the snapshot again, so `bind` does not register the id. The row is not open. The next inventory does not describe it. An engine that never called the hook is adopted by that call, once |
-| H39 | Running, a rename is in flight | A second rename of that session | Each row change follows the acknowledgement of that rename | The helper writes that request's title before the acknowledgement that carries its token. The first acknowledgement completes the first call. The second call does not change the row until its own acknowledgement. A token that no call is waiting for changes nothing. A close, a forget, and a retention change do the same |
+| H39 | Running, a close, a forget, or a rename is queued | The acknowledgement for that token arrives, or it does not | That call returns, or it times out | See the control-request table. One acknowledgement finishes exactly the request it names. A later request cannot take an earlier waiter. The hub title and the saved title change only to the title the helper recorded for that token. An older token does not roll them back. A snapshot is not applied again after a later lifecycle event |
+
+A control request is queued, acknowledged, failed, or timed out.
+
+| State | What happened | Caller | Row |
+| --- | --- | --- | --- |
+| Queued | The message carries a new token. Its waiter is added. It does not replace the waiter already there | Still waiting | Unchanged |
+| Acknowledged | The helper applied that request and echoed its token. A rename echoes the title it wrote | That call returns | A rename sets the title from that acknowledgement when no newer token has already been applied. A close drops the row. A forget removes the file |
+| Failed | The helper did not apply it. A rename of a session with no identity sends no `Renamed` | That call times out and drops its waiter | Unchanged by this call |
+| Timed out | The caller stopped waiting while the acknowledgement was still out | The call fails. A later acknowledgement with that token finds no waiter | A newer request is not finished by this acknowledgement |
 
 ## Invariants
 
@@ -406,7 +416,7 @@ does not adopt it. A server exit is not that loss.
 | A data-queue frame the caller treats as done is queued, or the call fails. | Attach, detach, resize, history, and input wait for a slot on the data queue, bounded by the open wait, off a multi-thread worker. A current-thread worker rejects instead of waiting. The output destination is registered before `Attach` can be taken by the writer, and removed if the frame is not queued. The hub's view and the cached size change only after the call succeeds. A rejected resize leaves the cached size, so the same fit is sent again. Those frames stay behind input already queued. The supervisor lock is not held while waiting for room. |
 | A redraw request is kept until the helper can receive it. | When a view cannot take a frame, `Saturated` is sent on the control queue. A full data queue does not drop it. If the writer is gone, the request stays on the session until a writer can take it. |
 | The snapshot's size and title are the ones the helper last recorded. | `Resize` writes `spec.size` when the pump takes it. `Rename` writes `identity.title` before `Renamed`. Inventory copies `spec`. A new row and a row reconciled from the snapshot take that size and that title. |
-| A rename the helper record did not take is not success. | The server changes the row and the saved file only after `Renamed` for that request. The acknowledgement carries the request's token. A second rename in flight has its own token, so the first acknowledgement cannot complete it. A close, a forget, and a retention change carry their own token. An engine with no helper record reports success, as a close with no record does. |
+| A rename the helper record did not take is not success. | The server changes the row and the saved file only after `Renamed` for that request, and only to the title that acknowledgement carries. An older token does not replace a newer title. A second request has its own token, so the first acknowledgement cannot finish it. A close and a forget carry their own token. A request that times out drops its waiter. An engine with no helper record reports success, as a close with no record does. |
 | A terminals build installs the helper beside `nessa`. | The headless image copies both into `/usr/local/bin`. The desktop and host assembler copies the helper when it builds with terminals. The staged executable list is what signing and validation use, and the helper is on that list only when it was copied. The helper is not signed with Node's JIT entitlements. The server resolves the sibling of its own executable unless `NESSA_TERMINAL_HELPER` names the program. |
 | A session whose pump can no longer serve it is not in the inventory. | The pump thread removes the record when it leaves `drive`, including when `ThreadEnded` has no reader. A program exit that leaves the pump running stays, and the next inventory describes it. |
 | A completed snapshot is adopted once, before the next frame. | The inventory hook registers rows before ready is signaled. The call that was waiting for ready does not read that snapshot again. `wait_ready` is how that call knows the helper answered. A later snapshot is a new hook call. `ThreadEnded` removes the id from the cached snapshot before the hub row is dropped, so a later adoption cannot bind it. `bind` does not register an id a completed inventory no longer contains. An engine that never calls the hook is adopted by the waiting call, once. |
@@ -609,19 +619,32 @@ owner.
   rows.
 - **Keep one waiter per session and let the later control replace it.**
   The first acknowledgement then completes the second call, and that
-  call changes the row before the helper has applied its request. A
-  skip of "the call already returned" does not help: the waiter in the
-  slot is the later one.
-- **Serialize controls per session and free the slot when the caller
-  times out.** The acknowledgement can still be on its way. It
-  completes the next request. Holding the slot until that
-  acknowledgement, with no token, leaves it occupied when the helper
-  does not answer, and every later rename of that session waits out.
+  call writes its own title before the helper has applied it. The
+  waiter in the slot is the later one.
+- **Serialize close, forget, and rename so only one is in flight, and
+  free the slot when the caller times out.** The acknowledgement can
+  still be on its way, and it completes the next request. Holding the
+  slot until the acknowledgement, with no token, never frees it when
+  the helper sends nothing. `record_title` returns false when the
+  session has no identity, and that path sends no `Renamed`. The
+  server cannot tell that from a slow acknowledgement.
+- **Keep a FIFO of waiters and pair acknowledgements in order.** That
+  works only when the helper sends exactly one acknowledgement per
+  request, in order, and never drops one. A rename of a session with
+  no identity sends none. The next request is then paired with the
+  wrong acknowledgement, or the queue waits for one that will not
+  come. Close and forget have the same shape when the helper does not
+  answer.
 - **Number every resume notification so the server can drop a stale
   acknowledgement.** The helper record is the log. A sequence makes
   the socket message the fact the server has to judge. The token names
-  the request the acknowledgement belongs to. It does not order record
-  transitions, and it is not a reason to discard one.
+  the request. It does not order record transitions, and it is not a
+  reason to discard one.
+- **Write the caller's title after its call returns.** Two
+  acknowledgements can both be the right request and still land on
+  the hub out of order. The earlier caller then replaces the title the
+  helper recorded for the later request. The acknowledgement carries
+  that recorded title, and an older token does not apply it.
 
 ## Consequences
 
@@ -697,10 +720,16 @@ row and before the call waiting for ready continues, so that call
 adopts the cached snapshot and the row comes back with no pump. The
 state model does not check that second adopt. Also try to falsify two
 renames of one session in flight, where the first acknowledgement
-completes the second call and that call changes the row before the
-helper has applied its title. A close, a forget, and a retention
-change have the same shape. The state model does not check that
-token. Do not review the
+completes the second call, or the earlier caller writes its title
+after the later one and rolls the row back. A close and a forget use
+the same waiter. A rename the helper does not acknowledge, because
+the session has no identity, must not finish another request. The
+state model does not check that token. `Open` still has one waiter.
+A second start of the same id would replace it. The hub does not
+issue that second start: a live id is refused, and a retry answers
+the reservation already held. A resize has no acknowledgement to
+mis-pair. The hub writes the fit after that frame is queued, and the
+helper applies the queue in order. Do not review the
 size-owner rules except where a reconnect would create a second owner or a
 second model. The state model does not yet check the frame budget, and it
 does not check the recorded size, the recorded title, a bulk forget,

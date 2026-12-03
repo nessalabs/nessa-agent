@@ -40,6 +40,7 @@ struct LiveSession {
 
 struct OpenWait {
     result: Mutex<Option<Result<(), String>>>,
+    title: Mutex<Option<String>>,
     done: Condvar,
 }
 
@@ -50,6 +51,28 @@ struct ControlWait {
 }
 
 impl OpenWait {
+    fn new() -> Self {
+        Self {
+            result: Mutex::new(None),
+            title: Mutex::new(None),
+            done: Condvar::new(),
+        }
+    }
+
+    fn note_title(&self, title: String) {
+        *self
+            .title
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner()) = Some(title);
+    }
+
+    fn title(&self) -> Option<String> {
+        self.title
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .clone()
+    }
+
     fn wait(&self, limit: Duration) -> Result<(), String> {
         let deadline = clock::os::now() + limit;
         let mut result = self
@@ -377,10 +400,7 @@ impl TerminalEngine for SupervisedEngine {
         if !self.supervisor.wait_ready(OPEN_WAIT) {
             return Err(TerminalError::Unavailable);
         }
-        let pending = Arc::new(OpenWait {
-            result: Mutex::new(None),
-            done: Condvar::new(),
-        });
+        let pending = Arc::new(OpenWait::new());
         let queued = {
             let mut state = self.supervisor.lock();
             if state.phase != Phase::Ready {
@@ -472,15 +492,20 @@ impl TerminalEngine for SupervisedEngine {
                 token: 0,
             },
             WaitOn::Forget,
-        )
+        )?;
+        Ok(())
     }
 
     fn set_retention(&self, enabled: bool) -> Result<(), TerminalError> {
         self.supervisor.set_retention(enabled)
     }
 
-    fn rename_session(&self, id: &str, title: &str) -> Result<(), TerminalError> {
-        self.supervisor.request(
+    fn rename_session(
+        &self,
+        id: &str,
+        title: &str,
+    ) -> Result<Option<super::RecordedRename>, TerminalError> {
+        let (token, recorded) = self.supervisor.request(
             id,
             HelperMessage::Rename {
                 id: id.to_owned(),
@@ -488,7 +513,11 @@ impl TerminalEngine for SupervisedEngine {
                 token: 0,
             },
             WaitOn::Rename,
-        )
+        )?;
+        let Some(title) = recorded else {
+            return Err(TerminalError::Unavailable);
+        };
+        Ok(Some(super::RecordedRename { token, title }))
     }
 
     fn on_inventory(&self, hook: InventoryHook) {
@@ -722,12 +751,14 @@ impl Supervisor {
             .unwrap_or_else(|poisoned| poisoned.into_inner())
     }
 
-    fn request(&self, id: &str, message: HelperMessage, wait: WaitOn) -> Result<(), TerminalError> {
+    fn request(
+        &self,
+        id: &str,
+        message: HelperMessage,
+        wait: WaitOn,
+    ) -> Result<(u64, Option<String>), TerminalError> {
         let token = self.next_control.fetch_add(1, Ordering::Relaxed);
-        let pending = Arc::new(OpenWait {
-            result: Mutex::new(None),
-            done: Condvar::new(),
-        });
+        let pending = Arc::new(OpenWait::new());
         let queued = {
             let mut state = self.lock();
             let Some(writer) = state.writer.clone() else {
@@ -748,13 +779,11 @@ impl Supervisor {
             self.drop_control(id, wait, token);
             return Err(TerminalError::Unavailable);
         }
-        let result = pending
-            .wait(OPEN_WAIT)
-            .map_err(|_| TerminalError::Unavailable);
-        if result.is_err() {
+        if pending.wait(OPEN_WAIT).is_err() {
             self.drop_control(id, wait, token);
+            return Err(TerminalError::Unavailable);
         }
-        result
+        Ok((token, pending.title()))
     }
 
     fn drop_control(&self, id: &str, wait: WaitOn, token: u64) {
@@ -773,10 +802,7 @@ impl Supervisor {
 
     fn set_retention(&self, enabled: bool) -> Result<(), TerminalError> {
         let token = self.next_control.fetch_add(1, Ordering::Relaxed);
-        let pending = Arc::new(OpenWait {
-            result: Mutex::new(None),
-            done: Condvar::new(),
-        });
+        let pending = Arc::new(OpenWait::new());
         let queued = {
             let mut state = self.lock();
             let Some(writer) = state.writer.clone() else {
@@ -1473,9 +1499,10 @@ impl Supervisor {
                     waiter.wait.finish(Ok(()));
                 }
             }
-            HelperMessage::Renamed { id, token } => {
+            HelperMessage::Renamed { id, token, title } => {
                 let waiter = take_session(&mut self.lock().renaming, &id, token);
                 if let Some(waiter) = waiter {
+                    waiter.wait.note_title(title);
                     waiter.wait.finish(Ok(()));
                 }
             }
@@ -2082,9 +2109,12 @@ mod delivery {
             HelperMessage::Renamed {
                 id: "t".into(),
                 token: first_token,
+                title: "logs".into(),
             },
         );
-        assert!(first_call.join().unwrap().is_ok());
+        let recorded = first_call.join().unwrap().unwrap().unwrap();
+        assert_eq!(recorded.token, first_token);
+        assert_eq!(recorded.title, "logs");
         let waiting = engine
             .supervisor
             .lock()
@@ -2098,6 +2128,7 @@ mod delivery {
             HelperMessage::Renamed {
                 id: "t".into(),
                 token: 0,
+                title: "other".into(),
             },
         );
         assert_eq!(
@@ -2114,9 +2145,132 @@ mod delivery {
             HelperMessage::Renamed {
                 id: "t".into(),
                 token: second_token,
+                title: "build".into(),
+            },
+        );
+        let recorded = second_call.join().unwrap().unwrap().unwrap();
+        assert_eq!(recorded.token, second_token);
+        assert_eq!(recorded.title, "build");
+        assert!(engine.supervisor.lock().renaming.is_empty());
+    }
+
+    #[test]
+    fn a_close_acknowledgement_completes_only_the_request_it_names() {
+        let (engine, mailbox) = ready_session();
+        let first = Arc::clone(&engine);
+        let first_call = std::thread::spawn(move || first.close_session("t"));
+        let HelperMessage::Close {
+            token: first_token, ..
+        } = mailbox.recv().expect("first close")
+        else {
+            panic!("first close was not queued");
+        };
+        let second = Arc::clone(&engine);
+        let second_call = std::thread::spawn(move || second.close_session("t"));
+        let HelperMessage::Close {
+            token: second_token,
+            ..
+        } = mailbox.recv().expect("second close")
+        else {
+            panic!("second close was not queued");
+        };
+        assert_ne!(first_token, second_token);
+        engine.supervisor.on_message(
+            0,
+            HelperMessage::Closed {
+                id: "t".into(),
+                token: first_token,
+            },
+        );
+        assert!(matches!(
+            first_call.join().unwrap().unwrap(),
+            crate::terminal::SessionClose::Confirmed
+        ));
+        assert_eq!(
+            engine
+                .supervisor
+                .lock()
+                .closing
+                .get("t")
+                .map(|pending| pending.len()),
+            Some(1)
+        );
+        engine.supervisor.on_message(
+            0,
+            HelperMessage::Closed {
+                id: "t".into(),
+                token: second_token,
+            },
+        );
+        assert!(matches!(
+            second_call.join().unwrap().unwrap(),
+            crate::terminal::SessionClose::Confirmed
+        ));
+        assert!(engine.supervisor.lock().closing.is_empty());
+    }
+
+    #[test]
+    fn a_forget_acknowledgement_completes_only_the_request_it_names() {
+        let (engine, mailbox) = ready_session();
+        let first = Arc::clone(&engine);
+        let first_call = std::thread::spawn(move || first.forget_resume("t"));
+        let HelperMessage::ForgetResume {
+            token: first_token, ..
+        } = mailbox.recv().expect("first forget")
+        else {
+            panic!("first forget was not queued");
+        };
+        let second = Arc::clone(&engine);
+        let second_call = std::thread::spawn(move || second.forget_resume("t"));
+        let HelperMessage::ForgetResume {
+            token: second_token,
+            ..
+        } = mailbox.recv().expect("second forget")
+        else {
+            panic!("second forget was not queued");
+        };
+        assert_ne!(first_token, second_token);
+        engine.supervisor.on_message(
+            0,
+            HelperMessage::Resume {
+                id: "t".into(),
+                change: crate::terminal::ResumeChange::Forget,
+                token: 0,
+            },
+        );
+        assert!(engine
+            .supervisor
+            .lock()
+            .forgetting
+            .get("t")
+            .is_some_and(|pending| pending.len() == 2));
+        engine.supervisor.on_message(
+            0,
+            HelperMessage::Resume {
+                id: "t".into(),
+                change: crate::terminal::ResumeChange::Forget,
+                token: first_token,
+            },
+        );
+        assert!(first_call.join().unwrap().is_ok());
+        assert_eq!(
+            engine
+                .supervisor
+                .lock()
+                .forgetting
+                .get("t")
+                .map(|pending| pending.len()),
+            Some(1)
+        );
+        engine.supervisor.on_message(
+            0,
+            HelperMessage::Resume {
+                id: "t".into(),
+                change: crate::terminal::ResumeChange::Forget,
+                token: second_token,
             },
         );
         assert!(second_call.join().unwrap().is_ok());
-        assert!(engine.supervisor.lock().renaming.is_empty());
+        assert!(engine.supervisor.lock().forgetting.is_empty());
     }
 }

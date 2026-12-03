@@ -532,8 +532,8 @@ fn dispatch(
             }
         }
         HelperMessage::Rename { id, title, token } => {
-            if record_title(sessions, &id, title) {
-                outbox.push(Item::Control(HelperMessage::Renamed { id, token }));
+            if record_title(sessions, &id, title.clone()) {
+                outbox.push(Item::Control(HelperMessage::Renamed { id, token, title }));
             }
         }
         HelperMessage::History {
@@ -828,7 +828,10 @@ mod record_order {
     fn a_rename_writes_the_title_the_next_snapshot_carries() {
         let records = Arc::new(Mutex::new(HashMap::new()));
         assert!(begin_record(&records, "t", spec(Some("shell"))));
+        assert!(begin_record(&records, "bare", spec(None)));
         assert!(!record_title(&records, "missing", "logs".into()));
+        // No identity: the helper records nothing and sends no Renamed.
+        assert!(!record_title(&records, "bare", "logs".into()));
         assert!(record_title(&records, "t", "logs".into()));
         let pages = inventory(1, &records);
         let HelperMessage::Inventory { sessions, .. } = &pages[0] else {
@@ -972,7 +975,7 @@ mod record_order {
         let forgotten_link = Arc::clone(&link);
         pass_during_save(
             &link,
-            move || super::forget_resume(&forgetting, &forgotten_link, "t".into()),
+            move || super::forget_resume(&forgetting, &forgotten_link, "t".into(), 1),
             move || {
                 HelperEvents {
                     records: saving,

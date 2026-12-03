@@ -364,6 +364,91 @@ fn a_terminal_takes_the_name_its_person_gives_it() {
     assert!(super::named(&"x".repeat(80)).is_some());
 }
 
+/// The first rename blocks inside the engine until the second has returned.
+struct HeldRename {
+    next: std::sync::atomic::AtomicU64,
+    later_applied: Mutex<bool>,
+    released: std::sync::Condvar,
+}
+
+impl TerminalEngine for HeldRename {
+    fn start(
+        &self,
+        _id: &str,
+        _spec: &StartSpec,
+        _events: Arc<dyn EngineEvents>,
+    ) -> Result<Box<dyn RunningTerminal>, TerminalError> {
+        Ok(Box::new(FakeRunning(Arc::new(Recorded::default()))))
+    }
+
+    fn rename_session(
+        &self,
+        _id: &str,
+        title: &str,
+    ) -> Result<Option<RecordedRename>, TerminalError> {
+        let token = self.next.fetch_add(1, std::sync::atomic::Ordering::SeqCst) + 1;
+        if token == 1 {
+            let mut later = self.later_applied.lock().unwrap();
+            while !*later {
+                later = self.released.wait(later).unwrap();
+            }
+        }
+        Ok(Some(RecordedRename {
+            token,
+            title: title.to_owned(),
+        }))
+    }
+}
+
+#[test]
+fn an_older_rename_does_not_replace_a_newer_recorded_title() {
+    let store = Arc::new(MemoryResumeStore::default());
+    store
+        .save_settings(&ResumeSettings {
+            enabled: true,
+            rules: vec![ResumeRule {
+                program: "nvim".into(),
+                folder: None,
+                args: Vec::new(),
+                action: RuleAction::Allow,
+            }],
+        })
+        .unwrap();
+    store.save(&kept_nvim()).unwrap();
+    let gate = Arc::new(HeldRename {
+        next: std::sync::atomic::AtomicU64::new(0),
+        later_applied: Mutex::new(false),
+        released: std::sync::Condvar::new(),
+    });
+    let hub = TerminalHub::with_resume(
+        Some(gate.clone()),
+        Arc::new(Fixed),
+        Some(ResumeParts {
+            store: store.clone(),
+            processes: Arc::new(OneAccount),
+        }),
+    );
+    assert_eq!(hub.resume_saved(&Here), 1);
+    let first = Arc::clone(&hub);
+    let first_call =
+        std::thread::spawn(move || first.rename(&owner("ana"), "t_kept", "logs".into()));
+    while gate.next.load(std::sync::atomic::Ordering::SeqCst) == 0 {
+        std::thread::yield_now();
+    }
+    let second = Arc::clone(&hub);
+    let release = Arc::clone(&gate);
+    let second_call = std::thread::spawn(move || {
+        let result = second.rename(&owner("ana"), "t_kept", "build".into());
+        *release.later_applied.lock().unwrap() = true;
+        release.released.notify_all();
+        result
+    });
+    assert!(second_call.join().unwrap().is_ok());
+    assert!(first_call.join().unwrap().is_ok());
+    assert_eq!(hub.list(&owner("ana"))[0].title, "build");
+    assert_eq!(store.saved()[0].title, "build");
+}
+
 #[test]
 fn a_retry_while_the_first_starts_answers_it_and_starts_nothing() {
     let (hub, engine) = setup();
@@ -929,7 +1014,11 @@ impl TerminalEngine for SnapshotEngine {
         Ok(Box::new(Idle))
     }
 
-    fn rename_session(&self, id: &str, title: &str) -> Result<(), TerminalError> {
+    fn rename_session(
+        &self,
+        id: &str,
+        title: &str,
+    ) -> Result<Option<RecordedRename>, TerminalError> {
         if self.refuse_rename.load(std::sync::atomic::Ordering::SeqCst) {
             return Err(TerminalError::Unavailable);
         }
@@ -941,7 +1030,7 @@ impl TerminalEngine for SnapshotEngine {
             return Err(TerminalError::Unavailable);
         };
         identity.title = title.to_owned();
-        Ok(())
+        Ok(None)
     }
 
     fn forget_resume(&self, id: &str) -> Result<(), TerminalError> {
