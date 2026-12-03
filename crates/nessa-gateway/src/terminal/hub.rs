@@ -136,6 +136,12 @@ impl EngineEvents for HubEvents {
         }
     }
 
+    fn thread_ended(&self, terminal: &str) {
+        if let Some(hub) = self.0.upgrade() {
+            hub.thread_ended(terminal);
+        }
+    }
+
     fn program_status(&self, terminal: &str, status: Option<ProgramStatus>) {
         if let Some(hub) = self.0.upgrade() {
             hub.program_status_changed(terminal, status);
@@ -663,25 +669,60 @@ impl TerminalHub {
 
     /// End `id` and take it off the list.
     pub fn close(&self, owner: &TerminalOwner, id: &str) -> Result<(), TerminalError> {
-        let mut hub = self.lock();
-        let index = hub
-            .terminals
-            .iter()
-            .position(|live| live.entry.id == id && &live.owner == owner)
+        let mut running = self
+            .release(id, Some(owner), true)
             .ok_or(TerminalError::NotFound)?;
-        let mut live = hub.terminals.remove(index);
-        let listed = matches!(live.running, Process::Started(_));
-        live.running.send(EngineCommand::Close);
-        if listed {
-            self.announce(&mut hub, owner);
-        }
-        drop(hub);
-        // Closed on purpose: its program is not to come back.
+        running.send(EngineCommand::Close);
+        Ok(())
+    }
+
+    fn thread_ended(&self, id: &str) {
+        let _ = self.release(id, None, false);
+    }
+
+    fn release(
+        &self,
+        id: &str,
+        owner: Option<&TerminalOwner>,
+        forget_resume: bool,
+    ) -> Option<Process> {
+        let running = {
+            let mut hub = self.lock();
+            let index = hub.terminals.iter().position(|live| {
+                live.entry.id == id && owner.is_none_or(|owner| &live.owner == owner)
+            })?;
+            let live = hub.terminals.remove(index);
+            let owner = live.owner.clone();
+            let listed = matches!(live.running, Process::Started(_));
+            if listed {
+                self.announce(&mut hub, &owner);
+            }
+            live.running
+        };
         if let Some(resume) = &self.resume {
             let _writing = resume.writing();
-            resume.forget(id);
+            let forget = forget_resume || !resume.frozen.load(Ordering::Acquire);
+            if forget {
+                resume.forget(id);
+            }
         }
-        Ok(())
+        Some(running)
+    }
+
+    #[cfg(all(test, unix, feature = "terminals"))]
+    pub(super) fn fault(&self, owner: &TerminalOwner, id: &str) -> Result<(), TerminalError> {
+        self.with_terminal(owner, id, |live| {
+            live.running.send(EngineCommand::Fault);
+            Ok(())
+        })
+    }
+
+    #[cfg(all(test, unix, feature = "terminals"))]
+    pub(super) fn fail_drive(&self, owner: &TerminalOwner, id: &str) -> Result<(), TerminalError> {
+        self.with_terminal(owner, id, |live| {
+            live.running.send(EngineCommand::Fail);
+            Ok(())
+        })
     }
 
     /// The person's own name for `id`; every list shows it from now on.

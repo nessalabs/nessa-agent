@@ -26,6 +26,8 @@ impl RunningTerminal for FakeRunning {
                 format!("history {} {start} {count}", key.view)
             }
             EngineCommand::Close => "close".to_owned(),
+            EngineCommand::Fault => "fault".to_owned(),
+            EngineCommand::Fail => "fail".to_owned(),
         };
         self.0 .0.lock().unwrap().push(line);
     }
@@ -734,4 +736,37 @@ fn a_terminal_ending_as_the_gateway_freezes_keeps_its_record() {
     let (hub, events) = kept_and_reported(store.clone());
     across_a_freeze(&hub, move || events.exited("t_kept", Some(0), None));
     assert_eq!(store.saved().len(), 1);
+}
+
+#[test]
+fn a_thread_ending_while_the_gateway_is_frozen_keeps_the_record_and_drops_the_row() {
+    let store = Arc::new(MemoryResumeStore::default());
+    let (hub, events) = kept_and_reported(store.clone());
+    across_a_freeze(&hub, move || events.thread_ended("t_kept"));
+    assert_eq!(store.saved().len(), 1);
+    assert!(hub
+        .list(&owner("ana"))
+        .iter()
+        .all(|entry| entry.id != "t_kept"));
+}
+
+#[test]
+fn a_thread_ending_forgets_a_kept_program_and_drops_the_row() {
+    let store = Arc::new(MemoryResumeStore::default());
+    let (hub, events) = kept_and_reported(store.clone());
+    events.thread_ended("t_kept");
+    assert!(store.saved().is_empty());
+    assert!(hub
+        .list(&owner("ana"))
+        .iter()
+        .all(|entry| entry.id != "t_kept"));
+}
+
+#[test]
+fn closing_while_the_gateway_is_frozen_still_forgets_the_record() {
+    let store = Arc::new(MemoryResumeStore::default());
+    let (hub, _) = kept_and_reported(store.clone());
+    hub.mark_frozen();
+    hub.close(&owner("ana"), "t_kept").unwrap();
+    assert!(store.saved().is_empty());
 }
