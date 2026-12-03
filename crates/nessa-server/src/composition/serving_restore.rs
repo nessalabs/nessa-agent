@@ -134,13 +134,14 @@ pub(crate) fn bind_restored_owner(
         .map_err(|error| error.to_string())?;
     transaction
         .execute(
-            "INSERT OR IGNORE INTO catalogue_owners (organization, owner, head) VALUES (?1, ?2, ?3)",
+            "INSERT OR IGNORE INTO catalogue_owners (organization_id, owner_kind, owner_id, head)
+             VALUES (?1, 'person', ?2, ?3)",
             params![organization, owner, head],
         )
         .map_err(|error| error.to_string())?;
     transaction
         .execute(
-            "UPDATE conversations SET organization = ?1, owner = ?2",
+            "UPDATE conversations SET organization_id = ?1, owner_kind = 'person', owner_id = ?2",
             params![organization, owner],
         )
         .map_err(|error| error.to_string())?;
@@ -154,13 +155,15 @@ pub(crate) fn bind_restored_owner(
         .map_err(|error| error.to_string())?;
     transaction
         .execute(
-            "DELETE FROM catalogue_owners WHERE organization != ?1 OR owner != ?2",
+            "DELETE FROM catalogue_owners
+             WHERE organization_id != ?1 OR owner_kind != 'person' OR owner_id != ?2",
             params![organization, owner],
         )
         .map_err(|error| error.to_string())?;
     transaction
         .execute(
-            "UPDATE catalogue_owners SET head = ?3 WHERE organization = ?1 AND owner = ?2",
+            "UPDATE catalogue_owners SET head = ?3
+             WHERE organization_id = ?1 AND owner_kind = 'person' AND owner_id = ?2",
             params![organization, owner, head],
         )
         .map_err(|error| error.to_string())?;
@@ -509,7 +512,8 @@ fn write_metadata(path: &Path, live: &Path) -> Result<(), String> {
         rows.push(MetadataRow {
             id: fence.id.clone(),
             organization: "restored".into(),
-            owner: "restored".into(),
+            owner_kind: "person".into(),
+            owner_id: "restored".into(),
             agent: "restored".into(),
             model: "restored".into(),
             approval_mode: "ask".into(),
@@ -535,7 +539,8 @@ fn write_metadata(path: &Path, live: &Path) -> Result<(), String> {
             rows.push(MetadataRow {
                 id,
                 organization: "restored".into(),
-                owner: "restored".into(),
+                owner_kind: "person".into(),
+                owner_id: "restored".into(),
                 agent: "restored".into(),
                 model: "restored".into(),
                 approval_mode: "ask".into(),
@@ -553,18 +558,23 @@ fn write_metadata(path: &Path, live: &Path) -> Result<(), String> {
     let transaction = connection
         .unchecked_transaction()
         .map_err(|error| error.to_string())?;
-    let mut owner_heads = BTreeMap::<(String, String), i64>::new();
+    let mut owner_heads = BTreeMap::<(String, String, String), i64>::new();
     for row in &rows {
         let head = owner_heads
-            .entry((row.organization.clone(), row.owner.clone()))
+            .entry((
+                row.organization.clone(),
+                row.owner_kind.clone(),
+                row.owner_id.clone(),
+            ))
             .or_insert(0);
         *head = (*head).max(row.change_revision);
     }
-    for ((organization, owner), head) in &owner_heads {
+    for ((organization, owner_kind, owner_id), head) in &owner_heads {
         transaction
             .execute(
-                "INSERT OR IGNORE INTO catalogue_owners (organization, owner, head) VALUES (?1, ?2, ?3)",
-                params![organization, owner, head],
+                "INSERT OR IGNORE INTO catalogue_owners (organization_id, owner_kind, owner_id, head)
+                 VALUES (?1, ?2, ?3, ?4)",
+                params![organization, owner_kind, owner_id, head],
             )
             .map_err(|error| error.to_string())?;
     }
@@ -580,14 +590,15 @@ fn write_metadata(path: &Path, live: &Path) -> Result<(), String> {
         transaction
             .execute(
                 "INSERT OR IGNORE INTO conversations (
-                    id, organization, owner, creator_surface, creation_action,
+                    id, organization_id, owner_kind, owner_id, creator_surface, creation_action,
                     creation_requested_at_ms, agent, model, approval_mode,
                     creation_revision, change_revision, app_namespace
-                 ) VALUES (?1, ?2, ?3, 'restore', 'backup.restore.accept', 0, ?4, ?5, ?6, ?7, ?8, ?9)",
+                 ) VALUES (?1, ?2, ?3, ?4, 'restore', 'backup.restore.accept', 0, ?5, ?6, ?7, ?8, ?9, ?10)",
                 params![
                     row.id,
                     row.organization,
-                    row.owner,
+                    row.owner_kind,
+                    row.owner_id,
                     row.agent,
                     row.model,
                     row.approval_mode,
@@ -629,7 +640,7 @@ fn write_metadata(path: &Path, live: &Path) -> Result<(), String> {
                     params![
                         row.id,
                         row.organization,
-                        row.owner,
+                        row.owner_id,
                         provider_session,
                         provider_erasure,
                         erased
@@ -645,7 +656,8 @@ fn write_metadata(path: &Path, live: &Path) -> Result<(), String> {
 struct MetadataRow {
     id: String,
     organization: String,
-    owner: String,
+    owner_kind: String,
+    owner_id: String,
     agent: String,
     model: String,
     approval_mode: String,
@@ -671,7 +683,8 @@ struct DeletionFenceRow {
 
 struct ConversationFields {
     organization: String,
-    owner: String,
+    owner_kind: String,
+    owner_id: String,
     agent: String,
     model: String,
     approval_mode: String,
@@ -750,7 +763,8 @@ fn metadata_rows(live: &Path) -> Result<RestoredMetadata, String> {
             MetadataRow {
                 id,
                 organization: conversation.organization,
-                owner: conversation.owner,
+                owner_kind: conversation.owner_kind,
+                owner_id: conversation.owner_id,
                 agent: conversation.agent,
                 model: conversation.model,
                 approval_mode: conversation.approval_mode,
@@ -842,8 +856,12 @@ fn conversation_fields(value: &serde_json::Value) -> Option<ConversationFields> 
         Some(raw) => AppNamespace::parse(raw.as_str()?).ok()?,
     };
     Some(ConversationFields {
-        organization: text(value, "organization")?,
-        owner: text(value, "owner")?,
+        organization: text(value, "organizationId")?,
+        owner_kind: match value.get("owner")?.get("kind")?.as_str()? {
+            kind @ ("person" | "group") => kind.to_owned(),
+            _ => return None,
+        },
+        owner_id: text(value.get("owner")?, "id")?,
         agent: text(value, "agent")?,
         model: text(value, "model").unwrap_or_else(|| "restored".into()),
         approval_mode: match text(value, "approvalMode").as_deref() {
@@ -996,8 +1014,8 @@ mod tests {
 
     fn exported(app_namespace: Option<&str>) -> serde_json::Value {
         let mut value = json!({
-            "organization": "org",
-            "owner": "alice",
+            "organizationId": "org",
+            "owner": {"kind": "person", "id": "alice"},
             "agent": "claude",
             "model": "test-model",
             "approvalMode": "ask",
@@ -1026,8 +1044,8 @@ mod tests {
     fn conversation_fields_skip_an_invalid_app_namespace() {
         assert!(conversation_fields(&exported(Some("Invalid Uppercase"))).is_none());
         assert!(conversation_fields(&json!({
-            "organization": "org",
-            "owner": "alice",
+            "organizationId": "org",
+            "owner": {"kind": "person", "id": "alice"},
             "agent": "claude",
             "appNamespace": 7,
         }))

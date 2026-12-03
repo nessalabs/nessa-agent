@@ -29,7 +29,7 @@ use crate::domain::{
     Channel, ChannelFolder, ChannelId, ChannelParts, ChannelPath, ChannelPlace, ChannelRequest,
     ChannelResources, ChannelTwin, DefaultCoordinator, PlaceBox, MAX_CHANNELS_PER_OWNER,
 };
-use nessa_auth::domain::{OrganizationId, PrincipalId};
+use nessa_auth::domain::{OrganizationId, Owner, PrincipalId};
 use nessa_protocol::conversation::domain::{ConversationApprovalMode, ConversationId};
 use sha2::{Digest, Sha256};
 use std::{collections::HashMap, path::PathBuf, sync::Arc};
@@ -42,16 +42,11 @@ pub trait ChannelStore: Send + Sync {
     /// The channel `owner` made under `request_id`, if any.
     fn by_request(
         &self,
-        organization: &OrganizationId,
-        owner: &PrincipalId,
+        owner: &Owner,
         request_id: &str,
     ) -> ConversationFuture<'_, Option<Channel>>;
     /// `owner`'s channels, in the order they were made.
-    fn list(
-        &self,
-        organization: &OrganizationId,
-        owner: &PrincipalId,
-    ) -> ConversationFuture<'_, Vec<Channel>>;
+    fn list(&self, owner: &Owner) -> ConversationFuture<'_, Vec<Channel>>;
     /// One channel by its id.
     fn get(&self, id: &ChannelId) -> ConversationFuture<'_, Option<Channel>>;
     /// Put `conversation` in `channel` for its whole life. Repeating the same
@@ -103,19 +98,16 @@ pub trait ChannelStore: Send + Sync {
     ) -> ConversationFuture<'_, Option<(OrganizationId, PrincipalId)>>;
     fn channel_place(
         &self,
-        organization: &OrganizationId,
-        owner: &PrincipalId,
+        owner: &Owner,
         channel: &ChannelId,
     ) -> ConversationFuture<'_, ChannelPlace>;
     fn channel_places(
         &self,
-        organization: &OrganizationId,
-        owner: &PrincipalId,
+        owner: &Owner,
     ) -> ConversationFuture<'_, HashMap<ChannelId, ChannelPlace>>;
     fn set_channel_place(
         &self,
-        organization: &OrganizationId,
-        owner: &PrincipalId,
+        owner: &Owner,
         channel: &ChannelId,
         expected_version: u64,
         home: Option<ChannelTwin>,
@@ -326,14 +318,16 @@ pub struct ChannelBinding {
     home_boxes: std::sync::OnceLock<Arc<dyn HomeBoxes>>,
 }
 
-/// A channel id made from who asked and their request id, so a retried
-/// creation names the same channel, and the same folder, every time.
-fn channel_id_for(caller: &ConversationCaller, request_id: &str) -> ChannelId {
+/// A channel id made from its owner, the owner's kind included, and the
+/// request id, so a retried creation names the same channel, and the same
+/// folder, every time.
+fn channel_id_for(owner: &Owner, request_id: &str) -> ChannelId {
     let mut digest = Sha256::new();
     digest.update(b"nessa.channel.create\0");
     for part in [
-        caller.organization_id.as_str(),
-        caller.principal_id.as_str(),
+        owner.organization().as_str(),
+        owner.subject().kind(),
+        owner.subject().id(),
         request_id,
     ] {
         digest.update((part.len() as u64).to_be_bytes());
@@ -350,7 +344,7 @@ impl ConversationService {
     /// `request_id`, before it is made: a project's issue source is kept
     /// under it first (nessa-agent#1540).
     pub fn channel_id(caller: &ConversationCaller, request_id: &str) -> ChannelId {
-        channel_id_for(caller, request_id)
+        channel_id_for(&caller.owner(), request_id)
     }
 
     /// The channel `caller` already made under `request_id`, if any.
@@ -369,9 +363,7 @@ impl ConversationService {
             .get()
             .cloned()
             .ok_or(ChannelError::NotConfigured)?;
-        Ok(store
-            .by_request(&caller.organization_id, &caller.principal_id, request_id)
-            .await?)
+        Ok(store.by_request(&caller.owner(), request_id).await?)
     }
 }
 
@@ -453,8 +445,7 @@ impl ConversationService {
             &caller,
             AccessAction::ChannelCreate,
             AccessResource::Catalogue {
-                organization: &caller.organization_id,
-                owner: &caller.principal_id,
+                owner: &caller.owner(),
                 app_namespace: &nessa_auth::domain::AppNamespace::DEFAULT,
             },
         )?;
@@ -467,9 +458,7 @@ impl ConversationService {
         // A retry is answered from what was kept, even when what it named
         // has since changed: a file it attached may be gone, or its agent no
         // longer configured, and the channel was still made.
-        let kept = store
-            .by_request(&caller.organization_id, &caller.principal_id, &request_id)
-            .await?;
+        let kept = store.by_request(&caller.owner(), &request_id).await?;
         if kept.is_none()
             && !self
                 .inner
@@ -482,7 +471,7 @@ impl ConversationService {
         // Resolved before anything is compared or kept, so a retry naming a
         // folder by another spelling of the same place is the same request.
         // For a retry, a path that no longer resolves is compared as named.
-        let id = channel_id_for(&caller, &request_id);
+        let id = channel_id_for(&caller.owner(), &request_id);
         let checking = folders.clone();
         let asked = request.clone();
         let retry = kept.is_some();
@@ -525,10 +514,7 @@ impl ConversationService {
                 Err(ChannelError::RequestConflict)
             };
         }
-        let made = store
-            .list(&caller.organization_id, &caller.principal_id)
-            .await?
-            .len();
+        let made = store.list(&caller.owner()).await?.len();
         if made >= MAX_CHANNELS_PER_OWNER {
             return Err(ChannelError::LimitReached);
         }
@@ -549,8 +535,7 @@ impl ConversationService {
         };
         let channel = Channel::new(
             id,
-            caller.organization_id.clone(),
-            caller.principal_id.clone(),
+            caller.owner(),
             ChannelParts {
                 name: resolved.name.clone(),
                 folder,
@@ -587,16 +572,13 @@ impl ConversationService {
             caller,
             AccessAction::ChannelList,
             AccessResource::Catalogue {
-                organization: &caller.organization_id,
-                owner: &caller.principal_id,
+                owner: &caller.owner(),
                 app_namespace: &nessa_auth::domain::AppNamespace::DEFAULT,
             },
         )?;
         let (channels, coordinator, mut places) = match self.channel_store() {
             Some(store) => (
-                store
-                    .list(&caller.organization_id, &caller.principal_id)
-                    .await?,
+                store.list(&caller.owner()).await?,
                 match &self.inner.workspace {
                     Some(_) => Some(
                         store
@@ -605,9 +587,7 @@ impl ConversationService {
                     ),
                     None => None,
                 },
-                store
-                    .channel_places(&caller.organization_id, &caller.principal_id)
-                    .await?,
+                store.channel_places(&caller.owner()).await?,
             ),
             None => (Vec::new(), None, HashMap::new()),
         };
@@ -769,8 +749,7 @@ impl ConversationService {
             caller,
             AccessAction::ChannelSettings,
             AccessResource::Channel {
-                organization: &caller.organization_id,
-                owner: &caller.principal_id,
+                owner: &caller.owner(),
             },
         )?;
         let store = self.channel_store().ok_or(ChannelError::Forbidden)?;
@@ -783,7 +762,7 @@ impl ConversationService {
         let _switch = self.inner.channel_switches.lock().await;
         let current = store.default_coordinator(organization, owner).await?;
         let place = store
-            .channel_place(organization, owner, &ChannelId::default_channel())
+            .channel_place(&caller.owner(), &ChannelId::default_channel())
             .await?;
         if current.coordinator_on() == on {
             return Ok(DefaultChannel {
@@ -843,9 +822,7 @@ impl ConversationService {
 
     pub async fn channel_place(&self, channel: &Channel) -> Result<ChannelPlace, ChannelError> {
         match self.channel_store() {
-            Some(store) => Ok(store
-                .channel_place(channel.organization(), channel.owner(), channel.id())
-                .await?),
+            Some(store) => Ok(store.channel_place(channel.owner(), channel.id()).await?),
             None => Ok(ChannelPlace::here()),
         }
     }
@@ -870,8 +847,7 @@ impl ConversationService {
                 caller,
                 AccessAction::ChannelSettings,
                 AccessResource::Channel {
-                    organization: &caller.organization_id,
-                    owner: &caller.principal_id,
+                    owner: &caller.owner(),
                 },
             )?;
             None
@@ -891,12 +867,12 @@ impl ConversationService {
         if found.is_none() && self.inner.workspace.is_none() {
             return Err(ChannelError::NotConfigured);
         }
-        let (organization, owner) = match &found {
-            Some(found) => (found.organization().clone(), found.owner().clone()),
-            None => (caller.organization_id.clone(), caller.principal_id.clone()),
+        let owner = match &found {
+            Some(found) => found.owner().clone(),
+            None => caller.owner(),
         };
         let _switch = self.inner.channel_switches.lock().await;
-        let current = store.channel_place(&organization, &owner, id).await?;
+        let current = store.channel_place(&owner, id).await?;
         if current.version() != expected_version {
             return Err(ChannelError::PlaceChanged);
         }
@@ -925,7 +901,7 @@ impl ConversationService {
             .await
             .map_err(|_| ChannelError::Unavailable)?;
         let written = store
-            .set_channel_place(&organization, &owner, id, expected_version, home.clone())
+            .set_channel_place(&owner, id, expected_version, home.clone())
             .await;
         let place = match written {
             Ok(PlaceWrite::Written(place)) => place,
@@ -958,7 +934,11 @@ impl ConversationService {
                     .workspace
                     .clone()
                     .ok_or(ChannelError::NotConfigured)?,
-                coordinator: Some(store.default_coordinator(&organization, &owner).await?),
+                coordinator: Some(
+                    store
+                        .default_coordinator(&caller.organization_id, &caller.principal_id)
+                        .await?,
+                ),
                 place,
             })),
         }
@@ -1011,7 +991,6 @@ impl ConversationService {
             caller,
             action,
             AccessResource::Channel {
-                organization: found.organization(),
                 owner: found.owner(),
             },
         ) {

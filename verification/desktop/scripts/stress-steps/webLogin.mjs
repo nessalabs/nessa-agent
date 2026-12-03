@@ -1,16 +1,18 @@
 import { STRESS } from "../../../../scripts/mcp-test-server/scenarios/stress.mjs"
+import { spawnSync } from "node:child_process"
 import { request } from "node:http"
 import { join } from "node:path"
 import { log } from "../lib/cli.mjs"
 import { waitFor } from "../lib/gateway-stack.mjs"
-import { composerControls, css } from "../lib/selectors.mjs"
+import { composerControls, css, keys } from "../lib/selectors.mjs"
+import { selectedStressConversation } from "../lib/stress-conversation.mjs"
 import { prompt } from "../lib/stress-shared.mjs"
 
 /** How many times the plan runs this step, and where (`lib/stress-plan.mjs`). */
 export const plan = {
   knob: "webLogins",
   default: 1,
-  what: "times two fresh browsers open the window the gateway serves at its own address, each with its own one-time login code: each signs in once and its code is spent, the cookie is named for the port and bound to the page, a foreign Host is refused, a chat started in the first browser is in the second, and revoking a browser's credential ends only its session",
+  what: "times two fresh browsers open the window the gateway serves at its own address, the first from the link `nessa web link` prints and the second from a code the desktop window mints, each with its own one-time login code: each signs in once and its code is spent, the cookie is named for the port and bound to the page, a foreign Host is refused, a chat started in the first browser is in the second and in the desktop window, since a browser acts as the desktop window's principal, and revoking a browser's credential ends only its session",
   shuffled: 690,
 }
 
@@ -52,10 +54,37 @@ const sessionRows = (page) =>
     .locator(`${css.sessionList} [data-session-row]`)
     .evaluateAll((rows) => rows.map((row) => row.getAttribute("data-session-row")))
 
-async function signIn(run, context, gateway, failures, which) {
-  const minted = await run.client.credentials.loginCode()
+function cliLink(run, failures) {
+  const stack = run.stack.gateway
+  const printed = spawnSync(
+    stack.executable,
+    ["web", "link", "--credential-file", stack.token],
+    { env: stack.environment, encoding: "utf8", timeout: 30_000 },
+  )
+  const link = printed.stdout.trim()
+  if (
+    printed.status !== 0 ||
+    !new RegExp(`^${stack.url}/#login=[0-9a-f]{64}$`).test(link)
+  ) {
+    failures.push(
+      `nessa web link printed ${JSON.stringify(link)} (${printed.stderr.trim()})`,
+    )
+    return undefined
+  }
+  return link
+}
+
+const credentialIds = async (run) =>
+  (await run.client.credentials.list()).credentials.map((each) => each.id)
+
+async function signIn(run, context, gateway, failures, which, link) {
+  const before = await credentialIds(run)
+  const minted = link
+    ? { code: new URL(link).hash.replace("#login=", "") }
+    : await run.client.credentials.loginCode()
+  const target = link ?? `${gateway.origin}/#login=${minted.code}`
   const page = await context.newPage()
-  const served = await page.goto(`${gateway.origin}/#login=${minted.code}`, {
+  const served = await page.goto(target, {
     waitUntil: "domcontentloaded",
     timeout: 60_000,
   })
@@ -89,7 +118,12 @@ async function signIn(run, context, gateway, failures, which) {
     failures.push(`the ${which} browser's session cookie is ${JSON.stringify(cookie)}`)
   if ((await browserPost(page, "/browser/claim", { code: minted.code })) !== 401)
     failures.push(`the ${which} browser's spent login code signed in again`)
-  return { page, credentialId: minted.credentialId }
+  const added = (await credentialIds(run)).filter((id) => !before.includes(id))
+  if (minted.credentialId !== undefined && added.join() !== minted.credentialId)
+    failures.push(`the ${which} browser's sign-in added credentials ${added}`)
+  if (added.length !== 1)
+    failures.push(`the ${which} browser's sign-in added ${added.length} credentials`)
+  return { page, credentialId: added[0] }
 }
 
 export default async function webLoginStep(run, step, failures) {
@@ -100,24 +134,25 @@ export default async function webLoginStep(run, step, failures) {
     failures.push("the served window at localhost was not sent to 127.0.0.1")
   const browser = run.page.context().browser()
   const viewport = run.page.viewportSize()
+  const userAgent = await run.page.evaluate(() => navigator.userAgent)
   const contexts = []
   try {
-    contexts.push(await browser.newContext({ viewport }))
-    const first = await signIn(run, contexts[0], gateway, failures, "first")
+    contexts.push(await browser.newContext({ viewport, userAgent }))
+    const link = cliLink(run, failures)
+    if (!link) return
+    const first = await signIn(run, contexts[0], gateway, failures, "first", link)
     if (failures.length) return
-    const before = new Set(await sessionRows(first.page))
-    await first.page
-      .locator(css.composer)
-      .first()
-      .fill(prompt(run, STRESS.reply, step, " web"))
-    await first.page
-      .getByRole(...composerControls.send)
-      .first()
-      .click({ timeout: 10_000 })
-    const started = await waitFor(async () => {
-      const made = (await sessionRows(first.page)).filter((id) => !before.has(id))
-      return made.length === 1 ? made[0] : undefined
-    }, 30_000)
+    const text = prompt(run, STRESS.reply, step, " web")
+    await first.page.keyboard.press(keys.newSession)
+    const home = first.page.locator(`${css.focusedPane} ${css.paneHome}`)
+    await home.locator(css.field).waitFor({ timeout: 15_000 })
+    await home.locator(css.field).fill(text)
+    await home.getByRole(...composerControls.send).click({ timeout: 10_000 })
+    const started = await waitFor(
+      () => selectedStressConversation(first.page, text),
+      30_000,
+    )
+    if (started) run.checked.push(started)
     if (
       (await first.page.evaluate(async () => (await fetch("/output.html")).status)) !==
       200
@@ -127,13 +162,19 @@ export default async function webLoginStep(run, step, failures) {
       failures.push("the first browser's message started no chat in its list")
       return
     }
-    contexts.push(await browser.newContext({ viewport }))
+    contexts.push(await browser.newContext({ viewport, userAgent }))
     const second = await signIn(run, contexts[1], gateway, failures, "second")
     const shared = await waitFor(
       async () => (await sessionRows(second.page)).includes(started),
       30_000,
     )
     if (!shared) failures.push("a chat the first browser started is not in the second")
+    const desktop = await waitFor(
+      async () => (await sessionRows(run.page)).includes(started),
+      30_000,
+    )
+    if (!desktop)
+      failures.push("a chat the first browser started is not in the desktop window")
     if (run.evidence)
       await second.page
         .screenshot({

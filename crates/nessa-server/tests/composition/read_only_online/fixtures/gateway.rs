@@ -599,8 +599,10 @@ async fn gateway_child() {
                 .create(
                     Conversation::new(
                         id,
-                        OrganizationId::new(setup.organization.clone()).unwrap(),
-                        PrincipalId::new(setup.owner.clone()).unwrap(),
+                        nessa_auth::domain::Owner::person(
+                            OrganizationId::new(setup.organization.clone()).unwrap(),
+                            PrincipalId::new(setup.owner.clone()).unwrap(),
+                        ),
                         "setup".into(),
                         uuid(),
                         SystemClock.unix_milliseconds(),

@@ -10,7 +10,8 @@ just start
 
 `just start` and `just server` run `nessa server --provision-local`. Before
 binding the port, that creates what the local namespace is missing: the
-credential registry and an owner credential at `<root>/owner.token` if there is
+credential registry and an owner credential at `auth/surfaces/nessa-cli.token`
+(where `nessa call` and `nessa web link` read it) if there is
 no registry, and the panel's own credential at
 `auth/surfaces/nessa-panel.token` if that file is absent. Both checks are
 guards. An existing registry is never re-initialized and an existing surface

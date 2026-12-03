@@ -212,6 +212,9 @@ impl ConversationService {
         let Some(parent) = load_conversation(self.inner.metadata.as_ref(), &parent).await? else {
             return Ok(None);
         };
+        let Some(person) = parent.owner_person() else {
+            return Ok(None);
+        };
         let storage = self.commands().ok_or(ConversationError::Unavailable)?;
         let failure = |error| match error {
             CreationStorageError::Storage(error) => ConversationError::from(error),
@@ -220,7 +223,7 @@ impl ConversationService {
             | CreationStorageError::UnsupportedObservation => ConversationError::Unavailable,
         };
         for observed in storage
-            .creations(parent.owner().as_str().into())
+            .creations(person.as_str().into())
             .await
             .map_err(failure)?
         {
@@ -234,12 +237,8 @@ impl ConversationService {
             {
                 continue;
             }
-            let caller = ConversationCaller {
-                organization_id: parent.organization().clone(),
-                principal_id: parent.owner().clone(),
-                surface_id: actor.surface_id().into(),
-                action_id: actor.request_id().into(),
-            };
+            let caller =
+                ConversationCaller::owner_of(&parent, actor.surface_id(), actor.request_id())?;
             if observed.binding() != &child_binding(id, &caller, &binding.task_digest)? {
                 continue;
             }

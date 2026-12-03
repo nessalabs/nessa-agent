@@ -93,8 +93,7 @@ async fn gateway_child() {
             .create(
                 Conversation::new(
                     conversation,
-                    OrganizationId::new("organization").unwrap(),
-                    PrincipalId::new("principal").unwrap(),
+                    nessa_auth::domain::Owner::person(OrganizationId::new("organization").unwrap(), PrincipalId::new("principal").unwrap()),
                     "panel".into(),
                     "create".into(),
                     1,

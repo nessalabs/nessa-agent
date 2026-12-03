@@ -174,7 +174,7 @@ fn write_metadata(
     drop(nessa_local_database::open(grants, &grants_schema).map_err(|error| error.to_string())?);
     connection
         .execute(
-            "INSERT INTO catalogue_owners(organization, owner, head) VALUES ('restored', 'restored', 1)",
+            "INSERT INTO catalogue_owners(organization_id, owner_kind, owner_id, head) VALUES ('restored', 'person', 'restored', 1)",
             [],
         )
         .map_err(|error| error.to_string())?;
@@ -186,10 +186,10 @@ fn write_metadata(
         connection
             .execute(
                 "INSERT INTO conversations(
-                    id, organization, owner, creator_surface, creation_action,
+                    id, organization_id, owner_kind, owner_id, creator_surface, creation_action,
                     creation_requested_at_ms, agent, model, approval_mode,
                     creation_revision, change_revision
-                 ) VALUES (?1, 'restored', 'restored', 'stress', 'restore', 1, 'claude', 'claude-sonnet-5', 'ask', 1, 1)",
+                 ) VALUES (?1, 'restored', 'person', 'restored', 'stress', 'restore', 1, 'claude', 'claude-sonnet-5', 'ask', 1, 1)",
                 params![conversation.id],
             )
             .map_err(|error| error.to_string())?;

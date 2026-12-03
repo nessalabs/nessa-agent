@@ -16,8 +16,8 @@ permit (
     resource is NessaConversation::Conversation
 )
 when {
+    principal in resource.owner &&
     principal.organization == resource.organization &&
-    principal.id == resource.owner &&
     principal.appNamespace == resource.appNamespace &&
     !resource.deleted &&
     context has target &&
@@ -39,8 +39,8 @@ permit (
     resource is NessaConversation::Conversation
 )
 when {
+    principal in resource.owner &&
     principal.organization == resource.organization &&
-    principal.id == resource.owner &&
     principal.appNamespace == resource.appNamespace
 };
 
@@ -52,7 +52,7 @@ permit (
     resource is NessaConversation::Conversation
 )
 when {
+    principal in resource.owner &&
     principal.organization == resource.organization &&
-    principal.id == resource.owner &&
     principal.appNamespace == resource.appNamespace
 };

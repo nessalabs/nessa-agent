@@ -300,6 +300,8 @@ pub(super) enum ChangeUndo {
     NoteRetired(usize),
     /// A handoff appended; a switch also carries what it replaced.
     Handoff(Option<Box<SwitchUndo>>),
+    /// The plan a newer one replaced.
+    Plan(Option<super::PlanRecord>),
 }
 
 /// What a switch replaced in the snapshot's header.
@@ -565,6 +567,7 @@ impl continuation::Continuation {
                     artifacts: Vec::new(),
                     notes: Vec::new(),
                     handoffs: Vec::new(),
+                    plan: None,
                     unreleased: Vec::new(),
                 });
             }
@@ -1128,6 +1131,13 @@ impl continuation::Continuation {
                 snapshot.handoffs.push(record.clone());
                 undo.push(ChangeUndo::Handoff(replaced));
             }
+            SessionChange::Plan(record) => {
+                let snapshot = candidate
+                    .as_mut()
+                    .ok_or_else(|| corrupt("plan record precedes session open"))?;
+                super::plans::admit_saved(snapshot, record)?;
+                undo.push(ChangeUndo::Plan(snapshot.plan.replace(record.clone())));
+            }
         }
 
         Ok(())
@@ -1382,6 +1392,9 @@ impl continuation::Continuation {
             }
             ChangeUndo::NoteRetired(index) => {
                 self.snapshot.as_mut().expect("open").notes[index].retired = None;
+            }
+            ChangeUndo::Plan(previous) => {
+                self.snapshot.as_mut().expect("open").plan = previous;
             }
             ChangeUndo::Handoff(replaced) => {
                 let snapshot = self.snapshot.as_mut().expect("open");

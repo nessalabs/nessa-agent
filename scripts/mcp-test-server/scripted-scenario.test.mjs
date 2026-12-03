@@ -248,6 +248,20 @@ test("usage-limit is terminal and accepts no invented provider fields", () => {
     assert.throws(() => parseScenario({ turns: [{ steps }] }))
 })
 
+test("an end may carry the prompt result's token counts, and only whole ones", async () => {
+  const usage = { inputTokens: 120, outputTokens: 30, cachedReadTokens: 64 }
+  const { turns } = parseScenario({ turns: [{ steps: [{ do: "end", usage }] }] })
+  assert.deepEqual(turns[0].steps, [{ do: "end", usage }])
+  assert.deepEqual(await runSteps(turns[0].steps, { cancelled: () => false }), {
+    stopReason: "end_turn",
+    usage,
+  })
+  for (const bad of [{}, { inputTokens: -1 }, { inputTokens: 1.5 }, { used: 4 }, "120"])
+    assert.throws(() =>
+      parseScenario({ turns: [{ steps: [{ do: "end", usage: bad }] }] }),
+    )
+})
+
 test("parse rejects a scenario that is not a non-empty turn list", () => {
   for (const value of [
     {},

@@ -26,8 +26,7 @@ fn paired_list_catalogue_admission_matches_its_device_and_scope() {
     let org = organization("org");
     let owner = principal("owner");
     let resource = AccessResource::Catalogue {
-        organization: &org,
-        owner: &owner,
+        owner: &nessa_auth::domain::Owner::person(org.clone(), owner.clone()),
         app_namespace: &nessa_auth::domain::AppNamespace::DEFAULT,
     };
     for (org, binding_owner) in PEOPLE {
@@ -116,8 +115,7 @@ fn principal(name: &str) -> PrincipalId {
 fn conversation(org: &str, owner: &str, deleted: bool) -> Conversation {
     let live = Conversation::new(
         ConversationId::new("00000000-0000-4000-8000-000000000001").unwrap(),
-        organization(org),
-        principal(owner),
+        nessa_auth::domain::Owner::person(organization(org), principal(owner)),
         "panel".into(),
         "create".into(),
         1,
@@ -264,13 +262,11 @@ fn the_checked_in_bundle_validates_and_names_every_action() {
             | AccessAction::ChannelCreate
             | AccessAction::ChannelList
             | AccessAction::TerminalUse => AccessResource::Catalogue {
-                organization: &org,
-                owner: &owner,
+                owner: &nessa_auth::domain::Owner::person(org.clone(), owner.clone()),
                 app_namespace: &nessa_auth::domain::AppNamespace::DEFAULT,
             },
             AccessAction::ChannelUse | AccessAction::ChannelSettings => AccessResource::Channel {
-                organization: &org,
-                owner: &owner,
+                owner: &nessa_auth::domain::Owner::person(org.clone(), owner.clone()),
             },
             AccessAction::WorkspaceRead | AccessAction::WorkspaceControl => {
                 AccessResource::Workspace {
@@ -292,7 +288,8 @@ fn the_checked_in_bundle_validates_and_names_every_action() {
             | AccessAction::AskOwner
             | AccessAction::RequestAccess
             | AccessAction::CloseCreated
-            | AccessAction::PublishFile => AccessSubject::AgentTurn {
+            | AccessAction::PublishFile
+            | AccessAction::PlanWrite => AccessSubject::AgentTurn {
                 organization: &org,
                 principal: &owner,
                 owner_initiated: true,
@@ -616,8 +613,7 @@ fn owner_and_device_lists_ask_their_own_catalogue_policies() {
     let policy = policy();
     let (org, owner, other) = (organization("org"), principal("owner"), principal("other"));
     let catalogue = AccessResource::Catalogue {
-        organization: &org,
-        owner: &owner,
+        owner: &nessa_auth::domain::Owner::person(org.clone(), owner.clone()),
         app_namespace: &nessa_auth::domain::AppNamespace::DEFAULT,
     };
     let list = |principal: &PrincipalId| {
@@ -752,8 +748,7 @@ fn owner_channels_are_the_owners_own_and_nobody_elses() {
         (
             AccessAction::ChannelCreate,
             AccessResource::Catalogue {
-                organization: &org,
-                owner: &owner,
+                owner: &nessa_auth::domain::Owner::person(org.clone(), owner.clone()),
                 app_namespace: &nessa_auth::domain::AppNamespace::DEFAULT,
             },
             "owner.channel_create",
@@ -761,8 +756,7 @@ fn owner_channels_are_the_owners_own_and_nobody_elses() {
         (
             AccessAction::ChannelList,
             AccessResource::Catalogue {
-                organization: &org,
-                owner: &owner,
+                owner: &nessa_auth::domain::Owner::person(org.clone(), owner.clone()),
                 app_namespace: &nessa_auth::domain::AppNamespace::DEFAULT,
             },
             "owner.channel_list",
@@ -770,16 +764,14 @@ fn owner_channels_are_the_owners_own_and_nobody_elses() {
         (
             AccessAction::ChannelUse,
             AccessResource::Channel {
-                organization: &org,
-                owner: &owner,
+                owner: &nessa_auth::domain::Owner::person(org.clone(), owner.clone()),
             },
             "owner.channel_use",
         ),
         (
             AccessAction::ChannelSettings,
             AccessResource::Channel {
-                organization: &org,
-                owner: &owner,
+                owner: &nessa_auth::domain::Owner::person(org.clone(), owner.clone()),
             },
             "owner.channel_settings",
         ),
@@ -1097,8 +1089,7 @@ fn a_paired_reader_writes_nothing_else() {
             &policy,
             AccessAction::Write,
             AccessResource::Catalogue {
-                organization: &org,
-                owner: &owner,
+                owner: &nessa_auth::domain::Owner::person(org.clone(), owner.clone()),
                 app_namespace: &nessa_auth::domain::AppNamespace::DEFAULT,
             },
             &Paired {
@@ -1320,8 +1311,7 @@ fn paired_access_answers_its_truth_table() {
                     // No owner command no grant role names is ever a paired
                     // reader's.
                     let catalogue = AccessResource::Catalogue {
-                        organization: &borg,
-                        owner: &bowner,
+                        owner: &nessa_auth::domain::Owner::person(borg.clone(), bowner.clone()),
                         app_namespace: &nessa_auth::domain::AppNamespace::DEFAULT,
                     };
                     assert!(!allowed(&paired(
@@ -2110,8 +2100,7 @@ fn app_namespace_isolation_denies_cross_namespace_owner_actions() {
                 },
                 action,
                 resource: AccessResource::Catalogue {
-                    organization: &org,
-                    owner: &owner,
+                    owner: &nessa_auth::domain::Owner::person(org.clone(), owner.clone()),
                     app_namespace: cat_ns,
                 },
                 held: None,
@@ -2246,6 +2235,52 @@ fn changes_are_the_owners_and_the_owners_agents_and_nobody_elses() {
     }
 }
 
+/// The plan is written by any turn of the owner's agent in the owner's live
+/// conversation, and by nobody else: not a person, not a paired reader, not
+/// another owner's turn, not in a deleted conversation.
+#[test]
+fn only_the_owners_agent_writes_the_plan() {
+    let policy = policy();
+    let action = AccessAction::PlanWrite;
+    let live = conversation("org", "owner", false);
+    let deleted = conversation("org", "owner", true);
+    let (org, owner, someone) = (
+        organization("org"),
+        principal("owner"),
+        principal("someone"),
+    );
+    let turn = |principal, conversation: &Conversation, owner_initiated| {
+        policy.evaluate(&AccessAsk {
+            subject: AccessSubject::AgentTurn {
+                organization: &org,
+                principal,
+                owner_initiated,
+                conversation: "source",
+            },
+            action,
+            resource: on(conversation),
+            held: None,
+            request: RequestShape::default(),
+            target: None,
+        })
+    };
+    for owner_initiated in [true, false] {
+        assert_eq!(
+            allowed_by(&turn(&owner, &live, owner_initiated)),
+            Some(&["agent.plan_write".to_owned()][..])
+        );
+        assert!(!allowed(&turn(&owner, &deleted, owner_initiated)));
+        assert!(!allowed(&turn(&someone, &live, owner_initiated)));
+    }
+    assert!(!allowed(&person(&policy, action, &live, "org", "owner")));
+    assert!(!allowed(&paired(
+        &policy,
+        action,
+        on(&live),
+        &Paired::default()
+    )));
+}
+
 #[test]
 fn a_turn_publishes_a_file_only_to_its_owners_live_conversation() {
     let policy = policy();
@@ -2284,4 +2319,87 @@ fn a_turn_publishes_a_file_only_to_its_owners_live_conversation() {
     assert!(matches!(ask(&org, &others, true), AccessDecision::Deny(_)));
     let deleted = conversation("org", "owner", true);
     assert!(matches!(ask(&org, &deleted, true), AccessDecision::Deny(_)));
+}
+
+/// Enterprise piece 1, phase 2: content is keyed by an owner, a person or a
+/// group. Every content action, for every subject a person or a paired
+/// reader can be, on every resource shape, in every combination of whose
+/// it is: a yes only ever reaches a person's own content in their own
+/// organization (or a paired reader of that person), and a group's content
+/// is refused to everyone, because no person is a member of a group yet.
+#[test]
+fn content_is_allowed_only_to_its_person_owner_and_never_to_a_group_yet() {
+    use nessa_auth::domain::{AppNamespace, GroupId, Owner, OwnerRef};
+    let policy = policy();
+    let me = principal("owner");
+    let home = organization("org");
+    let owners = [
+        Owner::person(home.clone(), me.clone()),
+        Owner::person(home.clone(), principal("other")),
+        Owner::person(organization("elsewhere"), me.clone()),
+        Owner::new(
+            home.clone(),
+            OwnerRef::Group(GroupId::new("owner").unwrap()),
+        ),
+        Owner::new(home.clone(), OwnerRef::Group(GroupId::new("team").unwrap())),
+    ];
+    let held = [None, Some(Capabilities::read())];
+    let mut asked = 0;
+    for owner in &owners {
+        let resources = [
+            AccessResource::Catalogue {
+                owner,
+                app_namespace: &AppNamespace::DEFAULT,
+            },
+            AccessResource::Channel { owner },
+            AccessResource::Conversation {
+                owner,
+                app_namespace: &AppNamespace::DEFAULT,
+                deleted: false,
+                created_by: None,
+            },
+            AccessResource::Conversation {
+                owner,
+                app_namespace: &AppNamespace::DEFAULT,
+                deleted: true,
+                created_by: None,
+            },
+        ];
+        let mine = owner.organization() == &home && owner.subject().as_person() == Some(&me);
+        for resource in resources {
+            for action in AccessAction::ALL {
+                for held in held {
+                    let subjects = [
+                        AccessSubject::Person {
+                            organization: &home,
+                            principal: &me,
+                            app_namespace: &AppNamespace::DEFAULT,
+                        },
+                        AccessSubject::PairedReader {
+                            organization: &home,
+                            signed_in_as: &me,
+                            binding_owner: &me,
+                            receiver: "receiver-1",
+                        },
+                    ];
+                    for subject in subjects {
+                        asked += 1;
+                        let decision = policy.evaluate(&AccessAsk {
+                            subject,
+                            action,
+                            resource,
+                            held,
+                            request: RequestShape::default(),
+                            target: None,
+                        });
+                        assert!(
+                            !allowed(&decision) || mine,
+                            "{action:?} on {owner:?} was allowed: {decision:?}"
+                        );
+                    }
+                }
+            }
+        }
+    }
+    assert_eq!(asked, owners.len() * 4 * AccessAction::ALL.len() * 2 * 2);
 }

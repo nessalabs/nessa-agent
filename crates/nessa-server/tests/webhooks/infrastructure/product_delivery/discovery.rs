@@ -22,8 +22,10 @@ async fn discovery_overflow_keeps_shared_commands_and_healthy_sibling_available(
             .create(
                 Conversation::new(
                     id.clone(),
-                    OrganizationId::new("org").unwrap(),
-                    PrincipalId::new("owner").unwrap(),
+                    nessa_auth::domain::Owner::person(
+                        OrganizationId::new("org").unwrap(),
+                        PrincipalId::new("owner").unwrap(),
+                    ),
                     "synthetic".into(),
                     format!("overflow-create-{n}"),
                     1,

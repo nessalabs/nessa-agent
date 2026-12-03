@@ -145,6 +145,7 @@ invocations: [
                     failure: None,
                     session_state: Usable,
                 },
+                usage: None,
             },
         ),
         local_cancellation: None,
@@ -192,7 +193,7 @@ queue_history: [
 
 ### audit
 == creation/conversation-created-0b7d3c1e-5a4f-4e2b-9c8d-7f6a5b4c3d2e.json
-{"recordId":"conversation-created-0b7d3c1e-5a4f-4e2b-9c8d-7f6a5b4c3d2e","kind":"conversation_creation_acknowledged","target":{"conversationId":"0b7d3c1e-5a4f-4e2b-9c8d-7f6a5b4c3d2e","organizationId":"org","ownerId":"person"},"transition":{"before":"absent","after":"owned"},"cause":"caller_requested","initiator":{"principalId":"person","surfaceId":"desktop"},"correlationId":"create","requestedAtMs":1700000000123,"observedAtMs":1700000000123}
+{"recordId":"conversation-created-0b7d3c1e-5a4f-4e2b-9c8d-7f6a5b4c3d2e","kind":"conversation_creation_acknowledged","target":{"conversationId":"0b7d3c1e-5a4f-4e2b-9c8d-7f6a5b4c3d2e","organizationId":"org","owner":{"kind":"person","id":"person"}},"transition":{"before":"absent","after":"owned"},"cause":"caller_requested","initiator":{"principalId":"person","surfaceId":"desktop"},"correlationId":"create","requestedAtMs":1700000000123,"observedAtMs":1700000000123}
 
 == execution/00000000
 {"recordId":"<uuid-1>","writerId":"<uuid-2>","sequence":0,"observedAtMs":1700000000123,"record":{"kind":"attachment_transition","sessionId":"0b7d3c1e-5a4f-4e2b-9c8d-7f6a5b4c3d2e","generation":0,"before":"waiting","after":"starting","cause":{"kind":"started","attachmentCause":"initial"},"actor":{"principalId":"person","surfaceId":"desktop","requestId":"create"}}}

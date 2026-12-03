@@ -144,6 +144,20 @@ pub trait CredentialAdmin: Send + Sync {
     ) -> PortFuture<'a, RevokeCredentialOutcome, CredentialAdminError>;
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct IssueWindowRequest {
+    pub credential_id: String,
+    pub minter_credential_id: String,
+    pub lifetime_seconds: Option<u64>,
+}
+
+pub trait WindowCredentials: Send + Sync {
+    fn issue_window<'a>(
+        &'a self,
+        request: IssueWindowRequest,
+    ) -> PortFuture<'a, IssueCredentialOutcome, CredentialAdminError>;
+}
+
 /// Application-owned read side of credential audit evidence. The adapter that
 /// commits a transition is the one that answers for it; nothing is reconstructed.
 pub trait CredentialTransitionReader: Send + Sync {

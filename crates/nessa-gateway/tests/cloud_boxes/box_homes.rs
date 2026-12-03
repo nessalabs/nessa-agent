@@ -76,8 +76,7 @@ async fn a_box_that_is_a_home_is_not_deleted_and_only_a_held_box_becomes_one() {
         .create(
             Channel::new(
                 root.clone(),
-                caller().organization_id,
-                caller().principal_id,
+                nessa_auth::domain::Owner::person(caller().organization_id, caller().principal_id),
                 ChannelParts {
                     name: ChannelName::new("project").unwrap(),
                     folder: ChannelFolder {

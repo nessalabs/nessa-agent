@@ -1,6 +1,6 @@
 //! Bounded synchronous sync-engine reads over the authenticated metadata port.
 //! Product catalogue dispatch supplies the authenticated network boundary.
-//! This adapter accepts only a scope and caller already chosen by the host,
+//! This adapter accepts only a scope and owner already chosen by the host,
 //! and never opens a writer or provider.
 //!
 //! ```text
@@ -20,9 +20,9 @@
 
 use crate::application::{
     CatalogueDescriptor, CatalogueEntryAccess, CatalogueEntryAnswer, CatalogueKey,
-    CataloguePageRequest, CatalogueValue, ConversationCaller, ConversationCatalogue,
-    ConversationError, Reader,
+    CataloguePageRequest, CatalogueValue, ConversationCatalogue, ConversationError, Reader,
 };
+use nessa_auth::domain::Owner;
 use nessa_protocol::conversation::catalogue_metadata::CatalogueMetadata;
 use nessa_protocol::conversation::catalogue_payload;
 use nessa_protocol::conversation::domain::{
@@ -104,7 +104,7 @@ type CatalogueReadiness = Result<(Scope, Option<u64>), CatalogueSourceError>;
 
 // The source caller and entry policy travel with its explicit reader selection.
 struct SourceAdmission {
-    caller: ConversationCaller,
+    owner: Owner,
     entries: CatalogueEntryAccess,
     reader: Option<Reader>,
 }
@@ -131,18 +131,11 @@ impl NessaCatalogueSource {
     /// `entries` admits each entry a page or a resolve returns.
     pub fn new(
         catalogue: Arc<dyn ConversationCatalogue>,
-        caller: ConversationCaller,
+        owner: Owner,
         entries: CatalogueEntryAccess,
         scope: Scope,
     ) -> Result<Self, CatalogueWorkerError> {
-        Self::start_with_spawn(
-            catalogue,
-            caller,
-            entries,
-            scope,
-            spawn_worker,
-            make_runtime,
-        )
+        Self::start_with_spawn(catalogue, owner, entries, scope, spawn_worker, make_runtime)
     }
 
     /// Capture one actual metadata head and construct its matching sync scope.
@@ -150,7 +143,7 @@ impl NessaCatalogueSource {
     /// metadata owns the incarnation and revision. No second head is observed.
     pub fn discover(
         catalogue: Arc<dyn ConversationCatalogue>,
-        caller: ConversationCaller,
+        owner: Owner,
         entries: CatalogueEntryAccess,
         receiver: Id,
         origin: Id,
@@ -158,7 +151,7 @@ impl NessaCatalogueSource {
     ) -> Result<(Self, u64), CatalogueWorkerError> {
         let (source, head) = Self::start_with_identity(
             catalogue,
-            caller,
+            owner,
             entries,
             SourceScope::Discover {
                 receiver,
@@ -173,7 +166,7 @@ impl NessaCatalogueSource {
 
     pub fn new_as_reader(
         catalogue: Arc<dyn ConversationCatalogue>,
-        caller: ConversationCaller,
+        owner: Owner,
         entries: CatalogueEntryAccess,
         scope: Scope,
         reader: Reader,
@@ -181,7 +174,7 @@ impl NessaCatalogueSource {
         Self::start_with_readiness_as_reader(
             catalogue,
             SourceAdmission {
-                caller,
+                owner,
                 entries,
                 reader: Some(reader),
             },
@@ -195,7 +188,7 @@ impl NessaCatalogueSource {
 
     pub fn discover_as_reader(
         catalogue: Arc<dyn ConversationCatalogue>,
-        caller: ConversationCaller,
+        owner: Owner,
         entries: CatalogueEntryAccess,
         receiver: Id,
         origin: Id,
@@ -205,7 +198,7 @@ impl NessaCatalogueSource {
         let (source, head) = Self::start_with_readiness_as_reader(
             catalogue,
             SourceAdmission {
-                caller,
+                owner,
                 entries,
                 reader: Some(reader),
             },
@@ -223,7 +216,7 @@ impl NessaCatalogueSource {
 
     fn start_with_spawn(
         catalogue: Arc<dyn ConversationCatalogue>,
-        caller: ConversationCaller,
+        owner: Owner,
         entries: CatalogueEntryAccess,
         scope: Scope,
         spawn: impl FnOnce(Box<dyn FnOnce() + Send>) -> IoResult<JoinHandle<()>>,
@@ -231,7 +224,7 @@ impl NessaCatalogueSource {
     ) -> Result<Self, CatalogueWorkerError> {
         Self::start_with_identity(
             catalogue,
-            caller,
+            owner,
             entries,
             SourceScope::Expected(scope),
             spawn,
@@ -242,7 +235,7 @@ impl NessaCatalogueSource {
 
     fn start_with_identity(
         catalogue: Arc<dyn ConversationCatalogue>,
-        caller: ConversationCaller,
+        owner: Owner,
         entries: CatalogueEntryAccess,
         scope: SourceScope,
         spawn: impl FnOnce(Box<dyn FnOnce() + Send>) -> IoResult<JoinHandle<()>>,
@@ -250,7 +243,7 @@ impl NessaCatalogueSource {
     ) -> Result<(Self, Option<u64>), CatalogueWorkerError> {
         Self::start_with_readiness(
             catalogue,
-            caller,
+            owner,
             entries,
             scope,
             spawn,
@@ -261,7 +254,7 @@ impl NessaCatalogueSource {
 
     fn start_with_readiness(
         catalogue: Arc<dyn ConversationCatalogue>,
-        caller: ConversationCaller,
+        owner: Owner,
         entries: CatalogueEntryAccess,
         scope: SourceScope,
         spawn: impl FnOnce(Box<dyn FnOnce() + Send>) -> IoResult<JoinHandle<()>>,
@@ -274,7 +267,7 @@ impl NessaCatalogueSource {
         Self::start_with_readiness_as_reader(
             catalogue,
             SourceAdmission {
-                caller,
+                owner,
                 entries,
                 reader: None,
             },
@@ -294,7 +287,7 @@ impl NessaCatalogueSource {
         receive: impl FnOnce(Receiver<CatalogueReadiness>) -> Result<CatalogueReadiness, RecvError>,
     ) -> Result<(Self, Option<u64>), CatalogueWorkerError> {
         let SourceAdmission {
-            caller,
+            owner,
             entries,
             reader: admitted_reader,
         } = admission;
@@ -305,8 +298,7 @@ impl NessaCatalogueSource {
             },
         });
         if let SourceScope::Expected(scope) = &scope {
-            check_catalogue_scope_identity(&caller.organization_id, &caller.principal_id, scope)
-                .map_err(CatalogueWorkerError::Source)?;
+            check_catalogue_scope_identity(&owner, scope).map_err(CatalogueWorkerError::Source)?;
         }
         let (sender, receiver) = mpsc::sync_channel(QUEUE_CAPACITY);
         let (ready, initialized) = mpsc::sync_channel(1);
@@ -325,20 +317,14 @@ impl NessaCatalogueSource {
                     origin,
                     epoch,
                 } => runtime.block_on(async {
-                    let head = catalogue
-                        .head(&caller.organization_id, &caller.principal_id, &reader)
-                        .await
-                        .map_err(map_error)?;
+                    let head = catalogue.head(&owner, &reader).await.map_err(map_error)?;
                     let incarnation = Id::new(head.incarnation)
                         .map_err(|_| CatalogueSourceError::IdentityChanged)?;
                     Ok((
                         Scope::new(
                             receiver,
                             origin,
-                            conversation_catalogue_stream(
-                                &caller.organization_id,
-                                &caller.principal_id,
-                            ),
+                            conversation_catalogue_stream(&owner),
                             incarnation,
                             conversation_catalogue_schema(),
                             epoch,
@@ -362,7 +348,7 @@ impl NessaCatalogueSource {
                     Command::Head(scope, reply) => {
                         let _ = reply.send(runtime.block_on(read_head_as_reader(
                             &*catalogue,
-                            &caller,
+                            &owner,
                             &reader,
                             &expected,
                             &scope,
@@ -371,7 +357,7 @@ impl NessaCatalogueSource {
                     Command::Manifest(request, reply) => {
                         let _ = reply.send(runtime.block_on(read_manifest(
                             &*catalogue,
-                            &caller,
+                            &owner,
                             &entries,
                             &reader,
                             &expected,
@@ -381,7 +367,7 @@ impl NessaCatalogueSource {
                     Command::Resolve(pass, id, bound, reply) => {
                         let _ = reply.send(runtime.block_on(read_resolved(
                             &*catalogue,
-                            &caller,
+                            &owner,
                             EntryReader {
                                 access: &entries,
                                 reader: &reader,
@@ -521,7 +507,7 @@ fn device(scope: &Scope) -> Reader {
 
 async fn read_head_as_reader(
     catalogue: &dyn ConversationCatalogue,
-    caller: &ConversationCaller,
+    owner: &Owner,
     reader: &Reader,
     expected: &Scope,
     scope: &Scope,
@@ -529,10 +515,7 @@ async fn read_head_as_reader(
     if scope != expected {
         return Err(CatalogueSourceError::IdentityChanged);
     }
-    let head = catalogue
-        .head(&caller.organization_id, &caller.principal_id, reader)
-        .await
-        .map_err(map_error)?;
+    let head = catalogue.head(owner, reader).await.map_err(map_error)?;
     if head.incarnation != scope.incarnation().as_str() {
         return Err(CatalogueSourceError::IdentityChanged);
     }
@@ -546,7 +529,7 @@ async fn read_head_as_reader(
 /// its last entry, and more to come only when it holds one.
 async fn read_manifest(
     catalogue: &dyn ConversationCatalogue,
-    caller: &ConversationCaller,
+    owner: &Owner,
     access: &CatalogueEntryAccess,
     reader: &Reader,
     expected: &Scope,
@@ -558,19 +541,13 @@ async fn read_manifest(
     validate_manifest_request(request, MAX_CATALOGUE_ENTRIES)
         .map_err(|_| CatalogueSourceError::InvalidRequest)?;
     let receiver = expected.receiver().as_str();
-    let mut admission = access.reading(
-        &caller.organization_id,
-        &caller.principal_id,
-        receiver,
-        reader,
-    );
+    let mut admission = access.reading(owner, receiver, reader);
     let mut entries = Vec::with_capacity(request.max_entries);
     let mut pass = request.pass.clone();
     let has_more = loop {
         let page = catalogue
             .page(CataloguePageRequest {
-                organization: caller.organization_id.clone(),
-                owner: caller.principal_id.clone(),
+                owner: owner.clone(),
                 reader: reader.clone(),
                 manifest: ManifestRequest {
                     pass: pass.clone(),
@@ -609,7 +586,7 @@ async fn read_manifest(
 /// is.
 async fn read_resolved(
     catalogue: &dyn ConversationCatalogue,
-    caller: &ConversationCaller,
+    owner: &Owner,
     admission: EntryReader<'_>,
     expected: &Scope,
     pass: &CataloguePass,
@@ -626,24 +603,13 @@ async fn read_resolved(
     }
     let id = ConversationId::new(id.as_str()).map_err(|_| CatalogueSourceError::InvalidRequest)?;
     let value = catalogue
-        .resolve(
-            &caller.organization_id,
-            &caller.principal_id,
-            reader,
-            expected.incarnation().as_str(),
-            &id,
-        )
+        .resolve(owner, reader, expected.incarnation().as_str(), &id)
         .await
         .map_err(map_error)?
         .ok_or(CatalogueSourceError::Unavailable)?;
     let receiver = expected.receiver().as_str();
     match access
-        .reading(
-            &caller.organization_id,
-            &caller.principal_id,
-            receiver,
-            reader,
-        )
+        .reading(owner, receiver, reader)
         .admits(&value.descriptor)
     {
         CatalogueEntryAnswer::Shown => {}

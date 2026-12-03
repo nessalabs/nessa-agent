@@ -100,7 +100,7 @@ fn assert_refusal(run: &Run, expected_cause: &str) {
     assert_eq!(run.output.status.code(), Some(28), "{message}");
     assert_human_target(&message, &run.registry);
     assert!(
-        message.contains("schema 1 is unsupported; expected schema 2"),
+        message.contains("schema 1 is unsupported; expected schema 3"),
         "{message}"
     );
     assert!(message.contains("The file was left unchanged"), "{message}");
@@ -129,7 +129,7 @@ fn assert_refusal(run: &Run, expected_cause: &str) {
     assert_eq!(record["initiator"]["kind"], "automatic");
     assert_eq!(record["fault"]["kind"], "unsupported_schema");
     assert_eq!(record["fault"]["found"], 1);
-    assert_eq!(record["fault"]["expected"], 2);
+    assert_eq!(record["fault"]["expected"], 3);
     assert!(!serde_json::to_string(record)
         .unwrap()
         .contains("must-not-appear"));
@@ -154,7 +154,7 @@ fn audit_failure_keeps_the_original_refusal_and_registry_bytes_visible() {
     assert_eq!(run.output.status.code(), Some(28), "{message}");
     assert_human_target(&message, &run.registry);
     assert!(
-        message.contains("schema 1 is unsupported; expected schema 2"),
+        message.contains("schema 1 is unsupported; expected schema 3"),
         "{message}"
     );
     assert!(

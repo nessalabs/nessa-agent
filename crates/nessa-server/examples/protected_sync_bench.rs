@@ -1046,8 +1046,10 @@ fn seed(
             .create(
                 Conversation::new(
                     ConversationId::new(conversation).unwrap(),
-                    OrganizationId::new(organization).unwrap(),
-                    PrincipalId::new(owner).unwrap(),
+                    nessa_auth::domain::Owner::person(
+                        OrganizationId::new(organization).unwrap(),
+                        PrincipalId::new(owner).unwrap(),
+                    ),
                     "bench".into(),
                     uuid(),
                     1,
@@ -1079,6 +1081,7 @@ fn seed(
             queue_history: Vec::new(),
             lease: None,
             artifacts: Vec::new(),
+            plan: None,
             unreleased: Vec::new(),
             handoffs: Vec::new(),
             notes: Vec::new(),

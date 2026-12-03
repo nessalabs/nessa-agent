@@ -230,7 +230,7 @@
         "methods": {
           "type": "array",
           "items": { "type": "string" },
-          "maxItems": 195,
+          "maxItems": 203,
           "description": "Registered product methods; permission is checked for every command."
         }
       },
@@ -539,6 +539,311 @@
       },
       "required": ["credentialId", "revision"],
       "description": "Acknowledgement of a credential revocation."
+    },
+    "GroupListResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["revision", "groups"],
+      "properties": {
+        "revision": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "The registry revision this list was read at. Every group change names it."
+        },
+        "groups": {
+          "type": "array",
+          "maxItems": 64,
+          "items": { "$ref": "#/$defs/GroupView" },
+          "description": "The organization's live groups, the root group first. Deleted groups are not listed."
+        }
+      },
+      "description": "The caller's organization's groups, read at one registry revision. Only an organization admin may list them or their members (Cedar group.manage)."
+    },
+    "GroupView": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "parentId", "name", "memberCount"],
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "The group's id."
+        },
+        "parentId": {
+          "type": ["string", "null"],
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "The group this one sits under; null only for the organization's root group, which every member reaches and which is never moved or deleted."
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "description": "The group's name: 1 to 80 characters, no surrounding whitespace or control characters."
+        },
+        "memberCount": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 32,
+          "description": "How many memberships are put directly in this group; group.members lists them."
+        }
+      },
+      "description": "One live group."
+    },
+    "GroupMemberView": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["membershipId", "principalId"],
+      "properties": {
+        "membershipId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "The membership's id."
+        },
+        "principalId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "The principal the membership belongs to."
+        }
+      },
+      "description": "A membership in a group, and the principal it belongs to."
+    },
+    "GroupMembersParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["groupId"],
+      "properties": {
+        "groupId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "A live group of the caller's organization."
+        }
+      },
+      "description": "List the memberships put directly in one group."
+    },
+    "GroupMembersResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["revision", "groupId", "members"],
+      "properties": {
+        "revision": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "The registry revision the members were read at."
+        },
+        "groupId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "The group read."
+        },
+        "members": {
+          "type": "array",
+          "maxItems": 32,
+          "items": { "$ref": "#/$defs/GroupMemberView" },
+          "description": "The memberships put directly in the group. A member also reaches every group above it."
+        }
+      },
+      "description": "One group's direct members at one registry revision."
+    },
+    "GroupCreateParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["revision", "parentId", "name"],
+      "properties": {
+        "revision": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "The registry revision the change was made from, as group.list last read it. Any other revision is refused revision_conflict and nothing changes."
+        },
+        "parentId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "The live group to put it under."
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "description": "The group's name: 1 to 80 characters, no surrounding whitespace or control characters."
+        }
+      },
+      "description": "Make a group under a live group. A chain from any group up to the root holds at most 8 groups, the root included; past it the change is refused group_too_deep."
+    },
+    "GroupRenameParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["revision", "groupId", "name"],
+      "properties": {
+        "revision": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "The registry revision the change was made from, as group.list last read it. Any other revision is refused revision_conflict and nothing changes."
+        },
+        "groupId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "The group to rename."
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "description": "The group's name: 1 to 80 characters, no surrounding whitespace or control characters."
+        }
+      },
+      "description": "Rename a live group, the root included."
+    },
+    "GroupMoveParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["revision", "groupId", "parentId"],
+      "properties": {
+        "revision": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "The registry revision the change was made from, as group.list last read it. Any other revision is refused revision_conflict and nothing changes."
+        },
+        "groupId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "The group to move."
+        },
+        "parentId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "The live group to put it under."
+        }
+      },
+      "description": "Put a group, with everything under it, under another live group. Refused group_cycle when the new parent sits under the group, group_too_deep past the depth cap, and group_root_fixed for the root."
+    },
+    "GroupDeleteParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["revision", "groupId"],
+      "properties": {
+        "revision": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "The registry revision the change was made from, as group.list last read it. Any other revision is refused revision_conflict and nothing changes."
+        },
+        "groupId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "The group to delete."
+        }
+      },
+      "description": "Delete a group and its memberships. Refused while it has child groups (group_has_children) or still owns channels, conversations or issues (group_owns_resources), and always for the root. Its id is never used again."
+    },
+    "GroupMemberParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["revision", "groupId", "membershipId"],
+      "properties": {
+        "revision": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "The registry revision the change was made from, as group.list last read it. Any other revision is refused revision_conflict and nothing changes."
+        },
+        "groupId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "The group."
+        },
+        "membershipId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "A membership of the caller's organization."
+        }
+      },
+      "description": "Put a membership of the caller's organization in a group (group.addMember, active memberships only) or take it out (group.removeMember). An admin never changes their own membership, through their own window either: that is refused group_self_membership. A disabled membership leaves every group at once without a change here."
+    },
+    "GroupChangeResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["revision", "groupId"],
+      "properties": {
+        "revision": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "The registry revision that saved the change. The next change names it."
+        },
+        "groupId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "The group the change was about; for group.create, the new group's id."
+        }
+      },
+      "description": "A saved group change, recorded with who made it."
+    },
+    "GroupRevisionConflictDetails": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["revision"],
+      "properties": {
+        "revision": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "The registry revision now. List again before making the change again."
+        }
+      },
+      "description": "Attached to a refusal coded revision_conflict."
+    },
+    "GroupErrorCode": {
+      "type": "string",
+      "enum": [
+        "invalid_request",
+        "revision_conflict",
+        "group_not_found",
+        "group_parent_not_found",
+        "group_root_fixed",
+        "group_cycle",
+        "group_too_deep",
+        "group_has_children",
+        "group_owns_resources",
+        "group_self_membership",
+        "group_member_not_found",
+        "group_already_member",
+        "group_not_member",
+        "group_capacity",
+        "group_store_unavailable"
+      ],
+      "description": "Why the gateway refused a group method; nothing changed. invalid_request: a name or id that is not one a group holds. revision_conflict: the registry moved past the revision the change named (details: GroupRevisionConflictDetails). group_not_found: no live group has that id in the caller's organization. group_parent_not_found: the parent is not a live group of the organization. group_root_fixed: the root group is never moved or deleted. group_cycle: the new parent sits under the group. group_too_deep: a chain would hold more than 8 groups. group_has_children: the group has child groups. group_owns_resources: the group still owns channels, conversations or issues; move them first. group_self_membership: an admin never changes their own membership. group_member_not_found: no membership of the organization has that id, or it is disabled. group_already_member and group_not_member: the membership is already in, or not in, the group. group_capacity: the organization keeps 64 live groups or 512 ever made, or the group holds 32 members. group_store_unavailable: the registry could not be read or the change saved."
     },
     "SessionCloseReason": {
       "type": "string",
@@ -2836,6 +3141,10 @@
           "items": { "$ref": "#/$defs/ConversationTool" },
           "maxItems": 128,
           "description": "Recent tool states."
+        },
+        "plan": {
+          "$ref": "#/$defs/ConversationAgentPlan",
+          "description": "The agent's plan, as its newest accepted update_plan call on the nessa-agents server set it, however long ago. Those calls stay listed in tools (every tool part has its row); a reader draws them as this plan, not as steps. Sent whole, never given up for the view's size. Absent when the newest accepted call cleared the plan, when the plan is finished and a later turn the person started has begun, or before any."
         },
         "capabilities": {
           "$ref": "#/$defs/ConversationCapabilities",
@@ -9502,6 +9811,66 @@
       "type": "string",
       "enum": ["expired", "permission_lost", "withdrawn"],
       "description": "Why a next_turn note was retired. expired: it was still pending 24 hours after it was accepted. permission_lost: when a turn was admitted, its author's grant had been revoked or lowered below comment. withdrawn: Nessa left it for a feature of its own (an issue comment for the issue's lead thread) and took it back before a turn took it, because the thread no longer leads that issue; the issue's new lead is told instead."
+    },
+    "ConversationAgentPlan": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "The plan a conversation shows. At most 64 steps, and at most 16384 bytes of steps encoded.",
+      "properties": {
+        "version": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 513,
+          "x-utf8MaxBytes": 513,
+          "description": "The call that set the plan, as executionId/toolId. A new call is a new version: a reader that hid one version shows the next."
+        },
+        "executionId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "The turn that set the plan."
+        },
+        "steps": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/ConversationPlanStep" },
+          "minItems": 1,
+          "maxItems": 64,
+          "description": "The plan's steps, in order."
+        },
+        "running": {
+          "type": "boolean",
+          "description": "The plan's turn, or a later one, is still running or queued."
+        }
+      },
+      "required": ["version", "executionId", "steps", "running"]
+    },
+    "ConversationPlanStep": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "One step of an agent's plan, its text and note trimmed.",
+      "properties": {
+        "text": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200,
+          "x-utf8MaxBytes": 800,
+          "description": "What the step is, one line."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["pending", "in_progress", "done", "failed", "skipped"],
+          "description": "pending: not started. in_progress: being worked on. done. failed: could not be done. skipped: the agent decided not to do it."
+        },
+        "note": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200,
+          "x-utf8MaxBytes": 800,
+          "description": "Why the step failed or was skipped, one line."
+        }
+      },
+      "required": ["text", "status"]
     },
     "ConversationUnreadable": {
       "type": "object",

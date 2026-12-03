@@ -264,6 +264,14 @@ pub(super) async fn product_state(
     let namespace = directory
         .parent()
         .ok_or_else(|| setup_error("invalid data root"))?;
+    // Before anything opens a file under the conversations folder: alpha
+    // keeps no upgrade chain, so chats from an older build start again
+    // (docs/state/services/storage/conversation-store-reset.md).
+    if crate::conversation::infrastructure::reset_older_stores(&conversation_root(namespace))
+        .map_err(|error| RunError::Agent(format!("conversation store reset: {error}")))?
+    {
+        tracing::warn!("conversation stores were from an older build and were started again");
+    }
     if let Some(live) = accepted_restore_live(namespace) {
         if super::serving_restore::restore_install_matches(namespace, &live) {
             let (organization_id, principal_id) = store.catalogue_owner().map_err(|error| {
@@ -604,11 +612,12 @@ pub(super) async fn product_state(
     )
     .await?;
     let caller_kinds = store.clone();
+    let groups = store.clone();
     let catalogue_owner = store
         .catalogue_owner()
         .ok()
         .and_then(|(organization, principal)| {
-            Some((
+            Some(nessa_auth::domain::Owner::person(
                 OrganizationId::new(organization).ok()?,
                 nessa_auth::domain::PrincipalId::new(principal).ok()?,
             ))
@@ -637,7 +646,9 @@ pub(super) async fn product_state(
     ))
     .with_vault(vault)
     .with_caller_kinds(caller_kinds)
+    .with_windows(admin.clone())
     .with_admin(admin)
+    .with_groups(groups)
     .with_fence_capture(inventory)
     .with_settings(settings.session()?)
     .with_limits(limits)
@@ -646,8 +657,8 @@ pub(super) async fn product_state(
         PersistentSessions::open(&path, SystemClock.unix_seconds())
             .map_err(|cause| RunError::opening_browser_sessions(&path, cause))?
     }));
-    if let Some((organization, principal)) = catalogue_owner {
-        product = product.with_catalogue_owner(organization, principal);
+    if let Some(owner) = catalogue_owner {
+        product = product.with_catalogue_owner(owner);
     }
     if let Some(runtime) = &webhooks {
         product = product.with_webhooks(runtime.clone());
@@ -1864,6 +1875,8 @@ async fn conversations(
         metadata.clone(),
         crate::conversation::application::FailureBackoff::default(),
     );
+    // Each turn's token counts, once, in the same file as its mark.
+    service.bind_usage_ledger(metadata.clone());
     // A Drive grant's turn runs only where its tools are checked: against
     // the grant journal's policy, by the Cedar evaluator (slice J4 of #707).
     // The same table's revision hold is that one grant. It refuses the turn
@@ -2026,6 +2039,27 @@ fn wire_mode_choice(choice: ApprovalModeChoice) -> WireApprovalModeChoice {
 struct LocalAdmin {
     store: Arc<LocalCredentialStore>,
     inventory: Option<Arc<dyn FenceCapture>>,
+}
+impl nessa_auth::application::credential_admin::WindowCredentials for LocalAdmin {
+    fn issue_window<'a>(
+        &'a self,
+        request: nessa_auth::application::credential_admin::IssueWindowRequest,
+    ) -> PortFuture<'a, IssueCredentialOutcome, CredentialAdminError> {
+        let store = self.store.clone();
+        Box::pin(async move {
+            tokio::task::spawn_blocking(move || {
+                store.issue_window(
+                    request.credential_id,
+                    &request.minter_credential_id,
+                    &SystemClock,
+                    request.lifetime_seconds,
+                )
+            })
+            .await
+            .map_err(|_| CredentialAdminError::Unavailable)?
+            .map_err(CredentialAdminError::from)
+        })
+    }
 }
 impl CredentialAdmin for LocalAdmin {
     fn issue<'a>(

@@ -149,8 +149,8 @@ fn record_value(id: &str, record: &ReviewNoticeAuditRecord, observed_at_ms: u64)
         "action": "review.notice",
         "target": {
             "conversationId": record.conversation_id().to_string(),
-            "organizationId": record.organization_id().as_str(),
-            "ownerId": record.owner_id().as_str(),
+            "organizationId": record.owner().organization().as_str(),
+            "owner": super::audit_mapping::owner_value(record.owner()),
             "deleted": record.deleted(),
             "executionId": record.execution_id().as_str(),
             "permissionId": record.permission_id().as_str(),

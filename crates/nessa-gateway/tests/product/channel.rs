@@ -65,8 +65,10 @@ fn a_create_that_is_not_a_channel_is_refused_before_the_service() {
 fn stored(n: u8, notes: &str) -> Channel {
     Channel::new(
         ChannelId::from_random([n; 10]),
-        OrganizationId::new("org").unwrap(),
-        PrincipalId::new("person").unwrap(),
+        nessa_auth::domain::Owner::person(
+            OrganizationId::new("org").unwrap(),
+            PrincipalId::new("person").unwrap(),
+        ),
         ChannelParts {
             name: ChannelName::new(&format!("channel-{n}")).unwrap(),
             folder: ChannelFolder {
@@ -164,8 +166,10 @@ fn long(index: u16) -> Channel {
     bytes[1] = ((index >> 5) & 0x1f) as u8;
     Channel::new(
         ChannelId::from_random(bytes),
-        OrganizationId::new("org").unwrap(),
-        PrincipalId::new("person").unwrap(),
+        nessa_auth::domain::Owner::person(
+            OrganizationId::new("org").unwrap(),
+            PrincipalId::new("person").unwrap(),
+        ),
         ChannelParts {
             name: ChannelName::new(&format!("channel-{index}")).unwrap(),
             folder: ChannelFolder {

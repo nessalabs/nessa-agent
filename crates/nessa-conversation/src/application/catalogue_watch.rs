@@ -2,7 +2,7 @@
 
 #![deny(missing_docs)]
 
-use nessa_auth::domain::{OrganizationId, PrincipalId};
+use nessa_auth::domain::Owner;
 #[cfg(any(test, feature = "test-support"))]
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::{
@@ -144,7 +144,7 @@ impl CatalogueChangeSignal {
 /// head after registration; this port provides no authorization or source read.
 pub trait WatchCatalogue: Send + Sync {
     /// Register before the final head recheck.
-    fn watch(&self, organization: &OrganizationId, owner: &PrincipalId) -> CatalogueChangeWatch;
+    fn watch(&self, owner: &Owner) -> CatalogueChangeWatch;
 }
 
 #[cfg(test)]

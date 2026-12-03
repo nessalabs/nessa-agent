@@ -659,7 +659,9 @@ impl ConversationService {
                     if let Some(record) =
                         super::load_conversation(self.inner.metadata.as_ref(), &id).await?
                     {
-                        owners.insert(record.owner().as_str().to_owned());
+                        if let Some(person) = record.owner_person() {
+                            owners.insert(person.as_str().to_owned());
+                        }
                     }
                 }
                 let mut groups = Vec::new();
@@ -696,8 +698,11 @@ impl ConversationService {
                     surface_id: binding.actor().surface_id().into(),
                     action_id: binding.actor().request_id().into(),
                 };
+                let Some(person) = record.owner_person() else {
+                    continue;
+                };
                 let mut access = command.clone();
-                access.principal_id = record.owner().clone();
+                access.principal_id = person.clone();
                 let base = stop_binding(&id, &command, binding.turn_id().as_str())?;
                 if binding == &base {
                     continue;

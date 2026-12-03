@@ -146,3 +146,59 @@ fn explicit_ttl_is_capped_and_invalid_lifetimes_never_issue() {
     );
     assert_eq!(fake.requests.len(), count);
 }
+
+struct Minting(serde_json::Value);
+impl Gateway for Minting {
+    fn identity(&self) -> &GatewayIdentity {
+        unreachable!()
+    }
+    fn health(&mut self) -> Result<(), CliError> {
+        Ok(())
+    }
+    fn call(
+        &mut self,
+        method: &str,
+        params: serde_json::Value,
+    ) -> Result<serde_json::Value, GatewayCallError> {
+        assert_eq!(
+            (method, params),
+            ("browser.loginCode", serde_json::json!({}))
+        );
+        Ok(self.0.clone())
+    }
+    fn issue(&mut self, _request: TokenRequest) -> Result<BrowserToken, CliError> {
+        unreachable!()
+    }
+}
+
+#[test]
+fn a_web_link_carries_the_minted_code_to_the_loopback_page() {
+    let code = "0123456789abcdef".repeat(4);
+    let mut gateway = Minting(serde_json::json!({
+        "code": code, "credentialId": "browser-1", "expiresAt": 120
+    }));
+    let address = "127.0.0.1:4317".parse().unwrap();
+    assert_eq!(
+        crate::cli::application::web_link(&mut gateway, address).unwrap(),
+        format!("http://127.0.0.1:4317/#login={code}")
+    );
+    for (address, page) in [
+        ("[::1]:4317", "http://[::1]:4317"),
+        ("0.0.0.0:4317", "http://127.0.0.1:4317"),
+        ("[::]:4317", "http://[::1]:4317"),
+    ] {
+        let mut gateway = Minting(serde_json::json!({ "code": code }));
+        assert_eq!(
+            crate::cli::application::web_link(&mut gateway, address.parse().unwrap()).unwrap(),
+            format!("{page}/#login={code}")
+        );
+    }
+    for answer in [
+        serde_json::json!({}),
+        serde_json::json!({"code": "not-a-code"}),
+        serde_json::json!({"code": "0123456789ABCDEF".repeat(4)}),
+    ] {
+        let mut gateway = Minting(answer);
+        assert!(crate::cli::application::web_link(&mut gateway, address).is_err());
+    }
+}

@@ -39,7 +39,7 @@ pub(super) fn read_switch(
     id: &ConversationId,
     request: Option<&str>,
 ) -> Result<Option<ConversationAgentSwitch>, ConversationError> {
-    let query = "SELECT s.request_id,s.initiator,s.surface,s.prior_agent,s.prior_model,s.requested_agent,s.requested_model,s.state,s.requested_at_ms,c.organization FROM agent_switches s JOIN conversations c ON c.id=s.conversation_id WHERE s.conversation_id=?1 AND ((?2 IS NULL AND s.state='pending') OR s.request_id=?2)";
+    let query = "SELECT s.request_id,s.initiator,s.surface,s.prior_agent,s.prior_model,s.requested_agent,s.requested_model,s.state,s.requested_at_ms,c.organization_id FROM agent_switches s JOIN conversations c ON c.id=s.conversation_id WHERE s.conversation_id=?1 AND ((?2 IS NULL AND s.state='pending') OR s.request_id=?2)";
     connection
         .query_row(query, params![id.to_string(), request], |row| {
             Ok((
@@ -214,7 +214,7 @@ pub(super) fn finish<'a>(
             .map_err(failed)?;
         transaction.commit().map_err(failed)?;
         if state == ConversationAgentSwitchState::Applied {
-            changes.publish(&(current.organization().clone(), current.owner().clone()));
+            changes.publish(current.owner());
         }
         Ok(ConversationAgentSwitch { state, ..request })
     })

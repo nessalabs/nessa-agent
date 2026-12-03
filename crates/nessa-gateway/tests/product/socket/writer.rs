@@ -508,8 +508,7 @@ async fn successful_read_during_held_authority(input: HeldAuthorityInput, stalle
         id.clone(),
         Conversation::new(
             id.clone(),
-            OrganizationId::new("organization").unwrap(),
-            PrincipalId::new("principal").unwrap(),
+            nessa_auth::domain::Owner::person(OrganizationId::new("organization").unwrap(), PrincipalId::new("principal").unwrap()),
             "panel".into(),
             "create".into(),
             1,
@@ -990,8 +989,7 @@ async fn held_physical_session() -> (
         id.clone(),
         Conversation::new(
             id.clone(),
-            OrganizationId::new("organization").unwrap(),
-            PrincipalId::new("principal").unwrap(),
+            nessa_auth::domain::Owner::person(OrganizationId::new("organization").unwrap(), PrincipalId::new("principal").unwrap()),
             "panel".into(),
             "create".into(),
             1,

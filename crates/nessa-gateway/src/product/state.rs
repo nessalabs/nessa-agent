@@ -26,10 +26,11 @@ use nessa_attachments::{
 use nessa_auth::{
     application::{
         credential_admin::CredentialAdmin,
+        group_admin::{GroupAdmin, GroupResources},
         pairing::OwnerPhonePurposeSource,
         ports::{AccessReader, Clock, CredentialVerifier, PolicyEvaluator},
     },
-    domain::{AudienceId, OrganizationId, PrincipalId, Resource, ResourceId},
+    domain::{AudienceId, OrganizationId, Owner, Resource, ResourceId},
 };
 use nessa_device_pairing::application::NativeLinking;
 use nessa_device_pairing::infrastructure::PairingOwnerCommands;
@@ -179,7 +180,7 @@ pub struct ReadRoutes {
     pub record_source: Option<Arc<dyn RecordReadSource>>,
     /// The local catalogue's owner, from the credential registry. A granted
     /// chat is that owner's. Absent, the peer cache is not shown.
-    pub(crate) catalogue_owner: Option<(OrganizationId, PrincipalId)>,
+    pub(crate) catalogue_owner: Option<Owner>,
 }
 
 /// The agent catalogue, installs and native hooks (`agents.*`).
@@ -269,6 +270,13 @@ pub struct MachineRoutes {
 #[derive(Clone, Default)]
 pub struct AccountRoutes {
     pub admin: Option<Arc<dyn CredentialAdmin>>,
+    pub windows: Option<Arc<dyn nessa_auth::application::credential_admin::WindowCredentials>>,
+    /// The organization's groups (`group.*`). `None` answers
+    /// `group_store_unavailable`.
+    pub groups: Option<Arc<dyn GroupAdmin>>,
+    /// Every store that can own work, asked before a group is deleted.
+    /// None can hold a group owner yet.
+    pub group_resources: Vec<Arc<dyn GroupResources>>,
     pub webhooks: Option<Arc<WebhookRuntime>>,
     /// The GitHub sign-in (`github.*`). `None` — no agents run here —
     /// answers `github_not_configured`.
@@ -483,6 +491,20 @@ impl ProductRouteState {
         self
     }
 
+    pub fn with_windows(
+        mut self,
+        windows: Arc<dyn nessa_auth::application::credential_admin::WindowCredentials>,
+    ) -> Self {
+        self.accounts.windows = Some(windows);
+        self
+    }
+
+    /// Register the organization's groups; without them `group.*` fails closed.
+    pub fn with_groups(mut self, groups: Arc<dyn GroupAdmin>) -> Self {
+        self.accounts.groups = Some(groups);
+        self
+    }
+
     /// Record share revocations in the deletion inventory. Without it, an
     /// unshare still revokes the grant.
     pub fn with_fence_capture(mut self, capture: Arc<dyn FenceCapture>) -> Self {
@@ -598,12 +620,8 @@ impl ProductRouteState {
 
     /// The registry's catalogue owner. Shared chats are admitted as this
     /// owner's, by Cedar's `owner.read` and `owner.list`.
-    pub fn with_catalogue_owner(
-        mut self,
-        organization: OrganizationId,
-        principal: PrincipalId,
-    ) -> Self {
-        self.reads.catalogue_owner = Some((organization, principal));
+    pub fn with_catalogue_owner(mut self, owner: Owner) -> Self {
+        self.reads.catalogue_owner = Some(owner);
         self
     }
 

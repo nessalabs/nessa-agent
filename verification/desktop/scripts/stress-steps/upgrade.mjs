@@ -1,14 +1,9 @@
 import { STRESS } from "../../../../scripts/mcp-test-server/scenarios/stress.mjs"
-import {
-  asOlderBuild,
-  asOlderHere,
-  metadataFile,
-  schemaVersion,
-} from "../lib/stress-upgrade.mjs"
+import { asOlderHere } from "../lib/stress-upgrade.mjs"
 import { connectClient } from "../lib/gateway-stack.mjs"
 import { join } from "node:path"
 import { log } from "../lib/cli.mjs"
-import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs"
+import { mkdirSync, rmSync, writeFileSync } from "node:fs"
 import { randomUUID } from "node:crypto"
 import { INSTANCE, explain, prompt, settled } from "../lib/stress-shared.mjs"
 import replyStep from "./reply.mjs"
@@ -17,18 +12,18 @@ import replyStep from "./reply.mjs"
 export const plan = {
   knob: "upgrades",
   default: 1,
-  what: "gateway restarts onto conversation metadata turned back into an older build's file, which it upgrades and keeps, and onto every place record turned back into an older build's placement and binding files",
+  what: "gateway restarts onto place records turned back into an older build's placement and binding files, which it reads and keeps",
   shuffled: 490,
 }
 
 /**
- * upgrade: the gateway is stopped, its conversation metadata turned
- * back into the file an older build wrote (version 6, or 7
- * when a newer table holds rows) and every place record into
- * an older build's placement and binding files, and started
- * again: it upgrades the file to the current version, lists every
- * conversation it listed before, and the message sent in the
- * window after it is answered
+ * upgrade: the gateway is stopped, the main conversation's place
+ * record turned into an older build's and another conversation
+ * placed on a worker, and started again: it lists every
+ * conversation it listed before, keeps the worker's one readable
+ * and refuses to run it, and the message sent in the window
+ * after it is answered. Conversation metadata has no upgrade
+ * (`storeReset`)
  */
 export default async function upgradeStep(run, step, failures) {
   const listed = async () =>
@@ -55,15 +50,12 @@ export default async function upgradeStep(run, step, failures) {
   if (failures.length) return
   await run.exclusive(async () => {
     const before = await listed()
-    const path = metadataFile(run.stack.gateway.directory)
-    let older
     await run.restartConsole.during(run.opened, async () => {
       const count = failures.length
       const old = run.client
       run.restarts += 1
       await run.stack.gateway.restart("SIGTERM", async () => {
-        older = asOlderBuild(path)
-        // And the main conversation's place as an older build kept it:
+        // The main conversation's place as an older build kept it:
         // this build writes no place record, and reads that one as here.
         asOlderHere(conversationsOf(run), run.main.id)
         // And one of them as an older build placed it: on a paired
@@ -72,20 +64,11 @@ export default async function upgradeStep(run, step, failures) {
       })
       old.close()
       run.client = await connectClient(run.stack.gateway, INSTANCE, "panel")
-      log(`upgrade: restarted on a version ${older} file and an older place record`)
-      if (older === CURRENT_METADATA_VERSION)
-        failures.push(
-          "the conversation metadata could not be downgraded without losing its app namespace",
-        )
-      const version = schemaVersion(path)
-      if (version !== CURRENT_METADATA_VERSION)
-        failures.push(
-          `the gateway left the version ${older} file at ${version}, not ${CURRENT_METADATA_VERSION}`,
-        )
+      log("upgrade: restarted on older place records")
       const after = await listed()
       if (JSON.stringify(after) !== JSON.stringify(before))
         failures.push(
-          `the upgraded gateway lists ${after.length} conversations, not the ${before.length} it did`,
+          `the restarted gateway lists ${after.length} conversations, not the ${before.length} it did`,
         )
       failures.push(...(await strandedStaysReadable(run, step, stranded, strandedText)))
       // The upgraded gateway still answers the conversation, in the
@@ -103,19 +86,6 @@ export default async function upgradeStep(run, step, failures) {
     })
   })
 }
-
-/** The conversation metadata version this build writes (`schema.sql`'s last line). */
-const CURRENT_METADATA_VERSION = Number(
-  /PRAGMA user_version = (\d+);\s*$/.exec(
-    readFileSync(
-      new URL(
-        "../../../../crates/nessa-conversation/src/infrastructure/schema.sql",
-        import.meta.url,
-      ),
-      "utf8",
-    ),
-  )[1],
-)
 
 /**
  * Writes conversation `id`'s place as an older build kept one placed on a

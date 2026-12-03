@@ -1619,6 +1619,10 @@ impl ConversationService {
         let Some(record) = super::load_conversation(self.inner.metadata.as_ref(), id).await? else {
             return Ok(None);
         };
+        // A continuation is sent as the owner, so only a person's is planned.
+        let Some(person) = record.owner_person() else {
+            return Ok(None);
+        };
         let Some(agent) = record.agent() else {
             return Ok(Some(UsageLimitFacts {
                 conversation: id.to_string(),
@@ -1627,7 +1631,7 @@ impl ConversationService {
                 observed: None,
                 prompt: None,
                 organization_id: record.organization().as_str().to_owned(),
-                principal_id: record.owner().as_str().to_owned(),
+                principal_id: person.as_str().to_owned(),
                 surface_id: String::new(),
                 action_id: String::new(),
                 initiation: "owner".into(),
@@ -1709,7 +1713,7 @@ impl ConversationService {
                 None,
                 None,
                 false,
-                record.owner().as_str().to_owned(),
+                person.as_str().to_owned(),
                 None,
             )
         };
@@ -1745,19 +1749,13 @@ impl ConversationService {
         visited: &mut Vec<ConversationId>,
     ) -> Result<(), ConversationError> {
         let owners = self.inner.listing.owners().await?;
-        for (organization, principal) in owners {
+        for owner in owners {
             let mut cursor = None::<crate::application::ObservationCursor>;
             loop {
                 let page = self
                     .inner
                     .listing
-                    .observe(
-                        &organization,
-                        &principal,
-                        false,
-                        cursor.clone(),
-                        &Reader::Owner,
-                    )
+                    .observe(&owner, false, cursor.clone(), &Reader::Owner)
                     .await?;
                 let complete = page.complete;
                 let next = page.cursor;

@@ -119,8 +119,7 @@ impl ConversationService {
                 self.admit_terminal(
                     caller,
                     AccessResource::Catalogue {
-                        organization: &caller.organization_id,
-                        owner: &caller.principal_id,
+                        owner: &caller.owner(),
                         app_namespace: &nessa_auth::domain::AppNamespace::DEFAULT,
                     },
                 )?;

@@ -588,6 +588,15 @@ export {
 
 export type { DevicesApi } from "./presentation/devices-api.js"
 export type { ReplyStyleApi } from "./presentation/reply-style-api.js"
+export { type GroupApi, groupRefusal } from "./presentation/group-api.js"
+export {
+  GroupErrorCode,
+  type GroupChangeResult,
+  type GroupListResult,
+  type GroupMembersResult,
+  type GroupMemberView,
+  type GroupView,
+} from "./generated/product.js"
 export type { ChangesApi } from "./presentation/changes-api.js"
 export {
   ChangedStatus,

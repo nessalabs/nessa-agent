@@ -22,13 +22,12 @@ impl ChannelStore for ChannelLookup {
     }
     fn by_request(
         &self,
-        _: &OrganizationId,
-        _: &PrincipalId,
+        _: &nessa_auth::domain::Owner,
         _: &str,
     ) -> ConversationFuture<'_, Option<Channel>> {
         panic!("lookup fixture cannot list")
     }
-    fn list(&self, _: &OrganizationId, _: &PrincipalId) -> ConversationFuture<'_, Vec<Channel>> {
+    fn list(&self, _: &nessa_auth::domain::Owner) -> ConversationFuture<'_, Vec<Channel>> {
         panic!("lookup fixture cannot list")
     }
     fn place(&self, _: &ConversationId, _: &ChannelId) -> ConversationFuture<'_, ()> {
@@ -73,23 +72,20 @@ impl ChannelStore for ChannelLookup {
     }
     fn channel_place(
         &self,
-        _: &OrganizationId,
-        _: &PrincipalId,
+        _: &nessa_auth::domain::Owner,
         _: &ChannelId,
     ) -> ConversationFuture<'_, ChannelPlace> {
         Box::pin(async { Ok(ChannelPlace::here()) })
     }
     fn channel_places(
         &self,
-        _: &OrganizationId,
-        _: &PrincipalId,
+        _: &nessa_auth::domain::Owner,
     ) -> ConversationFuture<'_, HashMap<ChannelId, ChannelPlace>> {
         panic!("lookup fixture cannot list")
     }
     fn set_channel_place(
         &self,
-        _: &OrganizationId,
-        _: &PrincipalId,
+        _: &nessa_auth::domain::Owner,
         _: &ChannelId,
         _: u64,
         _: Option<ChannelTwin>,

@@ -437,7 +437,7 @@ export async function startLocalGateway(o) {
       directory,
       token,
       executable: nessa,
-      environment: () => ({ ...env }),
+      environment: env,
       url: `http://127.0.0.1:${o.port}`,
       log,
       get server() {

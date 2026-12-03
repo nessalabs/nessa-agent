@@ -1,0 +1,25 @@
+.workspace-tray {
+  margin-bottom: 8px;
+}
+
+.workspace-tray [data-slot="composer-tray-trailing"]:empty {
+  display: none;
+}
+
+.workspace-tray:not(:has([data-slot="tray-item"])):not(
+    :has(.workspace-jump:not([data-hidden]))
+  ) {
+  display: none;
+}
+
+.desktop-icon-button.workspace-jump[data-placement="inline"] {
+  position: relative;
+  bottom: auto;
+  left: auto;
+  translate: none;
+  box-shadow: none;
+}
+
+.desktop-icon-button.workspace-jump[data-placement="inline"][data-hidden] {
+  translate: 0 4px;
+}

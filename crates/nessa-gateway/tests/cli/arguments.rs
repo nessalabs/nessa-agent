@@ -366,6 +366,18 @@ fn call_and_mcp_take_a_method_or_only_a_credential_file() {
             credential_file: Some(credential.into()),
         }
     );
+    assert_eq!(
+        parse(&args(&["web", "link", "--credential-file", credential])).unwrap(),
+        Command::WebLink {
+            credential_file: Some(credential.into()),
+        }
+    );
+    assert_eq!(
+        parse(&args(&["web", "link"])).unwrap(),
+        Command::WebLink {
+            credential_file: None
+        }
+    );
     assert!(matches!(
         parse(&args(&["mcp"])).unwrap(),
         Command::Mcp {
@@ -379,6 +391,10 @@ fn call_and_mcp_take_a_method_or_only_a_credential_file() {
         vec!["call", "conversation.list", "--params", "-1"],
         vec!["mcp", "--credential-file", "relative"],
         vec!["mcp", "--params", "{}"],
+        vec!["web"],
+        vec!["web", "open"],
+        vec!["web", "link", "--credential-file", "relative"],
+        vec!["web", "link", "--ttl", "1h"],
     ] {
         assert!(parse(&args(&words)).is_err(), "{words:?}");
     }

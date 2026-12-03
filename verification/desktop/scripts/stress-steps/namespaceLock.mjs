@@ -48,7 +48,7 @@ function healthOverSocket(socketPath) {
 
 export default async function namespaceLockStep(run, step, failures) {
   const gateway = run.stack.gateway
-  const environment = gateway.environment()
+  const environment = gateway.environment
   const pid = gateway.server.pid
   const port = new URL(gateway.url).port
   const before = listenRecord(environment)

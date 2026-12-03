@@ -28,8 +28,8 @@ use uuid::Uuid;
 fn sid(value: &str) -> Id {
     Id::new(value).unwrap()
 }
-fn owner() -> ConversationCaller {
-    ConversationCaller {
+fn owner() -> crate::application::ConversationCaller {
+    crate::application::ConversationCaller {
         organization_id: OrganizationId::new("org").unwrap(),
         principal_id: PrincipalId::new("alice").unwrap(),
         surface_id: "panel".into(),
@@ -40,7 +40,7 @@ fn scope(receiver: &str, incarnation: &str) -> Scope {
     Scope::new(
         sid(receiver),
         sid("origin"),
-        conversation_catalogue_stream(&owner().organization_id, &owner().principal_id),
+        conversation_catalogue_stream(&owner().owner()),
         sid(incarnation),
         conversation_catalogue_schema(),
         sid("epoch-1"),
@@ -49,8 +49,10 @@ fn scope(receiver: &str, incarnation: &str) -> Scope {
 fn conversation(id: ConversationId, owner: &str) -> Conversation {
     Conversation::new(
         id,
-        OrganizationId::new("org").unwrap(),
-        PrincipalId::new(owner).unwrap(),
+        nessa_auth::domain::Owner::person(
+            OrganizationId::new("org").unwrap(),
+            PrincipalId::new(owner).unwrap(),
+        ),
         "panel".into(),
         "create".into(),
         1,
@@ -77,17 +79,13 @@ async fn receiver_child() {
             .with_access_policy(crate::conversation_test_support::access_policy()),
     );
     let head = store
-        .head(
-            &owner().organization_id,
-            &owner().principal_id,
-            &crate::application::Reader::Owner,
-        )
+        .head(&owner().owner(), &crate::application::Reader::Owner)
         .await
         .unwrap();
     let scope = scope(&receiver, &head.incarnation);
     let source = NessaCatalogueSource::new(
         store,
-        owner(),
+        owner().owner(),
         crate::conversation_test_support::catalogue_entries(owner().principal_id.as_str()),
         scope.clone(),
     )
