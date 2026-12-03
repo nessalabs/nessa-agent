@@ -16,6 +16,7 @@ const states: readonly TeamPageState[] = [
   { kind: "moving", seq: 3, pick: "platform" },
   { kind: "moving", seq: 3, pick: "labs" },
   { kind: "deleting", seq: 3 },
+  { kind: "deleting", seq: 3, blocked: "owns" },
   { kind: "sending", seq: 3, change: { kind: "delete" } },
 ]
 
@@ -49,7 +50,13 @@ describe("team page", () => {
             (event.type === "settled" || event.type === "refused") &&
             event.seq === state.seq
           expect(next === state).toBe(!answers)
-          if (answers) expect(next.kind).toBe("idle")
+          if (answers)
+            expect(
+              next.kind === "idle" ||
+                (next.kind === "deleting" &&
+                  state.change.kind === "delete" &&
+                  event.type === "refused"),
+            ).toBe(true)
         }
         if (
           (event.type === "settled" || event.type === "refused") &&
@@ -114,5 +121,30 @@ describe("team page", () => {
     expect(teamName(" Brand ")).toBe("Brand")
     expect(teamName("")).toBeUndefined()
     expect(teamName("   ")).toBeUndefined()
+  })
+})
+
+describe("delete refused by the gateway", () => {
+  it("shows what blocks it when the gateway says why, and a plain refusal otherwise", () => {
+    const sending = (code: string) =>
+      teamPageReducer(
+        { kind: "sending", seq: 2, change: { kind: "delete" } },
+        { type: "refused", seq: 2, code },
+      )
+    expect(sending("group_has_children")).toEqual({
+      kind: "deleting",
+      seq: 2,
+      blocked: "children",
+    })
+    expect(sending("group_owns_resources")).toEqual({
+      kind: "deleting",
+      seq: 2,
+      blocked: "owns",
+    })
+    expect(sending("group_root_fixed")).toEqual({
+      kind: "idle",
+      seq: 2,
+      refusal: { code: "group_root_fixed", change: "delete" },
+    })
   })
 })

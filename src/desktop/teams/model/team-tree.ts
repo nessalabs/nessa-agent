@@ -151,20 +151,6 @@ export function moveTargets(
   return out
 }
 
-export type DeleteBlock = "root" | "children" | "owns"
-
-export function deleteBlock(
-  tree: TeamTree,
-  id: string,
-  ownedCount: number,
-): DeleteBlock | undefined {
-  const team = tree.byId.get(id)
-  if (!team || team.parentId === null) return "root"
-  if (childrenOf(tree, id).length > 0) return "children"
-  if (ownedCount > 0) return "owns"
-  return undefined
-}
-
 export function shownOf<T>(
   list: readonly T[],
   all: boolean,

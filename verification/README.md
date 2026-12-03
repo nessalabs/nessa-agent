@@ -181,6 +181,7 @@ verification/
       lease-details.mjs     the details sheet's Where it runs, for every published lease state
       smoke.mjs             loads, sends, splits, Settings, overview; console errors
       icon-buttons.mjs      every icon button: size, shape, name, tooltip, hover, keyboard focus
+      teams.mjs             the teams components on their preview page: row hover, rename focus, picker keys, a refused delete (dev server only)
       shared-controls.mjs   key caps: one kit component, measured
       perf-budget.mjs       the frame budget, production build, 4× CPU throttling
       alpha-perf.mjs        cold/warm startup, the pane cap, one long transcript; --with-gateway seeds a scripted gateway (opt-in; not in run-all)

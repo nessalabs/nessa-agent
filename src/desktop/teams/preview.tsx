@@ -1,6 +1,6 @@
 import { useState } from "react"
 import { createRoot } from "react-dom/client"
-import type { GroupView } from "@nessa/client"
+import { NessaRpcError, type GroupView } from "@nessa/client"
 
 import "@fontsource-variable/geist"
 import "@fontsource-variable/geist-mono"
@@ -39,6 +39,7 @@ const people: TeamPerson[] = names.map((name, at) => ({
   name,
   admin: at < 2,
   you: at === 0,
+  removable: at !== 0,
 }))
 
 const owned: OwnedWork[] = [
@@ -89,7 +90,13 @@ function Preview() {
             onOpenTeam={(id) => setTeamId(id ?? "org")}
             onAddPeople={() => {}}
             onRemovePerson={() => {}}
-            onChange={settle}
+            onChange={(change) =>
+              change.kind === "delete" && teamId === "design"
+                ? settle().then(() => {
+                    throw new NessaRpcError("group_owns_resources", "owns work")
+                  })
+                : settle()
+            }
           />
         ) : null}
         {view === "access" ? (

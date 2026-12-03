@@ -15,7 +15,7 @@ The UI says "team"; the code and the protocol say "group".
 
 | File | Owns |
 | --- | --- |
-| `src/desktop/teams/model/team-tree.ts` | The tree read from `group.list`: paths, subtrees, which rows show, search, where a team may move, why a team can't be deleted, how many people show |
+| `src/desktop/teams/model/team-tree.ts` | The tree read from `group.list`: paths, subtrees, which rows show, search, where a team may move, how many people show |
 | `src/desktop/teams/model/team-page.ts` | The team page's one state machine: rename, move and delete, each sent once and answered by sequence number |
 | `src/desktop/teams/model/owner.ts` | Owner and person shapes the components take, and counts in words |
 | `src/desktop/teams/ui/teams-list.tsx` | The Teams tree with Find a team |
@@ -50,6 +50,7 @@ stateDiagram-v2
   deleting --> sending: commit (seq + 1)
   sending --> idle: settled with this seq
   sending --> idle: refused with this seq (shows why)
+  sending --> deleting: delete refused, group_has_children or group_owns_resources (lists what blocks it)
 ```
 
 `team-page.test.ts` checks every event in every state: the sequence number
@@ -89,3 +90,13 @@ every generated `GroupErrorCode` its line, so a new code fails the type check
 until it has one; `invalid_request` blames the name only for a rename. Owner
 moves on the Access page are not group calls, so a failed one says only that it
 didn't go through.
+
+Who may do what is the gateway's too. Every team has the ⋯ menu, the root
+included: the gateway refuses moving or deleting the root. The delete dialog
+first only asks; when the gateway refuses with `group_has_children` or
+`group_owns_resources`, the page shows the teams inside or the work the team
+owns, with Open or Move… beside each, and Delete to try again. Remove shows
+for a person only when the host passes `onRemovePerson` and does not mark
+them `removable: false`.
+
+Browser check: `verification/desktop/scripts/teams.mjs` (dev server only).

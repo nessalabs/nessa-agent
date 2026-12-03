@@ -143,9 +143,14 @@ describe("TeamPage", () => {
     expect(document.querySelectorAll(".teams-person")).toHaveLength(5)
   })
 
-  it("has no actions menu on the root team", () => {
-    render(page({ teamId: "org" }))
-    expect(document.querySelector("[aria-label='Team actions']")).toBeNull()
+  it("offers Remove only for people the host says can be removed", () => {
+    render(
+      page({
+        people: [{ ...person(1), removable: false }, person(2)],
+        onRemovePerson: () => {},
+      }),
+    )
+    expect(document.querySelectorAll(".teams-item .teams-text-button")).toHaveLength(1)
   })
 
   it("renames from the menu and sends the new name", async () => {
@@ -252,6 +257,38 @@ describe("TeamPage", () => {
       "Teams changed just now. Try again.",
     )
   })
+
+  it("lists what still blocks a delete once the gateway refuses it", async () => {
+    let refuse: (error: unknown) => void = () => {}
+    const onChange = () =>
+      new Promise<void>((_, reject) => {
+        refuse = reject
+      })
+    render(
+      page({
+        teamId: "motion",
+        owned: [{ id: "atlas", name: "Atlas", chats: 2, issues: 0 }],
+        onMoveWork: () => {},
+        onChange,
+      }),
+    )
+    const trigger = button("Team actions")
+    await act(async () => {
+      trigger.focus()
+      trigger.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }))
+    })
+    const item = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find(
+      (each) => each.textContent === "Delete team…",
+    )
+    await act(async () => item?.click())
+    const dialog = () => document.querySelector("[role=dialog]")?.textContent ?? ""
+    expect(dialog()).not.toContain("Atlas")
+    click(button("Delete"))
+    await act(async () => refuse(new NessaRpcError("group_owns_resources", "owns")))
+    expect(dialog()).toContain("Motion still owns work")
+    expect(dialog()).toContain("Atlas")
+    expect(button("Move…")).toBeTruthy()
+  })
 })
 
 describe("MoveOwnerDialog", () => {
@@ -319,6 +356,7 @@ describe("DeleteTeamDialog", () => {
         tree={tree}
         teamId="design"
         owned={[]}
+        blocked="children"
         sending={false}
         onOpenTeam={() => {}}
         onDelete={() => {}}

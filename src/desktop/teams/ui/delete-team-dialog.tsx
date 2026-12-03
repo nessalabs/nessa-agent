@@ -2,7 +2,8 @@ import { Button } from "@nessa-ui/react/button"
 import { Dialog } from "@nessa-ui/react/dialog"
 import { DesktopIcon } from "../../ui/icons"
 import { countOf, type OwnedWork } from "../model/owner"
-import { childrenOf, deleteBlock, type TeamTree } from "../model/team-tree"
+import type { DeleteBlock } from "../model/team-page"
+import { childrenOf, type TeamTree } from "../model/team-tree"
 import { TeamMark } from "./team-marks"
 import "./teams.css"
 
@@ -10,6 +11,7 @@ export function DeleteTeamDialog({
   tree,
   teamId,
   owned,
+  blocked,
   sending,
   onMoveWork,
   onOpenTeam,
@@ -19,6 +21,7 @@ export function DeleteTeamDialog({
   tree: TeamTree
   teamId: string
   owned: readonly OwnedWork[]
+  blocked: DeleteBlock | undefined
   sending: boolean
   onMoveWork?: (workId: string) => void
   onOpenTeam: (teamId: string) => void
@@ -27,12 +30,11 @@ export function DeleteTeamDialog({
 }) {
   const team = tree.byId.get(teamId)
   const name = team?.name ?? ""
-  const block = deleteBlock(tree, teamId, owned.length)
   const inside = childrenOf(tree, teamId)
   const close = (open: boolean) => {
     if (!open && !sending) onCancel()
   }
-  if (block === undefined)
+  if (blocked === undefined)
     return (
       <Dialog
         open
@@ -57,20 +59,25 @@ export function DeleteTeamDialog({
       open
       size="sm"
       title={
-        block === "children"
+        blocked === "children"
           ? `${name} still has teams inside`
           : `${name} still owns work`
       }
       className="teams-dialog"
       onOpenChange={close}
       footer={
-        <Button variant="tinted" size="30" disabled={sending} onClick={onCancel}>
-          Done
-        </Button>
+        <>
+          <Button variant="tinted" size="30" disabled={sending} onClick={onCancel}>
+            Done
+          </Button>
+          <Button variant="inverse" size="30" disabled={sending} onClick={onDelete}>
+            Delete
+          </Button>
+        </>
       }
     >
       <div className="teams-card">
-        {owned.map((work) => (
+        {(blocked === "owns" ? owned : []).map((work) => (
           <div key={work.id} className="teams-item">
             <DesktopIcon name="folder" className="teams-item-icon" />
             <span className="teams-row-text">
@@ -95,7 +102,7 @@ export function DeleteTeamDialog({
             ) : null}
           </div>
         ))}
-        {inside.map((child) => (
+        {(blocked === "children" ? inside : []).map((child) => (
           <div key={child.id} className="teams-item">
             <TeamMark name={child.name} />
             <span className="teams-row-text">

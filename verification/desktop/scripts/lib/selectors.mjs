@@ -1217,3 +1217,18 @@ export const settingsActionOwners = {
   grantB: "B grants notification access",
   replaceNotice: "Replace notification source",
 }
+
+/** The dev-only teams preview (src/desktop/teams/preview.tsx), #1688. */
+export const teamsPreview = {
+  page: "/teams-preview.html",
+  ready: ".teams-list, .teams-page, .teams-access, .teams-choices",
+  row: ".teams-card[role=list] > [role=listitem]",
+  rowMain: ".teams-row-main",
+  find: 'input[aria-label="Find a team"]',
+  actions: 'button[aria-label="Team actions"]',
+  rename: 'input[aria-label="Team name"]',
+  title: ".teams-title",
+  dialog: "[role=dialog]",
+  radio: "[role=radio]",
+  refusal: ".teams-refusal",
+}

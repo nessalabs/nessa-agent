@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest"
 import {
-  deleteBlock,
   findTeams,
   initiallyOpen,
   moveTargets,
@@ -107,14 +106,6 @@ describe("team tree", () => {
     expect(targets).toContain(`t${limit - 3}`)
     expect(targets).not.toContain(`t${limit - 2}`)
     expect(ids(moveTargets(tree(deep), "pair"))).toContain(`t${limit - 1}`)
-  })
-
-  it("says why a team can't be deleted, in the gateway's order", () => {
-    const t = tree()
-    expect(deleteBlock(t, "labs", 0)).toBe("root")
-    expect(deleteBlock(t, "design", 2)).toBe("children")
-    expect(deleteBlock(t, "brand", 1)).toBe("owns")
-    expect(deleteBlock(t, "brand", 0)).toBeUndefined()
   })
 
   it("shows five people and counts the rest", () => {

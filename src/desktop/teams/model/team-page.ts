@@ -1,3 +1,10 @@
+export type DeleteBlock = "children" | "owns"
+
+const deleteBlocks: Readonly<Record<string, DeleteBlock>> = {
+  group_has_children: "children",
+  group_owns_resources: "owns",
+}
+
 export interface TeamRefusal {
   readonly code: string | undefined
   readonly change: TeamChange["kind"]
@@ -12,7 +19,7 @@ export type TeamPageState =
   | { readonly kind: "idle"; readonly seq: number; readonly refusal?: TeamRefusal }
   | { readonly kind: "renaming"; readonly seq: number; readonly draft: string }
   | { readonly kind: "moving"; readonly seq: number; readonly pick?: string }
-  | { readonly kind: "deleting"; readonly seq: number }
+  | { readonly kind: "deleting"; readonly seq: number; readonly blocked?: DeleteBlock }
   | { readonly kind: "sending"; readonly seq: number; readonly change: TeamChange }
 
 export type TeamPageEvent =
@@ -87,13 +94,20 @@ export function teamPageReducer(
         : state
     case "settled":
       return state.kind === "sending" && event.seq === state.seq ? idle : state
-    case "refused":
-      return state.kind === "sending" && event.seq === state.seq
-        ? {
-            kind: "idle",
-            seq: state.seq,
-            refusal: { code: event.code, change: state.change.kind },
-          }
-        : state
+    case "refused": {
+      if (state.kind !== "sending" || event.seq !== state.seq) return state
+      const blocked =
+        state.change.kind === "delete" &&
+        event.code !== undefined &&
+        Object.hasOwn(deleteBlocks, event.code)
+          ? deleteBlocks[event.code]
+          : undefined
+      if (blocked) return { kind: "deleting", seq: state.seq, blocked }
+      return {
+        kind: "idle",
+        seq: state.seq,
+        refusal: { code: event.code, change: state.change.kind },
+      }
+    }
   }
 }

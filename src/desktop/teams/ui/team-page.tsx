@@ -95,7 +95,6 @@ function OneTeamPage({
   }, [state, onChange])
 
   if (!team) return null
-  const root = team.parentId === null
   const above = pathOf(tree, teamId).slice(0, -1)
   const inside = childrenOf(tree, teamId)
   const { shown, hidden } = shownOf(people, allPeople)
@@ -145,50 +144,45 @@ function OneTeamPage({
               : team.name}
           </h2>
         )}
-        {root ? null : (
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <Button
-                ref={menuRef}
-                variant="plain"
-                size="icon-sm"
-                aria-label="Team actions"
-                disabled={sending}
-              >
-                <DesktopIcon name="moreHorizontal" />
-              </Button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent
-              align="end"
-              onCloseAutoFocus={(event) => {
-                if (stateRef.current.kind === "idle") return
-                event.preventDefault()
-                renameRef.current?.focus()
-                renameRef.current?.select()
-              }}
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button
+              ref={menuRef}
+              variant="plain"
+              size="icon-sm"
+              aria-label="Team actions"
+              disabled={sending}
             >
-              <MenuItem
-                data-close-immediately
-                onSelect={() => dispatch({ type: "rename", name: team.name })}
-              >
-                Rename
-              </MenuItem>
-              <MenuItem
-                data-close-immediately
-                onSelect={() => dispatch({ type: "move" })}
-              >
-                Move into another team…
-              </MenuItem>
-              <MenuSeparator />
-              <MenuItem
-                data-close-immediately
-                onSelect={() => dispatch({ type: "delete" })}
-              >
-                Delete team…
-              </MenuItem>
-            </DropdownMenuContent>
-          </DropdownMenu>
-        )}
+              <DesktopIcon name="moreHorizontal" />
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent
+            align="end"
+            onCloseAutoFocus={(event) => {
+              if (stateRef.current.kind === "idle") return
+              event.preventDefault()
+              renameRef.current?.focus()
+              renameRef.current?.select()
+            }}
+          >
+            <MenuItem
+              data-close-immediately
+              onSelect={() => dispatch({ type: "rename", name: team.name })}
+            >
+              Rename
+            </MenuItem>
+            <MenuItem data-close-immediately onSelect={() => dispatch({ type: "move" })}>
+              Move into another team…
+            </MenuItem>
+            <MenuSeparator />
+            <MenuItem
+              data-close-immediately
+              onSelect={() => dispatch({ type: "delete" })}
+            >
+              Delete team…
+            </MenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
       </header>
       <p className="teams-refusal" role="status">
         {state.kind === "idle" && state.refusal ? refusalText(state.refusal) : null}
@@ -197,7 +191,7 @@ function OneTeamPage({
       <div className="teams-section">
         <div className="teams-section-head">
           <h3>People</h3>
-          {!root && onAddPeople ? (
+          {onAddPeople ? (
             <button type="button" className="teams-text-button" onClick={onAddPeople}>
               Add people…
             </button>
@@ -215,7 +209,7 @@ function OneTeamPage({
               </span>
               <span className="teams-row-side">
                 {person.admin ? <span>Admin</span> : null}
-                {!root && !person.you && onRemovePerson ? (
+                {onRemovePerson && person.removable !== false ? (
                   <button
                     type="button"
                     className="teams-text-button"
@@ -338,6 +332,7 @@ function OneTeamPage({
           tree={tree}
           teamId={teamId}
           owned={owned}
+          blocked={state.kind === "deleting" ? state.blocked : undefined}
           sending={sending}
           onMoveWork={onMoveWork}
           onOpenTeam={(id) => {
