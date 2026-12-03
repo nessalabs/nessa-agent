@@ -1,3 +1,4 @@
+import { createRemoteApi, type RemoteApi } from "./remote-api.js"
 import { createPreviewApi } from "./preview-api.js"
 import { createAppsApi, type AppsApi } from "./apps-api.js"
 import { createAgent37Api, type Agent37Api } from "./agent37-api.js"
@@ -108,6 +109,8 @@ export class NessaClient {
   readonly changes: ChangesApi
   /** Authorized gateway health. */
   readonly server: ServerApi
+  /** Gateways on SSH hosts this Mac added with `nessa host add`, and their credentials. */
+  readonly remote: RemoteApi
   /** Authorized agent conversations, live views, and lifecycle controls. */
   readonly conversation: ConversationApi
   /** Bounded committed physical records for an authorized receiver. */
@@ -163,6 +166,7 @@ export class NessaClient {
     httpTimer: RequestTimer,
   ) {
     this.server = createServerApi(wire)
+    this.remote = createRemoteApi(wire)
     this.boat = createBoatApi(wire)
     this.agent37 = createAgent37Api(wire)
     this.cloud = createCloudApi(wire)

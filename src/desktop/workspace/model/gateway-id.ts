@@ -100,6 +100,11 @@ export type GatewayConnectionState =
   | "waking"
   | "refused"
 
+export interface SshHostMetadata {
+  readonly alias: string
+  readonly registrationId: string
+}
+
 /** Non-secret cloud VM linkage for a persistent Cloud Box gateway (Phase 3). */
 export interface CloudBoxMetadata {
   readonly boxId: string
@@ -119,6 +124,7 @@ export interface GatewaySnapshot {
   readonly serverGatewayId?: string
   /** Present when this gateway is backed by a managed persistent Cloud VM. */
   readonly cloudBox?: CloudBoxMetadata
+  readonly sshHost?: SshHostMetadata
   readonly updatedAtMs: number
 }
 
@@ -131,6 +137,7 @@ export interface PersistedRemoteGateway {
   readonly label: string
   readonly url: string
   readonly cloudBox?: CloudBoxMetadata
+  readonly sshHost?: SshHostMetadata
   readonly addedAtMs: number
 }
 

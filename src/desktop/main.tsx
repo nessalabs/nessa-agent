@@ -37,6 +37,11 @@ import {
   providerLoginAvailable,
   saveFile,
   writeClipboardText,
+  holdSshForwards,
+  retrySshForward,
+  onSshForwardChanged,
+  runSshHost,
+  openSshHost,
 } from "../host"
 import { ClipboardProvider, HeldFilesProvider } from "../conversation"
 import { ClockProvider, monotonicElapsed } from "../clock"
@@ -219,6 +224,18 @@ const dependencies = createDesktopDependencies({
   workspace: seeded?.workspace,
   now: seeded?.now,
   issues: seeded?.issues,
+  sshHostOps:
+    backend === "host" && hasNativeHost()
+      ? {
+          forwards: {
+            hold: holdSshForwards,
+            retry: retrySshForward,
+            onChanged: onSshForwardChanged,
+          },
+          run: runSshHost,
+          open: openSshHost,
+        }
+      : undefined,
   apps: {
     sandbox: sandboxFor(host.kind, document, sandboxSchemeRegistered()),
     platform: platformFor(host.kind),
@@ -237,6 +254,7 @@ const agentSetup =
       }
     : undefined
 const store = makeDesktopStore(dependencies)
+void dependencies.sshHosts?.sync()
 // A simplified composer shows no access shield, so a chat started from it
 // begins at Auto approval rather than asking before every tool.
 followFeature("simplified-composer", (simplified) =>
@@ -358,7 +376,10 @@ function DesktopRoot() {
                           : undefined
                       }
                     >
-                      <GatewayRegistryProvider registry={dependencies.gatewayRegistry}>
+                      <GatewayRegistryProvider
+                        registry={dependencies.gatewayRegistry}
+                        sshHosts={dependencies.sshHosts}
+                      >
                         <LinkedDevicesProvider gateway={dependencies.linkedDevices}>
                           <DevicesProvider gateway={dependencies.devices}>
                             <IssuesProvider

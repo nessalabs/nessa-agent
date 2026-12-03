@@ -25,6 +25,7 @@ import { gatewayVault, type VaultSource } from "../vault"
 import type {
   Agent37Api,
   CloudApi,
+  RemoteApi,
   VaultApi,
   BoatApi,
   ReplyStyleApi,
@@ -183,6 +184,9 @@ import {
   type WindowPublishClient,
   type WorkspaceDependencies,
   type WorkspaceSource,
+  createSshHosts,
+  type SshHostsController,
+  type SshHostsPorts,
 } from "./workspace"
 
 export interface DesktopDependencies extends WorkspaceDependencies {
@@ -249,6 +253,7 @@ export interface DesktopDependencies extends WorkspaceDependencies {
   readonly issues: IssuesSource | undefined
   /** The Issues layout's clock and timers: the window's own. */
   readonly issueTimers: IssuesTimers
+  readonly sshHosts: SshHostsController | undefined
 }
 
 export function createDesktopDependencies(
@@ -307,6 +312,7 @@ export function createDesktopDependencies(
     gatewayStore?: RemoteGatewayStore
     /** Injectable connector for remote gateways (tests). */
     connectRemote?: RemoteClientConnector
+    sshHostOps?: Pick<SshHostsPorts, "forwards" | "run" | "open">
   } = {},
 ): DesktopDependencies {
   // The real clock and timers; tests pass their own. The clock is a steady
@@ -398,6 +404,21 @@ export function createDesktopDependencies(
               await client.cloud.boxes.delete(boxId)
             },
           },
+        })
+      : undefined
+  const sshHosts =
+    source && gatewayRegistry && options.sshHostOps
+      ? createSshHosts({
+          ...options.sshHostOps,
+          registrations: async () =>
+            (await (await source.connected()).remote.list()).items,
+          credential: async (id) => (await source.connected()).remote.credential(id),
+          appVersion: async () => (await source.connected()).productSession?.buildVersion,
+          registry: {
+            syncSshHosts: (hosts) => gatewayRegistry.syncSshHosts?.(hosts),
+            subscribe: (listener) => gatewayRegistry.subscribe(listener),
+          },
+          warn: (message) => console.warn(message),
         })
       : undefined
   const workspace =
@@ -521,6 +542,7 @@ export function createDesktopDependencies(
     widgets,
     subagents,
     issueTimers: { now, after },
+    sshHosts,
     issues:
       options.issues ??
       (source
@@ -588,7 +610,7 @@ export function createDesktopDependencies(
 /** A gateway client the window can show conversations, draw apps, read held files and decisions, manage MCP servers, pair devices, set native hooks, sign in to GitHub, share sessions and start voice calls through. */
 type WindowGatewayClient = {
   readonly sessionUrl?: string
-  readonly productSession?: { readonly gatewayId: string }
+  readonly productSession?: { readonly gatewayId: string; readonly buildVersion?: string }
 } & GatewayClient &
   DevicesClient &
   VoiceClient &
@@ -597,6 +619,7 @@ type WindowGatewayClient = {
     readonly boat: BoatApi
     readonly agent37: Agent37Api
     readonly cloud: CloudApi
+    readonly remote: RemoteApi
     readonly replyStyle: ReplyStyleApi
     readonly apps: AppsApi
   } & McpServersClient &

@@ -9,3 +9,8 @@ pub use argv::{command_args, control_args, forward_args, master_args, Control};
 pub use exit::{read_exit, ExitReading};
 pub use names::{ForwardNames, NamesTooLong, OwnerKind, MAX_SOCKET_PATH};
 pub use resolved::{resolved_from, Resolved};
+mod owner;
+pub use owner::{
+    Effect, Event, ExitKind, Owner, Phase, FAST_FAILURES, FIRST_BACKOFF, LONGEST_BACKOFF,
+    START_WITHIN, STOP_WITHIN,
+};

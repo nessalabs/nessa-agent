@@ -118,6 +118,17 @@ export const nessaIcons: DesktopIconFamily = {
   cloudDevice: drawn(
     <path d="M6 15.5a3.25 3.25 0 0 1-.35-6.48 4.6 4.6 0 0 1 8.85 1.02A2.75 2.75 0 0 1 14.25 15.5z" />,
   ),
+  server: drawn(
+    <>
+      <rect x="3.5" y="3.75" width="13" height="5.5" rx="1.75" />
+      <rect x="3.5" y="10.75" width="13" height="5.5" rx="1.75" />
+      <path d="M6.5 6.5h.01M6.5 13.5h.01" />
+    </>,
+  ),
+  update: drawn(<path d="M10 13V4.5M6.75 7.75 10 4.5l3.25 3.25M4.5 15.5h11" />),
+  openInBrowser: drawn(
+    <path d="M11.5 4h4.5v4.5M16 4l-6.5 6.5M14 11.5v3c0 .83-.67 1.5-1.5 1.5h-7c-.83 0-1.5-.67-1.5-1.5v-7c0-.83.67-1.5 1.5-1.5h3" />,
+  ),
   sessionList: drawn(
     <>
       <path d="M8 6.5h8M8 10h8M8 13.5h5" />

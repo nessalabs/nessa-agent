@@ -285,6 +285,27 @@ export function gatewayHost({
         return Promise.resolve(window.__fakeHostPicks.resources.shift() ?? [])
       }
       if (command === "home_folder") return Promise.resolve(window.__fakeHostHome)
+      if (command.startsWith("ssh_")) {
+        if (typeof window.__NESSA_SSH_HOST === "function")
+          return window
+            .__NESSA_SSH_HOST(command, args)
+            .then((answer) =>
+              answer && typeof answer.refused === "string"
+                ? Promise.reject(answer.refused)
+                : answer,
+            )
+        if (command === "ssh_forwards_hold") return Promise.resolve([])
+        if (command === "ssh_host_run")
+          return Promise.resolve({
+            ok: true,
+            operation: args.action,
+            host: "",
+            hosts: [],
+          })
+        if (command === "ssh_host_open")
+          return Promise.reject("Opening an SSH host needs the Nessa app.")
+        return Promise.resolve(null)
+      }
       if (command === "preview_pane" && typeof window.__fakeBrowser === "function")
         return window.__fakeBrowser(args.key, args.action)
       if (command === "call_pill_set") {
@@ -432,7 +453,8 @@ export function gatewayHost({
       const dragged =
         DRAGGED_EVENTS.has(args?.event) ||
         args?.event === PILL_PICTURE ||
-        args?.event === PILL_PRESS
+        args?.event === PILL_PRESS ||
+        args?.event === "ssh-forward-changed"
       if ((started || dragged) && command === "plugin:event|listen") {
         window.__TAURI_EVENT_PLUGIN_INTERNALS__ ??= { unregisterListener() {} }
         listening.push({ event: args.event, id: args.handler })

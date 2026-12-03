@@ -21,6 +21,8 @@ const here = dirname(fileURLToPath(import.meta.url))
 const root = resolve(here, "../..")
 const nessa = resolve(process.argv[2] ?? join(root, "target/debug/nessa"))
 if (!existsSync(nessa)) throw new Error(`no nessa binary at ${nessa}`)
+const holder = resolve(process.argv[3] ?? join(root, "target/debug/examples/hold"))
+if (!existsSync(holder)) throw new Error(`no hold example at ${holder}`)
 
 const scratch = mkdtempSync(join(tmpdir(), "nessa-remote-host-"))
 const laptop = join(scratch, "laptop")
@@ -31,7 +33,7 @@ const boxHome = fakes.homes.box
 const opened = join(scratch, "opened.txt")
 writeFileSync(
   join(bin, "browser"),
-  `#!/bin/sh\nsed -n 's/.*url=\\([^"]*\\)".*/\\1/p' "$1" > ${opened}\n`,
+  `#!/bin/sh\nsed -n 's/.*url=\\([^"]*\\)".*/\\1/p' "$1" > ${opened}.part && mv ${opened}.part ${opened}\n`,
   { mode: 0o755 },
 )
 mkdirSync(join(laptop, ".ssh"), { recursive: true, mode: 0o700 })
@@ -88,6 +90,161 @@ function call(method, params = {}) {
 }
 
 const hostStatus = () => fakes.status("box")
+
+function portHeld(port) {
+  return new Promise((done) => {
+    const probe = createServer()
+    probe.once("error", () => done(true))
+    probe.listen(port, "127.0.0.1", () => probe.close(() => done(false)))
+  })
+}
+
+function health(port) {
+  return spawnSync(
+    "curl",
+    [
+      "-s",
+      "-m",
+      "20",
+      "-o",
+      "/dev/null",
+      "-w",
+      "%{http_code}",
+      `http://127.0.0.1:${port}/health`,
+    ],
+    { encoding: "utf8" },
+  ).stdout
+}
+
+async function heldForward(row) {
+  const sockets = mkdtempSync(join(tmpdir(), "nf-"))
+  const views = []
+  const child = spawn(
+    holder,
+    [
+      "--ssh",
+      fakes.laptop.NESSA_SSH_PROGRAM,
+      "--alias",
+      "box",
+      "--gateway-id",
+      row.gatewayId,
+      "--port",
+      String(row.localPort),
+      "--dir",
+      sockets,
+    ],
+    { env: laptopEnvironment, stdio: ["pipe", "pipe", "pipe"] },
+  )
+  let pending = ""
+  child.stdout.on("data", (chunk) => {
+    pending += chunk
+    const lines = pending.split("\n")
+    pending = lines.pop() ?? ""
+    for (const text of lines) if (text.startsWith("{")) views.push(JSON.parse(text))
+  })
+  let said = ""
+  child.stderr.on("data", (chunk) => (said = (said + chunk).slice(-4000)))
+  const until = async (test, seconds = 60) => {
+    for (let i = 0; i < seconds * 10; i += 1) {
+      const found = views.find(test)
+      if (found) return found
+      await sleep(100)
+    }
+    return undefined
+  }
+  const master = `/ssh( .*)? -M( .*)? -S ${sockets}/`
+  const killMaster = () => spawnSync("pkill", ["-f", master], { encoding: "utf8" })
+  const masters = () =>
+    spawnSync("pgrep", ["-f", master], { encoding: "utf8" })
+      .stdout.split("\n")
+      .filter(Boolean)
+  try {
+    const up = await until((view) => view.phase === "up")
+    check(
+      up?.port === row.localPort,
+      "the forward comes up on the port remote.list keeps",
+      { views, said },
+    )
+    check(health(row.localPort) === "200", "box's gateway answers through the port")
+
+    killMaster()
+    const back = await until(
+      (view) => view.phase === "up" && view.generation > up.generation,
+    )
+    check(
+      back?.port === row.localPort &&
+        views.some(
+          (view) => view.phase === "backoff" && view.generation === up.generation,
+        ),
+      "a dead master is backed off and replaced on the same port",
+      { views, said },
+    )
+    check(await portHeld(row.localPort), "the port stays held across the new master")
+    check(health(row.localPort) === "200", "box answers through the new master")
+
+    const hosts = fakes.laptop.NESSA_FAKE_SSH_HOSTS
+    const environmentFile = join(hosts, "box", "environment.json")
+    const kept = readFileSync(environmentFile, "utf8")
+    writeFileSync(
+      environmentFile,
+      JSON.stringify({ ...JSON.parse(kept), refuse: "auth" }),
+    )
+    killMaster()
+    const needs = await until((view) => view.phase === "needsAuth")
+    check(Boolean(needs), "a master that needs a password stops at needsAuth", {
+      views,
+      said,
+    })
+    await sleep(1500)
+    check(
+      views.at(-1)?.phase === "needsAuth" && (await portHeld(row.localPort)),
+      "needsAuth starts no master and keeps the port",
+      views.at(-1),
+    )
+    writeFileSync(environmentFile, kept)
+    child.stdin.write("retry\n")
+    const retried = await until(
+      (view) => view.phase === "up" && view.generation > (back?.generation ?? 0),
+    )
+    check(Boolean(retried), "Retry brings it back up", { views, said })
+
+    writeFileSync(
+      environmentFile,
+      JSON.stringify({ ...JSON.parse(kept), refuse: "hang" }),
+    )
+    killMaster()
+    const stuck = await until(
+      (view) => view.phase === "starting" && view.generation > (retried?.generation ?? 0),
+    )
+    await sleep(2000)
+    check(
+      Boolean(stuck) && masters().length > 0 && views.at(-1)?.phase === "starting",
+      "a master whose gateway never answers stays starting",
+      { views, masters: masters() },
+    )
+    writeFileSync(environmentFile, kept)
+
+    child.stdin.write("remove\n")
+    const removed = await until((view) => "removed" in view, 15)
+    check(removed?.removed === true, "Remove ends a stuck start within its wait", {
+      views,
+      said,
+    })
+    check(
+      child.exitCode === null && child.signalCode === null,
+      "the holder is still running after Remove",
+    )
+    check(!(await portHeld(row.localPort)), "Remove lets the port go")
+    check(masters().length === 0, "Remove leaves no ssh master", masters())
+    child.stdin.write("exit\n")
+    const exit = child.exitCode ?? (await new Promise((done) => child.on("exit", done)))
+    check(exit === 0, "the holder exits once asked", said)
+  } finally {
+    if (child.exitCode === null) child.kill("SIGKILL")
+    killMaster()
+    rmSync(sockets, { recursive: true, force: true })
+  }
+}
 
 const gateway = spawn(
   nessa,
@@ -178,6 +335,8 @@ try {
   const again = nessaHost("add", "box", "--bundle", bundle("0.0.3"))
   check(again.receipt?.ok, "adding an added host again only confirms it", again)
   check((call("remote.list").items ?? []).length === 1, "still one registration")
+
+  await heldForward(rows[0])
 
   const opener = spawn(nessa, ["host", "open", "box", "--json"], {
     env: laptopEnvironment,
