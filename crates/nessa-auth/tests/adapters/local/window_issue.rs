@@ -130,6 +130,36 @@ fn a_claim_from_an_ended_or_unknown_minter_issues_nothing() {
 }
 
 #[test]
+fn a_claim_whose_grant_source_ended_after_it_was_read_issues_nothing() {
+    let root = tempfile::tempdir().unwrap();
+    let store = owner_store(root.path());
+    provision_panel(&store, "panel-one", 110);
+    let request = store
+        .window_request("window-one".into(), "owner-credential", 120, None)
+        .unwrap();
+    store
+        .revoke_sync(RevokeCredentialRequest {
+            request_id: "revoke-panel".into(),
+            issuer_principal_id: "owner".into(),
+            credential_id: "panel-one".into(),
+            revoked_at: 120,
+        })
+        .unwrap();
+    assert!(matches!(
+        store.commit_window(request, "owner-credential"),
+        Err(LocalStoreError::Conflict)
+    ));
+    assert!(!store
+        .registry()
+        .unwrap()
+        .as_ref()
+        .unwrap()
+        .credentials
+        .iter()
+        .any(|entry| entry.metadata.id == "window-one"));
+}
+
+#[test]
 fn provisioning_the_panel_and_recovering_the_owner_end_every_window() {
     let root = tempfile::tempdir().unwrap();
     let store = owner_store(root.path());

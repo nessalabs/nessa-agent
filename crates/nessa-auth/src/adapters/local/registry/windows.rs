@@ -6,7 +6,10 @@
 use super::{LocalCredentialStore, LocalStoreError, Registry, PANEL_PRINCIPAL};
 use crate::application::{
     credential_admin::{CredentialIssuePurpose, IssueCredentialOutcome, IssueCredentialRequest},
-    dto::{CredentialMetadataDto, IssuanceCauseDto, MembershipInputDto, TransitionCauseDto},
+    dto::{
+        CredentialGrantDto, CredentialMetadataDto, IssuanceCauseDto, MembershipInputDto,
+        TransitionCauseDto,
+    },
     ports::IssuePath,
 };
 use std::collections::HashSet;
@@ -63,8 +66,32 @@ fn live(metadata: &CredentialMetadataDto, at: u64) -> bool {
     metadata.revoked_at.is_none() && metadata.expires_at.is_none_or(|expiry| at < expiry)
 }
 
-/// Refuses the claim unless its minter is still live, the catalogue owner is
-/// still the principal the request names, and the registry has room.
+/// The grants a window copies: those of the catalogue owner's newest live
+/// credential that is not itself a window.
+fn window_grants(
+    registry: &Registry,
+    membership: &MembershipInputDto,
+    at: u64,
+) -> Result<Vec<CredentialGrantDto>, LocalStoreError> {
+    let windows = window_credential_ids(registry);
+    Ok(registry
+        .credentials
+        .iter()
+        .filter(|entry| {
+            entry.metadata.principal_id == membership.principal_id
+                && entry.metadata.organization_id == membership.organization_id
+                && !windows.contains(&entry.metadata.id)
+                && live(&entry.metadata, at)
+        })
+        .max_by_key(|entry| entry.metadata.issued_at)
+        .ok_or(LocalStoreError::Conflict)?
+        .metadata
+        .grants
+        .clone())
+}
+
+/// Refuses the claim unless its minter is still live, the catalogue owner and
+/// its grants are still the ones the request names, and the registry has room.
 pub(super) fn check_window(
     registry: &Registry,
     request: &IssueCredentialRequest,
@@ -83,7 +110,9 @@ pub(super) fn check_window(
         return Err(LocalStoreError::NotFound);
     }
     let catalogue = catalogue_membership(registry)?;
-    if catalogue != &request.membership {
+    if catalogue != &request.membership
+        || window_grants(registry, catalogue, request.issued_at)? != request.grants
+    {
         return Err(LocalStoreError::Conflict);
     }
     let windows = window_credential_ids(registry);
@@ -114,52 +143,58 @@ impl LocalCredentialStore {
         issued_at: u64,
         expires_at: Option<u64>,
     ) -> Result<IssueCredentialOutcome, LocalStoreError> {
-        let request = {
-            let slot = self.registry()?;
-            let current = slot.as_ref().ok_or(LocalStoreError::NotInitialized)?;
-            let membership = catalogue_membership(current)?.clone();
-            let principal = current
-                .principals
-                .iter()
-                .find(|principal| principal.id == membership.principal_id)
-                .ok_or(LocalStoreError::Corrupt)?
-                .clone();
-            let windows = window_credential_ids(current);
-            let grants = current
-                .credentials
-                .iter()
-                .filter(|entry| {
-                    entry.metadata.principal_id == membership.principal_id
-                        && entry.metadata.organization_id == membership.organization_id
-                        && !windows.contains(&entry.metadata.id)
-                        && live(&entry.metadata, issued_at)
-                })
-                .max_by_key(|entry| entry.metadata.issued_at)
-                .ok_or(LocalStoreError::Conflict)?
-                .metadata
-                .grants
-                .clone();
-            let issuer_principal_id = current
-                .credentials
-                .iter()
-                .find(|entry| entry.metadata.id == minter_credential_id)
-                .ok_or(LocalStoreError::NotFound)?
-                .metadata
-                .principal_id
-                .clone();
-            IssueCredentialRequest {
-                purpose: CredentialIssuePurpose::Product,
-                request_id: credential_id.clone(),
-                issuer_principal_id,
-                credential_id,
-                principal,
-                membership,
-                audience_id: current.gateway_id.clone(),
-                issued_at,
-                expires_at,
-                grants,
-            }
-        };
+        let request =
+            self.window_request(credential_id, minter_credential_id, issued_at, expires_at)?;
+        self.commit_window(request, minter_credential_id)
+    }
+
+    /// The request a claim commits, read before the write lock is taken.
+    pub(super) fn window_request(
+        &self,
+        credential_id: String,
+        minter_credential_id: &str,
+        issued_at: u64,
+        expires_at: Option<u64>,
+    ) -> Result<IssueCredentialRequest, LocalStoreError> {
+        let slot = self.registry()?;
+        let current = slot.as_ref().ok_or(LocalStoreError::NotInitialized)?;
+        let membership = catalogue_membership(current)?.clone();
+        let principal = current
+            .principals
+            .iter()
+            .find(|principal| principal.id == membership.principal_id)
+            .ok_or(LocalStoreError::Corrupt)?
+            .clone();
+        let grants = window_grants(current, &membership, issued_at)?;
+        let issuer_principal_id = current
+            .credentials
+            .iter()
+            .find(|entry| entry.metadata.id == minter_credential_id)
+            .ok_or(LocalStoreError::NotFound)?
+            .metadata
+            .principal_id
+            .clone();
+        Ok(IssueCredentialRequest {
+            purpose: CredentialIssuePurpose::Product,
+            request_id: credential_id.clone(),
+            issuer_principal_id,
+            credential_id,
+            principal,
+            membership,
+            audience_id: current.gateway_id.clone(),
+            issued_at,
+            expires_at,
+            grants,
+        })
+    }
+
+    /// Commits a window request; `check_window` reruns every check under the
+    /// write lock.
+    pub(super) fn commit_window(
+        &self,
+        request: IssueCredentialRequest,
+        minter_credential_id: &str,
+    ) -> Result<IssueCredentialOutcome, LocalStoreError> {
         self.commit_issue(
             request,
             IssuePath::Window,
