@@ -95,6 +95,7 @@ it("accepts the actual manifest ready inventory and refuses one beyond its publi
   const ready = {
     version: 1,
     gatewayId: "gateway",
+    buildVersion: "0.2.1",
     principalId: "owner",
     organizationId: "org",
     membershipId: "member",

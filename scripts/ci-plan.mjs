@@ -266,11 +266,22 @@ export function planChange(files, graph, { event = "pull_request" } = {}) {
     rustPackages: [...RUST_TEST_PACKAGES],
     sdk: true,
     platformTests: true,
+    full: true,
     reasons: [reason],
   })
   const paths = files.flatMap((file) =>
     [file.filename, file.previous_filename].filter((path) => typeof path === "string"),
   )
+  if (event === "merge_group")
+    return {
+      code: true,
+      rust: true,
+      rustPackages: [...RUST_TEST_PACKAGES],
+      sdk: false,
+      platformTests: false,
+      full: false,
+      reasons: ["merge_group checks how the change builds on the newest main"],
+    }
   if (event !== "pull_request") return everything(`${event} runs everything`)
   if (files.length === 0) return everything("no changed files were reported")
   if (files.length >= FILES_API_LIMIT) return everything("the file list may be cut")
@@ -281,6 +292,7 @@ export function planChange(files, graph, { event = "pull_request" } = {}) {
       rustPackages: [],
       sdk: false,
       platformTests: false,
+      full: true,
       reasons: ["documentation only"],
     }
 
@@ -337,6 +349,7 @@ export function planChange(files, graph, { event = "pull_request" } = {}) {
     rustPackages,
     sdk: reached.has("nessa-sdk"),
     platformTests: rust && platformTests,
+    full: true,
     reasons,
   }
 }
@@ -354,6 +367,7 @@ export function githubOutput(plan) {
     `rust_packages=${packageArguments(plan.rustPackages)}`,
     `sdk=${plan.sdk}`,
     `platform_tests=${plan.platformTests}`,
+    `full=${plan.full}`,
     "",
   ].join("\n")
 }

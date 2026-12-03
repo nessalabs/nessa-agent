@@ -110,6 +110,12 @@
       "lane": "requests",
       "result": "GroupChangeResult"
     },
+    "browser.loginCode": {
+      "params": null,
+      "grant": "credential.manage",
+      "lane": "requests",
+      "result": "BrowserLoginCodeResult"
+    },
     "conversation.create": {
       "params": "ConversationCreateParams",
       "grant": "conversation.write",

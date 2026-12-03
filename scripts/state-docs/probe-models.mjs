@@ -33,6 +33,7 @@ import { probes as appPackageTransfer } from "./probes/app-package-transfer.mjs"
 import { probes as groupAccess } from "./probes/group-access.mjs"
 import { probes as remoteHost } from "./probes/remote-host.mjs"
 import { probes as sshWeb } from "./probes/ssh-web.mjs"
+import { probes as hostBundle } from "./probes/host-bundle.mjs"
 
 const probes = [
   ...desktop,
@@ -65,6 +66,7 @@ const probes = [
   ...groupAccess,
   ...remoteHost,
   ...sshWeb,
+  ...hostBundle,
 ]
 async function main() {
   const args = process.argv.slice(2)

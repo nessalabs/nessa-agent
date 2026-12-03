@@ -13,11 +13,13 @@ import type { HostKind } from "../../host/features"
  *   endpoint and the panel's surface credential once its startup of the
  *   gateway is ready, as a reader that never starts one (`GatewayReader`,
  *   #419).
- * - `browser`: a browser preview opened with `?gateway`, over the gateway
- *   session this origin already signed in to. The preview does not sign in
- *   or renew the session itself: sign in through the panel's browser surface
- *   on the same origin, and when that session ends the window cannot reach
- *   the gateway until it does again.
+ * - `browser`: a page opened with `?gateway`, over the gateway session this
+ *   origin signed in to: the window a gateway serves at `/` (it sends `/` to
+ *   `/?gateway`), or a browser preview. The window signs in only by spending
+ *   the one-time code a sign-in link carries (`#login=<code>`, from
+ *   `nessa service login-code`); otherwise sign in through the panel's
+ *   browser surface on the same origin. When that session ends the window
+ *   cannot reach the gateway until it signs in again.
  * - `sample`: any other browser page — the in-memory sample, which is what
  *   the verification fixtures open.
  * - `seeded`: a browser page whose query names a seeded run (`?seeded`),

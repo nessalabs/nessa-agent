@@ -20,9 +20,10 @@
 #
 #   tag v* ──▶ version ──▶ updater-key ──┬─▶ build (macos-latest,    aarch64) ─┐
 #                                        ├─▶ build (macos-15-intel, x86_64) ──┤
-#                                        └─▶ build (ubuntu-22.04,   x86_64) ──┤
+#                                        ├─▶ build (ubuntu-22.04,   x86_64) ──┤
+#                                        └─▶ host-bundle (glibc 2.28 container)┤
 #                                                                             ▼
-#                                                     release (draft): latest.json
+#                                release (draft): latest.json, host-manifest.json
 #
 # Arrows are `needs`: nothing to the right starts until everything to its left
 # passed. The builds converge because one `latest.json` has to describe every
@@ -334,9 +335,21 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
+  # The headless Linux runtime for `nessa host add`: built in a glibc 2.28
+  # container, packed, described from its own bytes and signed with the
+  # updater key. host-bundle.yml owns the steps.
+  host-bundle:
+    name: Host bundle
+    needs: [version, updater-key]
+    uses: ./.github/workflows/host-bundle.yml
+    with:
+      sha: ${{ needs.version.outputs.sha }}
+      version: ${{ needs.version.outputs.version }}
+    secrets: inherit
+
   release:
     name: Draft release
-    needs: [version, build]
+    needs: [version, build, host-bundle]
     runs-on: ubuntu-latest
     # Publishing the draft finished in under a minute on the one green release.
     # Fifteen minutes bounds an artifact upload that stalls.
@@ -375,6 +388,13 @@ jobs:
       # open the disk image before anyone else does. Publishing it is the
       # deliberate act that offers the update; today it would offer a build
       # Gatekeeper blocks, which is precisely why it is not automatic.
+      # Checked again on the exact files about to be uploaded, the way
+      # `nessa host add` checks them: the signature against the key the app
+      # trusts, then every archive's size and sha256.
+      - name: Check the host bundle the way a client will
+        env:
+          VERSION: ${{ needs.version.outputs.version }}
+        run: node scripts/desktop/host-bundle.mjs verify --directory release-assets --version "$VERSION"
       - name: Create the draft release
         env:
           GH_TOKEN: ${{ github.token }}
@@ -397,6 +417,11 @@ jobs:
           bundle that is only signed ad-hoc is one Gatekeeper refuses on any
           machine but the one that built it. Linux packages are not code-signed;
           like every update, they are checked against the updater key.
+
+          `nessa-host-*-linux-x86_64.tar.zst` is the headless gateway runtime
+          for any x86_64 Linux with glibc 2.28 or later, installed on a host by
+          `nessa host add`. `host-manifest.json` lists each one's sha256 and is
+          signed with the updater key (`host-manifest.json.sig`).
 
           `latest.json` is the updater manifest. It only reaches installed apps
           once this release is published and is the newest non-prerelease.

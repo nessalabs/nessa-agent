@@ -67,6 +67,10 @@
     "readOnly": false,
     "destructive": true
   },
+  "browser.loginCode": {
+    "readOnly": false,
+    "destructive": false
+  },
   "conversation.create": {
     "readOnly": false,
     "destructive": false

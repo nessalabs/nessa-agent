@@ -6,7 +6,7 @@
   "identifier": "so.nessa.app",
   "build": {
     "beforeDevCommand": "pnpm dev",
-    "beforeBuildCommand": "node scripts/desktop/prepare.mjs && pnpm build",
+    "beforeBuildCommand": "pnpm build && node scripts/desktop/prepare.mjs",
     "devUrl": "http://localhost:1420",
     "frontendDist": "../dist"
   },

@@ -251,6 +251,7 @@ pub(crate) fn protected_wire(transport: NativeTransport<TcpStream>) -> Wire {
     let ready = ProductSessionReady {
         version: PRODUCT_VERSION,
         gateway_id: "gateway".into(),
+        build_version: "0.2.1".into(),
         principal_id: "owner".into(),
         organization_id: "org".into(),
         membership_id: "member".into(),

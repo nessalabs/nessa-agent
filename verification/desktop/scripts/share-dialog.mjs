@@ -54,6 +54,7 @@ const grant = (action) => ({
 const sessionReady = {
   version: 1,
   gatewayId: "gateway",
+  buildVersion: "0.2.1",
   principalId: "owner",
   organizationId: "personal",
   membershipId: "membership",
