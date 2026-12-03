@@ -17,9 +17,12 @@ enum Process {
 }
 
 impl Process {
-    fn send(&mut self, command: EngineCommand) {
+    fn send(&mut self, command: EngineCommand) -> Result<(), TerminalError> {
         match self {
-            Self::Starting(waiting) => waiting.push(command),
+            Self::Starting(waiting) => {
+                waiting.push(command);
+                Ok(())
+            }
             Self::Started(running) => running.send(command),
         }
     }
@@ -402,7 +405,7 @@ impl TerminalHub {
         };
         let Some(index) = index else {
             // Closed while it started: it is not one of theirs any more.
-            running.send(EngineCommand::Close);
+            let _ = running.send(EngineCommand::Close);
             return Err(TerminalError::NotFound);
         };
         let live = &mut hub.terminals[index];
@@ -412,7 +415,7 @@ impl TerminalHub {
             unreachable!("only this open starts its reservation");
         };
         for command in waiting {
-            live.running.send(command);
+            let _ = live.running.send(command);
         }
         let entry = live.entry.clone();
         self.announce(&mut hub, owner);
@@ -764,7 +767,7 @@ impl TerminalHub {
                 return Err(TerminalError::Limit);
             }
             live.views.insert(key.clone(), fit);
-            live.running.send(EngineCommand::Attach {
+            let _ = live.running.send(EngineCommand::Attach {
                 key: key.clone(),
                 out: link.out.clone(),
             });
@@ -802,7 +805,7 @@ impl TerminalHub {
         live.size_owner = Some(key);
         if live.size != fit {
             live.size = fit;
-            live.running.send(EngineCommand::Resize(fit));
+            let _ = live.running.send(EngineCommand::Resize(fit));
         }
     }
 
@@ -834,7 +837,8 @@ impl TerminalHub {
             if live.size_owner.as_ref() == Some(key) {
                 live.size_owner = None;
             }
-            live.running
+            let _ = live
+                .running
                 .send(EngineCommand::Detach { key: key.clone() });
         }
     }
@@ -852,8 +856,7 @@ impl TerminalHub {
             if live.entry.ended.is_some() {
                 return Err(TerminalError::NotFound);
             }
-            live.running.send(EngineCommand::Input(bytes));
-            Ok(())
+            live.running.send(EngineCommand::Input(bytes))
         })
     }
 
@@ -870,7 +873,8 @@ impl TerminalHub {
             if !live.views.contains_key(&key) {
                 return Err(TerminalError::NotFound);
             }
-            live.running
+            let _ = live
+                .running
                 .send(EngineCommand::History { key, start, count });
             Ok(())
         })
@@ -899,7 +903,7 @@ impl TerminalHub {
             return Err(TerminalError::NotFound);
         };
         if !confirmed {
-            running.send(EngineCommand::Close);
+            let _ = running.send(EngineCommand::Close);
         }
         self.forget_kept(id, true);
         Ok(())
@@ -938,7 +942,7 @@ impl TerminalHub {
     #[cfg(all(test, unix, feature = "terminal-engine"))]
     pub(super) fn fault(&self, owner: &TerminalOwner, id: &str) -> Result<(), TerminalError> {
         self.with_terminal(owner, id, |live| {
-            live.running.send(EngineCommand::Fault);
+            let _ = live.running.send(EngineCommand::Fault);
             Ok(())
         })
     }
@@ -946,7 +950,7 @@ impl TerminalHub {
     #[cfg(all(test, unix, feature = "terminal-engine"))]
     pub(super) fn fail_drive(&self, owner: &TerminalOwner, id: &str) -> Result<(), TerminalError> {
         self.with_terminal(owner, id, |live| {
-            live.running.send(EngineCommand::Fail);
+            let _ = live.running.send(EngineCommand::Fail);
             Ok(())
         })
     }

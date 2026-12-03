@@ -170,13 +170,15 @@ impl TerminalHub {
             .as_ref()
             .ok_or(ResumeSettingsError::Unavailable)?;
         let settings = settings.checked().map_err(ResumeSettingsError::Invalid)?;
-        let _writing = resume.writing();
-        resume
-            .store
-            .save_settings(&settings)
-            .map_err(ResumeSettingsError::Storage)?;
-        if let Ok(mut held) = resume.settings.lock() {
-            *held = settings.clone();
+        {
+            let _writing = resume.writing();
+            resume
+                .store
+                .save_settings(&settings)
+                .map_err(ResumeSettingsError::Storage)?;
+            if let Ok(mut held) = resume.settings.lock() {
+                *held = settings.clone();
+            }
         }
         tracing::info!(
             target: "nessa::terminal",
@@ -185,20 +187,47 @@ impl TerminalHub {
             "terminal resume settings changed"
         );
         if !settings.enabled {
-            for saved in resume.store.saved() {
-                resume.forget(&saved.id);
-            }
-            let mut hub = self.lock();
-            let mut owners = Vec::new();
-            for live in &mut hub.terminals {
-                live.saved = None;
-                if live.entry.resume_command.take().is_some() {
-                    owners.push(live.owner.clone());
+            let saved: Vec<String> = resume
+                .store
+                .saved()
+                .into_iter()
+                .map(|saved| saved.id)
+                .collect();
+            let mut remove = Vec::new();
+            for id in saved {
+                let live = self
+                    .lock()
+                    .terminals
+                    .iter()
+                    .any(|live| live.entry.id == id && live.entry.ended.is_none());
+                if live {
+                    if let Some(engine) = &self.engine {
+                        if engine.forget_resume(&id).is_err() {
+                            continue;
+                        }
+                    }
                 }
+                remove.push(id);
             }
-            owners.dedup();
-            for owner in owners {
-                self.announce(&mut hub, &owner);
+            let _writing = resume.writing();
+            let mut owners = Vec::new();
+            {
+                let mut hub = self.lock();
+                for id in &remove {
+                    resume.forget(id);
+                    let Some(live) = hub.terminals.iter_mut().find(|live| live.entry.id == *id)
+                    else {
+                        continue;
+                    };
+                    live.saved = None;
+                    if live.entry.resume_command.take().is_some() {
+                        owners.push(live.owner.clone());
+                    }
+                }
+                owners.dedup();
+                for owner in owners {
+                    self.announce(&mut hub, &owner);
+                }
             }
         }
         Ok(settings)

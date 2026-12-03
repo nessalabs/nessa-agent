@@ -32,7 +32,7 @@ pub enum SessionClose {
 /// A running terminal's engine side.
 pub trait RunningTerminal: Send + Sync {
     /// Ask its thread; a thread that has gone ignores it.
-    fn send(&self, command: EngineCommand);
+    fn send(&self, command: EngineCommand) -> Result<(), TerminalError>;
 }
 
 /// What starts terminals. The Ghostty engine in a build with terminals.

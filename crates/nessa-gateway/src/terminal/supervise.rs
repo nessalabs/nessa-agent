@@ -128,6 +128,52 @@ impl Mailbox {
         true
     }
 
+    fn push_inputs(&self, messages: Vec<HelperMessage>, wait: bool) -> bool {
+        if messages.is_empty() {
+            return !self.lock().closed;
+        }
+        if messages.len() <= DATA_QUEUE {
+            return self.push_inputs_together(messages, wait);
+        }
+        let mut pending = messages;
+        while !pending.is_empty() {
+            let end = DATA_QUEUE.min(pending.len());
+            let next = pending.drain(..end).collect();
+            if !self.push_inputs_together(next, wait) {
+                return false;
+            }
+        }
+        true
+    }
+
+    fn push_inputs_together(&self, messages: Vec<HelperMessage>, wait: bool) -> bool {
+        let need = messages.len();
+        let deadline = clock::os::now() + OPEN_WAIT;
+        let mut queues = self.lock();
+        loop {
+            if queues.closed {
+                return false;
+            }
+            if queues.data.len() + need <= DATA_QUEUE {
+                queues.data.extend(messages);
+                self.wake.notify_one();
+                return true;
+            }
+            if !wait {
+                return false;
+            }
+            let now = clock::os::now();
+            if now >= deadline {
+                return false;
+            }
+            let (guard, _) = self
+                .wake
+                .wait_timeout(queues, deadline - now)
+                .unwrap_or_else(|poisoned| poisoned.into_inner());
+            queues = guard;
+        }
+    }
+
     fn close(&self) {
         self.lock().closed = true;
         self.wake.notify_all();
@@ -140,6 +186,7 @@ impl Mailbox {
                 return Some(message);
             }
             if let Some(message) = queues.data.pop_front() {
+                self.wake.notify_all();
                 return Some(message);
             }
             if queues.closed {
@@ -469,7 +516,7 @@ struct RemoteTerminal {
 }
 
 impl RunningTerminal for RemoteTerminal {
-    fn send(&self, command: EngineCommand) {
+    fn send(&self, command: EngineCommand) -> Result<(), TerminalError> {
         enum Outgoing {
             None,
             One(HelperMessage),
@@ -479,7 +526,7 @@ impl RunningTerminal for RemoteTerminal {
             let mut state = self.supervisor.lock();
             let defer = state.replay_attaches && state.phase == Phase::Starting;
             let Some(session) = state.sessions.get_mut(&self.id) else {
-                return;
+                return Err(TerminalError::Unavailable);
             };
             match command {
                 EngineCommand::Attach { key, out } => {
@@ -526,17 +573,17 @@ impl RunningTerminal for RemoteTerminal {
             }
         };
         match outgoing {
-            Outgoing::None => {}
-            Outgoing::Input(bytes) => {
-                for message in super::ipc::fit_input(&self.id, bytes) {
-                    let _ = self.supervisor.try_send(message);
-                }
-            }
+            Outgoing::None => Ok(()),
+            Outgoing::Input(bytes) => self
+                .supervisor
+                .enqueue_input(super::ipc::fit_input(&self.id, bytes)),
             Outgoing::One(message) if matches!(message, HelperMessage::Close { .. }) => {
                 self.supervisor.push_control(message);
+                Ok(())
             }
             Outgoing::One(message) => {
                 let _ = self.supervisor.try_send(message);
+                Ok(())
             }
         }
     }
@@ -951,6 +998,24 @@ impl Supervisor {
             .is_some_and(|writer| writer.try_push(message))
     }
 
+    fn enqueue_input(&self, messages: Vec<HelperMessage>) -> Result<(), TerminalError> {
+        let Some(writer) = self.lock().writer.clone() else {
+            return Err(TerminalError::Unavailable);
+        };
+        let queued = match tokio::runtime::Handle::try_current() {
+            Ok(handle) if handle.runtime_flavor() == tokio::runtime::RuntimeFlavor::MultiThread => {
+                tokio::task::block_in_place(|| writer.push_inputs(messages, true))
+            }
+            Ok(_) => writer.push_inputs(messages, false),
+            Err(_) => writer.push_inputs(messages, true),
+        };
+        if queued {
+            Ok(())
+        } else {
+            Err(TerminalError::Unavailable)
+        }
+    }
+
     fn shutdown(&self) {
         {
             let mut state = self.lock();
@@ -1341,4 +1406,73 @@ impl std::io::Write for SocketClose {
 fn split(stream: UnixStream) -> std::io::Result<(UnixStream, UnixStream)> {
     let writer = stream.try_clone()?;
     Ok((stream, writer))
+}
+
+#[cfg(test)]
+mod input_queue {
+    use super::{Mailbox, DATA_QUEUE};
+    use crate::terminal::ipc::HelperMessage;
+
+    fn input(bytes: &[u8]) -> HelperMessage {
+        HelperMessage::Input {
+            id: "t".into(),
+            bytes: bytes.to_vec(),
+        }
+    }
+
+    fn queued_bytes(mailbox: &Mailbox) -> Vec<Vec<u8>> {
+        mailbox
+            .lock()
+            .data
+            .iter()
+            .filter_map(|message| match message {
+                HelperMessage::Input { bytes, .. } => Some(bytes.clone()),
+                _ => None,
+            })
+            .collect()
+    }
+
+    #[test]
+    fn a_full_data_queue_delivers_a_paste_in_order_or_rejects_it() {
+        let mailbox = Mailbox::new();
+        for _ in 0..DATA_QUEUE - 1 {
+            assert!(mailbox.try_push(input(b"pad")));
+        }
+        let paste = vec![input(b"one"), input(b"two")];
+        assert!(!mailbox.push_inputs(paste.clone(), false));
+        let held = queued_bytes(&mailbox);
+        assert_eq!(held.len(), DATA_QUEUE - 1);
+        assert!(held.iter().all(|bytes| bytes == b"pad"));
+
+        let mailbox = std::sync::Arc::new(mailbox);
+        assert!(mailbox.try_push(input(b"pad")));
+        let reading = std::sync::Arc::clone(&mailbox);
+        let reader = std::thread::spawn(move || {
+            let mut got = Vec::new();
+            while got.len() < DATA_QUEUE + 2 {
+                match reading.recv() {
+                    Some(message) => got.push(message),
+                    None => break,
+                }
+            }
+            got
+        });
+        assert!(mailbox.push_inputs(paste, true));
+        let got = reader.join().unwrap();
+        let bytes = got
+            .iter()
+            .filter_map(|message| match message {
+                HelperMessage::Input { bytes, .. } => Some(bytes.clone()),
+                _ => None,
+            })
+            .collect::<Vec<_>>();
+        assert!(bytes
+            .windows(2)
+            .any(|pair| pair == [b"one".to_vec(), b"two".to_vec()]));
+        assert!(!bytes
+            .windows(2)
+            .any(|pair| pair == [b"two".to_vec(), b"one".to_vec()]));
+        mailbox.close();
+        assert!(!mailbox.push_inputs(vec![input(b"one"), input(b"two")], true));
+    }
 }

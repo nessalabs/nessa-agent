@@ -140,7 +140,13 @@ connected is its own value and clears that command when the row is
 registered. The gateway does not spawn to rebuild that list. A frame that
 does not fit the 64 KiB budget ends that session. It does not wedge the
 writer and it does not look like a session that was never there. Input the
-person pastes is split until each piece fits. Views belong to the server.
+person pastes is split until each piece fits. Those pieces are one
+delivery: every piece is queued in order, or, when the paste fits in the
+data queue, none of them is queued and the call fails. A later piece is
+not sent after an earlier one was dropped. A full queue waits for room,
+bounded by the same open wait, unless that wait would stall a
+current-thread runtime worker, in which case the paste is rejected. A
+wait that ends without room fails the call. A closed writer is a failure. Views belong to the server.
 After the inventory is complete the server sends `Attach` again for every
 view it still holds.
 
@@ -151,7 +157,13 @@ nor lists it as omitted. A close that does not change the record leaves
 the row, and the call fails. A forget of a program the helper still has
 writes `Forgotten` on the record before the server removes the saved
 file. If that write does not land, the file stays, so a later snapshot
-cannot recreate it. The record is inserted before the session thread can
+cannot recreate it. Turning resume off is that forget for every program
+the helper still has: `Forgotten` is written on each retained record
+before those files are removed and before the live saved state is
+cleared. A write that does not land leaves that file. A saved program
+that is no longer a helper session has no record to update. The
+settings are stored as off first, so a save that arrives while those
+forgets are in flight is not kept. The record is inserted before the session thread can
 report, and storing the pump afterwards does not mark the session
 running again.
 
@@ -307,6 +319,8 @@ does not adopt it. A server exit is not that loss.
 | H26 | Session starting | The program exits before the pump is stored | Exited on the record | The snapshot says exited. Storing the pump does not put `Running` back |
 | H27 | Running | The size owner's fit changes | Running | The helper writes `spec.size` and resizes the PTY in that step. A fit the pump cannot take leaves the recorded size. The next snapshot carries the recorded size |
 | H28 | Running, or the session is still on the record | The person renames it | The title is the new one, or it is unchanged | The helper writes `identity.title` before the server changes the row or the saved file. A rename the record did not take leaves both. The next snapshot carries the title the record holds |
+| H29 | Ready, saved commands, some sessions still on the helper | Resume is turned off | The settings are off. A file remains only when its helper write did not land | Each retained record is `Forgotten` before that file is removed and before the live saved state is cleared. A saved program that is not a helper session has no record to update. Turning resume back on and adopting does not recreate a file the record forgot |
+| H30 | Running | The person pastes | Running, and the paste was queued, or the call failed | Every frame is queued in order. A paste that fits in the data queue is queued entirely or not at all. A full queue waits for room, bounded by the same open wait, except on a current-thread runtime worker, which rejects instead of waiting. A wait that ends without room fails the call. A closed writer fails the call |
 
 ## Invariants
 
@@ -316,7 +330,8 @@ does not adopt it. A server exit is not that loss.
 | One helper process per gateway, one generation accepted for that process. | One kept name. A second server gets busy and does not spawn. Bodies with another generation are dropped. A new process picks a new generation. |
 | A server exit does not kill the helper or its shells, and the next server does not start those shells again. | The socket closes before `Leave`, and `Leave` sends no `Close`. The launch spec has no parent pid. A refused connection is not a readiness error. `resume_saved` runs after the rows exist and opens only an id that is absent and not already exited. An omitted id is not absent. `Open` of a live id is refused and does not finish it. |
 | A fact the helper has recorded is in the snapshot or in a frame after `Ready`, and the row exists before that frame is read. | The record is written before any send. The outbox is published only after `Ready` and the snapshot are queued. The reader registers rows before it signals ready and before it reads the next frame. A resume command the helper was not told about does not clear one the server kept. A recorded forget does. |
-| A close or a forget the helper record did not take is not success. | The server drops a row only after the record drops the session, or when the snapshot no longer has that id. The server removes a saved file for a live session only after the record says `Forgotten`. The record exists before the session thread can report, and a later pump store does not mark it running. |
+| A close or a forget the helper record did not take is not success. | The server drops a row only after the record drops the session, or when the snapshot no longer has that id. The server removes a saved file for a live session only after the record says `Forgotten`, including when resume is turned off for every retained session. A saved program that is not a helper session has no record to update. The record exists before the session thread can report, and a later pump store does not mark it running. |
+| A paste is delivered in order or it is not success. | Input frames are queued together when they fit in the data queue. A later frame is not queued after an earlier one was dropped. The call fails when the writer is closed or the frames were not queued. A multi-thread runtime waits off the worker, bounded by the open wait. A current-thread runtime worker rejects instead of waiting. |
 | The snapshot's size and title are the ones the helper last recorded. | `Resize` writes `spec.size` when the pump takes it. `Rename` writes `identity.title` before `Renamed`. Inventory copies `spec`. A new row and a row reconciled from the snapshot take that size and that title. |
 | A rename the helper record did not take is not success. | The server changes the row and the saved file only after `Renamed`. An engine with no helper record reports success, as a close with no record does. |
 | A terminals build installs the helper beside `nessa`. | The headless image copies both into `/usr/local/bin`. The desktop and host assembler copies the helper when it builds with terminals. The server resolves the sibling of its own executable unless `NESSA_TERMINAL_HELPER` names the program. |
@@ -407,6 +422,26 @@ owner.
   `NESSA_TERMINAL_HELPER` at a path the image does not contain.** The
   server then reports terminals unavailable. The helper that was built
   for that image is installed beside `nessa`.
+- **Delete every saved file when resume is turned off, and trust that
+  a later snapshot will not put them back.** While resume stays off, a
+  `Saved` report is ignored, so the hole is hidden. Turning resume back
+  on and then adopting reapplies the helper's `Saved` record and
+  recreates the file. The record is the session that survives, so the
+  forget has to be written there first.
+- **Remember the bulk forget on the server and replay it after adopt.**
+  That is another log beside the record. A forget the helper already
+  applied is sent again, and a forget it never recorded looks done
+  because the files are already gone.
+- **Drop a full input frame and keep sending the rest of the paste.**
+  The shell receives a command with a hole, and the client was told the
+  paste landed. The pieces are one delivery.
+- **Grow the data queue without a bound.** A helper that stops reading
+  keeps every paste. The bound stays. A paste waits for room, or fails
+  as a whole when it fits in the queue.
+- **Block the tokio worker until the data queue drains.** Every other
+  request on that worker waits with the paste. A multi-thread runtime
+  waits beside the worker. A current-thread runtime rejects the paste
+  instead of stalling the worker.
 
 ## Consequences
 
@@ -456,8 +491,10 @@ published as running. Also try to falsify a resize the pump applied
 while the next snapshot still carries the size from open, a rename the
 row shows while the next snapshot still carries the title from open, and
 a terminals image whose final stage has `nessa` and not the helper beside
-it. Do not review the
+it. Also try to falsify resume turned off and then on, whose next
+snapshot recreates a file the record was asked to forget, and a paste
+the server acknowledged while a middle frame was never queued. Do not review the
 size-owner rules except where a reconnect would create a second owner or a
 second model. The state model does not yet check the frame budget, and it
-does not check the recorded size or title. The helper tests are that
-evidence.
+does not check the recorded size, the recorded title, a bulk forget, or
+paste delivery. The helper tests are that evidence.
