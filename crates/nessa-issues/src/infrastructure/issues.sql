@@ -1,5 +1,6 @@
 -- Issues (nessa-issues), who works on them, and their timeline.
--- An issue's number is counted per owner. `version` moves on by one with
+-- An issue's number is counted per owner: a person or a group in one
+-- organization (nessa-auth `Owner`), stored as `owner_kind` and `owner_id`. `version` moves on by one with
 -- every accepted change; a write names the version it read and lands only
 -- while that is still the stored one (LocalIssueStore::commit).
 -- `change_seq` is the number of the issue's last reader-visible change,
@@ -9,6 +10,7 @@
 CREATE TABLE issues (
     id TEXT PRIMARY KEY NOT NULL CHECK (length(id) BETWEEN 1 AND 256),
     organization_id TEXT NOT NULL,
+    owner_kind TEXT NOT NULL CHECK (owner_kind IN ('person', 'group')),
     owner_id TEXT NOT NULL,
     number INTEGER NOT NULL CHECK (number > 0),
     project TEXT NOT NULL CHECK (length(project) BETWEEN 1 AND 256),
@@ -35,24 +37,25 @@ CREATE TABLE issues (
     -- When a reader last saw it change: a field, an entry, or a child
     -- moving in or out. A closed issue's page cutoff reads it.
     changed_at INTEGER NOT NULL DEFAULT 0,
-    UNIQUE (organization_id, owner_id, number),
-    UNIQUE (organization_id, owner_id, change_seq)
+    UNIQUE (organization_id, owner_kind, owner_id, number),
+    UNIQUE (organization_id, owner_kind, owner_id, change_seq)
 ) STRICT;
-CREATE INDEX issues_by_change ON issues (organization_id, owner_id, change_seq);
-CREATE INDEX issues_by_project ON issues (organization_id, owner_id, project, change_seq);
-CREATE INDEX open_issues_by_change ON issues (organization_id, owner_id, change_seq)
+CREATE INDEX issues_by_change ON issues (organization_id, owner_kind, owner_id, change_seq);
+CREATE INDEX issues_by_project ON issues (organization_id, owner_kind, owner_id, project, change_seq);
+CREATE INDEX open_issues_by_change ON issues (organization_id, owner_kind, owner_id, change_seq)
     WHERE status NOT IN ('done', 'canceled');
-CREATE INDEX open_issues_by_project ON issues (organization_id, owner_id, project, change_seq)
+CREATE INDEX open_issues_by_project ON issues (organization_id, owner_kind, owner_id, project, change_seq)
     WHERE status NOT IN ('done', 'canceled');
-CREATE INDEX issues_by_number ON issues (organization_id, owner_id, project, number);
+CREATE INDEX issues_by_number ON issues (organization_id, owner_kind, owner_id, project, number);
 CREATE INDEX issues_by_parent ON issues (parent) WHERE parent IS NOT NULL;
 -- Each owner's change counter: the newest number handed out. Only a write
 -- transaction moves it.
 CREATE TABLE issue_meta (
     organization_id TEXT NOT NULL,
+    owner_kind TEXT NOT NULL CHECK (owner_kind IN ('person', 'group')),
     owner_id TEXT NOT NULL,
     change_seq INTEGER NOT NULL CHECK (change_seq >= 0),
-    PRIMARY KEY (organization_id, owner_id)
+    PRIMARY KEY (organization_id, owner_kind, owner_id)
 ) STRICT;
 -- The store's incarnation: minted with the file, so a recreated or
 -- restored store is never read as one whose numbers carried on. A restore
@@ -101,6 +104,7 @@ CREATE INDEX entries_by_issue ON entries (issue, seq);
 CREATE TABLE issue_note_outbox (
     entry_id TEXT PRIMARY KEY NOT NULL REFERENCES entries (id) ON DELETE CASCADE,
     organization_id TEXT NOT NULL,
+    owner_kind TEXT NOT NULL CHECK (owner_kind IN ('person', 'group')),
     owner_id TEXT NOT NULL,
     issue TEXT NOT NULL,
     assignment_id INTEGER NOT NULL,
@@ -126,6 +130,7 @@ CREATE INDEX outbox_by_assignment ON issue_note_outbox (assignment_id);
 -- `pending` until the project exists. The sync fields are this version's.
 CREATE TABLE project_sources (
     organization_id TEXT NOT NULL,
+    owner_kind TEXT NOT NULL CHECK (owner_kind IN ('person', 'group')),
     owner_id TEXT NOT NULL,
     project TEXT NOT NULL CHECK (length(project) BETWEEN 1 AND 256),
     kind TEXT NOT NULL CHECK (kind IN ('nessa', 'github')),
@@ -158,7 +163,7 @@ CREATE TABLE project_sources (
     CHECK ((kind = 'github') = (repo_id IS NOT NULL AND repo_name IS NOT NULL)),
     CHECK ((state = 'pending') = (pending_since IS NOT NULL)),
     CHECK ((scan_on = 1) = (scan_began IS NOT NULL)),
-    PRIMARY KEY (organization_id, owner_id, project)
+    PRIMARY KEY (organization_id, owner_kind, owner_id, project)
 ) STRICT;
 CREATE INDEX armed_github_sources ON project_sources (repo_id)
     WHERE kind = 'github' AND state = 'armed';
@@ -167,6 +172,7 @@ CREATE INDEX armed_github_sources ON project_sources (repo_id)
 -- mirrors; at most one mirror per outside issue in a project.
 CREATE TABLE issue_links (
     organization_id TEXT NOT NULL,
+    owner_kind TEXT NOT NULL CHECK (owner_kind IN ('person', 'group')),
     owner_id TEXT NOT NULL,
     project TEXT NOT NULL,
     repo_id INTEGER NOT NULL CHECK (repo_id > 0),
@@ -181,7 +187,7 @@ CREATE TABLE issue_links (
     -- does: the one link of the issue a person may not remove.
     reference TEXT NOT NULL
 ) STRICT;
-CREATE UNIQUE INDEX one_mirror_each ON issue_links (organization_id, owner_id, project, repo_id, number)
+CREATE UNIQUE INDEX one_mirror_each ON issue_links (organization_id, owner_kind, owner_id, project, repo_id, number)
     WHERE role = 'mirror';
 CREATE INDEX links_by_issue ON issue_links (issue);
 -- Every Cedar decision on a thread's read or write of an issue, permit,
@@ -190,6 +196,7 @@ CREATE INDEX links_by_issue ON issue_links (issue);
 CREATE TABLE policy_decisions (
     seq INTEGER PRIMARY KEY,
     organization_id TEXT NOT NULL,
+    owner_kind TEXT NOT NULL CHECK (owner_kind IN ('person', 'group')),
     owner_id TEXT NOT NULL,
     issue TEXT NOT NULL,
     issue_version INTEGER NOT NULL CHECK (issue_version >= 0),
@@ -203,7 +210,26 @@ CREATE TABLE policy_decisions (
     at INTEGER NOT NULL
 ) STRICT;
 CREATE INDEX policy_decisions_by_issue ON policy_decisions (issue, seq);
--- Version 1 was the shape before change numbers, and 2 the one before the
--- sync's scan and mirror links; neither shipped, so a file at either is
--- refused rather than upgraded.
-PRAGMA user_version = 3;
+-- The brief owed to each lead assignment: the issue sent to the lead thread
+-- as a turn, so it starts work. Written in the transaction that opens the
+-- assignment; one that ends it while still owed drops it. The relay in
+-- nessa-server sends it once, under a request id named by the assignment,
+-- and ends a lead whose conversation is gone
+-- (docs/state/services/gateway/issue-lead-brief.md).
+CREATE TABLE issue_lead_briefs (
+    assignment_id INTEGER PRIMARY KEY NOT NULL,
+    organization_id TEXT NOT NULL,
+    owner_kind TEXT NOT NULL CHECK (owner_kind IN ('person', 'group')),
+    owner_id TEXT NOT NULL,
+    issue TEXT NOT NULL REFERENCES issues (id) ON DELETE CASCADE,
+    thread TEXT NOT NULL CHECK (length(thread) BETWEEN 1 AND 256),
+    state TEXT NOT NULL CHECK (state IN ('owed', 'sent', 'dropped')),
+    attempts INTEGER NOT NULL DEFAULT 0 CHECK (attempts >= 0),
+    generation INTEGER NOT NULL DEFAULT 0 CHECK (generation >= 0),
+    next_attempt_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL
+) STRICT;
+CREATE INDEX briefs_due ON issue_lead_briefs (next_attempt_at) WHERE state = 'owed';
+-- An older store is recreated, not upgraded (alpha): 4 keys every owner by
+-- its kind.
+PRAGMA user_version = 4;

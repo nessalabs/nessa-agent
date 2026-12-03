@@ -2,8 +2,9 @@ use crate::conversation::application::{
     ConversationCaller, ConversationError, ConversationFuture, ConversationService, HostNoteError,
     HostNoteGate, HostNoteVerdicts,
 };
+use nessa_auth::domain::Owner;
 use nessa_issues::application::{IssuesService, NoteOutbox, OutboxRow, OutboxState};
-use nessa_issues::domain::{AssignmentId, EntryId, IssueId, Owner, ThreadId};
+use nessa_issues::domain::{AssignmentId, EntryId, IssueId, ThreadId};
 use nessa_protocol::conversation::domain::ConversationId;
 use nessa_sdk::application::agent_execution::permissions::ActionContext;
 use nessa_sdk::application::agent_execution::sessions::{
@@ -92,7 +93,7 @@ pub(super) fn note_text(row: &OutboxRow) -> String {
 fn access(row: &OutboxRow, mark: &IssueMark) -> ConversationCaller {
     ConversationCaller {
         organization_id: row.owner.organization().clone(),
-        principal_id: row.owner.principal().clone(),
+        principal_id: row.actor_principal.clone(),
         surface_id: row.actor_surface.clone(),
         action_id: format!("{REQUEST_PREFIX}{}", mark.key()),
     }
@@ -368,7 +369,9 @@ impl IssueNotes {
                 let Ok(id) = ConversationId::new(lead.thread.as_str()) else {
                     continue;
                 };
-                let caller = owner_caller(&lead.owner);
+                let Some(caller) = owner_caller(&lead.owner) else {
+                    continue;
+                };
                 if let Ok(true) = service.conversation_gone(id, caller).await {
                     let _ = self
                         .issues
@@ -380,13 +383,13 @@ impl IssueNotes {
     }
 }
 
-fn owner_caller(owner: &Owner) -> ConversationCaller {
-    ConversationCaller {
+fn owner_caller(owner: &Owner) -> Option<ConversationCaller> {
+    Some(ConversationCaller {
         organization_id: owner.organization().clone(),
-        principal_id: owner.principal().clone(),
+        principal_id: owner.subject().as_person()?.clone(),
         surface_id: "nessa-issues".into(),
         action_id: "issnote-sweep".into(),
-    }
+    })
 }
 
 #[derive(Debug, PartialEq, Eq)]

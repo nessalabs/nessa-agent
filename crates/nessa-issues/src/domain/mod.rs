@@ -8,7 +8,7 @@ mod values;
 
 pub use entry::{DecisionRef, Entry, EntryKind};
 pub use external::{ExternalIssue, ExternalProject, ExternalSource, GithubIssueRef, GithubRepo};
-pub use ids::{Actor, EntryId, IssueId, IssueNumber, Owner, ProjectId, ThreadId};
+pub use ids::{Actor, EntryId, IssueId, IssueNumber, ProjectId, ThreadId};
 pub use issue::{
     AgentMove, Assignment, AssignmentId, AssignmentRecord, Change, EndReason, Issue, IssueEdit,
     IssueEvent, IssueRefusal, OpenedValues, PersonMove, Role, Tally,
