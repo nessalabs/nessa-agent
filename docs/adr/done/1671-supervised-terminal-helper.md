@@ -206,6 +206,18 @@ not that. `drive` records the exit and keeps looping, and the pump still
 serves the retained screen, so the record stays and the next inventory
 still describes it.
 
+A resume notification is the record's transition, not a second log.
+For each session, the order of resume notifications on the outgoing
+control queue, including the resume state inside a snapshot, is the
+order of resume transitions on the helper record. The records lock is
+held from the change through the enqueue of the notification that
+matches it. A later forget cannot be queued, and a snapshot cannot be
+taken, until that enqueue has happened. The same hold covers an exit,
+a program status, and a pump thread ending. The lock is not held across
+a socket write. Enqueueing on the outbox is not a socket write. The
+records lock is taken before the link-slot lock, including when a
+snapshot is published.
+
 An inventory row whose program has already exited is the program-exit row.
 The gateway is not freezing, so it drops that id's OSC 7577 record and does
 not start the program. A later helper death then finds nothing to start
@@ -356,6 +368,7 @@ does not adopt it. A server exit is not that loss.
 | H34 | Running | The pump thread leaves `drive` | The record is gone | The next inventory does not describe the id, including when `ThreadEnded` cannot be delivered. Adopt does not bind that id again. A close had already removed the record |
 | H35 | Running | The program exits and the pump keeps serving the screen | Exited on the record | The next inventory describes the exit. The pump is still there. Resume does not start that program again |
 | H36 | Desktop runtime prepare | Terminals are enabled, or they are not | The staged executable list is what signing and validation see | The helper is on that list only when it was copied. It is signed without Node's JIT entitlements. A prepare that did not copy it does not sign or validate it |
+| H37 | Running, a save is on the record and its notification is not yet queued | Forget, or retention is turned off | Forgotten. The queued notifications follow the record | The save is queued before the records lock is released, so the forget cannot be queued ahead of it. The next inventory says Forgotten. A `Saved` notification is not delivered after that forget |
 
 ## Invariants
 
@@ -364,7 +377,8 @@ does not adopt it. A server exit is not that loss.
 | The serving process does not construct a runtime or a Ghostty terminal. | `Runtime::new` and `GhosttyTerminalFactory` exist only in the helper binary. The server resolve does not enable pty-runtime's `ghostty` feature. |
 | One helper process per gateway, one generation accepted for that process. | One kept name. A second server gets busy and does not spawn. Bodies with another generation are dropped. A new process picks a new generation. |
 | A server exit does not kill the helper or its shells, and the next server does not start those shells again. | The socket closes before `Leave`, and `Leave` sends no `Close`. The launch spec has no parent pid. A refused connection is not a readiness error. `resume_saved` runs after the rows exist and opens only an id that is absent and not already exited. An omitted id is not absent. `Open` of a live id is refused and does not finish it. |
-| A fact the helper has recorded is in the snapshot or in a frame after `Ready`, and the row exists before that frame is read. | The record is written before any send. The outbox is published only after `Ready` and the snapshot are queued. The reader registers rows before it signals ready and before it reads the next frame. A resume command the helper was not told about does not clear one the server kept. A recorded forget does. |
+| A fact the helper has recorded is in the snapshot or in a frame after `Ready`, and the row exists before that frame is read. | The record change and its notification are enqueued before the records lock is released. The outbox is published only after `Ready` and the snapshot are queued, and that publish holds the records lock until those pages are queued. The reader registers rows before it signals ready and before it reads the next frame. A resume command the helper was not told about does not clear one the server kept. A recorded forget does. |
+| Resume notifications for a session follow that session's record, including the resume state in a snapshot. | The records lock is held from the resume change through the enqueue of the matching notification. A snapshot takes the records lock before the link-slot lock and enqueues its pages before releasing the records lock. The link slot is never taken before the records lock. The records lock is not held across a socket write. |
 | A close or a forget the helper record did not take is not success. | The server drops a row only after the record drops the session, or when the snapshot no longer has that id. The server removes a saved file for a live session only after the record says `Forgotten`, including when resume is turned off for every retained session. A saved program that is not a helper session has no record to update. The record exists before the session thread can report, and a later pump store does not mark it running. |
 | A paste is delivered in order or it is not success. | Input frames are queued together when they fit in the data queue. A later frame is not queued after an earlier one was dropped. The call fails when the writer is closed or the frames were not queued. A multi-thread runtime waits off the worker, bounded by the open wait. A current-thread runtime worker rejects instead of waiting. |
 | A save while retention is off does not come back. | The helper stores whether retention is on. While it is off, a save does not become `Saved`, and turning it off forgets the `Saved` records it already has. The server stores settings as on only after the helper has been told. Until that tell lands, a snapshot's `Saved` row is not kept. On the next connection, resume still off is written to the helper before that row is kept. |
@@ -538,6 +552,22 @@ owner.
 - **Remove the record when the program exits.** The pump is still
   serving the retained screen. The next server would treat that screen
   as absent and could start the saved command again.
+- **Number each resume notification and drop a stale one on the server.**
+  The helper record is the log. A sequence makes the socket message the
+  fact the server has to judge, which is the split these races keep
+  coming back to. Exit, program status, thread end, and the snapshot
+  would each need the same number. Holding the records lock through the
+  enqueue makes the queue order the record order, and the server keeps
+  applying what arrives.
+- **Take the link slot before the records lock on the notify path.**
+  Publishing a snapshot already took the slot and then the records lock.
+  The notify path would take the records lock and then the slot. Those
+  two orders deadlock. One order: the records lock, then the link slot,
+  then the outbox. Publishing uses that order too.
+- **Hold the records lock across the socket write.** The writer can need
+  the records lock to fail a session. Waiting on the socket while holding
+  that lock stalls every session behind a slow client. Enqueueing on the
+  outbox does not write the socket.
 
 ## Consequences
 
@@ -604,10 +634,14 @@ without terminals that signs or validates a helper it did not copy. Also
 try to falsify a pump thread that has ended and is still in the next
 inventory, including when `ThreadEnded` was not delivered, and a program
 exit whose pump still serves the screen and is missing from that
-inventory. Do not review the
+inventory. Also try to falsify a save whose notification is queued
+after the forget that passed that save on the record, including when
+retention turning off forgets every saved session, and a snapshot whose
+resume state is older than a notification already queued. Do not review the
 size-owner rules except where a reconnect would create a second owner or a
 second model. The state model does not yet check the frame budget, and it
 does not check the recorded size, the recorded title, a bulk forget,
 paste delivery, retention, attach and resize delivery, a cleared program
 status, the attach destination, redraw delivery, the staged executable
-list, or a pump that has ended. The helper tests are that evidence.
+list, a pump that has ended, or the order of a resume notification
+against its record. The helper tests are that evidence.
