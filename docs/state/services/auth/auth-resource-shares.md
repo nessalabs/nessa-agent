@@ -113,6 +113,12 @@ A person reaches a share while it is `Shared`, its subject holds them now (they 
 
 A person's or team's use share drives the conversation the way a paired device's drive grant does today ([Driving a shared conversation](../../../design/read-grants.md#driving-a-shared-conversation)): it carries a tool policy (by default the chat's own access when it was shared), the turn is not owner-initiated, it runs in Ask mode, its approvals and hold are keyed by the share's subject instead of the receiver, and `drive.text_only` is widened from `Reader` to any principal not in the owner, so a sharee sends text only. The difference from a paired device is that the grant is read again at every call; for person and team shares this replaces "a turn keeps the epoch it read" (row J36). Paired devices and peer gateways keep J36 and their tests.
 
+### Where the work runs
+
+A share never moves the work. The decision is made on the gateway that holds the resource: a person's own laptop or Cloud Box for their personal chats, the team's gateway for team work. So sharing a personal chat with one teammate to pair on it, or with a whole team, is a share with the owner unchanged, never an `owner.transfer` (which cannot move a chat between gateways). On a personal gateway the sharee is an organization person, not a paired device: their client reaches that gateway through the relay with their organization sign-in, and the gateway reads their closure from the organization's registry for every check. That transport is piece 2's; this phase needs only that the session names the person and organization, and that the closure is read fresh. Until it lands, person and team shares work on gateways the organization's people already sign in to.
+
+If the agent of a chat is signed in with its owner's personal subscription, a share of it allows read and comment only: `drive` is refused unless the chat's agent runs on an API key (`context.agentCredential`), so a teammate never prompts on someone else's subscription. (Proposed with piece 2; awaiting Saurav.)
+
 ### Channel shares
 
 A channel share reaches every conversation in that channel. This amends row G7 ("no grant by channel") for person and team shares only. The conversation's channel is read from the conversation row at each check, so a conversation that leaves the channel leaves its channel's shares.
