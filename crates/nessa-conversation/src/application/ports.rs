@@ -605,6 +605,36 @@ pub trait ConversationListing: Send + Sync {
         max_entries: usize,
         reader: &Reader,
     ) -> ConversationFuture<'_, ObservedConversations>;
+    /// One page of the rows of `owner`'s catalogue whose change revision is
+    /// past `since`, oldest change first, after `after` when it is given.
+    ///
+    /// A row is [`Changed::Listed`] when it is not deleted, has a summary,
+    /// and its archived flag is `archived`; otherwise [`Changed::Removed`].
+    /// The first page (no `after`) also names every conversation that moved
+    /// to another owner past `since` as removed. [`ChangedConversations::head`]
+    /// is read before the rows, in the same snapshot, so a pass that reads
+    /// every page up to [`ChangedConversations::next`] being `None` has seen
+    /// every change up to it, and a write after it is past it. With `since`
+    /// zero this is every row of the catalogue. A row of this owner's that
+    /// cannot be read back is counted, not returned.
+    fn changes(
+        &self,
+        owner: &Owner,
+        archived: bool,
+        since: u64,
+        after: Option<ChangeCursor>,
+        limit: usize,
+        reader: &Reader,
+    ) -> ConversationFuture<'_, ChangedConversations>;
+    /// Those of `ids` that are not deleted and have a summary whose archived
+    /// flag is `archived`, narrowed by `reader`, whoever owns them; the
+    /// caller decides which owners it may show. Unreadable rows are left out.
+    fn listed(
+        &self,
+        ids: &[ConversationId],
+        archived: bool,
+        reader: &Reader,
+    ) -> ConversationFuture<'_, Vec<ListedConversation>>;
     /// Every catalogue owner. The usage-limit preference scans these, not the
     /// caller who changed it. An owner id that cannot be read is an error:
     /// skipping it would report the walk finished.
@@ -634,6 +664,39 @@ pub struct ObservedConversations {
     pub complete: bool,
     /// Present when [`Self::complete`] is false and another page can be asked.
     pub cursor: Option<ObservationCursor>,
+}
+
+/// Where a pass over a catalogue's changes resumes: the change revision and
+/// identity of the last row it took.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ChangeCursor {
+    /// The row's change revision.
+    pub revision: u64,
+    /// The row's identity, which orders rows of one revision.
+    pub id: ConversationId,
+}
+
+/// One row a pass over a catalogue's changes took.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Changed {
+    /// It belongs in the list as it now reads.
+    Listed(Box<ListedConversation>),
+    /// It no longer belongs in the list: deleted, archived the other way,
+    /// without a summary, or moved to another owner.
+    Removed(ConversationId),
+}
+
+/// What [`ConversationListing::changes`] read.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ChangedConversations {
+    /// The catalogue's incarnation and reader-scoped head when the page read.
+    pub head: CatalogueHead,
+    /// The rows taken, in pass order, each with where the pass resumes after it.
+    pub rows: Vec<(Option<ChangeCursor>, Changed)>,
+    /// Rows of this owner's that could not be read back.
+    pub unreadable: usize,
+    /// Present when more rows remain past the last one taken.
+    pub next: Option<ChangeCursor>,
 }
 
 /// What [`ConversationListing::list`] read.

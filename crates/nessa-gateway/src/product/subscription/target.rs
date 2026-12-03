@@ -15,12 +15,13 @@
 //! answers, read again; nothing of a conversation is read or watched for it.
 
 use super::delivery::{Deadline, Outgoing, SubscriptionDeliveries};
+use super::list_feed::ListFeed;
 use crate::conversation::application::{
-    error_code, CatalogueChangeWatch, CatalogueHead, CatalogueWatchState, ConversationError,
-    ConversationService, ReadOpening,
+    error_code, CatalogueChangeWatch, CatalogueWatchState, ConversationError, ConversationService,
+    ReadOpening,
 };
 use crate::product::{
-    conversation::{caller, read_list, read_view},
+    conversation::{caller, read_view, trace_conversation_index},
     passive_read::deadlines::{PASSIVE_READ_TIMEOUT, RECORD_SEND_TIMEOUT},
     read_access,
     socket::{admit_now, failure, success},
@@ -32,8 +33,8 @@ use nessa_auth::domain::Owner;
 use nessa_projection::CommittedCursor;
 use nessa_protocol::conversation::domain::ConversationId;
 use nessa_protocol::product::generated::{
-    product_event, product_method, ConversationListResult, ConversationListed,
-    ConversationSubscribeResult, ConversationSubscriptionEndReason, ConversationSubscriptionEnded,
+    product_event, product_method, ConversationListed, ConversationSubscribeResult,
+    ConversationSubscriptionEndReason, ConversationSubscriptionEnded,
     ConversationSubscriptionErrorCode, ConversationView, ConversationViewCursor,
     ConversationViewed, MAX_PAYLOAD_BYTES, SUBSCRIPTION_DELIVERY_TIMEOUT_MS,
 };
@@ -60,7 +61,7 @@ pub(super) const DELIVERY_TIMEOUT: Duration =
 /// largest sequence and state version. The frame bound the writer checks
 /// (`ordinary_text` in `socket.rs`) is on the whole text, so a payload
 /// `fits` admits is never refused there (row S22).
-fn envelope_bytes() -> usize {
+pub(super) fn envelope_bytes() -> usize {
     static BYTES: std::sync::OnceLock<usize> = std::sync::OnceLock::new();
     *BYTES.get_or_init(|| {
         [
@@ -499,7 +500,8 @@ enum Batch {
         /// though `cursor` stays (`CommittedCursor::read_through`).
         read: Cursor,
     },
-    List(ConversationListResult, Option<CatalogueHead>),
+    /// A list's frames, in order; none when nothing it holds changed.
+    List(Vec<ConversationListed>),
     /// The catalog as `agents.list` answers it.
     Agents(Value),
 }
@@ -555,6 +557,7 @@ async fn read_batch(
     session: &AuthenticatedSession,
     target: &Target,
     request_id: &str,
+    feed: &mut ListFeed,
 ) -> Result<Batch, String> {
     let mut attempt = 0;
     loop {
@@ -622,9 +625,11 @@ async fn read_batch(
             }
             (Target::List { archived }, Some(service)) => {
                 let scope = list_scope.as_ref().ok_or_else(not_configured)?;
-                read_list(state, service, &current, *archived, request_id, scope)
-                    .await
-                    .map(|(list, head)| Batch::List(list, head))
+                let pass = feed
+                    .pass(state, service, &current, scope, *archived, request_id)
+                    .await;
+                trace_conversation_index(pass.as_ref().err());
+                pass.map(Batch::List)
             }
         };
         drop(permit);
@@ -715,16 +720,8 @@ struct Sent {
     /// not the view's cursor, which a read behind the view leaves where it
     /// was.
     read_through: Option<Cursor>,
-    /// How many times the owner's catalogue woke this list. Part of an
-    /// incomplete list's key when the catalogue has no head, with every row
-    /// the service read, so a change to a row the frame left out is sent
-    /// though the rows it carries are the same (row L5). A head already
-    /// names that revision, so the counter is not part of the key then.
-    catalogue: u64,
-    /// How many times a peer cache woke this list. Part of an incomplete
-    /// list's key even when a local head exists: a granted chat does not
-    /// move that head, and an incomplete list's rows are only the local ones.
-    shared: u64,
+    /// How many list frames were sent.
+    frames: u64,
 }
 
 impl Sent {
@@ -791,6 +788,21 @@ impl Sent {
     /// the subscription goes on, and whether the transcript is still being
     /// replayed.
     async fn deliver(&mut self, batch: Batch) -> Option<bool> {
+        if let Batch::List(frames) = batch {
+            for frame in frames {
+                self.frames += 1;
+                let payload = serde_json::to_value(frame).expect("generated payload serializes");
+                self.deliver_frame(Frame {
+                    name: product_event::CONVERSATION_LISTED,
+                    payload,
+                    cursor: None,
+                    key: Value::from(self.frames),
+                    more: false,
+                })
+                .await?;
+            }
+            return Some(false);
+        }
         match self.frame(batch) {
             Framed::Behind { more } => Some(more),
             Framed::Frame(frame) => self.deliver_frame(frame).await,
@@ -826,43 +838,7 @@ impl Sent {
                     more,
                 })
             }
-            Batch::List(list, head) => {
-                // Every row the service read, not only those the frame
-                // keeps: a row cut from the frame whose `running` changed by
-                // a commit alone (no catalogue change) is still a change. A
-                // complete list is the frame's own, uncut. One more
-                // serialization of a list the service bounds, per read.
-                let mut read = serde_json::to_value(&list).expect("generated list serializes");
-                if let Some(fields) = read.as_object_mut() {
-                    fields.remove("serverNowMs");
-                }
-                let payload = serde_json::to_value(ConversationListed {
-                    subscription_id: self.id.clone(),
-                    list: fitted(list, &self.id),
-                })
-                .expect("generated payload serializes");
-                let key = if payload["list"]["complete"] == true {
-                    read
-                } else {
-                    match head {
-                        // The head's revision covers a local row the frame
-                        // left out. The peer-cache generation covers a granted
-                        // chat, which does not move that head and is not one
-                        // of these rows.
-                        Some(head) => {
-                            serde_json::json!([read, head.incarnation, head.revision, self.shared])
-                        }
-                        None => serde_json::json!([read, self.catalogue, self.shared]),
-                    }
-                };
-                Framed::Frame(Frame {
-                    name: product_event::CONVERSATION_LISTED,
-                    payload,
-                    cursor: None,
-                    key,
-                    more: false,
-                })
-            }
+            Batch::List(_) => unreachable!("a list is delivered frame by frame"),
             Batch::Agents(catalog) => {
                 // `AgentsListed`, whose catalog is the value `agents.list`
                 // answers; built from that value rather than parsed back
@@ -958,43 +934,6 @@ fn fits(payload: &Value) -> bool {
         .unwrap_or(false)
 }
 
-/// The list cut, newest first, to what fits one frame, and marked incomplete
-/// when anything was cut: the client walks `conversation.observe` for the
-/// rest, as for any incomplete list (row L3). Compact JSON is the sum of its
-/// parts, so each row is measured once.
-fn fitted(mut list: ConversationListResult, id: &str) -> ConversationListResult {
-    let empty = serde_json::to_string(&ConversationListed {
-        subscription_id: id.to_owned(),
-        list: ConversationListResult {
-            conversations: Vec::new(),
-            complete: false,
-            shared_conversation_ids: list.shared_conversation_ids.clone(),
-            server_now_ms: list.server_now_ms,
-        },
-    })
-    .expect("generated payload serializes")
-    .len();
-    let budget = (MAX_PAYLOAD_BYTES as usize).saturating_sub(envelope_bytes());
-    let mut size = empty;
-    let mut keep = 0;
-    for (index, row) in list.conversations.iter().enumerate() {
-        let row = serde_json::to_string(row)
-            .expect("generated row serializes")
-            .len();
-        // A comma before every row but the first.
-        size += row + usize::from(index > 0);
-        if size > budget {
-            break;
-        }
-        keep += 1;
-    }
-    if keep < list.conversations.len() {
-        list.conversations.truncate(keep);
-        list.complete = false;
-    }
-    list
-}
-
 /// Run one subscription until it ends or its connection lets it go.
 pub(super) async fn run(run: Run) {
     if matches!(run.target, Target::Events { .. }) {
@@ -1063,19 +1002,34 @@ pub(super) async fn run(run: Run) {
         floor: after.clone(),
         last: None,
         read_through: None,
-        catalogue: 0,
-        shared: 0,
+        frames: 0,
     };
+    let mut feed = ListFeed::new(id.clone());
     let mut reply = Some(slot);
     loop {
         let batch = if reply.is_some() {
             by_reply(
                 read_by,
-                read_batch(&state, service.as_deref(), &session, &target, &request),
+                read_batch(
+                    &state,
+                    service.as_deref(),
+                    &session,
+                    &target,
+                    &request,
+                    &mut feed,
+                ),
             )
             .await
         } else {
-            read_batch(&state, service.as_deref(), &session, &target, &request).await
+            read_batch(
+                &state,
+                service.as_deref(),
+                &session,
+                &target,
+                &request,
+                &mut feed,
+            )
+            .await
         };
         let batch = match (batch, reply.take()) {
             (Ok(batch), None) => batch,
@@ -1129,8 +1083,8 @@ pub(super) async fn run(run: Run) {
         }
         match sources.changed().await {
             Wake::Changed => {}
-            Wake::Catalogue => sent.catalogue += 1,
-            Wake::Shared => sent.shared += 1,
+            Wake::Catalogue => {}
+            Wake::Shared => feed.shared_moved(),
             Wake::Closed => {
                 sent.end(ConversationSubscriptionEndReason::SourceClosed, None);
                 return;
@@ -1139,11 +1093,8 @@ pub(super) async fn run(run: Run) {
         if matches!(target, Target::List { .. }) {
             clock::sleep(LIST_REREAD_FLOOR).await;
             let drained = sources.drain().await;
-            if drained.catalogue {
-                sent.catalogue += 1;
-            }
             if drained.shared {
-                sent.shared += 1;
+                feed.shared_moved();
             }
             if let Ok((_, scope)) = authorize_batch(&state, &session, &target).await {
                 if let Err(code) = sources.rewatch(
@@ -1165,7 +1116,6 @@ pub(super) async fn run(run: Run) {
 mod tests {
     use super::*;
     use crate::product::event_sequence::EventSequence;
-    use nessa_protocol::product::generated::ConversationSummary;
 
     #[test]
     fn two_boards_with_one_project_filter_are_two_subscriptions() {
@@ -1179,127 +1129,7 @@ mod tests {
         assert!(board(Some(("group", "g1"))).same(&board(Some(("group", "g1")))));
     }
 
-    fn row(n: usize, preview: usize) -> ConversationSummary {
-        ConversationSummary {
-            conversation_id: format!("00000000-0000-4000-8000-{n:012}"),
-            title: Some("t".into()),
-            preview: Some("p".repeat(preview)),
-            created_at_ms: n as u64,
-            updated_at_ms: n as u64,
-            running: false,
-            archived: false,
-            channel_id: None,
-            ask: None,
-            running_since_ms: None,
-            plan: None,
-            questions: None,
-        }
-    }
-
     /// Row L3.
-    #[test]
-    fn a_list_too_large_for_one_frame_is_cut_and_marked_incomplete() {
-        let small = ConversationListResult {
-            conversations: (0..3).map(|n| row(n, 10)).collect(),
-            complete: true,
-            shared_conversation_ids: None,
-            server_now_ms: 0,
-        };
-        let kept = fitted(small, "1");
-        assert!(kept.complete);
-        assert_eq!(kept.conversations.len(), 3);
-        let large = ConversationListResult {
-            conversations: (0..500).map(|n| row(n, 400)).collect(),
-            complete: true,
-            shared_conversation_ids: None,
-            server_now_ms: 0,
-        };
-        let cut = fitted(large, "1");
-        assert!(!cut.complete);
-        assert!(cut.conversations.len() < 500 && !cut.conversations.is_empty());
-        assert_eq!(cut.conversations[0].created_at_ms, 0, "newest first kept");
-        let payload = serde_json::to_value(ConversationListed {
-            subscription_id: "1".into(),
-            list: cut,
-        })
-        .unwrap();
-        assert!(fits(&payload));
-    }
-
-    /// Row L5: a row cut from an incomplete frame whose `running` changed by
-    /// a commit alone (no catalogue change) changes the frame's key, though
-    /// the rows the frame carries are the same, so the frame is sent and the
-    /// client walks the catalogue.
-    #[test]
-    fn a_commit_to_a_row_the_frame_cut_is_still_a_change() {
-        let deliveries = Arc::new(SubscriptionDeliveries::new(Arc::new(
-            EventSequence::default(),
-        )));
-        let mut sent = sent(&deliveries);
-        let list = |running: bool| {
-            let mut rows: Vec<_> = (0..500).map(|n| row(n, 400)).collect();
-            rows[499].running = running;
-            Batch::List(
-                ConversationListResult {
-                    conversations: rows,
-                    complete: true,
-                    shared_conversation_ids: None,
-                    server_now_ms: 0,
-                },
-                None,
-            )
-        };
-        let key = |sent: &mut Sent, batch| match sent.frame(batch) {
-            Framed::Frame(frame) => (frame.payload["list"].clone(), frame.key),
-            Framed::Behind { .. } => panic!("a list is never behind"),
-        };
-        let (idle_rows, idle) = key(&mut sent, list(false));
-        let (running_rows, running) = key(&mut sent, list(true));
-        assert_eq!(idle_rows["complete"], false, "cut");
-        assert_eq!(idle_rows, running_rows, "the frame carries the same rows");
-        assert_ne!(idle, running);
-    }
-
-    #[test]
-    fn an_incomplete_list_with_a_head_follows_the_peer_cache() {
-        let deliveries = Arc::new(SubscriptionDeliveries::new(Arc::new(
-            EventSequence::default(),
-        )));
-        let mut sent = sent(&deliveries);
-        let batch = |revision| {
-            Batch::List(
-                ConversationListResult {
-                    conversations: vec![row(1, 10)],
-                    complete: false,
-                    shared_conversation_ids: None,
-                    server_now_ms: 0,
-                },
-                Some(CatalogueHead {
-                    incarnation: "metadata".into(),
-                    revision,
-                }),
-            )
-        };
-        let key = |sent: &mut Sent, batch| match sent.frame(batch) {
-            Framed::Frame(frame) => frame.key,
-            Framed::Behind { .. } => panic!("a list has no view cursor"),
-        };
-        let first = key(&mut sent, batch(3));
-        sent.catalogue = 99;
-        assert_eq!(
-            key(&mut sent, batch(3)),
-            first,
-            "the owner counter is not the head"
-        );
-        sent.shared = 1;
-        assert_ne!(
-            key(&mut sent, batch(3)),
-            first,
-            "a peer-cache wake is a new list"
-        );
-        assert_ne!(key(&mut sent, batch(4)), first);
-    }
-
     fn sent(deliveries: &Arc<SubscriptionDeliveries>) -> Sent {
         Sent {
             deliveries: deliveries.clone(),
@@ -1307,8 +1137,7 @@ mod tests {
             floor: None,
             last: None,
             read_through: None,
-            catalogue: 0,
-            shared: 0,
+            frames: 0,
         }
     }
 

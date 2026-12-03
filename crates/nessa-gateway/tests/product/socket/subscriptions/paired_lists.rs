@@ -119,9 +119,11 @@ async fn paired_lists_filter_before_the_bound() {
     );
     let mut client = fixture.connect();
     let (_, first) = open_list(&mut client).await;
+    assert_eq!(first["payload"]["replace"], true);
+    assert_eq!(first["payload"]["complete"], true);
     assert_eq!(
-        without_clock(&first["payload"]["list"]),
-        without_clock(&listed["payload"])
+        first["payload"]["conversations"],
+        listed["payload"]["conversations"]
     );
     client.close().await;
 }
@@ -136,8 +138,14 @@ async fn paired_lists_start_empty_without_grants() {
     let mut client = fixture.connect();
     let (id, first) = open_list(&mut client).await;
     assert_eq!(
-        without_clock(&first["payload"]["list"]),
-        json!({"conversations": [], "complete": true})
+        without_clock(&first["payload"]),
+        json!({
+            "subscriptionId": id,
+            "replace": true,
+            "conversations": [],
+            "removed": [],
+            "complete": true,
+        })
     );
     stored_row(&fixture, 2, false).await;
     client.quiet(&id).await;
@@ -212,7 +220,7 @@ async fn paired_lists_keep_channel_ids_without_widening_their_scope() {
     let (subscription, first) = open_list(&mut client).await;
     wait_for_watches(&fixture, baseline + 1).await;
     assert_eq!(
-        first["payload"]["list"]["conversations"][0]["channelId"],
+        first["payload"]["conversations"][0]["channelId"],
         visible_channel.as_str()
     );
     fixture
@@ -234,7 +242,7 @@ async fn paired_lists_keep_channel_ids_without_widening_their_scope() {
         .unwrap();
     let changed = client.next().await;
     assert_eq!(changed["event"], "conversation.listed", "{changed}");
-    let rows = changed["payload"]["list"]["conversations"]
+    let rows = changed["payload"]["conversations"]
         .as_array()
         .unwrap();
     assert_eq!(rows.len(), 1, "{changed}");
@@ -245,7 +253,7 @@ async fn paired_lists_keep_channel_ids_without_widening_their_scope() {
 }
 
 #[tokio::test]
-async fn an_incomplete_paired_list_ignores_ungranted_wakes() {
+async fn a_long_paired_list_ignores_ungranted_wakes() {
     let fixture = SubscriptionFixture::new()
         .await
         .with_devices(this_device(true));
@@ -255,8 +263,13 @@ async fn an_incomplete_paired_list_ignores_ungranted_wakes() {
         stored_row(&fixture, 2 + n as u64, true).await;
     }
     let mut client = fixture.connect();
-    let (id, first) = open_list(&mut client).await;
-    assert_eq!(first["payload"]["list"]["complete"], false);
+    let (id, mut last) = open_list(&mut client).await;
+    let mut named = last["payload"]["conversations"].as_array().unwrap().len();
+    while last["payload"]["complete"] != true {
+        last = client.next().await;
+        named += last["payload"]["conversations"].as_array().unwrap().len();
+    }
+    assert_eq!(named, MAX_LISTED_CONVERSATIONS + 2);
     stored_row(&fixture, 1000, false).await;
     client.quiet(&id).await;
     fixture
@@ -269,11 +282,9 @@ async fn an_incomplete_paired_list_ignores_ungranted_wakes() {
         .unwrap();
     let changed = client.next().await;
     assert_eq!(changed["event"], "conversation.listed", "{changed}");
-    assert_eq!(
-        changed["payload"]["list"]["conversations"],
-        first["payload"]["list"]["conversations"]
-    );
-    assert_eq!(changed["payload"]["list"]["complete"], false);
+    assert_eq!(changed["payload"]["conversations"], json!([]));
+    assert_eq!(changed["payload"]["removed"], json!([oldest.to_string()]));
+    assert_eq!(changed["payload"]["complete"], true);
     client.close().await;
 }
 
@@ -498,7 +509,7 @@ async fn a_paired_list_ends_with_storage_failure_after_its_initial_read() {
         "{initial}"
     );
     assert_eq!(
-        initial["payload"]["list"]["conversations"][0]["conversationId"],
+        initial["payload"]["conversations"][0]["conversationId"],
         shared.to_string(),
         "{initial}"
     );

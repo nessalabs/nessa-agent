@@ -1651,6 +1651,57 @@ export function conversationList(
   }
 }
 
+/** One `conversation.listed` frame of a list subscription, without its subscription id. */
+export type ConversationListChange = {
+  replace: boolean
+  conversations: ConversationSummary[]
+  removed: string[]
+  complete: boolean
+  serverNowMs: number
+}
+
+/**
+ * A list subscription's frame. Rows are checked as the list's are. A removed
+ * id is a conversation id named once, and never also a row of the same frame:
+ * a frame that both puts and takes out one conversation says two things.
+ */
+export function conversationListChange(
+  value: unknown,
+  archived: boolean,
+): ConversationListChange {
+  const item = record(value)
+  flag(item, "replace")
+  flag(item, "complete")
+  const serverNowMs = time(item, "serverNowMs")
+  const seen = new Set<string>()
+  const conversations = items(item, "conversations", bounds.maxListedConversations).map(
+    (row) =>
+      summaryRow(
+        row,
+        archived,
+        seen,
+        "Conversation list row contradicts the archived filter",
+      ),
+  )
+  const removedIds = item.removed
+  if (!Array.isArray(removedIds) || removedIds.length > LIST_REMOVALS)
+    throw new Error("Invalid conversation removed")
+  const removed = removedIds.map((id) => {
+    if (typeof id !== "string" || !conversationIdPattern.test(id) || seen.has(id))
+      throw new Error("Invalid conversation removed")
+    seen.add(id)
+    return id
+  })
+  return {
+    replace: item.replace as boolean,
+    conversations,
+    removed,
+    complete: item.complete as boolean,
+    serverNowMs,
+  }
+}
+const LIST_REMOVALS = 1500
+
 /**
  * One page of `conversation.observe`. The row checks are the list's. A page
  * longer than the catalogue bound is refused. `complete: false` is kept,

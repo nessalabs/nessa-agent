@@ -1533,6 +1533,25 @@ async fn a_list_the_store_cannot_answer_fails_rather_than_showing_nothing() {
 #[derive(Default)]
 struct AskedLimit(std::sync::Mutex<Vec<usize>>);
 impl ConversationListing for AskedLimit {
+    fn changes(
+        &self,
+        _: &nessa_auth::domain::Owner,
+        _: bool,
+        _: u64,
+        _: Option<crate::application::ChangeCursor>,
+        _: usize,
+        _: &Reader,
+    ) -> ConversationFuture<'_, crate::application::ChangedConversations> {
+        Box::pin(async { Err(ConversationError::Metadata) })
+    }
+    fn listed(
+        &self,
+        _: &[nessa_protocol::conversation::domain::ConversationId],
+        _: bool,
+        _: &Reader,
+    ) -> ConversationFuture<'_, Vec<ListedConversation>> {
+        Box::pin(async { Err(ConversationError::Metadata) })
+    }
     fn list(
         &self,
         _: &nessa_auth::domain::Owner,
@@ -1609,6 +1628,25 @@ async fn a_list_asks_for_one_row_past_its_bound_and_no_more() {
 /// A listing that answers with whatever it was given, whoever asks.
 struct Answering(Vec<ListedConversation>);
 impl ConversationListing for Answering {
+    fn changes(
+        &self,
+        _: &nessa_auth::domain::Owner,
+        _: bool,
+        _: u64,
+        _: Option<crate::application::ChangeCursor>,
+        _: usize,
+        _: &Reader,
+    ) -> ConversationFuture<'_, crate::application::ChangedConversations> {
+        Box::pin(async { Err(ConversationError::Metadata) })
+    }
+    fn listed(
+        &self,
+        _: &[nessa_protocol::conversation::domain::ConversationId],
+        _: bool,
+        _: &Reader,
+    ) -> ConversationFuture<'_, Vec<ListedConversation>> {
+        Box::pin(async { Err(ConversationError::Metadata) })
+    }
     fn list(
         &self,
         _: &nessa_auth::domain::Owner,
@@ -2238,4 +2276,84 @@ async fn a_pending_change_on_group_work_is_settled_for_a_member_and_not_for_a_st
         Err(ConversationError::ModelChangeUncertain)
     ));
     listing.service.shutdown().await.unwrap();
+}
+
+async fn changes_since(
+    stored: &Stored,
+    since: u64,
+    limit: usize,
+) -> (
+    crate::application::CatalogueHead,
+    Vec<crate::application::ListChange>,
+) {
+    let person = PrincipalId::new("person").unwrap();
+    let catalogue =
+        nessa_auth::domain::Owner::person(OrganizationId::new("org").unwrap(), person.clone());
+    let scope = crate::application::ListScope {
+        reader: &Reader::Owner,
+        owner: &person,
+        policy: None,
+    };
+    let mut after = None;
+    let mut taken = Vec::new();
+    loop {
+        let page = stored
+            .service
+            .list_changes(
+                owner(),
+                false,
+                &scope,
+                &catalogue,
+                crate::application::ChangePage {
+                    since,
+                    after,
+                    limit,
+                },
+            )
+            .await
+            .unwrap();
+        assert!(page.rows.len() <= limit);
+        assert!(!page.unreadable);
+        taken.extend(page.rows.into_iter().map(|(_, row)| row));
+        match page.next {
+            Some(next) => after = Some(next),
+            None => return (page.head, taken),
+        }
+    }
+}
+
+#[tokio::test]
+async fn the_change_query_pages_the_callers_rows_in_revision_order_and_then_only_what_moved() {
+    let stored = stored(ConversationLimits::default());
+    let mine = stored_many(&stored, "org", "person", 5, false, |n| 100 + n);
+    stored_many(&stored, "org", "other", 3, false, |n| 200 + n);
+    stored_many(&stored, "elsewhere", "person", 2, false, |n| 300 + n);
+
+    let (head, every) = changes_since(&stored, 0, 2).await;
+    let listed: Vec<String> = every
+        .iter()
+        .map(|row| match row {
+            crate::application::ListChange::Listed(entry) => entry.conversation_id.clone(),
+            crate::application::ListChange::Removed(id) => panic!("removed {id} on a first pass"),
+        })
+        .collect();
+    assert_eq!(
+        listed,
+        mine.iter().map(ToString::to_string).collect::<Vec<_>>()
+    );
+
+    let (_, nothing) = changes_since(&stored, head.revision, 2).await;
+    assert!(nothing.is_empty());
+
+    assert!(stored
+        .service
+        .archive(mine[1].clone(), owner(), true)
+        .await
+        .unwrap());
+    let (moved, archived) = changes_since(&stored, head.revision, 2).await;
+    assert!(moved.revision > head.revision);
+    assert_eq!(
+        archived,
+        [crate::application::ListChange::Removed(mine[1].to_string())]
+    );
 }

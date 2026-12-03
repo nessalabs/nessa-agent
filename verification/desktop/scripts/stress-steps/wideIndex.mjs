@@ -10,7 +10,7 @@ import { unlockRequestedVault } from "../lib/vault.mjs"
 export const plan = {
   knob: "wideIndexes",
   default: 1,
-  what: "times the window is reloaded over more chats with long previews than one 64 KB frame holds: it opens one socket and keeps it, and the oldest of them, which only the observe walk names, opens from the list",
+  what: "times the window is reloaded over more chats with long previews than one 64 KB frame holds: it opens one socket and keeps it, the list comes as a replay in several frames, the oldest chat opens from the list, and a rename after it is one small frame naming that chat, with no catalogue walk",
   after: 330,
 }
 
@@ -21,14 +21,19 @@ const CHATS = 120
 const PARALLEL = 8
 /** How long the window is watched for a second socket after it loads. */
 const WATCH_MS = 8_000
+/** The most a rename's list frame may take on the socket. */
+const CHANGE_BYTES = 4_096
 
 /**
  * wideIndex: many chats whose rows are long, so the index is past
  * one frame both as a list and as one observe page. After a reload
  * the window opens exactly one socket and the gateway does not drop
  * it (the page used to be sent whole, the gateway closed the socket,
- * and the window flickered between Connecting and an error); the
- * oldest wide chat, past what the list carries, opens from the list
+ * and the window flickered between Connecting and an error). The
+ * list arrives as a replay cut into frames, the first replacing and
+ * the last complete; the oldest wide chat opens from the list; a
+ * rename then sends one frame with that row alone, and the window
+ * never walks `conversation.observe`
  */
 export default async function wideIndexStep(run, step, failures) {
   const chats = []
@@ -59,8 +64,20 @@ export default async function wideIndexStep(run, step, failures) {
   run.checked.push(...chats.map((chat) => chat.conversationId))
 
   const sockets = []
+  const listed = []
+  const asked = []
   const opened = (socket) => {
-    if (new URL(socket.url()).pathname.endsWith("/session")) sockets.push(socket)
+    if (!new URL(socket.url()).pathname.endsWith("/session")) return
+    sockets.push(socket)
+    socket.on("framereceived", ({ payload }) => {
+      const frame = parsed(payload)
+      if (frame?.event === "conversation.listed")
+        listed.push({ bytes: payload.length, payload: frame.payload })
+    })
+    socket.on("framesent", ({ payload }) => {
+      const frame = parsed(payload)
+      if (frame?.method) asked.push(frame.method)
+    })
   }
   run.page.on("websocket", opened)
   try {
@@ -73,16 +90,21 @@ export default async function wideIndexStep(run, step, failures) {
   } finally {
     run.page.off("websocket", opened)
   }
+  const replay = listed.slice(0, listed.findIndex((frame) => frame.payload.complete) + 1)
+  if (replay.length < 2 || !replay[0].payload.replace)
+    failures.push(
+      `the list over ${CHATS} wide chats came in ${replay.length} frames, not a replay of several starting with replace`,
+    )
+  if (replay.slice(1).some((frame) => frame.payload.replace))
+    failures.push("a frame after the first of the replay said replace")
   if (sockets.length !== 1)
     failures.push(`the window opened ${sockets.length} sockets after a reload, not one`)
   if (sockets.some((socket) => socket.isClosed()))
     failures.push("the gateway closed the window's socket while it read the index")
   if (failures.length) return
 
-  // The oldest is the last the newest-first list would reach: the window
-  // names it only once the observe walk finished.
   const oldest = chats[0]
-  const listed = await waitFor(async () => {
+  const found = await waitFor(async () => {
     try {
       await openStressConversation(run.page, oldest.conversationId, oldest.title)
       return true
@@ -90,6 +112,43 @@ export default async function wideIndexStep(run, step, failures) {
       return false
     }
   }, 30_000)
-  if (!listed) failures.push(`the window's list never offered ${oldest.title}`)
+  if (!found) failures.push(`the window's list never offered ${oldest.title}`)
   await openStressConversation(run.page, run.main.id, run.main.title)
+
+  const renamed = chats[1]
+  const title = `${renamed.title} renamed`
+  const before = listed.length
+  await run.client.conversation.rename(renamed.conversationId, title)
+  const shown = await waitFor(
+    async () =>
+      (await run.page
+        .locator(selectorFor.sessionListRowFor(renamed.conversationId))
+        .filter({ hasText: title })
+        .count()) > 0,
+    15_000,
+  )
+  if (!shown) failures.push("the window never showed the renamed wide chat's title")
+  const change = listed.slice(before)
+  const named = change.flatMap((frame) =>
+    frame.payload.conversations.map((row) => row.conversationId),
+  )
+  const bytes = change.reduce((sum, frame) => sum + frame.bytes, 0)
+  if (
+    !named.includes(renamed.conversationId) ||
+    change.some((frame) => frame.payload.replace)
+  )
+    failures.push("the rename did not come as a change frame naming the renamed chat")
+  if (bytes > CHANGE_BYTES)
+    failures.push(`the rename's list frames took ${bytes} bytes, past ${CHANGE_BYTES}`)
+  if (asked.includes("conversation.observe"))
+    failures.push("the window walked conversation.observe for its list")
+  renamed.title = title
+}
+
+function parsed(text) {
+  try {
+    return JSON.parse(text)
+  } catch {
+    return undefined
+  }
 }

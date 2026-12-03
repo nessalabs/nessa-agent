@@ -421,7 +421,11 @@ describe("subscription API", () => {
     wire.emit(ProductEvent.ConversationView, { subscriptionId: "2", cursor, view })
     wire.emit(ProductEvent.ConversationListed, {
       subscriptionId: "1",
-      list: { conversations: [], complete: true, serverNowMs: 0 },
+      replace: true,
+      conversations: [],
+      removed: [],
+      complete: true,
+      serverNowMs: 0,
     })
     expect(handlers.view).toHaveBeenCalledOnce()
   })
@@ -529,23 +533,43 @@ describe("subscription API", () => {
       running: false,
       archived: true,
     }
-    wire.emit(ProductEvent.ConversationListed, {
-      subscriptionId: "1",
-      list: { conversations: [row], complete: false, serverNowMs: 0 },
-    })
-    expect(handlers.list).toHaveBeenCalledExactlyOnceWith({
-      conversations: [row],
-      complete: false,
+    const other = {
+      ...row,
+      conversationId: "00000000-0000-4000-8000-000000000002",
+      updatedAtMs: 3,
+    }
+    const listed = (frame: object) =>
+      wire.emit(ProductEvent.ConversationListed, {
+        subscriptionId: "1",
+        replace: false,
+        conversations: [],
+        removed: [],
+        serverNowMs: 0,
+        ...frame,
+      })
+    listed({ replace: true, conversations: [row], complete: false })
+    expect(handlers.list).not.toHaveBeenCalled()
+    listed({ conversations: [other], complete: true })
+    expect(handlers.list).toHaveBeenLastCalledWith({
+      conversations: [other, row],
+      complete: true,
       serverNowMs: 0,
     })
-    wire.emit(ProductEvent.ConversationListed, {
-      subscriptionId: "1",
-      list: {
-        conversations: [{ ...row, archived: false }],
-        complete: true,
-        serverNowMs: 0,
-      },
+    listed({ removed: [other.conversationId], complete: true })
+    expect(handlers.list).toHaveBeenLastCalledWith({
+      conversations: [row],
+      complete: true,
+      serverNowMs: 0,
     })
+    listed({ replace: true, conversations: [other], complete: false })
+    expect(handlers.list).toHaveBeenCalledTimes(2)
+    listed({ complete: true })
+    expect(handlers.list).toHaveBeenLastCalledWith({
+      conversations: [other],
+      complete: true,
+      serverNowMs: 0,
+    })
+    listed({ conversations: [{ ...row, archived: false }], complete: true })
     expect(handlers.ended).toHaveBeenCalledExactlyOnceWith({ reason: "invalid_frame" })
   })
 

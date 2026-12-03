@@ -490,8 +490,10 @@ impl SessionManager {
     /// not wait on the session. `None` until evidence preparation.
     pub async fn read_snapshot<T>(&self, read: impl FnOnce(&SessionSnapshot) -> T) -> Option<T> {
         let waiter = CallerWaiter::CommittedSnapshot(self.id.clone());
-        contain_caller_wake(waiter, async { self.evidence.lock().await.read_committed(read) })
-            .await
+        contain_caller_wake(waiter, async {
+            self.evidence.lock().await.read_committed(read)
+        })
+        .await
     }
     #[cfg(test)]
     pub(crate) async fn pending_message_deadline(

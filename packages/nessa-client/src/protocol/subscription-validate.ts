@@ -17,7 +17,11 @@ import type {
   ConversationSubscribeEventsParams,
 } from "../generated/product.js"
 import { agentsList } from "./agents-validate.js"
-import { conversationList, conversationView } from "./conversation-validate.js"
+import {
+  conversationListChange,
+  conversationView,
+  type ConversationListChange,
+} from "./conversation-validate.js"
 import { fitsProductShape } from "./product-shape.js"
 
 const ID = new RegExp(conversationSubscriptionIdPattern)
@@ -157,9 +161,40 @@ export function viewedFrame(
 }
 
 /** A `conversation.listed` frame, checked as `conversation.list` is. */
-export function listedFrame(value: unknown, archived: boolean): ConversationListResult {
+export function listedFrame(value: unknown, archived: boolean): ConversationListChange {
   if (!record(value)) throw new TypeError("Invalid conversation list frame")
-  return conversationList(value.list, archived)
+  return conversationListChange(value, archived)
+}
+
+/**
+ * Folds a list subscription's frames into the list they add up to. A replay
+ * collects into a list of its own, so what was held stays until the pass
+ * that replaces it is whole. A pass's list is answered on its last frame,
+ * newest first; earlier frames answer nothing.
+ */
+export function listFold(): (
+  frame: ConversationListChange,
+) => ConversationListResult | undefined {
+  let held = new Map<string, ConversationListChange["conversations"][number]>()
+  let replay: typeof held | undefined
+  return (frame) => {
+    if (frame.replace) replay = new Map()
+    const into = replay ?? held
+    for (const id of frame.removed) into.delete(id)
+    for (const row of frame.conversations) into.set(row.conversationId, row)
+    if (!frame.complete) return undefined
+    if (replay) held = replay
+    replay = undefined
+    return {
+      conversations: [...held.values()].sort(
+        (left, right) =>
+          right.updatedAtMs - left.updatedAtMs ||
+          (left.conversationId < right.conversationId ? -1 : 1),
+      ),
+      complete: true,
+      serverNowMs: frame.serverNowMs,
+    }
+  }
 }
 
 /** An `agents.listed` frame, checked as `agents.list` is. */

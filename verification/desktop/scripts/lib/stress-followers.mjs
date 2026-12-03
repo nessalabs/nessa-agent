@@ -576,13 +576,24 @@ export class Follower {
       this.fail(
         `its view of the main conversation is not the one a read gives (read ${read?.transcriptState ?? "failed"} ${turns(read)}; view ${turns(this.view.frame?.view)})`,
       )
-    // The list is judged against a list read now, not against the main
-    // conversation being in it: the run may have archived that one.
+    // The list is judged against the whole catalogue read now, not against
+    // the main conversation being in it: the run may have archived that one.
     const ids = (conversations) => JSON.stringify([...conversations].sort())
-    const listed = async () =>
-      (await reader.conversation.list().catch(() => null))?.conversations.map(
-        (each) => each.conversationId,
-      )
+    const listed = async () => {
+      try {
+        const ids = []
+        let cursor
+        for (;;) {
+          const page = await reader.conversation.observe(cursor ? { cursor } : {})
+          ids.push(...page.conversations.map((each) => each.conversationId))
+          if (page.complete) return ids
+          if (!page.cursor) return null
+          cursor = page.cursor
+        }
+      } catch {
+        return null
+      }
+    }
     const listDeadline = Date.now() + 30_000
     let current
     do {
@@ -591,7 +602,7 @@ export class Follower {
       await sleep(250)
     } while (Date.now() < listDeadline)
     if (!current || ids(current) !== ids(this.list.conversations))
-      this.fail("its list is not the one a list read gives")
+      this.fail("its list is not the catalogue an observe pass gives")
     return this.failures
   }
 

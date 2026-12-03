@@ -1042,6 +1042,110 @@ pub struct MemoryListing {
     pub summaries: Arc<MemorySummaries>,
 }
 impl ConversationListing for MemoryListing {
+    fn changes(
+        &self,
+        owner: &nessa_auth::domain::Owner,
+        archived: bool,
+        since: u64,
+        after: Option<crate::application::ChangeCursor>,
+        limit: usize,
+        _: &Reader,
+    ) -> ConversationFuture<'_, crate::application::ChangedConversations> {
+        let revisions = self.repository.change_revisions.lock().unwrap().clone();
+        let mut records: Vec<(u64, Conversation)> = self
+            .repository
+            .records
+            .lock()
+            .unwrap()
+            .values()
+            .filter(|record| record.allows(owner))
+            .map(|record| {
+                (
+                    revisions.get(record.id()).copied().unwrap_or(0),
+                    record.clone(),
+                )
+            })
+            .filter(|(revision, record)| match &after {
+                Some(cursor) => {
+                    (*revision, record.id().to_string()) > (cursor.revision, cursor.id.to_string())
+                }
+                None => *revision > since,
+            })
+            .collect();
+        records.sort_by_key(|(revision, record)| (*revision, record.id().to_string()));
+        let top = revisions.values().copied().max().unwrap_or(0);
+        Box::pin(async move {
+            let mut changed = crate::application::ChangedConversations {
+                head: crate::application::CatalogueHead {
+                    incarnation: "memory".to_owned(),
+                    revision: top,
+                },
+                rows: Vec::new(),
+                unreadable: 0,
+                next: None,
+            };
+            for (revision, conversation) in records {
+                let cursor = crate::application::ChangeCursor {
+                    revision,
+                    id: conversation.id().clone(),
+                };
+                if changed.rows.len() == limit {
+                    changed.next = changed.rows.last().and_then(|(cursor, _)| cursor.clone());
+                    break;
+                }
+                let row = if conversation.deletion().is_some() {
+                    crate::application::Changed::Removed(conversation.id().clone())
+                } else {
+                    match self.summaries.load(conversation.id()).await {
+                        Ok(Some(summary)) if summary.archived() == archived => {
+                            crate::application::Changed::Listed(Box::new(ListedConversation {
+                                held: None,
+                                conversation,
+                                summary,
+                            }))
+                        }
+                        Ok(_) => crate::application::Changed::Removed(conversation.id().clone()),
+                        Err(_) => {
+                            changed.unreadable += 1;
+                            continue;
+                        }
+                    }
+                };
+                changed.rows.push((Some(cursor), row));
+            }
+            Ok(changed)
+        })
+    }
+    fn listed(
+        &self,
+        ids: &[ConversationId],
+        archived: bool,
+        _: &Reader,
+    ) -> ConversationFuture<'_, Vec<ListedConversation>> {
+        let records: Vec<Conversation> = {
+            let held = self.repository.records.lock().unwrap();
+            ids.iter()
+                .filter_map(|id| held.get(id))
+                .filter(|record| record.deletion().is_none())
+                .cloned()
+                .collect()
+        };
+        Box::pin(async move {
+            let mut listed = Vec::new();
+            for conversation in records {
+                if let Ok(Some(summary)) = self.summaries.load(conversation.id()).await {
+                    if summary.archived() == archived {
+                        listed.push(ListedConversation {
+                            held: None,
+                            conversation,
+                            summary,
+                        });
+                    }
+                }
+            }
+            Ok(listed)
+        })
+    }
     fn list(
         &self,
         owner: &nessa_auth::domain::Owner,
@@ -1159,6 +1263,25 @@ impl ConversationListing for MemoryListing {
 /// wiring a listing fails rather than seeing nothing.
 pub struct Unlisted;
 impl ConversationListing for Unlisted {
+    fn changes(
+        &self,
+        _: &nessa_auth::domain::Owner,
+        _: bool,
+        _: u64,
+        _: Option<crate::application::ChangeCursor>,
+        _: usize,
+        _: &Reader,
+    ) -> ConversationFuture<'_, crate::application::ChangedConversations> {
+        Box::pin(async { Err(ConversationError::Metadata) })
+    }
+    fn listed(
+        &self,
+        _: &[nessa_protocol::conversation::domain::ConversationId],
+        _: bool,
+        _: &Reader,
+    ) -> ConversationFuture<'_, Vec<ListedConversation>> {
+        Box::pin(async { Err(ConversationError::Metadata) })
+    }
     fn list(
         &self,
         _: &nessa_auth::domain::Owner,

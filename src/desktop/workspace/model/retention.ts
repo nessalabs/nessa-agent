@@ -5,9 +5,11 @@
  *
  * - **Conversations**: every one a pane shows; those the open Agents
  *   overview shows, and those the session list asks the person about, each
- *   up to a bound, most recently active first; and the few
- *   most recently active of the rest (by the summary's `updatedAt`). Another
- *   is read afresh when a pane or the overview shows it.
+ *   up to a bound, most recently active first; and the few of the rest the
+ *   person had on screen most recently, then the most recently active (by the
+ *   summary's `updatedAt`). Another is read afresh when a pane or the
+ *   overview shows it. Each conversation is the gateway's bounded view, so
+ *   the count bounds the memory too: earlier turns are read again on demand.
  * - **Removals**: the newest few hundred, each with the revision it was taken
  *   at, so an older read answered late cannot bring a session back. A read
  *   older than that many removals is let go by the next read of the
@@ -16,6 +18,8 @@
 export const retention = {
   /** Conversations kept for sessions nothing on screen shows. */
   unshownConversations: 8,
+  /** Sessions remembered as last on screen, to keep their conversations first. */
+  recentlyShown: 16,
   /** Conversations the open overview shows that are read and kept, at most. */
   overviewConversations: 24,
   /** Removals remembered. */

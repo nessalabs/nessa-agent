@@ -2000,6 +2000,33 @@ mod tests {
     struct FullPage;
 
     impl crate::conversation::application::ConversationListing for FullPage {
+        fn changes(
+            &self,
+            _: &nessa_auth::domain::Owner,
+            _: bool,
+            _: u64,
+            _: Option<crate::conversation::application::ChangeCursor>,
+            _: usize,
+            _: &crate::conversation::application::Reader,
+        ) -> crate::conversation::application::ConversationFuture<
+            '_,
+            crate::conversation::application::ChangedConversations,
+        > {
+            Box::pin(async { Err(crate::conversation::application::ConversationError::Metadata) })
+        }
+
+        fn listed(
+            &self,
+            _: &[ConversationId],
+            _: bool,
+            _: &crate::conversation::application::Reader,
+        ) -> crate::conversation::application::ConversationFuture<
+            '_,
+            Vec<crate::conversation::application::ListedConversation>,
+        > {
+            Box::pin(async { Err(crate::conversation::application::ConversationError::Metadata) })
+        }
+
         fn list(
             &self,
             _: &nessa_auth::domain::Owner,

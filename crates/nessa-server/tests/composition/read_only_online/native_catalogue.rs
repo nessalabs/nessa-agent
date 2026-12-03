@@ -1,4 +1,4 @@
-//! A real native product child observes grant-scoped catalogue replacements.
+//! A real native product child follows grant-scoped catalogue changes.
 use super::fixtures::{Gateway, Setup};
 use nessa_device_client::{NativeDeviceSession, NativeProductCompletionKind, NativeProductSession};
 use serde_json::{json, Value};
@@ -39,22 +39,38 @@ fn check(product: &NativeProductSession, expected: &BTreeSet<String>) {
     assert!(observed.get("cursor").is_none());
 }
 
-fn listed(product: &NativeProductSession, subscription: &str, expected: &BTreeSet<String>) {
+/// Applies the one frame a durable change sends to what the client holds, and
+/// checks the rows held are `expected`.
+fn listed(
+    product: &NativeProductSession,
+    subscription: &str,
+    held: &mut BTreeSet<String>,
+    expected: &BTreeSet<String>,
+) {
     let deadline = Instant::now() + Duration::from_secs(10);
     loop {
         assert!(
             Instant::now() < deadline,
-            "catalogue replacement within deadline"
+            "catalogue change within deadline"
         );
         let frames = product.events(100).unwrap().frames_json().unwrap();
         if frames.is_empty() {
             continue;
         }
-        assert_eq!(frames.len(), 1, "one replacement for this durable change");
+        assert_eq!(frames.len(), 1, "one frame for this durable change");
         let frame: Value = serde_json::from_str(&frames[0]).unwrap();
         assert_eq!(frame["event"], "conversation.listed", "{frame}");
-        assert_eq!(frame["payload"]["subscriptionId"], subscription);
-        assert_eq!(&ids(&frame["payload"]["list"]), expected);
+        let payload = &frame["payload"];
+        assert_eq!(payload["subscriptionId"], subscription);
+        assert_eq!(payload["complete"], true, "{frame}");
+        if payload["replace"] == true {
+            held.clear();
+        }
+        held.extend(ids(payload));
+        for removed in payload["removed"].as_array().unwrap() {
+            assert!(held.remove(removed.as_str().unwrap()), "{frame}");
+        }
+        assert_eq!(held, expected);
         return;
     }
 }
@@ -99,7 +115,8 @@ fn native_paired_catalogue_stress() {
     check(&product, &expected);
     let opened = call(&product, "conversation.subscribeList", json!({}));
     let subscription = opened["subscriptionId"].as_str().unwrap();
-    listed(&product, subscription, &expected);
+    let mut held = BTreeSet::new();
+    listed(&product, subscription, &mut held, &expected);
     for cycle in 0..cycles {
         gateway.act("hidden");
         assert!(product
@@ -136,7 +153,7 @@ fn native_paired_catalogue_stress() {
                     .unwrap()
                     .is_empty());
             } else {
-                listed(&product, subscription, &expected);
+                listed(&product, subscription, &mut held, &expected);
             }
             check(&product, &expected);
         }

@@ -181,6 +181,12 @@ export interface WorkspaceState {
   /** Why a conversation a pane shows could not be read, by session. */
   readonly transcriptFailures: Readonly<Record<string, WorkspaceFailureReason>>
   /**
+   * The sessions whose conversations were last on screen, most recent first,
+   * bounded (`retention.recentlyShown`): going back to one is instant while
+   * its conversation is kept (`model/retention.ts`).
+   */
+  readonly recentlyShown: readonly string[]
+  /**
    * Sessions the source removed, newest last, with the summary revision it
    * removed them at, so an older summary — an index read before the
    * removal, say — cannot bring one back. Bounded (`model/retention.ts`).
@@ -510,6 +516,7 @@ export const initialWorkspace: WorkspaceState = {
   conversationRevisions: {},
   outbox: {},
   transcriptFailures: {},
+  recentlyShown: [],
   removed: [],
   outputPins: [],
   outputsDeletable: false,
@@ -721,14 +728,22 @@ export function withTranscript(
   const answer = entry(state.answers, id)
   const choice = entry(state.accessChoices, id)
   const access = settledBy(choice, transcript)
+  const shown = shownIds(state)
+  const recentlyShown = shownRecently(state.recentlyShown, shown)
   const transcripts = keptConversations(
     { ...state.transcripts, [id]: transcript },
-    shownIds(state),
-    (sessionId) => sessionOf(state, sessionId)?.updatedAt ?? 0,
+    shown,
+    (sessionId) => {
+      const at = recentlyShown.indexOf(sessionId)
+      return at >= 0
+        ? Number.MAX_SAFE_INTEGER - at
+        : (sessionOf(state, sessionId)?.updatedAt ?? 0)
+    },
   )
   return {
     ...state,
     transcripts,
+    recentlyShown,
     conversationRevisions: { ...state.conversationRevisions, [id]: transcript.revision },
     // Held now, so a read that failed before no longer matters.
     transcriptFailures: without(state.transcriptFailures, id),
@@ -748,6 +763,23 @@ export function withTranscript(
           ? { ...state.accessChoices, [id]: access }
           : without(state.accessChoices, id),
   }
+}
+
+/**
+ * The sessions on screen now first, then those shown before them, at most
+ * `retention.recentlyShown`. The same list when it would not change.
+ */
+function shownRecently(
+  before: readonly string[],
+  shown: ReadonlySet<string>,
+): readonly string[] {
+  const next = [...shown, ...before.filter((id) => !shown.has(id))].slice(
+    0,
+    retention.recentlyShown,
+  )
+  return next.length === before.length && next.every((id, at) => id === before[at])
+    ? before
+    : next
 }
 
 /** A record without `key`; the same record when it has no such key. */

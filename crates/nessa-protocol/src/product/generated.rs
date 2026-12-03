@@ -3975,7 +3975,11 @@ pub struct ConversationViewed {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct ConversationListed {
     pub subscription_id: ConversationSubscriptionId,
-    pub list: ConversationListResult,
+    pub replace: bool,
+    pub conversations: Vec<ConversationSummary>,
+    pub removed: Vec<String>,
+    pub complete: bool,
+    pub server_now_ms: u64,
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 pub enum ConversationSubscriptionEndReason {

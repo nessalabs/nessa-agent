@@ -26,6 +26,7 @@ import {
   endedFrame,
   framedSubscription,
   listedFrame,
+  listFold,
   subscribeResult,
   validViewCursor,
   viewedFrame,
@@ -68,7 +69,7 @@ export type ViewSubscriptionHandlers = {
 }
 
 export type ListSubscriptionHandlers = {
-  /** Replace what is held with this list. */
+  /** Replace what is held with this list: every row, as each pass of the feed ends. */
   list(list: ConversationListResult): void
   /** Called once; nothing of the subscription follows. */
   ended(end: SubscriptionEnd): void
@@ -514,6 +515,7 @@ export function createSubscriptionApi(port: SubscriptionPort): SubscriptionApi {
     },
     list: (handlers, options = {}) => {
       const archived = options.archived ?? false
+      const fold = listFold()
       return gated(`list:${archived}`, options.signal, () =>
         open(
           ProductMethod.ConversationSubscribeList,
@@ -522,8 +524,11 @@ export function createSubscriptionApi(port: SubscriptionPort): SubscriptionApi {
             event: ProductEvent.ConversationListed,
             stop: ProductMethod.ConversationUnsubscribe,
             check: (payload) => {
-              const list = listedFrame(payload, archived)
-              return () => handlers.list(list)
+              const frame = listedFrame(payload, archived)
+              return () => {
+                const list = fold(frame)
+                if (list) handlers.list(list)
+              }
             },
             ended: (end) => handlers.ended(end),
           },

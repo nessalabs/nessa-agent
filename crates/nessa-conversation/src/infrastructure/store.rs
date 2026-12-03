@@ -20,15 +20,15 @@ use super::catalogue_changes::CatalogueChanges;
 use crate::application::WaitingAutoPick;
 use crate::application::{
     CatalogueChangeWatch, CatalogueDescriptor, CatalogueHead, CatalogueKey, CataloguePage,
-    CataloguePageRequest, CatalogueValue, ConversationAccessPolicyEvaluator,
-    ConversationAdmissionSnapshot, ConversationAdmissionToken, ConversationAgentSwitch,
-    ConversationAgentSwitchState, ConversationCatalogue, ConversationCreation,
-    ConversationCreationDisposition, ConversationError, ConversationFuture, ConversationListing,
-    ConversationModeApplication, ConversationModeRequest, ConversationModeRequestState,
-    ConversationModelApplication, ConversationModelRequest, ConversationModelRequestState,
-    ConversationRepository, ConversationSummaries, ListedConversation, ListedConversations,
-    ObservationCursor, ObservedConversations, OwnerTransfer, Reader, UnfinishedDeletions,
-    UnfinishedMark, UnfinishedTurns, WatchCatalogue,
+    CataloguePageRequest, CatalogueValue, ChangeCursor, Changed, ChangedConversations,
+    ConversationAccessPolicyEvaluator, ConversationAdmissionSnapshot, ConversationAdmissionToken,
+    ConversationAgentSwitch, ConversationAgentSwitchState, ConversationCatalogue,
+    ConversationCreation, ConversationCreationDisposition, ConversationError, ConversationFuture,
+    ConversationListing, ConversationModeApplication, ConversationModeRequest,
+    ConversationModeRequestState, ConversationModelApplication, ConversationModelRequest,
+    ConversationModelRequestState, ConversationRepository, ConversationSummaries,
+    ListedConversation, ListedConversations, ObservationCursor, ObservedConversations,
+    OwnerTransfer, Reader, UnfinishedDeletions, UnfinishedMark, UnfinishedTurns, WatchCatalogue,
 };
 use crate::domain::{
     Conversation, ConversationDeletion, DeletionContradiction, ProviderSessionErasure,
@@ -2222,6 +2222,235 @@ impl ConversationSummaries for LocalConversationStore {
 }
 
 impl ConversationListing for LocalConversationStore {
+    fn listed(
+        &self,
+        ids: &[ConversationId],
+        archived: bool,
+        reader: &Reader,
+    ) -> ConversationFuture<'_, Vec<ListedConversation>> {
+        let ids: Vec<String> = ids.iter().map(ToString::to_string).collect();
+        let reader = reader.clone();
+        self.run(move |connection| {
+            let transaction = connection.transaction().map_err(failed)?;
+            let mut statement = transaction
+                .prepare_cached(&format!(
+                    "SELECT {}, {}, {}
+                     FROM conversations AS c
+                     JOIN summaries AS s ON s.conversation_id = c.id
+                     WHERE c.id = ?1 AND c.app_namespace = '{DEFAULT_APP_NAMESPACE}'
+                       AND s.archived = ?2
+                       AND NOT EXISTS (SELECT 1 FROM deletions AS d WHERE d.conversation_id = c.id)
+                       AND (?3 IS NULL OR {})",
+                    acquisition::conversation("c."),
+                    acquisition::summary("s."),
+                    share_grants::held_capabilities("c.id", "?3"),
+                    share_grants::granted("c.id", "?3"),
+                ))
+                .map_err(failed)?;
+            let width = StoredConversation::WIDTH;
+            let mut listed = Vec::new();
+            for id in &ids {
+                let mut found = statement
+                    .query(params![id, archived, granted_to(&reader)])
+                    .map_err(failed)?;
+                let Some(row) = found.next().map_err(failed)? else {
+                    continue;
+                };
+                let conversation =
+                    cells(StoredConversation::from_row(row))?.and_then(StoredConversation::read);
+                let summary = cells((|| {
+                    Ok(StoredSummary {
+                        title: row.get(width)?,
+                        preview: row.get(width + 1)?,
+                        updated_at_ms: row.get(width + 2)?,
+                        archived: row.get(width + 3)?,
+                        ask: row.get(width + 4)?,
+                    })
+                })())?
+                .and_then(StoredSummary::read);
+                if let (Some(conversation), Some(summary)) = (conversation, summary) {
+                    listed.push(ListedConversation {
+                        held: share_grants::stored_capabilities(
+                            row.get(width + 5).map_err(failed)?,
+                            id,
+                        )?,
+                        conversation,
+                        summary,
+                    });
+                }
+            }
+            Ok(listed)
+        })
+    }
+
+    fn changes(
+        &self,
+        owner: &Owner,
+        archived: bool,
+        since: u64,
+        after: Option<ChangeCursor>,
+        limit: usize,
+        reader: &Reader,
+    ) -> ConversationFuture<'_, ChangedConversations> {
+        let owner = owner.clone();
+        let reader = reader.clone();
+        self.run(move |connection| {
+            let since = i64::try_from(since).map_err(|_| ConversationError::InvalidInput)?;
+            let fetch = limit
+                .checked_add(1)
+                .and_then(|fetch| i64::try_from(fetch).ok())
+                .ok_or(ConversationError::InvalidInput)?;
+            let (after_revision, after_id) = match &after {
+                Some(cursor) => (
+                    i64::try_from(cursor.revision).map_err(|_| ConversationError::InvalidInput)?,
+                    cursor.id.to_string(),
+                ),
+                None => (
+                    since
+                        .checked_add(1)
+                        .ok_or(ConversationError::InvalidInput)?,
+                    String::new(),
+                ),
+            };
+            let transaction = connection.transaction().map_err(failed)?;
+            admit_catalogue_target(&reader, &owner)?;
+            let head = catalogue_head(&transaction, &owner, &reader)?;
+            let [organization_id, owner_kind, owner_id] = owned_by(&owner);
+            let mut rows = Vec::new();
+            if after.is_none() && since > 0 {
+                let mut departed = transaction
+                    .prepare_cached(
+                        "SELECT conversation_id FROM owner_transfers
+                         WHERE organization_id = ?1 AND from_kind = ?2 AND from_id = ?3
+                           AND departure_revision > ?4
+                         ORDER BY departure_revision",
+                    )
+                    .map_err(failed)?;
+                let ids = departed
+                    .query_map(
+                        params![organization_id, owner_kind, owner_id, since],
+                        |row| row.get::<_, String>(0),
+                    )
+                    .map_err(failed)?
+                    .collect::<Result<Vec<_>, _>>()
+                    .map_err(failed)?;
+                for id in ids {
+                    let id =
+                        ConversationId::new(&id).map_err(|_| unreadable("owner_transfers", &id))?;
+                    rows.push((None, Changed::Removed(id)));
+                }
+            }
+            let mut statement = transaction
+                .prepare_cached(&format!(
+                    "SELECT {}, c.change_revision,
+                            EXISTS (SELECT 1 FROM deletions AS d WHERE d.conversation_id = c.id),
+                            s.conversation_id IS NOT NULL, {}, {}
+                     FROM conversations AS c
+                     LEFT JOIN summaries AS s ON s.conversation_id = c.id
+                     WHERE c.organization_id = ?1 AND c.owner_kind = ?2 AND c.owner_id = ?3
+                       AND c.app_namespace = '{DEFAULT_APP_NAMESPACE}'
+                       AND (c.change_revision > ?4 OR (c.change_revision = ?4 AND c.id > ?5))
+                       AND (?7 IS NULL OR {})
+                     ORDER BY c.change_revision, c.id LIMIT ?6",
+                    acquisition::conversation("c."),
+                    acquisition::summary("s."),
+                    share_grants::held_capabilities("c.id", "?7"),
+                    share_grants::granted("c.id", "?7"),
+                ))
+                .map_err(failed)?;
+            let mut found = statement
+                .query(params![
+                    organization_id,
+                    owner_kind,
+                    owner_id,
+                    after_revision,
+                    after_id,
+                    fetch,
+                    granted_to(&reader),
+                ])
+                .map_err(failed)?;
+            let width = StoredConversation::WIDTH;
+            let mut taken = 0;
+            let mut unreadable_rows = 0;
+            let mut next = None;
+            while let Some(row) = found.next().map_err(failed)? {
+                let stored = cells(StoredConversation::from_row(row))?;
+                let revision: i64 = row.get(width).map_err(failed)?;
+                let Some(stored) = stored else {
+                    unreadable_rows += 1;
+                    unreadable("conversations", "unreadable");
+                    continue;
+                };
+                let name = stored.id.clone();
+                let id =
+                    ConversationId::new(&name).map_err(|_| unreadable("conversations", &name))?;
+                let cursor = ChangeCursor {
+                    revision: u64::try_from(revision)
+                        .map_err(|_| unreadable("conversations", &name))?,
+                    id,
+                };
+                if taken == limit {
+                    next = rows
+                        .iter()
+                        .rev()
+                        .find_map(|(cursor, _): &(Option<ChangeCursor>, Changed)| cursor.clone());
+                    break;
+                }
+                taken += 1;
+                let deleted: bool = row.get(width + 1).map_err(failed)?;
+                let summarized: bool = row.get(width + 2).map_err(failed)?;
+                let summary = if summarized {
+                    cells((|| {
+                        Ok(StoredSummary {
+                            title: row.get(width + 3)?,
+                            preview: row.get(width + 4)?,
+                            updated_at_ms: row.get(width + 5)?,
+                            archived: row.get(width + 6)?,
+                            ask: row.get(width + 7)?,
+                        })
+                    })())?
+                    .and_then(StoredSummary::read)
+                } else {
+                    None
+                };
+                let changed = if deleted || !summarized {
+                    Changed::Removed(cursor.id.clone())
+                } else {
+                    match (stored.read(), summary) {
+                        (Some(conversation), Some(summary)) if summary.archived() == archived => {
+                            Changed::Listed(Box::new(ListedConversation {
+                                held: share_grants::stored_capabilities(
+                                    row.get(width + 8).map_err(failed)?,
+                                    &name,
+                                )?,
+                                conversation,
+                                summary,
+                            }))
+                        }
+                        (Some(_), Some(_)) => Changed::Removed(cursor.id.clone()),
+                        (conversation, _) => {
+                            unreadable_rows += 1;
+                            let table = if conversation.is_none() {
+                                "conversations"
+                            } else {
+                                "summaries"
+                            };
+                            unreadable(table, &name);
+                            continue;
+                        }
+                    }
+                };
+                rows.push((Some(cursor), changed));
+            }
+            Ok(ChangedConversations {
+                head,
+                rows,
+                unreadable: unreadable_rows,
+                next,
+            })
+        })
+    }
+
     fn owners(&self) -> ConversationFuture<'_, Vec<Owner>> {
         self.run(|connection| {
             let mut statement = connection
