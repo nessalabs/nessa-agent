@@ -10,18 +10,23 @@ import { MoveOwnerDialog } from "./move-owner-dialog"
 import { OwnerMark, PersonMark } from "./team-marks"
 import "./teams.css"
 
+const retry = "That didn't go through. Try again."
+
 export function ProjectAccess({
   projectName,
   choices,
   people,
   onMove,
+  refusal = () => retry,
 }: {
   projectName: string
   choices: readonly OwnerChoice[]
   people: readonly TeamPerson[]
   onMove: (owner: TeamOwner) => Promise<void>
+  refusal?: (error: unknown) => string
 }) {
   const [phase, setPhase] = useState<"idle" | "picking" | "sending" | "failed">("idle")
+  const [why, setWhy] = useState(retry)
   const [allPeople, setAllPeople] = useState(false)
   const { shown, hidden } = shownOf(people, allPeople)
   const owner = choices.find((choice) => choice.current)
@@ -83,7 +88,7 @@ export function ProjectAccess({
         </div>
       </div>
       <p className="teams-refusal" role="status">
-        {phase === "failed" ? "That didn't go through. Try again." : null}
+        {phase === "failed" ? why : null}
       </p>
       {phase === "picking" || phase === "sending" ? (
         <MoveOwnerDialog
@@ -95,7 +100,10 @@ export function ProjectAccess({
             setPhase("sending")
             onMove(target).then(
               () => setPhase("idle"),
-              () => setPhase("failed"),
+              (error: unknown) => {
+                setWhy(refusal(error))
+                setPhase("failed")
+              },
             )
           }}
         />

@@ -9,10 +9,11 @@ use super::{LocalCredentialStore, LocalStoreError, Registry, RegistrySlot};
 use crate::{
     application::{
         credential_registry::{CredentialRegistryFault, RegistryInvariant},
-        dto::{InitiatorDto, MembershipStateDto},
+        dto::{InitiatorDto, MembershipStateDto, PrincipalKindDto},
         group_admin::{
             GroupAdmin, GroupAdminError, GroupChangeOutcome, GroupChangeRequest, GroupClosure,
-            GroupClosureReader, GroupMember, GroupResources, GroupsView,
+            GroupClosureReader, GroupMember, GroupResources, GroupsView, OwnerReach, ReachedGroup,
+            ReachingPerson,
         },
         ports::{AccessError, PortFuture},
     },
@@ -255,6 +256,78 @@ fn membership_of<'a>(
     })
 }
 
+/// The groups `principal` reaches and who reaches each: every active human
+/// membership of the organization, counted once per person, whose closure
+/// holds the group. The registry is the one place that answers this.
+fn owner_reach(
+    registry: &Registry,
+    organization: &OrganizationId,
+    principal: &PrincipalId,
+) -> Result<OwnerReach, AccessError> {
+    let caller = membership_of(registry, organization, principal).ok_or(AccessError::Denied)?;
+    if caller.state != MembershipStateDto::Active {
+        return Err(AccessError::InactiveMembership);
+    }
+    let caller_person = person_of(registry, &caller.id);
+    let tree = tree(registry, organization).map_err(|_| AccessError::Unavailable)?;
+    let membership =
+        |id: &str| MembershipId::new(id.to_owned()).map_err(|_| AccessError::Unavailable);
+    let mut people: BTreeMap<&str, (PrincipalId, Vec<GroupId>)> = BTreeMap::new();
+    for candidate in registry.memberships.iter().filter(|candidate| {
+        candidate.organization_id == organization.as_str()
+            && candidate.state == MembershipStateDto::Active
+    }) {
+        let person = person_of(registry, &candidate.id);
+        let Some(owner) = registry
+            .memberships
+            .iter()
+            .find(|each| each.id == person && each.state == MembershipStateDto::Active)
+        else {
+            continue;
+        };
+        let human = registry
+            .principals
+            .iter()
+            .any(|each| each.id == owner.principal_id && each.kind == PrincipalKindDto::Human);
+        if !human {
+            continue;
+        }
+        let reached = tree.closure(&membership(&candidate.id)?);
+        let owner =
+            PrincipalId::new(owner.principal_id.clone()).map_err(|_| AccessError::Unavailable)?;
+        let entry = people.entry(person).or_insert_with(|| (owner, Vec::new()));
+        for group in reached {
+            if !entry.1.contains(&group) {
+                entry.1.push(group);
+            }
+        }
+    }
+    let groups = tree
+        .closure(&membership(&caller.id)?)
+        .into_iter()
+        .filter_map(|id| {
+            let group = tree.group(&id)?;
+            Some(ReachedGroup {
+                depth: tree.depth(&id),
+                name: group.name.clone(),
+                people: people
+                    .iter()
+                    .filter(|(_, (_, reached))| reached.contains(&id))
+                    .map(|(person, (principal, _))| ReachingPerson {
+                        principal: principal.clone(),
+                        you: *person == caller_person,
+                    })
+                    .collect(),
+                id,
+            })
+        })
+        .collect();
+    Ok(OwnerReach {
+        revision: registry.revision,
+        groups,
+    })
+}
+
 /// The person a membership stands for. A surface is the owner's own window,
 /// and only offline provisioning mints a surface id, so it stands for the
 /// owner. Cedar's `group.changeMember` compares these.
@@ -420,6 +493,16 @@ impl LocalCredentialStore {
 }
 
 impl GroupAdmin for LocalCredentialStore {
+    fn owners<'a>(
+        &'a self,
+        organization: &'a OrganizationId,
+        principal: &'a PrincipalId,
+    ) -> PortFuture<'a, OwnerReach, AccessError> {
+        Box::pin(async move {
+            self.with_published_registry(|registry| owner_reach(registry, organization, principal))
+        })
+    }
+
     fn groups<'a>(
         &'a self,
         organization: &'a OrganizationId,

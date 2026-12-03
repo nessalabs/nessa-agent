@@ -963,6 +963,20 @@
       "destructive": false
     },
     {
+      "name": "owner.choices",
+      "params": null,
+      "grant": "conversation.write",
+      "readOnly": true,
+      "destructive": false
+    },
+    {
+      "name": "owner.people",
+      "params": "OwnerPeopleParams",
+      "grant": "conversation.write",
+      "readOnly": true,
+      "destructive": false
+    },
+    {
       "name": "channel.list",
       "params": "ChannelListParams",
       "grant": "conversation.write",

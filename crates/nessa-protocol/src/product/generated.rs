@@ -4630,6 +4630,7 @@ impl ChannelErrorCode {
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Channel {
+    pub owner: WorkOwner,
     pub channel_id: String,
     pub name: String,
     pub folder: String,
@@ -4716,6 +4717,37 @@ pub struct OwnerTransferResult {
     pub from: WorkOwner,
     pub to: WorkOwner,
     pub conversations: u64,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct OwnerChoicesResult {
+    pub revision: u64,
+    pub owners: Vec<OwnerChoice>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct OwnerChoice {
+    pub owner: WorkOwner,
+    #[serde(deserialize_with = "Option::deserialize")]
+    pub name: Option<String>,
+    pub people: u64,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct OwnerPeopleParams {
+    pub owner: WorkOwner,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct OwnerPeopleResult {
+    pub people: Vec<OwnerPerson>,
+    pub complete: bool,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct OwnerPerson {
+    pub principal_id: String,
+    pub you: bool,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -6946,6 +6978,8 @@ pub mod product_method {
     pub const WORKSPACE_CLOSE_PANE: &str = "workspace.closePane";
     pub const CHANNEL_CREATE: &str = "channel.create";
     pub const OWNER_TRANSFER: &str = "owner.transfer";
+    pub const OWNER_CHOICES: &str = "owner.choices";
+    pub const OWNER_PEOPLE: &str = "owner.people";
     pub const CHANNEL_LIST: &str = "channel.list";
     pub const CHANNEL_SET_COORDINATOR: &str = "channel.setCoordinator";
     pub const CHANNEL_SET_HOME: &str = "channel.setHome";
@@ -7228,7 +7262,7 @@ pub fn wire_shape_product_session_ready(value: &Value) -> bool {
         }) && object.get("methods").is_some_and(|field| {
             let _ = field;
             field.as_array().is_some_and(|items| {
-                items.len() <= 211
+                items.len() <= 213
                     && items.iter().all(|item| {
                         let _ = item;
                         item.is_string()
@@ -7388,6 +7422,8 @@ pub const PRODUCT_READY_METHODS: &[&str] = &[
     "workspace.closePane",
     "channel.create",
     "owner.transfer",
+    "owner.choices",
+    "owner.people",
     "channel.list",
     "channel.setCoordinator",
     "channel.setHome",
@@ -7802,6 +7838,10 @@ pub enum ProductMethod {
     ChannelCreate,
     /// `owner.transfer`
     OwnerTransfer,
+    /// `owner.choices`
+    OwnerChoices,
+    /// `owner.people`
+    OwnerPeople,
     /// `channel.list`
     ChannelList,
     /// `channel.setCoordinator`
@@ -8096,6 +8136,8 @@ impl ProductMethod {
         ProductMethod::WorkspaceClosePane,
         ProductMethod::ChannelCreate,
         ProductMethod::OwnerTransfer,
+        ProductMethod::OwnerChoices,
+        ProductMethod::OwnerPeople,
         ProductMethod::ChannelList,
         ProductMethod::ChannelSetCoordinator,
         ProductMethod::ChannelSetHome,
@@ -8320,6 +8362,8 @@ impl ProductMethod {
             "workspace.closePane" => Some(ProductMethod::WorkspaceClosePane),
             "channel.create" => Some(ProductMethod::ChannelCreate),
             "owner.transfer" => Some(ProductMethod::OwnerTransfer),
+            "owner.choices" => Some(ProductMethod::OwnerChoices),
+            "owner.people" => Some(ProductMethod::OwnerPeople),
             "channel.list" => Some(ProductMethod::ChannelList),
             "channel.setCoordinator" => Some(ProductMethod::ChannelSetCoordinator),
             "channel.setHome" => Some(ProductMethod::ChannelSetHome),
@@ -8541,6 +8585,8 @@ impl ProductMethod {
             ProductMethod::WorkspaceClosePane => "workspace.closePane",
             ProductMethod::ChannelCreate => "channel.create",
             ProductMethod::OwnerTransfer => "owner.transfer",
+            ProductMethod::OwnerChoices => "owner.choices",
+            ProductMethod::OwnerPeople => "owner.people",
             ProductMethod::ChannelList => "channel.list",
             ProductMethod::ChannelSetCoordinator => "channel.setCoordinator",
             ProductMethod::ChannelSetHome => "channel.setHome",
@@ -8760,6 +8806,8 @@ impl ProductMethod {
             ProductMethod::WorkspaceClosePane => Some("conversation.write"),
             ProductMethod::ChannelCreate => Some("conversation.write"),
             ProductMethod::OwnerTransfer => Some("conversation.write"),
+            ProductMethod::OwnerChoices => Some("conversation.write"),
+            ProductMethod::OwnerPeople => Some("conversation.write"),
             ProductMethod::ChannelList => Some("conversation.write"),
             ProductMethod::ChannelSetCoordinator => Some("conversation.write"),
             ProductMethod::ChannelSetHome => Some("conversation.write"),
@@ -8978,6 +9026,8 @@ impl ProductMethod {
             ProductMethod::WorkspaceClosePane => ProductLane::Requests,
             ProductMethod::ChannelCreate => ProductLane::Requests,
             ProductMethod::OwnerTransfer => ProductLane::Requests,
+            ProductMethod::OwnerChoices => ProductLane::Requests,
+            ProductMethod::OwnerPeople => ProductLane::Requests,
             ProductMethod::ChannelList => ProductLane::Requests,
             ProductMethod::ChannelSetCoordinator => ProductLane::Requests,
             ProductMethod::ChannelSetHome => ProductLane::Requests,
@@ -9215,6 +9265,8 @@ impl ProductMethod {
             ProductMethod::WorkspaceClosePane => Some(&["WorkspaceControlResult"]),
             ProductMethod::ChannelCreate => Some(&["ChannelCreateResult"]),
             ProductMethod::OwnerTransfer => Some(&["OwnerTransferResult"]),
+            ProductMethod::OwnerChoices => Some(&["OwnerChoicesResult"]),
+            ProductMethod::OwnerPeople => Some(&["OwnerPeopleResult"]),
             ProductMethod::ChannelList => Some(&["ChannelListResult"]),
             ProductMethod::ChannelSetCoordinator => Some(&["ChannelSetCoordinatorResult"]),
             ProductMethod::ChannelSetHome => Some(&["ChannelSetHomeResult"]),
@@ -9748,6 +9800,13 @@ impl ProductMethod {
             ProductMethod::OwnerTransfer => ProductParams::OwnerTransfer(
                 serde_json::from_value(params).map_err(|_| ParamsRefused)?,
             ),
+            ProductMethod::OwnerChoices => match params {
+                Value::Object(fields) if fields.is_empty() => ProductParams::OwnerChoices,
+                _ => return Err(ParamsRefused),
+            },
+            ProductMethod::OwnerPeople => ProductParams::OwnerPeople(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
             ProductMethod::ChannelList => ProductParams::ChannelList(
                 serde_json::from_value(params).map_err(|_| ParamsRefused)?,
             ),
@@ -10140,6 +10199,8 @@ pub enum ProductParams {
     WorkspaceClosePane(WorkspaceClosePaneParams),
     ChannelCreate(ChannelCreateParams),
     OwnerTransfer(OwnerTransferParams),
+    OwnerChoices,
+    OwnerPeople(OwnerPeopleParams),
     ChannelList(ChannelListParams),
     ChannelSetCoordinator(ChannelSetCoordinatorParams),
     ChannelSetHome(ChannelSetHomeParams),
@@ -10380,6 +10441,8 @@ impl ProductParams {
             ProductParams::WorkspaceClosePane(_) => ProductMethod::WorkspaceClosePane,
             ProductParams::ChannelCreate(_) => ProductMethod::ChannelCreate,
             ProductParams::OwnerTransfer(_) => ProductMethod::OwnerTransfer,
+            ProductParams::OwnerChoices => ProductMethod::OwnerChoices,
+            ProductParams::OwnerPeople(_) => ProductMethod::OwnerPeople,
             ProductParams::ChannelList(_) => ProductMethod::ChannelList,
             ProductParams::ChannelSetCoordinator(_) => ProductMethod::ChannelSetCoordinator,
             ProductParams::ChannelSetHome(_) => ProductMethod::ChannelSetHome,

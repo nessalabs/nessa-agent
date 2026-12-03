@@ -27,6 +27,7 @@ import {
   draftChannel,
   loadWorkspace,
   openChannelCreation,
+  readChannelOwners,
   removeChannelResource,
   setChannelCoordinator,
   showContent,
@@ -180,6 +181,56 @@ describe("asking", () => {
     expect(flowOf(store)?.draft.issues).toEqual({ kind: "github", repository: "o/r" })
     store.dispatch(draftChannel({ change: { issues: undefined } }))
     expect(flowOf(store)?.draft.issues).toBeUndefined()
+  })
+
+  it("asks who should own it only when the gateway lists more than the person, and sends the team", async () => {
+    const team = {
+      owner: { kind: "group" as const, id: "g-design" },
+      name: "Design",
+      people: 5,
+    }
+    const you = { owner: { kind: "person" as const, id: "p-you" }, name: null, people: 1 }
+    let answer: readonly (typeof team | typeof you)[] = [you]
+    const source = { ...channels(), ownerChoices: () => Promise.resolve(answer) }
+    const { store } = await storeWith({ channels: source })
+    store.dispatch(openChannelCreation())
+    await store.dispatch(readChannelOwners())
+    store.dispatch(draftChannel({ change: { name: "a" } }))
+    store.dispatch(answerChannelStep())
+    expect(flowOf(store)?.asking).toBe("coordinator")
+
+    store.dispatch(closeChannelCreation())
+    answer = [you, team]
+    store.dispatch(openChannelCreation())
+    await store.dispatch(readChannelOwners())
+    store.dispatch(draftChannel({ change: { name: "a" } }))
+    store.dispatch(answerChannelStep())
+    expect(flowOf(store)?.asking).toBe("owner")
+    store.dispatch(draftChannel({ change: { owner: team.owner } }))
+    store.dispatch(answerChannelStep())
+    expect(flowOf(store)?.asking).toBe("coordinator")
+    await store.dispatch(createChannel())
+    expect(source.calls.at(-1)?.draft.owner).toEqual(team.owner)
+  })
+
+  it("drops owners read for an opening that has closed", async () => {
+    const stale = [
+      { owner: { kind: "person" as const, id: "p-you" }, name: null, people: 1 },
+      { owner: { kind: "group" as const, id: "g-old" }, name: "Old", people: 2 },
+    ]
+    const answers: ((value: typeof stale) => void)[] = []
+    const source = {
+      ...channels(),
+      ownerChoices: () => new Promise<typeof stale>((resolve) => answers.push(resolve)),
+    }
+    const { store } = await storeWith({ channels: source })
+    store.dispatch(openChannelCreation())
+    const reading = store.dispatch(readChannelOwners())
+    store.dispatch(closeChannelCreation())
+    store.dispatch(openChannelCreation())
+    answers[0]?.(stale)
+    await reading
+    expect(flowOf(store)?.owners).toEqual([])
   })
 
   it("leaves a name that is not one unanswered when another step is asked", async () => {

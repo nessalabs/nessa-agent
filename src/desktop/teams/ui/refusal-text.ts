@@ -1,4 +1,4 @@
-import type { GroupErrorCode } from "@nessa/client"
+import { NessaRpcError, type GroupErrorCode } from "@nessa/client"
 import type { TeamRefusal } from "../model/team-page"
 
 const retry = "That didn't go through. Try again."
@@ -25,5 +25,11 @@ export function refusalText({ code, change }: TeamRefusal): string {
   if (code === "invalid_request" && change === "rename") return "That name can't be used."
   return code !== undefined && Object.hasOwn(texts, code)
     ? texts[code as GroupErrorCode]
+    : retry
+}
+
+export function listRefusalText(error: unknown): string {
+  return error instanceof NessaRpcError && error.code === "forbidden"
+    ? "Only an admin of this organization manages teams."
     : retry
 }

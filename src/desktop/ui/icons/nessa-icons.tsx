@@ -354,6 +354,14 @@ export const nessaIcons: DesktopIconFamily = {
       <path d="M7.75 10.1l1.6 1.6 3-3.2" />
     </>,
   ),
+  // Two people: one in front, a second behind and to the right.
+  teams: drawn(
+    <>
+      <circle cx="8" cy="7" r="2.75" />
+      <path d="M3.25 16.25c0-2.6 2.1-4.5 4.75-4.5s4.75 1.9 4.75 4.5" />
+      <path d="M12.6 4.6a2.6 2.6 0 0 1 0 4.8M14.25 11.9c1.55.6 2.5 2.1 2.5 4.35" />
+    </>,
+  ),
   // A flask: a neck 3 wide, shoulders, a flat base with rounded corners, and
   // the line of what it holds.
   advanced: drawn(

@@ -281,4 +281,4 @@ fn refusal(request_id: &str, error: GroupAdminError) -> OutgoingMessage {
 
 #[cfg(test)]
 #[path = "../../tests/product/groups.rs"]
-mod tests;
+pub(super) mod tests;

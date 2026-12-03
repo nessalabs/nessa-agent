@@ -4293,6 +4293,8 @@ export const ChannelErrorCode = {
 export type ChannelErrorCode = (typeof ChannelErrorCode)[keyof typeof ChannelErrorCode]
 /** One channel as a list names it: where its conversations' agents work and what a new conversation in it starts with (agent, model, approval preset). Its notes are listed so a twin can carry them; its resources are paths on this gateway, told to its agents and not listed. */
 export interface Channel {
+  /** Who owns the channel and every conversation in it: a person or a group. The default channel is the caller's own. */
+  owner: WorkOwner
   /** The channel's id: default for the default channel, else ch_ and ten base32 characters the gateway chose. */
   channelId: string
   /** What the channel is called. */
@@ -4392,6 +4394,37 @@ export interface OwnerTransferResult {
   from: WorkOwner
   to: WorkOwner
   conversations: number
+}
+/** The owners the caller may give work to, by channel.create or owner.transfer, read at one group registry revision: the caller first, then every group the caller reaches (the groups they are in, those above them, and the root), deepest first. The gateway reads these from the same closure its access policy reads, so a group not listed is refused. */
+export interface OwnerChoicesResult {
+  /** The group registry revision the owners were read at. */
+  revision: number
+  /** The caller, then each group they reach. */
+  owners: OwnerChoice[]
+}
+/** One owner the caller may give work to, and how many people reach work it owns. */
+export interface OwnerChoice {
+  owner: WorkOwner
+  /** The group's name; null for the caller themself. */
+  name: string | null
+  /** How many people reach work this owner owns: 1 for the caller; for a group, each active person whose groups, or the groups above them, include it. */
+  people: number
+}
+/** Who reaches work one owner owns (owner.people). The owner must be one owner.choices lists for the caller now; any other is refused forbidden. */
+export interface OwnerPeopleParams {
+  owner: WorkOwner
+}
+/** The people who reach work the owner owns, the caller first. */
+export interface OwnerPeopleResult {
+  people: OwnerPerson[]
+  /** False when more people reach it than one answer lists. */
+  complete: boolean
+}
+/** A person who reaches an owner's work. */
+export interface OwnerPerson {
+  principalId: string
+  /** Whether this is the caller. */
+  you: boolean
 }
 /** The channel channel.create made, or made earlier under the same requestId. */
 export interface ChannelCreateResult {
@@ -6177,7 +6210,7 @@ export const bounds = {
   maxAppTransferPartBytes: 32768,
   maxPlanSteps: 256,
   maxRequestFrameBytes: 65536,
-  maxReadyMethods: 211,
+  maxReadyMethods: 213,
   maxAuthCredentialCharacters: 16384,
   maxProductClientIdCharacters: 256,
   maxProductSurfaceInstanceCharacters: 256,
@@ -6533,6 +6566,8 @@ export const ProductMethod = {
   WorkspaceClosePane: "workspace.closePane",
   ChannelCreate: "channel.create",
   OwnerTransfer: "owner.transfer",
+  OwnerChoices: "owner.choices",
+  OwnerPeople: "owner.people",
   ChannelList: "channel.list",
   ChannelSetCoordinator: "channel.setCoordinator",
   ChannelSetHome: "channel.setHome",
@@ -6767,6 +6802,8 @@ export const productReadyMethods = [
   "workspace.closePane",
   "channel.create",
   "owner.transfer",
+  "owner.choices",
+  "owner.people",
   "channel.list",
   "channel.setCoordinator",
   "channel.setHome",
@@ -6982,6 +7019,8 @@ export const productMethodGrants = {
   "workspace.closePane": "conversation.write",
   "channel.create": "conversation.write",
   "owner.transfer": "conversation.write",
+  "owner.choices": "conversation.write",
+  "owner.people": "conversation.write",
   "channel.list": "conversation.write",
   "channel.setCoordinator": "conversation.write",
   "channel.setHome": "conversation.write",

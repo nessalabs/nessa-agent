@@ -327,6 +327,7 @@ test("the legacy seed preserves the existing non-model work's relative order", (
         issueOwners: "0",
         remoteHosts: "0",
         longChats: "0",
+        teams: "0",
       },
       {},
     ),

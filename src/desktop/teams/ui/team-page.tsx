@@ -36,6 +36,7 @@ type TeamPageProps = {
   onAddPeople?: () => void
   onRemovePerson?: (person: TeamPerson) => void
   onChange: (change: TeamChange) => Promise<void>
+  startRenaming?: boolean
 }
 
 export function TeamPage(props: TeamPageProps) {
@@ -53,9 +54,14 @@ function OneTeamPage({
   onAddPeople,
   onRemovePerson,
   onChange,
+  startRenaming,
 }: TeamPageProps) {
   const team = tree.byId.get(teamId)
-  const [state, dispatch] = useReducer(teamPageReducer, initialTeamPage)
+  const [state, dispatch] = useReducer(teamPageReducer, initialTeamPage, (initial) =>
+    startRenaming && team
+      ? teamPageReducer(initial, { type: "rename", name: team.name })
+      : initial,
+  )
   const [allPeople, setAllPeople] = useState(false)
   const renameRef = useRef<HTMLInputElement>(null)
   const sent = useRef(0)
@@ -64,6 +70,13 @@ function OneTeamPage({
   const menuRef = useRef<HTMLButtonElement>(null)
 
   const wasIdle = useRef(true)
+
+  const renameOnOpen = useRef(startRenaming)
+  useEffect(() => {
+    if (!renameOnOpen.current) return
+    renameRef.current?.focus()
+    renameRef.current?.select()
+  }, [])
 
   useEffect(() => {
     const idle = state.kind === "idle"
@@ -196,6 +209,7 @@ function OneTeamPage({
           ) : null}
         </div>
         <div className="teams-card">
+          {shown.length === 0 ? <p className="teams-empty">Nobody yet</p> : null}
           {shown.map((person) => (
             <div key={person.principalId} className="teams-item">
               <PersonMark id={person.principalId} name={person.name} />

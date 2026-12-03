@@ -12,15 +12,26 @@
  * await store.dispatch(createChannel())
  * ```
  */
-import { channelFailure } from "../../application/ports"
-import { canCreate, type ChannelDraft, type ChannelStep } from "../../model/channel-draft"
-import { defaultModel } from "../../model/workspace-index"
+import {
+  ChannelCreationError,
+  channelFailure,
+  type OwnerPerson,
+} from "../../application/ports"
+import {
+  canCreate,
+  type ChannelDraft,
+  type ChannelStep,
+  type OwnerOption,
+} from "../../model/channel-draft"
+import { LOCAL_GATEWAY_ID } from "../../model/gateway-id"
+import { defaultModel, type ChannelOwner } from "../../model/workspace-index"
 import { loadWorkspace, type WorkspaceCommand } from "./commands"
 import { workspaceActions } from "./slice"
 
 const {
   channelCreationOpened,
   channelCreationClosed,
+  channelOwnersRead,
   channelDrafted,
   channelResourcesAdded,
   channelResourceRemoved,
@@ -57,6 +68,71 @@ export function openChannelCreation(gatewayId?: string): WorkspaceCommand {
       },
       (error: unknown) => console.warn("The home folder was not read", error),
     )
+  }
+}
+
+/**
+ * Asks the flow's gateway who the new channel may be given to, once for the
+ * opening now. With more than one owner the flow asks who should own it;
+ * with no answer it asks nothing and the channel is the person's own. Only
+ * a window that shows teams asks (`teams` feature).
+ */
+export function readChannelOwners(): WorkspaceCommand<Promise<void>> {
+  return async (dispatch, getState, { channels }) => {
+    const flow = getState().workspace.channelCreation
+    if (!flow || !channels?.ownerChoices) return
+    const { opening } = flow
+    try {
+      const owners = await channels.ownerChoices(flow.draft.gatewayId ?? LOCAL_GATEWAY_ID)
+      dispatch(channelOwnersRead({ opening, owners }))
+    } catch (error) {
+      console.warn("Who may own a new project was not read", error)
+    }
+  }
+}
+
+/** Who the person may give work on `gatewayId` to, as the gateway answers now. */
+export function readOwnerChoices({
+  gatewayId,
+}: {
+  gatewayId: string
+}): WorkspaceCommand<Promise<readonly OwnerOption[]>> {
+  return async (_dispatch, _getState, { channels }) => {
+    if (!channels?.ownerChoices) throw new ChannelCreationError("unavailable")
+    return channels.ownerChoices(gatewayId)
+  }
+}
+
+/** Who reaches work `owner` owns on `gatewayId`, the person first. */
+export function readOwnerPeople({
+  gatewayId,
+  owner,
+}: {
+  gatewayId: string
+  owner: ChannelOwner
+}): WorkspaceCommand<Promise<readonly OwnerPerson[]>> {
+  return async (_dispatch, _getState, { channels }) => {
+    if (!channels?.ownerPeople) throw new ChannelCreationError("unavailable")
+    return channels.ownerPeople(gatewayId, owner)
+  }
+}
+
+/**
+ * Gives a made channel to `to`. The gateway decides; a refusal throws its
+ * `ChannelCreationError`. Moved, the index is read again, so every list
+ * shows the owner the gateway now holds.
+ */
+export function transferChannelOwner({
+  channelId,
+  to,
+}: {
+  channelId: string
+  to: ChannelOwner
+}): WorkspaceCommand<Promise<void>> {
+  return async (dispatch, _getState, { channels, newId }) => {
+    if (!channels?.transferOwner) throw new ChannelCreationError("unavailable")
+    await channels.transferOwner(channelId, to, newId())
+    await dispatch(loadWorkspace())
   }
 }
 

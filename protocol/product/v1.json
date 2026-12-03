@@ -230,7 +230,7 @@
         "methods": {
           "type": "array",
           "items": { "type": "string" },
-          "maxItems": 211,
+          "maxItems": 213,
           "description": "Registered product methods; permission is checked for every command."
         }
       },
@@ -11006,6 +11006,10 @@
       "additionalProperties": false,
       "description": "One channel as a list names it: where its conversations' agents work and what a new conversation in it starts with (agent, model, approval preset). Its notes are listed so a twin can carry them; its resources are paths on this gateway, told to its agents and not listed.",
       "properties": {
+        "owner": {
+          "$ref": "#/$defs/WorkOwner",
+          "description": "Who owns the channel and every conversation in it: a person or a group. The default channel is the caller's own."
+        },
         "channelId": {
           "type": "string",
           "minLength": 7,
@@ -11091,7 +11095,8 @@
         "coordinatorConversationId",
         "coordinatorOn",
         "place",
-        "twinOf"
+        "twinOf",
+        "owner"
       ]
     },
     "ChannelTwin": {
@@ -11307,6 +11312,87 @@
         "from": { "$ref": "#/$defs/WorkOwner" },
         "to": { "$ref": "#/$defs/WorkOwner" },
         "conversations": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 }
+      }
+    },
+    "OwnerChoicesResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["revision", "owners"],
+      "description": "The owners the caller may give work to, by channel.create or owner.transfer, read at one group registry revision: the caller first, then every group the caller reaches (the groups they are in, those above them, and the root), deepest first. The gateway reads these from the same closure its access policy reads, so a group not listed is refused.",
+      "properties": {
+        "revision": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "The group registry revision the owners were read at."
+        },
+        "owners": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 65,
+          "items": { "$ref": "#/$defs/OwnerChoice" },
+          "description": "The caller, then each group they reach."
+        }
+      }
+    },
+    "OwnerChoice": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["owner", "name", "people"],
+      "description": "One owner the caller may give work to, and how many people reach work it owns.",
+      "properties": {
+        "owner": { "$ref": "#/$defs/WorkOwner" },
+        "name": {
+          "type": ["string", "null"],
+          "minLength": 1,
+          "maxLength": 80,
+          "description": "The group's name; null for the caller themself."
+        },
+        "people": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991,
+          "description": "How many people reach work this owner owns: 1 for the caller; for a group, each active person whose groups, or the groups above them, include it."
+        }
+      }
+    },
+    "OwnerPeopleParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["owner"],
+      "description": "Who reaches work one owner owns (owner.people). The owner must be one owner.choices lists for the caller now; any other is refused forbidden.",
+      "properties": { "owner": { "$ref": "#/$defs/WorkOwner" } }
+    },
+    "OwnerPeopleResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["people", "complete"],
+      "description": "The people who reach work the owner owns, the caller first.",
+      "properties": {
+        "people": {
+          "type": "array",
+          "maxItems": 128,
+          "items": { "$ref": "#/$defs/OwnerPerson" }
+        },
+        "complete": {
+          "type": "boolean",
+          "description": "False when more people reach it than one answer lists."
+        }
+      }
+    },
+    "OwnerPerson": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["principalId", "you"],
+      "description": "A person who reaches an owner's work.",
+      "properties": {
+        "principalId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256
+        },
+        "you": { "type": "boolean", "description": "Whether this is the caller." }
       }
     },
     "ChannelCreateResult": {

@@ -17,6 +17,7 @@ import {
   type ChannelDraft,
   type ChannelFailure,
   type ChannelStep,
+  type OwnerOption,
   type ResourceKind,
 } from "../../model/channel-draft"
 import type { Channel, ModelRef } from "../../model/workspace-index"
@@ -34,8 +35,11 @@ function nextAsked(
   state: WorkspaceState,
   answered: readonly ChannelStep[],
 ): ChannelStep | null {
+  const owners = state.channelCreation?.owners.length ?? 0
   return (
-    channelStepsFor(state.channelMaking).find((step) => !answered.includes(step)) ?? null
+    channelStepsFor(state.channelMaking, owners).find(
+      (step) => !answered.includes(step),
+    ) ?? null
   )
 }
 
@@ -69,8 +73,23 @@ export function channelCreationOpened(
       leftOut: 0,
       kinds: {},
       landing: [],
+      owners: [],
     },
   }
+}
+
+/**
+ * The owners the gateway answered for `opening`. An answer for an opening
+ * that closed, or for another one, changes nothing: each opening reads once.
+ * A flow past its name with no answer pending asks the owner next.
+ */
+export function channelOwnersRead(
+  state: WorkspaceState,
+  { opening, owners }: { opening: string; owners: readonly OwnerOption[] },
+): WorkspaceState {
+  const flow = state.channelCreation
+  if (!flow || flow.opening !== opening) return state
+  return { ...state, channelCreation: { ...flow, owners } }
 }
 
 /** Closes the flow, whatever it was doing; a Create on its way still settles at the source. */

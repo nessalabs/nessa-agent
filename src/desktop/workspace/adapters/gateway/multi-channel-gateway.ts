@@ -104,6 +104,25 @@ export function multiChannelGateway(backing: MultiGatewayChannelBacking): Channe
       return gateway.channels.seedFolder(rawId, piece, requestId)
     },
 
+    async ownerChoices(gatewayId) {
+      const gateway = resolveGateway(gatewayId)
+      if (!gateway.channels.ownerChoices) throw new ChannelCreationError("unavailable")
+      return gateway.channels.ownerChoices(gatewayId)
+    },
+
+    async ownerPeople(gatewayId, owner) {
+      const gateway = resolveGateway(gatewayId)
+      if (!gateway.channels.ownerPeople) throw new ChannelCreationError("unavailable")
+      return gateway.channels.ownerPeople(gatewayId, owner)
+    },
+
+    async transferOwner(channelId, to, requestId) {
+      const { gatewayId, rawId } = parseQualifiedId(channelId)
+      const gateway = resolveGateway(gatewayId)
+      if (!gateway.channels.transferOwner) throw new ChannelCreationError("unavailable")
+      await gateway.channels.transferOwner(rawId, to, requestId)
+    },
+
     async setCoordinator(
       channelId: string,
       on: boolean,

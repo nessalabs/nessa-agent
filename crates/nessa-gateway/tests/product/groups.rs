@@ -28,7 +28,7 @@ fn grant(action: &str) -> CredentialGrantDto {
 
 /// A registry whose admin is the fixture's own principal, with a second
 /// member, "reader-membership".
-fn registry(directory: &tempfile::TempDir) -> Arc<LocalCredentialStore> {
+pub(crate) fn registry(directory: &tempfile::TempDir) -> Arc<LocalCredentialStore> {
     let auth = directory.path().join("auth");
     nessa_local_storage::create_directory(&auth).unwrap();
     let store = LocalCredentialStore::open(
@@ -86,7 +86,7 @@ fn registry(directory: &tempfile::TempDir) -> Arc<LocalCredentialStore> {
     Arc::new(store)
 }
 
-async fn call(
+pub(crate) async fn call(
     state: &ProductRouteState,
     session: &AuthenticatedSession,
     method: &str,
@@ -130,7 +130,7 @@ async fn session(
     (state, session)
 }
 
-fn code(answer: Result<Value, (String, Option<Value>)>) -> String {
+pub(crate) fn code(answer: Result<Value, (String, Option<Value>)>) -> String {
     answer.expect_err("refused").0
 }
 
