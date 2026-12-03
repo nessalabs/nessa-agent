@@ -130,6 +130,8 @@ pub enum RegistryInvariant {
     CredentialVerifier,
     CommandReceipt,
     TransitionHistory,
+    /// An organization's groups break a group rule.
+    Groups,
 }
 
 impl RegistryInvariant {
@@ -147,6 +149,7 @@ impl RegistryInvariant {
             Self::CredentialVerifier => "credential_verifier",
             Self::CommandReceipt => "command_receipt",
             Self::TransitionHistory => "transition_history",
+            Self::Groups => "groups",
         }
     }
 }

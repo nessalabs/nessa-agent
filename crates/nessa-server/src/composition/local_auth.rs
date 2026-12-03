@@ -604,6 +604,7 @@ pub(super) async fn product_state(
     )
     .await?;
     let caller_kinds = store.clone();
+    let groups = store.clone();
     let catalogue_owner = store
         .catalogue_owner()
         .ok()
@@ -638,6 +639,7 @@ pub(super) async fn product_state(
     .with_vault(vault)
     .with_caller_kinds(caller_kinds)
     .with_admin(admin)
+    .with_groups(groups)
     .with_fence_capture(inventory)
     .with_settings(settings.session()?)
     .with_limits(limits)

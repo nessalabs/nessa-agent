@@ -1987,7 +1987,7 @@ fn passive_access_failure(request_id: &str, error: AccessError) -> WireResponse 
 
 /// A request on a connection with no window to publish: the tests' way in.
 #[cfg(test)]
-async fn dispatch(
+pub(super) async fn dispatch(
     state: &ProductRouteState,
     session: &AuthenticatedSession,
     frame: RequestFrame,
@@ -2394,6 +2394,16 @@ async fn dispatch_authorized(
         | ProductMethod::ChannelFolderPack
         | ProductMethod::ChannelFolderRead
         | ProductMethod::ChannelFolderSeed => super::channel::dispatch(state, session, frame).await,
+        ProductMethod::GroupList
+        | ProductMethod::GroupMembers
+        | ProductMethod::GroupCreate
+        | ProductMethod::GroupRename
+        | ProductMethod::GroupMove
+        | ProductMethod::GroupDelete
+        | ProductMethod::GroupAddMember
+        | ProductMethod::GroupRemoveMember => {
+            super::groups::dispatch(state, session, method, frame).await
+        }
         ProductMethod::AppsTrusted | ProductMethod::AppsUntrust => {
             super::trusted_apps::dispatch(state, session, frame).await
         }
