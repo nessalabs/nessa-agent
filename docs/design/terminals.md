@@ -191,8 +191,10 @@ follow-up.
 The `terminal-{id}` thread is the only owner of that session's child.
 Dropping a pty-runtime session does not kill the child, and `forget` refuses
 a session that has not finished, so the thread's end has to kill and reap the
-child and only then forget it. That finish runs from a drop guard on the
-thread, not from a call after `drive` returns. [#1670](https://github.com/nessalabs/nessa-agent/issues/1670).
+child and only then forget it. The child is cancelled before any wait on
+the resume record, so a slow save cannot leave the shell running after the
+row is gone. That finish runs from a drop guard on the thread, not from a
+call after `drive` returns. [#1670](https://github.com/nessalabs/nessa-agent/issues/1670).
 
 Invariants:
 

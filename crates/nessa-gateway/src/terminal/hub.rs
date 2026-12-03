@@ -670,35 +670,34 @@ impl TerminalHub {
     /// End `id` and take it off the list.
     pub fn close(&self, owner: &TerminalOwner, id: &str) -> Result<(), TerminalError> {
         let mut running = self
-            .release(id, Some(owner), true)
+            .take_running(id, Some(owner))
             .ok_or(TerminalError::NotFound)?;
         running.send(EngineCommand::Close);
+        self.forget_kept(id, true);
         Ok(())
     }
 
     fn thread_ended(&self, id: &str) {
-        let _ = self.release(id, None, false);
+        if self.take_running(id, None).is_some() {
+            self.forget_kept(id, false);
+        }
     }
 
-    fn release(
-        &self,
-        id: &str,
-        owner: Option<&TerminalOwner>,
-        forget_resume: bool,
-    ) -> Option<Process> {
-        let running = {
-            let mut hub = self.lock();
-            let index = hub.terminals.iter().position(|live| {
-                live.entry.id == id && owner.is_none_or(|owner| &live.owner == owner)
-            })?;
-            let live = hub.terminals.remove(index);
-            let owner = live.owner.clone();
-            let listed = matches!(live.running, Process::Started(_));
-            if listed {
-                self.announce(&mut hub, &owner);
-            }
-            live.running
-        };
+    fn take_running(&self, id: &str, owner: Option<&TerminalOwner>) -> Option<Process> {
+        let mut hub = self.lock();
+        let index = hub.terminals.iter().position(|live| {
+            live.entry.id == id && owner.is_none_or(|owner| &live.owner == owner)
+        })?;
+        let live = hub.terminals.remove(index);
+        let owner = live.owner.clone();
+        let listed = matches!(live.running, Process::Started(_));
+        if listed {
+            self.announce(&mut hub, &owner);
+        }
+        Some(live.running)
+    }
+
+    fn forget_kept(&self, id: &str, forget_resume: bool) {
         if let Some(resume) = &self.resume {
             let _writing = resume.writing();
             let forget = forget_resume || !resume.frozen.load(Ordering::Acquire);
@@ -706,7 +705,6 @@ impl TerminalHub {
                 resume.forget(id);
             }
         }
-        Some(running)
     }
 
     #[cfg(all(test, unix, feature = "terminals"))]

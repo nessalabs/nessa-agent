@@ -133,6 +133,7 @@ impl TerminalEngine for GhosttyEngine {
                 {
                     let mut end = ThreadEnd {
                         run: &mut run,
+                        session: transport.session.clone(),
                         events: &*events,
                         returned: false,
                     };
@@ -296,6 +297,7 @@ impl Drop for LocalPtyTransport {
 
 struct ThreadEnd<'a> {
     run: &'a mut Run,
+    session: pty_runtime::Session,
     events: &'a dyn EngineEvents,
     returned: bool,
 }
@@ -305,6 +307,7 @@ impl Drop for ThreadEnd<'_> {
         if !self.returned {
             self.run.seal();
         }
+        let _ = self.session.cancel();
         let id = self.run.id.clone();
         self.events.thread_ended(&id);
     }
@@ -836,6 +839,15 @@ mod tests {
     }
 
     fn start(dir: &Path, request_id: &str, command: String) -> Running {
+        start_with(dir, request_id, command, None)
+    }
+
+    fn start_with(
+        dir: &Path,
+        request_id: &str,
+        command: String,
+        resume: Option<crate::terminal::ResumeParts>,
+    ) -> Running {
         let runtime = Arc::new(
             Runtime::new(
                 vec!["/".into()],
@@ -848,7 +860,7 @@ mod tests {
             .expect("pty runtime"),
         );
         let engine = Arc::new(super::GhosttyEngine::new(Arc::clone(&runtime)));
-        let hub = TerminalHub::new(Some(engine), Arc::new(SystemTerminalClock));
+        let hub = TerminalHub::with_resume(Some(engine), Arc::new(SystemTerminalClock), resume);
         let person = TerminalOwner {
             organization: "org".into(),
             principal: "p".into(),
@@ -976,6 +988,31 @@ mod tests {
                 .all(|message| !message.contains("\"type\":\"exit\"")),
             "a drive failure told the view the program exited"
         );
+    }
+
+    #[test]
+    fn a_panic_kills_the_child_while_resume_writes_are_held() {
+        let dir = tempfile::tempdir().expect("temp dir");
+        let pid_path = dir.path().join("child-pid");
+        let store = Arc::new(crate::terminal::MemoryResumeStore::default());
+        let mut running = start_with(
+            dir.path(),
+            "panic-held",
+            sleep_command(&pid_path),
+            Some(crate::terminal::ResumeParts {
+                store,
+                processes: Arc::new(crate::terminal::SystemProcesses),
+            }),
+        );
+        let pid = child_pid(&mut running.signals, &pid_path).expect("the child never started");
+        let held = running.hub.hold_resume_writes();
+        running
+            .hub
+            .fault(&running.person, &running.id)
+            .expect("fault reaches the thread");
+        let died = until(Duration::from_secs(2), || reaped(pid));
+        assert!(died, "the child lived until resume storage was free");
+        drop(held);
     }
 
     #[test]

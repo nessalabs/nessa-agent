@@ -763,6 +763,41 @@ fn a_thread_ending_forgets_a_kept_program_and_drops_the_row() {
 }
 
 #[test]
+fn a_close_reaches_the_engine_while_resume_writes_are_held() {
+    let store = Arc::new(MemoryResumeStore::default());
+    let (hub, engine) = resuming(store.clone());
+    assert_eq!(hub.resume_saved(&Here), 1);
+    let held = hub.hold_resume_writes();
+    let closing = Arc::clone(&hub);
+    let done = std::thread::spawn(move || closing.close(&owner("ana"), "t_kept").unwrap());
+    let start = std::time::Instant::now();
+    let mut sent = false;
+    while start.elapsed() < std::time::Duration::from_millis(500) {
+        if engine
+            .recorded
+            .0
+            .lock()
+            .unwrap()
+            .iter()
+            .any(|line| line == "close")
+        {
+            sent = true;
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    assert!(sent, "close waited on resume storage");
+    assert_eq!(store.saved().len(), 1);
+    assert!(hub
+        .list(&owner("ana"))
+        .iter()
+        .all(|entry| entry.id != "t_kept"));
+    drop(held);
+    done.join().unwrap();
+    assert!(store.saved().is_empty());
+}
+
+#[test]
 fn closing_while_the_gateway_is_frozen_still_forgets_the_record() {
     let store = Arc::new(MemoryResumeStore::default());
     let (hub, _) = kept_and_reported(store.clone());
