@@ -195,6 +195,39 @@ impl CedarConversationAccessPolicy {
         }
     }
 
+    /// Whether the person asking is an active member of their organization
+    /// now, as the registry answers. A share reaches only a member: someone
+    /// whose membership ended holds no share, not even one naming them
+    /// directly. With no registry bound, nobody is known to be one.
+    fn member_now(&self, ask: &AccessAsk<'_>) -> Result<bool, Unavailable> {
+        let (organization, principal) = match ask.subject {
+            AccessSubject::AgentTurn {
+                organization,
+                principal,
+                ..
+            }
+            | AccessSubject::Person {
+                organization,
+                principal,
+                ..
+            }
+            | AccessSubject::ReviewRecipient {
+                organization,
+                principal,
+                ..
+            } => (organization, principal),
+            _ => return Ok(true),
+        };
+        let Some(groups) = &self.groups else {
+            return Ok(false);
+        };
+        match groups.closure(organization, principal) {
+            Ok(_) => Ok(true),
+            Err(AccessError::Denied | AccessError::InactiveMembership) => Ok(false),
+            Err(error) => Err(Unavailable::at("the membership", format!("{error:?}"))),
+        }
+    }
+
     fn decide(&self, ask: &AccessAsk<'_>) -> Result<AccessDecision, Unavailable> {
         let first = self.decide_with(ask, &[], None)?;
         if matches!(first, AccessDecision::Allow { .. }) {
@@ -209,7 +242,7 @@ impl CedarConversationAccessPolicy {
         let rows = shares
             .reaching(organization, SharedResource { kind, id: &id })
             .map_err(|error| Unavailable::at("the share rows", format!("{error:?}")))?;
-        if rows.is_empty() {
+        if rows.is_empty() || !self.member_now(ask)? {
             return Ok(first);
         }
         let now_ms = now_ms()?;

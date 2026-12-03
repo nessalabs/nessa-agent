@@ -30,6 +30,25 @@ impl ShareRows for SharedWithKai {
     }
 }
 
+/// Everyone asked about is an active member in no group.
+struct Members;
+
+impl nessa_auth::application::group_admin::GroupClosureReader for Members {
+    fn closure(
+        &self,
+        _: &OrganizationId,
+        _: &PrincipalId,
+    ) -> Result<
+        nessa_auth::application::group_admin::GroupClosure,
+        nessa_auth::application::ports::AccessError,
+    > {
+        Ok(nessa_auth::application::group_admin::GroupClosure {
+            revision: 1,
+            groups: Vec::new(),
+        })
+    }
+}
+
 fn as_person(who: &str, action: &str) -> ConversationCaller {
     ConversationCaller {
         organization_id: OrganizationId::new("org").unwrap(),
@@ -44,6 +63,7 @@ fn as_person(who: &str, action: &str) -> ConversationCaller {
 async fn a_person_a_chat_is_shared_with_reads_it_without_opening_it_and_changes_nothing() {
     let policy = CedarConversationAccessPolicy::new()
         .unwrap()
+        .with_groups(Arc::new(Members))
         .with_shares(Arc::new(SharedWithKai));
     let (service, provider) = fixture_with_policy(Arc::new(policy));
     let id = ConversationId::new(&uuid::Uuid::from_u128(81).to_string()).unwrap();

@@ -2441,6 +2441,13 @@ impl nessa_auth::application::group_admin::GroupClosureReader for Closures {
                 groups: vec![GroupId::new("root").unwrap(), GroupId::new("team").unwrap()],
             }),
             "broken" => Err(AccessError::Unavailable),
+            "kai" | "ana" | "gone-later" => {
+                Ok(nessa_auth::application::group_admin::GroupClosure {
+                    revision: 1,
+                    groups: Vec::new(),
+                })
+            }
+            "gone" => Err(AccessError::InactiveMembership),
             _ => Err(AccessError::Denied),
         }
     }
@@ -3083,4 +3090,25 @@ fn an_owner_opened_caller_for_a_shared_person_answers_as_that_person() {
     assert!(access
         .ask_is_for(&chat, Some("boss"), &opened(None))
         .unwrap());
+}
+
+/// A share reaches only an active member: someone whose membership ended
+/// holds no share, not even one naming them directly, so the per-call check
+/// and the settle pass both refuse them.
+#[test]
+fn a_share_reaches_no_one_whose_membership_ended() {
+    use nessa_auth::domain::OwnerRef;
+    let live = conversation("org", "boss", false);
+    for (who, reaches) in [("gone-later", true), ("gone", false)] {
+        let policy = shared(vec![row(
+            OwnerRef::Person(principal(who)),
+            ShareRole::Read,
+            None,
+        )]);
+        assert_eq!(
+            allowed(&person(&policy, AccessAction::Read, &live, "org", who)),
+            reaches,
+            "{who}"
+        );
+    }
 }

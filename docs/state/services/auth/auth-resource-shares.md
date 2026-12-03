@@ -101,7 +101,7 @@ stateDiagram-v2
     Ended --> NotShared: removed
 ```
 
-A person reaches a share while it is `Shared`, its subject holds them now (they are the person, or in the team or a team under it) and its role covers what they do.
+A person reaches a share while it is `Shared`, they are an active member of the organization now, its subject holds them now (they are the person, or in the team or a team under it) and its role covers what they do. Someone whose membership ended holds no share, not even one naming them directly: each share check reads their membership from the registry first, so the next call refuses and the registry's change notice stops their turn.
 
 | Step | What happens |
 | --- | --- |
