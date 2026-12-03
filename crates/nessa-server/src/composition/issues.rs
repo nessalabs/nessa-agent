@@ -15,7 +15,6 @@ use std::{
 #[derive(Clone)]
 pub(super) struct ComposedIssues {
     pub(super) service: Arc<IssuesService>,
-    /// The store, which can own work: asked before a group is deleted.
     pub(super) store: Arc<LocalIssueStore>,
     #[cfg(unix)]
     pub(super) outbox: Arc<dyn nessa_issues::application::NoteOutbox>,

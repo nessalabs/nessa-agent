@@ -129,7 +129,6 @@ impl LocalIssueStore {
     }
 }
 
-/// A group that owns an issue or a project's issue source is not deleted.
 impl nessa_auth::application::group_admin::GroupResources for LocalIssueStore {
     fn owns_any(&self, owner: &Owner) -> Result<bool, nessa_auth::application::ports::AccessError> {
         let (organization, kind, id) = owner_values(owner);

@@ -244,8 +244,6 @@ impl Feed {
         let current = admit_now(&self.state, &self.session, product_method::ISSUE_SUBSCRIBE)
             .await
             .map_err(|code| Stop::Refused(code.to_owned()))?;
-        // A group's issues: the caller's closure is read again for every
-        // page, so a member removed meanwhile gets no further page.
         match super::super::issues::board_allowed(&self.service, &current, &self.owner) {
             Ok(true) => {}
             Ok(false) => {

@@ -369,8 +369,6 @@ impl IssueNotes {
                 let Ok(id) = ConversationId::new(lead.thread.as_str()) else {
                     continue;
                 };
-                // A person's lead is asked as that person; a group's has no
-                // person to ask as, so whether the thread left the group.
                 let gone = match owner_caller(&lead.owner) {
                     Some(caller) => service.conversation_gone(id, caller).await,
                     None => service.left_owner(&id, &lead.owner).await,

@@ -881,9 +881,6 @@ async fn allowed(
     }
 }
 
-/// The owner whose issues a request names: the caller's own when it names
-/// none, or a person or group in the caller's organization. `None` for an
-/// id no owner can have.
 pub(super) fn requested_owner(
     session: &AuthenticatedSession,
     named: Option<&(String, String)>,
@@ -900,8 +897,6 @@ pub(super) fn requested_owner(
     Some(Owner::new(context.organization_id().clone(), subject))
 }
 
-/// Whether the caller may use `owner`'s issues now. Their own always; any
-/// other owner is asked of the policy on their closure, read now.
 pub(super) fn board_allowed(
     service: &IssuesService,
     session: &AuthenticatedSession,

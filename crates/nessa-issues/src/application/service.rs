@@ -206,12 +206,6 @@ impl IssuesService {
         self.linked.as_ref()
     }
 
-    /// Whether `principal` may use `owner`'s issues now: their own, or a
-    /// group's in their closure, read now.
-    ///
-    /// # Errors
-    /// `PolicyUnavailable` when the policy, or the closure it reads, cannot
-    /// answer.
     pub fn admits_board(
         &self,
         organization: &OrganizationId,

@@ -253,8 +253,6 @@ pub struct GithubReadFacts {
     pub holds_sign_in: bool,
 }
 
-/// A person asking to use an owner's issues: their own, or a group's they
-/// are in now.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BoardFacts {
     pub organization: OrganizationId,
@@ -265,7 +263,5 @@ pub struct BoardFacts {
 pub trait IssuePolicyEvaluator: Send + Sync {
     fn evaluate(&self, facts: ThreadFacts) -> Result<PolicyAnswer, PolicyUnavailable>;
     fn read_github(&self, facts: GithubReadFacts) -> Result<PolicyAnswer, PolicyUnavailable>;
-    /// Whether the person may use the owner's issues. The group closure is
-    /// read for this question and never kept.
     fn use_board(&self, facts: BoardFacts) -> Result<PolicyAnswer, PolicyUnavailable>;
 }

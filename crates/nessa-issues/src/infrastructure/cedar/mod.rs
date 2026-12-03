@@ -48,16 +48,12 @@ impl CedarIssuePolicyEvaluator {
         })
     }
 
-    /// Read each person's group closure from `groups` for every question
-    /// about a group's issues. Without it a person is in no group.
     #[must_use]
     pub fn with_groups(mut self, groups: Arc<dyn GroupClosureReader>) -> Self {
         self.groups = Some(groups);
         self
     }
 
-    /// The person entity, a member of their own owner and, when `owner` is a
-    /// group in their organization, of every group in their closure now.
     fn person(
         &self,
         organization: &OrganizationId,
@@ -212,7 +208,6 @@ impl IssuePolicyEvaluator for CedarIssuePolicyEvaluator {
     }
 }
 
-/// The issue's owner as an entity, once.
 fn with_owner(entities: &mut Vec<Entity>, owner: &Owner) -> Result<(), PolicyUnavailable> {
     let uid = owner_uid(owner.subject())?;
     if !entities.iter().any(|entity| entity.uid() == uid) {
