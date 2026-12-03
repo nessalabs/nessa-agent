@@ -8,7 +8,7 @@ import { prompt, settled } from "../lib/stress-shared.mjs"
 export const plan = {
   knob: "groupAsks",
   default: 1,
-  what: "an agent in a group's conversation asks a decision: it is for the person who started the turn, whose list row carries it, and not for the other person in the group, who cannot pause it and whose own message leaves it waiting; a page-by-page catalogue walk reaches the group's conversation",
+  what: "an agent in a group's conversation asks a decision: it is for the person who started the turn, whose list row carries it, and not for the other person in the group, who cannot pause it and whose own message leaves it waiting; a page-by-page catalogue walk reaches the group's conversation; a question in a person's own chat stays theirs when the chat is given to the group",
   after: 310,
 }
 
@@ -88,6 +88,43 @@ export default async function groupAskStep(run, step, failures) {
     const still = (await rowAsk(second))?.ask
     if (still?.askId !== asked.askId)
       failures.push("the other person's message answered the asker's decision")
+
+    // A question asked in the second person's own chat stays theirs when
+    // they give that chat to the group.
+    const own = randomUUID()
+    await second.client.conversation.create({
+      conversationId: own,
+      agent: run.stack.agent,
+    })
+    const ownAsking = prompt(run, STRESS.ask, step, " own")
+    await second.client.conversation.submit(
+      second.client.conversation.prepare(own, ownAsking),
+    )
+    await settled(as(run, second), own, new Set(), ownAsking, "completed", failures)
+    const rowOf = async (person, id) =>
+      (await person.client.conversation.list({})).conversations.find(
+        (each) => each.conversationId === id,
+      )
+    const ownAsk = await waitFor(async () => (await rowOf(second, own))?.ask, 15_000)
+    if (!ownAsk) {
+      failures.push("a question in the person's own chat is not on their row")
+      return
+    }
+    await second.client.channels.transfer({
+      requestId: `${own}-to-group`,
+      conversationId: own,
+      to: group.owner,
+    })
+    if ((await rowOf(second, own))?.ask?.askId !== ownAsk.askId)
+      failures.push(
+        "a question stopped being the asker's when their chat moved to the group",
+      )
+    if ((await second.client.conversation.decisions(own)).decisions?.length !== 1)
+      failures.push("the asker does not list their decision after the chat moved")
+    const seen = await rowOf(first, own)
+    if (!seen) failures.push("the other person does not list the chat given to the group")
+    else if (seen.ask)
+      failures.push("the other person is shown the moved chat's question")
   } finally {
     await group.close()
   }

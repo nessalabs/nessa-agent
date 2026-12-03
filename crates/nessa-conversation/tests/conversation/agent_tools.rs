@@ -2122,7 +2122,7 @@ async fn a_due_ask_is_answered_with_its_recommended_choice_unless_paused() {
         auto_pick: Some(AutoPick::Allowed),
         background: None,
         steps: Vec::new(),
-        asked_of: None,
+        asked_of: Some("person".into()),
     };
     record_ask(&service, metadata.as_ref(), &source, &ask).await;
     let decision = |service: ConversationService| {

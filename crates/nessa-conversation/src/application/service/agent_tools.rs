@@ -119,9 +119,7 @@ impl ConversationService {
             Some(_) => return Err(ConversationError::Deleted),
             None => return Err(ConversationError::NotFound),
         };
-        if record.owner_person().is_none() {
-            ask.asked_of = Some(asked_of.as_str().to_owned());
-        }
+        ask.asked_of = Some(asked_of.as_str().to_owned());
         let previous = self.inner.summaries.load(conversation).await?;
         let next = ConversationSummary::after_asking(previous.as_ref(), ask.clone());
         let replaced = next.settled().cloned();

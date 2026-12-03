@@ -2044,14 +2044,10 @@ impl ConversationSummaries for LocalConversationStore {
         self.run(move |connection| {
             let mut statement = connection
                 .prepare_cached(
-                    // Each waits on the settings of the person it is for:
-                    // the owner of a person's conversation, the asker's
-                    // turn's initiator in a group's.
                     "SELECT w.conversation_id, w.ask, w.organization_id, w.person,
                          s.auto_pick, s.auto_pick_after_seconds
                      FROM (SELECT d.conversation_id, d.ask, c.organization_id,
-                               CASE WHEN c.owner_kind = 'person' THEN c.owner_id
-                                    ELSE json_extract(d.ask, '$.askedOf') END AS person
+                               json_extract(d.ask, '$.askedOf') AS person
                            FROM owner_decisions d
                            JOIN conversations c ON c.id = d.conversation_id
                            WHERE d.outcome IS NULL AND d.auto_pick_paused_at_ms IS NULL) w

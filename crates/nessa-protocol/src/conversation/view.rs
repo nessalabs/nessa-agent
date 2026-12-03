@@ -923,9 +923,8 @@ pub struct OwnerAsk {
     /// What the agent did to get to the question, one line each, in order.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub steps: Vec<String>,
-    /// In a group's conversation, the person it is for: who started the
-    /// turn that asked it. Absent in a person's own conversation, where it
-    /// is for the owner.
+    /// The person it is for: who started the turn that asked it. Kept for
+    /// every ask, so it stays theirs when the conversation moves to a group.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub asked_of: Option<String>,
 }
@@ -1270,6 +1269,7 @@ impl OwnerAsk {
         if let Some(access) = self.access {
             let mut written = access.ask(self.ask_id.clone(), self.reason.clone());
             written.asked_at_ms = self.asked_at_ms;
+            written.asked_of = self.asked_of.clone();
             if written != *self {
                 return Err(OwnerAskRefusal::Access);
             }
