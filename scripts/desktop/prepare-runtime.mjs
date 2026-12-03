@@ -134,7 +134,10 @@ export function assembleDesktopRuntime({
       ["build", "--release", "-p", "nessa-terminal-helper", "--features", "engine"],
       { cwd: root, stdio: "inherit" },
     )
-    run("scripts/terminal/assert-server-omits-ghostty.sh", [], { cwd: root, stdio: "inherit" })
+    run("scripts/terminal/assert-server-omits-ghostty.sh", [], {
+      cwd: root,
+      stdio: "inherit",
+    })
   }
   run(
     "cargo",
