@@ -96,6 +96,16 @@ async fn a_request_changes_a_share_once_and_its_revision_moves_only_with_it() {
         first,
         "a retried request answers what it did the first time"
     );
+    let boss = PrincipalId::new("boss").unwrap();
+    assert_eq!(
+        store.replayed(&target("c1"), &boss, "r1").await.unwrap(),
+        Some(first),
+        "the journal answers a request's receipt without writing"
+    );
+    assert_eq!(
+        store.replayed(&target("c1"), &boss, "r2").await.unwrap(),
+        None
+    );
     let same = store
         .change_share(grant("c1", person("kai"), ShareRole::Read, "r2"))
         .await

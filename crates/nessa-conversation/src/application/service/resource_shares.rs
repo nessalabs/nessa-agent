@@ -5,13 +5,14 @@ use super::{
 use crate::application::metadata_target::load_conversation;
 use crate::application::RequestShape;
 use crate::application::{
-    ReceivedCursor, ResourceShare, ResourceShareChange, ResourceShareReceipt,
-    ResourceShareTransition, ResourceShares, ShareAsk, SharedTarget, MAX_RECEIVED_PAGE,
+    ReceivedCursor, ResourceShare, ResourceShareChange, ResourceShareTransition, ResourceShares,
+    ShareAnswer, ShareAsk, SharedTarget, MAX_RECEIVED_PAGE,
 };
 use crate::domain::ChannelId;
 use nessa_auth::application::resource_shares::SharedKind;
 use nessa_auth::domain::{AppNamespace, OwnerRef};
 use nessa_protocol::conversation::domain::ConversationId;
+use std::future::Future;
 use std::sync::Arc;
 
 impl ConversationService {
@@ -82,29 +83,52 @@ impl ConversationService {
         }
     }
 
+    /// Changes one share for `caller`, in this order: the caller may grant
+    /// or manage the resource; a request already made answers its stored
+    /// receipt; only then is a new change checked (a grant names someone
+    /// other than the caller, and `subject_eligible` says its subject is an
+    /// active person or a live team) and written. Every check that holds
+    /// only for a new change comes after the replay, so a retry answers what
+    /// the first request did whatever changed since.
     pub async fn share_change(
         &self,
         caller: &ConversationCaller,
         ask: ShareAsk,
         at_ms: u64,
-    ) -> Result<ResourceShareReceipt, ConversationError> {
+        subject_eligible: impl Future<Output = Result<bool, ConversationError>>,
+    ) -> Result<ShareAnswer, ConversationError> {
         caller.actor()?;
-        let action = match &ask.transition {
-            ResourceShareTransition::Grant { .. } => AccessAction::ShareGrant,
-            ResourceShareTransition::Revoke => AccessAction::ShareManage,
+        let granting = matches!(ask.transition, ResourceShareTransition::Grant { .. });
+        let action = if granting {
+            AccessAction::ShareGrant
+        } else {
+            AccessAction::ShareManage
         };
-        if ask.subject.as_person() == Some(&caller.principal_id) {
-            return Err(ConversationError::InvalidInput);
-        }
         let _steady = self.owners_steady().await;
         self.admit_share(caller, action, ask.kind, &ask.id).await?;
-        self.resource_shares()?
+        let target = SharedTarget {
+            organization: caller.organization_id.clone(),
+            kind: ask.kind,
+            id: ask.id,
+        };
+        let shares = self.resource_shares()?;
+        if let Some(receipt) = shares
+            .replayed(&target, &caller.principal_id, &caller.action_id)
+            .await?
+        {
+            return Ok(ShareAnswer::Done(receipt));
+        }
+        if granting {
+            if ask.subject.as_person() == Some(&caller.principal_id) {
+                return Err(ConversationError::InvalidInput);
+            }
+            if !subject_eligible.await? {
+                return Ok(ShareAnswer::SubjectNotFound);
+            }
+        }
+        shares
             .change_share(ResourceShareChange {
-                target: SharedTarget {
-                    organization: caller.organization_id.clone(),
-                    kind: ask.kind,
-                    id: ask.id,
-                },
+                target,
                 subject: ask.subject,
                 transition: ask.transition,
                 expected_revision: ask.expected_revision,
@@ -113,6 +137,7 @@ impl ConversationService {
                 at_ms,
             })
             .await
+            .map(ShareAnswer::Done)
     }
 
     pub async fn shares_on(
