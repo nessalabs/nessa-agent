@@ -89,6 +89,7 @@ test("assembly publishes one complete relocatable runtime manifest", (t) => {
   writeFileSync(license, "license")
 
   const manifest = assembleDesktopRuntime({
+    environment: {},
     root,
     out,
     executables: runtimeExecutables("darwin"),
@@ -156,6 +157,7 @@ test("a runtime is not assembled before the window it serves is built", (t) => {
   assert.throws(
     () =>
       assembleDesktopRuntime({
+        environment: {},
         root,
         out,
         executables: runtimeExecutables("darwin"),
@@ -185,6 +187,7 @@ test("a mismatched target leaves the last complete runtime untouched", (t) => {
   assert.throws(
     () =>
       assembleDesktopRuntime({
+        environment: {},
         root,
         out,
         executables: runtimeExecutables("darwin"),
@@ -221,6 +224,7 @@ test("an output link is refused before build or writes through it", (t) => {
   assert.throws(
     () =>
       assembleDesktopRuntime({
+        environment: {},
         root,
         out,
         executables: runtimeExecutables("darwin"),
@@ -250,6 +254,7 @@ test("invalid cargo metadata leaves no stale published manifest", (t) => {
   assert.throws(
     () =>
       assembleDesktopRuntime({
+        environment: {},
         root,
         out,
         executables: runtimeExecutables("darwin"),
@@ -277,6 +282,7 @@ test("a cancelled build leaves no stale published manifest", (t) => {
   assert.throws(
     () =>
       assembleDesktopRuntime({
+        environment: {},
         root,
         out,
         executables: runtimeExecutables("darwin"),
@@ -302,6 +308,7 @@ test("failed platform finalization cannot publish a runtime manifest", (t) => {
   assert.throws(
     () =>
       assembleDesktopRuntime({
+        environment: {},
         root,
         out,
         executables: runtimeExecutables("darwin"),
@@ -334,6 +341,7 @@ test(
     assert.throws(
       () =>
         assembleDesktopRuntime({
+          environment: {},
           root,
           out,
           executables: runtimeExecutables("darwin"),

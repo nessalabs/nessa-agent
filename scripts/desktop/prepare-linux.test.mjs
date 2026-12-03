@@ -84,6 +84,7 @@ test("Linux assembly publishes and freshly verifies the complete runtime", (t) =
   const commandCalls = []
   const probeCalls = []
   const manifest = prepareLinuxRuntime({
+    environment: {},
     arch: "x64",
     platform: "linux",
     requestedTarget: LINUX_RUNTIME_TARGET,
@@ -136,6 +137,7 @@ test("Linux platform, architecture, and requested target refuse before effects",
     let effects = 0
     assert.throws(() =>
       prepareLinuxRuntime({
+        environment: {},
         ...options,
         run() {
           effects += 1
@@ -158,6 +160,7 @@ test("Linux requires the native Rust target before build or output mutation", (t
   assert.throws(
     () =>
       prepareLinuxRuntime({
+        environment: {},
         arch: "x64",
         platform: "linux",
         root,

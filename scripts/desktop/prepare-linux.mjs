@@ -52,6 +52,7 @@ export function prepareLinuxRuntime({
   run = execFileSync,
   probe = spawnSync,
   prepareNode = prepareBundledNode,
+  environment = process.env,
 } = {}) {
   if (platform !== "linux")
     throw new Error("Bundled Linux runtime preparation requires Linux")
@@ -68,6 +69,7 @@ export function prepareLinuxRuntime({
     expectedHostTarget: LINUX_RUNTIME_TARGET,
     requestedTarget,
     run,
+    environment,
     prepareNode({ executable, out: runtime }) {
       return prepareNode({
         arch,
