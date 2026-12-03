@@ -91,6 +91,7 @@ switch (verb) {
     const active = running(unitName) !== null
     process.stdout.write(active ? "active\n" : "inactive\n")
     process.exit(active ? 0 : 3)
+    break
   }
   default:
     process.stderr.write(`fake systemctl: ${verb} is not supported\n`)
