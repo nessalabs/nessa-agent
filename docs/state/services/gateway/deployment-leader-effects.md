@@ -39,7 +39,7 @@ model:
     OnDataWake: "The follower applies a change carried in a wake (a control only)."
 modelCheck:
   checker: tlc-1.7.4
-  date: 2026-12-03T20:56:06.929Z
+  date: 2026-12-03T21:29:56.790Z
   config: tla/services/gateway/DeploymentLeaderEffects.cfg
   modelDigest: c7d814e033e7f66caf0133d5e73a7ad6c1cdee0d8b517291eb6ca3bb3eafdac0
   states: 741
@@ -79,4 +79,4 @@ cap. The narrowing is named in the probe.
 | `effects` | Key an effect per sender, not by its intent | `EffectDuplicatesShareKey` |
 | `effects` | Send an effect without re-checking the lease | `NoEffectAfterSuccessor` |
 | `effects` | Let a pause between the lease check and the send outlast the lease | `NoEffectAfterSuccessor` |
-| `effects` | Witness: with an unbounded pause, a zombie's effect lands after the new leader's | `Witness` |
+| `effects` | Witness: with an unbounded pause, a zombie's effect lands after the new leader's | `Witness`, `NoEffectAfterSuccessor` |

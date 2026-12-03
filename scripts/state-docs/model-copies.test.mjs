@@ -14,7 +14,7 @@ const copies = [
     "services/gateway/DeploymentLeader.tla",
     "services/gateway/DeploymentLeaderEffects.tla",
   ],
-  ["services/gateway/SandboxTurn.tla", "services/gateway/SandboxTurnTeamConnectors.tla"],
+  ["services/gateway/SandboxTurn.tla", "services/gateway/SandboxTurnDefences.tla"],
   ["services/gateway/ModelEgress.tla", "services/gateway/ModelEgressBudget.tla"],
 ]
 

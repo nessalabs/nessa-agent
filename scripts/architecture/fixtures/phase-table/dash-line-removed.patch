@@ -1,0 +1,6 @@
+diff --git a/docs/adr/README.md b/docs/adr/README.md
+--- a/docs/adr/README.md
++++ b/docs/adr/README.md
+@@ -4,2 +4 @@
+---- a page break
+ | 9 | [252](todo/252.md) | Proposed |

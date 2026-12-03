@@ -305,9 +305,10 @@ record stream. Phone sync ships before any remote environment exists, and
 SSH environments ship before any new trust is built. Harder: the gateway
 is one logical authority per organization, so its availability is the
 product's ([1705](1705-logical-gateway-per-organization.md) makes it one
-leader among replicas, with failover of one lease TTL); the lease adds a record, a deadline and a cleanup obligation to
-every turn even locally; the environment running a conversation sees all
-of it, and the composer must say so; a sandbox and a tool policy are only
+leader among replicas, with failover of one lease TTL); the lease adds a
+record, a deadline and a cleanup obligation to every turn even locally;
+the environment running a conversation sees all of it, and the composer
+must say so; a sandbox and a tool policy are only
 what a binding can prove and gate, and today that is "harness default";
 first-use install over SSH, version skew, command leases and a listener
 behind a tunnel are new operational surface. We accept extracting the port

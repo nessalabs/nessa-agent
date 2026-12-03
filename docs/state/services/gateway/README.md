@@ -98,7 +98,7 @@ models link back to the source that owns those decisions.
 - [One leader per org deployment, fenced at every store](deployment-leader.md) (proposed, ADR 1705)
 - [External effects are at least once, keyed by intent](deployment-leader-effects.md) (proposed, ADR 1705)
 - [Run teammates' turns in one team chat's sandbox](sandbox-turn.md) (proposed, ADR 1705)
-- [Team chats reach only team-owned connectors](sandbox-turn-team-connectors.md) (proposed, ADR 1705)
+- [Each per-turn sandbox defence is needed](sandbox-turn-defences.md) (proposed, ADR 1705)
 - [Send a turn's model requests through the cell's egress proxy](model-egress.md) (proposed, ADR 1705)
 - [One ledger row per model request, spend within a stated bound](model-egress-budget.md) (proposed, ADR 1705)
 

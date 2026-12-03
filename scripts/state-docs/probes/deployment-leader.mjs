@@ -27,7 +27,7 @@ export const probes = [
   {
     document: "gateway-deployment-leader",
     name: "Check only expected_revision, with no fence (follower idle)",
-    expectedRules: ["NoCommitAfterReplay"],
+    expectedRules: ["NoCommitAfterReplay", "NoTornDecision", "EpochMonotonePerStore"],
     mutate: (spec) =>
       replaceOnce(
         replaceOnce(spec, "\nFenceCheck == TRUE", "\nFenceCheck == FALSE"),
@@ -93,7 +93,7 @@ export const probes = [
   {
     document: "gateway-deployment-leader",
     name: "Let a restarted incarnation retake its slot's lease without a new epoch (one retake, b1 idle)",
-    expectedRules: ["OneWriterPerEpoch"],
+    expectedRules: ["OneWriterPerEpoch", "NoTornDecision"],
     mutate: (spec) =>
       replaceOnce(
         replaceOnce(spec, "\nRetakeBumps == TRUE", "\nRetakeBumps == FALSE"),
@@ -192,7 +192,7 @@ export const probes = [
   {
     document: "gateway-deployment-leader-effects",
     name: "Witness: with an unbounded pause, a zombie's effect lands after the new leader's",
-    expectedRules: ["Witness"],
+    expectedRules: ["Witness", "NoEffectAfterSuccessor"],
     mutate: (spec) =>
       replaceOnce(
         replaceOnce(

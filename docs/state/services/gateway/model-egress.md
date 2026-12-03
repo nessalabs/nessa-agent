@@ -30,7 +30,7 @@ model:
       reservation."
 modelCheck:
   checker: tlc-1.7.4
-  date: 2026-12-03T20:56:10.516Z
+  date: 2026-12-03T21:30:00.273Z
   config: tla/services/gateway/ModelEgress.cfg
   modelDigest: 17041b4a1573409666c89e2e7b35177a04cd149e93270ef831fb3a714a450e1b
   states: 1842

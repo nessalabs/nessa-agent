@@ -41,7 +41,7 @@ model:
     OnDataWake: "The follower applies a change carried in a wake (a control only)."
 modelCheck:
   checker: tlc-1.7.4
-  date: 2026-12-03T20:56:08.240Z
+  date: 2026-12-03T21:29:58.035Z
   config: tla/services/gateway/DeploymentLeader.cfg
   modelDigest: 92f8d5a22f0e3766aafd8717b9422c32df3976502811f2a640c55e8fc399d159
   states: 1826
@@ -177,13 +177,13 @@ cap. The narrowing is named in the probe.
 | --- | --- | --- |
 | `follower` | Read a store before every fence is raised (the new leader decides nothing, follower idle) | `NoCommitAfterReplay` |
 | `follower` | Let the audit store check the record store's fence in a separate step | `NoCommitAfterReplay` |
-| `follower` | Check only expected_revision, with no fence (follower idle) | `NoCommitAfterReplay` |
+| `follower` | Check only expected_revision, with no fence (follower idle) | `NoCommitAfterReplay`, `NoTornDecision`, `EpochMonotonePerStore` |
 | `follower` | Serve after replay without rolling torn decisions forward | `NoTornDecision` |
 | `follower` | Write the intent to the registry first, roll forward from the records | `NoTornDecision` |
 | `follower` | Send the change in the wake and apply it | `FollowerShowsCommitted` |
 | `follower` | Witness: a zombie's decision is rolled forward by the next leader | `Witness` |
 | `follower` | Witness: the epoch-1 leader decides and is then refused | `Witness` |
-| `retake` | Let a restarted incarnation retake its slot's lease without a new epoch (one retake, b1 idle) | `OneWriterPerEpoch` |
+| `retake` | Let a restarted incarnation retake its slot's lease without a new epoch (one retake, b1 idle) | `OneWriterPerEpoch`, `NoTornDecision` |
 | `sandbox` | Let the runner act on any command | `SandboxOneController` |
 | `sandbox` | Let a late Adopt lower the runner's epoch | `SandboxOneController` |
 | `sandbox` | Stamp an output with the runner's epoch, not its command's | `OutputFromOwnEpoch` |

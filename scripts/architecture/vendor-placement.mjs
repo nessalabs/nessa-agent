@@ -8,10 +8,7 @@ export const VENDOR_CRATES = [
   "sqlx",
   "deadpool",
   "deadpool_postgres",
-  "aws_config",
-  "aws_sdk_s3",
-  "aws_sdk_kms",
-  "aws_sdk_secretsmanager",
+  "aws_\\w+",
   "workos",
   "cloudflare",
   "e2b",
@@ -92,6 +89,7 @@ export function adapterPath(path) {
   const root = crateRoot(path)
   if (root && ADAPTER_CRATES.includes(root.replace(/^crates\//, ""))) return true
   if (path.startsWith("crates/nessa-server/src/composition/")) return true
+  if (/\/(?:domain|application)(?:\/|\.rs$)/.test(path)) return false
   return /\/(?:adapters|infrastructure)(?:\/|\.rs$)/.test(path)
 }
 
@@ -100,7 +98,8 @@ const vendorUse = new RegExp(
   `(?:^|[^A-Za-z0-9_:])(?:::)?(${vendorNames})\\s*::|\\buse\\s+(?:::)?(${vendorNames})\\b|\\bextern\\s+crate\\s+(${vendorNames})\\b`,
   "gm",
 )
-const sqlInclude = /include_str!\s*\(\s*"([^"]+\.sql)"\s*\)/g
+const sqlInclude =
+  /include_(?:str|bytes)!\s*[([{]\s*(?:"([^"]+\.sql)"|r(#*)"([^"]+\.sql)"\2)\s*[)\]}]/g
 
 function lineOf(source, index) {
   return source.slice(0, index).split("\n").length
@@ -131,14 +130,36 @@ export function vendorPlacementViolations(path, source) {
     })
   }
   const root = crateRoot(path)
+  const code = maskRustNonCode(source)
   for (const match of source.matchAll(sqlInclude)) {
-    const target = posix.normalize(posix.join(dirname(path), match[1]))
+    if (!code.startsWith("include_", match.index)) continue
+    const target = posix.normalize(posix.join(dirname(path), match[1] ?? match[3]))
     if (root && target.startsWith(`${root}/`)) continue
     violations.push({
       path,
       line: lineOf(source, match.index),
       rule: "foreign-schema",
       message: `${target} belongs to another crate; an adapter reads only its own crate's schema (ADR 1705)`,
+    })
+  }
+  return violations
+}
+
+const vendorPackage = new RegExp(`^(?:${vendorNames})$`)
+
+export function cargoRenameViolations(path, manifest) {
+  path = normalizedPath(path)
+  const root = crateRoot(path)
+  if (root && ADAPTER_CRATES.includes(root.replace(/^crates\//, ""))) return []
+  const violations = []
+  for (const match of manifest.matchAll(/\bpackage\s*=\s*["']([^"']+)["']/g)) {
+    const name = match[1].replaceAll("-", "_")
+    if (!vendorPackage.test(name)) continue
+    violations.push({
+      path,
+      line: lineOf(manifest, match.index),
+      rule: "vendor-rename",
+      message: `${match[1]} is renamed, which hides it from the vendor check; depend on it under its own name (ADR 1705)`,
     })
   }
   return violations
@@ -159,7 +180,7 @@ export function allowlistViolations(allowlist, today) {
   return failures
 }
 
-export function vendorPlacementFailures(files, allowlist, today) {
+export function vendorPlacementFailures(files, allowlist, today, manifests = new Map()) {
   const failures = allowlistViolations(allowlist, today)
   const allowed = new Map(
     allowlist.map((entry) => [`${entry.path} ${entry.rule}`, entry]),
@@ -175,6 +196,9 @@ export function vendorPlacementFailures(files, allowlist, today) {
       failures.push(`${violation.path}:${violation.line}: ${violation.message}`)
     }
   }
+  for (const [path, manifest] of manifests)
+    for (const violation of cargoRenameViolations(path, manifest))
+      failures.push(`${violation.path}:${violation.line}: ${violation.message}`)
   for (const [key, entry] of allowed)
     if (!used.has(key))
       failures.push(

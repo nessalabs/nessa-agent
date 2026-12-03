@@ -61,23 +61,38 @@
       "stress": ["egressLedger"]
     }
   },
-  "ledgers": ["Cargo.toml", "Cargo.lock", "docs/adr/README.md"],
+  "ledgers": ["Cargo.toml", "docs/adr/README.md", "scripts/state-docs/probe-models.mjs"],
   "outcomes": [
     {
       "id": "S10",
       "item": "Issue store",
       "sites": ["crates/nessa-issues/src/infrastructure/store.rs"],
-      "parts": [{ "outcome": "port", "ports": ["IssueStore"], "phase": "P2-3" }],
+      "parts": [
+        {
+          "outcome": "port",
+          "ports": ["IssueStore"],
+          "phase": "P2-3"
+        }
+      ],
       "text": "Port `IssueStore`, P2-3",
-      "note": ""
+      "note": "",
+      "home": "P2-3"
     },
     {
       "id": "S4",
       "item": "Session records",
       "sites": ["crates/nessa-sdk/src/infrastructure/session_storage/record.rs"],
-      "parts": [{ "outcome": "port", "ports": ["EventStore"], "phase": "P2-2" }],
+      "parts": [
+        {
+          "outcome": "port",
+          "ports": ["EventStore"],
+          "phase": "P2-2"
+        }
+      ],
       "text": "Port `EventStore`, wired P2-2",
-      "note": ""
+      "note": "",
+      "home": "P2-2"
     }
-  ]
+  ],
+  "generated": ["Cargo.lock", "docs/design/logical-gateway/storage-outcomes.md"]
 }

@@ -1,0 +1,3 @@
+@@ -5 +5 @@ members = [
+-    "crates/nessa-auth", "src-tauri"]
++    "crates/nessa-auth", "crates/nessa-postgres", "src-tauri"]

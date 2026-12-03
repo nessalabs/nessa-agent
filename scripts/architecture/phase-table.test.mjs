@@ -2,11 +2,13 @@ import assert from "node:assert/strict"
 import { readFileSync } from "node:fs"
 import test from "node:test"
 import {
+  changedFiles,
   dependencyViolations,
   inventoryHits,
   inventoryViolations,
   laneViolations,
   ledgerViolations,
+  outcomeOrder,
   ownerOf,
   partitionViolations,
   renderOutcomes,
@@ -79,6 +81,24 @@ test("check 2: a phase PR stays in its lane, ledgers and its own stubs included"
   assert.deepEqual(laneViolations(table(), "P2-0", ["README.md"]), [
     "README.md: owned by no phase, not P2-0",
   ])
+  assert.deepEqual(
+    laneViolations(table(), "P2-3", [
+      "Cargo.lock",
+      "docs/design/logical-gateway/storage-outcomes.md",
+    ]),
+    [],
+  )
+})
+
+test("check 2: the changed files come from git, both sides of a rename included", () => {
+  const files = changedFiles(
+    "M\tCargo.toml\nR087\tcrates/a/src/old.rs\tcrates/a/src/new.rs\nA\tcrates/b/Cargo.toml\n",
+  )
+  assert.deepEqual(files, [
+    { status: "M", paths: ["Cargo.toml"] },
+    { status: "R", paths: ["crates/a/src/old.rs", "crates/a/src/new.rs"] },
+    { status: "A", paths: ["crates/b/Cargo.toml"] },
+  ])
 })
 
 test("check 3: ledgers only grow, an inline list may gain items", () => {
@@ -98,6 +118,34 @@ test("check 3: ledgers only grow, an inline list may gain items", () => {
   assert.match(rewritten[0], /only grows; "\| 9 \| \[252\]/)
 })
 
+test("check 3: a removed line is caught even when it starts with dashes", () => {
+  const failures = ledgerViolations(table(), "P2-0", [
+    ["docs/adr/README.md", fixture("dash-line-removed.patch")],
+  ])
+  assert.deepEqual(failures, [
+    'docs/adr/README.md: a ledger file only grows; "--- a page break" was removed or changed',
+  ])
+})
+
+test("check 3: a list line may gain a trailing comma, and an unchanged line may move", () => {
+  assert.deepEqual(
+    ledgerViolations(table(), "P2-0", [
+      ["scripts/state-docs/probe-models.mjs", fixture("trailing-comma-appended.patch")],
+    ]),
+    [],
+  )
+  assert.deepEqual(
+    ledgerViolations(table(), "P2-0", [
+      ["docs/adr/README.md", fixture("line-moved.patch")],
+    ]),
+    [],
+  )
+  assert.equal(
+    ledgerViolations(table(), "P2-0", [["docs/adr/README.md", null]]).length,
+    1,
+  )
+})
+
 test("check 3: a new workspace member must be a crate the phase owns", () => {
   const failures = ledgerViolations(table(), "P2-0", [
     ["Cargo.toml", fixture("members-appended.patch")],
@@ -105,6 +153,20 @@ test("check 3: a new workspace member must be a crate the phase owns", () => {
   assert.deepEqual(failures, [
     "Cargo.toml: P2-0 adds workspace member crates/nessa-postgres, a crate it does not own",
   ])
+  assert.deepEqual(
+    ledgerViolations(table(), "P2-2", [
+      ["Cargo.toml", fixture("members-continuation.patch")],
+    ]),
+    [],
+  )
+  assert.deepEqual(
+    ledgerViolations(table(), "P2-0", [
+      ["Cargo.toml", fixture("members-multiline-single.patch")],
+    ]),
+    [
+      "Cargo.toml: P2-0 adds workspace member crates/nessa-postgres, a crate it does not own",
+    ],
+  )
 })
 
 test("check 4: a new crate depends only on main or on a phase it consumes", () => {
@@ -150,13 +212,60 @@ test("check 5: a store, boot loop or process-local map needs an outcome row", ()
     ),
     [],
   )
+  assert.deepEqual(
+    inventoryHits(
+      "crates/nessa-x/src/infrastructure/export.rs",
+      fixture("store-connection-opened.rs"),
+    ),
+    ["store"],
+  )
+  assert.deepEqual(
+    inventoryHits(
+      "crates/nessa-x/src/infrastructure/peer.rs",
+      fixture("connection-without-sqlite.rs"),
+    ),
+    [],
+  )
+  assert.deepEqual(
+    inventoryHits(
+      "crates/nessa-x/src/application/index.rs",
+      fixture("lock-in-application.rs"),
+    ),
+    ["process-local map"],
+  )
+  assert.deepEqual(
+    inventoryHits(
+      "crates/nessa-server/src/composition/helper.rs",
+      fixture("thread-in-composition.rs"),
+    ),
+    ["boot loop"],
+  )
   const sources = new Map([
     ["crates/nessa-issues/src/infrastructure/store.rs", fixture("store-opened.rs")],
     ["crates/nessa-x/src/infrastructure/store.rs", fixture("store-opened.rs")],
   ])
   assert.deepEqual(inventoryViolations(table(), sources, everything), [
-    "crates/nessa-x/src/infrastructure/store.rs: a store with no row in docs/design/logical-gateway/phases.json outcomes",
+    "crates/nessa-x/src/infrastructure/store.rs: a store with no row in docs/design/logical-gateway/outcomes/",
   ])
+})
+
+test("check 5: a phase's own rows must name sites that exist; other phases' rows are not its concern", () => {
+  const gone = () => false
+  assert.deepEqual(inventoryViolations(table(), new Map(), gone), [])
+  assert.deepEqual(inventoryViolations(table(), new Map(), gone, "P2-3"), [
+    "outcome S10: crates/nessa-issues/src/infrastructure/store.rs does not exist",
+  ])
+})
+
+test("outcome rows are ordered by group, then number, then suffix", () => {
+  const ids = ["B2", "A10", "S1b", "N1", "S10", "A2", "S1", "C1"]
+  assert.deepEqual(
+    ids
+      .map((id) => ({ id }))
+      .sort(outcomeOrder)
+      .map((row) => row.id),
+    ["S1", "S1b", "S10", "N1", "A2", "A10", "B2", "C1"],
+  )
 })
 
 test("check 5: a port outcome names a port its phase or an earlier one provides", () => {

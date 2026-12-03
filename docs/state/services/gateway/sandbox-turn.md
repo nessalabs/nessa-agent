@@ -6,7 +6,8 @@ status: proposed
 parent: gateway
 summary: "Each turn in a team chat's sandbox runs as a fresh Unix user with its
   own MCP grant bound to (conversation, turn, epoch); connector tokens stay on
-  the leader, so no turn acts as another person or outlives itself."
+  the leader and team chats reach only team- or org-owned connectors, so no turn
+  acts as another person or outlives itself."
 sources:
   - docs/state/tla/services/gateway/SandboxTurn.tla
   - docs/adr/todo/1705-logical-gateway-per-organization.md
@@ -30,10 +31,10 @@ model:
     TokenOut: "A process's model token leaves the sandbox for another host."
 modelCheck:
   checker: tlc-1.7.4
-  date: 2026-12-03T20:56:12.906Z
+  date: 2026-12-03T21:30:02.663Z
   config: tla/services/gateway/SandboxTurn.cfg
-  modelDigest: 4f849d27817267e70ab6fb194ce9a55db745eacce6cb4d2e1b1b787562654d34
-  states: 1402
+  modelDigest: ff9c8af3582a59540a7987680cbb3401364ae9d2e5d2ccea0acae4ead677b6b4
+  states: 1896
   held:
     - TypeOK
     - CredentialIsCallersInitiator
@@ -41,8 +42,7 @@ modelCheck:
     - CallerLiveWhenAuthorised
     - NoCommitAfterTurnEnd
     - TokenOnlyToProxy
-    - NoForeignAuthorship
-    - TokenNotSentByOthersConfig
+    - NoForeignPersonConnector
     - Witness
   broke: []
   unchecked: []
@@ -157,13 +157,12 @@ The spec follows one chat with two people, two turns run one at a time, and one 
 
 A `scenario` variable is chosen at Init and never changes, so one page checks several scopes side by side. This page's scenarios:
 
-- `plan`: The plan as built: other workspace content runs code, a person's own connectors are reachable, and persistence is projected away (sound for every rule except the two authorship rules, which the other scenarios check).
-- `ideal`: No other workspace content runs code and persistence is tracked. It isolates the two defences that matter only here: git hooks off and the agent's native config read-only.
+- `team`: The plan (contract 20): workspace code runs, persistence is tracked, and the leader offers only team- or org-owned connectors. One person plants (`OnePlanter`): a foreign-authored call needs only one planter, so a second adds states and no violation. `NoForeignAuthorship` does not hold here, and the page names it as the accepted residual: code a teammate leaves in the shared workspace can run in another teammate's turn.
 
 The model's pages:
 
-- [Run teammates' turns in one team chat's sandbox](sandbox-turn.md) checks scenarios `plan`, `ideal` and holds `TypeOK`, `CredentialIsCallersInitiator`, `AttributedToCaller`, `CallerLiveWhenAuthorised`, `NoCommitAfterTurnEnd`, `TokenOnlyToProxy`, `NoForeignAuthorship`, `TokenNotSentByOthersConfig`.
-- [Team chats reach only team-owned connectors](sandbox-turn-team-connectors.md) checks scenarios `team` and holds `TypeOK`, `CredentialIsCallersInitiator`, `AttributedToCaller`, `CallerLiveWhenAuthorised`, `NoCommitAfterTurnEnd`, `TokenOnlyToProxy`, `NoForeignPersonConnector`.
+- [Run teammates' turns in one team chat's sandbox](sandbox-turn.md) checks scenarios `team` and holds `TypeOK`, `CredentialIsCallersInitiator`, `AttributedToCaller`, `CallerLiveWhenAuthorised`, `NoCommitAfterTurnEnd`, `TokenOnlyToProxy`, `NoForeignPersonConnector`.
+- [Each per-turn sandbox defence is needed](sandbox-turn-defences.md) checks scenarios `persons`, `ideal` and holds `TypeOK`, `CredentialIsCallersInitiator`, `AttributedToCaller`, `CallerLiveWhenAuthorised`, `NoCommitAfterTurnEnd`, `TokenOnlyToProxy`, `IdealNoForeignAuthorship`, `TokenNotSentByOthersConfig`.
 
 ## Negative controls and witnesses
 
@@ -177,22 +176,5 @@ cap. The narrowing is named in the probe.
 
 | Scenario | Probe | Expected to break |
 | --- | --- | --- |
-| `plan` | Run every turn as one Unix user with one HOME | `CallerLiveWhenAuthorised` |
-| `plan` | Also write the MCP grant to a workspace file, processes outlive turns (one epoch) | `CallerLiveWhenAuthorised` |
-| `plan` | Also write the MCP grant to a workspace file, processes killed at turn end | `CallerLiveWhenAuthorised` |
-| `plan` | Name only the conversation in the grant, processes outlive turns (one epoch) | `CallerLiveWhenAuthorised` |
-| `plan` | Name the turn but not the epoch in the grant | `CallerLiveWhenAuthorised` |
-| `plan` | Keep the grant valid until the epoch ends, processes outlive turns (one epoch) | `CallerLiveWhenAuthorised` |
-| `plan` | Pick the connector credential from the caller's claim | `CredentialIsCallersInitiator` |
-| `plan` | Mount the initiator's connector token in the sandbox, processes outlive turns (one epoch) | `CallerLiveWhenAuthorised` |
-| `plan` | Mount the initiator's connector token in the sandbox, processes killed at turn end | `CallerLiveWhenAuthorised` |
-| `plan` | Let the store accept a write below its fence | `NoCommitAfterTurnEnd` |
-| `plan` | Let the sandbox reach any host | `TokenOnlyToProxy` |
-| `plan` | Accepted: a deposed leader's checked call leaves after the leader change | `Witness` |
-| `plan` | Witness: a connector call leaves the cell | `Witness` |
-| `plan` | Witness: the store accepts a commit | `Witness` |
-| `plan` | Witness: a run adopted after a leader change calls a connector | `Witness` |
-| `plan` | Witness: the second person's turn calls a connector | `Witness` |
-| `ideal` | Leave workspace git hooks on (one epoch) | `NoForeignAuthorship` |
-| `ideal` | Let the agent user write its native config (one epoch) | `NoForeignAuthorship` |
-| `ideal` | Writable native config and open egress (one epoch) | `TokenNotSentByOthersConfig` |
+| `team` | Offer a person's own connector in a team chat | `NoForeignPersonConnector` |
+| `team` | Accepted: a teammate's workspace code drives team connectors in my turn | `Witness` |

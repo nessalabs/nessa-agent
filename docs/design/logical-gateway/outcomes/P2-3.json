@@ -1,0 +1,490 @@
+[
+  {
+    "id": "S1",
+    "item": "`conversations/metadata.sqlite3` `LocalConversationStore`",
+    "sites": [
+      "crates/nessa-conversation/src/infrastructure/store.rs",
+      "crates/nessa-conversation/src/application/ports.rs",
+      "crates/nessa-conversation/src/infrastructure/store/export.rs",
+      "crates/nessa-conversation/src/infrastructure/store_reset.rs"
+    ],
+    "parts": [
+      {
+        "outcome": "port",
+        "ports": ["ConversationStore"],
+        "phase": "P2-3"
+      }
+    ],
+    "text": "Port `ConversationStore`, P2-3",
+    "note": "Starts after phase 8 and #1695 merge. Unfinished marks, deletion tombstones, mode/model/agent-switch rows, thread-closed marks are fenced writes (`apply(scope, rev, write_set)`). `token_usage` rows are split out to P2-5 (see S1b). Store has no OS lock today; on the leader that is fine.",
+    "added_sites": "P2-0"
+  },
+  {
+    "id": "S2",
+    "item": "`access-grants/access-grants.sqlite3` (ATTACHed as `grants`)",
+    "sites": [
+      "crates/nessa-conversation/src/infrastructure/store/grant_database.rs",
+      "crates/nessa-conversation/src/infrastructure/store.rs",
+      "crates/nessa-conversation/src/application/share_grants.rs"
+    ],
+    "parts": [
+      {
+        "outcome": "port",
+        "ports": ["ConversationStore"],
+        "phase": "P2-3"
+      }
+    ],
+    "text": "Port `ConversationStore` (share grants), shape by phase 8, adapter P2-3",
+    "note": "Contract 17. The ATTACH cross-file transaction becomes one write set in one store. Cedar is still asked before the write; the write carries the policy revision."
+  },
+  {
+    "id": "S3",
+    "item": "`conversations/channels.sqlite3`",
+    "sites": [
+      "crates/nessa-conversation/src/infrastructure/channels.rs",
+      "crates/nessa-conversation/src/application/service/channels.rs"
+    ],
+    "parts": [
+      {
+        "outcome": "port",
+        "ports": ["ConversationStore"],
+        "phase": "P2-3"
+      }
+    ],
+    "text": "Port `ConversationStore` (channels join metadata), P2-3",
+    "note": "Owner transfer (channel row + each conversation row) becomes one write set; `owner_moves` stays leader-scoped."
+  },
+  {
+    "id": "S5",
+    "item": "`conversations/ownership.sqlite3` (whole subagent graph, one JSON row)",
+    "sites": [
+      "crates/nessa-sdk/src/infrastructure/session_storage/ownership.rs",
+      "crates/nessa-sdk/src/application/agent_execution/subagents/ports.rs"
+    ],
+    "parts": [
+      {
+        "outcome": "port",
+        "ports": ["OwnershipStore"],
+        "phase": "P2-3"
+      }
+    ],
+    "text": "Port `OwnershipStore` on `ConversationStore`, P2-3",
+    "note": "Per-entry writes (decided in plan/briefs: one tree's change never rewrites the whole graph; scales to 10,000+ agents)."
+  },
+  {
+    "id": "S6",
+    "item": "`conversations/thread-reports.sqlite3`",
+    "sites": [
+      "crates/nessa-conversation/src/infrastructure/thread_reports.rs",
+      "crates/nessa-conversation/src/application/service/thread_reports.rs"
+    ],
+    "parts": [
+      {
+        "outcome": "port",
+        "ports": ["ConversationStore"],
+        "phase": "P2-3"
+      }
+    ],
+    "text": "Port `ConversationStore`, P2-3",
+    "note": ""
+  },
+  {
+    "id": "S7",
+    "item": "`conversations/scheduled-chat-messages.sqlite3`",
+    "sites": [
+      "crates/nessa-conversation/src/infrastructure/scheduled_messages.rs",
+      "crates/nessa-conversation/src/application/service/scheduled_messages.rs"
+    ],
+    "parts": [
+      {
+        "outcome": "port",
+        "ports": ["ConversationStore"],
+        "phase": "P2-3"
+      }
+    ],
+    "text": "Port `ConversationStore`, P2-3; its timer via `Scheduler`, P2-2",
+    "note": ""
+  },
+  {
+    "id": "S9c",
+    "item": "`permission-rules.sqlite3`",
+    "sites": [
+      "crates/nessa-conversation/src/infrastructure/permission_rules/store.rs",
+      "crates/nessa-server/src/composition/agent.rs"
+    ],
+    "parts": [
+      {
+        "outcome": "port",
+        "ports": ["PermissionRules"],
+        "phase": "P2-3"
+      }
+    ],
+    "text": "Port SDK `PermissionRules` (Postgres adapter), P2-3",
+    "note": "Listed in P2-3 (\"permission rules\"). Deployment scoped, keyed by profile once P2-5 lands profiles."
+  },
+  {
+    "id": "S10",
+    "item": "`conversations/issues.sqlite3` `LocalIssueStore`",
+    "sites": [
+      "crates/nessa-issues/src/infrastructure/store.rs",
+      "crates/nessa-issues/src/application/ports.rs",
+      "crates/nessa-issues/src/application/source_ports.rs"
+    ],
+    "parts": [
+      {
+        "outcome": "port",
+        "ports": ["IssueStore", "SourceStore"],
+        "phase": "P2-3"
+      }
+    ],
+    "text": "Port `IssueStore` + `SourceStore`, P2-3",
+    "note": "Already keyed by `Owner`. `armed_github()` becomes per org. Note outbox and lead briefs ride in the same store."
+  },
+  {
+    "id": "S12",
+    "item": "`native-pairing/` gateway key, enrollment, tunnel secret",
+    "sites": [
+      "crates/nessa-auth/src/adapters/pairing/private_state.rs",
+      "crates/nessa-device-pairing/src/infrastructure/identity.rs"
+    ],
+    "parts": [
+      {
+        "outcome": "port",
+        "ports": ["DeploymentSigner", "SecretStore"],
+        "phase": "P2-3"
+      }
+    ],
+    "text": "Port `DeploymentSigner` (key K) + `SecretStore` deployment scope, P2-3",
+    "note": "No raw key in the core; the rustls RPK listener needs a signing hook. Listener reach (phones behind the load balancer) is P2-H."
+  },
+  {
+    "id": "S15",
+    "item": "`attachments/` blobs, holds, incoming, audit",
+    "sites": [
+      "crates/nessa-attachments/src/infrastructure/store.rs",
+      "crates/nessa-attachments/src/application/ports.rs"
+    ],
+    "parts": [
+      {
+        "outcome": "port",
+        "ports": ["BlobStore", "AttachmentStore"],
+        "phase": "P2-3"
+      }
+    ],
+    "text": "Port `BlobStore` (S3 adapter) for bytes + `AttachmentStore` holds on Postgres, P2-3",
+    "note": "Holds already take `OrganizationId`. GC vs hold becomes a fenced write-set; the `changes` mutex becomes leader-scoped."
+  },
+  {
+    "id": "S16",
+    "item": "`webhooks.sqlite` + `webhook-audit/`",
+    "sites": [
+      "crates/nessa-server/src/composition/webhooks.rs",
+      "crates/nessa-webhooks/src/infrastructure/outbox/store.rs",
+      "crates/nessa-webhooks/src/application/outbox.rs",
+      "crates/nessa-webhooks/src/infrastructure/outbox/schema.rs"
+    ],
+    "parts": [
+      {
+        "outcome": "port",
+        "ports": ["OutboxStore"],
+        "phase": "P2-3"
+      }
+    ],
+    "text": "Port `OutboxStore` (with `send_epoch`), P2-3",
+    "note": "`recover()` runs on acquire after the fence is raised, so a deposed sender cannot be marked Unknown under a live one.",
+    "added_sites": "P2-0"
+  },
+  {
+    "id": "S17",
+    "item": "`vault/entries.enc` + `vault/audit`",
+    "sites": [
+      "crates/nessa-server/src/composition/vault.rs",
+      "crates/nessa-vault/src/application/ports.rs"
+    ],
+    "parts": [
+      {
+        "outcome": "port",
+        "ports": ["SecretStore", "KeyWrap"],
+        "phase": "P2-3"
+      }
+    ],
+    "text": "Port `SecretStore` + `KeyWrap`, P2-3",
+    "note": "The passphrase path stays as the local `KeyWrap` adapter (not a second path)."
+  },
+  {
+    "id": "S18a",
+    "item": "`config.json` (runtime config)",
+    "sites": ["crates/nessa-server/src/composition/runtime_config.rs"],
+    "parts": [
+      {
+        "outcome": "port",
+        "ports": ["RegistryStore"],
+        "phase": "P2-3"
+      }
+    ],
+    "text": "Port `RegistryStore` (deployment-scoped rows), P2-3 (cell settings from the image environment, P2-H)",
+    "note": "Plan lead decision; the MCP server set goes the same way."
+  },
+  {
+    "id": "S18c",
+    "item": "`browser-sessions.jsonl`",
+    "sites": [
+      "crates/nessa-gateway/src/browser_session/adapters/store.rs",
+      "crates/nessa-server/src/composition/local_auth.rs"
+    ],
+    "parts": [
+      {
+        "outcome": "port",
+        "ports": ["BrowserSessionStore"],
+        "phase": "P2-3"
+      }
+    ],
+    "text": "Port `BrowserSessionStore` on Postgres, P2-3; used by hosted web sign-in, P2-4",
+    "note": "Listed in P2-3 (\"browser sessions\")."
+  },
+  {
+    "id": "S18e",
+    "item": "`trusted-apps.json`, `installed-apps.sqlite3`, app grant `decisions.jsonl` **[new: decisions]**",
+    "sites": [
+      "crates/nessa-conversation/src/infrastructure/trusted_apps.rs",
+      "crates/nessa-server/src/composition/installed_apps.rs",
+      "crates/nessa-app-package/src/infrastructure/installed_store.rs",
+      "crates/nessa-app-package/src/infrastructure/grants.rs"
+    ],
+    "parts": [
+      {
+        "outcome": "port",
+        "ports": ["AppsStore"],
+        "phase": "P2-3"
+      }
+    ],
+    "text": "Port apps store (deployment scope), P2-3",
+    "note": "Listed in P2-3 (\"apps\")."
+  },
+  {
+    "id": "S18i",
+    "item": "`github-relay/inbox.sqlite` (encrypted)",
+    "sites": [
+      "crates/nessa-server/src/composition/github_relay.rs",
+      "crates/nessa-gateway/src/github_relay/infrastructure/sqlite.rs",
+      "crates/nessa-gateway/src/github_relay/infrastructure/vault.rs"
+    ],
+    "parts": [
+      {
+        "outcome": "port",
+        "ports": ["OutboxStore"],
+        "phase": "P2-3"
+      }
+    ],
+    "text": "Port `OutboxStore` (GitHub inbox/outbox), P2-3",
+    "note": "Plan item 1 names the GitHub outbox as a fenced write."
+  },
+  {
+    "id": "S18j",
+    "item": "`mcp-authorization/` + `mcp-authorization-audit.jsonl`",
+    "sites": [
+      "crates/nessa-server/src/composition/mcp_servers.rs",
+      "crates/nessa-mcp-authorization/src/infrastructure/records.rs"
+    ],
+    "parts": [
+      {
+        "outcome": "port",
+        "ports": ["SecretStore"],
+        "phase": "P2-3"
+      }
+    ],
+    "text": "Port `SecretStore` (profile / org scope), P2-3; CAS refresh and one callback host, P2-5",
+    "note": "Contract 13. Team chats use only team- or org-owned connectors attached to the team profile (contract 20; owner decision 2026-12-03); no person's own sign-in enters a team chat."
+  },
+  {
+    "id": "S19",
+    "item": "`backup/` deletion inventory, inventory decisions, restore pointer, flocks",
+    "sites": [
+      "crates/nessa-backup/src/infrastructure/log.rs",
+      "crates/nessa-gateway/src/backup/infrastructure/committed.rs"
+    ],
+    "parts": [
+      {
+        "outcome": "port",
+        "ports": ["BackupCut"],
+        "phase": "P2-3"
+      }
+    ],
+    "text": "Backup as a consistent cut per org through the ports, P2-3; hosted restore = point-in-time restore, P2-H",
+    "note": "Deletion inventory rows join `ConversationStore`."
+  },
+  {
+    "id": "N2",
+    "item": "Backup and restore open SQLite files and read event-stream tables directly",
+    "sites": [
+      "crates/nessa-backup/src/infrastructure/snapshot.rs",
+      "crates/nessa-backup/src/infrastructure/quarantine.rs",
+      "crates/nessa-server/src/composition/serving_restore.rs",
+      "crates/nessa-server/src/composition/stress_restore.rs",
+      "crates/nessa-server/src/composition/restore_command.rs",
+      "crates/nessa-gateway/src/backup/infrastructure/gateway.rs",
+      "crates/nessa-backup/src/infrastructure/snapshot_file.rs"
+    ],
+    "parts": [
+      {
+        "outcome": "port",
+        "ports": ["BackupCut"],
+        "phase": "P2-3"
+      }
+    ],
+    "text": "Ports, P2-3 (consistent cut per org and restore through `EventStore` `streams(prefix)` / `import_stream` / `remove_stream` and the other stores' ports); hosted point-in-time restore, P2-H",
+    "note": "Contract 15(b) dated allowlist entries for these files until P2-3 removes them.",
+    "added_sites": "P2-0"
+  },
+  {
+    "id": "N3",
+    "item": "OS keychain secrets (`github-sign-in`, `github-inbox-key`, voice key, remote gateways) via `nessa-gateway::secrets::SecretStore`",
+    "sites": [
+      "crates/nessa-gateway/src/secrets/mod.rs",
+      "crates/nessa-server/src/composition/vault.rs",
+      "crates/nessa-gateway/src/voice/application.rs"
+    ],
+    "parts": [
+      {
+        "outcome": "port",
+        "ports": ["SecretStore"],
+        "phase": "P2-3"
+      }
+    ],
+    "text": "Port `SecretStore` (plan's), P2-3",
+    "note": "The existing one-secret trait becomes the local adapter of the port, renamed `KeychainSecrets` (plan lead decision); no second trait with the same name."
+  },
+  {
+    "id": "N4",
+    "item": "GitHub sign-in token vault (`github/sign-in.json`, `entries.enc`)",
+    "sites": ["crates/nessa-gateway/src/github/infrastructure/token_vault.rs"],
+    "parts": [
+      {
+        "outcome": "port",
+        "ports": ["SecretStore"],
+        "phase": "P2-3"
+      }
+    ],
+    "text": "Port `SecretStore`, P2-3; CAS refresh, P2-5",
+    "note": "Plan lead decision. A person's GitHub sign-in stays for personal (local) use; a team chat uses the team's GitHub App on its profile (contract 20)."
+  },
+  {
+    "id": "A10",
+    "item": "`admission` RwLock, `drain`, `stops`, `retired`",
+    "sites": ["crates/nessa-conversation/src/application/service.rs"],
+    "parts": [
+      {
+        "outcome": "leader",
+        "phase": "P2-3"
+      }
+    ],
+    "text": "Leader-scoped; the backup cut moves to the store (P2-3)",
+    "note": ""
+  },
+  {
+    "id": "A22",
+    "item": "Background-task shepherd, terminal hub `links`, PTYs, `workspace_windows`, unlocked vault session",
+    "sites": [
+      "crates/nessa-gateway/src/terminal/hub.rs",
+      "crates/nessa-conversation/src/application/workspace_windows.rs",
+      "crates/nessa-server/src/composition/vault_session.rs"
+    ],
+    "parts": [
+      {
+        "outcome": "disabled",
+        "what": "terminals, PTYs, workspace windows"
+      },
+      {
+        "outcome": "port",
+        "ports": ["KeyWrap"],
+        "phase": "P2-3",
+        "what": "unlocked vault session"
+      }
+    ],
+    "text": "Disabled hosted; the vault session becomes `KeyWrap`, P2-3",
+    "note": "Contract 14.",
+    "added_sites": "P2-0"
+  },
+  {
+    "id": "A23",
+    "item": "Attachments `changes` mutex",
+    "sites": ["crates/nessa-attachments/src/infrastructure/store.rs"],
+    "parts": [
+      {
+        "outcome": "leader",
+        "phase": "P2-3"
+      }
+    ],
+    "text": "Leader-scoped + fenced write set, P2-3",
+    "note": ""
+  },
+  {
+    "id": "B8",
+    "item": "Webhook sole-sender delivery task (250 ms tick) + `recover()`",
+    "sites": [
+      "crates/nessa-gateway/src/webhooks/infrastructure/runtime.rs",
+      "crates/nessa-gateway/src/webhooks/infrastructure/runtime/delivery.rs",
+      "crates/nessa-webhooks/src/application/outbox.rs"
+    ],
+    "parts": [
+      {
+        "outcome": "leader",
+        "phase": "P2-3"
+      }
+    ],
+    "text": "Leader-scoped, started on acquire; transitions fenced in `OutboxStore`, P2-3",
+    "note": ""
+  },
+  {
+    "id": "B9",
+    "item": "Issue GitHub sync timer (60 s)",
+    "sites": ["crates/nessa-server/src/composition/issues.rs"],
+    "parts": [
+      {
+        "outcome": "leader",
+        "phase": "P2-3"
+      }
+    ],
+    "text": "Leader-scoped via `Scheduler`; `armed_github(org)`, P2-3",
+    "note": ""
+  },
+  {
+    "id": "B10",
+    "item": "GitHub relay runtime",
+    "sites": ["crates/nessa-server/src/composition/github_relay.rs"],
+    "parts": [
+      {
+        "outcome": "leader",
+        "phase": "P2-3"
+      }
+    ],
+    "text": "Leader-scoped, P2-3",
+    "note": ""
+  },
+  {
+    "id": "B11",
+    "item": "Issue lead-brief relay (1 s poll) **[new]**",
+    "sites": ["crates/nessa-server/src/composition/issue_briefs.rs"],
+    "parts": [
+      {
+        "outcome": "leader",
+        "phase": "P2-3"
+      }
+    ],
+    "text": "Leader-scoped via `Scheduler`, P2-3",
+    "note": ""
+  },
+  {
+    "id": "B12",
+    "item": "Issue note outbox relay (1 s poll, 1 h sweep) **[new]**",
+    "sites": ["crates/nessa-server/src/composition/issue_notes.rs"],
+    "parts": [
+      {
+        "outcome": "leader",
+        "phase": "P2-3"
+      }
+    ],
+    "text": "Leader-scoped via `Scheduler`, P2-3",
+    "note": ""
+  }
+]

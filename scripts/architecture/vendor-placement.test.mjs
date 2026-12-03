@@ -5,6 +5,7 @@ import {
   ALLOWLIST,
   adapterPath,
   allowlistViolations,
+  cargoRenameViolations,
   vendorPlacementFailures,
   vendorPlacementViolations,
 } from "./vendor-placement.mjs"
@@ -97,5 +98,56 @@ test("every allowlist entry names its removing phase and the date it was added",
     allowlistViolations([{ path: "a.rs", rule: "vendor", phase: "later" }], "2026-12-03")
       .length,
     2,
+  )
+})
+
+test("a domain or application module named infrastructure is still not an adapter", () => {
+  assert.equal(adapterPath("crates/nessa-x/src/domain/infrastructure.rs"), false)
+  assert.equal(adapterPath("crates/nessa-x/src/application/adapters/pool.rs"), false)
+  assert.deepEqual(
+    rules(
+      "crates/nessa-x/src/domain/infrastructure.rs",
+      "domain-infrastructure-named.rs",
+    ),
+    ["vendor"],
+  )
+})
+
+test("every aws_ crate is a vendor crate", () => {
+  assert.deepEqual(
+    rules("crates/nessa-x/src/application/table.rs", "application-names-aws.rs"),
+    ["vendor"],
+  )
+})
+
+test("include_bytes!, brackets and raw strings read a schema too; a commented one does not", () => {
+  const found = vendorPlacementViolations(
+    "crates/nessa-x/src/domain/schema.rs",
+    fixture("domain-includes-foreign-schema.rs"),
+  )
+  assert.deepEqual(
+    found.map((v) => [v.rule, v.line]),
+    [["foreign-schema", 3]],
+  )
+})
+
+test("a vendor crate renamed in a manifest is refused outside adapter crates", () => {
+  const manifest = fixture("renamed-vendor.toml")
+  assert.deepEqual(
+    cargoRenameViolations("crates/nessa-x/Cargo.toml", manifest).map((v) => v.line),
+    [5, 6],
+  )
+  assert.deepEqual(
+    cargoRenameViolations("crates/nessa-local-database/Cargo.toml", manifest),
+    [],
+  )
+  assert.match(
+    vendorPlacementFailures(
+      new Map(),
+      [],
+      "2026-12-03",
+      new Map([["crates/nessa-x/Cargo.toml", manifest]]),
+    )[0],
+    /rusqlite is renamed/,
   )
 })

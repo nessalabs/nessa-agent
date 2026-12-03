@@ -31,7 +31,7 @@ model:
       reservation."
 modelCheck:
   checker: tlc-1.7.4
-  date: 2026-12-03T20:56:09.387Z
+  date: 2026-12-03T21:29:59.135Z
   config: tla/services/gateway/ModelEgressBudget.cfg
   modelDigest: c7de652c41744bc8740699ac35a93bb6b434a0a04ab5eb344ecb3c0b1ac65fa9
   states: 1736
@@ -69,11 +69,11 @@ cap. The narrowing is named in the probe.
 | --- | --- | --- |
 | `ledger` | Key the ledger by (conversation, turn), with no request id | `OneRowPerReservedForward` |
 | `ledger` | Key the ledger by the agent's own request id | `OneRowPerReservedForward` |
-| `ledger` | Settle the permit with the counted input when the request is sent | `BudgetBound` |
+| `ledger` | Settle the permit with the counted input when the request is sent | `BudgetBound`, `OneRowPerReservedForward` |
 | `ledger` | Admit while settled spend is under the limit, with no reservation | `BudgetBound` |
-| `ledger` | Leave the cache-write part out of the ledger | `OneRowPerReservedForward` |
-| `ledger` | Drop usage that arrives after the turn ended or the epoch moved | `OneRowPerReservedForward` |
-| `ledger` | Free the permit of a forward with no usage and write no row | `OneRowPerReservedForward` |
+| `ledger` | Leave the cache-write part out of the ledger | `OneRowPerReservedForward`, `BudgetBound` |
+| `ledger` | Drop usage that arrives after the turn ended or the epoch moved | `OneRowPerReservedForward`, `BudgetBound` |
+| `ledger` | Free the permit of a forward with no usage and write no row | `OneRowPerReservedForward`, `BudgetBound` |
 | `ledger` | Witness: usage settles after its turn ended | `Witness` |
 | `ledger` | Witness: an account reaches its limit | `Witness` |
 | `excess` | Finding: spend passes the limit when a request costs more than its reservation | `Witness` |

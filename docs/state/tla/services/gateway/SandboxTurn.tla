@@ -69,16 +69,15 @@ VARIABLES
 
 \* Scenarios. Each page checks a set of them; a behaviour stays in the one
 \* chosen at Init.
-\*   "plan":  the plan as built. Persistence is projected away (sound for
-\*            every invariant except NoForeignAuthorship and
-\*            NoForeignPersonConnector: planted and redirect feed only the
-\*            author field).
-\*   "ideal": no workspace content runs code; authors are tracked.
-\*   "team":  team chats offer only team/org connectors (plan contract 20)
-\*            and workspace content runs code; authors are tracked.
-TeamConnectorsOnly == scenario = "team"       \* FALSE: a person's own connector sign-in is reachable
-WorkspaceAutoRun   == scenario \in {"plan", "team"}  \* build scripts, test runners, agent settings run
-TrackAuthors       == scenario \in {"ideal", "team"} \* FALSE projects persistence away
+\*   "team":    the plan (contract 20): team chats offer only team/org
+\*              connectors, workspace content runs code, authors tracked.
+\*   "persons": a smaller world for the per-turn defences: a person's own
+\*              connectors are reachable and persistence is projected away
+\*              (sound for every rule except the authorship rules).
+\*   "ideal":   no workspace content runs code; authors are tracked.
+TeamConnectorsOnly == scenario = "team"
+WorkspaceAutoRun   == scenario \in {"team", "persons"}
+TrackAuthors       == scenario \in {"team", "ideal"}
 ConnKinds == IF TeamConnectorsOnly THEN {"team"} ELSE {"person"}
 
 vars == <<scenario, epoch, st, init, alive, zview, pending, log, planted, redirect>>
@@ -317,7 +316,12 @@ NoCallInSecondTurn == \A x \in log : x.k = "conn" => x.src[1] = 1
 NoForeignAuthorship ==
   \A x \in log : x.k = "conn" => x.author = Init0(x.src)
 
-\* Page scope of gateway-sandbox-turn-team-connectors: one person leaves
+\* Authorship is checked where nothing else runs code: with workspace
+\* auto-run on, a teammate's planted code acts in another turn, which the
+\* team scenario's witness names as the accepted residual.
+IdealNoForeignAuthorship == scenario = "ideal" => NoForeignAuthorship
+
+\* Scope of the team scenario: one person leaves
 \* persistence. A call authored by a planter in another person's run needs only
 \* that one planter, so a second planter adds states and no violation.
 OnePlanter == Cardinality(planted) <= 1

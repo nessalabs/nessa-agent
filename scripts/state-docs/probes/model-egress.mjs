@@ -152,7 +152,7 @@ export const probes = [
   {
     document: "gateway-model-egress-budget",
     name: "Settle the permit with the counted input when the request is sent",
-    expectedRules: ["BudgetBound"],
+    expectedRules: ["BudgetBound", "OneRowPerReservedForward"],
     mutate: (spec) =>
       replaceOnce(
         replaceOnce(
@@ -178,7 +178,7 @@ export const probes = [
   {
     document: "gateway-model-egress-budget",
     name: "Leave the cache-write part out of the ledger",
-    expectedRules: ["OneRowPerReservedForward"],
+    expectedRules: ["OneRowPerReservedForward", "BudgetBound"],
     mutate: (spec) =>
       replaceOnce(
         replaceOnce(spec, "\nCountCacheWrite == TRUE", "\nCountCacheWrite == FALSE"),
@@ -189,7 +189,7 @@ export const probes = [
   {
     document: "gateway-model-egress-budget",
     name: "Drop usage that arrives after the turn ended or the epoch moved",
-    expectedRules: ["OneRowPerReservedForward"],
+    expectedRules: ["OneRowPerReservedForward", "BudgetBound"],
     mutate: (spec) =>
       replaceOnce(
         replaceOnce(spec, "\nKeepLateUsage == TRUE", "\nKeepLateUsage == FALSE"),
@@ -200,7 +200,7 @@ export const probes = [
   {
     document: "gateway-model-egress-budget",
     name: "Free the permit of a forward with no usage and write no row",
-    expectedRules: ["OneRowPerReservedForward"],
+    expectedRules: ["OneRowPerReservedForward", "BudgetBound"],
     mutate: (spec) =>
       replaceOnce(
         replaceOnce(spec, "\nLostKeepsPermit == TRUE", "\nLostKeepsPermit == FALSE"),

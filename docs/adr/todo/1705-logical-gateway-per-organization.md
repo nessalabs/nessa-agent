@@ -88,7 +88,10 @@ with its own HOME; the runner owns each agent's native state; workspace git
 hooks are off; the MCP grant names (conversation, turn, epoch) and travels
 only on the ACP channel; connector tokens stay on the leader, which makes
 connector calls itself; sandbox egress reaches only the proxy and the
-leader; every process of the turn's user is killed at turn end.
+leader; every process of the turn's user is killed at turn end. Host
+powers a personal gateway offers (terminals, PTYs, workspace windows,
+change listings) are disabled on a hosted gateway; the outcome table lists
+each.
 
 **Model calls go through a cell's egress proxy.** It is its own cell
 component, holds the API keys, and accepts a per-turn token bound to
@@ -114,7 +117,8 @@ live in `crates/nessa-deployment`. Every other type lands in its first
 consumer's phase. The phase table, with one owner for each file, is
 `docs/design/logical-gateway/phases.json`, checked by
 `scripts/architecture/phase-table.mjs`; every store and background loop the
-storage survey found has an outcome in
+storage survey found has an outcome in a per-phase file under
+`docs/design/logical-gateway/outcomes/`, rendered as
 [storage-outcomes.md](../../design/logical-gateway/storage-outcomes.md).
 
 ### Verified models
@@ -124,8 +128,8 @@ negative control failing as expected:
 
 - [One leader per org deployment, fenced at every store](../../state/services/gateway/deployment-leader.md)
   and [external effects keyed by intent](../../state/services/gateway/deployment-leader-effects.md).
-- [Teammates' turns in one team chat's sandbox](../../state/services/gateway/sandbox-turn.md)
-  and [team chats reach only team-owned connectors](../../state/services/gateway/sandbox-turn-team-connectors.md).
+- [Teammates' turns in one team chat's sandbox, reaching only team-owned connectors](../../state/services/gateway/sandbox-turn.md)
+  and [each per-turn sandbox defence is needed](../../state/services/gateway/sandbox-turn-defences.md).
 - [Model requests through the cell's egress proxy](../../state/services/gateway/model-egress.md)
   and [one ledger row per request, spend within a stated bound](../../state/services/gateway/model-egress-budget.md).
 
