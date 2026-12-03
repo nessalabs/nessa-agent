@@ -6,7 +6,9 @@ use crate::application::{
 };
 use nessa_auth::application::resource_shares::{ShareRole, SharedKind};
 use nessa_auth::domain::{GroupId, OrganizationId, Owner, OwnerRef, PrincipalId};
-use nessa_local_database::rusqlite::{params, OptionalExtension, Row, TransactionBehavior};
+use nessa_local_database::rusqlite::{
+    params, Connection, OptionalExtension, Row, TransactionBehavior,
+};
 
 const COLUMNS: &str = "organization_id, resource_kind, resource_id, subject_kind, subject_id, \
      role, ends_at_ms, shared_by, shared_at_ms, revision";
@@ -59,7 +61,47 @@ fn collect(
     .collect()
 }
 
+fn journaled(
+    connection: &Connection,
+    target: &SharedTarget,
+    initiator: &PrincipalId,
+    request: &str,
+) -> Result<Option<ResourceShareReceipt>, ConversationError> {
+    connection
+        .query_row(
+            "SELECT applied, revision_after FROM grants.resource_share_changes \
+             WHERE organization_id = ?1 AND resource_kind = ?2 AND resource_id = ?3 \
+               AND initiator = ?4 AND request = ?5",
+            params![
+                target.organization.as_str(),
+                target.kind.as_str(),
+                target.id,
+                initiator.as_str(),
+                request
+            ],
+            |row| Ok((row.get::<_, bool>(0)?, row.get::<_, Option<i64>>(1)?)),
+        )
+        .optional()
+        .map_err(failed)
+        .map(|stored| {
+            stored.map(|(applied, revision)| ResourceShareReceipt {
+                applied,
+                revision: revision.and_then(time),
+            })
+        })
+}
+
 impl ResourceShares for LocalConversationStore {
+    fn replayed<'a>(
+        &'a self,
+        target: &'a SharedTarget,
+        initiator: &'a PrincipalId,
+        request: &'a str,
+    ) -> ConversationFuture<'a, Option<ResourceShareReceipt>> {
+        let (target, initiator, request) = (target.clone(), initiator.clone(), request.to_owned());
+        self.run(move |connection| journaled(connection, &target, &initiator, &request))
+    }
+
     fn change_share(
         &self,
         change: ResourceShareChange,
@@ -70,34 +112,19 @@ impl ResourceShares for LocalConversationStore {
                 .map_err(failed)?;
             let target = &change.target;
             let at = stored_time(change.at_ms)?;
-            let replayed = transaction
-                .query_row(
-                    "SELECT sequence, role_before IS NOT role_after OR ends_before IS NOT ends_after, \
-                     role_after FROM grants.resource_share_changes \
-                     WHERE organization_id = ?1 AND resource_kind = ?2 AND resource_id = ?3 \
-                       AND initiator = ?4 AND request = ?5",
-                    params![
-                        target.organization.as_str(),
-                        target.kind.as_str(),
-                        target.id,
-                        change.initiator.as_str(),
-                        change.request
-                    ],
-                    |row| {
-                        Ok((
-                            row.get::<_, i64>(0)?,
-                            row.get::<_, bool>(1)?,
-                            row.get::<_, Option<String>>(2)?,
-                        ))
-                    },
-                )
-                .optional()
-                .map_err(failed)?;
-            if let Some((sequence, applied, after)) = replayed {
-                return Ok(ResourceShareReceipt {
-                    applied,
-                    revision: after.and(time(sequence)),
-                });
+            if let Some(receipt) =
+                journaled(&transaction, target, &change.initiator, &change.request)?
+            {
+                return Ok(receipt);
+            }
+            if let ResourceShareTransition::Grant {
+                ends_at_ms: Some(ends),
+                ..
+            } = &change.transition
+            {
+                if *ends <= change.at_ms {
+                    return Err(ConversationError::InvalidInput);
+                }
             }
             let held: Option<(String, Option<i64>, i64)> = transaction
                 .query_row(
@@ -154,9 +181,9 @@ impl ResourceShares for LocalConversationStore {
                 .execute(
                     "INSERT INTO grants.resource_share_changes \
                      (organization_id, resource_kind, resource_id, subject_kind, subject_id, \
-                      role_before, role_after, ends_before, ends_after, initiator, request, \
-                      changed_at_ms) \
-                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)",
+                      role_before, role_after, ends_before, ends_after, applied, initiator, \
+                      request, changed_at_ms) \
+                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13)",
                     params![
                         target.organization.as_str(),
                         target.kind.as_str(),
@@ -167,6 +194,7 @@ impl ResourceShares for LocalConversationStore {
                         after.0,
                         before.1,
                         after.1,
+                        applied,
                         change.initiator.as_str(),
                         change.request,
                         at
@@ -174,6 +202,18 @@ impl ResourceShares for LocalConversationStore {
                 )
                 .map_err(failed)?;
             let sequence = transaction.last_insert_rowid();
+            let revision = match (after.0, applied) {
+                (None, _) => None,
+                (Some(_), true) => Some(sequence),
+                (Some(_), false) => before.2,
+            };
+            transaction
+                .execute(
+                    "UPDATE grants.resource_share_changes SET revision_after = ?1 \
+                     WHERE sequence = ?2",
+                    params![revision, sequence],
+                )
+                .map_err(failed)?;
             if applied {
                 match after.0 {
                     None => transaction.execute(
@@ -215,12 +255,10 @@ impl ResourceShares for LocalConversationStore {
                 .map_err(failed)?;
             }
             transaction.commit().map_err(failed)?;
-            let revision = match (after.0, applied) {
-                (None, _) => None,
-                (Some(_), true) => time(sequence),
-                (Some(_), false) => before.2.and_then(time),
-            };
-            Ok(ResourceShareReceipt { applied, revision })
+            Ok(ResourceShareReceipt {
+                applied,
+                revision: revision.and_then(time),
+            })
         })
     }
 

@@ -306,8 +306,8 @@ pub use record_read::{
 };
 pub use resource_shares::{
     IssueShareAdmission, ReceivedCursor, ResourceShare, ResourceShareChange, ResourceShareReceipt,
-    ResourceShareTransition, ResourceShares, ShareAsk, SharedTarget, MAX_RECEIVED_PAGE,
-    MAX_RESOURCE_SHARES,
+    ResourceShareTransition, ResourceShares, ShareAnswer, ShareAsk, SharedTarget,
+    MAX_RECEIVED_PAGE, MAX_RESOURCE_SHARES,
 };
 pub use service::{
     event_error_code, project_events, validate_event_cursor, ConversationEventError, EventProgress,

@@ -141,6 +141,8 @@ CREATE TABLE resource_share_changes (
     role_after TEXT,
     ends_before INTEGER,
     ends_after INTEGER,
+    applied INTEGER NOT NULL CHECK (applied IN (0, 1)),
+    revision_after INTEGER,
     initiator TEXT NOT NULL,
     request TEXT NOT NULL,
     changed_at_ms INTEGER NOT NULL
