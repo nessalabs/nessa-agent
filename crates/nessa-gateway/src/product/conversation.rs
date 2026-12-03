@@ -10,7 +10,7 @@ use crate::conversation::application::{
     ConversationError, ConversationService, FailureRetry, ListedPermissionRule, ObservationPage,
     PermissionRuleCatalog, PreferenceUpdate, QuestionChoiceInput, ReadOpening, Reader,
     RequestedAgent, RequestedConversation, RuleCatalogError, RuleChange, RulePrincipal, SentFrom,
-    SharedUse, SubmissionMode, SubmittedFile, SubmittedImage, SubmittedMessage, SubmittedUpload,
+    SubmissionMode, SubmittedFile, SubmittedImage, SubmittedMessage, SubmittedUpload,
     UsageLimitPreferenceFacts, UsageLimitPreferenceGrant,
 };
 use base64::Engine as _;
@@ -757,19 +757,6 @@ async fn answer(
                 let params = target_params!(ConversationMessageParams);
                 let sender = session_caller(params.request_id.clone());
                 let actor = sender.actor()?;
-                let id = conversation_id(&params.conversation_id)?;
-                // A comment from someone a share admitted is saved and never
-                // passed to the agent; only a person a share lets use the
-                // chat speaks to it.
-                let speaks = match initiation.initiator() {
-                    Initiator::Shared(_) => matches!(
-                        service
-                            .command_standing(&id, &sender, SharedUse::Drive, Default::default(),)
-                            .await,
-                        Ok(CommandStanding::Shared { .. } | CommandStanding::Owner)
-                    ),
-                    Initiator::Owner | Initiator::Grant(_) | Initiator::Agent(_) => true,
-                };
                 let (note, state) = service
                     .leave_attributed_note(
                         conversation_id(&params.conversation_id)?,
@@ -778,11 +765,8 @@ async fn answer(
                         initiation.initiator().clone(),
                         params.text,
                         match params.delivery {
-                            ConversationMessageDelivery::NextTurn if speaks => {
-                                NoteDelivery::NextTurn
-                            }
-                            ConversationMessageDelivery::RecordOnly
-                            | ConversationMessageDelivery::NextTurn => NoteDelivery::RecordOnly,
+                            ConversationMessageDelivery::NextTurn => NoteDelivery::NextTurn,
+                            ConversationMessageDelivery::RecordOnly => NoteDelivery::RecordOnly,
                         },
                     )
                     .await?;

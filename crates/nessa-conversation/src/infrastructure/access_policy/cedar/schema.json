@@ -141,6 +141,10 @@
           "agentCredential": {
             "type": "String",
             "required": false
+          },
+          "memberNow": {
+            "type": "Boolean",
+            "required": false
           }
         },
         "additionalAttributes": false

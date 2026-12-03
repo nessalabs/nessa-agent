@@ -32,6 +32,16 @@ export const probes = [
   },
   {
     document: shares,
+    name: "Write a note after letting the guard go",
+    expectedRules: access,
+    mutate: (spec) =>
+      spec.replace(
+        `  /\\ guard' = TRUE /\\ noting' = TRUE\n`,
+        `  /\\ guard' = FALSE /\\ noting' = TRUE\n`,
+      ),
+  },
+  {
+    document: shares,
     name: "Send a read without asking again",
     expectedRules: access,
     mutate: (spec) =>

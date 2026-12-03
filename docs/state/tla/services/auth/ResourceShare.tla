@@ -32,10 +32,10 @@ MadeG == [on : {TRUE}, role : Roles, ends : {FALSE}, past : {FALSE}]
 Shares == {NoShare} \cup Made \cup [on : {TRUE}, role : Roles, ends : {TRUE}, past : {TRUE}]
 
 VARIABLES aIn, bInG, gLive, shareB, shareG, gHold,
-          turn, initiator, guard, asked,
+          turn, initiator, guard, asked, noting,
           accessBad, roleBad, shareBad, askBad, holdBad
 
-vars == <<aIn, bInG, gLive, shareB, shareG, gHold, turn, initiator, guard, asked,
+vars == <<aIn, bInG, gLive, shareB, shareG, gHold, turn, initiator, guard, asked, noting,
           accessBad, roleBad, shareBad, askBad, holdBad>>
 
 Covers(have, want) == have = "drive" \/ want = "read"
@@ -65,11 +65,12 @@ Init ==
   /\ aIn = TRUE /\ bInG = FALSE /\ gLive = TRUE
   /\ shareB = NoShare /\ shareG = NoShare /\ gHold = NoShare
   /\ turn = "off" /\ initiator = "b" /\ guard = FALSE /\ asked = "none"
+  /\ noting = FALSE
   /\ accessBad = FALSE /\ roleBad = FALSE /\ shareBad = FALSE
   /\ askBad = FALSE /\ holdBad = FALSE
 
 Rows == <<shareB, shareG, gHold>>
-Work == <<turn, initiator, guard, asked>>
+Work == <<turn, initiator, guard, asked, noting>>
 Flags == <<accessBad, roleBad, shareBad, askBad, holdBad>>
 
 \* A share write stops, in the same write and under the conversation's
@@ -105,7 +106,7 @@ ShareB(x, s) ==
   /\ ~guard /\ MayShare(x)
   /\ shareB' = s
   /\ shareBad' = (shareBad \/ ~InOwner(x))
-  /\ UNCHANGED <<aIn, bInG, gLive, shareG, gHold, initiator, guard,
+  /\ UNCHANGED <<aIn, bInG, gLive, shareG, gHold, initiator, guard, noting,
                  accessBad, roleBad, askBad, holdBad>>
   /\ Cut
 
@@ -123,20 +124,20 @@ WriteG ==
   /\ gHold # NoShare /\ ~guard
   /\ shareG' = gHold /\ gHold' = NoShare
   /\ holdBad' = (holdBad \/ ~gLive)
-  /\ UNCHANGED <<aIn, bInG, gLive, shareB, initiator, guard, accessBad, roleBad, shareBad, askBad>>
+  /\ UNCHANGED <<aIn, bInG, gLive, shareB, initiator, guard, noting, accessBad, roleBad, shareBad, askBad>>
   /\ Cut
 
 RevokeB(x) ==
   /\ ~guard /\ MayShare(x) /\ shareB.on /\ shareB' = NoShare
   /\ shareBad' = (shareBad \/ ~InOwner(x))
-  /\ UNCHANGED <<aIn, bInG, gLive, shareG, gHold, initiator, guard,
+  /\ UNCHANGED <<aIn, bInG, gLive, shareG, gHold, initiator, guard, noting,
                  accessBad, roleBad, askBad, holdBad>>
   /\ Cut
 
 RevokeG(x) ==
   /\ ~guard /\ MayShare(x) /\ shareG.on /\ shareG' = NoShare
   /\ shareBad' = (shareBad \/ ~InOwner(x))
-  /\ UNCHANGED <<aIn, bInG, gLive, shareB, gHold, initiator, guard,
+  /\ UNCHANGED <<aIn, bInG, gLive, shareB, gHold, initiator, guard, noting,
                  accessBad, roleBad, askBad, holdBad>>
   /\ Cut
 
@@ -152,7 +153,7 @@ StartTurnB ==
   /\ turn = "off" /\ Decide("drive")
   /\ turn' = "on" /\ initiator' = "b"
   /\ roleBad' = (roleBad \/ ~Truth("drive"))
-  /\ UNCHANGED <<aIn, bInG, gLive, shareB, shareG, gHold, guard, asked,
+  /\ UNCHANGED <<aIn, bInG, gLive, shareB, shareG, gHold, guard, asked, noting,
                  accessBad, shareBad, askBad, holdBad>>
 
 \* A call of B's turn takes the read guard and asks Cedar again. A refused
@@ -162,14 +163,14 @@ Check ==
   /\ IF Decide("drive")
        THEN guard' = TRUE /\ turn' = turn
        ELSE turn' = "off" /\ guard' = guard
-  /\ UNCHANGED <<aIn, bInG, gLive, Rows, initiator, asked, Flags>>
+  /\ UNCHANGED <<aIn, bInG, gLive, Rows, initiator, asked, noting, Flags>>
 
 \* The call starts under the guard, then lets it go.
 Start ==
-  /\ guard
+  /\ guard /\ ~noting
   /\ accessBad' = (accessBad \/ ~Truth("drive"))
   /\ guard' = FALSE
-  /\ UNCHANGED <<aIn, bInG, gLive, Rows, turn, initiator, asked,
+  /\ UNCHANGED <<aIn, bInG, gLive, Rows, turn, initiator, asked, noting,
                  roleBad, shareBad, askBad, holdBad>>
 
 \* The turn asks a question. It goes to the person who started the turn,
@@ -180,7 +181,7 @@ Ask ==
   /\ turn = "on" /\ ~guard /\ asked = "none"
   /\ asked' = AskTarget
   /\ askBad' = (askBad \/ AskTarget # initiator)
-  /\ UNCHANGED <<aIn, bInG, gLive, Rows, turn, initiator, guard,
+  /\ UNCHANGED <<aIn, bInG, gLive, Rows, turn, initiator, guard, noting,
                  accessBad, roleBad, shareBad, holdBad>>
 
 \* B answers. Answering uses the channel, so Cedar is asked again.
@@ -189,7 +190,7 @@ Answer ==
   /\ Decide("drive")
   /\ asked' = "none"
   /\ accessBad' = (accessBad \/ ~Truth("drive"))
-  /\ UNCHANGED <<aIn, bInG, gLive, Rows, turn, initiator, guard,
+  /\ UNCHANGED <<aIn, bInG, gLive, Rows, turn, initiator, guard, noting,
                  roleBad, shareBad, askBad, holdBad>>
 
 \* What nothing lets B use any more is settled in one pass, woken by the end
@@ -202,12 +203,28 @@ Settle ==
      \/ asked = "b"
   /\ turn' = IF initiator = "b" THEN "off" ELSE turn
   /\ asked' = IF asked = "b" THEN "none" ELSE asked
-  /\ UNCHANGED <<aIn, bInG, gLive, Rows, initiator, guard, Flags>>
+  /\ UNCHANGED <<aIn, bInG, gLive, Rows, initiator, guard, noting, Flags>>
 
 \* A turn ends. Its open question does not end with it.
 EndTurn ==
   /\ turn # "off" /\ ~guard /\ turn' = "off"
-  /\ UNCHANGED <<aIn, bInG, gLive, Rows, initiator, guard, asked, Flags>>
+  /\ UNCHANGED <<aIn, bInG, gLive, Rows, initiator, guard, asked, noting, Flags>>
+
+\* B leaves a note, in two steps as the code does it: `NoteCheck` takes the
+\* grant store's read guard and asks Cedar; `NoteWrite` writes the note and
+\* lets the guard go. A revoke waits for the guard, so it lands before the
+\* check or after the note, never between them.
+NoteCheck ==
+  /\ ~guard /\ Decide("comment")
+  /\ guard' = TRUE /\ noting' = TRUE
+  /\ UNCHANGED <<aIn, bInG, gLive, Rows, turn, initiator, asked, Flags>>
+
+NoteWrite ==
+  /\ noting
+  /\ accessBad' = (accessBad \/ ~Truth("comment"))
+  /\ guard' = FALSE /\ noting' = FALSE
+  /\ UNCHANGED <<aIn, bInG, gLive, Rows, turn, initiator, asked,
+                 roleBad, shareBad, askBad, holdBad>>
 
 \* B reads: a read, a list row or a stream page. Each asks Cedar again before
 \* it is sent; a stream whose next page would be refused ends (the route
@@ -230,7 +247,7 @@ Next ==
           \/ \E s \in Made : ShareB(x, s)
           \/ \E s \in MadeG : HoldG(x, s)
      \/ StartTurnB \/ Check \/ Start \/ Ask \/ Answer \/ Settle \/ EndTurn
-     \/ Read
+     \/ NoteCheck \/ NoteWrite \/ Read
 
 Spec == Init /\ [][Next]_vars
 
@@ -238,7 +255,7 @@ TypeOK ==
   /\ aIn \in BOOLEAN /\ bInG \in BOOLEAN /\ gLive \in BOOLEAN
   /\ shareB \in Shares /\ shareG \in Shares /\ gHold \in {NoShare} \cup Made
   /\ turn \in {"off", "on"} /\ initiator \in {"a", "b"} /\ asked \in {"none", "a", "b"}
-  /\ guard \in BOOLEAN
+  /\ guard \in BOOLEAN /\ noting \in BOOLEAN
   /\ accessBad \in BOOLEAN /\ roleBad \in BOOLEAN /\ shareBad \in BOOLEAN
   /\ askBad \in BOOLEAN /\ holdBad \in BOOLEAN
 

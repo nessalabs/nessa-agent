@@ -12,6 +12,8 @@ use nessa_auth::application::ports::AccessError;
 use nessa_auth::application::resource_shares::SharedKind;
 use nessa_auth::application::resource_shares::{ShareRole, ShareRow, ShareRows, SharedResource};
 use nessa_auth::domain::{OrganizationId, OwnerRef, PrincipalId};
+use nessa_sdk::application::agent_execution::sessions::NoteDelivery;
+use nessa_sdk::domain::agent_execution::executions::{Initiator, SharedInitiator};
 use std::sync::atomic::Ordering;
 
 struct SharedWithKai;
@@ -332,5 +334,95 @@ async fn an_owner_stops_a_share_that_names_them_but_never_grants_one() {
         ShareAnswer::Done(_)
     ));
     assert_eq!(shares.0.load(Ordering::SeqCst), 1);
+    service.shutdown().await.unwrap();
+}
+
+/// The role a share names kai in, changed while the test runs; `None` is no
+/// share at all.
+struct KaiShare(std::sync::Mutex<Option<ShareRole>>);
+
+impl ShareRows for KaiShare {
+    fn reaching(
+        &self,
+        _: &OrganizationId,
+        _: SharedResource<'_>,
+    ) -> Result<Vec<ShareRow>, AccessError> {
+        Ok(self
+            .0
+            .lock()
+            .unwrap()
+            .map(|role| ShareRow {
+                subject: OwnerRef::Person(PrincipalId::new("kai").unwrap()),
+                role,
+                ends_at_ms: None,
+            })
+            .into_iter()
+            .collect())
+    }
+}
+
+async fn kai_notes(
+    service: &ConversationService,
+    id: &ConversationId,
+    request: &str,
+) -> Result<NoteDelivery, ConversationError> {
+    let kai = as_person("kai", request);
+    service
+        .leave_attributed_note(
+            id.clone(),
+            as_person("person", request),
+            kai.actor().unwrap(),
+            Initiator::Shared(SharedInitiator::new("kai").unwrap()),
+            format!("note {request}"),
+            NoteDelivery::NextTurn,
+        )
+        .await
+        .map(|(note, _)| note.delivery)
+}
+
+/// A sharee's note is checked and written under the share guard: a comment
+/// share leaves one that the agent never reads, a revoke waited out refuses
+/// the next, and none is written while a share write holds the guard.
+#[tokio::test]
+async fn a_sharees_note_is_checked_and_written_under_the_share_guard() {
+    let rows = Arc::new(KaiShare(std::sync::Mutex::new(Some(ShareRole::Comment))));
+    let policy = CedarConversationAccessPolicy::new()
+        .unwrap()
+        .with_groups(Arc::new(Members))
+        .with_shares(rows.clone());
+    let (service, _) = fixture_with_policy(Arc::new(policy));
+    let id = ConversationId::new(&uuid::Uuid::from_u128(85).to_string()).unwrap();
+    service
+        .create(
+            id.clone(),
+            as_person("person", "create"),
+            RequestedConversation::default(),
+        )
+        .await
+        .unwrap();
+
+    assert_eq!(
+        kai_notes(&service, &id, "n1").await.unwrap(),
+        NoteDelivery::RecordOnly,
+        "a comment share's note is saved and never passed to the agent"
+    );
+
+    let writing = Arc::clone(&service.inner.share_guard).write_owned().await;
+    let waiting = {
+        let service = service.clone();
+        let id = id.clone();
+        tokio::spawn(async move { kai_notes(&service, &id, "n2").await })
+    };
+    tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+    assert!(
+        !waiting.is_finished(),
+        "a note was written during a share write"
+    );
+    *rows.0.lock().unwrap() = None;
+    drop(writing);
+    assert!(matches!(
+        waiting.await.unwrap(),
+        Err(ConversationError::Revoked)
+    ));
     service.shutdown().await.unwrap();
 }

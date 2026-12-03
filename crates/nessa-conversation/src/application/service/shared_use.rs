@@ -35,6 +35,7 @@ use nessa_protocol::conversation::domain::ConversationId;
 use nessa_sdk::application::agent_execution::agents::AttachmentPhase;
 use nessa_sdk::application::agent_execution::permissions::ActionContext;
 use nessa_sdk::application::agent_execution::providers::ApprovalMode as ProviderApprovalMode;
+use nessa_sdk::application::agent_execution::sessions::NoteDelivery;
 use nessa_sdk::domain::agent_execution::executions::{
     ExecutionId, Initiation, Initiator, InvocationStage, SharedInitiator,
 };
@@ -267,6 +268,54 @@ impl ConversationService {
             .ok_or(ConversationError::NotFound)?;
         let person = PrincipalId::new(person).map_err(|_| ConversationError::InvalidInput)?;
         self.shares_allow(&record, &person, SharedUse::Drive, RequestShape::default())
+    }
+
+    /// Where a note from `author` goes, decided under the registry and the
+    /// share guard; the returned hold keeps both still until the note is
+    /// written, so a revoke lands before the check or after the note. A
+    /// person a share admitted leaves one only while a share still lets them
+    /// comment, and it reaches the agent only while one lets them use the
+    /// chat; anyone else's note goes as asked.
+    ///
+    /// # Errors
+    /// `Revoked` when no share lets the person comment any more.
+    pub(super) async fn shared_note(
+        &self,
+        id: &ConversationId,
+        author: &Initiator,
+        delivery: NoteDelivery,
+    ) -> Result<(Option<SharedSteady>, NoteDelivery), ConversationError> {
+        let Initiator::Shared(person) = author else {
+            return Ok((None, delivery));
+        };
+        let steady = self.shared_steady().await?;
+        let record = load_conversation(self.inner.metadata.as_ref(), id)
+            .await?
+            .ok_or(ConversationError::NotFound)?;
+        let person =
+            PrincipalId::new(person.person()).map_err(|_| ConversationError::InvalidInput)?;
+        if !self.shares_allow(
+            &record,
+            &person,
+            SharedUse::Comment,
+            RequestShape::default(),
+        )? {
+            return Err(ConversationError::Revoked);
+        }
+        let delivery = match delivery {
+            NoteDelivery::NextTurn
+                if !self.shares_allow(
+                    &record,
+                    &person,
+                    SharedUse::Drive,
+                    RequestShape::default(),
+                )? =>
+            {
+                NoteDelivery::RecordOnly
+            }
+            delivery => delivery,
+        };
+        Ok((Some(steady), delivery))
     }
 
     /// Whether a shared person's turn may be admitted on `live`: only where

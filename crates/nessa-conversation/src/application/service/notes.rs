@@ -139,6 +139,7 @@ impl ConversationService {
         let text = NoteText::new(text).map_err(|_| ConversationError::InvalidInput)?;
         let _admission = self.admit().await?;
         let live = self.resolve(&id, &access).await?;
+        let (_steady, delivery) = self.shared_note(&id, &author, delivery).await?;
         let manager = live.agent.session_manager();
         let record = manager
             .record_note(NoteRequest {

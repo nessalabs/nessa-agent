@@ -10,7 +10,7 @@ use crate::application::agent_execution::sessions::{
     SessionSnapshot,
 };
 use crate::domain::agent_execution::{
-    executions::{AgentSource, ExecutionId, GrantInitiator, QueueOrderChange},
+    executions::{AgentSource, ExecutionId, GrantInitiator, QueueOrderChange, SharedInitiator},
     leases::LeaseId,
     permissions::PermissionOption,
     prompts::{
@@ -102,6 +102,7 @@ pub(super) enum Shape {
     Initiation,
     Initiator,
     Grant,
+    Shared,
     Agent,
     Event,
     Update,
@@ -161,6 +162,7 @@ impl Shape {
             | Self::Initiation
             | Self::Initiator
             | Self::Grant
+            | Self::Shared
             | Self::Agent => KEY_BYTES,
             Self::GroupCheckpoint | Self::SaveIdentity | Self::FixedBytes(_) | Self::Number => 0,
             _ => LARGE_STRING,
@@ -279,9 +281,11 @@ impl Shape {
             (Initiation, "initiator") => Initiator,
             (Initiation, "tools") => Text(KEY_BYTES),
             (Initiator, "Grant") => Grant,
+            (Initiator, "Shared") => Shared,
             (Initiator, "Agent") => Agent,
             (Grant, "grant") => Text(GrantInitiator::MAX_GRANT_BYTES),
             (Grant, "policy_revision") => Number,
+            (Shared, "person") => Text(SharedInitiator::MAX_PERSON_BYTES),
             (Agent, "conversation") => Text(AgentSource::MAX_CONVERSATION_BYTES),
             (Agent, "execution") => Text(ExecutionId::MAX_BYTES),
             (_, "projection") => FinalizedComponents,
@@ -435,7 +439,8 @@ impl Shape {
             AuthenticationError => key == "diagnostic",
             FailedAcknowledgement => matches!(key, "audit" | "storage"),
             Initiation => matches!(key, "initiator" | "tools"),
-            Initiator => matches!(key, "Grant" | "Agent"),
+            Initiator => matches!(key, "Grant" | "Shared" | "Agent"),
+            Shared => key == "person",
             Grant => matches!(key, "grant" | "policy_revision"),
             Agent => matches!(key, "conversation" | "execution"),
             StorageError => matches!(

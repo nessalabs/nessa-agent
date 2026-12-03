@@ -195,3 +195,10 @@ when {
     resource.askedOf == principal.id &&
     (if context.share has endsAtMs then context.nowMs < context.share.endsAtMs else true)
 };
+
+// A share reaches only an active member of the organization: someone whose
+// membership ended, or who is denied, holds no share, not even one naming
+// them. The registry's answer is read when the request is asked.
+@id("share.member_only")
+forbid (principal, action, resource)
+when { context has share && !(context has memberNow && context.memberNow) };

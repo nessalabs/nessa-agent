@@ -196,9 +196,9 @@ impl CedarConversationAccessPolicy {
     }
 
     /// Whether the person asking is an active member of their organization
-    /// now, as the registry answers. A share reaches only a member: someone
-    /// whose membership ended holds no share, not even one naming them
-    /// directly. With no registry bound, nobody is known to be one.
+    /// now, as the registry answers: a fact Cedar reads (`memberNow`), which
+    /// `share.member_only` holds every share to. With no registry bound,
+    /// nobody is known to be one.
     fn member_now(&self, ask: &AccessAsk<'_>) -> Result<bool, Unavailable> {
         let (organization, principal) = match ask.subject {
             AccessSubject::AgentTurn {
@@ -242,13 +242,16 @@ impl CedarConversationAccessPolicy {
         let rows = shares
             .reaching(organization, SharedResource { kind, id: &id })
             .map_err(|error| Unavailable::at("the share rows", format!("{error:?}")))?;
-        if rows.is_empty() || !self.member_now(ask)? {
+        if rows.is_empty() {
             return Ok(first);
         }
-        let now_ms = now_ms()?;
-        let billing = self.billing(ask)?;
+        let facts = ShareFacts {
+            now_ms: now_ms()?,
+            billing: self.billing(ask)?,
+            member: self.member_now(ask)?,
+        };
         for row in &rows {
-            let decision = self.decide_with(ask, &rows, Some((row, now_ms, billing)))?;
+            let decision = self.decide_with(ask, &rows, Some((row, facts)))?;
             if matches!(decision, AccessDecision::Allow { .. }) {
                 return Ok(decision);
             }
@@ -260,7 +263,7 @@ impl CedarConversationAccessPolicy {
         &self,
         ask: &AccessAsk<'_>,
         rows: &[ShareRow],
-        share: Option<(&ShareRow, i64, Option<&'static str>)>,
+        share: Option<(&ShareRow, ShareFacts)>,
     ) -> Result<AccessDecision, Unavailable> {
         let groups = match ask.subject {
             AccessSubject::AgentTurn {
@@ -630,17 +633,34 @@ fn share_target(target: &ShareTarget<'_>) -> Result<RestrictedExpression, Unavai
     ])
 }
 
+/// What is read once for every share row a request is asked under: the
+/// clock, what the chat's agent runs on, and whether the person is an
+/// active member.
+#[derive(Clone, Copy)]
+struct ShareFacts {
+    now_ms: i64,
+    billing: Option<&'static str>,
+    member: bool,
+}
+
 /// The schema's `Ask` context: the capabilities held, the request's shape,
 /// and a share's target, each only as present.
 fn context(
     ask: &AccessAsk<'_>,
-    share: Option<(&ShareRow, i64, Option<&'static str>)>,
+    share: Option<(&ShareRow, ShareFacts)>,
 ) -> Result<Vec<(String, RestrictedExpression)>, Unavailable> {
     let mut pairs = vec![("request".to_owned(), request_shape(&ask.request)?)];
-    if let Some((row, now_ms, billing)) = share {
+    if let Some((row, facts)) = share {
         pairs.push(("share".to_owned(), share_fact(row)?));
-        pairs.push(("nowMs".to_owned(), RestrictedExpression::new_long(now_ms)));
-        if let Some(billing) = billing {
+        pairs.push((
+            "nowMs".to_owned(),
+            RestrictedExpression::new_long(facts.now_ms),
+        ));
+        pairs.push((
+            "memberNow".to_owned(),
+            RestrictedExpression::new_bool(facts.member),
+        ));
+        if let Some(billing) = facts.billing {
             pairs.push(("agentCredential".to_owned(), string(billing)));
         }
     }
