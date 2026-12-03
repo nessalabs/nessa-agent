@@ -159,10 +159,12 @@ jobs:
             echo "Tag the commit you mean to release first; a branch of that name is not a tag."
             exit 1
           fi
-          printf 'tag=%s\n' "$TAG" >> "$GITHUB_OUTPUT"
-          printf 'sha=%s\n' "$sha" >> "$GITHUB_OUTPUT"
-          printf 'tagged=%s\n' "$tagged" >> "$GITHUB_OUTPUT"
-          printf 'build=true\n' >> "$GITHUB_OUTPUT"
+          {
+            printf 'tag=%s\n' "$TAG"
+            printf 'sha=%s\n' "$sha"
+            printf 'tagged=%s\n' "$tagged"
+            printf 'build=true\n'
+          } >> "$GITHUB_OUTPUT"
           echo "${TAG} builds ${sha} (tag exists: ${tagged})"
       - if: steps.resolve.outputs.build == 'true'
         uses: actions/checkout@v4
