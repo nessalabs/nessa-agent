@@ -138,6 +138,23 @@ fn write_new(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
     result
 }
 
+const STALE_UPLOAD: std::time::Duration = std::time::Duration::from_secs(24 * 60 * 60);
+
+fn remove_stale_uploads(uploads: &Path) -> std::io::Result<()> {
+    let now = nessa_timer::clock::wall_now();
+    for entry in fs::read_dir(uploads)? {
+        let entry = entry?;
+        let modified = entry.metadata()?.modified()?;
+        if now
+            .duration_since(modified)
+            .is_ok_and(|age| age >= STALE_UPLOAD)
+        {
+            remove_tree(&entry.path())?;
+        }
+    }
+    Ok(())
+}
+
 fn stamped(record: &Value) -> Result<Vec<u8>, HostFailure> {
     let mut stamped = record.clone();
     if let Some(fields) = stamped.as_object_mut() {
@@ -323,9 +340,10 @@ impl HostDisk for FileHostDisk {
             if name.starts_with(".stage-")
                 || name.starts_with(".copy-")
                 || name.starts_with(".current-")
-                || name.starts_with("uploads")
             {
                 remove_tree(&entry.path())?;
+            } else if name == "uploads" {
+                remove_stale_uploads(&entry.path())?;
             }
         }
         Ok(sync_dir(&self.paths.root)?)
@@ -397,6 +415,7 @@ impl HostDisk for FileHostDisk {
         remove_synced(&self.paths.versions())?;
         remove_synced(&self.paths.state())?;
         self.remove_leftovers()?;
+        remove_tree(&self.paths.root.join("uploads"))?;
         for entry in fs::read_dir(&self.paths.root)? {
             let entry = entry?;
             let name = entry.file_name();
@@ -425,6 +444,20 @@ impl HostDisk for FileHostDisk {
             }
             Err(_) => Err(LockRefusal::Failed),
         }
+    }
+
+    fn host_locked(&self) -> Result<bool, HostFailure> {
+        use std::os::unix::fs::MetadataExt;
+        let metadata = match fs::metadata(self.paths.root.join("host.lock")) {
+            Ok(metadata) => metadata,
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(false),
+            Err(error) => return Err(error.into()),
+        };
+        Ok(held_in_proc_locks(
+            &fs::read_to_string("/proc/locks")?,
+            metadata.dev(),
+            metadata.ino(),
+        ))
     }
 
     fn lock_namespace(&self, create: bool) -> Result<Box<dyn Held>, LockRefusal> {
@@ -538,5 +571,59 @@ impl StateFile {
             previous: parse(self.previous)?,
             pending: parse(self.pending)?,
         })
+    }
+}
+
+fn held_in_proc_locks(locks: &str, device: u64, inode: u64) -> bool {
+    let major = ((device >> 8) & 0xfff) | ((device >> 32) & !0xfff);
+    let minor = (device & 0xff) | ((device >> 12) & !0xff);
+    locks.lines().any(|line| {
+        let words: Vec<&str> = line.split_whitespace().collect();
+        if words.get(1) == Some(&"->") || words.get(1) != Some(&"FLOCK") {
+            return false;
+        }
+        let Some(file) = words.get(5) else {
+            return false;
+        };
+        let mut parts = file.split(':');
+        let (Some(maj), Some(min), Some(ino)) = (parts.next(), parts.next(), parts.next()) else {
+            return false;
+        };
+        u64::from_str_radix(maj, 16) == Ok(major)
+            && u64::from_str_radix(min, 16) == Ok(minor)
+            && ino.parse::<u64>() == Ok(inode)
+    })
+}
+
+#[cfg(test)]
+mod proc_locks_tests {
+    use super::held_in_proc_locks;
+
+    #[test]
+    fn a_flock_on_the_file_is_held_and_others_are_not() {
+        let device = (8u64 << 8) | 2;
+        let locks = "1: POSIX  ADVISORY  WRITE 9 08:02:77 0 EOF\n\
+                     2: FLOCK  ADVISORY  WRITE 10 08:02:1311 0 EOF\n\
+                     2: -> FLOCK  ADVISORY  WRITE 11 08:02:99 0 EOF\n";
+        assert!(held_in_proc_locks(locks, device, 1311));
+        assert!(!held_in_proc_locks(locks, device, 77));
+        assert!(!held_in_proc_locks(locks, device, 99));
+        assert!(!held_in_proc_locks(locks, (8u64 << 8) | 3, 1311));
+    }
+
+    #[test]
+    fn a_lock_this_process_takes_shows_in_proc_locks() {
+        use fs2::FileExt;
+        use std::os::unix::fs::MetadataExt;
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("host.lock");
+        let file = std::fs::File::create(&path).unwrap();
+        let metadata = std::fs::metadata(&path).unwrap();
+        let read = || std::fs::read_to_string("/proc/locks").unwrap();
+        assert!(!held_in_proc_locks(&read(), metadata.dev(), metadata.ino()));
+        file.lock_exclusive().unwrap();
+        assert!(held_in_proc_locks(&read(), metadata.dev(), metadata.ino()));
+        file.unlock().unwrap();
+        assert!(!held_in_proc_locks(&read(), metadata.dev(), metadata.ino()));
     }
 }

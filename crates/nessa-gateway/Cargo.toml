@@ -30,6 +30,7 @@ nessa-peer-gateways = { path = "../nessa-peer-gateways" }
 nessa-mcp-authorization = { path = "../nessa-mcp-authorization" }
 nessa-webhooks = { path = "../nessa-webhooks" }
 nessa-device-pairing = { path = "../nessa-device-pairing" }
+nessa-ssh-forward = { path = "../nessa-ssh-forward" }
 nessa-backup = { path = "../nessa-backup" }
 nessa-conversation = { path = "../nessa-conversation" }
 nessa-changes = { path = "../nessa-changes" }

@@ -56,6 +56,7 @@ nessa-projection = { path = "../nessa-projection" }
 # A peer gateway dials another gateway as a client (ADR 483, amended for slice
 # H of ADR 252). Without the example's command line.
 nessa-client-core = { path = "../nessa-client-core", default-features = false }
+nessa-ssh-forward = { path = "../nessa-ssh-forward" }
 nessa-sdk = { path = "../nessa-sdk" }
 nessa-sync = { workspace = true }
 nessa-images = { path = "../nessa-images" }

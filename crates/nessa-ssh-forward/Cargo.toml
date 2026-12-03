@@ -1,0 +1,18 @@
+[package]
+name = "nessa-ssh-forward"
+version.workspace = true
+edition.workspace = true
+rust-version = "1.89"
+publish = false
+description = "One private ssh master per SSH host: its socket names, its argv, how its exit is read, and the listener that joins connections to its forward."
+
+[dependencies]
+nessa-timer = { path = "../nessa-timer", default-features = false }
+sha2 = "0.10"
+hex = "0.4"
+
+[dev-dependencies]
+tempfile = "3"
+
+[lints]
+workspace = true

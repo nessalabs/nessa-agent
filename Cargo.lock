@@ -4041,6 +4041,7 @@ dependencies = [
  "nessa-projection",
  "nessa-protocol",
  "nessa-sdk",
+ "nessa-ssh-forward",
  "nessa-sync",
  "nessa-timer",
  "nessa-types",
@@ -4305,6 +4306,7 @@ dependencies = [
  "nessa-projection",
  "nessa-protocol",
  "nessa-sdk",
+ "nessa-ssh-forward",
  "nessa-sync",
  "nessa-telemetry",
  "nessa-timer",
@@ -4327,6 +4329,16 @@ dependencies = [
  "uuid",
  "workspace_sdk",
  "zeroize",
+]
+
+[[package]]
+name = "nessa-ssh-forward"
+version = "0.1.0"
+dependencies = [
+ "hex",
+ "nessa-timer",
+ "sha2",
+ "tempfile",
 ]
 
 [[package]]

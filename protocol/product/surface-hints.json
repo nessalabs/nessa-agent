@@ -71,6 +71,14 @@
     "readOnly": false,
     "destructive": false
   },
+  "remote.list": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "remote.remove": {
+    "readOnly": false,
+    "destructive": true
+  },
   "conversation.create": {
     "readOnly": false,
     "destructive": false

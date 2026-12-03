@@ -1,6 +1,8 @@
-use crate::cli::application::Gateway;
+use crate::cli::application::{Gateway, GatewayCallError};
 use crate::cli::infrastructure::LocalGateway;
-use crate::host_install::application::{HostFailure, IssuedCredential, Pause, RunningGateway};
+use crate::host_install::application::{
+    HostFailure, IssuedCredential, Pause, Revoked, RunningGateway,
+};
 use crate::host_install::domain::VersionName;
 use crate::server::listen_record::{self, ListenRecord};
 use serde_json::{json, Value};
@@ -146,13 +148,18 @@ impl RunningGateway for LocalRunningGateway {
         &self,
         record: &ListenRecord,
         credential_id: &str,
-    ) -> Result<(), HostFailure> {
-        self.call(
-            record,
+    ) -> Result<Revoked, HostFailure> {
+        let answer = self.session(record)?.call(
             "credential.revoke",
             json!({"requestId": uuid::Uuid::new_v4().to_string(), "credentialId": credential_id}),
-        )
-        .map(drop)
+        );
+        match answer {
+            Ok(_) => Ok(Revoked::Revoked),
+            Err(GatewayCallError::Refused { code }) if code == "credential_not_found" => {
+                Ok(Revoked::NeverIssued)
+            }
+            Err(error) => Err(HostFailure(format!("credential.revoke: {error:?}"))),
+        }
     }
 
     fn client_credentials(

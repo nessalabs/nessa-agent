@@ -214,6 +214,10 @@ as described above; unknown names are absent and retain Requests/Ordinary refusa
 | `peer.forget` | `peers` | Ordinary | Requests | Manifest |
 | `peer.relay` | `peers` | Ordinary | Requests | Manifest |
 | `peer.follow` | `peers` | Ordinary | Requests | Manifest |
+| `remote.list` | `remote` | Ordinary | Requests | Manifest |
+| `remote.add` | `remote` | Ordinary | Requests | Manifest |
+| `remote.remove` | `remote` | Ordinary | Requests | Manifest |
+| `remote.credential` | `remote` | Ordinary | Requests | Manifest |
 | `channel.create` | `channel` | Ordinary | Requests | Request(CatalogueWrite) |
 | `channel.list` | `channel` | Ordinary | Requests | Request(CatalogueWrite) |
 | `channel.setHome` | `channel` | Ordinary | Requests | Request(CatalogueWrite) |

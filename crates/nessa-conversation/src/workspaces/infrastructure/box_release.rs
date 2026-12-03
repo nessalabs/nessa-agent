@@ -114,10 +114,28 @@ struct HostBundle {
     sha256: String,
     #[allow(dead_code)]
     size: u64,
-    #[allow(dead_code)]
     glibc: String,
     #[allow(dead_code)]
     libraries: Vec<String>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct HostRelease {
+    pub version: String,
+    pub file: String,
+    pub sha256: String,
+    pub glibc: String,
+    pub url: String,
+}
+
+pub fn release_identity() -> (String, String) {
+    let config: ReleaseConfig =
+        serde_json::from_str(RELEASE_CONFIG).expect("tauri.conf.json parses");
+    (config.version, config.plugins.updater.pubkey)
+}
+
+pub fn host_manifest_url(version: Option<&str>, name: &str) -> String {
+    manifest_url(version, name)
 }
 
 fn refused(why: impl Into<String>) -> CloudBoxError {
@@ -135,12 +153,24 @@ fn is_sha256(value: &str) -> bool {
 /// `public_key` (both base64 minisign files, as Tauri writes them) and it
 /// names a Linux bundle and `version`, or any version when `version` is
 /// `None` (a build with no release of its own takes the latest one).
-fn checked_release(
+pub fn checked_host_release(
     version: Option<&str>,
     public_key: &str,
     manifest: &[u8],
     signature: &str,
-) -> Result<BoxRelease, CloudBoxError> {
+) -> Result<HostRelease, String> {
+    verified_bundle(version, public_key, manifest, signature).map_err(|error| match error {
+        CloudBoxError::BootstrapFailed(why) => why,
+        other => other.to_string(),
+    })
+}
+
+fn verified_bundle(
+    version: Option<&str>,
+    public_key: &str,
+    manifest: &[u8],
+    signature: &str,
+) -> Result<HostRelease, CloudBoxError> {
     use base64::Engine as _;
     let text = |encoded: &str, what: &str| {
         base64::engine::general_purpose::STANDARD
@@ -170,6 +200,22 @@ fn checked_release(
         .get(TARGET)
         .filter(|bundle| is_sha256(&bundle.sha256))
         .ok_or_else(|| refused(format!("the release has no {TARGET} bundle")))?;
+    Ok(HostRelease {
+        version: version.to_owned(),
+        file: bundle.file.clone(),
+        sha256: bundle.sha256.clone(),
+        glibc: bundle.glibc.clone(),
+        url: format!("{RELEASES}/v{version}/{}", bundle.file),
+    })
+}
+
+fn checked_release(
+    version: Option<&str>,
+    public_key: &str,
+    manifest: &[u8],
+    signature: &str,
+) -> Result<BoxRelease, CloudBoxError> {
+    let bundle = verified_bundle(version, public_key, manifest, signature)?;
     let pins: TunnelPins = serde_json::from_str(TUNNEL_PINS).expect("tunnel pins parse");
     let tunnel = pins
         .builds
@@ -181,9 +227,9 @@ fn checked_release(
         })
         .expect("a linux x86_64 cloudflared is pinned");
     Ok(BoxRelease {
-        version: version.to_owned(),
-        bundle_url: format!("{RELEASES}/v{version}/{}", bundle.file),
-        bundle_sha256: bundle.sha256.clone(),
+        version: bundle.version,
+        bundle_url: bundle.url,
+        bundle_sha256: bundle.sha256,
         cloudflared_url: tunnel.url,
         cloudflared_sha256: tunnel.program_digest,
     })
