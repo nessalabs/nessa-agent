@@ -66,7 +66,7 @@ wait_seconds="${NESSA_BOOTSTRAP_WAIT_SECONDS:-90}"
 # directory named for the stage inside it otherwise.
 namespace="${NESSA_DATA_DIR}"
 [[ "${NESSA_STAGE}" == prod ]] || namespace="${NESSA_DATA_DIR}/${NESSA_STAGE}"
-owner_token="${namespace}/owner.token"
+owner_token="${namespace}/auth/surfaces/nessa-cli.token"
 desktop_token="${namespace}/auth/surfaces/nessa-panel.token"
 passphrase="${box}/vault-passphrase"
 
