@@ -21,14 +21,15 @@ model:
 modelCheck:
   sourceRevision: "008dc5a7ca8a7cee4c8d0fc8c9c230ed6e3801e8"
   checker: tlc-1.7.4
-  date: 2026-12-03T09:32:07.428Z
+  date: 2026-12-03T09:44:58.002Z
   config: tla/services/tooling/DemoRun.cfg
-  modelDigest: 3e59ec52d07abf720cd47f7aada65225696fbf4036034a6456e94e60ad998e37
-  states: 17
+  modelDigest: 8867fc909e3c0ca818fac257f31b69b9b4fffea0d23de2bc31328319d6720e99
+  states: 27
   held:
     - TypeOK
     - LinkOnlyWhenWhole
     - ServingIsWhole
+    - AskedNeverRuns
     - StoppedLeavesNothing
   broke: []
   unchecked: []
@@ -46,38 +47,45 @@ The plan (`lib/demo-plan.mjs`) is pure: a size (`small`, `medium`,
 one long chat. Each prompt names one kind of demo turn (code, tool runs, a
 diff, a plan, an essay with a table, a mix, a short answer), and the
 scripted agent's `demo` scenario answers each kind. The long chat is capped
-at 1024 turns, the most a session keeps.
+at 1024 turns, the most a session keeps (`MAX_INVOCATIONS` in the SDK's
+session storage; `demo-plan.test.mjs` reads it from there).
 
 ## One run
 
 ```mermaid
 stateDiagram-v2
     [*] --> Starting: temporary folder made, Ctrl-C handler installed
+    Starting --> Starting: Ctrl-C / remembered, the start finishes first
     Starting --> Seeding: gateway up, window built
-    Starting --> Stopping: gateway fails to start, or Ctrl-C
+    Starting --> Stopping: gateway fails to start, or up after a Ctrl-C
     Seeding --> Seeding: a chat's turns all complete
     Seeding --> Serving: every chat seeded / sign-in link printed
     Seeding --> Stopping: a turn ends other than completed, or Ctrl-C
     Serving --> Serving: Enter / new sign-in link
     Serving --> Stopping: Ctrl-C
-    Stopping --> [*]: gateway closed, folder removed
+    Stopping --> Stopping: another Ctrl-C, SIGTERM or SIGHUP / ignored
+    Stopping --> [*]: gateway closed (SIGKILL after its grace), folders removed
 ```
 
 ## Rules the model checks
 
 [`DemoRun.tla`](../../tla/services/tooling/DemoRun.tla) lets the start fail,
-any turn fail, and an interrupt come at any phase.
+any turn fail, and Ctrl-C, SIGTERM or SIGHUP come at any phase, again while
+stopping. The signal handlers stay installed until cleanup has finished, so
+a second Ctrl-C cannot cut the cleanup short.
 
 | Rule | Meaning |
 |---|---|
 | `LinkOnlyWhenWhole` | A sign-in link is printed only after every chat is seeded. |
 | `ServingIsWhole` | Serving means the gateway is up and every chat is seeded. |
+| `AskedNeverRuns` | After a Ctrl-C nothing seeds or serves, even one that came while the gateway was starting. |
 | `StoppedLeavesNothing` | Once stopped, no gateway runs and the temporary folder is gone, however the run ended. |
 
 | Control | Breaks |
 |---|---|
 | Serve before every chat is seeded | `LinkOnlyWhenWhole`, `ServingIsWhole` |
-| An interrupt while seeding exits without stopping the gateway | `StoppedLeavesNothing` |
+| A second Ctrl-C while stopping exits at once | `StoppedLeavesNothing` |
+| A Ctrl-C while starting is forgotten once the gateway is up | `AskedNeverRuns` |
 | Stopping keeps the temporary folder | `StoppedLeavesNothing` |
 
 The controls are in

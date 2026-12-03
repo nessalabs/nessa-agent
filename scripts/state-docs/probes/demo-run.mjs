@@ -19,13 +19,24 @@ export const probes = [
   },
   {
     document: "tooling-demo-run",
-    name: "An interrupt while seeding exits without stopping the gateway",
+    name: "A second Ctrl-C while stopping exits at once",
     expectedRules: ["StoppedLeavesNothing"],
     mutate: (spec) =>
       replaceExactlyOnce(
         spec,
-        'Interrupt == phase \\in {"starting", "seeding", "serving"} /\\ phase\' = "stopping"',
-        'Interrupt == phase \\in {"starting", "seeding", "serving"} /\\ phase\' = "stopped"',
+        'RepeatInterrupt == phase = "stopping" /\\ asked\' = TRUE /\\ phase\' = "stopping"',
+        'RepeatInterrupt == phase = "stopping" /\\ asked\' = TRUE /\\ phase\' = "stopped"',
+      ),
+  },
+  {
+    document: "tooling-demo-run",
+    name: "A Ctrl-C while starting is forgotten once the gateway is up",
+    expectedRules: ["AskedNeverRuns"],
+    mutate: (spec) =>
+      replaceExactlyOnce(
+        spec,
+        'phase\' = (IF asked THEN "stopping" ELSE "seeding")',
+        'phase\' = "seeding"',
       ),
   },
   {

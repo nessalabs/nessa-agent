@@ -4,6 +4,7 @@ import { MODELS } from "../../../../scripts/mcp-test-server/local-gateway.mjs"
 import { turnEnded } from "../../../../scripts/mcp-test-server/evidence.mjs"
 
 export const TURN_DEADLINE_MS = 120_000
+const POLL_MS = 200
 
 export class DemoSeedFailure extends Error {
   constructor(title, turn, detail) {
@@ -19,7 +20,7 @@ async function untilAnswered(client, conversationId, text, now) {
     const view = await client.conversation.read(conversationId)
     last = view.messages.findLast((message) => message.userText === text)
     if (last && turnEnded(last.status)) return last.status
-    await sleep(50)
+    await sleep(POLL_MS)
   } while (now() < end)
   return last?.status ?? "absent"
 }

@@ -42,8 +42,8 @@ serves. Everything lives in a temporary folder that goes when it stops.
   --agents <list>      Comma-separated, from ${DEMO_AGENTS.join(", ")} (default both).
   --parallel <n>       Chats seeded at once (default 4).
 
-Press Enter for a new sign-in link (each works once, within two minutes).
-Ctrl-C stops the gateway and removes its folder.`
+Press Enter for a new sign-in link (each works once).
+Ctrl-C stops the gateway and removes its folder; a second Ctrl-C waits for that.`
 
 const flags = {
   size: { type: "string", default: "medium" },
@@ -60,6 +60,7 @@ const flags = {
 
 const INTERRUPTED = Symbol("interrupted")
 const INTERRUPTED_STATUS = 130
+const SIGNALS = ["SIGINT", "SIGTERM", "SIGHUP"]
 
 const number = (text) => (text === undefined ? undefined : Number(text))
 
@@ -110,14 +111,14 @@ async function run() {
     `demo ${spec.size}, seed ${spec.seed}: ${counts.projects} projects, ${counts.chats} chats, ${counts.turns} turns\n`,
   )
   let interrupted = false
+  let asked
   const interrupt = new Promise((resolve) => {
-    const asked = () => {
+    asked = () => {
       interrupted = true
       resolve(INTERRUPTED)
     }
-    process.once("SIGINT", asked)
-    process.once("SIGTERM", asked)
   })
+  for (const signal of SIGNALS) process.on(signal, asked)
   const folder = mkdtempSync(join(tmpdir(), "nessa-demo-"))
   const scenario = join(folder, "scenario.json")
   writeFileSync(scenario, JSON.stringify(demoScenario()))
@@ -157,6 +158,7 @@ async function run() {
       await stack?.close()
     } finally {
       rmSync(folder, { recursive: true, force: true })
+      for (const signal of SIGNALS) process.off(signal, asked)
     }
   }
 }
