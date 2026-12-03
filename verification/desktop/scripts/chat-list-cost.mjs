@@ -63,7 +63,10 @@ const delta = (after, before) =>
 function frameLedger() {
   const byName = new Map()
   const asked = new Map()
+  const firsts = new Map()
+  let origin = Date.now()
   const add = (name, bytes) => {
+    if (!firsts.has(name)) firsts.set(name, Date.now() - origin)
     const entry = byName.get(name) ?? { count: 0, bytes: 0 }
     entry.count += 1
     entry.bytes += bytes
@@ -93,6 +96,13 @@ function frameLedger() {
       } catch {
         add("< binary", text.length ?? 0)
       }
+    },
+    start() {
+      origin = Date.now()
+      firsts.clear()
+    },
+    firsts() {
+      return Object.fromEntries([...firsts.entries()].sort((a, b) => a[1] - b[1]))
     },
     take() {
       const rows = [...byName.entries()]
@@ -154,6 +164,7 @@ async function run() {
 
     const before = proc(pid)
     const started = Date.now()
+    ledger.start()
     await page.goto(link)
     const rows = page.locator("[data-session-row]")
     await rows
@@ -166,6 +177,23 @@ async function run() {
         throw error
       })
     report.firstRowMs = Date.now() - started
+    report.firstFrameMs = ledger.firsts()
+    report.navigation = await page.evaluate(() => {
+      const [entry] = performance.getEntriesByType("navigation")
+      const scripts = performance
+        .getEntriesByType("resource")
+        .filter((resource) => /\.(js|css|wasm)/.test(resource.name))
+      return {
+        responseEnd: Math.round(entry.responseEnd),
+        domContentLoaded: Math.round(entry.domContentLoadedEventEnd),
+        load: Math.round(entry.loadEventEnd),
+        assets: scripts.length,
+        assetBytes: scripts.reduce((sum, resource) => sum + resource.encodedBodySize, 0),
+        assetsDone: Math.round(
+          Math.max(0, ...scripts.map((resource) => resource.responseEnd)),
+        ),
+      }
+    })
     let last = -1
     for (;;) {
       const now = await rows.count()
