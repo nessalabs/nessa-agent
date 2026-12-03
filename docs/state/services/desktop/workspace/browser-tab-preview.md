@@ -140,7 +140,7 @@ remove one guard each and each breaks the invariant it protects.
 | | Picture | Sound |
 | --- | --- | --- |
 | Linux (WebKitGTK) | `snapshot` of the visible region, scaled to 480px PNG | `is_playing_audio` |
-| macOS (WKWebView) | `takeSnapshotWithConfiguration` at 480px, JPEG | `requestMediaPlaybackState` is playing, answered async so a read reports the one before |
+| macOS (WKWebView) | `takeSnapshotWithConfiguration` at 480px, JPEG | WebKit's `_isPlayingAudio`, asked only where the view answers it; otherwise no speaker |
 | Windows (WebView2) | `CapturePreview` as JPEG | `IsDocumentPlayingAudio` |
 
 The native answer covers the whole web view, its frames included, and it is

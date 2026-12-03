@@ -9,38 +9,27 @@ fn data_url(kind: &str, bytes: &[u8]) -> Option<String> {
     (!bytes.is_empty()).then(|| format!("data:image/{kind};base64,{}", STANDARD.encode(bytes)))
 }
 
-#[derive(Default)]
-pub(super) struct Sound {
-    #[cfg(target_os = "macos")]
-    heard: std::sync::Arc<std::sync::atomic::AtomicBool>,
-}
-
 #[cfg(target_os = "linux")]
-pub(super) fn playing_audio(view: &WebView, _: &Sound) -> bool {
+pub(super) fn playing_audio(view: &WebView) -> bool {
     use webkit2gtk::WebViewExt;
     use wry::WebViewExtUnix;
     view.webview().is_playing_audio()
 }
 
 #[cfg(target_os = "macos")]
-pub(super) fn playing_audio(view: &WebView, sound: &Sound) -> bool {
-    use block2::RcBlock;
-    use objc2_web_kit::WKMediaPlaybackState;
-    use std::sync::atomic::Ordering;
+pub(super) fn playing_audio(view: &WebView) -> bool {
+    use objc2::{msg_send, runtime::NSObjectProtocol, sel};
     use wry::WebViewExtMacOS;
-    let heard = sound.heard.clone();
-    let done = RcBlock::new(move |state: WKMediaPlaybackState| {
-        heard.store(state == WKMediaPlaybackState::Playing, Ordering::Relaxed);
-    });
-    unsafe {
-        view.webview()
-            .requestMediaPlaybackStateWithCompletionHandler(&done)
-    };
-    sound.heard.load(Ordering::Relaxed)
+    let view = view.webview();
+    if !view.respondsToSelector(sel!(_isPlayingAudio)) {
+        return false;
+    }
+    // SAFETY: WKWebView answers `_isPlayingAudio` with a BOOL and no arguments.
+    unsafe { msg_send![&*view, _isPlayingAudio] }
 }
 
 #[cfg(windows)]
-pub(super) fn playing_audio(view: &WebView, _: &Sound) -> bool {
+pub(super) fn playing_audio(view: &WebView) -> bool {
     use webview2_com::Microsoft::Web::WebView2::Win32::ICoreWebView2_8;
     use windows_core::{Interface, BOOL};
     use wry::WebViewExtWindows;
@@ -52,7 +41,7 @@ pub(super) fn playing_audio(view: &WebView, _: &Sound) -> bool {
 }
 
 #[cfg(not(any(target_os = "macos", target_os = "linux", windows)))]
-pub(super) fn playing_audio(_: &WebView, _: &Sound) -> bool {
+pub(super) fn playing_audio(_: &WebView) -> bool {
     false
 }
 

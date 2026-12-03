@@ -325,7 +325,6 @@ struct WryBrowser(&'static dyn Host);
 struct BrowserChild {
     view: Browser,
     process: ContentProcess,
-    sound: snapshot::Sound,
 }
 impl NativeBrowser for WryBrowser {
     type View = BrowserChild;
@@ -359,11 +358,7 @@ impl NativeBrowser for WryBrowser {
         };
         #[cfg(any(target_os = "linux", windows))]
         process.observe(&view)?;
-        Ok(BrowserChild {
-            view,
-            process,
-            sound: snapshot::Sound::default(),
-        })
+        Ok(BrowserChild { view, process })
     }
 
     fn navigate(&self, child: &BrowserChild, url: &Url) -> Result<(), String> {
@@ -406,7 +401,7 @@ impl NativeBrowser for WryBrowser {
             Action::Read | Action::Back | Action::Forward => {
                 let mut page = Page::at(current_url(view)?, history(view, &action));
                 let pending = if matches!(action, Action::Read) {
-                    page.audible = snapshot::playing_audio(view, &child.sound);
+                    page.audible = snapshot::playing_audio(view);
                     probe(view)
                 } else {
                     None
