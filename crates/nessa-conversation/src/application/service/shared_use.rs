@@ -36,7 +36,7 @@ use nessa_sdk::application::agent_execution::agents::AttachmentPhase;
 use nessa_sdk::application::agent_execution::permissions::ActionContext;
 use nessa_sdk::application::agent_execution::providers::ApprovalMode as ProviderApprovalMode;
 use nessa_sdk::domain::agent_execution::executions::{
-    ExecutionId, Initiator, InvocationStage, SharedInitiator,
+    ExecutionId, Initiation, Initiator, InvocationStage, SharedInitiator,
 };
 use std::sync::{Arc, Weak};
 use std::time::Duration;
@@ -73,6 +73,26 @@ pub enum CommandStanding {
         person: SharedInitiator,
         acting: PrincipalId,
     },
+}
+
+impl CommandStanding {
+    /// What `caller`, acting for themselves, opens the chat as, and how what
+    /// they send is saved: the one place a person's standing becomes the
+    /// identity a command runs under. A shared person opens it as the owner
+    /// and stays on the caller as the one its questions are for.
+    pub fn opened(&self, caller: ConversationCaller) -> (ConversationCaller, Initiation) {
+        match self {
+            Self::Owner => (caller, Initiation::owner()),
+            Self::Shared { person, acting } => (
+                ConversationCaller {
+                    person: Some(caller.principal_id.clone()),
+                    principal_id: acting.clone(),
+                    ..caller
+                },
+                Initiation::shared(person.clone()),
+            ),
+        }
+    }
 }
 
 /// Why a command through a share was refused.
@@ -397,20 +417,73 @@ impl ConversationService {
                     Err(_) => false,
                 };
                 if !allowed {
-                    self.end_shared_turn(&id, &live, turn, &person).await;
+                    self.end_shared_turn(&id, &live, turn).await;
+                }
+            }
+        }
+        self.withdraw_unanswerable_asks(guarded).await;
+    }
+
+    /// Withdraw every waiting question its person can no longer answer, read
+    /// from the stored decisions rather than the running turns: an
+    /// `ask_owner` question stays open after the turn that asked it ends, and
+    /// on a chat no longer open here. A question of someone the policy lets
+    /// act on the chat is theirs to answer and is left. One that cannot be
+    /// decided now is asked again at the next wake.
+    async fn withdraw_unanswerable_asks(&self, guarded: bool) {
+        let waiting = match self.inner.summaries.asks_waiting().await {
+            Ok(waiting) => waiting,
+            Err(error) => {
+                tracing::warn!(?error, "the waiting questions could not be read");
+                return;
+            }
+        };
+        for (id, person) in waiting {
+            let Ok(Some(record)) = load_conversation(self.inner.metadata.as_ref(), &id).await
+            else {
+                continue;
+            };
+            let asked = ConversationCaller {
+                organization_id: record.organization().clone(),
+                principal_id: person.clone(),
+                surface_id: "share".to_owned(),
+                action_id: "share-settle".to_owned(),
+                person: None,
+            };
+            let answerable = {
+                let _steady = if guarded {
+                    None
+                } else {
+                    match self.shared_steady().await {
+                        Ok(steady) => Some(steady),
+                        Err(_) => continue,
+                    }
+                };
+                if self.access().admit(&record, &asked).is_ok() {
+                    continue;
+                }
+                self.access()
+                    .ask_is_for(&record, Some(person.as_str()), &asked)
+            };
+            match answerable {
+                Ok(true) | Err(_) => {}
+                Ok(false) => {
+                    if let Err(error) = self.withdraw_asks_of(&id, person.as_str()).await {
+                        tracing::warn!(%id, ?error, "a shared question could not be withdrawn");
+                    }
                 }
             }
         }
     }
 
-    /// End `turn` of `person` on `live`: withdrawn while queued, cancelled
-    /// while running, and what it asked `person` withdrawn.
+    /// End `turn` on `live`: withdrawn while queued, cancelled while
+    /// running. What it asked is withdrawn by the settle pass that follows
+    /// ([`Self::withdraw_unanswerable_asks`]).
     async fn end_shared_turn(
         &self,
         id: &ConversationId,
         live: &LiveConversation,
         turn: ExecutionId,
-        person: &str,
     ) {
         let Ok(actor) = ActionContext::new(
             "gateway",
@@ -433,9 +506,6 @@ impl ConversationService {
             if let Err(error) = live.agent.cancel_turn(turn.clone()).await {
                 tracing::warn!(%id, error = ?error.into_parts().0, "a shared turn could not be stopped");
             }
-        }
-        if let Err(error) = self.withdraw_asks_of(id, person).await {
-            tracing::warn!(%id, ?error, "a shared turn's question could not be withdrawn");
         }
         self.inner.live_changes.publish(id);
         self.wake_thread_reports(id);

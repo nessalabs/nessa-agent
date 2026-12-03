@@ -12,7 +12,7 @@
 //! newer ask may be waiting by the time the agent reads it. One that does not
 //! reach the agent is taken back.
 use super::{
-    ConversationCaller, ConversationError, ConversationService, Initiation, Reach, SubmissionMode,
+    ConversationCaller, ConversationError, ConversationService, Reach, SubmissionMode,
     SubmittedMessage, Writer,
 };
 use crate::application::WaitingAutoPick;
@@ -297,17 +297,33 @@ impl ConversationService {
         &self,
         waiting: &WaitingAutoPick,
     ) -> Result<(), ConversationError> {
-        let Some(pick) = self.record_pick(waiting).await? else {
-            return Ok(());
-        };
         let action = auto_pick_action(&waiting.ask.ask_id);
-        let caller = ConversationCaller {
+        let asked = ConversationCaller {
             organization_id: waiting.organization.clone(),
             principal_id: waiting.owner.clone(),
             surface_id: AUTO_PICK_SURFACE.to_owned(),
             action_id: action.clone(),
             person: None,
         };
+        // The answer is sent as the person it was asked of would send it:
+        // their standing decides what the chat opens as and how the turn is
+        // saved, as for their own send. Nothing standing, nothing is picked;
+        // the settle pass withdraws a question its person lost.
+        let Ok(standing) = self
+            .command_standing(
+                &waiting.conversation,
+                &asked,
+                super::shared_use::SharedUse::Drive,
+                crate::application::RequestShape::default(),
+            )
+            .await
+        else {
+            return Ok(());
+        };
+        let Some(pick) = self.record_pick(waiting).await? else {
+            return Ok(());
+        };
+        let (caller, initiation) = standing.opened(asked);
         let sent = self
             .submit_as(
                 waiting.conversation.clone(),
@@ -318,7 +334,7 @@ impl ConversationService {
                     ..Default::default()
                 },
                 SubmissionMode::Queue,
-                Writer::Person(Initiation::owner(), true),
+                Writer::Person(initiation, true),
             )
             .await;
         let failure = match sent {

@@ -52,25 +52,20 @@ model:
     Check: A call of B's turn takes the guard and asks Cedar again. A refused call
       stops the turn.
     Start: The call starts and the guard is let go.
-    Ask: B's turn asks a question. It goes to B, who started the turn.
+    Ask: B's turn asks a question. It goes to B, who started the turn, and stays
+      open after the turn ends.
     Answer: B answers. Cedar is asked again first.
-    Settle: B's turn wakes, at the end time or on the registry's change notice,
-      finds nothing lets B use the channel, stops, and settles its open
-      question.
-    EndTurn: B's turn ends.
+    Settle: Woken at the end time or by the registry's change notice, finding
+      nothing lets B use the channel, B's turn stops and B's open question is
+      withdrawn, whether or not the turn that asked it still runs.
+    EndTurn: B's turn ends. Its open question does not end with it.
     Read: B reads, lists or gets a stream page. Cedar is asked again first.
-    SetKey: The owner stores an API key for the channel's agent, or signs it in with
-      their own subscription. A running agent keeps what it started with; the
-      next start reads this.
-    Launch: The owner's own work starts the channel's agent, and the start records
-      what it read.
-    Park: An idle agent's process ends.
 modelCheck:
   checker: tlc-1.7.4
-  date: 2026-12-03T22:13:03.568Z
+  date: 2026-12-03T22:51:11.983Z
   config: tla/services/auth/ResourceShare.cfg
-  modelDigest: 82bf464084963a7bdb050af102a3e43e2ecf1d274d11aca5adaaa38b62cf7589
-  states: 1676
+  modelDigest: 91070bca49a132bcd4c3f5974cd323e316bdef6cb539813446fa326a8d840acf
+  states: 656
   held:
     - TypeOK
     - NoAccessAfterShareEnds
@@ -193,6 +188,10 @@ A change is admitted and written while no owner moves (`owners_steady`), so the 
 - `NoShareToDeletedTeam`: no share names a deleted team, and no hold writes one.
 - `AskToInitiator`: a shared turn's question goes to the person who started it.
 
+Use also needs the chat's agent to run on an API key; that fact and its launch record have their own model, [what a shared chat's agent runs on](auth-shared-use-credential.md). This model takes the agent to run on a key.
+
+A question outlives the turn that asked it (an `ask_owner` decision stays open after its turn ends). The settle pass withdraws every open question whose person can no longer answer it, read from the stored decisions rather than from the running turns.
+
 ## Model coverage
 
 The model follows one person, B, outside the owning team, reaching one channel through a share naming B (with or without an end time) and a share naming a team G B may join, with A, in the owner, sharing and then perhaps leaving. Roles are read and use; comment sits between them and is checked the same way. A call is a check and a start under one guard. A run stops at the first broken rule, so each negative control checks the rest on healthy states. Deadlock checking is off. It does not model the owner's own access or owner-started turns ([group access](auth-group-access.md)), paired devices, channel membership of conversations, the waking itself (that the turn does settle is a liveness property, tested in the stress step), or how many rows a resource holds.
@@ -214,13 +213,11 @@ The model follows one person, B, outside the owning team, reaching one channel t
 - change a member between a call's check and its start
 - send a shared turn's question to the owner
 - take the sharee's answer without asking again
-- let a use share drive a chat whose agent runs on its owner's subscription
-- ask about the stored credential instead of what the running agent started with
 
 ## Stress
 
 8A: `resourceShare.mjs`: a person shares their own chat with a teammate to read; the teammate reads it, finds it in `share.received`, is refused a send and a share of their own, and is refused again once the share stops; a team share with an end a few seconds out is read until the end passes; deleting the team while the share is held is refused `group_has_shares`.
 
-8B: `resourceShareUse.mjs`: shared to comment, the teammate's comment is saved and not handed to the agent, and their send is refused; shared to use, the teammate's message is answered when the agent runs on an API key (the stress gateway's Claude) and refused `forbidden` on a subscription (Codex); a stopped share and a passed end time each refuse their next send.
+8B: `resourceShareUse.mjs`: the window's person starts a chat from its composer and shares it; shared to comment, the teammate's comment is saved, not handed to the agent and shown in the owner's window, and their send is refused; shared to use, the teammate's message is answered when the agent runs on an API key (the stress gateway's Claude) and shown in the owner's window, and refused `forbidden` on a subscription (Codex); a stopped share and a passed end time each refuse their next send.
 
 `every_share_state_answers_as_resource_share_tla_says` (in `tests/conversation/access_policy.rs`) checks the model's `Decide = Truth` against Cedar for every state of the two rows the model follows, team membership, deletion, whether the agent runs on an API key, and the action asked (read, comment, drive, and the owner's own actions). `a_use_share_drives_nothing_when_the_agent_billing_is_unknown` checks the guard fails closed. The drive hook's verdicts and the saved form of a shared turn have their own tests (`tests/conversation/drive_tools.rs`, `nessa-sdk/tests/infrastructure/session_storage/shared_initiation.rs`).

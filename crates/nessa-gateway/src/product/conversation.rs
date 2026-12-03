@@ -226,20 +226,26 @@ async fn answer(
         }
         Initiator::Owner | Initiator::Agent(_) => None,
     };
-    // The person a share admitted stays on the caller: the chat opens as its
-    // owner, and its questions are still asked of and answered by them.
-    let shared_person = match initiation.initiator() {
-        Initiator::Shared(_) => Some(session.context().principal_id().clone()),
-        Initiator::Owner | Initiator::Grant(_) | Initiator::Agent(_) => None,
+    // A person a share admitted opens the chat as its standing says
+    // (`CommandStanding::opened`), the same as an auto-picked answer of theirs.
+    let standing = match (initiation.initiator(), &grantor) {
+        (Initiator::Shared(person), Some(owner)) => Some(CommandStanding::Shared {
+            person: person.clone(),
+            acting: owner.clone(),
+        }),
+        _ => None,
     };
     let session_caller = |request_id: String| caller(session, request_id);
     let caller = |request_id: String| {
-        let mut acting = session_caller(request_id);
-        if let Some(owner) = &grantor {
-            acting.principal_id = owner.clone();
-            acting.person = shared_person.clone();
+        let acting = session_caller(request_id);
+        match (&standing, &grantor) {
+            (Some(standing), _) => standing.opened(acting).0,
+            (None, Some(owner)) => ConversationCaller {
+                principal_id: owner.clone(),
+                ..acting
+            },
+            (None, None) => acting,
         }
-        acting
     };
     let result: Result<OutgoingMessage, ConversationError> = async {
         match frame.method.as_str() {

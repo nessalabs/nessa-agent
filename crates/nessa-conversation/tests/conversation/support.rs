@@ -1292,6 +1292,28 @@ impl ConversationSummaries for MemorySummaries {
             .unwrap_or_default();
         Box::pin(async move { Ok(kept) })
     }
+    fn asks_waiting(
+        &self,
+    ) -> ConversationFuture<'_, Vec<(ConversationId, nessa_auth::domain::PrincipalId)>> {
+        let waiting = self
+            .decisions
+            .lock()
+            .unwrap()
+            .iter()
+            .flat_map(|(id, kept)| {
+                kept.iter()
+                    .filter(|decision| decision.outcome.is_none())
+                    .filter_map(|decision| {
+                        let person = decision.ask.asked_of.as_deref()?;
+                        Some((
+                            id.clone(),
+                            nessa_auth::domain::PrincipalId::new(person).ok()?,
+                        ))
+                    })
+            })
+            .collect();
+        Box::pin(async move { Ok(waiting) })
+    }
     /// The memory store keeps no owners, so it never offers a pick: auto-pick
     /// is tested against the file store.
     fn auto_picks_waiting(

@@ -1,4 +1,5 @@
 const shares = "auth-resource-shares"
+const credential = "auth-shared-use-credential"
 
 const access = ["NoAccessAfterShareEnds"]
 
@@ -111,25 +112,19 @@ export const probes = [
     name: "Take the sharee's answer without asking again",
     expectedRules: access,
     mutate: (spec) =>
-      spec.replace(
-        `  /\\ turn = "asking"\n  /\\ Decide("drive")\n`,
-        `  /\\ turn = "asking"\n`,
-      ),
+      spec.replace(`  /\\ asked = "b"\n  /\\ Decide("drive")\n`, `  /\\ asked = "b"\n`),
   },
   {
-    document: shares,
+    document: credential,
     name: "Let a use share drive a chat whose agent runs on its owner's subscription",
-    expectedRules: [...access, "RoleRespected"],
-    mutate: (spec) => spec.replace(`  /\\ (want = "read" \\/ KeyNow)\n`, ``),
+    expectedRules: ["RoleRespected"],
+    mutate: (spec) => spec.replace(`Decide == shared /\\ KeyNow`, `Decide == shared`),
   },
   {
-    document: shares,
+    document: credential,
     name: "Ask about the stored credential instead of what the running agent started with",
     expectedRules: ["RoleRespected"],
     mutate: (spec) =>
-      spec.replace(
-        `  /\\ (want = "read" \\/ KeyNow)\n`,
-        `  /\\ (want = "read" \\/ stored)\n`,
-      ),
+      spec.replace(`Decide == shared /\\ KeyNow`, `Decide == shared /\\ stored`),
   },
 ]
