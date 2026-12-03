@@ -2014,23 +2014,21 @@ impl ConversationService {
             }
         };
         let selected_model = configured.provider.identity();
-        // A conversation in a channel is the channel owner's, a group's
-        // included, so everyone who can use the channel reaches it.
-        let proposed = Conversation::new(
-            id.clone(),
-            channel
-                .as_ref()
-                .map_or_else(|| caller.owner(), |channel| channel.owner().clone()),
-            caller.surface_id.clone(),
-            caller.action_id.clone(),
-            requested_at_ms,
-            agent,
-            ConversationModelId::new(selected_model.model_id())
-                .map_err(|_| ConversationError::InvalidInput)?,
-            approval_mode,
-        )
-        .map_err(|_| ConversationError::InvalidInput)?
-        .with_creator(caller.principal_id.clone());
+        let proposed_under = |owner: Owner| {
+            Conversation::new(
+                id.clone(),
+                owner,
+                caller.surface_id.clone(),
+                caller.action_id.clone(),
+                requested_at_ms,
+                agent,
+                ConversationModelId::new(selected_model.model_id())
+                    .map_err(|_| ConversationError::InvalidInput)?,
+                approval_mode,
+            )
+            .map(|record| record.with_creator(caller.principal_id.clone()))
+            .map_err(|_| ConversationError::InvalidInput)
+        };
         // Past the cap, an idle agent is let go to make room; only when
         // every live agent is at work is the creation refused.
         let place = loop {
@@ -2061,12 +2059,26 @@ impl ConversationService {
         // and a fence, find this one by its record (`principals`). A repeat of a create
         // that already took effect was answered above, from its record.
         let _principal = service.admit_principal(&caller, None).await?;
+        // A conversation in a channel is the channel owner's, a group's
+        // included, read and written with no owner move in between: a
+        // transfer waits, then finds it in the channel and moves it too.
+        let steady = service.owners_steady().await;
+        let owner = match (channel.as_ref(), service.channel_store()) {
+            (Some(channel), Some(store)) => store
+                .get(channel.id())
+                .await?
+                .map_or_else(|| channel.owner().clone(), |now| now.owner().clone()),
+            (Some(channel), None) => channel.owner().clone(),
+            (None, _) => caller.owner(),
+        };
+        let proposed = proposed_under(owner)?;
         service.place_in_channel(&id, channel.as_ref()).await?;
         // How its agent talks is fixed now, before it exists.
         service
             .pin_reply_style(&id, &caller, channel.as_ref())
             .await?;
         let outcome = service.inner.metadata.create(proposed.clone()).await?;
+        drop(steady);
         let record = &outcome.conversation;
         validate_target(&id, record)?;
         service.access().admit(record, &caller).map_err(|cause| {
@@ -2090,14 +2102,7 @@ impl ConversationService {
         {
             return Err(ConversationError::Metadata);
         }
-        let followed = if outcome.disposition == super::ConversationCreationDisposition::Created {
-            service
-                .follow_channel_owner(&caller, outcome.conversation.clone(), channel.as_ref())
-                .await?
-        } else {
-            outcome.conversation.clone()
-        };
-        let record = &followed;
+        let record = &outcome.conversation;
         service.reconcile_creation_audit(record).await?;
         if outcome.disposition == super::ConversationCreationDisposition::Existing
             && caller.action_id != record.creation_action()
@@ -2563,11 +2568,11 @@ impl ConversationService {
                                 EnvironmentRef::Here => workspace.clone().map(BackgroundTarget::Local),
                                 _ => None,
                             };
-                            if let (Some(attachments), Some(_), Some(delivery), Some(person)) = (&service.inner.attachments, &opening.hold, &service.inner.input_files, record.creator()) {
+                            if let (Some(attachments), Some(_), Some(delivery)) = (&service.inner.attachments, &opening.hold, &service.inner.input_files) {
                                 if let Some(workspace) = workspace {
                                     let local = matches!(opening.terms.environment, nessa_sdk::domain::agent_execution::leases::EnvironmentRef::Here).then(|| delivery.local.clone());
                                     opening.fence.set_input_files(Arc::new(super::ConversationInputFiles::new(
-                                        attachments.clone(), service.inner.file_link_audit.clone(), service.inner.clock.clone(), record.organization().clone(), person.clone(), id.clone(), opening.lease.clone(), workspace, local, opening.fence.input_stop(),
+                                        attachments.clone(), service.inner.file_link_audit.clone(), service.inner.clock.clone(), record.organization().clone(), service.inner.storage.clone(), id.clone(), opening.lease.clone(), workspace, local, opening.fence.input_stop(),
                                             service.inner.input_file_slots.clone(),
                                             delivery.timer.clone(),
                                     )));

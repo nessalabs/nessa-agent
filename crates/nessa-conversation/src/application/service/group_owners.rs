@@ -14,12 +14,12 @@
 //! transfer(channel) ──▶ owner_moves held ──▶ Cedar on both owners
 //!      ──▶ channel row moves ──▶ each conversation in it: usage ledgered,
 //!      then moved ──▶ owner_moves released
-//! create in a channel ──▶ row written ──▶ owner_moves held ──▶ channel
-//!      owner read again ──▶ moved after it if the channel moved meanwhile
+//! create in a channel ──▶ owners_steady held ──▶ channel owner read
+//!      ──▶ row written under it ──▶ released (a transfer waits, then moves it)
 //! ```
 use super::{ChannelError, ConversationCaller, ConversationError, ConversationService};
 use crate::application::{AccessAction, AccessResource, OwnerTransfer};
-use crate::domain::{Channel, ChannelId, Conversation};
+use crate::domain::{ChannelId, Conversation};
 use nessa_auth::application::{group_admin::GroupClosureReader, ports::AccessError};
 use nessa_auth::domain::{AppNamespace, Owner, OwnerRef};
 use nessa_protocol::conversation::domain::ConversationId;
@@ -217,9 +217,9 @@ impl ConversationService {
                     }
                 }
                 // After the channel row, under `owner_moves`: a conversation
-                // made in it meanwhile is either seen here or follows the
-                // new owner itself once this move is done
-                // (`follow_channel_owner`).
+                // being made in it holds `owners_steady` until it is written,
+                // so it is either written before this move and seen here, or
+                // made after it under the new owner.
                 let mut moved = 0;
                 for conversation in store.conversations_in(id).await? {
                     let Some(record) = self.inner.metadata.load(&conversation).await? else {
@@ -239,33 +239,6 @@ impl ConversationService {
                 })
             }
         }
-    }
-
-    /// A conversation just made in `channel` under the owner the channel
-    /// had when it was read, moved to the owner the channel has now if a
-    /// transfer moved the channel in between.
-    pub(super) async fn follow_channel_owner(
-        &self,
-        caller: &ConversationCaller,
-        record: Conversation,
-        channel: Option<&Channel>,
-    ) -> Result<Conversation, ConversationError> {
-        let (Some(channel), Some(store)) = (channel, self.channel_store()) else {
-            return Ok(record);
-        };
-        let _moving = self.inner.owner_moves.write().await;
-        let Some(now) = store.get(channel.id()).await? else {
-            return Ok(record);
-        };
-        if now.owner() == record.owner() {
-            return Ok(record);
-        }
-        self.move_conversation(caller, &record, now.owner()).await?;
-        self.inner
-            .metadata
-            .load(record.id())
-            .await?
-            .ok_or(ConversationError::Metadata)
     }
 
     /// Ledger what `record` has settled to the owner it has, then move it.
