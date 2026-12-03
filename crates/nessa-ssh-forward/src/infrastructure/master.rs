@@ -1,5 +1,3 @@
-//! The process adapter for one private ssh master (and the short-lived ssh
-//! invocations that use it). Only this module starts `ssh`.
 #![allow(clippy::disallowed_types)]
 use crate::domain::{
     command_args, control_args, forward_args, master_args, read_exit, Control, ExitReading,
@@ -14,15 +12,11 @@ use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
 use std::time::Duration;
 
-/// The most of a command's stdout kept; a receipt is one short line.
 const MAX_STDOUT: u64 = 16 * 1024 * 1024;
-/// The most of stderr kept, from the master or a command.
 const MAX_STDERR: usize = 64 * 1024;
 const POLL: Duration = Duration::from_millis(100);
 const STOP_WAIT: Duration = Duration::from_secs(5);
 
-/// Which `ssh` to run, and the `PATH` it runs with (the login shell's, so a
-/// `ProxyCommand` that needs a tool from the person's shell setup finds it).
 #[derive(Debug, Clone)]
 pub struct SshProgram {
     pub program: OsString,
@@ -40,18 +34,12 @@ impl SshProgram {
     }
 }
 
-/// Why ssh did not do what was asked.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum SshFailure {
-    /// It would have prompted (see [`ExitReading::NeedsInteractiveAuth`]).
     NeedsInteractiveAuth(String),
-    /// sshd refuses stream-local forwarding.
     ForwardingDisabled(String),
-    /// The connection could not be made or was lost.
     Lost(String),
-    /// The master did not answer within the wait.
     TimedOut,
-    /// `ssh` could not be started at all.
     Spawn(String),
 }
 
@@ -84,7 +72,6 @@ impl std::fmt::Display for SshFailure {
     }
 }
 
-/// What one command through the master printed.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RemoteOutput {
     pub code: Option<i32>,
@@ -108,7 +95,6 @@ fn collect(mut reader: impl Read + Send + 'static, into: Arc<Mutex<String>>) -> 
     })
 }
 
-/// One running private master. Dropping it stops it.
 pub struct Master {
     program: SshProgram,
     alias: SshAlias,
@@ -118,8 +104,6 @@ pub struct Master {
 }
 
 impl Master {
-    /// Start the master and wait until it answers a check, or fails, within
-    /// `within`. `names` must sit in a 0700 directory the caller made.
     pub fn start(
         program: &SshProgram,
         alias: &SshAlias,
@@ -171,7 +155,6 @@ impl Master {
         &self.names
     }
 
-    /// What the master has written on stderr so far.
     pub fn said(&self) -> String {
         self.said
             .lock()
@@ -179,7 +162,6 @@ impl Master {
             .unwrap_or_default()
     }
 
-    /// Whether the master is still running.
     pub fn alive(&mut self) -> bool {
         match self.child.as_mut() {
             Some(child) => matches!(child.try_wait(), Ok(None)),
@@ -197,8 +179,6 @@ impl Master {
             .is_ok_and(|status| status.success())
     }
 
-    /// Run `remote` on the host through the master, with `input` on its
-    /// stdin. A 255 exit is ssh's own failure; any other is the command's.
     pub fn run(&self, remote: &[&str], input: Vec<u8>) -> Result<RemoteOutput, SshFailure> {
         let mut child = self
             .program
@@ -242,9 +222,6 @@ impl Master {
         })
     }
 
-    /// Forward this master's local socket to `remote` on the host. The
-    /// caller then proves it with a real connection: sshd refuses a
-    /// stream-local channel per connection, not here.
     pub fn forward(&self, remote: &str) -> Result<&Path, SshFailure> {
         let output = self
             .program
@@ -285,7 +262,6 @@ impl Master {
         }
     }
 
-    /// Ask the master to exit, wait for it, and remove its sockets.
     pub fn stop(mut self) {
         self.stop_now();
     }
@@ -297,7 +273,6 @@ impl Drop for Master {
     }
 }
 
-/// Ask ssh what `alias` resolves to, without connecting.
 pub fn resolve(program: &SshProgram, alias: &SshAlias) -> Result<Resolved, SshFailure> {
     let args: Vec<OsString> = vec!["-G".into(), "--".into(), alias.as_str().into()];
     let output = program

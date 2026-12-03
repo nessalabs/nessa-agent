@@ -1,8 +1,6 @@
-//! Drive one add or update run: ask the machine for the next step, take it
-//! through the ports, hand back what it found.
 use super::ports::{
-    Bundles, GatewayCheck, HostLink, LinkFailure, LocalBundle, NewRemote, Program, ReadyFailure,
-    Registry, RegistryFailure, Target, Waits,
+    Bundles, Claims, GatewayCheck, HostLink, LinkFailure, LocalBundle, NewRemote, Program,
+    ReadyFailure, Registry, RegistryFailure, Target, Waits,
 };
 use super::Receipt;
 use crate::host_client::domain::{
@@ -14,10 +12,7 @@ use serde_json::{json, Value};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Kind {
-    /// `nessa host add`: a host never added mints a credential; one already
-    /// added only reports it, or updates it to this build.
     Add,
-    /// `nessa host update`: only a host already added.
     Update,
 }
 
@@ -27,6 +22,8 @@ struct Run<'a> {
     check: &'a dyn GatewayCheck,
     registry: &'a mut dyn Registry,
     waits: &'a dyn Waits,
+    claims: &'a dyn Claims,
+    held: Vec<Box<dyn std::any::Any>>,
     alias: &'a str,
     client: String,
     target: Target,
@@ -148,9 +145,6 @@ impl Run<'_> {
         }
     }
 
-    /// Who runs stage and activate: the installed `nessa` when there is one,
-    /// so a new build that cannot start is caught by the old one's health
-    /// check and rolled back; the uploaded one only on a first install.
     fn installer(&self) -> Program {
         match &self.probed_current {
             Some(_) => Program::Current,
@@ -279,6 +273,36 @@ impl Run<'_> {
         }
     }
 
+    fn claim(&mut self, gateway_id: &GatewayId) -> Event {
+        match self.claims.hold(gateway_id) {
+            Ok(held) => self.held.push(held),
+            Err(detail) => {
+                self.detail = detail;
+                return Event::Refused(Cause::Locked);
+            }
+        }
+        match self.registry.list() {
+            Ok(rows) => match rows
+                .into_iter()
+                .find(|row| row.gateway_id == gateway_id.as_str() && row.ssh_alias != self.alias)
+            {
+                Some(row) => {
+                    self.detail = format!(
+                        "{} reaches gateway {gateway_id}, already added as {}",
+                        self.alias, row.ssh_alias
+                    );
+                    Event::AlreadyAdded
+                }
+                None => Event::Claimed,
+            },
+            Err(RegistryFailure::WrongGateway) => Event::Refused(Cause::WrongGateway),
+            Err(RegistryFailure::Unavailable(detail)) => {
+                self.detail = detail;
+                Event::Refused(Cause::LaptopGateway)
+            }
+        }
+    }
+
     fn register(&mut self, confirmed: &crate::host_client::domain::Confirmed) -> Event {
         match self.registry.add(NewRemote {
             ssh_alias: self.alias.to_owned(),
@@ -304,6 +328,7 @@ impl Run<'_> {
     fn step(&mut self, operation: &Operation) -> Option<Event> {
         Some(match operation.next() {
             Next::Probe => self.probe(),
+            Next::Claim { gateway_id } => self.claim(&gateway_id),
             Next::Wait => {
                 if self.waits.wait() {
                     Event::FlockFree
@@ -345,7 +370,6 @@ fn refused(operation: &str, alias: &str, cause: Cause, detail: String) -> Receip
     Receipt::refused(operation, alias, cause, detail)
 }
 
-/// One `nessa host add|update <alias>` run, start to receipt.
 #[allow(clippy::too_many_arguments)]
 pub fn install(
     kind: Kind,
@@ -356,6 +380,7 @@ pub fn install(
     check: &dyn GatewayCheck,
     registry: &mut dyn Registry,
     waits: &dyn Waits,
+    claims: &dyn Claims,
 ) -> Receipt {
     let operation_name = match kind {
         Kind::Add => "add",
@@ -428,6 +453,8 @@ pub fn install(
         check,
         registry,
         waits,
+        claims,
+        held: Vec::new(),
         alias,
         client,
         target,

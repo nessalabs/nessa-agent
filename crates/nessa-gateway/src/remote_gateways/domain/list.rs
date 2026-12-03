@@ -1,10 +1,7 @@
 use serde::{Deserialize, Serialize};
 
-/// The most remote gateways one laptop keeps.
 pub const MAX_REMOTES: usize = 64;
 
-/// One remote gateway, as the vault keeps it. Its credential never leaves
-/// the vault except through `remote.credential`.
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct RemoteGateway {
@@ -41,14 +38,9 @@ pub struct NewRemote {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RemoteRefusal {
-    /// The ssh host is registered for another gateway: a reinstalled host
-    /// is never silently registered again (remove it, then add it).
     WrongGateway,
-    /// The gateway is registered under another ssh host name.
     AlreadyAdded,
-    /// No remote gateway has that id.
     NotFound,
-    /// The list is full.
     Full,
 }
 
@@ -63,8 +55,6 @@ impl RemoteRefusal {
     }
 }
 
-/// What an add or remove did, for the audit: the entry before and after,
-/// never the credential.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum RemoteChange {
     Added(RemoteGateway),
@@ -88,7 +78,6 @@ pub struct Added {
     pub change: RemoteChange,
 }
 
-/// The whole list, the one value the vault holds.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(transparent)]
 pub struct RemoteList(Vec<RemoteGateway>);
@@ -106,9 +95,6 @@ impl RemoteList {
         self.0.iter().find(|entry| entry.id == id)
     }
 
-    /// Register `remote`. The same host and gateway again (an update, or a
-    /// re-run) keeps its id, port and time and takes the new build and
-    /// credential. `id`, `port` and `now` are used only for a new entry.
     pub fn add(
         &self,
         remote: NewRemote,
@@ -189,7 +175,6 @@ impl RemoteList {
         })
     }
 
-    /// Ports already kept for other remotes, which a new one must not take.
     pub fn ports(&self) -> Vec<u16> {
         self.0.iter().map(|entry| entry.local_port).collect()
     }

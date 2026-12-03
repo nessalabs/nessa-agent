@@ -1,4 +1,3 @@
-//! The list as one vault entry, `remote-gateways`, written whole.
 use crate::remote_gateways::application::{RemoteStore, StoreFailure};
 use crate::remote_gateways::domain::RemoteList;
 use crate::secrets::{SecretStore, SecretUnavailable};

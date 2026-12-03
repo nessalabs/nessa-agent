@@ -1,5 +1,3 @@
-//! Compose `nessa host`: the person's ssh, this computer's gateway (as the
-//! CLI's credential), and the bundle source, around the host client.
 use crate::core::RunError;
 use crate::host_client::application::Receipt;
 use crate::host_client::entrypoint::arguments::{HostAction, HostInvocation};
@@ -15,8 +13,8 @@ mod compose {
     use crate::host_client::domain::Cause;
     use crate::host_client::entrypoint::arguments::BundleSource;
     use crate::host_client::infrastructure::{
-        ClockWaits, ConfigSshHosts, FileBundle, HostRunLock, LaptopRegistry, ProductReady,
-        ReleaseBundle, SshHostLink, SystemBrowser, UnreachableRegistry,
+        ClockWaits, ConfigSshHosts, FileBundle, GatewayClaims, HostRunLock, LaptopRegistry,
+        ProductReady, ReleaseBundle, SshHostLink, SystemBrowser, UnreachableRegistry,
     };
     use nessa_client_core::local_product::ProductCaller;
     use nessa_ssh_forward::domain::SshAlias;
@@ -218,6 +216,9 @@ mod compose {
                     &ProductReady,
                     registry,
                     &waits,
+                    &GatewayClaims {
+                        directory: places.sockets.clone(),
+                    },
                 );
                 link.close();
                 receipt

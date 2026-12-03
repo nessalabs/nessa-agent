@@ -1,5 +1,3 @@
-//! [`Bundles`]: a bundle file the person named (`--bundle`), or a release's
-//! bundle downloaded from the signed host manifest, cached by its sha256.
 use crate::host_client::application::{Bundles, LocalBundle, Target};
 use nessa_conversation::workspaces::infrastructure::{
     checked_host_release, host_manifest_url, release_identity, HostRelease,
@@ -41,8 +39,6 @@ fn at_root(path: &Path, name: &str) -> bool {
     matches!(parts.as_slice(), [Component::Normal(only)] if *only == name)
 }
 
-/// Read the files at the bundle's root named in `wanted`, writing `nessa`
-/// (when wanted) into `into` and returning `version.txt`'s text.
 fn read_bundle(archive: &Path, into: Option<&Path>) -> Result<Option<String>, String> {
     let file = std::fs::File::open(archive)
         .map_err(|error| format!("{} could not be read: {error}", archive.display()))?;
@@ -105,10 +101,8 @@ fn unpacked(archive: PathBuf, work: &Path) -> Result<LocalBundle, String> {
     })
 }
 
-/// A bundle file on this laptop, as `--bundle` names it.
 pub struct FileBundle {
     pub archive: PathBuf,
-    /// A private directory this run may write the bundle's `nessa` into.
     pub work: PathBuf,
 }
 
@@ -132,11 +126,8 @@ impl Bundles for FileBundle {
     }
 }
 
-/// A published release's bundle: `version`'s, or this build's own (the
-/// latest published one when this build was never published).
 pub struct ReleaseBundle {
     pub version: Option<String>,
-    /// Where downloaded bundles are kept, by sha256.
     pub cache: PathBuf,
     pub work: PathBuf,
     release: std::sync::OnceLock<Result<HostRelease, String>>,

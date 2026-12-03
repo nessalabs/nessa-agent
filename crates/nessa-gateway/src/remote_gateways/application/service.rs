@@ -1,5 +1,3 @@
-//! The `remote.*` commands: read the vault's list, change it, keep the
-//! change's evidence, and only then answer.
 use crate::remote_gateways::domain::{
     NewRemote, RemoteChange, RemoteGateway, RemoteList, RemoteRefusal,
 };
@@ -7,24 +5,19 @@ use std::sync::{Arc, Mutex};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum StoreFailure {
-    /// The vault is locked.
     Locked,
     Unavailable,
 }
 
-/// Where the list is kept: one vault entry.
 pub trait RemoteStore: Send + Sync {
     fn load(&self) -> Result<RemoteList, StoreFailure>;
     fn save(&self, list: &RemoteList) -> Result<(), StoreFailure>;
 }
 
-/// A free loopback port for a new remote's listener, avoiding the ones
-/// already kept.
 pub trait RemotePorts: Send + Sync {
     fn free(&self, taken: &[u16]) -> Option<u16>;
 }
 
-/// Who asked, as the session authenticated them.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RemoteCaller {
     pub organization_id: String,
@@ -32,7 +25,6 @@ pub struct RemoteCaller {
     pub credential_id: String,
 }
 
-/// One change's evidence: the entry before and after, never a credential.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RemoteRecord {
     pub operation_id: String,
@@ -53,7 +45,6 @@ pub enum RemoteFailure {
     VaultLocked,
     Unavailable,
     NoFreePort,
-    /// The change was undone because its evidence could not be kept.
     AuditUnavailable,
 }
 
@@ -82,7 +73,6 @@ pub struct RemoteGateways {
     audit: Arc<dyn RemoteAudit>,
     now: Arc<dyn Fn() -> u64 + Send + Sync>,
     ids: Arc<dyn Fn() -> String + Send + Sync>,
-    /// One change at a time: each reads the list, changes it and writes it.
     changing: Mutex<()>,
 }
 

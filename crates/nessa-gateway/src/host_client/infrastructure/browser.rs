@@ -1,7 +1,3 @@
-//! [`BrowserOpener`]: the process adapter that hands a sign-in link to the
-//! person's browser. The link holds a one-time code, so it never goes on a
-//! command line: the browser opens a 0600 page in a 0700 directory that
-//! redirects to it.
 #![allow(clippy::disallowed_types)]
 use crate::host_client::application::BrowserOpener;
 use std::ffi::OsString;
@@ -9,9 +5,7 @@ use std::path::PathBuf;
 use std::process::{Command, Stdio};
 
 pub struct SystemBrowser {
-    /// `open` on macOS, `xdg-open` elsewhere, unless the person named one.
     pub program: OsString,
-    /// A private directory for the redirect page.
     pub directory: PathBuf,
 }
 
@@ -63,7 +57,6 @@ impl BrowserOpener for SystemBrowser {
 }
 
 impl SystemBrowser {
-    /// Remove the redirect page once the browser has read it.
     pub fn forget(&self) {
         let _ = std::fs::remove_file(
             self.directory

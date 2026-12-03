@@ -263,7 +263,6 @@ pub struct MachineRoutes {
     pub workspaces: Option<Arc<crate::workspaces::application::Workspaces>>,
     #[cfg(unix)]
     pub cloud_boxes: Option<Arc<crate::workspaces::application::CloudBoxes>>,
-    /// Gateways on other machines, kept in this gateway's vault (`remote.*`).
     pub remote_gateways: Option<Arc<crate::remote_gateways::application::RemoteGateways>>,
 }
 
@@ -562,7 +561,6 @@ impl ProductRouteState {
         self.machines.cloud_boxes = Some(cloud_boxes);
         self
     }
-    /// Register the vault-kept list of remote gateways (`remote.*`).
     pub fn with_remote_gateways(
         mut self,
         remotes: Arc<crate::remote_gateways::application::RemoteGateways>,

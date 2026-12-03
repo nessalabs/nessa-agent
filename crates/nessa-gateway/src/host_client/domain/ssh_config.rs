@@ -1,12 +1,6 @@
-//! The host names a person's `~/.ssh/config` declares. Only the names are
-//! read here; what each one resolves to is `ssh -G`'s answer, never ours.
-
-/// One line of a config file that matters for listing hosts.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ConfigLine {
-    /// The concrete names of a `Host` line (patterns and negations left out).
     Hosts(Vec<String>),
-    /// An `Include` line's arguments, to be expanded by the reader.
     Include(Vec<String>),
 }
 
@@ -42,7 +36,6 @@ fn words(line: &str) -> Option<(String, Vec<String>)> {
     Some((keyword.to_ascii_lowercase(), values))
 }
 
-/// The lines of one config file that list hosts or include others.
 pub fn config_hosts(text: &str) -> Vec<ConfigLine> {
     text.lines()
         .filter_map(words)

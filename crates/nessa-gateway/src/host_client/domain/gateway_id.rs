@@ -1,5 +1,3 @@
-/// A gateway's id, as its ready reply and `nessa service status` name it. The
-/// registry pins it when a host is added; it is never taken from a name.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct GatewayId(String);
 

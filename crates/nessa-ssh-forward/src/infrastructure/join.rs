@@ -1,7 +1,4 @@
-//! A loopback TCP listener held by its owner, joining every connection it
-//! accepts to a unix socket (the local end of an ssh forward). The port stays
-//! bound for as long as the owner holds it, whatever ssh does meanwhile, so no
-//! other program can take it.
+use std::collections::HashMap;
 use std::io;
 use std::net::{Ipv4Addr, Shutdown, SocketAddr, TcpListener, TcpStream};
 use std::os::unix::net::UnixStream;
@@ -13,7 +10,7 @@ use std::thread::JoinHandle;
 pub struct JoinedListener {
     address: SocketAddr,
     closing: Arc<AtomicBool>,
-    open: Arc<Mutex<Vec<TcpStream>>>,
+    open: Arc<Mutex<HashMap<u64, TcpStream>>>,
     accept: Option<JoinHandle<()>>,
 }
 
@@ -38,38 +35,56 @@ impl ShutdownWrite for UnixStream {
     }
 }
 
-fn join(client: TcpStream, target: &std::path::Path) -> io::Result<()> {
+fn join(
+    client: TcpStream,
+    target: &std::path::Path,
+    ended: impl FnOnce() + Send + 'static,
+) -> io::Result<()> {
     let upstream = UnixStream::connect(target)?;
     let (client_read, upstream_read) = (client.try_clone()?, upstream.try_clone()?);
-    std::thread::spawn(move || copy(client_read, upstream));
-    std::thread::spawn(move || copy(upstream_read, client));
+    std::thread::spawn(move || {
+        let outward = std::thread::spawn(move || copy(client_read, upstream));
+        copy(upstream_read, client);
+        let _ = outward.join();
+        ended();
+    });
     Ok(())
 }
 
+fn forget(open: &Mutex<HashMap<u64, TcpStream>>, id: u64) {
+    if let Ok(mut open) = open.lock() {
+        open.remove(&id);
+    }
+}
+
 impl JoinedListener {
-    /// Bind `127.0.0.1:<preferred>` when it is free, else any free port, and
-    /// join each accepted connection to `target`.
     pub fn bind(preferred: Option<u16>, target: PathBuf) -> io::Result<Self> {
         let listener = preferred
             .and_then(|port| TcpListener::bind((Ipv4Addr::LOCALHOST, port)).ok())
             .map_or_else(|| TcpListener::bind((Ipv4Addr::LOCALHOST, 0)), Ok)?;
         let address = listener.local_addr()?;
         let closing = Arc::new(AtomicBool::new(false));
-        let open = Arc::new(Mutex::new(Vec::new()));
+        let open = Arc::new(Mutex::new(HashMap::new()));
         let accept = {
             let (closing, open) = (closing.clone(), open.clone());
             std::thread::spawn(move || {
-                for client in listener.incoming() {
+                for (id, client) in (0u64..).zip(listener.incoming()) {
                     if closing.load(Ordering::SeqCst) {
                         break;
                     }
                     let Ok(client) = client else { continue };
-                    if let (Ok(kept), Ok(mut open)) = (client.try_clone(), open.lock()) {
-                        open.retain(|stream: &TcpStream| stream.peer_addr().is_ok());
-                        open.push(kept);
-                    }
-                    if join(client.try_clone().unwrap_or(client), &target).is_err() {
+                    let Ok(kept) = client.try_clone() else {
                         continue;
+                    };
+                    if let Ok(mut open) = open.lock() {
+                        open.insert(id, kept);
+                    }
+                    let ended = {
+                        let open = open.clone();
+                        move || forget(&open, id)
+                    };
+                    if join(client, &target, ended).is_err() {
+                        forget(&open, id);
                     }
                 }
             })
@@ -86,7 +101,6 @@ impl JoinedListener {
         self.address
     }
 
-    /// Unbind the port and end every connection joined through it.
     pub fn close(mut self) {
         self.close_now();
     }
@@ -100,7 +114,7 @@ impl JoinedListener {
             let _ = accept.join();
         }
         if let Ok(open) = self.open.lock() {
-            for stream in open.iter() {
+            for stream in open.values() {
                 let _ = stream.shutdown(Shutdown::Both);
             }
         }
@@ -140,6 +154,36 @@ mod tests {
         let address = listener.address();
         listener.close();
         assert!(TcpStream::connect(address).is_err());
+    }
+
+    #[test]
+    fn finished_connections_are_not_kept() {
+        let dir = tempfile::tempdir().unwrap();
+        let target = dir.path().join("g.sock");
+        let upstream = UnixListener::bind(&target).unwrap();
+        std::thread::spawn(move || {
+            for stream in upstream.incoming() {
+                drop(stream);
+            }
+        });
+        let listener = JoinedListener::bind(None, target).unwrap();
+        for _ in 0..20 {
+            let mut client = TcpStream::connect(listener.address()).unwrap();
+            let mut rest = Vec::new();
+            let _ = client.read_to_end(&mut rest);
+        }
+        drop(TcpStream::connect(listener.address()).unwrap());
+        let open = listener.open.clone();
+        let mut kept = usize::MAX;
+        for _ in 0..500 {
+            kept = open.lock().unwrap().len();
+            if kept == 0 {
+                break;
+            }
+            std::thread::yield_now();
+            std::thread::sleep(std::time::Duration::from_millis(2));
+        }
+        assert_eq!(kept, 0);
     }
 
     #[test]

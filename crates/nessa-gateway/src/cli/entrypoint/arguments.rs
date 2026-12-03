@@ -117,8 +117,6 @@ pub enum Command {
         credential_file: Option<PathBuf>,
     },
     Service(crate::host_install::entrypoint::arguments::ServiceInvocation),
-    /// Install, update, check, open or forget Nessa on a machine reached
-    /// with ssh.
     Host(crate::host_client::entrypoint::arguments::HostInvocation),
     WebLink {
         credential_file: Option<PathBuf>,

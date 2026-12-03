@@ -1,5 +1,3 @@
-//! [`GatewayCheck`]: authenticate through the forward and read the ready
-//! reply, the way every client of the gateway does.
 use crate::host_client::application::{GatewayCheck, ReadyFailure};
 use crate::host_client::domain::GatewayId;
 use nessa_client_core::local_product::{LocalProduct, LocalProductError, ProductCaller};

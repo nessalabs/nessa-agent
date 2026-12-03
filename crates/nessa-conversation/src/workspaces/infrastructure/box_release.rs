@@ -119,28 +119,21 @@ struct HostBundle {
     libraries: Vec<String>,
 }
 
-/// One release's Linux bundle, from a host manifest whose signature and
-/// version were checked: what a Cloud Box and `nessa host add` both install.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct HostRelease {
     pub version: String,
     pub file: String,
     pub sha256: String,
-    /// The oldest glibc the bundle runs on.
     pub glibc: String,
-    /// Where the bundle is downloaded from.
     pub url: String,
 }
 
-/// This build's version and the updater key its releases are signed with.
 pub fn release_identity() -> (String, String) {
     let config: ReleaseConfig =
         serde_json::from_str(RELEASE_CONFIG).expect("tauri.conf.json parses");
     (config.version, config.plugins.updater.pubkey)
 }
 
-/// Where a release's host manifest (`name` is it or its signature) is read:
-/// `version`'s own, or the latest published one.
 pub fn host_manifest_url(version: Option<&str>, name: &str) -> String {
     manifest_url(version, name)
 }
@@ -216,8 +209,6 @@ fn verified_bundle(
     })
 }
 
-/// The box release of the host bundle `manifest` names (see
-/// [`checked_host_release`]) with the pinned tunnel program beside it.
 fn checked_release(
     version: Option<&str>,
     public_key: &str,

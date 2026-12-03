@@ -1,13 +1,9 @@
-//! The `nessa host` commands other than add and update, and the receipt
-//! every command prints.
 use super::ports::{
     BrowserOpener, HostLink, LinkFailure, Program, Registry, RegistryFailure, RemoteRow, SshHosts,
 };
 use crate::host_client::domain::Cause;
 use serde_json::{json, Value};
 
-/// What a `nessa host` command reports: `{"ok": true, ...}` or `{"ok":
-/// false, "refusal", "detail", "advice"}`, with the operation and host.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Receipt(Value);
 
@@ -43,7 +39,6 @@ impl Receipt {
         &self.0
     }
 
-    /// One or two plain lines for a person.
     pub fn sentence(&self) -> String {
         let host = self.0["host"].as_str().unwrap_or_default();
         let operation = self.0["operation"].as_str().unwrap_or_default();
@@ -105,9 +100,6 @@ fn row_json(row: &RemoteRow) -> Value {
     })
 }
 
-/// Every concrete host in the person's ssh config, what ssh resolves it to,
-/// and which are registered. A laptop gateway that cannot be reached leaves
-/// `added` unknown (null), never false.
 pub fn list_hosts(hosts: &dyn SshHosts, registry: &mut dyn Registry) -> Receipt {
     let rows = registry.list().ok();
     let mut names = hosts.names();
@@ -139,7 +131,6 @@ pub fn list_hosts(hosts: &dyn SshHosts, registry: &mut dyn Registry) -> Receipt 
     )
 }
 
-/// `nessa host status <alias>`: the registration and the host's own status.
 pub fn host_status(alias: &str, link: &mut dyn HostLink, registry: &mut dyn Registry) -> Receipt {
     let row = match row_of("status", alias, registry) {
         Ok(row) => row,
@@ -165,9 +156,6 @@ pub fn host_status(alias: &str, link: &mut dyn HostLink, registry: &mut dyn Regi
     }
 }
 
-/// `nessa host remove <alias> [--uninstall [--purge]]`: forget the host on
-/// this laptop; with `--uninstall`, first stop the service and delete the
-/// install on the host (and its data with `--purge`).
 pub fn remove_host(
     alias: &str,
     uninstall: Option<(bool, &mut dyn HostLink)>,
@@ -206,7 +194,6 @@ pub fn remove_host(
     )
 }
 
-/// A browser sign-in `nessa host open` started, ended by [`OpenSession::end`].
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct OpenSession {
     pub alias: String,
@@ -215,8 +202,6 @@ pub struct OpenSession {
 }
 
 impl OpenSession {
-    /// Revoke the browser's credential, so a cookie replayed on the freed
-    /// port after this command exits is refused.
     pub fn end(&self, link: &mut dyn HostLink) -> Receipt {
         link.unforward();
         match link.service(
@@ -242,9 +227,6 @@ impl OpenSession {
     }
 }
 
-/// `nessa host open <alias>`: a browser listener this command holds, joined
-/// through its own ssh master to the gateway's socket, and a one-time
-/// sign-in link handed to the browser.
 pub fn open_host(
     alias: &str,
     link: &mut dyn HostLink,

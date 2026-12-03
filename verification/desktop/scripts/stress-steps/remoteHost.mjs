@@ -4,7 +4,6 @@ import { join } from "node:path"
 import { fakeHosts, hostBundle, nessaHost } from "../../../host-service/fake-hosts.mjs"
 import replyStep from "./reply.mjs"
 
-/** How many times the plan runs this step, and where (`lib/stress-plan.mjs`). */
 export const plan = {
   knob: "remoteHosts",
   default: 1,
@@ -12,14 +11,6 @@ export const plan = {
   after: 310,
 }
 
-/**
- * remoteHost: the laptop gateway the stress run talks to registers a host
- * that `nessa host add` installed over ssh
- * (docs/state/services/host/remote/remote-operation.md). The window sees the
- * registration (remote.list), never the credential; a broken update rolls
- * back on the host and leaves the registration as it was; a good update
- * keeps the gateway id; remove --uninstall --purge forgets it on both sides.
- */
 export default async function remoteHostStep(run, step, failures) {
   const stack = run.stack.gateway
   const scratch = mkdtempSync(join(tmpdir(), "nessa-stress-remote-"))

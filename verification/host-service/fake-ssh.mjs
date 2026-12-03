@@ -1,12 +1,4 @@
 #!/usr/bin/env node
-// A stand-in for `ssh` that runs "the host" on this machine, under the
-// host's own HOME: `NESSA_FAKE_SSH_HOSTS/<alias>/environment.json` holds the
-// environment its commands run with. It keeps ssh's contract as Nessa uses
-// it: a master (-M -N -S ctl) answering -O check|exit|forward on its
-// control socket, commands (-S ctl -- alias words...) run by `sh -c` with
-// stdin passed through and 255 for ssh's own failures, and -G.
-// `refuse` in environment.json makes the master fail the way sshd does:
-// "auth" (permission denied) or "forwarding" (administratively prohibited).
 import { spawn } from "node:child_process"
 import { existsSync, readFileSync, rmSync } from "node:fs"
 import { createConnection, createServer } from "node:net"

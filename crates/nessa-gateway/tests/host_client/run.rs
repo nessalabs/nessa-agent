@@ -1,5 +1,3 @@
-//! The add/update run through its ports, with a host that answers the way
-//! `nessa service` does and fails every way the real link can.
 use super::*;
 use crate::host_client::application::{HostReading, Receipt, RemoteRow};
 use crate::host_client::domain::Platform;
@@ -244,10 +242,78 @@ impl Waits for Patience {
     }
 }
 
-fn run(kind: Kind, link: &mut Link, laptop: &mut Laptop, waits: &[bool]) -> Receipt {
+#[derive(Default)]
+pub(super) struct Claimed(pub RefCell<Vec<String>>);
+
+impl Claims for Claimed {
+    fn hold(&self, gateway_id: &GatewayId) -> Result<Box<dyn std::any::Any>, String> {
+        self.0.borrow_mut().push(gateway_id.as_str().to_owned());
+        Ok(Box::new(()))
+    }
+}
+
+fn run_as(
+    alias: &str,
+    kind: Kind,
+    link: &mut Link,
+    laptop: &mut Laptop,
+    waits: &[bool],
+) -> Receipt {
     let patience = Patience(RefCell::new(waits.iter().copied().collect()));
     let check = Check(link.0.clone());
-    install(kind, "box", false, link, &Bundle, &check, laptop, &patience)
+    install(
+        kind,
+        alias,
+        false,
+        link,
+        &Bundle,
+        &check,
+        laptop,
+        &patience,
+        &Claimed::default(),
+    )
+}
+
+fn run(kind: Kind, link: &mut Link, laptop: &mut Laptop, waits: &[bool]) -> Receipt {
+    run_as("box", kind, link, laptop, waits)
+}
+
+#[test]
+fn a_second_name_for_a_host_already_added_is_refused_and_mints_nothing() {
+    let mut link = Link::fresh();
+    let mut laptop = Laptop::default();
+    assert!(run(Kind::Add, &mut link, &mut laptop, &[]).is_ok());
+    let credential = laptop.credentials[0].1.clone();
+    link.0.borrow_mut().calls.clear();
+    let receipt = run_as("box-alt", Kind::Add, &mut link, &mut laptop, &[]);
+    assert_eq!(receipt.refusal(), Some("already_added"), "{receipt:?}");
+    let host = link.0.borrow();
+    assert!(host.calls.is_empty(), "{:?}", host.calls);
+    assert_eq!(host.mints, 1);
+    assert_eq!(laptop.rows.len(), 1);
+    assert_eq!(laptop.credentials[0].1, credential);
+}
+
+#[test]
+fn a_fresh_install_claims_the_gateway_status_names_before_it_mints() {
+    let mut link = Link::fresh();
+    let mut laptop = Laptop::default();
+    let patience = Patience(RefCell::new(VecDeque::new()));
+    let check = Check(link.0.clone());
+    let claims = Claimed::default();
+    let receipt = install(
+        Kind::Add,
+        "box",
+        false,
+        &mut link,
+        &Bundle,
+        &check,
+        &mut laptop,
+        &patience,
+        &claims,
+    );
+    assert!(receipt.is_ok(), "{receipt:?}");
+    assert_eq!(*claims.0.borrow(), ["g1"]);
 }
 
 #[test]

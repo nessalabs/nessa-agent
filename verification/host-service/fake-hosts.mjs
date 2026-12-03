@@ -1,6 +1,3 @@
-// Hosts for `nessa host` checks: each alias is a HOME of its own on this
-// machine, reached through fake-ssh.mjs, with fake-systemctl.mjs as its
-// systemd; and bundles made from a real `nessa`.
 import { spawnSync } from "node:child_process"
 import { chmodSync, copyFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs"
 import { dirname, join, resolve } from "node:path"
@@ -10,8 +7,6 @@ import { zstdCompressSync } from "node:zlib"
 const here = dirname(fileURLToPath(import.meta.url))
 const root = resolve(here, "../..")
 
-/** Programs and host homes under `scratch`. `refuse` per alias: "auth" or
- * "forwarding" (see fake-ssh.mjs). */
 export function fakeHosts(scratch, aliases) {
   const bin = join(scratch, "bin")
   const hosts = join(scratch, "hosts")
@@ -48,9 +43,7 @@ export function fakeHosts(scratch, aliases) {
   return {
     bin,
     homes,
-    /** What the laptop's `nessa host` runs with to reach these hosts. */
     laptop: { NESSA_SSH_PROGRAM: join(bin, "ssh"), NESSA_FAKE_SSH_HOSTS: hosts },
-    /** `nessa service status` on the host, read directly. */
     status(alias) {
       const result = spawnSync(
         join(homes[alias], ".nessa/host/current/nessa"),
@@ -62,7 +55,6 @@ export function fakeHosts(scratch, aliases) {
         .find((text) => text.startsWith("NESSA-RECEIPT "))
       return line ? JSON.parse(line.split(" ").slice(2).join(" ")) : null
     },
-    /** Stop every host's gateway. */
     stop() {
       for (const alias of Object.keys(homes))
         spawnSync(join(bin, "systemctl"), ["--user", "stop", "nessa-host.service"], {
@@ -72,8 +64,6 @@ export function fakeHosts(scratch, aliases) {
   }
 }
 
-/** A host bundle of `nessa` named `version`; `broken` swaps in a `nessa`
- * that exits at once. */
 export function hostBundle(scratch, nessa, version, { broken = false } = {}) {
   const tree = join(scratch, `runtime-${version}`)
   mkdirSync(tree, { recursive: true })
@@ -100,7 +90,6 @@ export function hostBundle(scratch, nessa, version, { broken = false } = {}) {
   return archive
 }
 
-/** Run `nessa host ... --json` and read its receipt. */
 export function nessaHost(nessa, env, ...args) {
   const result = spawnSync(nessa, ["host", ...args, "--json"], {
     env,

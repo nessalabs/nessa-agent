@@ -1,5 +1,3 @@
-//! The laptop's list of gateways on other machines (`remote.*`), kept in this
-//! namespace's vault, with its audit beside the voice audit.
 use std::{path::Path, sync::Arc};
 
 use super::local_auth::{conversation_root, SystemClock};

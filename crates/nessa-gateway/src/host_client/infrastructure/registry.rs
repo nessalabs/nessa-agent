@@ -1,5 +1,3 @@
-//! [`Registry`] over the laptop gateway's `remote.*` methods, called as the
-//! CLI's own credential.
 use crate::cli::application::{Gateway, GatewayCallError};
 use crate::host_client::application::{NewRemote, Registry, RegistryFailure, RemoteRow};
 use serde_json::{json, Value};
@@ -37,8 +35,6 @@ fn malformed() -> RegistryFailure {
     RegistryFailure::Unavailable("the laptop gateway answered an unknown shape".into())
 }
 
-/// A `--client` key from the laptop gateway's id: the same on every run,
-/// and only the characters the host takes.
 pub fn client_key(gateway_id: &str) -> String {
     let key: String = gateway_id
         .chars()
@@ -107,8 +103,6 @@ impl Registry for LaptopRegistry<'_> {
     }
 }
 
-/// The registry when this computer's gateway could not be reached: every
-/// call says why, so `host list` still lists and the rest refuse.
 pub struct UnreachableRegistry(pub String);
 
 impl Registry for UnreachableRegistry {

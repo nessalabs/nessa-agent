@@ -1,9 +1,4 @@
 #!/usr/bin/env node
-// `nessa host` end to end: a laptop gateway, a "host" reached through
-// fake-ssh.mjs under its own HOME (with fake-systemctl.mjs as its systemd),
-// and the real `nessa` on both sides. Checks add, status, a broken update
-// rolling back, a good update, open (browser sign-in, revoked on exit),
-// sign-in and forwarding refusals, and remove --uninstall.
 import { spawn, spawnSync } from "node:child_process"
 import {
   existsSync,
@@ -12,6 +7,7 @@ import {
   readdirSync,
   readFileSync,
   rmSync,
+  symlinkSync,
   writeFileSync,
 } from "node:fs"
 import { createServer } from "node:net"
@@ -139,6 +135,18 @@ try {
     status.receipt?.ok && status.receipt.added && status.receipt.matches === true,
     "status matches the registered gateway",
     status,
+  )
+
+  symlinkSync(
+    join(fakes.laptop.NESSA_FAKE_SSH_HOSTS, "box"),
+    join(fakes.laptop.NESSA_FAKE_SSH_HOSTS, "box-alt"),
+  )
+  const alias = nessaHost("add", "box-alt", "--bundle", bundle("0.0.1"))
+  check(
+    alias.receipt?.refusal === "already_added" &&
+      (call("remote.list").items ?? []).length === 1,
+    "a second ssh name for box is refused before it mints",
+    alias,
   )
 
   const broken = nessaHost("update", "box", "--bundle", bundle("0.0.2", { broken: true }))

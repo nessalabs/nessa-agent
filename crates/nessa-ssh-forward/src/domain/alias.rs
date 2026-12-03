@@ -1,6 +1,3 @@
-/// A host as the person's `~/.ssh/config` names it. It is handed to `ssh`
-/// after `--`, and printed back to the person, so it holds only characters
-/// that need no quoting anywhere it goes.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct SshAlias(String);
 

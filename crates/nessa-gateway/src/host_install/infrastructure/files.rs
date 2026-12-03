@@ -138,8 +138,6 @@ fn write_new(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
     result
 }
 
-/// How old an upload directory must be before prune removes it: a laptop's
-/// run removes its own, and one still uploading or staging is never this old.
 const STALE_UPLOAD: std::time::Duration = std::time::Duration::from_secs(24 * 60 * 60);
 
 fn remove_stale_uploads(uploads: &Path) -> std::io::Result<()> {
@@ -576,9 +574,6 @@ impl StateFile {
     }
 }
 
-/// Whether `/proc/locks` lists a `flock` on the file with this device and
-/// inode. Each line reads `id: FLOCK ADVISORY WRITE pid MAJ:MIN:INODE start end`,
-/// the device in hexadecimal; a waiting lock (`->`) is not held.
 fn held_in_proc_locks(locks: &str, device: u64, inode: u64) -> bool {
     let major = ((device >> 8) & 0xfff) | ((device >> 32) & !0xfff);
     let minor = (device & 0xff) | ((device >> 12) & !0xff);

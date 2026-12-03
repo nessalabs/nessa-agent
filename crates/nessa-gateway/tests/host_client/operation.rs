@@ -1,7 +1,3 @@
-//! The run's machine against RemoteOperation.tla: one test per row of the
-//! chart, then a random-order replay of the model's host (drops, calls that
-//! finish after their connection, waits that run out, a reinstall or another
-//! client's rollback) checking the model's rules after every step.
 use super::*;
 
 fn version(name: &str) -> VersionName {
@@ -56,6 +52,13 @@ fn a_fresh_install_mints_on_the_gateway_status_named_and_registers_it() {
             status("g1", Some(target())),
         ],
     );
+    assert_eq!(
+        run.next(),
+        Next::Claim {
+            gateway_id: gid("g1")
+        }
+    );
+    let run = run.apply(Event::Claimed).unwrap();
     assert_eq!(
         run.next(),
         Next::Mint {
@@ -122,6 +125,13 @@ fn a_target_already_current_skips_to_the_status_check() {
     let run = Operation::start(target(), None)
         .apply(probe(Some(target()), Some("g1")))
         .unwrap();
+    assert_eq!(
+        run.next(),
+        Next::Claim {
+            gateway_id: gid("g1")
+        }
+    );
+    let run = run.apply(Event::Claimed).unwrap();
     assert_eq!(run.phase(), Phase::StatusChecking);
     assert!(run.seen_commit());
 }
@@ -164,6 +174,8 @@ fn a_service_off_its_committed_version_is_repaired_then_probed_again() {
             needs_repair: true,
             gateway_id: Some(gid("g1")),
         }))
+        .unwrap()
+        .apply(Event::Claimed)
         .unwrap();
     assert_eq!(run.next(), Next::Repair);
     assert_eq!(run.apply(Event::Repaired).unwrap().phase(), Phase::Probing);
@@ -195,7 +207,7 @@ fn status_refuses_another_gateway_or_another_version_before_any_credential() {
     let checking = |registered: Option<Registered>| {
         steps(
             Operation::start(target(), registered),
-            vec![probe(Some(target()), Some("g1"))],
+            vec![probe(Some(target()), Some("g1")), Event::Claimed],
         )
     };
     assert_eq!(
@@ -239,6 +251,7 @@ fn the_ready_reply_is_checked_after_the_credential_credential_first() {
         Operation::start(target(), None),
         vec![
             probe(Some(target()), Some("g1")),
+            Event::Claimed,
             status("g1", Some(target())),
             Event::Minted {
                 gateway_id: gid("g1"),
@@ -279,6 +292,7 @@ fn a_mint_for_another_gateway_is_never_held() {
         Operation::start(target(), None),
         vec![
             probe(Some(target()), Some("g1")),
+            Event::Claimed,
             status("g1", Some(target())),
         ],
     );
@@ -314,6 +328,7 @@ fn a_drop_ends_the_run_and_answers_out_of_place_are_faults() {
         Operation::start(target(), None),
         vec![
             probe(Some(target()), Some("g1")),
+            Event::Claimed,
             status("g1", Some(target())),
         ],
     );
@@ -322,6 +337,7 @@ fn a_drop_ends_the_run_and_answers_out_of_place_are_faults() {
         Operation::start(target(), None),
         vec![
             probe(Some(target()), Some("g1")),
+            Event::Claimed,
             status("g1", Some(target())),
             Event::Minted {
                 gateway_id: gid("g1"),
@@ -337,9 +353,57 @@ fn a_drop_ends_the_run_and_answers_out_of_place_are_faults() {
     assert_eq!(done.next(), Next::Finished);
     assert!(done.apply(Event::Refused(Cause::Busy)).is_err());
 }
+#[test]
+fn a_host_already_added_under_another_name_is_refused_before_any_change() {
+    let claiming = Operation::start(target(), None)
+        .apply(probe(Some(old()), Some("g1")))
+        .unwrap();
+    assert_eq!(claiming.phase(), Phase::Claiming);
+    let refused = claiming.apply(Event::AlreadyAdded).unwrap();
+    assert_eq!(refused.phase(), Phase::Refused(Cause::AlreadyAdded));
+    assert_eq!(refused.next(), Next::Finished);
+    let registered = Registered {
+        gateway_id: gid("g1"),
+        credential: "held".into(),
+    };
+    let update = Operation::start(target(), Some(registered))
+        .apply(probe(Some(old()), Some("g1")))
+        .unwrap();
+    assert_eq!(update.phase(), Phase::Fetching);
+}
 
-// ---------------------------------------------------------------------------
-// The model's host, replayed in random order against the machine.
+#[test]
+fn a_claim_holds_for_the_gateway_it_named_only() {
+    let claimed = Operation::start(target(), None)
+        .apply(Event::Probed(ProbeReading {
+            locked: true,
+            current: Some(old()),
+            needs_repair: false,
+            gateway_id: Some(gid("g1")),
+        }))
+        .unwrap()
+        .apply(Event::Claimed)
+        .unwrap();
+    assert_eq!(claimed.phase(), Phase::Waiting);
+    let probing = claimed.apply(Event::FlockFree).unwrap();
+    assert_eq!(
+        probing
+            .clone()
+            .apply(probe(Some(old()), Some("g1")))
+            .unwrap()
+            .phase(),
+        Phase::Fetching
+    );
+    assert_eq!(
+        probing
+            .apply(probe(Some(old()), Some("g2")))
+            .unwrap()
+            .next(),
+        Next::Claim {
+            gateway_id: gid("g2")
+        }
+    );
+}
 
 struct Random(u64);
 
@@ -387,6 +451,8 @@ struct World {
     others: u32,
     registration: Option<Registration>,
     first_gid: Option<String>,
+    elsewhere: Option<(String, String)>,
+    claimed: Option<String>,
 }
 
 fn build_of(version: &VersionName) -> String {
@@ -420,11 +486,22 @@ impl World {
         }
     }
 
-    fn other(&mut self) {
+    fn other(&mut self, running: bool) {
         if self.others == 0 || self.hbusy.is_some() {
             return;
         }
-        if self.hgid == "g1" && self.random.chance(2) {
+        let held = running && self.claimed.as_deref() == Some(self.hgid.as_str());
+        let added = self
+            .registration
+            .as_ref()
+            .is_some_and(|registration| registration.gid == self.hgid);
+        if self.elsewhere.is_none() && !held && !added && self.random.chance(3) {
+            self.others -= 1;
+            self.mints += 1;
+            let credential = format!("{}#{}", self.hgid, self.mints);
+            self.hcreds = vec![credential.clone()];
+            self.elsewhere = Some((self.hgid.clone(), credential));
+        } else if self.hgid == "g1" && self.random.chance(2) {
             self.others -= 1;
             self.hgid = "g2".into();
             self.hcreds.clear();
@@ -489,6 +566,17 @@ impl World {
                 }
                 self.effect(Call::Repair);
                 Event::Repaired
+            }
+            Next::Claim { gateway_id } => {
+                if self
+                    .elsewhere
+                    .as_ref()
+                    .is_some_and(|(gateway, _)| gateway == gateway_id.as_str())
+                {
+                    return Some(Event::AlreadyAdded);
+                }
+                self.claimed = Some(gateway_id.as_str().to_owned());
+                Event::Claimed
             }
             Next::Fetch => Event::Fetched,
             Next::Upload => {
@@ -601,6 +689,17 @@ impl World {
                 "MintOnPinned"
             );
         }
+        if let Some((gateway, credential)) = &self.elsewhere {
+            if *gateway == self.hgid {
+                assert!(self.hcreds.contains(credential), "OtherRegistrationLive");
+            }
+            assert!(
+                self.registration
+                    .as_ref()
+                    .is_none_or(|registration| registration.gid != *gateway),
+                "OneRegistrationPerGateway"
+            );
+        }
         assert!(registered_this_run <= 1, "OncePerRun");
         assert!(self.hcreds.len() <= 1, "OneLiveCredential");
         if operation.phase() == Phase::Done {
@@ -637,10 +736,10 @@ fn replay(seed: u64) -> Phase {
             hgid: "g1".into(),
         }),
         first_gid: update.then(|| "g1".into()),
+        elsewhere: None,
+        claimed: None,
         random,
     };
-    // The update's registration was made at the old version; the model's
-    // RegisterAfterHealth is about registrations naming the target.
     if let Some(registration) = world.registration.as_mut() {
         registration.hver = target().version().to_owned();
     }
@@ -651,13 +750,14 @@ fn replay(seed: u64) -> Phase {
             credential: r.credential.clone(),
         });
         let mut operation = Operation::start(target(), registered);
+        world.claimed = None;
         let mut registered_this_run = 0;
         for _ in 0..200 {
             if world.random.chance(5) {
                 world.finish();
             }
             if world.random.chance(7) {
-                world.other();
+                world.other(!operation.finished());
             }
             let before = world.registration.clone();
             let Some(event) = world.answer(&operation) else {
@@ -695,7 +795,11 @@ fn the_models_host_in_random_order_never_breaks_its_rules_and_runs_converge() {
             Phase::Done
                 | Phase::RolledBack
                 | Phase::Refused(
-                    Cause::Busy | Cause::HealthMismatch | Cause::WrongGateway | Cause::AuthRefused
+                    Cause::Busy
+                        | Cause::HealthMismatch
+                        | Cause::WrongGateway
+                        | Cause::AuthRefused
+                        | Cause::AlreadyAdded
                 )
         );
         assert!(
@@ -703,8 +807,6 @@ fn the_models_host_in_random_order_never_breaks_its_rules_and_runs_converge() {
             "seed {seed}: ended {end:?} with fewer faults than runs"
         );
     }
-    // Every way a run can end was reached, so the replay is not passing by
-    // never getting there.
     for reached in [
         "Done",
         "RolledBack",
@@ -712,6 +814,7 @@ fn the_models_host_in_random_order_never_breaks_its_rules_and_runs_converge() {
         "Refused(HealthMismatch)",
         "Refused(WrongGateway)",
         "Refused(AuthRefused)",
+        "Refused(AlreadyAdded)",
     ] {
         assert!(
             ends.contains(reached),

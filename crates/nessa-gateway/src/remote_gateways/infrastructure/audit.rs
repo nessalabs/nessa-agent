@@ -1,6 +1,3 @@
-//! Durable evidence of each `remote.add` and `remote.remove`, in
-//! `<namespace>/audit/remote-gateways`: one private JSON file per change,
-//! published once and synced, as the voice audit does. Never a credential.
 use crate::remote_gateways::application::{AuditUnavailable, RemoteAudit, RemoteRecord};
 use crate::remote_gateways::domain::{RemoteChange, RemoteGateway};
 use nessa_auth::application::ports::Clock;

@@ -1,13 +1,8 @@
 use sha2::{Digest, Sha256};
 use std::path::{Path, PathBuf};
 
-/// The longest socket path every supported system binds: macOS's
-/// `sun_path` holds 104 bytes, one of them the terminating NUL.
 pub const MAX_SOCKET_PATH: usize = 103;
 
-/// Who holds a master. The app and a `nessa host` command can each hold one
-/// for the same gateway at once; their names must never meet, or one's
-/// `StreamLocalBindUnlink` removes the other's socket.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum OwnerKind {
     App,
@@ -23,8 +18,6 @@ impl OwnerKind {
     }
 }
 
-/// The two sockets one master generation owns: its control socket and the
-/// local end of its forward. Both sit in `dir`, which the owner made 0700.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ForwardNames {
     pub control: PathBuf,
@@ -49,8 +42,6 @@ impl std::fmt::Display for NamesTooLong {
 impl std::error::Error for NamesTooLong {}
 
 impl ForwardNames {
-    /// Names unique to (owner kind, pid, gateway, generation): a hash of the
-    /// four, so they stay short whatever the gateway id is.
     pub fn new(
         dir: &Path,
         owner: OwnerKind,

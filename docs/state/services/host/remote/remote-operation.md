@@ -27,6 +27,9 @@ diagramDetails:
     node: Probing
     section: Every run starts from the probe
   - diagram: 0
+    node: Claiming
+    section: One host, many names
+  - diagram: 0
     node: Waiting
     section: A call that outlived its connection
   - diagram: 0
@@ -50,9 +53,10 @@ model:
   steps:
     Init: A fresh host and nothing registered, or v1 running and registered with its
       credential.
-    Probe: nessa service status reads the host; the client pins the gateway id (from
-      status on add, from the registry on update), then waits, repairs, skips to
-      the status check, or goes on to fetch.
+    Probe: nessa service status reads the host and the client pins the gateway id,
+      then claims it for a new name, waits, repairs, skips ahead, or fetches.
+    Claim: The client takes the laptop's lock for the pinned id and reads its
+      registrations; one for the same id under another name is alreadyAdded.
     Recheck: The flock is free again and the client probes again.
     Timeout: The client's wait for the flock runs out; the run answers locked.
     LockedAnswer: A call finds the flock held, answers locked, and the client waits.
@@ -81,13 +85,15 @@ model:
       the flock.
     Other: Someone reinstalls the host with a new identity, or another client rolls
       it back to v1.
+    OtherAlias: This laptop adds the same host under another ssh name, while this
+      run does not hold the claim.
 modelCheck:
-  sourceRevision: "f77badd841e430d3c09dbcd446e3c2f23ddbf0c2"
+  sourceRevision: "fd9499461240f7ab3282027fa209dec0275f3b58"
   checker: tlc-1.7.4
-  date: 2026-12-02T22:52:10.923Z
+  date: 2026-12-03T05:58:15.324Z
   config: tla/services/host/remote/RemoteOperation.cfg
-  modelDigest: f26b6c53cff450c92ae71f6aa55785c11a6c78bcf863001815508f6e3f688ce0
-  states: 900
+  modelDigest: 9c660ce1818a9d22c8503e2784ecf53af86edc33ead93496f2ba92cee74c11b8
+  states: 1655
   held:
     - TypeOK
     - CallsNeverCollide
@@ -99,6 +105,8 @@ modelCheck:
     - OncePerRun
     - RegisteredCredentialLive
     - OneLiveCredential
+    - OtherRegistrationLive
+    - OneRegistrationPerGateway
     - DoneAfterCommit
     - Converges
   broke: []
@@ -115,6 +123,9 @@ flock and has one effect.
 ~~~mermaid card=lifecycle
 stateDiagram-v2
     [*] --> Probing
+    Probing --> Claiming: a name not yet added, pinned id not claimed
+    Claiming --> Refused: id already added under another name / alreadyAdded
+    StatusChecking --> Claiming: a fresh host's id, first seen here
     Probing --> Waiting: a call holds the flock
     Waiting --> Probing: flock free
     Waiting --> Refused: wait ran out / locked
@@ -164,6 +175,26 @@ and activate and goes straight to the status check. So a re-run after an
 activate whose answer was lost does not drain and restart the gateway again,
 and `nessa host add` on a host already added only reports it. stage is also
 idempotent.
+
+## One host, many names
+
+The laptop knows a host by its gateway id, never by the ssh name: two names
+in `~/.ssh/config` can reach one machine. Every run on a laptop mints for the
+laptop's one client key, and a mint revokes that key's earlier credential. So
+`nessa host add box-alt` on a host already added as `box` would revoke the
+credential `box` holds, and then `remote.add` would refuse the duplicate id,
+leaving `box` with a dead credential.
+
+A run of a name not yet added therefore claims the pinned id before it
+changes anything: on the probe when the host already has a gateway, or at the
+status check for a fresh install, whose id first exists after activate. The
+claim takes the laptop's lock for that id (`~/.nessa/s/gateway-<id>.lock`),
+held to the end of the run, and then reads the laptop's registrations. One
+for the same id under another name is `already_added`, and nothing on the
+host changed. Holding the lock means a second name's run cannot read the
+registrations between this run's read and its register. A new probe that
+finds another id claims again. An update needs no claim: its own
+registration already holds the id, so any other name's claim finds it.
 
 ## A call that outlived its connection
 
@@ -248,8 +279,9 @@ expect. `host_client::application::install` takes each step through a port
 replace every one. `tests/host_client/operation.rs` replays the model's host
 against the reducer with 20,000 seeded random runs (drops, locks, finishes
 after a drop, reinstalls, rollbacks by another client) and checks the
-invariants after every step; its negative control, a reducer that probes on
-while the flock is held, breaks it.
+invariants after every step, including another name of this laptop adding
+the same host; its negative controls, a reducer that probes on while the
+flock is held and one that never claims, break it.
 
 - The probe is one `sh -s` script: it prints the host's `uname` and glibc, then
   runs the installed `nessa service status` (or any staged version's, when
@@ -258,7 +290,10 @@ while the flock is held, breaks it.
 - Stage and activate run on the installed `nessa` when there is one, so a new
   build that cannot start is caught by the old one's health check and rolled
   back. Only a first install runs the uploaded bundle's own `nessa`.
-- One run per host on a laptop: `nessa host add|update|remove` holds
+- A name not yet added claims the pinned gateway id (see
+  [One host, many names](#one-host-many-names)); the claim is the laptop's
+  lock `~/.nessa/s/gateway-<id>.lock` and a read of `remote.list`.
+- One run per ssh name on a laptop: `nessa host add|update|remove` holds
   `~/.nessa/s/host-<alias>.lock` for the whole run and refuses `locked` when
   another holds it. Two runs from one laptop share its client key, so one's
   mint would revoke the credential the other is about to register. Runs from
@@ -301,6 +336,8 @@ still at that version now: another client can roll it back a moment later.
 | sshd refuses socket forwarding | `forwarding_disabled` | allow `AllowStreamLocalForwarding` on the host |
 | The host is not Linux x86_64, or its glibc is older than the bundle's | `unsupported_platform` | nothing is uploaded |
 | The host runs a newer version than the one asked for, without `--version` | `downgrade` | name the version to go back |
+| The host is already added under another ssh name | `already_added` | use that name; nothing on the host changed |
+| Another run on this laptop holds the host's gateway claim | `locked` | run again when it ends |
 
 ## What the model checks
 
@@ -309,8 +346,9 @@ models the host as an abstraction of
 [HostInstall](../../../tla/services/host/remote/HostInstall.tla): one effect
 per call under the flock, a dropped call that may finish later, a version
 that may run uncommitted after a reboot, and a repair. It allows three runs,
-two faults (drops or wait timeouts), and one act by someone else: a reinstall
-or another client's rollback. Fetch and upload refusals that never touch the
+two faults (drops or wait timeouts), and one act by someone else: a reinstall,
+another client's rollback, or this laptop adding the same host under another
+ssh name. Fetch and upload refusals that never touch the
 host, `shared_home`, registering a desktop-managed gateway already on the
 host (`desktop_gateway_present`), and the prerequisite refusals at add
 (`forwarding_disabled`, which also covers `AllowStreamLocalForwarding no`
@@ -328,6 +366,8 @@ before any change) are left out.
 | `OncePerRun` | A run registers at most once. |
 | `RegisteredCredentialLive` | While the host keeps its identity, the credential the client holds stays live. |
 | `OneLiveCredential` | A dropped mint leaves no second live credential for the client. |
+| `OtherRegistrationLive` | A run never revokes the credential the laptop holds for the same host under another name. |
+| `OneRegistrationPerGateway` | The laptop holds at most one registration for a gateway id. |
 | `DoneAfterCommit` | Done follows a committed current at the target and a ready reply from it. |
 | `Converges` | The operation ends registered, rolled back, or refused for a cause the host or person owns. |
 
@@ -346,15 +386,18 @@ endpoint. Each has a control that removes it, except two, said below:
 | `CallsNeverCollide` | the probe waits while the flock is held | a probe that goes on |
 | `MintOnPinned` | the mint call names the pinned id and the host checks it | minting on the status check alone |
 | `CredentialStaysHome` | the forward targets the owned socket | forwarding to a port on the host's shared loopback |
+| `OtherRegistrationLive` | the claim reads the laptop's registrations while it holds the gateway's lock | minting without the read; reading without the lock |
 | `OncePerRun` | register ends the run | none: no other step registers |
 | `IdentityKept` | the ready reply authenticates with the held credential | none: with the pin taken from status instead of the registry, a reinstalled gateway still rejects the update's credential, so this check alone holds it |
 
-Nine negative controls each remove one guard and break their rule: a probe
+Eleven negative controls each remove one guard and break their rule: a probe
 that goes on while a call holds the flock, accepting a ready reply of any
 version, minting on the status check alone (a reinstall between status and
 the mint), checking the gateway id neither at the mint nor in the ready reply,
 forwarding the ready check to a loopback port, minting on update, minting without revoking, resuming a re-run at the status
-check, and replacing `DoneAfterCommit` with "the host is current now", the
+check, minting for a name not yet added without reading the laptop's other
+registrations, reading them without holding the gateway's lock to the end of
+the run, and replacing `DoneAfterCommit` with "the host is current now", the
 plan's first wording; another client's rollback breaks it, which is why Done
 is a receipt. A control for `Converges` (a stage that refuses a version
 already staged) breaks it when run with TLC directly; it is not registered,

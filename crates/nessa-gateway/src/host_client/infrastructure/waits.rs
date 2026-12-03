@@ -1,4 +1,3 @@
-//! [`Waits`] on the one clock: a bounded number of fixed intervals.
 use crate::host_client::application::Waits;
 use std::cell::Cell;
 use std::time::Duration;

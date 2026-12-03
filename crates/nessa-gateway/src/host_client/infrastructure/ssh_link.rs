@@ -1,6 +1,3 @@
-//! [`HostLink`] over one private ssh master. Every step on the host is a
-//! `sh -s` script read from stdin, so nothing the laptop sends is parsed by
-//! a login shell's own startup, and every argument is single-quoted.
 use crate::host_client::application::{HostLink, HostReading, LinkFailure, LocalBundle, Program};
 use crate::host_client::domain::{Cause, Platform};
 use nessa_ssh_forward::domain::{ForwardNames, OwnerKind, SshAlias};
@@ -14,7 +11,6 @@ use std::time::Duration;
 const HOST: &str = "\"$HOME/.nessa/host\"";
 const PROOF_WAIT: Duration = Duration::from_secs(5);
 
-/// One host reached through a master this command started and stops.
 pub struct SshHostLink {
     master: Master,
     forward: Option<(String, JoinedListener)>,
@@ -29,7 +25,6 @@ fn ssh(failure: SshFailure) -> LinkFailure {
     LinkFailure::Ssh(cause, failure.to_string())
 }
 
-/// `text` as one single-quoted shell word.
 pub fn quoted(text: &str) -> String {
     format!("'{}'", text.replace('\'', "'\\''"))
 }
@@ -58,7 +53,6 @@ fn tail(text: &str) -> String {
         .collect()
 }
 
-/// The receipt `nonce` framed in `stdout`.
 fn receipt(stdout: &[u8], stderr: &str, nonce: &str) -> Result<Value, LinkFailure> {
     let text = String::from_utf8_lossy(stdout);
     let prefix = format!("NESSA-RECEIPT {nonce} ");
@@ -109,8 +103,6 @@ fn answers_health(address: SocketAddr) -> bool {
 }
 
 impl SshHostLink {
-    /// Start a master to `alias`, its sockets named in `directory` (0700,
-    /// made by the caller), and wait for it within `within`.
     pub fn open(
         program: &SshProgram,
         alias: &SshAlias,
@@ -168,7 +160,6 @@ impl SshHostLink {
         Ok(())
     }
 
-    /// Stop the master and every forward through it.
     pub fn close(mut self) {
         if let Some((_, listener)) = self.forward.take() {
             listener.close();

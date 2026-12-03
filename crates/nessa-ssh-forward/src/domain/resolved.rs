@@ -1,5 +1,3 @@
-/// What `ssh -G <alias>` resolves a host name to: exactly what ssh would
-/// connect to, read from OpenSSH itself rather than from the config file.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Resolved {
     pub hostname: String,
@@ -7,7 +5,6 @@ pub struct Resolved {
     pub port: String,
 }
 
-/// Read `ssh -G`'s output: one lowercase keyword and its value per line.
 pub fn resolved_from(text: &str) -> Resolved {
     let value = |key: &str| {
         text.lines()

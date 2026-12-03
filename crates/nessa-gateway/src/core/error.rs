@@ -119,7 +119,6 @@ pub enum RunError {
     Restore(String),
     NamespaceInUse(PathBuf),
     ServiceRefused(String),
-    /// A `nessa host` command refused, with its typed code.
     HostRefused(String),
 }
 

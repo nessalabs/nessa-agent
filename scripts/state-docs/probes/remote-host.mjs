@@ -225,8 +225,8 @@ export const probes = [
     expectedRules: ["CallsNeverCollide"],
     mutate: (spec) =>
       spec.replace(
-        '  /\\ CASE hbusy # None -> phase\' = "Waiting" /\\ UNCHANGED seenCommit\n       [] hrun # hcur ->',
-        "  /\\ CASE hrun # hcur ->",
+        '         after == CASE hbusy # None -> "Waiting"\n                    [] hrun # hcur ->',
+        "         after == CASE hrun # hcur ->",
       ),
   },
   {
@@ -307,6 +307,19 @@ export const probes = [
           '  /\\ run\' = run + 1 /\\ phase\' = (IF hpend THEN "StatusChecking" ELSE "Probing") /\\ cause\' = None',
         )
         .replace("regs' = 0 /\\ pin' = None", "regs' = 0 /\\ pin' = pin"),
+  },
+  {
+    document: operation,
+    name: "Mint for a name not yet added without reading the laptop's other registrations",
+    expectedRules: ["OtherRegistrationLive"],
+    mutate: (spec) => spec.replace("  /\\ IF oreg.gid = pin\n", "  /\\ IF FALSE\n"),
+  },
+  {
+    document: operation,
+    name: "Read the registrations without holding the gateway's lock to the end of the run",
+    expectedRules: ["OtherRegistrationLive"],
+    mutate: (spec) =>
+      spec.replace("  /\\ ~(claimed = hgid /\\ phase \\notin Ended)\n", ""),
   },
   {
     document: operation,

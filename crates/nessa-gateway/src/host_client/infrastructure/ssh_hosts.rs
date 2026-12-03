@@ -1,5 +1,3 @@
-//! [`SshHosts`] from the person's `~/.ssh/config` (and the files it
-//! includes); what a name resolves to is `ssh -G`'s answer.
 use crate::host_client::application::SshHosts;
 use crate::host_client::domain::{config_hosts, ConfigLine};
 use nessa_ssh_forward::domain::SshAlias;
@@ -14,8 +12,6 @@ pub struct ConfigSshHosts {
     pub program: SshProgram,
 }
 
-/// Whether `name` matches `pattern`, where `*` stands for any run of
-/// characters and `?` for one.
 fn matches(pattern: &[u8], name: &[u8]) -> bool {
     match (pattern.first(), name.first()) {
         (None, None) => true,

@@ -1,6 +1,3 @@
-//! `remote.{list,add,remove,credential}`: the gateways on other machines this
-//! gateway keeps in its vault (crate::remote_gateways). The socket has
-//! already asked Cedar for the method's grant.
 use super::{
     socket::{failure, success},
     state::ProductRouteState,

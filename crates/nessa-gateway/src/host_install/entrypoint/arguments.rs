@@ -37,8 +37,6 @@ pub enum ServiceAction {
     },
     Identity,
     LoginCode,
-    /// End a browser's sign-in that `login-code` began (`nessa host open`
-    /// revokes it on exit). Only a browser credential can be named.
     Revoke {
         credential: String,
     },

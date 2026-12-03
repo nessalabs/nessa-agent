@@ -2,8 +2,6 @@ use super::SshAlias;
 use std::ffi::OsString;
 use std::path::Path;
 
-/// Options every invocation carries: never prompt, never use the person's own
-/// master, report only errors (so stderr can be read, see [`super::read_exit`]).
 fn common(control: &Path) -> Vec<OsString> {
     let mut args: Vec<OsString> = Vec::new();
     args.push("-S".into());
@@ -26,8 +24,6 @@ fn ending(mut args: Vec<OsString>, alias: &SshAlias) -> Vec<OsString> {
     args
 }
 
-/// The private master: no command, no shell, no persistence past its owner,
-/// and a forward that cannot be set up ends it.
 pub fn master_args(control: &Path, alias: &SshAlias) -> Vec<OsString> {
     let mut args: Vec<OsString> = vec!["-M".into(), "-N".into(), "-T".into()];
     args.extend(common(control));
@@ -43,9 +39,6 @@ pub fn master_args(control: &Path, alias: &SshAlias) -> Vec<OsString> {
     ending(args, alias)
 }
 
-/// One command through the master. `remote` is joined by the remote login
-/// shell, so callers pass words that need no quoting (`sh`, `-s`) and send
-/// the script on stdin.
 pub fn command_args(control: &Path, alias: &SshAlias, remote: &[&str]) -> Vec<OsString> {
     let mut args: Vec<OsString> = vec!["-T".into()];
     args.extend(common(control));
@@ -56,8 +49,6 @@ pub fn command_args(control: &Path, alias: &SshAlias, remote: &[&str]) -> Vec<Os
     args
 }
 
-/// Ask the master to forward `local` (a socket we bind) to `remote` (the
-/// gateway's socket on the host).
 pub fn forward_args(control: &Path, alias: &SshAlias, local: &Path, remote: &str) -> Vec<OsString> {
     let mut args = common(control);
     args.push("-O".into());
@@ -70,7 +61,6 @@ pub fn forward_args(control: &Path, alias: &SshAlias, local: &Path, remote: &str
     ending(args, alias)
 }
 
-/// A control request to the master.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Control {
     Check,

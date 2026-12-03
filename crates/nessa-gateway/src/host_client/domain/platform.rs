@@ -1,14 +1,9 @@
-/// The one bundle the release builds, as `host-manifest.json` names it.
 pub const BUNDLE_TARGET: &str = "linux-x86_64";
 
-/// What the probe read about the host's system.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Platform {
-    /// `uname -s`.
     pub system: String,
-    /// `uname -m`.
     pub machine: String,
-    /// `getconf GNU_LIBC_VERSION`, such as `glibc 2.35`; empty on musl.
     pub libc: String,
 }
 
@@ -21,16 +16,11 @@ fn numbers(text: &str) -> Vec<u64> {
         .collect()
 }
 
-/// Whether version `a` is newer than `b`, comparing their leading dotted
-/// numbers (`0.10.1` is newer than `0.9.3`). Text after the numbers does not
-/// count.
 pub fn newer(a: &str, b: &str) -> bool {
     numbers(a) > numbers(b)
 }
 
 impl Platform {
-    /// Whether the bundle built for [`BUNDLE_TARGET`] runs here. `glibc` is
-    /// the oldest glibc the manifest says the bundle needs, when it says.
     pub fn runs(&self, glibc: Option<&str>) -> Result<(), PlatformRefusal> {
         let target = format!(
             "{}-{}",

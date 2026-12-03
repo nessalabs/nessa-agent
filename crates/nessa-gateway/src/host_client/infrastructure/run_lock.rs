@@ -1,6 +1,5 @@
-//! One `nessa host` run per host on this computer: two runs from the same
-//! laptop share its client key, so one's mint would revoke the other's
-//! credential before either registers it.
+use crate::host_client::application::Claims;
+use crate::host_client::domain::GatewayId;
 use fs2::FileExt;
 use std::fs::{File, OpenOptions};
 use std::os::unix::fs::OpenOptionsExt;
@@ -12,10 +11,16 @@ pub struct HostRunLock {
 }
 
 impl HostRunLock {
-    /// Hold `host-<alias>.lock` in `directory` (0700) until dropped; another
-    /// run holding it refuses this one at once.
     pub fn acquire(directory: &Path, alias: &str) -> Result<Self, String> {
-        let path = directory.join(format!("host-{alias}.lock"));
+        Self::named(
+            directory,
+            &format!("host-{alias}"),
+            &format!("another nessa host command for {alias} is running on this computer"),
+        )
+    }
+
+    fn named(directory: &Path, stem: &str, contended: &str) -> Result<Self, String> {
+        let path = directory.join(format!("{stem}.lock"));
         let file = OpenOptions::new()
             .read(true)
             .write(true)
@@ -27,12 +32,28 @@ impl HostRunLock {
         match file.try_lock_exclusive() {
             Ok(()) => Ok(Self { _file: file }),
             Err(error) if error.raw_os_error() == fs2::lock_contended_error().raw_os_error() => {
-                Err(format!(
-                    "another nessa host command for {alias} is running on this computer"
-                ))
+                Err(contended.to_owned())
             }
             Err(error) => Err(format!("{} could not be locked: {error}", path.display())),
         }
+    }
+}
+
+#[derive(Debug, Clone)]
+pub struct GatewayClaims {
+    pub directory: std::path::PathBuf,
+}
+
+impl Claims for GatewayClaims {
+    fn hold(&self, gateway_id: &GatewayId) -> Result<Box<dyn std::any::Any>, String> {
+        HostRunLock::named(
+            &self.directory,
+            &format!("gateway-{gateway_id}"),
+            &format!(
+                "another nessa host command for gateway {gateway_id} is running on this computer"
+            ),
+        )
+        .map(|held| Box::new(held) as Box<dyn std::any::Any>)
     }
 }
 
@@ -50,5 +71,19 @@ mod tests {
         assert!(HostRunLock::acquire(dir.path(), "other").is_ok());
         drop(first);
         assert!(HostRunLock::acquire(dir.path(), "box").is_ok());
+    }
+
+    #[test]
+    fn a_gateway_is_claimed_by_one_run_at_a_time() {
+        let dir = tempfile::tempdir().unwrap();
+        let claims = GatewayClaims {
+            directory: dir.path().to_path_buf(),
+        };
+        let gateway = GatewayId::parse("g1").unwrap();
+        let first = claims.hold(&gateway).unwrap();
+        assert!(claims.hold(&gateway).unwrap_err().contains("gateway g1"));
+        assert!(HostRunLock::acquire(dir.path(), "g1").is_ok());
+        drop(first);
+        assert!(claims.hold(&gateway).is_ok());
     }
 }

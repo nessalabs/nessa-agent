@@ -53,9 +53,6 @@ pub trait HostDisk {
     fn copy_in(&self) -> Result<(), HostFailure>;
     fn remove_install(&self) -> Result<(), HostFailure>;
     fn lock_host(&self) -> Result<Box<dyn Held>, LockRefusal>;
-    /// Whether a call holds `host.lock` now, read without taking it, so
-    /// `status` stays read-only and never makes a concurrent call answer
-    /// `locked`.
     fn host_locked(&self) -> Result<bool, HostFailure>;
     fn lock_namespace(&self, create: bool) -> Result<Box<dyn Held>, LockRefusal>;
     fn machine_id(&self) -> Result<String, HostFailure>;
@@ -83,12 +80,9 @@ pub struct IssuedCredential {
     pub secret: String,
 }
 
-/// What a revoke found.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Revoked {
     Revoked,
-    /// No credential has that id: a browser login code that was never
-    /// claimed issued nothing.
     NeverIssued,
 }
 

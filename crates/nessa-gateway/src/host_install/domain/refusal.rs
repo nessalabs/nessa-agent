@@ -52,7 +52,6 @@ impl Refusal {
         Self::ReceiptNotKept,
     ];
 
-    /// The refusal a receipt names, read back on the laptop.
     pub fn from_code(code: &str) -> Option<Self> {
         Self::ALL.into_iter().find(|refusal| refusal.code() == code)
     }

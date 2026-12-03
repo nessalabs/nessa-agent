@@ -1,18 +1,12 @@
-//! `nessa host ...` read into a typed invocation at the edge.
 use nessa_ssh_forward::domain::SshAlias;
 use std::path::PathBuf;
 
 pub const USAGE: &str = "host takes list | add ALIAS [--bundle PATH | --version V] | update ALIAS [--bundle PATH | --version V] | status ALIAS | remove ALIAS [--uninstall [--purge]] | open ALIAS, and optionally --json and --credential-file PATH";
 
-/// Where the bundle an add or update installs comes from.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum BundleSource {
-    /// This build's own published release (the latest one when this build
-    /// was never published).
     Own,
-    /// A published release, named.
     Version(String),
-    /// A bundle file on this computer.
     File(PathBuf),
 }
 
@@ -30,7 +24,6 @@ pub enum HostAction {
     Status {
         alias: SshAlias,
     },
-    /// `uninstall` is `Some(purge)` with `--uninstall`.
     Remove {
         alias: SshAlias,
         uninstall: Option<bool>,
@@ -43,7 +36,6 @@ pub enum HostAction {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct HostInvocation {
     pub action: HostAction,
-    /// Print the receipt as JSON instead of a sentence.
     pub json: bool,
     pub credential_file: Option<PathBuf>,
 }

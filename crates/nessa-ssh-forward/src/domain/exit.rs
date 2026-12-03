@@ -1,21 +1,10 @@
-/// What an ssh failure means for whoever retries it. ssh exits 255 both when
-/// it cannot sign in and when the network fails, so its stderr (at
-/// `LogLevel=ERROR`) is what tells them apart.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ExitReading {
-    /// A password, a key passphrase, a second factor or an unknown host key
-    /// would be asked for: retrying would ask again (and may lock the
-    /// person's account), so nothing retries until they sign in once in a
-    /// terminal.
     NeedsInteractiveAuth,
-    /// The server refuses stream-local forwarding (`AllowStreamLocalForwarding
-    /// no`), which sshd reports per channel, not at bind.
     ForwardingDisabled,
-    /// Anything else: a network failure, a host that went away. Retry later.
     Other,
 }
 
-/// Read an ssh exit from what it wrote on stderr.
 pub fn read_exit(stderr: &str) -> ExitReading {
     let lower = stderr.to_ascii_lowercase();
     let interactive = [
