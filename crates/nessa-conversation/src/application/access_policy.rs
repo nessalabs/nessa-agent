@@ -491,7 +491,8 @@ impl<'a> OwnerAccess<'a> {
         self.admit_to(
             AccessAction::Act,
             conversation,
-            &caller.organization_id, &caller.principal_id,
+            &caller.organization_id,
+            &caller.principal_id,
         )
     }
 
@@ -539,7 +540,8 @@ impl<'a> OwnerAccess<'a> {
             &AccessAsk::person(
                 AccessAction::Act,
                 conversation,
-                &caller.organization_id, &caller.principal_id,
+                &caller.organization_id,
+                &caller.principal_id,
             ),
         ) {
             Answer::Allowed => Ok(true),

@@ -300,7 +300,8 @@ impl ConversationService {
             .await
             .map_err(WindowControlError::Conversation)?;
         let answer = match self.inner.workspace_windows.command(
-            &caller.organization_id, &caller.principal_id,
+            &caller.organization_id,
+            &caller.principal_id,
             &window,
             action,
         ) {
@@ -342,7 +343,8 @@ impl ConversationService {
         // its publication was taken, so this is at once unless that
         // connection has since closed (withdrawn) or a later one is slow.
         let held = self.inner.workspace_windows.published(
-            &caller.organization_id, &caller.principal_id,
+            &caller.organization_id,
+            &caller.principal_id,
             &window,
             revision,
         );
@@ -375,7 +377,8 @@ impl ConversationService {
         match self.access().admit_to(
             AccessAction::Read,
             &record,
-            &caller.organization_id, &caller.principal_id,
+            &caller.organization_id,
+            &caller.principal_id,
         ) {
             Ok(()) => {}
             Err(ConversationRefusal::Unavailable) => return Err(ConversationError::Unavailable),

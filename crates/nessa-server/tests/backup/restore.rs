@@ -2284,7 +2284,7 @@ async fn a_newer_fence_omits_the_grant() {
 async fn a_later_deletion_is_installed_as_a_fence() {
     let id = "00000000-0000-4000-8000-0000000000aa";
     let conversation = format!(
-        r#"{{"id":"{id}","organization":"acme","owner":"ada","agent":"claude","model":"opus","approvalMode":"ask"}}"#
+        r#"{{"id":"{id}","organizationId":"acme","owner":{{"kind":"person","id":"ada"}},"agent":"claude","model":"opus","approvalMode":"ask"}}"#
     );
     let bundle = publish(
         vec![Row {
@@ -2349,8 +2349,10 @@ async fn a_later_deletion_is_installed_as_a_fence() {
         .create(
             Conversation::new(
                 conversation_id,
-                OrganizationId::new("restored").unwrap(),
-                PrincipalId::new("restored").unwrap(),
+                nessa_auth::domain::Owner::person(
+                    OrganizationId::new("restored").unwrap(),
+                    PrincipalId::new("restored").unwrap(),
+                ),
                 "panel".into(),
                 "conversation.create".into(),
                 1,

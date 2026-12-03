@@ -142,7 +142,10 @@ mod tests {
     fn creation(observed_at_ms: u64) -> ConversationCreationAuditRecord {
         ConversationCreationAuditRecord {
             conversation_id: ConversationId::new("00000000-0000-4000-8000-000000000001").unwrap(),
-            owner: nessa_auth::domain::Owner::person(OrganizationId::new("org").unwrap(), PrincipalId::new("owner").unwrap()),
+            owner: nessa_auth::domain::Owner::person(
+                OrganizationId::new("org").unwrap(),
+                PrincipalId::new("owner").unwrap(),
+            ),
             before: ConversationOwnershipState::Absent,
             after: ConversationOwnershipState::Owned,
             cause: ConversationCreationCause::CallerRequested,

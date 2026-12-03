@@ -28,7 +28,10 @@ fn audit_at(
 fn deletion() -> ConversationDeletionAuditRecord {
     ConversationDeletionAuditRecord {
         conversation_id: ConversationId::new("00000000-0000-4000-8000-000000000001").unwrap(),
-        owner: nessa_auth::domain::Owner::person(OrganizationId::new("org").unwrap(), PrincipalId::new("owner").unwrap()),
+        owner: nessa_auth::domain::Owner::person(
+            OrganizationId::new("org").unwrap(),
+            PrincipalId::new("owner").unwrap(),
+        ),
         before: ConversationOwnershipState::Owned,
         after: ConversationOwnershipState::Deleted,
         cause: ConversationDeletionCause::CallerRequested,

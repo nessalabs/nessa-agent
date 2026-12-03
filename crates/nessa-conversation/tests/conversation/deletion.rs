@@ -566,7 +566,10 @@ async fn the_deletion_record_names_the_conversation_who_deleted_it_and_the_provi
         records,
         [ConversationDeletionAuditRecord {
             conversation_id: id.clone(),
-            owner: nessa_auth::domain::Owner::person(OrganizationId::new("org").unwrap(), PrincipalId::new("person").unwrap()),
+            owner: nessa_auth::domain::Owner::person(
+                OrganizationId::new("org").unwrap(),
+                PrincipalId::new("person").unwrap()
+            ),
             before: ConversationOwnershipState::Owned,
             after: ConversationOwnershipState::Deleted,
             cause: ConversationDeletionCause::CallerRequested,
@@ -2644,7 +2647,10 @@ fn never_opened(fixture: &Deleting) -> ConversationId {
         id.clone(),
         Conversation::new(
             id.clone(),
-            nessa_auth::domain::Owner::person(OrganizationId::new("org").unwrap(), PrincipalId::new("person").unwrap()),
+            nessa_auth::domain::Owner::person(
+                OrganizationId::new("org").unwrap(),
+                PrincipalId::new("person").unwrap(),
+            ),
             "panel".into(),
             "create".into(),
             1,
@@ -3211,7 +3217,10 @@ async fn a_history_that_names_another_session_is_refused_and_nothing_is_erased()
         id.clone(),
         Conversation::new(
             id.clone(),
-            nessa_auth::domain::Owner::person(OrganizationId::new("org").unwrap(), PrincipalId::new("person").unwrap()),
+            nessa_auth::domain::Owner::person(
+                OrganizationId::new("org").unwrap(),
+                PrincipalId::new("person").unwrap(),
+            ),
             "panel".into(),
             "create".into(),
             1,
@@ -3361,7 +3370,10 @@ async fn deleting_a_conversation_that_never_opened_creates_no_history_lock() {
         .create(
             Conversation::new(
                 id.clone(),
-                nessa_auth::domain::Owner::person(OrganizationId::new("org").unwrap(), PrincipalId::new("person").unwrap()),
+                nessa_auth::domain::Owner::person(
+                    OrganizationId::new("org").unwrap(),
+                    PrincipalId::new("person").unwrap(),
+                ),
                 "panel".into(),
                 "create".into(),
                 1,
@@ -5592,7 +5604,10 @@ async fn a_clock_stepped_back_since_creation_still_deletes() {
         id.clone(),
         Conversation::new(
             id.clone(),
-            nessa_auth::domain::Owner::person(OrganizationId::new("org").unwrap(), PrincipalId::new("person").unwrap()),
+            nessa_auth::domain::Owner::person(
+                OrganizationId::new("org").unwrap(),
+                PrincipalId::new("person").unwrap(),
+            ),
             "panel".into(),
             "create".into(),
             created,
@@ -5852,7 +5867,10 @@ async fn coordinator_channel(
     let store = Arc::new(LocalChannelStore::open(&private.join("channels.sqlite3")).unwrap());
     let channel = Channel::new(
         ChannelId::from_random([7; 10]),
-        nessa_auth::domain::Owner::person(caller("channel").organization_id, caller("channel").principal_id),
+        nessa_auth::domain::Owner::person(
+            caller("channel").organization_id,
+            caller("channel").principal_id,
+        ),
         ChannelParts {
             name: ChannelName::new("Main deletion").unwrap(),
             folder: ChannelFolder {

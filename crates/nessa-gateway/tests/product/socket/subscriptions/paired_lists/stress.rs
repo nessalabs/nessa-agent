@@ -153,8 +153,7 @@ async fn head(fixture: &SubscriptionFixture) -> u64 {
     fixture
         .metadata
         .head(
-            &OrganizationId::new("organization").unwrap(),
-            &PrincipalId::new("principal").unwrap(),
+            &nessa_auth::domain::Owner::person(OrganizationId::new("organization").unwrap().clone(), PrincipalId::new("principal").unwrap().clone()),
             &crate::conversation::application::Reader::PairedDevice {
                 receiver_id: "receiver".into(),
             },

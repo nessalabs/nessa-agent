@@ -49,7 +49,10 @@ fn scope(receiver: &str, incarnation: &str) -> Scope {
 fn conversation(id: ConversationId, owner: &str) -> Conversation {
     Conversation::new(
         id,
-        nessa_auth::domain::Owner::person(OrganizationId::new("org").unwrap(), PrincipalId::new(owner).unwrap()),
+        nessa_auth::domain::Owner::person(
+            OrganizationId::new("org").unwrap(),
+            PrincipalId::new(owner).unwrap(),
+        ),
         "panel".into(),
         "create".into(),
         1,
@@ -76,10 +79,7 @@ async fn receiver_child() {
             .with_access_policy(crate::conversation_test_support::access_policy()),
     );
     let head = store
-        .head(
-            &owner().owner(),
-            &crate::application::Reader::Owner,
-        )
+        .head(&owner().owner(), &crate::application::Reader::Owner)
         .await
         .unwrap();
     let scope = scope(&receiver, &head.incarnation);

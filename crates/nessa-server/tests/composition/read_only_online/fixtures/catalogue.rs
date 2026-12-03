@@ -29,8 +29,10 @@ pub(super) async fn serve(setup: &Setup, metadata: Arc<LocalConversationStore>) 
             .create(
                 Conversation::new(
                     id.clone(),
-                    OrganizationId::new(&setup.organization).unwrap(),
-                    PrincipalId::new(&setup.owner).unwrap(),
+                    nessa_auth::domain::Owner::person(
+                        OrganizationId::new(&setup.organization).unwrap(),
+                        PrincipalId::new(&setup.owner).unwrap(),
+                    ),
                     "catalogue".into(),
                     uuid(),
                     1,

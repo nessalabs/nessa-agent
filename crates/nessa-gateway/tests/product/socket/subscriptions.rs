@@ -662,8 +662,7 @@ impl SubscriptionFixture {
             .create(
                 Conversation::new(
                     id.clone(),
-                    OrganizationId::new("organization").unwrap(),
-                    PrincipalId::new("principal").unwrap(),
+                    nessa_auth::domain::Owner::person(OrganizationId::new("organization").unwrap(), PrincipalId::new("principal").unwrap()),
                     "panel".into(),
                     format!("create-{id}"),
                     1,
@@ -1915,8 +1914,7 @@ async fn a_change_the_incomplete_list_leaves_out_is_still_sent() {
             .create(
                 Conversation::new(
                     id.clone(),
-                    OrganizationId::new("organization").unwrap(),
-                    PrincipalId::new("principal").unwrap(),
+                    nessa_auth::domain::Owner::person(OrganizationId::new("organization").unwrap(), PrincipalId::new("principal").unwrap()),
                     "panel".into(),
                     format!("create-{id}"),
                     created as u64,

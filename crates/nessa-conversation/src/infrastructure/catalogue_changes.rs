@@ -18,7 +18,6 @@ use std::{
     sync::{Arc, Mutex, PoisonError, Weak},
 };
 
-
 #[derive(Clone, Default)]
 pub(super) struct CatalogueChanges {
     inner: Arc<Registry>,

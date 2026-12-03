@@ -40,9 +40,9 @@ pub fn reset_older_stores(root: &Path) -> io::Result<bool> {
 }
 
 fn aside(root: &Path) -> io::Result<PathBuf> {
-    let name = root
-        .file_name()
-        .ok_or_else(|| io::Error::new(ErrorKind::InvalidInput, "conversations folder has no name"))?;
+    let name = root.file_name().ok_or_else(|| {
+        io::Error::new(ErrorKind::InvalidInput, "conversations folder has no name")
+    })?;
     let mut aside = name.to_owned();
     aside.push(".reset");
     Ok(root.with_file_name(aside))
@@ -62,8 +62,11 @@ fn found(path: &Path, schema: Result<Schema, OpenError>) -> io::Result<Found> {
     let expected = i64::from(schema.map_err(io::Error::other)?.version());
     // Read only the version, opening nothing for writing: anything this
     // cannot read is for the store's own open to answer.
-    let version = Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_ONLY)
-        .and_then(|connection| connection.pragma_query_value(None, "user_version", |row| row.get::<_, i64>(0)));
+    let version = Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_ONLY).and_then(
+        |connection| {
+            connection.pragma_query_value(None, "user_version", |row| row.get::<_, i64>(0))
+        },
+    );
     Ok(match version {
         Ok(found) if found > 0 && found < expected => Found::Older,
         Ok(found) if found > expected => Found::Newer,

@@ -32,8 +32,7 @@ pub(super) fn trusted_scope(
         if scope.origin() != origin {
             return Err(CatalogueReadError::IdentityChanged);
         }
-        check_catalogue_scope_identity(&admitted.owner, scope)
-            .map_err(source_error)?;
+        check_catalogue_scope_identity(&admitted.owner, scope).map_err(source_error)?;
     }
     Ok(())
 }
@@ -233,7 +232,10 @@ mod tests {
     fn admitted() -> CatalogueReadScope {
         CatalogueReadScope {
             receiver_id: "receiver".into(),
-            owner: nessa_auth::domain::Owner::person(OrganizationId::new("org").unwrap(), PrincipalId::new("owner").unwrap()),
+            owner: nessa_auth::domain::Owner::person(
+                OrganizationId::new("org").unwrap(),
+                PrincipalId::new("owner").unwrap(),
+            ),
             access_epoch: 7,
         }
     }

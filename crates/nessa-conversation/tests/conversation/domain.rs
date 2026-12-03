@@ -24,7 +24,10 @@ fn deletion(request: &str) -> ConversationDeletion {
 fn owned() -> Conversation {
     Conversation::new(
         ConversationId::new("00000000-0000-4000-8000-000000000001").unwrap(),
-        nessa_auth::domain::Owner::person(OrganizationId::new("org").unwrap(), PrincipalId::new("person").unwrap()),
+        nessa_auth::domain::Owner::person(
+            OrganizationId::new("org").unwrap(),
+            PrincipalId::new("person").unwrap(),
+        ),
         "panel".into(),
         "create".into(),
         1,
@@ -305,9 +308,15 @@ fn a_deleted_conversation_is_still_only_its_owners() {
             PrincipalId::new("person").unwrap(),
         ),
     ];
-    assert!(conversation.allows(&nessa_auth::domain::Owner::person(owner.0.clone(), owner.1.clone())));
+    assert!(conversation.allows(&nessa_auth::domain::Owner::person(
+        owner.0.clone(),
+        owner.1.clone()
+    )));
     let deleted = conversation.deleted(deletion("delete-1")).unwrap();
-    assert!(deleted.allows(&nessa_auth::domain::Owner::person(owner.0.clone(), owner.1.clone())));
+    assert!(deleted.allows(&nessa_auth::domain::Owner::person(
+        owner.0.clone(),
+        owner.1.clone()
+    )));
     for (organization, principal) in &others {
         assert!(!deleted.allows(&nessa_auth::domain::Owner::person(
             organization.clone(),
@@ -383,7 +392,10 @@ fn a_record_created_past_the_latest_time_is_refused() {
     let created = |at: u64| {
         Conversation::new(
             ConversationId::new("00000000-0000-4000-8000-000000000001").unwrap(),
-            nessa_auth::domain::Owner::person(OrganizationId::new("org").unwrap(), PrincipalId::new("person").unwrap()),
+            nessa_auth::domain::Owner::person(
+                OrganizationId::new("org").unwrap(),
+                PrincipalId::new("person").unwrap(),
+            ),
             "panel".into(),
             "create".into(),
             at,

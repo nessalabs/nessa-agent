@@ -2290,7 +2290,10 @@ fn content_is_allowed_only_to_its_person_owner_and_never_to_a_group_yet() {
         Owner::person(home.clone(), me.clone()),
         Owner::person(home.clone(), principal("other")),
         Owner::person(organization("elsewhere"), me.clone()),
-        Owner::new(home.clone(), OwnerRef::Group(GroupId::new("owner").unwrap())),
+        Owner::new(
+            home.clone(),
+            OwnerRef::Group(GroupId::new("owner").unwrap()),
+        ),
         Owner::new(home.clone(), OwnerRef::Group(GroupId::new("team").unwrap())),
     ];
     let held = [None, Some(Capabilities::read())];

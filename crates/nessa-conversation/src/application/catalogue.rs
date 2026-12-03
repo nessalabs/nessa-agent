@@ -85,11 +85,7 @@ pub struct CatalogueValue {
 /// progress was saved against the owner's head before this rule finds the
 /// head below it once (`docs/design/auth/peer-gateways.md`, Known limits).
 pub trait ConversationCatalogue: Send + Sync {
-    fn head(
-        &self,
-        owner: &Owner,
-        reader: &Reader,
-    ) -> ConversationFuture<'_, CatalogueHead>;
+    fn head(&self, owner: &Owner, reader: &Reader) -> ConversationFuture<'_, CatalogueHead>;
     fn page(&self, request: CataloguePageRequest) -> ConversationFuture<'_, CataloguePage>;
     fn resolve(
         &self,

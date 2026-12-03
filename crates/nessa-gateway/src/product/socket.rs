@@ -3562,8 +3562,10 @@ mod tests {
     fn owned_conversation(id: &str, owner: &str) -> Conversation {
         Conversation::new(
             ConversationId::new(id).unwrap(),
-            OrganizationId::new("organization").unwrap(),
-            PrincipalId::new(owner).unwrap(),
+            nessa_auth::domain::Owner::person(
+                OrganizationId::new("organization").unwrap(),
+                PrincipalId::new(owner).unwrap(),
+            ),
             "panel".into(),
             "create".into(),
             1,
@@ -4926,8 +4928,10 @@ mod tests {
             .create(
                 Conversation::new(
                     id.clone(),
-                    OrganizationId::new("organization").unwrap(),
-                    PrincipalId::new("principal").unwrap(),
+                    nessa_auth::domain::Owner::person(
+                        OrganizationId::new("organization").unwrap(),
+                        PrincipalId::new("principal").unwrap(),
+                    ),
                     "panel".into(),
                     "create".into(),
                     1,
@@ -6647,8 +6651,10 @@ mod tests {
                 id.clone(),
                 Conversation::new(
                     id.clone(),
-                    OrganizationId::new("organization").unwrap(),
-                    PrincipalId::new("principal").unwrap(),
+                    nessa_auth::domain::Owner::person(
+                        OrganizationId::new("organization").unwrap(),
+                        PrincipalId::new("principal").unwrap(),
+                    ),
                     "panel".into(),
                     "create".into(),
                     1,

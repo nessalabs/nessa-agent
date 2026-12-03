@@ -91,7 +91,10 @@ async fn record_use_case_admits_before_metadata_and_rechecks_each_request() {
         .create(
             Conversation::new(
                 id.clone(),
-                nessa_auth::domain::Owner::person(OrganizationId::new("org").unwrap(), PrincipalId::new("owner").unwrap()),
+                nessa_auth::domain::Owner::person(
+                    OrganizationId::new("org").unwrap(),
+                    PrincipalId::new("owner").unwrap(),
+                ),
                 "panel".into(),
                 "create".into(),
                 1,
@@ -493,7 +496,10 @@ async fn every_refusal_precedes_source_and_valid_owner_reaches_it() {
         .create(
             Conversation::new(
                 id.clone(),
-                nessa_auth::domain::Owner::person(OrganizationId::new("org").unwrap(), PrincipalId::new("owner").unwrap()),
+                nessa_auth::domain::Owner::person(
+                    OrganizationId::new("org").unwrap(),
+                    PrincipalId::new("owner").unwrap(),
+                ),
                 "panel".into(),
                 "create".into(),
                 1,
@@ -651,7 +657,10 @@ async fn every_refusal_precedes_source_and_valid_owner_reaches_it() {
         .create(
             Conversation::new(
                 other.clone(),
-                nessa_auth::domain::Owner::person(OrganizationId::new("org").unwrap(), PrincipalId::new("another-owner").unwrap()),
+                nessa_auth::domain::Owner::person(
+                    OrganizationId::new("org").unwrap(),
+                    PrincipalId::new("another-owner").unwrap(),
+                ),
                 "panel".into(),
                 "create".into(),
                 1,
@@ -891,7 +900,10 @@ async fn catalogue_use_case_correlates_admitted_selector_and_operation_before_re
     let parts = [
         id("receiver"),
         id("origin"),
-        conversation_catalogue_stream(&nessa_auth::domain::Owner::person(binding().organization_id.clone(), binding().owner_id.clone())),
+        conversation_catalogue_stream(&nessa_auth::domain::Owner::person(
+            binding().organization_id.clone(),
+            binding().owner_id.clone(),
+        )),
         id("incarnation"),
         id("schema"),
         id("epoch-7"),
@@ -1292,7 +1304,10 @@ impl GrantFixture {
             .create(
                 Conversation::new(
                     id.clone(),
-                    nessa_auth::domain::Owner::person(OrganizationId::new("org").unwrap(), PrincipalId::new("owner").unwrap()),
+                    nessa_auth::domain::Owner::person(
+                        OrganizationId::new("org").unwrap(),
+                        PrincipalId::new("owner").unwrap(),
+                    ),
                     "panel".into(),
                     "create".into(),
                     1,
@@ -1555,7 +1570,10 @@ async fn metadata_query_target_fences_passive_admission_and_shares() {
     let foreign = || {
         Conversation::new(
             ConversationId::new(&Uuid::from_u128(2).to_string()).unwrap(),
-            nessa_auth::domain::Owner::person(OrganizationId::new("org").unwrap(), PrincipalId::new("owner").unwrap()),
+            nessa_auth::domain::Owner::person(
+                OrganizationId::new("org").unwrap(),
+                PrincipalId::new("owner").unwrap(),
+            ),
             "historical-window".into(),
             "foreign-create".into(),
             1,

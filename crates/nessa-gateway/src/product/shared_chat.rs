@@ -1986,8 +1986,7 @@ mod tests {
     impl crate::conversation::application::ConversationListing for FullPage {
         fn list(
             &self,
-            _: &OrganizationId,
-            _: &nessa_auth::domain::PrincipalId,
+            _: &nessa_auth::domain::Owner,
             _: bool,
             _: usize,
             _: &crate::conversation::application::Reader,
@@ -2000,8 +1999,7 @@ mod tests {
 
         fn observe(
             &self,
-            _: &OrganizationId,
-            _: &nessa_auth::domain::PrincipalId,
+            _: &nessa_auth::domain::Owner,
             _: bool,
             _: Option<crate::conversation::application::ObservationCursor>,
             _: &crate::conversation::application::Reader,
@@ -2016,8 +2014,10 @@ mod tests {
                     crate::conversation::application::ListedConversation {
                         conversation: crate::conversation::domain::Conversation::new(
                             id,
-                            OrganizationId::new("org").unwrap(),
-                            nessa_auth::domain::PrincipalId::new("owner").unwrap(),
+                            nessa_auth::domain::Owner::person(
+                                OrganizationId::new("org").unwrap(),
+                                nessa_auth::domain::PrincipalId::new("owner").unwrap(),
+                            ),
                             "credential".into(),
                             "create".into(),
                             1,
@@ -2046,10 +2046,8 @@ mod tests {
 
         fn owners(
             &self,
-        ) -> crate::conversation::application::ConversationFuture<
-            '_,
-            Vec<(OrganizationId, nessa_auth::domain::PrincipalId)>,
-        > {
+        ) -> crate::conversation::application::ConversationFuture<'_, Vec<nessa_auth::domain::Owner>>
+        {
             Box::pin(async { Ok(Vec::new()) })
         }
     }

@@ -46,10 +46,7 @@ pub trait ChannelStore: Send + Sync {
         request_id: &str,
     ) -> ConversationFuture<'_, Option<Channel>>;
     /// `owner`'s channels, in the order they were made.
-    fn list(
-        &self,
-        owner: &Owner,
-    ) -> ConversationFuture<'_, Vec<Channel>>;
+    fn list(&self, owner: &Owner) -> ConversationFuture<'_, Vec<Channel>>;
     /// One channel by its id.
     fn get(&self, id: &ChannelId) -> ConversationFuture<'_, Option<Channel>>;
     /// Put `conversation` in `channel` for its whole life. Repeating the same
@@ -366,9 +363,7 @@ impl ConversationService {
             .get()
             .cloned()
             .ok_or(ChannelError::NotConfigured)?;
-        Ok(store
-            .by_request(&caller.owner(), request_id)
-            .await?)
+        Ok(store.by_request(&caller.owner(), request_id).await?)
     }
 }
 
@@ -463,9 +458,7 @@ impl ConversationService {
         // A retry is answered from what was kept, even when what it named
         // has since changed: a file it attached may be gone, or its agent no
         // longer configured, and the channel was still made.
-        let kept = store
-            .by_request(&caller.owner(), &request_id)
-            .await?;
+        let kept = store.by_request(&caller.owner(), &request_id).await?;
         if kept.is_none()
             && !self
                 .inner
@@ -521,10 +514,7 @@ impl ConversationService {
                 Err(ChannelError::RequestConflict)
             };
         }
-        let made = store
-            .list(&caller.owner())
-            .await?
-            .len();
+        let made = store.list(&caller.owner()).await?.len();
         if made >= MAX_CHANNELS_PER_OWNER {
             return Err(ChannelError::LimitReached);
         }
@@ -588,9 +578,7 @@ impl ConversationService {
         )?;
         let (channels, coordinator, mut places) = match self.channel_store() {
             Some(store) => (
-                store
-                    .list(&caller.owner())
-                    .await?,
+                store.list(&caller.owner()).await?,
                 match &self.inner.workspace {
                     Some(_) => Some(
                         store
@@ -599,9 +587,7 @@ impl ConversationService {
                     ),
                     None => None,
                 },
-                store
-                    .channel_places(&caller.owner())
-                    .await?,
+                store.channel_places(&caller.owner()).await?,
             ),
             None => (Vec::new(), None, HashMap::new()),
         };
@@ -836,9 +822,7 @@ impl ConversationService {
 
     pub async fn channel_place(&self, channel: &Channel) -> Result<ChannelPlace, ChannelError> {
         match self.channel_store() {
-            Some(store) => Ok(store
-                .channel_place(channel.owner(), channel.id())
-                .await?),
+            Some(store) => Ok(store.channel_place(channel.owner(), channel.id()).await?),
             None => Ok(ChannelPlace::here()),
         }
     }
@@ -863,7 +847,7 @@ impl ConversationService {
                 caller,
                 AccessAction::ChannelSettings,
                 AccessResource::Channel {
-                owner: &caller.owner(),
+                    owner: &caller.owner(),
                 },
             )?;
             None

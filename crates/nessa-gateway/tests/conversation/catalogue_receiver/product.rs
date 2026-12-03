@@ -75,8 +75,7 @@ fn organization() -> OrganizationId {
 fn conversation(id: ConversationId, owner: &str) -> Conversation {
     Conversation::new(
         id,
-        organization(),
-        PrincipalId::new(owner).unwrap(),
+        nessa_auth::domain::Owner::person(organization(), PrincipalId::new(owner).unwrap()),
         "fixture".into(),
         "seed".into(),
         1,
@@ -224,12 +223,10 @@ struct CountingCatalogue {
 impl ConversationCatalogue for CountingCatalogue {
     fn head(
         &self,
-        organization: &OrganizationId,
-        owner: &PrincipalId,
+        owner: &nessa_auth::domain::Owner,
         reader: &crate::conversation::application::Reader,
     ) -> ConversationFuture<'_, CatalogueHead> {
         self.counts.head.fetch_add(1, Ordering::SeqCst);
-        let organization = organization.clone();
         let owner = owner.clone();
         let reader = reader.clone();
         Box::pin(async move {
@@ -237,7 +234,7 @@ impl ConversationCatalogue for CountingCatalogue {
                 let permit = self.counts.release.acquire().await.unwrap();
                 permit.forget();
             }
-            self.store.head(&organization, &owner, &reader).await
+            self.store.head(&owner, &reader).await
         })
     }
     fn page(&self, request: CataloguePageRequest) -> ConversationFuture<'_, CataloguePage> {
@@ -250,15 +247,14 @@ impl ConversationCatalogue for CountingCatalogue {
     }
     fn resolve(
         &self,
-        organization: &OrganizationId,
-        owner: &PrincipalId,
+        owner: &nessa_auth::domain::Owner,
         reader: &crate::conversation::application::Reader,
         incarnation: &str,
         id: &ConversationId,
     ) -> ConversationFuture<'_, Option<CatalogueValue>> {
         self.counts.resolve.fetch_add(1, Ordering::SeqCst);
         self.store
-            .resolve(organization, owner, reader, incarnation, id)
+            .resolve(owner, reader, incarnation, id)
     }
 }
 

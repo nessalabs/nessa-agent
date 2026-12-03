@@ -29,10 +29,7 @@ async fn failed_worker_start_returns_unavailable_without_scheduler_panic() {
             .with_access_policy(crate::conversation_test_support::access_policy()),
     );
     let head = store
-        .head(
-            &caller().owner(),
-            &crate::application::Reader::Owner,
-        )
+        .head(&caller().owner(), &crate::application::Reader::Owner)
         .await
         .unwrap();
     let result = NessaCatalogueSource::start_with_spawn(
@@ -83,10 +80,7 @@ fn source_head_finishes_when_caller_owns_the_only_blocking_slot() {
                 .with_access_policy(crate::conversation_test_support::access_policy()),
         );
         let head = store
-            .head(
-                &caller().owner(),
-                &crate::application::Reader::Owner,
-            )
+            .head(&caller().owner(), &crate::application::Reader::Owner)
             .await
             .unwrap();
         let scope = scope(&head.incarnation);
@@ -132,7 +126,10 @@ fn scope(incarnation: &str) -> Scope {
 fn owned(id: &ConversationId, owner: &str) -> Conversation {
     Conversation::new(
         id.clone(),
-        nessa_auth::domain::Owner::person(OrganizationId::new("org").unwrap(), PrincipalId::new(owner).unwrap()),
+        nessa_auth::domain::Owner::person(
+            OrganizationId::new("org").unwrap(),
+            PrincipalId::new(owner).unwrap(),
+        ),
         "panel".into(),
         "create".into(),
         1,
@@ -169,10 +166,7 @@ async fn source_reads_owner_scoped_current_values_and_rejects_wrong_scope() {
     // The scope's receiver reads what it was granted; the grant takes revision 2.
     crate::conversation_test_support::grant_read(store.as_ref(), &alice_id, "receiver").await;
     let head = store
-        .head(
-            &caller().owner(),
-            &crate::application::Reader::Owner,
-        )
+        .head(&caller().owner(), &crate::application::Reader::Owner)
         .await
         .unwrap();
     let exact = scope(&head.incarnation);
@@ -327,10 +321,7 @@ async fn source_resolves_deletion_after_manifest_and_keeps_newer_revision() {
     crate::conversation_test_support::grant_read(store.as_ref(), &conversation_id, "receiver")
         .await;
     let head = store
-        .head(
-            &caller().owner(),
-            &crate::application::Reader::Owner,
-        )
+        .head(&caller().owner(), &crate::application::Reader::Owner)
         .await
         .unwrap();
     let source = NessaCatalogueSource::new(
@@ -532,12 +523,7 @@ async fn a_catalogue_row_carries_the_role_its_reader_holds() {
     let owners = store.page(request(Reader::Owner)).await.unwrap();
     assert!(owners.entries.iter().all(|entry| entry.held.is_none()));
     let resolved = store
-        .resolve(
-            &caller().owner(),
-            &paired,
-            &head.incarnation,
-            &ids[1],
-        )
+        .resolve(&caller().owner(), &paired, &head.incarnation, &ids[1])
         .await
         .unwrap()
         .unwrap();

@@ -776,8 +776,10 @@ fn new_id() -> ConversationId {
 fn owned(id: &ConversationId) -> Conversation {
     Conversation::new(
         id.clone(),
-        OrganizationId::new("org").unwrap(),
-        PrincipalId::new("alice").unwrap(),
+        nessa_auth::domain::Owner::person(
+            OrganizationId::new("org").unwrap(),
+            PrincipalId::new("alice").unwrap(),
+        ),
         "panel".into(),
         "create".into(),
         1,

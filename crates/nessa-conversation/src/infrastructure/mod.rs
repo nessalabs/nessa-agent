@@ -130,9 +130,9 @@ pub use directory_policy::CedarDirectoryPolicyEvaluator;
 mod scheduled_messages;
 mod store;
 mod store_reset;
-pub use store_reset::{reset_older_stores, CHANNELS_FILE, METADATA_FILE};
 #[cfg(any(test, feature = "test-support"))]
 pub use store::GrantWritePause;
+pub use store_reset::{reset_older_stores, CHANNELS_FILE, METADATA_FILE};
 mod thread_reports;
 pub use background_tasks::LocalBackgroundTasks;
 #[cfg(unix)]

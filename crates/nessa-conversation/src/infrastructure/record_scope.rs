@@ -90,7 +90,10 @@ mod tests {
         let conversation_id = ConversationId::new("8e024fc9-0c9d-4952-8427-bcb2b3b07f8f").unwrap();
         let admitted = ReceiverReadScope {
             receiver_id: "receiver".into(),
-            owner: nessa_auth::domain::Owner::person(OrganizationId::new("org").unwrap(), PrincipalId::new("owner").unwrap()),
+            owner: nessa_auth::domain::Owner::person(
+                OrganizationId::new("org").unwrap(),
+                PrincipalId::new("owner").unwrap(),
+            ),
             conversation_id,
             access_epoch: 3,
         };

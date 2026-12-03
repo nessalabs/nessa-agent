@@ -17,8 +17,7 @@ async fn stored_row(fixture: &SubscriptionFixture, at: u64, shared: bool) -> Con
         .create(
             Conversation::new(
                 id.clone(),
-                OrganizationId::new("organization").unwrap(),
-                PrincipalId::new("principal").unwrap(),
+                nessa_auth::domain::Owner::person(OrganizationId::new("organization").unwrap(), PrincipalId::new("principal").unwrap()),
                 "fixture".into(),
                 "seed".into(),
                 1,
@@ -176,8 +175,7 @@ async fn paired_lists_keep_channel_ids_without_widening_their_scope() {
             .create(
                 Channel::new(
                     channel_id.clone(),
-                    OrganizationId::new("organization").unwrap(),
-                    PrincipalId::new("principal").unwrap(),
+                    nessa_auth::domain::Owner::person(OrganizationId::new("organization").unwrap(), PrincipalId::new("principal").unwrap()),
                     ChannelParts {
                         name: ChannelName::new("Fixture channel").unwrap(),
                         folder: ChannelFolder {

@@ -342,9 +342,18 @@ async fn settings_authorization_refuses_another_channels_valid_owner_facts() {
 #[test]
 fn a_channel_id_is_the_same_for_a_retry_and_differs_by_owner() {
     let one = channel_id_for(&caller("person", "a").owner(), "request-1");
-    assert_eq!(one, channel_id_for(&caller("person", "b").owner(), "request-1"));
-    assert_ne!(one, channel_id_for(&caller("other", "a").owner(), "request-1"));
-    assert_ne!(one, channel_id_for(&caller("person", "a").owner(), "request-2"));
+    assert_eq!(
+        one,
+        channel_id_for(&caller("person", "b").owner(), "request-1")
+    );
+    assert_ne!(
+        one,
+        channel_id_for(&caller("other", "a").owner(), "request-1")
+    );
+    assert_ne!(
+        one,
+        channel_id_for(&caller("person", "a").owner(), "request-2")
+    );
     let group = nessa_auth::domain::Owner::new(
         OrganizationId::new("org").unwrap(),
         nessa_auth::domain::OwnerRef::Group(nessa_auth::domain::GroupId::new("person").unwrap()),

@@ -893,7 +893,8 @@ impl ShareConversation<'_> {
         OwnerAccess::new(self.policy).admit_to(
             AccessAction::Shares,
             &conversation,
-            &caller.organization_id, &caller.principal_id,
+            &caller.organization_id,
+            &caller.principal_id,
         )?;
         Ok(())
     }

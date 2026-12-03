@@ -238,7 +238,10 @@ async fn stored_put(
 ) {
     let record = Conversation::new(
         id.clone(),
-        nessa_auth::domain::Owner::person(OrganizationId::new(organization).unwrap(), PrincipalId::new(principal).unwrap()),
+        nessa_auth::domain::Owner::person(
+            OrganizationId::new(organization).unwrap(),
+            PrincipalId::new(principal).unwrap(),
+        ),
         "panel".into(),
         "create".into(),
         at,
@@ -284,7 +287,10 @@ fn owner() -> ConversationCaller {
 fn put(listing: &Listing, id: &ConversationId, organization: &str, principal: &str, at: u64) {
     let record = Conversation::new(
         id.clone(),
-        nessa_auth::domain::Owner::person(OrganizationId::new(organization).unwrap(), PrincipalId::new(principal).unwrap()),
+        nessa_auth::domain::Owner::person(
+            OrganizationId::new(organization).unwrap(),
+            PrincipalId::new(principal).unwrap(),
+        ),
         "panel".into(),
         "create".into(),
         at,
@@ -1619,7 +1625,10 @@ impl ConversationListing for Answering {
 fn listed_record(organization: &str, principal: &str, deleted: bool) -> Conversation {
     let record = Conversation::new(
         id(),
-        nessa_auth::domain::Owner::person(OrganizationId::new(organization).unwrap(), PrincipalId::new(principal).unwrap()),
+        nessa_auth::domain::Owner::person(
+            OrganizationId::new(organization).unwrap(),
+            PrincipalId::new(principal).unwrap(),
+        ),
         "panel".into(),
         "create".into(),
         1,

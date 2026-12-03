@@ -243,7 +243,10 @@ async fn production_catalogue_owner_retains_lease_after_cancel_and_late_initiali
                     crate::application::AdmittedCatalogueRead {
                         scope: CatalogueReadScope {
                             receiver_id: "receiver".into(),
-                            owner: nessa_auth::domain::Owner::person(caller().organization_id, caller().principal_id),
+                            owner: nessa_auth::domain::Owner::person(
+                                caller().organization_id,
+                                caller().principal_id,
+                            ),
                             access_epoch: 7,
                         },
                         reader: crate::application::Reader::PairedDevice {

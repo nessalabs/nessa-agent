@@ -20,8 +20,7 @@
 
 use crate::application::{
     CatalogueDescriptor, CatalogueEntryAccess, CatalogueEntryAnswer, CatalogueKey,
-    CataloguePageRequest, CatalogueValue, ConversationCatalogue,
-    ConversationError, Reader,
+    CataloguePageRequest, CatalogueValue, ConversationCatalogue, ConversationError, Reader,
 };
 use nessa_auth::domain::Owner;
 use nessa_protocol::conversation::catalogue_metadata::CatalogueMetadata;
@@ -136,14 +135,7 @@ impl NessaCatalogueSource {
         entries: CatalogueEntryAccess,
         scope: Scope,
     ) -> Result<Self, CatalogueWorkerError> {
-        Self::start_with_spawn(
-            catalogue,
-            owner,
-            entries,
-            scope,
-            spawn_worker,
-            make_runtime,
-        )
+        Self::start_with_spawn(catalogue, owner, entries, scope, spawn_worker, make_runtime)
     }
 
     /// Capture one actual metadata head and construct its matching sync scope.
@@ -306,8 +298,7 @@ impl NessaCatalogueSource {
             },
         });
         if let SourceScope::Expected(scope) = &scope {
-            check_catalogue_scope_identity(&owner, scope)
-                .map_err(CatalogueWorkerError::Source)?;
+            check_catalogue_scope_identity(&owner, scope).map_err(CatalogueWorkerError::Source)?;
         }
         let (sender, receiver) = mpsc::sync_channel(QUEUE_CAPACITY);
         let (ready, initialized) = mpsc::sync_channel(1);
@@ -326,10 +317,7 @@ impl NessaCatalogueSource {
                     origin,
                     epoch,
                 } => runtime.block_on(async {
-                    let head = catalogue
-                        .head(&owner, &reader)
-                        .await
-                        .map_err(map_error)?;
+                    let head = catalogue.head(&owner, &reader).await.map_err(map_error)?;
                     let incarnation = Id::new(head.incarnation)
                         .map_err(|_| CatalogueSourceError::IdentityChanged)?;
                     Ok((
@@ -527,10 +515,7 @@ async fn read_head_as_reader(
     if scope != expected {
         return Err(CatalogueSourceError::IdentityChanged);
     }
-    let head = catalogue
-        .head(owner, reader)
-        .await
-        .map_err(map_error)?;
+    let head = catalogue.head(owner, reader).await.map_err(map_error)?;
     if head.incarnation != scope.incarnation().as_str() {
         return Err(CatalogueSourceError::IdentityChanged);
     }
@@ -556,10 +541,7 @@ async fn read_manifest(
     validate_manifest_request(request, MAX_CATALOGUE_ENTRIES)
         .map_err(|_| CatalogueSourceError::InvalidRequest)?;
     let receiver = expected.receiver().as_str();
-    let mut admission = access.reading(owner,
-        receiver,
-        reader,
-    );
+    let mut admission = access.reading(owner, receiver, reader);
     let mut entries = Vec::with_capacity(request.max_entries);
     let mut pass = request.pass.clone();
     let has_more = loop {
@@ -621,20 +603,13 @@ async fn read_resolved(
     }
     let id = ConversationId::new(id.as_str()).map_err(|_| CatalogueSourceError::InvalidRequest)?;
     let value = catalogue
-        .resolve(owner,
-            reader,
-            expected.incarnation().as_str(),
-            &id,
-        )
+        .resolve(owner, reader, expected.incarnation().as_str(), &id)
         .await
         .map_err(map_error)?
         .ok_or(CatalogueSourceError::Unavailable)?;
     let receiver = expected.receiver().as_str();
     match access
-        .reading(owner,
-            receiver,
-            reader,
-        )
+        .reading(owner, receiver, reader)
         .admits(&value.descriptor)
     {
         CatalogueEntryAnswer::Shown => {}

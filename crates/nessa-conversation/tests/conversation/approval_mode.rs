@@ -1044,7 +1044,10 @@ async fn terminal_loaded_conversation_must_be_the_pending_query_target() {
     *repository.mode_loaded_reply.lock().unwrap() = Some(
         Conversation::new(
             ConversationId::new(&Uuid::from_u128(2).to_string()).unwrap(),
-            nessa_auth::domain::Owner::person(OrganizationId::new("org").unwrap(), PrincipalId::new("person").unwrap()),
+            nessa_auth::domain::Owner::person(
+                OrganizationId::new("org").unwrap(),
+                PrincipalId::new("person").unwrap(),
+            ),
             "desktop".into(),
             "other-create".into(),
             1,
@@ -1241,7 +1244,10 @@ async fn retained_stopping_publication_rechecks_owner_after_summary_wait() {
 fn foreign_metadata() -> Conversation {
     Conversation::new(
         ConversationId::new(&Uuid::from_u128(2).to_string()).unwrap(),
-        nessa_auth::domain::Owner::person(OrganizationId::new("org").unwrap(), PrincipalId::new("person").unwrap()),
+        nessa_auth::domain::Owner::person(
+            OrganizationId::new("org").unwrap(),
+            PrincipalId::new("person").unwrap(),
+        ),
         "historical-window".into(),
         "foreign-create".into(),
         1,

@@ -36,7 +36,8 @@ impl ConversationService {
         self.access().admit_to(
             AccessAction::ArtifactUnpublish,
             &record,
-            &caller.organization_id, &caller.principal_id,
+            &caller.organization_id,
+            &caller.principal_id,
         )?;
         let attachments = self
             .inner

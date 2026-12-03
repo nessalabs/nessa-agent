@@ -39,7 +39,10 @@ fn an_older_metadata_file_starts_the_whole_folder_again() {
     write_at(&root.join(METADATA_FILE), metadata() - 1);
     write_at(&root.join(CHANNELS_FILE), channels());
     assert!(reset_older_stores(&root).unwrap());
-    assert!(!root.exists(), "the folder and its session records are gone");
+    assert!(
+        !root.exists(),
+        "the folder and its session records are gone"
+    );
     assert!(!aside(&root).unwrap().exists());
 }
 

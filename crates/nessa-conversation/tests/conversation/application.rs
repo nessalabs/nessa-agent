@@ -856,7 +856,10 @@ async fn a_cold_open_recovers_an_unfinished_intent_from_the_committed_mode() {
         conversation_id.clone(),
         Conversation::new(
             conversation_id.clone(),
-            nessa_auth::domain::Owner::person(OrganizationId::new("org").unwrap(), PrincipalId::new("person").unwrap()),
+            nessa_auth::domain::Owner::person(
+                OrganizationId::new("org").unwrap(),
+                PrincipalId::new("person").unwrap(),
+            ),
             "panel".into(),
             "create-mode-chat".into(),
             1_700_000_000_123,
@@ -1717,7 +1720,10 @@ async fn malformed_controls_do_not_open_a_dormant_owned_provider() {
         id.clone(),
         Conversation::new(
             id.clone(),
-            nessa_auth::domain::Owner::person(OrganizationId::new("org").unwrap(), PrincipalId::new("person").unwrap()),
+            nessa_auth::domain::Owner::person(
+                OrganizationId::new("org").unwrap(),
+                PrincipalId::new("person").unwrap(),
+            ),
             "panel".into(),
             "create".into(),
             1_700_000_000_123,
@@ -2529,7 +2535,10 @@ async fn an_answer_naming_another_reviews_key_is_stale_and_answers_nothing() {
 fn ownership_and_creation_context_are_domain_state() {
     let record = Conversation::new(
         id(),
-        nessa_auth::domain::Owner::person(OrganizationId::new("org").unwrap(), PrincipalId::new("person").unwrap()),
+        nessa_auth::domain::Owner::person(
+            OrganizationId::new("org").unwrap(),
+            PrincipalId::new("person").unwrap(),
+        ),
         "panel".into(),
         "create".into(),
         1_700_000_000_123,
@@ -2538,12 +2547,14 @@ fn ownership_and_creation_context_are_domain_state() {
         ConversationApprovalMode::Ask,
     )
     .unwrap();
-    assert!(record.allows(
-        &nessa_auth::domain::Owner::person(OrganizationId::new("org").unwrap().clone(), PrincipalId::new("person").unwrap().clone())
-    ));
-    assert!(!record.allows(
-        &nessa_auth::domain::Owner::person(OrganizationId::new("elsewhere").unwrap().clone(), PrincipalId::new("person").unwrap().clone())
-    ));
+    assert!(record.allows(&nessa_auth::domain::Owner::person(
+        OrganizationId::new("org").unwrap().clone(),
+        PrincipalId::new("person").unwrap().clone()
+    )));
+    assert!(!record.allows(&nessa_auth::domain::Owner::person(
+        OrganizationId::new("elsewhere").unwrap().clone(),
+        PrincipalId::new("person").unwrap().clone()
+    )));
     assert_eq!(record.creator_surface(), "panel");
     assert_eq!(record.creation_action(), "create");
     assert_eq!(record.creation_requested_at_ms(), 1_700_000_000_123);
@@ -2798,7 +2809,10 @@ async fn first_read_caller_loss_cannot_leave_an_unstarted_shutdown_slot() {
         id.clone(),
         Conversation::new(
             id.clone(),
-            nessa_auth::domain::Owner::person(OrganizationId::new("org").unwrap(), PrincipalId::new("person").unwrap()),
+            nessa_auth::domain::Owner::person(
+                OrganizationId::new("org").unwrap(),
+                PrincipalId::new("person").unwrap(),
+            ),
             "panel".into(),
             "create".into(),
             1_700_000_000_123,
@@ -4598,7 +4612,10 @@ async fn a_context_only_fingerprint_change_opens_fresh_and_keeps_the_conversatio
         id.clone(),
         Conversation::new(
             id.clone(),
-            nessa_auth::domain::Owner::person(OrganizationId::new("org").unwrap(), PrincipalId::new("person").unwrap()),
+            nessa_auth::domain::Owner::person(
+                OrganizationId::new("org").unwrap(),
+                PrincipalId::new("person").unwrap(),
+            ),
             "panel".into(),
             "create".into(),
             1_700_000_000_123,

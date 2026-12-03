@@ -359,19 +359,28 @@ async fn owner_phone_reader_factory_requires_actual_original_holding_without_own
     }
     assert_eq!(
         reader.admit_catalogue(
-            &nessa_auth::domain::Owner::person(f.purpose.organization().clone(), f.purpose.owner().clone()),
+            &nessa_auth::domain::Owner::person(
+                f.purpose.organization().clone(),
+                f.purpose.owner().clone()
+            ),
             AccessAction::List
         ),
         Ok(())
     );
     assert_eq!(
-        reader.admit_catalogue(&nessa_auth::domain::Owner::person(f.purpose.organization().clone(), foreign.clone()), AccessAction::List),
+        reader.admit_catalogue(
+            &nessa_auth::domain::Owner::person(f.purpose.organization().clone(), foreign.clone()),
+            AccessAction::List
+        ),
         Err(ReadRefusal::WrongOwner)
     );
     for deleted in [false, true] {
         assert_eq!(
             reader.admit_entry(
-                &nessa_auth::domain::Owner::person(f.purpose.organization().clone(), f.purpose.owner().clone()),
+                &nessa_auth::domain::Owner::person(
+                    f.purpose.organization().clone(),
+                    f.purpose.owner().clone()
+                ),
                 &AppNamespace::DEFAULT,
                 deleted
             ),
@@ -379,7 +388,10 @@ async fn owner_phone_reader_factory_requires_actual_original_holding_without_own
         );
         assert_eq!(
             reader.admit_entry(
-                &nessa_auth::domain::Owner::person(f.purpose.organization().clone(), foreign.clone()),
+                &nessa_auth::domain::Owner::person(
+                    f.purpose.organization().clone(),
+                    foreign.clone()
+                ),
                 &AppNamespace::DEFAULT,
                 deleted
             ),
@@ -388,7 +400,10 @@ async fn owner_phone_reader_factory_requires_actual_original_holding_without_own
         assert!(
             reader
                 .admit_entry(
-                    &nessa_auth::domain::Owner::person(f.purpose.organization().clone(), f.purpose.owner().clone()),
+                    &nessa_auth::domain::Owner::person(
+                        f.purpose.organization().clone(),
+                        f.purpose.owner().clone()
+                    ),
                     &AppNamespace::extension("acme").expect("extension namespace"),
                     deleted
                 )
@@ -573,7 +588,10 @@ async fn owner_phone_person_subject_requires_current_linkage_before_shared_acces
     assert_eq!(shared.calls.load(Ordering::SeqCst), 0);
     reader
         .admit_catalogue(
-            &nessa_auth::domain::Owner::person(f.purpose.organization().clone(), f.purpose.owner().clone()),
+            &nessa_auth::domain::Owner::person(
+                f.purpose.organization().clone(),
+                f.purpose.owner().clone(),
+            ),
             AccessAction::List,
         )
         .unwrap();

@@ -790,7 +790,10 @@ impl ConversationListing for TwoOwners {
         reader: &Reader,
     ) -> ConversationFuture<'_, ObservedConversations> {
         assert!(matches!(reader, Reader::Owner));
-        self.seen.lock().unwrap().push(owner.subject().id().to_owned());
+        self.seen
+            .lock()
+            .unwrap()
+            .push(owner.subject().id().to_owned());
         let fail = self.fail;
         Box::pin(async move {
             Ok(ObservedConversations {
@@ -803,8 +806,14 @@ impl ConversationListing for TwoOwners {
     fn owners(&self) -> ConversationFuture<'_, Vec<nessa_auth::domain::Owner>> {
         Box::pin(async {
             Ok(vec![
-                nessa_auth::domain::Owner::person(OrganizationId::new("org-a").unwrap(), PrincipalId::new("person-a").unwrap()),
-                nessa_auth::domain::Owner::person(OrganizationId::new("org-b").unwrap(), PrincipalId::new("person-b").unwrap()),
+                nessa_auth::domain::Owner::person(
+                    OrganizationId::new("org-a").unwrap(),
+                    PrincipalId::new("person-a").unwrap(),
+                ),
+                nessa_auth::domain::Owner::person(
+                    OrganizationId::new("org-b").unwrap(),
+                    PrincipalId::new("person-b").unwrap(),
+                ),
             ])
         })
     }
@@ -1921,7 +1930,10 @@ async fn a_failed_schedule_plan_does_not_submit() {
         id.clone(),
         crate::domain::Conversation::restore(
             id.clone(),
-            nessa_auth::domain::Owner::person(OrganizationId::new("org").unwrap(), PrincipalId::new("person").unwrap()),
+            nessa_auth::domain::Owner::person(
+                OrganizationId::new("org").unwrap(),
+                PrincipalId::new("person").unwrap(),
+            ),
             "desktop".into(),
             "create".into(),
             1,
@@ -1979,7 +1991,10 @@ async fn a_failed_delivery_plan_waits_out_its_backoff() {
         id.clone(),
         crate::domain::Conversation::restore(
             id.clone(),
-            nessa_auth::domain::Owner::person(OrganizationId::new("org").unwrap(), PrincipalId::new("person").unwrap()),
+            nessa_auth::domain::Owner::person(
+                OrganizationId::new("org").unwrap(),
+                PrincipalId::new("person").unwrap(),
+            ),
             "desktop".into(),
             "create".into(),
             1,
@@ -2051,7 +2066,10 @@ async fn a_delivery_plan_the_database_refuses_does_not_spin() {
         id.clone(),
         crate::domain::Conversation::restore(
             id.clone(),
-            nessa_auth::domain::Owner::person(OrganizationId::new("org").unwrap(), PrincipalId::new("person").unwrap()),
+            nessa_auth::domain::Owner::person(
+                OrganizationId::new("org").unwrap(),
+                PrincipalId::new("person").unwrap(),
+            ),
             "desktop".into(),
             "create".into(),
             1,
@@ -2117,7 +2135,10 @@ async fn a_model_request_records_absence_even_without_a_committed_session() {
         id.clone(),
         crate::domain::Conversation::restore(
             id.clone(),
-            nessa_auth::domain::Owner::person(OrganizationId::new("org").unwrap(), PrincipalId::new("person").unwrap()),
+            nessa_auth::domain::Owner::person(
+                OrganizationId::new("org").unwrap(),
+                PrincipalId::new("person").unwrap(),
+            ),
             "desktop".into(),
             "create".into(),
             1,
@@ -2358,7 +2379,10 @@ impl ConversationListing for SettleThenFail {
     }
     fn owners(&self) -> ConversationFuture<'_, Vec<nessa_auth::domain::Owner>> {
         Box::pin(async {
-            Ok(vec![nessa_auth::domain::Owner::person(OrganizationId::new("org-a").unwrap(), PrincipalId::new("person-a").unwrap())])
+            Ok(vec![nessa_auth::domain::Owner::person(
+                OrganizationId::new("org-a").unwrap(),
+                PrincipalId::new("person-a").unwrap(),
+            )])
         })
     }
 }
@@ -2782,8 +2806,14 @@ impl ConversationListing for FailThenPlan {
     fn owners(&self) -> ConversationFuture<'_, Vec<nessa_auth::domain::Owner>> {
         Box::pin(async {
             Ok(vec![
-                nessa_auth::domain::Owner::person(OrganizationId::new("org-a").unwrap(), PrincipalId::new("person-a").unwrap()),
-                nessa_auth::domain::Owner::person(OrganizationId::new("org-b").unwrap(), PrincipalId::new("person-b").unwrap()),
+                nessa_auth::domain::Owner::person(
+                    OrganizationId::new("org-a").unwrap(),
+                    PrincipalId::new("person-a").unwrap(),
+                ),
+                nessa_auth::domain::Owner::person(
+                    OrganizationId::new("org-b").unwrap(),
+                    PrincipalId::new("person-b").unwrap(),
+                ),
             ])
         })
     }
@@ -2794,7 +2824,10 @@ async fn a_failed_catch_up_scan_schedules_the_skipped_owner_on_a_later_pass() {
     let id = ConversationId::new("33333333-3333-4333-8333-333333333333").unwrap();
     let conversation = crate::domain::Conversation::restore(
         id.clone(),
-        nessa_auth::domain::Owner::person(OrganizationId::new("org-b").unwrap(), PrincipalId::new("person-b").unwrap()),
+        nessa_auth::domain::Owner::person(
+            OrganizationId::new("org-b").unwrap(),
+            PrincipalId::new("person-b").unwrap(),
+        ),
         "desktop".into(),
         "create".into(),
         1,
@@ -2881,7 +2914,10 @@ async fn a_failed_preference_read_retries_catch_up_when_nothing_is_due() {
     let id = ConversationId::new("33333333-3333-4333-8333-333333333333").unwrap();
     let conversation = crate::domain::Conversation::restore(
         id.clone(),
-        nessa_auth::domain::Owner::person(OrganizationId::new("org-b").unwrap(), PrincipalId::new("person-b").unwrap()),
+        nessa_auth::domain::Owner::person(
+            OrganizationId::new("org-b").unwrap(),
+            PrincipalId::new("person-b").unwrap(),
+        ),
         "desktop".into(),
         "create".into(),
         1,
@@ -2968,7 +3004,10 @@ impl Clock for PausingClock {
 fn blocked_conversation(id: &ConversationId) -> crate::domain::Conversation {
     crate::domain::Conversation::restore(
         id.clone(),
-        nessa_auth::domain::Owner::person(OrganizationId::new("org").unwrap(), PrincipalId::new("person").unwrap()),
+        nessa_auth::domain::Owner::person(
+            OrganizationId::new("org").unwrap(),
+            PrincipalId::new("person").unwrap(),
+        ),
         "desktop".into(),
         "create".into(),
         1,

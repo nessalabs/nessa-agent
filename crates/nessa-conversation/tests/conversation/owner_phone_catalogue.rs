@@ -32,7 +32,10 @@ fn admitted(f: &Fixture, reader: crate::application::OwnerPhoneReader) -> Admitt
     AdmittedCatalogueRead {
         scope: CatalogueReadScope {
             receiver_id: f.receiver.receiver_id.clone(),
-            owner: nessa_auth::domain::Owner::person(f.receiver.organization_id.clone(), f.receiver.owner_id.clone()),
+            owner: nessa_auth::domain::Owner::person(
+                f.receiver.organization_id.clone(),
+                f.receiver.owner_id.clone(),
+            ),
             access_epoch: f.receiver.access_epoch,
         },
         reader: Reader::OwnerPhone(Box::new(reader)),
@@ -72,7 +75,10 @@ async fn create(store: &LocalConversationStore, owner: &str, org: &str) -> Conve
         .create(
             Conversation::new(
                 id.clone(),
-                nessa_auth::domain::Owner::person(OrganizationId::new(org).unwrap(), PrincipalId::new(owner).unwrap()),
+                nessa_auth::domain::Owner::person(
+                    OrganizationId::new(org).unwrap(),
+                    PrincipalId::new(owner).unwrap(),
+                ),
                 "test-surface".into(),
                 id.to_string(),
                 110_001,
@@ -152,7 +158,10 @@ async fn owner_phone_catalogue_real_owned_current_future_rows_need_no_share_gran
     for forbidden in [foreign, foreignorg] {
         assert!(store
             .resolve(
-                &nessa_auth::domain::Owner::person(f.receiver.organization_id.clone(), f.receiver.owner_id.clone()),
+                &nessa_auth::domain::Owner::person(
+                    f.receiver.organization_id.clone(),
+                    f.receiver.owner_id.clone()
+                ),
                 &Reader::OwnerPhone(Box::new(reader.clone())),
                 scope.incarnation().as_str(),
                 &forbidden
@@ -166,7 +175,13 @@ async fn owner_phone_catalogue_real_owned_current_future_rows_need_no_share_gran
     };
     assert_eq!(
         store
-            .head(&nessa_auth::domain::Owner::person(f.receiver.organization_id.clone(), f.receiver.owner_id.clone()), &paired)
+            .head(
+                &nessa_auth::domain::Owner::person(
+                    f.receiver.organization_id.clone(),
+                    f.receiver.owner_id.clone()
+                ),
+                &paired
+            )
             .await
             .unwrap()
             .revision,
@@ -174,7 +189,10 @@ async fn owner_phone_catalogue_real_owned_current_future_rows_need_no_share_gran
     );
     assert!(store
         .resolve(
-            &nessa_auth::domain::Owner::person(f.receiver.organization_id.clone(), f.receiver.owner_id.clone()),
+            &nessa_auth::domain::Owner::person(
+                f.receiver.organization_id.clone(),
+                f.receiver.owner_id.clone()
+            ),
             &paired,
             scope.incarnation().as_str(),
             &first
@@ -352,9 +370,7 @@ impl ConversationCatalogue for CountedCatalogue {
         let id = id.clone();
         Box::pin(async move {
             self.calls.fetch_add(1, Ordering::SeqCst);
-            self.store
-                .resolve(&owner, &reader, &incarnation, &id)
-                .await
+            self.store.resolve(&owner, &reader, &incarnation, &id).await
         })
     }
 }
