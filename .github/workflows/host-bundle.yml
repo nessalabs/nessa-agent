@@ -1,0 +1,112 @@
+# The headless host bundle: the prepared Linux runtime, built in a glibc 2.28
+# container, packed as nessa-host-<version>-linux-x86_64.tar.zst, described by
+# host-manifest.json and signed with the updater key. The rules each step
+# enforces are on docs/state/services/tooling/host-bundle.md.
+#
+# Called by release.yml with the tag's commit and version, where it signs with
+# the release key. On a pull request that changes how the bundle is built it
+# runs the same steps and signs with a key made for the run, so the release
+# key never reaches pull-request code.
+name: Host bundle
+on:
+  pull_request:
+    paths:
+      - .github/workflows/host-bundle.yml
+      - scripts/desktop/elf-requirements.mjs
+      - scripts/desktop/host-bundle.mjs
+      - scripts/desktop/host-runtime-container.sh
+      - scripts/desktop/minisign.mjs
+      - scripts/desktop/prepare-linux.mjs
+      - scripts/desktop/prepare-node.mjs
+      - scripts/desktop/prepare-runtime.mjs
+      - scripts/desktop/release-assets.mjs
+      - scripts/terminal/ghostty.sh
+  workflow_call:
+    inputs:
+      sha:
+        description: Commit to build
+        required: true
+        type: string
+      version:
+        description: Release version the bundle is named for
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: host-bundle-${{ inputs.sha || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  build:
+    name: Host bundle linux-x86_64
+    runs-on: ubuntu-22.04
+    timeout-minutes: 120
+    env:
+      BUILD_IMAGE: almalinux:8.10-20261114@sha256:768bedc30fe0a536adb0a65d2eddb7caad364e514fbddd0ae9e026975f590342
+      STAGING: host-staging
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.sha || github.sha }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: ./.github/actions/pnpm-install
+      - name: Build the web app the runtime serves
+        run: pnpm build
+      - name: Prepare the runtime in the glibc 2.28 container
+        run: |
+          set -euo pipefail
+          node_home="$(dirname "$(dirname "$(command -v node)")")"
+          docker run --rm \
+            -v "$PWD:/src" -v "$node_home:/opt/node:ro" -w /src \
+            -e HOST_UID="$(id -u)" -e HOST_GID="$(id -g)" \
+            "$BUILD_IMAGE" bash scripts/desktop/host-runtime-container.sh
+      - name: Choose the version
+        id: version
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          set -euo pipefail
+          if [ -z "$VERSION" ]; then
+            VERSION="$(node -p 'require("./src-tauri/tauri.conf.json").version')"
+          fi
+          printf 'version=%s\n' "$VERSION" >> "$GITHUB_OUTPUT"
+      - name: Pack the bundle and describe it from its own bytes
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          set -euo pipefail
+          node scripts/desktop/host-bundle.mjs pack --version "$VERSION" --directory "$STAGING"
+          node scripts/desktop/host-bundle.mjs manifest --version "$VERSION" --directory "$STAGING"
+      - name: Sign the manifest with the release key
+        if: inputs.version != ''
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          set -euo pipefail
+          pnpm exec tauri signer sign "$STAGING/host-manifest.json"
+          node scripts/desktop/host-bundle.mjs verify --version "$VERSION" --directory "$STAGING"
+      - name: Sign the manifest with a key made for this run
+        if: inputs.version == ''
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          set -euo pipefail
+          key="$RUNNER_TEMP/host-bundle.key"
+          pnpm exec tauri signer generate --ci -p "" -w "$key"
+          pnpm exec tauri signer sign --private-key-path "$key" --password "" "$STAGING/host-manifest.json"
+          node scripts/desktop/host-bundle.mjs verify --version "$VERSION" --directory "$STAGING" \
+            --public-key-file "$key.pub"
+          rm -f "$key" "$key.pub"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-host-linux-x86_64
+          path: ${{ env.STAGING }}/
+          if-no-files-found: error
+          retention-days: 7

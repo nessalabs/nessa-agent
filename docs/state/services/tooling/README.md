@@ -10,6 +10,7 @@ sources:
   - scripts/desktop/release-assets.mjs
 diagramLinks:
   Owner0: "tooling-runtime"
+  HostBundle: "tooling-host-bundle"
   Verification: "tooling-verification"
 ---
 
@@ -26,12 +27,14 @@ These boxes open related pages. They are parts of the system, rather than mutual
 ```mermaid
 flowchart TB
     Owner0["Runtime and release assembly"]
+    HostBundle["Headless host bundle"]
     Verification["Verification commands and model evidence"]
 ```
 
 ## Browse this area
 
 - [Runtime and release assembly](tooling-runtime.md)
+- [Headless host bundle](host-bundle.md)
 - [Verification commands and model evidence](verification.md)
 
 ## Model coverage
