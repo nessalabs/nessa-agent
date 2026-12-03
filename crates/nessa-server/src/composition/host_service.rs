@@ -1,16 +1,19 @@
 use crate::core::RunError;
-use crate::host_install::application::HostService;
 use crate::host_install::domain::Refusal;
-use crate::host_install::entrypoint::arguments::{ServiceAction, ServiceInvocation};
+use crate::host_install::entrypoint::arguments::ServiceInvocation;
 use crate::host_install::entrypoint::receipt::Receipt;
 #[cfg(target_os = "linux")]
 use crate::host_install::{
-    application::Initiator,
+    application::{HostService, Initiator},
+    entrypoint::arguments::ServiceAction,
     infrastructure::{FileHostDisk, HostPaths, LocalRunningGateway, SleepPause, SystemdUserUnit},
 };
+#[cfg(target_os = "linux")]
 use std::time::Duration;
 
+#[cfg(target_os = "linux")]
 const HEALTH_ATTEMPTS: u32 = 90;
+#[cfg(target_os = "linux")]
 const HEALTH_INTERVAL: Duration = Duration::from_secs(1);
 
 pub(super) fn execute(invocation: ServiceInvocation) -> Result<(), RunError> {

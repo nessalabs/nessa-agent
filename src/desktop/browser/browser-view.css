@@ -69,3 +69,17 @@
   border-radius: 6px;
   background: color-mix(in srgb, currentColor 10%, transparent);
 }
+
+.workspace-browser-page {
+  position: relative;
+}
+
+.workspace-browser-cover {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: top left;
+  pointer-events: none;
+}

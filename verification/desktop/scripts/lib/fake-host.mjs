@@ -285,6 +285,8 @@ export function gatewayHost({
         return Promise.resolve(window.__fakeHostPicks.resources.shift() ?? [])
       }
       if (command === "home_folder") return Promise.resolve(window.__fakeHostHome)
+      if (command === "preview_pane" && typeof window.__fakeBrowser === "function")
+        return window.__fakeBrowser(args.key, args.action)
       if (command === "call_pill_set") {
         pillArgs(command, args, ["call", "chatShown"])
         if (typeof args.chatShown !== "boolean")
