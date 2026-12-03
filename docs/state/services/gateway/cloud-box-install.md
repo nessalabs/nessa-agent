@@ -22,7 +22,8 @@ model:
     Init: A VM was just made from the workspace image.
     Fetch: Read the release's host manifest and signature; the network may forge them.
     Check: The signature verifies with the app's updater key and the manifest names
-      this build's version.
+      this build's version, or any version for a build with no release of its
+      own.
     Hand: Hand the VM the checked bundle's URL and sha256.
     Download: The VM downloads the bundle; the bytes may be tampered with.
     Unpack: The bytes match the handed sha256 and are unpacked beside any earlier tree.
@@ -32,7 +33,7 @@ model:
     Fail: Any step fails before the gateway starts and the VM is removed.
 modelCheck:
   checker: tlc-1.7.4
-  date: 2026-12-03T02:33:05.690Z
+  date: 2026-12-03T02:47:55.317Z
   config: tla/services/gateway/CloudBoxInstall.cfg
   modelDigest: 64cb087e5be1ce850e45d98091ff967be9a148d8b57802d7d8a3e44023766df5
   states: 20
@@ -53,8 +54,9 @@ every change to what runs in a box needed a new snapshot made in someone's
 Boat account and pinned in the code. Now a box starts from the plain
 workspace image, and the gateway that makes it installs its own release in
 it, the same host bundle `nessa host add` puts on an SSH machine. Nothing is
-built per release and nothing is pinned: a box always runs the version of the
-gateway that made it.
+built per release and nothing is pinned: a box runs the version of the
+gateway that made it, or, when that build was never published (a local or
+unreleased build), the latest published release.
 
 ## Current behavior
 
@@ -74,7 +76,7 @@ stateDiagram-v2
 
 | Step | What happens |
 | --- | --- |
-| Release | Before any VM is made, the gateway downloads `host-manifest.json` and `host-manifest.json.sig` from its own release (`v<version>` on GitHub) and checks the signature with the updater key in `src-tauri/tauri.conf.json`. The manifest must name this build's version and a `linux-x86_64` bundle. A build whose version has no published release cannot make a box. |
+| Release | Before any VM is made, the gateway downloads `host-manifest.json` and `host-manifest.json.sig` from its own release (`v<version>` on GitHub) and checks the signature with the updater key in `src-tauri/tauri.conf.json`. The manifest must name this build's version and a `linux-x86_64` bundle. Only when that release does not exist (404) does it read the latest published release instead, with the same signature check, taking whatever version that is. Any other failure, a bad signature included, refuses the create: a forged or broken answer never sends it elsewhere. |
 | Put | The helper (`nessa-gateway-bootstrap`) and `gateway.env` this gateway was built with go to `~/.nessa-box/bin/` and `~/.nessa-box/`, each written beside and renamed into place. |
 | Install | `install-cloud-box` runs in the VM as its own user with the bundle's URL, sha256 and version and the pinned `cloudflared` URL and digest (`tunnel-releases.json`). It downloads the bundle, refuses bytes whose sha256 differs, unpacks into `versions/<version>-<sha8>.new`, marks it complete, renames it into place and points `runtime` at it. A tree already marked complete is reused. `cloudflared` is installed only when its digest matches. |
 | Create | The helper starts the gateway from `~/.nessa-box/runtime` as before. |

@@ -15,6 +15,8 @@ const TUNNEL_PINS: &str =
     include_str!("../../../../nessa-device-pairing/data/tunnel-releases.json");
 /// Where every release's assets are downloaded from.
 const RELEASES: &str = "https://github.com/nessalabs/nessa-agent/releases/download";
+/// The latest published release's assets.
+const LATEST: &str = "https://github.com/nessalabs/nessa-agent/releases/latest/download";
 /// The bundle a Cloud Box runs.
 const TARGET: &str = "linux-x86_64";
 /// The most of a manifest or signature that is read.
@@ -131,9 +133,10 @@ fn is_sha256(value: &str) -> bool {
 
 /// The release `manifest` describes, once `signature` verifies it with
 /// `public_key` (both base64 minisign files, as Tauri writes them) and it
-/// names `version` and a Linux bundle.
+/// names a Linux bundle and `version`, or any version when `version` is
+/// `None` (a build with no release of its own takes the latest one).
 fn checked_release(
-    version: &str,
+    version: Option<&str>,
     public_key: &str,
     manifest: &[u8],
     signature: &str,
@@ -154,12 +157,14 @@ fn checked_release(
         .map_err(|_| refused("the host manifest is not signed with the updater key"))?;
     let manifest: HostManifest =
         serde_json::from_slice(manifest).map_err(|_| refused("the host manifest is not one"))?;
-    if manifest.schema != 1 || manifest.version != version {
+    if manifest.schema != 1 || version.is_some_and(|version| manifest.version != version) {
         return Err(refused(format!(
-            "the host manifest describes {}, not this build's {version}",
-            manifest.version
+            "the host manifest describes {}, not this build's {}",
+            manifest.version,
+            version.unwrap_or_default()
         )));
     }
+    let version = manifest.version.as_str();
     let bundle = manifest
         .bundles
         .get(TARGET)
@@ -201,17 +206,34 @@ impl Default for GitHubBoxReleases {
     }
 }
 
+/// Where a release's manifest is read from: this build's own, or the latest
+/// published one.
+fn manifest_url(version: Option<&str>, name: &str) -> String {
+    match version {
+        Some(version) => format!("{RELEASES}/v{version}/{name}"),
+        None => format!("{LATEST}/{name}"),
+    }
+}
+
 impl GitHubBoxReleases {
-    async fn asset(&self, client: &reqwest::Client, name: &str) -> Result<Vec<u8>, CloudBoxError> {
-        let url = format!("{RELEASES}/v{}/{name}", self.version);
-        let unavailable = || refused(format!("release v{} has no readable {name}", self.version));
-        let mut response = client
-            .get(&url)
-            .send()
-            .await
-            .ok()
-            .filter(|response| response.status().is_success())
-            .ok_or_else(unavailable)?;
+    /// `None` when the release does not exist (404): this build was never
+    /// published. Any other failure is an error, never a reason to look
+    /// elsewhere.
+    async fn asset(
+        &self,
+        client: &reqwest::Client,
+        version: Option<&str>,
+        name: &str,
+    ) -> Result<Option<Vec<u8>>, CloudBoxError> {
+        let url = manifest_url(version, name);
+        let unavailable = || refused(format!("{url} could not be read"));
+        let mut response = client.get(&url).send().await.map_err(|_| unavailable())?;
+        if response.status() == reqwest::StatusCode::NOT_FOUND {
+            return Ok(None);
+        }
+        if !response.status().is_success() {
+            return Err(unavailable());
+        }
         let mut body = Vec::new();
         while let Some(chunk) = response.chunk().await.map_err(|_| unavailable())? {
             body.extend_from_slice(&chunk);
@@ -219,7 +241,25 @@ impl GitHubBoxReleases {
                 return Err(unavailable());
             }
         }
-        Ok(body)
+        Ok(Some(body))
+    }
+
+    /// The manifest and signature of `version`'s release, `None` when it was
+    /// never published.
+    async fn signed(
+        &self,
+        client: &reqwest::Client,
+        version: Option<&str>,
+    ) -> Result<Option<(Vec<u8>, String)>, CloudBoxError> {
+        let Some(manifest) = self.asset(client, version, "host-manifest.json").await? else {
+            return Ok(None);
+        };
+        let signature = self
+            .asset(client, version, "host-manifest.json.sig")
+            .await?
+            .and_then(|bytes| String::from_utf8(bytes).ok())
+            .ok_or_else(|| refused("the host manifest has no readable signature"))?;
+        Ok(Some((manifest, signature)))
     }
 }
 
@@ -232,11 +272,19 @@ impl BoxReleases for GitHubBoxReleases {
                 .user_agent("Nessa")
                 .build()
                 .map_err(|_| refused("no HTTP client could be made"))?;
-            let manifest = self.asset(&client, "host-manifest.json").await?;
-            let signature = self.asset(&client, "host-manifest.json.sig").await?;
-            let signature = String::from_utf8(signature)
-                .map_err(|_| refused("the host manifest signature is not text"))?;
-            checked_release(&self.version, &self.public_key, &manifest, &signature)
+            // This build's own release when it was published; otherwise (a
+            // local or unreleased build) the latest published one.
+            let own = Some(self.version.as_str());
+            if let Some((manifest, signature)) = self.signed(&client, own).await? {
+                return checked_release(own, &self.public_key, &manifest, &signature);
+            }
+            let (manifest, signature) = self.signed(&client, None).await?.ok_or_else(|| {
+                refused(format!(
+                    "neither v{} nor any later release is published",
+                    self.version
+                ))
+            })?;
+            checked_release(None, &self.public_key, &manifest, &signature)
         })
     }
 }
@@ -261,8 +309,13 @@ mod tests {
     #[test]
     fn a_signed_manifest_for_this_version_names_its_bundle_and_the_pinned_tunnel() {
         let f = fixture();
-        let release =
-            checked_release("9.9.9", &f.public_key, f.manifest.as_bytes(), &f.signature).unwrap();
+        let release = checked_release(
+            Some("9.9.9"),
+            &f.public_key,
+            f.manifest.as_bytes(),
+            &f.signature,
+        )
+        .unwrap();
         assert_eq!(
             release.bundle_url,
             format!("{RELEASES}/v9.9.9/nessa-host-9.9.9-linux-x86_64.tar.zst")
@@ -280,24 +333,59 @@ mod tests {
     fn another_key_another_version_or_changed_bytes_are_refused() {
         let f = fixture();
         assert!(checked_release(
-            "9.9.9",
+            Some("9.9.9"),
             &f.other_public_key,
             f.manifest.as_bytes(),
             &f.signature
         )
         .is_err());
-        assert!(
-            checked_release("9.9.8", &f.public_key, f.manifest.as_bytes(), &f.signature).is_err()
-        );
+        assert!(checked_release(
+            Some("9.9.8"),
+            &f.public_key,
+            f.manifest.as_bytes(),
+            &f.signature
+        )
+        .is_err());
         let changed = f.manifest.replace("aaaa", "bbbb");
-        assert!(checked_release("9.9.9", &f.public_key, changed.as_bytes(), &f.signature).is_err());
+        assert!(checked_release(
+            Some("9.9.9"),
+            &f.public_key,
+            changed.as_bytes(),
+            &f.signature
+        )
+        .is_err());
+    }
+
+    #[test]
+    fn a_build_without_its_own_release_takes_any_signed_one() {
+        let f = fixture();
+        let release =
+            checked_release(None, &f.public_key, f.manifest.as_bytes(), &f.signature).unwrap();
+        assert_eq!(release.version, "9.9.9");
+        assert!(release.bundle_url.contains("/v9.9.9/"));
+        assert!(checked_release(
+            None,
+            &f.other_public_key,
+            f.manifest.as_bytes(),
+            &f.signature
+        )
+        .is_err());
+        assert_eq!(
+            manifest_url(None, "host-manifest.json"),
+            format!("{LATEST}/host-manifest.json")
+        );
     }
 
     #[test]
     fn an_argument_that_would_need_quoting_is_refused() {
         let f = fixture();
-        let mut release =
-            checked_release("9.9.9", &f.public_key, f.manifest.as_bytes(), &f.signature).unwrap();
+        let mut release = checked_release(
+            Some("9.9.9"),
+            &f.public_key,
+            f.manifest.as_bytes(),
+            &f.signature,
+        )
+        .unwrap();
         release.bundle_url.push_str(" ; rm -rf ~");
         assert!(release.install_command("installer").is_err());
     }

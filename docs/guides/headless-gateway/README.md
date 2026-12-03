@@ -98,8 +98,9 @@ installs its own release in it
 
 1. Before any VM is made, it reads `host-manifest.json` and its signature from
    its own release on GitHub, checks them with the app's updater key, and
-   takes the `linux-x86_64` bundle's URL and sha256. A build whose version has
-   no published release cannot make a box.
+   takes the `linux-x86_64` bundle's URL and sha256. A build that was never
+   published (one built locally, say) installs the latest published release
+   instead, checked the same way.
 2. It puts the helper ([`nessa-gateway-bootstrap`](./nessa-gateway-bootstrap)),
    [`gateway.env`](./gateway.env) and [`install-cloud-box`](./install-cloud-box)
    in the VM's `~/.nessa-box/`.
