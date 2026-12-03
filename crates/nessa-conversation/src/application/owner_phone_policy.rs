@@ -84,6 +84,7 @@ impl OwnerPhoneReader {
         self.admit_access(
             AccessAction::Locate,
             AccessResource::Conversation {
+                id: None,
                 owner,
                 app_namespace,
                 deleted,

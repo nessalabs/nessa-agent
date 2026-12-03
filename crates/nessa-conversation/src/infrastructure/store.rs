@@ -8,6 +8,7 @@ pub use grant_database::ConversationStoreOpenError;
 mod model_changes;
 mod person_links;
 pub use person_links::LocalPersonLinks;
+mod resource_shares;
 mod share_grants;
 mod usage_ledger;
 
@@ -360,12 +361,20 @@ impl LocalConversationStore {
 
 /// A group that owns a conversation not yet erased is not deleted.
 impl nessa_auth::application::group_admin::GroupResources for LocalConversationStore {
-    fn owns_any(&self, owner: &Owner) -> Result<bool, nessa_auth::application::ports::AccessError> {
+    fn keeps(
+        &self,
+        owner: &Owner,
+    ) -> Result<Option<nessa_auth::domain::GroupRefusal>, nessa_auth::application::ports::AccessError>
+    {
         let connection = self
             .connection
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
-        connection
+        let unavailable = |error: Error| {
+            tracing::warn!(%error, "the conversation store did not answer");
+            nessa_auth::application::ports::AccessError::Unavailable
+        };
+        let owns: bool = connection
             .query_row(
                 "SELECT EXISTS (SELECT 1 FROM conversations AS c \
                  WHERE c.organization_id = ?1 AND c.owner_kind = ?2 AND c.owner_id = ?3 \
@@ -374,10 +383,13 @@ impl nessa_auth::application::group_admin::GroupResources for LocalConversationS
                 owned_by(owner),
                 |row| row.get(0),
             )
-            .map_err(|error| {
-                tracing::warn!(%error, "the conversation store did not answer");
-                nessa_auth::application::ports::AccessError::Unavailable
-            })
+            .map_err(unavailable)?;
+        if owns {
+            return Ok(Some(nessa_auth::domain::GroupRefusal::OwnsResources));
+        }
+        resource_shares::group_is_shared(&connection, owner)
+            .map(|shared| shared.then_some(nessa_auth::domain::GroupRefusal::Shared))
+            .map_err(unavailable)
     }
 }
 

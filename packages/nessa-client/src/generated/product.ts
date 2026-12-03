@@ -1,5 +1,102 @@
 /* eslint-disable */
 /* Generated from protocol/product/v1.json and manifest.json. Do not edit. */
+/** Something a share is on: a channel (a project, with its lead, every chat in it and its issues), one conversation or one issue. */
+export interface SharedResourceRef {
+  /** What kind of work it is. */
+  kind: "channel" | "conversation" | "issue"
+  /** The channel, conversation or issue id. */
+  id: string
+}
+/** Who a share reaches: one person of the organization, or one team (and everyone in it and in the teams under it). */
+export interface ShareSubjectRef {
+  /** A person, or a team (group). */
+  kind: "person" | "group"
+  /** The person's principal id or the group's id. */
+  id: string
+}
+/** What the share allows. read: read it. comment: read it and leave comments. use: read, comment and drive it (start, steer and answer turns). */
+export const ShareAccessLevel = { Read: "read", Comment: "comment", Use: "use" } as const
+export type ShareAccessLevel = (typeof ShareAccessLevel)[keyof typeof ShareAccessLevel]
+/** Share work with a person or a team, or change the access or end time of the share they already hold. Only someone in the work's owner may. A share never lets its holder share on, move, delete or change the work. */
+export interface ShareGrantParams {
+  /** Stable action identifier retained for retries of one logical command. */
+  requestId: string
+  resource: SharedResourceRef
+  subject: ShareSubjectRef
+  access: ShareAccessLevel
+  /** When the share ends, in Unix milliseconds; after now. Absent for a share with no end. */
+  endsAtMs?: number
+  /** The revision the caller read the share at. The change is made only while the share is still at it (share_changed otherwise). */
+  expectedRevision?: number
+}
+/** Stop sharing work with a person or a team. Only someone in the work's owner may; their next step is refused. */
+export interface ShareRevokeParams {
+  /** Stable action identifier retained for retries of one logical command. */
+  requestId: string
+  resource: SharedResourceRef
+  subject: ShareSubjectRef
+  /** The revision the caller read the share at. */
+  expectedRevision?: number
+}
+/** Result of share.grant or share.revoke. */
+export interface ShareChangeResult {
+  /** Stable action identifier retained for retries of one logical command. */
+  requestId: string
+  /** Whether anything changed. */
+  applied: boolean
+  /** The share's revision once the change was made; absent after a revoke. */
+  revision?: number
+}
+/** One share, live or ended. */
+export interface ShareView {
+  resource: SharedResourceRef
+  subject: ShareSubjectRef
+  access: ShareAccessLevel
+  /** When it ends or ended; absent for no end. */
+  endsAtMs?: number
+  /** The principal who last set it. */
+  sharedBy: string
+  /** When it was last set. */
+  sharedAtMs: number
+  /** Its revision, which share.grant and share.revoke name as expectedRevision. */
+  revision: number
+}
+/** The shares on one piece of work, for someone in its owner. */
+export interface ShareListParams {
+  resource: SharedResourceRef
+}
+/** Every share on the work, live and ended, oldest first. */
+export interface ShareListResult {
+  /** At most 64. */
+  shares: ShareView[]
+}
+/** Where the next page of share.received starts. */
+export interface ShareReceivedCursor {
+  resource: SharedResourceRef
+  subject: ShareSubjectRef
+}
+/** What is shared with the caller or a team they are in now, a page at a time. The first page names no cursor. */
+export interface ShareReceivedParams {
+  /** Absent on the first page. */
+  cursor?: ShareReceivedCursor
+}
+/** One page of the shares that reach the caller. A share that has ended is listed so the caller can be told it ended. */
+export interface ShareReceivedResult {
+  /** At most 32. */
+  shares: ShareView[]
+  /** Present when there may be more. */
+  next?: ShareReceivedCursor
+}
+/** Why the gateway refused a share method; nothing changed. invalid_request: a malformed resource, subject, access or end time, or an end time not after now. share_not_found: the work does not exist or the caller is not in its owner. share_subject_not_found: no active person or live team of the organization has that id. share_changed: the share is no longer at expectedRevision. share_capacity: the work already holds 64 shares. share_store_unavailable: the shares could not be read or saved. */
+export const ShareErrorCode = {
+  InvalidRequest: "invalid_request",
+  ShareNotFound: "share_not_found",
+  ShareSubjectNotFound: "share_subject_not_found",
+  ShareChanged: "share_changed",
+  ShareCapacity: "share_capacity",
+  ShareStoreUnavailable: "share_store_unavailable",
+} as const
+export type ShareErrorCode = (typeof ShareErrorCode)[keyof typeof ShareErrorCode]
 /** Server challenge received before authentication. The SDK checks version overlap, then returns the nonce with credential evidence; callers normally use NessaClient.connect instead of building this payload. */
 export interface SessionChallenge {
   /** Lowest protocol version accepted by the gateway. */
@@ -241,7 +338,7 @@ export interface GroupMoveParams {
   /** The live group to put it under. */
   parentId: string
 }
-/** Delete a group and its memberships. Refused while it has child groups (group_has_children) or still owns channels, conversations or issues (group_owns_resources), and always for the root. Its id is never used again. */
+/** Delete a group and its memberships. Refused while it has child groups (group_has_children) or still owns channels, conversations or issues (group_owns_resources), or is shared with (group_has_shares), and always for the root. Its id is never used again. */
 export interface GroupDeleteParams {
   /** The registry revision the change was made from, as group.list last read it. Any other revision is refused revision_conflict and nothing changes. */
   revision: number
@@ -269,7 +366,7 @@ export interface GroupRevisionConflictDetails {
   /** The registry revision now. List again before making the change again. */
   revision: number
 }
-/** Why the gateway refused a group method; nothing changed. invalid_request: a name or id that is not one a group holds. revision_conflict: the registry moved past the revision the change named (details: GroupRevisionConflictDetails). group_not_found: no live group has that id in the caller's organization. group_parent_not_found: the parent is not a live group of the organization. group_root_fixed: the root group is never moved or deleted. group_cycle: the new parent sits under the group. group_too_deep: a chain would hold more than 8 groups. group_has_children: the group has child groups. group_owns_resources: the group still owns channels, conversations or issues; move them first. group_self_membership: an admin never changes their own membership. group_member_not_found: no membership of the organization has that id, or it is disabled. group_already_member and group_not_member: the membership is already in, or not in, the group. group_capacity: the organization keeps 64 live groups or 512 ever made, or the group holds 32 members. group_store_unavailable: the registry could not be read or the change saved. */
+/** Why the gateway refused a group method; nothing changed. invalid_request: a name or id that is not one a group holds. revision_conflict: the registry moved past the revision the change named (details: GroupRevisionConflictDetails). group_not_found: no live group has that id in the caller's organization. group_parent_not_found: the parent is not a live group of the organization. group_root_fixed: the root group is never moved or deleted. group_cycle: the new parent sits under the group. group_too_deep: a chain would hold more than 8 groups. group_has_children: the group has child groups. group_owns_resources: the group still owns channels, conversations or issues; move them first. group_has_shares: a share names the group; remove those shares first. group_self_membership: an admin never changes their own membership. group_member_not_found: no membership of the organization has that id, or it is disabled. group_already_member and group_not_member: the membership is already in, or not in, the group. group_capacity: the organization keeps 64 live groups or 512 ever made, or the group holds 32 members. group_store_unavailable: the registry could not be read or the change saved. */
 export const GroupErrorCode = {
   InvalidRequest: "invalid_request",
   RevisionConflict: "revision_conflict",
@@ -280,6 +377,7 @@ export const GroupErrorCode = {
   GroupTooDeep: "group_too_deep",
   GroupHasChildren: "group_has_children",
   GroupOwnsResources: "group_owns_resources",
+  GroupHasShares: "group_has_shares",
   GroupSelfMembership: "group_self_membership",
   GroupMemberNotFound: "group_member_not_found",
   GroupAlreadyMember: "group_already_member",
@@ -3818,7 +3916,7 @@ export interface GrantFrameEntry {
   /** True when this commit removed the grant. A tombstone. The stored capabilities are absent. */
   absent: boolean
   /** The capabilities that commit stored. Absent on a tombstone. */
-  capabilities?: "read" | "read+comment" | "read+comment+drive"
+  capabilities?: "read" | "comment" | "use"
   /** The grant epoch that commit stored. */
   policyRevision?: string
 }
@@ -6177,7 +6275,7 @@ export const bounds = {
   maxAppTransferPartBytes: 32768,
   maxPlanSteps: 256,
   maxRequestFrameBytes: 65536,
-  maxReadyMethods: 211,
+  maxReadyMethods: 215,
   maxAuthCredentialCharacters: 16384,
   maxProductClientIdCharacters: 256,
   maxProductSurfaceInstanceCharacters: 256,
@@ -6610,6 +6708,10 @@ export const ProductMethod = {
   IssueSubscribe: "issue.subscribe",
   IssuePage: "issue.page",
   IssueUnsubscribe: "issue.unsubscribe",
+  ShareGrant: "share.grant",
+  ShareRevoke: "share.revoke",
+  ShareList: "share.list",
+  ShareReceived: "share.received",
 } as const
 export const ProductEvent = {
   SessionChallenge: "session.challenge",
@@ -6844,6 +6946,10 @@ export const productReadyMethods = [
   "issue.subscribe",
   "issue.page",
   "issue.unsubscribe",
+  "share.grant",
+  "share.revoke",
+  "share.list",
+  "share.received",
 ] as const
 /** The grant each product method asks Cedar for, generated from protocol/product/manifest.json. null means another owner admits the method: the handshake or auth.session. Writing to a conversation — an answer, an upload, an app's calls — asks for conversation.write; reading its records or catalogue asks for conversation.read; running a configured server, or enrolling a device, asks for credential.manage. */
 export const productMethodGrants = {
@@ -7059,4 +7165,8 @@ export const productMethodGrants = {
   "issue.subscribe": "conversation.write",
   "issue.page": "conversation.write",
   "issue.unsubscribe": "conversation.write",
+  "share.grant": "conversation.write",
+  "share.revoke": "conversation.write",
+  "share.list": "conversation.write",
+  "share.received": "conversation.write",
 } as const

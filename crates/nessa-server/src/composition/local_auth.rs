@@ -481,10 +481,12 @@ pub(super) async fn product_state(
     // for every command, passive read and share change (ADR 803 step 3).
     // Work a group owns is reached through the registry's closure, read for
     // every question about it.
+    let share_rows = Arc::new(crate::conversation::infrastructure::LateShareRows::default());
     let access_policy: Arc<dyn ConversationAccessPolicyEvaluator> = Arc::new(
         CedarConversationAccessPolicy::new()
             .map_err(RunError::Agent)?
-            .with_groups(live_closure(&store)),
+            .with_groups(live_closure(&store))
+            .with_shares(share_rows.clone()),
     );
     // Voice calls, with their key in the same vault.
     let voice = super::voice::compose(namespace, vault.vault.clone());
@@ -542,6 +544,7 @@ pub(super) async fn product_state(
                     live_conversations: limits.live_conversations(),
                     agent_idle: limits.agent_idle(),
                     access_policy: access_policy.clone(),
+                    share_rows: share_rows.clone(),
                     #[cfg(unix)]
                     github: github.as_ref().map(|github| github.connections.clone()),
                     telemetry: telemetry.clone(),
@@ -1016,6 +1019,7 @@ struct ConversationSettings {
     agent_idle: Option<std::time::Duration>,
     /// Who may locate, act on, read and share a conversation.
     access_policy: Arc<dyn ConversationAccessPolicyEvaluator>,
+    share_rows: Arc<crate::conversation::infrastructure::LateShareRows>,
     /// The gateway-owned GitHub sign-in used only by source-authorized reads.
     #[cfg(unix)]
     github: Option<Arc<crate::github::application::GithubConnections>>,
@@ -1365,6 +1369,7 @@ async fn conversations(
         live_conversations,
         agent_idle,
         access_policy,
+        share_rows,
         github,
         telemetry,
         issues,
@@ -1499,6 +1504,9 @@ async fn conversations(
             })?
             .with_access_policy(access_policy.clone()),
     );
+    share_rows.bind(Arc::new(
+        crate::conversation::infrastructure::LocalShareRows::new(&grants_path, &channels_path),
+    ));
     let receivers: Arc<dyn ReceiverAuthority> = receivers;
     let current_keyed_models: Vec<_> = keyed_profiles
         .iter()
@@ -1767,6 +1775,7 @@ async fn conversations(
     };
     let service = service.map_err(|error| RunError::Agent(error.to_string()))?;
     service.bind_telemetry(telemetry);
+    service.bind_resource_shares(metadata.clone());
     service.bind_commands(storage.clone());
     service.bind_agent_tool_audit(Arc::new(
         DurableAgentToolAudit::new(root.join("audit").join("agent-tools"), clock.clone())
@@ -2254,10 +2263,13 @@ impl nessa_auth::application::group_admin::GroupClosureReader for LiveClosure {
 struct Unchecked;
 
 impl nessa_auth::application::group_admin::GroupResources for Unchecked {
-    fn owns_any(
+    fn keeps(
         &self,
         _: &nessa_auth::domain::Owner,
-    ) -> Result<bool, nessa_auth::application::ports::AccessError> {
+    ) -> Result<
+        Option<nessa_auth::domain::GroupRefusal>,
+        nessa_auth::application::ports::AccessError,
+    > {
         Err(nessa_auth::application::ports::AccessError::Unavailable)
     }
 }

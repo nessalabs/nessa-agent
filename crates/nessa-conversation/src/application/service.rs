@@ -22,6 +22,7 @@ mod publish_file;
 pub use principals::{PrincipalActivity, PrincipalAdmission, PrincipalUsage};
 mod records;
 mod reply_styles;
+mod resource_shares;
 mod running;
 mod scheduled_messages;
 mod sign_in;
@@ -1187,6 +1188,7 @@ struct Inner {
     /// The one read of group membership, for lists of work a group owns.
     /// Unbound, a person reaches only their own.
     group_closure: OnceLock<Arc<dyn nessa_auth::application::group_admin::GroupClosureReader>>,
+    resource_shares: OnceLock<Arc<dyn crate::application::ResourceShares>>,
     /// Written for every change of owner, a channel's with all its
     /// conversations as one: two transfers never interleave, and a
     /// conversation made in a channel follows the owner the channel has once
@@ -1818,6 +1820,7 @@ impl ConversationService {
                 scheduled_messages: OnceLock::new(),
                 credential_devices: OnceLock::new(),
                 group_closure: OnceLock::new(),
+                resource_shares: OnceLock::new(),
                 owner_moves: Arc::new(tokio::sync::RwLock::new(())),
                 channel_work: OnceLock::new(),
                 telemetry: OnceLock::new(),
@@ -3610,6 +3613,7 @@ impl ConversationService {
         opening: ReadOpening,
     ) -> Result<(ConversationView, Option<CommittedCursor>), ConversationError> {
         let _admission = self.admit().await?;
+        let opening = self.opening_for(&id, &caller, opening).await?;
         // An explicit Open can recover a stopped owner; a follower may only
         // publish a readable owner. The same ordering applies to both controls.
         let ready = if matches!(opening, ReadOpening::Open) {
@@ -3853,7 +3857,7 @@ impl ConversationService {
         let record = load_conversation(self.inner.metadata.as_ref(), id)
             .await?
             .ok_or(ConversationError::NotFound)?;
-        self.access().admit(&record, caller)?;
+        self.access().admit_reader(&record, caller)?;
         // A view does not start an agent, but a deferred restored conversation
         // still has to be fetched before its history is read. A tombstone
         // already on the record is left alone: importing after a finished
@@ -4037,7 +4041,7 @@ impl ConversationService {
         let record = load_conversation(self.inner.metadata.as_ref(), id)
             .await?
             .ok_or(ConversationError::NotFound)?;
-        self.access().admit(&record, caller)?;
+        self.access().admit_reader(&record, caller)?;
         let Some(request) = self.inner.metadata.pending_mode_change(id).await? else {
             return Ok(None);
         };
@@ -4110,6 +4114,25 @@ impl ConversationService {
         self.check_view_access(id, caller).await
     }
 
+    async fn opening_for(
+        &self,
+        id: &ConversationId,
+        caller: &ConversationCaller,
+        opening: ReadOpening,
+    ) -> Result<ReadOpening, ConversationError> {
+        if matches!(opening, ReadOpening::LiveOnly) {
+            return Ok(opening);
+        }
+        let Some(record) = load_conversation(self.inner.metadata.as_ref(), id).await? else {
+            return Ok(opening);
+        };
+        Ok(if self.access().admits(&record, caller)? {
+            opening
+        } else {
+            ReadOpening::LiveOnly
+        })
+    }
+
     async fn check_view_access(
         &self,
         id: &ConversationId,
@@ -4118,7 +4141,7 @@ impl ConversationService {
         let record = load_conversation(self.inner.metadata.as_ref(), id)
             .await?
             .ok_or(ConversationError::NotFound)?;
-        self.access().admit(&record, caller)?;
+        self.access().admit_reader(&record, caller)?;
         Ok(())
     }
     /// The title a list shows for the conversation, which a read shows too:
@@ -5587,6 +5610,7 @@ impl ConversationService {
             caller,
             AccessAction::Read,
             AccessResource::Conversation {
+                id: None,
                 owner,
                 app_namespace: &AppNamespace::DEFAULT,
                 deleted: false,

@@ -56,3 +56,70 @@ when {
     principal.organization == resource.organization &&
     principal.appNamespace == resource.appNamespace
 };
+
+@id("share.read")
+permit (
+    principal is NessaConversation::Person,
+    action in [
+        NessaConversation::Action::"conversation.read",
+        NessaConversation::Action::"artifact.read"
+    ],
+    resource is NessaConversation::Conversation
+)
+when {
+    context has share &&
+    context has nowMs &&
+    principal in context.share.subject &&
+    context.share.capabilities.contains("read") &&
+    principal.organization == resource.organization &&
+    principal.appNamespace == resource.appNamespace &&
+    !resource.deleted &&
+    (if context.share has endsAtMs then context.nowMs < context.share.endsAtMs else true)
+};
+
+@id("owner.share_grant")
+permit (
+    principal is NessaConversation::Person,
+    action == NessaConversation::Action::"share.grant",
+    resource is NessaConversation::Conversation
+)
+when {
+    principal in resource.owner &&
+    principal.organization == resource.organization &&
+    principal.appNamespace == resource.appNamespace &&
+    !resource.deleted
+};
+
+@id("owner.share_grant_channel")
+permit (
+    principal is NessaConversation::Person,
+    action == NessaConversation::Action::"share.grant",
+    resource is NessaConversation::Channel
+)
+when {
+    principal in resource.owner &&
+    principal.organization == resource.organization
+};
+
+@id("owner.share_manage")
+permit (
+    principal is NessaConversation::Person,
+    action == NessaConversation::Action::"share.manage",
+    resource is NessaConversation::Conversation
+)
+when {
+    principal in resource.owner &&
+    principal.organization == resource.organization &&
+    principal.appNamespace == resource.appNamespace
+};
+
+@id("owner.share_manage_channel")
+permit (
+    principal is NessaConversation::Person,
+    action == NessaConversation::Action::"share.manage",
+    resource is NessaConversation::Channel
+)
+when {
+    principal in resource.owner &&
+    principal.organization == resource.organization
+};

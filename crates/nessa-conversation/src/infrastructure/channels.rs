@@ -69,7 +69,11 @@ impl LocalChannelStore {
 
 /// A group that owns a channel is not deleted: the channel must move first.
 impl nessa_auth::application::group_admin::GroupResources for LocalChannelStore {
-    fn owns_any(&self, owner: &Owner) -> Result<bool, nessa_auth::application::ports::AccessError> {
+    fn keeps(
+        &self,
+        owner: &Owner,
+    ) -> Result<Option<nessa_auth::domain::GroupRefusal>, nessa_auth::application::ports::AccessError>
+    {
         let connection = self
             .connection
             .lock()
@@ -82,8 +86,9 @@ impl nessa_auth::application::group_admin::GroupResources for LocalChannelStore 
                     owner.subject().kind(),
                     owner.subject().id()
                 ],
-                |row| row.get(0),
+                |row| row.get::<_, bool>(0),
             )
+            .map(|owns| owns.then_some(nessa_auth::domain::GroupRefusal::OwnsResources))
             .map_err(|error| {
                 failed(error);
                 nessa_auth::application::ports::AccessError::Unavailable

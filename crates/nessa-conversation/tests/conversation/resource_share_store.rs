@@ -1,0 +1,365 @@
+//! Person and team shares in the grants file: one change per request, a
+//! revision that only moves when the share does, a refused stale revision,
+//! a cap per resource, a received list that pages, a team that cannot go
+//! while a share names it, and the rows that reach a chat through its
+//! project.
+use crate::application::{
+    ConversationError, ReceivedCursor, ResourceShareChange, ResourceShareTransition,
+    ResourceShares, SharedTarget, MAX_RESOURCE_SHARES,
+};
+use crate::infrastructure::LocalConversationStore;
+use crate::infrastructure::LocalShareRows;
+use nessa_auth::application::group_admin::GroupResources;
+use nessa_auth::application::resource_shares::{ShareRole, ShareRows, SharedKind, SharedResource};
+use nessa_auth::domain::{GroupId, GroupRefusal, OrganizationId, Owner, OwnerRef, PrincipalId};
+use nessa_local_database::rusqlite::Connection;
+use std::path::PathBuf;
+
+struct Opened {
+    _directory: tempfile::TempDir,
+    metadata: PathBuf,
+    store: LocalConversationStore,
+}
+
+fn opened() -> Opened {
+    let directory = tempfile::tempdir().unwrap();
+    let private = directory.path().join("conversations");
+    nessa_local_storage::create_directory(&private).unwrap();
+    let metadata = private.join("metadata.sqlite3");
+    let store = LocalConversationStore::open(&metadata)
+        .unwrap()
+        .with_access_policy(crate::conversation_test_support::access_policy());
+    Opened {
+        _directory: directory,
+        metadata,
+        store,
+    }
+}
+
+fn org() -> OrganizationId {
+    OrganizationId::new("org").unwrap()
+}
+
+fn person(name: &str) -> OwnerRef {
+    OwnerRef::Person(PrincipalId::new(name).unwrap())
+}
+
+fn team(name: &str) -> OwnerRef {
+    OwnerRef::Group(GroupId::new(name).unwrap())
+}
+
+fn target(id: &str) -> SharedTarget {
+    SharedTarget {
+        organization: org(),
+        kind: SharedKind::Conversation,
+        id: id.to_owned(),
+    }
+}
+
+fn grant(id: &str, subject: OwnerRef, role: ShareRole, request: &str) -> ResourceShareChange {
+    ResourceShareChange {
+        target: target(id),
+        subject,
+        transition: ResourceShareTransition::Grant {
+            role,
+            ends_at_ms: None,
+        },
+        expected_revision: None,
+        initiator: PrincipalId::new("boss").unwrap(),
+        request: request.to_owned(),
+        at_ms: 1_000,
+    }
+}
+
+fn revoke(id: &str, subject: OwnerRef, request: &str) -> ResourceShareChange {
+    ResourceShareChange {
+        transition: ResourceShareTransition::Revoke,
+        ..grant(id, subject, ShareRole::Read, request)
+    }
+}
+
+#[tokio::test]
+async fn a_request_changes_a_share_once_and_its_revision_moves_only_with_it() {
+    let opened = opened();
+    let store = &opened.store;
+    let first = store
+        .change_share(grant("c1", person("kai"), ShareRole::Read, "r1"))
+        .await
+        .unwrap();
+    assert!(first.applied);
+    let revision = first.revision.unwrap();
+    assert_eq!(
+        store
+            .change_share(grant("c1", person("kai"), ShareRole::Use, "r1"))
+            .await
+            .unwrap(),
+        first,
+        "a retried request answers what it did the first time"
+    );
+    let same = store
+        .change_share(grant("c1", person("kai"), ShareRole::Read, "r2"))
+        .await
+        .unwrap();
+    assert!(!same.applied);
+    assert_eq!(same.revision, Some(revision));
+    let listed = store.shares_of(&target("c1")).await.unwrap();
+    assert_eq!(listed.len(), 1);
+    assert_eq!(listed[0].role, ShareRole::Read);
+    assert_eq!(listed[0].revision, revision);
+
+    let raised = store
+        .change_share(grant("c1", person("kai"), ShareRole::Comment, "r3"))
+        .await
+        .unwrap();
+    assert!(raised.applied);
+    assert!(raised.revision.unwrap() > revision);
+
+    let gone = store
+        .change_share(revoke("c1", person("kai"), "r4"))
+        .await
+        .unwrap();
+    assert!(gone.applied);
+    assert_eq!(gone.revision, None);
+    assert!(store.shares_of(&target("c1")).await.unwrap().is_empty());
+    let again = store
+        .change_share(revoke("c1", person("kai"), "r5"))
+        .await
+        .unwrap();
+    assert!(!again.applied);
+}
+
+#[tokio::test]
+async fn a_change_made_against_a_stale_revision_is_refused() {
+    let opened = opened();
+    let store = &opened.store;
+    let made = store
+        .change_share(grant("c1", person("kai"), ShareRole::Read, "r1"))
+        .await
+        .unwrap();
+    let stale = ResourceShareChange {
+        expected_revision: Some(made.revision.unwrap() + 1),
+        ..grant("c1", person("kai"), ShareRole::Use, "r2")
+    };
+    assert!(matches!(
+        store.change_share(stale).await,
+        Err(ConversationError::ShareGrantChanged)
+    ));
+    let missing = ResourceShareChange {
+        expected_revision: Some(1),
+        ..revoke("c1", person("ana"), "r3")
+    };
+    assert!(matches!(
+        store.change_share(missing).await,
+        Err(ConversationError::ShareGrantChanged)
+    ));
+    let current = ResourceShareChange {
+        expected_revision: made.revision,
+        ..grant("c1", person("kai"), ShareRole::Use, "r4")
+    };
+    assert!(store.change_share(current).await.unwrap().applied);
+}
+
+#[tokio::test]
+async fn a_resource_holds_at_most_its_cap_of_shares() {
+    let opened = opened();
+    let store = &opened.store;
+    for n in 0..MAX_RESOURCE_SHARES {
+        assert!(
+            store
+                .change_share(grant(
+                    "c1",
+                    person(&format!("p{n}")),
+                    ShareRole::Read,
+                    &format!("r{n}"),
+                ))
+                .await
+                .unwrap()
+                .applied
+        );
+    }
+    assert!(matches!(
+        store
+            .change_share(grant("c1", person("one-more"), ShareRole::Read, "over"))
+            .await,
+        Err(ConversationError::Capacity)
+    ));
+    assert!(
+        store
+            .change_share(grant("c1", person("p0"), ShareRole::Use, "change"))
+            .await
+            .unwrap()
+            .applied,
+        "a held share still changes at the cap"
+    );
+    assert!(
+        store
+            .change_share(grant("c2", person("one-more"), ShareRole::Read, "other"))
+            .await
+            .unwrap()
+            .applied
+    );
+}
+
+#[tokio::test]
+async fn what_is_shared_with_a_person_and_their_teams_pages_in_order() {
+    let opened = opened();
+    let store = &opened.store;
+    for (n, (id, subject)) in [
+        ("c3", person("kai")),
+        ("c1", team("design")),
+        ("c2", person("kai")),
+        ("c4", person("ana")),
+        ("c5", team("sales")),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        assert!(
+            store
+                .change_share(grant(id, subject, ShareRole::Read, &format!("r{n}")))
+                .await
+                .unwrap()
+                .applied
+        );
+    }
+    let subjects = [person("kai"), team("design")];
+    let first = store.shared_with(&org(), &subjects, None, 2).await.unwrap();
+    let ids = |shares: &[crate::application::ResourceShare]| {
+        shares
+            .iter()
+            .map(|share| share.target.id.clone())
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(ids(&first), ["c1", "c2"]);
+    let last = first.last().unwrap();
+    let cursor = ReceivedCursor {
+        kind: last.target.kind,
+        id: last.target.id.clone(),
+        subject: last.subject.clone(),
+    };
+    let rest = store
+        .shared_with(&org(), &subjects, Some(&cursor), 2)
+        .await
+        .unwrap();
+    assert_eq!(ids(&rest), ["c3"]);
+    let elsewhere = OrganizationId::new("elsewhere").unwrap();
+    assert!(store
+        .shared_with(&elsewhere, &subjects, None, 2)
+        .await
+        .unwrap()
+        .is_empty());
+}
+
+#[tokio::test]
+async fn a_team_a_share_names_is_kept_until_the_share_goes() {
+    let opened = opened();
+    let store = &opened.store;
+    let design = Owner::new(org(), team("design"));
+    assert_eq!(store.keeps(&design).unwrap(), None);
+    assert!(
+        store
+            .change_share(grant("c1", team("design"), ShareRole::Read, "r1"))
+            .await
+            .unwrap()
+            .applied
+    );
+    assert_eq!(store.keeps(&design).unwrap(), Some(GroupRefusal::Shared));
+    assert_eq!(
+        store.keeps(&Owner::new(org(), team("sales"))).unwrap(),
+        None
+    );
+    assert!(
+        store
+            .change_share(revoke("c1", team("design"), "r2"))
+            .await
+            .unwrap()
+            .applied
+    );
+    assert_eq!(store.keeps(&design).unwrap(), None);
+}
+
+#[tokio::test]
+async fn a_chat_is_reached_by_its_own_shares_and_its_projects() {
+    let opened = opened();
+    let store = &opened.store;
+    let channels_path = opened.metadata.with_file_name("channels.sqlite3");
+    drop(crate::infrastructure::LocalChannelStore::open(&channels_path).unwrap());
+    Connection::open(&channels_path)
+        .unwrap()
+        .execute_batch(
+            "PRAGMA foreign_keys = OFF; \
+             INSERT INTO channel_conversations (conversation, channel) VALUES ('c1', 'p1');",
+        )
+        .unwrap();
+    assert!(
+        store
+            .change_share(grant("c1", person("kai"), ShareRole::Read, "r1"))
+            .await
+            .unwrap()
+            .applied
+    );
+    assert!(
+        store
+            .change_share(ResourceShareChange {
+                target: SharedTarget {
+                    kind: SharedKind::Channel,
+                    ..target("p1")
+                },
+                ..grant("p1", team("design"), ShareRole::Comment, "r2")
+            })
+            .await
+            .unwrap()
+            .applied
+    );
+    assert!(
+        store
+            .change_share(grant("c2", person("ana"), ShareRole::Read, "r3"))
+            .await
+            .unwrap()
+            .applied
+    );
+    let rows = LocalShareRows::new(
+        &opened.metadata.with_extension("grants.sqlite3"),
+        &channels_path,
+    );
+    let mut reached = rows
+        .reaching(
+            &org(),
+            SharedResource {
+                kind: SharedKind::Conversation,
+                id: "c1",
+            },
+        )
+        .unwrap()
+        .into_iter()
+        .map(|row| (row.subject, row.role))
+        .collect::<Vec<_>>();
+    reached.sort_by(|a, b| a.0.id().cmp(b.0.id()));
+    assert_eq!(
+        reached,
+        [
+            (team("design"), ShareRole::Comment),
+            (person("kai"), ShareRole::Read)
+        ]
+    );
+    let project = rows
+        .reaching(
+            &org(),
+            SharedResource {
+                kind: SharedKind::Channel,
+                id: "p1",
+            },
+        )
+        .unwrap();
+    assert_eq!(project.len(), 1);
+    assert!(rows
+        .reaching(
+            &OrganizationId::new("elsewhere").unwrap(),
+            SharedResource {
+                kind: SharedKind::Conversation,
+                id: "c1",
+            },
+        )
+        .unwrap()
+        .is_empty());
+}
