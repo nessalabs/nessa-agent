@@ -261,6 +261,7 @@ async fn worker_initial_and_fallback_cancellation_share_grace_with_a_full_pipe()
             deferred_outcome: None,
             carried: std::collections::VecDeque::new(),
             provider_result: None,
+            provider_usage: None,
             settlement_facts: SettlementFacts::new(),
             correlation_sequence: 0,
             failure_cause: ObservationFailureCause::ExecutionFailed,

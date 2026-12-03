@@ -10,8 +10,10 @@ use nessa_protocol::conversation::domain::{
 #[cfg(doc)]
 use nessa_protocol::conversation::view::MAX_DECISIONS_KEPT;
 use nessa_protocol::conversation::view::{DecisionSettings, OwnerDecision};
-use nessa_sdk::application::agent_execution::sessions::PublishedFile;
-use nessa_sdk::domain::agent_execution::{prompts::ImageReference, sessions::ExecutionSessionId};
+use nessa_sdk::application::agent_execution::{providers::PromptUsage, sessions::PublishedFile};
+use nessa_sdk::domain::agent_execution::{
+    executions::ExecutionId, prompts::ImageReference, sessions::ExecutionSessionId,
+};
 use std::{future::Future, num::NonZeroU64, pin::Pin};
 
 pub type ConversationFuture<'a, T> =
@@ -492,6 +494,32 @@ pub struct UnfinishedMark {
     /// When its next failure retry is due, in Unix milliseconds; `None` when
     /// it waits for none and is resumed at once.
     pub retry_at_ms: Option<u64>,
+}
+
+/// What one turn spent, as its agent's prompt result reported it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct TurnUsage {
+    /// The conversation the turn ran in.
+    pub conversation_id: ConversationId,
+    /// The turn, unique within its conversation.
+    pub execution_id: ExecutionId,
+    /// The counts, the prompt they answered and when they arrived.
+    pub usage: PromptUsage,
+}
+
+/// The owners' token-usage ledger: what each turn spent, once
+/// (docs/state/services/gateway/token-usage-ledger.md).
+///
+/// A turn's counts are saved with its settlement, so the same turn can be
+/// recorded more than once: when its receipt settles, when a retried
+/// submission finds it settled, and when the unfinished mark is cleared. The
+/// first write is the row; every later one is a no-op.
+pub trait UsageLedger: Send + Sync {
+    /// Record `turns` in one transaction, each with the organization and
+    /// owner its conversation has as it is written. A turn already recorded
+    /// is left as it is, and one whose conversation has no row is skipped.
+    /// Durable before it returns.
+    fn record(&self, turns: Vec<TurnUsage>) -> ConversationFuture<'_, ()>;
 }
 
 /// What [`ConversationRepository::unfinished_deletions`] found.

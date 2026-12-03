@@ -26,6 +26,7 @@ use nessa_attachments::{
 use nessa_auth::{
     application::{
         credential_admin::CredentialAdmin,
+        group_admin::{GroupAdmin, GroupResources},
         pairing::OwnerPhonePurposeSource,
         ports::{AccessReader, Clock, CredentialVerifier, PolicyEvaluator},
     },
@@ -269,6 +270,12 @@ pub struct MachineRoutes {
 #[derive(Clone, Default)]
 pub struct AccountRoutes {
     pub admin: Option<Arc<dyn CredentialAdmin>>,
+    /// The organization's groups (`group.*`). `None` answers
+    /// `group_store_unavailable`.
+    pub groups: Option<Arc<dyn GroupAdmin>>,
+    /// Every store that can own work, asked before a group is deleted.
+    /// None can hold a group owner yet.
+    pub group_resources: Vec<Arc<dyn GroupResources>>,
     pub webhooks: Option<Arc<WebhookRuntime>>,
     /// The GitHub sign-in (`github.*`). `None` — no agents run here —
     /// answers `github_not_configured`.
@@ -480,6 +487,12 @@ impl ProductRouteState {
     /// Register credential lifecycle operations; missing administration fails closed.
     pub fn with_admin(mut self, admin: Arc<dyn CredentialAdmin>) -> Self {
         self.accounts.admin = Some(admin);
+        self
+    }
+
+    /// Register the organization's groups; without them `group.*` fails closed.
+    pub fn with_groups(mut self, groups: Arc<dyn GroupAdmin>) -> Self {
+        self.accounts.groups = Some(groups);
         self
     }
 

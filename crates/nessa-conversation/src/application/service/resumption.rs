@@ -36,6 +36,7 @@ use nessa_sdk::application::agent_execution::{
     agents::{AttachmentPhase, OwedTurn, Resumed},
     permissions::ActionContext,
     providers::ApprovalMode,
+    sessions::SessionSnapshot,
 };
 use nessa_sdk::domain::agent_execution::executions::Initiator;
 use std::sync::Arc;
@@ -335,12 +336,12 @@ impl ConversationService {
         id: &ConversationId,
     ) -> Result<Resuming, ConversationError> {
         let Some(record) = load_conversation(self.inner.metadata.as_ref(), id).await? else {
-            return self.clear_mark(id).await.map(|()| Resuming::Decided);
+            return self.drop_mark(id).await.map(|()| Resuming::Decided);
         };
         // A deleted conversation has nothing to resume, and its deletion
         // stops whatever it had.
         if record.deletion().is_some() {
-            return self.clear_mark(id).await.map(|()| Resuming::Decided);
+            return self.drop_mark(id).await.map(|()| Resuming::Decided);
         }
         let caller = ConversationCaller::owner_of(
             &record,
@@ -620,7 +621,8 @@ impl ConversationService {
             .session_manager()
             .save_retained_lease_records()
             .await?;
-        self.clear_mark(id).await
+        let history = live.agent.session_manager().snapshot().await;
+        self.clear_mark(id, history.as_ref()).await
     }
 
     /// Mark `id` before its agent is given a turn. Durable before it
@@ -866,14 +868,32 @@ impl ConversationService {
     pub(super) async fn forget_unfinished(
         &self,
         id: &ConversationId,
+        history: Option<&SessionSnapshot>,
     ) -> Result<(), ConversationError> {
         if self.marked(id).is_none() {
             return Ok(());
         }
-        self.clear_mark(id).await
+        self.clear_mark(id, history).await
     }
 
-    pub(super) async fn clear_mark(&self, id: &ConversationId) -> Result<(), ConversationError> {
+    /// Clear `id`'s mark once every settled turn in its history, `history`
+    /// or the saved one, has its token usage recorded: the mark is what
+    /// brings a gateway that stopped before a row back to write it.
+    pub(super) async fn clear_mark(
+        &self,
+        id: &ConversationId,
+        history: Option<&SessionSnapshot>,
+    ) -> Result<(), ConversationError> {
+        if self.inner.unfinished_turns.get().is_none() {
+            return Ok(());
+        }
+        self.record_settled_usage(id, history).await?;
+        self.drop_mark(id).await
+    }
+
+    /// Clear `id`'s mark with nothing to record: its conversation is gone
+    /// or deleted, and its history with it.
+    pub(super) async fn drop_mark(&self, id: &ConversationId) -> Result<(), ConversationError> {
         let Some(marks) = self.inner.unfinished_turns.get() else {
             return Ok(());
         };

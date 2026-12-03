@@ -9,6 +9,7 @@ mod model_changes;
 mod person_links;
 pub use person_links::LocalPersonLinks;
 mod share_grants;
+mod usage_ledger;
 
 pub use export::{
     ExportFacts, ExportFences, ExportSkip, MetadataSnapshot, NamedRecord, RevocationFact,

@@ -200,4 +200,29 @@ CREATE TABLE decision_settings (
     PRIMARY KEY (organization, owner)
 ) STRICT, WITHOUT ROWID;
 
-PRAGMA user_version = 14;
+-- What each turn spent: the tokens its agent's prompt result reported, once
+-- per turn, with the organization and owner its conversation had when the
+-- row was written. Every write is `INSERT ... ON CONFLICT DO NOTHING`, so a
+-- retried settle or a catch-up after a restart never counts a turn twice
+-- (docs/state/services/gateway/token-usage-ledger.md). A count the agent did
+-- not report is NULL, never an estimate, and a turn that reported none has no
+-- row. Rows outlive their conversation: what was spent stays spent.
+-- `at_ms` is when the prompt result arrived, in Unix milliseconds.
+CREATE TABLE token_usage (
+    organization_id TEXT NOT NULL,
+    owner_kind TEXT NOT NULL CHECK (owner_kind IN ('person', 'group')),
+    owner_id TEXT NOT NULL,
+    conversation_id TEXT NOT NULL,
+    execution_id TEXT NOT NULL,
+    prompt_id INTEGER NOT NULL,
+    input INTEGER CHECK (input >= 0),
+    output INTEGER CHECK (output >= 0),
+    reasoning INTEGER CHECK (reasoning >= 0),
+    cache_read INTEGER CHECK (cache_read >= 0),
+    at_ms INTEGER NOT NULL CHECK (at_ms >= 0),
+    CHECK (COALESCE(input, output, reasoning, cache_read) IS NOT NULL),
+    PRIMARY KEY (conversation_id, execution_id, prompt_id)
+) STRICT, WITHOUT ROWID;
+CREATE INDEX token_usage_by_owner ON token_usage (organization_id, owner_kind, owner_id, at_ms);
+
+PRAGMA user_version = 15;
