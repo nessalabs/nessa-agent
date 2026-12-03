@@ -248,7 +248,14 @@ impl Call<'_> {
     }
 
     async fn project_allowed(&self, project: &ProjectId) -> Result<(), Refused> {
-        allowed(self.state, self.session, &self.frame.id, project).await
+        allowed(
+            self.state,
+            self.session,
+            &self.frame.id,
+            &self.owner,
+            project,
+        )
+        .await
     }
 
     async fn allowed_issue(&self, issue: &str) -> Result<Issue, Refused> {
@@ -892,6 +899,7 @@ async fn allowed(
     state: &ProductRouteState,
     session: &AuthenticatedSession,
     request: &str,
+    board: &Owner,
     project: &ProjectId,
 ) -> Result<(), Refused> {
     let channel = ChannelId::new(project.as_str()).map_err(|_| Refused::Project)?;
@@ -903,8 +911,12 @@ async fn allowed(
         };
     };
     let caller = super::conversation::caller(session, request.to_owned());
-    match conversations.admits_channel_use(&caller, &channel).await {
-        Ok(()) => Ok(()),
+    // A project's issues live on its channel owner's board, so the board a
+    // project is read or written on is the channel's owner now.
+    match conversations.channel_use_owner(&caller, &channel).await {
+        Ok(None) => Ok(()),
+        Ok(Some(owner)) if &owner == board => Ok(()),
+        Ok(Some(_)) => Err(Refused::Project),
         Err(ConversationError::Unavailable) => Err(Refused::Unavailable),
         Err(_) => Err(Refused::Project),
     }
@@ -939,9 +951,10 @@ pub(super) async fn project_allowed(
     state: &ProductRouteState,
     session: &AuthenticatedSession,
     request: &str,
+    board: &Owner,
     project: &ProjectId,
 ) -> Result<bool, wire::IssueErrorCode> {
-    match allowed(state, session, request, project).await {
+    match allowed(state, session, request, board, project).await {
         Ok(()) => Ok(true),
         Err(Refused::Project) => Ok(false),
         Err(other) => Err(code(&other)),

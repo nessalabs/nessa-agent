@@ -5058,7 +5058,9 @@ impl ConversationService {
             let _writing = (!auto && writer.is_person()).then(|| service.person_writing(&id));
             let answered = match &origin {
                 Some(origin) if !auto && writer.is_person() => {
-                    service.waiting_ask_answered(&id, origin.as_ref()).await
+                    service
+                        .waiting_ask_answered(&id, origin.as_ref(), &caller)
+                        .await
                 }
                 _ => None,
             };
@@ -5384,7 +5386,7 @@ impl ConversationService {
                     &running,
                     &channels,
                     reader,
-                    &caller.principal_id,
+                    &self.asks_for_list(&caller),
                 ),
                 complete,
             },
@@ -5453,7 +5455,13 @@ impl ConversationService {
         let running = self.running_ids(&owned).await;
         let channels = self.listed_channels(listed_ids(&owned)).await?;
         Ok(ConversationObservation {
-            conversations: list_entries(&owned, &running, &channels, reader, &caller.principal_id),
+            conversations: list_entries(
+                &owned,
+                &running,
+                &channels,
+                reader,
+                &self.asks_for_list(&caller),
+            ),
             complete,
             cursor: cursor.map(|cursor| ConversationObservationCursor {
                 incarnation: cursor.incarnation,
@@ -5499,6 +5507,7 @@ impl ConversationService {
                 // A replica is not a local thread, so who created it is not
                 // what this read asks.
                 created_by: None,
+                asked_of: None,
             },
         )
     }
@@ -5531,6 +5540,43 @@ impl ConversationService {
     /// The access policy, as every command's admission asks it.
     fn access(&self) -> OwnerAccess<'_> {
         OwnerAccess::new(self.inner.access_policy.as_ref())
+    }
+
+    /// Whether a question on `record` asked of `asked_of` is `caller`'s, as
+    /// the policy decides (`ask.answer`). One that cannot be decided is not
+    /// shown.
+    pub(super) fn ask_is_for(
+        &self,
+        record: &Conversation,
+        asked_of: Option<&str>,
+        caller: &ConversationCaller,
+    ) -> bool {
+        self.access()
+            .ask_is_for(record, asked_of, caller)
+            .unwrap_or(false)
+    }
+
+    /// [`Self::ask_is_for`] over the rows of one list, each distinct
+    /// question decided once.
+    fn asks_for_list<'c>(
+        &'c self,
+        caller: &'c ConversationCaller,
+    ) -> impl Fn(&Conversation, Option<&str>) -> bool + 'c {
+        let decided = std::cell::RefCell::new(HashMap::new());
+        move |record: &Conversation, asked_of: Option<&str>| {
+            let key = (
+                record.owner().clone(),
+                record.app_namespace().clone(),
+                record.deletion().is_some(),
+                asked_of.map(str::to_owned),
+            );
+            if let Some(known) = decided.borrow().get(&key) {
+                return *known;
+            }
+            let known = self.ask_is_for(record, asked_of, caller);
+            decided.borrow_mut().insert(key, known);
+            known
+        }
     }
     /// The listed conversations `caller` may act on, in order: a listing is
     /// an index, and each row it found is admitted again here, rows that
@@ -8447,7 +8493,7 @@ fn list_entries(
     turns: &HashMap<ConversationId, LiveTurn>,
     channels: &HashMap<ConversationId, crate::domain::ChannelId>,
     reader: &Reader,
-    viewer: &PrincipalId,
+    asks_for: &dyn Fn(&Conversation, Option<&str>) -> bool,
 ) -> Vec<ConversationListEntry> {
     // An agent asks its owner: a device a conversation is shared with sees
     // the conversation, not the question
@@ -8460,14 +8506,13 @@ fn list_entries(
                 .get(listed.conversation.id())
                 .cloned()
                 .unwrap_or_default();
-            // In a group's conversation, a question is for the person who
-            // started the turn that asked it, not for every member.
-            let group = listed.conversation.owner_person().is_none();
-            let questions =
-                owners && (!group || turn.initiator.as_deref() == Some(viewer.as_str()));
-            let ask = listed.summary.ask().filter(|ask| {
-                owners && (!group || ask.asked_of.as_deref() == Some(viewer.as_str()))
-            });
+            let questions = owners
+                && !turn.questions.is_empty()
+                && asks_for(&listed.conversation, turn.initiator.as_deref());
+            let ask = listed
+                .summary
+                .ask()
+                .filter(|ask| owners && asks_for(&listed.conversation, ask.asked_of.as_deref()));
             ConversationListEntry {
                 conversation_id: listed.conversation.id().to_string(),
                 title: listed

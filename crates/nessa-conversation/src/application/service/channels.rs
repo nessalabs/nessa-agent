@@ -688,6 +688,24 @@ impl ConversationService {
             .map(|_| ())
     }
 
+    /// Who owns the channel `caller` may use, read now: `None` for the
+    /// default channel, which every person has their own of.
+    ///
+    /// # Errors
+    /// As [`Self::admits_channel_use`].
+    pub async fn channel_use_owner(
+        &self,
+        caller: &ConversationCaller,
+        id: &ChannelId,
+    ) -> Result<Option<Owner>, ConversationError> {
+        if id.is_default() {
+            return Ok(None);
+        }
+        self.channel_for_action(caller, id, AccessAction::ChannelUse)
+            .await
+            .map(|channel| Some(channel.owner().clone()))
+    }
+
     /// Authorize a saved channel's runtime settings using current stored
     /// owner facts. The synthetic default channel uses global settings.
     pub async fn authorize_channel_settings(

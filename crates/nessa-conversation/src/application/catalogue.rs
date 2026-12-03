@@ -221,6 +221,7 @@ impl CatalogueEntryAdmission<'_> {
                 app_namespace: &entry.app_namespace,
                 deleted: entry.deleted,
                 created_by: None,
+                asked_of: None,
             },
             held: entry.held,
             request: RequestShape::default(),

@@ -153,6 +153,7 @@ impl ConversationService {
                         app_namespace: record.app_namespace(),
                         deleted: record.deletion().is_some(),
                         created_by: None,
+                        asked_of: None,
                     },
                 )?;
                 self.admit_channel(

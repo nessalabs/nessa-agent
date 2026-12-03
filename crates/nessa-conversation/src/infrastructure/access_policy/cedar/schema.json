@@ -218,6 +218,10 @@
             "createdBy": {
               "type": "String",
               "required": false
+            },
+            "askedOf": {
+              "type": "String",
+              "required": false
             }
           },
           "additionalAttributes": false
@@ -514,6 +518,15 @@
       "conversation.ask_owner": {
         "appliesTo": {
           "principalTypes": ["AgentTurn", "WebhookReader"],
+          "resourceTypes": ["Conversation"],
+          "context": {
+            "type": "Ask"
+          }
+        }
+      },
+      "ask.answer": {
+        "appliesTo": {
+          "principalTypes": ["Person"],
           "resourceTypes": ["Conversation"],
           "context": {
             "type": "Ask"

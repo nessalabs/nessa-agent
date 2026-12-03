@@ -164,13 +164,15 @@ impl ConversationService {
             .await?
             .ok_or(ConversationError::NotFound)?;
         self.access().admit(&record, &caller)?;
-        let mut decisions = self.inner.summaries.decisions(&conversation).await?;
-        // A group's decisions are each for the person whose turn asked it.
-        if record.owner_person().is_none() {
-            decisions.retain(|decision| {
-                decision.ask.asked_of.as_deref() == Some(caller.principal_id.as_str())
-            });
+        let decisions = self.inner.summaries.decisions(&conversation).await?;
+        let access = self.access();
+        let mut mine = Vec::with_capacity(decisions.len());
+        for decision in decisions {
+            if access.ask_is_for(&record, decision.ask.asked_of.as_deref(), &caller)? {
+                mine.push(decision);
+            }
         }
+        let mut decisions = mine;
         if decisions.iter().any(|decision| decision.outcome.is_none()) {
             let settings = self
                 .inner

@@ -256,7 +256,7 @@ impl Feed {
         let Some(project) = &self.project else {
             return Ok(current);
         };
-        match project_allowed(&self.state, &current, request, project).await {
+        match project_allowed(&self.state, &current, request, &self.owner, project).await {
             Ok(true) => Ok(current),
             Ok(false) => Err(Stop::Refused(
                 IssueErrorCode::IssueNotPermitted.as_str().to_owned(),
@@ -281,7 +281,7 @@ impl Feed {
         if let Some(known) = seen.get(project) {
             return Ok(*known);
         }
-        let known = project_allowed(&self.state, current, request, project)
+        let known = project_allowed(&self.state, current, request, &self.owner, project)
             .await
             .map_err(|_| Stop::SourceClosed)?;
         seen.insert(project.clone(), known);

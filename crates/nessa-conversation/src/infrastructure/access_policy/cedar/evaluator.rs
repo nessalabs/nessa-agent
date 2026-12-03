@@ -385,6 +385,7 @@ fn resource(resource: &AccessResource<'_>) -> Result<Entity, Unavailable> {
             app_namespace,
             deleted,
             created_by,
+            asked_of,
         } => {
             let mut attributes = owned(owner)?.to_vec();
             attributes.extend([
@@ -393,6 +394,9 @@ fn resource(resource: &AccessResource<'_>) -> Result<Entity, Unavailable> {
             ]);
             if let Some(created_by) = created_by {
                 attributes.push(("createdBy", string(created_by)));
+            }
+            if let Some(asked_of) = asked_of {
+                attributes.push(("askedOf", string(asked_of)));
             }
             entity(
                 "NessaConversation::Conversation",

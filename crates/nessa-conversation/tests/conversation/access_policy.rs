@@ -2357,12 +2357,14 @@ fn content_is_allowed_only_to_its_person_owner_and_never_to_a_group_yet() {
                 app_namespace: &AppNamespace::DEFAULT,
                 deleted: false,
                 created_by: None,
+                asked_of: None,
             },
             AccessResource::Conversation {
                 owner,
                 app_namespace: &AppNamespace::DEFAULT,
                 deleted: true,
                 created_by: None,
+                asked_of: None,
             },
         ];
         let mine = owner.organization() == &home && owner.subject().as_person() == Some(&me);
@@ -2460,6 +2462,7 @@ fn a_groups_work_is_reached_through_its_members_closure_read_now() {
                 app_namespace: &AppNamespace::DEFAULT,
                 deleted: false,
                 created_by: None,
+                asked_of: None,
             },
             held: None,
             request: RequestShape::default(),
@@ -2522,6 +2525,7 @@ fn a_groups_work_is_reached_through_its_members_closure_read_now() {
                 app_namespace: &AppNamespace::DEFAULT,
                 deleted: false,
                 created_by: None,
+                asked_of: None,
             },
             held: None,
             request: RequestShape::default(),
@@ -2531,4 +2535,33 @@ fn a_groups_work_is_reached_through_its_members_closure_read_now() {
     assert!(allowed(&review("owner", &team)));
     assert!(!allowed(&review("owner", &other)));
     assert!(!allowed(&review("stranger", &team)));
+    // A question on a group's work is for the member whose turn asked it;
+    // on a person's own work, for that person whoever it names.
+    let answer = |who: &str, owner: &Owner, asked_of: Option<&str>| {
+        let who = principal(who);
+        policy.evaluate(&AccessAsk {
+            subject: AccessSubject::Person {
+                organization: &home,
+                principal: &who,
+                app_namespace: &AppNamespace::DEFAULT,
+            },
+            action: AccessAction::AskAnswer,
+            resource: AccessResource::Conversation {
+                owner,
+                app_namespace: &AppNamespace::DEFAULT,
+                deleted: false,
+                created_by: None,
+                asked_of,
+            },
+            held: None,
+            request: RequestShape::default(),
+            target: None,
+        })
+    };
+    assert!(allowed(&answer("owner", &team, Some("owner"))));
+    assert!(!allowed(&answer("owner", &team, Some("member"))));
+    assert!(!allowed(&answer("owner", &team, None)));
+    assert!(!allowed(&answer("stranger", &team, Some("stranger"))));
+    assert!(allowed(&answer("broken", &mine, None)));
+    assert!(!allowed(&answer("owner", &mine, Some("owner"))));
 }

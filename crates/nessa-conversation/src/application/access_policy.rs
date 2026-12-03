@@ -182,11 +182,14 @@ pub enum AccessAction {
     /// Move a conversation or channel to another owner: asked on the work
     /// itself and on the catalogue of the owner it goes to.
     OwnerTransfer,
+    /// See and answer a question an agent asked, asked on the conversation
+    /// with the person it was asked of.
+    AskAnswer,
 }
 
 impl AccessAction {
     /// Every action, in declaration order.
-    pub const ALL: [Self; 34] = [
+    pub const ALL: [Self; 35] = [
         Self::AgentTools,
         Self::ReadTurns,
         Self::CloseCreated,
@@ -221,6 +224,7 @@ impl AccessAction {
         Self::ChangesGuideWrite,
         Self::PlanWrite,
         Self::OwnerTransfer,
+        Self::AskAnswer,
     ];
 
     /// The action's name, as the policy spells it.
@@ -260,6 +264,7 @@ impl AccessAction {
             Self::ChangesGuideWrite => "changes.guide_write",
             Self::PlanWrite => "plan.write",
             Self::OwnerTransfer => "owner.transfer",
+            Self::AskAnswer => "ask.answer",
         }
     }
 }
@@ -277,6 +282,9 @@ pub enum AccessResource<'a> {
         /// SDK's record of the spawn says; `None` when no agent did, or the
         /// ask is not about who created it.
         created_by: Option<&'a str>,
+        /// The person a question on it was asked of; `None` when the ask is
+        /// not about a question.
+        asked_of: Option<&'a str>,
     },
     /// One owner's catalogue: the list of their conversations.
     Catalogue {
@@ -307,6 +315,7 @@ impl<'a> AccessResource<'a> {
             app_namespace: conversation.app_namespace(),
             deleted: conversation.deletion().is_some(),
             created_by: None,
+            asked_of: None,
         }
     }
 
@@ -317,6 +326,19 @@ impl<'a> AccessResource<'a> {
             app_namespace: conversation.app_namespace(),
             deleted: conversation.deletion().is_some(),
             created_by,
+            asked_of: None,
+        }
+    }
+
+    /// `conversation` as [`Self::of`], with the person a question on it was
+    /// asked of.
+    pub fn asked(conversation: &'a Conversation, asked_of: Option<&'a str>) -> Self {
+        Self::Conversation {
+            owner: conversation.owner(),
+            app_namespace: conversation.app_namespace(),
+            deleted: conversation.deletion().is_some(),
+            created_by: None,
+            asked_of,
         }
     }
 }
@@ -554,6 +576,31 @@ impl<'a> OwnerAccess<'a> {
                 &caller.principal_id,
             ),
         ) {
+            Answer::Allowed => Ok(true),
+            Answer::Refused => Ok(false),
+            Answer::Unavailable => Err(ConversationRefusal::Unavailable),
+        }
+    }
+
+    /// Whether a question on `conversation` asked of `asked_of` is
+    /// `caller`'s to see and answer (`ask.answer`).
+    ///
+    /// # Errors
+    /// `Unavailable` when the policy could not decide.
+    pub fn ask_is_for(
+        &self,
+        conversation: &Conversation,
+        asked_of: Option<&str>,
+        caller: &ConversationCaller,
+    ) -> Result<bool, ConversationRefusal> {
+        let mut ask = AccessAsk::person(
+            AccessAction::AskAnswer,
+            conversation,
+            &caller.organization_id,
+            &caller.principal_id,
+        );
+        ask.resource = AccessResource::asked(conversation, asked_of);
+        match answer(self.policy, &ask) {
             Answer::Allowed => Ok(true),
             Answer::Refused => Ok(false),
             Answer::Unavailable => Err(ConversationRefusal::Unavailable),

@@ -66,6 +66,24 @@ when {
     !resource.deleted
 };
 
+// A question an agent asked (`ask_owner`, a turn's questions) is seen and
+// answered by the person it is for: on a person's own conversation, its
+// owner; on a group's, the member whose turn asked it, not every member.
+@id("owner.ask_answer")
+permit (
+    principal is NessaConversation::Person,
+    action == NessaConversation::Action::"ask.answer",
+    resource is NessaConversation::Conversation
+)
+when {
+    principal in resource.owner &&
+    principal.organization == resource.organization &&
+    principal.appNamespace == resource.appNamespace &&
+    !resource.deleted &&
+    (resource.ownerKind == "person" ||
+     (resource has askedOf && resource.askedOf == principal.id))
+};
+
 // An unpaired person's own conversations supply their waiting reviews.
 @id("review.owner")
 permit (

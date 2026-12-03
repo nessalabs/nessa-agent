@@ -68,7 +68,14 @@ impl Call<'_> {
     }
 
     async fn admitted(&self, project: &ProjectId) -> Result<bool, wire::IssueErrorCode> {
-        super::issues::project_allowed(self.state, self.session, &self.frame.id, project).await
+        super::issues::project_allowed(
+            self.state,
+            self.session,
+            &self.frame.id,
+            self.owner,
+            project,
+        )
+        .await
     }
 
     async fn project(&self, id: &str) -> Result<ProjectId, wire::IssueErrorCode> {
