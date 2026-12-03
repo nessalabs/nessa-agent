@@ -63,6 +63,10 @@ use subtle::ConstantTimeEq;
 use tokio::sync::{OwnedRwLockWriteGuard, RwLock as AdmissionRwLock};
 
 mod app_credentials;
+mod windows;
+use windows::{catalogue_membership, check_window, window_credential_ids, WindowCommit};
+#[cfg(test)]
+use windows::{RESERVED_ROOM, WINDOW_LIMIT};
 mod pairing;
 use app_credentials::{
     approved_app_binding, check_app_registration, AppIssueCommit, AppProof, StoredAppScope,
@@ -313,6 +317,14 @@ impl Drop for RegistryLock {
 }
 /// The principal the desktop window signs in as: the owner's own surface.
 pub(crate) const PANEL_PRINCIPAL: &str = "surface:nessa-panel";
+
+/// What else an issue commits beside the credential, checked under the same
+/// write lock.
+enum IssueAdmission<'a> {
+    Plain,
+    App(AppIssueCommit<'a>),
+    Window(WindowCommit<'a>),
+}
 
 pub struct LocalCredentialStore {
     config: LocalStoreConfig,
@@ -654,7 +666,7 @@ impl LocalCredentialStore {
         request: IssueCredentialRequest,
         path: IssuePath,
     ) -> Result<IssueCredentialOutcome, LocalStoreError> {
-        self.commit_issue(request, path, None)
+        self.commit_issue(request, path, IssueAdmission::Plain)
     }
 
     /// Provisioning rotates; the other issuing paths only add. Cedar is the
@@ -663,9 +675,16 @@ impl LocalCredentialStore {
         &self,
         mut request: IssueCredentialRequest,
         path: IssuePath,
-        app: Option<AppIssueCommit<'_>>,
+        admission: IssueAdmission<'_>,
     ) -> Result<IssueCredentialOutcome, LocalStoreError> {
-        if (path == IssuePath::AppIssue) != app.is_some() {
+        let (app, window) = match admission {
+            IssueAdmission::Plain => (None, None),
+            IssueAdmission::App(app) => (Some(app), None),
+            IssueAdmission::Window(window) => (None, Some(window)),
+        };
+        if (path == IssuePath::AppIssue) != app.is_some()
+            || (path == IssuePath::Window) != window.is_some()
+        {
             return Err(LocalStoreError::Corrupt);
         }
         let provisioning = path == IssuePath::SurfaceProvision;
@@ -734,6 +753,15 @@ impl LocalCredentialStore {
             return Err(LocalStoreError::Capacity);
         }
         validate_issue(self.grants.as_ref(), current, &request, path)?;
+        if let Some(window) = &window {
+            check_window(
+                current,
+                &request,
+                window,
+                self.config.max_credentials,
+                self.config.max_receipts,
+            )?;
+        }
         let metadata = CredentialMetadataDto {
             id: request.credential_id.clone(),
             principal_id: request.principal.id.clone(),
@@ -775,9 +803,14 @@ impl LocalCredentialStore {
                 organization_id: &request.membership.organization_id,
                 requiring_action: None,
             };
+            let windows = if request.principal.id == PANEL_PRINCIPAL {
+                window_credential_ids(&next)
+            } else {
+                HashSet::new()
+            };
             supersede_matching(
                 &mut next,
-                |existing| replaces.matches(existing),
+                |existing| replaces.matches(existing) || windows.contains(&existing.id),
                 request.issued_at,
                 credential.id(),
                 Supersession::Provision,
@@ -807,6 +840,7 @@ impl LocalCredentialStore {
             IssuePath::SurfaceProvision => IssuanceCause::SurfaceProvision,
             IssuePath::AppIssue => IssuanceCause::AppIssue,
             IssuePath::ProductIssue => IssuanceCause::AdminIssue,
+            IssuePath::Window => IssuanceCause::WindowIssue,
             IssuePath::Bootstrap | IssuePath::OwnerRecovery | IssuePath::StoredOnLoad => {
                 return Err(LocalStoreError::Corrupt);
             }
@@ -1030,9 +1064,10 @@ impl LocalCredentialStore {
             .checked_add(1)
             .ok_or(LocalStoreError::Capacity)?;
         let first_transition = next.transitions.len();
+        let windows = window_credential_ids(&next);
         supersede_matching(
             &mut next,
-            |existing| replaces.matches(existing),
+            |existing| replaces.matches(existing) || windows.contains(&existing.id),
             issued_at,
             credential.id(),
             Supersession::OwnerRecovery,
@@ -1983,6 +2018,27 @@ fn validate_registry(
         validate_metadata(&credential.metadata).map_err(|_| {
             CredentialRegistryFault::InvalidState(RegistryInvariant::CredentialMetadata)
         })?;
+        // A window acts as the catalogue owner only while it is live:
+        // provisioning the panel ends every window in the commit that changes
+        // who that is.
+        if credential.metadata.revoked_at.is_none()
+            && matches!(
+                original_issuance
+                    .get(credential.metadata.id.as_str())
+                    .map(|record| &record.cause),
+                Some(TransitionCauseDto::Issued {
+                    cause: IssuanceCauseDto::WindowIssue
+                })
+            )
+            && catalogue_membership(registry).map_or(true, |membership| {
+                membership.principal_id != credential.metadata.principal_id
+                    || membership.organization_id != credential.metadata.organization_id
+            })
+        {
+            return Err(CredentialRegistryFault::InvalidState(
+                RegistryInvariant::CredentialBinding,
+            ));
+        }
         if credential.metadata.audience_id != registry.gateway_id
             || !principals.contains(&credential.metadata.principal_id)
             || !organizations.contains(&credential.metadata.organization_id)
@@ -2557,7 +2613,7 @@ mod tests {
         )
     }
 
-    fn open_store_with_config(
+    pub(super) fn open_store_with_config(
         path: impl AsRef<Path>,
         config: LocalStoreConfig,
     ) -> Result<LocalCredentialStore, LocalStoreError> {
@@ -4247,3 +4303,6 @@ mod tests {
 #[cfg(test)]
 #[path = "../../../tests/adapters/local/webhook_issue.rs"]
 mod webhook_issue_tests;
+#[cfg(test)]
+#[path = "../../../tests/adapters/local/window_issue.rs"]
+mod window_issue_tests;
