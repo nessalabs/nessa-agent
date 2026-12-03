@@ -14,6 +14,7 @@ pub fn ready_frame(
     ProductSessionReady {
         version: PRODUCT_VERSION,
         gateway_id: gateway_id.to_owned(),
+        build_version: crate::env::VERSION.to_owned(),
         principal_id: context.principal_id().as_str().to_owned(),
         organization_id: context.organization_id().as_str().to_owned(),
         membership_id: context.membership_id().as_str().to_owned(),

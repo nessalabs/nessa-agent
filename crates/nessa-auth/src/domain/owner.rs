@@ -67,3 +67,30 @@ impl OwnerRef {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_owner_ref_reads_back_from_its_kind_and_id() {
+        for owner in [
+            OwnerRef::Person(PrincipalId::new("p1").unwrap()),
+            OwnerRef::Group(GroupId::new("g1").unwrap()),
+        ] {
+            assert_eq!(
+                OwnerRef::parse(owner.kind(), owner.id()),
+                Some(owner.clone())
+            );
+        }
+        assert_eq!(OwnerRef::parse("team", "p1"), None);
+        assert_eq!(
+            OwnerRef::Group(GroupId::new("g1").unwrap()).cedar_id(),
+            "group:g1"
+        );
+        assert_eq!(
+            OwnerRef::Group(GroupId::new("g1").unwrap()).as_person(),
+            None
+        );
+    }
+}

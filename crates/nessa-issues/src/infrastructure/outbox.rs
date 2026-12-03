@@ -1,13 +1,14 @@
-use super::store::{failed, unreadable, LocalIssueStore};
+use super::store::{failed, owner_from, unreadable, LocalIssueStore};
 use crate::application::{
     IssueFuture, NoteOutbox, OpenLead, OutboxRow, OutboxState, Reowed, StoreError,
 };
-use crate::domain::{AssignmentId, CommentBody, EntryId, IssueId, IssueNumber, Owner, ThreadId};
-use nessa_auth::domain::{OrganizationId, PrincipalId};
+use crate::domain::{AssignmentId, CommentBody, EntryId, IssueId, IssueNumber, ThreadId};
+use nessa_auth::domain::PrincipalId;
 use nessa_local_database::rusqlite::{params, OptionalExtension, Row};
 use serde_json::Value;
 
-const ROW: &str = "SELECT o.entry_id, o.organization_id, o.owner_id, o.issue, i.number, \
+const ROW: &str =
+    "SELECT o.entry_id, o.organization_id, o.owner_kind, o.owner_id, o.issue, i.number, \
                    o.assignment_id, o.thread, o.actor_principal, o.actor_surface, e.body, \
                    o.state, o.attempts, o.next_attempt_at, o.updated_at, o.tried \
                    FROM issue_note_outbox o \
@@ -15,6 +16,7 @@ const ROW: &str = "SELECT o.entry_id, o.organization_id, o.owner_id, o.issue, i.
                    JOIN entries e ON e.id = o.entry_id";
 
 type Raw = (
+    String,
     String,
     String,
     String,
@@ -49,6 +51,7 @@ fn raw(row: &Row<'_>) -> nessa_local_database::rusqlite::Result<Raw> {
         row.get(12)?,
         row.get(13)?,
         row.get(14)?,
+        row.get(15)?,
     ))
 }
 
@@ -56,6 +59,7 @@ fn decode(raw: Raw) -> Result<OutboxRow, StoreError> {
     let (
         entry,
         organization,
+        kind,
         owner,
         issue,
         number,
@@ -78,10 +82,7 @@ fn decode(raw: Raw) -> Result<OutboxRow, StoreError> {
         .ok_or_else(|| unreadable("outbox comment"))?;
     Ok(OutboxRow {
         entry: EntryId::new(&entry).map_err(|_| unreadable("outbox entry"))?,
-        owner: Owner::new(
-            OrganizationId::new(organization).map_err(|_| unreadable("outbox owner"))?,
-            PrincipalId::new(owner).map_err(|_| unreadable("outbox owner"))?,
-        ),
+        owner: owner_from(&organization, &kind, &owner)?,
         issue: IssueId::new(&issue).map_err(|_| unreadable("outbox issue"))?,
         number: u32::try_from(number)
             .ok()
@@ -306,7 +307,8 @@ impl NoteOutbox for LocalIssueStore {
         self.run(move |connection| {
             let mut statement = connection
                 .prepare(
-                    "SELECT i.organization_id, i.owner_id, a.issue, a.assignment_id, a.thread \
+                    "SELECT i.organization_id, i.owner_kind, i.owner_id, a.issue, a.assignment_id, \
+                     a.thread \
                      FROM assignments a JOIN issues i ON i.id = a.issue \
                      WHERE a.role = 'lead' AND a.ended_at IS NULL AND a.assignment_id > ?1 \
                      ORDER BY a.assignment_id LIMIT ?2",
@@ -318,21 +320,18 @@ impl NoteOutbox for LocalIssueStore {
                         row.get::<_, String>(0)?,
                         row.get::<_, String>(1)?,
                         row.get::<_, String>(2)?,
-                        row.get::<_, i64>(3)?,
-                        row.get::<_, String>(4)?,
+                        row.get::<_, String>(3)?,
+                        row.get::<_, i64>(4)?,
+                        row.get::<_, String>(5)?,
                     ))
                 })
                 .map_err(failed)?
                 .collect::<Result<Vec<_>, _>>()
                 .map_err(failed)?;
             rows.into_iter()
-                .map(|(organization, owner, issue, assignment, thread)| {
+                .map(|(organization, kind, owner, issue, assignment, thread)| {
                     Ok(OpenLead {
-                        owner: Owner::new(
-                            OrganizationId::new(organization)
-                                .map_err(|_| unreadable("lead owner"))?,
-                            PrincipalId::new(owner).map_err(|_| unreadable("lead owner"))?,
-                        ),
+                        owner: owner_from(&organization, &kind, &owner)?,
                         issue: IssueId::new(&issue).map_err(|_| unreadable("lead issue"))?,
                         assignment: AssignmentId(assignment),
                         thread: ThreadId::new(&thread).map_err(|_| unreadable("lead thread"))?,

@@ -1,8 +1,9 @@
+use nessa_auth::domain::Owner;
 use nessa_issues::application::{
     ExternalIssues, IssueSources, IssuesService, LinkedWorkNotifier, LinkedWorkReads,
     LinkedWorkSource, SourceNotifier,
 };
-use nessa_issues::domain::{Owner, ProjectId};
+use nessa_issues::domain::ProjectId;
 use nessa_issues::infrastructure::{
     cedar::CedarIssuePolicyEvaluator, LocalIssueStore, SystemWallClock,
 };

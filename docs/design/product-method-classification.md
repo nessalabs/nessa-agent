@@ -143,6 +143,7 @@ as described above; unknown names are absent and retain Requests/Ordinary refusa
 | `credential.issue` | `socket` | Ordinary | Requests | Manifest |
 | `credential.list` | `socket` | Ordinary | Requests | Manifest |
 | `credential.revoke` | `socket` | Ordinary | Requests | Manifest |
+| `browser.loginCode` | `socket` | Ordinary | Requests | Manifest |
 | `conversation.create` | `conversation` | Ordinary | Requests | Request(CatalogueWrite) |
 | `conversation.read` | `conversation` | Ordinary | Requests | ManifestThenConversationRead |
 | `conversation.recordsHead` | `record_read` | Record | RecordReads | PassiveRecord |

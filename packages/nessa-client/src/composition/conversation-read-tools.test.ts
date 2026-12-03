@@ -81,6 +81,7 @@ it("reads synthetic gateway data, preserves denial, and reauthenticates without 
           respond({
             version: 1,
             gatewayId: "gateway",
+            buildVersion: "0.2.1",
             audienceId: "gateway",
             principalId: "reader",
             organizationId: "org",

@@ -1,19 +1,29 @@
-entity Thread;
-entity Person;
-entity Issue;
-action "read", "post", "move", "split" appliesTo {
-    principal: Thread,
-    resource: Issue,
-    context: {
-        onIssue: Bool,
-        role: String,
-        closed: Bool
-    }
-};
-action "readGithub" appliesTo {
-    principal: [Person, Thread],
-    resource: Issue,
-    context: {
-        holdsSignIn: Bool
-    }
-};
+namespace NessaIssues {
+    // Who owns an issue: `person:<id>` or `group:<id>`, inside one
+    // organization. A person is a member of their own owner.
+    entity Owner;
+    entity Person in [Owner] {
+        organization: String
+    };
+    entity Thread;
+    entity Issue {
+        owner: Owner,
+        organization: String
+    };
+    action "read", "post", "move", "split" appliesTo {
+        principal: Thread,
+        resource: Issue,
+        context: {
+            onIssue: Bool,
+            role: String,
+            closed: Bool
+        }
+    };
+    action "readGithub" appliesTo {
+        principal: [Person, Thread],
+        resource: Issue,
+        context: {
+            holdsSignIn: Bool
+        }
+    };
+}

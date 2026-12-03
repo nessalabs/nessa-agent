@@ -5,7 +5,7 @@ kind: guide
 status: reference
 summary: Choose catalog, model, scripted, browser and provider checks by the behavior they exercise.
 parent: tooling
-sourceRevision: "ee7fb600b4092b626316ee05e01895f9891c0bad"
+sourceRevision: "894af5e1dca36dd998c45aac7b03f8c71a9ec54a"
 sources:
   - package.json
   - scripts/check-changed.mjs
@@ -21,6 +21,8 @@ sources:
   - scripts/check-protocol.mjs
   - scripts/desktop/ci-harness.test.mjs
   - .github/workflows/local-auth.yml
+  - scripts/ci-plan.mjs
+  - scripts/ci-result.mjs
   - scripts/state-docs/check.mjs
   - scripts/state-docs/check.test.mjs
   - scripts/state-docs/coverage.mjs
@@ -175,6 +177,44 @@ registry download is a network fault, not a failed install, and a lazy fetch
 inside a command substitution hid it until the cache step reported a missing
 path.
 
+## Merge queue
+
+A pull request's checks run on its branch merged with `main` as it was when
+the run started. Two pull requests can each pass that way and still break
+`main` together: one adds a rule every product method must follow, the other
+adds a method that does not follow it. Every branch then inherits the break,
+and its pre-push hook refuses until someone patches `main`.
+
+`main` therefore takes changes through a GitHub merge queue. The queue builds
+each entry on top of the newest `main` (and the entries ahead of it) and runs
+`local-auth.yml` on that exact commit as a `merge_group` event. Only a commit
+that passed lands.
+
+The queue run checks what combining can break, not what the pull request
+already proved. `scripts/ci-plan.mjs` gives a `merge_group` event its own plan:
+every crate is linted (`cargo clippy` with `-D warnings` in the
+`gateway-contract` job), the frontend job runs `pnpm frontend:check` (format,
+lint, protocol and generated-file checks, type checks, unit tests, build), and
+the state models and workflow lint run as always. The long behaviour suites
+(conversation stress, scripted and chaos, the native desktop job, the platform
+`local-auth` legs, Windows and SDK coverage) say `full=false` and are skipped
+there. They ran on the pull request and run again on the push to `main`.
+`scripts/ci-result.mjs` accepts those skips only when the plan output says
+`false`, and its tests try every combination of skipped jobs for a queue
+entry.
+
+Pushes to `main` share one concurrency group, and so do runs for one branch
+or queue entry. A newer pull request run cancels the older one. On `main`,
+the running push finishes, because it saves the build caches every later run
+reads, and only the newest waiting push runs after it. The ones in between
+are dropped. That is safe because each of them already passed the queue on
+its exact commit. Before the queue, every `main` commit had a group of its own,
+so a busy day left dozens of `main` runs queued ahead of every pull request.
+
+To merge, a thread enables auto-merge (squash) on its ready pull request
+instead of merging it directly. The queue picks it up once its own checks and
+review are clean. The required check is `Required checks passed`.
+
 ## What to run next
 
 The [browser verification guide](../../../../verification/README.md) owns CLI
@@ -225,6 +265,14 @@ plans, changed script wrappers, filesystem test inputs, desktop helper inputs,
 and the protocol output inventory. Hosted ownership of the frontend and cloud
 test suites is unchanged. Check selection is a tooling contract, not a product
 lifecycle; this review does not requalify browser evidence or product models.
+
+The review at the recorded checkpoint compared every listed source since the
+previous one. It covers the root pre-push wrapper, the pinned pnpm install
+retry, the merge queue plan and its skip rules, the shared `main` concurrency
+group, the `state-models` job, the product answer-shapes output and the
+source-comment lint. The added browser and stress steps in `local-auth.yml`,
+`run-all.mjs` and the desktop checklist are inventory changes owned by their
+guides; this page does not restate them.
 
 
 ## Reader-quality correction (2026-11-03)

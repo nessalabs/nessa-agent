@@ -339,7 +339,7 @@ fn world() -> World {
 }
 
 fn owner_named(name: &str) -> Owner {
-    Owner::new(
+    Owner::person(
         OrganizationId::new("org").unwrap(),
         PrincipalId::new(name).unwrap(),
     )

@@ -414,7 +414,7 @@ test("verification does not inherit artifact selectors without matching argument
 test("runtime preparation assembles supported POSIX resources without enabling Windows", async () => {
   assert.equal(
     config.build.beforeBuildCommand,
-    "node scripts/desktop/prepare.mjs && pnpm build",
+    "pnpm build && node scripts/desktop/prepare.mjs",
   )
   const { prepareDesktopRuntime } = await import("./prepare.mjs")
   const loaded = []

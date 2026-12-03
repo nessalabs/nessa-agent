@@ -13,6 +13,7 @@ const readyPayload = {
   hello: {
     version: 1 as const,
     gatewayId: "gateway",
+    buildVersion: "0.2.1",
     principalId: "panel",
     organizationId: "org",
     membershipId: "panel-member",

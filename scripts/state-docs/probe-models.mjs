@@ -32,6 +32,9 @@ import { probes as appLocalCode } from "./probes/app-local-code.mjs"
 import { probes as appPackageTransfer } from "./probes/app-package-transfer.mjs"
 import { probes as groupAccess } from "./probes/group-access.mjs"
 import { probes as conversationStoreReset } from "./probes/conversation-store-reset.mjs"
+import { probes as remoteHost } from "./probes/remote-host.mjs"
+import { probes as sshWeb } from "./probes/ssh-web.mjs"
+import { probes as hostBundle } from "./probes/host-bundle.mjs"
 
 const probes = [
   ...desktop,
@@ -63,6 +66,9 @@ const probes = [
   ...appPackageTransfer,
   ...groupAccess,
   ...conversationStoreReset,
+  ...remoteHost,
+  ...sshWeb,
+  ...hostBundle,
 ]
 async function main() {
   const args = process.argv.slice(2)

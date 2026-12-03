@@ -51,6 +51,7 @@ export function assertProductSessionReady(value: unknown): ProductSessionReady {
   }
   for (const field of [
     "gatewayId",
+    "buildVersion",
     "principalId",
     "organizationId",
     "membershipId",

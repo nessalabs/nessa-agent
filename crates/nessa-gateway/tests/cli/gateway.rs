@@ -41,7 +41,7 @@ fn adapter_bounds_unsolicited_notices_and_rejects_mismatched_request_ids_and_sco
             assert_eq!(auth["params"]["surface"]["instance"], "nessa-cli");
             assert_eq!(auth["params"]["credential"], "private-token");
             socket.send(Message::Text(json!({"type":"res","id":auth["id"],"ok":true,"payload":{
-                "version":1,"gatewayId":"gateway","organizationId":"org","principalId":"caller","membershipId":"member","credentialId":"cli","audienceId":"gateway","expiresAt":null,"grants":[],"methods":[]
+                "version":1,"gatewayId":"gateway","buildVersion":"0.2.1","organizationId":"org","principalId":"caller","membershipId":"member","credentialId":"cli","audienceId":"gateway","expiresAt":null,"grants":[],"methods":[]
             }}).to_string().into())).unwrap();
             let issue: Value =
                 serde_json::from_str(socket.read().unwrap().to_text().unwrap()).unwrap();
@@ -105,7 +105,7 @@ fn adapter_rejects_an_authenticated_identity_with_nonportable_expiry() {
         socket.send(Message::Text(json!({"type":"event","event":"session.challenge","seq":0,"stateVersion":0,"payload":{"minVersion":1,"maxVersion":1,"nonce":"challenge","expiresAt":9999999999_u64}}).to_string().into())).unwrap();
         let auth: Value = serde_json::from_str(socket.read().unwrap().to_text().unwrap()).unwrap();
         socket.send(Message::Text(json!({"type":"res","id":auth["id"],"ok":true,"payload":{
-            "version":1,"gatewayId":"gateway","organizationId":"org","principalId":"caller","membershipId":"member","credentialId":"cli","audienceId":"gateway","expiresAt":9_007_199_254_740_992_u64,"grants":[],"methods":[]
+            "version":1,"gatewayId":"gateway","buildVersion":"0.2.1","organizationId":"org","principalId":"caller","membershipId":"member","credentialId":"cli","audienceId":"gateway","expiresAt":9_007_199_254_740_992_u64,"grants":[],"methods":[]
         }}).to_string().into())).unwrap();
     });
 
@@ -121,7 +121,7 @@ fn handshake(socket: &mut tungstenite::WebSocket<std::net::TcpStream>) -> String
     let auth: Value = serde_json::from_str(socket.read().unwrap().to_text().unwrap()).unwrap();
     let id = auth["id"].as_str().unwrap().to_owned();
     socket.send(Message::Text(json!({"type":"res","id":id,"ok":true,"payload":{
-        "version":1,"gatewayId":"gateway","organizationId":"org","principalId":"caller","membershipId":"member","credentialId":"cli","audienceId":"gateway","expiresAt":null,"grants":[],"methods":[]
+        "version":1,"gatewayId":"gateway","buildVersion":"0.2.1","organizationId":"org","principalId":"caller","membershipId":"member","credentialId":"cli","audienceId":"gateway","expiresAt":null,"grants":[],"methods":[]
     }}).to_string().into())).unwrap();
     id
 }
