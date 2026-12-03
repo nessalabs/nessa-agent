@@ -129,6 +129,27 @@ impl LocalIssueStore {
     }
 }
 
+/// A group that owns an issue or a project's issue source is not deleted.
+impl nessa_auth::application::group_admin::GroupResources for LocalIssueStore {
+    fn owns_any(&self, owner: &Owner) -> Result<bool, nessa_auth::application::ports::AccessError> {
+        let (organization, kind, id) = owner_values(owner);
+        let connection = self
+            .connection
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        connection
+            .query_row(
+                "SELECT EXISTS (SELECT 1 FROM issues \
+                   WHERE organization_id = ?1 AND owner_kind = ?2 AND owner_id = ?3) \
+                 OR EXISTS (SELECT 1 FROM project_sources \
+                   WHERE organization_id = ?1 AND owner_kind = ?2 AND owner_id = ?3)",
+                params![organization, kind, id],
+                |row| row.get(0),
+            )
+            .map_err(|_| nessa_auth::application::ports::AccessError::Unavailable)
+    }
+}
+
 pub(crate) fn begin(connection: &mut Connection) -> Result<Transaction<'_>, StoreError> {
     connection
         .transaction_with_behavior(TransactionBehavior::Immediate)

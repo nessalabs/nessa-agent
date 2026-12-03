@@ -179,11 +179,14 @@ pub enum AccessAction {
     /// Record the agent's plan for its own conversation (`update_plan`):
     /// any turn of the owner's agent. A person never writes it.
     PlanWrite,
+    /// Move a conversation or channel to another owner: asked on the work
+    /// itself and on the catalogue of the owner it goes to.
+    OwnerTransfer,
 }
 
 impl AccessAction {
     /// Every action, in declaration order.
-    pub const ALL: [Self; 33] = [
+    pub const ALL: [Self; 34] = [
         Self::AgentTools,
         Self::ReadTurns,
         Self::CloseCreated,
@@ -217,6 +220,7 @@ impl AccessAction {
         Self::ChangesRead,
         Self::ChangesGuideWrite,
         Self::PlanWrite,
+        Self::OwnerTransfer,
     ];
 
     /// The action's name, as the policy spells it.
@@ -255,6 +259,7 @@ impl AccessAction {
             Self::ChangesRead => "changes.read",
             Self::ChangesGuideWrite => "changes.guide_write",
             Self::PlanWrite => "plan.write",
+            Self::OwnerTransfer => "owner.transfer",
         }
     }
 }

@@ -2,7 +2,7 @@
 id: auth-group-access
 title: Reach work owned by a group
 kind: statechart
-status: proposed
+status: implemented
 parent: auth
 summary: A channel, conversation or issue is owned by a person or a group. Every
   tool call and every stream page reads the person's group closure fresh, so
@@ -11,6 +11,11 @@ summary: A channel, conversation or issue is owned by a person or a group. Every
 sources:
   - docs/state/tla/services/auth/GroupAccess.tla
   - crates/nessa-auth/src/domain/owner.rs
+  - crates/nessa-conversation/src/infrastructure/access_policy/cedar/evaluator.rs
+  - crates/nessa-conversation/src/infrastructure/access_policy/cedar/ownership.cedar
+  - crates/nessa-conversation/src/application/service/group_owners.rs
+  - crates/nessa-conversation/src/infrastructure/store.rs
+  - crates/nessa-gateway/src/product/channel.rs
 diagramLinks: {}
 model:
   spec: tla/services/auth/GroupAccess.tla
@@ -20,25 +25,34 @@ model:
     SetG1: An admin adds P to G1 or removes P from it.
     SetG2: An admin adds P to G2 or removes P from it.
     Disable: P's membership is disabled, which takes P out of every group.
-    TransferByP: P moves the channel to another owner. P must be in both.
+    DeleteG2: An admin deletes G2. The store refuses while G2 owns the channel, and
+      the delete waits behind every admission hold.
+    TransferHold: P asks to give the channel to another owner. The gateway holds the
+      registry's admission, and the policy checks P is in both owners on the
+      closure read under it.
+    TransferWrite: The store writes the owner the hold admitted, then the hold ends.
     AdminReassign: An admin moves a disabled person's channel to a group.
     OthersMove: Someone else moves a channel P cannot reach.
     StartTurn: P starts an agent turn on the channel.
     ToolCall: The turn reads P's closure and Cedar decides on it.
+    Ask: The turn asks a question. It goes to P, who started the turn, whoever owns
+      the channel.
     Subscribe: P starts following G2's catalogue.
     StreamPage: The route reads P's closure and sends a page.
     StreamEnd: The route sees G2 gone from P's closure and ends the stream.
 modelCheck:
   checker: tlc-1.7.4
-  date: 2026-12-02T16:44:08.742Z
+  date: 2026-12-03T02:47:24.954Z
   config: tla/services/auth/GroupAccess.cfg
-  modelDigest: 561ae1ed09f265b59e94760ad8a15524df43aef58fcaa52770901c00ef0434d2
-  states: 150
+  modelDigest: ccc21eb7f8ad945048e6785d5924dc771546da599371f6cb8b914ad7d47dcbe4
+  states: 462
   held:
     - TypeOK
     - NoAccessAfterRemoval
     - RootAlways
     - TransferByMember
+    - OwnedByLiveOwner
+    - AskToInitiator
   broke: []
   unchecked: []
 ---
@@ -48,9 +62,9 @@ An owner is a person or a group inside one organization. The auth registry owns 
 
 Access is decided from both facts at the moment of each effect. An agent turn reads the closure again for every tool call, and a catalogue stream reads it again for every page, so nothing reuses a closure that a later revision or owner change has made wrong.
 
-This is the phase 0 model for [Piece 1: an owner is not a person](https://claude.ai/artifact/T3fmUpDYU12KWpDZ8gRL68). The code it describes lands in phases 1 to 4.
+This is the model for [Piece 1: an owner is not a person](https://claude.ai/artifact/T3fmUpDYU12KWpDZ8gRL68), phase 4. The Cedar evaluator reads the closure from the registry for every question about group-owned work and adds each group as a parent of the person and the turn. Nothing caches it. Lists read the closure once per list to find which owners' catalogues to read, then ask Cedar for each row.
 
-## Planned behavior
+## Behavior
 
 ```mermaid
 stateDiagram-v2
@@ -67,7 +81,9 @@ stateDiagram-v2
 | --- | --- |
 | Add or remove a member | An org admin changes a group's members and the registry revision goes up. |
 | Disable a membership | The person leaves every group at once. Work they own stays owned and unreachable until an admin moves it to a group. |
-| Transfer | Moves work to another owner. The actor must be in the old owner and the new one. |
+| Give to a group | `channel.create` with a group owner, or `owner.transfer`. The gateway holds the registry's admission first, so no member change, disable or group delete lands before the owner is written. The policy checks the actor is in the owner the work leaves and the one it goes to, on the closure read under the hold. |
+| Delete a group | Refused with `group_owns_resources` while any store says the group owns a channel, conversation or issue, and only once every hold has ended. |
+| Ask | A question, approval or decision from a group's turn goes to the person who started the turn, never to the group. |
 | Tool call | Reads the closure fresh and decides with Cedar on it. A refused call stops the turn. |
 | Stream page | Reads the closure fresh before each page. The route ends the stream when a revision drops the group. |
 
@@ -78,7 +94,9 @@ Group structure, deletes, admin self-membership and concurrent edits are [the re
 - `NoAccessAfterRemoval`: no tool call is allowed and no page is sent once the person's access is gone.
 - `RootAlways`: every active person's closure holds the root group.
 - `TransferByMember`: the person moves work only between owners they are in.
+- `OwnedByLiveOwner`: a deleted group owns nothing.
+- `AskToInitiator`: a turn's question goes to the person who started it.
 
 ## Negative controls
 
-`scripts/state-docs/probes/group-access.mjs` removes one guard at a time, and each must break its rule: reuse the turn's first decision, send a page without reading the closure, and transfer to an owner the actor is not in.
+`scripts/state-docs/probes/group-access.mjs` removes one guard at a time, and each must break its rule: reuse the turn's first decision, send a page without reading the closure, transfer to an owner the actor is not in, delete the group while a give-to-group hold is kept, and send a group-owned turn's question to its owner.

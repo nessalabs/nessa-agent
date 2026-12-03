@@ -290,8 +290,8 @@ pub use ports::{
     ConversationModeApplication, ConversationModeAudit, ConversationModeAuditPhase,
     ConversationModeRequest, ConversationModeRequestState, ConversationOwnershipState,
     ConversationRepository, ConversationSummaries, HeldRange, HeldRangeError, ListedConversation,
-    ListedConversations, ObservationCursor, ObservedConversations, RuntimeReadiness, SentFrom,
-    SubmittedFile, SubmittedImage, SubmittedMessage, SubmittedUpload, TurnUsage,
+    ListedConversations, ObservationCursor, ObservedConversations, OwnerTransfer, RuntimeReadiness,
+    SentFrom, SubmittedFile, SubmittedImage, SubmittedMessage, SubmittedUpload, TurnUsage,
     UnfinishedDeletions, UnfinishedMark, UnfinishedTurns, UsageLedger, WaitingAutoPick,
 };
 pub use ports::{ConversationTurnOriginAudit, ConversationTurnOriginAuditRecord};
@@ -319,14 +319,15 @@ pub use service::{
     ConversationLimits, ConversationService, CopyRefusal, DefaultChannel, DeletionsLeft, Drain,
     FailureBackoff, FailureRetry, FolderPack, FolderRefusal, GatewayActivity, HistoryGeneration,
     HomeBoxHold, HomeBoxes, HostNoteError, HostNoteGate, HostNoteVerdicts, McpAppCall,
-    McpAppContextUpdate, McpAppMessage, McpAppRead, McpAppResource, PendingReport, PinnedStart,
-    PlaceWrite, PlacedChannel, PlanToken, PreferenceCommandOutcome, PreferenceCommandReceipt,
-    PreferenceReading, PreferenceUpdate, QuestionChoiceInput, ReadOpening, ReconcileRetry,
-    RecordedPreference, ReplyStyleStore, ReportRegistration, RequestedAgent, RequestedConversation,
-    ScheduleActor, ScheduleDraft, ScheduleSettlement, ScheduledCommandEvidence, ScheduledMessage,
-    ScheduledMessageStore, SeedChunk, SeedState, SelectionChange, SelectionRequest, SubmissionMode,
-    ThreadReport, ThreadReportStore, ThreadTurn, UnsettledEnable, UsageLimitSnapshot,
-    MAX_APP_CALLS, MAX_LISTED_CONVERSATIONS, MAX_RESOURCE_META_BYTES,
+    McpAppContextUpdate, McpAppMessage, McpAppRead, McpAppResource, OwnerTransferred,
+    PendingReport, PinnedStart, PlaceWrite, PlacedChannel, PlanToken, PreferenceCommandOutcome,
+    PreferenceCommandReceipt, PreferenceReading, PreferenceUpdate, QuestionChoiceInput,
+    ReadOpening, ReconcileRetry, RecordedPreference, ReplyStyleStore, ReportRegistration,
+    RequestedAgent, RequestedConversation, ScheduleActor, ScheduleDraft, ScheduleSettlement,
+    ScheduledCommandEvidence, ScheduledMessage, ScheduledMessageStore, SeedChunk, SeedState,
+    SelectionChange, SelectionRequest, SubmissionMode, ThreadReport, ThreadReportStore, ThreadTurn,
+    TransferredWork, UnsettledEnable, UsageLimitSnapshot, MAX_APP_CALLS, MAX_LISTED_CONVERSATIONS,
+    MAX_RESOURCE_META_BYTES,
 };
 pub use service::{ChangesFailure, ConversationChanges};
 pub use service::{ConversationFolder, TerminalOrigin, TerminalPlace};

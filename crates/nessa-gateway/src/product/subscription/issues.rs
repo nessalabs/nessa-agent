@@ -91,7 +91,12 @@ pub(super) async fn run(run: Run, mut pages: mpsc::Receiver<PageAsk>) {
         reply_by,
         ..
     } = run;
-    let Target::Issues { project, after } = target else {
+    let Target::Issues {
+        project,
+        after,
+        owner,
+    } = target
+    else {
         return;
     };
     let refuse = |code: &str, slot: Arc<OwnedSemaphorePermit>| {
@@ -108,11 +113,9 @@ pub(super) async fn run(run: Run, mut pages: mpsc::Receiver<PageAsk>) {
     let Ok(project) = project.as_deref().map(ProjectId::new).transpose() else {
         return refuse(IssueErrorCode::InvalidRequest.as_str(), slot);
     };
-    let context = session.context();
-    let owner = Owner::person(
-        context.organization_id().clone(),
-        context.principal_id().clone(),
-    );
+    let Some(owner) = super::super::issues::requested_owner(&session, owner.as_ref()) else {
+        return refuse(IssueErrorCode::InvalidRequest.as_str(), slot);
+    };
     let mut feed = Feed {
         state,
         session,
@@ -241,6 +244,17 @@ impl Feed {
         let current = admit_now(&self.state, &self.session, product_method::ISSUE_SUBSCRIBE)
             .await
             .map_err(|code| Stop::Refused(code.to_owned()))?;
+        // A group's issues: the caller's closure is read again for every
+        // page, so a member removed meanwhile gets no further page.
+        match super::super::issues::board_allowed(&self.service, &current, &self.owner) {
+            Ok(true) => {}
+            Ok(false) => {
+                return Err(Stop::Refused(
+                    IssueErrorCode::IssueNotPermitted.as_str().to_owned(),
+                ))
+            }
+            Err(_) => return Err(Stop::SourceClosed),
+        }
         let Some(project) = &self.project else {
             return Ok(current);
         };

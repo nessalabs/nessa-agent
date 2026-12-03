@@ -1352,7 +1352,7 @@ impl LocalConversationStore {
                 // request that changed nothing does (rows G9, J4).
                 let reads_change = (before.0 == NONE) != (after.0 == NONE) || party_changed;
                 let revision = if reads_change {
-                    let revision = next_revision(&transaction, &conversation, false)?;
+                    let revision = next_revision(&transaction, conversation.owner(), false)?;
                     transaction
                         .cached_execute(
                             "UPDATE conversations SET change_revision = ?1 WHERE id = ?2",

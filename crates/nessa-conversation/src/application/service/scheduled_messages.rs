@@ -1619,8 +1619,8 @@ impl ConversationService {
         let Some(record) = super::load_conversation(self.inner.metadata.as_ref(), id).await? else {
             return Ok(None);
         };
-        // A continuation is sent as the owner, so only a person's is planned.
-        let Some(person) = record.owner_person() else {
+        // A continuation is sent as the person who made the conversation.
+        let Some(person) = record.creator() else {
             return Ok(None);
         };
         let Some(agent) = record.agent() else {

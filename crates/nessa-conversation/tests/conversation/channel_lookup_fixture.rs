@@ -95,4 +95,15 @@ impl ChannelStore for ChannelLookup {
     fn is_home_box(&self, _: &PlaceBox) -> ConversationFuture<'_, bool> {
         Box::pin(async { Ok(false) })
     }
+    fn transfer(
+        &self,
+        _: &ChannelId,
+        _: &nessa_auth::domain::Owner,
+        _: &nessa_auth::domain::Owner,
+    ) -> ConversationFuture<'_, bool> {
+        Box::pin(async { Ok(false) })
+    }
+    fn conversations_in(&self, _: &ChannelId) -> ConversationFuture<'_, Vec<ConversationId>> {
+        Box::pin(async { Ok(Vec::new()) })
+    }
 }

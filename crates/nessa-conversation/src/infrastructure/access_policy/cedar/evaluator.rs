@@ -9,10 +9,12 @@ use cedar_policy::{
     Authorizer, Context, Decision, Entities, Entity, EntityId, EntityTypeName, EntityUid, PolicyId,
     PolicySet, Request, RestrictedExpression, Schema, ValidationMode, Validator,
 };
-use nessa_auth::domain::{MembershipRole, Owner, OwnerRef, PrincipalId};
+use nessa_auth::application::{group_admin::GroupClosureReader, ports::AccessError};
+use nessa_auth::domain::{MembershipRole, OrganizationId, Owner, OwnerRef, PrincipalId};
 use std::{
     collections::{HashMap, HashSet},
     str::FromStr,
+    sync::Arc,
 };
 
 const SCHEMA: &str = include_str!("schema.json");
@@ -28,6 +30,7 @@ pub struct CedarConversationAccessPolicy {
     schema: Schema,
     policies: PolicySet,
     authorizer: Authorizer,
+    groups: Option<Arc<dyn GroupClosureReader>>,
 }
 
 /// A step of building a request or its entities, or of evaluating it, that
@@ -97,11 +100,68 @@ impl CedarConversationAccessPolicy {
             schema,
             policies,
             authorizer: Authorizer::new(),
+            groups: None,
         })
     }
 
+    /// Read each person's and turn's group closure from `groups` whenever a
+    /// question is about work a group owns. Without it no group owner is
+    /// ever reached.
+    #[must_use]
+    pub fn with_groups(mut self, groups: Arc<dyn GroupClosureReader>) -> Self {
+        self.groups = Some(groups);
+        self
+    }
+
+    /// The `Owner` entities of the groups `principal` is in, read now, when
+    /// `resource` is owned by a group of `organization`. A person with no
+    /// membership or a disabled one is in no group.
+    fn closure(
+        &self,
+        organization: &OrganizationId,
+        principal: &PrincipalId,
+        resource: &AccessResource<'_>,
+    ) -> Result<Vec<EntityUid>, Unavailable> {
+        let owner = match *resource {
+            AccessResource::Conversation { owner, .. }
+            | AccessResource::Catalogue { owner, .. }
+            | AccessResource::Channel { owner } => owner,
+            AccessResource::Workspace { .. } | AccessResource::Setting { .. } => {
+                return Ok(Vec::new())
+            }
+        };
+        if !matches!(owner.subject(), OwnerRef::Group(_)) || owner.organization() != organization {
+            return Ok(Vec::new());
+        }
+        let Some(groups) = &self.groups else {
+            return Ok(Vec::new());
+        };
+        match groups.closure(organization, principal) {
+            Ok(closure) => closure
+                .groups
+                .into_iter()
+                .map(|group| owner_uid(&OwnerRef::Group(group)))
+                .collect(),
+            Err(AccessError::Denied | AccessError::InactiveMembership) => Ok(Vec::new()),
+            Err(error) => Err(Unavailable::at("the group closure", format!("{error:?}"))),
+        }
+    }
+
     fn decide(&self, ask: &AccessAsk<'_>) -> Result<AccessDecision, Unavailable> {
-        let principal = subject(&ask.subject)?;
+        let groups = match ask.subject {
+            AccessSubject::AgentTurn {
+                organization,
+                principal,
+                ..
+            }
+            | AccessSubject::Person {
+                organization,
+                principal,
+                ..
+            } => self.closure(organization, principal, &ask.resource)?,
+            _ => Vec::new(),
+        };
+        let principal = subject(&ask.subject, groups)?;
         let resource = resource(&ask.resource)?;
         let action = uid("NessaConversation::Action", ask.action.name())?;
         let context = Context::from_pairs(context(ask)?)
@@ -170,15 +230,15 @@ fn entity(
     id: &str,
     attributes: impl IntoIterator<Item = (&'static str, RestrictedExpression)>,
 ) -> Result<Entity, Unavailable> {
-    member(entity_type, id, attributes, None)
+    member(entity_type, id, attributes, [])
 }
 
-/// An entity that is `in` the owner entity `parent`, when there is one.
+/// An entity that is `in` the owner entities `parents`.
 fn member(
     entity_type: &str,
     id: &str,
     attributes: impl IntoIterator<Item = (&'static str, RestrictedExpression)>,
-    parent: Option<EntityUid>,
+    parents: impl IntoIterator<Item = EntityUid>,
 ) -> Result<Entity, Unavailable> {
     Entity::new(
         uid(entity_type, id)?,
@@ -186,7 +246,7 @@ fn member(
             .into_iter()
             .map(|(name, value)| (name.to_owned(), value))
             .collect::<HashMap<_, _>>(),
-        parent.into_iter().collect::<HashSet<_>>(),
+        parents.into_iter().collect::<HashSet<_>>(),
     )
     .map_err(|error| Unavailable::at(entity_type, error))
 }
@@ -205,16 +265,18 @@ fn reference(owner: EntityUid) -> RestrictedExpression {
     RestrictedExpression::new_entity_uid(owner)
 }
 
-/// The organization and owner entity of a content resource.
-fn owned(owner: &Owner) -> Result<[(&'static str, RestrictedExpression); 2], Unavailable> {
+/// The organization, owner entity and owner kind of a content resource.
+fn owned(owner: &Owner) -> Result<[(&'static str, RestrictedExpression); 3], Unavailable> {
     Ok([
         ("organization", string(owner.organization().as_str())),
         ("owner", reference(owner_uid(owner.subject())?)),
+        ("ownerKind", string(owner.subject().kind())),
     ])
 }
 
 /// Who asks, as the schema's person, review recipient, reader or grant holder.
-fn subject(subject: &AccessSubject<'_>) -> Result<Entity, Unavailable> {
+/// A person and a turn are in their own `person:` owner and in `groups`.
+fn subject(subject: &AccessSubject<'_>, groups: Vec<EntityUid>) -> Result<Entity, Unavailable> {
     match *subject {
         AccessSubject::AgentTurn {
             organization,
@@ -233,7 +295,7 @@ fn subject(subject: &AccessSubject<'_>) -> Result<Entity, Unavailable> {
                 ),
                 ("conversation", string(conversation)),
             ],
-            Some(person_uid(principal)?),
+            groups.into_iter().chain([person_uid(principal)?]),
         ),
         AccessSubject::Person {
             organization,
@@ -247,7 +309,7 @@ fn subject(subject: &AccessSubject<'_>) -> Result<Entity, Unavailable> {
                 ("id", string(principal.as_str())),
                 ("appNamespace", string(app_namespace.as_str())),
             ],
-            Some(person_uid(principal)?),
+            groups.into_iter().chain([person_uid(principal)?]),
         ),
         AccessSubject::ReviewRecipient {
             organization,
@@ -269,7 +331,7 @@ fn subject(subject: &AccessSubject<'_>) -> Result<Entity, Unavailable> {
                 ),
                 ("appNamespace", string(app_namespace.as_str())),
             ],
-            Some(person_uid(principal)?),
+            [person_uid(principal)?],
         ),
         AccessSubject::PairedReader {
             organization,

@@ -7,7 +7,7 @@ use crate::conversation::application::{
 };
 use crate::conversation::domain::ChannelId;
 use nessa_auth::application::session::AuthenticatedSession;
-use nessa_auth::domain::Owner;
+use nessa_auth::domain::{GroupId, Owner, OwnerRef, PrincipalId};
 use nessa_issues::application::{
     CreateIssue, GithubReader, IssueCursor, IssueError, IssueFilter, IssueRef, IssuesService,
     PersonChange, Refresh, TextField,
@@ -50,10 +50,23 @@ pub(super) async fn dispatch(
         return failure(&frame.id, wire::IssueErrorCode::IssuesUnavailable.as_str());
     };
     let context = session.context();
-    let owner = Owner::person(
-        context.organization_id().clone(),
-        context.principal_id().clone(),
-    );
+    let named = match frame.params.get("owner") {
+        None => None,
+        Some(value) => match serde_json::from_value::<wire::WorkOwner>(value.clone()) {
+            Ok(owner) => Some((owner.kind, owner.id)),
+            Err(_) => return failure(&frame.id, wire::IssueErrorCode::InvalidRequest.as_str()),
+        },
+    };
+    let Some(owner) = requested_owner(session, named.as_ref()) else {
+        return failure(&frame.id, wire::IssueErrorCode::InvalidRequest.as_str());
+    };
+    match board_allowed(&service, session, &owner) {
+        Ok(true) => {}
+        Ok(false) => {
+            return failure(&frame.id, wire::IssueErrorCode::IssueNotPermitted.as_str());
+        }
+        Err(_) => return failure(&frame.id, wire::IssueErrorCode::IssuesUnavailable.as_str()),
+    }
     let call = Call {
         state,
         session,
@@ -866,6 +879,41 @@ async fn allowed(
         Err(ConversationError::Unavailable) => Err(Refused::Unavailable),
         Err(_) => Err(Refused::Project),
     }
+}
+
+/// The owner whose issues a request names: the caller's own when it names
+/// none, or a person or group in the caller's organization. `None` for an
+/// id no owner can have.
+pub(super) fn requested_owner(
+    session: &AuthenticatedSession,
+    named: Option<&(String, String)>,
+) -> Option<Owner> {
+    let context = session.context();
+    let subject = match named {
+        None => OwnerRef::Person(context.principal_id().clone()),
+        Some((kind, id)) => match kind.as_str() {
+            "person" => OwnerRef::Person(PrincipalId::new(id.clone()).ok()?),
+            "group" => OwnerRef::Group(GroupId::new(id.clone()).ok()?),
+            _ => return None,
+        },
+    };
+    Some(Owner::new(context.organization_id().clone(), subject))
+}
+
+/// Whether the caller may use `owner`'s issues now. Their own always; any
+/// other owner is asked of the policy on their closure, read now.
+pub(super) fn board_allowed(
+    service: &IssuesService,
+    session: &AuthenticatedSession,
+    owner: &Owner,
+) -> Result<bool, nessa_issues::application::PolicyUnavailable> {
+    let context = session.context();
+    if owner.organization() == context.organization_id()
+        && owner.subject().as_person() == Some(context.principal_id())
+    {
+        return Ok(true);
+    }
+    service.admits_board(context.organization_id(), context.principal_id(), owner)
 }
 
 pub(super) async fn project_allowed(

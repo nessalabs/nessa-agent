@@ -1443,6 +1443,9 @@ function ownerAsk(value: unknown): OwnerAsk {
       ? { background: multiline(ask, "background", 3000) }
       : {}),
     ...(Object.hasOwn(ask, "steps") ? { steps: lines(ask, "steps", 6) } : {}),
+    ...(Object.hasOwn(ask, "askedOf")
+      ? { askedOf: text(ask, "askedOf", 256, false) }
+      : {}),
   }
 }
 

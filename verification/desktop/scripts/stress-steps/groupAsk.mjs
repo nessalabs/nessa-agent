@@ -1,0 +1,71 @@
+import { STRESS } from "../../../../scripts/mcp-test-server/scenarios/stress.mjs"
+import { randomUUID } from "node:crypto"
+import { waitFor } from "../lib/gateway-stack.mjs"
+import { as, groupWithPeople } from "../lib/stress-groups.mjs"
+import { prompt, settled } from "../lib/stress-shared.mjs"
+
+/** How many times the plan runs this step, and where (`lib/stress-plan.mjs`). */
+export const plan = {
+  knob: "groupAsks",
+  default: 1,
+  what: "an agent in a group's conversation asks a decision: it is for the person who started the turn, whose list row carries it, and not for the other person in the group",
+  after: 310,
+}
+
+/**
+ * groupAsk: the second person's turn in a group conversation asks its
+ * owner one decision (`ask_owner`). The ask names the second person, their
+ * list row carries it and their decisions list it; the first person, in the
+ * same group and listing the same conversation, sees no ask on it and no
+ * decision.
+ */
+export default async function groupAskStep(run, step, failures) {
+  const group = await groupWithPeople(run, step, "ga")
+  try {
+    const [first, second] = group.people
+    const channel = await group.channel(first, "ask")
+    const conversationId = randomUUID()
+    await first.client.conversation.create({
+      conversationId,
+      agent: run.stack.agent,
+      channelId: channel.channelId,
+    })
+    const asking = prompt(run, STRESS.ask, step, " group")
+    await second.client.conversation.submit(
+      second.client.conversation.prepare(conversationId, asking),
+    )
+    await settled(
+      as(run, second),
+      conversationId,
+      new Set(),
+      asking,
+      "completed",
+      failures,
+    )
+    if (failures.length) return
+    const rowAsk = async (person) => {
+      const { conversations } = await person.client.conversation.list({})
+      return conversations.find((each) => each.conversationId === conversationId)
+    }
+    const asked = await waitFor(async () => (await rowAsk(second))?.ask, 15_000)
+    if (!asked) {
+      failures.push("the person whose turn asked does not see the ask on their row")
+      return
+    }
+    if (asked.askedOf !== second.principalId)
+      failures.push(`the ask is for ${asked.askedOf}, not the person whose turn asked it`)
+    const firstRow = await rowAsk(first)
+    if (!firstRow)
+      failures.push("the other person in the group does not list the conversation")
+    else if (firstRow.ask)
+      failures.push("the other person in the group is shown the ask too")
+    const theirs = await second.client.conversation.decisions(conversationId)
+    const others = await first.client.conversation.decisions(conversationId)
+    if (!theirs.decisions?.some((each) => each.ask.askId === asked.askId))
+      failures.push("the asker's decisions do not list the ask")
+    if (others.decisions?.length)
+      failures.push("the other person in the group lists the asker's decision")
+  } finally {
+    await group.close()
+  }
+}

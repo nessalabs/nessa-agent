@@ -301,6 +301,22 @@ impl crate::application::ConversationModeAudit for RecordingModeAudit {
     }
 }
 impl ConversationRepository for MemoryRepository {
+    fn transfer(
+        &self,
+        id: &ConversationId,
+        transfer: &crate::application::OwnerTransfer,
+    ) -> ConversationFuture<'_, bool> {
+        let mut records = self.records.lock().unwrap();
+        let moved = match records.get(id) {
+            Some(current) if current.owner() == &transfer.from && current.deletion().is_none() => {
+                let moved = current.clone().transferred_to(transfer.to.clone());
+                records.insert(id.clone(), moved);
+                true
+            }
+            _ => false,
+        };
+        Box::pin(async move { Ok(moved) })
+    }
     fn begin_agent_switch(
         &self,
         request: crate::application::ConversationAgentSwitch,

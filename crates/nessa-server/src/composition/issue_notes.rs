@@ -369,10 +369,13 @@ impl IssueNotes {
                 let Ok(id) = ConversationId::new(lead.thread.as_str()) else {
                     continue;
                 };
-                let Some(caller) = owner_caller(&lead.owner) else {
-                    continue;
+                // A person's lead is asked as that person; a group's has no
+                // person to ask as, so whether the thread left the group.
+                let gone = match owner_caller(&lead.owner) {
+                    Some(caller) => service.conversation_gone(id, caller).await,
+                    None => service.left_owner(&id, &lead.owner).await,
                 };
-                if let Ok(true) = service.conversation_gone(id, caller).await {
+                if let Ok(true) = gone {
                     let _ = self
                         .issues
                         .end_dead_lead(lead.owner.clone(), lead.issue.clone(), lead.assignment)

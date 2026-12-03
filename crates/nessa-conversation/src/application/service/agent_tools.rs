@@ -61,12 +61,18 @@ impl ConversationService {
     /// summary is, under the summary lock a delete erases it under: the list
     /// shows it from the next read, at the top and out of the archive, and
     /// the summary write that records the owner's answer takes it down.
+    ///
+    /// In a group's conversation the question is for `initiator`, the
+    /// person who started the turn that asked it, not for every member.
     pub async fn ask_owner(
         &self,
         conversation: &ConversationId,
+        initiator: &PrincipalId,
         ask: OwnerAsk,
     ) -> Result<(), ConversationError> {
-        self.keep_ask(conversation, ask, None).await.map(|_| ())
+        self.keep_ask(conversation, initiator, ask, None)
+            .await
+            .map(|_| ())
     }
 
     /// Ask the owner, as [`Self::ask_owner`] does, to raise the chat to
@@ -79,17 +85,24 @@ impl ConversationService {
     pub async fn request_access(
         &self,
         conversation: &ConversationId,
+        initiator: &PrincipalId,
         access: RaisedAccess,
         ask_id: String,
         reason: String,
     ) -> Result<AccessRequestOutcome, ConversationError> {
-        self.keep_ask(conversation, access.ask(ask_id, reason), Some(access))
-            .await
+        self.keep_ask(
+            conversation,
+            initiator,
+            access.ask(ask_id, reason),
+            Some(access),
+        )
+        .await
     }
 
     async fn keep_ask(
         &self,
         conversation: &ConversationId,
+        asked_of: &PrincipalId,
         mut ask: OwnerAsk,
         raising: Option<RaisedAccess>,
     ) -> Result<AccessRequestOutcome, ConversationError> {
@@ -106,21 +119,21 @@ impl ConversationService {
             Some(_) => return Err(ConversationError::Deleted),
             None => return Err(ConversationError::NotFound),
         };
+        if record.owner_person().is_none() {
+            ask.asked_of = Some(asked_of.as_str().to_owned());
+        }
         let previous = self.inner.summaries.load(conversation).await?;
         let next = ConversationSummary::after_asking(previous.as_ref(), ask.clone());
         let replaced = next.settled().cloned();
         self.inner.summaries.record(conversation, next).await?;
         self.inner.live_changes.publish(conversation);
         // Measured only: settings that cannot be read leave them off the trace.
-        let settings = match record.owner_person() {
-            Some(person) => self
-                .inner
-                .summaries
-                .decision_settings(record.organization(), person)
-                .await
-                .ok(),
-            None => None,
-        };
+        let settings = self
+            .inner
+            .summaries
+            .decision_settings(record.organization(), asked_of)
+            .await
+            .ok();
         if let Some(replaced) = replaced {
             self.inner
                 .decision_traces
@@ -152,6 +165,12 @@ impl ConversationService {
             .ok_or(ConversationError::NotFound)?;
         self.access().admit(&record, &caller)?;
         let mut decisions = self.inner.summaries.decisions(&conversation).await?;
+        // A group's decisions are each for the person whose turn asked it.
+        if record.owner_person().is_none() {
+            decisions.retain(|decision| {
+                decision.ask.asked_of.as_deref() == Some(caller.principal_id.as_str())
+            });
+        }
         if decisions.iter().any(|decision| decision.outcome.is_none()) {
             let settings = self
                 .inner

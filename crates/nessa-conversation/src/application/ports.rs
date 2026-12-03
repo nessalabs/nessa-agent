@@ -305,6 +305,15 @@ pub trait ConversationRepository: Send + Sync {
     /// before records named their agent; [`ConversationError::Metadata`] for
     /// one that cannot be read.
     fn load(&self, id: &ConversationId) -> ConversationFuture<'_, Option<Conversation>>;
+    /// Move `id` from `transfer.from` to `transfer.to`, recording the move in
+    /// the same write: it enters the new owner's catalogue as new and both
+    /// owners' heads move. `false`, and nothing written, when it is not
+    /// `transfer.from`'s now or is deleted.
+    fn transfer(
+        &self,
+        id: &ConversationId,
+        transfer: &OwnerTransfer,
+    ) -> ConversationFuture<'_, bool>;
     /// The conversation and its admission token from one read.
     ///
     /// Custom stores must take catalogue incarnation, conversation identity
@@ -520,6 +529,18 @@ pub trait UsageLedger: Send + Sync {
     /// is left as it is, and one whose conversation has no row is skipped.
     /// Durable before it returns.
     fn record(&self, turns: Vec<TurnUsage>) -> ConversationFuture<'_, ()>;
+}
+
+/// One move of work to another owner, recorded with the move: who it went
+/// from and to, who asked, through which surface and request, and when.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct OwnerTransfer {
+    pub from: Owner,
+    pub to: Owner,
+    pub initiator: PrincipalId,
+    pub surface: String,
+    pub action: String,
+    pub at_ms: u64,
 }
 
 /// What [`ConversationRepository::unfinished_deletions`] found.

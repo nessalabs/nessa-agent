@@ -18,6 +18,8 @@ import type {
   ChannelSetCoordinatorResult,
   ChannelSetHomeParams,
   ChannelSetHomeResult,
+  OwnerTransferParams,
+  OwnerTransferResult,
 } from "../generated/product.js"
 import { checkedRequests } from "./checked-requests.js"
 
@@ -57,6 +59,13 @@ export type ChannelApi = {
    * deleted, is refused `box_not_found`. Sessions already started stay put.
    */
   setHome(params: ChannelSetHomeParams): Promise<Channel>
+  /**
+   * Give a made channel, with every conversation in it, or a conversation in
+   * the default channel, to another owner: the caller or a group they are in
+   * (`owner.transfer`). The caller must be in the owner it leaves and the one
+   * it goes to. Sending it again finishes a transfer that was cut short.
+   */
+  transfer(params: OwnerTransferParams): Promise<OwnerTransferResult>
   folderPack(params: ChannelFolderPackParams): Promise<ChannelFolderPack>
   folderRead(params: ChannelFolderReadParams): Promise<Uint8Array>
   folderSeed(
@@ -88,6 +97,8 @@ export function createChannelApi(port: RpcRequester): ChannelApi {
       )) as ChannelSetHomeResult
       return channel(answer.channel, "Invalid channel home response")
     },
+    transfer: async (params) =>
+      (await session.request(ProductMethod.OwnerTransfer, params)) as OwnerTransferResult,
     folderPack: async (params) => {
       const answer = (await session.request(
         ProductMethod.ChannelFolderPack,

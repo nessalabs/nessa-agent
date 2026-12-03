@@ -934,6 +934,13 @@
       "destructive": false
     },
     {
+      "name": "owner.transfer",
+      "params": "OwnerTransferParams",
+      "grant": "conversation.write",
+      "readOnly": false,
+      "destructive": false
+    },
+    {
       "name": "channel.list",
       "params": "ChannelListParams",
       "grant": "conversation.write",

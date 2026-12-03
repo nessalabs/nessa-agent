@@ -48,6 +48,7 @@ pub(super) fn conversation(prefix: &str) -> String {
         text(&column("model"), ConversationModelId::MAX_BYTES, false),
         text(&column("approval_mode"), mode_max, false),
         text(&column("app_namespace"), MAX_EXTENSION_APP_ID_BYTES, false),
+        text(&column("creator_id"), MAX_IDENTIFIER_BYTES, false),
     ].join(", ")
 }
 

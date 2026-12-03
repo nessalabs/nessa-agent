@@ -2160,6 +2160,7 @@ fn wire_ask(ask: nessa_protocol::conversation::view::OwnerAsk) -> OwnerAsk {
         auto_pick: ask.auto_pick.map(|word| word.as_str().to_owned()),
         background: ask.background,
         steps: (!ask.steps.is_empty()).then_some(ask.steps),
+        asked_of: ask.asked_of,
     }
 }
 

@@ -186,7 +186,7 @@ pub(super) fn finish<'a>(
             {
                 return Err(ConversationError::Metadata);
             }
-            let revision = next_revision(&transaction, &current, false)?;
+            let revision = next_revision(&transaction, current.owner(), false)?;
             transaction
                 .execute(
                     "UPDATE conversations SET agent=?1,model=?2,change_revision=?3 WHERE id=?4 AND agent=?5 AND model=?6",

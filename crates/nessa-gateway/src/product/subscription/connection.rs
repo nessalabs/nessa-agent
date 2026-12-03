@@ -286,6 +286,7 @@ impl ConnectionSubscriptions {
             Target::Issues {
                 project: params.project_id,
                 after: super::issues::after(params.after.as_ref()),
+                owner: params.owner.map(|owner| (owner.kind, owner.id)),
             }
         } else if frame.method == product_method::GRANTS_SUBSCRIBE {
             let Ok(params) = serde_json::from_value::<GrantsSubscribeParams>(frame.params.clone())

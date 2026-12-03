@@ -1242,7 +1242,7 @@ fn many(path: &Path, owner: &str, count: usize) {
         ).unwrap();
         transaction
             .execute(
-                "INSERT INTO conversations VALUES (?1, 'org', 'person', ?2, 'panel', 'create', 1, 'claude', 'test-model', 'ask', ?3, ?3, 'nessa')",
+                "INSERT INTO conversations VALUES (?1, 'org', 'person', ?2, 'panel', ?2, 'create', 1, 'claude', 'test-model', 'ask', ?3, ?3, 'nessa')",
                 params![id, owner, revision],
             )
             .unwrap();
@@ -1547,10 +1547,10 @@ async fn unfinished_deletions_are_read_by_their_index_and_an_unnamed_one_is_coun
     let unnamed = "not-a-conversation";
     let raw = raw(&path);
     raw.execute(
-        "INSERT INTO conversations (id, organization_id, owner_kind, owner_id, creator_surface, creation_action,
+        "INSERT INTO conversations (id, organization_id, owner_kind, owner_id, creator_surface, creator_id, creation_action,
             creation_requested_at_ms, agent, model, approval_mode, creation_revision,
             change_revision, app_namespace)
-         VALUES (?1, 'org', 'person', 'alice', 'panel', 'create', 1, 'claude', 'test-model', 'ask', 1, 1, 'nessa')",
+         VALUES (?1, 'org', 'person', 'alice', 'panel', 'alice', 'create', 1, 'claude', 'test-model', 'ask', 1, 1, 'nessa')",
         [unnamed],
     )
     .unwrap();
@@ -5649,3 +5649,74 @@ mod model_changes;
 
 #[path = "grant_database.rs"]
 mod grant_database_tests;
+
+async fn head_of(store: &LocalConversationStore, owner: &nessa_auth::domain::Owner) -> u64 {
+    use crate::application::ConversationCatalogue;
+    store.head(owner, &Reader::Owner).await.unwrap().revision
+}
+
+/// Enterprise piece 1, phase 4: an owner transfer moves a conversation from
+/// one owner's catalogue to another's in one write. It enters the new
+/// owner's catalogue as new, both heads move, the move is recorded with who
+/// asked, and the old owner's head stays the latest change it has though the
+/// conversation left it, across reopening. A transfer from an owner it does
+/// not have, or of a deleted conversation, writes nothing.
+#[tokio::test]
+async fn an_owner_transfer_moves_one_conversation_between_catalogues_and_both_heads() {
+    use crate::application::OwnerTransfer;
+    use nessa_auth::domain::{GroupId, Owner, OwnerRef};
+    let opened = opened();
+    let mine = Owner::person(org(), alice());
+    let team = Owner::new(org(), OwnerRef::Group(GroupId::new("team").unwrap()));
+    let id = new_id();
+    opened.store.create(owned(&id)).await.unwrap();
+    let kept = new_id();
+    opened.store.create(owned(&kept)).await.unwrap();
+    assert_eq!(head_of(&opened.store, &mine).await, 2);
+    assert_eq!(head_of(&opened.store, &team).await, 0);
+
+    let transfer = OwnerTransfer {
+        from: mine.clone(),
+        to: team.clone(),
+        initiator: alice(),
+        surface: "panel".into(),
+        action: "give".into(),
+        at_ms: 5,
+    };
+    assert!(opened.store.transfer(&id, &transfer).await.unwrap());
+    let moved = ConversationRepository::load(&opened.store, &id)
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(moved.owner(), &team);
+    assert_eq!(moved.creator(), Some(&alice()));
+    assert_eq!(head_of(&opened.store, &team).await, 1);
+    assert_eq!(head_of(&opened.store, &mine).await, 3);
+    // Moved already: the same transfer again writes nothing.
+    assert!(!opened.store.transfer(&id, &transfer).await.unwrap());
+    let departures: i64 = raw(&opened.path)
+        .query_row(
+            "SELECT COUNT(*) FROM owner_transfers WHERE conversation_id = ?1 AND initiator_id = 'alice'",
+            [id.to_string()],
+            |row| row.get(0),
+        )
+        .unwrap();
+    assert_eq!(departures, 1);
+
+    // The head is the latest change, a departure included, after reopening.
+    let path = opened.path.clone();
+    drop(opened.store);
+    let reopened = LocalConversationStore::open(&path)
+        .unwrap()
+        .with_access_policy(crate::conversation_test_support::access_policy());
+    assert_eq!(head_of(&reopened, &mine).await, 3);
+    assert_eq!(head_of(&reopened, &team).await, 1);
+    // A later change of the conversation left behind moves the old head on,
+    // and a deleted conversation does not move.
+    reopened
+        .record_deletion(&kept, deletion("delete-kept"))
+        .await
+        .unwrap();
+    assert_eq!(head_of(&reopened, &mine).await, 4);
+    assert!(!reopened.transfer(&kept, &transfer).await.unwrap());
+}

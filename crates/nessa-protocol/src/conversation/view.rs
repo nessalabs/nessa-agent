@@ -920,6 +920,11 @@ pub struct OwnerAsk {
     /// What the agent did to get to the question, one line each, in order.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub steps: Vec<String>,
+    /// In a group's conversation, the person it is for: who started the
+    /// turn that asked it. Absent in a person's own conversation, where it
+    /// is for the owner.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub asked_of: Option<String>,
 }
 
 /// Whether an ask may be answered with its recommended choice when nobody
@@ -1083,6 +1088,7 @@ impl RaisedAccess {
             auto_pick: None,
             background: None,
             steps: Vec::new(),
+            asked_of: None,
         }
     }
 }

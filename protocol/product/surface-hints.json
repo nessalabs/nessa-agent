@@ -451,6 +451,10 @@
     "readOnly": false,
     "destructive": false
   },
+  "owner.transfer": {
+    "readOnly": false,
+    "destructive": false
+  },
   "channel.list": {
     "readOnly": true,
     "destructive": false

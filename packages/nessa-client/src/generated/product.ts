@@ -1340,6 +1340,8 @@ export interface OwnerAsk {
   background?: string
   /** What the agent did to get to the question, one line each, in order. */
   steps?: string[]
+  /** In a group's conversation, the person the ask is for: who started the turn that asked it. Only that person is shown it. Absent in a person's own conversation. */
+  askedOf?: string
 }
 /** The access an agent asked to raise a chat to, and what approving allows. */
 export interface OwnerAskAccess {
@@ -4364,6 +4366,29 @@ export interface ChannelCreateParams {
   issues?: IssueSource
   /** The root channel this one is made as a twin of; omitted is none. A retry of the same requestId must name the same root. */
   twinOf?: ChannelTwinOf
+  /** Who owns the channel and every conversation in it: the caller or a group they are in. Omitted is the caller. Everyone in a group's closure reaches a channel it owns. */
+  owner?: WorkOwner
+}
+/** Who owns a piece of work: a person (their principal id) or a group (its id), in the caller's organization. */
+export interface WorkOwner {
+  kind: "person" | "group"
+  id: string
+}
+/** Give a channel, with every conversation in it, or a conversation in the default channel, to another owner (owner.transfer). Name exactly one of channelId and conversationId. The caller must be in the owner the work leaves and in the one it goes to. Usage already spent stays with the owner it was spent under. Repeating a transfer finishes one that was cut short. */
+export interface OwnerTransferParams {
+  /** Stable action identifier retained for retries of one logical command. */
+  requestId: string
+  /** The stored channel to give away. The default channel cannot be given. */
+  channelId?: string
+  /** A conversation in the default channel to give away; it goes to the new owner's default channel. One in a stored channel is invalid_request: give its channel. */
+  conversationId?: string
+  to: WorkOwner
+}
+/** What owner.transfer moved: the owner the work left, the one it went to, and how many conversations moved with it in this call. */
+export interface OwnerTransferResult {
+  from: WorkOwner
+  to: WorkOwner
+  conversations: number
 }
 /** The channel channel.create made, or made earlier under the same requestId. */
 export interface ChannelCreateResult {
@@ -5438,6 +5463,8 @@ export const IssueErrorCode = {
 export type IssueErrorCode = (typeof IssueErrorCode)[keyof typeof IssueErrorCode]
 /** Open an issue (issue.create). */
 export interface IssueCreateParams {
+  /** Whose issues: the caller or a group they are in, asked of the access policy on the caller's closure now. Omitted is the caller. */
+  owner?: WorkOwner
   /** The project (channel) the issue is in: default for the default channel. */
   projectId: string
   /** What the issue is called. Trimmed; may not be empty. */
@@ -5464,6 +5491,8 @@ export interface IssueCreateResult {
 }
 /** Which of the caller's issues to list (issue.list), most recently changed first, a page at a time. */
 export interface IssueListParams {
+  /** Whose issues: the caller or a group they are in, asked of the access policy on the caller's closure now. Omitted is the caller. */
+  owner?: WorkOwner
   /** Only this project's issues. */
   projectId?: string
   /** Only issues in this status. */
@@ -5488,6 +5517,8 @@ export interface IssueListResult {
 }
 /** Read one issue and a page of its timeline (issue.read). */
 export interface IssueReadParams {
+  /** Whose issues: the caller or a group they are in, asked of the access policy on the caller's closure now. Omitted is the caller. */
+  owner?: WorkOwner
   /** The issue: its identity, or its number as digits (12 for #12). */
   issue: string
   /** Read the entries older than this one: the oldest entry of the page before. */
@@ -5504,6 +5535,8 @@ export interface IssueReadResult {
 }
 /** Edit an issue's fields (issue.update). Fields left out stay as they are. */
 export interface IssueUpdateParams {
+  /** Whose issues: the caller or a group they are in, asked of the access policy on the caller's closure now. Omitted is the caller. */
+  owner?: WorkOwner
   /** The issue: its identity, or its number as digits (12 for #12). */
   issue: string
   /** The issue's version this write is based on, as last read. Refused issue_stale when the issue has moved on since. */
@@ -5526,6 +5559,8 @@ export interface IssueUpdateResult {
 }
 /** Move an issue's status as its owner (issue.setStatus). */
 export interface IssueSetStatusParams {
+  /** Whose issues: the caller or a group they are in, asked of the access policy on the caller's closure now. Omitted is the caller. */
+  owner?: WorkOwner
   /** The issue: its identity, or its number as digits (12 for #12). */
   issue: string
   /** The issue's version this write is based on, as last read. Refused issue_stale when the issue has moved on since. */
@@ -5540,6 +5575,8 @@ export interface IssueSetStatusResult {
 }
 /** Hand an issue's lead to a thread, or take it back (issue.handOff). */
 export interface IssueHandOffParams {
+  /** Whose issues: the caller or a group they are in, asked of the access policy on the caller's closure now. Omitted is the caller. */
+  owner?: WorkOwner
   /** The issue: its identity, or its number as digits (12 for #12). */
   issue: string
   /** The issue's version this write is based on, as last read. Refused issue_stale when the issue has moved on since. */
@@ -5556,6 +5593,8 @@ export interface IssueHandOffResult {
 }
 /** Add or remove a helper thread (issue.setHelper). */
 export interface IssueSetHelperParams {
+  /** Whose issues: the caller or a group they are in, asked of the access policy on the caller's closure now. Omitted is the caller. */
+  owner?: WorkOwner
   /** The issue: its identity, or its number as digits (12 for #12). */
   issue: string
   /** The issue's version this write is based on, as last read. Refused issue_stale when the issue has moved on since. */
@@ -5572,6 +5611,8 @@ export interface IssueSetHelperResult {
 }
 /** Comment on an issue as its owner (issue.comment). A comment does not move the version. */
 export interface IssueCommentParams {
+  /** Whose issues: the caller or a group they are in, asked of the access policy on the caller's closure now. Omitted is the caller. */
+  owner?: WorkOwner
   /** The issue: its identity, or its number as digits (12 for #12). */
   issue: string
   /** What the comment says, in Markdown. */
@@ -5590,6 +5631,8 @@ export interface IssueCommentResult {
 }
 /** Link or unlink an outside issue (issue.linkExternal). */
 export interface IssueLinkExternalParams {
+  /** Whose issues: the caller or a group they are in, asked of the access policy on the caller's closure now. Omitted is the caller. */
+  owner?: WorkOwner
   /** The issue: its identity, or its number as digits (12 for #12). */
   issue: string
   /** The issue's version this write is based on, as last read. Refused issue_stale when the issue has moved on since. */
@@ -5647,11 +5690,15 @@ export interface IssueSyncStatus {
 }
 /** Where a project takes its issues from (issue.readSource). */
 export interface IssueReadSourceParams {
+  /** Whose issues: the caller or a group they are in, asked of the access policy on the caller's closure now. Omitted is the caller. */
+  owner?: WorkOwner
   /** The project (channel): default for the default channel. */
   projectId: string
 }
 /** Choose where a project takes its issues from (issue.setSource). */
 export interface IssueSetSourceParams {
+  /** Whose issues: the caller or a group they are in, asked of the access policy on the caller's closure now. Omitted is the caller. */
+  owner?: WorkOwner
   /** The project (channel): default for the default channel. */
   projectId: string
   /** The new source. A repository is resolved to GitHub's numeric id first. A new setting starts unread; issues already in the project stay, and mirrors of an earlier repository are no longer followed. */
@@ -5670,6 +5717,8 @@ export interface IssueSourceResult {
 }
 /** Ask for a sync of a project's GitHub source now (issue.sync). It answers at once; the sync's end comes as issue.sourceChanged. Only reads GitHub. */
 export interface IssueSyncParams {
+  /** Whose issues: the caller or a group they are in, asked of the access policy on the caller's closure now. Omitted is the caller. */
+  owner?: WorkOwner
   /** The project (channel): default for the default channel. */
   projectId: string
 }
@@ -5767,6 +5816,8 @@ export interface IssueEntryAck {
 }
 /** One whole text of an issue that a page cut (issue.readText). */
 export interface IssueReadTextParams {
+  /** Whose issues: the caller or a group they are in, asked of the access policy on the caller's closure now. Omitted is the caller. */
+  owner?: WorkOwner
   /** The issue: its identity, or its number as digits (12 for #12). */
   issue: string
   /** One of the issue's entries; without it, the issue's description. */
@@ -5783,6 +5834,8 @@ export interface IssueReadTextResult {
 }
 /** Follow one project's issues, or every project's (issue.subscribe). The reply comes after the first read, then issue.changed until issue.subscriptionEnded or issue.unsubscribe. */
 export interface IssueSubscribeParams {
+  /** Whose issues: the caller or a group they are in, asked of the access policy on the caller's closure now. Omitted is the caller. */
+  owner?: WorkOwner
   /** The project (channel): default for the default channel. Without it the feed follows every project the person may read, and also sends issue.counts. */
   projectId?: string
   /** The cursor of the last issue.changed (or of the head) this client applied. Without it, or when it no longer resumes, the reply says resumed false. */
@@ -5861,6 +5914,8 @@ export type IssueGithubRefresh =
   (typeof IssueGithubRefresh)[keyof typeof IssueGithubRefresh]
 /** Read an issue's linked GitHub work: its pull requests, their checks and reviews, and its linked GitHub issues (issue.readGithub). Only the person who holds the gateway's GitHub sign-in may; agents may not. The gateway keeps what it read in memory only. */
 export interface IssueReadGithubParams {
+  /** Whose issues: the caller or a group they are in, asked of the access policy on the caller's closure now. Omitted is the caller. */
+  owner?: WorkOwner
   /** The issue: its identity, or its number as digits (12 for #12). */
   issue: string
   /** How old a held read may be. */
@@ -6076,7 +6131,7 @@ export const bounds = {
   maxAppTransferPartBytes: 32768,
   maxPlanSteps: 256,
   maxRequestFrameBytes: 65536,
-  maxReadyMethods: 206,
+  maxReadyMethods: 207,
   maxAuthCredentialCharacters: 16384,
   maxProductClientIdCharacters: 256,
   maxProductSurfaceInstanceCharacters: 256,
@@ -6427,6 +6482,7 @@ export const ProductMethod = {
   WorkspaceArrange: "workspace.arrange",
   WorkspaceClosePane: "workspace.closePane",
   ChannelCreate: "channel.create",
+  OwnerTransfer: "owner.transfer",
   ChannelList: "channel.list",
   ChannelSetCoordinator: "channel.setCoordinator",
   ChannelSetHome: "channel.setHome",
@@ -6656,6 +6712,7 @@ export const productReadyMethods = [
   "workspace.arrange",
   "workspace.closePane",
   "channel.create",
+  "owner.transfer",
   "channel.list",
   "channel.setCoordinator",
   "channel.setHome",
@@ -6866,6 +6923,7 @@ export const productMethodGrants = {
   "workspace.arrange": "conversation.write",
   "workspace.closePane": "conversation.write",
   "channel.create": "conversation.write",
+  "owner.transfer": "conversation.write",
   "channel.list": "conversation.write",
   "channel.setCoordinator": "conversation.write",
   "channel.setHome": "conversation.write",

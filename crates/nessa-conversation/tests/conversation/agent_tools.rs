@@ -2122,6 +2122,7 @@ async fn a_due_ask_is_answered_with_its_recommended_choice_unless_paused() {
         auto_pick: Some(AutoPick::Allowed),
         background: None,
         steps: Vec::new(),
+        asked_of: None,
     };
     record_ask(&service, metadata.as_ref(), &source, &ask).await;
     let decision = |service: ConversationService| {
@@ -2427,6 +2428,7 @@ async fn an_access_request_is_nessas_card_with_the_agents_reason() {
         service
             .request_access(
                 &asking,
+                &PrincipalId::new("person").unwrap(),
                 RaisedAccess::Auto,
                 "b".repeat(32),
                 "Needs it.".into()
@@ -3267,6 +3269,7 @@ async fn an_ask_auto_pick_will_answer_keeps_a_governed_chat_at_work_until_its_st
         auto_pick: Some(AutoPick::Allowed),
         background: None,
         steps: Vec::new(),
+        asked_of: None,
     };
     let busy = |service: ConversationService| async move {
         service

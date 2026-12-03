@@ -154,6 +154,9 @@ pub(in crate::product) enum Target {
     Issues {
         project: Option<String>,
         after: Option<nessa_issues::application::IssueCursor>,
+        /// Whose issues, as the request named them: kind and id. `None`
+        /// is the caller's own.
+        owner: Option<(String, String)>,
     },
 }
 
@@ -217,7 +220,9 @@ impl Target {
 /// A source a target does not follow is `None`, and never wakes it.
 pub(super) struct Sources {
     records: Option<CommittedChangeWatch>,
-    catalogue: Option<CatalogueChangeWatch>,
+    /// The owner's catalogue and, for a person's own list, each catalogue
+    /// of a group in their closure when the subscription began.
+    catalogue: Vec<CatalogueChangeWatch>,
     live: Option<watch::Receiver<u64>>,
     /// The native hooks choice's commands, for the agent catalog.
     hooks: Option<watch::Receiver<u64>>,
@@ -258,14 +263,14 @@ impl Sources {
         Ok(match target {
             Target::Events { conversation, .. } => Self {
                 records: Some(records()?.watch(conversation).map_err(closed)?),
-                catalogue: None,
+                catalogue: Vec::new(),
                 live: None,
                 hooks: None,
                 shared_chats: None,
             },
             Target::View { conversation, .. } => Self {
                 records: Some(records()?.watch(conversation).map_err(closed)?),
-                catalogue: None,
+                catalogue: Vec::new(),
                 // A view also shows what is live and not a record.
                 live: Some(
                     service
@@ -283,20 +288,27 @@ impl Sources {
             },
             Target::List { .. } => {
                 let owner = caller(session, String::new());
-                let catalogue = state
+                let watches = state
                     .reads
                     .catalogue_watches
                     .as_ref()
-                    .ok_or_else(unavailable)?
-                    .watch(&Owner::person(
-                        owner.organization_id.clone(),
-                        catalogue_owner.unwrap_or(&owner.principal_id).clone(),
-                    ));
+                    .ok_or_else(unavailable)?;
+                let first = Owner::person(
+                    owner.organization_id.clone(),
+                    catalogue_owner.unwrap_or(&owner.principal_id).clone(),
+                );
+                let owners = match (catalogue_owner, service) {
+                    (None, Some(service)) => service
+                        .reached_catalogues(&owner, first)
+                        .map_err(|error| code_of(&error))?,
+                    _ => vec![first],
+                };
+                let catalogue = owners.iter().map(|owner| watches.watch(owner)).collect();
                 Self {
                     // A list row's `running` follows a turn's commits, which
                     // change no summary (row L2).
                     records: Some(records()?.watch_any().map_err(closed)?),
-                    catalogue: Some(catalogue),
+                    catalogue,
                     live: None,
                     hooks: None,
                     shared_chats: state
@@ -311,14 +323,14 @@ impl Sources {
             // frame is its last (row AC1).
             Target::Agents => Self {
                 records: None,
-                catalogue: None,
+                catalogue: Vec::new(),
                 live: None,
                 hooks: state.native_hooks_changes(),
                 shared_chats: None,
             },
             Target::Grants { .. } | Target::Issues { .. } => Self {
                 records: None,
-                catalogue: None,
+                catalogue: Vec::new(),
                 live: None,
                 hooks: None,
                 shared_chats: None,
@@ -353,10 +365,14 @@ impl Sources {
             }
         };
         let catalogue = async {
-            match self.catalogue.as_mut() {
-                Some(catalogue) => catalogue.changed().await,
-                None => std::future::pending().await,
+            if self.catalogue.is_empty() {
+                return std::future::pending().await;
             }
+            let waits = self
+                .catalogue
+                .iter_mut()
+                .map(|catalogue| Box::pin(catalogue.changed()));
+            futures_util::future::select_all(waits).await.0
         };
         let live = async {
             match self.live.as_mut() {
@@ -1439,10 +1455,10 @@ mod tests {
         let (live, receiver) = watch::channel(0u64);
         let mut sources = Sources {
             records: Some(changes.watch_any_committed().unwrap()),
-            catalogue: Some(CatalogueChangeWatch::new(
+            catalogue: vec![CatalogueChangeWatch::new(
                 signal.clone(),
                 Box::new(Unregistered),
-            )),
+            )],
             live: Some(receiver),
             hooks: None,
             shared_chats: None,
@@ -1481,7 +1497,7 @@ mod tests {
         let records = changes.watch_any_committed().unwrap();
         let mut sources = Sources {
             records: Some(records),
-            catalogue: None,
+            catalogue: Vec::new(),
             live: None,
             hooks: None,
             shared_chats: None,

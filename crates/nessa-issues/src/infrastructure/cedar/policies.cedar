@@ -42,6 +42,20 @@ when {
     context.holdsSignIn
 };
 
+// A person uses an owner's issues (lists, reads, writes, follows them)
+// only when they are in that owner, in its organization: their own, or a
+// group's in their closure, which is read for every question.
+@id("issue.person.use")
+permit(
+    principal is NessaIssues::Person,
+    action == NessaIssues::Action::"use",
+    resource is NessaIssues::Issue
+)
+when {
+    principal in resource.owner &&
+    principal.organization == resource.organization
+};
+
 // Threads never read GitHub through the issue: they use their own tools.
 @id("issue.thread.readGithub")
 forbid(principal is NessaIssues::Thread, action == NessaIssues::Action::"readGithub", resource);

@@ -203,6 +203,10 @@
               "name": "Owner",
               "required": true
             },
+            "ownerKind": {
+              "type": "String",
+              "required": true
+            },
             "appNamespace": {
               "type": "String",
               "required": true
@@ -230,6 +234,10 @@
             "owner": {
               "type": "Entity",
               "name": "Owner",
+              "required": true
+            },
+            "ownerKind": {
+              "type": "String",
               "required": true
             },
             "appNamespace": {
@@ -309,6 +317,10 @@
             "owner": {
               "type": "Entity",
               "name": "Owner",
+              "required": true
+            },
+            "ownerKind": {
+              "type": "String",
               "required": true
             }
           },
@@ -575,6 +587,15 @@
         "appliesTo": {
           "principalTypes": ["Person"],
           "resourceTypes": ["Channel"],
+          "context": {
+            "type": "Ask"
+          }
+        }
+      },
+      "owner.transfer": {
+        "appliesTo": {
+          "principalTypes": ["Person"],
+          "resourceTypes": ["Conversation", "Channel", "Catalogue"],
           "context": {
             "type": "Ask"
           }

@@ -230,7 +230,7 @@
         "methods": {
           "type": "array",
           "items": { "type": "string" },
-          "maxItems": 206,
+          "maxItems": 207,
           "description": "Registered product methods; permission is checked for every command."
         }
       },
@@ -3649,6 +3649,13 @@
             "x-utf8MaxBytes": 120
           },
           "description": "What the agent did to get to the question, one line each, in order."
+        },
+        "askedOf": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "In a group's conversation, the person the ask is for: who started the turn that asked it. Only that person is shown it. Absent in a person's own conversation."
         }
       },
       "required": ["askId", "question", "choices", "recommended", "reason", "askedAtMs"]
@@ -11233,9 +11240,69 @@
         "twinOf": {
           "$ref": "#/$defs/ChannelTwinOf",
           "description": "The root channel this one is made as a twin of; omitted is none. A retry of the same requestId must name the same root."
+        },
+        "owner": {
+          "$ref": "#/$defs/WorkOwner",
+          "description": "Who owns the channel and every conversation in it: the caller or a group they are in. Omitted is the caller. Everyone in a group's closure reaches a channel it owns."
         }
       },
       "required": ["requestId", "name", "agent", "model"]
+    },
+    "WorkOwner": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "id"],
+      "description": "Who owns a piece of work: a person (their principal id) or a group (its id), in the caller's organization.",
+      "properties": {
+        "kind": { "type": "string", "enum": ["person", "group"] },
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256
+        }
+      }
+    },
+    "OwnerTransferParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["requestId", "to"],
+      "description": "Give a channel, with every conversation in it, or a conversation in the default channel, to another owner (owner.transfer). Name exactly one of channelId and conversationId. The caller must be in the owner the work leaves and in the one it goes to. Usage already spent stays with the owner it was spent under. Repeating a transfer finishes one that was cut short.",
+      "properties": {
+        "requestId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "Stable action identifier retained for retries of one logical command."
+        },
+        "channelId": {
+          "type": "string",
+          "minLength": 13,
+          "maxLength": 13,
+          "pattern": "^ch_[a-z2-7]{10}$",
+          "description": "The stored channel to give away. The default channel cannot be given."
+        },
+        "conversationId": {
+          "type": "string",
+          "minLength": 36,
+          "maxLength": 36,
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "description": "A conversation in the default channel to give away; it goes to the new owner's default channel. One in a stored channel is invalid_request: give its channel."
+        },
+        "to": { "$ref": "#/$defs/WorkOwner" }
+      }
+    },
+    "OwnerTransferResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["from", "to", "conversations"],
+      "description": "What owner.transfer moved: the owner the work left, the one it went to, and how many conversations moved with it in this call.",
+      "properties": {
+        "from": { "$ref": "#/$defs/WorkOwner" },
+        "to": { "$ref": "#/$defs/WorkOwner" },
+        "conversations": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 }
+      }
     },
     "ChannelCreateResult": {
       "type": "object",
@@ -13650,6 +13717,10 @@
       "additionalProperties": false,
       "required": ["projectId", "title"],
       "properties": {
+        "owner": {
+          "$ref": "#/$defs/WorkOwner",
+          "description": "Whose issues: the caller or a group they are in, asked of the access policy on the caller's closure now. Omitted is the caller."
+        },
         "projectId": {
           "type": "string",
           "minLength": 7,
@@ -13728,6 +13799,10 @@
       "additionalProperties": false,
       "required": [],
       "properties": {
+        "owner": {
+          "$ref": "#/$defs/WorkOwner",
+          "description": "Whose issues: the caller or a group they are in, asked of the access policy on the caller's closure now. Omitted is the caller."
+        },
         "projectId": {
           "type": "string",
           "minLength": 7,
@@ -13786,6 +13861,10 @@
       "additionalProperties": false,
       "required": ["issue"],
       "properties": {
+        "owner": {
+          "$ref": "#/$defs/WorkOwner",
+          "description": "Whose issues: the caller or a group they are in, asked of the access policy on the caller's closure now. Omitted is the caller."
+        },
         "issue": {
           "type": "string",
           "minLength": 1,
@@ -13830,6 +13909,10 @@
       "additionalProperties": false,
       "required": ["issue", "version"],
       "properties": {
+        "owner": {
+          "$ref": "#/$defs/WorkOwner",
+          "description": "Whose issues: the caller or a group they are in, asked of the access policy on the caller's closure now. Omitted is the caller."
+        },
         "issue": {
           "type": "string",
           "minLength": 1,
@@ -13894,6 +13977,10 @@
       "additionalProperties": false,
       "required": ["issue", "version", "action"],
       "properties": {
+        "owner": {
+          "$ref": "#/$defs/WorkOwner",
+          "description": "Whose issues: the caller or a group they are in, asked of the access policy on the caller's closure now. Omitted is the caller."
+        },
         "issue": {
           "type": "string",
           "minLength": 1,
@@ -13929,6 +14016,10 @@
       "additionalProperties": false,
       "required": ["issue", "version"],
       "properties": {
+        "owner": {
+          "$ref": "#/$defs/WorkOwner",
+          "description": "Whose issues: the caller or a group they are in, asked of the access policy on the caller's closure now. Omitted is the caller."
+        },
         "issue": {
           "type": "string",
           "minLength": 1,
@@ -13970,6 +14061,10 @@
       "additionalProperties": false,
       "required": ["issue", "version", "threadId", "helping"],
       "properties": {
+        "owner": {
+          "$ref": "#/$defs/WorkOwner",
+          "description": "Whose issues: the caller or a group they are in, asked of the access policy on the caller's closure now. Omitted is the caller."
+        },
         "issue": {
           "type": "string",
           "minLength": 1,
@@ -14011,6 +14106,10 @@
       "additionalProperties": false,
       "required": ["issue", "body"],
       "properties": {
+        "owner": {
+          "$ref": "#/$defs/WorkOwner",
+          "description": "Whose issues: the caller or a group they are in, asked of the access policy on the caller's closure now. Omitted is the caller."
+        },
         "issue": {
           "type": "string",
           "minLength": 1,
@@ -14065,6 +14164,10 @@
       "additionalProperties": false,
       "required": ["issue", "version", "external", "linked"],
       "properties": {
+        "owner": {
+          "$ref": "#/$defs/WorkOwner",
+          "description": "Whose issues: the caller or a group they are in, asked of the access policy on the caller's closure now. Omitted is the caller."
+        },
         "issue": {
           "type": "string",
           "minLength": 1,
@@ -14202,6 +14305,10 @@
       "additionalProperties": false,
       "required": ["projectId"],
       "properties": {
+        "owner": {
+          "$ref": "#/$defs/WorkOwner",
+          "description": "Whose issues: the caller or a group they are in, asked of the access policy on the caller's closure now. Omitted is the caller."
+        },
         "projectId": {
           "type": "string",
           "minLength": 7,
@@ -14217,6 +14324,10 @@
       "additionalProperties": false,
       "required": ["projectId", "source"],
       "properties": {
+        "owner": {
+          "$ref": "#/$defs/WorkOwner",
+          "description": "Whose issues: the caller or a group they are in, asked of the access policy on the caller's closure now. Omitted is the caller."
+        },
         "projectId": {
           "type": "string",
           "minLength": 7,
@@ -14265,6 +14376,10 @@
       "additionalProperties": false,
       "required": ["projectId"],
       "properties": {
+        "owner": {
+          "$ref": "#/$defs/WorkOwner",
+          "description": "Whose issues: the caller or a group they are in, asked of the access policy on the caller's closure now. Omitted is the caller."
+        },
         "projectId": {
           "type": "string",
           "minLength": 7,
@@ -14580,6 +14695,10 @@
       "additionalProperties": false,
       "required": ["issue"],
       "properties": {
+        "owner": {
+          "$ref": "#/$defs/WorkOwner",
+          "description": "Whose issues: the caller or a group they are in, asked of the access policy on the caller's closure now. Omitted is the caller."
+        },
         "issue": {
           "type": "string",
           "minLength": 1,
@@ -14628,6 +14747,10 @@
       "additionalProperties": false,
       "required": [],
       "properties": {
+        "owner": {
+          "$ref": "#/$defs/WorkOwner",
+          "description": "Whose issues: the caller or a group they are in, asked of the access policy on the caller's closure now. Omitted is the caller."
+        },
         "projectId": {
           "type": "string",
           "minLength": 7,
@@ -14821,6 +14944,10 @@
       "additionalProperties": false,
       "required": ["issue", "refresh"],
       "properties": {
+        "owner": {
+          "$ref": "#/$defs/WorkOwner",
+          "description": "Whose issues: the caller or a group they are in, asked of the access policy on the caller's closure now. Omitted is the caller."
+        },
         "issue": {
           "type": "string",
           "minLength": 1,

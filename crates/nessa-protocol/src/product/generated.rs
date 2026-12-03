@@ -1385,6 +1385,8 @@ pub struct OwnerAsk {
     pub background: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub steps: Option<Vec<String>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub asked_of: Option<String>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -4684,6 +4686,31 @@ pub struct ChannelCreateParams {
     pub issues: Option<IssueSource>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub twin_of: Option<ChannelTwinOf>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub owner: Option<WorkOwner>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct WorkOwner {
+    pub kind: String,
+    pub id: String,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct OwnerTransferParams {
+    pub request_id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub channel_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub conversation_id: Option<String>,
+    pub to: WorkOwner,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct OwnerTransferResult {
+    pub from: WorkOwner,
+    pub to: WorkOwner,
+    pub conversations: u64,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -6133,6 +6160,8 @@ impl IssueErrorCode {
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct IssueCreateParams {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub owner: Option<WorkOwner>,
     pub project_id: String,
     pub title: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -6159,6 +6188,8 @@ pub struct IssueCreateResult {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct IssueListParams {
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub owner: Option<WorkOwner>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub project_id: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub status: Option<IssueStatus>,
@@ -6181,6 +6212,8 @@ pub struct IssueListResult {
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct IssueReadParams {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub owner: Option<WorkOwner>,
     pub issue: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub before: Option<String>,
@@ -6195,6 +6228,8 @@ pub struct IssueReadResult {
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct IssueUpdateParams {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub owner: Option<WorkOwner>,
     pub issue: String,
     pub version: u64,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -6216,6 +6251,8 @@ pub struct IssueUpdateResult {
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct IssueSetStatusParams {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub owner: Option<WorkOwner>,
     pub issue: String,
     pub version: u64,
     pub action: String,
@@ -6228,6 +6265,8 @@ pub struct IssueSetStatusResult {
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct IssueHandOffParams {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub owner: Option<WorkOwner>,
     pub issue: String,
     pub version: u64,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -6243,6 +6282,8 @@ pub struct IssueHandOffResult {
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct IssueSetHelperParams {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub owner: Option<WorkOwner>,
     pub issue: String,
     pub version: u64,
     pub thread_id: String,
@@ -6256,6 +6297,8 @@ pub struct IssueSetHelperResult {
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct IssueCommentParams {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub owner: Option<WorkOwner>,
     pub issue: String,
     pub body: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -6271,6 +6314,8 @@ pub struct IssueCommentResult {
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct IssueLinkExternalParams {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub owner: Option<WorkOwner>,
     pub issue: String,
     pub version: u64,
     pub external: IssueExternal,
@@ -6315,11 +6360,15 @@ pub struct IssueSyncStatus {
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct IssueReadSourceParams {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub owner: Option<WorkOwner>,
     pub project_id: String,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct IssueSetSourceParams {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub owner: Option<WorkOwner>,
     pub project_id: String,
     pub source: IssueSource,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -6335,6 +6384,8 @@ pub struct IssueSourceResult {
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct IssueSyncParams {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub owner: Option<WorkOwner>,
     pub project_id: String,
 }
 #[derive(Deserialize, Serialize)]
@@ -6405,6 +6456,8 @@ pub struct IssueEntryAck {
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct IssueReadTextParams {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub owner: Option<WorkOwner>,
     pub issue: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub entry_id: Option<String>,
@@ -6420,6 +6473,8 @@ pub struct IssueReadTextResult {
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct IssueSubscribeParams {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub owner: Option<WorkOwner>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub project_id: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -6502,6 +6557,8 @@ impl IssueGithubRefresh {
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct IssueReadGithubParams {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub owner: Option<WorkOwner>,
     pub issue: String,
     pub refresh: IssueGithubRefresh,
 }
@@ -6845,6 +6902,7 @@ pub mod product_method {
     pub const WORKSPACE_ARRANGE: &str = "workspace.arrange";
     pub const WORKSPACE_CLOSE_PANE: &str = "workspace.closePane";
     pub const CHANNEL_CREATE: &str = "channel.create";
+    pub const OWNER_TRANSFER: &str = "owner.transfer";
     pub const CHANNEL_LIST: &str = "channel.list";
     pub const CHANNEL_SET_COORDINATOR: &str = "channel.setCoordinator";
     pub const CHANNEL_SET_HOME: &str = "channel.setHome";
@@ -7127,7 +7185,7 @@ pub fn wire_shape_product_session_ready(value: &Value) -> bool {
         }) && object.get("methods").is_some_and(|field| {
             let _ = field;
             field.as_array().is_some_and(|items| {
-                items.len() <= 206
+                items.len() <= 207
                     && items.iter().all(|item| {
                         let _ = item;
                         item.is_string()
@@ -7282,6 +7340,7 @@ pub const PRODUCT_READY_METHODS: &[&str] = &[
     "workspace.arrange",
     "workspace.closePane",
     "channel.create",
+    "owner.transfer",
     "channel.list",
     "channel.setCoordinator",
     "channel.setHome",
@@ -7686,6 +7745,8 @@ pub enum ProductMethod {
     WorkspaceClosePane,
     /// `channel.create`
     ChannelCreate,
+    /// `owner.transfer`
+    OwnerTransfer,
     /// `channel.list`
     ChannelList,
     /// `channel.setCoordinator`
@@ -7975,6 +8036,7 @@ impl ProductMethod {
         ProductMethod::WorkspaceArrange,
         ProductMethod::WorkspaceClosePane,
         ProductMethod::ChannelCreate,
+        ProductMethod::OwnerTransfer,
         ProductMethod::ChannelList,
         ProductMethod::ChannelSetCoordinator,
         ProductMethod::ChannelSetHome,
@@ -8194,6 +8256,7 @@ impl ProductMethod {
             "workspace.arrange" => Some(ProductMethod::WorkspaceArrange),
             "workspace.closePane" => Some(ProductMethod::WorkspaceClosePane),
             "channel.create" => Some(ProductMethod::ChannelCreate),
+            "owner.transfer" => Some(ProductMethod::OwnerTransfer),
             "channel.list" => Some(ProductMethod::ChannelList),
             "channel.setCoordinator" => Some(ProductMethod::ChannelSetCoordinator),
             "channel.setHome" => Some(ProductMethod::ChannelSetHome),
@@ -8410,6 +8473,7 @@ impl ProductMethod {
             ProductMethod::WorkspaceArrange => "workspace.arrange",
             ProductMethod::WorkspaceClosePane => "workspace.closePane",
             ProductMethod::ChannelCreate => "channel.create",
+            ProductMethod::OwnerTransfer => "owner.transfer",
             ProductMethod::ChannelList => "channel.list",
             ProductMethod::ChannelSetCoordinator => "channel.setCoordinator",
             ProductMethod::ChannelSetHome => "channel.setHome",
@@ -8624,6 +8688,7 @@ impl ProductMethod {
             ProductMethod::WorkspaceArrange => Some("conversation.write"),
             ProductMethod::WorkspaceClosePane => Some("conversation.write"),
             ProductMethod::ChannelCreate => Some("conversation.write"),
+            ProductMethod::OwnerTransfer => Some("conversation.write"),
             ProductMethod::ChannelList => Some("conversation.write"),
             ProductMethod::ChannelSetCoordinator => Some("conversation.write"),
             ProductMethod::ChannelSetHome => Some("conversation.write"),
@@ -8837,6 +8902,7 @@ impl ProductMethod {
             ProductMethod::WorkspaceArrange => ProductLane::Requests,
             ProductMethod::WorkspaceClosePane => ProductLane::Requests,
             ProductMethod::ChannelCreate => ProductLane::Requests,
+            ProductMethod::OwnerTransfer => ProductLane::Requests,
             ProductMethod::ChannelList => ProductLane::Requests,
             ProductMethod::ChannelSetCoordinator => ProductLane::Requests,
             ProductMethod::ChannelSetHome => ProductLane::Requests,
@@ -9069,6 +9135,7 @@ impl ProductMethod {
             ProductMethod::WorkspaceArrange => Some(&["WorkspaceControlResult"]),
             ProductMethod::WorkspaceClosePane => Some(&["WorkspaceControlResult"]),
             ProductMethod::ChannelCreate => Some(&["ChannelCreateResult"]),
+            ProductMethod::OwnerTransfer => Some(&["OwnerTransferResult"]),
             ProductMethod::ChannelList => Some(&["ChannelListResult"]),
             ProductMethod::ChannelSetCoordinator => Some(&["ChannelSetCoordinatorResult"]),
             ProductMethod::ChannelSetHome => Some(&["ChannelSetHomeResult"]),
@@ -9586,6 +9653,9 @@ impl ProductMethod {
             ProductMethod::ChannelCreate => ProductParams::ChannelCreate(
                 serde_json::from_value(params).map_err(|_| ParamsRefused)?,
             ),
+            ProductMethod::OwnerTransfer => ProductParams::OwnerTransfer(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
             ProductMethod::ChannelList => ProductParams::ChannelList(
                 serde_json::from_value(params).map_err(|_| ParamsRefused)?,
             ),
@@ -9973,6 +10043,7 @@ pub enum ProductParams {
     WorkspaceArrange(WorkspaceArrangeParams),
     WorkspaceClosePane(WorkspaceClosePaneParams),
     ChannelCreate(ChannelCreateParams),
+    OwnerTransfer(OwnerTransferParams),
     ChannelList(ChannelListParams),
     ChannelSetCoordinator(ChannelSetCoordinatorParams),
     ChannelSetHome(ChannelSetHomeParams),
@@ -10208,6 +10279,7 @@ impl ProductParams {
             ProductParams::WorkspaceArrange(_) => ProductMethod::WorkspaceArrange,
             ProductParams::WorkspaceClosePane(_) => ProductMethod::WorkspaceClosePane,
             ProductParams::ChannelCreate(_) => ProductMethod::ChannelCreate,
+            ProductParams::OwnerTransfer(_) => ProductMethod::OwnerTransfer,
             ProductParams::ChannelList(_) => ProductMethod::ChannelList,
             ProductParams::ChannelSetCoordinator(_) => ProductMethod::ChannelSetCoordinator,
             ProductParams::ChannelSetHome(_) => ProductMethod::ChannelSetHome,

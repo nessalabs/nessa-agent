@@ -782,6 +782,12 @@
       "lane": "requests",
       "result": "ChannelCreateResult"
     },
+    "owner.transfer": {
+      "params": "OwnerTransferParams",
+      "grant": "conversation.write",
+      "lane": "requests",
+      "result": "OwnerTransferResult"
+    },
     "channel.list": {
       "params": "ChannelListParams",
       "grant": "conversation.write",

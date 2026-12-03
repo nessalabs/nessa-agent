@@ -8,6 +8,8 @@ mod creation;
 mod decision_traces;
 mod directory_tools;
 mod folder_copies;
+mod group_owners;
+pub use group_owners::{OwnerTransferred, TransferredWork};
 mod model_changes;
 mod mutation;
 mod opening_resources;
@@ -289,10 +291,11 @@ impl ConversationCaller {
         Owner::person(self.organization_id.clone(), self.principal_id.clone())
     }
 
-    /// The owner of `record`, acting through `surface` under `action`: how
-    /// the gateway acts for a conversation's owner when no request is in
-    /// hand (resume, recovery, a scheduled send). Only a person acts, so a
-    /// conversation a group owns has nobody to act as and is `NotFound`.
+    /// The person who made `record`, acting through `surface` under
+    /// `action`: how the gateway acts for a conversation when no request is
+    /// in hand (resume, recovery, a scheduled send). That is the owner for a
+    /// person's work and the creator for a group's; the policy still decides
+    /// each action on that person's closure, read then.
     pub fn owner_of(
         record: &Conversation,
         surface: impl Into<String>,
@@ -300,10 +303,7 @@ impl ConversationCaller {
     ) -> Result<Self, ConversationError> {
         Ok(Self {
             organization_id: record.organization().clone(),
-            principal_id: record
-                .owner_person()
-                .ok_or(ConversationError::NotFound)?
-                .clone(),
+            principal_id: record.creator().ok_or(ConversationError::NotFound)?.clone(),
             surface_id: surface.into(),
             action_id: action.into(),
         })
@@ -1180,6 +1180,9 @@ struct Inner {
     /// What each credential was issued to, for telling which device sent a
     /// turn. Unbound reads every device as unknown.
     credential_devices: OnceLock<Arc<dyn nessa_auth::application::pairing::CredentialDeviceSource>>,
+    /// The one read of group membership, for lists of work a group owns.
+    /// Unbound, a person reaches only their own.
+    group_closure: OnceLock<Arc<dyn nessa_auth::application::group_admin::GroupClosureReader>>,
     /// Where each settled turn's sign-in outcome goes. Unbound reports nothing.
     sign_in_reports: OnceLock<Arc<dyn super::sign_in_reports::AgentSignInReports>>,
     /// Cedar for the gateway usage-limit preference. Unbound refuses the change.
@@ -1341,7 +1344,9 @@ fn pending_for(
 ) -> Result<ConversationModeRequest, ConversationError> {
     if request.conversation_id != *id
         || request.organization_id != *record.organization()
-        || record.owner_person() != Some(&request.initiator_principal_id)
+        || record
+            .owner_person()
+            .is_some_and(|owner| owner != &request.initiator_principal_id)
         || request.prior != record.approval_mode()
         || request.state != ConversationModeRequestState::Pending
     {
@@ -1770,6 +1775,7 @@ impl ConversationService {
                 channel_switches: tokio::sync::Mutex::new(()),
                 scheduled_messages: OnceLock::new(),
                 credential_devices: OnceLock::new(),
+                group_closure: OnceLock::new(),
                 telemetry: OnceLock::new(),
                 preference_policy: OnceLock::new(),
                 sign_in_reports: OnceLock::new(),
@@ -1987,9 +1993,13 @@ impl ConversationService {
             }
         };
         let selected_model = configured.provider.identity();
+        // A conversation in a channel is the channel owner's, a group's
+        // included, so everyone who can use the channel reaches it.
         let proposed = Conversation::new(
             id.clone(),
-            caller.owner(),
+            channel
+                .as_ref()
+                .map_or_else(|| caller.owner(), |channel| channel.owner().clone()),
             caller.surface_id.clone(),
             caller.action_id.clone(),
             requested_at_ms,
@@ -1998,7 +2008,8 @@ impl ConversationService {
                 .map_err(|_| ConversationError::InvalidInput)?,
             approval_mode,
         )
-        .map_err(|_| ConversationError::InvalidInput)?;
+        .map_err(|_| ConversationError::InvalidInput)?
+        .with_creator(caller.principal_id.clone());
         // Past the cap, an idle agent is let go to make room; only when
         // every live agent is at work is the creation refused.
         let place = loop {
@@ -2058,6 +2069,14 @@ impl ConversationService {
         {
             return Err(ConversationError::Metadata);
         }
+        let followed = if outcome.disposition == super::ConversationCreationDisposition::Created {
+            service
+                .follow_channel_owner(&caller, outcome.conversation.clone(), channel.as_ref())
+                .await?
+        } else {
+            outcome.conversation.clone()
+        };
+        let record = &followed;
         service.reconcile_creation_audit(record).await?;
         if outcome.disposition == super::ConversationCreationDisposition::Existing
             && caller.action_id != record.creation_action()
@@ -2154,7 +2173,7 @@ impl ConversationService {
                 after: super::ConversationOwnershipState::Owned,
                 cause: super::ConversationCreationCause::CallerRequested,
                 initiator_principal_id: record
-                    .owner_person()
+                    .creator()
                     .ok_or(ConversationError::Metadata)?
                     .clone(),
                 initiator_surface_id: record.creator_surface().to_owned(),
@@ -2523,7 +2542,7 @@ impl ConversationService {
                                 EnvironmentRef::Here => workspace.clone().map(BackgroundTarget::Local),
                                 _ => None,
                             };
-                            if let (Some(attachments), Some(_), Some(delivery), Some(person)) = (&service.inner.attachments, &opening.hold, &service.inner.input_files, record.owner_person()) {
+                            if let (Some(attachments), Some(_), Some(delivery), Some(person)) = (&service.inner.attachments, &opening.hold, &service.inner.input_files, record.creator()) {
                                 if let Some(workspace) = workspace {
                                     let local = matches!(opening.terms.environment, nessa_sdk::domain::agent_execution::leases::EnvironmentRef::Here).then(|| delivery.local.clone());
                                     opening.fence.set_input_files(Arc::new(super::ConversationInputFiles::new(
@@ -5289,17 +5308,38 @@ impl ConversationService {
     ) -> Result<(ConversationList, Option<CatalogueHead>), ConversationError> {
         let _admission = self.admit().await?;
         caller.actor()?;
+        // An owner's own surface also lists what each group they are in
+        // owns; a paired reader lists only its binding owner's.
+        let own = Owner::person(caller.organization_id.clone(), owner.clone());
+        let owners = match reader {
+            Reader::Owner => self.reached_owners(&caller, own)?,
+            _ => vec![own],
+        };
         // One past the bound, so the list can say whether it left any out.
-        let listed = self
-            .inner
-            .listing
-            .list(
-                &Owner::person(caller.organization_id.clone(), owner.clone()),
-                archived,
-                MAX_LISTED_CONVERSATIONS + 1,
-                reader,
-            )
-            .await?;
+        let mut listed = super::ports::ListedConversations::default();
+        for owner in &owners {
+            let part = self
+                .inner
+                .listing
+                .list(owner, archived, MAX_LISTED_CONVERSATIONS + 1, reader)
+                .await?;
+            listed.head = listed.head.or(part.head);
+            listed.unreadable += part.unreadable;
+            listed.conversations.extend(part.conversations);
+        }
+        listed.conversations.sort_by(|left, right| {
+            right
+                .summary
+                .updated_at_ms()
+                .cmp(&left.summary.updated_at_ms())
+                .then_with(|| {
+                    left.conversation
+                        .id()
+                        .to_string()
+                        .cmp(&right.conversation.id().to_string())
+                })
+        });
+        listed.conversations.truncate(MAX_LISTED_CONVERSATIONS + 1);
         let complete =
             listed.unreadable == 0 && listed.conversations.len() <= MAX_LISTED_CONVERSATIONS;
         let head = if matches!(reader, Reader::PairedDevice { .. }) {
@@ -5320,7 +5360,13 @@ impl ConversationService {
         let channels = self.listed_channels(listed_ids(&owned)).await?;
         Ok((
             ConversationList {
-                conversations: list_entries(&owned, &running, &channels, reader),
+                conversations: list_entries(
+                    &owned,
+                    &running,
+                    &channels,
+                    reader,
+                    &caller.principal_id,
+                ),
                 complete,
             },
             head,
@@ -5388,7 +5434,7 @@ impl ConversationService {
         let running = self.running_ids(&owned).await;
         let channels = self.listed_channels(listed_ids(&owned)).await?;
         Ok(ConversationObservation {
-            conversations: list_entries(&owned, &running, &channels, reader),
+            conversations: list_entries(&owned, &running, &channels, reader, &caller.principal_id),
             complete,
             cursor: cursor.map(|cursor| ConversationObservationCursor {
                 incarnation: cursor.incarnation,
@@ -8382,6 +8428,7 @@ fn list_entries(
     turns: &HashMap<ConversationId, LiveTurn>,
     channels: &HashMap<ConversationId, crate::domain::ChannelId>,
     reader: &Reader,
+    viewer: &PrincipalId,
 ) -> Vec<ConversationListEntry> {
     // An agent asks its owner: a device a conversation is shared with sees
     // the conversation, not the question
@@ -8394,6 +8441,14 @@ fn list_entries(
                 .get(listed.conversation.id())
                 .cloned()
                 .unwrap_or_default();
+            // In a group's conversation, a question is for the person who
+            // started the turn that asked it, not for every member.
+            let group = listed.conversation.owner_person().is_none();
+            let questions =
+                owners && (!group || turn.initiator.as_deref() == Some(viewer.as_str()));
+            let ask = listed.summary.ask().filter(|ask| {
+                owners && (!group || ask.asked_of.as_deref() == Some(viewer.as_str()))
+            });
             ConversationListEntry {
                 conversation_id: listed.conversation.id().to_string(),
                 title: listed
@@ -8409,12 +8464,16 @@ fn list_entries(
                 running: turn.running,
                 running_since_ms: turn.running.then_some(turn.since_ms).flatten(),
                 plan: turn.plan,
-                questions: if owners { turn.questions } else { Vec::new() },
+                questions: if questions {
+                    turn.questions
+                } else {
+                    Vec::new()
+                },
                 archived: listed.summary.archived(),
                 channel_id: channels
                     .get(listed.conversation.id())
                     .map(|channel| channel.as_str().to_owned()),
-                ask: owners.then(|| listed.summary.ask().cloned()).flatten(),
+                ask: ask.cloned(),
             }
         })
         .collect()
@@ -8429,6 +8488,8 @@ struct LiveTurn {
     since_ms: Option<u64>,
     plan: Option<ListedPlan>,
     questions: Vec<ConversationQuestionEntry>,
+    /// Who started that turn: whom its questions are for.
+    initiator: Option<String>,
 }
 
 fn live_turn(snapshot: &SessionSnapshot) -> LiveTurn {
@@ -8458,6 +8519,7 @@ fn live_turn(snapshot: &SessionSnapshot) -> LiveTurn {
         since_ms: running_edge.and_then(|edge| edge.at_ms),
         plan,
         questions: Vec::new(),
+        initiator: Some(turn.actor.principal_id().to_owned()),
     }
 }
 

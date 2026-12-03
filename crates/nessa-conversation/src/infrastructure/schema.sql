@@ -25,14 +25,16 @@ CREATE TABLE catalogue_owners (
     PRIMARY KEY (organization_id, owner_kind, owner_id)
 ) STRICT;
 
--- Who owns a conversation, and which agent it runs on. Written once; a
--- settled model change or agent switch changes its agent and model.
+-- Who owns a conversation, who made it, and which agent it runs on. A
+-- settled model change or agent switch changes its agent and model; an
+-- owner transfer changes its owner.
 CREATE TABLE conversations (
     id TEXT PRIMARY KEY NOT NULL,
     organization_id TEXT NOT NULL,
     owner_kind TEXT NOT NULL CHECK (owner_kind IN ('person', 'group')),
     owner_id TEXT NOT NULL,
     creator_surface TEXT NOT NULL,
+    creator_id TEXT NOT NULL,
     creation_action TEXT NOT NULL,
     creation_requested_at_ms INTEGER NOT NULL,
     agent TEXT NOT NULL,
@@ -225,4 +227,25 @@ CREATE TABLE token_usage (
 ) STRICT, WITHOUT ROWID;
 CREATE INDEX token_usage_by_owner ON token_usage (organization_id, owner_kind, owner_id, at_ms);
 
-PRAGMA user_version = 15;
+-- Each move of a conversation to another owner (`owner.transfer`): the
+-- owner it left and the one it joined, who asked, through which surface and
+-- action, when, and the head the move gave the owner it left. The departure
+-- is a change of that owner's catalogue like any other, so its head is the
+-- latest of its conversations' revisions and its departures. Rows outlive
+-- their conversation, like the conversation rows themselves.
+CREATE TABLE owner_transfers (
+    conversation_id TEXT NOT NULL,
+    organization_id TEXT NOT NULL,
+    from_kind TEXT NOT NULL CHECK (from_kind IN ('person', 'group')),
+    from_id TEXT NOT NULL,
+    to_kind TEXT NOT NULL CHECK (to_kind IN ('person', 'group')),
+    to_id TEXT NOT NULL,
+    initiator_id TEXT NOT NULL,
+    surface TEXT NOT NULL,
+    action TEXT NOT NULL,
+    at_ms INTEGER NOT NULL CHECK (at_ms >= 0),
+    departure_revision INTEGER NOT NULL CHECK (departure_revision > 0),
+    PRIMARY KEY (organization_id, from_kind, from_id, departure_revision)
+) STRICT, WITHOUT ROWID;
+
+PRAGMA user_version = 16;

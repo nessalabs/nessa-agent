@@ -1,8 +1,8 @@
 use super::linked_work::{LinkedError, LinkedRead, LinkedWorkReads, Refresh};
 use super::ports::{
-    Appender, CommitRefusal, Decided, DecisionRecord, GithubReadFacts, GithubReader, IssueCursor,
-    IssueFilter, IssuePage, IssuePolicyEvaluator, IssueStore, NewIssue, NumberPage, Opening,
-    PolicyAnswer, PolicyUnavailable, ProjectCount, StoreError, ThreadAction, ThreadFacts,
+    Appender, BoardFacts, CommitRefusal, Decided, DecisionRecord, GithubReadFacts, GithubReader,
+    IssueCursor, IssueFilter, IssuePage, IssuePolicyEvaluator, IssueStore, NewIssue, NumberPage,
+    Opening, PolicyAnswer, PolicyUnavailable, ProjectCount, StoreError, ThreadAction, ThreadFacts,
     WallClock,
 };
 use super::sync::IssueSources;
@@ -12,7 +12,7 @@ use crate::domain::{
     IssueEdit, IssueEvent, IssueId, IssueNumber, IssueRefusal, Labels, LinkedWork, PersonMove,
     Priority, ProjectId, Role, Status, Tally, ThreadId, Title, MAX_LINKED_ISSUES,
 };
-use nessa_auth::domain::Owner;
+use nessa_auth::domain::{OrganizationId, Owner, PrincipalId};
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, PoisonError, Weak};
 use tokio::sync::Notify;
@@ -204,6 +204,28 @@ impl IssuesService {
 
     pub fn linked(&self) -> Option<&Arc<LinkedWorkReads>> {
         self.linked.as_ref()
+    }
+
+    /// Whether `principal` may use `owner`'s issues now: their own, or a
+    /// group's in their closure, read now.
+    ///
+    /// # Errors
+    /// `PolicyUnavailable` when the policy, or the closure it reads, cannot
+    /// answer.
+    pub fn admits_board(
+        &self,
+        organization: &OrganizationId,
+        principal: &PrincipalId,
+        owner: &Owner,
+    ) -> Result<bool, PolicyUnavailable> {
+        Ok(matches!(
+            self.policy.use_board(BoardFacts {
+                organization: organization.clone(),
+                principal: principal.clone(),
+                owner: owner.clone(),
+            })?,
+            PolicyAnswer::Permit { .. }
+        ))
     }
 
     pub async fn read_github(

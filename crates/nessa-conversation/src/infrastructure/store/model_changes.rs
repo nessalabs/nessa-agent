@@ -277,7 +277,7 @@ pub(super) fn finish<'a>(
             let Some(ConversationModelApplication::Applied(selection)) = &request.application else {
                 return Err(ConversationError::ModelChangeUncertain);
             };
-            let revision = next_revision(&transaction, &current, false)?;
+            let revision = next_revision(&transaction, current.owner(), false)?;
             let update = "UPDATE conversations SET model=?1,approval_mode=?2,change_revision=?3 WHERE id=?4 AND model=?5 AND approval_mode=?6";
             transaction.execute(update, params![selection.model.as_str(), selection.approval_mode.as_str(), revision, id.to_string(), request.prior_model.as_str(), request.prior_approval_mode.as_str()]).map_err(failed)?;
         }

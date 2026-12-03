@@ -466,8 +466,13 @@ pub(super) async fn product_state(
     let telemetry = super::telemetry::start(&settings.telemetry)?;
     // Who may locate, act on, read and share a conversation, decided once
     // for every command, passive read and share change (ADR 803 step 3).
-    let access_policy: Arc<dyn ConversationAccessPolicyEvaluator> =
-        Arc::new(CedarConversationAccessPolicy::new().map_err(RunError::Agent)?);
+    // Work a group owns is reached through the registry's closure, read for
+    // every question about it.
+    let access_policy: Arc<dyn ConversationAccessPolicyEvaluator> = Arc::new(
+        CedarConversationAccessPolicy::new()
+            .map_err(RunError::Agent)?
+            .with_groups(live_closure(&store)),
+    );
     // Voice calls, with their key in the same vault.
     let voice = super::voice::compose(namespace, vault.vault.clone());
     let apps = super::installed_apps::compose(namespace);
@@ -497,7 +502,17 @@ pub(super) async fn product_state(
     let issue_source = None;
     #[cfg(not(unix))]
     let linked_work = None;
-    let issues = super::issues::compose(namespace, issue_source, linked_work);
+    let issues = super::issues::compose(namespace, issue_source, linked_work, live_closure(&store));
+    // Every store that can hold work a group owns, asked before a group is
+    // deleted.
+    let mut group_resources: Vec<Arc<dyn nessa_auth::application::group_admin::GroupResources>> =
+        issues
+            .iter()
+            .map(|issues| {
+                issues.store.clone()
+                    as Arc<dyn nessa_auth::application::group_admin::GroupResources>
+            })
+            .collect();
     let (conversations, agent_probe, warm_ups, mcp) = match (&settings.agents, receivers.clone()) {
         (Some(agents), Some(receivers)) => {
             let mut built = conversations(
@@ -539,6 +554,9 @@ pub(super) async fn product_state(
                 .service
                 .bind_fence_capture(inventory.clone() as Arc<dyn FenceCapture>);
             built.service.bind_credential_devices(store.clone());
+            built.service.bind_group_closure(live_closure(&store));
+            group_resources.push(built.metadata.clone());
+            group_resources.push(built.channels.clone());
             // How much an installed app keeps and runs is decided where its
             // work takes effect, by its own credential's policy.
             built.service.bind_principal_admission(Arc::new(
@@ -613,6 +631,7 @@ pub(super) async fn product_state(
     .await?;
     let caller_kinds = store.clone();
     let groups = store.clone();
+    let group_admission = store.clone();
     let catalogue_owner = store
         .catalogue_owner()
         .ok()
@@ -648,7 +667,7 @@ pub(super) async fn product_state(
     .with_caller_kinds(caller_kinds)
     .with_windows(admin.clone())
     .with_admin(admin)
-    .with_groups(groups)
+    .with_groups(groups, group_resources, group_admission)
     .with_fence_capture(inventory)
     .with_settings(settings.session()?)
     .with_limits(limits)
@@ -927,6 +946,8 @@ fn launch_files(
 /// Everything building the conversation stack settled.
 struct BuiltConversations {
     service: ConversationService,
+    /// The channel store, which can own work: asked before a group is deleted.
+    channels: Arc<LocalChannelStore>,
     record_reader: Arc<NessaRecordReadSource>,
     catalogue_reader: Arc<NessaCatalogueReadSource>,
     record_watches: Arc<dyn WatchRecords>,
@@ -1771,7 +1792,7 @@ async fn conversations(
         channel_file.clone(),
         Arc::new(nessa_changes::infrastructure::SchemaGuideShape::new()),
     )));
-    service.bind_reply_styles(channel_file);
+    service.bind_reply_styles(channel_file.clone());
     // Channels and which conversation is in which; a channel with no chosen
     // folder works in `<data>/channels/<id>`.
     service.bind_channels(
@@ -1925,6 +1946,7 @@ async fn conversations(
     }
     Ok(BuiltConversations {
         service,
+        channels: channel_file,
         receivers,
         share_grants: metadata.clone(),
         metadata,
@@ -2173,5 +2195,33 @@ fn boat_app() -> BoatApp {
             tracing::error!(%error, "NESSA_BOAT_APP could not be read; using the released one");
             BoatApp::released()
         }
+    }
+}
+
+/// The registry's group closures for a holder that can outlive the gateway's
+/// own routes, such as a policy a background task keeps: it reads the
+/// registry while the gateway holds it, and answers `Unavailable` once the
+/// gateway has let it go, so the registry's file lock goes with the gateway.
+fn live_closure(
+    store: &Arc<LocalCredentialStore>,
+) -> Arc<dyn nessa_auth::application::group_admin::GroupClosureReader> {
+    Arc::new(LiveClosure(Arc::downgrade(store)))
+}
+
+struct LiveClosure(std::sync::Weak<LocalCredentialStore>);
+
+impl nessa_auth::application::group_admin::GroupClosureReader for LiveClosure {
+    fn closure(
+        &self,
+        organization: &OrganizationId,
+        principal: &nessa_auth::domain::PrincipalId,
+    ) -> Result<
+        nessa_auth::application::group_admin::GroupClosure,
+        nessa_auth::application::ports::AccessError,
+    > {
+        self.0
+            .upgrade()
+            .ok_or(nessa_auth::application::ports::AccessError::Unavailable)?
+            .closure(organization, principal)
     }
 }

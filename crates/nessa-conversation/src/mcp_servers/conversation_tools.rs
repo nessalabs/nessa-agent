@@ -1179,7 +1179,7 @@ async fn run(
                 .map_err(code)?;
             let id = ask.ask_id.clone();
             service
-                .ask_owner(source.conversation(), ask)
+                .ask_owner(source.conversation(), &source.caller().principal_id, ask)
                 .await
                 .map_err(code)?;
             Ok(json!({
@@ -1206,7 +1206,13 @@ async fn run(
                 .await
                 .map_err(code)?;
             match service
-                .request_access(source.conversation(), access, ask_id.clone(), reason)
+                .request_access(
+                    source.conversation(),
+                    &source.caller().principal_id,
+                    access,
+                    ask_id.clone(),
+                    reason,
+                )
                 .await
                 .map_err(code)?
             {

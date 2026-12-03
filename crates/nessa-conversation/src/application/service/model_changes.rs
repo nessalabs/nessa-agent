@@ -780,7 +780,9 @@ fn pending_model_for(
 ) -> Result<(), ConversationError> {
     if request.conversation_id != *id
         || request.organization_id != *record.organization()
-        || record.owner_person() != Some(&request.initiator_principal_id)
+        || record
+            .owner_person()
+            .is_some_and(|owner| owner != &request.initiator_principal_id)
         || request.prior_model != *record.model()
         || request.prior_approval_mode != record.approval_mode()
         || request.prior_identity.model_id() != request.prior_model.as_str()

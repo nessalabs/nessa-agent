@@ -22,6 +22,9 @@ pub enum ConversationRefusal {
 pub struct Conversation {
     id: ConversationId,
     owner: Owner,
+    /// The person who made it, when that is not its owner: set for work a
+    /// group owns.
+    creator: Option<PrincipalId>,
     creator_surface: String,
     creation_action: String,
     creation_requested_at_ms: u64,
@@ -35,6 +38,28 @@ pub struct Conversation {
 impl Conversation {
     /// Maximum UTF-8 bytes in each persisted creator surface/action field.
     pub const MAX_CREATOR_CONTEXT_BYTES: usize = 256;
+
+    /// Record `creator` as the person who made this conversation. A person
+    /// owner who made it is kept as the owner alone, so a conversation reads
+    /// back equal to the one that was saved.
+    #[must_use]
+    pub fn with_creator(mut self, creator: PrincipalId) -> Self {
+        self.creator = (self.owner_person() != Some(&creator)).then_some(creator);
+        self
+    }
+
+    /// This conversation under `to`, its creator kept: what an owner transfer
+    /// writes.
+    #[must_use]
+    pub fn transferred_to(mut self, to: Owner) -> Self {
+        let creator = self.creator().cloned();
+        self.owner = to;
+        self.creator = None;
+        match creator {
+            Some(creator) => self.with_creator(creator),
+            None => self,
+        }
+    }
 
     /// Bind this conversation to an explicit owning app namespace.
     pub fn with_app_namespace(mut self, app_namespace: AppNamespace) -> Self {
@@ -115,6 +140,7 @@ impl Conversation {
         Ok(Self {
             id,
             owner,
+            creator: None,
             creator_surface,
             creation_action,
             creation_requested_at_ms,
@@ -137,8 +163,9 @@ impl Conversation {
     ///
     /// # Errors
     /// A tombstone that cannot be this conversation's is refused rather than
-    /// attached: one naming anybody but the owner, in its organization, as
-    /// deleting it, or dated before the conversation was created
+    /// attached: one naming anybody but a person owner, or outside its
+    /// organization, as deleting it (any member may delete a group's work,
+    /// as the policy decides), or dated before the conversation was created
     /// (`a_restored_tombstone_that_contradicts_itself_or_its_conversation_is_refused`).
     pub fn deleted(self, deletion: ConversationDeletion) -> Result<Self, DeletionContradiction> {
         let deletion = match &self.deletion {
@@ -146,7 +173,9 @@ impl Conversation {
             None => deletion,
         };
         if deletion.organization() != self.owner.organization()
-            || self.owner.subject().as_person() != Some(deletion.initiator())
+            || self
+                .owner_person()
+                .is_some_and(|owner| owner != deletion.initiator())
         {
             return Err(DeletionContradiction::InitiatorNotOwner);
         }
@@ -200,6 +229,11 @@ impl Conversation {
     /// A conversation a group owns has none.
     pub fn owner_person(&self) -> Option<&PrincipalId> {
         self.owner.subject().as_person()
+    }
+    /// The person who made it: its recorded creator, else its owner while
+    /// the owner is a person.
+    pub fn creator(&self) -> Option<&PrincipalId> {
+        self.creator.as_ref().or_else(|| self.owner_person())
     }
     pub fn creator_surface(&self) -> &str {
         &self.creator_surface

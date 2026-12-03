@@ -1691,6 +1691,11 @@ it("keeps an agent's ask on its row, and refuses one past the schema's bounds", 
   expect((await listing({ ...summary, ask: access }).list()).conversations).toEqual([
     { ...summary, ask: access },
   ])
+  // In a group's conversation the ask names the person it is for.
+  const forOne = { ...ask, askedOf: "person-b" }
+  expect((await listing({ ...summary, ask: forOne }).list()).conversations).toEqual([
+    { ...summary, ask: forOne },
+  ])
 
   const detailed = {
     ...ask,
