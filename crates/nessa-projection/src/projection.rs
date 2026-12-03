@@ -943,9 +943,11 @@ impl Projection {
                     u32::try_from(published.len()).unwrap_or(u32::MAX)
                 }),
                 notes: snapshot.map_or_else(Vec::new, |snapshot| {
-                    snapshot.notes[snapshot.notes.len().saturating_sub(MAX_VIEW_NOTES)..]
+                    let shown = snapshot.notes.len().saturating_sub(MAX_VIEW_NOTES);
+                    snapshot.notes[shown..]
                         .iter()
-                        .map(|note| records::note(snapshot, note))
+                        .zip(&snapshot.note_states()[shown..])
+                        .map(|(note, state)| records::note(note, state))
                         .collect()
                 }),
                 handoffs: snapshot.map_or_else(Vec::new, |snapshot| {

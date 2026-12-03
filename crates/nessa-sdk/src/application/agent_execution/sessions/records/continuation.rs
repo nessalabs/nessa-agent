@@ -4,7 +4,7 @@ use crate::application::agent_execution::sessions::{
     queue_validation::QueueReplay,
     retained,
     validation::{self, InvocationContinuation},
-    SessionChange, SessionSnapshot, StorageError,
+    InvocationRecord, SessionChange, SessionSnapshot, StorageError,
 };
 use crate::domain::agent_execution::executions::{ExecutionId, InvocationHistory};
 use std::{collections::HashMap, mem::size_of};
@@ -101,6 +101,15 @@ impl Continuation {
                     .fold(0usize, usize::saturating_add),
             );
         Ok(continuation)
+    }
+}
+
+impl Continuation {
+    /// The invocation saved as `id` and its index in admission order, found
+    /// through [`Self::positions`] rather than a walk of the history.
+    pub(crate) fn invocation(&self, id: &ExecutionId) -> Option<(usize, &InvocationRecord)> {
+        let index = *self.positions.get(id)?;
+        Some((index, self.snapshot.as_ref()?.invocations.get(index)?))
     }
 }
 

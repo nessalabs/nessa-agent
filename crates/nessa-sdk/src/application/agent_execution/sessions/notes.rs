@@ -462,7 +462,8 @@ pub(super) fn admit(
         && snapshot
             .notes
             .iter()
-            .filter(|note| snapshot.note_state(note) == NoteState::Pending && !note.overdue(now_ms))
+            .zip(snapshot.note_states())
+            .filter(|(note, state)| *state == NoteState::Pending && !note.overdue(now_ms))
             .count()
             >= NoteRecord::MAX_PENDING
     {
@@ -514,8 +515,8 @@ pub(super) fn select(
     now_ms: u64,
 ) -> NoteSelection {
     let mut selection = NoteSelection::default();
-    for note in &snapshot.notes {
-        if snapshot.note_state(note) != NoteState::Pending {
+    for (note, state) in snapshot.notes.iter().zip(snapshot.note_states()) {
+        if state != NoteState::Pending {
             continue;
         }
         let reason = if note.overdue(now_ms) {
@@ -586,6 +587,10 @@ pub(super) fn admit_taken(
     if taken.len() > NoteRecord::MAX_PER_TURN {
         return Err(corrupt("a turn takes more notes than it may"));
     }
+    if taken.is_empty() {
+        return Ok(());
+    }
+    let states = snapshot.note_states();
     for (index, id) in taken.iter().enumerate() {
         if taken[..index].contains(id) {
             return Err(corrupt("a turn names one note twice"));
@@ -593,8 +598,8 @@ pub(super) fn admit_taken(
         let pending = snapshot
             .notes
             .iter()
-            .find(|note| &note.id == id)
-            .is_some_and(|note| snapshot.note_state(note) == NoteState::Pending);
+            .position(|note| &note.id == id)
+            .is_some_and(|at| states[at] == NoteState::Pending);
         if !pending {
             return Err(corrupt("a turn takes a note that is not pending"));
         }

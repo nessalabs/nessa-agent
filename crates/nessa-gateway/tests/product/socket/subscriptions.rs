@@ -1965,8 +1965,8 @@ async fn a_change_the_incomplete_list_leaves_out_is_still_sent() {
 }
 
 /// Not a row: the gate's measurement (ADR 0009, "Expected-workload
-/// performance"). The largest realistic fixture: a conversation as long as a
-/// session may grow, of the two-kilobyte messages
+/// performance"). A large realistic fixture: a conversation of a thousand
+/// turns, of the two-kilobyte messages
 /// `docs/design/bounded-terminal-discovery.md` calls realistic. Then a
 /// subscriber follows it while `LIVE_TURNS` more turns run, and each turn's
 /// latency is the time from its last commit (seen on a record watch of the
@@ -1977,8 +1977,6 @@ async fn a_change_the_incomplete_list_leaves_out_is_still_sent() {
 async fn measure_commit_to_frame_latency_on_the_largest_realistic_fixture() {
     use nessa_sdk::application::agent_execution::executions::ExecutionUpdate;
     use nessa_sdk::domain::agent_execution::executions::MessageChunk;
-    // A session holds at most 1,024 turns (`SessionSnapshot::MAX_INVOCATIONS`):
-    // this history and the live turns after it come to 1,020 of them.
     const HISTORY_TURNS: usize = 990;
     const LIVE_TURNS: usize = 30;
     let answer = "an answer of about two kilobytes ".repeat(62);

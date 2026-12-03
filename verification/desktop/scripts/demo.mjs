@@ -34,7 +34,7 @@ serves. Everything lives in a temporary folder that goes when it stops.
     .join("\n                       ")}
                        Default medium.
   --seed <n>           The plan's seed (default 1). The same seed gives the same demo.
-  --long-turns <n>     Turns in the long chat, 0 to 1024 (a chat holds at most 1024).
+  --long-turns <n>     Turns in the long chat, 0 or more.
   --projects <n>       Projects (channels).
   --chats <n>          Chats in each project.
   --chat-turns <n>     Most turns in each ordinary chat.
