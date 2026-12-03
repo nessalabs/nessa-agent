@@ -2039,8 +2039,8 @@ impl nessa_auth::application::credential_admin::WindowCredentials for LocalAdmin
                 store.issue_window(
                     request.credential_id,
                     &request.minter_credential_id,
-                    request.issued_at,
-                    request.expires_at,
+                    &SystemClock,
+                    request.lifetime_seconds,
                 )
             })
             .await

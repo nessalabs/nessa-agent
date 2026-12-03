@@ -253,8 +253,6 @@ pub enum IssuePath {
     SurfaceProvision,
     /// The local operator replaces the owner credential offline.
     OwnerRecovery,
-    /// A browser's claimed login code adds a credential to the principal the
-    /// desktop window lists chats as. It only adds, never rotating.
     Window,
     /// A credential already in the registry, checked again when it is read.
     StoredOnLoad,

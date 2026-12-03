@@ -3,7 +3,6 @@ use sha2::{Digest, Sha256};
 /// How long a login code waits to be claimed, in seconds.
 pub const LOGIN_CODE_SECONDS: u64 = 120;
 
-/// How long a browser window's credential lives, in seconds.
 pub const WINDOW_CREDENTIAL_SECONDS: u64 = 30 * 24 * 60 * 60;
 
 /// The grants `nessa auth token` issues a pasted-token browser.
@@ -33,9 +32,6 @@ impl LoginCode {
     }
 }
 
-/// What a claimed code issues: the window credential's id, chosen when the
-/// code is minted, and the credential of the session that minted it, which
-/// must still be live when the code is claimed.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct LoginGrant {
     pub credential_id: String,

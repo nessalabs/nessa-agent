@@ -101,15 +101,12 @@ export default async function webLoginStep(run, step, failures) {
     failures.push("the served window at localhost was not sent to 127.0.0.1")
   const browser = run.page.context().browser()
   const viewport = run.page.viewportSize()
-  // The same platform as the desktop window, so its shortcuts apply.
   const userAgent = await run.page.evaluate(() => navigator.userAgent)
   const contexts = []
   try {
     contexts.push(await browser.newContext({ viewport, userAgent }))
     const first = await signIn(run, contexts[0], gateway, failures, "first")
     if (failures.length) return
-    // The browser is the desktop window, so it opens where that window was:
-    // a new chat starts from Home, as it does there.
     const text = prompt(run, STRESS.reply, step, " web")
     await first.page.keyboard.press(keys.newSession)
     const home = first.page.locator(`${css.focusedPane} ${css.paneHome}`)

@@ -269,8 +269,6 @@ pub struct MachineRoutes {
 #[derive(Clone, Default)]
 pub struct AccountRoutes {
     pub admin: Option<Arc<dyn CredentialAdmin>>,
-    /// Issues a claimed login code's window credential. `None` refuses every
-    /// claim.
     pub windows: Option<Arc<dyn nessa_auth::application::credential_admin::WindowCredentials>>,
     pub webhooks: Option<Arc<WebhookRuntime>>,
     /// The GitHub sign-in (`github.*`). `None` — no agents run here —
@@ -486,7 +484,6 @@ impl ProductRouteState {
         self
     }
 
-    /// Register the authority that issues browser windows' credentials.
     pub fn with_windows(
         mut self,
         windows: Arc<dyn nessa_auth::application::credential_admin::WindowCredentials>,

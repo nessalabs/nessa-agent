@@ -15,8 +15,8 @@ use crate::{
         credential_admin::{
             AuthRevisionSource, CredentialAdmin, CredentialAdminError, CredentialIssuePurpose,
             CredentialTransitionReader, IssueCredentialOutcome, IssueCredentialRequest,
-            IssueWindowRequest, ListCredentialsRequest, ListTransitionsRequest,
-            RevokeCredentialOutcome, RevokeCredentialRequest, WindowCredentials,
+            ListCredentialsRequest, ListTransitionsRequest, RevokeCredentialOutcome,
+            RevokeCredentialRequest,
         },
         credential_registry::{
             CredentialRegistryFault, CredentialRegistryStorageRole, JsonFaultCategory,
@@ -318,8 +318,6 @@ impl Drop for RegistryLock {
 /// The principal the desktop window signs in as: the owner's own surface.
 pub(crate) const PANEL_PRINCIPAL: &str = "surface:nessa-panel";
 
-/// What else an issue commits beside the credential, checked under the same
-/// write lock.
 enum IssueAdmission<'a> {
     Plain,
     App(AppIssueCommit<'a>),
@@ -692,6 +690,13 @@ impl LocalCredentialStore {
         let fingerprint = issue_fingerprint(&request, app.as_ref().map(|app| &app.scope))?;
         let mut slot = self.slot()?;
         let current = slot.as_ref().ok_or(LocalStoreError::NotInitialized)?;
+        if let Some(window) = &window {
+            let now = window.clock.unix_seconds();
+            request.issued_at = now;
+            request.expires_at = window
+                .lifetime_seconds
+                .map(|lifetime| now.saturating_add(lifetime));
+        }
         if let Some(app) = &app {
             let now = app.clock.unix_seconds();
             if current.revision != app.observed_revision
@@ -1486,23 +1491,6 @@ impl CredentialAdmin for LocalCredentialStore {
     }
 }
 
-impl WindowCredentials for LocalCredentialStore {
-    fn issue_window<'a>(
-        &'a self,
-        request: IssueWindowRequest,
-    ) -> PortFuture<'a, IssueCredentialOutcome, CredentialAdminError> {
-        Box::pin(async move {
-            self.issue_window(
-                request.credential_id,
-                &request.minter_credential_id,
-                request.issued_at,
-                request.expires_at,
-            )
-            .map_err(CredentialAdminError::from)
-        })
-    }
-}
-
 impl CredentialTransitionReader for LocalCredentialStore {
     fn list_transitions<'a>(
         &'a self,
@@ -2036,9 +2024,6 @@ fn validate_registry(
         validate_metadata(&credential.metadata).map_err(|_| {
             CredentialRegistryFault::InvalidState(RegistryInvariant::CredentialMetadata)
         })?;
-        // A window acts as the catalogue owner only while it is live:
-        // provisioning the panel ends every window in the commit that changes
-        // who that is.
         if credential.metadata.revoked_at.is_none()
             && matches!(
                 original_issuance

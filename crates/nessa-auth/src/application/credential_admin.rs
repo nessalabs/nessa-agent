@@ -144,21 +144,13 @@ pub trait CredentialAdmin: Send + Sync {
     ) -> PortFuture<'a, RevokeCredentialOutcome, CredentialAdminError>;
 }
 
-/// A browser window's credential, asked for when a login code is claimed
-/// (`docs/state/services/host/startup/browser-window-credential.md`).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct IssueWindowRequest {
-    /// Server-selected credential id, also the issue's idempotency key.
     pub credential_id: String,
-    /// The credential of the session that minted the code; the issue is
-    /// refused with `NotFound` unless it is still live.
     pub minter_credential_id: String,
-    pub issued_at: u64,
-    pub expires_at: Option<u64>,
+    pub lifetime_seconds: Option<u64>,
 }
 
-/// Issues a window credential to the principal the desktop window lists
-/// chats as. The authority, not the caller, chooses the principal and grants.
 pub trait WindowCredentials: Send + Sync {
     fn issue_window<'a>(
         &'a self,

@@ -1,8 +1,17 @@
 use super::tests::{bootstrap, open_store, open_store_with_config};
 use super::*;
+use crate::application::ports::Clock;
 use std::fs;
 
 const PANEL_GRANTS: [&str; 3] = ["server.read", "conversation.write", "credential.manage"];
+
+struct At(u64);
+
+impl Clock for At {
+    fn unix_milliseconds(&self) -> u64 {
+        self.0 * 1000
+    }
+}
 
 fn owner_store(root: &Path) -> LocalCredentialStore {
     let store = open_store(root.join("auth/credentials.v1.json")).unwrap();
@@ -61,12 +70,12 @@ fn a_window_joins_the_panel_with_its_grants_and_ends_nothing() {
     provision_panel(&store, "panel-one", 110);
     let first = issued(
         store
-            .issue_window("window-one".into(), "owner-credential", 120, Some(500))
+            .issue_window("window-one".into(), "owner-credential", &At(120), Some(380))
             .unwrap(),
     );
     let second = issued(
         store
-            .issue_window("window-two".into(), "panel-one", 121, Some(500))
+            .issue_window("window-two".into(), "panel-one", &At(121), Some(379))
             .unwrap(),
     );
     for window in [&first, &second] {
@@ -87,7 +96,7 @@ fn a_host_with_no_panel_gives_the_window_the_owner() {
     let store = owner_store(root.path());
     let window = issued(
         store
-            .issue_window("window-one".into(), "owner-credential", 120, None)
+            .issue_window("window-one".into(), "owner-credential", &At(120), None)
             .unwrap(),
     );
     assert_eq!(window.principal_id, "owner");
@@ -105,7 +114,7 @@ fn a_claim_from_an_ended_or_unknown_minter_issues_nothing() {
     provision_panel(&store, "panel-one", 110);
     issued(
         store
-            .issue_window("window-one".into(), "panel-one", 120, None)
+            .issue_window("window-one".into(), "panel-one", &At(120), None)
             .unwrap(),
     );
     store
@@ -118,13 +127,13 @@ fn a_claim_from_an_ended_or_unknown_minter_issues_nothing() {
         .unwrap();
     for minter in ["window-one", "missing"] {
         assert!(matches!(
-            store.issue_window(format!("from-{minter}"), minter, 122, None),
+            store.issue_window(format!("from-{minter}"), minter, &At(122), None),
             Err(LocalStoreError::NotFound)
         ));
     }
     provision_panel(&store, "panel-two", 123);
     assert!(matches!(
-        store.issue_window("from-old-panel".into(), "panel-one", 124, None),
+        store.issue_window("from-old-panel".into(), "panel-one", &At(124), None),
         Err(LocalStoreError::NotFound)
     ));
 }
@@ -135,7 +144,7 @@ fn a_claim_whose_grant_source_ended_after_it_was_read_issues_nothing() {
     let store = owner_store(root.path());
     provision_panel(&store, "panel-one", 110);
     let request = store
-        .window_request("window-one".into(), "owner-credential", 120, None)
+        .window_request("window-one".into(), "owner-credential", 120)
         .unwrap();
     store
         .revoke_sync(RevokeCredentialRequest {
@@ -146,7 +155,7 @@ fn a_claim_whose_grant_source_ended_after_it_was_read_issues_nothing() {
         })
         .unwrap();
     assert!(matches!(
-        store.commit_window(request, "owner-credential"),
+        store.commit_window(request, "owner-credential", &At(120), None),
         Err(LocalStoreError::Conflict)
     ));
     assert!(!store
@@ -160,13 +169,40 @@ fn a_claim_whose_grant_source_ended_after_it_was_read_issues_nothing() {
 }
 
 #[test]
+fn a_minter_that_expires_while_the_claim_waits_issues_nothing() {
+    let root = tempfile::tempdir().unwrap();
+    let store = owner_store(root.path());
+    issued(
+        store
+            .issue_window("window-one".into(), "owner-credential", &At(110), Some(10))
+            .unwrap(),
+    );
+    let request = store
+        .window_request("window-two".into(), "window-one", 119)
+        .unwrap();
+    assert!(matches!(
+        store.commit_window(request, "window-one", &At(121), Some(10)),
+        Err(LocalStoreError::NotFound)
+    ));
+    let request = store
+        .window_request("window-three".into(), "owner-credential", 119)
+        .unwrap();
+    let window = issued(
+        store
+            .commit_window(request, "owner-credential", &At(125), Some(10))
+            .unwrap(),
+    );
+    assert_eq!((window.issued_at, window.expires_at), (125, Some(135)));
+}
+
+#[test]
 fn provisioning_the_panel_and_recovering_the_owner_end_every_window() {
     let root = tempfile::tempdir().unwrap();
     let store = owner_store(root.path());
     provision_panel(&store, "panel-one", 110);
     issued(
         store
-            .issue_window("window-one".into(), "owner-credential", 120, None)
+            .issue_window("window-one".into(), "owner-credential", &At(120), None)
             .unwrap(),
     );
     store
@@ -184,7 +220,7 @@ fn provisioning_the_panel_and_recovering_the_owner_end_every_window() {
     assert_eq!(metadata(&store, "window-one").revoked_at, Some(122));
     issued(
         store
-            .issue_window("window-two".into(), "panel-two", 123, None)
+            .issue_window("window-two".into(), "panel-two", &At(123), None)
             .unwrap(),
     );
     store
@@ -202,12 +238,17 @@ fn live_windows_are_capped_and_leave_room_for_the_operator() {
     for index in 0..WINDOW_LIMIT {
         issued(
             store
-                .issue_window(format!("window-{index}"), "owner-credential", 120, None)
+                .issue_window(
+                    format!("window-{index}"),
+                    "owner-credential",
+                    &At(120),
+                    None,
+                )
                 .unwrap(),
         );
     }
     assert!(matches!(
-        store.issue_window("one-too-many".into(), "owner-credential", 120, None),
+        store.issue_window("one-too-many".into(), "owner-credential", &At(120), None),
         Err(LocalStoreError::Capacity)
     ));
 
@@ -226,11 +267,11 @@ fn live_windows_are_capped_and_leave_room_for_the_operator() {
     store.bootstrap(request).unwrap();
     issued(
         store
-            .issue_window("window-one".into(), "owner-credential", 120, None)
+            .issue_window("window-one".into(), "owner-credential", &At(120), None)
             .unwrap(),
     );
     assert!(matches!(
-        store.issue_window("window-two".into(), "owner-credential", 121, None),
+        store.issue_window("window-two".into(), "owner-credential", &At(121), None),
         Err(LocalStoreError::Capacity)
     ));
     store
@@ -245,7 +286,7 @@ fn a_live_window_on_another_principal_than_the_catalogue_owner_is_refused_on_loa
     let store = owner_store(root.path());
     issued(
         store
-            .issue_window("window-one".into(), "owner-credential", 120, None)
+            .issue_window("window-one".into(), "owner-credential", &At(120), None)
             .unwrap(),
     );
     drop(store);
@@ -274,9 +315,6 @@ fn a_live_window_on_another_principal_than_the_catalogue_owner_is_refused_on_loa
     ));
 }
 
-/// Replays random sequences of the model's steps
-/// (`BrowserWindowCredential.tla`) against the real store and checks its
-/// rules after each one.
 #[test]
 fn window_steps_in_random_order_follow_the_window_credential_model() {
     struct Seeded(u64);
@@ -318,7 +356,7 @@ fn window_steps_in_random_order_follow_the_window_credential_model() {
                 2 => {
                     if let Some(minter) = code.take() {
                         let id = format!("window-{seed}-{step}");
-                        let answer = store.issue_window(id.clone(), &minter, at, None);
+                        let answer = store.issue_window(id.clone(), &minter, &At(at), None);
                         if live(&minter)
                             && windows.iter().filter(|(id, ..)| live(id)).count() < WINDOW_LIMIT
                         {

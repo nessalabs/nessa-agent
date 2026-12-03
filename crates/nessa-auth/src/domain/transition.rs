@@ -36,8 +36,6 @@ pub enum IssuanceCause {
     SurfaceProvision,
     /// Offline replacement of the owner credential.
     OwnerRecovery,
-    /// A browser claimed a login code and joined the desktop window's
-    /// principal; the local operator's provisioning or recovery ends it.
     WindowIssue,
 }
 

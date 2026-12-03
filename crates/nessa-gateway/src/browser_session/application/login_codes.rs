@@ -85,8 +85,7 @@ impl ClaimLoginCode<'_> {
             .issue_window(IssueWindowRequest {
                 credential_id: grant.credential_id,
                 minter_credential_id: grant.minter_credential_id,
-                issued_at: now,
-                expires_at: Some(now.saturating_add(WINDOW_CREDENTIAL_SECONDS)),
+                lifetime_seconds: Some(WINDOW_CREDENTIAL_SECONDS),
             })
             .await
             .map_err(|error| match error {

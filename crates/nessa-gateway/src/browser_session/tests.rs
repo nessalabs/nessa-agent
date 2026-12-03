@@ -1460,8 +1460,8 @@ impl nessa_auth::application::credential_admin::WindowCredentials for IssuingWin
                 principal_id: "surface:nessa-panel".into(),
                 organization_id: "organization".into(),
                 audience_id: "gateway".into(),
-                issued_at: request.issued_at,
-                expires_at: request.expires_at,
+                issued_at: 0,
+                expires_at: request.lifetime_seconds,
                 revoked_at: None,
                 grants: Vec::new(),
             };
@@ -1546,11 +1546,8 @@ async fn a_login_code_signs_in_only_its_own_page_once_and_mints_the_browser_cred
         assert_eq!(request.credential_id, "browser-1");
         assert_eq!(request.minter_credential_id, "minter");
         assert_eq!(
-            request.expires_at,
-            Some(
-                request.issued_at
-                    + crate::browser_session::domain::value_objects::WINDOW_CREDENTIAL_SECONDS
-            )
+            request.lifetime_seconds,
+            Some(crate::browser_session::domain::value_objects::WINDOW_CREDENTIAL_SECONDS)
         );
     }
     let mut signed_in = ours.clone();
