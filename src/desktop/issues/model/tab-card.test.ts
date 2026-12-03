@@ -5,7 +5,9 @@ const tabs = ["a", "b"] as const
 const fronts = ["lead", "a", "b"] as const
 
 const events: readonly TabCardEvent[] = [
-  ...tabs.flatMap((tab) => fronts.map((front) => ({ kind: "enter", tab, front }) as const)),
+  ...tabs.flatMap((tab) =>
+    fronts.map((front) => ({ kind: "enter", tab, front }) as const),
+  ),
   ...tabs.map((tab) => ({ kind: "elapse", tab }) as const),
   { kind: "leave" },
   { kind: "cool" },
@@ -33,11 +35,14 @@ describe("a browser tab's card", () => {
         const next = stepCard(card, event)
         if (event.kind === "enter" && event.tab === event.front)
           expect(next.kind).toBe("idle")
-        if (event.kind === "select" || event.kind === "leave") expect(next.kind).toBe("idle")
-        if (event.kind === "gone" && next.kind !== "idle") expect(next.tab).not.toBe(event.tab)
+        if (event.kind === "select" || event.kind === "leave")
+          expect(next.kind).toBe("idle")
+        if (event.kind === "gone" && next.kind !== "idle")
+          expect(next.tab).not.toBe(event.tab)
         if (next.kind === "shown" && card.kind !== "shown") {
           const instant = event.kind === "enter" && card.warm
-          const waited = event.kind === "elapse" && card.kind === "wait" && card.tab === next.tab
+          const waited =
+            event.kind === "elapse" && card.kind === "wait" && card.tab === next.tab
           expect(instant || waited).toBe(true)
         }
         if (event.kind === "elapse" && card.kind === "wait" && card.tab !== event.tab)

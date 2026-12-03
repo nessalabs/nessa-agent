@@ -270,13 +270,8 @@ pub async fn preview_pane(
                 // A navigation can finish between reading the URL and querying
                 // the document. Never label the new page with the old site's icon.
                 if json.len() <= 16_384 {
-                    if let Ok((url, png, settled, title, audible)) = serde_json::from_str::<(
-                        String,
-                        Option<String>,
-                        bool,
-                        String,
-                        bool,
-                    )>(&json)
+                    if let Ok((url, png, settled, title, audible)) =
+                        serde_json::from_str::<(String, Option<String>, bool, String, bool)>(&json)
                     {
                         if url == page.url {
                             page.favicon_settled = settled;
@@ -293,11 +288,12 @@ pub async fn preview_pane(
         }
         (Some(page), Some(Pending::Picture(mut picture))) => {
             if let Ok(Some(image)) =
-                tokio::time::timeout(std::time::Duration::from_millis(2_000), picture.recv())
-                    .await
+                tokio::time::timeout(std::time::Duration::from_millis(2_000), picture.recv()).await
             {
                 if image.len() <= PICTURE_LIMIT
-                    && PICTURE_PREFIXES.iter().any(|prefix| image.starts_with(prefix))
+                    && PICTURE_PREFIXES
+                        .iter()
+                        .any(|prefix| image.starts_with(prefix))
                 {
                     page.snapshot = Some(image);
                 }

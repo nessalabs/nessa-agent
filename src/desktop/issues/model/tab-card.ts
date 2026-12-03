@@ -37,6 +37,12 @@ export function stepCard(card: TabCard, event: TabCardEvent): TabCard {
   }
 }
 
-export function shownTab(card: TabCard, front: string, open: ReadonlySet<string>): string | null {
-  return card.kind === "shown" && card.tab !== front && open.has(card.tab) ? card.tab : null
+export function shownTab(
+  card: TabCard,
+  front: string,
+  open: ReadonlySet<string>,
+): string | null {
+  return card.kind === "shown" && card.tab !== front && open.has(card.tab)
+    ? card.tab
+    : null
 }

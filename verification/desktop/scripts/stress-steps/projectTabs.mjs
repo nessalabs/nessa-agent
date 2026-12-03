@@ -14,7 +14,7 @@ import {
 export const plan = {
   knob: "projectTabs",
   default: 1,
-  what: "times a project's page is walked in the Issues layout: a click opens its lead tab, a New tab's Tasks tile opens Tasks, a ⌘-clicked row opens a task tab behind, that tab shows the task and Back the Tasks tab, closing it shows its neighbour, New chat and Browser open their tabs, another project and back keeps the front tab, a double click puts the caret in the lead's composer, a board column holds its cards and a click on a card opens it, ⌘N opens New task, and a lead reads as its thread's name, never its brief; ⌘L selects a browser's address, ⌘T opens a New tab with the caret in its field, an address typed there turns it into a browser tab in place, tabs share one width and closing one never widens the rest",
+  what: "times a project's page is walked in the Issues layout: a click opens its lead tab, a New tab's Tasks tile opens Tasks, a ⌘-clicked row opens a task tab behind, that tab shows the task and Back the Tasks tab, closing it shows its neighbour, New chat and Browser open their tabs, another project and back keeps the front tab, a double click puts the caret in the lead's composer, a board column holds its cards and a click on a card opens it, ⌘N opens New task, and a lead reads as its thread's name, never its brief; ⌘L selects a browser's address, ⌘T opens a New tab with the caret in its field, an address typed there turns it into a browser tab in place, tabs share one width and closing one never widens the rest; a browser tab reads as its page's title, resting on a tab behind the front one opens its card after a delay with the title, host and a picture of that page, the front tab opens none, the page under the card shows its own recent picture, a page playing sound puts a speaker on its tab, a page that moves while hidden drops its old picture, and closing the tab takes its card away",
   shuffled: 410,
 }
 
@@ -171,6 +171,7 @@ export default async function projectTabsStep(run, step, failures) {
     if (!(await frontIs((at) => at?.startsWith("web:") ?? false)))
       failures.push(`Browser fronted ${await front()}, not a browser tab`)
     await projectTabKeys(run, { front, frontIs, tabIds, tab }, failures)
+    await browserTabCards(run, { front, frontIs, tab }, failures)
     const kept = await front()
     const other = page
       .locator(css.issuesProjectRow)
@@ -456,4 +457,224 @@ async function projectTabKeys(run, { front, frontIs, tabIds, tab }, failures) {
         .then(() => page.keyboard.press("Delete"))
   await tab(browser).click()
   await frontIs(browser)
+}
+
+/**
+ * A browser tab's hover card (`model/tab-card.ts`, `BrowserTabPreview.tla`).
+ * The fake host answers `preview_pane` with pages keyed by their native key,
+ * so the step can set a page's sound or move it while its tab is hidden.
+ */
+async function browserTabCards(run, { front, frontIs, tab }, failures) {
+  const page = run.page
+  const browser = await front()
+  await page.evaluate(() => {
+    const pages = new Map()
+    const shots = []
+    const hostOf = (url) => {
+      try {
+        return new URL(url).hostname
+      } catch {
+        return url
+      }
+    }
+    const picture = (url) => {
+      const canvas = document.createElement("canvas")
+      canvas.width = 480
+      canvas.height = 300
+      const pen = canvas.getContext("2d")
+      let hue = 0
+      for (const letter of url) hue = (hue * 31 + letter.charCodeAt(0)) % 360
+      pen.fillStyle = `hsl(${hue} 60% 88%)`
+      pen.fillRect(0, 0, 480, 300)
+      pen.fillStyle = `hsl(${hue} 50% 30%)`
+      pen.fillRect(32, 32, 260, 28)
+      pen.fillRect(32, 84, 416, 12)
+      pen.fillRect(32, 108, 380, 12)
+      pen.fillRect(32, 132, 400, 12)
+      pen.font = "bold 40px sans-serif"
+      pen.fillText(hostOf(url), 32, 230)
+      return canvas.toDataURL("image/png")
+    }
+    const answer = (each, snapshot = null) => ({
+      url: each.url,
+      favicon: null,
+      faviconSettled: true,
+      title: each.url ? `Page at ${hostOf(each.url)}` : null,
+      audible: each.audible,
+      snapshot,
+      canGoBack: false,
+      canGoForward: false,
+    })
+    window.__fakeBrowserShots = shots
+    window.__fakeBrowserSet = (host, patch) => {
+      for (const each of pages.values())
+        if (hostOf(each.url) === host) Object.assign(each, patch)
+    }
+    window.__fakeBrowser = (key, action) => {
+      const each = pages.get(key) ?? { url: "", audible: false }
+      pages.set(key, each)
+      switch (action.kind) {
+        case "show":
+        case "navigate":
+          each.url = action.url
+          return Promise.resolve(answer(each))
+        case "snapshot":
+          shots.push(each.url)
+          return Promise.resolve(answer(each, picture(each.url)))
+        case "close":
+          pages.delete(key)
+          return Promise.resolve(null)
+        case "place":
+          return Promise.resolve(null)
+        default:
+          return Promise.resolve(answer(each))
+      }
+    }
+  })
+  const card = page.locator(".project-tab-card")
+  const field = page.locator(".project-new-tab-field input")
+  const visit = async (address) => {
+    await page.keyboard.press(keys.newTab)
+    await frontIs((at) => at?.startsWith("new:") ?? false)
+    await field.waitFor({ timeout: 5_000 })
+    await field.fill(address)
+    await page.getByRole("option", { name: new RegExp(`Open ${address}`) }).waitFor({
+      timeout: 5_000,
+    })
+    await page.keyboard.press("Enter")
+    await frontIs((at) => at?.startsWith("web:") && at !== browser)
+    return front()
+  }
+  const pictured = (host) =>
+    waitFor(
+      () =>
+        page.evaluate(
+          (want) => window.__fakeBrowserShots.some((url) => url.includes(want)),
+          host,
+        ),
+      8_000,
+    )
+  try {
+    const alpha = await visit("alpha.test")
+    if (!(await pictured("alpha.test")))
+      failures.push("a browser tab in front was never pictured")
+    const beta = await visit("beta.test")
+    if (beta === alpha) failures.push("a second address reused the first browser tab")
+    const named = await waitFor(
+      async () =>
+        (await tab(alpha).locator(".project-tab-label").textContent()) ===
+        "Page at alpha.test",
+      5_000,
+    )
+    if (!named)
+      failures.push(
+        `a browser tab reads "${await tab(alpha).locator(".project-tab-label").textContent()}", not its page's title`,
+      )
+    await tab(alpha).hover()
+    await page.waitForTimeout(200)
+    if (await card.count()) failures.push("a tab card opened before its delay")
+    const opened = await card
+      .waitFor({ timeout: 3_000 })
+      .then(() => true)
+      .catch(() => false)
+    if (!opened) failures.push("resting on a browser tab behind the front opened no card")
+    else {
+      const shown = await card.evaluate((each) => ({
+        title: each.querySelector(".project-tab-card-title")?.textContent,
+        host: each.querySelector(".project-tab-card-host")?.textContent,
+        picture:
+          each.querySelector(".project-tab-card-picture")?.getAttribute("src") ?? "",
+        describes: document
+          .querySelector(`[aria-describedby="${each.id}"]`)
+          ?.getAttribute("data-tab"),
+      }))
+      if (shown.title !== "Page at alpha.test")
+        failures.push(`a tab card is titled "${shown.title}"`)
+      if (!shown.host?.includes("alpha.test"))
+        failures.push(`a tab card names the host "${shown.host}"`)
+      if (!shown.picture.startsWith("data:image/png"))
+        failures.push("a tab card shows no picture of its page")
+      if (shown.describes !== alpha)
+        failures.push(`a tab card describes ${shown.describes}, not its tab`)
+      const covered = await page
+        .locator(".workspace-browser:not([hidden]) .workspace-browser-cover")
+        .waitFor({ timeout: 3_000 })
+        .then(() => true)
+        .catch(() => false)
+      if (!covered)
+        failures.push("the front page under a tab card shows no picture of itself")
+      await projectShot(run, "tab-card")
+    }
+    await page.locator(".issues-side-head").hover()
+    if (!(await waitFor(async () => (await card.count()) === 0, 2_000)))
+      failures.push("a tab card stayed after the pointer left its tab")
+    if (
+      !(await waitFor(
+        async () =>
+          (await page
+            .locator(".workspace-browser:not([hidden]) .workspace-browser-cover")
+            .count()) === 0,
+        2_000,
+      ))
+    )
+      failures.push("the front page kept its picture after the card closed")
+    await tab(beta).hover()
+    await page.waitForTimeout(900)
+    if (await card.count()) failures.push("resting on the front tab opened a card")
+    await page.locator(".issues-side-head").hover()
+    await page.evaluate(() => window.__fakeBrowserSet("alpha.test", { audible: true }))
+    const sounding = await tab(alpha)
+      .locator(".project-tab-sound")
+      .waitFor({ timeout: 5_000 })
+      .then(() => true)
+      .catch(() => false)
+    if (!sounding) failures.push("a hidden page playing sound put no speaker on its tab")
+    else await projectShot(run, "tab-sound")
+    await page.evaluate(() =>
+      window.__fakeBrowserSet("alpha.test", {
+        url: "https://gamma.test/",
+        audible: false,
+      }),
+    )
+    const moved = await waitFor(
+      async () =>
+        (await tab(alpha).locator(".project-tab-label").textContent()) ===
+          "Page at gamma.test" &&
+        (await tab(alpha).locator(".project-tab-sound").count()) === 0,
+      5_000,
+    )
+    if (!moved) failures.push("a hidden page that moved kept its old title or speaker")
+    await tab(alpha).hover()
+    if (
+      await card.waitFor({ timeout: 3_000 }).then(
+        () => true,
+        () => false,
+      )
+    ) {
+      const stale = await card.evaluate((each) => ({
+        host: each.querySelector(".project-tab-card-host")?.textContent ?? "",
+        picture: each.querySelector(".project-tab-card-picture") !== null,
+      }))
+      if (!stale.host.includes("gamma.test"))
+        failures.push(`a moved page's card names "${stale.host}"`)
+      if (stale.picture) failures.push("a moved page's card kept the old page's picture")
+    } else failures.push("a moved page's tab opened no card")
+    await tab(alpha).locator(".project-tab-close").click()
+    if (!(await waitFor(async () => (await card.count()) === 0, 2_000)))
+      failures.push("closing a tab left its card open")
+    await tab(beta).hover()
+    await tab(beta).locator(".project-tab-close").click()
+  } catch (cause) {
+    failures.push(`browser tab cards: ${cause?.message ?? cause}`)
+  } finally {
+    await page.evaluate(() => {
+      delete window.__fakeBrowser
+      delete window.__fakeBrowserSet
+      delete window.__fakeBrowserShots
+    })
+    await tab(browser)
+      .click()
+      .catch(() => {})
+    await frontIs(browser)
+  }
 }

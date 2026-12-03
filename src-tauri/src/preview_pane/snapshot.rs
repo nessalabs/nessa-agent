@@ -35,7 +35,7 @@ pub(super) fn take(view: &WebView) -> Option<Receiver<String>> {
         SnapshotOptions::NONE,
         None::<&gtk::gio::Cancellable>,
         move |result| {
-            if let Some(url) = result.ok().and_then(|surface| png(surface)) {
+            if let Some(url) = result.ok().and_then(png) {
                 let _ = sender.try_send(url);
             }
         },
@@ -131,8 +131,11 @@ pub(super) fn take(view: &WebView) -> Option<Receiver<String>> {
         Ok(())
     }));
     unsafe {
-        view.webview()
-            .CapturePreview(COREWEBVIEW2_CAPTURE_PREVIEW_IMAGE_FORMAT_JPEG, &stream, &done)
+        view.webview().CapturePreview(
+            COREWEBVIEW2_CAPTURE_PREVIEW_IMAGE_FORMAT_JPEG,
+            &stream,
+            &done,
+        )
     }
     .ok()?;
     Some(receiver)
@@ -146,9 +149,15 @@ fn read_jpeg(stream: &windows::Win32::System::Com::IStream) -> Option<String> {
     let mut chunk = vec![0u8; 64 << 10];
     loop {
         let mut read = 0u32;
-        unsafe { stream.Read(chunk.as_mut_ptr().cast(), chunk.len() as u32, Some(&mut read)) }
-            .ok()
-            .ok()?;
+        unsafe {
+            stream.Read(
+                chunk.as_mut_ptr().cast(),
+                chunk.len() as u32,
+                Some(&mut read),
+            )
+        }
+        .ok()
+        .ok()?;
         if read == 0 || bytes.len() > super::PICTURE_LIMIT {
             break;
         }

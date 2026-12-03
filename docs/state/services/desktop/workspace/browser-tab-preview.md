@@ -1,0 +1,134 @@
+---
+id: desktop-workspace-browser-tab-preview
+title: Show a browser tab's card and its sound
+kind: statechart
+status: implemented
+parent: desktop-workspace
+summary: Resting the pointer on a browser tab behind the front one shows a card
+  with the page's title, its host and a picture of the page, and a tab whose
+  page plays sound shows a speaker. The native page owns its address, title and
+  sound; the window reads them and keeps a picture only from the latest request
+  for the address it still knows.
+sources:
+  - docs/state/tla/services/desktop/workspace/BrowserTabPreview.tla
+  - src/desktop/issues/model/tab-card.ts
+  - src/desktop/issues/ui/project-page.tsx
+  - src/desktop/browser/browser-surface.tsx
+  - src/desktop/browser/browser-viewport.ts
+  - src-tauri/src/preview_pane.rs
+  - src-tauri/src/preview_pane/snapshot.rs
+  - src-tauri/src/browser-probe.js
+  - src-tauri/src/browser-audio.js
+diagramLinks: {}
+model:
+  spec: tla/services/desktop/workspace/BrowserTabPreview.tla
+  config: tla/services/desktop/workspace/BrowserTabPreview.cfg
+modelCheck:
+  checker: tlc-1.7.4
+  date: 2026-12-03T04:30:31.379Z
+  config: tla/services/desktop/workspace/BrowserTabPreview.cfg
+  modelDigest: 5b0b4b1658b8c38bcc495deef0764b360d8efe3436d39c8e28b42005f5313991
+  states: 924
+  held:
+    - TypeOK
+    - CardBehindFront
+    - ClosedForgotten
+    - PictureIsThePage
+    - LatestPicture
+  broke: []
+  unchecked: []
+---
+# Show a browser tab's card and its sound
+
+A project's tab row ([project-tabs](project-tabs.md)) can hold browser tabs.
+Each one is a native web view the window places over its slot. Two things
+help tell them apart without switching to them:
+
+- **A card.** Resting the pointer on a browser tab that is not in front shows
+  a small card under it: the page's title, its host with the site's icon, and
+  a picture of the page. The front tab shows no card, since its page is on
+  screen already.
+- **A speaker.** A tab whose page is playing sound shows a speaker, front or not. The card shows it too.
+
+A browser tab is labelled with its page's title once the page has one, else
+its host.
+
+## Who owns what
+
+| Fact | Owner | How the window learns it |
+| --- | --- | --- |
+| The page's address, title and sound | the native page | a `read` every 800ms while shown, every 1s while hidden |
+| A picture of the page | the native page | a `snapshot`, answered with a PNG or JPEG data URL |
+| Which request a picture answers | the browser surface (`asked`, `navigation`) | stamped on the request, checked on the reply |
+| The picture a tab's card shows | the project page (`pages`), per tab | `onPicture`, dropped when the tab's address changes |
+| Whether a card is open, waiting or warm | the tab strip (`stepCard` in `model/tab-card.ts`) | pointer, timer and tab events |
+
+The window never guesses a page's address or sound. A hidden page is still
+read, because its tab shows its sound and its title; a parked tab
+(one hidden long enough that its native view was let go) has no page and
+reports no sound.
+
+## The card
+
+```mermaid
+stateDiagram-v2
+    [*] --> Idle
+    Idle --> Wait: pointer rests on a tab behind the front (not warm)
+    Idle --> Shown: pointer rests on a tab behind the front (warm)
+    Wait --> Shown: 500ms pass
+    Wait --> Idle: pointer leaves, a tab is selected, the tab closes
+    Shown --> Idle: pointer leaves, a tab is selected, the tab closes
+    Idle --> Idle: 400ms after the last card (no longer warm)
+```
+
+Once one card has shown, moving straight to the next tab opens its card at
+once and without motion, the same as tooltips. `tab-card.test.ts` drives
+random runs of every event and checks that a card only ever names an open tab
+behind the front one.
+
+## The picture
+
+A shown page is pictured 1.2s after it settles on a new address, again every
+15s while it stays in front, and when the pointer starts resting on a tab (so
+the page in front has a recent picture). The picture a tab leaves the front
+with is the one its card shows. Each reply is kept only if:
+
+1. it answers the latest request from that page (`asked`),
+2. the page has not moved since the request (`navigation`), and
+3. its address is the address the window knows now.
+
+Anything else is stale and dropped. When a read finds the page on a new
+address, the old picture is dropped with it, so a card never shows one page's
+picture under another page's title.
+
+## The page under a card
+
+The native page is drawn above the window's HTML, so nothing can sit over it.
+While a card overlaps the page in front, the page is hidden (`browserViewport`
+treats `[data-browser-card]` as an overlay) and its slot shows the page's own
+picture in its place, if that picture is under 4s old and of the address the
+page is on. Otherwise the slot is left empty for that moment.
+
+## Model
+
+`BrowserTabPreview.tla` models one browser tab beside the lead with two
+addresses and two numbered requests. Its invariants:
+
+- **CardBehindFront**: a card shows only for an open tab behind the front.
+- **ClosedForgotten**: a closed tab keeps no picture and no speaker.
+- **PictureIsThePage**: the picture kept is of the address the window knows.
+- **LatestPicture**: only the reply to the latest request is kept.
+
+Six negative controls (`scripts/state-docs/probes/browser-tab-preview.mjs`)
+remove one guard each and each breaks the invariant it protects.
+
+## Platforms
+
+| | Picture | Sound |
+| --- | --- | --- |
+| Linux (WebKitGTK) | `snapshot` of the visible region, scaled to 480px PNG | `is_playing_audio`, and the page's media |
+| macOS (WKWebView) | `takeSnapshotWithConfiguration` at 480px, JPEG | the page's media and Web Audio |
+| Windows (WebView2) | `CapturePreview` as JPEG | the page's media and Web Audio |
+
+The page's media are its `audio` and `video` elements that are playing,
+unmuted and not silent, and any Web Audio context that is running.
