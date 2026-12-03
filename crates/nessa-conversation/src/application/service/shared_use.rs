@@ -36,7 +36,7 @@ use nessa_sdk::application::agent_execution::agents::AttachmentPhase;
 use nessa_sdk::application::agent_execution::permissions::ActionContext;
 use nessa_sdk::application::agent_execution::providers::ApprovalMode as ProviderApprovalMode;
 use nessa_sdk::domain::agent_execution::executions::{
-    ExecutionId, Initiation, Initiator, InvocationStage, SharedInitiator,
+    ExecutionId, Initiator, InvocationStage, SharedInitiator,
 };
 use std::sync::{Arc, Weak};
 use std::time::Duration;
@@ -301,7 +301,6 @@ impl ConversationService {
         live: &LiveConversation,
         execution: &ExecutionId,
         caller: &ConversationCaller,
-        initiation: &Initiation,
     ) -> Result<bool, ConversationError> {
         let shared_turn = live
             .agent
@@ -314,11 +313,10 @@ impl ConversationService {
                         && matches!(invocation.initiation.initiator(), Initiator::Shared(_))
                 })
             });
-        if !shared_turn && !matches!(initiation.initiator(), Initiator::Shared(_)) {
+        if !shared_turn && caller.person.is_none() {
             return Ok(true);
         }
-        self.live_ask_is_for(id, live, execution, &answering(caller, initiation))
-            .await
+        self.live_ask_is_for(id, live, execution, caller).await
     }
 
     /// Stop every turn a share started, on every chat open here, that no
@@ -576,23 +574,5 @@ async fn settle_shared_turns(service: Weak<super::Inner>) {
             () = wake.notified() => {}
             () = clock::sleep(wait) => {}
         }
-    }
-}
-
-/// Who is answering: the person a share admitted, acting through the chat's
-/// owner as `caller`, or else `caller`.
-pub(super) fn answering(
-    caller: &ConversationCaller,
-    initiation: &Initiation,
-) -> ConversationCaller {
-    match initiation.initiator() {
-        Initiator::Shared(person) => match PrincipalId::new(person.person()) {
-            Ok(principal_id) => ConversationCaller {
-                principal_id,
-                ..caller.clone()
-            },
-            Err(_) => caller.clone(),
-        },
-        Initiator::Owner | Initiator::Grant(_) | Initiator::Agent(_) => caller.clone(),
     }
 }

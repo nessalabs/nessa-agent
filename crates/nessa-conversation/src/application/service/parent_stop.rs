@@ -697,6 +697,7 @@ impl ConversationService {
                         .map_err(|_| ConversationError::Unavailable)?,
                     surface_id: binding.actor().surface_id().into(),
                     action_id: binding.actor().request_id().into(),
+                    person: None,
                 };
                 let Ok(acting) = ConversationCaller::owner_of(
                     &record,

@@ -306,6 +306,7 @@ impl ConversationService {
             principal_id: waiting.owner.clone(),
             surface_id: AUTO_PICK_SURFACE.to_owned(),
             action_id: action.clone(),
+            person: None,
         };
         let sent = self
             .submit_as(

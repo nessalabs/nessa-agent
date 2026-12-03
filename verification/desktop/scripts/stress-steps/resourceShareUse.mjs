@@ -1,39 +1,59 @@
 import { STRESS } from "../../../../scripts/mcp-test-server/scenarios/stress.mjs"
 import { randomUUID } from "node:crypto"
 import { waitFor } from "../lib/gateway-stack.mjs"
+import { composerControls, css, keys } from "../lib/selectors.mjs"
+import {
+  openStressConversation,
+  selectedStressConversation,
+} from "../lib/stress-conversation.mjs"
 import { as, groupWithPeople, refusal } from "../lib/stress-groups.mjs"
-import { prompt, settled } from "../lib/stress-shared.mjs"
+import { expectShown, prompt, settled } from "../lib/stress-shared.mjs"
 
 /** How many times the plan runs this step, and where (`lib/stress-plan.mjs`). */
 export const plan = {
   knob: "resourceShareUses",
   default: 1,
-  what: "a chat shared to comment takes the person's comment and keeps it from the agent, and refuses their send; shared to use, the person drives the chat when its agent runs on an API key (and is refused on a subscription), their turn is saved as theirs, and a stopped share or a passed end time refuses their next send",
+  what: "a chat the window's person starts from its composer, shared to comment, takes the other person's comment, shows it in the owner's window and keeps it from the agent, and refuses their send; shared to use, the person drives the chat when its agent runs on an API key (and is refused on a subscription), the owner's window shows their turn, and a stopped share or a passed end time refuses their next send",
   after: 311,
 }
 
 /**
- * resourceShareUse: the first person makes a chat of their own and talks in
- * it. Shared with the second person to comment, the second person's comment
- * is saved and not handed to the agent (`recorded`, never `pending`), and
- * their send is refused. Shared to use: on an agent that runs on an API key
- * (the stress gateway's Claude does), the second person's message is
- * answered and saved under the share; on one that runs on a subscription
- * (Codex), it is refused. Stopped, their next send is refused. Shared to use
- * again with an end a few seconds out, a send after the end is refused.
+ * resourceShareUse: the window's person starts a chat from its composer and
+ * shares it with a second person. The second person's side goes through
+ * their own client: the desktop has no "Shared with you" place or sharee
+ * composer before phase 8D, which drives it from their window. What they do
+ * is checked in the owner's window, which shows it.
+ *
+ * Shared to comment, the comment is saved and not handed to the agent
+ * (`recorded`, never `pending`), the owner's window shows it, and their send
+ * is refused. Shared to use: on an agent that runs on an API key (the stress
+ * gateway's Claude does), their message is answered and the owner's window
+ * shows it; on one that runs on a subscription (Codex), it is refused.
+ * Stopped, their next send is refused. Shared to use again with an end a few
+ * seconds out, a send after the end is refused.
  */
 export default async function resourceShareUseStep(run, step, failures) {
   const group = await groupWithPeople(run, step, "ru")
   try {
-    const [owner, sharee] = group.people
-    const conversationId = randomUUID()
-    await owner.client.conversation.create({ conversationId, agent: run.stack.agent })
+    const [sharee] = group.people
+    const owner = { client: run.client }
     const opening = prompt(run, STRESS.reply, step, " share-use opening")
-    await owner.client.conversation.submit(
-      owner.client.conversation.prepare(conversationId, opening),
+    await run.page.keyboard.press(keys.newSession)
+    const home = run.page.locator(`${css.focusedPane} ${css.paneHome}`)
+    await home.locator(css.field).waitFor({ timeout: 15_000 })
+    await home.locator(css.field).fill(opening)
+    await home.getByRole(...composerControls.send).click({ timeout: 10_000 })
+    const conversationId = await waitFor(
+      () => selectedStressConversation(run.page, opening),
+      30_000,
     )
+    if (!conversationId) {
+      failures.push("the window's message started no chat to share")
+      return
+    }
+    run.checked.push(conversationId)
     const { view } = await settled(
-      as(run, owner),
+      run,
       conversationId,
       new Set(),
       opening,
@@ -58,9 +78,10 @@ export default async function resourceShareUseStep(run, step, failures) {
       subject: person,
       access: "comment",
     })
+    const remark = `a comment from the person it is shared with s${run.knobs.seed}`
     const comment = await sharee.client.conversation.message(
       conversationId,
-      `a comment from the person it is shared with s${run.knobs.seed}`,
+      remark,
       "next_turn",
       { requestId: id("comment-note") },
     )
@@ -68,6 +89,7 @@ export default async function resourceShareUseStep(run, step, failures) {
       failures.push(
         `a comment through a comment share was ${comment.deliveryState}, not recorded: it reaches the agent`,
       )
+    await expectShown(run.page, remark, failures)
     const commented = await sends(
       prompt(run, STRESS.reply, step, " share-use comment send"),
     )
@@ -96,11 +118,7 @@ export default async function resourceShareUseStep(run, step, failures) {
       failures.push(`driving a chat shared to use on an API key: ${drove}`)
     } else {
       await settled(as(run, sharee), conversationId, seen, driving, "completed", failures)
-      const owned = await owner.client.conversation.read(conversationId)
-      if (!owned.messages.some((each) => each.userText === driving))
-        failures.push(
-          "the owner does not see the turn the person a chat is shared with sent",
-        )
+      await expectShown(run.page, driving, failures)
     }
 
     await owner.client.shares.revoke({
@@ -131,6 +149,7 @@ export default async function resourceShareUseStep(run, step, failures) {
       subject: person,
     })
   } finally {
+    await openStressConversation(run.page, run.main.id, run.main.title).catch(() => {})
     await group.close()
   }
 }

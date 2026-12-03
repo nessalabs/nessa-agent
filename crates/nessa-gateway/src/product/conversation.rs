@@ -226,11 +226,18 @@ async fn answer(
         }
         Initiator::Owner | Initiator::Agent(_) => None,
     };
+    // The person a share admitted stays on the caller: the chat opens as its
+    // owner, and its questions are still asked of and answered by them.
+    let shared_person = match initiation.initiator() {
+        Initiator::Shared(_) => Some(session.context().principal_id().clone()),
+        Initiator::Owner | Initiator::Grant(_) | Initiator::Agent(_) => None,
+    };
     let session_caller = |request_id: String| caller(session, request_id);
     let caller = |request_id: String| {
         let mut acting = session_caller(request_id);
         if let Some(owner) = &grantor {
             acting.principal_id = owner.clone();
+            acting.person = shared_person.clone();
         }
         acting
     };
@@ -832,7 +839,6 @@ async fn answer(
                                 })
                                 .collect()
                         }),
-                        initiation.clone(),
                     )
                     .await?;
                 Ok(success(
@@ -961,7 +967,6 @@ async fn answer(
                         params.permission_id,
                         params.review,
                         params.reason,
-                        initiation.clone(),
                     )
                     .await?;
                 Ok(success(
@@ -1561,6 +1566,7 @@ pub(super) fn caller(session: &AuthenticatedSession, request_id: String) -> Conv
         principal_id: context.principal_id().clone(),
         surface_id: context.credential_id().as_str().to_owned(),
         action_id: request_id,
+        person: None,
     }
 }
 

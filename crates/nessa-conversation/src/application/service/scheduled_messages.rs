@@ -2789,6 +2789,7 @@ fn schedule_caller(row: &ScheduledMessage) -> Result<ConversationCaller, Convers
             .map_err(|_| ConversationError::InvalidInput)?,
         surface_id: row.surface_id.clone(),
         action_id: row.execution_id.clone(),
+        person: None,
     })
 }
 

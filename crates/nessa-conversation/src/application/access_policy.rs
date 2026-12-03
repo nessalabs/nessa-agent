@@ -661,7 +661,7 @@ impl<'a> OwnerAccess<'a> {
             AccessAction::AskAnswer,
             conversation,
             &caller.organization_id,
-            &caller.principal_id,
+            caller.answerer(),
         );
         ask.resource = AccessResource::asked(conversation, asked_of);
         match answer(self.policy, &ask) {

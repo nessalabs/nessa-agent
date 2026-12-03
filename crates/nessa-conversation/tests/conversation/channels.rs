@@ -182,6 +182,7 @@ fn caller(who: &str, action: &str) -> ConversationCaller {
         principal_id: PrincipalId::new(who).unwrap(),
         surface_id: "panel".into(),
         action_id: action.into(),
+        person: None,
     }
 }
 

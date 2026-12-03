@@ -31,6 +31,7 @@ pub(in crate::application) fn caller(action: &str) -> ConversationCaller {
         principal_id: PrincipalId::new("person").unwrap(),
         surface_id: "phone".into(),
         action_id: action.into(),
+        person: None,
     }
 }
 impl Fixture {

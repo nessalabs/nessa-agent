@@ -129,6 +129,7 @@ mod mcp_app_lane {
             principal_id: PrincipalId::new("owner").unwrap(),
             surface_id: "owner-phone".into(),
             action_id: "fixture".into(),
+            person: None,
         })
         .await
     }

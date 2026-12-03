@@ -86,6 +86,7 @@ fn caller(action: &str) -> ConversationCaller {
         principal_id: PrincipalId::new("person").unwrap(),
         surface_id: "current-window".into(),
         action_id: action.into(),
+        person: None,
     }
 }
 fn id() -> ConversationId {

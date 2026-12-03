@@ -26,7 +26,6 @@ mod resource_shares;
 mod running;
 mod scheduled_messages;
 mod shared_use;
-use shared_use::answering;
 pub use shared_use::{CommandStanding, SharedRefusal, SharedUse};
 mod sign_in;
 mod terminals;
@@ -288,8 +287,18 @@ pub struct ConversationCaller {
     pub principal_id: PrincipalId,
     pub surface_id: String,
     pub action_id: String,
+    /// The person a share admitted, when this caller opens a chat as its
+    /// owner for them: the one its questions are asked of and answered by.
+    /// `None` for everyone who acts as themselves.
+    pub person: Option<PrincipalId>,
 }
 impl ConversationCaller {
+    /// Who answers a question as this caller: the person a share admitted,
+    /// or else the caller.
+    pub fn answerer(&self) -> &PrincipalId {
+        self.person.as_ref().unwrap_or(&self.principal_id)
+    }
+
     /// Who owns what this caller makes: the person themselves.
     pub fn owner(&self) -> Owner {
         Owner::person(self.organization_id.clone(), self.principal_id.clone())
@@ -314,6 +323,7 @@ impl ConversationCaller {
                 .clone(),
             surface_id: surface.into(),
             action_id: action.into(),
+            person: None,
         })
     }
 
@@ -6000,17 +6010,8 @@ impl ConversationService {
         choices: Option<Vec<QuestionChoiceInput>>,
     ) -> Result<(), ConversationError> {
         let actor = caller.actor()?;
-        self.answer_question_as(
-            id,
-            caller,
-            actor,
-            execution,
-            question,
-            key,
-            choices,
-            Initiation::owner(),
-        )
-        .await
+        self.answer_question_as(id, caller, actor, execution, question, key, choices)
+            .await
     }
 
     /// [`Self::answer_question`] opening the conversation as `access` and
@@ -6026,7 +6027,6 @@ impl ConversationService {
         question: String,
         key: String,
         choices: Option<Vec<QuestionChoiceInput>>,
-        initiation: Initiation,
     ) -> Result<(), ConversationError> {
         let service = self.clone();
         let caller = access;
@@ -6051,7 +6051,7 @@ impl ConversationService {
                 .transpose()?;
             let live = service.resolve_holding_reviews(&id, &caller).await?;
             if !service
-                .live_ask_is_for(&id, &live, &execution_id, &answering(&caller, &initiation))
+                .live_ask_is_for(&id, &live, &execution_id, &caller)
                 .await?
             {
                 return Err(ConversationError::NotFound);
@@ -6143,7 +6143,7 @@ impl ConversationService {
             }
             let live = service.resolve_holding_reviews(&id, &caller).await?;
             if !service
-                .review_is_for(&id, &live, &execution_id, &caller, &initiation)
+                .review_is_for(&id, &live, &execution_id, &caller)
                 .await?
             {
                 return Err(ConversationError::NotFound);
@@ -6280,17 +6280,8 @@ impl ConversationService {
         reason: String,
     ) -> Result<(), ConversationError> {
         let actor = caller.actor()?;
-        self.cancel_permission_as(
-            id,
-            caller,
-            actor,
-            execution,
-            permission,
-            review,
-            reason,
-            Initiation::owner(),
-        )
-        .await
+        self.cancel_permission_as(id, caller, actor, execution, permission, review, reason)
+            .await
     }
 
     /// [`Self::cancel_permission`] opening the conversation as `access` and
@@ -6305,7 +6296,6 @@ impl ConversationService {
         permission: String,
         review: String,
         reason: String,
-        initiation: Initiation,
     ) -> Result<(), ConversationError> {
         let service = self.clone();
         let caller = access;
@@ -6323,7 +6313,7 @@ impl ConversationService {
                 PermissionId::new(&permission).map_err(|_| ConversationError::InvalidInput)?;
             let live = service.resolve_holding_reviews(&id, &caller).await?;
             if !service
-                .review_is_for(&id, &live, &execution_id, &caller, &initiation)
+                .review_is_for(&id, &live, &execution_id, &caller)
                 .await?
             {
                 return Err(ConversationError::NotFound);

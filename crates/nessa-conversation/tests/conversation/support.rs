@@ -3029,6 +3029,7 @@ pub async fn grant_as(
                 principal_id: conversation.owner_person().unwrap().clone(),
                 surface_id: "test".into(),
                 action_id: uuid::Uuid::new_v4().to_string(),
+                person: None,
             },
             at_ms: 1,
         },

@@ -3019,3 +3019,32 @@ fn a_shared_turns_question_is_answered_only_by_its_person() {
     assert!(!answers(&shared(true), "kai", "boss"));
     assert!(answers(&shared(true), "boss", "boss"));
 }
+
+/// A caller that opens a chat as its owner for the person a share admitted
+/// answers as that person: every ask routed through [`OwnerAccess::ask_is_for`]
+/// (lists, the question card, answers) sees their questions and not the owner's.
+#[test]
+fn an_owner_opened_caller_for_a_shared_person_answers_as_that_person() {
+    let rows = vec![row(
+        nessa_auth::domain::OwnerRef::Person(principal("kai")),
+        ShareRole::Use,
+        None,
+    )];
+    let chat = conversation("org", "boss", false);
+    let policy = policy()
+        .with_groups(std::sync::Arc::new(KaiInTeam(false)))
+        .with_shares(std::sync::Arc::new(Rows(Ok(rows))))
+        .with_billings(std::sync::Arc::new(Billed(true)));
+    let access = OwnerAccess::new(&policy);
+    let opened = |person: Option<&str>| crate::application::ConversationCaller {
+        organization_id: organization("org"),
+        principal_id: principal("boss"),
+        surface_id: "panel".into(),
+        action_id: "request".into(),
+        person: person.map(principal),
+    };
+    assert!(access.ask_is_for(&chat, Some("kai"), &opened(Some("kai"))).unwrap());
+    assert!(!access.ask_is_for(&chat, Some("boss"), &opened(Some("kai"))).unwrap());
+    assert!(!access.ask_is_for(&chat, Some("kai"), &opened(None)).unwrap());
+    assert!(access.ask_is_for(&chat, Some("boss"), &opened(None)).unwrap());
+}

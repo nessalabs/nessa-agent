@@ -132,6 +132,7 @@ fn caller() -> ConversationCaller {
         principal_id: owner(),
         surface_id: "bench".into(),
         action_id: "bench".into(),
+        person: None,
     }
 }
 

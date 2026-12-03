@@ -488,6 +488,7 @@ impl ConversationService {
             principal_id: principal,
             surface_id: actor.surface_id().into(),
             action_id: request.command,
+            person: None,
         };
         caller.actor()?;
         let asked_of = shared.unwrap_or_else(|| caller.principal_id.clone());
