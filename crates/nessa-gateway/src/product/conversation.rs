@@ -7,11 +7,11 @@ use super::{
 };
 use crate::conversation::application::{
     binding_of, error_code, rule_principal, CatalogueHead, ConversationCaller, ConversationError,
-    ConversationService, FailureRetry, ListedPermissionRule, PermissionRuleCatalog,
-    PreferenceUpdate, QuestionChoiceInput, ReadOpening, Reader, RequestedAgent,
-    RequestedConversation, RuleCatalogError, RuleChange, RulePrincipal, SentFrom, SubmissionMode,
-    SubmittedFile, SubmittedImage, SubmittedMessage, SubmittedUpload, UsageLimitPreferenceFacts,
-    UsageLimitPreferenceGrant,
+    ConversationService, FailureRetry, ListedPermissionRule, ObservationPage,
+    PermissionRuleCatalog, PreferenceUpdate, QuestionChoiceInput, ReadOpening, Reader,
+    RequestedAgent, RequestedConversation, RuleCatalogError, RuleChange, RulePrincipal, SentFrom,
+    SubmissionMode, SubmittedFile, SubmittedImage, SubmittedMessage, SubmittedUpload,
+    UsageLimitPreferenceFacts, UsageLimitPreferenceGrant,
 };
 use base64::Engine as _;
 use nessa_auth::application::ports::{AccessError, AccessSnapshot};
@@ -478,61 +478,89 @@ async fn answer(
                     .cursor
                     .as_ref()
                     .and_then(super::shared_chat::shared_page_mark);
-                let mut observed = if shared_mark.is_some() {
-                    ConversationObserveResult {
-                        conversations: Vec::new(),
-                        complete: true,
-                        cursor: None,
-                    }
-                } else {
-                    let cursor = match params.cursor.as_ref() {
-                        Some(cursor) => Some(observation_cursor(clone_observe_cursor(cursor))?),
-                        None => None,
+                let shared_skip = shared_mark.as_ref().map(|mark| mark.offset).unwrap_or(0);
+                let shared_expected = shared_mark.as_ref().map(|mark| mark.fingerprint);
+                let mut room = nessa_sync::replication::catalogue::MAX_CATALOGUE_ENTRIES;
+                loop {
+                    let mut observed = if shared_mark.is_some() {
+                        ConversationObserveResult {
+                            conversations: Vec::new(),
+                            complete: true,
+                            cursor: None,
+                        }
+                    } else {
+                        let cursor = match params.cursor.as_ref() {
+                            Some(cursor) => Some(observation_cursor(clone_observe_cursor(cursor))?),
+                            None => None,
+                        };
+                        let observed = service
+                            .observe_for(
+                                caller(frame.id.clone()),
+                                archived,
+                                ObservationPage {
+                                    cursor,
+                                    max_entries: room,
+                                },
+                                &scope.reader,
+                                &scope.owner,
+                                scope.policy.as_deref(),
+                            )
+                            .await;
+                        trace_conversation_observe(observed.as_ref().err());
+                        observe_result(observed?)
                     };
-                    let observed = service
-                        .observe_for(
-                            caller(frame.id.clone()),
-                            archived,
-                            cursor,
-                            &scope.reader,
-                            &scope.owner,
-                            scope.policy.as_deref(),
-                        )
-                        .await;
-                    trace_conversation_observe(observed.as_ref().err());
-                    observe_result(observed?)
-                };
-                super::read_access::admit_index_rows(state, session, &observed.conversations)
-                    .await?;
-                // Shared chats use the room this page has left. A full local
-                // page stays incomplete and carries a cursor, so the walk can
-                // take the ones that did not fit.
-                if let Some(appended) = append_shared(
-                    state,
-                    session,
-                    &scope.reader,
-                    archived,
-                    &mut SharedPage {
-                        rows: &mut observed.conversations,
-                        complete: &mut observed.complete,
-                        limit: nessa_sync::replication::catalogue::MAX_CATALOGUE_ENTRIES,
-                        skip: shared_mark.as_ref().map(|mark| mark.offset).unwrap_or(0),
-                        expected: shared_mark.map(|mark| mark.fingerprint),
-                    },
-                )
-                .await?
-                {
-                    if let Some(next) = appended.next {
-                        if observed.cursor.is_none() {
-                            observed.cursor = Some(super::shared_chat::shared_page_cursor(
-                                params.cursor.as_ref(),
-                                next,
-                                appended.fingerprint,
+                    super::read_access::admit_index_rows(state, session, &observed.conversations)
+                        .await?;
+                    if let Some(appended) = append_shared(
+                        state,
+                        session,
+                        &scope.reader,
+                        archived,
+                        &mut SharedPage {
+                            rows: &mut observed.conversations,
+                            complete: &mut observed.complete,
+                            limit: room,
+                            skip: shared_skip,
+                            expected: shared_expected,
+                        },
+                    )
+                    .await?
+                    {
+                        if let Some(next) = appended.next {
+                            if observed.cursor.is_none() {
+                                observed.cursor = Some(super::shared_chat::shared_page_cursor(
+                                    params.cursor.as_ref(),
+                                    next,
+                                    appended.fingerprint,
+                                ));
+                            }
+                        }
+                    }
+                    let fitting = rows_within_frame(
+                        &frame.id,
+                        &ConversationObserveResult {
+                            conversations: Vec::new(),
+                            complete: false,
+                            cursor: observed.cursor.as_ref().map(clone_observe_cursor),
+                        },
+                        &observed.conversations,
+                    );
+                    match observe_room(room, observed.conversations.len(), fitting) {
+                        ObserveRoom::Send => return Ok(success(&frame.id, &observed)),
+                        ObserveRoom::Retry(fewer) => room = fewer,
+                        ObserveRoom::Unfinished => {
+                            super::state::note_limit("product.max_payload_bytes");
+                            return Ok(success(
+                                &frame.id,
+                                &ConversationObserveResult {
+                                    conversations: Vec::new(),
+                                    complete: false,
+                                    cursor: None,
+                                },
                             ));
                         }
                     }
                 }
-                Ok(success(&frame.id, &observed))
             }
             "conversation.send" | "conversation.steer" => {
                 let params = target_params!(ConversationSendParams);
@@ -2046,13 +2074,26 @@ fn fitted_list(mut list: ConversationListResult, request_id: &str) -> Conversati
         shared_conversation_ids: list.shared_conversation_ids.clone(),
         server_now_ms: list.server_now_ms,
     };
-    let Ok(empty) = success(request_id, &empty).to_wire_text() else {
-        return list;
+    let keep = rows_within_frame(request_id, &empty, &list.conversations);
+    if keep < list.conversations.len() {
+        list.conversations.truncate(keep);
+        list.complete = false;
+    }
+    list
+}
+
+fn rows_within_frame<T: serde::Serialize>(
+    request_id: &str,
+    empty: &T,
+    rows: &[ConversationSummary],
+) -> usize {
+    let Ok(empty) = success(request_id, empty).to_wire_text() else {
+        return rows.len();
     };
     let budget = MAX_PAYLOAD_BYTES as usize;
     let mut size = empty.len();
     let mut keep = 0;
-    for (index, row) in list.conversations.iter().enumerate() {
+    for (index, row) in rows.iter().enumerate() {
         let Ok(row) = serde_json::to_string(row) else {
             break;
         };
@@ -2063,11 +2104,24 @@ fn fitted_list(mut list: ConversationListResult, request_id: &str) -> Conversati
         }
         keep += 1;
     }
-    if keep < list.conversations.len() {
-        list.conversations.truncate(keep);
-        list.complete = false;
+    keep
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum ObserveRoom {
+    Send,
+    Retry(usize),
+    Unfinished,
+}
+
+fn observe_room(room: usize, rows: usize, fitting: usize) -> ObserveRoom {
+    if fitting >= rows {
+        ObserveRoom::Send
+    } else if room <= 1 {
+        ObserveRoom::Unfinished
+    } else {
+        ObserveRoom::Retry(fitting.clamp(1, room - 1))
     }
-    list
 }
 
 /// A list as the wire carries it, saying whether the bound left any out
@@ -2407,6 +2461,9 @@ mod wire_list;
 #[cfg(test)]
 #[path = "../../tests/conversation/wire_model_changes.rs"]
 mod wire_model_changes;
+#[cfg(test)]
+#[path = "../../tests/conversation/wire_observe_room.rs"]
+mod wire_observe_room;
 #[cfg(test)]
 mod sent_from {
     use super::submitted_message;

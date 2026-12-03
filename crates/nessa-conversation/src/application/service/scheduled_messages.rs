@@ -1755,7 +1755,13 @@ impl ConversationService {
                 let page = self
                     .inner
                     .listing
-                    .observe(&owner, false, cursor.clone(), &Reader::Owner)
+                    .observe(
+                        &owner,
+                        false,
+                        cursor.clone(),
+                        nessa_sync::replication::catalogue::MAX_CATALOGUE_ENTRIES,
+                        &Reader::Owner,
+                    )
                     .await?;
                 let complete = page.complete;
                 let next = page.cursor;
