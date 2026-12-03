@@ -159,15 +159,17 @@ mod tests {
 
     #[test]
     fn parses_each_subcommand_with_its_nonce() {
-        let stage = parse(&words(
-            "stage --archive /tmp/b.tar.zst --sha256 ab --version 0.2.1 --nonce abcdefgh",
-        ))
+        let archive = std::env::temp_dir().join("b.tar.zst");
+        let stage = parse(&words(&format!(
+            "stage --archive {} --sha256 ab --version 0.2.1 --nonce abcdefgh",
+            archive.display()
+        )))
         .unwrap();
         assert_eq!(stage.nonce.as_str(), "abcdefgh");
         assert_eq!(
             stage.action,
             ServiceAction::Stage {
-                archive: "/tmp/b.tar.zst".into(),
+                archive,
                 sha256: "ab".into(),
                 version: "0.2.1".into(),
             }
