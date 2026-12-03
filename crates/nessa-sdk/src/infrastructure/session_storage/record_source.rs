@@ -1380,6 +1380,7 @@ mod tests {
             lease: None,
             artifacts: Vec::new(),
             handoffs: Vec::new(),
+            plan: None,
             unreleased: Vec::new(),
             notes: Vec::new(),
         };

@@ -492,6 +492,7 @@ async fn measure_save_cost_as_history_grows() {
             lease: None,
             artifacts: Vec::new(),
             handoffs: Vec::new(),
+            plan: None,
             unreleased: Vec::new(),
             notes: Vec::new(),
             id: id.clone(),
@@ -849,6 +850,7 @@ async fn manager_asked(
         lease: None,
         artifacts: Vec::new(),
         handoffs: Vec::new(),
+        plan: None,
         unreleased: Vec::new(),
         notes: Vec::new(),
         id: id.clone(),
@@ -1608,6 +1610,7 @@ fn a_restored_tool_call_that_changes_its_mcp_identity_is_corrupt() {
             lease: None,
             artifacts: Vec::new(),
             handoffs: Vec::new(),
+            plan: None,
             unreleased: Vec::new(),
             notes: Vec::new(),
         }
@@ -3435,4 +3438,68 @@ async fn a_queued_report_keeps_its_arrival_time_when_the_session_reads_it_later(
     )
     .with_observed_at_ms(42);
     assert_eq!(manager.observed(provider).observed_at_ms(), Some(9_000));
+}
+
+mod plan_records {
+    use super::*;
+    use crate::application::agent_execution::sessions::{PlanRecordError, PlanSteps};
+
+    fn steps(text: &str) -> PlanSteps {
+        PlanSteps::new(format!(r#"[{{"text":"{text}","status":"pending"}}]"#)).unwrap()
+    }
+
+    /// The handler's plan is saved as its own unit, each replacing the one
+    /// before with the next sequence, and starts no turn.
+    #[tokio::test]
+    async fn each_plan_is_saved_and_replaces_the_one_before() {
+        let (manager, lease, active) = manager(1).await;
+        let turns = manager.snapshot().await.unwrap().invocations.len();
+        let first = manager
+            .record_plan(active.clone(), steps("a"))
+            .await
+            .unwrap();
+        assert_eq!(first.sequence, 1);
+        let prior = ExecutionId::new("prior-0").unwrap();
+        let second = manager.record_plan(prior, steps("b")).await.unwrap();
+        assert_eq!(second.sequence, 2);
+        assert_eq!(
+            lease.changes.lock().unwrap().last().unwrap(),
+            &vec![SessionChange::Plan(second.clone())]
+        );
+        let saved = lease.load().await.unwrap();
+        let saved = saved.snapshot().unwrap();
+        assert_eq!(saved.plan, Some(second));
+        assert_eq!(saved.invocations.len(), turns);
+    }
+
+    /// A turn the conversation does not hold records nothing.
+    #[tokio::test]
+    async fn a_plan_for_an_unknown_turn_records_nothing() {
+        let (manager, lease, _) = manager(0).await;
+        let saves = lease.changes.lock().unwrap().len();
+        assert!(matches!(
+            manager
+                .record_plan(ExecutionId::new("elsewhere").unwrap(), steps("a"))
+                .await,
+            Err(PlanRecordError::UnknownTurn)
+        ));
+        assert_eq!(lease.changes.lock().unwrap().len(), saves);
+        assert_eq!(manager.snapshot().await.unwrap().plan, None);
+    }
+
+    /// A plan whose write failed stays retained and the next save carries it.
+    #[tokio::test]
+    async fn a_plan_whose_write_failed_is_retained() {
+        let (manager, lease, active) = manager(0).await;
+        lease.fail_save.store(true, Ordering::SeqCst);
+        assert!(matches!(
+            manager.record_plan(active.clone(), steps("a")).await,
+            Err(PlanRecordError::Storage(_))
+        ));
+        lease.fail_save.store(false, Ordering::SeqCst);
+        let next = manager.record_plan(active, steps("b")).await.unwrap();
+        assert_eq!(next.sequence, 2);
+        let saved = lease.load().await.unwrap();
+        assert_eq!(saved.snapshot().unwrap().plan, Some(next));
+    }
 }

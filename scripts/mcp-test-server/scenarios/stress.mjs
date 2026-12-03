@@ -57,6 +57,11 @@ export const STRESS = {
    * bytes the second time, then asks for a file outside the folder.
    */
   publish: "stress publish file",
+  /**
+   * Keeps a plan with `update_plan` three times: a first plan, one refused for
+   * a step of two lines, then the plan with a step done and one skipped.
+   */
+  agentPlan: "stress agent plan",
   /** Writes LARGE_PAGE in its folder and publishes it to Outputs. */
   largePage: "stress large page publish",
   parentStop: "stress parent stop",
@@ -302,6 +307,7 @@ export const SAYS = {
   delegated: "Delegated to ",
   /** The first and second digests, the second's `kept`, and the outside file's refusal. */
   published: "Published: ",
+  planKept: "Plan kept: ",
   awaited: "Awaited ",
   closed: "Closing this thread: ",
   provenance: "Provenance: ",
@@ -1195,6 +1201,61 @@ export function stressScenario({
               "${second.kept}",
               " | ",
               "${outside.error}",
+            ],
+          },
+          { do: "end" },
+        ],
+      },
+      {
+        when: STRESS.agentPlan,
+        steps: [
+          {
+            do: "tool",
+            server: "nessa-agents",
+            tool: "update_plan",
+            arguments: {
+              steps: [
+                { text: "Read the failing test", status: "done" },
+                { text: "Find where the row is built", status: "in_progress" },
+                { text: "Write the fix", status: "pending" },
+              ],
+            },
+            save: "first",
+          },
+          {
+            do: "tool",
+            server: "nessa-agents",
+            tool: "update_plan",
+            arguments: { steps: [{ text: "two\nlines", status: "done" }] },
+            save: "bad",
+            keepErrors: true,
+          },
+          {
+            do: "tool",
+            server: "nessa-agents",
+            tool: "update_plan",
+            arguments: {
+              steps: [
+                { text: "Read the failing test", status: "done" },
+                {
+                  text: "Find where the row is built",
+                  status: "skipped",
+                  note: "The test already names it",
+                },
+                { text: "Write the fix", status: "pending" },
+              ],
+            },
+            save: "last",
+          },
+          {
+            do: "text",
+            chunks: [
+              SAYS.planKept,
+              "${first.steps}",
+              " | ",
+              "${bad.error}",
+              " | ",
+              "${last.settled}",
             ],
           },
           { do: "end" },

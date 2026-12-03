@@ -1079,6 +1079,7 @@ fn seed(
             queue_history: Vec::new(),
             lease: None,
             artifacts: Vec::new(),
+            plan: None,
             unreleased: Vec::new(),
             handoffs: Vec::new(),
             notes: Vec::new(),

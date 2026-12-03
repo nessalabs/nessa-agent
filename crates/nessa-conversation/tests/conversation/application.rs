@@ -4634,6 +4634,7 @@ async fn a_context_only_fingerprint_change_opens_fresh_and_keeps_the_conversatio
         lease: None,
         artifacts: Vec::new(),
         handoffs: Vec::new(),
+        plan: None,
         unreleased: Vec::new(),
         notes: Vec::new(),
     };

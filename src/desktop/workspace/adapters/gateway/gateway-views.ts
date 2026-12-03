@@ -46,6 +46,7 @@ import {
   shownNote,
   usageLimitOnClientClock,
 } from "../../../../conversation"
+import { isPlanCall } from "../../model/agent-plan"
 import { agentForProvider, composerModels } from "../../../model/composer-options"
 import { retryCaption, retryChains, showsTerminal } from "../../model/retry"
 import { encodeId } from "../../../model/id-encoding"
@@ -705,6 +706,7 @@ export function transcriptFrom(
           const tool = tools.get(JSON.stringify([attempt.executionId, part.toolId]))
           // A tool the bounded view left out is not guessed at.
           if (!tool) continue
+          if (isPlanCall(tool)) continue
           lastTool = tool
           parts.push(
             toolStep(tool, {
@@ -871,6 +873,7 @@ export function transcriptFrom(
   return {
     sessionId: view.conversationId,
     messages,
+    ...(view.plan ? { plan: view.plan } : {}),
     activity,
     approvals,
     revision,

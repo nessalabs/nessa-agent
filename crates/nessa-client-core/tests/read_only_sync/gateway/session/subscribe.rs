@@ -57,6 +57,7 @@ fn blank(text: &str) -> ConversationView {
         earlier: false,
         permissions: Vec::new(),
         tools: Vec::new(),
+        plan: None,
         capabilities: ConversationCapabilities {
             queue: false,
             steer: false,
