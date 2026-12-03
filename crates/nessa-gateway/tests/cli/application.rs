@@ -182,6 +182,17 @@ fn a_web_link_carries_the_minted_code_to_the_loopback_page() {
         crate::cli::application::web_link(&mut gateway, address).unwrap(),
         format!("http://127.0.0.1:4317/#login={code}")
     );
+    for (address, page) in [
+        ("[::1]:4317", "http://[::1]:4317"),
+        ("0.0.0.0:4317", "http://127.0.0.1:4317"),
+        ("[::]:4317", "http://[::1]:4317"),
+    ] {
+        let mut gateway = Minting(serde_json::json!({ "code": code }));
+        assert_eq!(
+            crate::cli::application::web_link(&mut gateway, address.parse().unwrap()).unwrap(),
+            format!("{page}/#login={code}")
+        );
+    }
     for answer in [
         serde_json::json!({}),
         serde_json::json!({"code": "not-a-code"}),
