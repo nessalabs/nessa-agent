@@ -52,7 +52,7 @@ A person a chat is shared with to use drives it only while the chat's agent runs
 Three authorities decide it, each read when asked and never copied:
 
 - the gateway's agent credentials: what is stored for the agent now;
-- the launch record (`LaunchedAgentCredentials`): what the running agent started with, written by every start and never by a change of the stored credential;
+- the launch record (`LaunchedAgentCredentials`): what the running agent started with, written by every start and never by a change of the stored credential. The launcher holds the record's lease on the session's event stream, so the record is retired when that process ends (`Park`) and a parked agent is asked about what its next start would read;
 - the grant store: whether a use share reaches the person ([share work](auth-resource-shares.md)).
 
 Cedar reads `context.agentCredential` from the launch record when the agent runs, and from what a start would read when it does not. A read that fails is refused.

@@ -175,7 +175,7 @@ impl ConversationService {
             let settings = self
                 .inner
                 .summaries
-                .decision_settings(&caller.organization_id, &caller.principal_id)
+                .decision_settings(&caller.organization_id, caller.answerer())
                 .await?;
             for decision in &mut decisions {
                 decision.auto_pick_due_at_ms = decision.auto_pick_due(settings);

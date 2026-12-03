@@ -11,17 +11,24 @@ impl AgentCredentialSource for Stored {
 }
 
 #[test]
-fn a_session_keeps_what_its_latest_process_started_with() {
+fn a_session_keeps_what_its_running_process_started_with_until_it_ends() {
     let launched =
         LaunchedAgentCredentials::new(Arc::new(Stored(Some(AgentCredentialKind::ApiKey))));
     assert_eq!(launched.started_with("chat"), None);
     assert!(launched.read(AgentId::Claude).unwrap().is_some());
-    launched.launched("chat", Some(AgentCredentialKind::ApiKey));
+    let first = launched.launched("chat", Some(AgentCredentialKind::ApiKey));
     assert_eq!(
         launched.started_with("chat"),
         Some(Some(AgentCredentialKind::ApiKey))
     );
-    launched.launched("chat", None);
+    let second = launched.launched("chat", None);
+    assert_eq!(launched.started_with("chat"), Some(None));
+    // The earlier process ending does not retire the later start's record.
+    drop(first);
     assert_eq!(launched.started_with("chat"), Some(None));
     assert_eq!(launched.started_with("other"), None);
+    // Its own process ending does: a parked agent is asked about what its
+    // next start would read.
+    drop(second);
+    assert_eq!(launched.started_with("chat"), None);
 }

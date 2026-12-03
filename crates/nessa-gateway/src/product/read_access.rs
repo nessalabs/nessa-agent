@@ -657,10 +657,8 @@ async fn shared_or_owner(
     let method = frame.method.as_str();
     let action = action_for_method(method).ok_or("unknown_method")?;
     admit_grant(state, session, action).await?;
-    let r#use = match paired_action(method) {
-        AccessAction::Drive => SharedUse::Drive,
-        AccessAction::Comment => SharedUse::Comment,
-        _ => return Ok(Initiation::owner()),
+    let Some(r#use) = shared_use(method) else {
+        return Ok(Initiation::owner());
     };
     let Some(service) = state.conversation.service.as_ref() else {
         return Ok(Initiation::owner());
@@ -677,6 +675,21 @@ async fn shared_or_owner(
         Err(SharedRefusal::Deleted) => Err(ConversationErrorCode::ConversationDeleted.as_str()),
         Err(SharedRefusal::Forbidden) => Err("forbidden"),
         Err(SharedRefusal::Unavailable) => Err("temporarily_unavailable"),
+    }
+}
+
+/// What a command asks of a share, for every command a share can admit:
+/// the Drive and Comment commands, and reading or pausing the decisions a
+/// person's own turns asked them, which are theirs to see while they may
+/// use the chat. Every other command is never admitted through a share.
+fn shared_use(method: &str) -> Option<SharedUse> {
+    match method {
+        "conversation.decisions" | "conversation.pauseAutoPick" => Some(SharedUse::Drive),
+        _ => match paired_action(method) {
+            AccessAction::Drive => Some(SharedUse::Drive),
+            AccessAction::Comment => Some(SharedUse::Comment),
+            _ => None,
+        },
     }
 }
 

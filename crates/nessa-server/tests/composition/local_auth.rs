@@ -910,16 +910,22 @@ fn a_running_claude_is_billed_by_what_it_started_with() {
     let billing = |agent| billings.billing(Some(&chat), agent).unwrap();
     // Before any start: what the next start would read.
     assert_eq!(billing(AgentId::Claude), AgentBilling::ApiKey);
-    launched.launched(&chat.to_string(), Some(AgentCredentialKind::ApiKey));
+    let first = launched.launched(&chat.to_string(), Some(AgentCredentialKind::ApiKey));
     *stored.0.lock().unwrap() = Some(AgentCredentialKind::OAuthToken);
     // Running on the key it started with.
     assert_eq!(billing(AgentId::Claude), AgentBilling::ApiKey);
-    // The next start reads the subscription and records it.
-    launched.launched(&chat.to_string(), Some(AgentCredentialKind::OAuthToken));
+    // Parked, then started again: the start reads the subscription and
+    // records it.
+    drop(first);
+    assert_eq!(billing(AgentId::Claude), AgentBilling::Subscription);
+    let second = launched.launched(&chat.to_string(), Some(AgentCredentialKind::OAuthToken));
     assert_eq!(billing(AgentId::Claude), AgentBilling::Subscription);
     // Switched back to a key while that process runs: still the subscription.
     *stored.0.lock().unwrap() = Some(AgentCredentialKind::ApiKey);
     assert_eq!(billing(AgentId::Claude), AgentBilling::Subscription);
+    // Once it is parked, what the next start would read: the key.
+    drop(second);
+    assert_eq!(billing(AgentId::Claude), AgentBilling::ApiKey);
     // Codex never has a credential of Nessa's.
     *stored.0.lock().unwrap() = None;
     assert_eq!(billing(AgentId::Codex), AgentBilling::Subscription);

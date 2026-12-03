@@ -20,9 +20,9 @@ use nessa_sdk::{
         agents::AgentError,
         executions::ExecutionAudit,
         providers::{
-            AgentProvider, ApprovalMode, NativeHooksSwitch, ProviderIdentity, ProviderOpenError,
-            ProviderOpenFuture, ProviderOpenRequest, ProviderSessionDeleter,
-            ProviderSessionDeletionFuture,
+            AgentProvider, ApprovalMode, ExecutionEventStream, NativeHooksSwitch, ProviderIdentity,
+            ProviderObservationFuture, ProviderOpenError, ProviderOpenFuture, ProviderOpenRequest,
+            ProviderSessionDeleter, ProviderSessionDeletionFuture,
         },
         traces::LocalTraceStore,
     },
@@ -36,7 +36,7 @@ use nessa_sdk::{
 };
 
 use crate::agents::application::{
-    AgentCredentialFailure, AgentCredentialKind, AgentCredentialSource,
+    AgentCredentialFailure, AgentCredentialKind, AgentCredentialSource, LaunchLease,
 };
 use crate::conversation::infrastructure::LaunchedDeletions;
 use nessa_protocol::agents::AgentId;
@@ -248,11 +248,20 @@ impl AgentProvider for CredentialedClaudeProvider {
             let (provider, kind) = self.current().await?;
             // What this process starts with is the one fact a share's use
             // is asked about while it runs; a later change of the stored
-            // credential applies from the next start.
-            if let Some(session) = request.session_key() {
-                self.credentials.launched(session, kind);
+            // credential applies from the next start. The record's lease
+            // rides on the session's event stream, which lives as long as
+            // the process: when it ends, the record is retired.
+            let lease = request
+                .session_key()
+                .and_then(|session| self.credentials.launched(session, kind));
+            let mut opened = provider.open(request).await?;
+            if let Some(lease) = lease {
+                opened.events = Box::new(LeasedEvents {
+                    events: opened.events,
+                    _lease: lease,
+                });
             }
-            provider.open(request).await
+            Ok(opened)
         })
     }
 
@@ -299,6 +308,18 @@ pub(super) fn credential_environment(
 
 /// The kind of credential a launch environment carries, as
 /// [`credential_environment`] wrote it.
+/// A session's event stream that holds its launch record's lease.
+struct LeasedEvents {
+    events: Box<dyn ExecutionEventStream>,
+    _lease: LaunchLease,
+}
+
+impl ExecutionEventStream for LeasedEvents {
+    fn next(&mut self) -> ProviderObservationFuture<'_> {
+        self.events.next()
+    }
+}
+
 fn launched_kind(environment: &BTreeMap<OsString, OsString>) -> Option<AgentCredentialKind> {
     if environment.contains_key(&OsString::from("ANTHROPIC_API_KEY")) {
         Some(AgentCredentialKind::ApiKey)
