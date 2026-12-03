@@ -7,14 +7,14 @@ export function useTeamRead<T>(
 ): readonly [TeamRead<T>, () => void] {
   const [state, dispatch] = useReducer(teamReadReducer<T>, undefined, () => noRead<T>())
   const asked = useRef(0)
-  const latest = useRef(load)
-  latest.current = load
+  const latest = useRef({ load, key })
+  latest.current = { load, key }
   const reread = useCallback(() => {
-    const read = latest.current
+    const { load: read, key: readKey } = latest.current
     if (!read) return
     asked.current += 1
     const seq = asked.current
-    dispatch({ type: "ask" })
+    dispatch({ type: "ask", key: readKey })
     read().then(
       (value) => dispatch({ type: "answer", seq, value }),
       (error: unknown) => dispatch({ type: "fail", seq, error }),
@@ -23,5 +23,6 @@ export function useTeamRead<T>(
   useEffect(() => {
     reread()
   }, [reread, key])
-  return [state, reread] as const
+  const shown = state.key === key ? state : noRead<T>()
+  return [shown, reread] as const
 }

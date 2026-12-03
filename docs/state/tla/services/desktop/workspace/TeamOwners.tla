@@ -5,14 +5,17 @@
 \* a team change naming what it read. The gateway alone decides: a give lands
 \* only when the person reaches both owners now, a team change only from the
 \* revision now, and a team that owns work is never deleted. An answer to an
-\* older read is dropped by its sequence number.
+\* older read is dropped by its sequence number, and a read of what the
+\* window looked at before (another team's page) is never shown for what it
+\* looks at now.
 EXTENDS Naturals
 CONSTANT MaxRev, MaxSeq
 VARIABLES rev, member, live, owner, asked, reads, shownSeq, shownRev, shownTeam,
-          seenRev, given, saved
+          seenRev, given, saved, key, from, shownKey
 vars == <<rev, member, live, owner, asked, reads, shownSeq, shownRev, shownTeam,
-          seenRev, given, saved>>
-window == <<asked, reads, shownSeq, shownRev, shownTeam, seenRev>>
+          seenRev, given, saved, key, from, shownKey>>
+window == <<asked, reads, shownSeq, shownRev, shownTeam, seenRev, key, from, shownKey>>
+Keys == {"a", "b"}
 
 Owners == {"you", "team"}
 Reaches(o) == o = "you" \/ (member /\ live)
@@ -20,6 +23,7 @@ Reaches(o) == o = "you" \/ (member /\ live)
 Init == rev = 0 /\ member = TRUE /\ live = TRUE /\ owner = "you"
   /\ asked = 0 /\ reads = {} /\ shownSeq = 0 /\ shownRev = 0 /\ shownTeam = TRUE
   /\ seenRev = 0 /\ given = TRUE /\ saved = TRUE
+  /\ key = "a" /\ from = 0 /\ shownKey = "a"
 
 \* Another admin takes the person out of the team, or puts them back.
 Membership == rev < MaxRev /\ live /\ member' = ~member /\ rev' = rev + 1
@@ -31,17 +35,26 @@ Delete == rev < MaxRev /\ live /\ owner # "team" /\ live' = FALSE /\ rev' = rev 
 
 \* The window asks; the answer is what the gateway reads now.
 Read == asked < MaxSeq /\ asked' = asked + 1
-  /\ reads' = reads \cup {[seq |-> asked + 1, rev |-> rev, team |-> member /\ live]}
-  /\ UNCHANGED <<rev, member, live, owner, shownSeq, shownRev, shownTeam, seenRev, given, saved>>
+  /\ reads' = reads \cup {[seq |-> asked + 1, rev |-> rev, team |-> member /\ live, key |-> key]}
+  /\ UNCHANGED <<rev, member, live, owner, shownSeq, shownRev, shownTeam, seenRev, given, saved,
+                 key, from, shownKey>>
+
+\* The window turns to another page (another team's people): nothing read
+\* before is shown for it, and only reads asked from now on may be. One turn
+\* is enough: a read asked before it is stale whichever page comes next.
+Open(k) == key = "a" /\ key' = k /\ from' = asked + 1 /\ shownKey' = "none"
+  /\ UNCHANGED <<rev, member, live, owner, asked, reads, shownSeq, shownRev, shownTeam,
+                 seenRev, given, saved>>
 
 \* An answer arrives, in any order. Only one newer than the shown one is shown.
 Answer == \E a \in reads :
   /\ reads' = reads \ {a}
-  /\ (IF a.seq > shownSeq
+  /\ (IF a.seq > shownSeq /\ a.seq >= from
        THEN shownSeq' = a.seq /\ shownRev' = a.rev /\ shownTeam' = a.team
             /\ seenRev' = (IF a.rev > seenRev THEN a.rev ELSE seenRev)
-       ELSE UNCHANGED <<shownSeq, shownRev, shownTeam, seenRev>>)
-  /\ UNCHANGED <<rev, member, live, owner, asked, given, saved>>
+            /\ shownKey' = a.key
+       ELSE UNCHANGED <<shownSeq, shownRev, shownTeam, seenRev, shownKey>>)
+  /\ UNCHANGED <<rev, member, live, owner, asked, given, saved, key, from>>
 
 \* The person picks an owner the window shows; the gateway admits the give
 \* only if they reach the owner now and the one they pick.
@@ -60,11 +73,13 @@ Rename == live /\ rev < MaxRev
   /\ UNCHANGED <<member, live, owner, given>> /\ UNCHANGED window
 
 Next == Membership \/ Delete \/ Read \/ Answer \/ Rename \/ \E to \in Owners : Give(to)
+  \/ Open("b")
 Spec == Init /\ [][Next]_vars
 
 TypeOK == rev \in 0..MaxRev /\ member \in BOOLEAN /\ live \in BOOLEAN /\ owner \in Owners
   /\ asked \in 0..MaxSeq /\ shownSeq \in 0..MaxSeq /\ shownRev \in 0..MaxRev
   /\ shownTeam \in BOOLEAN /\ seenRev \in 0..MaxRev /\ given \in BOOLEAN /\ saved \in BOOLEAN
+  /\ key \in Keys /\ from \in 0..(MaxSeq + 1) /\ shownKey \in Keys \cup {"none"}
 
 \* Work is never owned by a team that is gone.
 OwnedByLive == owner = "team" => live
@@ -74,6 +89,8 @@ GivenOnlyWhenReached == given
 SavedFromCurrent == saved
 \* The window shows the newest answer it has shown, never an older one.
 ShownIsNewest == shownRev = seenRev
+\* What the window shows was read for what it looks at now, or nothing is.
+ShownIsOwnKey == shownKey \in {key, "none"}
 \* What the window shows was true at some revision up to now.
 ShownNeverAhead == shownRev <= rev
 ==============================================================================

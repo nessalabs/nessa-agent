@@ -10,27 +10,27 @@ import { MoveOwnerDialog } from "./move-owner-dialog"
 import { OwnerMark, PersonMark } from "./team-marks"
 import "./teams.css"
 
-const retry = "That didn't go through. Try again."
-
 export function ProjectAccess({
   projectName,
   choices,
   people,
+  complete = true,
   onMove,
-  refusal = () => retry,
+  refusal,
 }: {
   projectName: string
   choices: readonly OwnerChoice[]
   people: readonly TeamPerson[]
+  complete?: boolean
   onMove: (owner: TeamOwner) => Promise<void>
   refusal?: (error: unknown) => string
 }) {
-  const [phase, setPhase] = useState<"idle" | "picking" | "sending" | "failed">("idle")
-  const [why, setWhy] = useState(retry)
+  const [picking, setPicking] = useState(false)
   const [allPeople, setAllPeople] = useState(false)
   const { shown, hidden } = shownOf(people, allPeople)
   const owner = choices.find((choice) => choice.current)
   if (!owner) return null
+  const reach = complete ? people.length : Math.max(owner.people ?? 0, people.length)
   return (
     <div className="teams-access">
       <div className="teams-card" data-flat>
@@ -44,7 +44,7 @@ export function ProjectAccess({
             <button
               type="button"
               className="teams-text-button"
-              onClick={() => setPhase("picking")}
+              onClick={() => setPicking(true)}
             >
               Change…
             </button>
@@ -54,7 +54,7 @@ export function ProjectAccess({
       <div className="teams-section">
         <div className="teams-section-head">
           <h3>Who can use it</h3>
-          <span className="teams-quiet">{peopleCount(people.length)}</span>
+          <span className="teams-quiet">{peopleCount(reach)}</span>
         </div>
         <div className="teams-card" data-flat>
           {shown.map((person) => (
@@ -74,9 +74,20 @@ export function ProjectAccess({
               className="teams-more"
               onClick={() => setAllPeople((all) => !all)}
             >
-              {hidden > 0 ? `Show all ${peopleCount(people.length)}` : "Show fewer"}
+              {hidden > 0
+                ? complete
+                  ? `Show all ${peopleCount(people.length)}`
+                  : `Show the first ${people.length}`
+                : "Show fewer"}
             </button>
           ) : null}
+          {complete ? null : (
+            <p className="teams-empty">
+              {reach > people.length
+                ? `${reach - people.length} more aren’t listed here.`
+                : "Not everyone is listed here."}
+            </p>
+          )}
         </div>
       </div>
       <div className="teams-section">
@@ -87,25 +98,14 @@ export function ProjectAccess({
           <p className="teams-empty">No one else</p>
         </div>
       </div>
-      <p className="teams-refusal" role="status">
-        {phase === "failed" ? why : null}
-      </p>
-      {phase === "picking" || phase === "sending" ? (
+      {picking ? (
         <MoveOwnerDialog
           workName={projectName}
           choices={choices}
-          sending={phase === "sending"}
-          onCancel={() => setPhase("idle")}
-          onMove={(target) => {
-            setPhase("sending")
-            onMove(target).then(
-              () => setPhase("idle"),
-              (error: unknown) => {
-                setWhy(refusal(error))
-                setPhase("failed")
-              },
-            )
-          }}
+          onMove={onMove}
+          onMoved={() => setPicking(false)}
+          onCancel={() => setPicking(false)}
+          {...(refusal ? { refusal } : {})}
         />
       ) : null}
     </div>

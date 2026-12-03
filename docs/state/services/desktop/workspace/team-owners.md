@@ -8,12 +8,15 @@ summary: Settings › Teams, the New project owner question and a project's Acce
   read what the gateway answers (group.list, owner.choices, owner.people) and
   send changes naming what they read. The gateway alone decides who may own what
   and which team change is saved; the window shows its refusal and reads again.
-  An answer to an older read is dropped by its sequence number.
+  An answer to an older read is dropped by its sequence number, and a read
+  started for another page is never shown for this one.
 sources:
   - docs/state/tla/services/desktop/workspace/TeamOwners.tla
   - crates/nessa-gateway/src/product/owners.rs
   - crates/nessa-auth/src/adapters/local/registry/groups.rs
   - src/desktop/teams/model/team-reads.ts
+  - src/desktop/teams/ui/use-team-read.ts
+  - src/desktop/teams/ui/move-owner-dialog.tsx
   - src/desktop/settings/adapters/teams-gateway.ts
   - src/desktop/settings/ui/teams-tab.tsx
   - src/desktop/teams/ui/project-access.tsx
@@ -24,10 +27,10 @@ model:
   config: tla/services/desktop/workspace/TeamOwners.cfg
 modelCheck:
   checker: tlc-1.7.4
-  date: 2026-12-03T19:24:08.389Z
+  date: 2026-12-03T22:35:43.219Z
   config: tla/services/desktop/workspace/TeamOwners.cfg
-  modelDigest: 03a8a5b0433acf24a1609ba3ec1ec06cd30d9585988d0f5533e1f5a96d25d512
-  states: 614
+  modelDigest: 9740623ec0c6e3b90ece51d36c33d0802ebea4bc8f6ce691fee0325c9653099d
+  states: 1204
   held:
     - TypeOK
     - OwnedByLive
@@ -35,6 +38,7 @@ modelCheck:
     - SavedFromCurrent
     - ShownIsNewest
     - ShownNeverAhead
+    - ShownIsOwnKey
   broke: []
   unchecked: []
 ---
@@ -59,6 +63,7 @@ Teams show only in Advanced mode. Three places use them:
 | --- | --- | --- |
 | Which teams exist, their names and places | the group registry | shows `group.list` at its revision |
 | Who the person may give work to | the registry's closure, the same read the access policy makes | shows `owner.choices`, never filters it |
+| Who may see who reaches an owner | Cedar's `owner.list`, the rule that lets them list that owner's work | shows `owner.people`, or its refusal |
 | Whether a give, delete or move is allowed | the gateway (`channel.create`, `owner.transfer`, `group.*`) | shows the refusal's reason |
 | Who owns a project | the channel store (`Channel.owner`) | reads it again after a move |
 
@@ -71,7 +76,7 @@ work. It sends the change and shows what the gateway answers.
 stateDiagram-v2
     [*] --> Reading: open the page, or after any change
     Reading --> Shown: answer with seq n, newer than the one shown
-    Reading --> Reading: answer older than the one shown / dropped
+    Reading --> Reading: answer older than the one shown, or asked for another page / dropped
     Shown --> Sending: rename, move, delete or give, naming the revision read
     Sending --> Reading: saved
     Sending --> Refused: refused with a code
@@ -112,8 +117,16 @@ in any order:
 - `SavedFromCurrent`: a team change is saved only from the revision it names.
 - `ShownIsNewest`: the window never replaces a newer answer with an older one.
 - `ShownNeverAhead`: what the window shows was true at some revision.
+- `ShownIsOwnKey`: when the window turns to another page (another team's
+  people), nothing read for the page before is shown for it, even an answer
+  that arrives later.
 
 The negative controls in `scripts/state-docs/probes/team-owners.mjs` remove
-each guard (the gateway trusting the window's list, delete without the owns
-check, a save from any revision, an answer shown whatever its sequence) and
-each breaks its rule.
+each guard (the gateway checking only the owner the work leaves, delete
+without the owns check, a save from any revision, an answer shown whatever its
+sequence, an answer shown whatever page it was asked for) and each breaks its
+rule.
+
+A move from the Access page or from a blocked team delete goes through one
+dialog that owns the send: it closes only when the move lands, and a refusal
+stays in it with the gateway's reason.

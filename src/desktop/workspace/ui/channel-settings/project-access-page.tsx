@@ -6,7 +6,6 @@
  * index is read again, so the owner shown is the one the gateway holds.
  */
 import { useCallback } from "react"
-import { channelFailure } from "../../application/ports"
 import {
   readOwnerChoices,
   readOwnerPeople,
@@ -15,6 +14,7 @@ import {
 import { useWorkspaceDispatch, useWorkspaceSelector } from "../../adapters/store/hooks"
 import { selectChannel } from "../../adapters/store/selectors"
 import { LOCAL_GATEWAY_ID } from "../../model/gateway-id"
+import { moveRefusal } from "../move-refusal"
 import {
   ProjectAccess,
   sameOwner,
@@ -22,18 +22,6 @@ import {
   type OwnerChoice,
   type TeamPerson,
 } from "../../../teams"
-
-/** What a refused move says: the gateway's reason, in the window's words. */
-function moveRefusal(error: unknown): string {
-  switch (channelFailure(error)) {
-    case "holds-issues":
-      return "Its issues can’t move with it yet."
-    case "forbidden":
-      return "You’re not in that team any more."
-    default:
-      return "That didn’t go through. Try again."
-  }
-}
 
 export function ProjectAccessPage({ channelId }: { channelId: string }) {
   const dispatch = useWorkspaceDispatch()
@@ -50,7 +38,7 @@ export function ProjectAccessPage({ channelId }: { channelId: string }) {
       () =>
         owner
           ? dispatch(readOwnerPeople({ gatewayId, owner }))
-          : Promise.resolve([] as const),
+          : Promise.resolve({ people: [], complete: true }),
       // The owner is named by its key: a new object for the same owner reads nothing new.
       // eslint-disable-next-line react-hooks/exhaustive-deps
       [dispatch, gatewayId, ownerKey],
@@ -70,7 +58,7 @@ export function ProjectAccessPage({ channelId }: { channelId: string }) {
     ...(each.name === null ? {} : { people: each.people }),
     current: sameOwner(each.owner, owner),
   }))
-  const reached: TeamPerson[] = (people.value ?? []).map((person) => ({
+  const reached: TeamPerson[] = (people.value?.people ?? []).map((person) => ({
     principalId: person.principalId,
     name: person.you ? "You" : person.principalId,
   }))
@@ -80,6 +68,7 @@ export function ProjectAccessPage({ channelId }: { channelId: string }) {
         projectName={channel.name}
         choices={shown}
         people={reached}
+        complete={people.value?.complete ?? true}
         refusal={moveRefusal}
         onMove={async (to) => {
           try {

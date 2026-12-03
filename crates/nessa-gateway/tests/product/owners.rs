@@ -19,7 +19,12 @@ async fn session(
         MembershipStatus::Active,
         &["server.read", "credential.manage", "conversation.write"],
     );
-    let state = state.with_groups(store.clone(), Vec::new(), store);
+    let mut state = state.with_groups(store.clone(), Vec::new(), store.clone());
+    state.reads.conversation_access = Some(std::sync::Arc::new(
+        crate::conversation::infrastructure::CedarConversationAccessPolicy::new()
+            .unwrap()
+            .with_groups(store),
+    ));
     let session = AuthenticateSession {
         policy: state.policy.as_ref(),
         verifier: state.verifier.as_ref(),
@@ -126,5 +131,54 @@ async fn the_caller_is_offered_themself_and_the_groups_they_reach() {
     assert_eq!(
         code(call(&state, &session, "owner.people", json!({})).await),
         "invalid_request"
+    );
+}
+
+struct Refuses;
+
+impl crate::conversation::application::ConversationAccessPolicyEvaluator for Refuses {
+    fn evaluate(
+        &self,
+        _: &crate::conversation::application::AccessAsk<'_>,
+    ) -> crate::conversation::application::AccessDecision {
+        crate::conversation::application::AccessDecision::Deny(
+            crate::conversation::application::AccessDenial::NotPermitted,
+        )
+    }
+}
+
+#[tokio::test]
+async fn who_reaches_an_owner_is_the_access_policys_to_show() {
+    let directory = tempfile::tempdir().unwrap();
+    let (mut state, session) = session(registry(&directory)).await;
+    let root = call(&state, &session, "group.list", json!({}))
+        .await
+        .unwrap()["groups"][0]["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    state.reads.conversation_access = Some(std::sync::Arc::new(Refuses));
+    for owner in [
+        json!({"kind": "group", "id": root}),
+        json!({"kind": "person", "id": "principal"}),
+    ] {
+        assert_eq!(
+            code(call(&state, &session, "owner.people", json!({ "owner": owner })).await),
+            "forbidden",
+            "{owner} is reached through the closure, but the policy refuses it"
+        );
+    }
+    state.reads.conversation_access = None;
+    assert_eq!(
+        code(
+            call(
+                &state,
+                &session,
+                "owner.people",
+                json!({"owner": {"kind": "group", "id": root}})
+            )
+            .await
+        ),
+        "temporarily_unavailable"
     );
 }

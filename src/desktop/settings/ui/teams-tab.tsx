@@ -31,6 +31,7 @@ import {
   useWorkspaceSelector,
 } from "../../workspace"
 import { LOCAL_GATEWAY_ID } from "../../workspace/model/gateway-id"
+import { moveRefusal } from "../../workspace/ui/move-refusal"
 import { DesktopIcon } from "../../ui/icons"
 import type { TeamsGateway } from "../adapters/teams-gateway"
 
@@ -171,7 +172,6 @@ function MoveWork({
     (state) =>
       state.workspace.channels.find((channel) => channel.id === channelId)?.owner,
   )
-  const [sending, setSending] = useState(false)
   const [choices] = useTeamRead(
     useCallback(
       () => dispatch(readOwnerChoices({ gatewayId: LOCAL_GATEWAY_ID })),
@@ -190,12 +190,10 @@ function MoveWork({
     <MoveOwnerDialog
       workName={name}
       choices={shown}
-      sending={sending}
+      refusal={moveRefusal}
       onCancel={onDone}
-      onMove={(to) => {
-        setSending(true)
-        void dispatch(transferChannelOwner({ channelId, to })).finally(onDone)
-      }}
+      onMoved={onDone}
+      onMove={(to) => dispatch(transferChannelOwner({ channelId, to }))}
     />
   )
 }

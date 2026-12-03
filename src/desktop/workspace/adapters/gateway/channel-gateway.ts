@@ -186,8 +186,8 @@ export function channelGateway(options: {
     async ownerPeople(_gatewayId, owner) {
       return answered("Reading who can use a project", async ({ channels }) => {
         if (!channels.ownerPeople) throw new ChannelCreationError("unavailable")
-        const { people } = await channels.ownerPeople(owner)
-        return people
+        const { people, complete } = await channels.ownerPeople(owner)
+        return { people, complete }
       })
     },
     async transferOwner(channelId, to, requestId) {

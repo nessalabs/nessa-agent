@@ -4,19 +4,27 @@
 //! ```text
 //! owner.choices ──▶ admitted as conversation.write ──▶ GroupAdmin::owners(caller)
 //!   ──▶ { revision, owners: the caller, then each group they reach, deepest first }
-//! owner.people ──▶ admitted as conversation.write ──▶ GroupAdmin::owners(caller)
-//!   ──▶ the owner one of those? ── no ──▶ forbidden
-//!                                └ yes ──▶ { people, the caller first, complete }
+//! owner.people ──▶ admitted as conversation.write ──▶ Cedar `owner.list` on
+//!   the owner's catalogue ── deny ──▶ forbidden
+//!   └ allow ──▶ GroupAdmin::owners(caller) ──▶ { people, the caller first, complete }
 //! ```
 //!
-//! Both read the registry's closure, the same read the access policy makes
-//! when `channel.create` or `owner.transfer` gives work to a group, so a
-//! surface offers what the gateway admits and never decides it itself.
+//! Whether the caller may see who reaches an owner is Cedar's `owner.list`,
+//! the rule that lets them list that owner's work; the registry's closure is
+//! only where the people are read from. `owner.choices` reads the same
+//! closure the access policy reads when `channel.create` or `owner.transfer`
+//! gives work to a group, so a surface offers what the gateway admits and
+//! never decides it itself.
 use super::socket::{failure, success};
 use super::state::ProductRouteState;
+use crate::conversation::application::{
+    AccessAction, AccessAsk, AccessDecision, AccessDenial, AccessResource, AccessSubject,
+    RequestShape,
+};
 use nessa_auth::application::group_admin::{OwnerReach, ReachedGroup, ReachingPerson};
 use nessa_auth::application::ports::AccessError;
 use nessa_auth::application::session::AuthenticatedSession;
+use nessa_auth::domain::{AppNamespace, Owner, OwnerRef};
 use nessa_protocol::product::generated::{
     ChannelErrorCode, OwnerChoice, OwnerChoicesResult, OwnerPeopleParams, OwnerPeopleResult,
     OwnerPerson, ProductMethod, WorkOwner,
@@ -44,10 +52,16 @@ pub(super) async fn dispatch(
         }
         None
     } else {
-        match serde_json::from_value::<OwnerPeopleParams>(frame.params) {
-            Ok(params) => Some(params.owner),
-            Err(_) => return failure(&frame.id, ChannelErrorCode::InvalidRequest.as_str()),
+        let Some(owner) = serde_json::from_value::<OwnerPeopleParams>(frame.params)
+            .ok()
+            .and_then(|params| OwnerRef::parse(&params.owner.kind, &params.owner.id))
+        else {
+            return failure(&frame.id, ChannelErrorCode::InvalidRequest.as_str());
+        };
+        if let Err(code) = admit_people(state, session, &owner) {
+            return failure(&frame.id, code.as_str());
         }
+        Some(owner)
     };
     let reach = match groups.owners(context.organization_id(), you).await {
         Ok(reach) => reach,
@@ -63,20 +77,16 @@ pub(super) async fn dispatch(
     let Some(owner) = wanted else {
         return success(&frame.id, &choices(yours, reach));
     };
-    let people = if owner.kind == yours.kind && owner.id == yours.id {
-        vec![OwnerPerson {
+    let people = match &owner {
+        OwnerRef::Person(person) if person == you => vec![OwnerPerson {
             principal_id: yours.id,
             you: true,
-        }]
-    } else {
-        match reach
-            .groups
-            .into_iter()
-            .find(|group| owner.kind == "group" && group.id.as_str() == owner.id)
-        {
+        }],
+        OwnerRef::Person(_) => return failure(&frame.id, ChannelErrorCode::Forbidden.as_str()),
+        OwnerRef::Group(id) => match reach.groups.into_iter().find(|group| &group.id == id) {
             Some(group) => listed(group.people),
             None => return failure(&frame.id, ChannelErrorCode::Forbidden.as_str()),
-        }
+        },
     };
     let complete = people.len() <= MAX_PEOPLE;
     success(
@@ -86,6 +96,45 @@ pub(super) async fn dispatch(
             complete,
         },
     )
+}
+
+/// Whether Cedar's `owner.list` lets the caller list `owner`'s work, the
+/// same rule that decides whether they see it: only then may they see who
+/// else reaches it.
+fn admit_people(
+    state: &ProductRouteState,
+    session: &AuthenticatedSession,
+    owner: &OwnerRef,
+) -> Result<(), ChannelErrorCode> {
+    let policy = state
+        .reads
+        .conversation_access
+        .as_deref()
+        .ok_or(ChannelErrorCode::TemporarilyUnavailable)?;
+    let context = session.context();
+    let owner = Owner::new(context.organization_id().clone(), owner.clone());
+    let ask = AccessAsk {
+        subject: AccessSubject::Person {
+            organization: context.organization_id(),
+            principal: context.principal_id(),
+            app_namespace: context.app_namespace(),
+        },
+        action: AccessAction::List,
+        resource: AccessResource::Catalogue {
+            owner: &owner,
+            app_namespace: &AppNamespace::DEFAULT,
+        },
+        held: None,
+        request: RequestShape::default(),
+        target: None,
+    };
+    match policy.evaluate(&ask) {
+        AccessDecision::Allow { .. } => Ok(()),
+        AccessDecision::Deny(AccessDenial::Unavailable) => {
+            Err(ChannelErrorCode::TemporarilyUnavailable)
+        }
+        AccessDecision::Deny(_) => Err(ChannelErrorCode::Forbidden),
+    }
 }
 
 /// The caller, then each group they reach, deepest first, then by name.

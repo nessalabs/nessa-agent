@@ -1,4 +1,6 @@
 export interface TeamRead<T> {
+  readonly key: string | undefined
+  readonly from: number
   readonly asked: number
   readonly shown: number
   readonly value: T | undefined
@@ -6,11 +8,18 @@ export interface TeamRead<T> {
 }
 
 export function noRead<T>(): TeamRead<T> {
-  return { asked: 0, shown: 0, value: undefined, failed: undefined }
+  return {
+    key: undefined,
+    from: 0,
+    asked: 0,
+    shown: 0,
+    value: undefined,
+    failed: undefined,
+  }
 }
 
 export type TeamReadEvent<T> =
-  | { readonly type: "ask" }
+  | { readonly type: "ask"; readonly key: string }
   | { readonly type: "answer"; readonly seq: number; readonly value: T }
   | { readonly type: "fail"; readonly seq: number; readonly error: unknown }
 
@@ -19,14 +28,25 @@ export function teamReadReducer<T>(
   event: TeamReadEvent<T>,
 ): TeamRead<T> {
   switch (event.type) {
-    case "ask":
-      return { ...state, asked: state.asked + 1 }
+    case "ask": {
+      const asked = state.asked + 1
+      return event.key === state.key
+        ? { ...state, asked }
+        : {
+            key: event.key,
+            from: asked,
+            asked,
+            shown: state.shown,
+            value: undefined,
+            failed: undefined,
+          }
+    }
     case "answer":
-      return event.seq > state.shown
+      return event.seq > state.shown && event.seq >= state.from
         ? { ...state, shown: event.seq, value: event.value, failed: undefined }
         : state
     case "fail":
-      return event.seq > state.shown
+      return event.seq > state.shown && event.seq >= state.from
         ? { ...state, shown: event.seq, failed: event.error ?? new Error("failed") }
         : state
   }

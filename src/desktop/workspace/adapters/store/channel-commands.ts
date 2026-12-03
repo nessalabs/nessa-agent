@@ -15,7 +15,7 @@
 import {
   ChannelCreationError,
   channelFailure,
-  type OwnerPerson,
+  type OwnerPeople,
 } from "../../application/ports"
 import {
   canCreate,
@@ -110,7 +110,7 @@ export function readOwnerPeople({
 }: {
   gatewayId: string
   owner: ChannelOwner
-}): WorkspaceCommand<Promise<readonly OwnerPerson[]>> {
+}): WorkspaceCommand<Promise<OwnerPeople>> {
   return async (_dispatch, _getState, { channels }) => {
     if (!channels?.ownerPeople) throw new ChannelCreationError("unavailable")
     return channels.ownerPeople(gatewayId, owner)

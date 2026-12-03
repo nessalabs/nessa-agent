@@ -10,10 +10,10 @@ const document = "desktop-workspace-team-owners"
 export const probes = [
   {
     document,
-    name: "The gateway trusts the owners the window shows",
+    name: "The gateway checks only the owner the work leaves",
     expectedRules: ["GivenOnlyWhenReached"],
     mutate: (spec) =>
-      replaceExactlyOnce(spec, "IF Reaches(to) /\\ Reaches(owner)", "IF TRUE"),
+      replaceExactlyOnce(spec, "IF Reaches(to) /\\ Reaches(owner)", "IF Reaches(owner)"),
   },
   {
     document,
@@ -37,5 +37,16 @@ export const probes = [
     name: "An answer is shown whatever its sequence",
     expectedRules: ["ShownIsNewest"],
     mutate: (spec) => replaceExactlyOnce(spec, "IF a.seq > shownSeq", "IF TRUE"),
+  },
+  {
+    document,
+    name: "An answer read for another page is shown for this one",
+    expectedRules: ["ShownIsOwnKey"],
+    mutate: (spec) =>
+      replaceExactlyOnce(
+        spec,
+        "IF a.seq > shownSeq /\\ a.seq >= from",
+        "IF a.seq > shownSeq",
+      ),
   },
 ]

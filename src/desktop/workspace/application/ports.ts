@@ -487,8 +487,11 @@ export interface ChannelSource {
    * owners to choose.
    */
   ownerChoices?(gatewayId: string): Promise<readonly OwnerOption[]>
-  /** Who reaches work `owner` owns on `gatewayId` (`owner.people`), the person first. */
-  ownerPeople?(gatewayId: string, owner: ChannelOwner): Promise<readonly OwnerPerson[]>
+  /**
+   * Who reaches work `owner` owns on `gatewayId` (`owner.people`), the person
+   * first. `complete` is false when the gateway listed only the first of them.
+   */
+  ownerPeople?(gatewayId: string, owner: ChannelOwner): Promise<OwnerPeople>
   /**
    * Give a made channel, with its conversations, to `to` (`owner.transfer`).
    * Refused with the gateway's reason as a `ChannelCreationError`.
@@ -499,6 +502,12 @@ export interface ChannelSource {
     piece: FolderPiece,
     requestId: string,
   ): Promise<{ readonly received: number; readonly seeded: boolean }>
+}
+
+/** The people `owner.people` lists, and whether that is all of them. */
+export interface OwnerPeople {
+  readonly people: readonly OwnerPerson[]
+  readonly complete: boolean
 }
 
 /** A person who reaches an owner's work, as `owner.people` lists them. */
