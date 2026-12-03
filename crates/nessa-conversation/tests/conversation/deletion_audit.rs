@@ -28,8 +28,10 @@ fn audit_at(
 fn deletion() -> ConversationDeletionAuditRecord {
     ConversationDeletionAuditRecord {
         conversation_id: ConversationId::new("00000000-0000-4000-8000-000000000001").unwrap(),
-        organization_id: OrganizationId::new("org").unwrap(),
-        owner_id: PrincipalId::new("owner").unwrap(),
+        owner: nessa_auth::domain::Owner::person(
+            OrganizationId::new("org").unwrap(),
+            PrincipalId::new("owner").unwrap(),
+        ),
         before: ConversationOwnershipState::Owned,
         after: ConversationOwnershipState::Deleted,
         cause: ConversationDeletionCause::CallerRequested,
@@ -59,7 +61,7 @@ async fn a_deletion_is_recorded_once_with_who_deleted_it_and_the_provider_sessio
             "target": {
                 "conversationId": "00000000-0000-4000-8000-000000000001",
                 "organizationId": "org",
-                "ownerId": "owner",
+                "owner": {"kind": "person", "id": "owner"},
             },
             "transition": {"before": "owned", "after": "deleted"},
             "cause": "caller_requested",
@@ -140,7 +142,12 @@ async fn a_repeated_deletion_is_acknowledged_and_a_contradicting_one_fails_close
         |record| record.provider_session_id = None,
         |record| record.provider_erasure = ProviderSessionErasure::Deleted,
         |record| record.requested_at_ms = 101,
-        |record| record.owner_id = PrincipalId::new("someone").unwrap(),
+        |record| {
+            record.owner = nessa_auth::domain::Owner::person(
+                record.owner.organization().clone(),
+                PrincipalId::new("someone").unwrap(),
+            )
+        },
     ];
     for contradict in contradictions {
         let mut record = deletion();

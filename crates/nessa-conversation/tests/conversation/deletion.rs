@@ -566,8 +566,10 @@ async fn the_deletion_record_names_the_conversation_who_deleted_it_and_the_provi
         records,
         [ConversationDeletionAuditRecord {
             conversation_id: id.clone(),
-            organization_id: OrganizationId::new("org").unwrap(),
-            owner_id: PrincipalId::new("person").unwrap(),
+            owner: nessa_auth::domain::Owner::person(
+                OrganizationId::new("org").unwrap(),
+                PrincipalId::new("person").unwrap()
+            ),
             before: ConversationOwnershipState::Owned,
             after: ConversationOwnershipState::Deleted,
             cause: ConversationDeletionCause::CallerRequested,
@@ -852,10 +854,9 @@ impl ConversationRepository for Unfenceable {
     }
     fn owned(
         &self,
-        organization: &nessa_auth::domain::OrganizationId,
-        owner: &nessa_auth::domain::PrincipalId,
+        owner: &nessa_auth::domain::Owner,
     ) -> ConversationFuture<'_, Vec<ConversationId>> {
-        self.0.owned(organization, owner)
+        self.0.owned(owner)
     }
     fn observe_mode_application(
         &self,
@@ -1089,10 +1090,9 @@ impl ConversationRepository for Faulty {
     }
     fn owned(
         &self,
-        organization: &nessa_auth::domain::OrganizationId,
-        owner: &nessa_auth::domain::PrincipalId,
+        owner: &nessa_auth::domain::Owner,
     ) -> ConversationFuture<'_, Vec<ConversationId>> {
-        self.repository.owned(organization, owner)
+        self.repository.owned(owner)
     }
     fn observe_mode_application(
         &self,
@@ -2289,10 +2289,9 @@ impl ConversationRepository for PausingRepository {
     }
     fn owned(
         &self,
-        organization: &nessa_auth::domain::OrganizationId,
-        owner: &nessa_auth::domain::PrincipalId,
+        owner: &nessa_auth::domain::Owner,
     ) -> ConversationFuture<'_, Vec<ConversationId>> {
-        self.inner.owned(organization, owner)
+        self.inner.owned(owner)
     }
     fn observe_mode_application(
         &self,
@@ -2648,8 +2647,10 @@ fn never_opened(fixture: &Deleting) -> ConversationId {
         id.clone(),
         Conversation::new(
             id.clone(),
-            OrganizationId::new("org").unwrap(),
-            PrincipalId::new("person").unwrap(),
+            nessa_auth::domain::Owner::person(
+                OrganizationId::new("org").unwrap(),
+                PrincipalId::new("person").unwrap(),
+            ),
             "panel".into(),
             "create".into(),
             1,
@@ -3216,8 +3217,10 @@ async fn a_history_that_names_another_session_is_refused_and_nothing_is_erased()
         id.clone(),
         Conversation::new(
             id.clone(),
-            OrganizationId::new("org").unwrap(),
-            PrincipalId::new("person").unwrap(),
+            nessa_auth::domain::Owner::person(
+                OrganizationId::new("org").unwrap(),
+                PrincipalId::new("person").unwrap(),
+            ),
             "panel".into(),
             "create".into(),
             1,
@@ -3265,7 +3268,6 @@ async fn a_conversation_naming_an_unknown_agent_is_listed_and_deleted_but_not_op
         let known = &records[&id];
         Conversation::restore(
             known.id().clone(),
-            known.organization().clone(),
             known.owner().clone(),
             known.creator_surface().into(),
             known.creation_action().into(),
@@ -3368,8 +3370,10 @@ async fn deleting_a_conversation_that_never_opened_creates_no_history_lock() {
         .create(
             Conversation::new(
                 id.clone(),
-                OrganizationId::new("org").unwrap(),
-                PrincipalId::new("person").unwrap(),
+                nessa_auth::domain::Owner::person(
+                    OrganizationId::new("org").unwrap(),
+                    PrincipalId::new("person").unwrap(),
+                ),
                 "panel".into(),
                 "create".into(),
                 1,
@@ -4790,7 +4794,6 @@ async fn a_conversation_nobody_can_ask_about_takes_no_agent_slot() {
         let known = &records[&unknown];
         Conversation::restore(
             known.id().clone(),
-            known.organization().clone(),
             known.owner().clone(),
             known.creator_surface().into(),
             known.creation_action().into(),
@@ -5601,8 +5604,10 @@ async fn a_clock_stepped_back_since_creation_still_deletes() {
         id.clone(),
         Conversation::new(
             id.clone(),
-            OrganizationId::new("org").unwrap(),
-            PrincipalId::new("person").unwrap(),
+            nessa_auth::domain::Owner::person(
+                OrganizationId::new("org").unwrap(),
+                PrincipalId::new("person").unwrap(),
+            ),
             "panel".into(),
             "create".into(),
             created,
@@ -5862,8 +5867,10 @@ async fn coordinator_channel(
     let store = Arc::new(LocalChannelStore::open(&private.join("channels.sqlite3")).unwrap());
     let channel = Channel::new(
         ChannelId::from_random([7; 10]),
-        caller("channel").organization_id,
-        caller("channel").principal_id,
+        nessa_auth::domain::Owner::person(
+            caller("channel").organization_id,
+            caller("channel").principal_id,
+        ),
         ChannelParts {
             name: ChannelName::new("Main deletion").unwrap(),
             folder: ChannelFolder {

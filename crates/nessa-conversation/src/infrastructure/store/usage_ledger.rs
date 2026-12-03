@@ -10,7 +10,7 @@ use nessa_local_database::rusqlite::{params, TransactionBehavior};
 const RECORD: &str = "
     INSERT INTO token_usage (organization_id, owner_kind, owner_id, conversation_id,
         execution_id, prompt_id, input, output, reasoning, cache_read, at_ms)
-    SELECT organization, 'person', owner, id, ?2, ?3, ?4, ?5, ?6, ?7, ?8
+    SELECT organization_id, owner_kind, owner_id, id, ?2, ?3, ?4, ?5, ?6, ?7, ?8
     FROM conversations WHERE id = ?1
     ON CONFLICT (conversation_id, execution_id, prompt_id) DO NOTHING";
 

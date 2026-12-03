@@ -5,7 +5,7 @@ use super::domain::{
     conversation_catalogue_schema, conversation_catalogue_stream, is_conversation_catalogue_stream,
     ConversationId,
 };
-use nessa_auth::domain::{OrganizationId, PrincipalId};
+use nessa_auth::domain::Owner;
 use nessa_sync::replication::catalogue::CatalogueSourceError;
 use nessa_sync::replication::domain::{Id, Scope};
 
@@ -25,8 +25,7 @@ pub enum ReadRefusal {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ReceiverReadScope {
     pub receiver_id: String,
-    pub organization_id: OrganizationId,
-    pub owner_id: PrincipalId,
+    pub owner: Owner,
     pub conversation_id: ConversationId,
     pub access_epoch: u64,
 }
@@ -35,8 +34,7 @@ pub struct ReceiverReadScope {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct CatalogueReadScope {
     pub receiver_id: String,
-    pub organization_id: OrganizationId,
-    pub owner_id: PrincipalId,
+    pub owner: Owner,
     pub access_epoch: u64,
 }
 
@@ -79,9 +77,7 @@ pub fn validate_catalogue_selector(
     admitted: &CatalogueReadScope,
     scope: &Scope,
 ) -> Result<(), ReadRefusal> {
-    if scope.stream()
-        != &conversation_catalogue_stream(&admitted.organization_id, &admitted.owner_id)
-    {
+    if scope.stream() != &conversation_catalogue_stream(&admitted.owner) {
         return Err(ReadRefusal::WrongOwner);
     }
     validate_passive_read_selector(&admitted.receiver_id, admitted.access_epoch, scope)
@@ -92,12 +88,11 @@ pub fn validate_catalogue_selector(
 /// catalogue source and a device reading what the gateway answered both ask
 /// this one function.
 pub fn check_catalogue_scope_identity(
-    organization_id: &OrganizationId,
-    principal_id: &PrincipalId,
+    owner: &Owner,
     scope: &Scope,
 ) -> Result<(), CatalogueSourceError> {
     if scope.schema() != &conversation_catalogue_schema()
-        || scope.stream() != &conversation_catalogue_stream(organization_id, principal_id)
+        || scope.stream() != &conversation_catalogue_stream(owner)
     {
         return Err(CatalogueSourceError::IdentityChanged);
     }

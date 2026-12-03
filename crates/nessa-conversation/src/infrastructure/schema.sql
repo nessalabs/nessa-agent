@@ -2,11 +2,9 @@
 -- line), which the server includes (`store.rs`).
 -- See docs/adr/done/196-conversation-metadata-database.md.
 --
--- Any change to what this file creates raises the version and adds the step
--- that brings the version before it forward, in `schema_upgrades/`, with
--- the same statements (docs/adr/todo/202-versioned-local-datasets.md,
--- "Migrations"). `an_upgraded_file_is_the_shape_a_new_one_is` holds the two
--- to the same shape.
+-- Any change to what this file creates raises the version. A file at an
+-- older version is not upgraded: the gateway starts its conversations again
+-- (docs/state/services/storage/conversation-store-reset.md).
 --
 -- Columns hold stored text and numbers, and a flag is 0 or 1, the file's
 -- spelling of a boolean. What a valid value is — an identity, a title's
@@ -17,20 +15,23 @@
 CREATE TABLE catalogue_identity (id INTEGER PRIMARY KEY CHECK (id = 1), incarnation TEXT NOT NULL) STRICT;
 INSERT INTO catalogue_identity (id, incarnation) VALUES (1, lower(hex(randomblob(16))));
 
--- One monotonic head per owner.
+-- One monotonic head per owner. An owner is a person or a group in one
+-- organization.
 CREATE TABLE catalogue_owners (
-    organization TEXT NOT NULL,
-    owner TEXT NOT NULL,
+    organization_id TEXT NOT NULL,
+    owner_kind TEXT NOT NULL CHECK (owner_kind IN ('person', 'group')),
+    owner_id TEXT NOT NULL,
     head INTEGER NOT NULL CHECK (head >= 0),
-    PRIMARY KEY (organization, owner)
+    PRIMARY KEY (organization_id, owner_kind, owner_id)
 ) STRICT;
 
 -- Who owns a conversation, and which agent it runs on. Written once; a
 -- settled model change or agent switch changes its agent and model.
 CREATE TABLE conversations (
     id TEXT PRIMARY KEY NOT NULL,
-    organization TEXT NOT NULL,
-    owner TEXT NOT NULL,
+    organization_id TEXT NOT NULL,
+    owner_kind TEXT NOT NULL CHECK (owner_kind IN ('person', 'group')),
+    owner_id TEXT NOT NULL,
     creator_surface TEXT NOT NULL,
     creation_action TEXT NOT NULL,
     creation_requested_at_ms INTEGER NOT NULL,
@@ -38,15 +39,18 @@ CREATE TABLE conversations (
     model TEXT NOT NULL,
     approval_mode TEXT NOT NULL CHECK (approval_mode IN ('ask', 'auto', 'full')),
     creation_revision INTEGER NOT NULL CHECK (creation_revision > 0),
-    change_revision INTEGER NOT NULL CHECK (change_revision >= creation_revision), app_namespace TEXT NOT NULL DEFAULT 'nessa',
-    FOREIGN KEY (organization, owner) REFERENCES catalogue_owners (organization, owner)
+    change_revision INTEGER NOT NULL CHECK (change_revision >= creation_revision),
+    app_namespace TEXT NOT NULL DEFAULT 'nessa',
+    FOREIGN KEY (organization_id, owner_kind, owner_id)
+        REFERENCES catalogue_owners (organization_id, owner_kind, owner_id)
 ) STRICT;
-CREATE INDEX conversations_by_owner ON conversations (organization, owner);
-CREATE INDEX conversations_by_owner_namespace ON conversations (organization, owner, app_namespace);
+CREATE INDEX conversations_by_owner ON conversations (organization_id, owner_kind, owner_id);
+CREATE INDEX conversations_by_owner_namespace ON conversations
+    (organization_id, owner_kind, owner_id, app_namespace);
 CREATE INDEX conversations_catalogue ON conversations
-    (organization, owner, creation_revision, id);
+    (organization_id, owner_kind, owner_id, creation_revision, id);
 CREATE INDEX conversations_change_revision ON conversations
-    (organization, owner, change_revision DESC);
+    (organization_id, owner_kind, owner_id, change_revision DESC);
 
 -- One correlated approval-mode decision. The pending row fences turn
 -- admission until recovery has established the authoritative committed mode.
@@ -135,90 +139,15 @@ CREATE INDEX unfinished_deletions ON deletions (conversation_id) WHERE erased = 
 -- `ask` is the question an agent asked the owner (`ask_owner`) and is
 -- waiting on, as JSON: a later ask replaces it, and the owner's next message,
 -- which is the answer, takes it down in the write that records that message
--- (docs/design/agent-thread-tools.md). Added by schema_upgrades/10.sql and
--- written here exactly as SQLite records that ALTER TABLE, so a new file and
--- an upgraded one hold the same definition.
+-- (docs/design/agent-thread-tools.md).
 CREATE TABLE summaries (
     conversation_id TEXT PRIMARY KEY NOT NULL REFERENCES conversations (id),
     title TEXT,
     preview TEXT,
     updated_at_ms INTEGER NOT NULL,
-    archived INTEGER NOT NULL CHECK (archived IN (0, 1))
-, ask TEXT CHECK (ask IS NULL OR length(CAST(ask AS BLOB)) BETWEEN 2 AND 8192)) STRICT;
-
--- Frozen legacy metadata tables. Current grants live in store/grants.sql in
--- their own versioned file; runtime queries explicitly select that database.
--- These old rows are retained without migration and are not read or written.
--- Which paired party may do what in which resource (issues 704, 707, 889).
--- A row is the access grant; revoking removes it. Nothing is granted by
--- default or by list. The row is keyed by the grantee's principal, the
--- resource kind, and the resource id. This slice writes kind `conversation`
--- and the conversation id. A directory grant uses kind `directory` and a
--- directory id under the same key. `receiver_id` is the receiver a paired
--- device or gateway is bound to, because admission is still that receiver;
--- an integration, and a later agent, store the principal and no receiver.
--- The credential is the one the owner chose. `capabilities` is the set,
--- spelled `read`, `read+comment`, or `read+comment+drive`. A drive grant
--- alone carries constraints: the JSON of its `ToolPolicy`, tool policy and
--- command hosts. `policy_revision` is the grant epoch, the journal sequence
--- of the change that last set the capabilities or the constraints.
-CREATE TABLE share_grants (
-    principal_id TEXT NOT NULL,
-    resource_kind TEXT NOT NULL CHECK (resource_kind IN ('conversation', 'directory')),
-    resource_id TEXT NOT NULL,
-    receiver_id TEXT,
-    credential_id TEXT NOT NULL,
-    capabilities TEXT NOT NULL CHECK (capabilities IN ('read', 'read+comment', 'read+comment+drive')),
-    policy TEXT,
-    policy_revision INTEGER NOT NULL REFERENCES share_grant_changes (sequence),
-    granted_at_ms INTEGER NOT NULL,
-    CHECK ((capabilities = 'read+comment+drive') = (policy IS NOT NULL)),
-    PRIMARY KEY (principal_id, resource_kind, resource_id),
-    UNIQUE (credential_id, resource_kind, resource_id)
+    archived INTEGER NOT NULL CHECK (archived IN (0, 1)),
+    ask TEXT CHECK (ask IS NULL OR length(CAST(ask AS BLOB)) BETWEEN 2 AND 8192)
 ) STRICT;
-
--- One paired receiver holds one grant on a resource. A row with no
--- receiver is not in this index.
-CREATE UNIQUE INDEX share_grants_receiver
-    ON share_grants (receiver_id, resource_kind, resource_id)
-    WHERE receiver_id IS NOT NULL;
-
--- One resource's grants, for its shares list, count and revoke.
-CREATE INDEX share_grants_resource ON share_grants (resource_kind, resource_id);
-
--- Every grant, change of capabilities or constraints, and revoke as the
--- owner made it: the capabilities and constraints before and after, who,
--- from which surface, under which request, and the catalogue revision it
--- took. A request that changed nothing is kept too, with before equal to
--- after, so a retry of it replays that answer.
--- Never changed or removed.
-CREATE TABLE share_grant_changes (
-    sequence INTEGER PRIMARY KEY AUTOINCREMENT,
-    principal_id TEXT NOT NULL,
-    resource_kind TEXT NOT NULL CHECK (resource_kind IN ('conversation', 'directory')),
-    resource_id TEXT NOT NULL,
-    receiver_id TEXT,
-    credential_id TEXT NOT NULL,
-    before TEXT NOT NULL CHECK (before IN ('none', 'read', 'read+comment', 'read+comment+drive')),
-    after TEXT NOT NULL CHECK (after IN ('none', 'read', 'read+comment', 'read+comment+drive')),
-    policy_before TEXT,
-    policy_after TEXT,
-    initiator TEXT NOT NULL,
-    surface TEXT NOT NULL,
-    request TEXT NOT NULL,
-    changed_at_ms INTEGER NOT NULL,
-    revision INTEGER NOT NULL,
-    CHECK ((before = 'read+comment+drive') = (policy_before IS NOT NULL)),
-    CHECK ((after = 'read+comment+drive') = (policy_after IS NOT NULL))
-) STRICT;
-
--- One journal row per request: a retried request is answered from it.
-CREATE UNIQUE INDEX share_grant_changes_request
-    ON share_grant_changes (resource_kind, resource_id, initiator, surface, request);
--- The journal by receiver, which a paired reader's catalogue head reads
--- through (`granted_head` in store.rs).
-CREATE INDEX share_grant_changes_by_receiver
-    ON share_grant_changes (receiver_id, revision);
 
 -- Each conversation that may have a turn a restart would leave unfinished:
 -- written before its agent is given a turn, removed once its agent has
@@ -248,7 +177,6 @@ CREATE TABLE closed_threads (
 -- `auto_pick_paused_at_ms` when the owner paused its auto-pick, or NULL.
 -- Read and trimmed newest first by rowid, the order the asks were written
 -- in, never by `asked_at_ms`: the wall clock can step back.
--- Added by schema_upgrades/11.sql.
 -- The outcome bound is MAX_DECISION_OUTCOME_JSON_BYTES (nessa-protocol view.rs).
 CREATE TABLE owner_decisions (
     conversation_id TEXT NOT NULL REFERENCES conversations (id),
@@ -264,7 +192,6 @@ CREATE TABLE owner_decisions (
 -- is answered with its recommended choice after `auto_pick_after_seconds`
 -- with no answer. No row is the default, on after five minutes. The bounds
 -- are MIN/MAX_AUTO_PICK_SECONDS (nessa-protocol view.rs).
--- Added by schema_upgrades/11.sql.
 CREATE TABLE decision_settings (
     organization TEXT NOT NULL,
     owner TEXT NOT NULL,
@@ -281,7 +208,6 @@ CREATE TABLE decision_settings (
 -- not report is NULL, never an estimate, and a turn that reported none has no
 -- row. Rows outlive their conversation: what was spent stays spent.
 -- `at_ms` is when the prompt result arrived, in Unix milliseconds.
--- Added by schema_upgrades/13.sql.
 CREATE TABLE token_usage (
     organization_id TEXT NOT NULL,
     owner_kind TEXT NOT NULL CHECK (owner_kind IN ('person', 'group')),
@@ -299,4 +225,4 @@ CREATE TABLE token_usage (
 ) STRICT, WITHOUT ROWID;
 CREATE INDEX token_usage_by_owner ON token_usage (organization_id, owner_kind, owner_id, at_ms);
 
-PRAGMA user_version = 14;
+PRAGMA user_version = 15;

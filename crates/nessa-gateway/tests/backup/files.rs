@@ -698,7 +698,6 @@ async fn a_channel_symlink_is_not_followed() {
     let marker = "symlink-target-must-stay-out";
     let channel = Channel::new(
         channel.id().clone(),
-        channel.organization().clone(),
         channel.owner().clone(),
         ChannelParts {
             name: channel.name().clone(),
@@ -740,7 +739,6 @@ async fn a_channel_database_holding_a_private_key_is_not_copied() {
     let channel = channel_with_settings();
     let channel = Channel::new(
         channel.id().clone(),
-        channel.organization().clone(),
         channel.owner().clone(),
         ChannelParts {
             name: channel.name().clone(),
@@ -782,8 +780,10 @@ fn channel_with_settings() -> Channel {
     };
     Channel::new(
         ChannelId::from_random(bytes),
-        OrganizationId::new("org").unwrap(),
-        PrincipalId::new("owner").unwrap(),
+        nessa_auth::domain::Owner::person(
+            OrganizationId::new("org").unwrap(),
+            PrincipalId::new("owner").unwrap(),
+        ),
         ChannelParts {
             name: ChannelName::new("design").unwrap(),
             folder: ChannelFolder {

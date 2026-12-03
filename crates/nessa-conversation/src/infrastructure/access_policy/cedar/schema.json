@@ -99,7 +99,15 @@
       }
     },
     "entityTypes": {
+      "Owner": {
+        "shape": {
+          "type": "Record",
+          "attributes": {},
+          "additionalAttributes": false
+        }
+      },
       "Person": {
+        "memberOfTypes": ["Owner"],
         "shape": {
           "type": "Record",
           "attributes": {
@@ -120,6 +128,7 @@
         }
       },
       "ReviewRecipient": {
+        "memberOfTypes": ["Owner"],
         "shape": {
           "type": "Record",
           "attributes": {
@@ -152,11 +161,13 @@
               "required": true
             },
             "signedInAs": {
-              "type": "String",
+              "type": "Entity",
+              "name": "Owner",
               "required": true
             },
             "bindingOwner": {
-              "type": "String",
+              "type": "Entity",
+              "name": "Owner",
               "required": true
             },
             "receiver": {
@@ -188,7 +199,8 @@
               "required": true
             },
             "owner": {
-              "type": "String",
+              "type": "Entity",
+              "name": "Owner",
               "required": true
             },
             "appNamespace": {
@@ -216,7 +228,8 @@
               "required": true
             },
             "owner": {
-              "type": "String",
+              "type": "Entity",
+              "name": "Owner",
               "required": true
             },
             "appNamespace": {
@@ -228,6 +241,7 @@
         }
       },
       "AgentTurn": {
+        "memberOfTypes": ["Owner"],
         "shape": {
           "type": "Record",
           "attributes": {
@@ -276,7 +290,8 @@
               "required": true
             },
             "registrationOwner": {
-              "type": "String",
+              "type": "Entity",
+              "name": "Owner",
               "required": true
             }
           },
@@ -292,7 +307,8 @@
               "required": true
             },
             "owner": {
-              "type": "String",
+              "type": "Entity",
+              "name": "Owner",
               "required": true
             }
           },

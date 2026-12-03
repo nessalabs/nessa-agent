@@ -2,7 +2,7 @@
 //! every conversation catalogue scope names, and the stream one owner's
 //! catalogue is read from.
 
-use nessa_auth::domain::{OrganizationId, PrincipalId};
+use nessa_auth::domain::Owner;
 use nessa_sync::replication::domain::Id;
 use sha2::{Digest, Sha256};
 
@@ -15,16 +15,19 @@ pub fn conversation_catalogue_schema() -> Id {
     Id::new(SCHEMA).expect("fixed schema ID")
 }
 
-/// Stable stream identity for one authenticated organization and principal.
-/// The length prefix prevents two distinct owner pairs from hashing the same
-/// byte sequence; the digest keeps the sync ID within its fixed size bound.
-pub fn conversation_catalogue_stream(organization: &OrganizationId, principal: &PrincipalId) -> Id {
-    let organization = organization.as_str().as_bytes();
-    let owner = principal.as_str().as_bytes();
+/// Stable stream identity for one owner: its organization, kind and id. The
+/// length prefixes keep two distinct owners from hashing the same byte
+/// sequence; the digest keeps the sync ID within its fixed size bound.
+pub fn conversation_catalogue_stream(owner: &Owner) -> Id {
     let mut hash = Sha256::new();
-    hash.update((organization.len() as u64).to_be_bytes());
-    hash.update(organization);
-    hash.update(owner);
+    for part in [
+        owner.organization().as_str(),
+        owner.subject().kind(),
+        owner.subject().id(),
+    ] {
+        hash.update((part.len() as u64).to_be_bytes());
+        hash.update(part.as_bytes());
+    }
     Id::new(format!("{STREAM_PREFIX}{:x}", hash.finalize())).expect("digest fits sync ID")
 }
 

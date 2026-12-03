@@ -253,7 +253,7 @@ impl ConversationService {
         Ok(self
             .inner
             .metadata
-            .owned(&caller.organization_id, &caller.principal_id)
+            .owned(&caller.owner())
             .await?
             .into_iter()
             .collect())

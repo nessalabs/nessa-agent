@@ -35,8 +35,8 @@ impl AdmittedCatalogueRead {
             Reader::OwnerPhone(phone) => {
                 let receiver = phone.receiver();
                 receiver.receiver_id == self.scope.receiver_id
-                    && receiver.organization_id == self.scope.organization_id
-                    && receiver.owner_id == self.scope.owner_id
+                    && self.scope.owner.organization() == &receiver.organization_id
+                    && self.scope.owner.subject().as_person() == Some(&receiver.owner_id)
                     && receiver.access_epoch == self.scope.access_epoch
             }
             Reader::PairedDevice { receiver_id } => receiver_id == &self.scope.receiver_id,
@@ -120,17 +120,12 @@ impl AdmitPassiveRead<'_> {
             .binding(session, receiver_id, access_epoch, read)
             .await?;
         if let Reader::OwnerPhone(phone) = &reader {
-            phone.admit_catalogue(
-                &binding.owner_id,
-                &binding.organization_id,
-                AccessAction::List,
-            )?;
+            phone.admit_catalogue(&binding.owner(), AccessAction::List)?;
         }
         Ok(AdmittedCatalogueRead {
             scope: CatalogueReadScope {
+                owner: binding.owner(),
                 receiver_id: binding.receiver_id,
-                organization_id: binding.organization_id,
-                owner_id: binding.owner_id,
                 access_epoch: binding.access_epoch,
             },
             reader,
@@ -219,9 +214,8 @@ impl AdmitPassiveRead<'_> {
             paired_refusal(self.access_policy.evaluate(&ask), ReadRefusal::WrongOwner)?;
         }
         Ok(ReceiverReadScope {
+            owner: binding.owner(),
             receiver_id: binding.receiver_id,
-            organization_id: binding.organization_id,
-            owner_id: binding.owner_id,
             conversation_id: conversation_id.clone(),
             access_epoch: binding.access_epoch,
         })

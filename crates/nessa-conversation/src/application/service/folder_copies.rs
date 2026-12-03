@@ -30,8 +30,7 @@ impl ConversationService {
                 caller,
                 AccessAction::ChannelSettings,
                 AccessResource::Channel {
-                    organization: &caller.organization_id,
-                    owner: &caller.principal_id,
+                    owner: &caller.owner(),
                 },
             )?;
             let folder = self

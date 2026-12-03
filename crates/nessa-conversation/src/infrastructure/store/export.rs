@@ -138,7 +138,7 @@ pub(super) fn read(connection: &Connection) -> Result<ExportFacts, ConversationE
     let mut skipped = Vec::new();
     let conversations = json_rows(
         connection,
-        "SELECT id, organization, owner, agent, model, approval_mode,
+        "SELECT id, organization_id, owner_kind, owner_id, agent, model, approval_mode,
                 creation_revision, change_revision, app_namespace
          FROM conversations ORDER BY id",
         &mut skipped,
@@ -199,14 +199,17 @@ fn tombstones(
 fn conversation_row(row: &Row<'_>) -> Result<Value, Error> {
     Ok(json!({
         "id": row.get::<_, String>(0)?,
-        "organization": row.get::<_, String>(1)?,
-        "owner": row.get::<_, String>(2)?,
-        "agent": row.get::<_, String>(3)?,
-        "model": row.get::<_, String>(4)?,
-        "approvalMode": row.get::<_, String>(5)?,
-        "creationRevision": row.get::<_, i64>(6)?,
-        "changeRevision": row.get::<_, i64>(7)?,
-        "appNamespace": row.get::<_, String>(8)?,
+        "organizationId": row.get::<_, String>(1)?,
+        "owner": {
+            "kind": row.get::<_, String>(2)?,
+            "id": row.get::<_, String>(3)?,
+        },
+        "agent": row.get::<_, String>(4)?,
+        "model": row.get::<_, String>(5)?,
+        "approvalMode": row.get::<_, String>(6)?,
+        "creationRevision": row.get::<_, i64>(7)?,
+        "changeRevision": row.get::<_, i64>(8)?,
+        "appNamespace": row.get::<_, String>(9)?,
     }))
 }
 

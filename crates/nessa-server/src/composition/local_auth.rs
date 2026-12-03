@@ -264,6 +264,14 @@ pub(super) async fn product_state(
     let namespace = directory
         .parent()
         .ok_or_else(|| setup_error("invalid data root"))?;
+    // Before anything opens a file under the conversations folder: alpha
+    // keeps no upgrade chain, so chats from an older build start again
+    // (docs/state/services/storage/conversation-store-reset.md).
+    if crate::conversation::infrastructure::reset_older_stores(&conversation_root(namespace))
+        .map_err(|error| RunError::Agent(format!("conversation store reset: {error}")))?
+    {
+        tracing::warn!("conversation stores were from an older build and were started again");
+    }
     if let Some(live) = accepted_restore_live(namespace) {
         if super::serving_restore::restore_install_matches(namespace, &live) {
             let (organization_id, principal_id) = store.catalogue_owner().map_err(|error| {
@@ -609,7 +617,7 @@ pub(super) async fn product_state(
         .catalogue_owner()
         .ok()
         .and_then(|(organization, principal)| {
-            Some((
+            Some(nessa_auth::domain::Owner::person(
                 OrganizationId::new(organization).ok()?,
                 nessa_auth::domain::PrincipalId::new(principal).ok()?,
             ))
@@ -649,8 +657,8 @@ pub(super) async fn product_state(
         PersistentSessions::open(&path, SystemClock.unix_seconds())
             .map_err(|cause| RunError::opening_browser_sessions(&path, cause))?
     }));
-    if let Some((organization, principal)) = catalogue_owner {
-        product = product.with_catalogue_owner(organization, principal);
+    if let Some(owner) = catalogue_owner {
+        product = product.with_catalogue_owner(owner);
     }
     if let Some(runtime) = &webhooks {
         product = product.with_webhooks(runtime.clone());

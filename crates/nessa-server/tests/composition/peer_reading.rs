@@ -321,8 +321,10 @@ impl Peer {
             .create(
                 Conversation::new(
                     id.clone(),
-                    OrganizationId::new(self.organization.clone()).unwrap(),
-                    PrincipalId::new(self.owner.clone()).unwrap(),
+                    nessa_auth::domain::Owner::person(
+                        OrganizationId::new(self.organization.clone()).unwrap(),
+                        PrincipalId::new(self.owner.clone()).unwrap(),
+                    ),
                     "peer".into(),
                     uuid(),
                     SystemClock.unix_milliseconds(),

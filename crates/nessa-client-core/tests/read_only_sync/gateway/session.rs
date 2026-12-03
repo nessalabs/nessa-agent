@@ -779,19 +779,32 @@ fn catalogue_identity_owner_rejects_other_organization_principal_and_schema() {
     let scope = Scope::new(
         Id::new("receiver").unwrap(),
         Id::new("gateway").unwrap(),
-        conversation_catalogue_stream(&org, &owner),
+        conversation_catalogue_stream(&nessa_auth::domain::Owner::person(
+            org.clone(),
+            owner.clone(),
+        )),
         Id::new("incarnation").unwrap(),
         conversation_catalogue_schema(),
         Id::new("epoch-3").unwrap(),
     );
-    assert!(check_catalogue_scope_identity(&org, &owner, &scope).is_ok());
-    assert!(
-        check_catalogue_scope_identity(&OrganizationId::new("other").unwrap(), &owner, &scope)
-            .is_err()
-    );
-    assert!(
-        check_catalogue_scope_identity(&org, &PrincipalId::new("other").unwrap(), &scope).is_err()
-    );
+    assert!(check_catalogue_scope_identity(
+        &nessa_auth::domain::Owner::person(org.clone(), owner.clone()),
+        &scope
+    )
+    .is_ok());
+    assert!(check_catalogue_scope_identity(
+        &nessa_auth::domain::Owner::person(
+            OrganizationId::new("other").unwrap().clone(),
+            owner.clone()
+        ),
+        &scope
+    )
+    .is_err());
+    assert!(check_catalogue_scope_identity(
+        &nessa_auth::domain::Owner::person(org.clone(), PrincipalId::new("other").unwrap().clone()),
+        &scope
+    )
+    .is_err());
     let wrong = Scope::new(
         scope.receiver().clone(),
         scope.origin().clone(),
@@ -800,7 +813,11 @@ fn catalogue_identity_owner_rejects_other_organization_principal_and_schema() {
         Id::new("other").unwrap(),
         scope.access_epoch().clone(),
     );
-    assert!(check_catalogue_scope_identity(&org, &owner, &wrong).is_err());
+    assert!(check_catalogue_scope_identity(
+        &nessa_auth::domain::Owner::person(org.clone(), owner.clone()),
+        &wrong
+    )
+    .is_err());
 }
 
 /// A gateway presenting any key but the pinned one is refused by TLS before
@@ -1210,10 +1227,10 @@ fn catalogue_resolve_preserves_oversized_entry_and_transport_cause() {
         let scope = Scope::new(
             Id::new("receiver").unwrap(),
             Id::new("gateway").unwrap(),
-            conversation_catalogue_stream(
-                &OrganizationId::new("org").unwrap(),
-                &PrincipalId::new("owner").unwrap(),
-            ),
+            conversation_catalogue_stream(&nessa_auth::domain::Owner::person(
+                OrganizationId::new("org").unwrap().clone(),
+                PrincipalId::new("owner").unwrap().clone(),
+            )),
             Id::new("incarnation").unwrap(),
             conversation_catalogue_schema(),
             Id::new("epoch-3").unwrap(),
@@ -1314,10 +1331,10 @@ fn a_catalogue_scope_is_checked_as_its_reader_can() {
             Id::new("gateway").unwrap(),
             stream.map_or_else(
                 || {
-                    conversation_catalogue_stream(
-                        &OrganizationId::new("org").unwrap(),
-                        &PrincipalId::new(owner).unwrap(),
-                    )
+                    conversation_catalogue_stream(&nessa_auth::domain::Owner::person(
+                        OrganizationId::new("org").unwrap().clone(),
+                        PrincipalId::new(owner).unwrap().clone(),
+                    ))
                 },
                 |stream| Id::new(stream).unwrap(),
             ),
@@ -1413,10 +1430,10 @@ fn public_retained_read_enforces_owner_scope_and_preserves_granted_peer_mode() {
         let scope = Scope::new(
             Id::new("receiver").unwrap(),
             Id::new("gateway").unwrap(),
-            conversation_catalogue_stream(
-                &OrganizationId::new("org").unwrap(),
-                &PrincipalId::new(owner).unwrap(),
-            ),
+            conversation_catalogue_stream(&nessa_auth::domain::Owner::person(
+                OrganizationId::new("org").unwrap().clone(),
+                PrincipalId::new(owner).unwrap().clone(),
+            )),
             Id::new("incarnation").unwrap(),
             conversation_catalogue_schema(),
             Id::new("epoch-3").unwrap(),

@@ -3,7 +3,7 @@ use super::{
     ConversationModelApplication, ConversationModelRequest, ConversationModelRequestState, Reader,
 };
 use crate::domain::{Capabilities, Conversation, ConversationDeletion, ProviderSessionErasure};
-use nessa_auth::domain::{AppNamespace, OrganizationId, PrincipalId};
+use nessa_auth::domain::{AppNamespace, OrganizationId, Owner, PrincipalId};
 use nessa_protocol::conversation::domain::{
     ConversationApprovalMode, ConversationId, ConversationSummary,
 };
@@ -84,7 +84,6 @@ impl ConversationAdmissionSnapshot {
             incarnation: self.token.incarnation.clone(),
             conversation_id: conversation.id().clone(),
             creation_revision: self.creation_revision?,
-            organization: conversation.organization().clone(),
             owner: conversation.owner().clone(),
             app_namespace: conversation.app_namespace().clone(),
             deleted: conversation.deletion().is_some(),
@@ -110,8 +109,7 @@ pub struct ReviewNoticeClaim {
     incarnation: String,
     conversation_id: ConversationId,
     creation_revision: NonZeroU64,
-    organization: OrganizationId,
-    owner: PrincipalId,
+    owner: Owner,
     app_namespace: AppNamespace,
     deleted: bool,
 }
@@ -139,8 +137,7 @@ pub struct ConversationCreation {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ConversationCreationAuditRecord {
     pub conversation_id: ConversationId,
-    pub organization_id: OrganizationId,
-    pub owner_id: PrincipalId,
+    pub owner: Owner,
     pub before: ConversationOwnershipState,
     pub after: ConversationOwnershipState,
     pub cause: ConversationCreationCause,
@@ -249,8 +246,7 @@ pub trait ConversationModeAudit: Send + Sync {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ConversationDeletionAuditRecord {
     pub conversation_id: ConversationId,
-    pub organization_id: OrganizationId,
-    pub owner_id: PrincipalId,
+    pub owner: Owner,
     pub before: ConversationOwnershipState,
     pub after: ConversationOwnershipState,
     pub cause: ConversationDeletionCause,
@@ -413,11 +409,7 @@ pub trait ConversationRepository: Send + Sync {
     /// tombstone, in any app namespace, listed by the catalogue or not: the
     /// record is what makes a conversation someone's, so a create counts
     /// from the moment it is written.
-    fn owned(
-        &self,
-        organization: &OrganizationId,
-        owner: &PrincipalId,
-    ) -> ConversationFuture<'_, Vec<ConversationId>>;
+    fn owned(&self, owner: &Owner) -> ConversationFuture<'_, Vec<ConversationId>>;
     /// Retain the observed provider/deferred outcome before delivering it to
     /// the independent audit sink. Repeated identical observations agree.
     fn observe_mode_application(
@@ -562,8 +554,7 @@ pub trait ConversationListing: Send + Sync {
     /// error.
     fn list(
         &self,
-        organization: &OrganizationId,
-        owner: &PrincipalId,
+        owner: &Owner,
         archived: bool,
         limit: usize,
         reader: &Reader,
@@ -585,8 +576,7 @@ pub trait ConversationListing: Send + Sync {
     /// newest-first list bound.
     fn observe(
         &self,
-        organization: &OrganizationId,
-        owner: &PrincipalId,
+        owner: &Owner,
         archived: bool,
         cursor: Option<ObservationCursor>,
         reader: &Reader,
@@ -594,7 +584,7 @@ pub trait ConversationListing: Send + Sync {
     /// Every catalogue owner. The usage-limit preference scans these, not the
     /// caller who changed it. An owner id that cannot be read is an error:
     /// skipping it would report the walk finished.
-    fn owners(&self) -> ConversationFuture<'_, Vec<(OrganizationId, PrincipalId)>>;
+    fn owners(&self) -> ConversationFuture<'_, Vec<Owner>>;
 }
 
 /// Where an observation pass resumes.

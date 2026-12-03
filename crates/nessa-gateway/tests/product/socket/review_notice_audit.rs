@@ -209,8 +209,8 @@ async fn review_notice_policy_decisions_preserve_audit_evidence() {
             "the complete Cedar decision must reach audit"
         );
         assert_eq!(record.conversation_id().to_string(), TARGET);
-        assert_eq!(record.organization_id().as_str(), "organization");
-        assert_eq!(record.owner_id().as_str(), "other");
+        assert_eq!(record.owner().organization().as_str(), "organization");
+        assert_eq!(record.owner().subject().id(), "other");
         assert!(!record.deleted());
         assert_eq!(record.execution_id().as_str(), "turn");
         assert_eq!(record.permission_id().as_str(), "permission");
@@ -1253,7 +1253,7 @@ async fn review_notice_durable_audit_preserves_typed_decisions() {
         );
         assert_eq!(
             records[0]["target"],
-            json!({"conversationId":TARGET, "organizationId":"organization", "ownerId":"other", "deleted":false, "executionId":"turn", "permissionId":"permission"})
+            json!({"conversationId":TARGET, "organizationId":"organization", "owner":{"kind":"person","id":"other"}, "deleted":false, "executionId":"turn", "permissionId":"permission"})
         );
         assert_eq!(
             records[0]["recipient"],

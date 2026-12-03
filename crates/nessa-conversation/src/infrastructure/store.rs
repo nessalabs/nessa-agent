@@ -35,11 +35,13 @@ use crate::domain::{
     ProviderSessionLink,
 };
 use cached::CachedSql;
-use nessa_auth::domain::{AppNamespace, OrganizationId, PrincipalId, MAX_IDENTIFIER_BYTES};
+use nessa_auth::domain::{
+    AppNamespace, OrganizationId, Owner, OwnerRef, PrincipalId, MAX_IDENTIFIER_BYTES,
+};
 use nessa_local_database::rusqlite::{
     params, Connection, Error, OptionalExtension, Row, TransactionBehavior,
 };
-use nessa_local_database::{rusqlite, OpenError, Schema, Upgrade};
+use nessa_local_database::{rusqlite, OpenError, Schema};
 use nessa_protocol::agents::AgentId;
 use nessa_protocol::conversation::domain::{
     conversation_catalogue_schema, conversation_catalogue_stream, ConversationApprovalMode,
@@ -129,26 +131,14 @@ impl GrantWritePause {
 /// The tables and their version, defined once.
 const DEFINITION: &str = include_str!("schema.sql");
 
-/// What brings a file from an older build to [`DEFINITION`]'s version, one
-/// version at a time. Each only adds what that version added.
-static UPGRADES: [Upgrade; 8] = [
-    Upgrade::new(6, include_str!("schema_upgrades/6.sql")),
-    Upgrade::new(7, include_str!("schema_upgrades/7.sql")),
-    Upgrade::new(8, include_str!("schema_upgrades/8.sql")),
-    Upgrade::new(9, include_str!("schema_upgrades/9.sql")),
-    Upgrade::new(10, include_str!("schema_upgrades/10.sql")),
-    Upgrade::new(11, include_str!("schema_upgrades/11.sql")),
-    Upgrade::new(12, include_str!("schema_upgrades/12.sql")),
-    Upgrade::new(13, include_str!("schema_upgrades/13.sql")),
-];
-
-/// The metadata schema, with the steps that bring an older file to it.
-fn schema() -> Result<Schema, OpenError> {
-    Schema::new(DEFINITION)?.with_upgrades(&UPGRADES)
+/// The metadata schema. An older file is not upgraded: the conversations
+/// folder starts again (`store_reset`).
+pub(crate) fn schema() -> Result<Schema, OpenError> {
+    Schema::new(DEFINITION)
 }
 
 /// One owner's conversations that a list shows, newest summary first, at most
-/// `?4` of them. The index on `(organization, owner)` finds the owner's rows,
+/// `?5` of them. The index on the owner's three columns finds the owner's rows,
 /// each summary and tombstone is looked up by key, and the sort keeps only the
 /// limit, so what it reads is the owner's own conversations and nobody else's
 /// (`the_list_query_reads_only_its_owners_rows_however_many_others_there_are`).
@@ -160,15 +150,16 @@ pub fn list_query() -> String {
     SELECT {}, {}, {}
     FROM conversations AS c
     JOIN summaries AS s ON s.conversation_id = c.id
-    WHERE c.organization = ?1 AND c.owner = ?2 AND c.app_namespace = '{DEFAULT_APP_NAMESPACE}' AND s.archived = ?3
+    WHERE c.organization_id = ?1 AND c.owner_kind = ?2 AND c.owner_id = ?3
+      AND c.app_namespace = '{DEFAULT_APP_NAMESPACE}' AND s.archived = ?4
       AND NOT EXISTS (SELECT 1 FROM deletions AS d WHERE d.conversation_id = c.id)
-      AND (?5 IS NULL OR {})
+      AND (?6 IS NULL OR {})
     ORDER BY s.updated_at_ms DESC, c.id ASC
-    LIMIT ?4",
+    LIMIT ?5",
         acquisition::conversation("c."),
         acquisition::summary("s."),
-        share_grants::held_capabilities("c.id", "?5"),
-        share_grants::granted("c.id", "?5"),
+        share_grants::held_capabilities("c.id", "?6"),
+        share_grants::granted("c.id", "?6"),
     )
 }
 
@@ -434,14 +425,10 @@ fn granted_to(reader: &Reader) -> Option<String> {
 
 /// SQL collects candidates; the current first-party reader asks Cedar before
 /// exposing scope or loaded target facts. Refusal ends the complete source read.
-fn admit_catalogue_target(
-    reader: &Reader,
-    organization: &OrganizationId,
-    owner: &PrincipalId,
-) -> Result<(), ConversationError> {
+fn admit_catalogue_target(reader: &Reader, owner: &Owner) -> Result<(), ConversationError> {
     if let Reader::OwnerPhone(phone) = reader {
         phone
-            .admit_catalogue(owner, organization, crate::application::AccessAction::List)
+            .admit_catalogue(owner, crate::application::AccessAction::List)
             .map_err(|_| ConversationError::Metadata)?;
     }
     Ok(())
@@ -462,8 +449,7 @@ fn admit_catalogue_target(
 /// granted anything.
 fn granted_head(
     connection: &Connection,
-    organization: &OrganizationId,
-    owner: &PrincipalId,
+    owner: &Owner,
     receiver: &str,
 ) -> Result<i64, ConversationError> {
     connection
@@ -471,12 +457,14 @@ fn granted_head(
             &format!(
                 "SELECT MAX(
                      COALESCE((SELECT MAX(c.change_revision) FROM conversations AS c
-                               WHERE c.organization = ?1 AND c.owner = ?2 AND {}), 0),
+                               WHERE c.organization_id = ?1 AND c.owner_kind = ?2
+                                 AND c.owner_id = ?3 AND {}), 0),
                      COALESCE((SELECT MAX(j.revision) FROM grants.share_grant_changes AS j
                                JOIN conversations AS c ON c.id = j.resource_id
-                               WHERE c.organization = ?1 AND c.owner = ?2
+                               WHERE c.organization_id = ?1 AND c.owner_kind = ?2
+                                 AND c.owner_id = ?3
                                  AND j.resource_kind = '{kind}'
-                                 AND j.receiver_id = ?3
+                                 AND j.receiver_id = ?4
                                  AND (j.before = 'none') <> (j.after = 'none')), 0),
                      COALESCE((SELECT MAX(later.revision) FROM grants.share_grant_changes AS later
                                JOIN grants.share_grant_changes AS j
@@ -492,17 +480,23 @@ fn granted_head(
                                       AND previous.principal_id = later.principal_id
                                       AND previous.receiver_id IS later.receiver_id
                                       AND previous.sequence < later.sequence)
-                                AND j.receiver_id = ?3
+                                AND j.receiver_id = ?4
                                 AND j.after <> 'none'
                                 AND (later.receiver_id IS NOT j.receiver_id
                                      OR later.credential_id <> j.credential_id)
                                JOIN conversations AS c ON c.id = later.resource_id
-                               WHERE c.organization = ?1 AND c.owner = ?2
+                               WHERE c.organization_id = ?1 AND c.owner_kind = ?2
+                                 AND c.owner_id = ?3
                                  AND later.resource_kind = '{kind}'), 0))",
-                share_grants::granted("c.id", "?3"),
+                share_grants::granted("c.id", "?4"),
                 kind = share_grants::CONVERSATION,
             ),
-            params![organization.as_str(), owner.as_str(), receiver],
+            params![
+                owner.organization().as_str(),
+                owner.subject().kind(),
+                owner.subject().id(),
+                receiver
+            ],
             |row| row.get(0),
         )
         .map_err(failed)
@@ -512,8 +506,7 @@ fn granted_head(
 /// observe the same committed grants and summaries.
 fn catalogue_head(
     connection: &Connection,
-    organization: &OrganizationId,
-    owner: &PrincipalId,
+    owner: &Owner,
     reader: &Reader,
 ) -> Result<CatalogueHead, ConversationError> {
     let incarnation: String = connection
@@ -526,10 +519,10 @@ fn catalogue_head(
             |row| row.get(0),
         )
         .map_err(failed)?;
-    let revision = owner_head(connection, organization, owner)?;
+    let revision = owner_head(connection, owner)?;
     let revision = match granted_to(reader) {
         None => revision,
-        Some(receiver) => granted_head(connection, organization, owner, &receiver)?,
+        Some(receiver) => granted_head(connection, owner, &receiver)?,
     };
     Ok(CatalogueHead {
         incarnation,
@@ -539,23 +532,19 @@ fn catalogue_head(
 
 /// The head and the latest retained row are one fact. No row for a new owner
 /// means zero; a missing counter beside existing conversations is damage.
-fn owner_head(
-    connection: &Connection,
-    organization: &OrganizationId,
-    owner: &PrincipalId,
-) -> Result<i64, ConversationError> {
+fn owner_head(connection: &Connection, owner: &Owner) -> Result<i64, ConversationError> {
     let head: Option<i64> = connection
         .cached_row(
-            "SELECT head FROM catalogue_owners WHERE organization = ?1 AND owner = ?2",
-            params![organization.as_str(), owner.as_str()],
+            &format!("SELECT head FROM catalogue_owners WHERE {OWNED_BY}"),
+            owned_by(owner),
             |row| row.get(0),
         )
         .optional()
         .map_err(failed)?;
     let latest: Option<i64> = connection
         .cached_row(
-            "SELECT MAX(change_revision) FROM conversations WHERE organization = ?1 AND owner = ?2",
-            params![organization.as_str(), owner.as_str()],
+            &format!("SELECT MAX(change_revision) FROM conversations WHERE {OWNED_BY}"),
+            owned_by(owner),
             |row| row.get(0),
         )
         .map_err(failed)?;
@@ -573,20 +562,14 @@ fn next_revision(
     conversation: &Conversation,
     creating: bool,
 ) -> Result<i64, ConversationError> {
-    let head = owner_head(
-        connection,
-        conversation.organization(),
-        conversation.owner(),
-    )?;
+    let owner = conversation.owner();
+    let head = owner_head(connection, owner)?;
     if creating && head == 0 {
         connection
             .cached_execute(
-                "INSERT OR IGNORE INTO catalogue_owners (organization, owner, head)
-             VALUES (?1, ?2, 0)",
-                params![
-                    conversation.organization().as_str(),
-                    conversation.owner().as_str()
-                ],
+                "INSERT OR IGNORE INTO catalogue_owners (organization_id, owner_kind, owner_id, head)
+             VALUES (?1, ?2, ?3, 0)",
+                owned_by(owner),
             )
             .map_err(failed)?;
     } else if head == 0 {
@@ -594,12 +577,11 @@ fn next_revision(
     }
     let changed = connection
         .cached_execute(
-            "UPDATE catalogue_owners SET head = head + 1
-         WHERE organization = ?1 AND owner = ?2 AND head < 9223372036854775807",
-            params![
-                conversation.organization().as_str(),
-                conversation.owner().as_str()
-            ],
+            &format!(
+                "UPDATE catalogue_owners SET head = head + 1
+         WHERE {OWNED_BY} AND head < 9223372036854775807"
+            ),
+            owned_by(owner),
         )
         .map_err(failed)?;
     if changed != 1 {
@@ -607,20 +589,38 @@ fn next_revision(
     }
     connection
         .cached_row(
-            "SELECT head FROM catalogue_owners WHERE organization = ?1 AND owner = ?2",
-            params![
-                conversation.organization().as_str(),
-                conversation.owner().as_str()
-            ],
+            &format!("SELECT head FROM catalogue_owners WHERE {OWNED_BY}"),
+            owned_by(owner),
             |row| row.get(0),
         )
         .map_err(failed)
+}
+
+/// The rows `owned_by` names: one owner's, as `?1`, `?2` and `?3`.
+const OWNED_BY: &str = "organization_id = ?1 AND owner_kind = ?2 AND owner_id = ?3";
+
+/// `owner` as the three columns that hold it, in `OWNED_BY`'s order.
+fn owned_by(owner: &Owner) -> [&str; 3] {
+    [
+        owner.organization().as_str(),
+        owner.subject().kind(),
+        owner.subject().id(),
+    ]
+}
+
+/// The owner three stored columns name, when they name one.
+fn stored_owner(organization: String, kind: &str, id: &str) -> Option<Owner> {
+    Some(Owner::new(
+        OrganizationId::new(organization).ok()?,
+        OwnerRef::parse(kind, id)?,
+    ))
 }
 
 /// A conversation row as its columns hold it, in [`Self::COLUMNS`] order.
 struct StoredConversation {
     id: String,
     organization: String,
+    owner_kind: String,
     owner: String,
     creator_surface: String,
     creation_action: String,
@@ -631,20 +631,22 @@ struct StoredConversation {
     app_namespace: String,
 }
 impl StoredConversation {
-    const COLUMNS: &'static str = "id, organization, owner, creator_surface, creation_action, \
-                                   creation_requested_at_ms, agent, model, approval_mode, app_namespace";
+    const COLUMNS: &'static str = "id, organization_id, owner_kind, owner_id, creator_surface, \
+                                   creation_action, creation_requested_at_ms, agent, model, \
+                                   approval_mode, app_namespace";
     fn from_row(row: &Row<'_>) -> rusqlite::Result<Self> {
         Ok(Self {
             id: row.get(0)?,
             organization: row.get(1)?,
-            owner: row.get(2)?,
-            creator_surface: row.get(3)?,
-            creation_action: row.get(4)?,
-            creation_requested_at_ms: row.get(5)?,
-            agent: row.get(6)?,
-            model: row.get(7)?,
-            approval_mode: row.get(8)?,
-            app_namespace: row.get(9)?,
+            owner_kind: row.get(2)?,
+            owner: row.get(3)?,
+            creator_surface: row.get(4)?,
+            creation_action: row.get(5)?,
+            creation_requested_at_ms: row.get(6)?,
+            agent: row.get(7)?,
+            model: row.get(8)?,
+            approval_mode: row.get(9)?,
+            app_namespace: row.get(10)?,
         })
     }
     /// A record naming an agent this server has no adapter for is read with
@@ -655,8 +657,7 @@ impl StoredConversation {
         let app_namespace = AppNamespace::parse(&self.app_namespace).ok()?;
         Conversation::restore(
             ConversationId::new(&self.id).ok()?,
-            OrganizationId::new(self.organization).ok()?,
-            PrincipalId::new(self.owner).ok()?,
+            stored_owner(self.organization, &self.owner_kind, &self.owner)?,
             self.creator_surface,
             self.creation_action,
             time(self.creation_requested_at_ms)?,
@@ -971,17 +972,16 @@ type StoredDescriptor = (StoredConversation, i64, i64, bool, Option<String>);
 fn catalogue_descriptor(row: &Row<'_>) -> rusqlite::Result<StoredDescriptor> {
     Ok((
         StoredConversation::from_row(row)?,
-        row.get(10)?,
         row.get(11)?,
         row.get(12)?,
         row.get(13)?,
+        row.get(14)?,
     ))
 }
 
 fn checked_descriptor(
     (stored, creation, change, deleted, held): StoredDescriptor,
-    organization: &OrganizationId,
-    owner: &PrincipalId,
+    owner: &Owner,
 ) -> Result<CatalogueDescriptor, ConversationError> {
     let id = stored.id.clone();
     let held = share_grants::stored_capabilities(held, &id)?;
@@ -991,7 +991,7 @@ fn checked_descriptor(
     // Record integrity, not access: the row was selected by these columns,
     // so a stored record naming another owner is damage, refused as
     // unreadable. Who may see the entry is the access policy's.
-    if !conversation.allows(organization, owner) {
+    if !conversation.allows(owner) {
         return Err(unreadable("conversations", &id));
     }
     let creation = u64::try_from(creation).map_err(|_| unreadable("conversations", &id))?;
@@ -1018,12 +1018,12 @@ fn read_mode_request(
 ) -> Result<Option<ConversationModeRequest>, ConversationError> {
     let query = if request_id.is_some() {
         "SELECT m.request_id, m.initiator, m.surface, m.prior_mode, m.requested_mode,
-                m.state, m.requested_at_ms, m.application, c.organization
+                m.state, m.requested_at_ms, m.application, c.organization_id
          FROM mode_requests AS m JOIN conversations AS c ON c.id = m.conversation_id
          WHERE m.conversation_id = ?1 AND m.request_id = ?2"
     } else {
         "SELECT m.request_id, m.initiator, m.surface, m.prior_mode, m.requested_mode,
-                m.state, m.requested_at_ms, m.application, c.organization
+                m.state, m.requested_at_ms, m.application, c.organization_id
          FROM mode_requests AS m JOIN conversations AS c ON c.id = m.conversation_id
          WHERE m.conversation_id = ?1 AND m.state = 'pending'"
     };
@@ -1281,13 +1281,14 @@ impl ConversationRepository for LocalConversationStore {
                 .cached_execute(
                     &format!(
                         "INSERT INTO conversations ({}, creation_revision, change_revision)
-                         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?11)",
+                         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?12)",
                         StoredConversation::COLUMNS
                     ),
                     params![
                         conversation.id().to_string(),
                         conversation.organization().as_str(),
-                        conversation.owner().as_str(),
+                        conversation.owner().subject().kind(),
+                        conversation.owner().subject().id(),
                         conversation.creator_surface(),
                         conversation.creation_action(),
                         stored_time(conversation.creation_requested_at_ms())?,
@@ -1300,10 +1301,7 @@ impl ConversationRepository for LocalConversationStore {
                 )
                 .map_err(failed)?;
             transaction.commit().map_err(failed)?;
-            changes.publish(&(
-                conversation.organization().clone(),
-                conversation.owner().clone(),
-            ));
+            changes.publish(conversation.owner());
             Ok(ConversationCreation {
                 conversation,
                 disposition: ConversationCreationDisposition::Created,
@@ -1445,23 +1443,19 @@ impl ConversationRepository for LocalConversationStore {
                 .map_err(failed)
         })
     }
-    fn owned(
-        &self,
-        organization: &OrganizationId,
-        owner: &PrincipalId,
-    ) -> ConversationFuture<'_, Vec<ConversationId>> {
-        let (organization, owner) = (organization.as_str().to_owned(), owner.as_str().to_owned());
+    fn owned(&self, owner: &Owner) -> ConversationFuture<'_, Vec<ConversationId>> {
+        let owner = owner.clone();
         self.run(move |connection| {
             let mut statement = connection
-                .prepare_cached(
-                    "SELECT id FROM conversations WHERE organization = ?1 AND owner = ?2
+                .prepare_cached(&format!(
+                    "SELECT id FROM conversations WHERE {OWNED_BY}
                        AND NOT EXISTS (SELECT 1 FROM deletions AS d
                                        WHERE d.conversation_id = conversations.id)
-                     ORDER BY id",
-                )
+                     ORDER BY id"
+                ))
                 .map_err(failed)?;
             let rows = statement
-                .query_map([organization, owner], |row| row.get::<_, String>(0))
+                .query_map(owned_by(&owner), |row| row.get::<_, String>(0))
                 .map_err(failed)?;
             rows.map(|id| {
                 ConversationId::new(&id.map_err(failed)?).map_err(|_| ConversationError::Metadata)
@@ -1574,7 +1568,7 @@ impl ConversationRepository for LocalConversationStore {
                 .map_err(failed)?;
             transaction.commit().map_err(failed)?;
             if state == ConversationModeRequestState::Applied {
-                changes.publish(&(current.organization().clone(), current.owner().clone()));
+                changes.publish(current.owner());
             }
             Ok(ConversationModeRequest { state, ..request })
         })
@@ -1608,7 +1602,7 @@ impl ConversationRepository for LocalConversationStore {
             }
             transaction.commit().map_err(failed)?;
             if first_deletion {
-                changes.publish(&(deleted.organization().clone(), deleted.owner().clone()));
+                changes.publish(deleted.owner());
             }
             Ok(deleted)
         })
@@ -1868,7 +1862,7 @@ impl ConversationSummaries for LocalConversationStore {
                 params![revision, id.to_string()],
             ).map_err(failed)?;
             transaction.commit().map_err(failed)?;
-            changes.publish(&(conversation.organization().clone(), conversation.owner().clone()));
+            changes.publish(conversation.owner());
             Ok(())
         })
     }
@@ -1929,13 +1923,14 @@ impl ConversationSummaries for LocalConversationStore {
         self.run(move |connection| {
             let mut statement = connection
                 .prepare_cached(
-                    "SELECT d.conversation_id, d.ask, c.organization, c.owner,
+                    "SELECT d.conversation_id, d.ask, c.organization_id, c.owner_id,
                          s.auto_pick, s.auto_pick_after_seconds
                      FROM owner_decisions d
                      JOIN conversations c ON c.id = d.conversation_id
                      LEFT JOIN decision_settings s
-                         ON s.organization = c.organization AND s.owner = c.owner
-                     WHERE d.outcome IS NULL AND d.auto_pick_paused_at_ms IS NULL",
+                         ON s.organization = c.organization_id AND s.owner = c.owner_id
+                     WHERE c.owner_kind = 'person'
+                       AND d.outcome IS NULL AND d.auto_pick_paused_at_ms IS NULL",
                 )
                 .map_err(failed)?;
             let rows = statement
@@ -2090,10 +2085,7 @@ impl ConversationSummaries for LocalConversationStore {
                         params![revision, id.to_string()],
                     )
                     .map_err(failed)?;
-                Some((
-                    conversation.organization().clone(),
-                    conversation.owner().clone(),
-                ))
+                Some(conversation.owner().clone())
             } else {
                 None
             };
@@ -2107,41 +2099,41 @@ impl ConversationSummaries for LocalConversationStore {
 }
 
 impl ConversationListing for LocalConversationStore {
-    fn owners(&self) -> ConversationFuture<'_, Vec<(OrganizationId, PrincipalId)>> {
+    fn owners(&self) -> ConversationFuture<'_, Vec<Owner>> {
         self.run(|connection| {
             let mut statement = connection
                 .prepare(
-                    "SELECT organization, owner FROM catalogue_owners \
-                     ORDER BY organization, owner",
+                    "SELECT organization_id, owner_kind, owner_id FROM catalogue_owners \
+                     ORDER BY organization_id, owner_kind, owner_id",
                 )
                 .map_err(failed)?;
             let rows = statement
                 .query_map([], |row| {
-                    Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))
+                    Ok((
+                        row.get::<_, String>(0)?,
+                        row.get::<_, String>(1)?,
+                        row.get::<_, String>(2)?,
+                    ))
                 })
                 .map_err(failed)?
                 .collect::<Result<Vec<_>, _>>()
                 .map_err(failed)?;
-            let mut owners = Vec::with_capacity(rows.len());
-            for (organization, owner) in rows {
-                let organization =
-                    OrganizationId::new(organization).map_err(|_| ConversationError::Metadata)?;
-                let owner = PrincipalId::new(owner).map_err(|_| ConversationError::Metadata)?;
-                owners.push((organization, owner));
-            }
-            Ok(owners)
+            rows.into_iter()
+                .map(|(organization, kind, id)| {
+                    stored_owner(organization, &kind, &id).ok_or(ConversationError::Metadata)
+                })
+                .collect()
         })
     }
 
     fn list(
         &self,
-        organization: &OrganizationId,
-        owner: &PrincipalId,
+        owner: &Owner,
         archived: bool,
         limit: usize,
         reader: &Reader,
     ) -> ConversationFuture<'_, ListedConversations> {
-        let (organization, owner) = (organization.clone(), owner.clone());
+        let owner = owner.clone();
         let reader = reader.clone();
         #[cfg(any(test, feature = "test-support"))]
         let pause = self
@@ -2155,14 +2147,9 @@ impl ConversationListing for LocalConversationStore {
         self.run(move |connection| {
             let limit = i64::try_from(limit).map_err(|_| ConversationError::InvalidInput)?;
             let transaction = connection.transaction().map_err(failed)?;
-            admit_catalogue_target(&reader, &organization, &owner)?;
+            admit_catalogue_target(&reader, &owner)?;
             let head = if granted_to(&reader).is_some() {
-                Some(catalogue_head(
-                    &transaction,
-                    &organization,
-                    &owner,
-                    &reader,
-                )?)
+                Some(catalogue_head(&transaction, &owner, &reader)?)
             } else {
                 None
             };
@@ -2174,8 +2161,9 @@ impl ConversationListing for LocalConversationStore {
             let mut statement = transaction.prepare(&list_query()).map_err(failed)?;
             let mut rows = statement
                 .query(params![
-                    organization.as_str(),
-                    owner.as_str(),
+                    owner.organization().as_str(),
+                    owner.subject().kind(),
+                    owner.subject().id(),
                     archived,
                     limit,
                     granted_to(&reader),
@@ -2189,11 +2177,11 @@ impl ConversationListing for LocalConversationStore {
                 let conversation = StoredConversation::from_row(row);
                 let summary = (|| {
                     Ok(StoredSummary {
-                        title: row.get(10)?,
-                        preview: row.get(11)?,
-                        updated_at_ms: row.get(12)?,
-                        archived: row.get(13)?,
-                        ask: row.get(14)?,
+                        title: row.get(11)?,
+                        preview: row.get(12)?,
+                        updated_at_ms: row.get(13)?,
+                        archived: row.get(14)?,
+                        ask: row.get(15)?,
                     })
                 })();
                 let conversation = cells(conversation)?;
@@ -2208,7 +2196,7 @@ impl ConversationListing for LocalConversationStore {
                     (Some(conversation), Some(summary)) => {
                         listed.conversations.push(ListedConversation {
                             held: share_grants::stored_capabilities(
-                                row.get(15).map_err(failed)?,
+                                row.get(16).map_err(failed)?,
                                 &conversation.id().to_string(),
                             )?,
                             conversation,
@@ -2234,17 +2222,15 @@ impl ConversationListing for LocalConversationStore {
 
     fn observe(
         &self,
-        organization: &OrganizationId,
-        owner: &PrincipalId,
+        owner: &Owner,
         archived: bool,
         cursor: Option<ObservationCursor>,
         reader: &Reader,
     ) -> ConversationFuture<'_, ObservedConversations> {
-        let organization = organization.clone();
         let owner = owner.clone();
         let reader = reader.clone();
         Box::pin(async move {
-            let head = ConversationCatalogue::head(self, &organization, &owner, &reader).await?;
+            let head = ConversationCatalogue::head(self, &owner, &reader).await?;
             // A head of zero has no descriptor to start a pass from. The
             // catalogue pass refuses a boundary that is not past the
             // completed revision, and both would be zero here.
@@ -2270,7 +2256,7 @@ impl ConversationListing for LocalConversationStore {
             let scope = Scope::new(
                 Id::new("observe-receiver").map_err(|_| ConversationError::Metadata)?,
                 Id::new("observe-origin").map_err(|_| ConversationError::Metadata)?,
-                conversation_catalogue_stream(&organization, &owner),
+                conversation_catalogue_stream(&owner),
                 incarnation,
                 conversation_catalogue_schema(),
                 Id::new("observe-epoch").map_err(|_| ConversationError::Metadata)?,
@@ -2293,7 +2279,6 @@ impl ConversationListing for LocalConversationStore {
             let page = match ConversationCatalogue::page(
                 self,
                 CataloguePageRequest {
-                    organization: organization.clone(),
                     owner: owner.clone(),
                     reader: reader.clone(),
                     manifest: ManifestRequest {
@@ -2328,7 +2313,6 @@ impl ConversationListing for LocalConversationStore {
                 }
                 let value = match ConversationCatalogue::resolve(
                     self,
-                    &organization,
                     &owner,
                     &reader,
                     head.incarnation.as_str(),
@@ -2351,7 +2335,7 @@ impl ConversationListing for LocalConversationStore {
                 // policy, and drops any it refuses.
                 if value.descriptor.deleted
                     || value.conversation.deletion().is_some()
-                    || !value.conversation.allows(&organization, &owner)
+                    || !value.conversation.allows(&owner)
                 {
                     continue;
                 }
@@ -2390,24 +2374,18 @@ impl ConversationListing for LocalConversationStore {
 }
 
 impl ConversationCatalogue for LocalConversationStore {
-    fn head(
-        &self,
-        organization: &OrganizationId,
-        owner: &PrincipalId,
-        reader: &Reader,
-    ) -> ConversationFuture<'_, CatalogueHead> {
-        let (organization, owner) = (organization.clone(), owner.clone());
+    fn head(&self, owner: &Owner, reader: &Reader) -> ConversationFuture<'_, CatalogueHead> {
+        let owner = owner.clone();
         let reader = reader.clone();
         self.run(move |connection| {
-            admit_catalogue_target(&reader, &organization, &owner)?;
+            admit_catalogue_target(&reader, &owner)?;
             let transaction = connection.transaction().map_err(failed)?;
-            catalogue_head(&transaction, &organization, &owner, &reader)
+            catalogue_head(&transaction, &owner, &reader)
         })
     }
 
     fn page(&self, request: CataloguePageRequest) -> ConversationFuture<'_, CataloguePage> {
         let CataloguePageRequest {
-            organization,
             owner,
             reader,
             manifest,
@@ -2417,7 +2395,7 @@ impl ConversationCatalogue for LocalConversationStore {
         }
         self.run(move |connection| {
             let pass = &manifest.pass;
-            admit_catalogue_target(&reader, &organization, &owner)?;
+            admit_catalogue_target(&reader, &owner)?;
             let incarnation = pass.scope.incarnation().as_str();
             let limit = manifest.max_entries;
             let (completed, boundary, fetch) = (
@@ -2433,10 +2411,10 @@ impl ConversationCatalogue for LocalConversationStore {
             // owner's for the owner, the granted head for a paired reader.
             // Checking a paired reader's boundary against the owner's head
             // would let it find that head by probing boundaries.
-            let head = owner_head(&transaction, &organization, &owner)?;
+            let head = owner_head(&transaction, &owner)?;
             let head = match granted_to(&reader) {
                 None => head,
-                Some(receiver) => granted_head(&transaction, &organization, &owner, &receiver)?,
+                Some(receiver) => granted_head(&transaction, &owner, &receiver)?,
             };
             if boundary > head {
                 return Err(ConversationError::CatalogueInvalidRequest);
@@ -2448,25 +2426,26 @@ impl ConversationCatalogue for LocalConversationStore {
                 "SELECT {}, creation_revision, change_revision,
                         EXISTS (SELECT 1 FROM deletions AS d WHERE d.conversation_id = conversations.id),
                         {}
-                 FROM conversations WHERE organization = ?1 AND owner = ?2
+                 FROM conversations WHERE {OWNED_BY}
                    AND app_namespace = '{DEFAULT_APP_NAMESPACE}'
-                   AND creation_revision <= ?3 AND change_revision > ?4
-                   AND (creation_revision > ?5 OR (creation_revision = ?5 AND id > ?6))
-                   AND (?8 IS NULL OR {})
-                 ORDER BY creation_revision, id LIMIT ?7",
+                   AND creation_revision <= ?4 AND change_revision > ?5
+                   AND (creation_revision > ?6 OR (creation_revision = ?6 AND id > ?7))
+                   AND (?9 IS NULL OR {})
+                 ORDER BY creation_revision, id LIMIT ?8",
                 acquisition::conversation(""),
-                share_grants::held_capabilities("conversations.id", "?8"),
-                share_grants::granted("conversations.id", "?8"),
+                share_grants::held_capabilities("conversations.id", "?9"),
+                share_grants::granted("conversations.id", "?9"),
             )).map_err(failed)?;
+            let [organization_id, owner_kind, owner_id] = owned_by(&owner);
             let mut rows = statement.query(params![
-                organization.as_str(), owner.as_str(), boundary, completed,
+                organization_id, owner_kind, owner_id, boundary, completed,
                 cursor.unwrap_or(0), cursor_id, fetch, granted_to(&reader),
             ]).map_err(failed)?;
             let mut entries = Vec::with_capacity(limit + 1);
             while let Some(row) = rows.next().map_err(failed)? {
                 let stored = cells(catalogue_descriptor(row))?
                     .ok_or_else(|| unreadable("conversations", "unreadable"))?;
-                entries.push(checked_descriptor(stored, &organization, &owner)?);
+                entries.push(checked_descriptor(stored, &owner)?);
             }
             let has_more = entries.len() > limit;
             entries.truncate(limit);
@@ -2476,8 +2455,7 @@ impl ConversationCatalogue for LocalConversationStore {
 
     fn resolve(
         &self,
-        organization: &OrganizationId,
-        owner: &PrincipalId,
+        owner: &Owner,
         reader: &Reader,
         incarnation: &str,
         id: &ConversationId,
@@ -2486,31 +2464,32 @@ impl ConversationCatalogue for LocalConversationStore {
             Ok(incarnation) => incarnation,
             Err(_) => return Box::pin(async { Err(ConversationError::CatalogueInvalidRequest) }),
         };
-        let (organization, owner, incarnation, id) =
-            (organization.clone(), owner.clone(), incarnation, id.clone());
+        let (owner, id) = (owner.clone(), id.clone());
         let receiver = granted_to(reader);
         let reader = reader.clone();
         self.run(move |connection| {
-            admit_catalogue_target(&reader, &organization, &owner)?;
+            admit_catalogue_target(&reader, &owner)?;
             let transaction = connection.transaction().map_err(failed)?;
             catalogue_incarnation(&transaction, incarnation.as_str())?;
-            owner_head(&transaction, &organization, &owner)?;
+            owner_head(&transaction, &owner)?;
             let row = transaction
                 .cached_row(
                     &format!(
                         "SELECT creation_revision, change_revision,
                         EXISTS (SELECT 1 FROM deletions WHERE conversation_id = ?1),
                         {}
-                 FROM conversations WHERE id = ?1 AND organization = ?2 AND owner = ?3
+                 FROM conversations WHERE id = ?1 AND organization_id = ?2
+                   AND owner_kind = ?3 AND owner_id = ?4
                    AND app_namespace = '{DEFAULT_APP_NAMESPACE}'
-                   AND (?4 IS NULL OR {})",
-                        share_grants::held_capabilities("conversations.id", "?4"),
-                        share_grants::granted("conversations.id", "?4")
+                   AND (?5 IS NULL OR {})",
+                        share_grants::held_capabilities("conversations.id", "?5"),
+                        share_grants::granted("conversations.id", "?5")
                     ),
                     params![
                         id.to_string(),
-                        organization.as_str(),
-                        owner.as_str(),
+                        owner.organization().as_str(),
+                        owner.subject().kind(),
+                        owner.subject().id(),
                         receiver
                     ],
                     |row| {
@@ -2532,9 +2511,7 @@ impl ConversationCatalogue for LocalConversationStore {
                 .ok_or_else(|| unreadable("conversations", &id.to_string()))?;
             // Record integrity, not access: the row was selected by these
             // columns, so a stored record that disagrees with them is damage.
-            if !conversation.allows(&organization, &owner)
-                || conversation.deletion().is_some() != deleted
-            {
+            if !conversation.allows(&owner) || conversation.deletion().is_some() != deleted {
                 return Err(unreadable("conversations", &id.to_string()));
             }
 
@@ -2591,7 +2568,7 @@ impl ConversationCatalogue for LocalConversationStore {
 }
 
 impl WatchCatalogue for LocalConversationStore {
-    fn watch(&self, organization: &OrganizationId, owner: &PrincipalId) -> CatalogueChangeWatch {
-        self.changes.watch((organization.clone(), owner.clone()))
+    fn watch(&self, owner: &Owner) -> CatalogueChangeWatch {
+        self.changes.watch(owner.clone())
     }
 }

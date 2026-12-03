@@ -1,7 +1,10 @@
 // What a conversation's owner may do with it. The principal is a person on
 // one of their own surfaces: `organization` and `id` are who their session
 // is. A conversation is `organization`, `owner` and whether it was
-// `deleted`; knowing its id grants nothing. Nothing is allowed unless a
+// `deleted`; knowing its id grants nothing. A conversation's, catalogue's or
+// channel's `owner` is an `Owner` entity, and a person or turn is `in` the
+// owner entities it belongs to: its own `person:` one. A workspace or a
+// setting is the person's machine and keeps comparing the person. Nothing is allowed unless a
 // permit says so, so anybody else is refused and is told what a missing
 // conversation is told.
 
@@ -14,8 +17,8 @@ permit (
     resource is NessaConversation::Conversation
 )
 when {
+    principal in resource.owner &&
     principal.organization == resource.organization &&
-    principal.id == resource.owner &&
     principal.appNamespace == resource.appNamespace
 };
 
@@ -27,8 +30,8 @@ permit (
     resource is NessaConversation::Conversation
 )
 when {
+    principal in resource.owner &&
     principal.organization == resource.organization &&
-    principal.id == resource.owner &&
     principal.appNamespace == resource.appNamespace &&
     !resource.deleted
 };
@@ -43,8 +46,8 @@ permit (
     resource is NessaConversation::Conversation
 )
 when {
+    principal in resource.owner &&
     principal.organization == resource.organization &&
-    principal.id == resource.owner &&
     principal.appNamespace == resource.appNamespace &&
     resource.deleted
 };
@@ -57,8 +60,8 @@ permit (
     resource is NessaConversation::Conversation
 )
 when {
+    principal in resource.owner &&
     principal.organization == resource.organization &&
-    principal.id == resource.owner &&
     principal.appNamespace == resource.appNamespace &&
     !resource.deleted
 };
@@ -71,8 +74,8 @@ permit (
     resource is NessaConversation::Conversation
 )
 when {
+    principal in resource.owner &&
     principal.organization == resource.organization &&
-    principal.id == resource.owner &&
     principal.appNamespace == resource.appNamespace &&
     !resource.deleted
 };
@@ -101,8 +104,8 @@ permit (
     resource is NessaConversation::Conversation
 )
 when {
+    principal in resource.owner &&
     principal.organization == resource.organization &&
-    principal.id == resource.owner &&
     principal.appNamespace == resource.appNamespace &&
     !resource.deleted
 };
@@ -115,8 +118,8 @@ permit (
     resource is NessaConversation::Conversation
 )
 when {
+    principal in resource.owner &&
     principal.organization == resource.organization &&
-    principal.id == resource.owner &&
     principal.appNamespace == resource.appNamespace &&
     !resource.deleted
 };
@@ -130,8 +133,8 @@ permit (
     resource is NessaConversation::Catalogue
 )
 when {
+    principal in resource.owner &&
     principal.organization == resource.organization &&
-    principal.id == resource.owner &&
     principal.appNamespace == resource.appNamespace
 };
 
@@ -143,8 +146,8 @@ permit (
     resource is NessaConversation::Conversation
 )
 when {
+    principal in resource.owner &&
     principal.organization == resource.organization &&
-    principal.id == resource.owner &&
     principal.ownerInitiated &&
     !resource.deleted
 };
@@ -159,8 +162,8 @@ permit (
     resource is NessaConversation::Conversation
 )
 when {
+    principal in resource.owner &&
     principal.organization == resource.organization &&
-    principal.id == resource.owner &&
     !resource.deleted
 };
 
@@ -175,8 +178,8 @@ permit (
     resource is NessaConversation::Conversation
 )
 when {
+    principal in resource.owner &&
     principal.organization == resource.organization &&
-    principal.id == resource.owner &&
     !resource.deleted
 };
 
@@ -187,8 +190,8 @@ permit (
     resource is NessaConversation::Conversation
 )
 when {
+    principal in resource.owner &&
     principal.organization == resource.organization &&
-    principal.id == resource.owner &&
     !resource.deleted
 };
 
@@ -203,8 +206,8 @@ permit (
     resource is NessaConversation::Conversation
 )
 when {
+    principal in resource.owner &&
     principal.organization == resource.organization &&
-    principal.id == resource.owner &&
     principal.ownerInitiated &&
     !resource.deleted
 };
@@ -220,8 +223,8 @@ permit (
     resource is NessaConversation::Conversation
 )
 when {
+    principal in resource.owner &&
     principal.organization == resource.organization &&
-    principal.id == resource.owner &&
     principal.ownerInitiated &&
     resource has createdBy &&
     resource.createdBy == principal.conversation &&
@@ -268,8 +271,8 @@ permit (
     resource is NessaConversation::Catalogue
 )
 when {
+    principal in resource.owner &&
     principal.organization == resource.organization &&
-    principal.id == resource.owner &&
     principal.appNamespace == resource.appNamespace
 };
 
@@ -281,8 +284,8 @@ permit (
     resource is NessaConversation::Catalogue
 )
 when {
+    principal in resource.owner &&
     principal.organization == resource.organization &&
-    principal.id == resource.owner &&
     principal.appNamespace == resource.appNamespace
 };
 
@@ -295,8 +298,8 @@ permit (
     resource is NessaConversation::Channel
 )
 when {
-    principal.organization == resource.organization &&
-    principal.id == resource.owner
+    principal in resource.owner &&
+    principal.organization == resource.organization
 };
 
 // The owner manages ordinary runtime settings for this channel.
@@ -307,8 +310,8 @@ permit (
     resource is NessaConversation::Channel
 )
 when {
-    principal.organization == resource.organization &&
-    principal.id == resource.owner
+    principal in resource.owner &&
+    principal.organization == resource.organization
 };
 
 // The owner changes any of their own settings, whatever its level: on their
@@ -351,8 +354,8 @@ permit (
     resource is NessaConversation::Catalogue
 )
 when {
+    principal in resource.owner &&
     principal.organization == resource.organization &&
-    principal.id == resource.owner &&
     principal.appNamespace == resource.appNamespace
 };
 
@@ -365,8 +368,8 @@ permit (
     resource is NessaConversation::Conversation
 )
 when {
+    principal in resource.owner &&
     principal.organization == resource.organization &&
-    principal.id == resource.owner &&
     principal.appNamespace == resource.appNamespace &&
     !resource.deleted
 };
@@ -381,8 +384,8 @@ permit (
     resource is NessaConversation::Conversation
 )
 when {
+    principal in resource.owner &&
     principal.organization == resource.organization &&
-    principal.id == resource.owner &&
     principal.appNamespace == resource.appNamespace &&
     !resource.deleted
 };
@@ -395,8 +398,8 @@ permit (
     resource is NessaConversation::Conversation
 )
 when {
+    principal in resource.owner &&
     principal.organization == resource.organization &&
-    principal.id == resource.owner &&
     principal.appNamespace == resource.appNamespace &&
     !resource.deleted
 };
@@ -410,8 +413,8 @@ permit (
     resource is NessaConversation::Conversation
 )
 when {
+    principal in resource.owner &&
     principal.organization == resource.organization &&
-    principal.id == resource.owner &&
     !resource.deleted
 };
 
@@ -424,8 +427,8 @@ permit (
     resource is NessaConversation::Conversation
 )
 when {
+    principal in resource.owner &&
     principal.organization == resource.organization &&
-    principal.id == resource.owner &&
     !resource.deleted
 };
 

@@ -9,7 +9,7 @@ use crate::domain::{
     ChannelPath, ChannelPlace, ChannelResources, ChannelTwin, DefaultCoordinator, PlaceBox,
     ReplyStyle, RoleStyles, StyleRole, StyleText, TwinOf,
 };
-use nessa_auth::domain::{OrganizationId, PrincipalId};
+use nessa_auth::domain::{OrganizationId, Owner, OwnerRef, PrincipalId};
 use nessa_local_database::{
     rusqlite::{params, Connection, OptionalExtension, Row},
     OpenError, Schema,
@@ -25,20 +25,14 @@ use std::{
 };
 
 const DEFINITION: &str = include_str!("channels.sql");
-const UPGRADES: &[nessa_local_database::Upgrade] = &[
-    nessa_local_database::Upgrade::new(1, include_str!("channels-workspaces.sql")),
-    nessa_local_database::Upgrade::new(2, include_str!("channels-coordinators.sql")),
-    nessa_local_database::Upgrade::new(3, include_str!("channels-pool.sql")),
-    nessa_local_database::Upgrade::new(4, include_str!("channels-placement-moves.sql")),
-    nessa_local_database::Upgrade::new(5, include_str!("channels-any-place.sql")),
-    nessa_local_database::Upgrade::new(6, include_str!("channels-reply-styles.sql")),
-    nessa_local_database::Upgrade::new(7, include_str!("channels-coordinator-switch.sql")),
-    nessa_local_database::Upgrade::new(8, include_str!("channels-default-coordinator.sql")),
-    nessa_local_database::Upgrade::new(9, include_str!("channels-change-guides.sql")),
-    nessa_local_database::Upgrade::new(10, include_str!("channels-places.sql")),
-];
-const WRITTEN_COLUMNS: &str = "channel, organization_id, owner_id, request_id, name, folder, folder_made, agent, model, mode, notes, resources, created_at, coordinator_placement, thread_placement, coordinator_on, twin_of";
-const COLUMNS: &str = "channel, organization_id, owner_id, request_id, name, folder, \
+
+/// The channels schema. An older file is not upgraded: the conversations
+/// folder starts again (`store_reset`).
+pub(crate) fn schema() -> Result<Schema, OpenError> {
+    Schema::new(DEFINITION)
+}
+const WRITTEN_COLUMNS: &str = "channel, organization_id, owner_kind, owner_id, request_id, name, folder, folder_made, agent, model, mode, notes, resources, created_at, coordinator_placement, thread_placement, coordinator_on, twin_of";
+const COLUMNS: &str = "channel, organization_id, owner_kind, owner_id, request_id, name, folder, \
                        folder_made, agent, model, mode, notes, resources, created_at, coordinator_placement, thread_placement, coordinator_on, \
                        (SELECT coordinator FROM channel_coordinator_replacements WHERE channel = channels.channel ORDER BY generation DESC LIMIT 1), twin_of";
 
@@ -51,8 +45,7 @@ impl LocalChannelStore {
     /// Open the database at `path`, in a private directory owned by this OS
     /// user, creating it when absent.
     pub fn open(path: &Path) -> Result<Self, OpenError> {
-        let connection =
-            nessa_local_database::open(path, &Schema::new(DEFINITION)?.with_upgrades(UPGRADES)?)?;
+        let connection = nessa_local_database::open(path, &schema()?)?;
         Ok(Self {
             connection: Arc::new(Mutex::new(connection)),
         })
@@ -86,6 +79,7 @@ fn unreadable(channel: &str) -> ConversationError {
 
 /// A row as it is stored, before it is read back into a channel.
 type Stored = (
+    String,
     String,
     String,
     String,
@@ -126,6 +120,7 @@ fn stored(row: &Row<'_>) -> nessa_local_database::rusqlite::Result<Stored> {
         row.get(15)?,
         row.get(16)?,
         row.get(17)?,
+        row.get(18)?,
     ))
 }
 
@@ -133,6 +128,7 @@ fn channel(row: Stored) -> Result<Channel, ConversationError> {
     let (
         id,
         organization,
+        owner_kind,
         owner,
         request_id,
         name,
@@ -155,8 +151,10 @@ fn channel(row: Stored) -> Result<Channel, ConversationError> {
     let resources: Vec<String> = serde_json::from_str(&resources).map_err(|_| invalid())?;
     let channel = Channel::new(
         ChannelId::new(&id).map_err(|_| invalid())?,
-        OrganizationId::new(organization).map_err(|_| invalid())?,
-        PrincipalId::new(owner).map_err(|_| invalid())?,
+        Owner::new(
+            OrganizationId::new(organization).map_err(|_| invalid())?,
+            OwnerRef::parse(&owner_kind, &owner).ok_or_else(invalid)?,
+        ),
         ChannelParts {
             name: ChannelName::new(&name).map_err(|_| invalid())?,
             folder: ChannelFolder {
@@ -269,17 +267,26 @@ fn place_read(
     .map_err(|_| invalid())
 }
 
+/// The rows one owner holds, as `?1`, `?2` and `?3`.
+const OWNED_BY: &str = "organization_id = ?1 AND owner_kind = ?2 AND owner_id = ?3";
+
 fn channel_place(
     connection: &Connection,
-    organization: &str,
-    owner: &str,
+    owner: &Owner,
     channel: &str,
 ) -> Result<ChannelPlace, ConversationError> {
     connection
         .query_row(
-            "SELECT version, home_box, twins FROM channel_places \
-             WHERE organization_id = ?1 AND owner_id = ?2 AND channel = ?3",
-            params![organization, owner, channel],
+            &format!(
+                "SELECT version, home_box, twins FROM channel_places \
+                 WHERE {OWNED_BY} AND channel = ?4"
+            ),
+            params![
+                owner.organization().as_str(),
+                owner.subject().kind(),
+                owner.subject().id(),
+                channel
+            ],
             |row| {
                 Ok((
                     row.get::<_, i64>(0)?,
@@ -298,17 +305,18 @@ fn channel_place(
 
 fn by_request(
     connection: &Connection,
-    organization: &str,
-    owner: &str,
+    owner: &Owner,
     request_id: &str,
 ) -> Result<Option<Channel>, ConversationError> {
     connection
         .query_row(
-            &format!(
-                "SELECT {COLUMNS} FROM channels \
-                 WHERE organization_id = ?1 AND owner_id = ?2 AND request_id = ?3"
-            ),
-            params![organization, owner, request_id],
+            &format!("SELECT {COLUMNS} FROM channels WHERE {OWNED_BY} AND request_id = ?4"),
+            params![
+                owner.organization().as_str(),
+                owner.subject().kind(),
+                owner.subject().id(),
+                request_id
+            ],
             stored,
         )
         .optional()
@@ -333,13 +341,14 @@ impl ChannelStore for LocalChannelStore {
                 .execute(
                     &format!(
                         "INSERT INTO channels ({WRITTEN_COLUMNS}) \
-                         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17) \
+                         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18) \
                          ON CONFLICT DO NOTHING"
                     ),
                     params![
                         made.id().as_str(),
                         made.organization().as_str(),
-                        made.owner().as_str(),
+                        made.owner().subject().kind(),
+                        made.owner().subject().id(),
                         made.request_id(),
                         made.name().as_str(),
                         made.folder().path.as_str(),
@@ -363,12 +372,7 @@ impl ChannelStore for LocalChannelStore {
             if written == 1 {
                 return Ok(made);
             }
-            by_request(
-                connection,
-                made.organization().as_str(),
-                made.owner().as_str(),
-                made.request_id(),
-            )?
+            by_request(connection, made.owner(), made.request_id())?
             // The id is made from the owner and request id, so a kept row
             // under the same id is under the same request.
             .ok_or(ConversationError::RequestConflict)
@@ -377,33 +381,30 @@ impl ChannelStore for LocalChannelStore {
 
     fn by_request(
         &self,
-        organization: &OrganizationId,
-        owner: &PrincipalId,
+        owner: &Owner,
         request_id: &str,
     ) -> ConversationFuture<'_, Option<Channel>> {
-        let (organization, owner, request_id) = (
-            organization.as_str().to_owned(),
-            owner.as_str().to_owned(),
-            request_id.to_owned(),
-        );
-        self.run(move |connection| by_request(connection, &organization, &owner, &request_id))
+        let (owner, request_id) = (owner.clone(), request_id.to_owned());
+        self.run(move |connection| by_request(connection, &owner, &request_id))
     }
 
-    fn list(
-        &self,
-        organization: &OrganizationId,
-        owner: &PrincipalId,
-    ) -> ConversationFuture<'_, Vec<Channel>> {
-        let (organization, owner) = (organization.as_str().to_owned(), owner.as_str().to_owned());
+    fn list(&self, owner: &Owner) -> ConversationFuture<'_, Vec<Channel>> {
+        let owner = owner.clone();
         self.run(move |connection| {
             let mut statement = connection
                 .prepare(&format!(
-                    "SELECT {COLUMNS} FROM channels \
-                     WHERE organization_id = ?1 AND owner_id = ?2 ORDER BY rowid"
+                    "SELECT {COLUMNS} FROM channels WHERE {OWNED_BY} ORDER BY rowid"
                 ))
                 .map_err(failed)?;
             let rows = statement
-                .query_map(params![organization, owner], stored)
+                .query_map(
+                    params![
+                        owner.organization().as_str(),
+                        owner.subject().kind(),
+                        owner.subject().id()
+                    ],
+                    stored,
+                )
                 .map_err(failed)?;
             rows.map(|row| channel(row.map_err(failed)?)).collect()
         })
@@ -650,40 +651,40 @@ impl ChannelStore for LocalChannelStore {
 
     fn channel_place(
         &self,
-        organization: &OrganizationId,
-        owner: &PrincipalId,
+        owner: &Owner,
         channel: &ChannelId,
     ) -> ConversationFuture<'_, ChannelPlace> {
-        let key = (
-            organization.as_str().to_owned(),
-            owner.as_str().to_owned(),
-            channel.as_str().to_owned(),
-        );
-        self.run(move |connection| channel_place(connection, &key.0, &key.1, &key.2))
+        let (owner, channel) = (owner.clone(), channel.as_str().to_owned());
+        self.run(move |connection| channel_place(connection, &owner, &channel))
     }
 
     fn channel_places(
         &self,
-        organization: &OrganizationId,
-        owner: &PrincipalId,
+        owner: &Owner,
     ) -> ConversationFuture<'_, HashMap<ChannelId, ChannelPlace>> {
-        let (organization, owner) = (organization.as_str().to_owned(), owner.as_str().to_owned());
+        let owner = owner.clone();
         self.run(move |connection| {
             let mut statement = connection
-                .prepare(
-                    "SELECT channel, version, home_box, twins FROM channel_places \
-                     WHERE organization_id = ?1 AND owner_id = ?2",
-                )
+                .prepare(&format!(
+                    "SELECT channel, version, home_box, twins FROM channel_places WHERE {OWNED_BY}"
+                ))
                 .map_err(failed)?;
             let rows = statement
-                .query_map(params![organization, owner], |row| {
-                    Ok((
-                        row.get::<_, String>(0)?,
-                        row.get::<_, i64>(1)?,
-                        row.get::<_, Option<String>>(2)?,
-                        row.get::<_, String>(3)?,
-                    ))
-                })
+                .query_map(
+                    params![
+                        owner.organization().as_str(),
+                        owner.subject().kind(),
+                        owner.subject().id()
+                    ],
+                    |row| {
+                        Ok((
+                            row.get::<_, String>(0)?,
+                            row.get::<_, i64>(1)?,
+                            row.get::<_, Option<String>>(2)?,
+                            row.get::<_, String>(3)?,
+                        ))
+                    },
+                )
                 .map_err(failed)?;
             let mut places = HashMap::new();
             for row in rows {
@@ -700,20 +701,15 @@ impl ChannelStore for LocalChannelStore {
 
     fn set_channel_place(
         &self,
-        organization: &OrganizationId,
-        owner: &PrincipalId,
+        owner: &Owner,
         channel: &ChannelId,
         expected_version: u64,
         home: Option<ChannelTwin>,
     ) -> ConversationFuture<'_, PlaceWrite> {
-        let key = (
-            organization.as_str().to_owned(),
-            owner.as_str().to_owned(),
-            channel.as_str().to_owned(),
-        );
+        let (owner, channel) = (owner.clone(), channel.as_str().to_owned());
         self.run(move |connection| {
             let transaction = connection.transaction().map_err(failed)?;
-            let current = channel_place(&transaction, &key.0, &key.1, &key.2)?;
+            let current = channel_place(&transaction, &owner, &channel)?;
             if current.version() != expected_version {
                 return Ok(PlaceWrite::Changed(current));
             }
@@ -722,14 +718,16 @@ impl ChannelStore for LocalChannelStore {
                 .map_err(|_| ConversationError::InvalidInput)?;
             transaction
                 .execute(
-                    "INSERT INTO channel_places (organization_id, owner_id, channel, version, home_box, twins) \
-                     VALUES (?1, ?2, ?3, ?4, ?5, ?6) \
-                     ON CONFLICT (organization_id, owner_id, channel) DO UPDATE SET \
+                    "INSERT INTO channel_places \
+                     (organization_id, owner_kind, owner_id, channel, version, home_box, twins) \
+                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7) \
+                     ON CONFLICT (organization_id, owner_kind, owner_id, channel) DO UPDATE SET \
                      version = excluded.version, home_box = excluded.home_box, twins = excluded.twins",
                     params![
-                        key.0,
-                        key.1,
-                        key.2,
+                        owner.organization().as_str(),
+                        owner.subject().kind(),
+                        owner.subject().id(),
+                        channel,
                         i64::try_from(next.version()).map_err(|_| ConversationError::InvalidInput)?,
                         next.home().map(PlaceBox::as_str),
                         twins_text(&next),

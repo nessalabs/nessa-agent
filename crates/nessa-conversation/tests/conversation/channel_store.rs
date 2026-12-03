@@ -26,8 +26,10 @@ fn made(request_id: &str, name: &str, at: u64) -> Channel {
         .copy_from_slice(&request_id.as_bytes()[..request_id.len().min(10)]);
     Channel::new(
         ChannelId::from_random(id),
-        OrganizationId::new("org").unwrap(),
-        PrincipalId::new("owner").unwrap(),
+        nessa_auth::domain::Owner::person(
+            OrganizationId::new("org").unwrap(),
+            PrincipalId::new("owner").unwrap(),
+        ),
         ChannelParts {
             name: ChannelName::new(name).unwrap(),
             folder: ChannelFolder {
@@ -68,19 +70,41 @@ async fn channels_read_back_in_the_order_they_were_made_after_a_reopen() {
     let store =
         LocalChannelStore::open(&directory.path().join("conversations/channels.sqlite3")).unwrap();
     assert_eq!(
-        store.list(&org, &owner).await.unwrap(),
+        store
+            .list(&nessa_auth::domain::Owner::person(
+                org.clone(),
+                owner.clone()
+            ))
+            .await
+            .unwrap(),
         vec![first.clone(), second]
     );
     assert_eq!(store.get(first.id()).await.unwrap(), Some(first.clone()));
     assert_eq!(
-        store.by_request(&org, &owner, "request-1").await.unwrap(),
+        store
+            .by_request(
+                &nessa_auth::domain::Owner::person(org.clone(), owner.clone()),
+                "request-1"
+            )
+            .await
+            .unwrap(),
         Some(first)
     );
     let stranger = PrincipalId::new("stranger").unwrap();
-    assert!(store.list(&org, &stranger).await.unwrap().is_empty());
+    assert!(store
+        .list(&nessa_auth::domain::Owner::person(
+            org.clone(),
+            stranger.clone()
+        ))
+        .await
+        .unwrap()
+        .is_empty());
     assert_eq!(
         store
-            .by_request(&org, &stranger, "request-1")
+            .by_request(
+                &nessa_auth::domain::Owner::person(org.clone(), stranger.clone()),
+                "request-1"
+            )
             .await
             .unwrap(),
         None
@@ -327,217 +351,6 @@ async fn erasing_a_coordinator_rotates_once_and_survives_reopen() {
 }
 
 #[tokio::test]
-async fn older_channel_schemas_upgrade_without_relocating_existing_work() {
-    for version in [1, 2, 3, 4, 5, 6, 7, 8] {
-        let directory = tempfile::tempdir().unwrap();
-        let private = directory.path().join("conversations");
-        nessa_local_storage::create_directory(&private).unwrap();
-        let path = private.join("channels.sqlite3");
-        // Start from the actual old schema, rather than a second handwritten one.
-        let current = DEFINITION;
-        // No older file can turn its coordinator off (v8). Dropped by line,
-        // so a checkout with CRLF line endings (Windows) drops it too.
-        let tables = current[..current.find("-- A replacement is recorded").unwrap()]
-            .lines()
-            .filter(|line| {
-                let line = line.trim_start();
-                !line.starts_with("twin_of ")
-                    && (version >= 8
-                        || (!line.starts_with("coordinator_on ")
-                            && !line.starts_with("-- Whether its coordinator is on")))
-            })
-            .map(|line| format!("{line}\n"))
-            .collect::<String>();
-        // Before one named computer (v6), a channel held a kind of place only.
-        // A v6 file is today's tables without how agents talk (v7).
-        let tables = if version >= 6 {
-            tables
-        } else {
-            tables
-            .replace(
-                "    -- Where its main agent and its threads run: `local`, `boat`, `pool`, or\n    -- one computer by its place name (ChannelExecution reads them).\n",
-                "",
-            )
-            .replace(
-                "CHECK (length(coordinator_placement) BETWEEN 1 AND 253)",
-                "CHECK (coordinator_placement IN ('local', 'boat'))",
-            )
-            .replace(
-                "CHECK (length(thread_placement) BETWEEN 1 AND 253)",
-                "CHECK (thread_placement IN ('local', 'boat', 'pool'))",
-            )
-        };
-        // Before the pool (v4), a thread could not run on "any computer".
-        let tables = if version < 4 {
-            tables.replace(", 'pool')", ")")
-        } else {
-            tables
-        };
-        // Before a main agent could move (v5), only an erasure retired one.
-        let replacements = current[current.find("-- A replacement is recorded").unwrap()
-            ..current.find("-- How agents talk").unwrap()]
-            .to_owned();
-        let replacements = if version >= 6 {
-            replacements
-        } else {
-            replacements.replace(
-                "cause IN ('coordinator_conversation_erased', 'coordinator_moved')",
-                "cause = 'coordinator_conversation_erased'",
-            )
-        };
-        // A v7 file already keeps how agents talk, but no job (v8). No file
-        // before v9 keeps the default channel's coordinator.
-        let styles = if version >= 7 {
-            current[current.find("-- How agents talk").unwrap()
-                ..current
-                    .find("-- The default channel's coordinator, one for each owner")
-                    .unwrap()]
-                .lines()
-                .filter(|line| {
-                    let line = line.trim_start();
-                    version >= 8
-                        || (!line.starts_with("job TEXT")
-                            && !line.starts_with("-- The job its role")
-                            && !line.starts_with("-- as told:"))
-                })
-                .map(|line| format!("{line}\n"))
-                .collect::<String>()
-                .replace(
-                    "<= 4096),\n) STRICT, WITHOUT ROWID",
-                    if version >= 8 {
-                        "<= 4096),\n) STRICT, WITHOUT ROWID"
-                    } else {
-                        "<= 4096)\n) STRICT, WITHOUT ROWID"
-                    },
-                )
-        } else {
-            String::new()
-        };
-        let old = if version >= 3 {
-            format!("{tables}{replacements}{styles}")
-        } else if version == 1 {
-            tables
-                .lines()
-                .filter(|line| {
-                    !line.trim_start().starts_with("coordinator_placement")
-                        && !line.trim_start().starts_with("thread_placement")
-                })
-                .collect::<Vec<_>>()
-                .join("\n")
-        } else {
-            tables
-        };
-        drop(
-            nessa_local_storage::open(&path, nessa_local_storage::OpenMode::OpenOrCreate).unwrap(),
-        );
-        let connection = Connection::open(&path).unwrap();
-        connection
-            .execute_batch(&format!("{old}\nPRAGMA user_version = {version};"))
-            .unwrap();
-        let kept = made("migration", "old channel", 1);
-        connection.execute("INSERT INTO channels (channel, organization_id, owner_id, request_id, name, folder, folder_made, agent, model, mode, notes, resources, created_at) VALUES (?1, 'org', 'owner', 'migration', 'old channel', ?2, 0, 'codex', 'gpt-5.6-terra', 'full', '', '[]', 1)", params![kept.id().as_str(), absolute("/work/repo")]).unwrap();
-        let main = kept.coordinator_id();
-        connection
-            .execute(
-                "INSERT INTO channel_conversations VALUES (?1, ?2)",
-                params![main.to_string(), kept.id().as_str()],
-            )
-            .unwrap();
-        // A v7 coordinator was pinned with no job and keeps none: telling it
-        // one now would change its saved prompt.
-        if version == 7 {
-            connection
-                .execute(
-                    "INSERT INTO conversation_reply_styles (conversation, role, style, text) VALUES (?1, 'coordinator', 'plain', NULL)",
-                    params![main.to_string()],
-                )
-                .unwrap();
-        }
-        drop(connection);
-        let store = LocalChannelStore::open(&path).unwrap();
-        let restored = store.get(kept.id()).await.unwrap().unwrap();
-        // A channel from before kept its main agent, so its coordinator is on.
-        assert!(restored.coordinator_on(), "version {version}");
-        assert_eq!(restored.coordinator_id(), main);
-        assert_eq!(
-            store.channel_of(&main).await.unwrap(),
-            Some(kept.id().clone())
-        );
-        // A placement an older build wrote (the pool, one named computer) is
-        // kept in the file and ignored: the channel still reads, and its
-        // agents run here (ADR 1417).
-        let pooled = LocalChannelStore::open(&path).unwrap();
-        drop(pooled);
-        let check = Connection::open(&path).unwrap();
-        check
-            .execute(
-                "UPDATE channels SET thread_placement = 'pool', coordinator_placement = 'devbox' WHERE channel = ?1",
-                params![kept.id().as_str()],
-            )
-            .unwrap();
-        let violations: i64 = check
-            .query_row("SELECT COUNT(*) FROM pragma_foreign_key_check", [], |row| {
-                row.get(0)
-            })
-            .unwrap();
-        assert_eq!(violations, 0, "version {version}");
-        drop(check);
-        let store = LocalChannelStore::open(&path).unwrap();
-        let upgraded = store.get(kept.id()).await.unwrap().unwrap();
-        assert_eq!(upgraded.coordinator_id(), main);
-        // An upgraded file keeps no style: every level inherits, and a
-        // conversation from before was started with none.
-        assert_eq!(
-            store
-                .styles(kept.organization(), kept.owner(), Some(kept.id()))
-                .await
-                .unwrap(),
-            RoleStyles::default()
-        );
-        // Every owner from before gets a coordinator in Conversations, on,
-        // the first time their channels are read; the channel's own main
-        // conversation is not it.
-        let default = store
-            .default_coordinator(kept.organization(), kept.owner())
-            .await
-            .unwrap();
-        assert!(default.coordinator_on(), "version {version}");
-        assert_ne!(default.coordinator_id(), main);
-        assert_eq!(
-            store
-                .default_coordinator_of(&default.coordinator_id())
-                .await
-                .unwrap(),
-            Some((kept.organization().clone(), kept.owner().clone()))
-        );
-        assert_eq!(store.default_coordinator_of(&main).await.unwrap(), None);
-        let pinned = store.pinned(&main).await.unwrap();
-        if version == 7 {
-            assert_eq!(
-                pinned,
-                Some(PinnedStart {
-                    role: StyleRole::Coordinator,
-                    style: ReplyStyle::Plain,
-                    job: None,
-                })
-            );
-        } else {
-            assert_eq!(pinned, None);
-        }
-        store.forget(&main).await.unwrap();
-        assert_ne!(
-            store
-                .get(kept.id())
-                .await
-                .unwrap()
-                .unwrap()
-                .coordinator_id(),
-            main
-        );
-    }
-}
-
-#[tokio::test]
 async fn a_coordinator_switched_off_keeps_its_chat_and_reads_back_after_a_reopen() {
     let directory = tempfile::tempdir().unwrap();
     let store = store(directory.path());
@@ -755,42 +568,6 @@ async fn reply_styles_are_kept_per_level_and_role_and_a_pin_is_fixed_once() {
 }
 
 #[tokio::test]
-async fn a_version_10_file_gains_places_and_its_channels_read_back_here() {
-    let directory = tempfile::tempdir().unwrap();
-    let private = directory.path().join("conversations");
-    nessa_local_storage::create_directory(&private).unwrap();
-    let path = private.join("channels.sqlite3");
-    let old = DEFINITION[..DEFINITION.find("CREATE TABLE channel_places").unwrap()]
-        .lines()
-        .filter(|line| !line.trim_start().starts_with("twin_of "))
-        .map(|line| format!("{line}\n"))
-        .collect::<String>();
-    drop(nessa_local_storage::open(&path, nessa_local_storage::OpenMode::OpenOrCreate).unwrap());
-    let connection = Connection::open(&path).unwrap();
-    connection
-        .execute_batch(&format!("{old}\nPRAGMA user_version = 10;"))
-        .unwrap();
-    let kept = made("v10", "old channel", 1);
-    connection.execute("INSERT INTO channels (channel, organization_id, owner_id, request_id, name, folder, folder_made, agent, model, mode, notes, resources, created_at) VALUES (?1, 'org', 'owner', 'v10', 'old channel', ?2, 0, 'codex', 'gpt-5.6-terra', 'full', '', '[]', 1)", params![kept.id().as_str(), absolute("/work/repo")]).unwrap();
-    drop(connection);
-    let store = LocalChannelStore::open(&path).unwrap();
-    let restored = store.get(kept.id()).await.unwrap().unwrap();
-    assert_eq!(restored.twin_of(), None);
-    assert_eq!(
-        store
-            .channel_place(kept.organization(), kept.owner(), kept.id())
-            .await
-            .unwrap(),
-        ChannelPlace::here()
-    );
-    let version: i64 = Connection::open(&path)
-        .unwrap()
-        .query_row("PRAGMA user_version", [], |row| row.get(0))
-        .unwrap();
-    assert_eq!(version, 11);
-}
-
-#[tokio::test]
 async fn a_place_is_written_only_from_its_version_and_survives_a_reopen() {
     let directory = tempfile::tempdir().unwrap();
     let (org, owner) = (
@@ -807,13 +584,23 @@ async fn a_place_is_written_only_from_its_version_and_survives_a_reopen() {
         let store = store(directory.path());
         assert_eq!(
             store
-                .set_channel_place(&org, &owner, &channel, 1, Some(twin(&first, 1)))
+                .set_channel_place(
+                    &nessa_auth::domain::Owner::person(org.clone(), owner.clone()),
+                    &channel,
+                    1,
+                    Some(twin(&first, 1))
+                )
                 .await
                 .unwrap(),
             PlaceWrite::Changed(ChannelPlace::here())
         );
         let PlaceWrite::Written(one) = store
-            .set_channel_place(&org, &owner, &channel, 0, Some(twin(&second, 2)))
+            .set_channel_place(
+                &nessa_auth::domain::Owner::person(org.clone(), owner.clone()),
+                &channel,
+                0,
+                Some(twin(&second, 2)),
+            )
             .await
             .unwrap()
         else {
@@ -821,21 +608,41 @@ async fn a_place_is_written_only_from_its_version_and_survives_a_reopen() {
         };
         assert_eq!(one.version(), 1);
         store
-            .set_channel_place(&org, &owner, &channel, 1, Some(twin(&first, 1)))
+            .set_channel_place(
+                &nessa_auth::domain::Owner::person(org.clone(), owner.clone()),
+                &channel,
+                1,
+                Some(twin(&first, 1)),
+            )
             .await
             .unwrap();
         assert!(store.is_home_box(&first).await.unwrap());
         assert!(!store.is_home_box(&second).await.unwrap());
     }
     let store = store(directory.path());
-    let read = store.channel_place(&org, &owner, &channel).await.unwrap();
+    let read = store
+        .channel_place(
+            &nessa_auth::domain::Owner::person(org.clone(), owner.clone()),
+            &channel,
+        )
+        .await
+        .unwrap();
     assert_eq!(read.version(), 2);
     assert_eq!(read.home(), Some(&first));
     assert_eq!(read.twins(), [twin(&first, 1), twin(&second, 2)]);
-    let all = store.channel_places(&org, &owner).await.unwrap();
+    let all = store
+        .channel_places(&nessa_auth::domain::Owner::person(
+            org.clone(),
+            owner.clone(),
+        ))
+        .await
+        .unwrap();
     assert_eq!(all.get(&channel), Some(&read));
     assert!(store
-        .channel_places(&org, &PrincipalId::new("other").unwrap())
+        .channel_places(&nessa_auth::domain::Owner::person(
+            org.clone(),
+            PrincipalId::new("other").unwrap().clone()
+        ))
         .await
         .unwrap()
         .is_empty());

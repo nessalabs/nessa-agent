@@ -477,7 +477,7 @@ policy: &nessa_auth::adapters::cedar::CedarPolicyEvaluator::new().unwrap(),
             .get(&ConversationId::new(id).unwrap())
             .unwrap()
             .clone();
-        assert_eq!(record.owner().as_str(), "owner");
+        assert_eq!(record.owner().subject().id(), "owner");
         assert_eq!(record.creator_surface(), "owner-phone");
         assert_eq!(record.creation_action(), "owner-phone");
         for (credential, code) in [

@@ -391,8 +391,10 @@ impl Harness {
                 .create(
                     Conversation::new(
                         id.clone(),
-                        OrganizationId::new("org").unwrap(),
-                        PrincipalId::new("owner").unwrap(),
+                        nessa_auth::domain::Owner::person(
+                            OrganizationId::new("org").unwrap(),
+                            PrincipalId::new("owner").unwrap(),
+                        ),
                         "synthetic".into(),
                         format!("create-{id}"),
                         1,

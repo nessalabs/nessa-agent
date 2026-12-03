@@ -174,7 +174,7 @@ async fn run(
         .reset_snapshot(credential.clone(), conversation.clone())
         .await
         .map_err(store_error)?;
-    if &snapshot.registration.target.owner != record.owner()
+    if Some(&snapshot.registration.target.owner) != record.owner_person()
         || &snapshot.registration.target.organization != record.organization()
     {
         return Err("forbidden");
@@ -404,7 +404,7 @@ fn owner_scope(
         registration,
         session.context().principal_id().clone(),
         record.organization().clone(),
-        record.owner().clone(),
+        record.owner_person().ok_or("forbidden")?.clone(),
         record.id().clone(),
         epoch,
     ))

@@ -256,6 +256,7 @@ test("the legacy seed preserves the existing non-model work's relative order", (
         tunnels: "0",
         drifts: "0",
         upgrades: "0",
+        storeResets: "0",
         launches: "0",
         menuPanels: "0",
         menus: "0",

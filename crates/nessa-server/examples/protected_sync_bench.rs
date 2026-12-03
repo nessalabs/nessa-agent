@@ -1046,8 +1046,10 @@ fn seed(
             .create(
                 Conversation::new(
                     ConversationId::new(conversation).unwrap(),
-                    OrganizationId::new(organization).unwrap(),
-                    PrincipalId::new(owner).unwrap(),
+                    nessa_auth::domain::Owner::person(
+                        OrganizationId::new(organization).unwrap(),
+                        PrincipalId::new(owner).unwrap(),
+                    ),
                     "bench".into(),
                     uuid(),
                     1,

@@ -2173,7 +2173,7 @@ async fn revoke_drive(store: &LocalConversationStore, id: &ConversationId, recei
             expected_policy_revision: None,
             initiator: ConversationCaller {
                 organization_id: conversation.organization().clone(),
-                principal_id: conversation.owner().clone(),
+                principal_id: conversation.owner_person().unwrap().clone(),
                 surface_id: "test".into(),
                 action_id: uuid::Uuid::new_v4().to_string(),
             },

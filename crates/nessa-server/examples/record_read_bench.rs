@@ -154,8 +154,10 @@ async fn measure(size: usize, arguments: &Arguments) -> Result<Value, Box<dyn Er
         NessaRecordReadSource::new(storage.clone(), sid("gateway-origin"), Handle::current());
     let admitted = ReceiverReadScope {
         receiver_id: "receiver".into(),
-        organization_id: OrganizationId::new("organization")?,
-        owner_id: PrincipalId::new("owner")?,
+        owner: nessa_auth::domain::Owner::person(
+            OrganizationId::new("organization")?,
+            PrincipalId::new("owner")?,
+        ),
         conversation_id: conversation,
         access_epoch: 3,
     };

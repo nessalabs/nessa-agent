@@ -16,6 +16,7 @@ sources:
 diagramLinks:
   Owner0: "storage-database"
   Owner1: "storage-publication"
+  Owner2: "storage-conversation-reset"
 ---
 
 # Private local persistence
@@ -32,12 +33,14 @@ These boxes open related pages. They are parts of the system, rather than mutual
 flowchart TB
     Owner0["Database opening and version refusal"]
     Owner1["Private publication and acknowledgement"]
+    Owner2["Conversation store reset on an older version"]
 ```
 
 ## Browse this area
 
 - [Database opening and version refusal](storage-database.md)
 - [Private publication and acknowledgement](storage-publication.md)
+- [Conversation store reset on an older version](conversation-store-reset.md)
 
 ## Physical adapter work
 

@@ -715,15 +715,14 @@ impl ConversationRepository for MemoryRepository {
     }
     fn owned(
         &self,
-        organization: &OrganizationId,
-        owner: &PrincipalId,
+        owner: &nessa_auth::domain::Owner,
     ) -> ConversationFuture<'_, Vec<ConversationId>> {
         let mut owned: Vec<_> = self
             .records
             .lock()
             .unwrap()
             .values()
-            .filter(|record| record.deletion().is_none() && record.allows(organization, owner))
+            .filter(|record| record.deletion().is_none() && record.allows(owner))
             .map(|record| record.id().clone())
             .collect();
         owned.sort_by_key(ToString::to_string);
@@ -1029,8 +1028,7 @@ pub struct MemoryListing {
 impl ConversationListing for MemoryListing {
     fn list(
         &self,
-        organization: &OrganizationId,
-        owner: &PrincipalId,
+        owner: &nessa_auth::domain::Owner,
         archived: bool,
         limit: usize,
         _: &Reader,
@@ -1041,7 +1039,7 @@ impl ConversationListing for MemoryListing {
             .lock()
             .unwrap()
             .values()
-            .filter(|record| record.allows(organization, owner) && record.deletion().is_none())
+            .filter(|record| record.allows(owner) && record.deletion().is_none())
             .cloned()
             .collect();
         Box::pin(async move {
@@ -1075,29 +1073,23 @@ impl ConversationListing for MemoryListing {
             Ok(listed)
         })
     }
-    fn owners(&self) -> ConversationFuture<'_, Vec<(OrganizationId, PrincipalId)>> {
+    fn owners(&self) -> ConversationFuture<'_, Vec<nessa_auth::domain::Owner>> {
         let mut owners = Vec::new();
         for record in self.repository.records.lock().unwrap().values() {
             if record.deletion().is_some() {
                 continue;
             }
-            let pair = (record.organization().clone(), record.owner().clone());
+            let pair = record.owner().clone();
             if !owners.contains(&pair) {
                 owners.push(pair);
             }
         }
-        owners.sort_by(|left, right| {
-            left.0
-                .as_str()
-                .cmp(right.0.as_str())
-                .then_with(|| left.1.as_str().cmp(right.1.as_str()))
-        });
+        owners.sort();
         Box::pin(async move { Ok(owners) })
     }
     fn observe(
         &self,
-        organization: &OrganizationId,
-        owner: &PrincipalId,
+        owner: &nessa_auth::domain::Owner,
         archived: bool,
         _: Option<ObservationCursor>,
         _: &Reader,
@@ -1108,7 +1100,7 @@ impl ConversationListing for MemoryListing {
             .lock()
             .unwrap()
             .values()
-            .filter(|record| record.allows(organization, owner) && record.deletion().is_none())
+            .filter(|record| record.allows(owner) && record.deletion().is_none())
             .cloned()
             .collect();
         Box::pin(async move {
@@ -1152,8 +1144,7 @@ pub struct Unlisted;
 impl ConversationListing for Unlisted {
     fn list(
         &self,
-        _: &OrganizationId,
-        _: &PrincipalId,
+        _: &nessa_auth::domain::Owner,
         _: bool,
         _: usize,
         _: &Reader,
@@ -1162,15 +1153,14 @@ impl ConversationListing for Unlisted {
     }
     fn observe(
         &self,
-        _: &OrganizationId,
-        _: &PrincipalId,
+        _: &nessa_auth::domain::Owner,
         _: bool,
         _: Option<ObservationCursor>,
         _: &Reader,
     ) -> ConversationFuture<'_, ObservedConversations> {
         Box::pin(async { Err(ConversationError::Metadata) })
     }
-    fn owners(&self) -> ConversationFuture<'_, Vec<(OrganizationId, PrincipalId)>> {
+    fn owners(&self) -> ConversationFuture<'_, Vec<nessa_auth::domain::Owner>> {
         Box::pin(async { Err(ConversationError::Metadata) })
     }
 }
@@ -2974,7 +2964,7 @@ pub async fn grant_as(
             expected_policy_revision: None,
             initiator: crate::application::ConversationCaller {
                 organization_id: conversation.organization().clone(),
-                principal_id: conversation.owner().clone(),
+                principal_id: conversation.owner_person().unwrap().clone(),
                 surface_id: "test".into(),
                 action_id: uuid::Uuid::new_v4().to_string(),
             },

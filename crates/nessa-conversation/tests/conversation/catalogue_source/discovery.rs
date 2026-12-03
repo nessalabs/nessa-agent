@@ -33,8 +33,7 @@ impl Metadata {
 impl ConversationCatalogue for Metadata {
     fn head(
         &self,
-        _: &OrganizationId,
-        _: &PrincipalId,
+        _: &nessa_auth::domain::Owner,
         _: &crate::application::Reader,
     ) -> ConversationFuture<'_, CatalogueHead> {
         Box::pin(async move {
@@ -69,8 +68,7 @@ impl ConversationCatalogue for Metadata {
     }
     fn resolve(
         &self,
-        _: &OrganizationId,
-        _: &PrincipalId,
+        _: &nessa_auth::domain::Owner,
         _: &crate::application::Reader,
         _: &str,
         _: &ConversationId,
@@ -81,8 +79,8 @@ impl ConversationCatalogue for Metadata {
         })
     }
 }
-fn caller() -> ConversationCaller {
-    ConversationCaller {
+fn caller() -> crate::application::ConversationCaller {
+    crate::application::ConversationCaller {
         organization_id: OrganizationId::new("org").unwrap(),
         principal_id: PrincipalId::new("owner").unwrap(),
         surface_id: "receiver".into(),
@@ -95,7 +93,7 @@ fn id(value: &str) -> Id {
 fn discover(metadata: Arc<Metadata>) -> Result<(NessaCatalogueSource, u64), CatalogueWorkerError> {
     NessaCatalogueSource::discover(
         metadata,
-        caller(),
+        caller().owner(),
         crate::conversation_test_support::catalogue_entries("owner"),
         id("receiver"),
         id("origin"),
@@ -141,7 +139,7 @@ fn initialization_failures_join_and_preserve_source_or_worker_meaning() {
     ));
     let result = NessaCatalogueSource::start_with_identity(
         Arc::new(Metadata::new()),
-        caller(),
+        caller().owner(),
         crate::conversation_test_support::catalogue_entries("owner"),
         SourceScope::Discover {
             receiver: id("receiver"),
@@ -160,7 +158,7 @@ fn readiness_receiver_loss_joins_actual_worker_before_return() {
     let completion = finished.clone();
     let result = NessaCatalogueSource::start_with_readiness(
         Arc::new(Metadata::new()),
-        caller(),
+        caller().owner(),
         crate::conversation_test_support::catalogue_entries("owner"),
         SourceScope::Discover {
             receiver: id("receiver"),
@@ -245,8 +243,10 @@ async fn production_catalogue_owner_retains_lease_after_cancel_and_late_initiali
                     crate::application::AdmittedCatalogueRead {
                         scope: CatalogueReadScope {
                             receiver_id: "receiver".into(),
-                            organization_id: caller().organization_id,
-                            owner_id: caller().principal_id,
+                            owner: nessa_auth::domain::Owner::person(
+                                caller().organization_id,
+                                caller().principal_id,
+                            ),
                             access_epoch: 7,
                         },
                         reader: crate::application::Reader::PairedDevice {
@@ -298,14 +298,14 @@ fn published_pass_request_owner_refuses_before_metadata_and_valid_requests_reach
     let scope = Scope::new(
         id("receiver"),
         id("origin"),
-        conversation_catalogue_stream(&caller.organization_id, &caller.principal_id),
+        conversation_catalogue_stream(&caller.owner()),
         id("incarnation"),
         conversation_catalogue_schema(),
         id("epoch-7"),
     );
     let mut source = NessaCatalogueSource::new(
         metadata.clone(),
-        caller,
+        caller.owner(),
         crate::conversation_test_support::catalogue_entries("owner"),
         scope.clone(),
     )

@@ -91,33 +91,6 @@ fn a_snapshot_refuses_a_foreign_grant_version_without_writing_either_file() {
 }
 
 #[tokio::test]
-async fn legacy_metadata_grants_are_ignored_and_preserved_when_grant_file_is_recreated() {
-    let opened = opened();
-    let id = new_id();
-    opened.store.create(owned(&id)).await.unwrap();
-    assert!(grant(&opened.store, &id, "phone").await);
-    let connection = raw(&opened.path);
-    connection.execute_batch("INSERT INTO main.share_grant_changes SELECT * FROM grants.share_grant_changes;
-        INSERT INTO main.share_grants SELECT principal_id,resource_kind,resource_id,receiver_id,credential_id,capabilities,policy,policy_revision,granted_at_ms FROM grants.share_grants;").unwrap();
-    drop(connection);
-    drop(opened.store);
-    std::fs::remove_file(opened.path.with_extension("grants.sqlite3")).unwrap();
-    let store = LocalConversationStore::open(&opened.path).unwrap();
-    assert!(ConversationRepository::load(&store, &id)
-        .await
-        .unwrap()
-        .is_some());
-    assert_eq!(store.held_grant(&id, "phone").await.unwrap(), None);
-    assert!(store.grants(&id).await.unwrap().grants.is_empty());
-    let retained: i64 = raw(&opened.path)
-        .query_row("SELECT count(*) FROM main.share_grants", [], |row| {
-            row.get(0)
-        })
-        .unwrap();
-    assert_eq!(retained, 1);
-}
-
-#[tokio::test]
 async fn backup_identities_distinguish_equal_receiver_and_principal_subject_text() {
     let opened = opened();
     let id = new_id();

@@ -25,8 +25,10 @@ fn parts(folder: ChannelFolder) -> ChannelParts {
 fn channel(folder: ChannelFolder) -> Channel {
     Channel::new(
         ChannelId::from_random([1; 10]),
-        OrganizationId::new("org").unwrap(),
-        PrincipalId::new("person").unwrap(),
+        nessa_auth::domain::Owner::person(
+            OrganizationId::new("org").unwrap(),
+            nessa_auth::domain::PrincipalId::new("person").unwrap(),
+        ),
         parts(folder),
         "request-1".into(),
         1_000,
@@ -140,8 +142,10 @@ fn resources_are_bounded_and_never_named_twice() {
 fn the_default_channel_is_never_stored() {
     let refused = Channel::new(
         ChannelId::default_channel(),
-        OrganizationId::new("org").unwrap(),
-        PrincipalId::new("person").unwrap(),
+        nessa_auth::domain::Owner::person(
+            OrganizationId::new("org").unwrap(),
+            nessa_auth::domain::PrincipalId::new("person").unwrap(),
+        ),
         parts(ChannelFolder {
             path: path(&absolute("/work")),
             made: false,

@@ -816,8 +816,10 @@ async fn deletion_refuses_each_creation_state_and_read_only_lookup() {
             .create(
                 Conversation::new(
                     target.clone(),
-                    caller.organization_id.clone(),
-                    caller.principal_id.clone(),
+                    nessa_auth::domain::Owner::person(
+                        caller.organization_id.clone(),
+                        caller.principal_id.clone(),
+                    ),
                     caller.surface_id.clone(),
                     caller.action_id.clone(),
                     1,
@@ -2164,8 +2166,10 @@ async fn ready_creation_publishes_a_real_empty_transcript_for_passive_reads() {
     let origin = Id::new("creation-origin").unwrap();
     let admitted = ReceiverReadScope {
         receiver_id: "creation-reader".into(),
-        organization_id: caller("request").organization_id,
-        owner_id: caller("request").principal_id,
+        owner: nessa_auth::domain::Owner::person(
+            caller("request").organization_id,
+            caller("request").principal_id,
+        ),
         conversation_id: target.clone(),
         access_epoch: 7,
     };
@@ -2203,8 +2207,7 @@ async fn ready_creation_publishes_a_real_empty_transcript_for_passive_reads() {
     assert_eq!(ready.stage(), CreationStage::Ready);
     let actual = metadata.load(&target).await.unwrap().unwrap();
     assert_eq!(actual.id(), &target);
-    assert_eq!(actual.organization(), &admitted.organization_id);
-    assert_eq!(actual.owner(), &admitted.owner_id);
+    assert_eq!(actual.owner(), &admitted.owner);
     let committed = storage
         .read_committed(session.clone())
         .await

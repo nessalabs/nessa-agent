@@ -381,7 +381,7 @@ fn a_failed_metadata_install_publishes_nothing() {
     fs::create_dir_all(&metadata).unwrap();
     fs::write(
         metadata.join("conversation-conv-real"),
-        br#"{"id":"conv-real","organization":"acme","owner":"ada","agent":"claude","model":"opus","approvalMode":"ask","creationRevision":3,"changeRevision":4}"#,
+        br#"{"id":"conv-real","organizationId":"acme","owner":{"kind":"person","id":"ada"},"agent":"claude","model":"opus","approvalMode":"ask","creationRevision":3,"changeRevision":4}"#,
     )
     .unwrap();
     fs::write(live.join("deferred.txt"), b"not a deferred list\n").unwrap();
@@ -405,7 +405,7 @@ async fn a_restored_catalogue_lists_for_the_new_local_owner() {
     fs::create_dir_all(&metadata_dir).unwrap();
     fs::write(
         metadata_dir.join("conversation-00000000-0000-4000-8000-000000000001"),
-        br#"{"id":"00000000-0000-4000-8000-000000000001","organization":"acme","owner":"ada","agent":"claude","model":"opus","approvalMode":"ask","creationRevision":3,"changeRevision":4}"#,
+        br#"{"id":"00000000-0000-4000-8000-000000000001","organizationId":"acme","owner":{"kind":"person","id":"ada"},"agent":"claude","model":"opus","approvalMode":"ask","creationRevision":3,"changeRevision":4}"#,
     )
     .unwrap();
     fs::write(
@@ -467,7 +467,12 @@ async fn a_restored_catalogue_lists_for_the_new_local_owner() {
     let organization = OrganizationId::new(&organization).unwrap();
     let owner = PrincipalId::new(&owner).unwrap();
     let listed = store
-        .list(&organization, &owner, false, 10, &Reader::Owner)
+        .list(
+            &nessa_auth::domain::Owner::person(organization.clone(), owner.clone()),
+            false,
+            10,
+            &Reader::Owner,
+        )
         .await
         .unwrap();
     let ids: Vec<_> = listed
@@ -481,8 +486,10 @@ async fn a_restored_catalogue_lists_for_the_new_local_owner() {
     );
     let previous = store
         .list(
-            &OrganizationId::new("acme").unwrap(),
-            &PrincipalId::new("ada").unwrap(),
+            &nessa_auth::domain::Owner::person(
+                OrganizationId::new("acme").unwrap().clone(),
+                PrincipalId::new("ada").unwrap().clone(),
+            ),
             false,
             10,
             &Reader::Owner,
@@ -784,7 +791,7 @@ fn install_fenced(namespace: &std::path::Path, live: &std::path::Path, deleted: 
     fs::write(
         metadata.join(format!("conversation-{deleted}")),
         format!(
-            r#"{{"id":"{deleted}","organization":"acme","owner":"ada","agent":"claude","model":"opus","approvalMode":"ask","creationRevision":1,"changeRevision":1}}"#
+            r#"{{"id":"{deleted}","organizationId":"acme","owner":{{"kind":"person","id":"ada"}},"agent":"claude","model":"opus","approvalMode":"ask","creationRevision":1,"changeRevision":1}}"#
         ),
     )
     .unwrap();
@@ -936,7 +943,7 @@ fn a_summary_keeps_its_title_and_the_conversation_keeps_its_owner() {
     .unwrap();
     fs::write(
         metadata.join("conversation-conv-real"),
-        br#"{"id":"conv-real","organization":"acme","owner":"ada","agent":"claude","model":"opus","approvalMode":"ask","creationRevision":3,"changeRevision":4}"#,
+        br#"{"id":"conv-real","organizationId":"acme","owner":{"kind":"person","id":"ada"},"agent":"claude","model":"opus","approvalMode":"ask","creationRevision":3,"changeRevision":4}"#,
     )
     .unwrap();
     fs::write(
@@ -958,7 +965,7 @@ fn a_summary_keeps_its_title_and_the_conversation_keeps_its_owner() {
     .unwrap();
     let owner: (String, String, String, i64, i64) = connection
         .query_row(
-            "SELECT organization, owner, agent, creation_revision, change_revision
+            "SELECT organization_id, owner_id, agent, creation_revision, change_revision
              FROM conversations WHERE id = 'conv-real'",
             [],
             |row| {
@@ -1008,8 +1015,10 @@ fn a_summary_keeps_its_title_and_the_conversation_keeps_its_owner() {
                     .unwrap();
             store
                 .head(
-                    &OrganizationId::new("acme").unwrap(),
-                    &PrincipalId::new("ada").unwrap(),
+                    &nessa_auth::domain::Owner::person(
+                        OrganizationId::new("acme").unwrap().clone(),
+                        PrincipalId::new("ada").unwrap().clone(),
+                    ),
                     &Reader::Owner,
                 )
                 .await
@@ -1059,8 +1068,10 @@ async fn a_deleted_conversation_stays_deleted_and_a_later_owner_is_not_rebound()
         .create(
             Conversation::new(
                 deleted_id.clone(),
-                OrganizationId::new("restored").unwrap(),
-                PrincipalId::new("restored").unwrap(),
+                nessa_auth::domain::Owner::person(
+                    OrganizationId::new("restored").unwrap(),
+                    PrincipalId::new("restored").unwrap(),
+                ),
                 "panel".into(),
                 "conversation.create".into(),
                 1,
@@ -1078,14 +1089,16 @@ async fn a_deleted_conversation_stays_deleted_and_a_later_owner_is_not_rebound()
     bind_installed_owner(&namespace, "org-new", "person-new").unwrap();
     let store = LocalConversationStore::open(&catalogue).unwrap();
     let bound = store.load(&deleted_id).await.unwrap().unwrap();
-    assert_eq!(bound.owner().as_str(), "person-new");
+    assert_eq!(bound.owner().subject().id(), "person-new");
     assert!(bound.deletion().is_some_and(|deletion| deletion.erased()));
     let created = store
         .create(
             Conversation::new(
                 ConversationId::new("00000000-0000-4000-8000-0000000000ee").unwrap(),
-                OrganizationId::new("org-other").unwrap(),
-                PrincipalId::new("person-other").unwrap(),
+                nessa_auth::domain::Owner::person(
+                    OrganizationId::new("org-other").unwrap(),
+                    PrincipalId::new("person-other").unwrap(),
+                ),
                 "panel".into(),
                 "conversation.create".into(),
                 1,
@@ -1107,11 +1120,13 @@ async fn a_deleted_conversation_stays_deleted_and_a_later_owner_is_not_rebound()
         .await
         .unwrap()
         .unwrap();
-    assert_eq!(kept.owner().as_str(), "person-other");
+    assert_eq!(kept.owner().subject().id(), "person-other");
     let head = store
         .head(
-            &OrganizationId::new("org-other").unwrap(),
-            &PrincipalId::new("person-other").unwrap(),
+            &nessa_auth::domain::Owner::person(
+                OrganizationId::new("org-other").unwrap().clone(),
+                PrincipalId::new("person-other").unwrap().clone(),
+            ),
             &Reader::Owner,
         )
         .await

@@ -418,7 +418,6 @@ pub(super) async fn admit_index_rows(
         phone
             .admit_entry(
                 target.owner(),
-                target.organization(),
                 target.app_namespace(),
                 target.deletion().is_some(),
             )
@@ -437,11 +436,7 @@ pub(super) async fn admit_list(
     let scope = catalogue_reader(state, session).await?;
     match &scope.reader {
         Reader::OwnerPhone(phone) => phone
-            .admit_catalogue(
-                &scope.owner,
-                &phone.receiver().organization_id,
-                AccessAction::List,
-            )
+            .admit_catalogue(&phone.receiver().owner(), AccessAction::List)
             .map_err(refusal_code)?,
         Reader::PairedDevice { receiver_id } => PairedAccess::new(
             scope

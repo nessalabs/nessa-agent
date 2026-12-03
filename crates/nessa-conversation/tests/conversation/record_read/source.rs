@@ -40,8 +40,10 @@ async fn observed_worker_panic_fences_reads_and_survives_shutdown() {
     let origin = Id::new("origin").unwrap();
     let admitted = ReceiverReadScope {
         receiver_id: "receiver".into(),
-        organization_id: OrganizationId::new("org").unwrap(),
-        owner_id: PrincipalId::new("owner").unwrap(),
+        owner: nessa_auth::domain::Owner::person(
+            OrganizationId::new("org").unwrap(),
+            PrincipalId::new("owner").unwrap(),
+        ),
         conversation_id,
         access_epoch: 3,
     };
@@ -116,8 +118,10 @@ async fn exact_admitted_scope_reads_committed_frames_and_joins_before_shutdown()
     let scope = identity.scope(id("receiver"), id("epoch-3"));
     let admitted = ReceiverReadScope {
         receiver_id: "receiver".into(),
-        organization_id: OrganizationId::new("org").unwrap(),
-        owner_id: PrincipalId::new("owner").unwrap(),
+        owner: nessa_auth::domain::Owner::person(
+            OrganizationId::new("org").unwrap(),
+            PrincipalId::new("owner").unwrap(),
+        ),
         conversation_id,
         access_epoch: 3,
     };
@@ -204,8 +208,10 @@ async fn cancelled_waiter_keeps_permit_until_non_entered_thread_finishes() {
     let origin = Id::new("stable-origin").unwrap();
     let admitted = ReceiverReadScope {
         receiver_id: "receiver".into(),
-        organization_id: OrganizationId::new("org").unwrap(),
-        owner_id: PrincipalId::new("owner").unwrap(),
+        owner: nessa_auth::domain::Owner::person(
+            OrganizationId::new("org").unwrap(),
+            PrincipalId::new("owner").unwrap(),
+        ),
         conversation_id,
         access_epoch: 3,
     };
@@ -256,8 +262,10 @@ async fn shutdown_waits_for_identity_work_after_both_waiters_cancel() {
     let writer = storage.open(session).await.unwrap();
     let admitted = ReceiverReadScope {
         receiver_id: "receiver".into(),
-        organization_id: OrganizationId::new("org").unwrap(),
-        owner_id: PrincipalId::new("owner").unwrap(),
+        owner: nessa_auth::domain::Owner::person(
+            OrganizationId::new("org").unwrap(),
+            PrincipalId::new("owner").unwrap(),
+        ),
         conversation_id,
         access_epoch: 3,
     };
@@ -384,8 +392,10 @@ async fn small_saves(directory: &std::path::Path, session: &SessionId, saves: us
 fn admitted_reader(conversation_id: ConversationId) -> ReceiverReadScope {
     ReceiverReadScope {
         receiver_id: "receiver".into(),
-        organization_id: OrganizationId::new("org").unwrap(),
-        owner_id: PrincipalId::new("owner").unwrap(),
+        owner: nessa_auth::domain::Owner::person(
+            OrganizationId::new("org").unwrap(),
+            PrincipalId::new("owner").unwrap(),
+        ),
         conversation_id,
         access_epoch: 3,
     }
