@@ -304,6 +304,19 @@ impl Operation {
     }
 
     fn probed(self, reading: ProbeReading) -> Self {
+        if let Some(registered) = &self.registered {
+            let elsewhere = reading
+                .gateway_id
+                .as_ref()
+                .is_some_and(|seen| *seen != registered.gateway_id);
+            if elsewhere || reading.current.is_none() {
+                return Self {
+                    pin: reading.gateway_id,
+                    ..self
+                }
+                .refused(Cause::WrongGateway);
+            }
+        }
         let pin = match &self.registered {
             Some(registered) => Some(registered.gateway_id.clone()),
             None => reading.gateway_id.clone(),

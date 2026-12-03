@@ -125,24 +125,26 @@ Finish ==
 
 ----------------------------------------------------------------------------
 \* `nessa service status` reads and changes nothing. The client pins the
-\* gateway id: the one status shows, on add, or the one already
-\* registered, on update. A call holding the flock means wait. A service not running the committed current means
+\* gateway id status shows; on update it must be the registered one, or the
+\* run refuses wrongGateway before it changes the host. A call holding the flock means wait. A service not running the committed current means
 \* repair first. A host already current at the target skips to the health
 \* check: a re-run after a lost answer does not activate again. A name not
 \* yet added claims the pinned id before it goes on.
 Probe ==
   /\ phase = "Probing"
-  /\ LET p == IF reg = NoReg THEN hgid ELSE reg.gid
-         after == CASE hbusy # None -> "Waiting"
-                    [] hrun # hcur -> "Repairing"
-                    [] hcur = Target -> "StatusChecking"
-                    [] OTHER -> "Fetching"
-     IN /\ pin' = p
-        /\ seenCommit' = (seenCommit \/ after = "StatusChecking")
-        /\ IF reg = NoReg /\ claimed # p
-           THEN phase' = "Claiming" /\ resume' = after
-           ELSE phase' = after /\ UNCHANGED resume
-  /\ UNCHANGED <<cause, run, conf, cred, reg, firstGid, regs, claimed, faults>> /\ UNCHANGED host
+  /\ pin' = hgid
+  /\ IF reg # NoReg /\ hgid # reg.gid
+     THEN Refuse("wrongGateway") /\ UNCHANGED <<seenCommit, resume>>
+     ELSE LET after == CASE hbusy # None -> "Waiting"
+                         [] hrun # hcur -> "Repairing"
+                         [] hcur = Target -> "StatusChecking"
+                         [] OTHER -> "Fetching"
+          IN /\ seenCommit' = (seenCommit \/ after = "StatusChecking")
+             /\ UNCHANGED cause
+             /\ IF reg = NoReg /\ claimed # hgid
+                THEN phase' = "Claiming" /\ resume' = after
+                ELSE phase' = after /\ UNCHANGED resume
+  /\ UNCHANGED <<run, conf, cred, reg, firstGid, regs, claimed, faults>> /\ UNCHANGED host
 
 \* Take the laptop's lock for the pinned id and read its registrations.
 Claim ==
@@ -357,6 +359,12 @@ CredentialStaysHome == ~leaked
 \* A host registered for one gateway is never silently re-registered for
 \* another (a reinstalled host is refused).
 IdentityKept == reg # NoReg => reg.gid = firstGid
+
+\* A registered host is repaired, uploaded to, staged or activated only
+\* after this run's probe saw the registered gateway on it.
+ChangesOnlyRegistered ==
+  reg # NoReg /\ phase \in {"Repairing", "Fetching", "Uploading", "Staging", "Activating"}
+    => pin = reg.gid
 
 \* A run registers at most once.
 OncePerRun == regs <= 1

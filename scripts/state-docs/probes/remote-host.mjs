@@ -225,8 +225,8 @@ export const probes = [
     expectedRules: ["CallsNeverCollide"],
     mutate: (spec) =>
       spec.replace(
-        '         after == CASE hbusy # None -> "Waiting"\n                    [] hrun # hcur ->',
-        "         after == CASE hrun # hcur ->",
+        '     ELSE LET after == CASE hbusy # None -> "Waiting"\n                         [] hrun # hcur ->',
+        "     ELSE LET after == CASE hrun # hcur ->",
       ),
   },
   {
@@ -320,6 +320,13 @@ export const probes = [
     expectedRules: ["OtherRegistrationLive"],
     mutate: (spec) =>
       spec.replace("  /\\ ~(claimed = hgid /\\ phase \\notin Ended)\n", ""),
+  },
+  {
+    document: operation,
+    name: "Update a registered host without checking the probe's gateway id",
+    expectedRules: ["ChangesOnlyRegistered"],
+    mutate: (spec) =>
+      spec.replace("  /\\ IF reg # NoReg /\\ hgid # reg.gid\n", "  /\\ IF FALSE\n"),
   },
   {
     document: operation,

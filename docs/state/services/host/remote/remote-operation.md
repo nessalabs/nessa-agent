@@ -53,8 +53,9 @@ model:
   steps:
     Init: A fresh host and nothing registered, or v1 running and registered with its
       credential.
-    Probe: nessa service status reads the host and the client pins the gateway id,
-      then claims it for a new name, waits, repairs, skips ahead, or fetches.
+    Probe: nessa service status reads the host and the client pins its gateway id,
+      refuses another than the registered one, then claims, waits, repairs,
+      skips ahead, or fetches.
     Claim: The client takes the laptop's lock for the pinned id and reads its
       registrations; one for the same id under another name is alreadyAdded.
     Recheck: The flock is free again and the client probes again.
@@ -90,10 +91,10 @@ model:
 modelCheck:
   sourceRevision: "fd9499461240f7ab3282027fa209dec0275f3b58"
   checker: tlc-1.7.4
-  date: 2026-12-03T05:58:15.324Z
+  date: 2026-12-03T06:11:02.162Z
   config: tla/services/host/remote/RemoteOperation.cfg
-  modelDigest: 9c660ce1818a9d22c8503e2784ecf53af86edc33ead93496f2ba92cee74c11b8
-  states: 1655
+  modelDigest: 8427d6e9f140afb40c71f82f09eb7d3f499955d846e1ccba4861b9dee64e75e1
+  states: 1662
   held:
     - TypeOK
     - CallsNeverCollide
@@ -107,6 +108,7 @@ modelCheck:
     - OneLiveCredential
     - OtherRegistrationLive
     - OneRegistrationPerGateway
+    - ChangesOnlyRegistered
     - DoneAfterCommit
     - Converges
   broke: []
@@ -164,9 +166,11 @@ A busy gateway is activate's `busy` answer.
 
 Any step can lose its connection. The run then ends with `ssh_failed`, and the
 next run starts again at the probe, never at the step that dropped. The probe
-is `nessa service status`, which only reads. It names the gateway id. On `add`
-the client pins that id; on `update` it keeps the id its registry already
-holds. The pin is that id in the registry, not a key. When the service is not
+is `nessa service status`, which only reads. It names the gateway id, and the
+client pins it. On `update` it must be the id the registry holds: another id,
+or no install at all, is `wrongGateway` before anything on the host is
+repaired, uploaded, staged or activated. The pin is that id in the registry,
+not a key. When the service is not
 running the committed current (the machine rebooted during an activate), the run
 calls `repair` and probes again.
 
@@ -314,6 +318,40 @@ flock is held and one that never claims, break it.
   on a command line), and on Ctrl-C closes the forward before `nessa service
   revoke` revokes the browser credential the code would issue.
 
+## Module map
+
+~~~text
+nessa-server composition/host_command.rs   (one `nessa host` command)
+   |  owns: ~/.nessa/s (0700), the host-<alias>.lock run lock, the SshHostLink,
+   |        and the laptop gateway connection, all dropped when the command ends
+   v
+nessa-gateway host_client
+   entrypoint     arguments -> HostInvocation
+   application    install / host_status / remove_host / open_host, ports only
+   domain         Operation (this chart), Cause, Platform, GatewayId
+   infrastructure SshHostLink (sh -s steps, nonces, uploads, discard),
+                  GatewayClaims (gateway-<id>.lock, held by the run until it
+                  ends), LaptopRegistry (remote.* calls), bundles, ready, browser
+   |
+   |-- ssh ------> nessa-ssh-forward   Master (the private ssh master: started by
+   |                                   open, ended by close or drop, which also
+   |                                   ends its forwards) and JoinedListener (the
+   |                                   loopback port; each connection is dropped
+   |                                   when its copy ends, all on close)
+   |
+   '-- remote.* -> nessa-gateway remote_gateways (laptop gateway)
+                    domain RemoteList: the one owner of registrations, keyed
+                    by gateway id; the vault store maps it to its stored shape;
+                    every change has an audit record; the list never carries a
+                    credential
+~~~
+
+Arrows are calls. The registry is published only through `remote.add` and
+`remote.remove`, after the ready check (add) or the uninstall (remove).
+Source files carry no prose comments (CODING_STANDARDS, Source comments), so
+this map is the module map for `host_client`, `remote_gateways` and
+`nessa-ssh-forward`.
+
 ## What Done means
 
 Done is a receipt as of the ready reply: this run saw the target committed
@@ -368,6 +406,7 @@ before any change) are left out.
 | `OneLiveCredential` | A dropped mint leaves no second live credential for the client. |
 | `OtherRegistrationLive` | A run never revokes the credential the laptop holds for the same host under another name. |
 | `OneRegistrationPerGateway` | The laptop holds at most one registration for a gateway id. |
+| `ChangesOnlyRegistered` | A registered host is changed only after this run's probe saw the registered gateway on it. |
 | `DoneAfterCommit` | Done follows a committed current at the target and a ready reply from it. |
 | `Converges` | The operation ends registered, rolled back, or refused for a cause the host or person owns. |
 
@@ -390,14 +429,15 @@ endpoint. Each has a control that removes it, except two, said below:
 | `OncePerRun` | register ends the run | none: no other step registers |
 | `IdentityKept` | the ready reply authenticates with the held credential | none: with the pin taken from status instead of the registry, a reinstalled gateway still rejects the update's credential, so this check alone holds it |
 
-Eleven negative controls each remove one guard and break their rule: a probe
+Twelve negative controls each remove one guard and break their rule: a probe
 that goes on while a call holds the flock, accepting a ready reply of any
 version, minting on the status check alone (a reinstall between status and
 the mint), checking the gateway id neither at the mint nor in the ready reply,
 forwarding the ready check to a loopback port, minting on update, minting without revoking, resuming a re-run at the status
 check, minting for a name not yet added without reading the laptop's other
 registrations, reading them without holding the gateway's lock to the end of
-the run, and replacing `DoneAfterCommit` with "the host is current now", the
+the run, updating a registered host without checking the probe's gateway
+id, and replacing `DoneAfterCommit` with "the host is current now", the
 plan's first wording; another client's rollback breaks it, which is why Done
 is a receipt. A control for `Converges` (a stage that refuses a version
 already staged) breaks it when run with TLC directly; it is not registered,

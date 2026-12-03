@@ -232,17 +232,21 @@ fn status_refuses_another_gateway_or_another_version_before_any_credential() {
         gateway_id: gid("g1"),
         credential: "held".into(),
     };
-    let reinstalled = Operation::start(target(), Some(registered))
-        .apply(probe(Some(target()), Some("g2")))
+    let moved = Operation::start(target(), Some(registered.clone()))
+        .apply(probe(Some(target()), Some("g1")))
         .unwrap();
-    assert_eq!(reinstalled.pin(), Some(&gid("g1")));
+    assert_eq!(moved.pin(), Some(&gid("g1")));
     assert_eq!(
-        reinstalled
-            .apply(status("g2", Some(target())))
-            .unwrap()
-            .phase(),
+        moved.apply(status("g2", Some(target()))).unwrap().phase(),
         Phase::Refused(Cause::WrongGateway)
     );
+    for reading in [probe(Some(old()), Some("g2")), probe(None, None)] {
+        let refused = Operation::start(target(), Some(registered.clone()))
+            .apply(reading)
+            .unwrap();
+        assert_eq!(refused.phase(), Phase::Refused(Cause::WrongGateway));
+        assert_eq!(refused.next(), Next::Finished);
+    }
 }
 
 #[test]
@@ -453,6 +457,7 @@ struct World {
     first_gid: Option<String>,
     elsewhere: Option<(String, String)>,
     claimed: Option<String>,
+    probed_gid: Option<String>,
 }
 
 fn build_of(version: &VersionName) -> String {
@@ -535,6 +540,19 @@ impl World {
             operation.next(),
             Next::Repair | Next::Stage | Next::Activate | Next::Mint { .. }
         );
+        let changing = matches!(
+            operation.next(),
+            Next::Repair | Next::Fetch | Next::Upload | Next::Stage | Next::Activate
+        );
+        if changing {
+            if let Some(registration) = &self.registration {
+                assert_eq!(
+                    self.probed_gid.as_ref(),
+                    Some(&registration.gid),
+                    "ChangesOnlyRegistered"
+                );
+            }
+        }
         if calling {
             assert_eq!(
                 self.hbusy, None,
@@ -546,6 +564,7 @@ impl World {
                 if self.fault() {
                     return Some(Event::Dropped(Cause::SshFailed));
                 }
+                self.probed_gid = self.hcur.as_ref().map(|_| self.hgid.clone());
                 Event::Probed(ProbeReading {
                     locked: self.hbusy.is_some(),
                     current: self.hcur.clone(),
@@ -738,6 +757,7 @@ fn replay(seed: u64) -> Phase {
         first_gid: update.then(|| "g1".into()),
         elsewhere: None,
         claimed: None,
+        probed_gid: None,
         random,
     };
     if let Some(registration) = world.registration.as_mut() {
