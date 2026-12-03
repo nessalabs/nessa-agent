@@ -501,6 +501,31 @@ impl ProductRouteState {
         self
     }
 
+    /// The registry's admission hold, taken while work is given to a group:
+    /// a group change waits for it, so the group the write checked is the
+    /// group it writes to. A person owner needs none.
+    ///
+    /// # Errors
+    /// `Unavailable` when no registry is bound or it cannot be held.
+    pub(super) async fn group_hold(
+        &self,
+        credential: &nessa_auth::domain::CredentialId,
+        owner: &nessa_auth::domain::Owner,
+    ) -> Result<
+        Option<nessa_auth::application::ports::AccessHold>,
+        nessa_auth::application::ports::AccessError,
+    > {
+        if owner.subject().as_person().is_some() {
+            return Ok(None);
+        }
+        let admission = self
+            .accounts
+            .group_admission
+            .as_ref()
+            .ok_or(nessa_auth::application::ports::AccessError::Unavailable)?;
+        admission.hold(credential).await.map(Some)
+    }
+
     /// Register the organization's groups, and every store that can own
     /// work, asked before a group is deleted; without them `group.*` fails
     /// closed.

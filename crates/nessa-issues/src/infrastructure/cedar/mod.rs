@@ -434,6 +434,14 @@ mod tests {
             "broken",
             owned_by("org", OwnerRef::Person(PrincipalId::new("broken").unwrap()))
         )));
+        assert!(!permitted(board(
+            "p",
+            owned_by("org", OwnerRef::Person(PrincipalId::new("q").unwrap()))
+        )));
+        assert!(!permitted(board(
+            "p",
+            owned_by("other", OwnerRef::Person(PrincipalId::new("p").unwrap()))
+        )));
         let read = policy.read_github(GithubReadFacts {
             reader: GithubReader::Person {
                 organization: OrganizationId::new("org").unwrap(),

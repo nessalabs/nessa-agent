@@ -60,6 +60,18 @@ pub(super) async fn dispatch(
     let Some(owner) = requested_owner(session, named.as_ref()) else {
         return failure(&frame.id, wire::IssueErrorCode::InvalidRequest.as_str());
     };
+    let reads = matches!(
+        frame.method.as_str(),
+        "issue.list" | "issue.read" | "issue.readText" | "issue.readGithub"
+    );
+    let held = if reads {
+        Ok(None)
+    } else {
+        state.group_hold(context.credential_id(), &owner).await
+    };
+    let Ok(_held) = held else {
+        return failure(&frame.id, wire::IssueErrorCode::IssuesUnavailable.as_str());
+    };
     match board_allowed(&service, session, &owner) {
         Ok(true) => {}
         Ok(false) => {
@@ -903,11 +915,6 @@ pub(super) fn board_allowed(
     owner: &Owner,
 ) -> Result<bool, nessa_issues::application::PolicyUnavailable> {
     let context = session.context();
-    if owner.organization() == context.organization_id()
-        && owner.subject().as_person() == Some(context.principal_id())
-    {
-        return Ok(true);
-    }
     service.admits_board(context.organization_id(), context.principal_id(), owner)
 }
 

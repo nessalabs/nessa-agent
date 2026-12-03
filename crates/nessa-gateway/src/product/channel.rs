@@ -575,18 +575,9 @@ async fn give_hold(
     session: &AuthenticatedSession,
     owner: &Owner,
 ) -> Result<Option<AccessHold>, ChannelError> {
-    if owner.subject().as_person().is_some() {
-        return Ok(None);
-    }
-    let admission = state
-        .accounts
-        .group_admission
-        .as_ref()
-        .ok_or(ChannelError::Unavailable)?;
-    admission
-        .hold(session.context().credential_id())
+    state
+        .group_hold(session.context().credential_id(), owner)
         .await
-        .map(Some)
         .map_err(|_| ChannelError::Unavailable)
 }
 

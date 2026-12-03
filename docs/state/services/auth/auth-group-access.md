@@ -81,7 +81,7 @@ stateDiagram-v2
 | --- | --- |
 | Add or remove a member | An org admin changes a group's members and the registry revision goes up. |
 | Disable a membership | The person leaves every group at once. Work they own stays owned and unreachable until an admin moves it to a group. |
-| Give to a group | `channel.create` with a group owner, or `owner.transfer`. The gateway holds the registry's admission first, so no member change, disable or group delete lands before the owner is written. The policy checks the actor is in the owner the work leaves and the one it goes to, on the closure read under the hold. |
+| Give to a group | `channel.create` with a group owner, `owner.transfer`, or an issue write on a group's board. The gateway holds the registry's admission first, so no member change, disable or group delete lands before the owner is written. One owner move runs at a time in the conversation service: a channel and every conversation in it move as one step, as the model's `TransferWrite` does, and a conversation made in a channel meanwhile follows the channel's owner after the move. The policy checks the actor is in the owner the work leaves and the one it goes to, on the closure read under the hold. |
 | Delete a group | Refused with `group_owns_resources` while any store says the group owns a channel, conversation or issue, and only once every hold has ended. |
 | Ask | A question, approval or decision from a group's turn goes to the person who started the turn, never to the group. |
 | Tool call | Reads the closure fresh and decides with Cedar on it. A refused call stops the turn. |

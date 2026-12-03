@@ -11,10 +11,11 @@
 //! ```text
 //! list ──▶ reached_owners(caller) ──▶ [person, closure groups…] (read now)
 //!      ──▶ one listing per owner ──▶ merged ──▶ Cedar per row
-//! transfer(channel) ──▶ Cedar on both owners ──▶ channel row moves
-//!      ──▶ each conversation in it: usage ledgered, then moved
-//! create in a channel ──▶ row written ──▶ channel owner read again
-//!      ──▶ moved after it if the channel moved meanwhile
+//! transfer(channel) ──▶ owner_moves held ──▶ Cedar on both owners
+//!      ──▶ channel row moves ──▶ each conversation in it: usage ledgered,
+//!      then moved ──▶ owner_moves released
+//! create in a channel ──▶ row written ──▶ owner_moves held ──▶ channel
+//!      owner read again ──▶ moved after it if the channel moved meanwhile
 //! ```
 use super::{ChannelError, ConversationCaller, ConversationError, ConversationService};
 use crate::application::{AccessAction, AccessResource, OwnerTransfer};
@@ -102,6 +103,7 @@ impl ConversationService {
         to: Owner,
     ) -> Result<OwnerTransferred, ChannelError> {
         let _admission = self.admit().await.map_err(|_| ChannelError::Unavailable)?;
+        let _moving = self.inner.owner_moves.lock().await;
         caller.actor().map_err(|_| ChannelError::InvalidInput)?;
         if to.organization() != &caller.organization_id {
             return Err(ChannelError::Forbidden);
@@ -175,8 +177,9 @@ impl ConversationService {
                         return Err(ChannelError::RequestConflict);
                     }
                 }
-                // After the channel row: a conversation made in it meanwhile
-                // is either seen here or sees the new owner itself
+                // After the channel row, under `owner_moves`: a conversation
+                // made in it meanwhile is either seen here or follows the
+                // new owner itself once this move is done
                 // (`follow_channel_owner`).
                 let mut moved = 0;
                 for conversation in store.conversations_in(id).await? {
@@ -211,6 +214,7 @@ impl ConversationService {
         let (Some(channel), Some(store)) = (channel, self.channel_store()) else {
             return Ok(record);
         };
+        let _moving = self.inner.owner_moves.lock().await;
         let Some(now) = store.get(channel.id()).await? else {
             return Ok(record);
         };

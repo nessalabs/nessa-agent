@@ -5719,4 +5719,22 @@ async fn an_owner_transfer_moves_one_conversation_between_catalogues_and_both_he
         .unwrap();
     assert_eq!(head_of(&reopened, &mine).await, 4);
     assert!(!reopened.transfer(&kept, &transfer).await.unwrap());
+
+    // The newest conversation moves too, and so does an owner's only one:
+    // the departure is counted before the row leaves.
+    let newest = new_id();
+    reopened.create(owned(&newest)).await.unwrap();
+    assert_eq!(head_of(&reopened, &mine).await, 5);
+    assert!(reopened.transfer(&newest, &transfer).await.unwrap());
+    assert_eq!(head_of(&reopened, &mine).await, 6);
+    assert_eq!(head_of(&reopened, &team).await, 2);
+    let back = OwnerTransfer {
+        from: team.clone(),
+        to: mine.clone(),
+        ..transfer.clone()
+    };
+    assert!(reopened.transfer(&id, &back).await.unwrap());
+    assert!(reopened.transfer(&newest, &back).await.unwrap());
+    assert_eq!(head_of(&reopened, &team).await, 4);
+    assert_eq!(head_of(&reopened, &mine).await, 8);
 }

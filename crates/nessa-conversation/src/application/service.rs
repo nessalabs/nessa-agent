@@ -1183,6 +1183,11 @@ struct Inner {
     /// The one read of group membership, for lists of work a group owns.
     /// Unbound, a person reaches only their own.
     group_closure: OnceLock<Arc<dyn nessa_auth::application::group_admin::GroupClosureReader>>,
+    /// Held for every change of owner, a channel's with all its
+    /// conversations as one: two transfers never interleave, and a
+    /// conversation made in a channel follows the owner the channel has once
+    /// any transfer running has finished.
+    owner_moves: tokio::sync::Mutex<()>,
     /// Where each settled turn's sign-in outcome goes. Unbound reports nothing.
     sign_in_reports: OnceLock<Arc<dyn super::sign_in_reports::AgentSignInReports>>,
     /// Cedar for the gateway usage-limit preference. Unbound refuses the change.
@@ -1776,6 +1781,7 @@ impl ConversationService {
                 scheduled_messages: OnceLock::new(),
                 credential_devices: OnceLock::new(),
                 group_closure: OnceLock::new(),
+                owner_moves: tokio::sync::Mutex::new(()),
                 telemetry: OnceLock::new(),
                 preference_policy: OnceLock::new(),
                 sign_in_reports: OnceLock::new(),
@@ -5327,18 +5333,22 @@ impl ConversationService {
             listed.unreadable += part.unreadable;
             listed.conversations.extend(part.conversations);
         }
-        listed.conversations.sort_by(|left, right| {
-            right
-                .summary
-                .updated_at_ms()
-                .cmp(&left.summary.updated_at_ms())
-                .then_with(|| {
-                    left.conversation
-                        .id()
-                        .to_string()
-                        .cmp(&right.conversation.id().to_string())
-                })
-        });
+        // One catalogue is already in the listing's order; several are
+        // merged into it: latest first, then by id.
+        if owners.len() > 1 {
+            listed.conversations.sort_by(|left, right| {
+                right
+                    .summary
+                    .updated_at_ms()
+                    .cmp(&left.summary.updated_at_ms())
+                    .then_with(|| {
+                        left.conversation
+                            .id()
+                            .to_string()
+                            .cmp(&right.conversation.id().to_string())
+                    })
+            });
+        }
         listed.conversations.truncate(MAX_LISTED_CONVERSATIONS + 1);
         let complete =
             listed.unreadable == 0 && listed.conversations.len() <= MAX_LISTED_CONVERSATIONS;

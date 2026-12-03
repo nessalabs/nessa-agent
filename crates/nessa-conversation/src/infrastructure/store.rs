@@ -1297,6 +1297,7 @@ impl ConversationRepository for LocalConversationStore {
             {
                 return Ok(false);
             }
+            let departure = next_revision(&transaction, &transfer.from, false)?;
             let arrival = next_revision(&transaction, &transfer.to, true)?;
             transaction
                 .cached_execute(
@@ -1311,7 +1312,6 @@ impl ConversationRepository for LocalConversationStore {
                     ],
                 )
                 .map_err(failed)?;
-            let departure = next_revision(&transaction, &transfer.from, false)?;
             transaction
                 .cached_execute(
                     "INSERT INTO owner_transfers (conversation_id, organization_id,
