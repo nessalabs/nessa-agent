@@ -154,6 +154,11 @@ impl CompositionRoot {
                     .await
                     .map_err(|error| RunError::Runtime(error.to_string()))?
             }
+            Command::Host(invocation) => {
+                tokio::task::spawn_blocking(move || super::host_command::execute(invocation))
+                    .await
+                    .map_err(|error| RunError::Runtime(error.to_string()))?
+            }
         }
     }
 

@@ -2547,6 +2547,10 @@ async fn dispatch_authorized(
         | ProductMethod::PeerForget
         | ProductMethod::PeerRelay
         | ProductMethod::PeerFollow => super::peers::dispatch(state, session, frame).await,
+        ProductMethod::RemoteList
+        | ProductMethod::RemoteAdd
+        | ProductMethod::RemoteRemove
+        | ProductMethod::RemoteCredential => super::remote::dispatch(state, session, frame),
         ProductMethod::ServerReach => {
             if frame.params != json!({}) {
                 return failure(&frame.id, "invalid_request");
@@ -2732,6 +2736,14 @@ async fn dispatch_authorized(
                 Ok(id) => id,
                 Err(_) => return failure(&frame.id, "invalid_request"),
             };
+            let _withdrawal = state
+                .browser
+                .login_codes
+                .withdraw(
+                    &params.credential_id,
+                    session.context().credential_id().as_str(),
+                )
+                .await;
             let target = match state.access.read(&target_id).await {
                 Ok(snapshot) => snapshot,
                 Err(AccessError::InvalidCredential) => {

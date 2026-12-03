@@ -1,7 +1,7 @@
 use crate::env::{MissingNamespace, NamespaceLock};
 use crate::host_install::application::{
     GatewayUnit, Held, HostAudit, HostDisk, HostFailure, HostService, Initiator, IssuedCredential,
-    LockRefusal, Pause, RunningGateway, StageFailure, UnitReadiness,
+    LockRefusal, Pause, Revoked, RunningGateway, StageFailure, UnitReadiness,
 };
 use crate::host_install::domain::{Data, HostState, Refusal, VersionName};
 use crate::host_install::infrastructure::{FileHostDisk, HostPaths};
@@ -338,6 +338,9 @@ impl HostDisk for Disk<'_> {
     fn lock_host(&self) -> Result<Box<dyn Held>, LockRefusal> {
         self.1.lock_host()
     }
+    fn host_locked(&self) -> Result<bool, HostFailure> {
+        self.1.host_locked()
+    }
     fn lock_namespace(&self, create: bool) -> Result<Box<dyn Held>, LockRefusal> {
         self.1.lock_namespace(create)
     }
@@ -449,10 +452,14 @@ impl RunningGateway for Machine {
             secret: "secret".into(),
         })
     }
-    fn revoke_credential(&self, _: &ListenRecord, id: &str) -> Result<(), HostFailure> {
+    fn revoke_credential(&self, _: &ListenRecord, id: &str) -> Result<Revoked, HostFailure> {
         self.step()?;
-        self.clients.borrow_mut().insert(id.to_owned(), false);
-        Ok(())
+        Ok(
+            match self.clients.borrow_mut().insert(id.to_owned(), false) {
+                Some(_) => Revoked::Revoked,
+                None => Revoked::NeverIssued,
+            },
+        )
     }
     fn client_credentials(&self, _: &ListenRecord, _: &str) -> Result<Vec<String>, HostFailure> {
         self.step()?;
@@ -932,7 +939,7 @@ fn a_crash_at_every_durable_step_of_a_first_install_leaves_it_resumable() {
 fn uninstall_keeps_the_committed_install_so_an_update_can_follow() {
     let machine = installed(&[]);
     stage(&machine, "2").unwrap();
-    with_service(&machine, |service| service.uninstall(false)).unwrap();
+    with_service(&machine, |service| service.uninstall(false, None)).unwrap();
     assert!(!machine.active.get());
     let state = machine.state();
     assert_eq!(state.current, Some(machine.name("1")));
@@ -945,9 +952,26 @@ fn uninstall_keeps_the_committed_install_so_an_update_can_follow() {
     drop(machine);
 
     let machine = installed(&[]);
-    with_service(&machine, |service| service.uninstall(false)).unwrap();
+    with_service(&machine, |service| service.uninstall(false, None)).unwrap();
     with_service(&machine, |service| service.repair()).unwrap();
     settled(&machine);
+}
+
+#[test]
+fn uninstall_naming_another_gateway_changes_nothing() {
+    let machine = installed(&[]);
+    let refused = with_service(&machine, |service| {
+        service.uninstall(true, Some("gateway-2"))
+    })
+    .unwrap_err();
+    assert_eq!(refused.0, Refusal::WrongGateway);
+    assert!(machine.active.get());
+    assert_eq!(machine.state().current, Some(machine.name("1")));
+    with_service(&machine, |service| {
+        service.uninstall(false, Some("gateway-1"))
+    })
+    .unwrap();
+    assert!(!machine.active.get());
 }
 
 struct Rng(u64);
@@ -1074,7 +1098,7 @@ fn a_refused_call_is_recorded_with_what_was_asked() {
 fn a_purge_records_the_install_it_removed() {
     let machine = installed(&[]);
     let current = machine.name("1");
-    with_service(&machine, |service| service.uninstall(true)).unwrap();
+    with_service(&machine, |service| service.uninstall(true, None)).unwrap();
     let receipt = last_receipt(&machine).unwrap();
     assert_eq!(receipt["operation"], "uninstall");
     assert_eq!(receipt["arguments"]["purge"], true);

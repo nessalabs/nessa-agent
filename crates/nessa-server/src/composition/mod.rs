@@ -53,6 +53,7 @@ mod github;
 mod github_relay;
 #[cfg(unix)]
 mod github_tools;
+mod host_command;
 mod host_service;
 mod install_command;
 mod installed_apps;
@@ -77,6 +78,7 @@ mod native_linking;
 mod native_pairing;
 mod peer_discovery;
 mod relay_command;
+mod remote_gateways;
 #[cfg(unix)]
 mod tunnel;
 mod voice;

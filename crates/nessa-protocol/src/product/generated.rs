@@ -6633,6 +6633,40 @@ pub struct DirectoryGrant {
 pub struct DirectoryGrantsResult {
     pub grants: Vec<DirectoryGrant>,
 }
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct RemoteGateway {
+    pub id: String,
+    pub ssh_alias: String,
+    pub gateway_id: String,
+    pub build_version: String,
+    pub local_port: u64,
+    pub added_at: u64,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct RemoteListResult {
+    pub items: Vec<RemoteGateway>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct RemoteAddParams {
+    pub ssh_alias: String,
+    pub gateway_id: String,
+    pub build_version: String,
+    pub credential: String,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct RemoteIdParams {
+    pub id: String,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct RemoteCredentialResult {
+    pub id: String,
+    pub credential: String,
+}
 pub const MAX_PEERS: usize = 64;
 pub const MAX_ISSUE_COUNTS_PROJECTS: usize = 1024;
 pub const MAX_CONNECTION_CONVERSATION_SUBSCRIPTIONS: usize = 8;
@@ -6826,6 +6860,10 @@ pub mod product_method {
     pub const PEER_FORGET: &str = "peer.forget";
     pub const PEER_RELAY: &str = "peer.relay";
     pub const PEER_FOLLOW: &str = "peer.follow";
+    pub const REMOTE_LIST: &str = "remote.list";
+    pub const REMOTE_ADD: &str = "remote.add";
+    pub const REMOTE_REMOVE: &str = "remote.remove";
+    pub const REMOTE_CREDENTIAL: &str = "remote.credential";
     pub const GRANTS_SUBSCRIBE: &str = "grants.subscribe";
     pub const GRANTS_PAGE: &str = "grants.page";
     pub const GRANTS_UNSUBSCRIBE: &str = "grants.unsubscribe";
@@ -7127,7 +7165,7 @@ pub fn wire_shape_product_session_ready(value: &Value) -> bool {
         }) && object.get("methods").is_some_and(|field| {
             let _ = field;
             field.as_array().is_some_and(|items| {
-                items.len() <= 206
+                items.len() <= 210
                     && items.iter().all(|item| {
                         let _ = item;
                         item.is_string()
@@ -7263,6 +7301,10 @@ pub const PRODUCT_READY_METHODS: &[&str] = &[
     "peer.forget",
     "peer.relay",
     "peer.follow",
+    "remote.list",
+    "remote.add",
+    "remote.remove",
+    "remote.credential",
     "grants.subscribe",
     "grants.page",
     "grants.unsubscribe",
@@ -7648,6 +7690,14 @@ pub enum ProductMethod {
     PeerRelay,
     /// `peer.follow`
     PeerFollow,
+    /// `remote.list`
+    RemoteList,
+    /// `remote.add`
+    RemoteAdd,
+    /// `remote.remove`
+    RemoteRemove,
+    /// `remote.credential`
+    RemoteCredential,
     /// `grants.subscribe`
     GrantsSubscribe,
     /// `grants.page`
@@ -7956,6 +8006,10 @@ impl ProductMethod {
         ProductMethod::PeerForget,
         ProductMethod::PeerRelay,
         ProductMethod::PeerFollow,
+        ProductMethod::RemoteList,
+        ProductMethod::RemoteAdd,
+        ProductMethod::RemoteRemove,
+        ProductMethod::RemoteCredential,
         ProductMethod::GrantsSubscribe,
         ProductMethod::GrantsPage,
         ProductMethod::GrantsUnsubscribe,
@@ -8173,6 +8227,10 @@ impl ProductMethod {
             "peer.forget" => Some(ProductMethod::PeerForget),
             "peer.relay" => Some(ProductMethod::PeerRelay),
             "peer.follow" => Some(ProductMethod::PeerFollow),
+            "remote.list" => Some(ProductMethod::RemoteList),
+            "remote.add" => Some(ProductMethod::RemoteAdd),
+            "remote.remove" => Some(ProductMethod::RemoteRemove),
+            "remote.credential" => Some(ProductMethod::RemoteCredential),
             "grants.subscribe" => Some(ProductMethod::GrantsSubscribe),
             "grants.page" => Some(ProductMethod::GrantsPage),
             "grants.unsubscribe" => Some(ProductMethod::GrantsUnsubscribe),
@@ -8391,6 +8449,10 @@ impl ProductMethod {
             ProductMethod::PeerForget => "peer.forget",
             ProductMethod::PeerRelay => "peer.relay",
             ProductMethod::PeerFollow => "peer.follow",
+            ProductMethod::RemoteList => "remote.list",
+            ProductMethod::RemoteAdd => "remote.add",
+            ProductMethod::RemoteRemove => "remote.remove",
+            ProductMethod::RemoteCredential => "remote.credential",
             ProductMethod::GrantsSubscribe => "grants.subscribe",
             ProductMethod::GrantsPage => "grants.page",
             ProductMethod::GrantsUnsubscribe => "grants.unsubscribe",
@@ -8605,6 +8667,10 @@ impl ProductMethod {
             ProductMethod::PeerForget => Some("credential.manage"),
             ProductMethod::PeerRelay => Some("credential.manage"),
             ProductMethod::PeerFollow => Some("credential.manage"),
+            ProductMethod::RemoteList => Some("server.read"),
+            ProductMethod::RemoteAdd => Some("credential.manage"),
+            ProductMethod::RemoteRemove => Some("credential.manage"),
+            ProductMethod::RemoteCredential => Some("credential.manage"),
             ProductMethod::GrantsSubscribe => Some("conversation.write"),
             ProductMethod::GrantsPage => Some("conversation.write"),
             ProductMethod::GrantsUnsubscribe => Some("conversation.write"),
@@ -8818,6 +8884,10 @@ impl ProductMethod {
             ProductMethod::PeerForget => ProductLane::Requests,
             ProductMethod::PeerRelay => ProductLane::Requests,
             ProductMethod::PeerFollow => ProductLane::Requests,
+            ProductMethod::RemoteList => ProductLane::Requests,
+            ProductMethod::RemoteAdd => ProductLane::Requests,
+            ProductMethod::RemoteRemove => ProductLane::Requests,
+            ProductMethod::RemoteCredential => ProductLane::Requests,
             ProductMethod::GrantsSubscribe => ProductLane::Requests,
             ProductMethod::GrantsPage => ProductLane::Requests,
             ProductMethod::GrantsUnsubscribe => ProductLane::Requests,
@@ -9046,6 +9116,10 @@ impl ProductMethod {
             ProductMethod::PeerForget => Some(&["PeerGateway"]),
             ProductMethod::PeerRelay => Some(&["PeerGateway"]),
             ProductMethod::PeerFollow => Some(&["PeerFollowResult"]),
+            ProductMethod::RemoteList => Some(&["RemoteListResult"]),
+            ProductMethod::RemoteAdd => Some(&["RemoteGateway"]),
+            ProductMethod::RemoteRemove => Some(&["RemoteGateway"]),
+            ProductMethod::RemoteCredential => Some(&["RemoteCredentialResult"]),
             ProductMethod::GrantsSubscribe => Some(&["ConversationSubscribeResult"]),
             ProductMethod::GrantsPage => None,
             ProductMethod::GrantsUnsubscribe => Some(&["ConversationSubscribeResult"]),
@@ -9524,6 +9598,19 @@ impl ProductMethod {
             ProductMethod::PeerFollow => ProductParams::PeerFollow(
                 serde_json::from_value(params).map_err(|_| ParamsRefused)?,
             ),
+            ProductMethod::RemoteList => match params {
+                Value::Object(fields) if fields.is_empty() => ProductParams::RemoteList,
+                _ => return Err(ParamsRefused),
+            },
+            ProductMethod::RemoteAdd => {
+                ProductParams::RemoteAdd(serde_json::from_value(params).map_err(|_| ParamsRefused)?)
+            }
+            ProductMethod::RemoteRemove => ProductParams::RemoteRemove(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
+            ProductMethod::RemoteCredential => ProductParams::RemoteCredential(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
             ProductMethod::GrantsSubscribe => ProductParams::GrantsSubscribe(
                 serde_json::from_value(params).map_err(|_| ParamsRefused)?,
             ),
@@ -9954,6 +10041,10 @@ pub enum ProductParams {
     PeerForget(PeerForgetParams),
     PeerRelay(PeerRelayParams),
     PeerFollow(PeerFollowParams),
+    RemoteList,
+    RemoteAdd(RemoteAddParams),
+    RemoteRemove(RemoteIdParams),
+    RemoteCredential(RemoteIdParams),
     GrantsSubscribe(GrantsSubscribeParams),
     GrantsPage(GrantsPageParams),
     GrantsUnsubscribe(GrantsUnsubscribeParams),
@@ -10185,6 +10276,10 @@ impl ProductParams {
             ProductParams::PeerForget(_) => ProductMethod::PeerForget,
             ProductParams::PeerRelay(_) => ProductMethod::PeerRelay,
             ProductParams::PeerFollow(_) => ProductMethod::PeerFollow,
+            ProductParams::RemoteList => ProductMethod::RemoteList,
+            ProductParams::RemoteAdd(_) => ProductMethod::RemoteAdd,
+            ProductParams::RemoteRemove(_) => ProductMethod::RemoteRemove,
+            ProductParams::RemoteCredential(_) => ProductMethod::RemoteCredential,
             ProductParams::GrantsSubscribe(_) => ProductMethod::GrantsSubscribe,
             ProductParams::GrantsPage(_) => ProductMethod::GrantsPage,
             ProductParams::GrantsUnsubscribe(_) => ProductMethod::GrantsUnsubscribe,
