@@ -1,8 +1,12 @@
 import { join } from "node:path"
 import { connectClient, waitFor } from "../lib/gateway-stack.mjs"
 import { css, keys, names } from "../lib/selectors.mjs"
-import { openStressConversation } from "../lib/stress-conversation.mjs"
-import { INSTANCE, leaveTerminalSettings, makeChannel } from "../lib/stress-shared.mjs"
+import {
+  backToMain,
+  INSTANCE,
+  leaveTerminalSettings,
+  makeChannel,
+} from "../lib/stress-shared.mjs"
 
 /** How many times the plan runs this step, and where (`lib/stress-plan.mjs`). */
 export const plan = {
@@ -215,7 +219,7 @@ export default async function teamsStep(run, step, failures) {
       failures.push("the organization's teams are not as they were before the step")
     panel.close()
     admin.close()
-    await openStressConversation(page, run.main.id, run.main.title).catch(() => {})
+    await backToMain(run)
   }
 }
 
