@@ -3,7 +3,7 @@ id: desktop-terminal-helper
 title: Supervised terminal helper
 kind: statechart
 status: proposed
-sourceRevision: "1af04843dd212154d1cb7a3418bab35eb80772a8"
+sourceRevision: "8f478483de97fdb180d58569ecc877827d195064"
 summary: One kept helper owns the PTY pump and the Ghostty model. A server restart adopts that process instead of ending its shells.
 parent: desktop-workspace
 sources:
@@ -20,8 +20,6 @@ model:
 A terminal's shell and its Ghostty model run in one helper process, not in `nessa-server`. Shepherd keeps that process, so a server exit leaves it running and the next server adopts it. The gateway still decides who may open a terminal, keeps the list, and decides which view owns the size. The helper is the only place a Ghostty model is built, and the only place query replies are written back into the PTY.
 
 The ordering table is [ADR 1671](../../../../adr/done/1671-supervised-terminal-helper.md#states). This page is the helper and one session. Frame cadence, Cedar, and which view owns the size stay in their own owners.
-
-`sourceRevision` is the helper split before adoption. That revision still ties the helper to the server. The detached and adopt rows are this decision and are not in that revision.
 
 ```mermaid
 stateDiagram-v2
