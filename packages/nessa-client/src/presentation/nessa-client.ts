@@ -109,6 +109,7 @@ export class NessaClient {
   readonly changes: ChangesApi
   /** Authorized gateway health. */
   readonly server: ServerApi
+  /** Gateways on SSH hosts this Mac added with `nessa host add`, and their credentials. */
   readonly remote: RemoteApi
   /** Authorized agent conversations, live views, and lifecycle controls. */
   readonly conversation: ConversationApi
