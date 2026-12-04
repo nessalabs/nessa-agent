@@ -67,7 +67,10 @@ function ownersFor(owners, path) {
 export function streamOwnerViolations(path, text, table = streamOwners) {
   if (!path.startsWith("src/") || /\.test\.tsx?$|(?:^|\/)testing\.tsx?$/.test(path))
     return []
-  const code = text.replace(/^\s*import\s+(?!\()[^;"'`()]*?\bfrom\s*["'`][^"'`]+["'`];?/gms, "")
+  const code = text.replace(
+    /^\s*import\s+(?!\()[^;"'`()]*?\bfrom\s*["'`][^"'`]+["'`];?/gms,
+    "",
+  )
   const violations = []
   for (const { stream, owners, fakes, patterns } of table) {
     const allowed = ownersFor(owners, path)
