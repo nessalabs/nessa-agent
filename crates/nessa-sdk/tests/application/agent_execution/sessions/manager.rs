@@ -1061,6 +1061,38 @@ async fn failed_admission_retains_pending_message_cadence() {
 }
 
 #[tokio::test]
+async fn a_conversation_admits_turns_past_any_fixed_count_and_reads_them_back() {
+    let (manager, lease, _) = manager(1024).await;
+    let next = invocation("after-1025", false);
+    assert_eq!(
+        manager
+            .begin(next.request, Submitter::owner(next.actor))
+            .await
+            .unwrap(),
+        1025
+    );
+    let repeated = invocation("prior-0", false);
+    assert!(matches!(
+        manager
+            .begin(repeated.request, Submitter::owner(repeated.actor))
+            .await,
+        Err(AgentError::InvalidInput(_))
+    ));
+    let (saved, _) = lease
+        .load()
+        .await
+        .unwrap()
+        .into_published(&manager.id)
+        .unwrap();
+    let saved = saved.unwrap();
+    assert_eq!(saved.invocations.len(), 1026);
+    assert_eq!(
+        saved.invocations[1025].request.execution_id.as_str(),
+        "after-1025"
+    );
+}
+
+#[tokio::test]
 async fn definitely_rejected_admission_does_not_leak_into_the_next_record_batch() {
     let (manager, lease, _) = manager(0).await;
     let request = ExecutionRequest {

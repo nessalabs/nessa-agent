@@ -4,7 +4,7 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { createInterface } from "node:readline"
-import { parseArgs } from "node:util"
+import { inspect, parseArgs } from "node:util"
 import { register } from "tsx/esm/api"
 import { demoScenario } from "../../../scripts/mcp-test-server/scenarios/demo.mjs"
 import {
@@ -34,7 +34,7 @@ serves. Everything lives in a temporary folder that goes when it stops.
     .join("\n                       ")}
                        Default medium.
   --seed <n>           The plan's seed (default 1). The same seed gives the same demo.
-  --long-turns <n>     Turns in the long chat, 0 to 1024 (a chat holds at most 1024).
+  --long-turns <n>     Turns in the long chat, 0 or more.
   --projects <n>       Projects (channels).
   --chats <n>          Chats in each project.
   --chat-turns <n>     Most turns in each ordinary chat.
@@ -167,7 +167,7 @@ run().then(
   (status) => process.exit(status),
   (error) => {
     process.stderr.write(
-      `${error instanceof DemoRefusal ? "refused" : "failed"}: ${error.message}\n`,
+      `${error instanceof DemoRefusal ? "refused" : "failed"}: ${error.message}${error.cause === undefined ? "" : `\n  because: ${inspect(error.cause, { depth: 4 })}`}\n`,
     )
     process.exit(error instanceof DemoRefusal ? 2 : 1)
   },

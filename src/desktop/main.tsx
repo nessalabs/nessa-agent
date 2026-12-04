@@ -17,6 +17,7 @@ import { createRoot } from "react-dom/client"
 import { Provider } from "react-redux"
 import { CodeBlockProvider } from "@nessa-ui/react/code-block"
 import { preloadReplyMarkdown } from "@nessa-ui/react/reply-markdown"
+import { startHighlightWorkers } from "@nessa-ui/react/lib/start-highlight-workers"
 import {
   askReviewNoticeAccess,
   chooseChannelFolder,
@@ -337,6 +338,9 @@ if (!container) throw new Error("missing #root")
 // Agent replies are drawn by Words, which compiles its WebAssembly as it
 // loads; loading it now means the first reply never shows as plain text.
 void preloadReplyMarkdown()
+// Code and diffs take their colours in workers, so a long chat scrolled
+// quickly never waits on a highlighter.
+startHighlightWorkers()
 
 /** Whether the workspace has read its index once: its gateway answers. Vault
  * auto-unlock waits for it, so the dialog never asks a gateway that is not

@@ -6,8 +6,7 @@ use crate::application::agent_execution::executions::{
 };
 use crate::application::agent_execution::sessions::{
     ArtifactName, ArtifactRecord, CurrentLease, HandoffId, HandoffRecord, HostMark,
-    LeaseRecord as SavedLeaseRecord, NoteId, NoteRecord, NoteText, PlanSteps, QueueHistoryRecord,
-    SessionSnapshot,
+    LeaseRecord as SavedLeaseRecord, NoteId, NoteRecord, NoteText, PlanSteps,
 };
 use crate::domain::agent_execution::{
     executions::{AgentSource, ExecutionId, GrantInitiator, QueueOrderChange},
@@ -478,15 +477,18 @@ impl Shape {
             _ => Self::Generic,
         }
     }
+    /// The most elements a collection in this role may hold. A conversation's
+    /// turns and its queue facts have no count of their own: they grow with
+    /// the conversation for as long as it goes on, so decoding them allocates
+    /// in proportion to the record's own bytes, and validation checks the
+    /// queue facts against the turns they follow
+    /// ([`QueueHistoryRecord::maximum_entries`](crate::application::agent_execution::sessions::QueueHistoryRecord::maximum_entries)).
     pub(super) fn array_limit(self) -> usize {
         match self {
             Self::FixedBytes(length) => length,
             Self::Number | Self::GroupCheckpoint | Self::SaveIdentity => 0,
-            Self::Invocations => SessionSnapshot::MAX_INVOCATIONS,
+            Self::Invocations | Self::QueueHistory => usize::MAX,
             Self::Events => MAX_RETAINED_OUTPUT_EVENTS,
-            Self::QueueHistory => {
-                QueueHistoryRecord::maximum_entries(SessionSnapshot::MAX_INVOCATIONS)
-            }
             Self::SemanticChanges => 262_144 + 16 * 1024,
             Self::Hooks => 128,
             Self::LeaseRecords => CurrentLease::MAX_RECORDS,

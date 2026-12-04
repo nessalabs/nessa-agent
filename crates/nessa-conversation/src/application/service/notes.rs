@@ -54,8 +54,9 @@ impl ConversationService {
         let (marked, waiting): (Vec<NoteRecord>, Vec<NoteRecord>) = snapshot
             .notes
             .iter()
-            .filter(|note| snapshot.note_state(note) == NoteState::Pending)
-            .cloned()
+            .zip(snapshot.note_states())
+            .filter(|(_, state)| *state == NoteState::Pending)
+            .map(|(note, _)| note.clone())
             .partition(|note| note.mark.is_some());
         let mut candidates = self.request_note_candidates(id, &waiting).await;
         self.host_note_candidates(id, &marked, &mut candidates)

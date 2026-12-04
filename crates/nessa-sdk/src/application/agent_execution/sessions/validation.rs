@@ -220,9 +220,6 @@ pub(super) fn continuation(
         let (full, history) = calls.get();
         calls.set((full + 1, history));
     });
-    if snapshot.invocations.len() > SessionSnapshot::MAX_INVOCATIONS {
-        return Err(corrupt("retained invocation history exceeds session limit"));
-    }
     snapshot
         .provider_context
         .validate_admission(

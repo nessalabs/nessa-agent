@@ -221,6 +221,18 @@ export default defineConfig({
     dedupe: [...sharedPackages],
   },
   envPrefix: ["VITE_", "TAURI_ENV_*"],
+  // The syntax-highlighting worker loads each language's grammar when it
+  // first meets it, which takes a worker split into modules.
+  worker: { format: "es" },
+  // The worker's entry is found only when the first code block starts the
+  // pool, after the dev server has prebundled: listed here, it is prebundled
+  // up front instead of found then, which reloads the page under the reader.
+  optimizeDeps: {
+    include: [
+      "@nessa-ui/react > @pierre/diffs/worker",
+      "@nessa-ui/react > @pierre/diffs/worker/worker.js",
+    ],
+  },
   build: {
     // The webview is WKWebView on macOS and WebKit2GTK elsewhere; both are
     // comfortably past this baseline, and Tauri sets the env vars in CI builds.
