@@ -17,7 +17,9 @@ export async function startFakeSlack({ accessTtl = 3600 } = {}) {
       response.end(JSON.stringify(body))
     }
     if (request.method === "GET" && url.pathname === "/oauth/v2/authorize") {
-      response.writeHead(302, { location: oauth.authorize(url) })
+      const location = oauth.authorize(url)
+      if (!location) return send(400, { ok: false, error: "invalid_request" })
+      response.writeHead(302, { location })
       response.end()
       return
     }

@@ -1,5 +1,7 @@
 import { execFile } from "node:child_process"
 import { createHash } from "node:crypto"
+import { existsSync, readFileSync } from "node:fs"
+import { join } from "node:path"
 import { promisify } from "node:util"
 
 const run = promisify(execFile)
@@ -9,6 +11,7 @@ export const DEFAULT_HELPER_TTL_MS = 300_000
 export const RETRIED = [429, 500, 529]
 export const MAX_RETRIES = 3
 export const MAX_RETRY_WAIT_MS = 2_000
+export const FORBIDDEN_RETRIES = { anthropic: 10, responses: 5 }
 
 export function print(secret) {
   return secret ? createHash("sha256").update(secret).digest("hex").slice(0, 16) : "none"
@@ -41,40 +44,66 @@ function tomlValue(text) {
   return trimmed
 }
 
-function setPath(target, dotted, value) {
-  const keys = dotted.split(".")
-  let at = target
-  for (const key of keys.slice(0, -1)) {
-    if (typeof at[key] !== "object" || at[key] === null) at[key] = {}
-    at = at[key]
-  }
-  at[keys.at(-1)] = value
+function tomlKey(text) {
+  return text
+    .trim()
+    .split(".")
+    .map((part) => part.trim().replace(/^"(.*)"$/, "$1"))
 }
 
-export function codexConfig(env = process.env, overrides = []) {
-  let config = {}
-  if (typeof env.CODEX_CONFIG === "string" && env.CODEX_CONFIG.trim() !== "") {
-    const parsed = JSON.parse(env.CODEX_CONFIG)
-    if (parsed && typeof parsed === "object") config = parsed
+export function parseToml(text) {
+  const root = {}
+  let table = root
+  for (const raw of text.split("\n")) {
+    const line = raw.trim()
+    if (line === "" || line.startsWith("#")) continue
+    const header = /^\[([^\]]+)\]$/.exec(line)
+    if (header) {
+      table = root
+      for (const key of tomlKey(header[1])) {
+        if (typeof table[key] !== "object" || table[key] === null) table[key] = {}
+        table = table[key]
+      }
+      continue
+    }
+    const equals = line.indexOf("=")
+    if (equals <= 0) throw new Error(`config.toml line is not key = value: ${line}`)
+    const keys = tomlKey(line.slice(0, equals))
+    let at = table
+    for (const key of keys.slice(0, -1)) {
+      if (typeof at[key] !== "object" || at[key] === null) at[key] = {}
+      at = at[key]
+    }
+    at[keys.at(-1)] = tomlValue(line.slice(equals + 1))
   }
-  for (const pair of overrides) {
-    const equals = pair.indexOf("=")
-    if (equals <= 0) throw new Error(`a -c override is key=value: ${pair}`)
-    setPath(config, pair.slice(0, equals).trim(), tomlValue(pair.slice(equals + 1)))
-  }
-  return config
+  return root
+}
+
+export function codexConfigFile(env = process.env) {
+  if (!env.CODEX_HOME) return {}
+  const path = join(env.CODEX_HOME, "config.toml")
+  if (!existsSync(path)) return {}
+  return parseToml(readFileSync(path, "utf8"))
 }
 
 function helper(commandLine, args, ttlMs, env) {
   let cached = null
-  const fresh = async () => {
-    const { stdout } = args
-      ? await run(commandLine, args, { env, timeout: 30_000 })
-      : await run("sh", ["-c", commandLine], { env, timeout: 30_000 })
-    const value = stdout.trim()
-    if (!value) throw new Error("the credential helper printed nothing")
-    cached = { value, at: Date.now() }
-    return value
+  let running = null
+  const fresh = () => {
+    running ??= (async () => {
+      try {
+        const { stdout } = args
+          ? await run(commandLine, args, { env, timeout: 30_000 })
+          : await run("sh", ["-c", commandLine], { env, timeout: 30_000 })
+        const value = stdout.trim()
+        if (!value) throw new Error("the credential helper printed nothing")
+        cached = { value, at: Date.now() }
+        return value
+      } finally {
+        running = null
+      }
+    })()
+    return running
   }
   return {
     async current() {
@@ -287,6 +316,7 @@ export async function callModel(endpoint, request, { signal } = {}) {
   const attempts = []
   let credential = await endpoint.credential.current()
   let reauthorized = false
+  let forbidden = 0
   let retry = 0
   for (;;) {
     const answer = await once(endpoint, request, credential, retry, signal)
@@ -294,6 +324,11 @@ export async function callModel(endpoint, request, { signal } = {}) {
     if (answer.status === 401 && !reauthorized) {
       reauthorized = true
       credential = await endpoint.credential.refresh()
+      continue
+    }
+    if (answer.status === 403 && forbidden < FORBIDDEN_RETRIES[endpoint.api]) {
+      forbidden += 1
+      if (endpoint.api === "anthropic") credential = await endpoint.credential.refresh()
       continue
     }
     if (RETRIED.includes(answer.status) && retry < retries) {

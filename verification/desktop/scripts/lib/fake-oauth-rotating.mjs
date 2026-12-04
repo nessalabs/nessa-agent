@@ -51,6 +51,7 @@ export function oauthRotating({
     },
     authorize(url) {
       const params = url.searchParams
+      if (!URL.canParse(params.get("redirect_uri") ?? "")) return null
       const account = pendingAccount ?? "default"
       const code = token("code")
       codes.set(code, {
@@ -66,7 +67,7 @@ export function oauthRotating({
         state: params.get("state"),
         redirect: params.get("redirect_uri"),
       })
-      const target = new URL(params.get("redirect_uri") ?? "http://invalid/")
+      const target = new URL(params.get("redirect_uri"))
       target.searchParams.set("code", code)
       if (params.has("state")) target.searchParams.set("state", params.get("state"))
       return target.toString()
@@ -142,7 +143,9 @@ export async function startFakeOAuthRotating(options = {}) {
       response.end(JSON.stringify(body))
     }
     if (request.method === "GET" && url.pathname === "/oauth/authorize") {
-      response.writeHead(302, { location: oauth.authorize(url) })
+      const location = oauth.authorize(url)
+      if (!location) return send(400, { ok: false, error: "invalid_request" })
+      response.writeHead(302, { location })
       response.end()
       return
     }

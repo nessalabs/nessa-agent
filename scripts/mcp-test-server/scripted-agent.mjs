@@ -116,7 +116,7 @@ import {
   ScriptedUsageLimitError,
 } from "./scripted-scenario.mjs"
 import { SERVER } from "./local-gateway.mjs"
-import { callModel, codexConfig, modelEndpoint, print } from "./scripted-model.mjs"
+import { callModel, codexConfigFile, modelEndpoint, print } from "./scripted-model.mjs"
 
 /** How long an MCP request waits for its stand-in's answer. */
 const MCP_DEADLINE_MS = 10_000
@@ -130,7 +130,6 @@ try {
       "native-context-directory": { type: "string" },
       "native-context-workspace": { type: "string" },
       refusals: { type: "string" },
-      c: { type: "string", short: "c", multiple: true },
     },
     allowPositionals: true,
   })
@@ -144,7 +143,6 @@ const {
     "native-context-directory": nativeDirectoryArgument,
     "native-context-workspace": nativeWorkspaceArgument,
     refusals: refusalsDirectory,
-    c: codexOverrides = [],
   },
   positionals,
 } = parsed
@@ -164,7 +162,7 @@ try {
   processModel =
     agent === "codex"
       ? modelEndpoint("codex", process.env, {
-          config: codexConfig(process.env, codexOverrides),
+          config: codexConfigFile(process.env),
         })
       : null
 } catch (error) {

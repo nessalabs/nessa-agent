@@ -72,7 +72,9 @@ async function runChaos({ knobs, chosen, postgres, agent }) {
     pair.fixtures = fixtureSet.handles
     await pair.start("b")
     const world = { pair, fixtures: fixtureSet.handles, knobs }
-    let highest = (await pair.leader()).epoch() ?? 0
+    let highest = (await pair.leader()).epoch()
+    if (highest === null)
+      throw new Error("the first leader's epoch cannot be read from its log")
     for (const { wave, kind } of waves) {
       const started = Date.now()
       log(`wave ${wave + 1}: ${kind}`)
@@ -82,7 +84,11 @@ async function runChaos({ knobs, chosen, postgres, agent }) {
         return null
       })
       const epoch = leader?.epoch() ?? null
-      if (leader && !(epoch >= highest))
+      if (leader && epoch === null)
+        result.failures.push(
+          `wave ${wave + 1} ${kind}: the leader's epoch cannot be read from its log`,
+        )
+      else if (leader && epoch < highest)
         result.failures.push(
           `wave ${wave + 1} ${kind}: the leader's epoch ${epoch} is below ${highest}`,
         )

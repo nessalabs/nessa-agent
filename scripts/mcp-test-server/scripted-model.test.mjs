@@ -15,7 +15,8 @@ import {
 import {
   acpUsage,
   callModel,
-  codexConfig,
+  codexConfigFile,
+  parseToml,
   modelEndpoint,
   print,
 } from "./scripted-model.mjs"
@@ -72,7 +73,7 @@ test("claude reads ANTHROPIC_BASE_URL and the apiKeyHelper from the session sett
   assert.equal(helper.runs(), 1)
 })
 
-test("a 401 re-runs the helper once and a 403 is not retried", async (t) => {
+test("a 401 re-runs the helper once; a 403 is retried as the pinned agents do", async (t) => {
   const fake = await provider(t)
   const key = fake.key("red")
   const helper = helperScript(t, key)
@@ -89,16 +90,41 @@ test("a 401 re-runs the helper once and a 403 is not retried", async (t) => {
     [401, 200],
   )
   assert.equal(helper.runs(), 2)
-  fake.fail("", { status: 403 })
+  fake.fail("", { status: 403, times: 20 })
   const denied = await callModel(endpoint, {
     model: FAKE_MODELS.anthropic,
     text: "b",
     retries: 3,
   })
   assert.equal(denied.status, 403)
-  assert.equal(denied.attempts.length, 1)
+  assert.equal(denied.attempts.length, 11)
+  assert.equal(helper.runs(), 12)
   assert.equal(denied.usage, null)
 })
+
+function codexHome(t, fake, script) {
+  const home = mkdtempSync(join(tmpdir(), "scripted-codex-home-"))
+  t.after(() => rmSync(home, { recursive: true, force: true }))
+  writeFileSync(
+    join(home, "config.toml"),
+    [
+      'model_provider = "nessa"',
+      "",
+      "[model_providers.nessa]",
+      'name = "Nessa"',
+      `base_url = "${fake.openaiBaseUrl}"`,
+      'wire_api = "responses"',
+      "requires_openai_auth = false",
+      "",
+      "[model_providers.nessa.auth]",
+      `command = "${script}"`,
+      'args = ["openai"]',
+      "refresh_interval_ms = 5000",
+      "",
+    ].join("\n"),
+  )
+  return home
+}
 
 test("429, 500 and 529 retry up to the asked number, each a new upstream request", async (t) => {
   const fake = await provider(t)
@@ -151,28 +177,11 @@ test("a cut stream is reported cut", async (t) => {
   assert.equal(result.cut, true)
 })
 
-test("codex reads the provider from CODEX_CONFIG and -c overrides, with its auth command", async (t) => {
+test("codex reads the provider from $CODEX_HOME/config.toml, with its auth command; a 403 is retried five times without the helper", async (t) => {
   const fake = await provider(t)
   const key = fake.key("org")
   const helper = helperScript(t, key)
-  const config = codexConfig(
-    {
-      CODEX_CONFIG: JSON.stringify({
-        model_provider: "nessa",
-        model_providers: {
-          nessa: {
-            base_url: "http://wrong.invalid",
-            wire_api: "responses",
-            requires_openai_auth: false,
-          },
-        },
-      }),
-    },
-    [
-      `model_providers.nessa.base_url="${fake.openaiBaseUrl}"`,
-      `model_providers.nessa.auth={command="${helper.script}", args=["openai"], refresh_interval_ms=5000}`,
-    ],
-  )
+  const config = codexConfigFile({ CODEX_HOME: codexHome(t, fake, helper.script) })
   const endpoint = modelEndpoint("codex", {}, { config })
   const result = await callModel(endpoint, {
     model: FAKE_MODELS.responses,
@@ -188,6 +197,42 @@ test("codex reads the provider from CODEX_CONFIG and -c overrides, with its auth
   assert.equal(result.usage.cacheRead, seen.usage.cacheRead)
   assert.equal(result.usage.input, seen.usage.input)
   assert.equal(result.usage.reasoning, seen.usage.reasoning)
+  fake.fail("", { status: 403, times: 20 })
+  const denied = await callModel(endpoint, { model: FAKE_MODELS.responses, text: "no" })
+  assert.equal(denied.attempts.length, 6)
+  assert.equal(helper.runs(), 1)
+})
+
+test("parseToml reads the launcher's config.toml shapes", () => {
+  assert.deepEqual(
+    parseToml(
+      '# c\nmodel_provider = "nessa"\n[model_providers.nessa]\nbase_url = "http://x"\nn = 5\nok = false\n[model_providers.nessa.auth]\nargs = ["openai"]\n',
+    ),
+    {
+      model_provider: "nessa",
+      model_providers: {
+        nessa: { base_url: "http://x", n: 5, ok: false, auth: { args: ["openai"] } },
+      },
+    },
+  )
+  assert.throws(() => parseToml("nonsense"), /key = value/)
+  assert.deepEqual(codexConfigFile({}), {})
+})
+
+test("parallel calls share one helper run", async (t) => {
+  const fake = await provider(t)
+  const helper = helperScript(t, fake.key("red"))
+  const endpoint = modelEndpoint(
+    "claude",
+    { ANTHROPIC_BASE_URL: fake.url },
+    { settings: { apiKeyHelper: helper.script } },
+  )
+  await Promise.all(
+    [1, 2, 3, 4].map(() =>
+      callModel(endpoint, { model: FAKE_MODELS.anthropic, text: "p" }),
+    ),
+  )
+  assert.equal(helper.runs(), 1)
 })
 
 test("no base URL or no credential means no endpoint, and a codex provider must speak responses", () => {
@@ -234,7 +279,6 @@ test("no base URL or no credential means no endpoint, and a codex provider must 
       ),
     /responses/,
   )
-  assert.throws(() => codexConfig({}, ["novalue"]), /key=value/)
 })
 
 test("acpUsage sums the provider usage of a turn", () => {
@@ -353,22 +397,15 @@ test("a scripted claude turn's model step reaches the provider through the sessi
   agent.child.kill()
 })
 
-test("a scripted codex turn reads -c pairs, and a refused call fails the turn unless kept", async (t) => {
+test("a scripted codex turn reads $CODEX_HOME/config.toml, and a refused call fails the turn", async (t) => {
   const fake = await provider(t)
   const key = fake.key("org")
   const helper = helperScript(t, key)
   const { root, path } = scenarioFile(t, [{ do: "model" }])
-  const agent = startAgent(
-    "codex",
-    path,
-    { CODEX_CONFIG: JSON.stringify({ model: FAKE_MODELS.responses }) },
-    [
-      "-c",
-      "model_provider=nessa",
-      "-c",
-      `model_providers.nessa={base_url="${fake.openaiBaseUrl}", wire_api="responses", auth={command="${helper.script}", args=["openai"]}}`,
-    ],
-  )
+  const agent = startAgent("codex", path, {
+    CODEX_CONFIG: JSON.stringify({ model: FAKE_MODELS.responses }),
+    CODEX_HOME: codexHome(t, fake, helper.script),
+  })
   await agent.request("initialize", { protocolVersion: 1, clientCapabilities: {} })
   const { sessionId } = (
     await agent.request("session/new", { cwd: root, mcpServers: [] })
@@ -379,7 +416,7 @@ test("a scripted codex turn reads -c pairs, and a refused call fails the turn un
   })
   assert.equal(ok.result.stopReason, "end_turn")
   assert.equal(fake.seen()[0].path, "/openai/v1/responses")
-  fake.fail("", { status: 403 })
+  fake.fail("", { status: 403, times: 6 })
   const refused = await agent.request("session/prompt", {
     sessionId,
     prompt: [{ type: "text", text: "two" }],
