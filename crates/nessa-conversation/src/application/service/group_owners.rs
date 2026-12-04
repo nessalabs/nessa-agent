@@ -151,11 +151,13 @@ impl ConversationService {
                     caller,
                     AccessAction::OwnerTransfer,
                     AccessResource::Conversation {
+                        id: None,
                         owner: record.owner(),
                         app_namespace: record.app_namespace(),
                         deleted: record.deletion().is_some(),
                         created_by: None,
                         asked_of: None,
+                        agent: None,
                     },
                 )?;
                 self.admit_channel(
@@ -188,7 +190,10 @@ impl ConversationService {
                 self.admit_channel(
                     caller,
                     AccessAction::OwnerTransfer,
-                    AccessResource::Channel { owner: &from },
+                    AccessResource::Channel {
+                        id: None,
+                        owner: &from,
+                    },
                 )?;
                 if from != to {
                     self.admit_channel(

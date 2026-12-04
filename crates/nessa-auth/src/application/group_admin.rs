@@ -9,8 +9,8 @@
 //! ```
 use super::ports::{AccessError, PortFuture};
 use crate::domain::{
-    Group, GroupChange, GroupId, GroupRefusal, MembershipId, OrganizationId, Owner, PrincipalId,
-    Resource,
+    Group, GroupChange, GroupId, GroupName, GroupRefusal, MembershipId, OrganizationId, Owner,
+    PrincipalId,
 };
 
 /// One admin change, made from the registry revision the admin last read.
@@ -56,6 +56,32 @@ pub struct GroupClosure {
     pub groups: Vec<GroupId>,
 }
 
+/// What a person may give work to, read at one registry revision: every
+/// group in their closure, root first, with who reaches each. They may give
+/// work to themself too; that owner is theirs alone and is not listed.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct OwnerReach {
+    pub revision: u64,
+    pub groups: Vec<ReachedGroup>,
+}
+
+/// One group a person reaches, how deep it sits (the root is 0), and the
+/// people who reach it: each active person whose closure holds it, once.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct ReachedGroup {
+    pub id: GroupId,
+    pub name: GroupName,
+    pub depth: usize,
+    pub people: Vec<ReachingPerson>,
+}
+
+/// A person who reaches a group, and whether it is the person who asked.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct ReachingPerson {
+    pub principal: PrincipalId,
+    pub you: bool,
+}
+
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum GroupAdminError {
     /// The change breaks a group rule. Nothing changed.
@@ -73,28 +99,26 @@ pub enum GroupAdminError {
 /// holds the registry's admission write fence, so a store that gives a group
 /// work must do it under an admission hold that sees the group live.
 pub trait GroupResources: Send + Sync {
-    fn owns_any(&self, owner: &Owner) -> Result<bool, AccessError>;
+    fn keeps(&self, owner: &Owner) -> Result<Option<GroupRefusal>, AccessError>;
 }
 
 /// Admin commands on an organization's groups. Who may call them is Cedar's
-/// `group.manage`, asked by the caller before it calls.
+/// `group.manage`, asked by the caller before it calls. `owners` is the one
+/// read any active member makes: the groups they themself reach.
 pub trait GroupAdmin: Send + Sync {
+    /// The groups `principal` reaches, the owners it may give work to
+    /// besides itself. A disabled membership is `InactiveMembership`; an
+    /// unknown one is `Denied`.
+    fn owners<'a>(
+        &'a self,
+        organization: &'a OrganizationId,
+        principal: &'a PrincipalId,
+    ) -> PortFuture<'a, OwnerReach, AccessError>;
+
     fn groups<'a>(
         &'a self,
         organization: &'a OrganizationId,
     ) -> PortFuture<'a, GroupsView, GroupAdminError>;
-
-    /// `resource` with who a membership change is about and who asks for it,
-    /// for Cedar's `group.changeMember`. A membership's person never changes,
-    /// so the facts still hold when the change is saved.
-    /// `MemberNotFound` when either membership is not in `organization`.
-    fn member_change_resource<'a>(
-        &'a self,
-        organization: &'a OrganizationId,
-        resource: Resource,
-        caller: &'a MembershipId,
-        member: &'a MembershipId,
-    ) -> PortFuture<'a, Resource, GroupAdminError>;
 
     /// Save `request` when its base revision is current and the registry
     /// passes every group rule with it applied. A delete also asks every

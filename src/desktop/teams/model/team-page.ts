@@ -7,19 +7,22 @@ const deleteBlocks: Readonly<Record<string, DeleteBlock>> = {
 
 export interface TeamRefusal {
   readonly code: string | undefined
-  readonly change: TeamChange["kind"]
+  readonly change: TeamChange["kind"] | "create"
 }
 
 export type TeamChange =
   | { readonly kind: "rename"; readonly name: string }
   | { readonly kind: "move"; readonly parentId: string }
   | { readonly kind: "delete" }
+  | { readonly kind: "add"; readonly membershipIds: readonly string[] }
+  | { readonly kind: "remove"; readonly membershipId: string }
 
 export type TeamPageState =
   | { readonly kind: "idle"; readonly seq: number; readonly refusal?: TeamRefusal }
   | { readonly kind: "renaming"; readonly seq: number; readonly draft: string }
   | { readonly kind: "moving"; readonly seq: number; readonly pick?: string }
   | { readonly kind: "deleting"; readonly seq: number; readonly blocked?: DeleteBlock }
+  | { readonly kind: "adding"; readonly seq: number; readonly picks: readonly string[] }
   | { readonly kind: "sending"; readonly seq: number; readonly change: TeamChange }
 
 export type TeamPageEvent =
@@ -28,6 +31,9 @@ export type TeamPageEvent =
   | { readonly type: "move" }
   | { readonly type: "pick"; readonly parentId: string }
   | { readonly type: "delete" }
+  | { readonly type: "addPeople" }
+  | { readonly type: "picks"; readonly membershipIds: readonly string[] }
+  | { readonly type: "remove"; readonly membershipId: string }
   | {
       readonly type: "commit"
       readonly currentName: string
@@ -60,6 +66,10 @@ function changeOf(
       ? { kind: "move", parentId: state.pick }
       : undefined
   if (state.kind === "deleting") return { kind: "delete" }
+  if (state.kind === "adding")
+    return state.picks.length > 0
+      ? { kind: "add", membershipIds: state.picks }
+      : undefined
   return undefined
 }
 
@@ -81,6 +91,18 @@ export function teamPageReducer(
       return state.kind === "moving" ? { ...state, pick: event.parentId } : state
     case "delete":
       return state.kind === "idle" ? { kind: "deleting", seq: state.seq } : state
+    case "addPeople":
+      return state.kind === "idle" ? { kind: "adding", seq: state.seq, picks: [] } : state
+    case "picks":
+      return state.kind === "adding" ? { ...state, picks: event.membershipIds } : state
+    case "remove":
+      return state.kind === "idle"
+        ? {
+            kind: "sending",
+            seq: state.seq + 1,
+            change: { kind: "remove", membershipId: event.membershipId },
+          }
+        : state
     case "commit": {
       const change = changeOf(state, event.currentName, event.currentParent)
       if (change === undefined) return state.kind === "renaming" ? idle : state
@@ -89,7 +111,8 @@ export function teamPageReducer(
     case "cancel":
       return state.kind === "renaming" ||
         state.kind === "moving" ||
-        state.kind === "deleting"
+        state.kind === "deleting" ||
+        state.kind === "adding"
         ? idle
         : state
     case "settled":
@@ -108,6 +131,62 @@ export function teamPageReducer(
         seq: state.seq,
         refusal: { code: event.code, change: state.change.kind },
       }
+    }
+  }
+}
+
+export interface TeamChanges {
+  rename(revision: number, teamId: string, name: string): Promise<number>
+  move(revision: number, teamId: string, parentId: string): Promise<number>
+  delete(revision: number, teamId: string): Promise<number>
+  addMember(revision: number, teamId: string, membershipId: string): Promise<number>
+  removeMember(revision: number, teamId: string, membershipId: string): Promise<number>
+}
+
+const alreadyDone: Readonly<Record<"add" | "remove", string>> = {
+  add: "group_already_member",
+  remove: "group_not_member",
+}
+
+export async function sendTeamChange(
+  changes: TeamChanges,
+  revision: number,
+  teamId: string,
+  change: TeamChange,
+  codeOf: (error: unknown) => string | undefined,
+): Promise<number> {
+  const unlessDone = async (
+    kind: "add" | "remove",
+    at: number,
+    send: () => Promise<number>,
+  ) => {
+    try {
+      return await send()
+    } catch (error) {
+      if (codeOf(error) === alreadyDone[kind]) return at
+      throw error
+    }
+  }
+  switch (change.kind) {
+    case "rename":
+      return changes.rename(revision, teamId, change.name)
+    case "move":
+      return changes.move(revision, teamId, change.parentId)
+    case "delete":
+      return changes.delete(revision, teamId)
+    case "remove":
+      return unlessDone("remove", revision, () =>
+        changes.removeMember(revision, teamId, change.membershipId),
+      )
+    case "add": {
+      let at = revision
+      for (const membershipId of change.membershipIds) {
+        const from = at
+        at = await unlessDone("add", from, () =>
+          changes.addMember(from, teamId, membershipId),
+        )
+      }
+      return at
     }
   }
 }

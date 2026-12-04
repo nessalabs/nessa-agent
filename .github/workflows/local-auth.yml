@@ -208,6 +208,8 @@ jobs:
       - run: cargo clippy -p nessa-mcp --all-targets -- -D warnings
       - run: cargo test -p nessa-images
       - run: cargo clippy -p nessa-images --all-targets -- -D warnings
+      - run: cargo test -p nessa-deployment
+      - run: cargo clippy -p nessa-deployment --all-targets -- -D warnings
       - run: node scripts/check-architecture.mjs
       # The official client and protocol checks do not require the desktop UI's
       # separate repository. Install only their tooling in an isolated harness.
@@ -245,9 +247,21 @@ jobs:
           product.mkdir(parents=True)
           shutil.copy2('crates/nessa-protocol/src/product/generated.rs', product / 'generated.rs')
           shutil.copy2('vitest.config.ts', root / 'vitest.config.ts')
-          # The config's setup file: every run loads it, this harness's included.
-          (root / 'src/test').mkdir(parents=True)
-          shutil.copy2('src/test/match-media.ts', root / 'src/test/match-media.ts')
+          # Every run loads the config's setup files, this harness's included, so
+          # copy each one and the local modules it imports, read from the config.
+          import re
+          config = pathlib.Path('vitest.config.ts').read_text()
+          pending = re.findall(r'"([^"]+)"', re.search(r'setupFiles:\s*\[([^\]]*)\]', config).group(1))
+          copied = set()
+          while pending:
+              source = pathlib.Path(pending.pop()).resolve().relative_to(pathlib.Path.cwd())
+              if source in copied:
+                  continue
+              copied.add(source)
+              (root / source).parent.mkdir(parents=True, exist_ok=True)
+              shutil.copy2(source, root / source)
+              for spec in re.findall(r'from\s+"(\.[^"]+)"', source.read_text()):
+                  pending.append(str(source.parent / (spec + '.ts')))
           shutil.copy2('prettier.config.js', root / 'prettier.config.js')
           shutil.copy2('.prettierignore', root / '.prettierignore')
           package = json.loads(pathlib.Path('package.json').read_text())
@@ -398,8 +412,10 @@ jobs:
           mkdir -p "$STRESS_EVIDENCE"
           pnpm test:e2e:stress -- --inputFiles 0 --channel bundled --evidence "$STRESS_EVIDENCE" --out "$STRESS_EVIDENCE/result.json" 2>&1 | tee "$STRESS_EVIDENCE/stress.log"
         # The run builds its VM fixture gateway first (about 4 minutes, with
-        # terminals), then 87 steps in about 16; 20 cut a run that held them all.
-        timeout-minutes: 30
+        # terminals), then each planned step in about 12 seconds; 131 steps
+        # took 30. stress-plan.test.mjs keeps this at least 10 minutes plus
+        # 15 seconds a step of the plan this job runs.
+        timeout-minutes: 45
       - name: Run the Codex and OpenCode conversation stress scenarios
         shell: bash
         run: |
@@ -1197,7 +1213,7 @@ jobs:
         if: ${{ steps.scope.outputs.run != 'false' }}
         with:
           repository: nessalabs/nessa-docs
-          ref: 11ce5f492c73bb6a282a2ec32ce356d88920bad5
+          ref: 4046ef45c8e363303e497e73cbd8003f849b74fa
           path: .nessa-docs
       - uses: actions/setup-node@v4
         if: ${{ steps.scope.outputs.run != 'false' }}
@@ -1207,6 +1223,9 @@ jobs:
         if: ${{ steps.scope.outputs.run != 'false' }}
         working-directory: .nessa-docs
         run: npm ci && npm run build:server
+      - name: Test the state-docs scripts and model copies
+        if: ${{ steps.scope.outputs.run != 'false' }}
+        run: node --test scripts/state-docs/*.test.mjs
       - name: Check every model
         if: ${{ steps.scope.outputs.run != 'false' }}
         env:

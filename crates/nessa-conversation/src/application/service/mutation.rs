@@ -662,6 +662,10 @@ impl MutationTarget for StopTarget {
                 .resolve(&id, &caller)
                 .await
                 .map_err(CreationInitializationFailure::Target)?;
+            let _shared = service
+                .shared_effect(&id, &caller)
+                .await
+                .map_err(CreationInitializationFailure::Target)?;
             // Checked queued or running, and still one or the other unless it
             // ended: a turn leaving the queue is neither for a moment, between
             // its selection and its start. It is asked again until it is one

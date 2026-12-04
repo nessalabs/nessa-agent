@@ -75,6 +75,18 @@ export const settingsCategories = [
     ],
   },
   {
+    id: "teams",
+    label: "Teams",
+    feature: "teams",
+    tabs: [
+      {
+        id: "teams",
+        label: "Teams",
+        keywords: "team teams group groups people members owner owns organization",
+      },
+    ],
+  },
+  {
     id: "privacy",
     label: "Privacy & Permissions",
     tabs: [
@@ -315,6 +327,12 @@ export const settingsEntries = [
     label: "Gateways",
     detail: "Connect additional remote or cloud nessa-server gateways over wss://.",
     keywords: "remote server cloud box devbox wss connect multi gateway",
+  },
+  {
+    id: "teams",
+    tab: "teams",
+    label: "Teams",
+    keywords: "team group people members owner organization",
   },
   {
     id: "remembered-rules",

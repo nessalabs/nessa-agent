@@ -467,9 +467,14 @@ pub(super) async fn product_state(
         config.instance().map(str::to_owned),
     )
     .map_err(setup_error)?;
-    let agent_credentials: Arc<dyn AgentCredentialSource> = Arc::new(
-        LocalAgentCredentials::from_environment(credential_namespace),
+    // Every launch reads its credential through this one source, which keeps
+    // what each running agent started with: a share's use is asked about that.
+    let launched_credentials = Arc::new(
+        crate::agents::infrastructure::LaunchedAgentCredentials::new(Arc::new(
+            LocalAgentCredentials::from_environment(credential_namespace),
+        )),
     );
+    let agent_credentials: Arc<dyn AgentCredentialSource> = launched_credentials.clone();
     // Built here, before the launch files below, because building it is how
     // this server finds out which configured agents cannot be started at all,
     // and that answer belongs in what setup is told. Nothing else between here
@@ -481,10 +486,13 @@ pub(super) async fn product_state(
     // for every command, passive read and share change (ADR 803 step 3).
     // Work a group owns is reached through the registry's closure, read for
     // every question about it.
+    let share_rows = Arc::new(crate::conversation::infrastructure::LateShareRows::default());
     let access_policy: Arc<dyn ConversationAccessPolicyEvaluator> = Arc::new(
         CedarConversationAccessPolicy::new()
             .map_err(RunError::Agent)?
-            .with_groups(live_closure(&store)),
+            .with_groups(live_closure(&store))
+            .with_shares(share_rows.clone())
+            .with_billings(Arc::new(LaunchBillings(launched_credentials.clone()))),
     );
     // Voice calls, with their key in the same vault.
     let voice = super::voice::compose(namespace, vault.vault.clone());
@@ -516,7 +524,13 @@ pub(super) async fn product_state(
     let issue_source = None;
     #[cfg(not(unix))]
     let linked_work = None;
-    let issues = super::issues::compose(namespace, issue_source, linked_work, live_closure(&store));
+    let issues = super::issues::compose(
+        namespace,
+        issue_source,
+        linked_work,
+        live_closure(&store),
+        share_rows.clone(),
+    );
     // Every store that can hold work a group owns, asked before a group is
     // deleted.
     // A store that did not come up may still hold a group's work on disk, so
@@ -542,6 +556,8 @@ pub(super) async fn product_state(
                     live_conversations: limits.live_conversations(),
                     agent_idle: limits.agent_idle(),
                     access_policy: access_policy.clone(),
+                    share_rows: share_rows.clone(),
+                    registry: store.clone(),
                     #[cfg(unix)]
                     github: github.as_ref().map(|github| github.connections.clone()),
                     telemetry: telemetry.clone(),
@@ -574,6 +590,13 @@ pub(super) async fn product_state(
                 Some(issues) => Arc::new(super::issues::IssueChannelWork(issues.store.clone())),
                 None => Arc::new(Unchecked),
             }]);
+            if let Some(issues) = &issues {
+                built
+                    .service
+                    .bind_issue_shares(Arc::new(super::issues::IssueShares(
+                        issues.service.clone(),
+                    )));
+            }
             // How much an installed app keeps and runs is decided where its
             // work takes effect, by its own credential's policy.
             built.service.bind_principal_admission(Arc::new(
@@ -1016,6 +1039,10 @@ struct ConversationSettings {
     agent_idle: Option<std::time::Duration>,
     /// Who may locate, act on, read and share a conversation.
     access_policy: Arc<dyn ConversationAccessPolicyEvaluator>,
+    share_rows: Arc<crate::conversation::infrastructure::LateShareRows>,
+    /// The registry a shared turn's checks hold still, and whose changes
+    /// wake the turns a member change can end.
+    registry: Arc<LocalCredentialStore>,
     /// The gateway-owned GitHub sign-in used only by source-authorized reads.
     #[cfg(unix)]
     github: Option<Arc<crate::github::application::GithubConnections>>,
@@ -1365,6 +1392,8 @@ async fn conversations(
         live_conversations,
         agent_idle,
         access_policy,
+        share_rows,
+        registry,
         github,
         telemetry,
         issues,
@@ -1499,6 +1528,9 @@ async fn conversations(
             })?
             .with_access_policy(access_policy.clone()),
     );
+    share_rows.bind(Arc::new(
+        crate::conversation::infrastructure::LocalShareRows::new(&grants_path, &channels_path),
+    ));
     let receivers: Arc<dyn ReceiverAuthority> = receivers;
     let current_keyed_models: Vec<_> = keyed_profiles
         .iter()
@@ -1767,6 +1799,12 @@ async fn conversations(
     };
     let service = service.map_err(|error| RunError::Agent(error.to_string()))?;
     service.bind_telemetry(telemetry);
+    service.bind_resource_shares(metadata.clone());
+    service.bind_shared_use(
+        registry.clone() as Arc<dyn nessa_auth::application::ports::RegistryFence>,
+        registry as Arc<dyn nessa_auth::application::credential_admin::AuthRevisionSource>,
+        share_rows.clone(),
+    );
     service.bind_commands(storage.clone());
     service.bind_agent_tool_audit(Arc::new(
         DurableAgentToolAudit::new(root.join("audit").join("agent-tools"), clock.clone())
@@ -2223,6 +2261,42 @@ fn boat_app() -> BoatApp {
 /// own routes, such as a policy a background task keeps: it reads the
 /// registry while the gateway holds it, and answers `Unavailable` once the
 /// gateway has let it go, so the registry's file lock goes with the gateway.
+/// What a chat's agent runs on: for Claude, whose every start reads the
+/// stored credential, what its latest process here started with; otherwise,
+/// and before Claude first starts for the chat, the credential Nessa stores
+/// for the agent now, which is what a start reads. An API key, or the
+/// person's own subscription otherwise.
+struct LaunchBillings(Arc<crate::agents::infrastructure::LaunchedAgentCredentials>);
+
+impl crate::conversation::application::AgentBillings for LaunchBillings {
+    fn billing(
+        &self,
+        conversation: Option<&nessa_protocol::conversation::domain::ConversationId>,
+        agent: nessa_protocol::agents::AgentId,
+    ) -> Result<
+        crate::conversation::application::AgentBilling,
+        nessa_auth::application::ports::AccessError,
+    > {
+        use crate::agents::application::AgentCredentialKind;
+        use crate::conversation::application::AgentBilling;
+        let billed = |kind: Option<AgentCredentialKind>| match kind {
+            Some(AgentCredentialKind::ApiKey) => AgentBilling::ApiKey,
+            Some(AgentCredentialKind::OAuthToken) | None => AgentBilling::Subscription,
+        };
+        if agent == nessa_protocol::agents::AgentId::Claude {
+            if let Some(started) =
+                conversation.and_then(|conversation| self.0.started_with(&conversation.to_string()))
+            {
+                return Ok(billed(started));
+            }
+        }
+        match self.0.read(agent) {
+            Ok(credential) => Ok(billed(credential.map(|credential| credential.kind()))),
+            Err(_) => Err(nessa_auth::application::ports::AccessError::Unavailable),
+        }
+    }
+}
+
 fn live_closure(
     store: &Arc<LocalCredentialStore>,
 ) -> Arc<dyn nessa_auth::application::group_admin::GroupClosureReader> {
@@ -2254,10 +2328,11 @@ impl nessa_auth::application::group_admin::GroupClosureReader for LiveClosure {
 struct Unchecked;
 
 impl nessa_auth::application::group_admin::GroupResources for Unchecked {
-    fn owns_any(
+    fn keeps(
         &self,
         _: &nessa_auth::domain::Owner,
-    ) -> Result<bool, nessa_auth::application::ports::AccessError> {
+    ) -> Result<Option<nessa_auth::domain::GroupRefusal>, nessa_auth::application::ports::AccessError>
+    {
         Err(nessa_auth::application::ports::AccessError::Unavailable)
     }
 }

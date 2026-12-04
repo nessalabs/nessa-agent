@@ -20,6 +20,7 @@ fn record(id: &str) -> BackgroundRecord {
                 principal_id: PrincipalId::new("person").unwrap(),
                 surface_id: "panel".into(),
                 action_id: "start".into(),
+                person: None,
             },
             workspace: "/tmp".into(),
         },

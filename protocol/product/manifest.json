@@ -812,6 +812,18 @@
       "lane": "requests",
       "result": "OwnerTransferResult"
     },
+    "owner.choices": {
+      "params": null,
+      "grant": "conversation.write",
+      "lane": "requests",
+      "result": "OwnerChoicesResult"
+    },
+    "owner.people": {
+      "params": "OwnerPeopleParams",
+      "grant": "conversation.write",
+      "lane": "requests",
+      "result": "OwnerPeopleResult"
+    },
     "channel.list": {
       "params": "ChannelListParams",
       "grant": "conversation.write",
@@ -1273,6 +1285,30 @@
       "grant": "conversation.write",
       "lane": "requests",
       "result": "ConversationSubscribeResult"
+    },
+    "share.grant": {
+      "params": "ShareGrantParams",
+      "grant": "conversation.write",
+      "lane": "requests",
+      "result": "ShareChangeResult"
+    },
+    "share.revoke": {
+      "params": "ShareRevokeParams",
+      "grant": "conversation.write",
+      "lane": "requests",
+      "result": "ShareChangeResult"
+    },
+    "share.list": {
+      "params": "ShareListParams",
+      "grant": "conversation.write",
+      "lane": "requests",
+      "result": "ShareListResult"
+    },
+    "share.received": {
+      "params": "ShareReceivedParams",
+      "grant": "conversation.write",
+      "lane": "requests",
+      "result": "ShareReceivedResult"
     }
   },
   "events": {

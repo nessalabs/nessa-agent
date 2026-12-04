@@ -30,6 +30,7 @@ impl ConversationService {
                 caller,
                 AccessAction::ChannelSettings,
                 AccessResource::Channel {
+                    id: None,
                     owner: &caller.owner(),
                 },
             )?;

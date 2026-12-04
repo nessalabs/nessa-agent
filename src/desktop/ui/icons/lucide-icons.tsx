@@ -94,6 +94,7 @@ import {
   TextCursorInput,
   Trash2,
   Unlink,
+  Users,
   X,
   Zap,
   type LucideIcon,
@@ -184,6 +185,7 @@ export const lucideIcons: DesktopIconFamily = {
   connections: lucide(Plug),
   chatSettings: lucide(MessageSquareText),
   privacy: lucide(ShieldCheck),
+  teams: lucide(Users),
   advanced: lucide(FlaskConical),
   about: lucide(Info),
 

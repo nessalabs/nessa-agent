@@ -14,6 +14,7 @@ fn caller() -> ConversationCaller {
         principal_id: PrincipalId::new("person").unwrap(),
         surface_id: "desktop".into(),
         action_id: Uuid::new_v4().to_string(),
+        person: None,
     }
 }
 async fn current(

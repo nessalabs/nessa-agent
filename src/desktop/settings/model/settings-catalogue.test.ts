@@ -28,7 +28,10 @@ describe("the settings catalogue", () => {
   })
 
   it("keeps the sidebar short", () => {
-    expect(settingsCategories.length).toBeLessThanOrEqual(8)
+    expect(settingsCategories.length).toBeLessThanOrEqual(9)
+    expect(
+      settingsCategories.filter((category) => !("feature" in category)).length,
+    ).toBeLessThanOrEqual(8)
   })
 
   it("puts every tab under the category that lists it", () => {
@@ -97,6 +100,7 @@ describe("the settings catalogue", () => {
       "chat",
       "terminal",
       "connections",
+      "teams",
       "privacy",
       "advanced",
       "about",
@@ -109,6 +113,7 @@ describe("the settings catalogue", () => {
       "devices",
       "gateways",
     ])
+    expect(tabsOf("teams").map((tab) => tab.id)).toEqual(["teams"])
     expect(tabsOf("privacy").map((tab) => tab.id)).toEqual(["access", "native-hooks"])
     for (const category of settingsCategories) expect("dek" in category).toBe(false)
   })

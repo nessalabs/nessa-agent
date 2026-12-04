@@ -1,15 +1,13 @@
 import { DEMO, DEMO_KINDS } from "../../../../scripts/mcp-test-server/scenarios/demo.mjs"
 import { random } from "./seeded-random.mjs"
 
-export const TURN_CAP = 1024
-
 export const DEMO_AGENTS = ["claude", "codex"]
 
 export const DEMO_SIZES = {
   small: { projects: 3, chats: [2, 4], chatTurns: 2, loose: 6, longTurns: 60 },
   medium: { projects: 8, chats: [4, 12], chatTurns: 3, loose: 30, longTurns: 300 },
-  large: { projects: 12, chats: [6, 20], chatTurns: 4, loose: 60, longTurns: TURN_CAP },
-  huge: { projects: 24, chats: [10, 40], chatTurns: 4, loose: 200, longTurns: TURN_CAP },
+  large: { projects: 12, chats: [6, 20], chatTurns: 4, loose: 60, longTurns: 1000 },
+  huge: { projects: 24, chats: [10, 40], chatTurns: 4, loose: 200, longTurns: 10000 },
 }
 
 const LIMITS = {
@@ -17,7 +15,7 @@ const LIMITS = {
   chats: 200,
   chatTurns: 64,
   loose: 1000,
-  longTurns: TURN_CAP,
+  longTurns: Number.POSITIVE_INFINITY,
 }
 
 const PROJECT_NAMES = [
@@ -75,7 +73,12 @@ export class DemoRefusal extends Error {
 
 const whole = (field, value, max, min = 0) => {
   if (!Number.isInteger(value) || value < min || value > max)
-    throw new DemoRefusal(field, `a whole number from ${min} to ${max}, not ${value}`)
+    throw new DemoRefusal(
+      field,
+      max === Number.POSITIVE_INFINITY
+        ? `a whole number from ${min}, not ${value}`
+        : `a whole number from ${min} to ${max}, not ${value}`,
+    )
   return value
 }
 

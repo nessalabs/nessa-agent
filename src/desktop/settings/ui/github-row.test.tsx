@@ -12,7 +12,8 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest"
 import { ClockProvider } from "../../../clock"
 import type { GithubGateway } from "../adapters/github-gateway"
 import type { GithubOutcome, GithubView } from "../model/github"
-import { GithubProvider, GithubRow, type GithubAvatar } from "./github-row"
+import { GithubRow } from "./github-row"
+import { GithubProvider, type GithubAvatar } from "./settings-wiring"
 
 let root: Root
 let host: HTMLDivElement

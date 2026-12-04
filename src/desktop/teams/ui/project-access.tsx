@@ -1,13 +1,9 @@
 import { useState } from "react"
-import {
-  peopleCount,
-  type OwnerChoice,
-  type TeamOwner,
-  type TeamPerson,
-} from "../model/owner"
-import { peopleShown, shownOf } from "../model/team-tree"
+import type { OwnerChoice, TeamOwner } from "../model/owner"
+import type { Shown } from "../model/team-reads"
 import { MoveOwnerDialog } from "./move-owner-dialog"
-import { OwnerMark, PersonMark } from "./team-marks"
+import { PeopleSection, type PeopleList } from "./people-section"
+import { OwnerMark } from "./team-marks"
 import "./teams.css"
 
 export function ProjectAccess({
@@ -15,15 +11,15 @@ export function ProjectAccess({
   choices,
   people,
   onMove,
+  refusal,
 }: {
   projectName: string
   choices: readonly OwnerChoice[]
-  people: readonly TeamPerson[]
+  people: Shown<PeopleList>
   onMove: (owner: TeamOwner) => Promise<void>
+  refusal?: (error: unknown) => string
 }) {
-  const [phase, setPhase] = useState<"idle" | "picking" | "sending" | "failed">("idle")
-  const [allPeople, setAllPeople] = useState(false)
-  const { shown, hidden } = shownOf(people, allPeople)
+  const [picking, setPicking] = useState(false)
   const owner = choices.find((choice) => choice.current)
   if (!owner) return null
   return (
@@ -39,41 +35,20 @@ export function ProjectAccess({
             <button
               type="button"
               className="teams-text-button"
-              onClick={() => setPhase("picking")}
+              onClick={() => setPicking(true)}
             >
               Change…
             </button>
           </span>
         </div>
       </div>
-      <div className="teams-section">
-        <div className="teams-section-head">
-          <h3>Who can use it</h3>
-          <span className="teams-quiet">{peopleCount(people.length)}</span>
-        </div>
-        <div className="teams-card" data-flat>
-          {shown.map((person) => (
-            <div key={person.principalId} className="teams-item">
-              <PersonMark id={person.principalId} name={person.name} />
-              <span className="teams-row-text">
-                <span className="teams-row-name">
-                  {person.name}
-                  {person.you ? <span className="teams-quiet"> (you)</span> : null}
-                </span>
-              </span>
-            </div>
-          ))}
-          {people.length > peopleShown ? (
-            <button
-              type="button"
-              className="teams-more"
-              onClick={() => setAllPeople((all) => !all)}
-            >
-              {hidden > 0 ? `Show all ${peopleCount(people.length)}` : "Show fewer"}
-            </button>
-          ) : null}
-        </div>
-      </div>
+      <PeopleSection
+        title="Who can use it"
+        people={people}
+        total={owner.people}
+        empty="Nobody yet"
+        flat
+      />
       <div className="teams-section">
         <div className="teams-section-head">
           <h3>Shared with</h3>
@@ -82,22 +57,14 @@ export function ProjectAccess({
           <p className="teams-empty">No one else</p>
         </div>
       </div>
-      <p className="teams-refusal" role="status">
-        {phase === "failed" ? "That didn't go through. Try again." : null}
-      </p>
-      {phase === "picking" || phase === "sending" ? (
+      {picking ? (
         <MoveOwnerDialog
           workName={projectName}
-          choices={choices}
-          sending={phase === "sending"}
-          onCancel={() => setPhase("idle")}
-          onMove={(target) => {
-            setPhase("sending")
-            onMove(target).then(
-              () => setPhase("idle"),
-              () => setPhase("failed"),
-            )
-          }}
+          choices={{ kind: "read", value: choices }}
+          onMove={onMove}
+          onMoved={() => setPicking(false)}
+          onCancel={() => setPicking(false)}
+          {...(refusal ? { refusal } : {})}
         />
       ) : null}
     </div>

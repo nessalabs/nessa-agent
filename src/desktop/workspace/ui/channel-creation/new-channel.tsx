@@ -44,6 +44,7 @@ import {
   closeChannelCreation,
   createChannel,
   draftChannel,
+  readChannelOwners,
   removeChannelResource,
   watchChannelDrops,
 } from "../../adapters/store/commands"
@@ -54,7 +55,6 @@ import {
 } from "../../adapters/store/hooks"
 import {
   selectAllChannels,
-  selectChannelCreation,
   selectChannelMaking,
   selectFocusedSessionId,
 } from "../../adapters/store/selectors"
@@ -71,9 +71,12 @@ import {
   pathName,
   type ChannelDraft,
   type ChannelStep,
+  type OwnerOption,
 } from "../../model/channel-draft"
 import type { ModelRef } from "../../model/workspace-index"
 import { NewProjectIssueSource } from "../../../issues"
+import { useFeature } from "../../../app-mode"
+import { OwnerChoices, sameOwner, type OwnerChoice } from "../../../teams"
 import { LOCAL_GATEWAY_ID } from "../../model/gateway-id"
 import { coverRegion, underCover } from "../../../ui/cover"
 import "./new-channel.css"
@@ -81,6 +84,7 @@ import "./new-channel.css"
 /** The question each step asks. */
 const questions: Record<ChannelStep, string> = {
   name: "What should this channel be called?",
+  owner: "Who should own it?",
   folder: "Where should its agents work?",
   coordinator: "Should this channel have a coordinator?",
   issues: "Where should its issues come from?",
@@ -92,6 +96,7 @@ const questions: Record<ChannelStep, string> = {
 /** What the composer says while each step is asked; null asks with the composer's field. */
 const composerHints: Record<ChannelStep, string> = {
   name: "Name the channel",
+  owner: "Choose above, then press ↩",
   folder: "Pick above, then press ↩",
   coordinator: "Choose above, then press ↩",
   issues: "Choose above, then press ↩",
@@ -120,18 +125,18 @@ function modelWords(model: ModelRef): { name: string; provider: string } {
 }
 
 /** The host for the flow: draws it while it is open. */
-export function NewChannelHost() {
-  const flow = useWorkspaceSelector(selectChannelCreation)
-  return flow ? <NewChannel flow={flow} /> : null
-}
-
-function NewChannel({ flow }: { flow: ChannelCreation }) {
+export default function NewChannel({ flow }: { flow: ChannelCreation }) {
   const dispatch = useWorkspaceDispatch()
   const making = useWorkspaceSelector(selectChannelMaking)
   const layer = useRef<HTMLElement>(null)
   const field = useRef<HTMLTextAreaElement>(null)
-  const steps = channelStepsFor(making)
+  const steps = channelStepsFor(making, flow.owners.length)
   const { draft, asking, creating, failure } = flow
+  const teams = useFeature("teams")
+  // Who may own it is the gateway's answer, read once for this opening.
+  useEffect(() => {
+    if (teams) void dispatch(readChannelOwners())
+  }, [dispatch, teams, flow.opening])
   const landing = flow.landing.length > 0
   const ready = canCreate(draft) && !creating && !landing
   // The chord is heard by a listener set up once: it reads this.
@@ -213,7 +218,13 @@ function NewChannel({ flow }: { flow: ChannelCreation }) {
             step === asking ? (
               <Asked key={step} step={step} flow={flow} failure={failedHere} />
             ) : flow.answered.includes(step) ? (
-              <AnsweredLine key={step} step={step} draft={draft} disabled={creating} />
+              <AnsweredLine
+                key={step}
+                step={step}
+                draft={draft}
+                owners={flow.owners}
+                disabled={creating}
+              />
             ) : null,
           )}
         </div>
@@ -360,10 +371,12 @@ function useCovers(layer: RefObject<HTMLElement | null>) {
 function AnsweredLine({
   step,
   draft,
+  owners,
   disabled,
 }: {
   step: ChannelStep
   draft: ChannelDraft
+  owners: readonly OwnerOption[]
   disabled: boolean
 }) {
   const dispatch = useWorkspaceDispatch()
@@ -378,7 +391,7 @@ function AnsweredLine({
       <span className="new-channel-check" aria-hidden="true">
         ✓
       </span>
-      <Answer step={step} draft={draft} />
+      <Answer step={step} draft={draft} owners={owners} />
     </button>
   )
 }
@@ -408,9 +421,27 @@ function useFocusReturns() {
 }
 
 /** What a folded line says of its step. */
-function Answer({ step, draft }: { step: ChannelStep; draft: ChannelDraft }) {
+function Answer({
+  step,
+  draft,
+  owners,
+}: {
+  step: ChannelStep
+  draft: ChannelDraft
+  owners: readonly OwnerOption[]
+}) {
   const { home } = useWorkspaceSelector(selectChannelMaking)
   switch (step) {
+    case "owner": {
+      const name = owners.find(
+        (each) => draft.owner && sameOwner(each.owner, draft.owner),
+      )?.name
+      return (
+        <span>
+          Owned by <em>{name ?? "you"}</em>
+        </span>
+      )
+    }
     case "name":
       return (
         <span>
@@ -485,6 +516,7 @@ function Asked({
       <p className="new-channel-question">{questions[step]}</p>
       {/* A Create on its way holds the draft as sent: nothing here changes it. */}
       <fieldset className="new-channel-answers" disabled={flow.creating}>
+        {step === "owner" ? <OwnerAnswer flow={flow} /> : null}
         {step === "coordinator" ? <CoordinatorAnswer flow={flow} /> : null}
         {step === "issues" ? <IssuesAnswer flow={flow} /> : null}
         {step === "folder" ? <FolderAnswer flow={flow} /> : null}
@@ -678,6 +710,43 @@ function IssuesAnswer({ flow }: { flow: ChannelCreation }) {
         )
       }
     />
+  )
+}
+
+/** The owners as the teams list draws them: you first, as "Just you". */
+function ownerChoices(owners: readonly OwnerOption[]): readonly OwnerChoice[] {
+  return owners.map((each) => ({
+    owner: each.owner,
+    name: each.name ?? "Just you",
+    ...(each.name === null ? {} : { people: each.people }),
+  }))
+}
+
+/**
+ * Who should own it: the owners the gateway listed, as they are. Picking one
+ * answers the question; the gateway decides again when Create is sent.
+ */
+function OwnerAnswer({ flow }: { flow: ChannelCreation }) {
+  const dispatch = useWorkspaceDispatch()
+  const onKeyDown = useReturnAnswers()
+  const picked = flow.draft.owner ?? flow.owners[0]?.owner
+  return (
+    <div className="new-channel-owner" data-answers tabIndex={-1} onKeyDown={onKeyDown}>
+      <OwnerChoices
+        label="Who should own it?"
+        choices={ownerChoices(flow.owners)}
+        picked={picked}
+        disabled={flow.creating}
+        onPick={(owner) => {
+          dispatch(
+            draftChannel({
+              change: { owner: owner.kind === "person" ? undefined : owner },
+            }),
+          )
+          dispatch(answerChannelStep())
+        }}
+      />
+    </div>
   )
 }
 

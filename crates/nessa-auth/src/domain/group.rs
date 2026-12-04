@@ -106,15 +106,16 @@ impl GroupChange {
 pub enum GroupRefusal {
     NotFound,
     ParentNotFound,
-    /// The root group is never moved or deleted.
+    /// The root group is never moved or deleted, and holds every person, so
+    /// no one is added to or removed from it.
     RootFixed,
     Cycle,
     TooDeep,
     HasChildren,
     /// The group still owns channels, conversations or issues.
     OwnsResources,
-    /// An admin never changes their own membership.
-    SelfMembership,
+    /// A share names the group.
+    Shared,
     MemberNotFound,
     AlreadyMember,
     NotMember,
@@ -231,13 +232,27 @@ impl GroupTree {
                 next.members.retain(|(group, _)| group != id);
             }
             GroupChange::AddMember { id, membership } => {
-                next.live(id).ok_or(GroupRefusal::NotFound)?;
+                if next
+                    .live(id)
+                    .ok_or(GroupRefusal::NotFound)?
+                    .parent
+                    .is_none()
+                {
+                    return Err(GroupRefusal::RootFixed);
+                }
                 if !next.members.insert((id.clone(), membership.clone())) {
                     return Err(GroupRefusal::AlreadyMember);
                 }
             }
             GroupChange::RemoveMember { id, membership } => {
-                next.live(id).ok_or(GroupRefusal::NotFound)?;
+                if next
+                    .live(id)
+                    .ok_or(GroupRefusal::NotFound)?
+                    .parent
+                    .is_none()
+                {
+                    return Err(GroupRefusal::RootFixed);
+                }
                 if !next.members.remove(&(id.clone(), membership.clone())) {
                     return Err(GroupRefusal::NotMember);
                 }
@@ -325,6 +340,22 @@ impl GroupTree {
             }
         }
         closure
+    }
+
+    /// The live group `id`, if there is one.
+    pub fn group(&self, id: &GroupId) -> Option<&Group> {
+        self.live(id)
+    }
+
+    /// How many groups sit above the live group `id`: 0 for the root.
+    pub fn depth(&self, id: &GroupId) -> usize {
+        let mut depth = 0;
+        let mut at = self.live(id).and_then(|group| group.parent.as_ref());
+        while let Some(parent) = at {
+            depth += 1;
+            at = self.live(parent).and_then(|group| group.parent.as_ref());
+        }
+        depth
     }
 }
 

@@ -28,7 +28,7 @@ fn grant(action: &str) -> CredentialGrantDto {
 
 /// A registry whose admin is the fixture's own principal, with a second
 /// member, "reader-membership".
-fn registry(directory: &tempfile::TempDir) -> Arc<LocalCredentialStore> {
+pub(crate) fn registry(directory: &tempfile::TempDir) -> Arc<LocalCredentialStore> {
     let auth = directory.path().join("auth");
     nessa_local_storage::create_directory(&auth).unwrap();
     let store = LocalCredentialStore::open(
@@ -86,7 +86,7 @@ fn registry(directory: &tempfile::TempDir) -> Arc<LocalCredentialStore> {
     Arc::new(store)
 }
 
-async fn call(
+pub(crate) async fn call(
     state: &ProductRouteState,
     session: &AuthenticatedSession,
     method: &str,
@@ -130,7 +130,7 @@ async fn session(
     (state, session)
 }
 
-fn code(answer: Result<Value, (String, Option<Value>)>) -> String {
+pub(crate) fn code(answer: Result<Value, (String, Option<Value>)>) -> String {
     answer.expect_err("refused").0
 }
 
@@ -213,23 +213,34 @@ async fn an_admin_changes_groups_and_every_rule_reaches_the_wire() {
         ),
         "group_root_fixed"
     );
-    assert_eq!(
-        code(
-            call(
-                &state,
-                &session,
-                "group.addMember",
-                json!({"revision": revision, "groupId": web, "membershipId": "membership"}),
-            )
-            .await
-        ),
-        "group_self_membership"
-    );
+    for method in ["group.addMember", "group.removeMember"] {
+        assert_eq!(
+            code(
+                call(
+                    &state,
+                    &session,
+                    method,
+                    json!({"revision": revision, "groupId": root, "membershipId": "reader-membership"})
+                )
+                .await
+            ),
+            "group_root_fixed",
+            "{method} on the root, which holds every person"
+        );
+    }
+    let joined = call(
+        &state,
+        &session,
+        "group.addMember",
+        json!({"revision": revision, "groupId": web, "membershipId": "membership"}),
+    )
+    .await
+    .expect("an admin puts themselves in a group");
     let added = call(
         &state,
         &session,
         "group.addMember",
-        json!({"revision": revision, "groupId": web, "membershipId": "reader-membership"}),
+        json!({"revision": joined["revision"], "groupId": web, "membershipId": "reader-membership"}),
     )
     .await
     .unwrap();
@@ -243,13 +254,16 @@ async fn an_admin_changes_groups_and_every_rule_reaches_the_wire() {
         .iter()
         .find(|group| group["id"] == web.as_str())
         .unwrap();
-    assert_eq!(web_view["memberCount"], 1);
+    assert_eq!(web_view["memberCount"], 2);
     let members = call(&state, &session, "group.members", json!({"groupId": web}))
         .await
         .unwrap();
     assert_eq!(
         members["members"],
-        json!([{"membershipId": "reader-membership", "principalId": "reader"}])
+        json!([
+            {"membershipId": "membership", "principalId": "principal"},
+            {"membershipId": "reader-membership", "principalId": "reader"}
+        ])
     );
     assert_eq!(
         code(
@@ -339,4 +353,73 @@ fn the_largest_answers_fit_one_frame() {
     ] {
         assert!(bytes < budget, "{bytes}");
     }
+}
+
+struct CountedAdmission(std::sync::atomic::AtomicUsize);
+
+impl nessa_auth::application::ports::AccessAdmission for CountedAdmission {
+    fn hold<'a>(
+        &'a self,
+        _: &'a nessa_auth::domain::CredentialId,
+    ) -> nessa_auth::application::ports::PortFuture<'a, nessa_auth::application::ports::AccessHold>
+    {
+        self.0.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        Box::pin(async { Err(nessa_auth::application::ports::AccessError::Unavailable) })
+    }
+}
+
+/// A share change is decided by the caller's memberships (the owner a team
+/// they are in), whatever its subject, so it holds the registry's admission
+/// before anything else: a membership change waits until it is written.
+#[tokio::test]
+async fn every_share_change_holds_the_registry_admission_first() {
+    let directory = tempfile::tempdir().unwrap();
+    let store = registry(&directory);
+    let admission = Arc::new(CountedAdmission(Default::default()));
+    let (state, authority) = fixture(MembershipRole::Admin);
+    *authority.snapshot.lock().unwrap() = super::super::socket::route_fixture::snapshot_with(
+        MembershipRole::Admin,
+        nessa_auth::domain::MembershipStatus::Active,
+        &["conversation.write"],
+    );
+    let state = state.with_groups(store, Vec::new(), admission.clone());
+    let signed_in = AuthenticateSession {
+        policy: state.policy.as_ref(),
+        verifier: state.verifier.as_ref(),
+        access: state.access.as_ref(),
+        clock: state.clock.as_ref(),
+    }
+    .execute(
+        &CredentialEvidence::new(b"secret".to_vec()).unwrap(),
+        state.audience(),
+    )
+    .await
+    .unwrap();
+    for (method, subject) in [
+        ("share.grant", json_subject("person", "reader")),
+        ("share.revoke", json_subject("person", "reader")),
+        ("share.grant", json_subject("group", "team")),
+    ] {
+        let mut params = serde_json::json!({
+            "requestId": "r",
+            "resource": {"kind": "conversation", "id": "c"},
+            "subject": subject,
+        });
+        if method == "share.grant" {
+            params["access"] = "read".into();
+        }
+        assert_eq!(
+            code(call(&state, &signed_in, method, params).await),
+            "share_store_unavailable"
+        );
+    }
+    assert_eq!(
+        admission.0.load(std::sync::atomic::Ordering::SeqCst),
+        3,
+        "a share change asked nothing of the registry's admission"
+    );
+}
+
+fn json_subject(kind: &str, id: &str) -> Value {
+    serde_json::json!({"kind": kind, "id": id})
 }

@@ -26,6 +26,7 @@ import { conversationImportAllowed } from "./architecture/conversation-boundary.
 import { importedPaths } from "./architecture/imported-paths.mjs"
 import { splitPanesBoundaryViolations } from "./architecture/split-panes-boundary.mjs"
 import { desktopVerticalViolations } from "./architecture/desktop-verticals.mjs"
+import { sampleBoundaryViolations } from "./architecture/sample-boundary.mjs"
 import { workspaceShellSplitViolations } from "./architecture/workspace-shell-split.mjs"
 import { teamsGatewayRuleViolations } from "./architecture/teams-gateway-rules.mjs"
 import {
@@ -35,6 +36,7 @@ import {
 } from "./architecture/rust-boundaries.mjs"
 import { withoutComments } from "./architecture/without-comments.mjs"
 import { tsconfigTextViolations } from "./nessa-ui-paths.mjs"
+import { logicalGatewayFailures } from "./architecture/logical-gateway.mjs"
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..")
 const src = join(root, "src")
@@ -267,6 +269,10 @@ for (const file of walk(src)) {
   }
 
   for (const violation of desktopVerticalViolations(path, imports)) {
+    fail(file, violation)
+  }
+
+  for (const violation of sampleBoundaryViolations(path, imports)) {
     fail(file, violation)
   }
 
@@ -522,6 +528,8 @@ for (const crate of readdirSync(join(root, "crates"))) {
     fail(file, violation)
   }
 }
+
+for (const failure of logicalGatewayFailures(root, rustSources)) failures.push(failure)
 
 if (failures.length > 0) {
   console.error("architecture check failed:\n")

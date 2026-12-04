@@ -381,6 +381,17 @@ function DecisionDetail({
           <p className="decisions-dialog-line">A newer question took its place.</p>
         </div>
       ) : null}
+      {outcome.state === "withdrawn" ? (
+        <div className="decisions-detail-banner" data-replaced="">
+          <p className="decisions-detail-banner-head">
+            <b>Not answered</b>
+            <span className="decisions-dialog-line">{clockTime(outcome.atMs)}</span>
+          </p>
+          <p className="decisions-dialog-line">
+            The person it was for can no longer use this chat.
+          </p>
+        </div>
+      ) : null}
       {outcome.state === "waiting" && !answering ? (
         <p className="decisions-dialog-line">Answer it in the chat.</p>
       ) : null}

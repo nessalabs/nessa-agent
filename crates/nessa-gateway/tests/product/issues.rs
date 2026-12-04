@@ -432,3 +432,25 @@ fn a_first_edit_from_an_empty_description_reads_as_the_fixture() {
     assert_eq!(page["entries"][0]["event"]["from"], "");
     assert_eq!(page, fixtures["IssueReadResult"]);
 }
+
+#[test]
+fn a_share_reaches_only_the_issue_methods_that_read_or_comment() {
+    use nessa_issues::application::SharedAction;
+    use nessa_protocol::product::generated::ProductMethod;
+    let shared: Vec<(&str, SharedAction)> = ProductMethod::ALL
+        .iter()
+        .map(|method| method.as_str())
+        .filter(|method| method.starts_with("issue."))
+        .filter_map(|method| shared_action(method).map(|action| (method, action)))
+        .collect();
+    assert_eq!(
+        shared,
+        vec![
+            ("issue.list", SharedAction::Read),
+            ("issue.read", SharedAction::Read),
+            ("issue.readText", SharedAction::Read),
+            ("issue.comment", SharedAction::Comment),
+            ("issue.subscribe", SharedAction::Read),
+        ]
+    );
+}

@@ -35,7 +35,13 @@ const built = teamTree([
 if (!built) throw new Error("no root team")
 const tree: TeamTree = built
 
-const person = (n: number): TeamPerson => ({ principalId: `p${n}`, name: `Person ${n}` })
+const person = (n: number): TeamPerson => ({
+  principalId: `p${n}`,
+  membershipId: `m${n}`,
+  name: `Person ${n}`,
+})
+const listed = (people: readonly TeamPerson[], complete = true) =>
+  ({ kind: "read", value: { people, complete } }) as const
 
 let host: HTMLDivElement
 let root: Root
@@ -94,6 +100,20 @@ describe("TeamsList", () => {
     expect(texts("[role=listitem] .teams-row-name")).toContain("Motion")
   })
 
+  it("shows why a new team was refused", () => {
+    render(
+      <TeamsList
+        tree={tree}
+        onOpen={() => {}}
+        onNewTeam={() => {}}
+        refusal="This organization has as many teams as it can hold."
+      />,
+    )
+    expect(document.querySelector(".teams-refusal")?.textContent).toBe(
+      "This organization has as many teams as it can hold.",
+    )
+  })
+
   it("says when no team matches", () => {
     render(<TeamsList tree={tree} onOpen={() => {}} />)
     type(document.querySelector("input"), "zzz")
@@ -120,13 +140,30 @@ describe("TeamPage", () => {
     <TeamPage
       tree={tree}
       teamId="brand"
-      people={Array.from({ length: 7 }, (_, at) => person(at + 1))}
+      people={listed(Array.from({ length: 7 }, (_, at) => person(at + 1)))}
       owned={[]}
+      everyone={{
+        kind: "read",
+        value: Array.from({ length: 9 }, (_, at) => person(at + 1)),
+      }}
       onOpenTeam={() => {}}
       onChange={() => Promise.resolve()}
       {...overrides}
     />
   )
+
+  it("tells a team's people it could not read them apart from a team with nobody", () => {
+    const retry = vi.fn()
+    render(page({ people: { kind: "reading" } }))
+    expect(document.body.textContent).not.toContain("Nobody yet")
+    render(page({ people: { kind: "failed", error: "no", retry } }))
+    expect(document.body.textContent).toContain("People couldn’t be read.")
+    expect(document.body.textContent).not.toContain("Nobody yet")
+    click(button("Try again"))
+    expect(retry).toHaveBeenCalledTimes(1)
+    render(page({ people: listed([]) }))
+    expect(document.body.textContent).toContain("Nobody yet")
+  })
 
   const menuItem = async (label: string) => {
     const trigger = button("Team actions")
@@ -204,14 +241,54 @@ describe("TeamPage", () => {
     expect(document.querySelectorAll(".teams-person")).toHaveLength(5)
   })
 
-  it("offers Remove only for people the host says can be removed", () => {
+  it("removes a person, and offers no Add or Remove on the team that holds everyone", async () => {
+    const changes: TeamChange[] = []
     render(
       page({
-        people: [{ ...person(1), removable: false }, person(2)],
-        onRemovePerson: () => {},
+        people: listed([person(1), person(2)]),
+        onChange: (change) => {
+          changes.push(change)
+          return Promise.resolve()
+        },
       }),
     )
-    expect(document.querySelectorAll(".teams-item .teams-text-button")).toHaveLength(1)
+    const removes = [...document.querySelectorAll(".teams-item .teams-text-button")]
+    expect(removes).toHaveLength(2)
+    await act(async () => (removes[1] as HTMLElement).click())
+    expect(changes).toEqual([{ kind: "remove", membershipId: "m2" }])
+    render(page({ teamId: "org", people: listed([person(1)]) }))
+    expect(document.body.textContent).not.toContain("Add people…")
+    expect(document.querySelectorAll(".teams-item .teams-text-button")).toHaveLength(0)
+  })
+
+  it("adds the people picked from those not yet in the team, in one go", async () => {
+    const changes: TeamChange[] = []
+    render(
+      page({
+        people: listed([person(1), person(2)]),
+        onChange: (change) => {
+          changes.push(change)
+          return Promise.resolve()
+        },
+      }),
+    )
+    click(button("Add people…"))
+    const boxes = [...document.querySelectorAll<HTMLInputElement>("input[type=checkbox]")]
+    expect(boxes).toHaveLength(7)
+    expect(button("Add").disabled).toBe(true)
+    click(boxes[0])
+    click(boxes[2])
+    await act(async () => button("Add").click())
+    expect(changes).toEqual([{ kind: "add", membershipIds: ["m3", "m5"] }])
+  })
+
+  it("says so in the sheet when everyone could not be read, and tries again", () => {
+    const retry = vi.fn()
+    render(page({ everyone: { kind: "failed", error: new Error("down"), retry } }))
+    click(button("Add people…"))
+    expect(document.body.textContent).toContain("People couldn’t be read.")
+    click(button("Try again"))
+    expect(retry).toHaveBeenCalledOnce()
   })
 
   it("renames from the menu and sends the new name", async () => {
@@ -360,13 +437,13 @@ describe("MoveOwnerDialog", () => {
   ]
 
   it("moves only to a different owner you are in", () => {
-    const onMove = vi.fn()
+    const onMove = vi.fn(() => new Promise<void>(() => {}))
     render(
       <MoveOwnerDialog
         workName="Atlas"
-        choices={choices}
-        sending={false}
+        choices={{ kind: "read", value: choices }}
         onMove={onMove}
+        onMoved={() => {}}
         onCancel={() => {}}
       />,
     )
@@ -376,6 +453,61 @@ describe("MoveOwnerDialog", () => {
     click(radios[1])
     click(button("Move to Engineering"))
     expect(onMove).toHaveBeenCalledWith({ kind: "group", id: "eng" })
+  })
+
+  it("says the owners could not be read and reads them again, with Cancel still there", () => {
+    const retry = vi.fn()
+    const cancel = vi.fn()
+    render(
+      <MoveOwnerDialog
+        workName="Atlas"
+        choices={{ kind: "failed", error: "no", retry }}
+        onMove={() => Promise.resolve()}
+        onMoved={() => {}}
+        onCancel={cancel}
+      />,
+    )
+    expect(document.body.textContent).toContain("Who it can move to couldn’t be read.")
+    expect(button("Move").disabled).toBe(true)
+    click(button("Try again"))
+    expect(retry).toHaveBeenCalledTimes(1)
+    click(button("Cancel"))
+    expect(cancel).toHaveBeenCalledTimes(1)
+  })
+
+  it("stays open with the reason when the move is refused, and closes only when it lands", async () => {
+    let settle: { ok: () => void; no: (error: unknown) => void } | undefined
+    const moved = vi.fn()
+    render(
+      <MoveOwnerDialog
+        workName="Atlas"
+        choices={{ kind: "read", value: choices }}
+        refusal={(error) => `refused: ${String(error)}`}
+        onMove={() =>
+          new Promise<void>((ok, no) => {
+            settle = { ok, no }
+          })
+        }
+        onMoved={moved}
+        onCancel={() => {}}
+      />,
+    )
+    click([...document.querySelectorAll<HTMLButtonElement>("[role=radio]")][1])
+    click(button("Move to Engineering"))
+    expect(button("Cancel").disabled).toBe(true)
+    const radios = [...document.querySelectorAll<HTMLButtonElement>("[role=radio]")]
+    click(radios[0])
+    expect(radios[1]?.getAttribute("aria-checked")).toBe("true")
+    await act(async () => settle?.no("holds-issues"))
+    expect(moved).not.toHaveBeenCalled()
+    expect(document.querySelector("[role=dialog] .teams-refusal")?.textContent).toBe(
+      "refused: holds-issues",
+    )
+    expect(button("Cancel").disabled).toBe(false)
+    click(button("Move to Engineering"))
+    expect(document.querySelector("[role=dialog] .teams-refusal")?.textContent).toBe("")
+    await act(async () => settle?.ok())
+    expect(moved).toHaveBeenCalledTimes(1)
   })
 })
 
@@ -435,13 +567,53 @@ describe("ProjectAccess", () => {
     { owner: { kind: "group", id: "eng" }, name: "Engineering", people: 9 },
   ]
 
+  it("says the people could not be read, and reads them again, instead of listing nobody", () => {
+    const retry = vi.fn()
+    render(
+      <ProjectAccess
+        projectName="Atlas"
+        choices={choices}
+        people={{ kind: "failed", error: "no", retry }}
+        onMove={() => Promise.resolve()}
+      />,
+    )
+    expect(document.body.textContent).toContain("Who can use it couldn’t be read.")
+    expect(document.body.textContent).not.toContain("0 people")
+    click(button("Try again"))
+    expect(retry).toHaveBeenCalledTimes(1)
+  })
+
+  it("counts everyone who reaches the owner when the gateway listed only the first", () => {
+    render(
+      <ProjectAccess
+        projectName="Atlas"
+        choices={[
+          {
+            owner: { kind: "group", id: "everyone" },
+            name: "Everyone",
+            people: 300,
+            current: true,
+          },
+        ]}
+        people={listed(
+          Array.from({ length: 128 }, (_, at) => person(at + 1)),
+          false,
+        )}
+        onMove={() => Promise.resolve()}
+      />,
+    )
+    expect(document.body.textContent).toContain("300 people")
+    expect(document.body.textContent).toContain("Show the first 128")
+    expect(document.body.textContent).toContain("172 more aren’t listed here.")
+  })
+
   it("shows the current owner and says when a move fails", async () => {
     let refuse: () => void = () => {}
     render(
       <ProjectAccess
         projectName="Atlas"
         choices={choices}
-        people={[person(1)]}
+        people={listed([person(1)])}
         onMove={() =>
           new Promise<void>((_, reject) => {
             refuse = () => reject(new Error("no"))
@@ -455,31 +627,8 @@ describe("ProjectAccess", () => {
     click(button("Move to Engineering"))
     expect(button("Cancel").disabled).toBe(true)
     await act(async () => refuse())
-    expect(document.querySelector("[role=dialog]")).toBeNull()
-    expect(document.querySelector(".teams-refusal")?.textContent).toBe(
+    expect(document.querySelector("[role=dialog] .teams-refusal")?.textContent).toBe(
       "That didn't go through. Try again.",
     )
-  })
-})
-
-describe("MoveOwnerDialog while sending", () => {
-  it("holds the picked owner until the answer", () => {
-    const picks: string[] = []
-    render(
-      <MoveOwnerDialog
-        workName="Atlas"
-        choices={[
-          { owner: { kind: "group", id: "design" }, name: "Design", current: true },
-          { owner: { kind: "group", id: "eng" }, name: "Engineering" },
-        ]}
-        sending
-        onMove={(owner) => picks.push(owner.id)}
-        onCancel={() => {}}
-      />,
-    )
-    const radios = [...document.querySelectorAll<HTMLButtonElement>("[role=radio]")]
-    click(radios[1])
-    expect(radios[0]?.getAttribute("aria-checked")).toBe("true")
-    expect(picks).toEqual([])
   })
 })

@@ -7,10 +7,14 @@
 //! written from the Rust the rules replaced (ADR 803 step 3) and pin that
 //! behaviour now that the Rust is gone.
 use super::*;
-use crate::application::{AccessAction, OwnerAccess, PairedAccess, PairedParty, PairedRefusal};
+use crate::application::{
+    AccessAction, AgentBilling, AgentBillings, OwnerAccess, PairedAccess, PairedParty,
+    PairedRefusal,
+};
 use crate::domain::{
     Conversation, ConversationDeletion, ConversationRefusal, Setting, SettingLevel,
 };
+use nessa_auth::application::resource_shares::ShareRole;
 use nessa_auth::domain::{
     Action, Grant, MembershipRole, OrganizationId, PrincipalId, Resource, ResourceId,
 };
@@ -266,6 +270,7 @@ fn the_checked_in_bundle_validates_and_names_every_action() {
                 app_namespace: &nessa_auth::domain::AppNamespace::DEFAULT,
             },
             AccessAction::ChannelUse | AccessAction::ChannelSettings => AccessResource::Channel {
+                id: None,
                 owner: &nessa_auth::domain::Owner::person(org.clone(), owner.clone()),
             },
             AccessAction::WorkspaceRead | AccessAction::WorkspaceControl => {
@@ -764,6 +769,7 @@ fn owner_channels_are_the_owners_own_and_nobody_elses() {
         (
             AccessAction::ChannelUse,
             AccessResource::Channel {
+                id: None,
                 owner: &nessa_auth::domain::Owner::person(org.clone(), owner.clone()),
             },
             "owner.channel_use",
@@ -771,6 +777,7 @@ fn owner_channels_are_the_owners_own_and_nobody_elses() {
         (
             AccessAction::ChannelSettings,
             AccessResource::Channel {
+                id: None,
                 owner: &nessa_auth::domain::Owner::person(org.clone(), owner.clone()),
             },
             "owner.channel_settings",
@@ -1349,6 +1356,7 @@ fn drive_text_only_answers_its_truth_table() {
                             attachments,
                             files,
                             receipt_operation,
+                            grantee: None,
                         },
                         ..Paired::default()
                     },
@@ -1369,6 +1377,7 @@ fn drive_text_only_answers_its_truth_table() {
                             attachments,
                             files,
                             receipt_operation,
+                            grantee: None,
                         },
                         ..Paired::default()
                     },
@@ -2351,20 +2360,24 @@ fn content_is_allowed_only_to_its_person_owner_and_never_to_a_group_yet() {
                 owner,
                 app_namespace: &AppNamespace::DEFAULT,
             },
-            AccessResource::Channel { owner },
+            AccessResource::Channel { id: None, owner },
             AccessResource::Conversation {
+                id: None,
                 owner,
                 app_namespace: &AppNamespace::DEFAULT,
                 deleted: false,
                 created_by: None,
                 asked_of: None,
+                agent: None,
             },
             AccessResource::Conversation {
+                id: None,
                 owner,
                 app_namespace: &AppNamespace::DEFAULT,
                 deleted: true,
                 created_by: None,
                 asked_of: None,
+                agent: None,
             },
         ];
         let mine = owner.organization() == &home && owner.subject().as_person() == Some(&me);
@@ -2428,6 +2441,13 @@ impl nessa_auth::application::group_admin::GroupClosureReader for Closures {
                 groups: vec![GroupId::new("root").unwrap(), GroupId::new("team").unwrap()],
             }),
             "broken" => Err(AccessError::Unavailable),
+            "kai" | "ana" | "gone-later" => {
+                Ok(nessa_auth::application::group_admin::GroupClosure {
+                    revision: 1,
+                    groups: Vec::new(),
+                })
+            }
+            "gone" => Err(AccessError::InactiveMembership),
             _ => Err(AccessError::Denied),
         }
     }
@@ -2458,11 +2478,13 @@ fn a_groups_work_is_reached_through_its_members_closure_read_now() {
             },
             action,
             resource: AccessResource::Conversation {
+                id: None,
                 owner,
                 app_namespace: &AppNamespace::DEFAULT,
                 deleted: false,
                 created_by: None,
                 asked_of: None,
+                agent: None,
             },
             held: None,
             request: RequestShape::default(),
@@ -2521,11 +2543,13 @@ fn a_groups_work_is_reached_through_its_members_closure_read_now() {
             },
             action: AccessAction::ReviewNotice,
             resource: AccessResource::Conversation {
+                id: None,
                 owner,
                 app_namespace: &AppNamespace::DEFAULT,
                 deleted: false,
                 created_by: None,
                 asked_of: None,
+                agent: None,
             },
             held: None,
             request: RequestShape::default(),
@@ -2547,11 +2571,13 @@ fn a_groups_work_is_reached_through_its_members_closure_read_now() {
             },
             action: AccessAction::AskAnswer,
             resource: AccessResource::Conversation {
+                id: None,
                 owner,
                 app_namespace: &AppNamespace::DEFAULT,
                 deleted: false,
                 created_by: None,
                 asked_of,
+                agent: None,
             },
             held: None,
             request: RequestShape::default(),
@@ -2564,4 +2590,591 @@ fn a_groups_work_is_reached_through_its_members_closure_read_now() {
     assert!(!allowed(&answer("stranger", &team, Some("stranger"))));
     assert!(allowed(&answer("broken", &mine, None)));
     assert!(!allowed(&answer("owner", &mine, Some("owner"))));
+}
+
+/// The share rows that reach a resource, as the grants store answers them,
+/// or a store that cannot be read.
+struct Rows(Result<Vec<ShareRow>, nessa_auth::application::ports::AccessError>);
+
+impl ShareRows for Rows {
+    fn reaching(
+        &self,
+        _: &OrganizationId,
+        _: nessa_auth::application::resource_shares::SharedResource<'_>,
+    ) -> Result<Vec<ShareRow>, nessa_auth::application::ports::AccessError> {
+        self.0.clone()
+    }
+}
+
+fn row(
+    subject: nessa_auth::domain::OwnerRef,
+    role: ShareRole,
+    ends_at_ms: Option<u64>,
+) -> ShareRow {
+    ShareRow {
+        subject,
+        role,
+        ends_at_ms,
+    }
+}
+
+fn shared(rows: Vec<ShareRow>) -> CedarConversationAccessPolicy {
+    policy()
+        .with_groups(std::sync::Arc::new(Closures))
+        .with_shares(std::sync::Arc::new(Rows(Ok(rows))))
+}
+
+const LATER: u64 = 32_503_680_000_000;
+
+/// Enterprise phase 8: a share lets the person or team it names read the
+/// conversation and its outputs, until it ends or the conversation is
+/// deleted, and nothing past reading. The rule is `share.read`.
+#[test]
+fn a_share_lets_its_subject_read_until_it_ends_and_nothing_more() {
+    use nessa_auth::domain::{GroupId, OwnerRef};
+    let kai = OwnerRef::Person(principal("kai"));
+    let team = OwnerRef::Group(GroupId::new("team").unwrap());
+    let live = conversation("org", "boss", false);
+    for (rows, who, reads) in [
+        (vec![row(kai.clone(), ShareRole::Read, None)], "kai", true),
+        (
+            vec![row(kai.clone(), ShareRole::Read, Some(LATER))],
+            "kai",
+            true,
+        ),
+        (
+            vec![row(kai.clone(), ShareRole::Read, Some(1))],
+            "kai",
+            false,
+        ),
+        (vec![row(kai.clone(), ShareRole::Read, None)], "ana", false),
+        (
+            vec![row(team.clone(), ShareRole::Comment, None)],
+            "owner",
+            true,
+        ),
+        (vec![row(team.clone(), ShareRole::Use, None)], "kai", false),
+        (
+            vec![
+                row(kai.clone(), ShareRole::Read, Some(1)),
+                row(team.clone(), ShareRole::Read, None),
+            ],
+            "owner",
+            true,
+        ),
+        (Vec::new(), "kai", false),
+    ] {
+        let policy = shared(rows.clone());
+        for action in [AccessAction::Read, AccessAction::ArtifactRead] {
+            let decision = person(&policy, action, &live, "org", who);
+            assert_eq!(
+                allowed_by(&decision).map(<[String]>::to_vec),
+                reads.then(|| vec!["share.read".to_owned()]),
+                "{who} {action:?} with {rows:?}"
+            );
+        }
+        for action in AccessAction::ALL {
+            if matches!(action, AccessAction::Read | AccessAction::ArtifactRead) {
+                continue;
+            }
+            assert!(
+                allowed_by(&person(&policy, action, &live, "org", who))
+                    .is_none_or(|by| !by.contains(&"share.read".to_owned())),
+                "{who} {action:?} with {rows:?}"
+            );
+        }
+        assert!(!allowed(&person(
+            &policy,
+            AccessAction::Act,
+            &live,
+            "org",
+            who
+        )));
+        assert!(!allowed(&person(
+            &policy,
+            AccessAction::ShareGrant,
+            &live,
+            "org",
+            who
+        )));
+    }
+    let policy = shared(vec![row(kai.clone(), ShareRole::Read, None)]);
+    assert!(!allowed(&person(
+        &policy,
+        AccessAction::Read,
+        &conversation("org", "boss", true),
+        "org",
+        "kai"
+    )));
+    assert!(!allowed(&person(
+        &policy,
+        AccessAction::Read,
+        &live,
+        "elsewhere",
+        "kai"
+    )));
+}
+
+/// The rows are read only after the owner rules refuse a person's read of
+/// one resource named by its id: an owner, an action no share gives, and an
+/// ask with no id never read them, so a store that cannot be read refuses
+/// only the reads it would have decided.
+#[test]
+fn share_rows_are_read_only_for_a_persons_read_of_one_resource() {
+    use nessa_auth::domain::AppNamespace;
+    let policy = policy().with_shares(std::sync::Arc::new(Rows(Err(
+        nessa_auth::application::ports::AccessError::Unavailable,
+    ))));
+    let live = conversation("org", "boss", false);
+    assert_eq!(
+        person(&policy, AccessAction::Read, &live, "org", "kai"),
+        AccessDecision::Deny(AccessDenial::Unavailable)
+    );
+    assert!(allowed(&person(
+        &policy,
+        AccessAction::Read,
+        &live,
+        "org",
+        "boss"
+    )));
+    assert_eq!(
+        person(&policy, AccessAction::Act, &live, "org", "kai"),
+        AccessDecision::Deny(AccessDenial::NotPermitted)
+    );
+    let (org, kai) = (organization("org"), principal("kai"));
+    let owner = nessa_auth::domain::Owner::person(org.clone(), principal("boss"));
+    let decision = policy.evaluate(&AccessAsk {
+        subject: AccessSubject::Person {
+            organization: &org,
+            principal: &kai,
+            app_namespace: &AppNamespace::DEFAULT,
+        },
+        action: AccessAction::Read,
+        resource: AccessResource::Conversation {
+            id: None,
+            owner: &owner,
+            app_namespace: &AppNamespace::DEFAULT,
+            deleted: false,
+            created_by: None,
+            asked_of: None,
+            agent: None,
+        },
+        held: None,
+        request: RequestShape::default(),
+        target: None,
+    });
+    assert_eq!(decision, AccessDecision::Deny(AccessDenial::NotPermitted));
+}
+
+/// Only who owns a chat or project shares it or manages its shares; a
+/// person it is shared with does neither. A deleted chat takes no new
+/// share.
+#[test]
+fn only_the_owner_grants_and_manages_shares() {
+    use nessa_auth::domain::OwnerRef;
+    let policy = shared(vec![row(
+        OwnerRef::Person(principal("kai")),
+        ShareRole::Use,
+        None,
+    )]);
+    let live = conversation("org", "boss", false);
+    let deleted = conversation("org", "boss", true);
+    let kai = OwnerRef::Person(principal("kai"));
+    let ask = |action, conversation: &Conversation, who: &str, grantee: Option<&OwnerRef>| {
+        let (org, who) = (organization("org"), principal(who));
+        policy.evaluate(&AccessAsk {
+            request: RequestShape {
+                grantee,
+                ..RequestShape::default()
+            },
+            ..AccessAsk::person(action, conversation, &org, &who)
+        })
+    };
+    for (action, rule, grantee) in [
+        (AccessAction::ShareGrant, "owner.share_grant", Some(&kai)),
+        (AccessAction::ShareManage, "owner.share_manage", None),
+    ] {
+        assert_eq!(
+            allowed_by(&ask(action, &live, "boss", grantee)),
+            Some(&[rule.to_owned()][..])
+        );
+        assert!(!allowed(&ask(action, &live, "kai", grantee)));
+        assert_eq!(
+            allowed(&ask(action, &deleted, "boss", grantee)),
+            action == AccessAction::ShareManage,
+            "a deleted chat takes no new share, and its owner still removes old ones"
+        );
+    }
+    let boss = OwnerRef::Person(principal("boss"));
+    assert!(
+        !allowed(&ask(AccessAction::ShareGrant, &live, "boss", Some(&boss))),
+        "an owner grants no share to themselves"
+    );
+    assert!(
+        !allowed(&ask(AccessAction::ShareGrant, &live, "boss", None)),
+        "a grant that names no one is refused"
+    );
+    assert!(
+        allowed(&ask(
+            AccessAction::ShareGrant,
+            &live,
+            "boss",
+            Some(&OwnerRef::Group(
+                nessa_auth::domain::GroupId::new("team").unwrap()
+            ))
+        )),
+        "an owner shares with a team"
+    );
+}
+
+/// Kai's closure: in `team` or in no group.
+struct KaiInTeam(bool);
+
+impl nessa_auth::application::group_admin::GroupClosureReader for KaiInTeam {
+    fn closure(
+        &self,
+        _: &OrganizationId,
+        _: &PrincipalId,
+    ) -> Result<
+        nessa_auth::application::group_admin::GroupClosure,
+        nessa_auth::application::ports::AccessError,
+    > {
+        let groups = if self.0 {
+            vec![nessa_auth::domain::GroupId::new("team").unwrap()]
+        } else {
+            Vec::new()
+        };
+        Ok(nessa_auth::application::group_admin::GroupClosure {
+            revision: 1,
+            groups,
+        })
+    }
+}
+
+/// `ResourceShare.tla`'s `Truth`, asked of the checked-in Cedar policy in
+/// every state of the two rows the model follows (one naming Kai, one naming
+/// a team), whether Kai is in the team, whether the chat is deleted, whether
+/// the chat's agent runs on an API key, and what is asked: Kai reads while a
+/// row naming Kai, or a team Kai is in, has not ended; comments while such a
+/// row gives comment or use; drives while such a row gives use and the agent
+/// runs on an API key; and nothing a share gives lets Kai act as the owner.
+#[test]
+fn every_share_state_answers_as_resource_share_tla_says() {
+    use nessa_auth::domain::{GroupId, OwnerRef};
+    #[derive(Clone, Copy, Debug)]
+    enum End {
+        Never,
+        Past,
+        Later,
+    }
+    let roles = [
+        None,
+        Some(ShareRole::Read),
+        Some(ShareRole::Comment),
+        Some(ShareRole::Use),
+    ];
+    let ends = [End::Never, End::Past, End::Later];
+    let at = |end: End| match end {
+        End::Never => None,
+        End::Past => Some(1),
+        End::Later => Some(LATER),
+    };
+    let gives = |role: Option<ShareRole>, want: &str| match (role, want) {
+        (None, _) => false,
+        (Some(_), "read") => true,
+        (Some(ShareRole::Comment | ShareRole::Use), "comment") => true,
+        (Some(ShareRole::Use), "drive") => true,
+        _ => false,
+    };
+    let mut asked = 0;
+    for kai_role in roles {
+        for kai_end in ends {
+            for team_role in roles {
+                for team_end in ends {
+                    for in_team in [false, true] {
+                        for deleted in [false, true] {
+                            for api_key in [false, true] {
+                                let mut rows = Vec::new();
+                                if let Some(role) = kai_role {
+                                    rows.push(row(
+                                        OwnerRef::Person(principal("kai")),
+                                        role,
+                                        at(kai_end),
+                                    ));
+                                }
+                                if let Some(role) = team_role {
+                                    rows.push(row(
+                                        OwnerRef::Group(GroupId::new("team").unwrap()),
+                                        role,
+                                        at(team_end),
+                                    ));
+                                }
+                                let policy = policy()
+                                    .with_groups(std::sync::Arc::new(KaiInTeam(in_team)))
+                                    .with_shares(std::sync::Arc::new(Rows(Ok(rows.clone()))))
+                                    .with_billings(std::sync::Arc::new(Billed(api_key)));
+                                let live =
+                                    |role: Option<ShareRole>, end: End, holds: bool, want: &str| {
+                                        gives(role, want) && holds && !matches!(end, End::Past)
+                                    };
+                                let truth = |want: &str| {
+                                    !deleted
+                                        && (want == "read" || want == "comment" || api_key)
+                                        && (live(kai_role, kai_end, true, want)
+                                            || live(team_role, team_end, in_team, want))
+                                };
+                                let chat = conversation("org", "boss", deleted);
+                                for (action, want) in [
+                                    (AccessAction::Read, "read"),
+                                    (AccessAction::ArtifactRead, "read"),
+                                    (AccessAction::Comment, "comment"),
+                                    (AccessAction::Drive, "drive"),
+                                ] {
+                                    asked += 1;
+                                    assert_eq!(
+                                        allowed(&person(&policy, action, &chat, "org", "kai")),
+                                        truth(want),
+                                        "{action:?} {rows:?} in_team={in_team} deleted={deleted} api_key={api_key}"
+                                    );
+                                }
+                                for action in [
+                                    AccessAction::Act,
+                                    AccessAction::ShareGrant,
+                                    AccessAction::ShareManage,
+                                    AccessAction::Erase,
+                                ] {
+                                    asked += 1;
+                                    assert!(
+                                        !allowed(&person(&policy, action, &chat, "org", "kai")),
+                                        "{action:?} {rows:?}"
+                                    );
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    assert_eq!(asked, 12 * 12 * 2 * 2 * 2 * 8);
+}
+
+/// A use share drives nothing when what the agent runs on cannot be read,
+/// or when no reader of it is bound.
+#[test]
+fn a_use_share_drives_nothing_when_the_agent_billing_is_unknown() {
+    let rows = vec![row(
+        nessa_auth::domain::OwnerRef::Person(principal("kai")),
+        ShareRole::Use,
+        None,
+    )];
+    let chat = conversation("org", "boss", false);
+    let unbound = policy()
+        .with_groups(std::sync::Arc::new(KaiInTeam(false)))
+        .with_shares(std::sync::Arc::new(Rows(Ok(rows.clone()))));
+    assert!(!allowed(&person(
+        &unbound,
+        AccessAction::Drive,
+        &chat,
+        "org",
+        "kai"
+    )));
+    assert!(allowed(&person(
+        &unbound,
+        AccessAction::Comment,
+        &chat,
+        "org",
+        "kai"
+    )));
+    let failing = policy()
+        .with_groups(std::sync::Arc::new(KaiInTeam(false)))
+        .with_shares(std::sync::Arc::new(Rows(Ok(rows))))
+        .with_billings(std::sync::Arc::new(BillingUnreadable));
+    assert!(matches!(
+        person(&failing, AccessAction::Drive, &chat, "org", "kai"),
+        AccessDecision::Deny(AccessDenial::Unavailable)
+    ));
+}
+
+struct Billed(bool);
+
+impl AgentBillings for Billed {
+    fn billing(
+        &self,
+        _: Option<&ConversationId>,
+        _: AgentId,
+    ) -> Result<AgentBilling, nessa_auth::application::ports::AccessError> {
+        Ok(if self.0 {
+            AgentBilling::ApiKey
+        } else {
+            AgentBilling::Subscription
+        })
+    }
+}
+
+struct BillingUnreadable;
+
+impl AgentBillings for BillingUnreadable {
+    fn billing(
+        &self,
+        _: Option<&ConversationId>,
+        _: AgentId,
+    ) -> Result<AgentBilling, nessa_auth::application::ports::AccessError> {
+        Err(nessa_auth::application::ports::AccessError::Unavailable)
+    }
+}
+
+/// A shared turn's question is answered by the person it was asked of, and
+/// only while a use share on an API key still lets them use the chat; the
+/// owner does not answer it, and the person answers no question asked of
+/// someone else.
+#[test]
+fn a_shared_turns_question_is_answered_only_by_its_person() {
+    let rows = vec![row(
+        nessa_auth::domain::OwnerRef::Person(principal("kai")),
+        ShareRole::Use,
+        None,
+    )];
+    let chat = conversation("org", "boss", false);
+    let shared = |api_key| {
+        policy()
+            .with_groups(std::sync::Arc::new(KaiInTeam(false)))
+            .with_shares(std::sync::Arc::new(Rows(Ok(rows.clone()))))
+            .with_billings(std::sync::Arc::new(Billed(api_key)))
+    };
+    let answers = |policy: &CedarConversationAccessPolicy, who: &str, asked_of: &str| {
+        let (org, who) = (organization("org"), principal(who));
+        let mut ask = AccessAsk::person(AccessAction::AskAnswer, &chat, &org, &who);
+        ask.resource = AccessResource::asked(&chat, Some(asked_of));
+        allowed(&policy.evaluate(&ask))
+    };
+    assert!(answers(&shared(true), "kai", "kai"));
+    assert!(!answers(&shared(false), "kai", "kai"));
+    assert!(!answers(&shared(true), "boss", "kai"));
+    assert!(!answers(&shared(true), "kai", "boss"));
+    assert!(answers(&shared(true), "boss", "boss"));
+}
+
+/// A caller that opens a chat as its owner for the person a share admitted
+/// answers as that person: every ask routed through [`OwnerAccess::ask_is_for`]
+/// (lists, the question card, answers) sees their questions and not the owner's.
+#[test]
+fn an_owner_opened_caller_for_a_shared_person_answers_as_that_person() {
+    let rows = vec![row(
+        nessa_auth::domain::OwnerRef::Person(principal("kai")),
+        ShareRole::Use,
+        None,
+    )];
+    let chat = conversation("org", "boss", false);
+    let policy = policy()
+        .with_groups(std::sync::Arc::new(KaiInTeam(false)))
+        .with_shares(std::sync::Arc::new(Rows(Ok(rows))))
+        .with_billings(std::sync::Arc::new(Billed(true)));
+    let access = OwnerAccess::new(&policy);
+    let opened = |person: Option<&str>| crate::application::ConversationCaller {
+        organization_id: organization("org"),
+        principal_id: principal("boss"),
+        surface_id: "panel".into(),
+        action_id: "request".into(),
+        person: person.map(principal),
+    };
+    assert!(access
+        .ask_is_for(&chat, Some("kai"), &opened(Some("kai")))
+        .unwrap());
+    assert!(!access
+        .ask_is_for(&chat, Some("boss"), &opened(Some("kai")))
+        .unwrap());
+    assert!(!access
+        .ask_is_for(&chat, Some("kai"), &opened(None))
+        .unwrap());
+    assert!(access
+        .ask_is_for(&chat, Some("boss"), &opened(None))
+        .unwrap());
+}
+
+/// A share reaches only an active member: someone whose membership ended
+/// holds no share, not even one naming them directly, so the per-call check
+/// and the settle pass both refuse them.
+#[test]
+fn a_share_reaches_no_one_whose_membership_ended() {
+    use nessa_auth::domain::OwnerRef;
+    let live = conversation("org", "boss", false);
+    for (who, reaches) in [("gone-later", true), ("gone", false)] {
+        let policy = shared(vec![row(
+            OwnerRef::Person(principal(who)),
+            ShareRole::Read,
+            None,
+        )]);
+        assert_eq!(
+            allowed(&person(&policy, AccessAction::Read, &live, "org", who)),
+            reaches,
+            "{who}"
+        );
+    }
+}
+
+/// A turn a share started calls Nessa's own turn tools on its person's
+/// share (`share.turn_tools`), never on the name the chat was opened in: a
+/// use share on an API key lets it, a read share, a subscription or an owner
+/// turn's flag does not, and the tools only an owner's turn may call stay so.
+#[test]
+fn a_shared_turns_tools_are_decided_by_its_persons_share() {
+    let chat = conversation("org", "boss", false);
+    let shared = |role, api_key| {
+        policy()
+            .with_groups(std::sync::Arc::new(KaiInTeam(false)))
+            .with_shares(std::sync::Arc::new(Rows(Ok(vec![row(
+                nessa_auth::domain::OwnerRef::Person(principal("kai")),
+                role,
+                None,
+            )]))))
+            .with_billings(std::sync::Arc::new(Billed(api_key)))
+    };
+    let (org, kai) = (organization("org"), principal("kai"));
+    let calls = |policy: &CedarConversationAccessPolicy, action, owner_initiated| {
+        allowed(&policy.evaluate(&AccessAsk {
+            subject: AccessSubject::AgentTurn {
+                organization: &org,
+                principal: &kai,
+                owner_initiated,
+                conversation: "turn-chat",
+            },
+            action,
+            resource: AccessResource::of(&chat),
+            held: None,
+            request: RequestShape::default(),
+            target: None,
+        }))
+    };
+    for action in [
+        AccessAction::ReadTurns,
+        AccessAction::AskOwner,
+        AccessAction::PublishFile,
+        AccessAction::ChangesRead,
+        AccessAction::ChangesGuideWrite,
+        AccessAction::PlanWrite,
+    ] {
+        assert!(
+            calls(&shared(ShareRole::Use, true), action, false),
+            "{action:?}"
+        );
+        assert!(
+            !calls(&shared(ShareRole::Use, false), action, false),
+            "{action:?}"
+        );
+        assert!(
+            !calls(&shared(ShareRole::Comment, true), action, false),
+            "{action:?}"
+        );
+        assert!(
+            !calls(&shared(ShareRole::Use, true), action, true),
+            "{action:?}"
+        );
+    }
+    for action in [AccessAction::AgentTools, AccessAction::RequestAccess] {
+        assert!(
+            !calls(&shared(ShareRole::Use, true), action, false),
+            "{action:?}"
+        );
+    }
 }

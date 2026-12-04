@@ -73,6 +73,7 @@ fn caller() -> ConversationCaller {
         principal_id: PrincipalId::new("person").unwrap(),
         surface_id: "panel".into(),
         action_id: "first".into(),
+        person: None,
     }
 }
 

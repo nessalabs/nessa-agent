@@ -36,6 +36,7 @@ fn caller_on(request: &str, surface: &str) -> ConversationCaller {
         principal_id: PrincipalId::new("person").unwrap(),
         surface_id: surface.into(),
         action_id: request.into(),
+        person: None,
     }
 }
 fn caller(request: &str) -> ConversationCaller {

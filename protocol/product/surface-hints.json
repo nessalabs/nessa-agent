@@ -35,6 +35,10 @@
     "readOnly": false,
     "destructive": true
   },
+  "share.grant": { "readOnly": false, "destructive": false },
+  "share.revoke": { "readOnly": false, "destructive": true },
+  "share.list": { "readOnly": true, "destructive": false },
+  "share.received": { "readOnly": true, "destructive": false },
   "group.list": {
     "readOnly": true,
     "destructive": false
@@ -461,6 +465,14 @@
   },
   "owner.transfer": {
     "readOnly": false,
+    "destructive": false
+  },
+  "owner.choices": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "owner.people": {
+    "readOnly": true,
     "destructive": false
   },
   "channel.list": {

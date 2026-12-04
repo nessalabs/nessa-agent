@@ -706,6 +706,26 @@ impl ConversationService {
             .map(|channel| Some(channel.owner().clone()))
     }
 
+    /// # Errors
+    /// `ChannelNotFound` when there is no such channel; `Unavailable` or
+    /// `Storage` when it could not be read.
+    pub async fn channel_owner(&self, id: &ChannelId) -> Result<Option<Owner>, ConversationError> {
+        if id.is_default() {
+            return Ok(None);
+        }
+        let store = self
+            .channel_store()
+            .ok_or(ConversationError::ChannelNotFound)?;
+        let found = store
+            .get(id)
+            .await?
+            .ok_or(ConversationError::ChannelNotFound)?;
+        if found.id() != id {
+            return Err(ConversationError::Unavailable);
+        }
+        Ok(Some(found.owner().clone()))
+    }
+
     /// Authorize a saved channel's runtime settings using current stored
     /// owner facts. The synthetic default channel uses global settings.
     pub async fn authorize_channel_settings(
@@ -810,6 +830,7 @@ impl ConversationService {
             caller,
             AccessAction::ChannelSettings,
             AccessResource::Channel {
+                id: None,
                 owner: &caller.owner(),
             },
         )?;
@@ -908,6 +929,7 @@ impl ConversationService {
                 caller,
                 AccessAction::ChannelSettings,
                 AccessResource::Channel {
+                    id: None,
                     owner: &caller.owner(),
                 },
             )?;
@@ -1052,6 +1074,7 @@ impl ConversationService {
             caller,
             action,
             AccessResource::Channel {
+                id: None,
                 owner: found.owner(),
             },
         ) {

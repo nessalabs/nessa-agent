@@ -69,20 +69,24 @@
  * them; with none, those tabs are pending and the hook rows rest.
  */
 export { openSettings, SettingsHost, useSettingsOpening } from "./ui/settings-view"
-export { McpServersProvider } from "./ui/integrations-tab"
-export { LinkedDevicesProvider } from "./ui/linked-devices-tab"
-export { GatewayRegistryProvider } from "./ui/gateways-tab"
-export { GithubProvider } from "./ui/github-row"
-export { VoiceKeyProvider } from "./ui/voice-key-row"
-export { NativeHooksProvider } from "./ui/native-hooks-rows"
-export { DecisionSettingsProvider, useAutoPickWords } from "./ui/decision-settings-rows"
+export {
+  DecisionSettingsProvider,
+  GatewayRegistryProvider,
+  GithubProvider,
+  LinkedDevicesProvider,
+  McpServersProvider,
+  NativeHooksProvider,
+  PermissionRulesProvider,
+  TerminalResumeProvider,
+  useAutoPickWords,
+  useGatewayRegistry,
+  VoiceKeyProvider,
+} from "./ui/settings-wiring"
 export {
   decisionSettingsGateway,
   type DecisionSettingsClient,
   type DecisionSettingsGateway,
 } from "./adapters/decision-settings-gateway"
-export { PermissionRulesProvider } from "./ui/permission-rule-rows"
-export { TerminalResumeProvider } from "./ui/terminal-resume-rows"
 export {
   terminalResumeGateway,
   type TerminalResumeClient,

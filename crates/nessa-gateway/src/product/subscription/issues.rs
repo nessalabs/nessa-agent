@@ -2,7 +2,7 @@ use super::delivery::{Deadline, Outgoing, Owed, SubscriptionDeliveries};
 use super::target::{Run, Target, DELIVERY_TIMEOUT};
 use crate::product::{
     issue_source::{source_view, sync_status},
-    issues::{cursor_from, fit, project_allowed, wire_card, wire_cursor, BUDGET},
+    issues::{cursor_from, fit, project_allowed, wire_card, wire_cursor, BoardAccess, BUDGET},
     socket::{admit_now, failure, success},
     state::note_limit,
 };
@@ -240,34 +240,37 @@ fn stop_code(stop: &Stop) -> String {
 }
 
 impl Feed {
-    async fn admitted(&self, request: &str) -> Result<AuthenticatedSession, Stop> {
+    async fn admitted(&self, request: &str) -> Result<(AuthenticatedSession, BoardAccess), Stop> {
         let current = admit_now(&self.state, &self.session, product_method::ISSUE_SUBSCRIBE)
             .await
             .map_err(|code| Stop::Refused(code.to_owned()))?;
-        match super::super::issues::board_allowed(&self.service, &current, &self.owner) {
-            Ok(true) => {}
-            Ok(false) => {
-                return Err(Stop::Refused(
-                    IssueErrorCode::IssueNotPermitted.as_str().to_owned(),
-                ))
-            }
+        let refused = || Stop::Refused(IssueErrorCode::IssueNotPermitted.as_str().to_owned());
+        let access = match super::super::issues::board_access(
+            &self.service,
+            &current,
+            &self.owner,
+            product_method::ISSUE_SUBSCRIBE,
+        ) {
+            Ok(Some(access)) => access,
+            Ok(None) => return Err(refused()),
             Err(_) => return Err(Stop::SourceClosed),
-        }
-        let Some(project) = &self.project else {
-            return Ok(current);
         };
-        match project_allowed(&self.state, &current, request, &self.owner, project).await {
-            Ok(true) => Ok(current),
-            Ok(false) => Err(Stop::Refused(
-                IssueErrorCode::IssueNotPermitted.as_str().to_owned(),
-            )),
+        let Some(project) = &self.project else {
+            return match access {
+                BoardAccess::Owner => Ok((current, access)),
+                BoardAccess::Shared(_) => Err(refused()),
+            };
+        };
+        match project_allowed(&self.state, &current, request, &self.owner, access, project).await {
+            Ok(true) => Ok((current, access)),
+            Ok(false) => Err(refused()),
             Err(_) => Err(Stop::SourceClosed),
         }
     }
 
     async fn allowed(
         &self,
-        current: &AuthenticatedSession,
+        (current, access): &(AuthenticatedSession, BoardAccess),
         request: &str,
         project: &ProjectId,
         seen: &mut Allowed,
@@ -281,7 +284,7 @@ impl Feed {
         if let Some(known) = seen.get(project) {
             return Ok(*known);
         }
-        let known = project_allowed(&self.state, current, request, &self.owner, project)
+        let known = project_allowed(&self.state, current, request, &self.owner, *access, project)
             .await
             .map_err(|_| Stop::SourceClosed)?;
         seen.insert(project.clone(), known);
@@ -394,7 +397,9 @@ impl Feed {
         else {
             return Ok(());
         };
-        self.admitted(request).await?;
+        if self.admitted(request).await?.1 != BoardAccess::Owner {
+            return Ok(());
+        }
         let Ok(view) = sources.view(self.owner.clone(), project.clone()).await else {
             return Ok(());
         };
@@ -429,7 +434,10 @@ impl Feed {
             self.github_position = head;
             return Ok(());
         }
-        self.admitted(request).await?;
+        if self.admitted(request).await?.1 != BoardAccess::Owner {
+            self.github_position = head;
+            return Ok(());
+        }
         for issue in changed {
             let frame = IssueGithubChanged {
                 subscription_id: self.id.clone(),
@@ -553,7 +561,7 @@ impl Feed {
 
     async fn parent_project(
         &self,
-        current: &AuthenticatedSession,
+        current: &(AuthenticatedSession, BoardAccess),
         request: &str,
         parent: &IssueId,
         seen: &mut Allowed,

@@ -159,7 +159,7 @@ The current composition also supplies GitHub, Boat, vault and voice-key settings
 
 - [Keep a local window preference](window-preferences.md)
 
-- [Keep the reader position when a transcript grows](transcript-scroll.md)
+- [Draw only the turns near the screen and keep the reader's place](transcript-scroll.md)
 
 ## Newer placement and access tasks
 

@@ -274,6 +274,7 @@ pub(super) fn decode(value: &str) -> Result<BackgroundRecord, BackgroundTaskErro
                     .map_err(|_| BackgroundTaskError::Storage)?,
                 surface_id: record.surface,
                 action_id: record.action,
+                person: None,
             },
             workspace: record.workspace,
         },

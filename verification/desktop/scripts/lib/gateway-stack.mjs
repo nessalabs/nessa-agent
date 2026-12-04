@@ -20,13 +20,16 @@ import { appVault } from "./vault.mjs"
  */
 import { DatabaseSync } from "node:sqlite"
 import {
+  cpSync,
   mkdirSync,
+  mkdtempSync,
   readdirSync,
   readFileSync,
   realpathSync,
   rmSync,
   writeFileSync,
 } from "node:fs"
+import { tmpdir } from "node:os"
 import { isAbsolute, join, sep } from "node:path"
 import { setTimeout as sleep } from "node:timers/promises"
 
@@ -47,6 +50,7 @@ import {
   reportSecondaryCleanup,
   sanitizeEvidence,
 } from "./cli.mjs"
+import { precompressAssets } from "../../../../scripts/desktop/precompress-web.mjs"
 import { buildWindow, freePort, startDevServer, startPreview } from "./server.mjs"
 import { readWithReviews } from "../../../../scripts/conversation-smoke/reviews.mjs"
 
@@ -160,12 +164,18 @@ export function scriptedLaunch(
  * `scenario`, it runs that file. With `evidence`, the run's logs are written
  * there. With `others`, agents besides `options.agent`, each is configured
  * as the scripted agent too, speaking its own profile, so a conversation can
- * be switched to it. `executable` selects an explicit test-only gateway wrapper. `web` builds the desktop window first, at the prod stage the packaged runtime ships, and has the gateway serve it at its own address (`nessa server --web`). `limits`, `native` and `webhooks` are the gateway config's sections (`startLocalGateway`); `environment` is more of the gateway's environment, and `servers` more stored MCP servers beside `mcptest`. `options.mode` `prod` previews a production build; the default is a
+ * be switched to it. `executable` selects an explicit test-only gateway wrapper. `web` builds the desktop window first, at the prod stage the packaged runtime ships, and has the gateway serve it at its own address (`nessa server --web`), its assets precompressed as a runtime's are; a directory path serves that already built window instead. `limits`, `native` and `webhooks` are the gateway config's sections (`startLocalGateway`); `environment` is more of the gateway's environment, and `servers` more stored MCP servers beside `mcptest`. `options.mode` `prod` previews a production build; the default is a
  * dev server. Resolves with `{ url, mode, close, client, gateway, timings,
  * token }`: `url` the desktop page, `token()` the owner token, `close()`
  * stops all three. A gateway that does not start is "could not run", with
  * its last output on stderr.
  */
+function copyBuiltWindow(built) {
+  const copy = mkdtempSync(join(tmpdir(), "nessa-desktop-built-"))
+  cpSync(built, copy, { recursive: true })
+  return copy
+}
+
 export async function startGatewayStack(
   options,
   instance,
@@ -235,9 +245,13 @@ export async function startGatewayStack(
   )
   const timings = {}
   let started = Date.now()
-  const webDirectory = web
-    ? await buildWindow(options, { NESSA_STAGE: "prod", VITE_NESSA_STAGE: "prod" })
-    : null
+  const webDirectory =
+    typeof web === "string"
+      ? copyBuiltWindow(web)
+      : web
+        ? await buildWindow(options, { NESSA_STAGE: "prod", VITE_NESSA_STAGE: "prod" })
+        : null
+  if (webDirectory) await precompressAssets(join(webDirectory, "assets"))
   if (webDirectory) timings.webBuildMs = Date.now() - started
   const removeWeb = () =>
     webDirectory && rmSync(webDirectory, { recursive: true, force: true })

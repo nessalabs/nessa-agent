@@ -21,7 +21,7 @@ import { HeldFilesProvider } from "../../../../src/conversation"
 import { ClockProvider, monotonicElapsed } from "../../../../src/clock"
 import { createDesktopDependencies } from "../../../../src/desktop/dependencies"
 import { makeDesktopStore } from "../../../../src/desktop/store"
-import { InstalledAppsProvider } from "../../../../src/desktop/installed-apps/ui/installed-apps-tab"
+import { InstalledAppsProvider } from "../../../../src/desktop/installed-apps/ui/installed-apps-context"
 import { DesktopIconFamilyProvider } from "../../../../src/desktop/ui/icons"
 import { DesktopWindow } from "../../../../src/desktop/ui/desktop-window"
 import { WidgetRegistryProvider } from "../../../../src/desktop/widgets"
@@ -389,6 +389,8 @@ const client = Object.assign(gateway.client, {
   voice: {} as VoiceApi,
   vault: {} as import("@nessa/client").VaultApi,
   devices: {} as import("@nessa/client").DevicesApi,
+  // Settings › Teams is not opened here.
+  groups: {} as import("@nessa/client").GroupApi,
   attachments,
   agents: {} as AgentsApi,
 })

@@ -217,11 +217,13 @@ impl CatalogueEntryAdmission<'_> {
                 AccessAction::CatalogueEntry
             },
             resource: AccessResource::Conversation {
+                id: None,
                 owner: self.owner,
                 app_namespace: &entry.app_namespace,
                 deleted: entry.deleted,
                 created_by: None,
                 asked_of: None,
+                agent: None,
             },
             held: entry.held,
             request: RequestShape::default(),

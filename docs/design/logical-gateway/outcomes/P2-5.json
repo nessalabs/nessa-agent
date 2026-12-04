@@ -1,0 +1,34 @@
+[
+  {
+    "id": "S1b",
+    "item": "`token_usage` / `UsageLedger` inside S1",
+    "sites": [
+      "crates/nessa-conversation/src/application/ports.rs",
+      "crates/nessa-conversation/src/infrastructure/store/usage_ledger.rs",
+      "crates/nessa-conversation/src/application/service/usage_ledger.rs"
+    ],
+    "parts": [
+      {
+        "outcome": "port",
+        "ports": ["UsageLedger"],
+        "phase": "P2-5"
+      }
+    ],
+    "text": "Port `UsageLedger` in its own scope, P2-5",
+    "note": "Contracts 3, 12, 19: the model-usage ledger is its own scope with **no leader fence**. Only the egress proxy writes it, one row per upstream model request, idempotent on (conversation, turn, proxy request id); late usage (after turn end or an epoch change) is kept. Each row carries org, owning team, initiator, payer account (team key or the org fallback fixed at turn start) and cost, so P3.3's usage view and limits read it without a new store. Budget permits are the only version-checked write. P2-3 moves the trait to its own file and leaves it unchanged; P2-5 owns it from then. The settlement-then-row repair stays until P2-5 makes the egress row the authority."
+  },
+  {
+    "id": "A26",
+    "item": "MCP authorization refresh `slots` / `flights` (single flight) **[new]**",
+    "sites": ["crates/nessa-mcp-authorization/src/application/owner.rs"],
+    "parts": [
+      {
+        "outcome": "port",
+        "ports": ["SecretStore"],
+        "phase": "P2-5"
+      }
+    ],
+    "text": "Port `SecretStore` CAS refresh, P2-5",
+    "note": "Contract 13. Profile / org scope: team/org-owned connectors only in team chats."
+  }
+]

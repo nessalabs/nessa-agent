@@ -1,0 +1,7 @@
+{
+  "note": "What each page loads before it runs (scripts/bundle-budget.mjs): gzip bytes of its scripts and stylesheets, and how many files. Measured 2026-12-04 at 666582/64572 in 13 files (desktop) and 612258/43403 in 10 (panel); about 2% headroom on bytes. Raise only in the change that needs it, saying why.",
+  "pages": {
+    "desktop.html": { "js": 680000, "css": 66000, "files": 13 },
+    "index.html": { "js": 625000, "css": 45000, "files": 10 }
+  }
+}

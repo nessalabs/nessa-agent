@@ -84,10 +84,12 @@ pub use issues::{
 mod mcp_apps;
 pub mod mcp_servers;
 mod native;
+mod owners;
 mod pairing;
 mod peers;
 pub mod preview;
 mod reply_style;
+mod shares;
 mod terminal;
 mod voice;
 

@@ -49,6 +49,18 @@ impl ConversationSummaries for HeldReplySummary {
         self.store.auto_picks_waiting()
     }
 
+    fn asks_waiting(
+        &self,
+    ) -> ConversationFuture<
+        '_,
+        Vec<(
+            nessa_protocol::conversation::domain::ConversationId,
+            nessa_auth::domain::PrincipalId,
+        )>,
+    > {
+        self.store.asks_waiting()
+    }
+
     fn pause_auto_pick(
         &self,
         id: &ConversationId,

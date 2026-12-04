@@ -580,9 +580,6 @@ impl continuation::Continuation {
                     .ok_or_else(|| corrupt("input precedes session open"))?;
                 let steering = SteeringPosition::saved(record)?;
                 validate_target_prefix(snapshot, positions, histories, steering, true)?;
-                if snapshot.invocations.len() >= SessionSnapshot::MAX_INVOCATIONS {
-                    return Err(corrupt("too many retained invocations"));
-                }
                 if positions.contains_key(&record.request.execution_id) {
                     return Err(corrupt("execution identity was accepted twice"));
                 }
@@ -1135,7 +1132,7 @@ impl continuation::Continuation {
                 let snapshot = candidate
                     .as_mut()
                     .ok_or_else(|| corrupt("plan record precedes session open"))?;
-                super::plans::admit_saved(snapshot, record)?;
+                super::plans::admit_saved(snapshot, |turn| positions.contains_key(turn), record)?;
                 undo.push(ChangeUndo::Plan(snapshot.plan.replace(record.clone())));
             }
         }

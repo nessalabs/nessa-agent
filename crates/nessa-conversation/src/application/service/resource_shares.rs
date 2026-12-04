@@ -1,0 +1,258 @@
+use super::{
+    AccessAction, AccessAsk, AccessDecision, AccessDenial, AccessResource, AccessSubject,
+    ConversationCaller, ConversationError, ConversationService,
+};
+use crate::application::metadata_target::load_conversation;
+use crate::application::RequestShape;
+use crate::application::{
+    ReceivedCursor, ResourceShare, ResourceShareChange, ResourceShareTransition, ResourceShares,
+    ShareAnswer, ShareAsk, SharedTarget, MAX_RECEIVED_PAGE,
+};
+use crate::domain::ChannelId;
+use nessa_auth::application::resource_shares::SharedKind;
+use nessa_auth::domain::{AppNamespace, OwnerRef};
+use nessa_protocol::conversation::domain::ConversationId;
+use std::future::Future;
+use std::sync::Arc;
+
+impl ConversationService {
+    pub fn bind_resource_shares(&self, shares: Arc<dyn ResourceShares>) {
+        let _ = self.inner.resource_shares.set(shares);
+    }
+
+    pub fn bind_issue_shares(&self, issues: Arc<dyn crate::application::IssueShareAdmission>) {
+        let _ = self.inner.issue_shares.set(issues);
+    }
+
+    fn resource_shares(&self) -> Result<&Arc<dyn ResourceShares>, ConversationError> {
+        self.inner
+            .resource_shares
+            .get()
+            .ok_or(ConversationError::Metadata)
+    }
+
+    async fn admit_share(
+        &self,
+        caller: &ConversationCaller,
+        action: AccessAction,
+        kind: SharedKind,
+        id: &str,
+        grantee: Option<&OwnerRef>,
+    ) -> Result<(), ConversationError> {
+        let request = RequestShape {
+            grantee,
+            ..RequestShape::default()
+        };
+        match kind {
+            SharedKind::Conversation => {
+                let id = ConversationId::new(id).map_err(|_| ConversationError::NotFound)?;
+                let conversation = load_conversation(self.inner.metadata.as_ref(), &id)
+                    .await?
+                    .ok_or(ConversationError::NotFound)?;
+                self.access().admit_asking(
+                    action,
+                    &conversation,
+                    &caller.organization_id,
+                    &caller.principal_id,
+                    request,
+                )?;
+                Ok(())
+            }
+            SharedKind::Channel => {
+                let id = ChannelId::new(id).map_err(|_| ConversationError::NotFound)?;
+                let store = self.channel_store().ok_or(ConversationError::NotFound)?;
+                let channel = store
+                    .get(&id)
+                    .await?
+                    .filter(|channel| channel.owner().organization() == &caller.organization_id)
+                    .ok_or(ConversationError::NotFound)?;
+                let ask = AccessAsk {
+                    subject: AccessSubject::Person {
+                        organization: &caller.organization_id,
+                        principal: &caller.principal_id,
+                        app_namespace: &AppNamespace::DEFAULT,
+                    },
+                    action,
+                    resource: AccessResource::Channel {
+                        id: Some(&id),
+                        owner: channel.owner(),
+                    },
+                    held: None,
+                    request,
+                    target: None,
+                };
+                match self.inner.access_policy.evaluate(&ask) {
+                    AccessDecision::Allow { .. } => Ok(()),
+                    AccessDecision::Deny(AccessDenial::Unavailable) => {
+                        Err(ConversationError::Metadata)
+                    }
+                    AccessDecision::Deny(_) => Err(ConversationError::NotFound),
+                }
+            }
+            SharedKind::Issue => {
+                let issues = self
+                    .inner
+                    .issue_shares
+                    .get()
+                    .ok_or(ConversationError::NotFound)?;
+                issues
+                    .admit_issue_share(&caller.organization_id, &caller.principal_id, id, grantee)
+                    .await
+            }
+        }
+    }
+
+    /// Changes one share for `caller`, in this order: the caller may grant
+    /// or manage the resource; a request already made answers its stored
+    /// receipt; only then is a new change checked (`subject_eligible` says
+    /// a grant's subject is an active person or a live team) and written.
+    /// Cedar decides who may grant to whom: the grant's subject is in its
+    /// request (`context.request.grantee`). Every check that holds
+    /// only for a new change comes after the replay, so a retry answers what
+    /// the first request did whatever changed since.
+    pub async fn share_change(
+        &self,
+        caller: &ConversationCaller,
+        ask: ShareAsk,
+        at_ms: u64,
+        subject_eligible: impl Future<Output = Result<bool, ConversationError>>,
+    ) -> Result<ShareAnswer, ConversationError> {
+        caller.actor()?;
+        let granting = matches!(ask.transition, ResourceShareTransition::Grant { .. });
+        let action = if granting {
+            AccessAction::ShareGrant
+        } else {
+            AccessAction::ShareManage
+        };
+        let _steady = self.owners_steady().await;
+        let grantee = granting.then_some(&ask.subject);
+        self.admit_share(caller, action, ask.kind, &ask.id, grantee)
+            .await?;
+        let target = SharedTarget {
+            organization: caller.organization_id.clone(),
+            kind: ask.kind,
+            id: ask.id,
+        };
+        let shares = self.resource_shares()?;
+        if let Some(receipt) = shares
+            .replayed(&target, &caller.principal_id, &caller.action_id)
+            .await?
+        {
+            return Ok(ShareAnswer::Done(receipt));
+        }
+        if granting && !subject_eligible.await? {
+            return Ok(ShareAnswer::SubjectNotFound);
+        }
+        // The write side waits out every shared call being checked, and
+        // every turn the write ends is stopped before the next check reads.
+        let _writing = Arc::clone(&self.inner.share_guard).write_owned().await;
+        let receipt = shares
+            .change_share(ResourceShareChange {
+                target,
+                subject: ask.subject,
+                transition: ask.transition,
+                expected_revision: ask.expected_revision,
+                initiator: caller.principal_id.clone(),
+                request: caller.action_id.clone(),
+                at_ms,
+            })
+            .await?;
+        if receipt.applied {
+            self.stop_unshared_turns(true).await;
+        }
+        drop(_writing);
+        self.shared_turns_changed();
+        Ok(ShareAnswer::Done(receipt))
+    }
+
+    pub async fn shares_on(
+        &self,
+        caller: &ConversationCaller,
+        kind: SharedKind,
+        id: String,
+    ) -> Result<Vec<ResourceShare>, ConversationError> {
+        self.admit_share(caller, AccessAction::ShareManage, kind, &id, None)
+            .await?;
+        let target = SharedTarget {
+            organization: caller.organization_id.clone(),
+            kind,
+            id,
+        };
+        self.resource_shares()?.shares_of(&target).await
+    }
+
+    /// # Errors
+    /// `Unavailable` or `Storage` when it could not be read.
+    pub async fn shared_owner(
+        &self,
+        target: &SharedTarget,
+    ) -> Result<Option<nessa_auth::domain::Owner>, ConversationError> {
+        let owner = match target.kind {
+            SharedKind::Conversation => {
+                let Ok(id) = ConversationId::new(&target.id) else {
+                    return Ok(None);
+                };
+                load_conversation(self.inner.metadata.as_ref(), &id)
+                    .await?
+                    .map(|conversation| conversation.owner().clone())
+            }
+            SharedKind::Channel => {
+                let Ok(id) = ChannelId::new(&target.id) else {
+                    return Ok(None);
+                };
+                match self.channel_store() {
+                    Some(store) => store.get(&id).await?.map(|channel| channel.owner().clone()),
+                    None => None,
+                }
+            }
+            SharedKind::Issue => match self.inner.issue_shares.get() {
+                Some(issues) => issues.issue_owner(&target.organization, &target.id).await?,
+                None => None,
+            },
+        };
+        Ok(owner.filter(|owner| owner.organization() == &target.organization))
+    }
+
+    /// Whether `principal` is an active person of `organization` now. With
+    /// no membership registry bound there is no one to share with.
+    ///
+    /// # Errors
+    /// `Unavailable` when the registry could not be read.
+    pub fn share_subject_active(
+        &self,
+        organization: &nessa_auth::domain::OrganizationId,
+        principal: &nessa_auth::domain::PrincipalId,
+    ) -> Result<bool, ConversationError> {
+        let Some(groups) = self.inner.group_closure.get() else {
+            return Ok(false);
+        };
+        match groups.closure(organization, principal) {
+            Ok(_) => Ok(true),
+            Err(
+                nessa_auth::application::ports::AccessError::Denied
+                | nessa_auth::application::ports::AccessError::InactiveMembership,
+            ) => Ok(false),
+            Err(_) => Err(ConversationError::Unavailable),
+        }
+    }
+
+    pub async fn shares_received(
+        &self,
+        caller: &ConversationCaller,
+        after: Option<ReceivedCursor>,
+    ) -> Result<Vec<ResourceShare>, ConversationError> {
+        let subjects = self
+            .reached_owners(caller, caller.owner())?
+            .into_iter()
+            .map(|owner| owner.subject().clone())
+            .collect::<Vec<OwnerRef>>();
+        self.resource_shares()?
+            .shared_with(
+                &caller.organization_id,
+                &subjects,
+                after.as_ref(),
+                MAX_RECEIVED_PAGE,
+            )
+            .await
+    }
+}

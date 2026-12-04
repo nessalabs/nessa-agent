@@ -74,6 +74,14 @@ export interface Channel {
    * under that root and does not list it.
    */
   readonly twinOf?: { readonly gateway: string; readonly channel: string }
+  /** Who owns it, as its gateway says: a person or a team (group). */
+  readonly owner?: ChannelOwner
+}
+
+/** A person (their principal id) or a team (its group id), as the gateway names them. */
+export interface ChannelOwner {
+  readonly kind: "person" | "group"
+  readonly id: string
 }
 
 export interface ChannelPlace {

@@ -1,28 +1,24 @@
 import { strict as assert } from "node:assert"
-import { readFileSync } from "node:fs"
-import { join } from "node:path"
 import { test } from "node:test"
-import { fileURLToPath } from "node:url"
 import { DEMO, DEMO_KINDS } from "../../../../scripts/mcp-test-server/scenarios/demo.mjs"
 import {
   DEMO_AGENTS,
   DEMO_SIZES,
   DemoRefusal,
   PASTE_EVERY,
-  TURN_CAP,
   demoCounts,
   demoPlan,
   demoSpec,
 } from "./demo-plan.mjs"
 
-const root = fileURLToPath(new URL("../../../../", import.meta.url))
-
-test("the turn cap is the SDK's retained-invocation limit", () => {
-  const storage = readFileSync(
-    join(root, "crates/nessa-sdk/src/application/agent_execution/sessions/storage.rs"),
-    "utf8",
+test("the long chat has no turn limit: the huge demo runs past a thousand turns", () => {
+  assert.ok(DEMO_SIZES.huge.longTurns > 1024)
+  assert.equal(demoSpec({ size: "huge" }).longTurns, DEMO_SIZES.huge.longTurns)
+  assert.equal(demoSpec({ longTurns: 100000 }).longTurns, 100000)
+  assert.equal(
+    demoPlan(demoSpec({ size: "small", longTurns: 1025 })).long.prompts.length,
+    1025,
   )
-  assert.match(storage, new RegExp(`pub const MAX_INVOCATIONS: usize = ${TURN_CAP};`))
 })
 
 const grid = []
@@ -118,14 +114,13 @@ test("numbers outside their range, unknown names and agents are refused", () => 
   refused({ agents: [] }, "agents")
   refused({ agents: ["claude", "claude"] }, "agents")
   refused({ agents: ["opencode"] }, "agents")
-  refused({ longTurns: TURN_CAP + 1 }, "longTurns")
   refused({ longTurns: -1 }, "longTurns")
+  refused({ longTurns: 1.5 }, "longTurns")
   refused({ projects: 65 }, "projects")
   refused({ chats: 201 }, "chats")
   refused({ chatTurns: 0 }, "chatTurns")
   refused({ loose: 1.5 }, "loose")
   refused({ widgets: 3 }, "widgets")
-  assert.equal(demoSpec({ longTurns: TURN_CAP }).longTurns, TURN_CAP)
   assert.equal(demoPlan(demoSpec({ longTurns: 0 })).long, null)
   assert.deepEqual(demoSpec({ chats: 5 }).chats, [5, 5])
 })

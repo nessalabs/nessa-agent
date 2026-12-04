@@ -13,7 +13,8 @@ import type {
 } from "../adapters/linked-devices-gateway"
 import type { Outcome, ReadValue } from "../model/linked-devices"
 import type { TunnelChange, TunnelRead } from "../model/tunnel"
-import { LinkedDevicesProvider, LinkedDevicesTab } from "./linked-devices-tab"
+import { LinkedDevicesTab } from "./linked-devices-tab"
+import { LinkedDevicesProvider } from "./settings-wiring"
 
 let root: Root
 let host: HTMLDivElement

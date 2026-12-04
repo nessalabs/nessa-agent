@@ -31,6 +31,7 @@ use super::{
     blank_text, ConversationCaller, ConversationError, ConversationService, LiveConversation,
     Reach, SubmissionMode, SubmitFailure, Writer,
 };
+use crate::application::load_conversation;
 use crate::application::{
     admit_app_question, error_code, message_skips_review, AppQuestion, UnreviewedMessage,
 };
@@ -290,7 +291,10 @@ impl ConversationService {
     ) -> Result<(), ConversationError> {
         let _admission = self.admit().await?;
         caller.actor()?;
-        self.check_view_access(&id, &caller).await?;
+        let record = load_conversation(self.inner.metadata.as_ref(), &id)
+            .await?
+            .ok_or(ConversationError::NotFound)?;
+        self.access().admit(&record, &caller)?;
         let by = person(&super::answerer(&caller));
         // The conversation's apps, open or not: a release before the
         // conversation is open, or while it opens, is kept all the same.

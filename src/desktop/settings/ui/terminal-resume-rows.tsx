@@ -1,13 +1,5 @@
 import { Input } from "@nessa-ui/react/input"
-import {
-  createContext,
-  useContext,
-  useEffect,
-  useId,
-  useRef,
-  useState,
-  type ReactNode,
-} from "react"
+import { useContext, useEffect, useId, useRef, useState } from "react"
 import type {
   TerminalResumeRule,
   TerminalResumeSettings,
@@ -24,6 +16,7 @@ import {
   type RuleDraft,
 } from "../model/terminal-resume"
 import { Choice, Group, ItemRow, RowAction, Toggle } from "./settings-controls"
+import { TerminalResumeContext } from "./settings-wiring"
 
 /**
  * Settings › Terminal › Resume: whether programs in terminals come back
@@ -37,21 +30,6 @@ import { Choice, Group, ItemRow, RowAction, Toggle } from "./settings-controls"
  * kept   ◀── read / forget ─────── gateway (one file per terminal)
  * ```
  */
-const TerminalResumeContext = createContext<TerminalResumeGateway | undefined>(undefined)
-
-export function TerminalResumeProvider({
-  gateway,
-  children,
-}: {
-  gateway: TerminalResumeGateway | undefined
-  children: ReactNode
-}) {
-  return (
-    <TerminalResumeContext.Provider value={gateway}>
-      {children}
-    </TerminalResumeContext.Provider>
-  )
-}
 
 type Phase =
   | { readonly kind: "reading" }

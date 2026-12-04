@@ -6,11 +6,10 @@ use crate::application::agent_execution::executions::{
 };
 use crate::application::agent_execution::sessions::{
     ArtifactName, ArtifactRecord, CurrentLease, HandoffId, HandoffRecord, HostMark,
-    LeaseRecord as SavedLeaseRecord, NoteId, NoteRecord, NoteText, PlanSteps, QueueHistoryRecord,
-    SessionSnapshot,
+    LeaseRecord as SavedLeaseRecord, NoteId, NoteRecord, NoteText, PlanSteps,
 };
 use crate::domain::agent_execution::{
-    executions::{AgentSource, ExecutionId, GrantInitiator, QueueOrderChange},
+    executions::{AgentSource, ExecutionId, GrantInitiator, QueueOrderChange, SharedInitiator},
     leases::LeaseId,
     permissions::PermissionOption,
     prompts::{
@@ -102,6 +101,7 @@ pub(super) enum Shape {
     Initiation,
     Initiator,
     Grant,
+    Shared,
     Agent,
     Event,
     Update,
@@ -161,6 +161,7 @@ impl Shape {
             | Self::Initiation
             | Self::Initiator
             | Self::Grant
+            | Self::Shared
             | Self::Agent => KEY_BYTES,
             Self::GroupCheckpoint | Self::SaveIdentity | Self::FixedBytes(_) | Self::Number => 0,
             _ => LARGE_STRING,
@@ -279,9 +280,11 @@ impl Shape {
             (Initiation, "initiator") => Initiator,
             (Initiation, "tools") => Text(KEY_BYTES),
             (Initiator, "Grant") => Grant,
+            (Initiator, "Shared") => Shared,
             (Initiator, "Agent") => Agent,
             (Grant, "grant") => Text(GrantInitiator::MAX_GRANT_BYTES),
             (Grant, "policy_revision") => Number,
+            (Shared, "person") => Text(SharedInitiator::MAX_PERSON_BYTES),
             (Agent, "conversation") => Text(AgentSource::MAX_CONVERSATION_BYTES),
             (Agent, "execution") => Text(ExecutionId::MAX_BYTES),
             (_, "projection") => FinalizedComponents,
@@ -435,7 +438,8 @@ impl Shape {
             AuthenticationError => key == "diagnostic",
             FailedAcknowledgement => matches!(key, "audit" | "storage"),
             Initiation => matches!(key, "initiator" | "tools"),
-            Initiator => matches!(key, "Grant" | "Agent"),
+            Initiator => matches!(key, "Grant" | "Shared" | "Agent"),
+            Shared => key == "person",
             Grant => matches!(key, "grant" | "policy_revision"),
             Agent => matches!(key, "conversation" | "execution"),
             StorageError => matches!(
@@ -478,15 +482,18 @@ impl Shape {
             _ => Self::Generic,
         }
     }
+    /// The most elements a collection in this role may hold. A conversation's
+    /// turns and its queue facts have no count of their own: they grow with
+    /// the conversation for as long as it goes on, so decoding them allocates
+    /// in proportion to the record's own bytes, and validation checks the
+    /// queue facts against the turns they follow
+    /// ([`QueueHistoryRecord::maximum_entries`](crate::application::agent_execution::sessions::QueueHistoryRecord::maximum_entries)).
     pub(super) fn array_limit(self) -> usize {
         match self {
             Self::FixedBytes(length) => length,
             Self::Number | Self::GroupCheckpoint | Self::SaveIdentity => 0,
-            Self::Invocations => SessionSnapshot::MAX_INVOCATIONS,
+            Self::Invocations | Self::QueueHistory => usize::MAX,
             Self::Events => MAX_RETAINED_OUTPUT_EVENTS,
-            Self::QueueHistory => {
-                QueueHistoryRecord::maximum_entries(SessionSnapshot::MAX_INVOCATIONS)
-            }
             Self::SemanticChanges => 262_144 + 16 * 1024,
             Self::Hooks => 128,
             Self::LeaseRecords => CurrentLease::MAX_RECORDS,
