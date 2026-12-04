@@ -71,3 +71,38 @@ async fn a_schema_from_another_version_is_refused() {
         })
     ));
 }
+
+#[test]
+fn the_postgres_registry_keeps_the_contract() {
+    let Some(url) = std::env::var("NESSA_POSTGRES_URL").ok() else {
+        return;
+    };
+    let pool = Pool::new(&url, PoolOptions::default()).unwrap();
+    let schemas = fresh("registry");
+    let registry = nessa_postgres::PostgresRegistry::open(
+        pool,
+        &schemas.deployment,
+        Duration::from_millis(50),
+    )
+    .unwrap();
+    nessa_deployment::application::contract_tests::registry_contract(&registry, &registry);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_registry_answers_from_inside_an_async_caller() {
+    let Some(url) = std::env::var("NESSA_POSTGRES_URL").ok() else {
+        return;
+    };
+    let pool = Pool::new(&url, PoolOptions::default()).unwrap();
+    let schemas = fresh("registry-async");
+    let registry =
+        nessa_postgres::PostgresRegistry::open(pool, &schemas.deployment, Duration::from_secs(1))
+            .unwrap();
+    use nessa_deployment::application::RegistryStore;
+    registry
+        .raise(nessa_deployment::Epoch::new(1).unwrap())
+        .unwrap();
+    let scope = nessa_deployment::application::RegistryScope::new("credentials");
+    assert_eq!(registry.load(&scope).unwrap(), None);
+    drop(registry);
+}
