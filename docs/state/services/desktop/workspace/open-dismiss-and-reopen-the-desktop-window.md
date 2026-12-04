@@ -6,7 +6,7 @@ status: "implemented"
 summary: "Opening the desktop shows its native window and restores its local
   workspace view."
 parent: "desktop-workspace"
-sourceRevision: "583cac80c858d099628e69e4597826fa0336efe8"
+sourceRevision: "4f04451fff0ba263cb308b53d5d0b4407b934672"
 sources:
   - "src-tauri/src/desktop_window.rs"
   - "src-tauri/tests/dictation_close_acceptance/native.rs"
@@ -45,9 +45,9 @@ work:
       desktop
     anchor: { diagram: 1, node: Preparing }
 modelCheck:
-  sourceRevision: "583cac80c858d099628e69e4597826fa0336efe8"
+  sourceRevision: "4f04451fff0ba263cb308b53d5d0b4407b934672"
   checker: tlc-1.7.4
-  date: 2026-12-04T19:21:00.724Z
+  date: 2026-12-04T19:24:19.764Z
   config: tla/services/desktop/workspace/open-dismiss-and-reopen-the-desktop-window.cfg
   modelDigest: f2125464c23359c1c5381c01d12a3b453da363045c11540539bfd42d08c8b428
   states: 308
@@ -248,6 +248,8 @@ This describes the test host, not product Close. The worker sequences the
 test, but the queued action gains authority only on the main thread. `State`
 and `Gate` retain authority over the document and Close flight. The
 installation owns held replies, WebKit handlers, and the navigation proxy.
+The fixture supplies the same route and handler identity to the embedded
+scripts, the native bridge, and the separate observation probes.
 
 ```mermaid
 stateDiagram-v2
