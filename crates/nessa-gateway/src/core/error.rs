@@ -627,14 +627,11 @@ mod tests {
     #[test]
     fn a_browser_session_journal_replay_refuses_stops_the_gateway_for_good() {
         let directory = tempfile::tempdir().unwrap();
-        let path = directory.path().join("browser-sessions.jsonl");
-        // Private, as the journal would make it, so that replay and not the
-        // privacy check refuses it.
-        let mut file =
-            nessa_local_storage::open(&path, nessa_local_storage::OpenMode::CreateNew).unwrap();
-        std::io::Write::write_all(&mut file, b"not a record\n").unwrap();
-        drop(file);
-        let Err(cause) = crate::browser_session::adapters::PersistentSessions::open(&path, 100)
+        let path = directory.path().join("browser-sessions.sqlite3");
+        crate::browser_session::adapters::journal_fixture::write_journal(&path, "not a record\n")
+            .unwrap();
+        let journal = crate::browser_session::adapters::journal_fixture::journal(&path);
+        let Err(cause) = crate::browser_session::adapters::PersistentSessions::open(journal, 100)
         else {
             panic!("the journal opened");
         };
@@ -650,24 +647,9 @@ mod tests {
             super::super::restart::Restart::Pointless
         );
         assert!(error.to_string().contains("line 1"), "{error}");
-        assert_eq!(std::fs::read_to_string(&path).unwrap(), "not a record\n");
-    }
-
-    /// Row G5 for the journal: held by another opener clears when it lets go.
-    #[test]
-    fn a_browser_session_journal_held_elsewhere_is_still_retried() {
-        let directory = tempfile::tempdir().unwrap();
-        let path = directory.path().join("browser-sessions.jsonl");
-        let _held = crate::browser_session::adapters::PersistentSessions::open(&path, 100).unwrap();
-        let Err(cause) = crate::browser_session::adapters::PersistentSessions::open(&path, 100)
-        else {
-            panic!("the journal opened twice");
-        };
-        let error = RunError::opening_browser_sessions(&path, cause);
-        assert!(matches!(error, RunError::Authentication(_)), "{error}");
         assert_eq!(
-            super::super::restart::restart(&error),
-            super::super::restart::Restart::Worthwhile
+            crate::browser_session::adapters::journal_fixture::journal_text(&path).unwrap(),
+            "not a record\n"
         );
     }
 

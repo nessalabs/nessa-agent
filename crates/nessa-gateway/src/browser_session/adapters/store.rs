@@ -4,18 +4,28 @@ use crate::browser_session::{
 };
 use nessa_auth::application::ports::{AccessError, PortFuture};
 use nessa_auth::domain::CredentialId;
-use nessa_local_storage::{open, OpenMode};
+use nessa_sql::{params, SqlError, SqlSchema, SqlStore};
 use serde::{Deserialize, Serialize};
 use std::{
     collections::BTreeMap,
-    fs::File,
-    io::{BufRead, BufReader, Seek, SeekFrom, Write},
-    path::Path,
     sync::{Arc, Mutex},
 };
 use tokio::sync::Semaphore;
 
 const MAX_JOURNAL_BYTES: u64 = 64 * 1024 * 1024;
+const MAX_RECORD_BYTES: usize = 1_048_576;
+
+pub const SCHEMA: SqlSchema = SqlSchema {
+    name: "browser_session_records",
+    version: 1,
+    sqlite: "PRAGMA user_version = 1;
+CREATE TABLE records(
+    sequence INTEGER PRIMARY KEY CHECK(sequence > 0),
+    record TEXT NOT NULL CHECK(length(CAST(record AS BLOB)) <= 1048576));",
+    postgres: "CREATE TABLE records(
+    sequence bigint PRIMARY KEY CHECK(sequence > 0),
+    record text NOT NULL CHECK(octet_length(record) <= 1048576));",
+};
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -144,34 +154,6 @@ impl From<&Record> for StoredRecord {
         }
     }
 }
-/// The journal file, whose advisory lock is given up explicitly.
-///
-/// An `flock` belongs to the open file description, not to the descriptor. A
-/// subprocess forked while this one is open keeps a duplicate of that
-/// description until it execs — `O_CLOEXEC` closes the descriptor there, not
-/// at the fork — so closing ours alone would leave the journal locked by a
-/// child that has no interest in it, for as long as it takes to exec. Only
-/// unlocking releases the description itself, which is what every holder of
-/// it sees, so it happens here rather than being left to a close.
-struct Journal(File);
-impl std::ops::Deref for Journal {
-    type Target = File;
-    fn deref(&self) -> &File {
-        &self.0
-    }
-}
-impl std::ops::DerefMut for Journal {
-    fn deref_mut(&mut self) -> &mut File {
-        &mut self.0
-    }
-}
-impl Drop for Journal {
-    fn drop(&mut self) {
-        if let Err(error) = self.0.unlock() {
-            tracing::error!(%error, "browser session journal unlock failed");
-        }
-    }
-}
 /// Why a record was not appended. Either way the caller is told
 /// `Unavailable`; open alone needs the difference, because a refusal is the
 /// same on every start and an I/O failure may not be.
@@ -191,7 +173,8 @@ struct State {
     sessions: BTreeMap<String, BrowserSessionState>,
     login_replacements: BTreeMap<String, Option<(String, BrowserSessionState)>>,
     sequence: u64,
-    file: Option<Journal>,
+    journal: Option<SqlStore>,
+    journal_bytes: u64,
     max_journal_bytes: u64,
     healthy: bool,
 }
@@ -250,15 +233,12 @@ impl From<AccessError> for JournalOpenError {
 /// evidence and is synced before publication. A write failure fails closed until restart.
 pub struct PersistentSessions(Arc<Mutex<State>>, Arc<Semaphore>);
 impl PersistentSessions {
-    /// Open the journal and reconcile what it claims about time with `now`.
-    ///
-    /// `now` is read from the same wall clock the store's callers use.
-    pub fn open(path: &Path, now: u64) -> Result<Self, JournalOpenError> {
-        Self::open_bounded(path, MAX_JOURNAL_BYTES, now)
+    pub fn open(journal: SqlStore, now: u64) -> Result<Self, JournalOpenError> {
+        Self::open_bounded(journal, MAX_JOURNAL_BYTES, now)
     }
 
     fn open_bounded(
-        path: &Path,
+        journal: SqlStore,
         max_journal_bytes: u64,
         now: u64,
     ) -> Result<Self, JournalOpenError> {
@@ -266,63 +246,43 @@ impl PersistentSessions {
         if max_journal_bytes == 0 {
             return Err(Unavailable);
         }
-        let file = open(path, OpenMode::OpenOrCreate).map_err(|_| Unavailable)?;
-        file.try_lock().map_err(|_| Unavailable)?;
-        // Owned from the instant the lock is taken, so every path out of this
-        // function — including the refusals below — releases it.
-        let mut file = Journal(file);
-        if file.metadata().map_err(|_| Unavailable)?.len() > max_journal_bytes {
-            return Err(Unreadable {
-                line: None,
-                problem: "larger than a journal may grow",
-            });
-        }
-        file.sync_all().map_err(|_| Unavailable)?;
-        nessa_local_storage::sync_directory(path.parent().ok_or(Unavailable)?)
-            .map_err(|_| Unavailable)?;
+        let rows: Vec<(u64, String)> = journal
+            .read(|tx| {
+                tx.query(
+                    "SELECT sequence, record FROM records ORDER BY sequence",
+                    params![],
+                )?
+                .into_iter()
+                .map(|row| Ok((row.get::<u64>(0)?, row.get::<String>(1)?)))
+                .collect::<Result<_, SqlError>>()
+            })
+            .map_err(|_: SqlError| Unavailable)?;
         let mut state = State {
             sessions: BTreeMap::new(),
             login_replacements: BTreeMap::new(),
             sequence: 0,
-            file: None,
+            journal: None,
+            journal_bytes: 0,
             max_journal_bytes,
             healthy: true,
         };
-        let mut reader = BufReader::new(&mut *file);
-        let mut line = Vec::new();
-        let mut number = 0_u64;
-        // Bytes up to the end of the last complete line.
-        let mut complete = 0_u64;
-        let mut torn = None;
-        loop {
-            line.clear();
-            number += 1;
+        for (sequence, line) in rows {
             let unreadable = |problem| Unreadable {
-                line: Some(number),
+                line: Some(sequence),
                 problem,
             };
-            // A record is bounded before allocating untrusted input.
-            let count = std::io::Read::take(&mut reader, 1_048_577)
-                .read_until(b'\n', &mut line)
-                .map_err(|_| Unavailable)?;
-            if count == 0 {
-                break;
+            state.journal_bytes += line.len() as u64 + 1;
+            if state.journal_bytes > max_journal_bytes {
+                return Err(Unreadable {
+                    line: None,
+                    problem: "larger than a journal may grow",
+                });
             }
-            if count > 1_048_576 {
-                return Err(unreadable("longer than a record may be"));
-            }
-            if line.last() != Some(&b'\n') {
-                // Only the last line can end without one, and only when its
-                // append never finished. A record is acknowledged after its
-                // newline is synced, so these bytes answered nobody, and they
-                // are cut off rather than refusing every later start
-                // (`an_append_that_never_finished_is_cut_off_and_the_rest_replays`).
-                torn = Some(count);
-                break;
-            }
-            complete += count as u64;
             let record: StoredRecord =
-                serde_json::from_slice(&line).map_err(|_| unreadable("is not a journal record"))?;
+                serde_json::from_str(&line).map_err(|_| unreadable("is not a journal record"))?;
+            if record.sequence != sequence {
+                return Err(unreadable("is not a legal next step"));
+            }
             let record: Record = record
                 .try_into()
                 .map_err(|_| unreadable("holds a value that is not valid"))?;
@@ -330,31 +290,7 @@ impl PersistentSessions {
                 .apply(&record)
                 .map_err(|_| unreadable("is not a legal next step"))?;
         }
-        drop(reader);
-        if let Some(bytes) = torn {
-            // Under the lock this open holds. A failure here leaves the tail
-            // for the next open to cut again.
-            file.set_len(complete).map_err(|_| Unavailable)?;
-            file.sync_all().map_err(|_| Unavailable)?;
-            tracing::warn!(
-                line = number,
-                bytes,
-                "browser session journal ended in an append that never finished; cut it off"
-            );
-        }
-        file.seek(SeekFrom::End(0)).map_err(|_| Unavailable)?;
-        state.file = Some(file);
-        // A record's own instant is untrusted input: nothing in the file
-        // constrains it, so a forged or clock-damaged `Renewed` chain can claim
-        // any deadline. Bounding the *outcome* against a clock reading here
-        // caps that at one idle window past this start, for every rule that
-        // reads `record.at`, without the store refusing to open. Refusing would
-        // turn a backwards clock step into a lockout with no way out, and
-        // keeping a store-wide instant in memory would wedge every later write
-        // — both of which is why the ordering guard tried in #49 was reverted.
-        // A forged *expiry* remains possible and is not worth that trade: the
-        // journal is private and exclusively locked, and whoever can forge one
-        // can already destroy sessions by truncating the file.
+        state.journal = Some(journal);
         let swept: Vec<Change> = state
             .sessions
             .iter()
@@ -367,10 +303,6 @@ impl PersistentSessions {
                 initiator: None,
             })
             .collect();
-        // Retiring them is a record like any other. One the journal refuses —
-        // most likely because it has no room left — is refused again on
-        // every start, so it is not something the next start could clear
-        // (`a_journal_at_its_bound_cannot_retire_implausible_state_and_fails_closed`).
         state.commit(now, swept).map_err(|error| match error {
             CommitError::Refused(problem) => JournalOpenError::SweepRefused { problem },
             CommitError::Io => Unavailable,
@@ -386,7 +318,8 @@ impl PersistentSessions {
                 sessions: BTreeMap::new(),
                 login_replacements: BTreeMap::new(),
                 sequence: 0,
-                file: None,
+                journal: None,
+                journal_bytes: 0,
                 max_journal_bytes: u64::MAX,
                 healthy: true,
             })),
@@ -608,35 +541,40 @@ impl State {
             sessions: self.sessions.clone(),
             login_replacements: self.login_replacements.clone(),
             sequence: self.sequence,
-            file: None,
+            journal: None,
+            journal_bytes: self.journal_bytes,
             max_journal_bytes: self.max_journal_bytes,
             healthy: true,
         };
         proposed
             .apply(&record)
             .map_err(|_| CommitError::Refused("it is not a legal next step"))?;
-        let mut bytes = serde_json::to_vec(&StoredRecord::from(&record))
+        let line = serde_json::to_string(&StoredRecord::from(&record))
             .map_err(|_| CommitError::Refused("it cannot be written as a record"))?;
-        bytes.push(b'\n');
-        if bytes.len() > 1_048_576 {
+        if line.len() + 1 > MAX_RECORD_BYTES {
             return Err(CommitError::Refused("it is longer than a record may be"));
         }
-        if let Some(file) = &mut self.file {
-            file.metadata()
-                .map_err(|_| CommitError::Io)?
-                .len()
-                .checked_add(bytes.len() as u64)
-                .filter(|projected| *projected <= self.max_journal_bytes)
-                .ok_or(CommitError::Refused("the journal has no room left for it"))?;
-            if file
-                .write_all(&bytes)
-                .and_then(|()| file.sync_all())
-                .is_err()
-            {
+        let grown = self
+            .journal_bytes
+            .checked_add(line.len() as u64 + 1)
+            .filter(|projected| *projected <= self.max_journal_bytes)
+            .ok_or(CommitError::Refused("the journal has no room left for it"))?;
+        if let Some(journal) = &self.journal {
+            let appended = journal.write(|tx| {
+                tx.execute(
+                    "INSERT INTO records(sequence, record) VALUES(?1, ?2)",
+                    params![record.sequence, line],
+                )
+            });
+            if let Err(error) = appended {
+                if error == SqlError::Deposed {
+                    tracing::error!("browser session store: a newer leader holds the journal");
+                }
                 self.healthy = false;
                 return Err(CommitError::Io);
             }
         }
+        self.journal_bytes = grown;
         self.sessions = proposed.sessions;
         self.login_replacements = proposed.login_replacements;
         self.sequence = proposed.sequence;
@@ -863,6 +801,51 @@ impl SessionStore for MemorySessions {
         now: u64,
     ) -> PortFuture<'a, ()> {
         self.0.abandon_login(id, prior, now)
+    }
+}
+
+#[cfg(test)]
+pub(crate) mod journal_fixture {
+    use super::SCHEMA;
+    use nessa_sql::{params, SqlError, SqlStore};
+
+    pub(crate) fn journal(path: impl AsRef<std::path::Path>) -> SqlStore {
+        let path = path.as_ref();
+        #[cfg(unix)]
+        std::fs::set_permissions(
+            path.parent().unwrap(),
+            std::os::unix::fs::PermissionsExt::from_mode(0o700),
+        )
+        .unwrap();
+        SqlStore::sqlite(path, SCHEMA, nessa_sql::Epoch::new(1).unwrap()).unwrap()
+    }
+    pub(crate) fn journal_text(path: impl AsRef<std::path::Path>) -> Result<String, SqlError> {
+        journal(path.as_ref()).read(|tx| {
+            let mut text = String::new();
+            for row in tx.query("SELECT record FROM records ORDER BY sequence", params![])? {
+                text.push_str(&row.get::<String>(0)?);
+                text.push('\n');
+            }
+            Ok(text)
+        })
+    }
+    pub(crate) fn write_journal(
+        path: impl AsRef<std::path::Path>,
+        text: impl AsRef<str>,
+    ) -> Result<(), SqlError> {
+        journal(path.as_ref()).write(|tx| {
+            tx.execute("DELETE FROM records", params![])?;
+            for (index, line) in text.as_ref().lines().enumerate() {
+                tx.execute(
+                    "INSERT INTO records(sequence, record) VALUES(?1, ?2)",
+                    params![index + 1, line],
+                )?;
+            }
+            Ok(())
+        })
+    }
+    pub(crate) fn journal_len(path: impl AsRef<std::path::Path>) -> u64 {
+        journal_text(path.as_ref()).unwrap().len() as u64
     }
 }
 

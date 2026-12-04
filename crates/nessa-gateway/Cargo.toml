@@ -50,6 +50,7 @@ nessa-sdk = { path = "../nessa-sdk" }
 nessa-timer = { path = "../nessa-timer", features = ["runtime"] }
 # The deployment lease the namespace lock is, on one machine (ADR 1705).
 nessa-deployment = { path = "../nessa-deployment" }
+nessa-sql = { path = "../nessa-sql" }
 nessa-sync = { workspace = true }
 nessa-images = { path = "../nessa-images" }
 nessa-app-package = { path = "../nessa-app-package", features = ["disposable-store"] }

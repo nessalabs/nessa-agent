@@ -65,7 +65,7 @@ use crate::{
         infrastructure::{LocalAgentCredentials, LocalAgentProbe},
     },
     backup::infrastructure::CommittedInventory,
-    browser_session::adapters::PersistentSessions,
+    browser_session::adapters::{self as browser_sessions, PersistentSessions},
     conversation::{
         application::{
             ConversationAccessPolicyEvaluator, ConversationService, McpAppAudit, ReceiverAuthority,
@@ -724,8 +724,11 @@ pub(super) async fn product_state(
     .with_settings(settings.session()?)
     .with_limits(limits)
     .with_browser_sessions(Arc::new({
-        let path = directory.join("browser-sessions.jsonl");
-        PersistentSessions::open(&path, SystemClock.unix_seconds())
+        let path = directory.join("browser-sessions.sqlite3");
+        let journal = leader
+            .sql_store(&path, "browser_sessions", browser_sessions::SCHEMA)
+            .map_err(|error| RunError::Authentication(format!("browser session store: {error}")))?;
+        PersistentSessions::open(journal, SystemClock.unix_seconds())
             .map_err(|cause| RunError::opening_browser_sessions(&path, cause))?
     }));
     if let Some(owner) = catalogue_owner {

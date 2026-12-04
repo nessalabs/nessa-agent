@@ -36,6 +36,8 @@ enum Records {
         pool: nessa_postgres::Pool,
         schemas: nessa_postgres::DeploymentSchemas,
         registry: Arc<nessa_postgres::PostgresRegistry>,
+        url: String,
+        deployment: nessa_deployment::DeploymentId,
     },
 }
 
@@ -123,6 +125,8 @@ async fn lead_with(config: &Environment, wait: Wait) -> Result<Leader, RunError>
             pool,
             schemas,
             registry,
+            url: shared.database_url.clone(),
+            deployment: shared.deployment.clone(),
         },
     );
     leader.relay = relay;
@@ -253,6 +257,26 @@ impl Leader {
                     store: registry.clone(),
                     epoch: self.epoch(),
                 }
+            }
+        }
+    }
+
+    pub(crate) fn sql_store(
+        &self,
+        local: &Path,
+        name: &str,
+        schema: nessa_sql::SqlSchema,
+    ) -> Result<nessa_sql::SqlStore, nessa_sql::SqlError> {
+        match &self.records {
+            Records::Local => nessa_sql::SqlStore::sqlite(local, schema, self.epoch()),
+            Records::Shared {
+                url, deployment, ..
+            } => {
+                let target = nessa_sql::PostgresTarget {
+                    url: url.clone(),
+                    schema: nessa_postgres::store_schema(deployment, name)?,
+                };
+                nessa_sql::SqlStore::postgres(&target, schema, self.epoch())
             }
         }
     }

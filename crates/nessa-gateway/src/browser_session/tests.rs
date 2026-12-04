@@ -1,6 +1,9 @@
 use super::*;
 use crate::browser_session::{
-    adapters::{MemorySessions, PersistentSessions},
+    adapters::{
+        journal_fixture::{journal, journal_text, write_journal},
+        MemorySessions, PersistentSessions,
+    },
     entrypoint,
 };
 use crate::browser_session::{
@@ -124,7 +127,7 @@ async fn current_verifier_cannot_reauthorize_replayed_untrusted_origin() {
     let directory = tempfile::tempdir().unwrap();
     let path = directory.path().join("historical-origin.jsonl");
     let id = "d".repeat(64);
-    let store = PersistentSessions::open(&path, 100).unwrap();
+    let store = PersistentSessions::open(journal(&path), 100).unwrap();
     store
         .insert(
             id.clone(),
@@ -141,7 +144,7 @@ async fn current_verifier_cannot_reauthorize_replayed_untrusted_origin() {
         .unwrap();
     drop(store);
 
-    let store = PersistentSessions::open(&path, 100).unwrap();
+    let store = PersistentSessions::open(journal(&path), 100).unwrap();
     let evidence = SessionEvidence::new(id.as_bytes().to_vec()).unwrap();
     let verifier = BrowserSessionVerifier {
         store: &store,
@@ -310,7 +313,7 @@ async fn minimal_session_survives_restart_and_rejects_malformed_credential_ids()
     let credential_id = authenticate(&state).await.context().credential_id().clone();
     let id = "8".repeat(64);
     let store = PersistentSessions::open(
-        &sessions_path,
+        journal(&sessions_path),
         100 + 2 * crate::browser_session::domain::value_objects::IDLE_SECONDS,
     )
     .unwrap();
@@ -331,7 +334,7 @@ async fn minimal_session_survives_restart_and_rejects_malformed_credential_ids()
     drop(store);
 
     let store = PersistentSessions::open(
-        &sessions_path,
+        journal(&sessions_path),
         100 + 2 * crate::browser_session::domain::value_objects::IDLE_SECONDS,
     )
     .unwrap();
@@ -355,7 +358,7 @@ policy: &nessa_auth::adapters::cedar::CedarPolicyEvaluator::new().unwrap(),
     drop(store);
 
     let mut record: serde_json::Value = serde_json::from_str(
-        std::fs::read_to_string(&sessions_path)
+        journal_text(&sessions_path)
             .unwrap()
             .lines()
             .next()
@@ -374,10 +377,10 @@ policy: &nessa_auth::adapters::cedar::CedarPolicyEvaluator::new().unwrap(),
         assert!(stored.get(copied).is_none());
     }
     record["changes"][0]["after"]["credential_id"] = json!(" credential");
-    std::fs::write(&sessions_path, format!("{record}\n")).unwrap();
+    write_journal(&sessions_path, format!("{record}\n")).unwrap();
     assert!(matches!(
         PersistentSessions::open(
-            &sessions_path,
+            journal(&sessions_path),
             100 + 2 * crate::browser_session::domain::value_objects::IDLE_SECONDS
         ),
         Err(crate::browser_session::adapters::JournalOpenError::Unreadable { .. })

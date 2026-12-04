@@ -26,6 +26,22 @@ impl DeploymentSchemas {
 
 const MAX_NAME: usize = 63;
 
+pub fn store_schema(id: &DeploymentId, store: &str) -> Result<String, PostgresError> {
+    if !valid_identifier(store) || store.len() > 24 {
+        return Err(PostgresError::Invalid(format!("store name {store:?}")));
+    }
+    let label = id.as_str().replace('-', "_");
+    let plain = format!("s_{store}_{label}");
+    if plain.len() <= MAX_NAME {
+        return Ok(plain);
+    }
+    let digest: String = Sha256::digest(id.as_str().as_bytes())[..12]
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect();
+    Ok(format!("sh_{store}_{digest}"))
+}
+
 fn name(kind: char, id: &DeploymentId) -> String {
     let label = id.as_str().replace('-', "_");
     if 2 + label.len() <= MAX_NAME {
@@ -117,6 +133,27 @@ pub(crate) fn valid_identifier(name: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn store_schemas_are_valid_and_apart_per_store_and_deployment() {
+        let short = DeploymentId::new("acme-eu").unwrap();
+        assert_eq!(
+            store_schema(&short, "webhooks").unwrap(),
+            "s_webhooks_acme_eu"
+        );
+        let long = DeploymentId::new("a".repeat(63)).unwrap();
+        let other = DeploymentId::new(format!("{}b", "a".repeat(62))).unwrap();
+        for store in ["browser_sessions", "webhooks"] {
+            let name = store_schema(&long, store).unwrap();
+            assert!(valid_identifier(&name), "{name}");
+            assert_ne!(name, store_schema(&other, store).unwrap());
+        }
+        assert_ne!(
+            store_schema(&long, "webhooks").unwrap(),
+            store_schema(&long, "browser_sessions").unwrap()
+        );
+        assert!(store_schema(&short, "Bad-Name").is_err());
+    }
 
     #[test]
     fn names_are_valid_and_distinct_for_every_id_length() {
