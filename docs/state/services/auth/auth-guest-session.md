@@ -79,7 +79,7 @@ A guest has no credential in P's registry, and the registry never issues a `gues
 
 ## One transition at a time
 
-Entering, refreshing and unlinking each run as one roster transition: the roster hands out one transition at a time, and holding, refreshing and releasing everyone take it as an argument. Inside it, P checks the link and the held statement, commits the journal record, then publishes to the roster, so nothing can change in between: an unlink cannot land between an entry's link check and its hold, and two refreshes cannot both be journaled when only one is kept. Guests on one personal gateway are few and enter every few minutes, so one at a time costs nothing that matters.
+Entering, refreshing, unlinking and a socket letting its session go each run as one roster transition: the roster hands out one transition at a time, and holding, refreshing, releasing one slot and releasing everyone take it as an argument. A closing socket releases its slot from a task that waits for the transition, so a refresh already under way finishes, and is journaled, before the end is. Inside it, P checks the link and the held statement, commits the journal record, then publishes to the roster, so nothing can change in between: an unlink cannot land between an entry's link check and its hold, and two refreshes cannot both be journaled when only one is kept. Guests on one personal gateway are few and enter every few minutes, so one at a time costs nothing that matters.
 
 ## Rules
 

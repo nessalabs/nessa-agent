@@ -227,19 +227,24 @@ impl Drop for GuestRelease {
         let Some((guests, slot)) = self.0.take() else {
             return;
         };
-        let Some(released) = guests.roster.release(&slot) else {
+        let Ok(runtime) = tokio::runtime::Handle::try_current() else {
             return;
         };
-        let mut ended =
-            GuestSessionRecord::of(GuestSessionEvent::Ended(released.end), &released.session);
-        ended.initiator = released.initiator;
-        if let Ok(runtime) = tokio::runtime::Handle::try_current() {
-            runtime.spawn(async move {
-                if guests.audit.record(ended).await.is_err() {
-                    tracing::warn!("guest session end was not journaled");
-                }
-            });
-        }
+        runtime.spawn(async move {
+            let released = {
+                let transition = guests.roster.begin().await;
+                guests.roster.release(&transition, &slot)
+            };
+            let Some(released) = released else {
+                return;
+            };
+            let mut ended =
+                GuestSessionRecord::of(GuestSessionEvent::Ended(released.end), &released.session);
+            ended.initiator = released.initiator;
+            if guests.audit.record(ended).await.is_err() {
+                tracing::warn!("guest session end was not journaled");
+            }
+        });
     }
 }
 

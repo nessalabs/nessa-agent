@@ -184,7 +184,7 @@ impl GuestRoster {
         slot.is_some_and(|slot| self.refresh(transition, &slot, session))
     }
 
-    pub fn release(&self, slot: &GuestSlot) -> Option<Released> {
+    pub fn release(&self, _: &Transition<'_>, slot: &GuestSlot) -> Option<Released> {
         let now = self.clock.unix_milliseconds();
         let mut held = self.held();
         let last = held.last.remove(&slot.generation).map(|last| {

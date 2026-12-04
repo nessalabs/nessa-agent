@@ -179,7 +179,7 @@ fn the_newest_session_of_a_person_replaces_the_older() {
     let (newer, _) = roster.hold(&begin(&roster), guest("kai", 6, 3));
     assert_eq!(roster.current(&older), None);
     assert!(!roster.refresh(&begin(&roster), &older, guest("kai", 5, 4)));
-    roster.release(&older);
+    roster.release(&begin(&roster), &older);
     assert!(roster.current(&newer).is_some());
     assert!(roster.refresh(&begin(&roster), &newer, guest("kai", 6, 4)));
     assert_eq!(roster.closure(&personal(), &kai()).unwrap().revision, 4);
@@ -262,7 +262,7 @@ fn one_transition_at_a_time() {
 fn release_returns_the_last_accepted_statement_and_why_it_ended() {
     let (roster, time) = roster();
     let ended = |slot: &GuestSlot| {
-        roster.release(slot).map(|last| {
+        roster.release(&begin(&roster), slot).map(|last| {
             (
                 last.session.facts().registry_revision(),
                 last.end,
@@ -287,5 +287,5 @@ fn release_returns_the_last_accepted_statement_and_why_it_ended() {
         ended(&unlinked),
         Some((5, GuestSessionEnd::Unlinked, Some(owner)))
     );
-    assert!(roster.release(&unlinked).is_none());
+    assert!(roster.release(&begin(&roster), &unlinked).is_none());
 }

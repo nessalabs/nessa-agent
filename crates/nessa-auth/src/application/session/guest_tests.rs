@@ -230,3 +230,28 @@ fn no_session_opens_when_its_record_cannot_be_kept() {
         Err(GuestRefusal::Unavailable)
     );
 }
+
+#[test]
+fn the_socket_deadline_never_ends_before_the_statement() {
+    let statement = VerifiedStatement::signature_checked(
+        OrgStatement::new(
+            OrganizationId::new("acme").unwrap(),
+            key(1),
+            NOW,
+            NOW + 60_500,
+            StatementBody::GuestSession {
+                person: PrincipalId::new("kai").unwrap(),
+                guest_key: key(5),
+                gateway_key: key(9),
+                groups: vec![],
+                registry_revision: 3,
+            },
+        )
+        .unwrap(),
+        String::new(),
+    );
+    let session = enter(&acme(), &statement, 5, None).unwrap();
+    let deadline = session.identity().expires_at().unwrap();
+    assert!(deadline * 1000 >= NOW + 60_500);
+    assert!(deadline * 1000 < NOW + 61_500);
+}
