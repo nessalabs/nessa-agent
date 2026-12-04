@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs"
 import { describe, expect, it } from "vitest"
 import { HOSTED_RETURN_CHANNEL, browserHostedReturn } from "./hosted-return"
 
@@ -28,5 +29,13 @@ describe("a browser window's sign-in return", () => {
     await settle()
     expect(otherAnswered).toBe(`${ORIGIN}/hosted-return.html?code=c&state=state-c`)
     page.close()
+  })
+
+  it("is a static page that posts on the channel the window listens to", () => {
+    const html = readFileSync("public/hosted-return.html", "utf8")
+    const script = readFileSync("public/hosted-return.js", "utf8")
+    expect(html).toContain('<script src="/hosted-return.js" defer></script>')
+    expect(script).toContain(`new BroadcastChannel("${HOSTED_RETURN_CHANNEL}")`)
+    expect(script).toContain("postMessage(window.location.href)")
   })
 })

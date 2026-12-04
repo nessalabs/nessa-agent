@@ -18,4 +18,6 @@ export {
   isAuthenticationFailure,
   isSignedOut,
 } from "./adapters/client/authentication-failure"
-export { createHostedBrowserSignIn } from "./adapters/client/hosted-browser-sign-in"
+export { returnedFromProvider } from "./adapters/client/hosted-browser-return"
+export const loadHostedBrowserSignIn = () =>
+  import("./adapters/client/hosted-browser-sign-in")

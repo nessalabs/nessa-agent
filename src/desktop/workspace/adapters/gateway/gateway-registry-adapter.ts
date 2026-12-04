@@ -23,7 +23,7 @@
  * - Calls `source.dispose()` and closes sockets on `remove()`, re-pair
  *   `add()`, and `dispose()` (G11, B3).
  */
-import { connectHosted, hostedTokensOf } from "./hosted-credential"
+import { hostedTokensOf } from "./hosted-credential"
 import {
   NessaClient,
   NessaGatewayIdentityError,
@@ -198,11 +198,14 @@ function defaultConnectRemote(now: () => number): RemoteClientConnector {
       client: { id: "nessa-desktop-remote", version: "0.1.0", platform: "browser" },
     } as const
     if (hostedTokensOf(params.credential))
-      return connectHosted(options, {
-        now,
-        load: params.loadCredential ?? (() => params.credential),
-        save: (credential) => params.saveCredential?.(credential),
-      }) as unknown as Promise<RemoteClient>
+      return import("./hosted-connect").then(
+        ({ connectHosted }) =>
+          connectHosted(options, {
+            now,
+            load: params.loadCredential ?? (() => params.credential),
+            save: (credential) => params.saveCredential?.(credential),
+          }) as unknown as Promise<RemoteClient>,
+      )
     return NessaClient.connect({
       ...options,
       auth: { credential: params.credential },

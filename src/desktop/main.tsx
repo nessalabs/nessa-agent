@@ -52,8 +52,9 @@ import { environmentFromVite } from "../env/vite"
 import {
   connectBrowserSession,
   createBrowserAuth,
-  createHostedBrowserSignIn,
   isAuthenticationFailure,
+  loadHostedBrowserSignIn,
+  returnedFromProvider,
   takeLoginCode,
 } from "../session"
 import { StartupMounted } from "../startup/ui/mounted-signal"
@@ -165,20 +166,34 @@ function startWindow(
         let loginCode = takeLoginCode(window.location, (url) =>
           window.history.replaceState(window.history.state, "", url),
         )
-        const hosted = createHostedBrowserSignIn({
-          fetch: window.fetch.bind(window),
-          now: monotonicWallClock(),
-          storage: {
-            getItem: (key) => window.sessionStorage.getItem(key),
-            setItem: (key, value) => window.sessionStorage.setItem(key, value),
-            removeItem: (key) => window.sessionStorage.removeItem(key),
-          },
-          pageUrl: () => window.location.href,
-          replace: (url) => window.history.replaceState(window.history.state, "", url),
-          navigate: (url) => window.location.assign(url),
-          login: (token) => auth.login(token),
-        })
-        let returning: Promise<boolean> | undefined = hosted.finish()
+        let hosted: ReturnType<typeof startHosted> | undefined
+        const startHosted = () =>
+          loadHostedBrowserSignIn().then(({ createHostedBrowserSignIn }) =>
+            createHostedBrowserSignIn({
+              fetch: window.fetch.bind(window),
+              now: monotonicWallClock(),
+              storage: {
+                getItem: (key) => window.sessionStorage.getItem(key),
+                setItem: (key, value) => window.sessionStorage.setItem(key, value),
+                removeItem: (key) => window.sessionStorage.removeItem(key),
+              },
+              pageUrl: () => window.location.href,
+              replace: (url) =>
+                window.history.replaceState(window.history.state, "", url),
+              navigate: (url) => window.location.assign(url),
+              login: (token) => auth.login(token),
+            }),
+          )
+        const hostedSignIn = () =>
+          (hosted ??= startHosted().catch((error: unknown) => {
+            hosted = undefined
+            throw error
+          }))
+        let returning: Promise<boolean> | undefined = returnedFromProvider(
+          window.location.href,
+        )
+          ? hostedSignIn().then((signIn) => signIn.finish())
+          : undefined
         return async () => {
           const code = loginCode
           loginCode = undefined
@@ -197,7 +212,7 @@ function startWindow(
           try {
             return (await connect()).client
           } catch (error) {
-            if (isAuthenticationFailure(error) && (await hosted.start()))
+            if (isAuthenticationFailure(error) && (await (await hostedSignIn()).start()))
               return new Promise<never>(() => {})
             throw error
           }

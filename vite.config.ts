@@ -245,7 +245,6 @@ export default defineConfig({
         desktop: resolve("desktop.html"),
         call: resolve("call.html"),
         output: resolve("output.html"),
-        hostedReturn: resolve("hosted-return.html"),
       },
       treeshake: {
         // The package's own package.json declares that only its stylesheets

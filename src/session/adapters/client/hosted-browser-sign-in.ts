@@ -1,4 +1,5 @@
 import { HostedSignIn, type HostedAuthorizationRequest } from "@nessa/client"
+import { returnedFromProvider } from "./hosted-browser-return"
 
 type StoragePort = Pick<Storage, "getItem" | "setItem" | "removeItem">
 
@@ -75,8 +76,8 @@ export function createHostedBrowserSignIn(deps: {
      * signed in. Answers whether the page came back from the provider.
      */
     async finish(): Promise<boolean> {
+      if (!returnedFromProvider(deps.pageUrl())) return false
       const page = new URL(deps.pageUrl())
-      if (!page.searchParams.has("state")) return false
       const saved = read(pendingKey)
       write(pendingKey, undefined)
       const back = page.href

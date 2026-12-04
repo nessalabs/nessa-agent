@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest"
 import type { NessaClient } from "@nessa/client"
-import { connectHosted, hostedCredential, hostedTokensOf } from "./hosted-credential"
+import { connectHosted } from "./hosted-connect"
+import { hostedCredential, hostedTokensOf } from "./hosted-credential"
 
 const GATEWAY = "wss://team.example.com/"
 const ISSUER = "https://idp.example.com"
