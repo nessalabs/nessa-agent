@@ -103,9 +103,9 @@ The Rust regression
 `a_close_joining_a_self_stop_records_its_own_cleanup_proof` fails without the
 fix with `AttachmentAuthorizationStale`, and then checks that a replacement
 still makes the same proof stale. The conversation stress step `withdraw`
-withdraws and answers a review at the same moment and sends twice right
-after; the scripted agent cannot make an agent stop itself on demand, so the
-end-to-end proof of the fix is the chaos seed that reproduced it
+withdraws a review the agent waits on and then sends twice in the window; the
+scripted agent cannot make an agent stop itself on demand, so the end-to-end
+proof of the fix is the chaos seed that reproduced it
 (`conversation-chaos.mjs --seed 57524599`).
 
 Run the catalog and models with the [state verification commands](../../../../scripts/state-docs/README.md). A TLC result checks this design abstraction, not the implementation.
