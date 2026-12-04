@@ -20,34 +20,57 @@ export const plan = {
 
 const FIRST_LINE = (text) => text.split("\n")[0]
 
+/**
+ * Samples what each frame paints: after layout and the page's own resize
+ * observers (the transcript holds the reader's place in one), not at the
+ * frame's start, where a row that changed size since the last frame has not
+ * been answered yet. A 1px box resized every frame wakes an observer made
+ * after the transcript's, so it runs after them.
+ */
 function watchPlace({ transcript, message }) {
   const watched = { moves: [], last: null, on: true }
   window.__longChatPlace = watched
+  const beat = document.createElement("div")
+  beat.style.cssText =
+    "position:fixed;left:0;top:0;height:1px;width:1px;pointer-events:none;visibility:hidden"
+  document.body.append(beat)
+  const sample = () => {
+    const scroller = document.querySelector(transcript)
+    if (!scroller) return
+    const held = watched.last
+    if (
+      held &&
+      held.element.isConnected &&
+      Math.abs(scroller.scrollTop - held.scroll) < 1
+    ) {
+      const top = held.element.getBoundingClientRect().top
+      if (Math.abs(top - held.top) > 2) watched.moves.push(Math.round(top - held.top))
+    }
+    const box = scroller.getBoundingClientRect()
+    const under = document
+      .elementFromPoint(box.left + box.width / 2, box.top + 8)
+      ?.closest(message)
+    watched.last = under
+      ? {
+          element: under,
+          top: under.getBoundingClientRect().top,
+          scroll: scroller.scrollTop,
+        }
+      : null
+  }
+  const observer = new ResizeObserver(() => {
+    if (watched.on) sample()
+  })
+  observer.observe(beat)
+  watched.stop = () => {
+    observer.disconnect()
+    beat.remove()
+  }
+  let wide = false
   const tick = () => {
     if (!watched.on) return
-    const scroller = document.querySelector(transcript)
-    if (scroller) {
-      const held = watched.last
-      if (
-        held &&
-        held.element.isConnected &&
-        Math.abs(scroller.scrollTop - held.scroll) < 1
-      ) {
-        const top = held.element.getBoundingClientRect().top
-        if (Math.abs(top - held.top) > 2) watched.moves.push(Math.round(top - held.top))
-      }
-      const box = scroller.getBoundingClientRect()
-      const under = document
-        .elementFromPoint(box.left + box.width / 2, box.top + 8)
-        ?.closest(message)
-      watched.last = under
-        ? {
-            element: under,
-            top: under.getBoundingClientRect().top,
-            scroll: scroller.scrollTop,
-          }
-        : null
-    }
+    wide = !wide
+    beat.style.width = wide ? "2px" : "1px"
     requestAnimationFrame(tick)
   }
   requestAnimationFrame(tick)
@@ -58,6 +81,7 @@ function stopWatching() {
   delete window.__longChatPlace
   if (!watched) return []
   watched.on = false
+  watched.stop?.()
   return watched.moves
 }
 
@@ -120,10 +144,24 @@ export default async function longChatStep(run, step, failures) {
   await openStressConversation(page, seeded.conversationId, chat.title)
   const transcript = page.locator(css.transcript).first()
   const newest = FIRST_LINE(chat.prompts.at(-1).text)
-  const opened = await waitFor(
-    async () => (await userLines(transcript)).at(-1) === newest,
-    20_000,
-  )
+  // Only the rows near the screen are drawn, so a newest reply taller than a
+  // few screens leaves its prompt undrawn: the chat opened on its newest turn
+  // when it sits at its end, that turn's reply is the last message, and any
+  // prompt drawn last is the newest one.
+  const opened = await waitFor(async () => {
+    const lines = await userLines(transcript)
+    const end = await transcript.evaluate(
+      (element, message) => {
+        const messages = element.querySelectorAll(message)
+        return {
+          atEnd: element.scrollHeight - element.scrollTop - element.clientHeight < 2,
+          last: messages[messages.length - 1]?.getAttribute("data-role") ?? null,
+        }
+      },
+      css.message,
+    )
+    return end.atEnd && end.last === "agent" && (lines.length === 0 || lines.at(-1) === newest)
+  }, 20_000)
   if (!opened) {
     failures.push("the long chat did not open on its newest turn")
     return
@@ -176,7 +214,8 @@ export default async function longChatStep(run, step, failures) {
   if (diffTurn) {
     reply = transcript
       .locator(`${css.message}[data-role="agent"]`)
-      .filter({ hasText: FIRST_LINE(diffTurn.text) })
+      // "turn 3" must not also match "turn 38", another diff turn near the end.
+      .filter({ hasText: new RegExp(`${FIRST_LINE(diffTurn.text).replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?!\\d)`) })
       .first()
     await wheelUntil(page, transcript, -600, async () => (await reply.count()) > 0)
     await reply.scrollIntoViewIfNeeded()
