@@ -446,6 +446,7 @@ impl LocalCredentialStore {
         let principal = PrincipalInputDto {
             id: principal_id.clone(),
             kind: PrincipalKindDto::Human,
+            display_name: None,
         };
         let membership = MembershipInputDto {
             id: membership_id,

@@ -49,6 +49,7 @@ impl Registered {
                 principal: PrincipalInputDto {
                     id: "owner".into(),
                     kind: PrincipalKindDto::Human,
+                    display_name: Some("Ada".to_owned()),
                 },
                 membership: MembershipInputDto {
                     id: "owner-member".into(),
@@ -88,6 +89,7 @@ impl Registered {
                 principal: PrincipalInputDto {
                     id: "hook".into(),
                     kind: PrincipalKindDto::Integration,
+                    display_name: None,
                 },
                 membership: MembershipInputDto {
                     id: "hook-member".into(),

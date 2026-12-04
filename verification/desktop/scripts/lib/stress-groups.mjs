@@ -47,8 +47,9 @@ export async function groupWithPeople(run, step, tag) {
     for (const name of ["a", "b"]) {
       const principalId = `${base}-${name}`
       const membershipId = `${principalId}-membership`
+      const displayName = `${name === "a" ? "Avery" : "Blake"} ${step.index ?? 0}`
       const issued = await admin.credentials.issue({
-        principal: { id: principalId, kind: "human" },
+        principal: { id: principalId, kind: "human", displayName },
         membership: {
           id: membershipId,
           principalId,
@@ -74,7 +75,13 @@ export async function groupWithPeople(run, step, tag) {
         `${INSTANCE}-${base}-${name}`,
         issued.secret,
       )
-      people.push({ principalId, membershipId, client, secret: issued.secret })
+      people.push({
+        principalId,
+        displayName,
+        membershipId,
+        client,
+        secret: issued.secret,
+      })
     }
     const model = (await readWithReviews(run.client, run.main.id)).runtime?.model
     if (!model) throw new CannotRun("the main conversation names no model for a channel")

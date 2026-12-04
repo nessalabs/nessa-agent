@@ -86,6 +86,12 @@
       "lane": "requests",
       "result": "GroupChangeResult"
     },
+    "person.rename": {
+      "params": "PersonRenameParams",
+      "grant": "person.manage",
+      "lane": "requests",
+      "result": "PersonRenameResult"
+    },
     "group.rename": {
       "params": "GroupRenameParams",
       "grant": "group.manage",

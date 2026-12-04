@@ -366,6 +366,13 @@ button.teams-item,
   outline: none;
 }
 
+.teams-rename[data-person] {
+  width: 100%;
+  font-size: inherit;
+  font-weight: inherit;
+  letter-spacing: inherit;
+}
+
 .teams-refusal:empty {
   margin: 0;
 }

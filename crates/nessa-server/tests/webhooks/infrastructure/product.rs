@@ -359,6 +359,7 @@ impl Harness {
                 principal: PrincipalInputDto {
                     id: "owner".into(),
                     kind: PrincipalKindDto::Human,
+                    display_name: Some("Ada".to_owned()),
                 },
                 membership: MembershipInputDto {
                     id: "owner-member".into(),
@@ -1020,6 +1021,7 @@ async fn ordinary_unpaired_targets_stay_unpaired_and_a_nonowner_cannot_share_the
     assert_eq!(hook["ok"], true);
     let mut params = ordinary_params();
     params["principal"]["kind"] = json!("human");
+    params["principal"]["displayName"] = json!("Ordinary person");
     let ordinary = owner.call("credential.issue", params).await;
     assert_eq!(ordinary["ok"], true);
     let target = ordinary["payload"]["credential"]["id"].as_str().unwrap();

@@ -232,6 +232,7 @@ pub struct ProductSessionReady {
     pub grants: Vec<CredentialGrantDto>,
     pub methods: Vec<String>,
 }
+pub type PersonName = String;
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct CredentialIssueParams {
@@ -294,6 +295,8 @@ pub struct GroupView {
 pub struct GroupMemberView {
     pub membership_id: String,
     pub principal_id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub display_name: Option<PersonName>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -320,6 +323,18 @@ pub struct GroupRenameParams {
     pub revision: u64,
     pub group_id: String,
     pub name: String,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct PersonRenameParams {
+    pub revision: u64,
+    pub principal_id: String,
+    pub display_name: PersonName,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct PersonRenameResult {
+    pub revision: u64,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -403,6 +418,30 @@ impl GroupErrorCode {
             Self::GroupNotMember => "group_not_member",
             Self::GroupCapacity => "group_capacity",
             Self::GroupStoreUnavailable => "group_store_unavailable",
+        }
+    }
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub enum PersonErrorCode {
+    #[serde(rename = "invalid_request")]
+    InvalidRequest,
+    #[serde(rename = "revision_conflict")]
+    RevisionConflict,
+    #[serde(rename = "person_not_found")]
+    PersonNotFound,
+    #[serde(rename = "person_capacity")]
+    PersonCapacity,
+    #[serde(rename = "person_store_unavailable")]
+    PersonStoreUnavailable,
+}
+impl PersonErrorCode {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::InvalidRequest => "invalid_request",
+            Self::RevisionConflict => "revision_conflict",
+            Self::PersonNotFound => "person_not_found",
+            Self::PersonCapacity => "person_capacity",
+            Self::PersonStoreUnavailable => "person_store_unavailable",
         }
     }
 }
@@ -4914,6 +4953,8 @@ pub struct OwnerPeopleResult {
 pub struct OwnerPerson {
     pub principal_id: String,
     pub you: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub display_name: Option<PersonName>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -7919,6 +7960,7 @@ pub mod product_method {
     pub const GROUP_LIST: &str = "group.list";
     pub const GROUP_MEMBERS: &str = "group.members";
     pub const GROUP_CREATE: &str = "group.create";
+    pub const PERSON_RENAME: &str = "person.rename";
     pub const GROUP_RENAME: &str = "group.rename";
     pub const GROUP_MOVE: &str = "group.move";
     pub const GROUP_DELETE: &str = "group.delete";
@@ -8341,7 +8383,7 @@ pub fn wire_shape_product_session_ready(value: &Value) -> bool {
         }) && object.get("methods").is_some_and(|field| {
             let _ = field;
             field.as_array().is_some_and(|items| {
-                items.len() <= 229
+                items.len() <= 230
                     && items.iter().all(|item| {
                         let _ = item;
                         item.is_string()
@@ -8380,6 +8422,7 @@ pub const PRODUCT_READY_METHODS: &[&str] = &[
     "group.list",
     "group.members",
     "group.create",
+    "person.rename",
     "group.rename",
     "group.move",
     "group.delete",
@@ -8691,6 +8734,8 @@ pub enum ProductMethod {
     GroupMembers,
     /// `group.create`
     GroupCreate,
+    /// `person.rename`
+    PersonRename,
     /// `group.rename`
     GroupRename,
     /// `group.move`
@@ -9142,6 +9187,7 @@ impl ProductMethod {
         ProductMethod::GroupList,
         ProductMethod::GroupMembers,
         ProductMethod::GroupCreate,
+        ProductMethod::PersonRename,
         ProductMethod::GroupRename,
         ProductMethod::GroupMove,
         ProductMethod::GroupDelete,
@@ -9378,6 +9424,7 @@ impl ProductMethod {
             "group.list" => Some(ProductMethod::GroupList),
             "group.members" => Some(ProductMethod::GroupMembers),
             "group.create" => Some(ProductMethod::GroupCreate),
+            "person.rename" => Some(ProductMethod::PersonRename),
             "group.rename" => Some(ProductMethod::GroupRename),
             "group.move" => Some(ProductMethod::GroupMove),
             "group.delete" => Some(ProductMethod::GroupDelete),
@@ -9621,6 +9668,7 @@ impl ProductMethod {
             ProductMethod::GroupList => "group.list",
             ProductMethod::GroupMembers => "group.members",
             ProductMethod::GroupCreate => "group.create",
+            ProductMethod::PersonRename => "person.rename",
             ProductMethod::GroupRename => "group.rename",
             ProductMethod::GroupMove => "group.move",
             ProductMethod::GroupDelete => "group.delete",
@@ -9860,6 +9908,7 @@ impl ProductMethod {
             ProductMethod::GroupList => Some("group.manage"),
             ProductMethod::GroupMembers => Some("group.manage"),
             ProductMethod::GroupCreate => Some("group.manage"),
+            ProductMethod::PersonRename => Some("person.manage"),
             ProductMethod::GroupRename => Some("group.manage"),
             ProductMethod::GroupMove => Some("group.manage"),
             ProductMethod::GroupDelete => Some("group.manage"),
@@ -10096,6 +10145,7 @@ impl ProductMethod {
             ProductMethod::GroupList => ProductLane::Requests,
             ProductMethod::GroupMembers => ProductLane::Requests,
             ProductMethod::GroupCreate => ProductLane::Requests,
+            ProductMethod::PersonRename => ProductLane::Requests,
             ProductMethod::GroupRename => ProductLane::Requests,
             ProductMethod::GroupMove => ProductLane::Requests,
             ProductMethod::GroupDelete => ProductLane::Requests,
@@ -10335,6 +10385,7 @@ impl ProductMethod {
             ProductMethod::GroupList => Some(&["GroupListResult"]),
             ProductMethod::GroupMembers => Some(&["GroupMembersResult"]),
             ProductMethod::GroupCreate => Some(&["GroupChangeResult"]),
+            ProductMethod::PersonRename => Some(&["PersonRenameResult"]),
             ProductMethod::GroupRename => Some(&["GroupChangeResult"]),
             ProductMethod::GroupMove => Some(&["GroupChangeResult"]),
             ProductMethod::GroupDelete => Some(&["GroupChangeResult"]),
@@ -10622,6 +10673,9 @@ impl ProductMethod {
                 serde_json::from_value(params).map_err(|_| ParamsRefused)?,
             ),
             ProductMethod::GroupCreate => ProductParams::GroupCreate(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
+            ProductMethod::PersonRename => ProductParams::PersonRename(
                 serde_json::from_value(params).map_err(|_| ParamsRefused)?,
             ),
             ProductMethod::GroupRename => ProductParams::GroupRename(
@@ -11353,6 +11407,7 @@ pub enum ProductParams {
     GroupList,
     GroupMembers(GroupMembersParams),
     GroupCreate(GroupCreateParams),
+    PersonRename(PersonRenameParams),
     GroupRename(GroupRenameParams),
     GroupMove(GroupMoveParams),
     GroupDelete(GroupDeleteParams),
@@ -11589,6 +11644,7 @@ impl ProductParams {
             ProductParams::GroupList => ProductMethod::GroupList,
             ProductParams::GroupMembers(_) => ProductMethod::GroupMembers,
             ProductParams::GroupCreate(_) => ProductMethod::GroupCreate,
+            ProductParams::PersonRename(_) => ProductMethod::PersonRename,
             ProductParams::GroupRename(_) => ProductMethod::GroupRename,
             ProductParams::GroupMove(_) => ProductMethod::GroupMove,
             ProductParams::GroupDelete(_) => ProductMethod::GroupDelete,

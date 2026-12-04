@@ -346,8 +346,7 @@
         "complete": {
           "x-continues": "people teams",
           "type": "boolean",
-          "description": "False when the organization has more people or teams than one answer lists.",
-          "x-continues": "people teams"
+          "description": "False when the organization has more people or teams than one answer lists."
         }
       },
       "required": ["people", "teams", "complete"]
@@ -575,7 +574,7 @@
           "x-whole": "scripts/generate-product-protocol.mjs#readyMethods.length",
           "type": "array",
           "items": { "type": "string" },
-          "maxItems": 229,
+          "maxItems": 230,
           "description": "Registered product methods; permission is checked for every command."
         }
       },
@@ -608,11 +607,21 @@
         "kind": {
           "$ref": "#/$defs/PrincipalKind",
           "description": "Category of actor; this alone does not grant access."
+        },
+        "displayName": {
+          "$ref": "#/$defs/PersonName",
+          "description": "Required when a human is registered; absent for any other kind."
         }
       },
       "required": ["id", "kind"],
       "x-rust-type": "nessa_auth::application::dto::PrincipalInputDto",
       "description": "Identity that acts in the product: a human, integration, agent, or paired peer gateway. A principal needs an active organization membership and an appropriate credential to access the gateway."
+    },
+    "PersonName": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64,
+      "description": "A person's display name, 1 to 64 characters with no surrounding whitespace or control characters. An organization admin gives it when registering a human principal, which then requires it, and changes it with person.rename."
     },
     "ProductMembership": {
       "type": "object",
@@ -958,6 +967,10 @@
           "maxLength": 256,
           "x-utf8MaxBytes": 256,
           "description": "The principal the membership belongs to."
+        },
+        "displayName": {
+          "$ref": "#/$defs/PersonName",
+          "description": "Absent for a person registered before people had names, until an admin names them."
         }
       },
       "description": "A membership in a group, and the principal it belongs to."
@@ -1058,6 +1071,42 @@
         }
       },
       "description": "Rename a live group, the root included."
+    },
+    "PersonRenameParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["revision", "principalId", "displayName"],
+      "properties": {
+        "revision": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "The registry revision the rename was made from, as the people answer last read it. Any other revision is refused revision_conflict and nothing changes."
+        },
+        "principalId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "A person in the caller's organization, the caller included."
+        },
+        "displayName": { "$ref": "#/$defs/PersonName" }
+      },
+      "description": "An organization admin gives a person a new display name. Only admins name people, their own name included."
+    },
+    "PersonRenameResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["revision"],
+      "properties": {
+        "revision": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "The registry revision that saved the rename."
+        }
+      },
+      "description": "A saved rename, recorded with who made it."
     },
     "GroupMoveParams": {
       "type": "object",
@@ -1191,6 +1240,17 @@
         "group_store_unavailable"
       ],
       "description": "Why the gateway refused a group method; nothing changed. invalid_request: a name or id that is not one a group holds. revision_conflict: the registry moved past the revision the change named (details: GroupRevisionConflictDetails). group_not_found: no live group has that id in the caller's organization. group_parent_not_found: the parent is not a live group of the organization. group_root_fixed: the root group is never moved or deleted, and holds every person, so no one is added to or removed from it. group_cycle: the new parent sits under the group. group_too_deep: a chain would hold more than 8 groups. group_has_children: the group has child groups. group_owns_resources: the group still owns channels, conversations or issues; move them first. group_has_shares: a share names the group; remove those shares first. group_member_not_found: no membership of the organization has that id, or it is disabled. group_already_member and group_not_member: the membership is already in, or not in, the group. group_capacity: the organization keeps 64 live groups or 512 ever made, or the group holds 32 members. group_store_unavailable: the registry could not be read or the change saved."
+    },
+    "PersonErrorCode": {
+      "type": "string",
+      "enum": [
+        "invalid_request",
+        "revision_conflict",
+        "person_not_found",
+        "person_capacity",
+        "person_store_unavailable"
+      ],
+      "description": "Why the gateway refused person.rename; nothing changed. invalid_request: the name is empty, longer than 64 characters, has a control character or space at either end, or the id is not a principal id. revision_conflict: the registry moved past the revision the rename named (details: GroupRevisionConflictDetails). person_not_found: no active human of the caller's organization has that id. person_capacity: the registry keeps no more renames. person_store_unavailable: the registry could not be read or the rename saved."
     },
     "SessionCloseReason": {
       "type": "string",
@@ -11788,7 +11848,11 @@
           "maxLength": 256,
           "x-utf8MaxBytes": 256
         },
-        "you": { "type": "boolean", "description": "Whether this is the caller." }
+        "you": { "type": "boolean", "description": "Whether this is the caller." },
+        "displayName": {
+          "$ref": "#/$defs/PersonName",
+          "description": "Absent for a person registered before people had names, until an admin names them."
+        }
       }
     },
     "ChannelCreateResult": {
@@ -16225,9 +16289,7 @@
           "x-utf8MaxBytes": 255,
           "description": "A relay's host:port."
         },
-        "subject": {
-          "$ref": "#/$defs/OfferSubject"
-        },
+        "subject": { "$ref": "#/$defs/OfferSubject" },
         "title": {
           "type": "string",
           "minLength": 1,
@@ -16302,9 +16364,7 @@
           "x-utf8MaxBytes": 256,
           "description": "The sender's principal id."
         },
-        "subject": {
-          "$ref": "#/$defs/OfferSubject"
-        },
+        "subject": { "$ref": "#/$defs/OfferSubject" },
         "title": {
           "type": "string",
           "minLength": 1,
@@ -16329,9 +16389,7 @@
         "offers": {
           "type": "array",
           "maxItems": 1024,
-          "items": {
-            "$ref": "#/$defs/ShareOfferView"
-          },
+          "items": { "$ref": "#/$defs/ShareOfferView" },
           "x-whole": "crates/nessa-auth/src/application/org_offers.rs#MAX_ORG_OFFERS",
           "description": "At most 1024."
         }
@@ -16579,9 +16637,7 @@
           "x-utf8MaxBytes": 256,
           "description": "Catalogue model identifier for that agent; applied from the next turn after a change."
         },
-        "approvalMode": {
-          "$ref": "#/$defs/ApprovalMode"
-        },
+        "approvalMode": { "$ref": "#/$defs/ApprovalMode" },
         "connectorIds": {
           "type": "array",
           "maxItems": 32,
@@ -16618,11 +16674,7 @@
       "additionalProperties": false,
       "required": ["revision"],
       "properties": {
-        "revision": {
-          "type": "integer",
-          "minimum": 0,
-          "maximum": 9007199254740991
-        }
+        "revision": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 }
       }
     },
     "BudgetErrorCode": {
@@ -16650,35 +16702,17 @@
         "revision"
       ],
       "properties": {
-        "scope": {
-          "$ref": "#/$defs/BudgetScopeRef"
-        },
-        "period": {
-          "$ref": "#/$defs/BudgetPeriod"
-        },
-        "limitMicros": {
-          "$ref": "#/$defs/CostMicros"
-        },
-        "spentMicros": {
-          "$ref": "#/$defs/CostMicros"
-        },
+        "scope": { "$ref": "#/$defs/BudgetScopeRef" },
+        "period": { "$ref": "#/$defs/BudgetPeriod" },
+        "limitMicros": { "$ref": "#/$defs/CostMicros" },
+        "spentMicros": { "$ref": "#/$defs/CostMicros" },
         "reservedMicros": {
           "$ref": "#/$defs/CostMicros",
           "description": "Worst case of requests in flight now."
         },
-        "periodEndMs": {
-          "type": "integer",
-          "minimum": 0,
-          "maximum": 9007199254740991
-        },
-        "setBy": {
-          "type": "string"
-        },
-        "setAtMs": {
-          "type": "integer",
-          "minimum": 0,
-          "maximum": 9007199254740991
-        },
+        "periodEndMs": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+        "setBy": { "type": "string" },
+        "setAtMs": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
         "revision": {
           "type": "integer",
           "minimum": 0,
@@ -16701,9 +16735,7 @@
         "limits": {
           "type": "array",
           "maxItems": 1024,
-          "items": {
-            "$ref": "#/$defs/BudgetLimitView"
-          }
+          "items": { "$ref": "#/$defs/BudgetLimitView" }
         }
       }
     },
@@ -16730,12 +16762,8 @@
           "maximum": 9007199254740991,
           "description": "The revision budget.list last read; any other is refused revision_conflict."
         },
-        "scope": {
-          "$ref": "#/$defs/BudgetScopeRef"
-        },
-        "period": {
-          "$ref": "#/$defs/BudgetPeriod"
-        }
+        "scope": { "$ref": "#/$defs/BudgetScopeRef" },
+        "period": { "$ref": "#/$defs/BudgetPeriod" }
       }
     },
     "BudgetRevisionConflictDetails": {
@@ -16743,11 +16771,7 @@
       "additionalProperties": false,
       "required": ["revision"],
       "properties": {
-        "revision": {
-          "type": "integer",
-          "minimum": 0,
-          "maximum": 9007199254740991
-        }
+        "revision": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 }
       }
     },
     "BudgetScopeRef": {
@@ -16755,10 +16779,7 @@
       "additionalProperties": false,
       "required": ["kind"],
       "properties": {
-        "kind": {
-          "type": "string",
-          "enum": ["organization", "team", "person"]
-        },
+        "kind": { "type": "string", "enum": ["organization", "team", "person"] },
         "id": {
           "type": "string",
           "minLength": 1,
@@ -16787,15 +16808,9 @@
           "maximum": 9007199254740991,
           "description": "The revision budget.list last read; any other is refused revision_conflict."
         },
-        "scope": {
-          "$ref": "#/$defs/BudgetScopeRef"
-        },
-        "period": {
-          "$ref": "#/$defs/BudgetPeriod"
-        },
-        "limitMicros": {
-          "$ref": "#/$defs/CostMicros"
-        }
+        "scope": { "$ref": "#/$defs/BudgetScopeRef" },
+        "period": { "$ref": "#/$defs/BudgetPeriod" },
+        "limitMicros": { "$ref": "#/$defs/CostMicros" }
       }
     },
     "ConnectorAuthorizeResult": {
@@ -16847,10 +16862,7 @@
           "x-utf8MaxBytes": 256,
           "description": "Stable action identifier retained for retries of one logical command."
         },
-        "applied": {
-          "type": "boolean",
-          "description": "Whether anything changed."
-        },
+        "applied": { "type": "boolean", "description": "Whether anything changed." },
         "revision": {
           "type": "integer",
           "minimum": 0,
@@ -16892,9 +16904,7 @@
           "x-utf8MaxBytes": 256,
           "description": "A live group of the caller's organization; the root group is the organization itself."
         },
-        "kind": {
-          "$ref": "#/$defs/ConnectorKind"
-        },
+        "kind": { "$ref": "#/$defs/ConnectorKind" },
         "name": {
           "type": "string",
           "minLength": 1,
@@ -16967,9 +16977,7 @@
         "connectors": {
           "type": "array",
           "maxItems": 256,
-          "items": {
-            "$ref": "#/$defs/TeamConnector"
-          }
+          "items": { "$ref": "#/$defs/TeamConnector" }
         }
       },
       "required": ["revision", "connectors"]
@@ -17032,13 +17040,8 @@
       "additionalProperties": false,
       "required": ["scope", "period", "periodEndMs"],
       "properties": {
-        "scope": {
-          "type": "string",
-          "enum": ["organization", "team", "person"]
-        },
-        "period": {
-          "$ref": "#/$defs/BudgetPeriod"
-        },
+        "scope": { "type": "string", "enum": ["organization", "team", "person"] },
+        "period": { "$ref": "#/$defs/BudgetPeriod" },
         "periodEndMs": {
           "type": "integer",
           "minimum": 1704067200000,
@@ -17088,9 +17091,7 @@
           "x-utf8MaxBytes": 256,
           "description": "The requestId of the reset."
         },
-        "sandbox": {
-          "$ref": "#/$defs/ConversationSandbox"
-        }
+        "sandbox": { "$ref": "#/$defs/ConversationSandbox" }
       },
       "required": ["requestId", "sandbox"]
     },
@@ -17244,10 +17245,7 @@
           "x-utf8MaxBytes": 256,
           "description": "Stable action identifier retained for retries of one logical command."
         },
-        "applied": {
-          "type": "boolean",
-          "description": "Whether anything changed."
-        },
+        "applied": { "type": "boolean", "description": "Whether anything changed." },
         "revision": {
           "type": "integer",
           "minimum": 0,
@@ -17282,9 +17280,7 @@
           "x-utf8MaxBytes": 256,
           "description": "A live group of the caller's organization; the root group is the organization itself."
         },
-        "provider": {
-          "$ref": "#/$defs/ModelProviderName"
-        }
+        "provider": { "$ref": "#/$defs/ModelProviderName" }
       },
       "required": ["requestId", "revision", "groupId", "provider"]
     },
@@ -17353,9 +17349,7 @@
           "x-utf8MaxBytes": 256,
           "description": "A live group of the caller's organization; the root group is the organization itself."
         },
-        "provider": {
-          "$ref": "#/$defs/ModelProviderName"
-        },
+        "provider": { "$ref": "#/$defs/ModelProviderName" },
         "apiKey": {
           "type": "string",
           "minLength": 1,
@@ -17388,9 +17382,7 @@
           "type": "array",
           "maxItems": 2,
           "uniqueItems": true,
-          "items": {
-            "$ref": "#/$defs/ModelProviderName"
-          },
+          "items": { "$ref": "#/$defs/ModelProviderName" },
           "description": "Providers this account holds a key for.",
           "x-whole": "crates/nessa-agent-launch/src/spec.rs#EgressProvider"
         },
@@ -17453,9 +17445,7 @@
         "rows": {
           "type": "array",
           "maxItems": 500,
-          "items": {
-            "$ref": "#/$defs/ModelUsageRow"
-          }
+          "items": { "$ref": "#/$defs/ModelUsageRow" }
         },
         "cursor": {
           "type": "string",
@@ -17565,9 +17555,7 @@
           "type": "boolean",
           "description": "True when the owning team had no key for this provider and the organization paid."
         },
-        "provider": {
-          "$ref": "#/$defs/ModelProviderName"
-        },
+        "provider": { "$ref": "#/$defs/ModelProviderName" },
         "model": {
           "type": "string",
           "minLength": 1,
@@ -17598,9 +17586,7 @@
           "x-utf8MaxBytes": 256,
           "description": "The protocol/defaults/model-prices.json version the cost was computed with."
         },
-        "outcome": {
-          "$ref": "#/$defs/ModelUsageOutcome"
-        },
+        "outcome": { "$ref": "#/$defs/ModelUsageOutcome" },
         "admittedAtMs": {
           "type": "integer",
           "minimum": 0,
@@ -17737,10 +17723,7 @@
           "x-utf8MaxBytes": 256,
           "description": "Stable action identifier retained for retries of one logical command."
         },
-        "applied": {
-          "type": "boolean",
-          "description": "Whether anything changed."
-        },
+        "applied": { "type": "boolean", "description": "Whether anything changed." },
         "revision": {
           "type": "integer",
           "minimum": 0,
@@ -17838,9 +17821,7 @@
         "profiles": {
           "type": "array",
           "maxItems": 256,
-          "items": {
-            "$ref": "#/$defs/AgentProfile"
-          }
+          "items": { "$ref": "#/$defs/AgentProfile" }
         }
       },
       "required": ["revision", "profiles"]
@@ -17937,9 +17918,7 @@
           "x-utf8MaxBytes": 256,
           "description": "Catalogue model identifier for that agent; applied from the next turn after a change."
         },
-        "approvalMode": {
-          "$ref": "#/$defs/ApprovalMode"
-        }
+        "approvalMode": { "$ref": "#/$defs/ApprovalMode" }
       },
       "required": ["requestId", "revision", "ownerId", "name", "agent", "model"]
     },
@@ -17962,9 +17941,7 @@
           "x-utf8MaxBytes": 256,
           "description": "A live group of the caller's organization; the root group is the organization itself."
         },
-        "kind": {
-          "$ref": "#/$defs/ConnectorKind"
-        },
+        "kind": { "$ref": "#/$defs/ConnectorKind" },
         "name": {
           "type": "string",
           "minLength": 1,
@@ -17982,9 +17959,7 @@
           "maximum": 9007199254740991,
           "description": "github_app: the installation id."
         },
-        "status": {
-          "$ref": "#/$defs/ConnectorStatus"
-        },
+        "status": { "$ref": "#/$defs/ConnectorStatus" },
         "generation": {
           "type": "integer",
           "minimum": 0,
@@ -18020,17 +17995,9 @@
         "issuesClosed"
       ],
       "properties": {
-        "subject": {
-          "$ref": "#/$defs/BudgetScopeRef"
-        },
-        "costMicros": {
-          "$ref": "#/$defs/CostMicros"
-        },
-        "requests": {
-          "type": "integer",
-          "minimum": 0,
-          "maximum": 9007199254740991
-        },
+        "subject": { "$ref": "#/$defs/BudgetScopeRef" },
+        "costMicros": { "$ref": "#/$defs/CostMicros" },
+        "requests": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
         "turns": {
           "type": "integer",
           "minimum": 0,
@@ -18043,16 +18010,8 @@
           "description": "Chats with at least one model request in the window.",
           "maximum": 9007199254740991
         },
-        "chatsCreated": {
-          "type": "integer",
-          "minimum": 0,
-          "maximum": 9007199254740991
-        },
-        "issuesCreated": {
-          "type": "integer",
-          "minimum": 0,
-          "maximum": 9007199254740991
-        },
+        "chatsCreated": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+        "issuesCreated": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
         "issuesClosed": {
           "type": "integer",
           "minimum": 0,
@@ -18067,19 +18026,13 @@
       "additionalProperties": false,
       "required": ["from", "to", "by"],
       "properties": {
-        "from": {
-          "type": "string",
-          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
-        },
+        "from": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
         "to": {
           "type": "string",
           "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
           "description": "Exclusive. At most 366 days after from."
         },
-        "by": {
-          "type": "string",
-          "enum": ["organization", "team", "person"]
-        },
+        "by": { "type": "string", "enum": ["organization", "team", "person"] },
         "teamId": {
           "type": "string",
           "minLength": 1,
@@ -18099,12 +18052,8 @@
       "additionalProperties": false,
       "required": ["from", "to", "asOfMs", "reconciledThrough", "rows", "total"],
       "properties": {
-        "from": {
-          "type": "string"
-        },
-        "to": {
-          "type": "string"
-        },
+        "from": { "type": "string" },
+        "to": { "type": "string" },
         "asOfMs": {
           "type": "integer",
           "minimum": 0,
@@ -18122,13 +18071,9 @@
         "rows": {
           "type": "array",
           "maxItems": 1000,
-          "items": {
-            "$ref": "#/$defs/UsageRow"
-          }
+          "items": { "$ref": "#/$defs/UsageRow" }
         },
-        "total": {
-          "$ref": "#/$defs/UsageRow"
-        },
+        "total": { "$ref": "#/$defs/UsageRow" },
         "next": {
           "type": "string",
           "minLength": 1,

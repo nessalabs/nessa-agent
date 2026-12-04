@@ -239,6 +239,13 @@
       "destructive": false
     },
     {
+      "name": "person.rename",
+      "params": "PersonRenameParams",
+      "grant": "person.manage",
+      "readOnly": false,
+      "destructive": false
+    },
+    {
       "name": "group.rename",
       "params": "GroupRenameParams",
       "grant": "group.manage",

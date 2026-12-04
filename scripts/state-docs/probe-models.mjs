@@ -33,6 +33,7 @@ import { probes as appLocalCode } from "./probes/app-local-code.mjs"
 import { probes as appPackageTransfer } from "./probes/app-package-transfer.mjs"
 import { probes as directoryGrants } from "./probes/directory-grants.mjs"
 import { probes as groupAccess } from "./probes/group-access.mjs"
+import { probes as personNames } from "./probes/person-names.mjs"
 import { probes as resourceShares } from "./probes/resource-shares.mjs"
 import { probes as guestSession } from "./probes/guest-session.mjs"
 import { probes as orgAttest } from "./probes/org-attest.mjs"
@@ -123,6 +124,7 @@ const probes = [
   ...cellRouting,
   ...listFeed,
   ...listFirstRows,
+  ...personNames,
 ]
 async function main() {
   const args = process.argv.slice(2)

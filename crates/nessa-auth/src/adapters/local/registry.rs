@@ -71,6 +71,7 @@ mod app_credentials;
 mod external;
 mod groups;
 mod offers;
+mod people;
 mod windows;
 use windows::{catalogue_membership, check_window, window_credential_ids, WindowCommit};
 #[cfg(test)]
@@ -149,6 +150,7 @@ pub enum LocalStoreError {
     NotFound,
     /// A matching webhook receipt retains an older ambiguous issuance origin.
     OriginRecoveryRequired,
+    NameRequired,
     Io(io::Error),
 }
 
@@ -198,6 +200,7 @@ impl fmt::Display for LocalStoreError {
             }
             Self::Conflict => formatter.write_str("credential command conflicts with stored state"),
             Self::NotFound => formatter.write_str("credential was not found"),
+            Self::NameRequired => formatter.write_str("a new person needs a display name"),
             Self::OriginRecoveryRequired => formatter
                 .write_str("credential origin requires explicit revoke and reissue recovery"),
             Self::Io(error) => write!(formatter, "credential registry I/O failed: {error}"),
@@ -330,6 +333,8 @@ struct Registry {
     withdrawn_offers: Vec<offers::StoredWithdrawn>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     guest_admissions: Vec<offers::StoredGuestAdmission>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    person_renames: Vec<people::StoredPersonRename>,
 }
 
 /// One-process owner of a local registry. Opening never bootstraps credentials.
@@ -733,6 +738,7 @@ impl LocalCredentialStore {
         };
         let credential = domain_credential(&metadata)?;
         let kind = principal_kind(&request.principal)?;
+        people::check_new(&request.principal)?;
         validate_recipient(
             self.grants.as_ref(),
             kind,
@@ -768,6 +774,7 @@ impl LocalCredentialStore {
             group_members: vec![],
             group_transitions: vec![],
             external: external::ExternalState::default(),
+            person_renames: vec![],
             gateway_registrations: vec![],
             share_offers: vec![],
             offer_transitions: vec![],
@@ -1011,9 +1018,7 @@ impl LocalCredentialStore {
                 .map_err(|_| LocalStoreError::Corrupt)?,
             Some(&request.request_id),
         )?;
-        if !next.principals.iter().any(|p| p.id == request.principal.id) {
-            next.principals.push(request.principal);
-        }
+        people::admit_principal(&mut next, request.principal)?;
         if let Some(membership) = next
             .memberships
             .iter_mut()
@@ -1090,6 +1095,7 @@ impl LocalCredentialStore {
         let issuer_principal_id = principal.id.clone();
         principal.id = format!("{SURFACE_PREFIX}{surface_id}");
         principal.kind = PrincipalKindDto::Integration;
+        principal.display_name = None;
         membership.role = if actions.iter().any(|action| action == "credential.manage") {
             MembershipRoleDto::Admin
         } else {
@@ -1754,6 +1760,7 @@ impl From<LocalStoreError> for CredentialAdminError {
             LocalStoreError::Capacity => Self::Capacity,
             LocalStoreError::NotFound => Self::NotFound,
             LocalStoreError::OriginRecoveryRequired => Self::OriginRecoveryRequired,
+            LocalStoreError::NameRequired => Self::NameRequired,
             LocalStoreError::PersonLinksUnavailable
             | LocalStoreError::Locked
             | LocalStoreError::Deposed
@@ -2158,6 +2165,7 @@ fn validate_registry(
     let principals: HashSet<_> = registry.principals.iter().map(|value| &value.id).collect();
     validate_transitions(registry, config, &principals)?;
     groups::validate_groups(registry)?;
+    people::validate_people(registry)?;
     let original_issuance: HashMap<_, _> = registry
         .transitions
         .iter()
@@ -2604,7 +2612,7 @@ fn validate_issue(
         .iter()
         .find(|p| p.id == request.principal.id)
     {
-        if principal != &request.principal {
+        if !people::same_principal(principal, &request.principal) {
             return Err(LocalStoreError::Conflict);
         }
     }
@@ -2795,11 +2803,13 @@ mod tests {
             assert!(!principal_id_matches_kind(&PrincipalInputDto {
                 id: "org:acme/kai".to_owned(),
                 kind,
+                display_name: None,
             }));
         }
         assert!(principal_id_matches_kind(&PrincipalInputDto {
             id: "kai".to_owned(),
             kind: PrincipalKindDto::Human,
+            display_name: None,
         }));
     }
 
@@ -3102,6 +3112,7 @@ mod tests {
             principal: PrincipalInputDto {
                 id: "owner".into(),
                 kind: PrincipalKindDto::Human,
+                display_name: Some("Ada".to_owned()),
             },
             membership: MembershipInputDto {
                 id: "owner-membership".into(),
@@ -3390,6 +3401,7 @@ mod tests {
             principal: PrincipalInputDto {
                 id: "reader".into(),
                 kind: PrincipalKindDto::Agent,
+                display_name: None,
             },
             membership: MembershipInputDto {
                 id: "reader-membership".into(),
@@ -4159,6 +4171,7 @@ mod tests {
             principal: PrincipalInputDto {
                 id: "reader".into(),
                 kind: PrincipalKindDto::Integration,
+                display_name: None,
             },
             membership: MembershipInputDto {
                 id: "reader-membership".into(),

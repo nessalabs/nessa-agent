@@ -76,6 +76,7 @@ pub async fn fixture() -> Fixture {
             principal: PrincipalInputDto {
                 id: "owner".into(),
                 kind: PrincipalKindDto::Human,
+                display_name: Some("Ada".to_owned()),
             },
             membership: MembershipInputDto {
                 id: "member".into(),

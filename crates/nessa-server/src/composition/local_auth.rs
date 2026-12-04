@@ -725,6 +725,7 @@ pub(super) async fn product_state(
     .await?;
     let caller_kinds = store.clone();
     let groups = store.clone();
+    let people = store.clone();
     let group_admission = store.clone();
     let catalogue_owner = store
         .catalogue_owner()
@@ -780,6 +781,7 @@ pub(super) async fn product_state(
     .with_windows(admin.clone())
     .with_admin(admin)
     .with_groups(groups, group_resources, group_admission)
+    .with_people(people)
     .with_fence_capture(inventory)
     .with_settings(settings.session()?)
     .with_limits(limits)
