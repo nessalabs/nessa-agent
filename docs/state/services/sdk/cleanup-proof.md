@@ -4,9 +4,9 @@ title: Record a close's cleanup proof against the attachment it retired
 kind: statechart
 status: implemented
 parent: sdk
-summary: A close names the attachment and provider generations it retires,
-  and records its cleanup proof only while both still hold. Its own
-  retirement of the attachment it closed must not count as a newer one.
+summary: A close names the attachment and provider generations it retires, and
+  records its cleanup proof only while both still hold. Its own retirement of
+  the attachment it closed must not count as a newer one.
 sources:
   - crates/nessa-sdk/src/application/agent_execution/agents/lifecycle.rs
   - crates/nessa-sdk/src/application/agent_execution/agents/scheduling.rs
@@ -16,6 +16,19 @@ diagramLinks: {}
 model:
   spec: tla/services/sdk/CleanupProof.tla
   config: tla/services/sdk/CleanupProof.cfg
+modelCheck:
+  checker: tlc-1.7.4
+  date: 2026-12-04T04:11:14.573Z
+  config: tla/services/sdk/CleanupProof.cfg
+  modelDigest: a6071fb043811725ad7e45c70e81ece4fec3bb50d3cfcbbacffbcb085e0096b0
+  states: 32
+  held:
+    - TypeOK
+    - StaleOnlyWhenSuperseded
+    - RecordedOnlyWhenCurrent
+    - OwnRetirementFollowsTicket
+  broke: []
+  unchecked: []
 ---
 # Record a close's cleanup proof against the attachment it retired
 
