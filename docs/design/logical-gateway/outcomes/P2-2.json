@@ -26,23 +26,6 @@
     "note": "Contract 14 (directory grants)."
   },
   {
-    "id": "S9b",
-    "item": "`receiver-access/receiver-access.sqlite3`",
-    "sites": [
-      "crates/nessa-conversation/src/infrastructure/receiver_authority.rs",
-      "crates/nessa-server/src/composition/local_auth.rs"
-    ],
-    "parts": [
-      {
-        "outcome": "port",
-        "ports": ["RegistryStore"],
-        "phase": "P2-2"
-      }
-    ],
-    "text": "Port `RegistryStore`, P2-2",
-    "note": "Today held with credentials by `publication.lock`; on one store it is one write set."
-  },
-  {
     "id": "S11",
     "item": "`auth/credentials.v1.json` `LocalCredentialStore`",
     "sites": ["crates/nessa-auth/src/adapters/local/registry.rs"],
@@ -67,23 +50,6 @@
     ],
     "text": "Disabled hosted",
     "note": "Plan lead decision: reach to personal gateways is track G (guest enrollment)."
-  },
-  {
-    "id": "S14",
-    "item": "Audit directories (`conversations/audit/{creation,deletion,approval-mode,file-links,turn-origins,mcp-apps,agent-tools,changes,window-control,settings,ownership,drive-tools,warm-up,mcp-servers,github}`, execution audit)",
-    "sites": [
-      "crates/nessa-conversation/src/infrastructure/audit.rs",
-      "crates/nessa-server/src/composition/local_auth.rs"
-    ],
-    "parts": [
-      {
-        "outcome": "port",
-        "ports": ["AuditSink"],
-        "phase": "P2-2"
-      }
-    ],
-    "text": "Port `AuditSink`, P2-2",
-    "note": "Audit-before-effect order kept: the sink write must return before the effect. `window-control`, `warm-up`, `changes` audits have no hosted producer (their features are disabled hosted)."
   },
   {
     "id": "S18b",
@@ -246,35 +212,6 @@
     ],
     "text": "Disabled hosted",
     "note": "Laptop/SSH host service only."
-  },
-  {
-    "id": "N10",
-    "item": "Audits outside `conversations/audit`: `audit/native-linking`, `audit/review-notices`, `audit/voice`, `audit/remote-gateways`, `audit/apps`, `process-audit`, `logs/`",
-    "sites": [
-      "crates/nessa-server/src/composition/local_auth.rs",
-      "crates/nessa-server/src/composition/voice.rs",
-      "crates/nessa-server/src/composition/remote_gateways.rs",
-      "crates/nessa-server/src/composition/installed_apps.rs",
-      "crates/nessa-server/src/composition/desktop.rs"
-    ],
-    "parts": [
-      {
-        "outcome": "port",
-        "ports": ["AuditSink"],
-        "phase": "P2-2",
-        "what": "review-notices, voice and apps audits"
-      },
-      {
-        "outcome": "disabled",
-        "what": "native-linking, remote-gateways and process audits"
-      },
-      {
-        "outcome": "replica",
-        "what": "logs/ (stdout in P2-H)"
-      }
-    ],
-    "text": "review-notices, voice, apps: `AuditSink`, P2-2. native-linking, remote-gateways, process-audit: disabled hosted. `logs/`: per replica (stdout in P2-H)",
-    "note": ""
   },
   {
     "id": "N11",
@@ -838,7 +775,7 @@
         "phase": "P2-2"
       }
     ],
-    "text": "Leader-scoped, writes to `AuditSink`, P2-2",
+    "text": "Leader-scoped, P2-2; writes to `AuditSink` from P2-3",
     "note": ""
   },
   {
