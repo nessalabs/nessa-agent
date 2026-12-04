@@ -3,8 +3,9 @@
 The desktop window should paint and list its chats from the least code that
 can do it. Everything a person reaches only by opening something — Settings,
 the Issues layout, Places › Devices, Decisions, a chat's Outputs, Changes and
-Decisions views, Share, New project — is a **lazy surface**: its code is a
-chunk of its own, fetched when it is first drawn or when the window preloads it.
+Decisions views, Share, New project, the Agents overview — is a **lazy
+surface**: its code is a chunk of its own, fetched when it is first drawn or
+when the window preloads it.
 
 ## What loads when
 
@@ -75,6 +76,25 @@ that fills a box the layout gave it (Places › Devices, the Issues layout) is
 the window stays reachable, and Try again is offered. The boundary, not its
 caller, decides where its failure is drawn, and the type ties a close to an
 overlay, so a new surface cannot get either wrong.
+
+## Only what this window runs on
+
+A window runs on a gateway, on the in-memory sample, or on a seeded
+in-memory workspace (`model/workspace-backend.ts`). Only the last two need the
+sample's code, so `main.tsx` imports `sample-workspace.ts` or
+`seeded-window.ts` dynamically, before composition, and only for that
+backend; `createDesktopDependencies` takes the sample's parts as `sample` and
+refuses a window with no workspace, gateway or sample. The sample's modules
+(`adapters/in-memory/`, `fixture/`) are exported from each vertical's
+`sample.ts`, never from its `index.ts`: a barrel the window imports would keep
+any of them with a top-level side effect in the startup chunk. The
+architecture check (`scripts/architecture/sample-boundary.mjs`) refuses a
+production module that imports sample code.
+
+The product schema the client checks every answer against
+(`packages/nessa-client/src/generated/product-shapes.ts`) is kept as each
+definition's JSON text and parsed the first time that definition is read
+(`protocol/product-shape.ts`), not all at once when the window starts.
 
 ## Compression and caching
 

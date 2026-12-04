@@ -3,7 +3,7 @@ import { bounds } from "../generated/product.js"
 import {
   productEventPayloads,
   productMethodResults,
-  productShapes,
+  productShapeSources,
   type ProductShapeNode,
 } from "../generated/product-shapes.js"
 import {
@@ -12,6 +12,7 @@ import {
   fitsProductShape,
   mismatch,
   NessaAnswerShapeError,
+  productShape,
 } from "./product-shape.js"
 
 const fits = (value: unknown, node: ProductShapeNode) =>
@@ -33,17 +34,26 @@ describe("the generated shape table", () => {
       ...Object.values(productEventPayloads),
     ].flatMap((list) => list ?? [])
     expect(named.length).toBeGreaterThan(150)
-    for (const name of named) expect(Object.hasOwn(productShapes, name), name).toBe(true)
+    for (const name of named) expect(productShape(name), name).toBeDefined()
   })
 
   it("compiles every pattern and resolves every reference", () => {
-    for (const shape of Object.values(productShapes))
-      for (const node of nodes(shape)) {
+    for (const name of Object.keys(productShapeSources))
+      for (const node of nodes(productShape(name)!)) {
         if (node.pattern !== undefined)
           expect(() => new RegExp(node.pattern!, "u")).not.toThrow()
-        if (node.$ref !== undefined)
-          expect(Object.hasOwn(productShapes, node.$ref)).toBe(true)
+        if (node.$ref !== undefined) expect(productShape(node.$ref)).toBeDefined()
       }
+  })
+
+  it("parses a definition once, on first read, and knows no other name", () => {
+    const parse = vi.spyOn(JSON, "parse")
+    const first = productShape("AgentsListResult")
+    const calls = parse.mock.calls.length
+    expect(productShape("AgentsListResult")).toBe(first)
+    expect(parse.mock.calls.length).toBe(calls)
+    expect(productShape("toString")).toBeUndefined()
+    parse.mockRestore()
   })
 })
 

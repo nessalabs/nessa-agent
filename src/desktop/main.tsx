@@ -55,7 +55,6 @@ import { SiteIconProvider } from "./workspace/ui/transcript/site-icon"
 import { hostGateway } from "./adapters/host-gateway"
 import { WindowZoomProvider, type WindowZoomHost } from "./adapters/window-zoom"
 import { workspaceBackend, type WorkspaceBackend } from "./model/workspace-backend"
-import { seededWindow } from "./seeded-window"
 import {
   GatewayRegistryProvider,
   GithubProvider,
@@ -121,7 +120,12 @@ const backend = workspaceBackend(
   window.location.search,
   environment.sampleWorkspace,
 )
-const seeded = backend === "seeded" ? seededWindow(window.location.search) : undefined
+const seeded =
+  backend === "seeded"
+    ? (await import("./seeded-window")).seededWindow(window.location.search)
+    : undefined
+const sample =
+  backend === "sample" ? (await import("./sample-workspace")).sampleWorkspace : undefined
 const gateway = seeded ? undefined : windowGateway(backend)
 
 function windowGateway(
@@ -223,6 +227,7 @@ const dependencies = createDesktopDependencies({
   stage: environment.stage,
   reviewNotices: nativeNotices ? { sync: syncReviewNotices } : undefined,
   workspace: seeded?.workspace,
+  sample,
   now: seeded?.now,
   issues: seeded?.issues,
   sshHostOps:

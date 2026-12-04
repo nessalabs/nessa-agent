@@ -572,3 +572,7 @@
 .workspace-section-status[data-status="refused"] {
   color: var(--desktop-danger, var(--desktop-muted));
 }
+
+.workspace-sidebar[data-variant="tree"] .agents-overview-entry {
+  margin-top: 4px;
+}
