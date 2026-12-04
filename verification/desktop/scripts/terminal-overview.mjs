@@ -142,7 +142,11 @@ function terminalGateway(seen) {
             stateVersion: 0,
             payload: {
               subscriptionId,
-              list: { conversations: [], complete: true },
+              replace: true,
+              conversations: [],
+              removed: [],
+              complete: true,
+              serverNowMs: Date.now(),
             },
           }),
         )

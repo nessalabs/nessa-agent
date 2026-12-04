@@ -775,6 +775,25 @@ struct TwoOwners {
 }
 
 impl ConversationListing for TwoOwners {
+    fn changes(
+        &self,
+        _: &nessa_auth::domain::Owner,
+        _: bool,
+        _: u64,
+        _: Option<crate::application::ChangeCursor>,
+        _: usize,
+        _: &Reader,
+    ) -> ConversationFuture<'_, crate::application::ChangedConversations> {
+        Box::pin(async { Err(ConversationError::Metadata) })
+    }
+    fn listed(
+        &self,
+        _: &[nessa_protocol::conversation::domain::ConversationId],
+        _: bool,
+        _: &Reader,
+    ) -> ConversationFuture<'_, Vec<ListedConversation>> {
+        Box::pin(async { Err(ConversationError::Metadata) })
+    }
     fn list(
         &self,
         _: &nessa_auth::domain::Owner,
@@ -2395,6 +2414,25 @@ struct SettleThenFail {
 }
 
 impl ConversationListing for SettleThenFail {
+    fn changes(
+        &self,
+        _: &nessa_auth::domain::Owner,
+        _: bool,
+        _: u64,
+        _: Option<crate::application::ChangeCursor>,
+        _: usize,
+        _: &Reader,
+    ) -> ConversationFuture<'_, crate::application::ChangedConversations> {
+        Box::pin(async { Err(ConversationError::Metadata) })
+    }
+    fn listed(
+        &self,
+        _: &[nessa_protocol::conversation::domain::ConversationId],
+        _: bool,
+        _: &Reader,
+    ) -> ConversationFuture<'_, Vec<ListedConversation>> {
+        Box::pin(async { Err(ConversationError::Metadata) })
+    }
     fn list(
         &self,
         _: &nessa_auth::domain::Owner,
@@ -2804,6 +2842,25 @@ struct FailThenPlan {
 }
 
 impl ConversationListing for FailThenPlan {
+    fn changes(
+        &self,
+        _: &nessa_auth::domain::Owner,
+        _: bool,
+        _: u64,
+        _: Option<crate::application::ChangeCursor>,
+        _: usize,
+        _: &Reader,
+    ) -> ConversationFuture<'_, crate::application::ChangedConversations> {
+        Box::pin(async { Err(ConversationError::Metadata) })
+    }
+    fn listed(
+        &self,
+        _: &[nessa_protocol::conversation::domain::ConversationId],
+        _: bool,
+        _: &Reader,
+    ) -> ConversationFuture<'_, Vec<ListedConversation>> {
+        Box::pin(async { Err(ConversationError::Metadata) })
+    }
     fn list(
         &self,
         _: &nessa_auth::domain::Owner,

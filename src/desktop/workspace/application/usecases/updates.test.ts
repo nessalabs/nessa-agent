@@ -918,6 +918,30 @@ describe("what is kept of sessions no pane shows", () => {
     expect(kept).toContain("s2")
   })
 
+  it("keeps the conversation the person had on screen last ahead of more active ones", () => {
+    const sessions = Array.from({ length: retention.unshownConversations + 2 }, (_, i) =>
+      summary(`s${i}`, "gateway", 1000 + i),
+    )
+    const listed = indexLoaded(initialWorkspace, {
+      index: { ...testIndex(), sessions: [...testIndex().sessions, ...sessions] },
+      draftId: "x",
+      read: "r",
+    })
+    const opened = updateReceived(openSession(listed, { sessionId: "s0" }), {
+      update: { kind: "transcript", transcript: transcript("s0", 2) },
+    })
+    const back = openSession(opened, { sessionId: "a" })
+    const held = sessions.slice(1).reduce(
+      (current, session) =>
+        updateReceived(current, {
+          update: { kind: "transcript", transcript: transcript(session.id, 2) },
+        }),
+      back,
+    )
+    expect(Object.keys(held.transcripts)).toContain("s0")
+    expect(Object.keys(held.transcripts)).not.toContain("s1")
+  })
+
   it("keeps and reads a held session's conversation as a shown one's, until it is let go", () => {
     const sessions = Array.from({ length: retention.unshownConversations + 2 }, (_, i) =>
       summary(`s${i}`, "gateway", 1000 + i),
@@ -945,10 +969,9 @@ describe("what is kept of sessions no pane shows", () => {
     const held = hear(state)
     expect(Object.keys(held.transcripts)).toContain("s0")
     expect(Object.keys(held.transcripts)).not.toContain("s1")
-    // Let go, it is one of the rest again: the next conversation heard lets it go.
     const released = sessionHeld(held, { sessionId: null })
     expect(shownSessionIds(released)).not.toContain("s0")
-    expect(Object.keys(hear(released).transcripts)).not.toContain("s0")
+    expect(Object.keys(hear(released).transcripts)).toContain("s0")
   })
 
   it("keeps a conversation's newest revision when its content is let go, so an older read cannot bring it back", () => {

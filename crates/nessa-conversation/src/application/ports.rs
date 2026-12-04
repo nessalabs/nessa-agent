@@ -605,6 +605,21 @@ pub trait ConversationListing: Send + Sync {
         max_entries: usize,
         reader: &Reader,
     ) -> ConversationFuture<'_, ObservedConversations>;
+    fn changes(
+        &self,
+        owner: &Owner,
+        archived: bool,
+        since: u64,
+        after: Option<ChangeCursor>,
+        limit: usize,
+        reader: &Reader,
+    ) -> ConversationFuture<'_, ChangedConversations>;
+    fn listed(
+        &self,
+        ids: &[ConversationId],
+        archived: bool,
+        reader: &Reader,
+    ) -> ConversationFuture<'_, Vec<ListedConversation>>;
     /// Every catalogue owner. The usage-limit preference scans these, not the
     /// caller who changed it. An owner id that cannot be read is an error:
     /// skipping it would report the walk finished.
@@ -634,6 +649,27 @@ pub struct ObservedConversations {
     pub complete: bool,
     /// Present when [`Self::complete`] is false and another page can be asked.
     pub cursor: Option<ObservationCursor>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ChangeCursor {
+    pub revision: u64,
+    pub id: ConversationId,
+    pub until: u64,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Changed {
+    Listed(Box<ListedConversation>),
+    Removed(ConversationId),
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ChangedConversations {
+    pub head: CatalogueHead,
+    pub rows: Vec<(Option<ChangeCursor>, Changed)>,
+    pub unreadable: usize,
+    pub next: Option<ChangeCursor>,
 }
 
 /// What [`ConversationListing::list`] read.

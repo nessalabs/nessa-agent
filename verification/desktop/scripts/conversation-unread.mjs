@@ -126,10 +126,11 @@ function unreadGateway(seen) {
             stateVersion: 0,
             payload: {
               subscriptionId,
-              list: {
-                conversations: archived ? [] : [{ ...listed, archived }],
-                complete: true,
-              },
+              replace: true,
+              conversations: archived ? [] : [{ ...listed, archived }],
+              removed: [],
+              complete: true,
+              serverNowMs: Date.now(),
             },
           }),
         )

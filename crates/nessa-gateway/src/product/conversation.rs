@@ -2152,27 +2152,29 @@ fn observe_room(room: usize, rows: usize, fitting: usize) -> ObserveRoom {
 /// (`a_cut_list_says_so_on_the_wire`).
 fn list_result(listed: ConversationList, server_now_ms: u64) -> ConversationListResult {
     ConversationListResult {
-        conversations: listed
-            .conversations
-            .into_iter()
-            .map(|entry| ConversationSummary {
-                conversation_id: entry.conversation_id,
-                title: entry.title,
-                preview: entry.preview,
-                created_at_ms: entry.created_at_ms,
-                updated_at_ms: entry.updated_at_ms,
-                running: entry.running,
-                running_since_ms: entry.running_since_ms,
-                plan: entry.plan.map(wire_plan),
-                archived: entry.archived,
-                channel_id: entry.channel_id,
-                ask: entry.ask.map(wire_ask),
-                questions: wire_questions(entry.questions),
-            })
-            .collect(),
+        conversations: listed.conversations.into_iter().map(wire_summary).collect(),
         complete: listed.complete,
         shared_conversation_ids: None,
         server_now_ms,
+    }
+}
+
+pub(super) fn wire_summary(
+    entry: nessa_protocol::conversation::view::ConversationListEntry,
+) -> ConversationSummary {
+    ConversationSummary {
+        conversation_id: entry.conversation_id,
+        title: entry.title,
+        preview: entry.preview,
+        created_at_ms: entry.created_at_ms,
+        updated_at_ms: entry.updated_at_ms,
+        running: entry.running,
+        running_since_ms: entry.running_since_ms,
+        plan: entry.plan.map(wire_plan),
+        archived: entry.archived,
+        channel_id: entry.channel_id,
+        ask: entry.ask.map(wire_ask),
+        questions: wire_questions(entry.questions),
     }
 }
 
@@ -2384,7 +2386,7 @@ fn trace_conversation_read(id: &ConversationId, error: Option<&ConversationError
 }
 
 /// A `conversation.list` — the desktop's index — on the same subscriber.
-fn trace_conversation_index(error: Option<&ConversationError>) {
+pub(super) fn trace_conversation_index(error: Option<&ConversationError>) {
     let span = tracing::info_span!(
         "conversation.list",
         method = "conversation.list",

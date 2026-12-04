@@ -283,11 +283,12 @@ pub use permission_rules::{
     StoredPermissionRule,
 };
 pub use ports::{
-    AttachmentRelease, AttachmentReleaseCause, ConversationAttachments, ConversationCreation,
-    ConversationCreationAudit, ConversationCreationAuditRecord, ConversationCreationCause,
-    ConversationCreationDisposition, ConversationDeletionAudit, ConversationDeletionAuditRecord,
-    ConversationDeletionCause, ConversationFileLinkAudit, ConversationFileLinkAuditRecord,
-    ConversationFileLinkCause, ConversationFileLinkState, ConversationFuture, ConversationListing,
+    AttachmentRelease, AttachmentReleaseCause, ChangeCursor, Changed, ChangedConversations,
+    ConversationAttachments, ConversationCreation, ConversationCreationAudit,
+    ConversationCreationAuditRecord, ConversationCreationCause, ConversationCreationDisposition,
+    ConversationDeletionAudit, ConversationDeletionAuditRecord, ConversationDeletionCause,
+    ConversationFileLinkAudit, ConversationFileLinkAuditRecord, ConversationFileLinkCause,
+    ConversationFileLinkState, ConversationFuture, ConversationListing,
     ConversationModeApplication, ConversationModeAudit, ConversationModeAuditPhase,
     ConversationModeRequest, ConversationModeRequestState, ConversationOwnershipState,
     ConversationRepository, ConversationSummaries, HeldRange, HeldRangeError, ListedConversation,
@@ -336,6 +337,7 @@ pub use service::{
     ThreadReport, ThreadReportStore, ThreadTurn, TransferredWork, UnsettledEnable,
     UsageLimitSnapshot, MAX_APP_CALLS, MAX_LISTED_CONVERSATIONS, MAX_RESOURCE_META_BYTES,
 };
+pub use service::{ChangePage, ListChange, ListChanges, ListScope, LiveRows};
 pub use service::{ChangesFailure, ConversationChanges};
 pub use service::{CommandStanding, SharedRefusal, SharedUse};
 pub use service::{ConversationFolder, TerminalOrigin, TerminalPlace};

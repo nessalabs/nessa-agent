@@ -1,5 +1,10 @@
 import { describe, expect, it, vi } from "vitest"
-import { createSubscriptionApi, type SubscriptionPort } from "./subscription-api.js"
+import {
+  createSubscriptionApi,
+  orderedEvents,
+  sideEvents,
+  type SubscriptionPort,
+} from "./subscription-api.js"
 import type { ConnectionState } from "../application/managed-session.js"
 import { endedFrame } from "../protocol/subscription-validate.js"
 import { NessaConnectionClosedError } from "../application/connection-closed-error.js"
@@ -421,7 +426,11 @@ describe("subscription API", () => {
     wire.emit(ProductEvent.ConversationView, { subscriptionId: "2", cursor, view })
     wire.emit(ProductEvent.ConversationListed, {
       subscriptionId: "1",
-      list: { conversations: [], complete: true, serverNowMs: 0 },
+      replace: true,
+      conversations: [],
+      removed: [],
+      complete: true,
+      serverNowMs: 0,
     })
     expect(handlers.view).toHaveBeenCalledOnce()
   })
@@ -529,23 +538,43 @@ describe("subscription API", () => {
       running: false,
       archived: true,
     }
-    wire.emit(ProductEvent.ConversationListed, {
-      subscriptionId: "1",
-      list: { conversations: [row], complete: false, serverNowMs: 0 },
-    })
-    expect(handlers.list).toHaveBeenCalledExactlyOnceWith({
-      conversations: [row],
-      complete: false,
+    const other = {
+      ...row,
+      conversationId: "00000000-0000-4000-8000-000000000002",
+      updatedAtMs: 3,
+    }
+    const listed = (frame: object) =>
+      wire.emit(ProductEvent.ConversationListed, {
+        subscriptionId: "1",
+        replace: false,
+        conversations: [],
+        removed: [],
+        serverNowMs: 0,
+        ...frame,
+      })
+    listed({ replace: true, conversations: [row], complete: false })
+    expect(handlers.list).not.toHaveBeenCalled()
+    listed({ conversations: [other], complete: true })
+    expect(handlers.list).toHaveBeenLastCalledWith({
+      conversations: [other, row],
+      complete: true,
       serverNowMs: 0,
     })
-    wire.emit(ProductEvent.ConversationListed, {
-      subscriptionId: "1",
-      list: {
-        conversations: [{ ...row, archived: false }],
-        complete: true,
-        serverNowMs: 0,
-      },
+    listed({ removed: [other.conversationId], complete: true })
+    expect(handlers.list).toHaveBeenLastCalledWith({
+      conversations: [row],
+      complete: true,
+      serverNowMs: 0,
     })
+    listed({ replace: true, conversations: [other], complete: false })
+    expect(handlers.list).toHaveBeenCalledTimes(2)
+    listed({ complete: true })
+    expect(handlers.list).toHaveBeenLastCalledWith({
+      conversations: [other],
+      complete: true,
+      serverNowMs: 0,
+    })
+    listed({ conversations: [{ ...row, archived: false }], complete: true })
     expect(handlers.ended).toHaveBeenCalledExactlyOnceWith({ reason: "invalid_frame" })
   })
 
@@ -695,6 +724,63 @@ describe("subscription API", () => {
     answers[0]!({ subscriptionId: "9" })
     await next
     expect(third.view).not.toHaveBeenCalled()
+  })
+
+  it("A1: hands over every list frame that comes in the same turn as the answer, in order", async () => {
+    const answers: Array<(value: unknown) => void> = []
+    const wire = port(
+      () =>
+        new Promise((done) => {
+          answers.push(done)
+        }),
+    )
+    const handlers = { list: vi.fn(), ended: vi.fn() }
+    const opened = createSubscriptionApi(wire.session).list(handlers)
+    await vi.waitFor(() => expect(answers).toHaveLength(1))
+    const row = (n: number) => ({
+      conversationId: `00000000-0000-4000-8000-00000000000${n}`,
+      title: "t",
+      preview: "p",
+      createdAtMs: 1,
+      updatedAtMs: n,
+      running: false,
+      archived: false,
+    })
+    answers[0]!({ subscriptionId: "1" })
+    wire.emit(ProductEvent.ConversationListed, {
+      subscriptionId: "1",
+      replace: true,
+      conversations: [row(1)],
+      removed: [],
+      complete: false,
+      serverNowMs: 0,
+    })
+    wire.emit(ProductEvent.ConversationListed, {
+      subscriptionId: "1",
+      replace: false,
+      conversations: [row(2)],
+      removed: [],
+      complete: true,
+      serverNowMs: 0,
+    })
+    await opened
+    expect(handlers.list).toHaveBeenCalledExactlyOnceWith({
+      conversations: [row(2), row(1)],
+      complete: true,
+      serverNowMs: 0,
+    })
+  })
+
+  it("keeps every change frame of an opening subscription and only the latest of a whole-state one", () => {
+    const changes = [
+      ProductEvent.ConversationEvents,
+      ProductEvent.IssueChanged,
+      ProductEvent.ConversationListed,
+    ]
+    for (const event of changes) expect(orderedEvents.has(event)).toBe(true)
+    for (const event of sideEvents) expect(orderedEvents.has(event)).toBe(false)
+    expect(orderedEvents.has(ProductEvent.ConversationView)).toBe(false)
+    expect(orderedEvents.has(ProductEvent.AgentsListed)).toBe(false)
   })
 
   it("A1: hands nothing of an open given up before its answer, though its frame came with it", async () => {

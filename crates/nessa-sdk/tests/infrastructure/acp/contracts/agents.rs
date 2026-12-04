@@ -60,6 +60,13 @@ async fn agent_persists_and_resumes_acp_without_a_ui_reader_or_prompt_replay() {
         );
     }
     let before = agent.session_manager().snapshot().await.unwrap();
+    assert_eq!(
+        agent
+            .session_manager()
+            .read_snapshot(|read| (read.invocations.len(), read.provider_context.clone()))
+            .await,
+        Some((before.invocations.len(), before.provider_context.clone()))
+    );
     let provider_id = before.provider_context;
     agent.close(close_action()).await.unwrap();
     attach_agent(&agent, AttachmentRequest::CallerRequested(close_action()))

@@ -47,6 +47,7 @@ import { probes as teamMembers } from "./probes/team-members.mjs"
 import { probes as deploymentLeader } from "./probes/deployment-leader.mjs"
 import { probes as sandboxTurn } from "./probes/sandbox-turn.mjs"
 import { probes as modelEgress } from "./probes/model-egress.mjs"
+import { probes as listFeed } from "./probes/list-feed.mjs"
 
 const probes = [
   ...desktop,
@@ -93,6 +94,7 @@ const probes = [
   ...deploymentLeader,
   ...sandboxTurn,
   ...modelEgress,
+  ...listFeed,
 ]
 async function main() {
   const args = process.argv.slice(2)
