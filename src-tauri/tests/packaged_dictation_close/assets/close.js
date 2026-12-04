@@ -1,8 +1,8 @@
 ;(() => {
-  if (location.href !== "tauri://localhost/desktop.html" || window !== window.top) {
+  if (location.href !== "__FIXTURE_URL__" || window !== window.top) {
     throw new Error("wrong fixture document")
   }
-  const handler = window.webkit.messageHandlers.nessaPackagedCloseFixture
+  const handler = window.webkit.messageHandlers["__FIXTURE_HANDLER__"]
   const marker = Array.from(crypto.getRandomValues(new Uint8Array(16)), (byte) =>
     byte.toString(16).padStart(2, "0"),
   ).join("")

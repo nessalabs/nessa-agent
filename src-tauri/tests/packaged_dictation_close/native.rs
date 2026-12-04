@@ -3,7 +3,7 @@ use std::mem;
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::ptr;
 use std::rc::Rc;
-use std::sync::{mpsc, Arc, Mutex};
+use std::sync::{mpsc, Arc, LazyLock, Mutex};
 use std::time::Duration;
 
 use block2::{DynBlock, RcBlock};
@@ -35,17 +35,46 @@ type Reply = DynBlock<dyn Fn(*mut AnyObject, *mut NSString)>;
 type Held = RcBlock<dyn Fn(*mut AnyObject, *mut NSString)>;
 
 const LABEL: &str = "desktop";
-const BOOTSTRAP: &str = "tauri://localhost/bootstrap.html";
-const DOCUMENT: &str = "tauri://localhost/desktop.html";
-const BLOCKED: &str = "tauri://localhost/blocked.html";
+const SCHEME: &str = "tauri";
+const HOST: &str = "localhost";
+const BOOTSTRAP_PATH: &str = "bootstrap.html";
+const HANDLER: &str = "nessaPackagedCloseFixture";
+static BOOTSTRAP: LazyLock<String> = LazyLock::new(|| fixture_url(BOOTSTRAP_PATH));
+static DOCUMENT: LazyLock<String> = LazyLock::new(|| fixture_url("desktop.html"));
+static BLOCKED: LazyLock<String> = LazyLock::new(|| fixture_url("blocked.html"));
+static CLOSE_SCRIPT: LazyLock<String> =
+    LazyLock::new(|| fixture_script(include_str!("assets/close.js")));
+static SUBFRAME_SCRIPT: LazyLock<String> =
+    LazyLock::new(|| fixture_script(include_str!("assets/subframe.js")));
 const LIMIT: Duration = Duration::from_secs(8);
 const CLOSE_WAIT: Duration = Duration::from_secs(4);
 const FIXTURE_EXIT_REQUEST: i32 = 70;
 pub(super) const PASS_RECEIPT: &str = "packaged_dictation_close: PASS packaged-origin-and-policy verified-replacement native-close-timeout-fail-visible";
 const READY_STOP_REASON: &str = "fixture stopped before document binding";
-const HANDLER_PRESENT: &str = "typeof window.webkit?.messageHandlers?.nessaPackagedCloseFixture";
-const READY_REJECTED: &str =
-    "return (await window.fixtureReadyWitness()) + ':' + typeof window.webkit?.messageHandlers?.nessaPackagedCloseFixture";
+static HANDLER_PRESENT: LazyLock<String> =
+    LazyLock::new(|| format!("typeof window.webkit?.messageHandlers?.['{HANDLER}']"));
+static READY_REJECTED: LazyLock<String> = LazyLock::new(|| {
+    format!(
+        "return (await window.fixtureReadyWitness()) + ':' + {}",
+        HANDLER_PRESENT.as_str()
+    )
+});
+static PAGE_WORLD_PROBE: LazyLock<String> = LazyLock::new(|| {
+    format!(
+        "typeof window.fixtureMarker + ':' + {}",
+        HANDLER_PRESENT.as_str()
+    )
+});
+
+fn fixture_url(path: &str) -> String {
+    format!("{SCHEME}://{HOST}/{path}")
+}
+
+fn fixture_script(script: &str) -> String {
+    script
+        .replace("__FIXTURE_URL__", DOCUMENT.as_str())
+        .replace("__FIXTURE_HANDLER__", HANDLER)
+}
 
 #[derive(Default)]
 struct Routes {
@@ -214,9 +243,9 @@ impl State {
                     .request()
                     .URL()
                     .and_then(|url| url.absoluteString())
-                    .is_none_or(|url| url.to_string() != DOCUMENT)
-                || origin.protocol().to_string() != "tauri"
-                || origin.host().to_string() != "localhost"
+                    .is_none_or(|url| url.to_string() != DOCUMENT.as_str())
+                || origin.protocol().to_string() != SCHEME
+                || origin.host().to_string() != HOST
                 || origin.port() != 0
             {
                 self.failure = Some("unexpected packaged sender metadata");
@@ -392,7 +421,7 @@ impl Installed {
             unsafe {
                 self.controller
                     .removeScriptMessageHandlerForName_contentWorld(
-                        ns_string!("nessaPackagedCloseFixture"),
+                        &NSString::from_str(HANDLER),
                         world,
                     )
             };
@@ -403,11 +432,11 @@ impl Installed {
             let ready_world = was_ready && index + 1 == self.worlds.len();
             let (script, expected) = if ready_world {
                 (
-                    READY_REJECTED,
+                    READY_REJECTED.as_str(),
                     format!("rejected:{READY_STOP_REASON}:undefined"),
                 )
             } else {
-                (HANDLER_PRESENT, "undefined".into())
+                (HANDLER_PRESENT.as_str(), "undefined".into())
             };
             let tx = tx.clone();
             evaluate_native(view, world, script, ready_world, move |value| {
@@ -532,7 +561,7 @@ fn register_channel(
         controller.addScriptMessageHandlerWithReply_contentWorld_name(
             ProtocolObject::from_ref(&*handler),
             world,
-            ns_string!("nessaPackagedCloseFixture"),
+            &NSString::from_str(HANDLER),
         );
     }
 }
@@ -609,7 +638,7 @@ fn install(view: &WKWebView, window: &NSWindow) -> Result<()> {
     unsafe {
         let script = WKUserScript::initWithSource_injectionTime_forMainFrameOnly_inContentWorld(
             main.alloc(),
-            &NSString::from_str(include_str!("assets/subframe.js")),
+            &NSString::from_str(SUBFRAME_SCRIPT.as_str()),
             WKUserScriptInjectionTime::AtDocumentEnd,
             false,
             &world,
@@ -720,9 +749,15 @@ pub(super) fn run(control: Option<controls::Control>) -> Result<()> {
             }
             if let Ok(mut routes) = page_routes.lock() {
                 match (payload.event(), payload.url().as_str()) {
-                    (PageLoadEvent::Finished, BOOTSTRAP) => routes.booted = true,
-                    (PageLoadEvent::Started, DOCUMENT) => routes.started += 1,
-                    (PageLoadEvent::Finished, DOCUMENT) => routes.finished += 1,
+                    (PageLoadEvent::Finished, url) if url == BOOTSTRAP.as_str() => {
+                        routes.booted = true
+                    }
+                    (PageLoadEvent::Started, url) if url == DOCUMENT.as_str() => {
+                        routes.started += 1
+                    }
+                    (PageLoadEvent::Finished, url) if url == DOCUMENT.as_str() => {
+                        routes.finished += 1
+                    }
                     _ => {}
                 }
             }
@@ -755,24 +790,24 @@ pub(super) fn run(control: Option<controls::Control>) -> Result<()> {
             }
         })
         .setup(move |app| {
-            WebviewWindowBuilder::new(app, LABEL, WebviewUrl::App("bootstrap.html".into()))
+            WebviewWindowBuilder::new(app, LABEL, WebviewUrl::App(BOOTSTRAP_PATH.into()))
                 .title("Packaged Close fixture")
                 .visible(false)
                 .incognito(true)
                 .on_navigation(move |url| {
-                    if url.as_str() == BLOCKED {
+                    if url.as_str() == BLOCKED.as_str() {
                         if let Ok(mut routes) = policy_routes.lock() {
                             routes.denied = true;
                         }
                         return false;
                     }
-                    matches!(url.as_str(), BOOTSTRAP | DOCUMENT)
+                    url.as_str() == BOOTSTRAP.as_str() || url.as_str() == DOCUMENT.as_str()
                 })
                 .build()?;
             WebviewWindowBuilder::new(
                 app,
                 "fixture-talk-pill",
-                WebviewUrl::App("bootstrap.html".into()),
+                WebviewUrl::App(BOOTSTRAP_PATH.into()),
             )
             .title("Synthetic Talk pill")
             .inner_size(200.0, 80.0)

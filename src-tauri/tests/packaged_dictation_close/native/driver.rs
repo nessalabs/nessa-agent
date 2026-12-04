@@ -9,14 +9,15 @@ use tauri::{ActivationPolicy, Manager, WebviewWindow};
 
 use super::{
     address, assign_channel, check, encode, evaluate, evaluate_in_world, install, on_view, send,
-    until, with_state, Result, Retired, Routes, BLOCKED, CLOSE_WAIT, DOCUMENT,
+    until, with_state, Result, Retired, Routes, BLOCKED, CLOSE_SCRIPT, CLOSE_WAIT, DOCUMENT,
+    PAGE_WORLD_PROBE,
 };
 use crate::gate::{Flight, Gate, Sender, Settlement};
 
 fn navigate(window: &WebviewWindow, reload: bool) -> Result<()> {
     on_view(window, move |view| {
-        let request =
-            NSURL::URLWithString(&NSString::from_str(DOCUMENT)).ok_or("invalid packaged URL")?;
+        let request = NSURL::URLWithString(&NSString::from_str(DOCUMENT.as_str()))
+            .ok_or("invalid packaged URL")?;
         let navigation = unsafe {
             if reload {
                 view.reload()
@@ -46,7 +47,7 @@ pub(super) fn park_ready(window: &WebviewWindow, sender: Sender) -> Result<Strin
     )?;
     on_view(window, move |view| assign_channel(view, sender))?;
     check(
-        evaluate(window, include_str!("../assets/close.js"))? == "injected",
+        evaluate(window, CLOSE_SCRIPT.as_str())? == "injected",
         "main-document bridge injection did not finish",
     )?;
     until(
@@ -392,7 +393,7 @@ pub(super) fn exercise(
     navigate(window, true)?;
     let marker = bind(window, Sender(2))?;
     check(
-        evaluate_in_world(window, "typeof window.fixtureMarker + ':' + typeof window.webkit?.messageHandlers?.nessaPackagedCloseFixture", false)? == "undefined:undefined",
+        evaluate_in_world(window, PAGE_WORLD_PROBE.as_str(), false)? == "undefined:undefined",
         "packaged page world could inspect the fixture marker or handler",
     )?;
     until(
@@ -403,8 +404,8 @@ pub(super) fn exercise(
         "Wry did not forward both Started and Finished receipts",
     )?;
     on_view(window, |view| {
-        let url =
-            NSURL::URLWithString(&NSString::from_str(BLOCKED)).ok_or("invalid refusal URL")?;
+        let url = NSURL::URLWithString(&NSString::from_str(BLOCKED.as_str()))
+            .ok_or("invalid refusal URL")?;
         unsafe { view.loadRequest(&NSURLRequest::requestWithURL(&url)) };
         Ok(())
     })?;

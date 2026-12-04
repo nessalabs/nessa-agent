@@ -1,5 +1,5 @@
-if (location.href === "tauri://localhost/desktop.html" && window !== window.top) {
-  const handler = window.webkit.messageHandlers.nessaPackagedCloseFixture
+if (location.href === "__FIXTURE_URL__" && window !== window.top) {
+  const handler = window.webkit.messageHandlers["__FIXTURE_HANDLER__"]
   const marker = Array.from(crypto.getRandomValues(new Uint8Array(16)), (byte) =>
     byte.toString(16).padStart(2, "0"),
   ).join("")

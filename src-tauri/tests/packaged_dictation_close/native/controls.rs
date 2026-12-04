@@ -112,7 +112,7 @@ fn confirm_live_handlers(window: &WebviewWindow) -> Result<()> {
             let installed = slot.as_ref().ok_or("missing installed content worlds")?;
             for world in &installed.worlds {
                 let tx = tx.clone();
-                evaluate_native(view, world, HANDLER_PRESENT, false, move |value| {
+                evaluate_native(view, world, HANDLER_PRESENT.as_str(), false, move |value| {
                     let _ = tx.send(value.as_deref() == Some("object"));
                 });
             }
