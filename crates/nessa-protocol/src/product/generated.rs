@@ -6938,6 +6938,624 @@ pub struct IdentityProviderDiscovery {
     pub audience: String,
     pub scopes: Vec<String>,
 }
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct AgentProfile {
+    pub profile_id: String,
+    pub owner_id: String,
+    pub name: String,
+    pub agent: String,
+    pub model: String,
+    pub approval_mode: ApprovalMode,
+    pub connector_ids: Vec<String>,
+    pub bound_conversations: u64,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct BudgetChangeResult {
+    pub revision: u64,
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub enum BudgetErrorCode {
+    #[serde(rename = "invalid_request")]
+    InvalidRequest,
+    #[serde(rename = "revision_conflict")]
+    RevisionConflict,
+    #[serde(rename = "budget_subject_not_found")]
+    BudgetSubjectNotFound,
+    #[serde(rename = "budget_capacity")]
+    BudgetCapacity,
+    #[serde(rename = "budget_store_unavailable")]
+    BudgetStoreUnavailable,
+    #[serde(rename = "usage_window_too_long")]
+    UsageWindowTooLong,
+}
+impl BudgetErrorCode {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::InvalidRequest => "invalid_request",
+            Self::RevisionConflict => "revision_conflict",
+            Self::BudgetSubjectNotFound => "budget_subject_not_found",
+            Self::BudgetCapacity => "budget_capacity",
+            Self::BudgetStoreUnavailable => "budget_store_unavailable",
+            Self::UsageWindowTooLong => "usage_window_too_long",
+        }
+    }
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct BudgetLimitView {
+    pub scope: BudgetScopeRef,
+    pub period: BudgetPeriod,
+    pub limit_micros: CostMicros,
+    pub spent_micros: CostMicros,
+    pub reserved_micros: CostMicros,
+    pub period_end_ms: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub set_by: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub set_at_ms: Option<u64>,
+    pub revision: u64,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct BudgetListResult {
+    pub revision: u64,
+    pub limits: Vec<BudgetLimitView>,
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub enum BudgetPeriod {
+    #[serde(rename = "day")]
+    Day,
+    #[serde(rename = "month")]
+    Month,
+}
+impl BudgetPeriod {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Day => "day",
+            Self::Month => "month",
+        }
+    }
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct BudgetRemoveParams {
+    pub request_id: String,
+    pub revision: u64,
+    pub scope: BudgetScopeRef,
+    pub period: BudgetPeriod,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct BudgetRevisionConflictDetails {
+    pub revision: u64,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct BudgetScopeRef {
+    pub kind: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub id: Option<String>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct BudgetSetParams {
+    pub request_id: String,
+    pub revision: u64,
+    pub scope: BudgetScopeRef,
+    pub period: BudgetPeriod,
+    pub limit_micros: CostMicros,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ConnectorAuthorizeResult {
+    pub status: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub attempt_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub consent_url: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub deadline_ms: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub generation: Option<u64>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ConnectorChangeResult {
+    pub request_id: String,
+    pub applied: bool,
+    pub revision: u64,
+    pub connector_id: String,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ConnectorCreateParams {
+    pub request_id: String,
+    pub revision: u64,
+    pub owner_id: String,
+    pub kind: ConnectorKind,
+    pub name: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub url: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub installation_id: Option<u64>,
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub enum ConnectorErrorCode {
+    #[serde(rename = "invalid_request")]
+    InvalidRequest,
+    #[serde(rename = "revision_conflict")]
+    RevisionConflict,
+    #[serde(rename = "connector_not_found")]
+    ConnectorNotFound,
+    #[serde(rename = "connector_owner_not_found")]
+    ConnectorOwnerNotFound,
+    #[serde(rename = "connector_in_use")]
+    ConnectorInUse,
+    #[serde(rename = "connector_url_invalid")]
+    ConnectorUrlInvalid,
+    #[serde(rename = "connector_registration_unsupported")]
+    ConnectorRegistrationUnsupported,
+    #[serde(rename = "connector_discovery_failed")]
+    ConnectorDiscoveryFailed,
+    #[serde(rename = "connector_busy")]
+    ConnectorBusy,
+    #[serde(rename = "connector_capacity")]
+    ConnectorCapacity,
+    #[serde(rename = "connector_store_unavailable")]
+    ConnectorStoreUnavailable,
+    #[serde(rename = "audit_unavailable")]
+    AuditUnavailable,
+}
+impl ConnectorErrorCode {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::InvalidRequest => "invalid_request",
+            Self::RevisionConflict => "revision_conflict",
+            Self::ConnectorNotFound => "connector_not_found",
+            Self::ConnectorOwnerNotFound => "connector_owner_not_found",
+            Self::ConnectorInUse => "connector_in_use",
+            Self::ConnectorUrlInvalid => "connector_url_invalid",
+            Self::ConnectorRegistrationUnsupported => "connector_registration_unsupported",
+            Self::ConnectorDiscoveryFailed => "connector_discovery_failed",
+            Self::ConnectorBusy => "connector_busy",
+            Self::ConnectorCapacity => "connector_capacity",
+            Self::ConnectorStoreUnavailable => "connector_store_unavailable",
+            Self::AuditUnavailable => "audit_unavailable",
+        }
+    }
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub enum ConnectorKind {
+    #[serde(rename = "remote_mcp")]
+    RemoteMcp,
+    #[serde(rename = "github_app")]
+    GithubApp,
+}
+impl ConnectorKind {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::RemoteMcp => "remote_mcp",
+            Self::GithubApp => "github_app",
+        }
+    }
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ConnectorListParams {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub owner_id: Option<String>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ConnectorListResult {
+    pub revision: u64,
+    pub connectors: Vec<TeamConnector>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ConnectorRefParams {
+    pub request_id: String,
+    pub revision: u64,
+    pub connector_id: String,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ConnectorRevisionConflictDetails {
+    pub revision: u64,
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub enum ConnectorStatus {
+    #[serde(rename = "ready")]
+    Ready,
+    #[serde(rename = "needs_consent")]
+    NeedsConsent,
+    #[serde(rename = "consent_pending")]
+    ConsentPending,
+    #[serde(rename = "not_required")]
+    NotRequired,
+    #[serde(rename = "unavailable")]
+    Unavailable,
+}
+impl ConnectorStatus {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Ready => "ready",
+            Self::NeedsConsent => "needs_consent",
+            Self::ConsentPending => "consent_pending",
+            Self::NotRequired => "not_required",
+            Self::Unavailable => "unavailable",
+        }
+    }
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ConversationBudgetExhausted {
+    pub scope: String,
+    pub period: BudgetPeriod,
+    pub period_end_ms: u64,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ConversationResetSandboxParams {
+    pub conversation_id: String,
+    pub request_id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub expected_revision: Option<String>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ConversationResetSandboxResult {
+    pub request_id: String,
+    pub sandbox: ConversationSandbox,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ConversationSandbox {
+    pub state: String,
+    pub generation: u64,
+    pub since_ms: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub wake_budget_ms: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub snapshot_at_ms: Option<u64>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ConversationSetProfileParams {
+    pub conversation_id: String,
+    pub request_id: String,
+    pub profile_id: String,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ConversationTurnFacts {
+    pub initiator_id: String,
+    pub owning_group_id: String,
+    pub payer_kind: String,
+    pub payer_id: String,
+    pub payer_fallback: bool,
+    pub profile_id: String,
+    pub profile_revision: u64,
+    pub run_epoch: u64,
+}
+pub type CostMicros = u64;
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ModelAccountChangeResult {
+    pub request_id: String,
+    pub applied: bool,
+    pub revision: u64,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ModelAccountClearKeyParams {
+    pub request_id: String,
+    pub revision: u64,
+    pub group_id: String,
+    pub provider: ModelProviderName,
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub enum ModelAccountErrorCode {
+    #[serde(rename = "invalid_request")]
+    InvalidRequest,
+    #[serde(rename = "revision_conflict")]
+    RevisionConflict,
+    #[serde(rename = "group_not_found")]
+    GroupNotFound,
+    #[serde(rename = "model_key_rejected")]
+    ModelKeyRejected,
+    #[serde(rename = "model_account_store_unavailable")]
+    ModelAccountStoreUnavailable,
+}
+impl ModelAccountErrorCode {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::InvalidRequest => "invalid_request",
+            Self::RevisionConflict => "revision_conflict",
+            Self::GroupNotFound => "group_not_found",
+            Self::ModelKeyRejected => "model_key_rejected",
+            Self::ModelAccountStoreUnavailable => "model_account_store_unavailable",
+        }
+    }
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ModelAccountParams {
+    pub group_id: String,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ModelAccountRevisionConflictDetails {
+    pub revision: u64,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ModelAccountSetKeyParams {
+    pub request_id: String,
+    pub revision: u64,
+    pub group_id: String,
+    pub provider: ModelProviderName,
+    pub api_key: String,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ModelAccountView {
+    pub group_id: String,
+    pub revision: u64,
+    pub keys: Vec<ModelProviderName>,
+    pub falls_back_to_organization: bool,
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub enum ModelProviderName {
+    #[serde(rename = "anthropic")]
+    Anthropic,
+    #[serde(rename = "openai")]
+    Openai,
+}
+impl ModelProviderName {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Anthropic => "anthropic",
+            Self::Openai => "openai",
+        }
+    }
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ModelUsageListParams {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub since_ms: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub group_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub conversation_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cursor: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub limit: Option<u64>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ModelUsageListResult {
+    pub rows: Vec<ModelUsageRow>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cursor: Option<String>,
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub enum ModelUsageOutcome {
+    #[serde(rename = "settled")]
+    Settled,
+    #[serde(rename = "forfeit")]
+    Forfeit,
+    #[serde(rename = "refused_budget")]
+    RefusedBudget,
+    #[serde(rename = "refused_key_removed")]
+    RefusedKeyRemoved,
+    #[serde(rename = "provider_refused")]
+    ProviderRefused,
+}
+impl ModelUsageOutcome {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Settled => "settled",
+            Self::Forfeit => "forfeit",
+            Self::RefusedBudget => "refused_budget",
+            Self::RefusedKeyRemoved => "refused_key_removed",
+            Self::ProviderRefused => "provider_refused",
+        }
+    }
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ModelUsageRow {
+    pub request_id: String,
+    pub conversation_id: String,
+    pub execution_id: String,
+    pub run_epoch: u64,
+    pub store_incarnation: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub provider_request_id: Option<String>,
+    pub owning_group_id: String,
+    pub initiator_id: String,
+    pub origin_kind: String,
+    pub payer_kind: String,
+    pub payer_id: String,
+    pub payer_fallback: bool,
+    pub provider: ModelProviderName,
+    pub model: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub usage: Option<ModelUsageTokens>,
+    pub cost_micros: u64,
+    pub reserved_micros: u64,
+    pub price_version: String,
+    pub outcome: ModelUsageOutcome,
+    pub admitted_at_ms: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub settled_at_ms: Option<u64>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ModelUsageTokens {
+    pub input: u64,
+    pub output: u64,
+    pub reasoning: u64,
+    pub cache_read: u64,
+    pub cache_write5m: u64,
+    pub cache_write1h: u64,
+    pub server_tool_uses: u64,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ProfileChangeResult {
+    pub request_id: String,
+    pub applied: bool,
+    pub revision: u64,
+    pub profile_id: String,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ProfileConnectorParams {
+    pub request_id: String,
+    pub revision: u64,
+    pub profile_id: String,
+    pub connector_id: String,
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub enum ProfileErrorCode {
+    #[serde(rename = "invalid_request")]
+    InvalidRequest,
+    #[serde(rename = "revision_conflict")]
+    RevisionConflict,
+    #[serde(rename = "profile_not_found")]
+    ProfileNotFound,
+    #[serde(rename = "profile_owner_not_found")]
+    ProfileOwnerNotFound,
+    #[serde(rename = "profile_agent_unsupported")]
+    ProfileAgentUnsupported,
+    #[serde(rename = "profile_model_unknown")]
+    ProfileModelUnknown,
+    #[serde(rename = "connector_not_found")]
+    ConnectorNotFound,
+    #[serde(rename = "connector_not_attachable")]
+    ConnectorNotAttachable,
+    #[serde(rename = "profile_in_use")]
+    ProfileInUse,
+    #[serde(rename = "profile_capacity")]
+    ProfileCapacity,
+    #[serde(rename = "profile_store_unavailable")]
+    ProfileStoreUnavailable,
+}
+impl ProfileErrorCode {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::InvalidRequest => "invalid_request",
+            Self::RevisionConflict => "revision_conflict",
+            Self::ProfileNotFound => "profile_not_found",
+            Self::ProfileOwnerNotFound => "profile_owner_not_found",
+            Self::ProfileAgentUnsupported => "profile_agent_unsupported",
+            Self::ProfileModelUnknown => "profile_model_unknown",
+            Self::ConnectorNotFound => "connector_not_found",
+            Self::ConnectorNotAttachable => "connector_not_attachable",
+            Self::ProfileInUse => "profile_in_use",
+            Self::ProfileCapacity => "profile_capacity",
+            Self::ProfileStoreUnavailable => "profile_store_unavailable",
+        }
+    }
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ProfileListParams {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub owner_id: Option<String>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ProfileListResult {
+    pub revision: u64,
+    pub profiles: Vec<AgentProfile>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ProfileRemoveParams {
+    pub request_id: String,
+    pub revision: u64,
+    pub profile_id: String,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ProfileRevisionConflictDetails {
+    pub revision: u64,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ProfileSaveParams {
+    pub request_id: String,
+    pub revision: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub profile_id: Option<String>,
+    pub owner_id: String,
+    pub name: String,
+    pub agent: String,
+    pub model: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub approval_mode: Option<ApprovalMode>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct TeamConnector {
+    pub connector_id: String,
+    pub owner_id: String,
+    pub kind: ConnectorKind,
+    pub name: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub url: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub installation_id: Option<u64>,
+    pub status: ConnectorStatus,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub generation: Option<u64>,
+    pub attached_to: Vec<String>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct UsageRow {
+    pub subject: BudgetScopeRef,
+    pub cost_micros: CostMicros,
+    pub requests: u64,
+    pub turns: u64,
+    pub chats_active: u64,
+    pub chats_created: u64,
+    pub issues_created: u64,
+    pub issues_closed: u64,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct UsageSummaryParams {
+    pub from: String,
+    pub to: String,
+    pub by: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub team_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cursor: Option<String>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct UsageSummaryResult {
+    pub from: String,
+    pub to: String,
+    pub as_of_ms: u64,
+    #[serde(deserialize_with = "Option::deserialize")]
+    pub reconciled_through: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub unattributed_micros: Option<CostMicros>,
+    pub rows: Vec<UsageRow>,
+    pub total: UsageRow,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub next: Option<String>,
+}
 pub const MAX_PEERS: usize = 64;
 pub const MAX_ISSUE_COUNTS_PROJECTS: usize = 1024;
 pub const MAX_CONNECTION_CONVERSATION_SUBSCRIPTIONS: usize = 8;

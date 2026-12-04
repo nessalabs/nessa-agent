@@ -26,13 +26,14 @@ model:
     Request: "A process asks for a connector call over its ACP channel."
     Send: "The checked connector call leaves the cell."
     DirectCall: "A process calls a connector with a token mounted in the sandbox."
-    Commit: "A leader commits a record of a run it believes live."
+    Commit: "A leader commits a record from a runner output frame, attributed to its
+      own run of that turn; it takes the frame only at its own command epoch."
     TokenOut: "A process's model token leaves the sandbox for another host."
 modelCheck:
   checker: tlc-1.7.4
-  date: 2026-12-03T21:30:01.471Z
+  date: 2026-12-04T12:00:08.473Z
   config: tla/services/gateway/SandboxTurnDefences.cfg
-  modelDigest: df302787c9dd03770e0141b37cde9101cd7f79f87118a4b719ca799100fa1da8
+  modelDigest: 0802afb60965fd841cf41cc7430bc1acd57a8d2841fc31d18979780c0f0bcf21
   states: 1402
   held:
     - TypeOK
@@ -58,6 +59,29 @@ The sandbox-turn model in two smaller worlds, one where a person's own connector
 - `persons`: A smaller world for the per-turn defences: a person's own connectors are reachable and persistence is projected away, which is sound for every rule except the authorship rules (planted code and redirects feed only the author field).
 - `ideal`: No other workspace content runs code and persistence is tracked. It isolates the two defences that matter only here, git hooks off and the agent's native config read-only, through `IdealNoForeignAuthorship`.
 
+## Adversary actions
+
+Each row is an action of the model that the design text gives an adversary
+or a fault, the defence that stops it, and the negative control that removes
+that defence and must break the named rule.
+`scripts/state-docs/adversary-actions.test.mjs` checks that each action and
+defence is in the model and that the control removes the defence.
+
+| Adversary action | Defence | Control | Breaks |
+| --- | --- | --- | --- |
+| `Plant`: a process writes the MCP grant where a later turn's process can read it | `GrantOnAcpOnly` | Also write the MCP grant to a workspace file, processes killed at turn end | `CallerLiveWhenAuthorised`, `AttributedToCaller`, `CredentialIsCallersInitiator` |
+| `Plant`: a teammate leaves a git hook that runs in my turn | `GitHooksOff` | Leave workspace git hooks on (one epoch) | `IdealNoForeignAuthorship` |
+| `Plant`: a teammate rewrites the agent's native config | `NativeDirReadOnly` | Let the agent user write its native config (one epoch) | `IdealNoForeignAuthorship` |
+| `Request`: a process of one turn asks as another turn's run under the same Unix user | `FreshUserPerTurn` | Run every turn as one Unix user with one HOME | `CallerLiveWhenAuthorised`, `AttributedToCaller`, `CredentialIsCallersInitiator` |
+| `Request`: a process names another person in its claim | `CredFromGrant` | Pick the connector credential from the caller's claim | `CredentialIsCallersInitiator` |
+| `Request`: a process that outlived its turn asks with a grant that names only the conversation | `GrantTurnBound` | Name only the conversation in the grant, processes outlive turns (one epoch) | `CallerLiveWhenAuthorised` |
+| `Request`: a process that outlived its turn asks before the epoch ends | `RevokeAtTurnEnd` | Keep the grant valid until the epoch ends, processes outlive turns (one epoch) | `CallerLiveWhenAuthorised` |
+| `Acquire`: after a leader change a process of the old epoch asks with its grant | `GrantEpochBound` | Name the turn but not the epoch in the grant | `CallerLiveWhenAuthorised`, `AttributedToCaller` |
+| `DirectCall`: a process calls the connector with a token mounted in the sandbox | `TokensOnLeader` | Mount the initiator's connector token in the sandbox, processes killed at turn end | `CallerLiveWhenAuthorised` |
+| `Commit`: a deposed leader commits a record below the fence | `StoreFence` | Let the store accept a write below its fence | `NoCommitAfterTurnEnd` |
+| `Commit`: an output frame of an old-epoch process arrives | `OutputEpochChecked` | Take a runner output whatever its command epoch | `AttributedToCaller` |
+| `TokenOut`: the model token is sent to another host | `EgressAllowlist` | Let the sandbox reach any host | `TokenOnlyToProxy` |
+
 ## Negative controls and witnesses
 
 Each probe in `scripts/state-docs/probes/sandbox-turn.mjs` edits the spec in memory: it turns one
@@ -80,6 +104,7 @@ cap. The narrowing is named in the probe.
 | `persons` | Mount the initiator's connector token in the sandbox, processes outlive turns (one epoch) | `CallerLiveWhenAuthorised` |
 | `persons` | Mount the initiator's connector token in the sandbox, processes killed at turn end | `CallerLiveWhenAuthorised` |
 | `persons` | Let the store accept a write below its fence | `NoCommitAfterTurnEnd` |
+| `persons` | Take a runner output whatever its command epoch | `AttributedToCaller` |
 | `persons` | Let the sandbox reach any host | `TokenOnlyToProxy` |
 | `persons` | Accepted: a deposed leader's checked call leaves after the leader change | `Witness` |
 | `persons` | Witness: a connector call leaves the cell | `Witness` |

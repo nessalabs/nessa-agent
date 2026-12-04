@@ -81,14 +81,22 @@ the decision id and the sender reads before it writes.
 **Agents run in the team chat's sandbox.** `SandboxProvider` does lifecycle
 only (create, start, stop, snapshot, restore, destroy) and takes credential
 references and egress rules, never key values. Our runner inside the sandbox
-dials the leader for the ACP stream, adopts only higher epochs, and stamps
+dials the leader for the ACP stream (as paired environments did over lease
+frames, retired by ADR 1417; nothing in a Cloud Box dials the gateway), on
+the public origin's `/v1/sandbox-runner` route, relayed by a standby when it
+lands on one; it adopts only higher epochs, and only for the store
+incarnation it booted with, and stamps
 each output with the epoch of the command that produced it; the leader
 refuses an output from another epoch. Each turn runs as a fresh Unix user
 with its own HOME; the runner owns each agent's native state; workspace git
 hooks are off; the MCP grant names (conversation, turn, epoch) and travels
 only on the ACP channel; connector tokens stay on the leader, which makes
-connector calls itself; sandbox egress reaches only the proxy and the
-leader; every process of the turn's user is killed at turn end. Host
+connector calls itself; turn and task users reach only the model forwarder
+and the runner's egress proxy, which opens only the hosts the leader derives
+(a fixed default list of public package registries plus the host of each
+GitHub App connector bound to the chat's profile), and the git credential
+comes from the leader per request; every process of the turn's user is
+killed at turn end. Host
 powers a personal gateway offers (terminals, PTYs, workspace windows,
 change listings) are disabled on a hosted gateway; the outcome table lists
 each.
@@ -100,6 +108,12 @@ The payer is fixed in the turn record at turn start and never re-read on
 adoption. The proxy is the only writer of ledger rows, one row per upstream
 request keyed by its own request id, idempotent, and it keeps usage that
 arrives late because that spend happened. Budgets take a permit per request.
+
+**The lease term is (store incarnation, epoch).** Every restore of a
+deployment, local or hosted, mints a new store incarnation and writes an
+epoch above every epoch the deployment reached, with every fence raised to
+it; turn tokens, runner adoption, sandbox instance names and the egress
+store's refusal and revocation keys carry the incarnation.
 
 **Ports, all owned by the application layer:** `DeploymentLease`,
 `LeaderRoute`, `EventStore` (with fence and change feed), `RegistryStore`,
@@ -132,6 +146,13 @@ negative control failing as expected:
   and [each per-turn sandbox defence is needed](../../state/services/gateway/sandbox-turn-defences.md).
 - [Model requests through the cell's egress proxy](../../state/services/gateway/model-egress.md)
   and [one ledger row per request, spend within a stated bound](../../state/services/gateway/model-egress-budget.md).
+- [A team connector's token refreshed once, consent bound to its attempt](../../state/services/gateway/connector-refresh.md).
+- [A team's agent profile edited while its chats run](../../state/services/gateway/team-profile.md).
+- [A team chat's sandbox woken, slept and adopted](../../state/services/gateway/sandbox-lifecycle.md)
+  and [a lost wake](../../state/services/gateway/sandbox-lost-wake.md).
+- [One org deployment restored to a point in time, in place](../../state/services/gateway/hosted-restore.md).
+- [Every org, team and person cost limit held at the egress proxy](../../state/services/gateway/cost-limits.md).
+- [An org's sockets routed to its cell, and a replica drained](../../state/services/cells/cell-routing.md).
 
 The sandbox model names one accepted violation: a deposed leader's connector
 call that it checked before the leader change can still leave after the
@@ -173,6 +194,22 @@ chat.
 - **Two processes write one store and resolve conflicts by revision only.**
   `expected_revision` alone lets a zombie's write land on the revision it
   read; the model breaks `NoCommitAfterReplay` without the fence.
+
+## Piece 3: cells, router, cost control
+
+A cell runs N deployment runtimes in one process, isolated by a schema and a
+database role per deployment (`TenancyStore`). Placement is an epoch per
+deployment held by the control plane; the router keeps only the newer
+epoch, and a cell answers 421 for a deployment it does not serve. Restore
+and move are per deployment: each copies only that deployment's schemas,
+mints a new store incarnation and writes an epoch above every epoch it
+reached, so no pre-restore leader passes a fence. Cost limits live in the
+egress store, are read inside the admission lock, and count every
+applicable account's spend whether or not it has a limit; the organization
+limit counts all of the organization's spend. Per-conversation authority,
+org moves between cells, a relay fleet, SCIM and company billing each wait
+for a stated trigger
+([enterprise-contracts.md](../../design/logical-gateway/enterprise-contracts.md)).
 
 ## Consequences
 

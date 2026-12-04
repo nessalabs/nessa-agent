@@ -50,6 +50,12 @@ import { probes as deploymentLeader } from "./probes/deployment-leader.mjs"
 import { probes as leaderRelay } from "./probes/leader-relay.mjs"
 import { probes as sandboxTurn } from "./probes/sandbox-turn.mjs"
 import { probes as modelEgress } from "./probes/model-egress.mjs"
+import { probes as connectorRefresh } from "./probes/connector-refresh.mjs"
+import { probes as teamProfile } from "./probes/team-profile.mjs"
+import { probes as sandboxLifecycle } from "./probes/sandbox-lifecycle.mjs"
+import { probes as hostedRestore } from "./probes/hosted-restore.mjs"
+import { probes as costLimits } from "./probes/cost-limits.mjs"
+import { probes as cellRouting } from "./probes/cell-routing.mjs"
 import { probes as listFeed } from "./probes/list-feed.mjs"
 import { probes as listFirstRows } from "./probes/list-first-rows.mjs"
 
@@ -101,6 +107,12 @@ const probes = [
   ...leaderRelay,
   ...sandboxTurn,
   ...modelEgress,
+  ...connectorRefresh,
+  ...teamProfile,
+  ...sandboxLifecycle,
+  ...hostedRestore,
+  ...costLimits,
+  ...cellRouting,
   ...listFeed,
   ...listFirstRows,
 ]

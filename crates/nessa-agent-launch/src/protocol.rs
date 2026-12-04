@@ -1,0 +1,152 @@
+use serde::{Deserialize, Serialize};
+
+use crate::spec::EgressProvider;
+
+pub const TOKEN_PREFIX: &str = "nt1";
+pub const SIGNING_DOMAIN: &[u8] = b"nessa-turn-token/v1";
+pub const TOKEN_SOCKET: &str = "/run/nessa/turn-token.sock";
+pub const GIT_CREDENTIAL_SOCKET: &str = "/run/nessa/git-credential.sock";
+pub const RUNNER_MODEL_BASE_URL: &str = "http://127.0.0.1:7480";
+pub const RUNNER_EGRESS_PROXY: &str = "http://127.0.0.1:7481";
+pub const RUNNER_NO_PROXY: &str = "127.0.0.1,localhost";
+
+#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum PayerKind {
+    Team,
+    Organization,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct Payer {
+    pub kind: PayerKind,
+    pub group: String,
+    pub fallback: bool,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct TurnAccounts {
+    pub organization: String,
+    pub team: Option<String>,
+    pub person: String,
+}
+
+#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum OriginKind {
+    Person,
+    Grant,
+    Agent,
+    Resumed,
+    Continued,
+    Event,
+    AutoPick,
+    App,
+    Internal,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct TurnTokenClaims {
+    pub deployment: String,
+    pub org: String,
+    pub conversation: String,
+    pub turn: String,
+    pub store_incarnation: String,
+    pub run_epoch: u64,
+    pub initiator: String,
+    pub origin_kind: OriginKind,
+    pub owning_group: String,
+    pub payer: Payer,
+    pub accounts: TurnAccounts,
+    pub provider: EgressProvider,
+    pub workload: String,
+    pub exp: u64,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum TokenRefusal {
+    Malformed,
+    BadSignature,
+    Expired,
+    ForeignDeployment,
+    WorkloadMismatch,
+    IncarnationMismatch,
+    StaleEpoch,
+    Revoked,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct HelperRequest {
+    pub v: u8,
+    pub provider: EgressProvider,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum HelperRefusal {
+    NotThisTurn,
+    NoLiveTurn,
+    LeaderUnreachable,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum HelperAnswer {
+    #[serde(rename_all = "camelCase")]
+    Token {
+        v: u8,
+        token: String,
+        expires_at_ms: u64,
+    },
+    Refused {
+        v: u8,
+        refused: HelperRefusal,
+    },
+}
+
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
+#[serde(
+    tag = "type",
+    rename = "turnToken.mint",
+    rename_all = "camelCase",
+    deny_unknown_fields
+)]
+pub struct MintRequest {
+    pub request: String,
+    pub conversation_id: String,
+    pub execution_id: String,
+    pub run_epoch: u64,
+    pub epoch: u64,
+    pub store_incarnation: String,
+    pub provider: EgressProvider,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum MintRefusal {
+    RunNotLive,
+    EpochMismatch,
+    IncarnationMismatch,
+    ModelAccountMissing,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "type")]
+pub enum MintAnswer {
+    #[serde(rename = "turnToken.issued", rename_all = "camelCase")]
+    Issued {
+        request: String,
+        token: String,
+        expires_at_ms: u64,
+    },
+    #[serde(rename = "turnToken.refused")]
+    Refused {
+        request: String,
+        reason: MintRefusal,
+    },
+}
