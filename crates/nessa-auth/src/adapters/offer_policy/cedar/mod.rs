@@ -68,12 +68,28 @@ impl OfferPolicyEvaluator for CedarOfferPolicyEvaluator {
         )
         .map_err(|_| AccessError::Unavailable)?;
         let answer = Authorizer::new().is_authorized(&request, policies, &Entities::empty());
-        if answer.diagnostics().errors().next().is_some() {
+        if let Some(error) = answer.diagnostics().errors().next() {
+            tracing::error!(action, %error, "an offer policy could not be evaluated; refused");
             return Err(AccessError::Unavailable);
         }
+        let deciding: Vec<&str> = answer
+            .diagnostics()
+            .reason()
+            .filter_map(|id| policies.annotation(id, "id"))
+            .collect();
         Ok(match answer.decision() {
-            CedarDecision::Allow => Decision::Allow,
-            CedarDecision::Deny => Decision::Deny,
+            CedarDecision::Allow => {
+                tracing::debug!(action, policies = ?deciding, "offer policy permits");
+                Decision::Allow
+            }
+            CedarDecision::Deny if deciding.is_empty() => {
+                tracing::info!(action, "no offer policy permits this; refused");
+                Decision::Deny
+            }
+            CedarDecision::Deny => {
+                tracing::info!(action, policies = ?deciding, "offer policies forbid this; refused");
+                Decision::Deny
+            }
         })
     }
 }
