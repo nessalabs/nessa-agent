@@ -243,7 +243,22 @@ export default async function issueDeliveryStep(run, step, failures) {
     (await notesOf(old)).some((note) => markerOf(note) === crashed)
   )
     failures.push(
-      `the comment before the crash has ${crashNotes.length} notes: ${JSON.stringify(crashNotes.map((note) => note.deliveryState))}`,
+      `the comment before the crash has ${crashNotes.length} notes: ${JSON.stringify(
+        crashNotes.map((note) => ({
+          state: note.deliveryState,
+          takenBy: note.executionId,
+          after: note.afterExecutionId,
+          acceptedAtMs: note.acceptedAtMs,
+        })),
+      )}; the new lead's last turns: ${JSON.stringify(
+        crashView.messages.slice(-4).map((each) => ({
+          executionId: each.executionId,
+          said: each.userText.slice(0, 60),
+          status: each.status,
+          resumedFrom: each.resumedFrom,
+          retried: each.retried,
+        })),
+      )}`,
     )
 
   const asking = prompt(

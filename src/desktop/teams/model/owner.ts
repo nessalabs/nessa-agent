@@ -19,7 +19,6 @@ export interface TeamPerson {
   readonly name: string
   readonly admin?: boolean
   readonly you?: boolean
-  readonly removable?: boolean
 }
 
 export interface OwnedWork {
