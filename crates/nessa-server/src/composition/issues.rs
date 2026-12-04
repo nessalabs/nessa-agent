@@ -470,17 +470,17 @@ impl crate::conversation::application::IssueShareAdmission for IssueShares {
         })
     }
 
-    fn issue_owner<'a>(
+    fn shared_issue<'a>(
         &'a self,
         organization: &'a nessa_auth::domain::OrganizationId,
         issue: &'a str,
-    ) -> crate::conversation::application::ConversationFuture<'a, Option<Owner>> {
+    ) -> crate::conversation::application::ConversationFuture<'a, Option<(Owner, String)>> {
         Box::pin(async move {
             let Ok(id) = nessa_issues::domain::IssueId::new(issue) else {
                 return Ok(None);
             };
             self.0
-                .issue_owner(organization, id)
+                .shared_issue(organization, id)
                 .await
                 .map_err(|_| crate::conversation::application::ConversationError::Unavailable)
         })

@@ -173,13 +173,35 @@
       "additionalProperties": false,
       "description": "One share, live or ended.",
       "properties": {
-        "resource": { "$ref": "#/$defs/SharedResourceRef" },
+        "resource": {
+          "$ref": "#/$defs/SharedResourceRef",
+          "description": "The project, chat or issue the share is on."
+        },
         "owner": {
           "$ref": "#/$defs/WorkOwner",
-          "description": "Who owns it now, read at this answer: where the person it is shared with reaches it. For an issue, the board it is on: pass it as `owner` to issue.read, issue.readText, issue.comment, issue.list and issue.subscribe. Absent when it is gone."
+          "description": "Who owns it now, read at this answer: where the person it is shared with reaches it. For an issue, the board it is on: pass it as `owner` to issue.read, issue.readText, issue.comment, issue.list and issue.subscribe. Absent when it is gone, and in share.received when the share has ended."
         },
-        "subject": { "$ref": "#/$defs/ShareSubjectRef" },
-        "access": { "$ref": "#/$defs/ShareAccessLevel" },
+        "title": {
+          "type": "string",
+          "maxLength": 512,
+          "x-utf8MaxBytes": 512,
+          "description": "What the work is called now, read at this answer: a chat's title, a project's name or an issue's title. Absent when it is gone, and in share.received when the share has ended."
+        },
+        "lead": {
+          "type": "string",
+          "minLength": 36,
+          "maxLength": 36,
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "description": "A shared project's lead chat, read at this answer. Absent for a chat or an issue, and for a project with no lead."
+        },
+        "subject": {
+          "$ref": "#/$defs/ShareSubjectRef",
+          "description": "The person or team the work is shared with."
+        },
+        "access": {
+          "$ref": "#/$defs/ShareAccessLevel",
+          "description": "What the share lets them do: read, comment or use."
+        },
         "endsAtMs": {
           "type": "integer",
           "minimum": 0,
@@ -226,9 +248,15 @@
           "maxItems": 64,
           "items": { "$ref": "#/$defs/ShareView" },
           "description": "At most 64."
+        },
+        "serverNowMs": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "The gateway's clock when it read these shares: a share whose endsAtMs is at or before it has ended."
         }
       },
-      "required": ["shares"]
+      "required": ["shares", "serverNowMs"]
     },
     "ShareReceivedCursor": {
       "type": "object",
@@ -263,12 +291,85 @@
           "items": { "$ref": "#/$defs/ShareView" },
           "description": "At most 32."
         },
+        "serverNowMs": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "The gateway's clock when it read these shares: a share whose endsAtMs is at or before it has ended."
+        },
         "next": {
           "$ref": "#/$defs/ShareReceivedCursor",
           "description": "Present when there may be more."
         }
       },
-      "required": ["shares"]
+      "required": ["shares", "serverNowMs"]
+    },
+    "ShareCandidatesParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Who in the caller's organization work can be shared with.",
+      "properties": {
+        "query": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "Only the people whose principal id, and the teams whose name or id, contain this text, ignoring case: how a picker reaches someone a full answer left out."
+        }
+      },
+      "required": []
+    },
+    "ShareCandidatesResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "The people of the caller's organization, the caller first, and its teams, the root first. Nobody outside the organization is listed. Whether a share is given is still share.grant's to decide.",
+      "properties": {
+        "people": {
+          "type": "array",
+          "maxItems": 128,
+          "items": { "$ref": "#/$defs/OwnerPerson" },
+          "description": "At most 128."
+        },
+        "teams": {
+          "type": "array",
+          "maxItems": 256,
+          "items": { "$ref": "#/$defs/ShareCandidateTeam" },
+          "description": "At most 256."
+        },
+        "complete": {
+          "type": "boolean",
+          "description": "False when the organization has more people or teams than one answer lists."
+        }
+      },
+      "required": ["people", "teams", "complete"]
+    },
+    "ShareCandidateTeam": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "A team of the caller's organization.",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "The team id, as a share subject."
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "The team name."
+        },
+        "people": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "How many people reach it."
+        }
+      },
+      "required": ["id", "name", "people"]
     },
     "ShareErrorCode": {
       "type": "string",
@@ -465,7 +566,7 @@
           "x-whole": "scripts/generate-product-protocol.mjs#readyMethods.length",
           "type": "array",
           "items": { "type": "string" },
-          "maxItems": 217,
+          "maxItems": 218,
           "description": "Registered product methods; permission is checked for every command."
         }
       },
@@ -10267,6 +10368,13 @@
           "maxLength": 256,
           "x-utf8MaxBytes": 256,
           "description": "The verified surface it was left from."
+        },
+        "person": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "The person who left it through a share of the conversation, by principal id. Absent for every other note."
         },
         "agent": {
           "$ref": "#/$defs/ConversationAgentSource",

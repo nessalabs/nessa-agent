@@ -1,0 +1,334 @@
+.shares-dialog .teams-refusal:empty {
+  display: none;
+}
+
+.shares-row[data-ended] .teams-row-name,
+.shares-row[data-ended] .teams-person,
+.shares-row[data-ended] .teams-mark {
+  opacity: 0.55;
+}
+
+.shares-row-status {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 0;
+  border: 0;
+  background: none;
+  color: var(--desktop-muted);
+  font: inherit;
+  font-size: var(--desktop-text-footnote);
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+  transition: color var(--desktop-fast) var(--desktop-ease);
+}
+
+.shares-row-status svg {
+  width: 12px;
+  height: 12px;
+}
+
+.shares-row-status:disabled {
+  color: var(--desktop-faint);
+  cursor: default;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .shares-row-status:hover:not(:disabled) {
+    color: var(--foreground);
+  }
+}
+
+.shares-fields .shares-row-status {
+  color: var(--foreground);
+  font-size: var(--desktop-text-body);
+}
+
+.shares-picker {
+  position: relative;
+  margin-bottom: 10px;
+}
+
+.shares-field {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  padding: 7px 10px;
+  border-radius: var(--desktop-radius-sm);
+  background: var(--teams-surface);
+}
+
+.shares-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  padding: 2px 4px 2px 3px;
+  border: 0.5px solid var(--teams-line);
+  border-radius: var(--desktop-radius-xs);
+  background: var(--background);
+}
+
+.shares-chip > span:not(.teams-mark) {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.shares-chip .teams-person {
+  width: 18px;
+  height: 18px;
+}
+
+.shares-chip-remove {
+  display: inline-grid;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--desktop-muted);
+  cursor: pointer;
+}
+
+.shares-chip-remove svg {
+  width: 10px;
+  height: 10px;
+}
+
+.shares-find {
+  flex: 1;
+  min-width: 120px;
+  padding: 4px 2px;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  outline: none;
+}
+
+.shares-find::placeholder {
+  color: var(--desktop-faint);
+}
+
+.shares-offers {
+  margin-top: 6px;
+  max-height: 260px;
+  overflow-y: auto;
+}
+
+.shares-current {
+  margin-top: 16px;
+}
+
+.shares-date {
+  width: 100%;
+  padding: 8px 10px;
+  border: 0.5px solid var(--teams-line);
+  border-radius: var(--desktop-radius-sm);
+  background: var(--teams-surface);
+  color: inherit;
+  font: inherit;
+}
+
+.shared-page,
+.shared-chat {
+  --teams-line: color-mix(in oklab, var(--foreground) 9%, transparent);
+  --teams-surface: color-mix(in oklab, var(--foreground) 3%, transparent);
+  --teams-mark-fill: color-mix(in oklab, var(--foreground) 8%, transparent);
+  color: var(--foreground);
+  font-size: var(--desktop-text-body);
+}
+
+.shared-page {
+  width: min(640px, 100%);
+  margin: 0 auto;
+  padding: 56px 24px 32px;
+}
+
+.shared-title {
+  margin: 0;
+  font-size: var(--desktop-text-title, 22px);
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+.shared-empty {
+  margin: 16px 0 0;
+  color: var(--desktop-muted);
+}
+
+.shared-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 18px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.shared-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: var(--desktop-radius-sm);
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color var(--desktop-fast) var(--desktop-ease);
+}
+
+.shared-row:disabled {
+  cursor: default;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .shared-row:hover:not(:disabled) {
+    background: var(--desktop-hover);
+  }
+}
+
+.shared-row-icon {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: var(--desktop-radius-sm);
+  background: var(--teams-surface);
+  color: var(--desktop-muted);
+}
+
+.shared-row-icon svg {
+  width: 16px;
+  height: 16px;
+}
+
+.shared-chat {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+}
+
+.shared-chat-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.shared-chat-head {
+  width: min(760px, 100%);
+  margin: 0 auto;
+  padding: 40px 24px 8px;
+}
+
+.shared-subline {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 4px 0 0;
+  color: var(--desktop-muted);
+}
+
+.shared-subline .teams-person {
+  width: 18px;
+  height: 18px;
+}
+
+.shared-chat-foot {
+  width: min(760px, 100%);
+  margin: 0 auto;
+  padding: 8px 24px 16px;
+}
+
+.shared-read-only {
+  margin: 0;
+  padding: 12px 0;
+  border-top: 0.5px solid var(--teams-line);
+  color: var(--desktop-muted);
+  text-align: center;
+}
+
+.shared-hint {
+  display: block;
+  margin: 6px 0 0;
+  color: var(--desktop-muted);
+  font-size: var(--desktop-text-footnote);
+}
+
+.shared-issue-text {
+  width: min(760px, 100%);
+  margin: 8px auto 0;
+  padding: 0 24px;
+}
+
+.shared-entries {
+  width: min(760px, 100%);
+  margin: 16px auto 0;
+  padding: 0 24px;
+  list-style: none;
+}
+
+.shared-entry {
+  padding: 6px 0;
+  color: var(--desktop-muted);
+}
+
+.shared-entry-author {
+  display: block;
+  color: var(--foreground);
+  font-weight: 500;
+}
+
+.shared-comment {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 14px 14px 10px 16px;
+  border: 0.5px solid var(--teams-line);
+  border-radius: var(--desktop-radius-xl);
+  background: var(--teams-surface);
+}
+
+.shared-comment-field {
+  resize: none;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  outline: none;
+}
+
+.shared-comment-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.shared-comment-foot .shared-hint {
+  margin: 0;
+}
+
+.shared-ended {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  padding: 48px 24px;
+  color: var(--desktop-muted);
+}
+
+.shared-ended p {
+  margin: 0;
+}

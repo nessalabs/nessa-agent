@@ -184,6 +184,8 @@ const dependencies = createDesktopDependencies({
         // The Devices page is not opened here.
         devices: {} as import("@nessa/client").DevicesApi,
         groups: {} as import("@nessa/client").GroupApi,
+        shares: {} as import("@nessa/client").ShareApi,
+        issues: {} as import("@nessa/client").IssueApi,
         attachments: {} as AttachmentApi,
         agents: {} as AgentsApi,
       }),

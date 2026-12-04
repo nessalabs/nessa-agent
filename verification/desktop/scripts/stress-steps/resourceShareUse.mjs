@@ -1,3 +1,5 @@
+import { join } from "node:path"
+import { readWithReviews } from "../../../../scripts/conversation-smoke/reviews.mjs"
 import { STRESS } from "../../../../scripts/mcp-test-server/scenarios/stress.mjs"
 import { waitFor } from "../lib/gateway-stack.mjs"
 import { composerControls, css, keys } from "../lib/selectors.mjs"
@@ -12,30 +14,223 @@ import { expectShown, prompt, settled } from "../lib/stress-shared.mjs"
 export const plan = {
   knob: "resourceShareUses",
   default: 1,
-  what: "a chat the window's person starts from its composer, shared to comment, takes the other person's comment, shows it in the owner's window and keeps it from the agent, and refuses their send; shared to use, the person drives the chat when its agent runs on an API key (and is refused on a subscription), the owner's window shows their turn, and a stopped share or a passed end time refuses their next send",
+  what: "a chat the window's person starts from its composer and shares from its ⋯ menu's Share… with a second person of the organization (the picker lists only the organization's people and teams), who finds it under Shared with you in their own window: shared to read, it shows Read only; shared to comment, their comment from that window is kept beside the chat, shown in the owner's window and never handed to the agent, and their send is refused; shared to use, they drive the chat from their window when its agent runs on an API key (and are refused on a subscription), and the owner's window shows their turn; stopped, their next send is refused and their window says their access ended; and a passed end time refuses their next send",
   after: 311,
 }
 
 /**
  * resourceShareUse: the window's person starts a chat from its composer and
- * shares it with a second person. The second person's side goes through
- * their own client: the desktop has no "Shared with you" place or sharee
- * composer before phase 8D, which drives it from their window. What they do
- * is checked in the owner's window, which shows it.
- *
- * Shared to comment, the comment is saved and not handed to the agent
- * (`recorded`, never `pending`), the owner's window shows it, and their send
- * is refused. Shared to use: on an agent that runs on an API key (the stress
- * gateway's Claude does), their message is answered and the owner's window
- * shows it; on one that runs on a subscription (Codex), it is refused.
- * Stopped, their next send is refused. Shared to use again with an end a few
- * seconds out, a send after the end is refused.
+ * shares it from the chat's ⋯ menu with a second person, who opens it in
+ * their own window, signed in with their own credential, under Shared with
+ * you. What each can do there is the gateway's, so each step is checked in
+ * both windows and in the gateway's view.
  */
+/** A picture of `page` for the pull request, when the run keeps evidence. */
+const shot = (run, page, name) =>
+  run.evidence
+    ? page.screenshot({ path: join(run.evidence, `share-${run.engine}-${name}.png`) })
+    : undefined
+
+/** The owner's window shares the chat from its row's menu: Share…, the person, the access. */
+async function shareFromWindow(run, page, conversationId, principalId, access, failures) {
+  const row = page.locator(`[data-session-row="${conversationId}"]`).first()
+  const dialog = page.locator(".shares-dialog")
+  const opened = await waitFor(async () => {
+    await row.click({ button: "right", timeout: 15_000 })
+    await page
+      .locator("[data-share-people]")
+      .click({ timeout: 3_000 })
+      .catch(() => page.keyboard.press("Escape"))
+    return dialog.waitFor({ timeout: 2_000 }).then(
+      () => true,
+      () => false,
+    )
+  }, 30_000)
+  if (!opened) {
+    failures.push("the chat's menu does not open Share…")
+    return false
+  }
+  await dialog.locator("[data-share-find]").fill(principalId)
+  const offer = dialog.locator(`[data-share-offer="person:${principalId}"]`)
+  if (
+    !(await offer.waitFor({ timeout: 15_000 }).then(
+      () => true,
+      () => false,
+    ))
+  ) {
+    failures.push("Share… did not offer the person of the organization")
+    await page.keyboard.press("Escape")
+    return false
+  }
+  await offer.dispatchEvent("mousedown")
+  await dialog.locator("[data-share-access-field]").click()
+  await page.locator(`[role="menuitemradio"][data-access="${access}"]`).click()
+  await shot(run, page, "dialog")
+  await dialog.getByRole("button", { name: "Share", exact: true }).click()
+  const closed = await dialog.waitFor({ state: "detached", timeout: 15_000 }).then(
+    () => true,
+    () => false,
+  )
+  if (!closed) failures.push(`Share… with ${access} did not land and close`)
+  return closed
+}
+
+/** The second person's window reads what is shared with them again, as focusing it does. */
+const lookAgain = (page) => page.evaluate(() => window.dispatchEvent(new Event("focus")))
+
+/** The shared chat open in the second person's window, at `access`. */
+async function openShared(run, page, conversationId, access, failures) {
+  await lookAgain(page)
+  const entry = page.locator(".shared-with-you-entry")
+  if (
+    !(await entry.waitFor({ timeout: 30_000 }).then(
+      () => true,
+      () => false,
+    ))
+  ) {
+    failures.push(
+      "the person a chat was shared with has no Shared with you in their window",
+    )
+    await shot(run, page, "no-shared")
+    return null
+  }
+  await entry.click()
+  const chat = page.locator(`[data-shared-chat="${conversationId}"]`)
+  if (!(await chat.isVisible())) {
+    await page.locator(`[data-shared-row="conversation:${conversationId}"]`).click({
+      timeout: 15_000,
+    })
+  }
+  const shown = await page
+    .locator(`[data-shared-chat="${conversationId}"][data-access="${access}"]`)
+    .waitFor({ timeout: 30_000 })
+    .then(
+      () => true,
+      () => false,
+    )
+  if (!shown) {
+    failures.push(`the shared chat does not open in the other window as ${access}`)
+    return null
+  }
+  return chat
+}
+
+/** Types into the shared chat's composer and sends it, as the person does. */
+async function sendFrom(chat, text) {
+  await chat.locator(css.field).fill(text)
+  await chat.getByRole(...composerControls.send).click({ timeout: 10_000 })
+}
+
+/**
+ * An issue shared to comment, opened in the other window under Shared with
+ * you: its description and comments read as Markdown, the person's comment
+ * lands on the owner's board, and once the share stops their next comment
+ * says their access ended.
+ */
+async function sharedIssue(run, step, sharee, other, failures) {
+  const tag = `ru-issue-${step.index}-s${run.knobs.seed}`
+  const model = (await readWithReviews(run.client, run.main.id)).runtime?.model
+  const project = await run.client.channels.create({
+    requestId: `${tag}-project`,
+    name: `stress shared issue ${step.index} s${run.knobs.seed}`,
+    agent: run.stack.agent,
+    model,
+    coordinator: false,
+  })
+  const made = await run.client.issues.create({
+    projectId: project.channelId,
+    title: `Shared issue ${tag}`,
+    description: "What should be true:\n\n- the first\n- the second",
+  })
+  const issue = made.issueId
+  await run.client.issues.comment({ issue, body: "Look at `the code`\n\n1. one\n2. two" })
+  const resource = { kind: "issue", id: issue }
+  const subject = { kind: "person", id: sharee.principalId }
+  await run.client.shares.grant({
+    requestId: `${tag}-comment`,
+    resource,
+    subject,
+    access: "comment",
+  })
+  const page = other.page
+  await lookAgain(page)
+  await page.locator(".shared-with-you-entry").click()
+  await page.locator(`[data-shared-row="issue:${issue}"]`).click({ timeout: 30_000 })
+  const view = page.locator(`[data-shared-issue="${issue}"][data-access="comment"]`)
+  if (
+    !(await view.waitFor({ timeout: 30_000 }).then(
+      () => true,
+      () => false,
+    ))
+  ) {
+    failures.push("the shared issue does not open in the other window as comment")
+    return
+  }
+  const listed = await waitFor(
+    async () => (await view.locator(".shared-issue-text li").count()) === 2,
+    15_000,
+  )
+  if (!listed) failures.push("the shared issue's description does not read as Markdown")
+  const coded = await waitFor(
+    async () => (await view.locator("[data-issue-entry] code").count()) > 0,
+    15_000,
+  )
+  if (!coded) failures.push("a comment on the shared issue does not read as Markdown")
+  await shot(run, page, "issue")
+  const remark = `a comment on the shared issue s${run.knobs.seed}`
+  await view.locator("[data-sharee-composer] textarea").fill(remark)
+  await view.getByRole(...composerControls.send).click({ timeout: 10_000 })
+  const landed = await waitFor(async () => {
+    const read = await run.client.issues.read(issue)
+    return read.entries.some((entry) => entry.body === remark)
+  }, 30_000)
+  if (!landed) failures.push("a comment from the other window did not land on the issue")
+  const shown = await view
+    .locator("[data-issue-entry]")
+    .filter({ hasText: remark })
+    .waitFor({ timeout: 30_000 })
+    .then(
+      () => true,
+      () => false,
+    )
+  if (!shown) failures.push("the other window does not show its comment on the issue")
+  await run.client.shares.revoke({ requestId: `${tag}-stop`, resource, subject })
+  await view.locator("[data-sharee-composer] textarea").fill(`${remark} again`)
+  await view.getByRole(...composerControls.send).click({ timeout: 10_000 })
+  const ended = await page
+    .locator("[data-shared-ended]")
+    .waitFor({ timeout: 10_000 })
+    .then(
+      () => true,
+      () => false,
+    )
+  if (!ended)
+    failures.push(
+      "the other window does not say their access to the issue ended as its comment is refused",
+    )
+}
+
 export default async function resourceShareUseStep(run, step, failures) {
   const group = await groupWithPeople(run, step, "ru")
+  let other
   try {
     const [sharee] = group.people
     const owner = { client: run.client }
+    const candidates = await owner.client.shares.candidates()
+    const listed = candidates.people.map((person) => person.principalId)
+    if (!group.people.every((person) => listed.includes(person.principalId)))
+      failures.push("share.candidates leaves out people of the organization")
+    if (!candidates.teams.some((team) => team.id === group.groupId))
+      failures.push("share.candidates leaves out a team of the organization")
+    const found = await owner.client.shares.candidates(sharee.principalId.toUpperCase())
+    if (
+      found.people.length !== 1 ||
+      found.people[0]?.principalId !== sharee.principalId ||
+      found.teams.length !== 0
+    )
+      failures.push(
+        `share.candidates with a query reads more or less than its one match: ${JSON.stringify(found)}`,
+      )
     const opening = prompt(run, STRESS.reply, step, " share-use opening")
     await run.page.keyboard.press(keys.newSession)
     const home = run.page.locator(`${css.focusedPane} ${css.paneHome}`)
@@ -70,25 +265,88 @@ export default async function resourceShareUseStep(run, step, failures) {
           sharee.client.conversation.prepare(conversationId, text),
         ),
       )
+    const held = async () =>
+      (await owner.client.shares.list(resource)).shares.find(
+        (share) =>
+          share.subject.kind === "person" && share.subject.id === sharee.principalId,
+      )
 
+    if (
+      !(await shareFromWindow(
+        run,
+        run.page,
+        conversationId,
+        sharee.principalId,
+        "read",
+        failures,
+      ))
+    )
+      return
+    if ((await held())?.access !== "read")
+      failures.push("Share… from the chat's menu left no read share with the person")
+    const received = (await sharee.client.shares.received()).shares.find(
+      (share) => share.resource.id === conversationId,
+    )
+    if (!received?.title)
+      failures.push(
+        `what is shared with the person names no title for the chat: ${JSON.stringify(received)}`,
+      )
+    other = await run.windowAs(sharee.secret)
+    const reading = await openShared(run, other.page, conversationId, "read", failures)
+    if (!reading) return
+    if (!(await reading.locator("[data-shared-read-only]").isVisible()))
+      failures.push(
+        "a chat shared to read offers more than Read only in the other window",
+      )
+    await expectShown(other.page, opening, failures)
+    await shot(run, other.page, "read")
+    await other.page.locator(".shared-with-you-entry").click()
+    await shot(run, other.page, "list")
+    await other.page.locator(`[data-shared-row="conversation:${conversationId}"]`).click()
+
+    const before = await held()
     await owner.client.shares.grant({
       requestId: id("comment"),
       resource,
       subject: person,
       access: "comment",
+      expectedRevision: before?.revision,
     })
-    const remark = `a comment from the person it is shared with s${run.knobs.seed}`
-    const comment = await sharee.client.conversation.message(
+    const commenting = await openShared(
+      run,
+      other.page,
       conversationId,
-      remark,
-      "next_turn",
-      { requestId: id("comment-note") },
+      "comment",
+      failures,
     )
-    if (comment.deliveryState !== "recorded")
-      failures.push(
-        `a comment through a comment share was ${comment.deliveryState}, not recorded: it reaches the agent`,
-      )
+    if (!commenting) return
+    const remark = `a comment from the person it is shared with s${run.knobs.seed}`
+    await sendFrom(commenting, remark)
     await expectShown(run.page, remark, failures)
+    await expectShown(other.page, remark, failures)
+    for (const [where, page] of [
+      ["owner's", run.page],
+      ["other", other.page],
+    ]) {
+      const line = page
+        .locator("[data-note-comment]")
+        .filter({ hasText: `${sharee.principalId} commented: ${remark}` })
+      if (!(await line.first().isVisible()))
+        failures.push(
+          `the ${where} window does not show the comment as "<person> commented:"`,
+        )
+    }
+    await shot(run, other.page, "comment")
+    const note = await waitFor(async () => {
+      const read = await owner.client.conversation.read(conversationId)
+      return read.notes.find((each) => each.text === remark)
+    }, 30_000)
+    if (!note)
+      failures.push("the comment from the other window was not kept beside the chat")
+    else if (note.deliveryState !== "recorded")
+      failures.push(
+        `a comment through a comment share was ${note.deliveryState}, not recorded: it reaches the agent`,
+      )
     const commented = await sends(
       prompt(run, STRESS.reply, step, " share-use comment send"),
     )
@@ -107,17 +365,20 @@ export default async function resourceShareUseStep(run, step, failures) {
       access: "use",
     })
     const driving = prompt(run, STRESS.reply, step, " share-use drive")
-    const drove = await sends(driving)
     if (run.stack.agent === "codex") {
+      const drove = await sends(driving)
       if (drove !== "forbidden")
         failures.push(
           `driving a chat whose agent runs on a subscription: ${drove}, not forbidden`,
         )
-    } else if (drove !== "allowed") {
-      failures.push(`driving a chat shared to use on an API key: ${drove}`)
     } else {
+      const using = await openShared(run, other.page, conversationId, "use", failures)
+      if (!using) return
+      await sendFrom(using, driving)
       await settled(as(run, sharee), conversationId, seen, driving, "completed", failures)
       await expectShown(run.page, driving, failures)
+      await expectShown(other.page, driving, failures)
+      await shot(run, other.page, "use")
     }
 
     await owner.client.shares.revoke({
@@ -126,6 +387,22 @@ export default async function resourceShareUseStep(run, step, failures) {
       subject: person,
       expectedRevision: used.revision,
     })
+    if (run.stack.agent !== "codex") {
+      const using = other.page.locator(`[data-shared-chat="${conversationId}"]`)
+      await sendFrom(using, prompt(run, STRESS.reply, step, " share-use stopped window"))
+      const ended = await other.page
+        .locator("[data-shared-ended]")
+        .waitFor({ timeout: 30_000 })
+        .then(
+          () => true,
+          () => false,
+        )
+      if (!ended)
+        failures.push(
+          "the other window does not say their access ended once the share stopped",
+        )
+      else await shot(run, other.page, "ended")
+    }
     const stopped = await sends(prompt(run, STRESS.reply, step, " share-use stopped"))
     if (stopped === "allowed") failures.push("a stopped use share still sent in the chat")
 
@@ -142,12 +419,39 @@ export default async function resourceShareUseStep(run, step, failures) {
     const late = await sends(prompt(run, STRESS.reply, step, " share-use ended"))
     if (late === "allowed")
       failures.push("a use share sent in the chat after its end time")
+    const after = (await sharee.client.shares.received()).shares.find(
+      (share) => share.resource.id === conversationId,
+    )
+    if (after?.title !== undefined || after?.owner !== undefined)
+      failures.push(
+        `an ended share still reads the chat's title or owner for the person: ${JSON.stringify(after)}`,
+      )
     await owner.client.shares.revoke({
       requestId: id("use-ends-stop"),
       resource,
       subject: person,
     })
+
+    await owner.client.shares.grant({
+      requestId: id("deleted-read"),
+      resource,
+      subject: person,
+      access: "read",
+    })
+    await sharedIssue(run, step, sharee, other, failures)
+
+    run.deleted.add(conversationId)
+    run.checked.splice(run.checked.indexOf(conversationId), 1)
+    await owner.client.conversation.delete(conversationId)
+    const deleted = (await sharee.client.shares.received()).shares.find(
+      (share) => share.resource.id === conversationId,
+    )
+    if (deleted?.owner !== undefined || deleted?.title !== undefined)
+      failures.push(
+        `a deleted shared chat still reads an owner or title for the person: ${JSON.stringify(deleted)}`,
+      )
   } finally {
+    await other?.close().catch(() => {})
     await openStressConversation(run.page, run.main.id, run.main.title).catch(() => {})
     await group.close()
   }

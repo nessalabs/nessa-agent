@@ -7,7 +7,7 @@ import { useDriftInEffect } from "../adapters/window-preferences"
 import { useWindowZoomInEffect } from "../adapters/window-zoom"
 import { useWorkspaceLayoutPreference } from "../adapters/workspace-layout-preference"
 import { SettingsHost, useSettingsOpening } from "../settings"
-import { Suspense, useEffect } from "react"
+import { Suspense, useEffect, type ReactNode } from "react"
 import { loadDevicesView } from "../devices"
 import { loadIssuesLayout, useNeedsYouLink } from "../issues"
 import { lazySurface, SurfaceBoundary } from "../lazy/lazy-surface"
@@ -23,6 +23,7 @@ import {
 import { useWorkspaceSelector } from "../workspace/adapters/store/hooks"
 import { selectFailure } from "../workspace/adapters/store/selectors"
 import { startupFailureCode } from "../workspace/ui/startup-failure"
+import { ShareHost, SharedWithYouPage, SharedWithYouRow } from "../shares"
 import { ConnectingSplash, useConnecting } from "./connecting-splash"
 import { StartupFallback } from "./startup-fallback"
 
@@ -50,7 +51,20 @@ const placeViews = {
       </Suspense>
     </SurfaceBoundary>
   ),
+  shared: <SharedWithYouPage />,
 }
+
+/** What the whole window reads: answers to decisions, and what is shared. */
+function WindowProviders({ children }: { children: ReactNode }) {
+  return (
+    <DecisionAnswersProvider>
+      <ShareHost>{children}</ShareHost>
+    </DecisionAnswersProvider>
+  )
+}
+
+/** The rows features add to the top of the Tasks sidebar. */
+const sidebarRows = <SharedWithYouRow />
 
 /**
  * The window: the workspace in the layout chosen in Settings › Workspace ›
@@ -88,7 +102,7 @@ export function DesktopWindow({
   const needsYouLink = useNeedsYouLink()
   const issues = layout === "issues"
   return (
-    <DecisionAnswersProvider>
+    <WindowProviders>
       {/* Settings and Decisions are modal: the window under them takes no focus or pointer while one is open.
           A startup screen, or the splash while the gateway connects, covers
           both and takes the pointer itself. */}
@@ -98,7 +112,7 @@ export function DesktopWindow({
           settings.open || decisions.open || startup !== null || connecting || undefined
         }
       >
-        <PlaceContentProvider views={placeViews}>
+        <PlaceContentProvider views={placeViews} rows={sidebarRows}>
           {layout === "sidebar" ? (
             <SessionsInSidebar {...props} />
           ) : layout === "issues" ? (
@@ -127,6 +141,6 @@ export function DesktopWindow({
       />
       <ConnectingSplash connecting={connecting} />
       <StartupFallback />
-    </DecisionAnswersProvider>
+    </WindowProviders>
   )
 }

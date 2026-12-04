@@ -2198,3 +2198,18 @@ button.issue-git-chip:focus-visible {
   width: 20px;
   height: 20px;
 }
+
+.issue-detail-heading {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+}
+
+.issue-detail-heading .issue-detail-title {
+  flex: 1;
+  min-width: 0;
+}
+
+.issue-detail-heading > button {
+  margin-top: 10px;
+}
