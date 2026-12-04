@@ -73,6 +73,7 @@ impl Call<'_> {
             self.session,
             &self.frame.id,
             self.owner,
+            super::issues::BoardAccess::Owner,
             project,
         )
         .await

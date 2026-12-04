@@ -869,6 +869,33 @@ export const probes = [
       ),
   },
   {
+    document: "gateway-parent-stop-children",
+    name: "Refuse a Stop for a lifetime whose conversation was never made",
+    expectedRules: ["StopIsAnswered"],
+    mutate: (spec) =>
+      spec.replace("Unreadable == FALSE", 'Unreadable == life = "open" /\\ ~made'),
+  },
+  {
+    document: "gateway-parent-stop-children",
+    name: "Refuse a Stop for a conversation made with no history yet",
+    expectedRules: ["StopIsAnswered"],
+    mutate: (spec) =>
+      spec.replace(
+        "Unreadable == FALSE",
+        'Unreadable == life = "open" /\\ made /\\ ~written',
+      ),
+  },
+  {
+    document: "gateway-parent-stop-children",
+    name: "Stop the parent without its running thread",
+    expectedRules: ["StoppedEndsTheFamily"],
+    mutate: (spec) =>
+      spec.replace(
+        'turn\' = IF Reached /\\ turn = "running" THEN "ended" ELSE turn',
+        "turn' = turn",
+      ),
+  },
+  {
     document: "gateway-model-change-settle",
     name: "Open an agent without settling a pending model change",
     expectedRules: ["NoWrongModelOpen"],

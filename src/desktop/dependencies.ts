@@ -13,6 +13,11 @@ import {
   type ReplyStyleGateway,
 } from "./settings/adapters/reply-style-gateway"
 import {
+  teamsGateway,
+  type TeamsClient,
+  type TeamsGateway,
+} from "./settings/adapters/teams-gateway"
+import {
   installedAppsGateway,
   type InstalledAppsGateway,
 } from "./installed-apps/adapters/installed-apps-gateway"
@@ -195,6 +200,8 @@ export interface DesktopDependencies extends WorkspaceDependencies {
   readonly replyStyle: ReplyStyleGateway | undefined
   /** The apps installed on this computer, for Settings › Apps; absent without a gateway. Provided by `main.tsx`. */
   readonly installedApps: InstalledAppsGateway | undefined
+  /** The organization's teams, for Settings › Teams (Advanced); absent without a gateway. */
+  readonly teams: TeamsGateway | undefined
   /** Keys for programs outside Nessa, for Settings › Apps; absent without a gateway. */
   readonly outsideKeys: OutsideKeysGateway | undefined
   readonly agent37: Agent37Gateway | undefined
@@ -477,6 +484,7 @@ export function createDesktopDependencies(
           })
         : undefined,
     installedApps: source ? installedAppsGateway(() => source.connected()) : undefined,
+    teams: source ? teamsGateway({ connected: () => source.connected() }) : undefined,
     outsideKeys: source ? outsideKeysGateway(() => source.connected()) : undefined,
     agent37: source ? agent37Gateway(() => source.connected()) : undefined,
     github: source ? githubGateway({ connected: () => source.connected() }) : undefined,
@@ -599,7 +607,8 @@ type WindowGatewayClient = {
   DecisionsClient &
   WindowPublishClient &
   WindowCommandClient &
-  TerminalClient & {
+  TerminalClient &
+  TeamsClient & {
     readonly agents: AgentsApi
     readonly mcpApps: McpAppsApi
     readonly attachments: AttachmentApi

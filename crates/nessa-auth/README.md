@@ -88,11 +88,9 @@ membership, so a disabled membership reaches no group. An admin change
 was made from, waits for the admission write fence, is checked by `GroupTree`
 against the whole tree, and is saved with a transition naming the change, the
 group before and after it, the memberships a delete took, and its initiator; a
-change from an older revision is `RevisionConflict`. A membership change also
-asks Cedar `group.changeMember`, with the people it is about as facts the
-registry gives (`GroupAdmin::member_change_resource`): an admin never changes
-their own membership. Only offline surface provisioning mints a `surface:` id,
-so a window stands for the owner. A delete also asks every
+change from an older revision is `RevisionConflict`. An admin may put any
+membership in a group, their own included. Only offline surface provisioning
+mints a `surface:` id, so a window stands for the owner. A delete also asks every
 `GroupResources` store whether the group still owns work. `GroupClosureReader`
 is the one read of group membership: the groups a principal's membership is
 in, their ancestors and the root, at one revision, keyed by principal so an

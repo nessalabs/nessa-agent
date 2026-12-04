@@ -76,48 +76,50 @@ export function DeleteTeamDialog({
         </>
       }
     >
-      <div className="teams-card">
-        {(blocked === "owns" ? owned : []).map((work) => (
-          <div key={work.id} className="teams-item">
-            <DesktopIcon name="folder" className="teams-item-icon" />
-            <span className="teams-row-text">
-              <span className="teams-row-name">{work.name}</span>
-              <span className="teams-row-detail">
-                {[
-                  countOf(work.chats, "chat"),
-                  work.issues > 0 ? countOf(work.issues, "issue") : "",
-                ]
-                  .filter(Boolean)
-                  .join(", ")}
+      {(blocked === "owns" ? owned.length : inside.length) > 0 ? (
+        <div className="teams-card">
+          {(blocked === "owns" ? owned : []).map((work) => (
+            <div key={work.id} className="teams-item">
+              <DesktopIcon name="folder" className="teams-item-icon" />
+              <span className="teams-row-text">
+                <span className="teams-row-name">{work.name}</span>
+                <span className="teams-row-detail">
+                  {[
+                    countOf(work.chats, "chat"),
+                    work.issues > 0 ? countOf(work.issues, "issue") : "",
+                  ]
+                    .filter(Boolean)
+                    .join(", ")}
+                </span>
               </span>
-            </span>
-            {onMoveWork ? (
+              {onMoveWork ? (
+                <button
+                  type="button"
+                  className="teams-text-button"
+                  onClick={() => onMoveWork(work.id)}
+                >
+                  Move…
+                </button>
+              ) : null}
+            </div>
+          ))}
+          {(blocked === "children" ? inside : []).map((child) => (
+            <div key={child.id} className="teams-item">
+              <TeamMark name={child.name} />
+              <span className="teams-row-text">
+                <span className="teams-row-name">{child.name}</span>
+              </span>
               <button
                 type="button"
                 className="teams-text-button"
-                onClick={() => onMoveWork(work.id)}
+                onClick={() => onOpenTeam(child.id)}
               >
-                Move…
+                Open
               </button>
-            ) : null}
-          </div>
-        ))}
-        {(blocked === "children" ? inside : []).map((child) => (
-          <div key={child.id} className="teams-item">
-            <TeamMark name={child.name} />
-            <span className="teams-row-text">
-              <span className="teams-row-name">{child.name}</span>
-            </span>
-            <button
-              type="button"
-              className="teams-text-button"
-              onClick={() => onOpenTeam(child.id)}
-            >
-              Open
-            </button>
-          </div>
-        ))}
-      </div>
+            </div>
+          ))}
+        </div>
+      ) : null}
     </Dialog>
   )
 }

@@ -7,6 +7,15 @@ namespace NessaIssues {
         organization: String
     };
     entity Thread;
+    type Grantee = {
+        owner: Owner,
+        kind: String
+    };
+    type Share = {
+        subject: Owner,
+        capabilities: Set<String>,
+        endsAtMs?: Long
+    };
     entity Issue {
         owner: Owner,
         organization: String
@@ -24,6 +33,21 @@ namespace NessaIssues {
         principal: Person,
         resource: Issue,
         context: {}
+    };
+    action "readShared", "commentShared" appliesTo {
+        principal: Person,
+        resource: Issue,
+        context: {
+            share: Share,
+            nowMs: Long
+        }
+    };
+    action "share" appliesTo {
+        principal: Person,
+        resource: Issue,
+        context: {
+            grantee?: Grantee
+        }
     };
     action "readGithub" appliesTo {
         principal: [Person, Thread],

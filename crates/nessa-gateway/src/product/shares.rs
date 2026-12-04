@@ -20,11 +20,11 @@ use crate::conversation::application::{
 };
 use nessa_auth::application::resource_shares::{ShareRole, SharedKind};
 use nessa_auth::application::session::AuthenticatedSession;
-use nessa_auth::domain::{GroupStatus, OwnerRef};
+use nessa_auth::domain::{GroupStatus, Owner, OwnerRef};
 use nessa_protocol::product::generated::{
     ShareAccessLevel, ShareChangeResult, ShareErrorCode, ShareGrantParams, ShareListParams,
     ShareListResult, ShareReceivedCursor, ShareReceivedParams, ShareReceivedResult,
-    ShareRevokeParams, ShareSubjectRef, ShareView, SharedResourceRef,
+    ShareRevokeParams, ShareSubjectRef, ShareView, SharedResourceRef, WorkOwner,
 };
 use nessa_protocol::protocol::{OutgoingMessage, RequestFrame};
 
@@ -170,7 +170,7 @@ async fn list(
     Ok(success(
         &frame.id,
         &ShareListResult {
-            shares: shares.iter().map(view).collect(),
+            shares: views(service, &shares).await?,
         },
     ))
 }
@@ -217,7 +217,7 @@ async fn received(
     Ok(success(
         &frame.id,
         &ShareReceivedResult {
-            shares: shares.iter().map(view).collect(),
+            shares: views(service, &shares).await?,
             next,
         },
     ))
@@ -265,9 +265,25 @@ fn subject_ref(subject: &OwnerRef) -> ShareSubjectRef {
     }
 }
 
-fn view(share: &ResourceShare) -> ShareView {
+async fn views(
+    service: &crate::conversation::application::ConversationService,
+    shares: &[ResourceShare],
+) -> Result<Vec<ShareView>, ShareErrorCode> {
+    let mut views = Vec::with_capacity(shares.len());
+    for share in shares {
+        let owner = service.shared_owner(&share.target).await.map_err(code)?;
+        views.push(view(share, owner.as_ref()));
+    }
+    Ok(views)
+}
+
+fn view(share: &ResourceShare, owner: Option<&Owner>) -> ShareView {
     ShareView {
         resource: resource_ref(share.target.kind, &share.target.id),
+        owner: owner.map(|owner| WorkOwner {
+            kind: owner.subject().kind().to_owned(),
+            id: owner.subject().id().to_owned(),
+        }),
         subject: subject_ref(&share.subject),
         access: access(share.role),
         ends_at_ms: share.ends_at_ms,

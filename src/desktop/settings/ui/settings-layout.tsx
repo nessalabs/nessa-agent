@@ -38,6 +38,7 @@ const categoryIcons: Record<SettingsCategoryId, DesktopIconRole> = {
   chat: "chatSettings",
   terminal: "terminal",
   connections: "connections",
+  teams: "teams",
   privacy: "privacy",
   advanced: "advanced",
   about: "about",

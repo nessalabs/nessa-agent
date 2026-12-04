@@ -3935,6 +3935,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "nessa-deployment"
+version = "0.1.0"
+
+[[package]]
 name = "nessa-desktop-notices"
 version = "0.1.0"
 dependencies = [

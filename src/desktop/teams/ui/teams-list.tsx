@@ -11,11 +11,13 @@ export function TeamsList({
   ownedCounts,
   onOpen,
   onNewTeam,
+  refusal,
 }: {
   tree: TeamTree
   ownedCounts?: ReadonlyMap<string, number>
   onOpen: (teamId: string) => void
   onNewTeam?: () => void
+  refusal?: string | undefined
 }) {
   const [query, setQuery] = useState("")
   const [open, setOpen] = useState<ReadonlySet<string>>(() => initiallyOpen(tree))
@@ -57,6 +59,9 @@ export function TeamsList({
           </button>
         ) : null}
       </div>
+      <p className="teams-refusal" role="status">
+        {refusal ?? null}
+      </p>
       <div
         className="teams-card"
         role={searching && found.length === 0 ? undefined : "list"}

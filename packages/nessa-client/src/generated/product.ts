@@ -50,6 +50,8 @@ export interface ShareChangeResult {
 /** One share, live or ended. */
 export interface ShareView {
   resource: SharedResourceRef
+  /** Who owns it now, read at this answer: where the person it is shared with reaches it. For an issue, the board it is on: pass it as `owner` to issue.read, issue.readText, issue.comment, issue.list and issue.subscribe. Absent when it is gone. */
+  owner?: WorkOwner
   subject: ShareSubjectRef
   access: ShareAccessLevel
   /** When it ends or ended; absent for no end. */
@@ -287,7 +289,7 @@ export interface GroupView {
   parentId: string | null
   /** The group's name: 1 to 80 characters, no surrounding whitespace or control characters. */
   name: string
-  /** How many memberships are put directly in this group; group.members lists them. */
+  /** How many people are in this group: those put directly in it, and for the organization's root every person in the organization. group.members lists them. */
   memberCount: number
 }
 /** A membership in a group, and the principal it belongs to. */
@@ -302,7 +304,7 @@ export interface GroupMembersParams {
   /** A live group of the caller's organization. */
   groupId: string
 }
-/** One group's direct members at one registry revision. */
+/** One group's members at one registry revision: those put directly in it, and for the root every person in the organization. */
 export interface GroupMembersResult {
   /** The registry revision the members were read at. */
   revision: number
@@ -345,7 +347,7 @@ export interface GroupDeleteParams {
   /** The group to delete. */
   groupId: string
 }
-/** Put a membership of the caller's organization in a group (group.addMember, active memberships only) or take it out (group.removeMember). An admin never changes their own membership, through their own window either: that is refused group_self_membership. A disabled membership leaves every group at once without a change here. */
+/** Put a membership of the caller's organization in a group (group.addMember, active memberships only) or take it out (group.removeMember). An admin may change any membership, their own included. A disabled membership leaves every group at once without a change here. */
 export interface GroupMemberParams {
   /** The registry revision the change was made from, as group.list last read it. Any other revision is refused revision_conflict and nothing changes. */
   revision: number
@@ -366,7 +368,7 @@ export interface GroupRevisionConflictDetails {
   /** The registry revision now. List again before making the change again. */
   revision: number
 }
-/** Why the gateway refused a group method; nothing changed. invalid_request: a name or id that is not one a group holds. revision_conflict: the registry moved past the revision the change named (details: GroupRevisionConflictDetails). group_not_found: no live group has that id in the caller's organization. group_parent_not_found: the parent is not a live group of the organization. group_root_fixed: the root group is never moved or deleted. group_cycle: the new parent sits under the group. group_too_deep: a chain would hold more than 8 groups. group_has_children: the group has child groups. group_owns_resources: the group still owns channels, conversations or issues; move them first. group_has_shares: a share names the group; remove those shares first. group_self_membership: an admin never changes their own membership. group_member_not_found: no membership of the organization has that id, or it is disabled. group_already_member and group_not_member: the membership is already in, or not in, the group. group_capacity: the organization keeps 64 live groups or 512 ever made, or the group holds 32 members. group_store_unavailable: the registry could not be read or the change saved. */
+/** Why the gateway refused a group method; nothing changed. invalid_request: a name or id that is not one a group holds. revision_conflict: the registry moved past the revision the change named (details: GroupRevisionConflictDetails). group_not_found: no live group has that id in the caller's organization. group_parent_not_found: the parent is not a live group of the organization. group_root_fixed: the root group is never moved or deleted. group_cycle: the new parent sits under the group. group_too_deep: a chain would hold more than 8 groups. group_has_children: the group has child groups. group_owns_resources: the group still owns channels, conversations or issues; move them first. group_has_shares: a share names the group; remove those shares first. group_member_not_found: no membership of the organization has that id, or it is disabled. group_already_member and group_not_member: the membership is already in, or not in, the group. group_capacity: the organization keeps 64 live groups or 512 ever made, or the group holds 32 members. group_store_unavailable: the registry could not be read or the change saved. */
 export const GroupErrorCode = {
   InvalidRequest: "invalid_request",
   RevisionConflict: "revision_conflict",
@@ -378,7 +380,6 @@ export const GroupErrorCode = {
   GroupHasChildren: "group_has_children",
   GroupOwnsResources: "group_owns_resources",
   GroupHasShares: "group_has_shares",
-  GroupSelfMembership: "group_self_membership",
   GroupMemberNotFound: "group_member_not_found",
   GroupAlreadyMember: "group_already_member",
   GroupNotMember: "group_not_member",
@@ -386,7 +387,7 @@ export const GroupErrorCode = {
   GroupStoreUnavailable: "group_store_unavailable",
 } as const
 export type GroupErrorCode = (typeof GroupErrorCode)[keyof typeof GroupErrorCode]
-/** Product session termination reasons used to determine whether connection recovery is allowed. Revocation, expiry, authorization loss, and incompatible protocols are terminal; transient transport and gateway failures may retry. */
+/** Product session termination reasons used to determine whether connection recovery is allowed. Revocation, expiry, authorization loss, and incompatible protocols are terminal; transient transport and gateway failures may retry. A gateway that is draining (a deploy, or a hosted deployment handing its leadership to another replica) closes with temporary_unavailable (4010) and a retryAfterMs hint; the client reconnects to the same address, and a standby replica relays it to the leader. */
 export const SessionCloseReason = {
   AuthenticationFailed: "authentication_failed",
   CredentialRevoked: "credential_revoked",
@@ -4395,6 +4396,8 @@ export const ChannelErrorCode = {
 export type ChannelErrorCode = (typeof ChannelErrorCode)[keyof typeof ChannelErrorCode]
 /** One channel as a list names it: where its conversations' agents work and what a new conversation in it starts with (agent, model, approval preset). Its notes are listed so a twin can carry them; its resources are paths on this gateway, told to its agents and not listed. */
 export interface Channel {
+  /** Who owns the channel and every conversation in it: a person or a group. The default channel is the caller's own. */
+  owner: WorkOwner
   /** The channel's id: default for the default channel, else ch_ and ten base32 characters the gateway chose. */
   channelId: string
   /** What the channel is called. */
@@ -4494,6 +4497,37 @@ export interface OwnerTransferResult {
   from: WorkOwner
   to: WorkOwner
   conversations: number
+}
+/** The owners the caller may give work to, by channel.create or owner.transfer, read at one group registry revision: the caller first, then every group the caller reaches (the groups they are in, those above them, and the root), deepest first. The gateway reads these from the same closure its access policy reads, so a group not listed is refused. */
+export interface OwnerChoicesResult {
+  /** The group registry revision the owners were read at. */
+  revision: number
+  /** The caller, then each group they reach. */
+  owners: OwnerChoice[]
+}
+/** One owner the caller may give work to, and how many people reach work it owns. */
+export interface OwnerChoice {
+  owner: WorkOwner
+  /** The group's name; null for the caller themself. */
+  name: string | null
+  /** How many people reach work this owner owns: 1 for the caller; for a group, each active person whose groups, or the groups above them, include it. */
+  people: number
+}
+/** Who reaches work one owner owns (owner.people). The owner must be one owner.choices lists for the caller now; any other is refused forbidden. */
+export interface OwnerPeopleParams {
+  owner: WorkOwner
+}
+/** The people who reach work the owner owns, the caller first. */
+export interface OwnerPeopleResult {
+  people: OwnerPerson[]
+  /** False when more people reach it than one answer lists. */
+  complete: boolean
+}
+/** A person who reaches an owner's work. */
+export interface OwnerPerson {
+  principalId: string
+  /** Whether this is the caller. */
+  you: boolean
 }
 /** The channel channel.create made, or made earlier under the same requestId. */
 export interface ChannelCreateResult {
@@ -5384,7 +5418,7 @@ export const IssueIntent = {
 export type IssueIntent = (typeof IssueIntent)[keyof typeof IssueIntent]
 /** Who did something to an issue. */
 export interface IssueActor {
-  /** person: the issue's owner. thread: a conversation working on it. tracker: the outside tracker the project takes its issues from, named by its source (github). */
+  /** person: someone in the issue's owner, or someone it is shared with to comment. thread: a conversation working on it. tracker: the outside tracker the project takes its issues from, named by its source (github). */
   kind: "person" | "thread" | "tracker"
   /** The principal id, the conversation id, or the tracker's source. */
   id: string
@@ -5568,7 +5602,7 @@ export const IssueErrorCode = {
 export type IssueErrorCode = (typeof IssueErrorCode)[keyof typeof IssueErrorCode]
 /** Open an issue (issue.create). */
 export interface IssueCreateParams {
-  /** Whose issues: the caller or a group they are in, asked of the access policy on the caller's closure now. Omitted is the caller. */
+  /** Whose issues: the caller or a group they are in, asked of the access policy on the caller's closure now. Omitted is the caller. Someone outside the owner reaches only what is shared with them: an issue (read, readText, comment) or a project (list and subscribe with its projectId), each asked of the policy with the shares that reach it now. */
   owner?: WorkOwner
   /** The project (channel) the issue is in: default for the default channel. */
   projectId: string
@@ -5596,7 +5630,7 @@ export interface IssueCreateResult {
 }
 /** Which of the caller's issues to list (issue.list), most recently changed first, a page at a time. */
 export interface IssueListParams {
-  /** Whose issues: the caller or a group they are in, asked of the access policy on the caller's closure now. Omitted is the caller. */
+  /** Whose issues: the caller or a group they are in, asked of the access policy on the caller's closure now. Omitted is the caller. Someone outside the owner reaches only what is shared with them: an issue (read, readText, comment) or a project (list and subscribe with its projectId), each asked of the policy with the shares that reach it now. */
   owner?: WorkOwner
   /** Only this project's issues. */
   projectId?: string
@@ -5622,7 +5656,7 @@ export interface IssueListResult {
 }
 /** Read one issue and a page of its timeline (issue.read). */
 export interface IssueReadParams {
-  /** Whose issues: the caller or a group they are in, asked of the access policy on the caller's closure now. Omitted is the caller. */
+  /** Whose issues: the caller or a group they are in, asked of the access policy on the caller's closure now. Omitted is the caller. Someone outside the owner reaches only what is shared with them: an issue (read, readText, comment) or a project (list and subscribe with its projectId), each asked of the policy with the shares that reach it now. */
   owner?: WorkOwner
   /** The issue: its identity, or its number as digits (12 for #12). */
   issue: string
@@ -5640,7 +5674,7 @@ export interface IssueReadResult {
 }
 /** Edit an issue's fields (issue.update). Fields left out stay as they are. */
 export interface IssueUpdateParams {
-  /** Whose issues: the caller or a group they are in, asked of the access policy on the caller's closure now. Omitted is the caller. */
+  /** Whose issues: the caller or a group they are in, asked of the access policy on the caller's closure now. Omitted is the caller. Someone outside the owner reaches only what is shared with them: an issue (read, readText, comment) or a project (list and subscribe with its projectId), each asked of the policy with the shares that reach it now. */
   owner?: WorkOwner
   /** The issue: its identity, or its number as digits (12 for #12). */
   issue: string
@@ -5664,7 +5698,7 @@ export interface IssueUpdateResult {
 }
 /** Move an issue's status as its owner (issue.setStatus). */
 export interface IssueSetStatusParams {
-  /** Whose issues: the caller or a group they are in, asked of the access policy on the caller's closure now. Omitted is the caller. */
+  /** Whose issues: the caller or a group they are in, asked of the access policy on the caller's closure now. Omitted is the caller. Someone outside the owner reaches only what is shared with them: an issue (read, readText, comment) or a project (list and subscribe with its projectId), each asked of the policy with the shares that reach it now. */
   owner?: WorkOwner
   /** The issue: its identity, or its number as digits (12 for #12). */
   issue: string
@@ -5680,7 +5714,7 @@ export interface IssueSetStatusResult {
 }
 /** Hand an issue's lead to a thread, or take it back (issue.handOff). */
 export interface IssueHandOffParams {
-  /** Whose issues: the caller or a group they are in, asked of the access policy on the caller's closure now. Omitted is the caller. */
+  /** Whose issues: the caller or a group they are in, asked of the access policy on the caller's closure now. Omitted is the caller. Someone outside the owner reaches only what is shared with them: an issue (read, readText, comment) or a project (list and subscribe with its projectId), each asked of the policy with the shares that reach it now. */
   owner?: WorkOwner
   /** The issue: its identity, or its number as digits (12 for #12). */
   issue: string
@@ -5698,7 +5732,7 @@ export interface IssueHandOffResult {
 }
 /** Add or remove a helper thread (issue.setHelper). */
 export interface IssueSetHelperParams {
-  /** Whose issues: the caller or a group they are in, asked of the access policy on the caller's closure now. Omitted is the caller. */
+  /** Whose issues: the caller or a group they are in, asked of the access policy on the caller's closure now. Omitted is the caller. Someone outside the owner reaches only what is shared with them: an issue (read, readText, comment) or a project (list and subscribe with its projectId), each asked of the policy with the shares that reach it now. */
   owner?: WorkOwner
   /** The issue: its identity, or its number as digits (12 for #12). */
   issue: string
@@ -5716,7 +5750,7 @@ export interface IssueSetHelperResult {
 }
 /** Comment on an issue as its owner (issue.comment). A comment does not move the version. */
 export interface IssueCommentParams {
-  /** Whose issues: the caller or a group they are in, asked of the access policy on the caller's closure now. Omitted is the caller. */
+  /** Whose issues: the caller or a group they are in, asked of the access policy on the caller's closure now. Omitted is the caller. Someone outside the owner reaches only what is shared with them: an issue (read, readText, comment) or a project (list and subscribe with its projectId), each asked of the policy with the shares that reach it now. */
   owner?: WorkOwner
   /** The issue: its identity, or its number as digits (12 for #12). */
   issue: string
@@ -5736,7 +5770,7 @@ export interface IssueCommentResult {
 }
 /** Link or unlink an outside issue (issue.linkExternal). */
 export interface IssueLinkExternalParams {
-  /** Whose issues: the caller or a group they are in, asked of the access policy on the caller's closure now. Omitted is the caller. */
+  /** Whose issues: the caller or a group they are in, asked of the access policy on the caller's closure now. Omitted is the caller. Someone outside the owner reaches only what is shared with them: an issue (read, readText, comment) or a project (list and subscribe with its projectId), each asked of the policy with the shares that reach it now. */
   owner?: WorkOwner
   /** The issue: its identity, or its number as digits (12 for #12). */
   issue: string
@@ -5795,14 +5829,14 @@ export interface IssueSyncStatus {
 }
 /** Where a project takes its issues from (issue.readSource). */
 export interface IssueReadSourceParams {
-  /** Whose issues: the caller or a group they are in, asked of the access policy on the caller's closure now. Omitted is the caller. */
+  /** Whose issues: the caller or a group they are in, asked of the access policy on the caller's closure now. Omitted is the caller. Someone outside the owner reaches only what is shared with them: an issue (read, readText, comment) or a project (list and subscribe with its projectId), each asked of the policy with the shares that reach it now. */
   owner?: WorkOwner
   /** The project (channel): default for the default channel. */
   projectId: string
 }
 /** Choose where a project takes its issues from (issue.setSource). */
 export interface IssueSetSourceParams {
-  /** Whose issues: the caller or a group they are in, asked of the access policy on the caller's closure now. Omitted is the caller. */
+  /** Whose issues: the caller or a group they are in, asked of the access policy on the caller's closure now. Omitted is the caller. Someone outside the owner reaches only what is shared with them: an issue (read, readText, comment) or a project (list and subscribe with its projectId), each asked of the policy with the shares that reach it now. */
   owner?: WorkOwner
   /** The project (channel): default for the default channel. */
   projectId: string
@@ -5822,7 +5856,7 @@ export interface IssueSourceResult {
 }
 /** Ask for a sync of a project's GitHub source now (issue.sync). It answers at once; the sync's end comes as issue.sourceChanged. Only reads GitHub. */
 export interface IssueSyncParams {
-  /** Whose issues: the caller or a group they are in, asked of the access policy on the caller's closure now. Omitted is the caller. */
+  /** Whose issues: the caller or a group they are in, asked of the access policy on the caller's closure now. Omitted is the caller. Someone outside the owner reaches only what is shared with them: an issue (read, readText, comment) or a project (list and subscribe with its projectId), each asked of the policy with the shares that reach it now. */
   owner?: WorkOwner
   /** The project (channel): default for the default channel. */
   projectId: string
@@ -5921,7 +5955,7 @@ export interface IssueEntryAck {
 }
 /** One whole text of an issue that a page cut (issue.readText). */
 export interface IssueReadTextParams {
-  /** Whose issues: the caller or a group they are in, asked of the access policy on the caller's closure now. Omitted is the caller. */
+  /** Whose issues: the caller or a group they are in, asked of the access policy on the caller's closure now. Omitted is the caller. Someone outside the owner reaches only what is shared with them: an issue (read, readText, comment) or a project (list and subscribe with its projectId), each asked of the policy with the shares that reach it now. */
   owner?: WorkOwner
   /** The issue: its identity, or its number as digits (12 for #12). */
   issue: string
@@ -5939,7 +5973,7 @@ export interface IssueReadTextResult {
 }
 /** Follow one project's issues, or every project's (issue.subscribe). The reply comes after the first read, then issue.changed until issue.subscriptionEnded or issue.unsubscribe. */
 export interface IssueSubscribeParams {
-  /** Whose issues: the caller or a group they are in, asked of the access policy on the caller's closure now. Omitted is the caller. */
+  /** Whose issues: the caller or a group they are in, asked of the access policy on the caller's closure now. Omitted is the caller. Someone outside the owner reaches only what is shared with them: an issue (read, readText, comment) or a project (list and subscribe with its projectId), each asked of the policy with the shares that reach it now. */
   owner?: WorkOwner
   /** The project (channel): default for the default channel. Without it the feed follows every project the person may read, and also sends issue.counts. */
   projectId?: string
@@ -6019,7 +6053,7 @@ export type IssueGithubRefresh =
   (typeof IssueGithubRefresh)[keyof typeof IssueGithubRefresh]
 /** Read an issue's linked GitHub work: its pull requests, their checks and reviews, and its linked GitHub issues (issue.readGithub). Only the person who holds the gateway's GitHub sign-in may; agents may not. The gateway keeps what it read in memory only. */
 export interface IssueReadGithubParams {
-  /** Whose issues: the caller or a group they are in, asked of the access policy on the caller's closure now. Omitted is the caller. */
+  /** Whose issues: the caller or a group they are in, asked of the access policy on the caller's closure now. Omitted is the caller. Someone outside the owner reaches only what is shared with them: an issue (read, readText, comment) or a project (list and subscribe with its projectId), each asked of the policy with the shares that reach it now. */
   owner?: WorkOwner
   /** The issue: its identity, or its number as digits (12 for #12). */
   issue: string
@@ -6207,6 +6241,22 @@ export interface RemoteCredentialResult {
   /** The bearer credential the remote gateway accepts from this laptop. */
   credential: string
 }
+/** Wire request for session.refresh on a hosted organization gateway: renew the signed-in session with a new identity token before the current one expires, without reconnecting. The answer is ProductSessionReady with the new expiresAt. A refused token closes the session as credential_expired or authorization_lost. */
+export interface SessionRefreshParams {
+  /** A fresh OpenID Connect ID token from the identity provider named by IdentityProviderDiscovery, issued for this gateway's audience. Send it only to the host it was issued for; do not log it. */
+  identityToken: string
+}
+/** What a hosted organization gateway answers at GET /.well-known/nessa-identity before sign-in: which OpenID Connect provider signs its members in. Clients speak plain OIDC to that issuer and send the resulting ID token to session.authenticate or session.refresh on this host only. */
+export interface IdentityProviderDiscovery {
+  /** The OpenID Connect issuer URL. The client reads the provider's own /.well-known/openid-configuration from it; nothing here names a vendor. */
+  issuer: string
+  /** The OAuth client id this gateway registered with the issuer for its sign-in clients. */
+  clientId: string
+  /** The organization deployment's id. An identity token is accepted only when it names this audience. */
+  audience: string
+  /** Scopes the client asks for; always includes openid. */
+  scopes: string[]
+}
 export const vmLifetimeSeconds = { minimum: 1, maximum: 4294967295 } as const
 export const maxIssueCountsProjects = 1024 as const
 export const subscriptionLimits = {
@@ -6279,7 +6329,7 @@ export const bounds = {
   maxAppTransferPartBytes: 32768,
   maxPlanSteps: 256,
   maxRequestFrameBytes: 65536,
-  maxReadyMethods: 215,
+  maxReadyMethods: 217,
   maxAuthCredentialCharacters: 16384,
   maxProductClientIdCharacters: 256,
   maxProductSurfaceInstanceCharacters: 256,
@@ -6635,6 +6685,8 @@ export const ProductMethod = {
   WorkspaceClosePane: "workspace.closePane",
   ChannelCreate: "channel.create",
   OwnerTransfer: "owner.transfer",
+  OwnerChoices: "owner.choices",
+  OwnerPeople: "owner.people",
   ChannelList: "channel.list",
   ChannelSetCoordinator: "channel.setCoordinator",
   ChannelSetHome: "channel.setHome",
@@ -6873,6 +6925,8 @@ export const productReadyMethods = [
   "workspace.closePane",
   "channel.create",
   "owner.transfer",
+  "owner.choices",
+  "owner.people",
   "channel.list",
   "channel.setCoordinator",
   "channel.setHome",
@@ -7092,6 +7146,8 @@ export const productMethodGrants = {
   "workspace.closePane": "conversation.write",
   "channel.create": "conversation.write",
   "owner.transfer": "conversation.write",
+  "owner.choices": "conversation.write",
+  "owner.people": "conversation.write",
   "channel.list": "conversation.write",
   "channel.setCoordinator": "conversation.write",
   "channel.setHome": "conversation.write",

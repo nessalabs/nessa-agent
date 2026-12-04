@@ -36,6 +36,7 @@ import {
 } from "./architecture/rust-boundaries.mjs"
 import { withoutComments } from "./architecture/without-comments.mjs"
 import { tsconfigTextViolations } from "./nessa-ui-paths.mjs"
+import { logicalGatewayFailures } from "./architecture/logical-gateway.mjs"
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..")
 const src = join(root, "src")
@@ -527,6 +528,8 @@ for (const crate of readdirSync(join(root, "crates"))) {
     fail(file, violation)
   }
 }
+
+for (const failure of logicalGatewayFailures(root, rustSources)) failures.push(failure)
 
 if (failures.length > 0) {
   console.error("architecture check failed:\n")
