@@ -24,7 +24,9 @@ export default async function leaderKillStep(pair, step, failures) {
   )
   client.close()
   if (
-    !running?.messages.some((each) => each.userText === text && each.status === "running")
+    !running?.messages?.some(
+      (each) => each.userText === text && each.status === "running",
+    )
   ) {
     failures.push(
       `leaderKill: the turn never ran on the leader: ${JSON.stringify(running?.messages?.map((each) => each.status))}`,
@@ -61,18 +63,19 @@ export default async function leaderKillStep(pair, step, failures) {
         ),
       90_000,
     )
-    const done = resumed?.messages.find(
+    const done = resumed?.messages?.find(
       (each) =>
         each.retried === true && each.userText === text && each.status === "completed",
     )
     if (!done)
       failures.push(
         `leaderKill: the new leader did not carry the cut-off turn on: ${JSON.stringify(
-          resumed?.messages?.map((each) => [
-            each.status,
-            each.retried,
-            each.userText.slice(0, 60),
-          ]),
+          resumed?.unreadable ??
+            resumed?.messages?.map((each) => [
+              each.status,
+              each.retried,
+              each.userText.slice(0, 60),
+            ]),
         )}`,
       )
     else if (!JSON.stringify(done).includes(SAYS.resumed))

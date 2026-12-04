@@ -19,7 +19,9 @@ export default async function leaderZombieStep(pair, step, failures) {
   )
   client.close()
   if (
-    !running?.messages.some((each) => each.userText === text && each.status === "running")
+    !running?.messages?.some(
+      (each) => each.userText === text && each.status === "running",
+    )
   ) {
     failures.push("leaderZombie: the turn never ran on the leader")
     return false
@@ -51,7 +53,7 @@ export default async function leaderZombieStep(pair, step, failures) {
         90_000,
       )
       if (
-        !carried?.messages.some(
+        !carried?.messages?.some(
           (each) => each.retried === true && each.status === "completed",
         )
       )
@@ -97,7 +99,7 @@ export default async function leaderZombieStep(pair, step, failures) {
         60_000,
       )
       if (
-        !served?.messages.some(
+        !served?.messages?.some(
           (each) => each.userText === further && each.status === "completed",
         )
       )

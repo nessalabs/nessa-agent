@@ -128,7 +128,7 @@ function wrap(slot, port, child, existingLog) {
       await exited(child, 5_000)
     },
     describe() {
-      return `--- replica ${slot} (pid ${child.pid}, exit ${child.exitCode ?? child.signalCode ?? "running"}) ---\n${log().slice(-3000)}`
+      return `--- replica ${slot} (pid ${child.pid}, exit ${child.exitCode ?? child.signalCode ?? "running"}) ---\n${log().slice(-12000)}`
     },
   }
 }
@@ -136,10 +136,14 @@ function wrap(slot, port, child, existingLog) {
 export async function viewUntil(client, conversationId, check, ms) {
   const end = Date.now() + ms
   let view = null
+  let failed = null
   do {
-    view = await client.conversation.read(conversationId).catch(() => view)
+    view = await client.conversation.read(conversationId).catch((error) => {
+      failed = error
+      return view
+    })
     if (view && check(view)) return view
     await sleep(250)
   } while (Date.now() < end)
-  return view
+  return view ?? { unreadable: String(failed?.message ?? failed) }
 }
