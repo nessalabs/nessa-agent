@@ -35,6 +35,7 @@ const DOCUMENT: &str = "tauri://localhost/desktop.html";
 const BLOCKED: &str = "tauri://localhost/blocked.html";
 const LIMIT: Duration = Duration::from_secs(8);
 const CLOSE_WAIT: Duration = Duration::from_secs(4);
+const FIXTURE_EXIT_REQUEST: i32 = 70;
 
 #[derive(Default)]
 struct Routes {
@@ -673,7 +674,7 @@ pub(super) fn run() -> Result<()> {
             driver::exercise(&window, &pill, &routes)
         }))
         .unwrap_or_else(|_| Err("native fixture worker panicked".into()));
-        app_handle.exit(i32::from(result.is_err()));
+        app_handle.exit(FIXTURE_EXIT_REQUEST);
         result
     });
     let completion = Rc::new(Cell::new(None));
@@ -703,7 +704,10 @@ pub(super) fn run() -> Result<()> {
     {
         return Err(failure.into());
     }
-    check(exit == 0, &format!("unexpected Tauri exit code {exit}"))?;
+    check(
+        exit == FIXTURE_EXIT_REQUEST,
+        &format!("unexpected Tauri exit code {exit}"),
+    )?;
     println!("packaged_dictation_close: PASS packaged-origin-and-policy verified-replacement native-close-timeout-fail-visible");
     Ok(())
 }
