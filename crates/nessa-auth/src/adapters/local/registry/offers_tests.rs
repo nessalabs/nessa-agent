@@ -361,21 +361,18 @@ fn a_sender_and_an_organization_hold_bounded_offers() {
     );
 }
 
-fn causes(store: &LocalCredentialStore) -> Vec<(OfferCause, bool, bool, String)> {
+fn causes(store: &LocalCredentialStore) -> Vec<(OfferCause, bool, bool, OfferInitiator)> {
     let slot = store.registry().unwrap();
     slot.as_ref()
         .unwrap()
         .offer_transitions
         .iter()
         .map(|transition| {
-            let InitiatorDto::Principal { id } = &transition.initiator else {
-                panic!("an offer change names its principal");
-            };
             (
                 transition.cause,
                 transition.before.is_some(),
                 transition.after.is_some(),
-                id.clone(),
+                transition.initiator.clone(),
             )
         })
         .collect()
@@ -414,8 +411,12 @@ fn every_offer_change_keeps_what_it_changed_why_and_who_did_it() {
         .unwrap();
     }
     let store = open_store(&path).unwrap();
-    let owner = "owner".to_owned();
-    let eve = "eve".to_owned();
+    let owner = OfferInitiator::Principal {
+        id: "owner".to_owned(),
+    };
+    let eve = OfferInitiator::Principal {
+        id: "eve".to_owned(),
+    };
     assert_eq!(
         causes(&store),
         vec![
@@ -427,7 +428,7 @@ fn every_offer_change_keeps_what_it_changed_why_and_who_did_it() {
             (OfferCause::Replaced, true, false, eve.clone()),
             (OfferCause::Registered, false, true, eve.clone()),
             (OfferCause::Registered, false, true, owner.clone()),
-            (OfferCause::Lapsed, true, false, owner.clone()),
+            (OfferCause::Lapsed, true, false, OfferInitiator::Expiry),
             (OfferCause::Offered, false, true, owner.clone()),
         ]
     );

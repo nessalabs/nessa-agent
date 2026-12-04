@@ -4,7 +4,7 @@ use super::{
 };
 use crate::{
     application::{
-        dto::{InitiatorDto, MembershipStateDto, PrincipalKindDto},
+        dto::{MembershipStateDto, PrincipalKindDto},
         org_offers::{
             GatewayRegistration, OfferAction, OfferPolicyEvaluator, OfferPolicyFacts, OfferRefusal,
             OfferRequest, OrgOffers, Reaching, ShareOffer, MAX_OFFERS_PER_SENDER, MAX_OFFER_RELAY,
@@ -77,6 +77,13 @@ pub(super) enum OfferRecord {
     Offer(StoredOffer),
 }
 
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "camelCase", deny_unknown_fields)]
+pub(super) enum OfferInitiator {
+    Principal { id: String },
+    Expiry,
+}
+
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
 pub(super) struct StoredOfferTransition {
@@ -87,7 +94,7 @@ pub(super) struct StoredOfferTransition {
     before: Option<OfferRecord>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     after: Option<OfferRecord>,
-    initiator: InitiatorDto,
+    initiator: OfferInitiator,
     at: u64,
 }
 
@@ -132,7 +139,7 @@ fn journal(
     registry: &mut Registry,
     before: &[OfferRecord],
     causes: Causes,
-    initiator: &PrincipalId,
+    initiator: &OfferInitiator,
     at: u64,
 ) {
     let after = records(registry);
@@ -156,9 +163,7 @@ fn journal(
             cause,
             before,
             after,
-            initiator: InitiatorDto::Principal {
-                id: initiator.as_str().to_owned(),
-            },
+            initiator: initiator.clone(),
             at,
         });
     }
@@ -378,10 +383,19 @@ impl LocalCredentialStore {
             added: OfferCause::Lapsed,
             removed: OfferCause::Lapsed,
         };
-        journal(&mut registry, &stored, lapsed, caller, now_ms);
+        journal(
+            &mut registry,
+            &stored,
+            lapsed,
+            &OfferInitiator::Expiry,
+            now_ms,
+        );
         let pruned = records(&registry);
         let answer = change(&mut registry)?;
-        journal(&mut registry, &pruned, causes, caller, now_ms);
+        let initiator = OfferInitiator::Principal {
+            id: caller.as_str().to_owned(),
+        };
+        journal(&mut registry, &pruned, causes, &initiator, now_ms);
         self.persist(&registry).map_err(|error| match error {
             LocalStoreError::Capacity => OfferRefusal::Capacity,
             _ => OfferRefusal::Unavailable,
