@@ -1193,14 +1193,40 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           EVENT: ${{ github.event_name }}
           NUMBER: ${{ github.event.pull_request.number }}
+          BEFORE: ${{ github.event.before }}
+        # A push to main runs these on the pull request's rule: only when its
+        # commits touch a state page or the model scripts, and not once a newer
+        # main commit supersedes it. Each run holds a runner 25 to 35 minutes.
         run: |
           set -euo pipefail
-          if [ "$EVENT" != pull_request ]; then
-            echo "run=true" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
-          gh api --paginate "repos/${GITHUB_REPOSITORY}/pulls/${NUMBER}/files" \
-            --jq '.[] | .filename, (.previous_filename // empty)' > changed.txt
+          case "$EVENT" in
+            pull_request)
+              gh api --paginate "repos/${GITHUB_REPOSITORY}/pulls/${NUMBER}/files" \
+                --jq '.[] | .filename, (.previous_filename // empty)' > changed.txt
+              ;;
+            push)
+              newest=$(gh api "repos/${GITHUB_REPOSITORY}/commits/${GITHUB_REF_NAME}" --jq .sha)
+              if [ "$newest" != "$GITHUB_SHA" ]; then
+                echo "${GITHUB_REF_NAME} is now at $newest, whose run checks the models."
+                echo "run=false" >> "$GITHUB_OUTPUT"
+                exit 0
+              fi
+              if [ -z "${BEFORE//0/}" ]; then
+                echo "run=true" >> "$GITHUB_OUTPUT"
+                exit 0
+              fi
+              if ! gh api --paginate "repos/${GITHUB_REPOSITORY}/compare/${BEFORE}...${GITHUB_SHA}" \
+                --jq '.files[] | .filename, (.previous_filename // empty)' > changed.txt; then
+                echo "Could not list the pushed files; checking every model."
+                echo "run=true" >> "$GITHUB_OUTPUT"
+                exit 0
+              fi
+              ;;
+            *)
+              echo "run=true" >> "$GITHUB_OUTPUT"
+              exit 0
+              ;;
+          esac
           if grep -qE '^(docs/state/|scripts/state-docs/)' changed.txt; then
             echo "run=true" >> "$GITHUB_OUTPUT"
           else
