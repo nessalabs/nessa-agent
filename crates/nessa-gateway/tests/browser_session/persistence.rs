@@ -19,6 +19,10 @@ use nessa_auth::{
     },
 };
 
+use super::journal_fixture::{
+    journal, journal_len, journal_text, private_directory, write_journal,
+};
+
 struct Authority {
     snapshot: AccessSnapshot,
     expires_at: Option<u64>,
@@ -55,13 +59,13 @@ impl Clock for Authority {
 /// the sweep itself call `PersistentSessions::open` with their own reading.
 const REPLAY_NOW: u64 = 100 + 2 * IDLE_SECONDS;
 fn reopen(path: &std::path::Path) -> Result<PersistentSessions, JournalOpenError> {
-    PersistentSessions::open(path, REPLAY_NOW)
+    PersistentSessions::open(journal(path), REPLAY_NOW)
 }
 fn reopen_bounded(
     path: &std::path::Path,
     bound: u64,
 ) -> Result<PersistentSessions, JournalOpenError> {
-    PersistentSessions::open_bounded(path, bound, REPLAY_NOW)
+    PersistentSessions::open_bounded(journal(path), bound, REPLAY_NOW)
 }
 fn credential_id() -> CredentialId {
     CredentialId::new("credential").unwrap()
@@ -147,12 +151,10 @@ async fn session(expires_at: Option<u64>) -> BrowserSessionState {
 }
 #[tokio::test]
 async fn renewal_crosses_original_deadline_and_restart_then_logout_is_durable() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = private_directory();
     let path = dir.path().join("sessions.jsonl");
     let id = "a".repeat(64);
     let store = reopen(&path).unwrap();
-    // Held by the store above: a failure that clears when it lets go.
-    assert!(matches!(reopen(&path), Err(JournalOpenError::Unavailable)));
     store
         .insert(id.clone(), session(None).await, None, 100)
         .await
@@ -183,7 +185,7 @@ async fn renewal_crosses_original_deadline_and_restart_then_logout_is_durable() 
     assert!(store.get(id).await.unwrap().is_none());
     // Durable bytes are inspected only after releasing exclusive journal ownership.
     drop(store);
-    let records = std::fs::read_to_string(path).unwrap();
+    let records = journal_text(path).unwrap();
     let last: StoredRecord = serde_json::from_str(records.lines().last().unwrap()).unwrap();
     assert!(matches!(last.changes[0].reason, Reason::SignOut));
     assert_eq!(last.changes[0].initiator.as_deref(), Some("credential"));
@@ -196,7 +198,7 @@ async fn renewal_crosses_original_deadline_and_restart_then_logout_is_durable() 
 
 #[tokio::test]
 async fn transitions_cannot_precede_the_session_state_they_replace_live_or_on_replay() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = private_directory();
     let path = dir.path().join("causal-time.jsonl");
     let id = "9".repeat(64);
     let store = reopen(&path).unwrap();
@@ -226,7 +228,7 @@ async fn transitions_cannot_precede_the_session_state_they_replace_live_or_on_re
         .unwrap();
     drop(store);
 
-    let contents = std::fs::read_to_string(&path).unwrap();
+    let contents = journal_text(&path).unwrap();
     let mut records = contents
         .lines()
         .map(|line| serde_json::from_str::<serde_json::Value>(line).unwrap())
@@ -236,7 +238,7 @@ async fn transitions_cannot_precede_the_session_state_they_replace_live_or_on_re
         .into_iter()
         .map(|record| format!("{record}\n"))
         .collect::<String>();
-    std::fs::write(&path, corrupted).unwrap();
+    write_journal(&path, corrupted).unwrap();
     assert!(matches!(
         reopen(&path),
         Err(JournalOpenError::Unreadable { .. })
@@ -245,7 +247,7 @@ async fn transitions_cannot_precede_the_session_state_they_replace_live_or_on_re
 
 #[tokio::test]
 async fn explicit_transitions_require_the_verified_matching_credential() {
-    let directory = tempfile::tempdir().unwrap();
+    let directory = private_directory();
     let store = reopen(&directory.path().join("initiator.jsonl")).unwrap();
     let id = "6".repeat(64);
     store
@@ -290,7 +292,7 @@ async fn explicit_transitions_require_the_verified_matching_credential() {
 
 #[tokio::test]
 async fn abandoned_replacement_restores_prior_session_in_one_durable_audit_record() {
-    let directory = tempfile::tempdir().unwrap();
+    let directory = private_directory();
     let path = directory.path().join("abandoned-login.jsonl");
     let prior_id = "1".repeat(64);
     let replacement_id = "2".repeat(64);
@@ -326,7 +328,7 @@ async fn abandoned_replacement_restores_prior_session_in_one_durable_audit_recor
     assert!(store.get(replacement_id).await.unwrap().is_none());
     // Durable bytes are inspected only after releasing exclusive journal ownership.
     drop(store);
-    let records = std::fs::read_to_string(path).unwrap();
+    let records = journal_text(path).unwrap();
     let record: StoredRecord = serde_json::from_str(records.lines().last().unwrap()).unwrap();
     assert_eq!(record.changes.len(), 2);
     assert_eq!(record.changes[0].reason, Reason::AbandonedLogin);
@@ -342,7 +344,7 @@ async fn abandoned_replacement_restores_prior_session_in_one_durable_audit_recor
 
 #[tokio::test]
 async fn abandoned_replacement_restores_the_exact_prior_state_removed_by_insert() {
-    let directory = tempfile::tempdir().unwrap();
+    let directory = private_directory();
     let store = reopen(&directory.path().join("renewed-prior.jsonl")).unwrap();
     let prior_id = "4".repeat(64);
     let replacement_id = "5".repeat(64);
@@ -385,7 +387,7 @@ async fn abandoned_replacement_is_reclaimed_after_its_prior_expires() {
     // A login that outlives the remainder of the prior's idle window: the prior
     // is no longer restorable when cleanup runs, which must not keep the
     // undisclosed replacement alive.
-    let directory = tempfile::tempdir().unwrap();
+    let directory = private_directory();
     let path = directory.path().join("expired-prior.jsonl");
     let prior_id = "6".repeat(64);
     let replacement_id = "7".repeat(64);
@@ -428,7 +430,7 @@ async fn abandoned_replacement_is_reclaimed_after_its_prior_expires() {
     assert!(store.get(replacement_id).await.unwrap().is_none());
     assert!(store.get(prior_id).await.unwrap().is_none());
     drop(store);
-    let records = std::fs::read_to_string(path).unwrap();
+    let records = journal_text(path).unwrap();
     let record: StoredRecord = serde_json::from_str(records.lines().last().unwrap()).unwrap();
     assert_eq!(record.changes.len(), 1);
     assert_eq!(record.changes[0].reason, Reason::AbandonedLogin);
@@ -438,7 +440,7 @@ async fn abandoned_replacement_is_reclaimed_after_its_prior_expires() {
 #[tokio::test]
 async fn abandoned_replacement_restores_a_prior_active_for_one_more_second() {
     // The moment before the case above: still restorable, so it is restored.
-    let directory = tempfile::tempdir().unwrap();
+    let directory = private_directory();
     let store = reopen(&directory.path().join("just-active-prior.jsonl")).unwrap();
     let prior_id = "8".repeat(64);
     let replacement_id = "9".repeat(64);
@@ -474,7 +476,7 @@ async fn abandoned_replacement_restores_a_prior_active_for_one_more_second() {
 
 #[tokio::test]
 async fn abandoned_replacement_leaves_a_prior_id_a_later_login_now_owns() {
-    let directory = tempfile::tempdir().unwrap();
+    let directory = private_directory();
     let store = reopen(&directory.path().join("competing-prior.jsonl")).unwrap();
     let prior_id = "a".repeat(64);
     let replacement_id = "b".repeat(64);
@@ -522,7 +524,7 @@ async fn abandoned_replacement_leaves_a_prior_id_a_later_login_now_owns() {
 async fn abandoned_replacement_must_still_restore_a_prior_that_can_be_restored() {
     // The caller's own check refuses a cleanup that does not name the prior it
     // replaced, before any record is built.
-    let directory = tempfile::tempdir().unwrap();
+    let directory = private_directory();
     let store = reopen(&directory.path().join("omitted-caller.jsonl")).unwrap();
     let prior_id = "c".repeat(64);
     let replacement_id = "d".repeat(64);
@@ -559,7 +561,7 @@ async fn replay_rejects_dropping_a_prior_that_was_still_restorable() {
     // The same omission written straight into the journal, which is the only way
     // to reach the replay rule itself: the caller check above never gets there.
     // A prior that was active at the record's own instant must be restored by it.
-    let directory = tempfile::tempdir().unwrap();
+    let directory = private_directory();
     let path = directory.path().join("dropped-restorable-prior.jsonl");
     let store = reopen(&path).unwrap();
     let prior_id = "4".repeat(64);
@@ -588,7 +590,7 @@ async fn replay_rejects_dropping_a_prior_that_was_still_restorable() {
         .unwrap();
     drop(store);
 
-    let contents = std::fs::read_to_string(&path).unwrap();
+    let contents = journal_text(&path).unwrap();
     let mut records: Vec<serde_json::Value> = contents
         .lines()
         .map(|line| serde_json::from_str(line).unwrap())
@@ -603,7 +605,7 @@ async fn replay_rejects_dropping_a_prior_that_was_still_restorable() {
         .collect::<Vec<_>>()
         .join("\n")
         + "\n";
-    std::fs::write(&path, corrupted).unwrap();
+    write_journal(&path, corrupted).unwrap();
 
     assert!(matches!(
         reopen(&path),
@@ -615,7 +617,7 @@ async fn replay_rejects_dropping_a_prior_that_was_still_restorable() {
 async fn replay_accepts_dropping_a_prior_that_had_expired_by_the_record() {
     // The positive half of the same rule, also reached only through replay: the
     // record that legitimately omits an expired prior must still reopen.
-    let directory = tempfile::tempdir().unwrap();
+    let directory = private_directory();
     let path = directory.path().join("dropped-expired-prior.jsonl");
     let store = reopen(&path).unwrap();
     let prior_id = "6".repeat(64);
@@ -652,7 +654,7 @@ async fn replay_accepts_dropping_a_prior_that_had_expired_by_the_record() {
 
 #[tokio::test]
 async fn abandoned_replacement_rejects_a_fabricated_same_origin_prior() {
-    let directory = tempfile::tempdir().unwrap();
+    let directory = private_directory();
     let store = reopen(&directory.path().join("fabricated-prior.jsonl")).unwrap();
     let prior_id = "4".repeat(64);
     let replacement_id = "5".repeat(64);
@@ -704,7 +706,7 @@ async fn abandoned_replacement_rejects_a_fabricated_same_origin_prior() {
 
 #[tokio::test]
 async fn replay_rejects_restoration_that_does_not_match_the_replaced_prior() {
-    let directory = tempfile::tempdir().unwrap();
+    let directory = private_directory();
     for tamper in ["id", "state"] {
         let path = directory
             .path()
@@ -736,7 +738,7 @@ async fn replay_rejects_restoration_that_does_not_match_the_replaced_prior() {
             .unwrap();
         drop(store);
 
-        let contents = std::fs::read_to_string(&path).unwrap();
+        let contents = journal_text(&path).unwrap();
         let mut records: Vec<serde_json::Value> = contents
             .lines()
             .map(|line| serde_json::from_str(line).unwrap())
@@ -757,7 +759,7 @@ async fn replay_rejects_restoration_that_does_not_match_the_replaced_prior() {
             .collect::<Vec<_>>()
             .join("\n")
             + "\n";
-        std::fs::write(&path, corrupted).unwrap();
+        write_journal(&path, corrupted).unwrap();
         assert!(matches!(
             reopen(&path),
             Err(JournalOpenError::Unreadable { .. })
@@ -767,7 +769,7 @@ async fn replay_rejects_restoration_that_does_not_match_the_replaced_prior() {
 
 #[tokio::test]
 async fn replay_rejects_replacing_a_session_with_the_same_id() {
-    let directory = tempfile::tempdir().unwrap();
+    let directory = private_directory();
     let path = directory.path().join("same-id-replacement.jsonl");
     let store = reopen(&path).unwrap();
     let prior_id = "4".repeat(64);
@@ -791,7 +793,7 @@ async fn replay_rejects_replacing_a_session_with_the_same_id() {
         .unwrap();
     drop(store);
 
-    let contents = std::fs::read_to_string(&path).unwrap();
+    let contents = journal_text(&path).unwrap();
     let mut records: Vec<serde_json::Value> = contents
         .lines()
         .map(|line| serde_json::from_str(line).unwrap())
@@ -809,7 +811,7 @@ async fn replay_rejects_replacing_a_session_with_the_same_id() {
         .collect::<Vec<_>>()
         .join("\n")
         + "\n";
-    std::fs::write(&path, corrupted).unwrap();
+    write_journal(&path, corrupted).unwrap();
     assert!(matches!(
         reopen(&path),
         Err(JournalOpenError::Unreadable { .. })
@@ -818,7 +820,7 @@ async fn replay_rejects_replacing_a_session_with_the_same_id() {
 
 #[tokio::test]
 async fn competing_replacements_admit_one_owner_and_restore_prior_only_when_it_is_abandoned() {
-    let directory = tempfile::tempdir().unwrap();
+    let directory = private_directory();
     let path = directory.path().join("competing-abandoned-login.jsonl");
     let prior_id = "1".repeat(64);
     let first_id = "2".repeat(64);
@@ -870,7 +872,7 @@ async fn competing_replacements_admit_one_owner_and_restore_prior_only_when_it_i
 }
 #[tokio::test]
 async fn expiry_and_failed_audit_writes_never_report_success_or_resurrect_sessions() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = private_directory();
     let path = dir.path().join("sessions.jsonl");
     let id = "b".repeat(64);
     let store = reopen(&path).unwrap();
@@ -889,14 +891,8 @@ async fn expiry_and_failed_audit_writes_never_report_success_or_resurrect_sessio
         .is_err());
     // Durable bytes are inspected only after releasing exclusive journal ownership.
     drop(store);
-    let record: StoredRecord = serde_json::from_str(
-        std::fs::read_to_string(&path)
-            .unwrap()
-            .lines()
-            .last()
-            .unwrap(),
-    )
-    .unwrap();
+    let record: StoredRecord =
+        serde_json::from_str(journal_text(&path).unwrap().lines().last().unwrap()).unwrap();
     assert!(matches!(record.changes[0].reason, Reason::IdleExpired));
     assert!(record.changes[0].initiator.is_none());
     for operation in ["insert", "renew", "remove"] {
@@ -906,10 +902,7 @@ async fn expiry_and_failed_audit_writes_never_report_success_or_resurrect_sessio
             .insert(id.clone(), session(None).await, None, 100)
             .await
             .unwrap();
-        // Replace only this test instance's sink with a real read-only file.
-        // Unlocked, and `Journal` only ever unlocks, which a file holding no
-        // lock accepts.
-        store.0.lock().unwrap().file = Some(Journal(open(&path, OpenMode::Read).unwrap()));
+        drop(SqlStore::sqlite(&path, SCHEMA, nessa_sql::Epoch::new(2).unwrap()).unwrap());
         let result = match operation {
             "insert" => store
                 .insert("c".repeat(64), session(None).await, Some(id.clone()), 100)
@@ -937,7 +930,7 @@ async fn expiry_and_failed_audit_writes_never_report_success_or_resurrect_sessio
 
 #[tokio::test]
 async fn invalid_journal_correlations_fail_closed() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = private_directory();
     for field in ["sequence", "initiator", "deadline"] {
         let path = dir.path().join(format!("{field}.jsonl"));
         let store = reopen(&path).unwrap();
@@ -947,13 +940,16 @@ async fn invalid_journal_correlations_fail_closed() {
             .unwrap();
         drop(store);
         let mut record: serde_json::Value =
-            serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+            serde_json::from_str(&journal_text(&path).unwrap()).unwrap();
+        let mut sequence = 1;
         match field {
-            "sequence" => record["sequence"] = serde_json::json!(2),
+            "sequence" => sequence = 2,
             "initiator" => record["changes"][0]["initiator"] = serde_json::json!("other"),
             _ => record["changes"][0]["after"]["idle_expires_at"] = serde_json::json!(99999999),
         }
-        std::fs::write(&path, format!("{record}\n")).unwrap();
+        let line = record.to_string();
+        crate::browser_session::adapters::journal_fixture::write_rows(&path, &[(sequence, &line)])
+            .unwrap();
         assert!(matches!(
             reopen(&path),
             Err(JournalOpenError::Unreadable { .. })
@@ -963,7 +959,7 @@ async fn invalid_journal_correlations_fail_closed() {
 
 #[tokio::test]
 async fn journal_total_byte_bound_is_exact_durable_and_checked_before_replay() {
-    let directory = tempfile::tempdir().unwrap();
+    let directory = private_directory();
     let sample_path = directory.path().join("sample-bound.jsonl");
     let sample = reopen(&sample_path).unwrap();
     sample
@@ -971,7 +967,7 @@ async fn journal_total_byte_bound_is_exact_durable_and_checked_before_replay() {
         .await
         .unwrap();
     drop(sample);
-    let exact_bound = std::fs::metadata(&sample_path).unwrap().len();
+    let exact_bound = journal_len(&sample_path);
 
     let path = directory.path().join("bounded.jsonl");
     let store = reopen_bounded(&path, exact_bound).unwrap();
@@ -981,7 +977,7 @@ async fn journal_total_byte_bound_is_exact_durable_and_checked_before_replay() {
         .insert(id.clone(), original.clone(), None, 100)
         .await
         .unwrap();
-    assert_eq!(std::fs::metadata(&path).unwrap().len(), exact_bound);
+    assert_eq!(journal_len(&path), exact_bound);
     assert_eq!(
         store.renew(id.clone(), 3_700, credential_id()).await,
         Err(AccessError::Unavailable)
@@ -1003,7 +999,7 @@ async fn journal_total_byte_bound_is_exact_durable_and_checked_before_replay() {
 
 #[tokio::test]
 async fn every_automatic_invalidation_retains_its_typed_cause_without_an_initiator() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = private_directory();
     for (error, expected) in [
         (AccessError::CredentialRevoked, Reason::CredentialRevoked),
         (AccessError::CredentialExpired, Reason::CredentialExpired),
@@ -1024,14 +1020,8 @@ async fn every_automatic_invalidation_retains_its_typed_cause_without_an_initiat
             .unwrap();
         // Durable bytes are inspected only after releasing exclusive journal ownership.
         drop(store);
-        let record: StoredRecord = serde_json::from_str(
-            std::fs::read_to_string(path)
-                .unwrap()
-                .lines()
-                .last()
-                .unwrap(),
-        )
-        .unwrap();
+        let record: StoredRecord =
+            serde_json::from_str(journal_text(path).unwrap().lines().last().unwrap()).unwrap();
         assert_eq!(record.changes[0].reason, expected);
         assert!(record.changes[0].initiator.is_none());
         assert!(record.changes[0].before.is_some());
@@ -1110,7 +1100,7 @@ fn origin_session(now: u64) -> BrowserSessionState {
 
 #[tokio::test]
 async fn structurally_valid_historical_origin_replays_without_current_trust() {
-    let directory = tempfile::tempdir().unwrap();
+    let directory = private_directory();
     let path = directory.path().join("historical-origin.jsonl");
     let id = "9".repeat(64);
     let exact_origin = "https://Historical.Example:443";
@@ -1191,7 +1181,7 @@ async fn structurally_valid_historical_origin_replays_without_current_trust() {
 
 #[tokio::test]
 async fn structurally_invalid_stored_origin_fails_replay_mapping() {
-    let directory = tempfile::tempdir().unwrap();
+    let directory = private_directory();
     for (index, invalid) in [
         "https://127.0.0.1:1443/path",
         "https://@example.com",
@@ -1212,23 +1202,16 @@ async fn structurally_invalid_stored_origin_fails_replay_mapping() {
         drop(store);
 
         let mut record: serde_json::Value =
-            serde_json::from_str(std::fs::read_to_string(&path).unwrap().trim()).unwrap();
+            serde_json::from_str(journal_text(&path).unwrap().trim()).unwrap();
         record["changes"][0]["after"]["origin"] = serde_json::Value::String(invalid.to_owned());
-        std::fs::write(&path, format!("{record}\n")).unwrap();
+        write_journal(&path, format!("{record}\n")).unwrap();
 
         assert!(reopen(&path).is_err(), "replayed invalid origin {invalid}");
     }
 }
 
 fn last_record(path: &std::path::Path) -> StoredRecord {
-    serde_json::from_str(
-        std::fs::read_to_string(path)
-            .unwrap()
-            .lines()
-            .last()
-            .unwrap(),
-    )
-    .unwrap()
+    serde_json::from_str(journal_text(path).unwrap().lines().last().unwrap()).unwrap()
 }
 
 #[tokio::test]
@@ -1237,7 +1220,7 @@ async fn a_renewal_no_clock_can_vouch_for_is_retired_at_the_next_open() {
     // with a forged `at` is indistinguishable from one written honestly. Passing
     // that instant to `renew` produces the exact bytes the forgery would, and
     // chaining it is what would otherwise keep a session alive indefinitely.
-    let directory = tempfile::tempdir().unwrap();
+    let directory = private_directory();
     let path = directory.path().join("forged-renewal.jsonl");
     let store = reopen(&path).unwrap();
     let id = "a".repeat(64);
@@ -1253,7 +1236,7 @@ async fn a_renewal_no_clock_can_vouch_for_is_retired_at_the_next_open() {
     assert_eq!(extended.idle_expires_at(), forged_at + IDLE_SECONDS);
     drop(store);
 
-    let store = PersistentSessions::open(&path, 200).unwrap();
+    let store = PersistentSessions::open(journal(&path), 200).unwrap();
     assert!(store.get(id.clone()).await.unwrap().is_none());
     drop(store);
     let record = last_record(&path);
@@ -1266,7 +1249,7 @@ async fn a_renewal_no_clock_can_vouch_for_is_retired_at_the_next_open() {
 
     // The retirement is a fact about the record, not about the clock that wrote
     // it: replaying it under the forged reading reaches the same verdict.
-    let store = PersistentSessions::open(&path, forged_at + IDLE_SECONDS).unwrap();
+    let store = PersistentSessions::open(journal(&path), forged_at + IDLE_SECONDS).unwrap();
     assert!(store.get(id).await.unwrap().is_none());
 }
 
@@ -1275,7 +1258,7 @@ async fn a_forward_clock_excursion_costs_a_sign_in_and_never_wedges_the_store() 
     // The failure the reverted ordering guard introduced: an instant the clock
     // later disagrees with must not leave the store unable to write. Sign-out
     // in particular has to keep working.
-    let directory = tempfile::tempdir().unwrap();
+    let directory = private_directory();
     let path = directory.path().join("clock-excursion.jsonl");
     let excursion = 10_000_000;
     let store = reopen(&path).unwrap();
@@ -1286,7 +1269,7 @@ async fn a_forward_clock_excursion_costs_a_sign_in_and_never_wedges_the_store() 
         .unwrap();
     drop(store);
 
-    let store = PersistentSessions::open(&path, 100).unwrap();
+    let store = PersistentSessions::open(journal(&path), 100).unwrap();
     assert!(store.get(stranded).await.unwrap().is_none());
     let fresh = "c".repeat(64);
     store
@@ -1307,7 +1290,7 @@ async fn a_forward_clock_excursion_costs_a_sign_in_and_never_wedges_the_store() 
 
 #[tokio::test]
 async fn renewals_within_the_tolerance_survive_and_the_next_second_does_not() {
-    let directory = tempfile::tempdir().unwrap();
+    let directory = private_directory();
     let renewed_at = 100_000;
     for (now, survives) in [
         (renewed_at - FUTURE_TOLERANCE_SECONDS, true),
@@ -1321,7 +1304,7 @@ async fn renewals_within_the_tolerance_survive_and_the_next_second_does_not() {
             .await
             .unwrap();
         drop(store);
-        let store = PersistentSessions::open(&path, now).unwrap();
+        let store = PersistentSessions::open(journal(&path), now).unwrap();
         assert_eq!(store.get(id).await.unwrap().is_some(), survives);
     }
 }
@@ -1333,7 +1316,7 @@ async fn a_login_cannot_replace_a_prior_whose_renewal_the_record_precedes() {
     // as a `before`, so it could not precede the prior's own renewal. Any later
     // record restoring it cannot precede that one either. The sweep at `open`
     // is therefore the only place a clock has to be consulted.
-    let directory = tempfile::tempdir().unwrap();
+    let directory = private_directory();
     let path = directory.path().join("preceded-prior.jsonl");
     let store = reopen(&path).unwrap();
     let prior_id = "f".repeat(64);
@@ -1356,13 +1339,13 @@ async fn a_login_cannot_replace_a_prior_whose_renewal_the_record_precedes() {
     drop(store);
 
     // And the prior itself does not survive a clock that disagrees with it.
-    let store = PersistentSessions::open(&path, 100).unwrap();
+    let store = PersistentSessions::open(journal(&path), 100).unwrap();
     assert!(store.get(prior_id).await.unwrap().is_none());
 }
 
 #[tokio::test]
 async fn a_journal_at_its_bound_cannot_retire_implausible_state_and_fails_closed() {
-    let directory = tempfile::tempdir().unwrap();
+    let directory = private_directory();
     let path = directory.path().join("bounded-sweep.jsonl");
     let excursion = 10_000_000;
     let store = reopen(&path).unwrap();
@@ -1371,11 +1354,11 @@ async fn a_journal_at_its_bound_cannot_retire_implausible_state_and_fails_closed
         .await
         .unwrap();
     drop(store);
-    let exact_bound = std::fs::metadata(&path).unwrap().len();
+    let exact_bound = journal_len(&path);
 
     // The same journal refuses the same sweep on every start, so this is
     // not the retried `Unavailable`.
-    let refused = PersistentSessions::open_bounded(&path, exact_bound, 100).err();
+    let refused = PersistentSessions::open_bounded(journal(&path), exact_bound, 100).err();
     assert_eq!(
         refused,
         Some(JournalOpenError::SweepRefused {
@@ -1386,15 +1369,15 @@ async fn a_journal_at_its_bound_cannot_retire_implausible_state_and_fails_closed
         crate::core::RunError::opening_browser_sessions(&path, refused.unwrap()),
         crate::core::RunError::Dataset(_)
     ));
-    assert_eq!(std::fs::metadata(&path).unwrap().len(), exact_bound);
-    assert!(PersistentSessions::open_bounded(&path, exact_bound, excursion).is_ok());
+    assert_eq!(journal_len(&path), exact_bound);
+    assert!(PersistentSessions::open_bounded(journal(&path), exact_bound, excursion).is_ok());
 }
 
 /// Each thing replay refuses says where, and is told apart from a journal
 /// that could not be opened (docs/adr/todo/202-versioned-local-datasets.md).
 #[tokio::test]
 async fn what_replay_refuses_is_unreadable_and_names_its_line() {
-    let directory = tempfile::tempdir().unwrap();
+    let directory = private_directory();
     let path = directory.path().join("sessions.jsonl");
     let store = reopen(&path).unwrap();
     store
@@ -1402,13 +1385,13 @@ async fn what_replay_refuses_is_unreadable_and_names_its_line() {
         .await
         .unwrap();
     drop(store);
-    let valid = std::fs::read_to_string(&path).unwrap();
+    let valid = journal_text(&path).unwrap();
     for (contents, line, problem) in [
         (format!("{valid}not json\n"), 2, "is not a journal record"),
         // The same record twice: its sequence is not the next one.
         (format!("{valid}{valid}"), 2, "is not a legal next step"),
     ] {
-        std::fs::write(&path, &contents).unwrap();
+        write_journal(&path, &contents).unwrap();
         assert_eq!(
             reopen(&path).err(),
             Some(JournalOpenError::Unreadable {
@@ -1418,66 +1401,71 @@ async fn what_replay_refuses_is_unreadable_and_names_its_line() {
             "{contents}"
         );
         // Refused, never repaired.
-        assert_eq!(std::fs::read_to_string(&path).unwrap(), contents);
+        assert_eq!(journal_text(&path).unwrap(), contents);
     }
 }
 
-/// Row J2 of ADR 202: an append the process died inside answered nobody, so
-/// open cuts it off, syncs, and replays what came before it. Anything that
-/// follows is appended after the cut.
 #[tokio::test]
-async fn an_append_that_never_finished_is_cut_off_and_the_rest_replays() {
-    let directory = tempfile::tempdir().unwrap();
-    let path = directory.path().join("sessions.jsonl");
+async fn a_successor_on_the_shared_store_replays_and_its_zombie_is_refused() {
+    let Ok(url) = std::env::var("NESSA_POSTGRES_URL") else {
+        return;
+    };
+    let target = nessa_sql::PostgresTarget {
+        database: nessa_sql::BlockingDatabase::open(&url, nessa_sql::PoolOptions::default())
+            .unwrap(),
+        schema: format!("browser_sessions_{}", std::process::id()),
+    };
+    let at = |epoch| SqlStore::postgres(&target, SCHEMA, nessa_sql::Epoch::new(epoch).unwrap());
+    let zombie = PersistentSessions::open(at(1).unwrap(), REPLAY_NOW).unwrap();
     let kept = "a".repeat(64);
-    let store = reopen(&path).unwrap();
-    store
+    zombie
         .insert(kept.clone(), session(None).await, None, 100)
         .await
         .unwrap();
-    drop(store);
-    let valid = std::fs::read_to_string(&path).unwrap();
-    assert!(valid.contains("\"sequence\":1"), "{valid}");
-    // A second record, whole but for its newline, and one cut mid-way: both
-    // are appends that never reached the point of acknowledgement.
-    let second = valid.trim_end().replace("\"sequence\":1", "\"sequence\":2");
-    for tail in [second.clone(), second[..second.len() / 2].to_owned()] {
-        std::fs::write(&path, format!("{valid}{tail}")).unwrap();
-        let store = reopen(&path).unwrap();
-        assert!(store.get(kept.clone()).await.unwrap().is_some());
-        // Read only once the store lets go: Windows refuses a read of a
-        // range another handle has locked.
-        drop(store);
-        assert_eq!(std::fs::read_to_string(&path).unwrap(), valid);
-    }
-    // Only one record was ever acknowledged, so a new one is the second.
-    let store = reopen(&path).unwrap();
-    store
-        .insert("b".repeat(64), session(None).await, None, 100)
+    let successor = PersistentSessions::open(at(2).unwrap(), REPLAY_NOW).unwrap();
+    assert!(successor.get(kept.clone()).await.unwrap().is_some());
+    successor
+        .remove(
+            kept.clone(),
+            200,
+            RemovalReason::SignOut,
+            Some(credential_id()),
+        )
         .await
         .unwrap();
-    drop(store);
-    let lines = std::fs::read_to_string(&path).unwrap();
-    assert_eq!(lines.lines().count(), 2);
-    assert!(lines.ends_with('\n'));
-    reopen(&path).unwrap();
+    assert_eq!(
+        zombie.renew(kept.clone(), 4000, credential_id()).await,
+        Err(AccessError::Unavailable)
+    );
+    let reopened = PersistentSessions::open(at(2).unwrap(), REPLAY_NOW).unwrap();
+    assert_eq!(reopened.get(kept).await.unwrap(), None);
 }
 
-/// Row J3: a tail longer than any record could be is not an append of ours
-/// that never finished, and stays refused.
 #[test]
-fn a_tail_longer_than_a_record_is_not_cut_off() {
-    let directory = tempfile::tempdir().unwrap();
-    let path = directory.path().join("sessions.jsonl");
-    drop(reopen(&path).unwrap());
-    let tail = "x".repeat(1_048_577);
-    std::fs::write(&path, &tail).unwrap();
-    assert_eq!(
-        reopen(&path).err(),
-        Some(JournalOpenError::Unreadable {
-            line: Some(1),
-            problem: "longer than a record may be",
-        })
+fn an_older_builds_jsonl_journal_is_removed_once() {
+    let directory = private_directory();
+    let old = directory.path().join("browser-sessions.jsonl");
+    std::fs::write(&old, "{}\n").unwrap();
+    let retire = crate::browser_session::adapters::retire_older_journal;
+    assert!(retire(directory.path()).unwrap());
+    assert!(!old.exists());
+    assert!(!retire(directory.path()).unwrap());
+}
+
+#[test]
+fn a_stored_record_longer_than_a_write_may_be_is_refused_before_replay_parses_it() {
+    let directory = private_directory();
+    let path = directory.path().join("oversized.sqlite3");
+    let oversized = format!(
+        "{{\"padding\":\"{}\"}}",
+        "x".repeat(super::MAX_RECORD_BYTES)
     );
-    assert_eq!(std::fs::read_to_string(&path).unwrap(), tail);
+    write_journal(&path, oversized).unwrap();
+    assert!(matches!(
+        reopen(&path),
+        Err(JournalOpenError::Unreadable {
+            line: None,
+            problem: "holds a record longer than a record may be"
+        })
+    ));
 }

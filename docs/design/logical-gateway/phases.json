@@ -315,6 +315,7 @@
         "crates/nessa-conversation/src/infrastructure/window_control_audit.rs"
       ],
       "creates": [
+        "crates/nessa-sql/",
         "crates/nessa-conversation/src/infrastructure/postgres/",
         "crates/nessa-conversation/src/application/ports/",
         "crates/nessa-issues/src/infrastructure/postgres/",
@@ -327,11 +328,13 @@
         "crates/nessa-server/src/composition/stores/apps.rs",
         "crates/nessa-server/src/composition/stores/backup.rs",
         "verification/desktop/scripts/stress-steps/attachmentGcVsHold.mjs",
-        "verification/desktop/scripts/stress-steps/ownerTransferVsCreate.mjs"
+        "verification/desktop/scripts/stress-steps/ownerTransferVsCreate.mjs",
+        "verification/desktop/scripts/stress-steps/leaderKillMidSave.mjs"
       ],
       "stubs": [],
       "consumes": ["P2-2", "P2-1"],
       "provides": [
+        "SqlStore",
         "ConversationStore",
         "OwnershipStore",
         "IssueStore",
@@ -360,9 +363,8 @@
         "channel",
         "groupChannel",
         "sharedChat",
-        "attachmentGcVsHold",
-        "ownerTransferVsCreate",
-        "two-replica"
+        "two-replica",
+        "leaderKillMidSave"
       ]
     },
     "P2-4": {

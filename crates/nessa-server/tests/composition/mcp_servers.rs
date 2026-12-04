@@ -11,6 +11,7 @@ use crate::mcp_servers::domain::{
     ConfigurationKey, ConfiguredMcpServer, StdioServer, StoredMcpServer,
 };
 use crate::mcp_servers::infrastructure::launch_digest;
+use nessa_deployment::SlotId;
 use nessa_sdk::infrastructure::{
     acp::sessions::StdioMcpServer,
     clock::RuntimeClock,
@@ -144,17 +145,23 @@ fn each_server_is_handed_over_as_a_relay_under_its_own_name() {
 }
 
 #[test]
-fn the_relay_socket_is_short_per_user_and_the_same_for_one_namespace() {
-    let socket = relay_socket(Path::new("/Users/me/.nessa/dev"), 501);
+fn the_relay_socket_is_short_per_user_and_the_same_for_one_namespace_and_slot() {
+    let a = SlotId::new("a").unwrap();
+    let b = SlotId::new("b").unwrap();
+    let dev = Path::new("/Users/me/.nessa/dev");
+    let socket = relay_socket(dev, &a, 501);
     let name = socket.file_name().unwrap().to_str().unwrap();
     assert_eq!(socket.parent().unwrap(), Path::new("/tmp/nessa-mcp-501"));
     assert!(name.len() == 16 + 5 && name.ends_with(".sock"), "{name}");
-    assert_eq!(relay_socket(Path::new("/Users/me/.nessa/dev"), 501), socket);
-    assert_ne!(relay_socket(Path::new("/Users/me/.nessa/ci"), 501), socket);
-    assert_ne!(relay_socket(Path::new("/Users/me/.nessa/dev"), 502), socket);
-    // However long the namespace, the socket fits the platform's limit.
+    assert_eq!(relay_socket(dev, &a, 501), socket);
+    assert_ne!(relay_socket(dev, &b, 501), socket);
+    assert_ne!(
+        relay_socket(Path::new("/Users/me/.nessa/ci"), &a, 501),
+        socket
+    );
+    assert_ne!(relay_socket(dev, &a, 502), socket);
     let deep = PathBuf::from(format!("/{}", "d".repeat(4000)));
-    assert!(relay_socket(&deep, u32::MAX).as_os_str().len() < 104);
+    assert!(relay_socket(&deep, &a, u32::MAX).as_os_str().len() < 104);
 }
 
 /// The live set of `servers`, started in `workspace` with nothing in their

@@ -1,16 +1,9 @@
-import {
-  existsSync,
-  mkdirSync,
-  readdirSync,
-  readFileSync,
-  readlinkSync,
-  writeFileSync,
-} from "node:fs"
-import { spawnSync } from "node:child_process"
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { DatabaseSync } from "node:sqlite"
 import { connectClient, scriptedLaunch } from "../lib/gateway-stack.mjs"
 import { metadataFile, schemaVersion } from "../lib/stress-upgrade.mjs"
+import { fdTargetsAsRoot, readFdTargets } from "../lib/fd-targets.mjs"
 import { explain } from "../lib/stress-shared.mjs"
 import { log } from "../lib/cli.mjs"
 import { freePort } from "../lib/server.mjs"
@@ -149,28 +142,16 @@ function removedFilesHeld(pid) {
 /** The fd targets, read through sudo when the non-dumpable gateway closes them to this user. */
 function openTargets(fds) {
   try {
-    return readdirSync(fds).map((fd) => {
-      try {
-        return readlinkSync(join(fds, fd))
-      } catch {
-        return ""
-      }
-    })
+    return readFdTargets(fds)
   } catch (error) {
     if (error?.code !== "EACCES") throw error
-    const listed = spawnSync(
-      "sudo",
-      ["-n", "find", fds, "-mindepth", "1", "-printf", "%l\n"],
-      {
-        encoding: "utf8",
-      },
-    )
-    if (listed.status !== 0)
+    const read = fdTargetsAsRoot(fds)
+    if (read.error !== undefined)
       throw new Error(
-        `${fds} is closed to this user and sudo could not read it: ${listed.stderr.trim()}`,
+        `${fds} is closed to this user and sudo could not read it: ${read.error.code} ${read.error.message}`,
         { cause: error },
       )
-    return listed.stdout.split("\n").filter(Boolean)
+    return read.targets
   }
 }
 

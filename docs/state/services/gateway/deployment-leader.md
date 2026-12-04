@@ -13,6 +13,9 @@ sources:
   - docs/state/tla/services/gateway/DeploymentLeader.tla
   - docs/adr/todo/1705-logical-gateway-per-organization.md
   - crates/nessa-deployment/src/domain/epoch.rs
+  - crates/nessa-postgres/src/fence.rs
+  - crates/nessa-sql/src/sqlite.rs
+  - crates/nessa-sql/src/postgres.rs
 diagramLinks: {}
 model:
   spec: tla/services/gateway/DeploymentLeader.tla
@@ -41,15 +44,16 @@ model:
     OnDataWake: "The follower applies a change carried in a wake (a control only)."
 modelCheck:
   checker: tlc-1.7.4
-  date: 2026-12-03T21:29:58.035Z
+  date: 2026-12-04T17:07:05.757Z
   config: tla/services/gateway/DeploymentLeader.cfg
-  modelDigest: 92f8d5a22f0e3766aafd8717b9422c32df3976502811f2a640c55e8fc399d159
+  modelDigest: ffd096c1ecb44ffc1295a42e00270e322ad7d3a56da1d82ecbc6ddfbb43aef77
   states: 1826
   held:
     - EpochMonotonePerStore
     - OneWriterPerEpoch
     - NoCommitAfterReplay
     - NoTornDecision
+    - WholeWritesReplayed
     - FollowerShowsCommitted
     - SandboxOneController
     - OutputFromOwnEpoch
@@ -118,7 +122,7 @@ use epoch E while the lease is at E+1.
 | `Replay(p, s)` | Replaying (all fences raised) | p reads `log[s]`; that revision is its `expected_revision` |
 | `Repair(p)` | Repairing | a decision found in records but missing in store s is written to s at E with the same id |
 | `Adopt(p)` | Adopting | `Adopt(E)` sent; delivery may be late, repeated, reordered |
-| `Write(p)` | Writing | `apply(s, expected_revision, {x})` → Applied / Stale (re-read, retry) / Deposed (drop) |
+| `Write(p)` | Writing | `apply(s, expected_revision, {x})` → Applied / Stale (re-read, retry) / Deposed (drop); one store commits one decision's write in one transaction (`OneCommitPerWrite`) |
 | `SendCmd`, `SbAct` | Ready / runner | runner acts on a command only if its epoch = `sbEpoch` |
 | `SbAdopt` | runner | `sbEpoch := E` only if E > `sbEpoch` |
 | `SbEmit`, `AcceptOut` | runner / Ready | output stamped with its command's epoch; leader commits it to records only if stamp = E, through a fenced apply |
@@ -160,8 +164,8 @@ A `scenario` variable is chosen at Init and never changes, so one page checks se
 
 The model's pages:
 
-- [One leader per org deployment, fenced at every store](deployment-leader.md) checks scenarios `follower`, `retake`, `sandbox` and holds `EpochMonotonePerStore`, `OneWriterPerEpoch`, `NoCommitAfterReplay`, `NoTornDecision`, `FollowerShowsCommitted`, `SandboxOneController`, `OutputFromOwnEpoch`.
-- [External effects are at least once, keyed by intent](deployment-leader-effects.md) checks scenarios `effects` and holds `EpochMonotonePerStore`, `OneWriterPerEpoch`, `NoCommitAfterReplay`, `NoTornDecision`, `EffectDuplicatesShareKey`, `NoEffectAfterSuccessor`.
+- [One leader per org deployment, fenced at every store](deployment-leader.md) checks scenarios `follower`, `retake`, `sandbox` and holds `EpochMonotonePerStore`, `OneWriterPerEpoch`, `NoCommitAfterReplay`, `NoTornDecision`, `WholeWritesReplayed`, `FollowerShowsCommitted`, `SandboxOneController`, `OutputFromOwnEpoch`.
+- [External effects are at least once, keyed by intent](deployment-leader-effects.md) checks scenarios `effects` and holds `EpochMonotonePerStore`, `OneWriterPerEpoch`, `NoCommitAfterReplay`, `NoTornDecision`, `WholeWritesReplayed`, `EffectDuplicatesShareKey`, `NoEffectAfterSuccessor`.
 
 ## Negative controls and witnesses
 
@@ -179,6 +183,7 @@ cap. The narrowing is named in the probe.
 | `follower` | Let the audit store check the record store's fence in a separate step | `NoCommitAfterReplay` |
 | `follower` | Check only expected_revision, with no fence (follower idle) | `NoCommitAfterReplay`, `NoTornDecision`, `EpochMonotonePerStore` |
 | `follower` | Serve after replay without rolling torn decisions forward | `NoTornDecision` |
+| `follower` | Commit a records write in two transactions (part, then the rest) | `WholeWritesReplayed` |
 | `follower` | Write the intent to the registry first, roll forward from the records | `NoTornDecision` |
 | `follower` | Send the change in the wake and apply it | `FollowerShowsCommitted` |
 | `follower` | Witness: a zombie's decision is rolled forward by the next leader | `Witness` |
@@ -203,7 +208,9 @@ and the follower's relay in the one after.
 | `Raise(records)` | `RecordStorage::fenced(epoch)`: opening the event-stream store raises its fence before any read (`crates/nessa-sdk/src/infrastructure/session_storage/save_batch.rs`) | yes |
 | `Replay(records)` | the record runtime's replay on open, after the raise | yes |
 | `Write` → `Deposed` | every event-stream append checks the fence in its own transaction; `Deposed` refuses the write | yes |
+| `Write` in one commit (`WholeWritesReplayed`) | a chat save's unit and its completion reach the records store as one `append_batch` (`save_batch.rs`); SQLite and Postgres each commit that batch in one transaction (event-stream `SqliteStore::append_batch`, `PostgresStore::append_batch`). Before this, Postgres committed each event alone, so a leader killed between them left a save only it could finish, and its successor refused that chat (`leaderKill`). A unit larger than one batch still spans commits, on either engine | P2-3 |
 | `Raise`/`Replay` of the registry | `RegistryStore::raise` then `load` (`crates/nessa-deployment/src/application/registry.rs`); Postgres: a fence row raised with `greatest`, and every write checks it and names the document's current revision in one transaction (`crates/nessa-postgres/src/registry.rs`); the credential registry opens on it at the leader's epoch (`LocalCredentialStore::open_shared`) | yes |
+| `Raise`/`Replay`/`Write` of the SQL stores | the leader opens every fenced SQL store while it acquires, before the product reads any store (`SQL_STORES` in `crates/nessa-server/src/composition/leader.rs`): `SqlStore` raises the store's fence on open and checks it inside every write's transaction (`crates/nessa-sql`; Postgres statements once in `crates/nessa-postgres/src/fence.rs`). Each is one more store `s` of the model, which checks three stand-ins for all of them; the model's rule `mine < fence` is `Epoch::against` (`crates/nessa-deployment/src/domain/epoch.rs`). One machine: the leader reads every local SQL store's fence before it takes the lease, so the local epoch starts above them all. First store: browser sessions | P2-3 |
 | `Raise`/`Replay` of audits | `AuditSink` | P2-3 |
 | `Repair` | roll-forward of recorded intents | with the first multi-store decision (next P2-2 PR) |
 | `OnWake`, `Poll`, `DropWake` | `ChangeNotify` (wake-then-read: the Postgres adapter polls revisions, so a lost wake is recovered by the next poll); the follower's registry view comes with the relay | port yes, follower view in the last P2-2 PR |
@@ -319,6 +326,12 @@ second replica can show:
 
 - `leaderKill`: the leader dies in the middle of a turn. The other replica
   takes over at a higher epoch and carries the turn on.
+- `leaderKillMidSave`: the leader dies while six chats are streaming, three
+  times in a row. After each takeover the new leader must read every chat
+  within 20 s. A save cut between its unit and its completion would be
+  refused for good. A streaming save spans several 64-event commits, so it
+  still fails until a newer epoch abandons an older writer's unfinished
+  save; it joins CI with that change.
 - `leaderZombie`: the leader is paused (SIGSTOP) in the middle of a turn and
   woken after it lost the lease. Its late writes are refused by the fence, it
   exits 75, and the new leader keeps serving. It joins CI in P2-3: until then
