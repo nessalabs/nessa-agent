@@ -179,6 +179,18 @@ fn a_refresh_cannot_change_the_person_or_key() {
 }
 
 #[test]
+fn a_late_older_refresh_never_replaces_a_newer_one() {
+    let (roster, _) = roster();
+    let slot = roster.hold(guest("kai", 5, 3));
+    let older = guest("kai", 5, 4);
+    let newer = guest("kai", 5, 5);
+    assert!(roster.refresh(&slot, newer));
+    assert!(!roster.refresh(&slot, older));
+    assert!(!roster.refresh(&slot, guest("kai", 5, 5)));
+    assert_eq!(roster.closure(&personal(), &kai()).unwrap().revision, 5);
+}
+
+#[test]
 fn unlink_releases_everyone_and_wakes_watchers() {
     let (roster, _) = roster();
     let mut changes = roster.changes();

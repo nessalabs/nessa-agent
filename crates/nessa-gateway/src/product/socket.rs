@@ -35,7 +35,9 @@ use nessa_auth::application::ports::{
 use nessa_auth::application::session::{
     AuthenticateSession, AuthenticatedSession, ReadCurrentSession, ResumeSession, ScopedAppSession,
 };
-use nessa_auth::application::session::{EnterGuestSession, GuestRefusal, GUEST_CREDENTIAL_PREFIX};
+use nessa_auth::application::session::{
+    EnterGuestSession, GuestCallFacts, GuestRefusal, GUEST_CREDENTIAL_PREFIX,
+};
 use nessa_auth::domain::pairing::DeviceKey;
 use nessa_auth::domain::{Action, AudienceId, CredentialId};
 #[cfg(test)]
@@ -500,6 +502,46 @@ pub(super) fn is_guest(session: &AuthenticatedSession) -> bool {
         .credential_id()
         .as_str()
         .starts_with(GUEST_CREDENTIAL_PREFIX)
+}
+
+pub(super) fn guest_admits(
+    state: &ProductRouteState,
+    session: &AuthenticatedSession,
+    method: &str,
+) -> Result<bool, AccessError> {
+    let guests = state
+        .accounts
+        .guests
+        .as_ref()
+        .ok_or(AccessError::InvalidCredential)?;
+    let active = guests
+        .roster
+        .current_by_credential(session.context().credential_id())
+        .is_some();
+    guests.calls.admits(&GuestCallFacts {
+        guest: session.context().principal_id().as_str(),
+        method,
+        active,
+    })
+}
+
+fn current_expiry(state: &ProductRouteState, session: &AuthenticatedSession) -> Option<u64> {
+    if !is_guest(session) {
+        return session.expires_at();
+    }
+    Some(
+        state
+            .accounts
+            .guests
+            .as_ref()
+            .and_then(|guests| {
+                guests
+                    .roster
+                    .current_by_credential(session.context().credential_id())
+            })
+            .and_then(|current| current.identity().expires_at())
+            .unwrap_or(0),
+    )
 }
 
 fn guest_current(
@@ -1191,17 +1233,14 @@ async fn serve_authenticated<S>(
     current_state.set_missed_tick_behavior(MissedTickBehavior::Delay);
     current_state.tick().await;
     let expiry = async {
-        if let Some(expires_at) = session.expires_at() {
-            loop {
-                let remaining = expires_at.saturating_sub(state.clock.unix_seconds());
-                if remaining == 0 {
-                    break;
-                }
-                clock::sleep(Duration::from_secs(remaining.min(3600))).await;
+        while let Some(expires_at) = current_expiry(&state, &session) {
+            let remaining = expires_at.saturating_sub(state.clock.unix_seconds());
+            if remaining == 0 {
+                return;
             }
-        } else {
-            std::future::pending::<()>().await;
+            clock::sleep(Duration::from_secs(remaining.min(3600))).await;
         }
+        std::future::pending::<()>().await;
     };
     tokio::pin!(expiry);
     // Admission retains a response slot through the physical write (a record's
@@ -2960,8 +2999,9 @@ fn session_ready(
             state.gateway_id().as_str(),
             session,
             Vec::new(),
-            super::read_access::GUEST_METHODS
+            PRODUCT_READY_METHODS
                 .iter()
+                .filter(|method| guest_admits(state, session, method).unwrap_or(false))
                 .map(|method| (*method).to_owned())
                 .collect(),
         );

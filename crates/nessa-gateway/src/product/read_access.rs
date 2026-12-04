@@ -662,40 +662,16 @@ async fn shared_or_owner(
     shared_standing(state, session, frame).await
 }
 
-/// The methods a guest of a linked organization may call. Reads and
-/// subscriptions are then admitted conversation by conversation by the
-/// access policy, through the shares naming the guest or their teams; a
-/// drive or comment command by its share standing. Nothing else is served.
-pub(super) const GUEST_METHODS: [&str; 18] = [
-    "conversation.read",
-    "conversation.readEarlier",
-    "conversation.peek",
-    "conversation.observe",
-    "conversation.subscribe",
-    "conversation.subscribeEvents",
-    "conversation.unsubscribe",
-    "conversation.receipt",
-    "conversation.messageStatus",
-    "conversation.message",
-    "conversation.send",
-    "conversation.steer",
-    "conversation.stop",
-    "conversation.answer",
-    "conversation.answerQuestion",
-    "conversation.decisions",
-    "share.received",
-    "guest.refresh",
-];
-
 async fn admit_guest(
     state: &ProductRouteState,
     session: &AuthenticatedSession,
     frame: &RequestFrame,
 ) -> Result<Initiation, &'static str> {
-    if !GUEST_METHODS.contains(&frame.method.as_str()) {
-        return Err("forbidden");
+    match super::socket::guest_admits(state, session, &frame.method) {
+        Ok(true) => shared_standing(state, session, frame).await,
+        Ok(false) => Err("forbidden"),
+        Err(_) => Err("temporarily_unavailable"),
     }
-    shared_standing(state, session, frame).await
 }
 
 async fn shared_standing(

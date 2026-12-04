@@ -112,3 +112,13 @@ impl EnterGuestSession<'_> {
 #[cfg(test)]
 #[path = "guest_tests.rs"]
 mod tests;
+
+pub struct GuestCallFacts<'a> {
+    pub guest: &'a str,
+    pub method: &'a str,
+    pub active: bool,
+}
+
+pub trait GuestCallPolicy: Send + Sync {
+    fn admits(&self, facts: &GuestCallFacts<'_>) -> Result<bool, AccessError>;
+}

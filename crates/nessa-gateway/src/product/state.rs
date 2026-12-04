@@ -304,6 +304,7 @@ pub struct GuestRoutes {
     pub roster: Arc<nessa_auth::adapters::guest_roster::GuestRoster>,
     pub this_gateway: nessa_auth::domain::pairing::DeviceKey,
     pub organization: nessa_auth::domain::OrganizationId,
+    pub calls: Arc<dyn nessa_auth::application::session::GuestCallPolicy>,
 }
 
 /// The pre-authentication onboarding route is given one way to ask this machine

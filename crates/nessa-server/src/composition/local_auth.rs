@@ -446,11 +446,16 @@ pub(super) async fn product_state(
     ));
     let closures: Arc<dyn nessa_auth::application::group_admin::GroupClosureReader> =
         guest_roster.clone();
+    let guest_calls: Arc<dyn nessa_auth::application::session::GuestCallPolicy> = Arc::new(
+        nessa_auth::adapters::cedar::guest_call::CedarGuestCallPolicy::new()
+            .map_err(|_| RunError::Agent("the guest call policy did not load".into()))?,
+    );
     let guest_routes = native.as_ref().map(|(prepared, _, _)| {
         Arc::new(nessa_gateway::product::GuestRoutes {
             roster: guest_roster.clone(),
             this_gateway: prepared.gateway_key(),
             organization: organization.clone(),
+            calls: guest_calls.clone(),
         })
     });
     // The web tunnel rides the native listener. With none to run, a

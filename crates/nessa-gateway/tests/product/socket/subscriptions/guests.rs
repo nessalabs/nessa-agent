@@ -99,11 +99,15 @@ struct Org {
 
 impl Org {
     fn session(&self, guest: &DeviceKey, issued: u64, revision: u64) -> String {
+        self.session_until(guest, issued, issued + 60_000, revision)
+    }
+
+    fn session_until(&self, guest: &DeviceKey, issued: u64, until: u64, revision: u64) -> String {
         let statement = OrgStatement::new(
             OrganizationId::new("acme").unwrap(),
             self.signer.public_key(),
             issued,
-            issued + 60_000,
+            until,
             StatementBody::GuestSession {
                 person: PrincipalId::new("kai").unwrap(),
                 guest_key: *guest,
@@ -182,6 +186,7 @@ async fn linked() -> Linked {
         roster,
         this_gateway: org.gateway,
         organization,
+        calls: Arc::new(nessa_auth::adapters::cedar::guest_call::CedarGuestCallPolicy::new().unwrap()),
     }));
     Linked {
         fixture,
@@ -413,4 +418,47 @@ async fn unlinking_ends_a_live_guest_session() {
         "{after:?}"
     );
     timeout(EXPECTED, guest.socket).await.unwrap().unwrap();
+}
+
+#[tokio::test]
+async fn a_refreshed_guest_session_outlives_its_first_statement() {
+    let Linked {
+        fixture,
+        state,
+        org,
+    } = linked().await;
+    share_with_kai(&fixture, &fixture.id).await;
+    let key = identity(43).device_key();
+    let now = state.clock.unix_milliseconds();
+    let mut guest = Guest::open(state.clone(), key);
+    let ready = guest
+        .authenticate(&org.session_until(&key, now, now + 2_000, 1))
+        .await;
+    assert_eq!(ready["ok"], true, "{ready}");
+    let methods = ready["payload"]["methods"].as_array().unwrap();
+    assert!(methods.iter().any(|method| method == "conversation.read"));
+    assert!(!methods.iter().any(|method| method == "conversation.create"));
+    let refreshed = guest
+        .call(
+            "guest.refresh",
+            json!({"statement": org.session(&key, now + 1, 2)}),
+        )
+        .await
+        .unwrap();
+    assert_eq!(refreshed["ok"], true, "{refreshed}");
+    fixture
+        .authority
+        .now
+        .fetch_add(3, std::sync::atomic::Ordering::SeqCst);
+    tokio::time::sleep(Duration::from_millis(3_000)).await;
+    let read = guest
+        .call(
+            "conversation.read",
+            json!({"conversationId": fixture.id.to_string()}),
+        )
+        .await;
+    assert!(
+        read.as_ref().is_some_and(|frame| frame["ok"] == true),
+        "{read:?}"
+    );
 }

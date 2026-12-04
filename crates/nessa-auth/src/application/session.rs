@@ -7,7 +7,10 @@ pub use app::{
     AdmitAppCall, AdmitAppUsage, AppCallAsk, AppUsage, AuthenticateAppSession,
     ReadCurrentAppSession, ScopedAppSession,
 };
-pub use guest::{EnterGuestSession, GuestRefusal, GuestSession, GUEST_CREDENTIAL_PREFIX};
+pub use guest::{
+    EnterGuestSession, GuestCallFacts, GuestCallPolicy, GuestRefusal, GuestSession,
+    GUEST_CREDENTIAL_PREFIX,
+};
 
 use super::ports::{
     AccessError, AccessReader, AccessSnapshot, Clock, CredentialEvidence, CredentialVerifier,
