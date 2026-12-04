@@ -68,6 +68,8 @@ export interface SharesClient {
 /** The window's one reader of conversations (`GatewaySource.watch`). */
 export interface ChatReader {
   watch(conversationId: string, watcher: ConversationWatcher): () => void
+  /** Reads the page of turns before those a watched chat holds. */
+  loadEarlier?(conversationId: string): Promise<boolean>
 }
 
 /** The most pages of `share.received` one read walks (32 shares each). */
@@ -105,6 +107,11 @@ export interface SharesGateway {
    * change; `lost` hears each refusal, and following goes on.
    */
   followChat(conversationId: string, follower: ChatFollower): () => void
+  /**
+   * Reads the turns before those a followed chat shows (its transcript's
+   * `history.earlier`); they arrive as its next transcript.
+   */
+  earlierChat(conversationId: string): Promise<boolean>
   /**
    * The steps the person takes in one open shared chat. A send whose answer
    * was lost is held by these steps only, so closing the chat forgets it.
@@ -205,6 +212,9 @@ export function sharesGateway({
     },
     followChat(conversationId, { transcript, lost }) {
       return chats.watch(conversationId, { transcript, refused: lost })
+    },
+    earlierChat(conversationId) {
+      return chats.loadEarlier?.(conversationId) ?? Promise.resolve(false)
     },
     chatSteps(conversationId) {
       const unsettled = new Map<string, { text: string; retry: () => Promise<unknown> }>()

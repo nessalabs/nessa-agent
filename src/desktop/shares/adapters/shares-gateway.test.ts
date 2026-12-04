@@ -192,6 +192,17 @@ describe("sharing over the gateway client", () => {
     expect(stop).toHaveBeenCalledTimes(1)
   })
 
+  it("reads a shared chat's earlier turns through the same reader", async () => {
+    const { value } = client()
+    const loadEarlier = vi.fn(async () => true)
+    const gateway = sharesGateway({
+      connected: async () => value,
+      chats: { watch: vi.fn(() => () => {}), loadEarlier },
+    })
+    await expect(gateway.earlierChat("c1")).resolves.toBe(true)
+    expect(loadEarlier).toHaveBeenCalledWith("c1")
+  })
+
   it("counts a call refused for one of the codes that say access is gone", () => {
     const refused = (code: string) => new NessaRpcError(code, "refused")
     expect(lostAccess(refused("forbidden"))).toBe(true)

@@ -123,6 +123,7 @@ export function SharedChat({
   }, [gateway, conversationId, ended, refuse])
   const steps = useChatSteps(gateway, conversationId)
   const [why, setWhy] = useState<string | null>(null)
+  const [readingEarlier, setReadingEarlier] = useState(false)
   if (ended)
     return (
       <AccessEnded title={share?.title} endsAtMs={share?.endsAtMs} onClose={onClose} />
@@ -153,6 +154,23 @@ export function SharedChat({
             </span>
           </div>
         </header>
+        {transcript?.history?.earlier ? (
+          <button
+            type="button"
+            className="teams-text-button"
+            data-shared-earlier
+            disabled={readingEarlier}
+            onClick={() => {
+              setReadingEarlier(true)
+              gateway
+                .earlierChat(conversationId)
+                .catch(() => setWhy("Earlier turns couldn’t be read. Try again."))
+                .finally(() => setReadingEarlier(false))
+            }}
+          >
+            Show earlier
+          </button>
+        ) : null}
         {transcript ? (
           <ReadOnlyTranscript
             sessionId={hereId(conversationId)}
