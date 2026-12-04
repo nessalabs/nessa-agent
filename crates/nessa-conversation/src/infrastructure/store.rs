@@ -2348,7 +2348,7 @@ impl ConversationListing for LocalConversationStore {
                 .prepare_cached(&format!(
                     "SELECT {}, c.change_revision,
                             EXISTS (SELECT 1 FROM deletions AS d WHERE d.conversation_id = c.id),
-                            s.conversation_id IS NOT NULL, {}, {}
+                            s.conversation_id IS NOT NULL, {}, {}, {}
                      FROM conversations AS c
                      LEFT JOIN summaries AS s ON s.conversation_id = c.id
                      WHERE c.organization_id = ?1 AND c.owner_kind = ?2 AND c.owner_id = ?3
@@ -2360,6 +2360,7 @@ impl ConversationListing for LocalConversationStore {
                     acquisition::conversation("c."),
                     acquisition::summary("s."),
                     share_grants::held_capabilities("c.id", "?7"),
+                    acquisition::text("c.id", MAX_ID_BYTES, false),
                     share_grants::granted("c.id", "?7"),
                 ))
                 .map_err(failed)?;
@@ -2376,34 +2377,37 @@ impl ConversationListing for LocalConversationStore {
                 ])
                 .map_err(failed)?;
             let width = StoredConversation::WIDTH;
-            let mut taken = 0;
+            let mut seen = 0;
+            let mut last: Option<ChangeCursor> = None;
             let mut unreadable_rows = 0;
             let mut next = None;
             while let Some(row) = found.next().map_err(failed)? {
-                let stored = cells(StoredConversation::from_row(row))?;
+                if seen == limit {
+                    next = Some(last.clone().ok_or(ConversationError::Metadata)?);
+                    break;
+                }
+                seen += 1;
                 let revision: i64 = row.get(width).map_err(failed)?;
-                let Some(stored) = stored else {
+                let position = row
+                    .get::<_, String>(width + 9)
+                    .ok()
+                    .and_then(|name| ConversationId::new(&name).ok())
+                    .zip(u64::try_from(revision).ok())
+                    .map(|(id, revision)| ChangeCursor {
+                        revision,
+                        id,
+                        until: head.revision,
+                    });
+                if let Some(position) = &position {
+                    last = Some(position.clone());
+                }
+                let stored = cells(StoredConversation::from_row(row))?;
+                let (Some(stored), Some(cursor)) = (stored, position) else {
                     unreadable_rows += 1;
                     unreadable("conversations", "unreadable");
                     continue;
                 };
                 let name = stored.id.clone();
-                let id =
-                    ConversationId::new(&name).map_err(|_| unreadable("conversations", &name))?;
-                let cursor = ChangeCursor {
-                    revision: u64::try_from(revision)
-                        .map_err(|_| unreadable("conversations", &name))?,
-                    id,
-                    until: head.revision,
-                };
-                if taken == limit {
-                    next = rows
-                        .iter()
-                        .rev()
-                        .find_map(|(cursor, _): &(Option<ChangeCursor>, Changed)| cursor.clone());
-                    break;
-                }
-                taken += 1;
                 let deleted: bool = row.get(width + 1).map_err(failed)?;
                 let summarized: bool = row.get(width + 2).map_err(failed)?;
                 let summary = if summarized {

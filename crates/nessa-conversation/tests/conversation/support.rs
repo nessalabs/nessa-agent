@@ -1088,16 +1088,18 @@ impl ConversationListing for MemoryListing {
                 unreadable: 0,
                 next: None,
             };
-            for (revision, conversation) in records {
+            let mut last = None;
+            for (seen, (revision, conversation)) in records.into_iter().enumerate() {
                 let cursor = crate::application::ChangeCursor {
                     revision,
                     id: conversation.id().clone(),
                     until,
                 };
-                if changed.rows.len() == limit {
-                    changed.next = changed.rows.last().and_then(|(cursor, _)| cursor.clone());
+                if seen == limit {
+                    changed.next = last;
                     break;
                 }
+                last = Some(cursor.clone());
                 let row = if conversation.deletion().is_some() {
                     crate::application::Changed::Removed(conversation.id().clone())
                 } else {

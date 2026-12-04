@@ -2447,3 +2447,61 @@ async fn a_pass_reads_up_to_the_head_its_first_page_saw_and_the_next_pass_reads_
     expected.sort();
     assert_eq!(removed, expected);
 }
+
+#[tokio::test]
+async fn an_unreadable_row_counts_toward_its_page_so_the_rows_after_it_are_still_paged() {
+    let stored = stored(ConversationLimits::default());
+    let mine = stored_many(&stored, "org", "person", 6, false, |n| 100 + n);
+    Connection::open(&stored.path)
+        .unwrap()
+        .execute(
+            "UPDATE conversations SET creation_action = printf('%.*c', 100000, 'x') WHERE id = ?1",
+            [mine[0].to_string()],
+        )
+        .unwrap();
+    let person = PrincipalId::new("person").unwrap();
+    let catalogue =
+        nessa_auth::domain::Owner::person(OrganizationId::new("org").unwrap(), person.clone());
+    let scope = crate::application::ListScope {
+        reader: &Reader::Owner,
+        owner: &person,
+        policy: None,
+    };
+    let mut after = None;
+    let mut listed = Vec::new();
+    let mut unreadable = false;
+    loop {
+        let page = stored
+            .service
+            .list_changes(
+                owner(),
+                false,
+                &scope,
+                &catalogue,
+                crate::application::ChangePage {
+                    since: 0,
+                    after,
+                    limit: 2,
+                },
+            )
+            .await
+            .unwrap();
+        unreadable |= page.unreadable;
+        listed.extend(page.rows.into_iter().map(|(_, row)| match row {
+            crate::application::ListChange::Listed(entry) => entry.conversation_id,
+            crate::application::ListChange::Removed(id) => panic!("removed {id}"),
+        }));
+        match page.next {
+            Some(next) => after = Some(next),
+            None => break,
+        }
+    }
+    assert!(unreadable);
+    assert_eq!(
+        listed,
+        mine[1..]
+            .iter()
+            .map(ToString::to_string)
+            .collect::<Vec<_>>()
+    );
+}
