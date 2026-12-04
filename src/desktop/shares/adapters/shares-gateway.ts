@@ -1,30 +1,24 @@
 /**
  * Sharing over the window's gateway client: `client.shares` read into the
  * shares model's words, and the shared chat the person it is shared with
- * opens, read and followed through `client.conversation` and the client's
- * event stream. Every change names the revision the window read; every
+ * opens, followed through the window's one conversation reader. Every change names the revision the window read; every
  * refusal is passed on as the client raised it, so the window shows the
  * gateway's reason and reads again. Nothing here decides who may share or
  * what a share allows.
  */
 import type {
   ConversationApi,
-  ConversationView,
   IssueApi,
   IssueReadResult,
   ShareApi,
   ShareView,
-  Subscription,
-  SubscriptionApi,
-  SubscriptionEnd,
-  ConversationViewCursor,
 } from "@nessa/client"
 import {
   NessaConversationMutationError,
   NessaRpcError,
-  NessaThreadSubscriptionError,
   prepareSubmission,
 } from "@nessa/client"
+import type { ConversationWatcher, Transcript } from "../../workspace"
 import {
   hasEnded,
   type Candidates,
@@ -35,11 +29,6 @@ import {
   type ShareSubject,
 } from "../model/shares"
 
-const followRetryMs = 1_000
-const followRetryMaxMs = 30_000
-/** A refused follow waits as if it had failed this often: ~16 s, then 30 s. */
-const lostRetryFailures = 4
-
 const lostCodes = new Set([
   "forbidden",
   "unauthorized",
@@ -49,35 +38,17 @@ const lostCodes = new Set([
   "project_not_found",
 ])
 
-/**
- * A refusal that means the person no longer reaches the work: a call the
- * gateway refused, or a chat's stream it ended as refused, for one of the
- * codes that say access is gone.
- */
+/** A call the gateway refused for one of the codes that say access is gone. */
 export function lostAccess(error: unknown): boolean {
-  if (isEnd(error)) return error.reason === "refused" && lostCodes.has(error.code ?? "")
-  for (let each: unknown = error; each instanceof Error; each = each.cause) {
+  for (let each: unknown = error; each instanceof Error; each = each.cause)
     if (each instanceof NessaRpcError) return lostCodes.has(each.code)
-    if (each instanceof NessaThreadSubscriptionError)
-      return each.end.reason === "refused" && lostCodes.has(each.end.code ?? "")
-  }
   return false
-}
-
-function isEnd(value: unknown): value is SubscriptionEnd {
-  return (
-    typeof value === "object" &&
-    value !== null &&
-    !(value instanceof Error) &&
-    "reason" in value &&
-    typeof value.reason === "string"
-  )
 }
 
 /** Who hears a followed shared chat. */
 export interface ChatFollower {
   /** The whole chat, as it is now. */
-  view(view: ConversationView): void
+  transcript(transcript: Transcript): void
   /**
    * The gateway refused the chat to this person. Following goes on, slower:
    * a refusal may be a session the gateway is renewing, so only a newer read
@@ -89,10 +60,14 @@ export interface ChatFollower {
 /** What sharing asks of the window's gateway client. */
 export interface SharesClient {
   readonly shares: ShareApi
-  readonly conversation: Pick<ConversationApi, "read" | "submit"> &
+  readonly conversation: Pick<ConversationApi, "submit"> &
     Partial<Pick<ConversationApi, "message">>
   readonly issues: Pick<IssueApi, "read" | "comment">
-  readonly subscriptions: Pick<SubscriptionApi, "view">
+}
+
+/** The window's one reader of conversations (`GatewaySource.watch`). */
+export interface ChatReader {
+  watch(conversationId: string, watcher: ConversationWatcher): () => void
 }
 
 /** The most pages of `share.received` one read walks (32 shares each). */
@@ -124,12 +99,10 @@ export interface SharesGateway {
   candidates(query?: string): Promise<Candidates>
   change(change: ShareChange): Promise<void>
   /**
-   * Follows a shared chat until the returned stop is called: `view` hears
-   * the whole chat as the gateway lets this person see it, first as it is
-   * and then after each change, through the same view subscription the
-   * window's own chats use. A subscription that ends for any other reason
-   * than lost access opens again from the last view it delivered; `lost`
-   * hears each refused end, after which it opens again more slowly.
+   * Follows a shared chat until the returned stop is called, through the
+   * window's own conversation reader: `transcript` hears the chat as the
+   * gateway lets this person see it, first as it is and then after each
+   * change; `lost` hears each refusal, and following goes on.
    */
   followChat(conversationId: string, follower: ChatFollower): () => void
   /**
@@ -169,9 +142,11 @@ function shareFrom(view: ShareView, nowMs: number): Share {
 
 export function sharesGateway({
   connected,
+  chats,
   newId = () => crypto.randomUUID(),
 }: {
   connected: () => Promise<SharesClient>
+  chats: ChatReader
   newId?: () => string
 }): SharesGateway {
   return {
@@ -228,70 +203,8 @@ export function sharesGateway({
           ...revision,
         })
     },
-    followChat(conversationId, { view, lost }) {
-      let stopped = false
-      let handle: Subscription | undefined
-      let wake: (() => void) | undefined
-      let after: ConversationViewCursor | undefined
-      const abort = new AbortController()
-      const pause = (ms: number) =>
-        new Promise<void>((done) => {
-          const timer = setTimeout(done, ms)
-          wake = () => {
-            clearTimeout(timer)
-            done()
-          }
-        })
-      const follow = (attempt: { delivered: boolean }) =>
-        new Promise<unknown>((settle) => {
-          void (async () => {
-            try {
-              const client = await connected()
-              if (stopped) return settle(undefined)
-              handle = await client.subscriptions.view(
-                conversationId,
-                {
-                  view: (frame) => {
-                    if (stopped) return
-                    attempt.delivered = true
-                    after = frame.cursor
-                    view(frame.view)
-                  },
-                  ended: settle,
-                },
-                after === undefined
-                  ? { signal: abort.signal }
-                  : { after, signal: abort.signal },
-              )
-              if (stopped) {
-                await handle.close()
-                settle(undefined)
-              }
-            } catch (error) {
-              if (error instanceof NessaRpcError && error.code === "cursor_ahead")
-                after = undefined
-              settle(error)
-            }
-          })()
-        })
-      void (async () => {
-        for (let failures = 0; !stopped;) {
-          const attempt = { delivered: false }
-          const ended = await follow(attempt)
-          if (stopped) return
-          if (lostAccess(ended)) {
-            lost(ended)
-            failures = Math.max(failures + 1, lostRetryFailures)
-          } else failures = attempt.delivered ? 0 : failures + 1
-          await pause(Math.min(followRetryMs * 2 ** failures, followRetryMaxMs))
-        }
-      })()
-      return () => {
-        stopped = true
-        abort.abort()
-        wake?.()
-        void handle?.close()
-      }
+    followChat(conversationId, { transcript, lost }) {
+      return chats.watch(conversationId, { transcript, refused: lost })
     },
     chatSteps(conversationId) {
       const unsettled = new Map<string, { text: string; retry: () => Promise<unknown> }>()

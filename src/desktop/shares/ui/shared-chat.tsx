@@ -1,10 +1,8 @@
-import { useEffect, useMemo, useRef, useState } from "react"
-import type { ConversationView } from "@nessa/client"
+import { useEffect, useMemo, useState } from "react"
 import { lostAccess, type ChatSteps, type SharesGateway } from "../adapters/shares-gateway"
 import { Button } from "@nessa-ui/react/button"
 import { OwnerMark } from "../../teams"
-import { useClock } from "../../../clock"
-import { hereId, ReadOnlyTranscript, transcriptFrom } from "../../workspace"
+import { hereId, ReadOnlyTranscript, type Transcript } from "../../workspace"
 import {
   accessLabels,
   dayLabel,
@@ -105,7 +103,6 @@ export function SharedChat({
   onClose: () => void
 }) {
   const gateway = useSharesGateway()
-  const clock = useClock()
   const { read: received } = useReceivedShares()
   const candidates = useShareCandidates()
   const known = candidates.kind === "read" ? candidates.value : undefined
@@ -119,30 +116,12 @@ export function SharedChat({
     [conversationId],
   )
   const { ended, refuse } = useEnded(work)
-  const [chat, setChat] = useState<ConversationView>()
-  const arrived = useRef(new Map<string, number>())
-  const reads = useRef(0)
+  const [transcript, setTranscript] = useState<Transcript>()
   useEffect(() => {
     if (!gateway || ended) return
-    return gateway.followChat(conversationId, { view: setChat, lost: refuse })
+    return gateway.followChat(conversationId, { transcript: setTranscript, lost: refuse })
   }, [gateway, conversationId, ended, refuse])
   const steps = useChatSteps(gateway, conversationId)
-  const transcript = useMemo(() => {
-    if (!chat) return undefined
-    const at = clock()
-    reads.current += 1
-    return transcriptFrom(
-      chat,
-      reads.current,
-      (id) => {
-        const seen = arrived.current.get(id)
-        if (seen !== undefined) return seen
-        arrived.current.set(id, at)
-        return at
-      },
-      at,
-    )
-  }, [chat, clock])
   const [why, setWhy] = useState<string | null>(null)
   if (ended)
     return (
@@ -161,7 +140,7 @@ export function SharedChat({
       throw error
     })
   }
-  const title = chat?.title ?? share?.title
+  const title = share?.title
   return (
     <div className="shared-chat" data-shared-chat={conversationId} data-access={access}>
       <div className="shared-chat-scroll">

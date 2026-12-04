@@ -83,6 +83,8 @@ export function SharesProvider({
     gateway ? () => gateway.candidates() : undefined,
     "candidates",
   )
+  // Sharing turned off says nothing it read while on, nor any answer after.
+  const shown = <T,>(value: Shown<T>): Shown<T> => (gateway ? value : { kind: "reading" })
   useEffect(() => {
     if (!gateway) return
     const timer = window.setInterval(reread, RECEIVED_EVERY_MS)
@@ -94,9 +96,11 @@ export function SharesProvider({
   }, [gateway, reread])
   return (
     <SharesContext.Provider value={gateway}>
-      <ReceivedContext.Provider value={{ read, reread, showMore, asked, askedAt }}>
+      <ReceivedContext.Provider
+        value={{ read: shown(read), reread, showMore, asked, askedAt }}
+      >
         <CandidatesContext.Provider
-          value={{ read: candidates, reread: rereadCandidates }}
+          value={{ read: shown(candidates), reread: rereadCandidates }}
         >
           {children}
         </CandidatesContext.Provider>

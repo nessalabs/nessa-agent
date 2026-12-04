@@ -1,12 +1,14 @@
 import { useState } from "react"
 import { Button } from "@nessa-ui/react/button"
+import { composing } from "../../ui/composing"
 import { DesktopIcon } from "../../ui/icons"
 import "./shares.css"
 
 /**
  * What the person a chat or an issue is shared with writes in: a comment, or
  * (Can use) a message to the chat's agent. Nothing to pick here: the model,
- * access and voice are the owner's. ⌘↵ or Send sends; the field clears only
+ * access and voice are the owner's. ↵ or Send sends, never an Enter that
+ * confirms an input method's text; the field clears only
  * once the gateway took it, and a refusal leaves the words where they were.
  */
 export function ShareeComposer({
@@ -50,6 +52,7 @@ export function ShareeComposer({
         disabled={sending}
         onChange={(event) => setText(event.target.value)}
         onKeyDown={(event) => {
+          if (composing(event)) return
           if (event.key === "Enter" && !event.shiftKey) {
             event.preventDefault()
             send()

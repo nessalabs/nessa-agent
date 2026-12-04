@@ -1316,6 +1316,56 @@ describe("conversations", () => {
     expect(ids.filter((id) => gateway.live(id) === 1)).toHaveLength(8)
   })
 
+  it("a watched conversation the window does not list is heard frame by frame and refusal by refusal, never let go past the limit, opened again on its own clock after a refusal, and let go when unwatched", async () => {
+    const { gateway, source, follow, advance, updates } = started()
+    const ids = ["c0", "c1", "c2", "c3", "c4", "c5", "c6", "c7", "c8"]
+    for (const id of ids) {
+      gateway.rows.set(id, row(id))
+      gateway.views.set(id, view(id))
+    }
+    gateway.views.set("shared", view("shared"))
+    follow()
+    await source.index()
+    const heard: string[] = []
+    const refusals: unknown[] = []
+    const stop = source.watch("shared", {
+      transcript: (transcript) => heard.push(transcript.sessionId),
+      refused: (refusal) => refusals.push(refusal),
+    })
+    await flush()
+    expect(heard).toContain("shared")
+    heard.length = 0
+    gateway.views.set("shared", view("shared", { messages: [running()] }))
+    gateway.publish("shared")
+    await flush()
+    expect(heard).toEqual(["shared"])
+    // The window's own chats fill the limit; the watched one is passed over.
+    for (const id of ids) await source.transcript(id)
+    await flush()
+    expect(gateway.live("shared")).toBe(1)
+    gateway.end("shared", { reason: "refused", code: "forbidden" })
+    await flush()
+    expect(refusals).toHaveLength(1)
+    // Opened again on its own clock: a refusal may be a share given again.
+    await advance(timing.retryMs)
+    expect(subscribesOf(gateway, "shared")).toHaveLength(2)
+    // Gone, it is never taken out: watched again, it is followed again.
+    gateway.end("shared", { reason: "refused", code: "conversation_not_found" })
+    await flush()
+    expect(refusals).toHaveLength(2)
+    expect(updates).not.toContainEqual(
+      expect.objectContaining({ kind: "session-removed", sessionId: "shared" }),
+    )
+    // The second refusal in a row waits twice as long.
+    await advance(timing.retryMs)
+    expect(subscribesOf(gateway, "shared")).toHaveLength(2)
+    await advance(timing.retryMs)
+    expect(subscribesOf(gateway, "shared")).toHaveLength(3)
+    stop()
+    await flush()
+    expect(gateway.live("shared")).toBe(0)
+  })
+
   it("D23, D25: a conversation let go while its open is on its way is subscribed again only after that open is closed, and so is the one that took its place", async () => {
     const { gateway, source, follow } = started()
     const ids = ["c0", "c1", "c2", "c3", "c4", "c5", "c6", "c7", "c8"]

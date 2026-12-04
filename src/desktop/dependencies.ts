@@ -488,7 +488,9 @@ export function createDesktopDependencies(
         : undefined,
     installedApps: source ? installedAppsGateway(() => source.connected()) : undefined,
     teams: source ? teamsGateway({ connected: () => source.connected() }) : undefined,
-    shares: source ? sharesGateway({ connected: () => source.connected() }) : undefined,
+    shares: source
+      ? sharesGateway({ connected: () => source.connected(), chats: source })
+      : undefined,
     outsideKeys: source ? outsideKeysGateway(() => source.connected()) : undefined,
     agent37: source ? agent37Gateway(() => source.connected()) : undefined,
     github: source ? githubGateway({ connected: () => source.connected() }) : undefined,

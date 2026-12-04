@@ -54,11 +54,11 @@ sequenceDiagram
     participant C as Cedar
     S->>G: share.received
     G-->>S: shares with title, owner, access
-    S->>G: view subscription on the shared chat
+    S->>G: view subscription on the shared chat (the window's gateway source, watch)
     G->>C: conversation.read through the share
     C-->>G: allow while the share reaches them
     G-->>S: the whole chat, then a view after each change
-    Note over S,G: a dropped subscription opens again from its last view, a refused one more slowly, and reads share.received again
+    Note over S,G: a dropped subscription opens again from its last view, a refused one on its own doubling clock, and each refusal reads share.received again
     S->>G: conversation.message (Can comment) or submit (Can use)
     G->>C: comment or drive through the share, now
     alt the share still allows it

@@ -308,8 +308,24 @@ export interface GatewaySource<
    * is not drawn (#436). The call settles as `call` does.
    */
   appCall<T>(conversationId: string, call: () => Promise<T>): Promise<T>
+  /**
+   * Follows a conversation this window does not list, such as one shared
+   * with the person, until the returned stop is called: `watcher` hears its
+   * transcript first as it is and then after each frame, and each refusal of
+   * its read or subscription. It is followed as the window's own chats are,
+   * opened again on the retry clock, and never let go past the limit while
+   * watched.
+   */
+  watch(conversationId: string, watcher: ConversationWatcher): () => void
   /** Closes every subscription, refuses every later call, and closes the client it connected. */
   dispose(): void
+}
+
+/** Who hears a watched conversation (`GatewaySource.watch`). */
+export interface ConversationWatcher {
+  transcript(transcript: Transcript): void
+  /** The read or subscription was refused; following goes on unless it is gone. */
+  refused(refusal: unknown): void
 }
 
 /** Who is told each conversation view as it is applied, and each conversation deleted (#384). */
@@ -928,6 +944,23 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
   const views = new Map<string, Followed<Transcript>>()
   // The one the window holds off screen (`keepFollowing`): never the one let go.
   let kept: string | null = null
+  // Conversations watched by id (`watch`), with who hears each: never let go.
+  const watched = new Map<string, Set<ConversationWatcher>>()
+  // A watched conversation the window does not list, refused: how often in a
+  // row, and the open again it waits for. Its own clock, doubling to a minute.
+  const watchRefusals = new Map<string, number>()
+  const watchRetries = new Map<string, () => void>()
+  const onlyWatched = (sessionId: string) =>
+    watched.has(sessionId) && !rows.has(sessionId) && !creating.has(sessionId)
+  const tellWatchers = (sessionId: string, tell: (watcher: ConversationWatcher) => void) => {
+    for (const watcher of [...(watched.get(sessionId) ?? [])]) {
+      try {
+        tell(watcher)
+      } catch (error) {
+        console.error("A conversation watcher failed", error)
+      }
+    }
+  }
   const list: Followed<void> = followed()
   // Sessions whose archive or delete is on its way: a list frame that arrives
   // meanwhile may have been read before it, and does not list them again (W6).
@@ -1406,6 +1439,8 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
     reads.set(sessionId, { sent, view: shown, receivedAtMs, key, transcript, cursor })
     tellApps(() => options.apps?.observe(sent))
     emit({ kind: "transcript", transcript })
+    watchRefusals.delete(sessionId)
+    tellWatchers(sessionId, (watcher) => watcher.transcript(transcript))
     // The summary follows what the frame says: an approval waiting, the model it runs on.
     publish(sessionId)
     return transcript
@@ -1449,6 +1484,26 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
     refusal: unknown,
     deleted: boolean,
   ) => {
+    tellWatchers(sessionId, (watcher) => watcher.refused(refusal))
+    // Watched and not listed, whatever the refusal: let go and opened again
+    // on its own clock. Never taken out, so a share given again is followed
+    // again; the watcher decides from what is shared whether access ended.
+    if (onlyWatched(sessionId)) {
+      unfollow(sessionId, refusal)
+      const count = (watchRefusals.get(sessionId) ?? 0) + 1
+      watchRefusals.set(sessionId, count)
+      watchRetries.get(sessionId)?.()
+      const wait = Math.min(timing.retryMs * 2 ** (count - 1), 60_000)
+      watchRetries.set(
+        sessionId,
+        clock.after(wait, () => {
+          watchRetries.delete(sessionId)
+          if (!disposed && watched.has(sessionId) && !views.has(sessionId))
+            followWatched(sessionId)
+        }),
+      )
+      return
+    }
     // One this window is creating is not gone for not being there yet: its
     // record is written as its machine starts being made. One whose creation
     // failed is let go, not taken out: its message stays, to send again.
@@ -1598,7 +1653,7 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
       follow = followed<Transcript>()
       while (views.size >= subscriptionLimits.conversationTargets) {
         // The least recently opened, passing over the one kept.
-        const oldest = [...views.keys()].find((id) => id !== kept)
+        const oldest = [...views.keys()].find((id) => id !== kept && !watched.has(id))
         if (oldest === undefined) break
         // Answered and closed before this one is subscribed (D25); one
         // already answered is closed at once, ahead of the next subscribe.
@@ -1622,6 +1677,11 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
     views.set(sessionId, follow)
     open(sessionId, follow, who)
     return follow
+  }
+
+  /** Opens a watched conversation again after its refusal's wait (`refused`). */
+  const followWatched = (sessionId: string) => {
+    follow(sessionId, "person")
   }
 
   // The conversations this window is creating now (`open` in `send`), and
@@ -2299,6 +2359,54 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
       if (current) listener(current.client)
       return () => clientListeners.delete(listener)
     },
+    watch(conversationId, watcher) {
+      if (disposed) return noop
+      const watchers = watched.get(conversationId) ?? new Set<ConversationWatcher>()
+      watched.set(conversationId, watchers)
+      watchers.add(watcher)
+      // Every frame after this is heard through `applyRead`, every refusal
+      // through `refused`; this read answers the one held already, or a
+      // refusal before any open (a session taken out, a call out of time).
+      let watching = true
+      within(() => transcriptOf(conversationId, "person")).then(
+        (transcript) => {
+          if (watching) watcher.transcript(transcript)
+        },
+        (error: unknown) => {
+          // A refusal `refused` handled, it told already; one before any
+          // open (a session the window took out) nothing else will tell.
+          const following = views.has(conversationId) || watchRetries.has(conversationId)
+          if (watching && !following) watcher.refused(error)
+        },
+      )
+      return () => {
+        watching = false
+        watchers.delete(watcher)
+        if (watchers.size > 0 || watched.get(conversationId) !== watchers) return
+        watched.delete(conversationId)
+        watchRefusals.delete(conversationId)
+        watchRetries.get(conversationId)?.()
+        watchRetries.delete(conversationId)
+        // Let go unless the window shows it too: held or kept.
+        if (kept !== conversationId && !rows.has(conversationId)) {
+          // Answered and closed before it is subscribed again (D25).
+          const leaving = views.get(conversationId)
+          if (leaving?.opening && leaving.subscribing) {
+            const waiting = Promise.all([evicted, leaving.subscribing]).then(noop)
+            evicted = waiting
+            void waiting.then(() => {
+              if (evicted === waiting) evicted = undefined
+            })
+          }
+          unfollow(conversationId, new WorkspaceSourceError("unavailable"))
+          letQuestionsGo(conversationId, "all")
+          reads.delete(conversationId)
+          earlier.delete(conversationId)
+          unpageable.delete(conversationId)
+          dropReviews(conversationId, true)
+        }
+      }
+    },
     appCall(conversationId, call) {
       // Followed, so the review the call may open is shown (#436); not one taken out (P9).
       if (!takenOut(conversationId)) follow(conversationId, "app")
@@ -2306,6 +2414,8 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
     },
     dispose() {
       disposed = true
+      for (const cancel of watchRetries.values()) cancel()
+      watchRetries.clear()
       for (const ended of [...callEnds]) ended.abort()
       callEnds.clear()
       stopStreams()

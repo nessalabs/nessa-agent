@@ -94,6 +94,7 @@ export {
   defaultGatewayTiming,
   gatewaySource,
   type GatewayClient,
+  type ConversationWatcher,
   type GatewaySource,
   type ImageBytes,
 } from "./adapters/gateway/gateway-source"
@@ -205,7 +206,7 @@ export {
   selectHasMultipleGateways,
 } from "./adapters/store/selectors"
 export { workspaceActions } from "./adapters/store/slice"
-export { transcriptFrom } from "./adapters/gateway/gateway-views"
+export type { Transcript } from "./model/transcript"
 export {
   SharePeopleProvider,
   sharedHere,
