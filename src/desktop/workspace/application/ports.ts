@@ -165,6 +165,12 @@ export interface WorkspaceSource {
   subscribe(listener: (update: WorkspaceUpdate) => void): () => void
   send(message: OutgoingMessage): Promise<void>
   /**
+   * Leaves a note in a chat shared with the person to comment on: the owner
+   * and the chat's readers see it, and the agent is never handed it. A note
+   * whose answer was lost is sent again with its first identity.
+   */
+  comment?(sessionId: string, text: string): Promise<void>
+  /**
    * Allows, or refuses, what a session's agent waits to run. Like pinning and
    * archiving, a consequential call: the in-memory source records it — what
    * was asked, who asked it — as it begins to carry the call out, before the

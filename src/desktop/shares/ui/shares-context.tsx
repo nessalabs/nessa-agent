@@ -10,7 +10,12 @@ import {
 import { useFeature } from "../../app-mode"
 import { useTeamRead, type Shown } from "../../teams"
 import { RECEIVED_PAGES, type SharesGateway } from "../adapters/shares-gateway"
-import type { Candidates, SharesRead } from "../model/shares"
+import {
+  guestChats,
+  type Candidates,
+  type GuestChatEntry,
+  type SharesRead,
+} from "../model/shares"
 
 const SharesContext = createContext<SharesGateway | undefined>(undefined)
 
@@ -51,7 +56,9 @@ const CandidatesContext = createContext<CandidatesRead>({
  * what is shared with the person, read when the window opens, when it is
  * focused, after the person changes a share, and every half minute (the
  * gateway sends no notice of a new share). Reads are numbered; an older
- * answer never replaces a newer one (`teams/model/team-reads.ts`).
+ * answer never replaces a newer one (`teams/model/team-reads.ts`). Each
+ * newer read hands the chats it reaches to the window's conversations as
+ * guest chats (`guestChats`), and a refused step in one reads again.
  */
 export function SharesProvider({
   gateway: given,
@@ -82,6 +89,14 @@ export function SharesProvider({
     gateway ? () => gateway.candidates() : undefined,
     "candidates",
   )
+  const guests = useRef<readonly GuestChatEntry[]>([])
+  const value = read.kind === "read" ? read.value : undefined
+  useEffect(() => {
+    if (!gateway || !value) return
+    guests.current = guestChats(guests.current, value)
+    gateway.guests(guests.current)
+  }, [gateway, value])
+  useEffect(() => gateway?.onGuestRefused(() => reread()), [gateway, reread])
   const shown = <T,>(value: Shown<T>): Shown<T> => (gateway ? value : { kind: "reading" })
   useEffect(() => {
     if (!gateway) return

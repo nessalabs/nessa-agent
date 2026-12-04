@@ -151,3 +151,77 @@ test("store subscriptions and code outside src are not gateway streams", () => {
   ])
     assert.deepEqual(streamOwnerViolations(path, text), [], path)
 })
+
+test("a second issue view, chat view or composer is refused, and so is a second path to an issue's or a chat's words", () => {
+  const cases = [
+    [
+      "src/desktop/shares/ui/shared-issue.tsx",
+      "const card = useIssueDetail(board, id)",
+      /the one issue view/,
+    ],
+    [
+      "src/desktop/shares/ui/shared-chat.tsx",
+      "<ReadOnlyTranscript messages={messages} />",
+      /the one chat view/,
+    ],
+    [
+      "src/desktop/shares/ui/shared-chat.tsx",
+      "<Transcript sessionId={id} />",
+      /the one chat view/,
+    ],
+    [
+      "src/desktop/shares/ui/sharee-composer.tsx",
+      "<Composer text={text} />",
+      /the one chat composer/,
+    ],
+    [
+      "src/desktop/shares/adapters/shares-gateway.ts",
+      "await issues.comment({ owner, issue, body })",
+      /an issue's reads and comments/,
+    ],
+    [
+      "src/desktop/shares/adapters/shares-gateway.ts",
+      "await issues.readText({ owner, issue })",
+      /an issue's reads and comments/,
+    ],
+    [
+      "src/desktop/shares/adapters/shares-gateway.ts",
+      'await conversation.message(id, text, "record_only", {})',
+      /a conversation's messages and notes/,
+    ],
+    [
+      "src/desktop/shares/adapters/shares-gateway.ts",
+      "await conversation.submit(prepared)",
+      /a conversation's messages and notes/,
+    ],
+  ]
+  for (const [path, line, stream] of cases)
+    assert.ok(
+      streamOwnerViolations(path, line).some((violation) => stream.test(violation)),
+      line,
+    )
+})
+
+test("the one views and their data owners may draw and write them", () => {
+  const cases = [
+    [
+      "src/desktop/issues/ui/issue-detail.tsx",
+      "const card = useIssueDetail(project, issueId)",
+    ],
+    [
+      "src/desktop/workspace/ui/panes/conversation.tsx",
+      "<Transcript sessionId={id} /> <Composer text={t} />",
+    ],
+    [
+      "src/desktop/issues/adapters/gateway/issue-gateway.ts",
+      "await issues.comment({ issue, body })",
+    ],
+    [
+      "src/desktop/workspace/adapters/gateway/gateway-source.ts",
+      'conversation.message(id, t, "record_only", {})',
+    ],
+    ["src/panel/ui/app.tsx", "<Transcript messages={messages} />"],
+  ]
+  for (const [path, line] of cases)
+    assert.deepEqual(streamOwnerViolations(path, line), [], `${path}: ${line}`)
+})

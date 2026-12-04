@@ -3,7 +3,7 @@ import {
   endChoices,
   endFromDateField,
   hasEnded,
-  joinedPages,
+  guestChats,
   offeredAccess,
   reachingShare,
   receivedWork,
@@ -116,19 +116,32 @@ describe("shares as the window reads them", () => {
     ).toBe("read")
   })
 
-  it("keeps earlier pages across a fresh read of the newest page while it still holds their boundary", () => {
-    const e = (entryId: string) => ({ entryId })
-    const earlier = { entries: [e("a"), e("b")], boundary: "c" }
-    expect(joinedPages(earlier, [e("c"), e("d")]).entries.map((x) => x.entryId)).toEqual([
-      "a",
-      "b",
-      "c",
-      "d",
-    ])
-    expect(joinedPages(earlier, [e("c"), e("d"), e("e")]).joined).toBe(true)
-    expect(joinedPages(earlier, [e("x"), e("y")])).toEqual({
-      joined: false,
-      entries: [e("x"), e("y")],
+  it("holds each shared chat at the most any share gives, ends one a complete read leaves out, and keeps one a cut-short read leaves out", () => {
+    const share = (over: Partial<Share>): Share => ({ ...base, ...over })
+    const chat = (id: string, access: Share["access"]) =>
+      share({ work: { kind: "conversation", id }, access, title: id })
+    const lead = share({
+      work: { kind: "channel", id: "p" },
+      access: "use",
+      lead: "c3",
+      title: "Project",
     })
+    const first = guestChats([], {
+      shares: [chat("c1", "read"), chat("c1", "comment"), chat("c2", "use"), lead],
+      nowMs: 1,
+    })
+    expect(first).toEqual([
+      { conversationId: "c1", access: "comment", title: "c1" },
+      { conversationId: "c2", access: "use", title: "c2" },
+      { conversationId: "c3", access: "use", title: "Project" },
+    ])
+    const cut = guestChats(first, { shares: [chat("c1", "read")], nowMs: 2, more: true })
+    expect(cut.find((each) => each.conversationId === "c2")?.access).toBe("use")
+    expect(cut.find((each) => each.conversationId === "c1")?.access).toBe("read")
+    const whole = guestChats(cut, { shares: [chat("c1", "read")], nowMs: 3 })
+    expect(whole.find((each) => each.conversationId === "c2")?.access).toBe("ended")
+    expect(whole.find((each) => each.conversationId === "c3")?.access).toBe("ended")
+    const back = guestChats(whole, { shares: [chat("c2", "comment")], nowMs: 4 })
+    expect(back.find((each) => each.conversationId === "c2")?.access).toBe("comment")
   })
 })

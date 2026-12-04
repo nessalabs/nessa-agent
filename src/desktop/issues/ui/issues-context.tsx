@@ -2,6 +2,7 @@ import { createContext, useContext, useEffect, useMemo, type ReactNode } from "r
 import { useStore } from "react-redux"
 import { parseQualifiedId } from "../../workspace/model/gateway-id"
 import type { IssueStatusId } from "../model/board"
+import { sharedBoardOf } from "../model/board-key"
 import {
   issuesActions,
   issuesEvents,
@@ -35,8 +36,12 @@ export interface IssuesController {
   readonly available: boolean
   gateway(project: string): IssuesGateway | undefined
   gatewayById(gatewayId: string): IssuesGateway | undefined
-  follow(project: string): () => void
+  follow(
+    project: string,
+    refused?: (issueId: string, error: unknown) => void,
+  ): () => void
   look(project: string): void
+  refresh(project: string): void
   move(
     project: string,
     move: { issueId: string; to: IssueStatusId; lead?: LeadPick },
@@ -58,6 +63,7 @@ const unavailable: IssuesController = {
   gatewayById: () => undefined,
   follow: () => () => undefined,
   look: () => undefined,
+  refresh: () => undefined,
   move: async () => ({ made: "not-movable" }),
 }
 
@@ -71,7 +77,12 @@ export function createIssuesController(
 ): IssuesController {
   if (!source) return unavailable
   const followers = new Map<string, { follower: ProjectFollower; holders: number }>()
-  const gateway = (project: string) => source.gateway(parseQualifiedId(project).gatewayId)
+  const gateway = (project: string) => {
+    const shared = sharedBoardOf(project)
+    return shared
+      ? source.gateway(shared.gatewayId, shared.owner)
+      : source.gateway(parseQualifiedId(project).gatewayId)
+  }
   const copy = (project: string) => () => selectProjectCopy(store.getState(), project)
   const github = githubSheetReader({
     gateway,
@@ -88,7 +99,7 @@ export function createIssuesController(
     github,
     gateway,
     gatewayById: (gatewayId) => source.gateway(gatewayId),
-    follow(project) {
+    follow(project, refused) {
       const held = followers.get(project)
       if (held) {
         held.holders += 1
@@ -103,6 +114,8 @@ export function createIssuesController(
             timers,
             copy: copy(project),
             events,
+            feed: sharedBoardOf(project) === undefined,
+            ...(refused ? { refused } : {}),
           }),
         })
       }
@@ -120,6 +133,9 @@ export function createIssuesController(
     },
     look(project) {
       followers.get(project)?.follower.look()
+    },
+    refresh(project) {
+      followers.get(project)?.follower.refresh()
     },
     async move(project, move) {
       const projectGateway = gateway(project)
@@ -174,7 +190,13 @@ export function IssuesProvider({
 
 export const useIssues = () => useContext(Context)
 
-export function useFollowProject(project: string | null) {
+export function useFollowProject(
+  project: string | null,
+  refused?: (issueId: string, error: unknown) => void,
+) {
   const issues = useIssues()
-  useEffect(() => (project ? issues.follow(project) : undefined), [issues, project])
+  useEffect(
+    () => (project ? issues.follow(project, refused) : undefined),
+    [issues, project, refused],
+  )
 }

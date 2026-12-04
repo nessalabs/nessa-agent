@@ -8,6 +8,7 @@ import { Composer } from "../../../ui/composer"
 import { modelPickerNote } from "./composer-model"
 import {
   changeModel as requestModel,
+  commentOn,
   sendMessage,
   setComposerText,
   stopTurn,
@@ -19,6 +20,8 @@ import {
   selectComposerDraft,
   selectNextModel,
 } from "../../adapters/store/selectors"
+import { offers, type Viewer } from "../../model/viewer"
+import { useViewer } from "./use-viewer"
 import { agentName, agentOf, type ModelRef } from "../../model/workspace-index"
 import { Home } from "../../../ui/home"
 import { Transcript } from "../transcript/transcript"
@@ -159,6 +162,8 @@ export const Conversation = memo(function Conversation({
   arrival?: Arrival | null
   onArrivalDone?: () => void
 }) {
+  const viewer = useViewer(sessionId)
+  const given = offers("conversation", viewer)
   const scrollRef = useRef<HTMLDivElement>(null)
   const conversationRef = useRef<HTMLDivElement>(null)
   const [jumpSlot, setJumpSlot] = useState<HTMLDivElement | null>(null)
@@ -169,17 +174,29 @@ export const Conversation = memo(function Conversation({
 
   return (
     // Its transcript and its composer are each a part of the pane to a drag's preview.
-    <div ref={conversationRef} className="workspace-conversation" data-split-through>
+    <div
+      ref={conversationRef}
+      className="workspace-conversation"
+      data-split-through
+      data-viewer={viewer}
+    >
       <Transcript
         sessionId={sessionId}
         scrollRef={scrollRef}
         onHeadingVisible={onHeadingVisible}
         jumpSlot={jumpSlot}
+        own={given.own}
       />
       <div className="workspace-dock" data-split-keeps="foot">
-        <ChatTray key={sessionId} sessionId={sessionId} jumpSlot={setJumpSlot} />
-        <ConversationVoice sessionId={sessionId} />
-        <DockComposer sessionId={sessionId} />
+        {given.own ? (
+          <>
+            <ChatTray key={sessionId} sessionId={sessionId} jumpSlot={setJumpSlot} />
+            <ConversationVoice sessionId={sessionId} />
+            <DockComposer sessionId={sessionId} />
+          </>
+        ) : (
+          <GuestFoot sessionId={sessionId} viewer={viewer} />
+        )}
       </div>
     </div>
   )
@@ -252,3 +269,63 @@ const DockComposer = memo(function DockComposer({ sessionId }: { sessionId: stri
     </>
   )
 })
+
+/**
+ * The foot of a chat shared with the person, by what the share gives them:
+ * Read only; a note its owner sees and its agent is never handed; a message
+ * to its agent; or that their access ended. The owner's settings are not
+ * offered, and a refused step leaves its words to send again.
+ */
+function GuestFoot({
+  sessionId,
+  viewer,
+}: {
+  sessionId: string
+  viewer: Viewer | "ended"
+}) {
+  const dispatch = useWorkspaceDispatch()
+  const given = offers("conversation", viewer)
+  const { send } = useComposerActions(sessionId)
+  const { draft, onTextChange } = useComposerText(sessionId)
+  const [refused, setRefused] = useState(false)
+  if (viewer === "ended")
+    return (
+      <p className="workspace-guest-note" data-shared-ended role="status">
+        Your access to this chat ended
+      </p>
+    )
+  if (!given.comment && !given.send)
+    return (
+      <p className="workspace-guest-note" data-shared-read-only>
+        Read only
+      </p>
+    )
+  const text = draft?.text ?? ""
+  return (
+    <>
+      {given.send ? <WorkspaceSendRecovery sessionId={sessionId} /> : null}
+      {refused ? (
+        <p className="workspace-guest-note" role="status" data-shared-refused>
+          That didn’t go through. Try again.
+        </p>
+      ) : null}
+      <Composer
+        text={text}
+        onTextChange={onTextChange}
+        page={false}
+        onPageChange={stayCard}
+        model={undefined}
+        settings={false}
+        onSend={() => {
+          setRefused(false)
+          if (given.send) send({ draft, imageIds: [] })
+          else
+            void dispatch(commentOn({ sessionId, text })).then((outcome) =>
+              setRefused(outcome !== "sent"),
+            )
+        }}
+        placeholder={given.comment ? "Comment…" : "Reply…"}
+      />
+    </>
+  )
+}

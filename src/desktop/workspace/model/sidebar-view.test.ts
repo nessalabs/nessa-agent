@@ -20,7 +20,7 @@ const events: SidebarViewEvent[] = [
   { type: "flip" },
   { type: "workspaceMoved" },
   ...sidebarPlaces.map((place) => ({ type: "pick" as const, place: place.id })),
-  ...chats.map((chat) => ({ type: "showShared" as const, chat })),
+  ...chats.map((issue) => ({ type: "showShared" as const, issue })),
 ]
 
 /** Every state reachable from the first by any run of events. */
@@ -78,7 +78,7 @@ describe("the sidebar's view, every state by every event", () => {
 
       for (const chat of chats)
         it(`Shared with you opens ${chat ?? "its list"}`, () => {
-          const next = nextSidebarView(state, { type: "showShared", chat })
+          const next = nextSidebarView(state, { type: "showShared", issue: chat })
           expect(next).toEqual({ view: "shared", place: state.place, shared: chat })
           if (state.view === "shared" && state.shared === chat) expect(next).toBe(state)
         })

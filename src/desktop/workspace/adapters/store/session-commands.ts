@@ -617,6 +617,33 @@ export function stopTurn({
 }
 
 /**
+ * Leaves a note in a chat shared with the person to comment on: its owner
+ * sees it and its agent is never handed it. The note clears from the field
+ * once the gateway keeps it; a refusal leaves the text to send again.
+ */
+export function commentOn({
+  sessionId,
+  text,
+}: {
+  sessionId: string
+  text: string
+}): WorkspaceCommand<Promise<ChangeOutcome>> {
+  return async (dispatch, _getState, { workspace }) => {
+    const note = text.trim()
+    if (!note || !workspace.comment) return "not-asked"
+    try {
+      await workspace.comment(sessionId, note)
+      dispatch(workspaceActions.setComposerText({ sessionId, text: "" }))
+      return "sent"
+    } catch (error) {
+      const reason = failureReason(error)
+      console.warn("Could not leave a note", sessionId, reason)
+      return outcomeOf(reason)
+    }
+  }
+}
+
+/**
  * Pins a session to the top of its channel's list, or unpins it, saying who
  * asked for the source's record. The pin shows when the source's update says
  * so; a refusal leaves it as it was.

@@ -63,6 +63,7 @@ import {
   focusedChannel,
   paneIds,
   sessionIn,
+  sessionOf,
   itemIn,
   paneShowingItem,
   windowWidget,
@@ -165,7 +166,7 @@ const selectSessions = (state: Root) => state.workspace.sessions
 export const selectSession = (
   state: Root,
   sessionId: string,
-): SessionSummary | undefined => entry(state.workspace.sessions, sessionId)
+): SessionSummary | undefined => sessionOf(state.workspace, sessionId)
 
 /**
  * Whether the workspace lists `sessionId`. Unread until the index is read

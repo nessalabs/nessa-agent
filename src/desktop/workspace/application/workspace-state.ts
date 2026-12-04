@@ -152,6 +152,11 @@ export interface WorkspaceState {
   readonly sections: readonly Section[]
   readonly channels: readonly Channel[]
   readonly sessions: Readonly<Record<string, SessionSummary>>
+  /**
+   * Chats someone shared with the person, by id: opened in the same pane as
+   * the person's own, never listed with them (each carries its `access`).
+   */
+  readonly guests: Readonly<Record<string, SessionSummary>>
   readonly drafts: Readonly<Record<string, Draft>>
   /** The person's terminals, by id, as the gateway last listed them (`model/terminal.ts`). */
   readonly terminals: Readonly<Record<string, TerminalEntry>>
@@ -511,6 +516,7 @@ export const initialWorkspace: WorkspaceState = {
   sections: [],
   channels: [],
   sessions: {},
+  guests: {},
   drafts: {},
   terminals: {},
   transcripts: {},
@@ -581,7 +587,7 @@ export function sessionOf(
   state: WorkspaceState,
   sessionId: string,
 ): SessionSummary | undefined {
-  return entry(state.sessions, sessionId)
+  return entry(state.sessions, sessionId) ?? entry(state.guests, sessionId)
 }
 
 export function draftOf(state: WorkspaceState, sessionId: string): Draft | undefined {
@@ -601,6 +607,10 @@ export function withSession(
   state: WorkspaceState,
   session: SessionSummary,
 ): WorkspaceState {
+  if (session.access !== undefined) {
+    if (entry(state.guests, session.id) === session) return state
+    return { ...state, guests: { ...state.guests, [session.id]: session } }
+  }
   if (entry(state.sessions, session.id) === session) return state
   return { ...state, sessions: { ...state.sessions, [session.id]: session } }
 }
@@ -912,6 +922,7 @@ export function forgetSession(state: WorkspaceState, sessionId: string): Workspa
     ...state,
     panels: without(state.panels, sessionId),
     sessions: without(state.sessions, sessionId),
+    guests: without(state.guests, sessionId),
     transcripts: without(state.transcripts, sessionId),
     conversationRevisions: without(state.conversationRevisions, sessionId),
     transcriptFailures: without(state.transcriptFailures, sessionId),

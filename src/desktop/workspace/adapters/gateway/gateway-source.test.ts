@@ -1316,40 +1316,36 @@ describe("conversations", () => {
     expect(ids.filter((id) => gateway.live(id) === 1)).toHaveLength(8)
   })
 
-  it("a watched conversation the window does not list is heard frame by frame and refusal by refusal, never let go past the limit, opened again on its own clock after a refusal, and let go when unwatched", async () => {
+  it("a guest chat is published with its access and never listed, followed as the person's own, refused on its own clock without being taken out, closed when its share ends, and taken out when left out", async () => {
     const { gateway, source, follow, advance, updates } = started()
-    const ids = ["c0", "c1", "c2", "c3", "c4", "c5", "c6", "c7", "c8"]
-    for (const id of ids) {
-      gateway.rows.set(id, row(id))
-      gateway.views.set(id, view(id))
-    }
+    gateway.rows.set("own", row("own"))
+    gateway.views.set("own", view("own"))
     gateway.views.set("shared", view("shared"))
     follow()
     await source.index()
-    const heard: string[] = []
-    const refusals: unknown[] = []
-    const stop = source.watch("shared", {
-      transcript: (transcript) => heard.push(transcript.sessionId),
-      refused: (refusal) => refusals.push(refusal),
-    })
-    await flush()
-    expect(heard).toContain("shared")
-    heard.length = 0
-    gateway.views.set("shared", view("shared", { messages: [running()] }))
-    gateway.publish("shared")
-    await flush()
-    expect(heard).toEqual(["shared"])
-    for (const id of ids) await source.transcript(id)
-    await flush()
-    expect(gateway.live("shared")).toBe(1)
+    const refusals: string[] = []
+    source.onGuestRefused((id) => refusals.push(id))
+    source.guests([{ conversationId: "shared", title: "Theirs", access: "comment" }])
+    expect(updates).toContainEqual(
+      expect.objectContaining({
+        kind: "session",
+        session: expect.objectContaining({
+          id: "shared",
+          title: "Theirs",
+          access: "comment",
+        }),
+      }),
+    )
+    const transcript = await source.transcript("shared")
+    expect(transcript.sessionId).toBe("shared")
     gateway.end("shared", { reason: "refused", code: "forbidden" })
     await flush()
-    expect(refusals).toHaveLength(1)
+    expect(refusals).toEqual(["shared"])
     await advance(timing.retryMs)
     expect(subscribesOf(gateway, "shared")).toHaveLength(2)
     gateway.end("shared", { reason: "refused", code: "conversation_not_found" })
     await flush()
-    expect(refusals).toHaveLength(2)
+    expect(refusals).toEqual(["shared", "shared"])
     expect(updates).not.toContainEqual(
       expect.objectContaining({ kind: "session-removed", sessionId: "shared" }),
     )
@@ -1357,9 +1353,55 @@ describe("conversations", () => {
     expect(subscribesOf(gateway, "shared")).toHaveLength(2)
     await advance(timing.retryMs)
     expect(subscribesOf(gateway, "shared")).toHaveLength(3)
-    stop()
+    source.guests([{ conversationId: "shared", title: "Theirs", access: "ended" }])
     await flush()
     expect(gateway.live("shared")).toBe(0)
+    await expect(source.transcript("shared")).rejects.toMatchObject({
+      reason: "unavailable",
+    })
+    source.guests([])
+    expect(updates).toContainEqual(
+      expect.objectContaining({ kind: "session-removed", sessionId: "shared" }),
+    )
+    const index = await source.index()
+    expect(index.sessions.map((session) => session.id)).not.toContain("shared")
+  })
+
+  it("a note in a guest chat is kept, never handed to the agent, sent again with its first identity when its answer was lost, and a refused one is told", async () => {
+    const { gateway, source, follow } = started()
+    gateway.views.set("shared", view("shared"))
+    follow()
+    await source.index()
+    source.guests([{ conversationId: "shared", access: "comment" }])
+    const refusals: unknown[] = []
+    source.onGuestRefused((_id, refusal) => refusals.push(refusal))
+    const retry = vi.fn(async () => ({}))
+    const message = vi
+      .fn()
+      .mockRejectedValueOnce(
+        new NessaConversationMutationError(
+          "shared",
+          "r1",
+          "",
+          new Error("closed"),
+          retry,
+        ),
+      )
+      .mockResolvedValueOnce({})
+      .mockRejectedValueOnce(rpcCode("forbidden"))
+    Object.assign(gateway.client.conversation, { message })
+    await expect(source.comment("shared", "a note")).rejects.toThrow()
+    expect(message).toHaveBeenCalledWith("shared", "a note", "record_only", {
+      requestId: expect.any(String),
+    })
+    await source.comment("shared", "a note")
+    expect(message).toHaveBeenCalledTimes(1)
+    expect(retry).toHaveBeenCalledTimes(1)
+    await source.comment("shared", "another")
+    expect(message).toHaveBeenCalledTimes(2)
+    await expect(source.comment("shared", "refused")).rejects.toThrow()
+    await flush()
+    expect(refusals).toHaveLength(2)
   })
 
   it("D23, D25: a conversation let go while its open is on its way is subscribed again only after that open is closed, and so is the one that took its place", async () => {
