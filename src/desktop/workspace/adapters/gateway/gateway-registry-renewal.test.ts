@@ -113,6 +113,61 @@ describe("a renewed gateway credential (hosted sign-in)", () => {
     registry.dispose()
   })
 
+  it("is not kept when the sign-in that asked for it was abandoned while connecting", async () => {
+    let wanted = true
+    const closes: Array<ReturnType<typeof vi.fn>> = []
+    const connectRemote = vi.fn<RemoteClientConnector>(async () => {
+      const made = client("gw-team")
+      closes.push(made.close as ReturnType<typeof vi.fn>)
+      return made
+    })
+    const { registry, credentialStore } = registryWith(connectRemote)
+    const accountA = hostedCredential({ token: "a.a.a", expiresAt: 2000 })
+    const accountB = hostedCredential({ token: "b.b.b", expiresAt: 2000 })
+    await registry.add({
+      label: "team",
+      url: "wss://team.example.com/",
+      credential: accountA,
+    })
+    connectRemote.mockImplementationOnce(async () => {
+      wanted = false
+      const made = client("gw-team")
+      closes.push(made.close as ReturnType<typeof vi.fn>)
+      return made
+    })
+    await expect(
+      registry.add({
+        label: "team",
+        url: "wss://team.example.com/",
+        credential: accountB,
+        wanted: () => wanted,
+      }),
+    ).rejects.toMatchObject({ reason: "cancelled" })
+    await Promise.resolve()
+    expect(credentialStore.read("gw-team")).toBe(accountA)
+    expect(closes.at(-1)).toHaveBeenCalled()
+    expect(closes[0]).not.toHaveBeenCalled()
+    registry.dispose()
+  })
+
+  it("is asked for only with the asking attempt's fence wherever an attempt adds a gateway", () => {
+    const sources = import.meta.glob("../../../devices/ui/*.tsx", {
+      query: "?raw",
+      import: "default",
+      eager: true,
+    }) as Record<string, string>
+    const adding = Object.entries(sources).filter(
+      ([, source]) =>
+        source.includes("attempt.step(") && source.includes("registry.add("),
+    )
+    expect(adding.length).toBeGreaterThan(0)
+    for (const [file, source] of adding) {
+      const calls = source.split("registry.add(").slice(1)
+      for (const call of calls)
+        expect(call.slice(0, call.indexOf("})")), file).toContain("wanted: attempt.live")
+    }
+  })
+
   it("reads back only a hosted credential's tokens", () => {
     expect(hostedTokensOf(first)).toEqual({
       token: "a.b.c",

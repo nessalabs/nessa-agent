@@ -123,6 +123,7 @@ export function AddOrganization({
           label: new URL(signIn.origin).hostname,
           url: socketUrl(signIn.origin),
           credential: hostedCredential(tokens),
+          wanted: attempt.live,
         }),
       )
       onDone()

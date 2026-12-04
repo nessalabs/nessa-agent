@@ -17,6 +17,7 @@ export type GatewayRegistryFailure =
   | "not-found"
   | "cannot-remove-local"
   | "offline"
+  | "cancelled"
 
 export class GatewayRegistryError extends Error {
   constructor(
@@ -33,6 +34,7 @@ export interface AddGatewayInput {
   readonly url: string
   readonly credential: string
   readonly cloudBox?: CloudBoxMetadata
+  readonly wanted?: () => boolean
 }
 
 export interface SshGatewayInput {

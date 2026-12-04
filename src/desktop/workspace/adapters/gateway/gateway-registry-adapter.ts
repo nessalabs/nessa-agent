@@ -910,6 +910,13 @@ export function createGatewayRegistry(
         throw new GatewayRegistryError("offline", "Gateway registry was disposed.")
       }
 
+      if (input.wanted && !input.wanted()) {
+        void Promise.resolve()
+          .then(() => client.close())
+          .catch(() => undefined)
+        throw new GatewayRegistryError("cancelled", "Adding the gateway was cancelled.")
+      }
+
       const existing = remotes.get(verifiedGatewayId)
       // Pairing again makes a new entry, which would hold nothing: not while
       // the cloud is still carrying out this one's wake, sleep or delete.
