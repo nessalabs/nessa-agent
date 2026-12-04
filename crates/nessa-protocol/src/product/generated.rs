@@ -6862,6 +6862,19 @@ pub struct RemoteCredentialResult {
     pub id: String,
     pub credential: String,
 }
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct SessionRefreshParams {
+    pub identity_token: String,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct IdentityProviderDiscovery {
+    pub issuer: String,
+    pub client_id: String,
+    pub audience: String,
+    pub scopes: Vec<String>,
+}
 pub const MAX_PEERS: usize = 64;
 pub const MAX_ISSUE_COUNTS_PROJECTS: usize = 1024;
 pub const MAX_CONNECTION_CONVERSATION_SUBSCRIPTIONS: usize = 8;

@@ -97,7 +97,11 @@ Nessa conversation, policy, provider, UI, and WebSocket types out of the generic
 library. Expose only the operations the runtime and gateway need.
 
 The first production store is local SQLite under ADR 0005's stage/instance root.
-Only one runtime may own that store at a time. Use memory storage to test replacing
+Only one writer per fence epoch may write that store: the store keeps its
+own fence and refuses a write from an older epoch, so a paused process that
+lost its lease cannot write after its successor took over
+([1705](1705-logical-gateway-per-organization.md)). Locally that writer is
+the one gateway process. Use memory storage to test replacing
 adapters. Other stores, replication, snapshots, history retention rules, raw-input
 capture, and generic decoders wait for a real need. The ACP binding already parses
 its protocol; do not parse its decoded records again.

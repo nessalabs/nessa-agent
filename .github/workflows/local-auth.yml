@@ -208,6 +208,8 @@ jobs:
       - run: cargo clippy -p nessa-mcp --all-targets -- -D warnings
       - run: cargo test -p nessa-images
       - run: cargo clippy -p nessa-images --all-targets -- -D warnings
+      - run: cargo test -p nessa-deployment
+      - run: cargo clippy -p nessa-deployment --all-targets -- -D warnings
       - run: node scripts/check-architecture.mjs
       # The official client and protocol checks do not require the desktop UI's
       # separate repository. Install only their tooling in an isolated harness.
@@ -1209,6 +1211,9 @@ jobs:
         if: ${{ steps.scope.outputs.run != 'false' }}
         working-directory: .nessa-docs
         run: npm ci && npm run build:server
+      - name: Test the state-docs scripts and model copies
+        if: ${{ steps.scope.outputs.run != 'false' }}
+        run: node --test scripts/state-docs/*.test.mjs
       - name: Check every model
         if: ${{ steps.scope.outputs.run != 'false' }}
         env:
