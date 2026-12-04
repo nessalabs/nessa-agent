@@ -43,3 +43,28 @@ test("the template's comments and other sections do not count", () => {
   assert.equal(reviewFailures(ui, elsewhere).length, 2)
   assert.equal(section("no section here"), null)
 })
+
+test("a verdict must be exactly clean, outside fences, under a heading that may say more", () => {
+  assert.deepEqual(
+    reviewFailures(ui, `## Looks like the app (Teams)\n\n${shot}\n**Verdict:** clean`),
+    [],
+  )
+  assert.equal(
+    reviewFailures(ui, body(`${shot}\n**Verdict:** clean-ish, 2 open`)).length,
+    1,
+  )
+  assert.equal(reviewFailures(ui, body(`${shot}\n**Verdict:** clean, 2 open`)).length, 1)
+  const fenced = body("```\n![a](https://example.test/a.png)\n**Verdict:** clean\n```")
+  assert.equal(reviewFailures(ui, fenced).length, 2)
+  assert.equal(reviewFailures(ui, body(`<!-- ${shot}\n**Verdict:** clean`)).length, 2)
+})
+
+test("a UI source that changes nothing seen says so, with why", () => {
+  assert.deepEqual(
+    reviewFailures(ui, body("**Verdict:** no visible change: renames a prop")),
+    [],
+  )
+  assert.equal(reviewFailures(ui, body("**Verdict:** no visible change")).length, 2)
+  assert.deepEqual(reviewFailures(["src/desktop/teams/ui/teams-ui.test.tsx"], ""), [])
+  assert.deepEqual(reviewFailures(["src/ui/button.stories.tsx"], ""), [])
+})

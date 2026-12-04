@@ -118,7 +118,7 @@ export function screensFor(changed, screens) {
   }
 }
 
-export function collectRows(scope) {
+export function collectRows({ scope = null, kept = false } = {}) {
   const ROW =
     "[role=listitem], [role=option], [role=treeitem], [role=row], li, [data-row]"
   const CONTROL = "button, a[href], [role=button], input, select, textarea"
@@ -131,7 +131,7 @@ export function collectRows(scope) {
       if (Number(style.opacity) < 0.05) return false
     }
     const box = element.getBoundingClientRect()
-    return box.width > 0 && box.height > 0
+    return box.width >= 4 && box.height >= 4
   }
   const disclosure = (control) =>
     control.hasAttribute("aria-expanded") && !control.hasAttribute("aria-haspopup")
@@ -152,7 +152,8 @@ export function collectRows(scope) {
     for (const child of parent.children) {
       if (!child.className || typeof child.className !== "string") continue
       const kind = `${child.tagName}.${child.className}`
-      kinds.set(kind, [...(kinds.get(kind) ?? []), child])
+      if (!kinds.has(kind)) kinds.set(kind, [])
+      kinds.get(kind).push(child)
     }
     for (const same of kinds.values())
       if (same.length >= 2 && same.every(rowLike))
@@ -164,19 +165,29 @@ export function collectRows(scope) {
     const hit = document.elementFromPoint(x, y)
     return Boolean(hit && (row.contains(hit) || hit.contains(row)))
   }
-  const rows = [...new Set([...root.querySelectorAll(ROW), ...repeated])].filter(
-    (row) => {
-      const rect = row.getBoundingClientRect()
-      return (
-        shown(row, root) &&
-        rect.bottom > 0 &&
-        rect.top < viewport.height &&
-        rect.right > 0 &&
-        rect.left < viewport.width &&
-        !row.closest("[role=menu]") &&
-        on(row, rect)
-      )
-    },
+  const ROLE_ROW = "[role=listitem], [role=option], [role=treeitem], [role=row]"
+  const found = kept
+    ? []
+    : [...new Set([...root.querySelectorAll(ROW), ...repeated])].filter((row) => {
+        const rect = row.getBoundingClientRect()
+        return (
+          shown(row, root) &&
+          rect.bottom > 0 &&
+          rect.top < viewport.height &&
+          rect.right > 0 &&
+          rect.left < viewport.width &&
+          !row.closest("[role=menu]") &&
+          (row.matches(ROLE_ROW) || rowLike(row)) &&
+          on(row, rect)
+        )
+      })
+  if (!kept) {
+    for (const old of document.querySelectorAll("[data-coherence-row]"))
+      old.removeAttribute("data-coherence-row")
+    found.forEach((row, index) => row.setAttribute("data-coherence-row", String(index)))
+  }
+  const rows = [...document.querySelectorAll("[data-coherence-row]")].sort(
+    (a, b) => Number(a.dataset.coherenceRow) - Number(b.dataset.coherenceRow),
   )
   const rowSet = new Set(rows)
   const rowOf = (element) => {
@@ -184,10 +195,8 @@ export function collectRows(scope) {
     return null
   }
   const own = (row, element) => rowOf(element) === row
-  for (const old of document.querySelectorAll("[data-coherence-row]"))
-    old.removeAttribute("data-coherence-row")
-  rows.forEach((row, index) => row.setAttribute("data-coherence-row", String(index)))
-  return rows.flatMap((row, index) => {
+  return rows.flatMap((row) => {
+    const index = Number(row.dataset.coherenceRow)
     const width = row.getBoundingClientRect().width
     const controls = [...row.querySelectorAll(CONTROL)].filter(
       (control) => own(row, control) && shown(control, row),

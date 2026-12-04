@@ -4,12 +4,16 @@ import { pathToFileURL } from "node:url"
 import { isUiSource } from "./ui-sources.mjs"
 
 export const SECTION = "## Looks like the app"
-const VERDICT = /^\*\*Verdict:\*\*\s*clean\b/im
+const CLEAN = /^\*\*Verdict:\*\*[ \t]*clean[ \t]*(\([^)\n]*\))?[ \t]*$/im
+const UNSEEN = /^\*\*Verdict:\*\*[ \t]*no visible change[ \t]*[:,—-][ \t]*\S.*$/im
 const IMAGE = /!\[[^\]]*\]\([^)]+\)|<img\s[^>]*src=/i
 
 export function section(body) {
-  const text = (body ?? "").replace(/\r\n/g, "\n").replace(/<!--[\s\S]*?-->/g, "")
-  const heading = /^## Looks like the app[ \t]*$/m.exec(text)
+  const text = (body ?? "")
+    .replace(/\r\n/g, "\n")
+    .replace(/<!--[\s\S]*?(-->|$)/g, "")
+    .replace(/^(```|~~~)[\s\S]*?(^\1|(?![\s\S]))/gm, "")
+  const heading = /^## Looks like the app\b.*$/m.exec(text)
   if (!heading) return null
   const rest = text.slice(heading.index + heading[0].length)
   const next = rest.search(/\n## /)
@@ -22,12 +26,13 @@ export function reviewFailures(changed, body) {
   const found = section(body)
   const why = `it changes what a person sees (${ui.slice(0, 3).join(", ")}${ui.length > 3 ? ", …" : ""})`
   if (found === null) return [`the description has no "${SECTION}" section, and ${why}`]
+  if (UNSEEN.test(found)) return []
   return [
     ...(IMAGE.test(found) ? [] : [`"${SECTION}" shows no screenshot, and ${why}`]),
-    ...(VERDICT.test(found)
+    ...(CLEAN.test(found)
       ? []
       : [
-          `"${SECTION}" has no "**Verdict:** clean" line from the visual coherence review, and ${why}`,
+          `"${SECTION}" has no "**Verdict:** clean" line from the visual coherence review (or "**Verdict:** no visible change: <why>"), and ${why}`,
         ]),
   ]
 }

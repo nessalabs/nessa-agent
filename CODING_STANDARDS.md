@@ -270,9 +270,9 @@ like the rest" unless a review is, so a reviewer finds these one screenshot at
 a time, after the person does. This review looks at the screens before they
 are pushed.
 
-Before every push that changes what a person sees (a `.tsx` or `.css` under
-`src/`, a page, or the kit pin; `scripts/visual-review/ui-sources.mjs` owns the
-list), a fresh subagent runs it: `.claude/agents/visual-coherence-review.md`
+Before every push that changes a file
+[`scripts/visual-review/ui-sources.mjs`](scripts/visual-review/ui-sources.mjs)
+counts as UI, a fresh subagent runs it: `.claude/agents/visual-coherence-review.md`
 for Claude Code, the same brief for any other agent. Give it the base and
 head, what the change is for, the agreed mock if there is one, and this
 section, but not your view of how it looks.
@@ -311,9 +311,10 @@ section, but not your view of how it looks.
 
 The result is the pull request's **Looks like the app** section: each changed
 screen beside the screen or mock it matches, the review's table, and the line
-`**Verdict:** clean`. The `Visual coherence review` workflow fails a pull
-request that changes UI sources without that section, a screenshot and that
-line. When a person or a later review still finds a visual inconsistency, the
+`**Verdict:** clean`. A change to such a file that alters nothing on screen
+(a renamed prop) says `**Verdict:** no visible change:` and why, instead. The
+`Visual coherence review` workflow fails a pull request that changes UI
+sources without one of the two, and without a screenshot for the first. When a person or a later review still finds a visual inconsistency, the
 fix adds a probe to `verification/desktop/scripts/lib/coherence.mjs` or a
 screen to `coherence-screens.mjs` in the same change, so the next branch meets
 the check before the person.

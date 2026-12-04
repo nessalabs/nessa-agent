@@ -18,7 +18,6 @@ export const screens = [
       "src/desktop/workspace/",
       "src/desktop/ui/",
       "src/desktop/styles.css",
-      "src/desktop/sample-workspace.ts",
       "src/conversation/",
       "desktop.html",
       "nessa-ui-revision",

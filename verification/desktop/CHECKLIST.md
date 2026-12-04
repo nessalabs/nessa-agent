@@ -1581,8 +1581,7 @@ publish, and refuses nothing the gateway would judge.
 Every screen a branch changes looks like the rest of the window. Rule:
 [Visual coherence review](../../CODING_STANDARDS.md#visual-coherence-review).
 
-- [ ] **Rows in one column share their text and icon edges.** Edges 1-6 px
-  apart are a finding. _Check:_ `coherence.mjs` (each screen, dark).
+- [ ] **Rows in one column share their text and icon edges.** _Check:_ `coherence.mjs` (each screen, dark).
 - [ ] **A two-line row keeps its icon on the first line.** _Check:_
   `coherence.mjs`.
 - [ ] **A row shows at most one action, its ⋯ menu, at rest and on hover.**

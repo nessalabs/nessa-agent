@@ -48,8 +48,9 @@ change touches no state at all.
 For a change to what a person sees: each changed screen beside the existing
 screen or mock it should match, then the visual coherence review's findings
 table and its last line, "**Verdict:** clean". This is the result of the
-visual coherence review run before the push. "None" when nothing a person
-sees changes.
+visual coherence review run before the push. When a view or style file
+changes but nothing on screen does, write "**Verdict:** no visible change:"
+and why. "None" when no view or style file changes.
 -->
 
 ## How we checked it
