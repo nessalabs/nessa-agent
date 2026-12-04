@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs"
 import { describe, expect, it } from "vitest"
 import {
   HostedSignIn,
@@ -167,23 +168,33 @@ describe("hosted sign-in", () => {
     expect(await ended.tokens()).toBeUndefined()
   })
 
-  it("forgets the sign-in only on the provider's invalid_grant", async () => {
-    for (const [status, body, code] of [
-      [429, { error: "rate_limited" }, "provider_unreachable"],
-      [503, {}, "provider_unreachable"],
-      [400, { error: "invalid_request" }, "provider_mismatch"],
-      [401, { error: "invalid_client" }, "provider_mismatch"],
-      [200, { access_token: jwt(9_000) }, "provider_mismatch"],
-      [200, { id_token: "not-a-jwt" }, "provider_mismatch"],
-      [200, { id_token: "a.%%%.b" }, "provider_mismatch"],
-    ] as const) {
+  it("makes of every provider answer in the shared table what the table says", async () => {
+    const table = JSON.parse(
+      readFileSync(
+        new URL(
+          "../../../../protocol/fixtures/hosted-token-answers.json",
+          import.meta.url,
+        ),
+        "utf8",
+      ),
+    ) as {
+      answers: Array<{ name: string; status: number; body: unknown; outcome: string }>
+    }
+    const codes: Record<string, string> = {
+      refused: "refused",
+      unreachable: "provider_unreachable",
+      mismatch: "provider_mismatch",
+    }
+    for (const { name, status, body, outcome } of table.answers) {
       const { fetcher } = provider({ refreshAnswer: { status, body } })
       const signIn = (await HostedSignIn.forGateway(GATEWAY, { fetch: fetcher, now }))!
       const held = { token: jwt(100), refreshToken: "r", expiresAt: 100 }
       await signIn.hold(held)
       clock = 90_000
-      await expect(signIn.refresh()).rejects.toMatchObject({ code })
-      expect(await signIn.tokens()).toEqual(held)
+      await expect(signIn.refresh(), name).rejects.toMatchObject({ code: codes[outcome] })
+      expect(await signIn.tokens(), name).toEqual(
+        outcome === "refused" ? undefined : held,
+      )
       await signIn.signOut()
       clock = 0
     }

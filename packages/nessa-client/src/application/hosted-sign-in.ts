@@ -388,7 +388,11 @@ export class HostedSignIn {
         "the identity provider could not be reached",
       )
     }
-    const body = (await answer.json().catch(() => ({}))) as Record<string, unknown>
+    const parsed: unknown = await answer.json().catch(() => undefined)
+    const body =
+      typeof parsed === "object" && parsed !== null
+        ? (parsed as Record<string, unknown>)
+        : {}
     if (!answer.ok && body.error === "invalid_grant")
       throw new HostedSignInError("refused", "the identity provider refused the sign-in")
     if (answer.status === 429 || answer.status >= 500)

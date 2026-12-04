@@ -31,7 +31,9 @@ model:
     Write: "That process writes the answer (or forgets the sign-in on a refusal) and
       lets go of the tokens."
     SignIn: "The person signs in again; the provider issues a new refresh token and
-      it is stored."
+      it is stored. On the desktop this re-pairs the gateway: a new registry
+      entry replaces the old one."
+    Rebind: "A connection reconnects and now belongs to the current gateway entry."
     SignOut: "The person signs out; the stored tokens are forgotten."
     Begin: "The desktop starts a sign-in attempt; its code exchange goes out."
     Cancel: "The person cancels the current attempt."
@@ -39,10 +41,10 @@ model:
       only if it is still the current one."
 modelCheck:
   checker: tlc-1.7.4
-  date: 2026-12-04T16:11:02.352Z
+  date: 2026-12-04T18:20:40.151Z
   config: tla/services/auth/HostedTokenHolder.cfg
-  modelDigest: 098350bd1abc4264bb7d6cc624b5bb299a7bb5f5a29f44b928a551471fb3a613
-  states: 1925
+  modelDigest: 9be87ca0c8662a35030d28541449da67c73b1a4c8dce4ebeb3f327beedeea510
+  states: 1950
   held:
     - TypeOK
     - SignOutSticks
@@ -103,4 +105,4 @@ A desktop sign-in awaits several things in turn: a return address, the authoriza
 | `SignInKept` | while signed in and no refresh is out, the stored refresh token is one the provider still accepts, even after the provider was busy |
 | `NoAddAfterCancel` | a cancelled attempt never adds its gateway |
 
-Negative controls (`scripts/state-docs/probes/hosted-token-holder.mjs`): letting go of the tokens between the read and the write, even with a compare on the write, loses the sign-in (`SignInKept`); with neither a holder nor a compare a refresh undoes a sign-out (`SignOutSticks`); a refresh that forgets the sign-in when the provider is only busy loses it (`SignInKept`); a sign-out that does not take the tokens is undone by the refresh that holds them (`SignOutSticks`); an attempt that does not check it is current after the exchange adds a cancelled gateway (`NoAddAfterCancel`). A bounded abstraction; it does not check the code.
+Negative controls (`scripts/state-docs/probes/hosted-token-holder.mjs`): letting go of the tokens between the read and the write, even with a compare on the write, loses the sign-in (`SignInKept`); with neither a holder nor a compare a refresh undoes a sign-out (`SignOutSticks`); a refresh that forgets the sign-in when the provider is only busy loses it (`SignInKept`); a sign-out that does not take the tokens is undone by the refresh that holds them (`SignOutSticks`); a connection of a replaced gateway entry that still reads the tokens spends the new entry's refresh token and loses its sign-in (`SignInKept`); an attempt that does not check it is current after the exchange adds a cancelled gateway (`NoAddAfterCancel`). A bounded abstraction; it does not check the code.

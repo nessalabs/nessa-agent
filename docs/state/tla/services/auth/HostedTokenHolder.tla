@@ -20,6 +20,10 @@
 \*                and what the provider answered (-1 = refused: the grant
 \*                is dead). Busy is a rate limit or an outage: it says
 \*                nothing about the grant and ends the refresh unwritten.
+\*   entry        the desktop's registry entry for the gateway: a sign-in
+\*                (re-pair) replaces it with a new one.
+\*   bound        each process's connection: the entry it belongs to. A
+\*                reconnect binds it to the current one.
 \*   attempt, current, waiting, added
 \*                the desktop: how many attempts began, the one still current
 \*                (0 = none: cancelled or finished), the attempts whose code
@@ -42,11 +46,12 @@ PersonHolds == TRUE     \* a sign-in or sign-out holds the tokens to write them
 CompareOnWrite == FALSE \* a write lands only over what its writer read
 AttemptChecked == TRUE  \* every await in an attempt checks it is still current
 ForgetOnlyDeadGrant == TRUE \* only the provider's "this grant is dead" forgets the sign-in
+EntryFenced == TRUE     \* a connection reads the tokens only while its gateway entry is current
 
 VARIABLES store, holder, valid, next, pc, seen, got, starts,
-          attempt, current, waiting, added, out, cancelled
+          attempt, current, waiting, added, out, cancelled, entry, bound
 vars == <<store, holder, valid, next, pc, seen, got, starts,
-          attempt, current, waiting, added, out, cancelled>>
+          attempt, current, waiting, added, out, cancelled, entry, bound>>
 
 Witness == TRUE         \* replaced by a reachability claim in controls
 ControlScope == TRUE    \* narrows a control's state space
@@ -66,6 +71,8 @@ Init ==
   /\ added = {}
   /\ out = FALSE
   /\ cancelled = {}
+  /\ entry = 1
+  /\ bound = [p \in Procs |-> 1]
 
 Free(who) == holder = "none" \/ holder = who
 
@@ -73,12 +80,13 @@ Read(p) ==
   /\ pc[p] = "idle"
   /\ starts[p] < MaxRefreshes
   /\ store # 0
+  /\ ~EntryFenced \/ bound[p] = entry
   /\ ~SingleFlight \/ holder = "none"
   /\ holder' = IF SingleFlight THEN p ELSE holder
   /\ seen' = [seen EXCEPT ![p] = store]
   /\ pc' = [pc EXCEPT ![p] = "read"]
   /\ starts' = [starts EXCEPT ![p] = @ + 1]
-  /\ UNCHANGED <<store, valid, next, got, attempt, current, waiting, added, out, cancelled>>
+  /\ UNCHANGED <<store, valid, next, got, attempt, current, waiting, added, out, cancelled, entry, bound>>
 
 Exchange(p) ==
   /\ pc[p] = "read"
@@ -88,9 +96,9 @@ Exchange(p) ==
             /\ got' = [got EXCEPT ![p] = next]
             /\ next' = next + 1
        ELSE /\ got' = [got EXCEPT ![p] = -1]
-            /\ UNCHANGED <<valid, next>>
+            /\ UNCHANGED <<valid, next, entry, bound>>
   /\ pc' = [pc EXCEPT ![p] = "answered"]
-  /\ UNCHANGED <<store, holder, seen, starts, attempt, current, waiting, added, out, cancelled>>
+  /\ UNCHANGED <<store, holder, seen, starts, attempt, current, waiting, added, out, cancelled, entry, bound>>
 
 Busy(p) ==
   /\ p = "a"
@@ -98,15 +106,16 @@ Busy(p) ==
   /\ store' = IF ForgetOnlyDeadGrant THEN store ELSE 0
   /\ holder' = IF holder = p THEN "none" ELSE holder
   /\ pc' = [pc EXCEPT ![p] = "idle"]
-  /\ UNCHANGED <<valid, next, seen, got, starts, attempt, current, waiting, added, out, cancelled>>
+  /\ UNCHANGED <<valid, next, seen, got, starts, attempt, current, waiting, added, out, cancelled, entry, bound>>
 
 Write(p) ==
   /\ pc[p] = "answered"
-  /\ store' = IF CompareOnWrite /\ store # seen[p] THEN store
+  /\ store' = IF bound[p] # entry THEN store
+              ELSE IF CompareOnWrite /\ store # seen[p] THEN store
               ELSE IF got[p] = -1 THEN 0 ELSE got[p]
   /\ holder' = IF holder = p THEN "none" ELSE holder
   /\ pc' = [pc EXCEPT ![p] = "idle"]
-  /\ UNCHANGED <<valid, next, seen, got, starts, attempt, current, waiting, added, out, cancelled>>
+  /\ UNCHANGED <<valid, next, seen, got, starts, attempt, current, waiting, added, out, cancelled, entry, bound>>
 
 SignIn ==
   /\ next <= MaxTokens
@@ -115,37 +124,46 @@ SignIn ==
   /\ store' = next
   /\ next' = next + 1
   /\ out' = FALSE
-  /\ UNCHANGED <<holder, pc, seen, got, starts, attempt, current, waiting, added, cancelled>>
+  /\ entry' = entry + 1
+  /\ UNCHANGED <<holder, pc, seen, got, starts, attempt, current, waiting, added, cancelled, bound>>
 
 SignOut ==
   /\ ~out
   /\ ~PersonHolds \/ holder = "none"
   /\ store' = 0
   /\ out' = TRUE
-  /\ UNCHANGED <<holder, valid, next, pc, seen, got, starts, attempt, current, waiting, added, cancelled>>
+  /\ UNCHANGED <<holder, valid, next, pc, seen, got, starts, attempt, current, waiting, added, cancelled, entry, bound>>
+
+Rebind(p) ==
+  /\ p = "a"
+  /\ pc[p] = "idle"
+  /\ bound[p] # entry
+  /\ bound' = [bound EXCEPT ![p] = entry]
+  /\ UNCHANGED <<store, holder, valid, next, pc, seen, got, starts,
+                 attempt, current, waiting, added, out, cancelled, entry>>
 
 Begin ==
   /\ attempt < MaxAttempts
   /\ attempt' = attempt + 1
   /\ current' = attempt + 1
   /\ waiting' = waiting \cup {attempt + 1}
-  /\ UNCHANGED <<store, holder, valid, next, pc, seen, got, starts, added, out, cancelled>>
+  /\ UNCHANGED <<store, holder, valid, next, pc, seen, got, starts, added, out, cancelled, entry, bound>>
 
 Cancel ==
   /\ current # 0
   /\ cancelled' = cancelled \cup {current}
   /\ current' = 0
-  /\ UNCHANGED <<store, holder, valid, next, pc, seen, got, starts, attempt, waiting, added, out>>
+  /\ UNCHANGED <<store, holder, valid, next, pc, seen, got, starts, attempt, waiting, added, out, entry, bound>>
 
 Exchanged(w) ==
   /\ w \in waiting
   /\ added' = IF AttemptChecked /\ w # current THEN added ELSE added \cup {w}
   /\ current' = IF current = w THEN 0 ELSE current
   /\ waiting' = waiting \ {w}
-  /\ UNCHANGED <<store, holder, valid, next, pc, seen, got, starts, attempt, out, cancelled>>
+  /\ UNCHANGED <<store, holder, valid, next, pc, seen, got, starts, attempt, out, cancelled, entry, bound>>
 
 Next ==
-  \/ \E p \in Procs : Read(p) \/ Exchange(p) \/ Busy(p) \/ Write(p)
+  \/ \E p \in Procs : Read(p) \/ Exchange(p) \/ Busy(p) \/ Write(p) \/ Rebind(p)
   \/ SignIn \/ SignOut
   \/ Begin \/ Cancel \/ \E w \in 1..MaxAttempts : Exchanged(w)
 
@@ -163,6 +181,8 @@ TypeOK ==
   /\ current \in 0..MaxAttempts
   /\ waiting \subseteq 1..MaxAttempts
   /\ added \subseteq 1..MaxAttempts
+  /\ entry \in 1..MaxTokens
+  /\ bound \in [Procs -> 1..MaxTokens]
 
 \* A sign-out stays: no refresh that was out writes tokens back.
 SignOutSticks == out => store = 0

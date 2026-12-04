@@ -51,6 +51,13 @@ export const probes = [
   },
   {
     document: "auth-hosted-token-holder",
+    name: "A connection of a replaced gateway entry reads the new entry's tokens",
+    expectedRules: ["SignInKept"],
+    mutate: (spec) =>
+      scoped(spec, "\nEntryFenced == TRUE", "\nEntryFenced == FALSE", refreshOnly),
+  },
+  {
+    document: "auth-hosted-token-holder",
     name: "An attempt adds the gateway without checking it is still current",
     expectedRules: ["NoAddAfterCancel"],
     mutate: (spec) =>

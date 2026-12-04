@@ -249,14 +249,30 @@ answers, with a path for every claim:
    and prefer one type the compiler makes every site handle.
 5. **Does every list it answers or reads say whether it is whole?** A summary
    or count is made from the whole source, never from the part that fit.
-6. **What fails if a second owner appears tomorrow?** For each owner the diff
+6. **When each await in the diff resumes, is it still acting for the owner
+   it started for?** A request, a connection, a sign-in attempt, a registry
+   entry, a lock holder: name the exact owner each continuation was started
+   for (its attempt, its entry, its `state`, its lock) and show where it
+   checks that owner before it reads or writes anything shared. A match on a
+   coarser key (the gateway id, an origin, a shared channel) is not that
+   check. Every owner that can be replaced while the await is out is a
+   variable in the state model, with a negative control for the unchecked
+   resume.
+7. **Does every answer from outside mean one thing everywhere?** For each
+   external answer the diff interprets (a provider's status and body, a
+   token's claims, a file another program wrote), the meanings live in one
+   table, and every reader in every language is tested against that table,
+   including the answers that are not success. A key repeated in a
+   policy-bearing object is refused, never resolved by whichever copy the
+   decoder kept.
+8. **What fails if a second owner appears tomorrow?** For each owner the diff
    relies on or creates: a row in `scripts/architecture/stream-owners.mjs`, an
    `x-whole` cap, a type, or a test. Where nothing can, say why.
 
 The result is the pull request's **Who owns what** table: each fact, its owner,
 and whether the change used it, extended it, or is the new owner and why. A
 push waits until the review reports no second owner. When the external review
-then finds one, the fix adds the check from question 6 in the same change, so
+then finds one, the fix adds the check from question 8 in the same change, so
 the next agent meets the check before the reviewer.
 
 ### The review loop
