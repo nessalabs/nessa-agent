@@ -81,7 +81,7 @@ export function hostedGateway(idp, gateway, instance) {
      */
     async signIn(user, { url = gateway.url } = {}) {
       const { HostedSignIn } = await nessaClient()
-      const signIn = await HostedSignIn.forGateway(url)
+      const signIn = await HostedSignIn.forGateway(url, { now: () => Date.now() })
       if (!signIn) throw new Error("the gateway does not describe a hosted sign-in")
       const redirect = "http://127.0.0.1:9/callback"
       const pending = await signIn.begin(redirect)
@@ -101,7 +101,7 @@ export function hostedGateway(idp, gateway, instance) {
      */
     async resume(user, tokens, { url = gateway.url } = {}) {
       const { HostedSignIn } = await nessaClient()
-      const signIn = await HostedSignIn.forGateway(url)
+      const signIn = await HostedSignIn.forGateway(url, { now: () => Date.now() })
       if (!signIn) throw new Error("the gateway does not describe a hosted sign-in")
       await signIn.hold(tokens)
       return connect(user, signIn, url)

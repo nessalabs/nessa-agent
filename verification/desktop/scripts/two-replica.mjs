@@ -42,7 +42,6 @@ if (!values.postgres) {
   writeFileSync(scenario, JSON.stringify(stressScenario({ agent: values.agent })))
   const chosen = values.only ? values.only.split(",") : Object.keys(STEPS)
   let pair = null
-  // A hosted organization's provider, when a step signs people in with it.
   const idp = chosen.includes("hostedFailover") ? await startFakeOidc({ ttl: 30 }) : null
   try {
     pair = await startReplicaPair({

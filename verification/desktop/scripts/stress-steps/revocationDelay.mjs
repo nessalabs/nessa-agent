@@ -33,7 +33,9 @@ export default async function revocationDelayStep(run, step, failures) {
   const { idp } = hosted
   const measured = {}
   try {
-    const people = ["removed", "resynced", "expiring", "kept"].map((each) => `user_${each}`)
+    const people = ["removed", "resynced", "expiring", "kept"].map(
+      (each) => `user_${each}`,
+    )
     const burst = Array.from({ length: BURST }, (_, at) => `user_burst_${at}`)
     for (const user of [...people, ...burst]) idp.member(user)
     if (!(await hosted.applied()))
@@ -83,7 +85,12 @@ export default async function revocationDelayStep(run, step, failures) {
 
     // Token path: nobody refreshes, so the session ends with the token.
     const expiresAt = (await expiring.signIn.tokens()).expiresAt * 1000
-    if (!(await hosted.closed(expiring, Math.max(0, expiresAt - Date.now()) + TOKEN_BOUND_MS * 3)))
+    if (
+      !(await hosted.closed(
+        expiring,
+        Math.max(0, expiresAt - Date.now()) + TOKEN_BOUND_MS * 3,
+      ))
+    )
       failures.push("a session nobody refreshed outlived its token")
     measured.tokenPathMs = (expiring.closedAt ?? Date.now()) - expiresAt
     if (measured.tokenPathMs > TOKEN_BOUND_MS || measured.tokenPathMs < -1_000)
@@ -95,7 +102,9 @@ export default async function revocationDelayStep(run, step, failures) {
     const firstEnd = expiresAt
     await sleep(Math.max(0, firstEnd + TOKEN_BOUND_MS - Date.now()))
     if (kept.closedAt !== undefined)
-      failures.push(`a session kept fresh closed (${kept.closedBy}) at its first token's expiry`)
+      failures.push(
+        `a session kept fresh closed (${kept.closedBy}) at its first token's expiry`,
+      )
     stopFresh()
     log(
       `revocation delay: event ${measured.eventPathMs} ms, resync ${measured.resyncPathMs} ms, token ${measured.tokenPathMs} ms after expiry`,
@@ -103,7 +112,11 @@ export default async function revocationDelayStep(run, step, failures) {
     if (run.evidence)
       writeFileSync(
         join(run.evidence, `revocation-delay-r${step.index ?? 0}.json`),
-        JSON.stringify({ ttlSeconds: TTL, burst: BURST, ...measured, asked: idp.asked }, null, 2),
+        JSON.stringify(
+          { ttlSeconds: TTL, burst: BURST, ...measured, asked: idp.asked },
+          null,
+          2,
+        ),
       )
   } finally {
     await hosted.close()

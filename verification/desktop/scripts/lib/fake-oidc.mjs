@@ -43,7 +43,12 @@ const base64url = (bytes) => Buffer.from(bytes).toString("base64url")
  */
 export async function startFakeOidc({ ttl = 300, pageSize = 100 } = {}) {
   const { privateKey, publicKey } = generateKeyPairSync("ec", { namedCurve: "P-256" })
-  const jwk = { ...publicKey.export({ format: "jwk" }), kid: KID, alg: "ES256", use: "sig" }
+  const jwk = {
+    ...publicKey.export({ format: "jwk" }),
+    kid: KID,
+    alg: "ES256",
+    use: "sig",
+  }
   /** Membership events, oldest first: `{id, event, data, created_at}`. */
   const events = []
   /** `user -> membership`, as the provider holds it now. */
@@ -159,7 +164,11 @@ export async function startFakeOidc({ ttl = 300, pageSize = 100 } = {}) {
           codes.delete(form.get("code"))
           const verifier = form.get("code_verifier") ?? ""
           const challenge = base64url(createHash("sha256").update(verifier).digest())
-          if (!held || held.challenge !== challenge || held.redirect !== form.get("redirect_uri"))
+          if (
+            !held ||
+            held.challenge !== challenge ||
+            held.redirect !== form.get("redirect_uri")
+          )
             return json(response, 400, { error: "invalid_grant" })
           return json(response, 200, tokens(held.user))
         }
@@ -202,7 +211,9 @@ export async function startFakeOidc({ ttl = 300, pageSize = 100 } = {}) {
       if (url.pathname === "/user_management/organization_memberships") {
         if (!keyed) return json(response, 401, { message: "Unauthorized" })
         asked.memberships += 1
-        const active = [...memberships.values()].filter((each) => each.status === "active")
+        const active = [...memberships.values()].filter(
+          (each) => each.status === "active",
+        )
         const after = url.searchParams.get("after")
         const from = after ? active.findIndex((each) => each.id === after) + 1 : 0
         const data = active.slice(from, from + pageSize)

@@ -7,6 +7,8 @@ import {
 } from "./hosted-sign-in.js"
 
 const GATEWAY = "http://127.0.0.1:7777"
+let clock = 0
+const now = () => clock
 const ISSUER = "https://auth.example.test"
 
 function jwt(exp: number): string {
@@ -22,7 +24,10 @@ function provider(options: { refusesRefresh?: boolean; discovery?: number } = {}
   const fetcher = async (url: string, init?: RequestInit) => {
     calls.push({ url, init })
     const json = (status: number, body: unknown) =>
-      new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } })
+      new Response(JSON.stringify(body), {
+        status,
+        headers: { "content-type": "application/json" },
+      })
     if (url === `${GATEWAY}/.well-known/nessa-identity`) {
       if (options.discovery) return json(options.discovery, {})
       return json(200, {
@@ -58,13 +63,16 @@ describe("hosted sign-in", () => {
   it("is absent for a gateway that is not hosted", async () => {
     const { fetcher } = provider({ discovery: 404 })
     expect(await discoverHostedSignIn(GATEWAY, fetcher)).toBeUndefined()
-    expect(await HostedSignIn.forGateway(GATEWAY, { fetch: fetcher })).toBeUndefined()
+    expect(
+      await HostedSignIn.forGateway(GATEWAY, { fetch: fetcher, now }),
+    ).toBeUndefined()
   })
 
   it("signs in with PKCE and the provider's extra parameters, and checks state", async () => {
     const { calls, fetcher } = provider()
     const signIn = (await HostedSignIn.forGateway(`ws://127.0.0.1:7777/session`, {
       fetch: fetcher,
+      now,
     }))!
     const pending = await signIn.begin("http://127.0.0.1:9999/callback")
     const url = new URL(pending.url)
@@ -91,7 +99,7 @@ describe("hosted sign-in", () => {
       url.endsWith("/openid-configuration")
         ? new Response(JSON.stringify({ issuer: "https://evil.test" }), { status: 200 })
         : fetcher(url, init)
-    const signIn = (await HostedSignIn.forGateway(GATEWAY, { fetch: lying }))!
+    const signIn = (await HostedSignIn.forGateway(GATEWAY, { fetch: lying, now }))!
     await expect(signIn.begin("http://127.0.0.1:1/cb")).rejects.toMatchObject({
       code: "provider_mismatch",
     })
@@ -99,11 +107,16 @@ describe("hosted sign-in", () => {
 
   it("hands its token only to a connection to its own gateway", async () => {
     const { fetcher } = provider()
-    const signIn = (await HostedSignIn.forGateway(GATEWAY, { fetch: fetcher }))!
-    await signIn.hold({ idToken: jwt(Date.now() / 1000 + 600), expiresAt: Date.now() / 1000 + 600 })
+    const signIn = (await HostedSignIn.forGateway(GATEWAY, { fetch: fetcher, now }))!
+    await signIn.hold({
+      idToken: jwt(600),
+      expiresAt: 600,
+    })
     const source = signIn.credentialSource()
     const context = { clientId: "c", stage: "ci" as const }
-    expect(await source.load({ ...context, url: "ws://127.0.0.1:7777/session" })).toContain(".")
+    expect(
+      await source.load({ ...context, url: "ws://127.0.0.1:7777/session" }),
+    ).toContain(".")
     await expect(
       source.load({ ...context, url: "ws://127.0.0.1:8888/session" }),
     ).rejects.toThrow(/another gateway/)
@@ -112,31 +125,37 @@ describe("hosted sign-in", () => {
 
   it("refreshes once for callers that ask together, and forgets a refused sign-in", async () => {
     const { calls, fetcher } = provider()
-    const signIn = (await HostedSignIn.forGateway(GATEWAY, { fetch: fetcher }))!
+    const signIn = (await HostedSignIn.forGateway(GATEWAY, { fetch: fetcher, now }))!
     await signIn.hold({ idToken: jwt(100), refreshToken: "refresh_0", expiresAt: 100 })
-    const [a, b] = await Promise.all([signIn.idToken(90), signIn.idToken(90)])
+    clock = 90_000
+    const [a, b] = await Promise.all([signIn.idToken(), signIn.idToken()])
     expect(a).toBe(b)
     expect(calls.filter((each) => each.url === `${ISSUER}/token`)).toHaveLength(1)
     // A token far from expiry is used as it is.
-    expect(await signIn.idToken(0)).toBe(a)
+    clock = 0
+    expect(await signIn.idToken()).toBe(a)
 
     const refused = provider({ refusesRefresh: true })
-    const ended = (await HostedSignIn.forGateway(GATEWAY, { fetch: refused.fetcher }))!
+    const ended = (await HostedSignIn.forGateway(GATEWAY, {
+      fetch: refused.fetcher,
+      now,
+    }))!
     await ended.hold({ idToken: jwt(100), refreshToken: "r", expiresAt: 100 })
-    await expect(ended.idToken(90)).rejects.toBeInstanceOf(HostedSignInError)
+    clock = 90_000
+    await expect(ended.idToken()).rejects.toBeInstanceOf(HostedSignInError)
     expect(await ended.tokens()).toBeUndefined()
   })
 
   it("keeps a session fresh: refresh at the provider, then session.refresh", async () => {
     const { fetcher } = provider()
-    const signIn = (await HostedSignIn.forGateway(GATEWAY, { fetch: fetcher }))!
+    const signIn = (await HostedSignIn.forGateway(GATEWAY, { fetch: fetcher, now }))!
     await signIn.hold({ idToken: jwt(1_000), refreshToken: "r", expiresAt: 1_000 })
     const timers: Array<{ ms: number; run: () => void }> = []
     const sent: string[] = []
+    clock = 900_000
     const stop = signIn.keepFresh(
       { refresh: async (token) => void sent.push(token) },
       {
-        now: () => 900_000,
         setTimer: (ms, run) => {
           timers.push({ ms, run })
           return () => {}

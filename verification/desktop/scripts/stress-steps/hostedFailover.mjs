@@ -56,24 +56,37 @@ export default async function hostedFailoverStep(pair, step, failures) {
       again = await onNext.resume(stays, tokens).catch(() => undefined)
       return again
     }, 30_000)
-    if (!again) failures.push("hostedFailover: a signed-in person could not sign in on the new leader")
+    if (!again)
+      failures.push(
+        "hostedFailover: a signed-in person could not sign in on the new leader",
+      )
     else {
       if (again.client.productSession.principalId !== principal)
-        failures.push("hostedFailover: the new leader made another Nessa person for the same provider user")
+        failures.push(
+          "hostedFailover: the new leader made another Nessa person for the same provider user",
+        )
       const fresh = await again.signIn.refresh()
-      const renewed = await again.client.auth.refresh(fresh.idToken).catch((error) => error)
+      const renewed = await again.client.auth
+        .refresh(fresh.idToken)
+        .catch((error) => error)
       if (renewed?.expiresAt !== fresh.expiresAt)
-        failures.push(`hostedFailover: session.refresh on the new leader answered ${renewed?.code ?? renewed?.expiresAt}`)
+        failures.push(
+          `hostedFailover: session.refresh on the new leader answered ${renewed?.code ?? renewed?.expiresAt}`,
+        )
     }
     const refused = await onNext.resume(leaves, goneTokens).then(
       (session) => (session.client.close(), "admitted"),
       () => "refused",
     )
     if (refused !== "refused")
-      failures.push("hostedFailover: a person removed during the failover signed in on the new leader")
+      failures.push(
+        "hostedFailover: a person removed during the failover signed in on the new leader",
+      )
     const added = await onNext.signIn(joins).catch((error) => error)
     if (!added?.client)
-      failures.push(`hostedFailover: a person added during the failover could not sign in: ${added?.message}`)
+      failures.push(
+        `hostedFailover: a person added during the failover could not sign in: ${added?.message}`,
+      )
   } finally {
     await onNext.closeClients()
     await pair.start(leader.slot)

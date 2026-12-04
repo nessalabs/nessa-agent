@@ -238,7 +238,10 @@ export {
   type HostedTokenStore,
   type PendingHostedSignIn,
 } from "./application/hosted-sign-in.js"
-export type { IdentityProviderDiscovery, AuthorizeParameter } from "./generated/product.js"
+export type {
+  IdentityProviderDiscovery,
+  AuthorizeParameter,
+} from "./generated/product.js"
 
 export type {
   ConversationApi,

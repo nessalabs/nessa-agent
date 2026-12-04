@@ -46,10 +46,13 @@ export default async function hostedSignInStep(run, step, failures) {
       discovery?.clientId !== FAKE_OIDC_CLIENT ||
       !discovery?.scopes?.includes("openid") ||
       !discovery?.authorizeParameters?.some(
-        (each) => each.name === "organization_id" && each.value === FAKE_OIDC_ORGANIZATION,
+        (each) =>
+          each.name === "organization_id" && each.value === FAKE_OIDC_ORGANIZATION,
       )
     )
-      failures.push(`the hosted gateway describes its sign-in as ${JSON.stringify(discovery)}`)
+      failures.push(
+        `the hosted gateway describes its sign-in as ${JSON.stringify(discovery)}`,
+      )
     if (described.headers.get("cache-control") !== "no-store")
       failures.push("the hosted gateway's sign-in description is cached")
     // The window's own gateway is not hosted: it describes nothing.
@@ -91,12 +94,17 @@ export default async function hostedSignInStep(run, step, failures) {
       () => "accepted",
       (error) => error.code ?? error.message,
     )
-    if (refused === "accepted") failures.push("session.refresh took another person's token")
+    if (refused === "accepted")
+      failures.push("session.refresh took another person's token")
 
     // The token is for this gateway only.
     const source = member.signIn.credentialSource()
     const elsewhere = await source
-      .load({ clientId: "x", stage: "ci", url: run.stack.gateway.url.replace(/^http/, "ws") })
+      .load({
+        clientId: "x",
+        stage: "ci",
+        url: run.stack.gateway.url.replace(/^http/, "ws"),
+      })
       .then(
         () => "handed",
         () => "refused",
