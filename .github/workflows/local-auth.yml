@@ -1194,14 +1194,38 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           EVENT: ${{ github.event_name }}
           NUMBER: ${{ github.event.pull_request.number }}
+          BEFORE: ${{ github.event.before }}
+        # A push to main runs these on the pull request's rule: only when the
+        # commits it pushed touch a state page or the model scripts. Each push
+        # decides for its own commits, so a newer push never covers for an
+        # older one. Each run holds a runner 25 to 35 minutes.
         run: |
           set -euo pipefail
-          if [ "$EVENT" != pull_request ]; then
-            echo "run=true" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
-          gh api --paginate "repos/${GITHUB_REPOSITORY}/pulls/${NUMBER}/files" \
-            --jq '.[] | .filename, (.previous_filename // empty)' > changed.txt
+          case "$EVENT" in
+            pull_request)
+              gh api --paginate "repos/${GITHUB_REPOSITORY}/pulls/${NUMBER}/files" \
+                --jq '.[] | .filename, (.previous_filename // empty)' > changed.txt
+              ;;
+            push)
+              if [ -z "${BEFORE//0/}" ]; then
+                echo "run=true" >> "$GITHUB_OUTPUT"
+                exit 0
+              fi
+              # The compare endpoint lists at most 300 files, so a list that
+              # long may be missing a model and runs them all.
+              if ! gh api "repos/${GITHUB_REPOSITORY}/compare/${BEFORE}...${GITHUB_SHA}" > compare.json ||
+                [ "$(jq '.files | length' compare.json)" -ge 300 ]; then
+                echo "Could not list every pushed file; checking every model."
+                echo "run=true" >> "$GITHUB_OUTPUT"
+                exit 0
+              fi
+              jq -r '.files[] | .filename, (.previous_filename // empty)' compare.json > changed.txt
+              ;;
+            *)
+              echo "run=true" >> "$GITHUB_OUTPUT"
+              exit 0
+              ;;
+          esac
           if grep -qE '^(docs/state/|scripts/state-docs/)' changed.txt; then
             echo "run=true" >> "$GITHUB_OUTPUT"
           else

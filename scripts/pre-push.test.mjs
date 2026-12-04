@@ -183,6 +183,7 @@ test("git push runs the checked-in hook: a failing check or a dirty checkout is 
     "pre-push.mjs",
     "pre-push-reaper.py",
     "check-changed.mjs",
+    "push-plan.mjs",
     "check-frontend-inputs.mjs",
     "documentation-only.mjs",
     "product-protocol/outputs.mjs",
@@ -196,13 +197,11 @@ test("git push runs the checked-in hook: a failing check or a dirty checkout is 
   // One check in the chain, which fails while `fail` exists.
   const scripts = {
     check: "pnpm frontend:check",
+    "frontend:check": 'node -e "process.exit(9)"',
+    "push:files": 'node -e ""',
     "frontend:changed":
       "node -e \"process.exit(require('fs').existsSync('src/fail') ? 3 : process.env.GIT_DIR ? 4 : 0)\"",
-    "scripts:push:test": 'node -e ""',
-    test: "pnpm test:github-webhooks",
-    "test:github-webhooks":
-      "node -e \"process.exit(require('fs').existsSync('packages/github-webhooks/fail') ? 7 : 0)\"",
-    "verify:desktop:test": 'node -e ""',
+    "architecture:check": 'node -e ""',
     typecheck: 'node -e ""',
   }
   write("package.json", JSON.stringify({ scripts }))
@@ -222,7 +221,8 @@ test("git push runs the checked-in hook: a failing check or a dirty checkout is 
   git("-c", "commit.gpgsign=false", "commit", "-m", "docs")
   const docs = push()
   assert.equal(docs.status, 0, docs.stderr)
-  assert.doesNotMatch(docs.stderr, /running pnpm/)
+  assert.match(docs.stderr, /docs plan/)
+  assert.match(docs.stderr, /running pnpm push:files\n/)
 
   write("src/a.ts", "export const a = 1\n")
   write("src/fail", "")
@@ -232,7 +232,7 @@ test("git push runs the checked-in hook: a failing check or a dirty checkout is 
   assert.notEqual(failing.status, 0)
   assert.match(
     failing.stderr,
-    /running pnpm frontend:changed, pnpm verify:desktop:test, pnpm typecheck/,
+    /running pnpm push:files, pnpm frontend:changed, pnpm architecture:check, pnpm typecheck/,
   )
   assert.match(failing.stderr, /refused: a selected check failed/)
 
@@ -248,7 +248,7 @@ test("git push runs the checked-in hook: a failing check or a dirty checkout is 
   assert.equal(clean.status, 0, clean.stderr)
   assert.match(
     clean.stderr,
-    /running pnpm frontend:changed, pnpm verify:desktop:test, pnpm typecheck/,
+    /running pnpm push:files, pnpm frontend:changed, pnpm architecture:check, pnpm typecheck/,
   )
 
   // From a linked worktree git runs the hook with GIT_DIR set; the check
@@ -264,39 +264,15 @@ test("git push runs the checked-in hook: a failing check or a dirty checkout is 
   assert.equal(linked.status, 0, linked.stderr)
   assert.match(
     linked.stderr,
-    /running pnpm frontend:changed, pnpm verify:desktop:test, pnpm typecheck/,
+    /running pnpm push:files, pnpm frontend:changed, pnpm architecture:check, pnpm typecheck/,
   )
 
-  git("checkout", "-b", "wrapper", "main")
-  write(
-    "package.json",
-    JSON.stringify({
-      scripts: { ...scripts, "test:github-webhooks": 'node -e "process.exit(7)"' },
-    }),
-  )
-  git("-c", "commit.gpgsign=false", "commit", "-qam", "failing wrapper")
-  const wrapper = push(work, "wrapper")
-  assert.notEqual(wrapper.status, 0)
-  assert.match(wrapper.stderr, /narrow plan/)
-  assert.match(
-    wrapper.stderr,
-    /running pnpm frontend:changed, pnpm scripts:push:test, pnpm test:github-webhooks/,
-  )
-  assert.match(wrapper.stderr, /refused: a selected check failed/)
-  assert.equal(git("ls-remote", "origin", "refs/heads/wrapper"), "")
-
-  git("checkout", "-b", "webhook", "main")
-  write("package.json", JSON.stringify({ scripts: { ...scripts, test: 'node -e ""' } }))
-  write("packages/github-webhooks/fail", "")
+  git("checkout", "-b", "lockfile", "main")
+  write("Cargo.lock", "# lock\n")
   git("add", ".")
-  git("-c", "commit.gpgsign=false", "commit", "-m", "root test drops webhook coverage")
-  const webhook = push(work, "webhook")
-  assert.notEqual(webhook.status, 0)
-  assert.match(webhook.stderr, /full plan/)
-  assert.match(
-    webhook.stderr,
-    /running pnpm scripts:push:test, pnpm test:github-webhooks, pnpm check/,
-  )
-  assert.match(webhook.stderr, /refused: a selected check failed/)
-  assert.equal(git("ls-remote", "origin", "refs/heads/webhook"), "")
+  git("-c", "commit.gpgsign=false", "commit", "-m", "a path no row owns")
+  const lockfile = push(work, "lockfile")
+  assert.equal(lockfile.status, 0, lockfile.stderr)
+  assert.match(lockfile.stderr, /quick plan/)
+  assert.match(lockfile.stderr, /running pnpm push:files\n/)
 })
