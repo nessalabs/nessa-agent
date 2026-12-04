@@ -404,7 +404,10 @@ At source `c790639702213d79bad32aaa148e2744ca7a9d1d`, exact-delivery protection 
 installed under the native connection mutex before Sending and survives physical
 work, captured response/unposted reconciliation, publication and consumed
 acknowledgement. During that interval ordinary webhook-native mutations can
-promptly return Unavailable; canonical revoke and unshare independently retain
+promptly return Unavailable, except an ordinary person's credential.issue: it
+must read the retained intents to tell a person from a webhook principal, so it
+waits for the attempt to be acknowledged (bounded by two POST deadlines) rather
+than refuse the person's credential; canonical revoke and unshare independently retain
 their existing authority behavior. This exclusion does not keep Auth/grant dispatch
 authority through settlement. Temporary preparation/source refusals are visible
 non-attempt outcomes and paced registration progression keeps healthy siblings

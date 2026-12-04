@@ -346,7 +346,8 @@
         "complete": {
           "x-continues": "people teams",
           "type": "boolean",
-          "description": "False when the organization has more people or teams than one answer lists."
+          "description": "False when the organization has more people or teams than one answer lists.",
+          "x-continues": "people teams"
         }
       },
       "required": ["people", "teams", "complete"]
