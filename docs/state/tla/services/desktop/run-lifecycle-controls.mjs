@@ -11,17 +11,16 @@ const traceStates = (report) =>
 export async function verifyControls(
   model,
   controls,
-  { describeState = (state) => state, selectSpec = (spec) => spec, witnesses = [] } = {},
+  { describeState = (state) => state, witnesses = [] } = {},
 ) {
   const [renderer, java, jar] = process.argv.slice(2)
   assert(renderer && java && jar, "Supply RENDERER JAVA TLC_JAR")
   const { checkSpec, nodeCommandRunner } = await import(
     pathToFileURL(resolve(renderer, "dist/server/server/model-check/run.js"))
   )
-  const [source, config] = await Promise.all(
+  const [spec, config] = await Promise.all(
     ["tla", "cfg"].map((ext) => readFile(new URL(model.href + "." + ext), "utf8")),
   )
-  const spec = selectSpec(source)
 
   const verify = async (name, expected, spec, config, required) => {
     const runs = []

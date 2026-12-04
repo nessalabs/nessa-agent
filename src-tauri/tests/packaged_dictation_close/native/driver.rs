@@ -62,10 +62,10 @@ fn bind(window: &WebviewWindow, sender: Sender) -> Result<String> {
         with_state(|state| {
             let held = {
                 let mut state = state.borrow_mut();
-                let (reported, held) = state.document.ready.take().ok_or("missing Ready")?;
+                let (reported, _) = state.document.ready.as_ref().ok_or("missing Ready")?;
                 let expected = state.document.expected.as_deref().map(address);
                 check(
-                    given == reported
+                    &given == reported
                         && expected == state.document.provisional
                         && state.retired.as_ref().is_none_or(|retired| {
                             retired.binding.0 != given
@@ -77,6 +77,7 @@ fn bind(window: &WebviewWindow, sender: Sender) -> Result<String> {
                     state.gate.bind(sender),
                     "outgoing adapter work was not proved clear",
                 )?;
+                let (reported, held) = state.document.ready.take().ok_or("missing Ready")?;
                 state.document.bound = Some((reported, sender));
                 held
             };
@@ -271,12 +272,25 @@ fn prepare_replacement(window: &WebviewWindow, flight: Flight) -> Result<()> {
     on_view(window, move |_| {
         with_state(|state| {
             let mut state = state.borrow_mut();
+            let old = &state.document;
+            let binding = old.bound.clone().ok_or("missing old document binding")?;
+            let navigation = old
+                .expected
+                .clone()
+                .ok_or("missing old native navigation")?;
+            check(
+                old.parked_ack
+                    .as_ref()
+                    .is_some_and(|(parked, _)| *parked == flight)
+                    && state.retired.is_none(),
+                "missing exact old parked Ack or retired slot already occupied",
+            )?;
             let old = std::mem::take(&mut state.document);
             state.gate.revoke();
             state.retired = Some(Retired {
-                binding: old.bound.ok_or("missing old document binding")?,
-                navigation: old.expected.ok_or("missing old native navigation")?,
-                waiting: Some(old.parked_ack.ok_or("missing old parked Ack")?.1),
+                binding,
+                navigation,
+                waiting: old.parked_ack.map(|(_, held)| held),
                 flight,
                 observed: Vec::new(),
             });

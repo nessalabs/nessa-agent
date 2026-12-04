@@ -1,4 +1,4 @@
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::ptr;
 use std::rc::Rc;
 use std::sync::{mpsc, Arc, Mutex};
@@ -670,30 +670,39 @@ pub(super) fn run() -> Result<()> {
             let pill = app_handle
                 .get_webview_window("fixture-talk-pill")
                 .ok_or("missing synthetic Talk pill")?;
-            let outcome = driver::exercise(&window, &pill, &routes);
-            let teardown = on_view(&window, |_| {
-                let installed = INSTALLED.with_borrow_mut(Option::take);
-                let state = installed.as_ref().map(|installed| installed.state.clone());
-                drop(installed);
-                if let Some(failure) = state.and_then(|state| state.borrow().failure) {
-                    return Err(failure.into());
-                }
-                Ok(())
-            });
-            outcome.and(teardown)
+            driver::exercise(&window, &pill, &routes)
         }))
         .unwrap_or_else(|_| Err("native fixture worker panicked".into()));
         app_handle.exit(i32::from(result.is_err()));
         result
     });
-    let exit = app.run_return(move |_, event| {
-        if matches!(event, tauri::RunEvent::Ready) {
+    let completion = Rc::new(Cell::new(None));
+    let finalized = completion.clone();
+    let exit = app.run_return(move |_, event| match event {
+        tauri::RunEvent::Ready => {
             let _ = ready_tx.try_send(());
         }
+        tauri::RunEvent::Exit => {
+            let installed = INSTALLED.with_borrow_mut(Option::take);
+            let state = installed.as_ref().map(|installed| installed.state.clone());
+            drop(installed);
+            let teardown_failure = state.and_then(|state| state.borrow().failure);
+            finalized.set(Some(teardown_failure));
+            if let Some(failure) = teardown_failure {
+                eprintln!("packaged_dictation_close: terminal native failure: {failure}");
+            }
+        }
+        _ => {}
     });
     worker
         .join()
         .map_err(|_| "native fixture worker panicked")??;
+    if let Some(failure) = completion
+        .get()
+        .ok_or("Tauri did not finalize fixture teardown")?
+    {
+        return Err(failure.into());
+    }
     check(exit == 0, &format!("unexpected Tauri exit code {exit}"))?;
     println!("packaged_dictation_close: PASS packaged-origin-and-policy verified-replacement native-close-timeout-fail-visible");
     Ok(())
