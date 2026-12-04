@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 /**
- * The pre-push hook (`.githooks/pre-push`): runs the checks that
- * `pnpm check:changed --plan --push --git` selects, and refuses the push when one
- * fails.
+ * The pre-push hook (`.githooks/pre-push`): runs the quick checks that
+ * `scripts/push-plan.mjs` selects for this branch, and refuses the push when one
+ * fails. CI runs the suites; this never does.
  *
  * The checks read the checkout, but the push sends commits. So the hook runs
  * them only when the two are the same: every commit pushed is `HEAD`, and the
@@ -83,16 +83,16 @@ export function checkEnvironment(env, localVariables) {
   return clean
 }
 
-/** The plan `check:changed` makes for this branch against main. */
+/** The plan `push-plan.mjs` makes for this branch against main. */
 function changedPlan(env) {
-  const script = fileURLToPath(new URL("./check-changed.mjs", import.meta.url))
-  const result = spawnSync(process.execPath, [script, "--plan", "--push", "--git"], {
+  const script = fileURLToPath(new URL("./push-plan.mjs", import.meta.url))
+  const result = spawnSync(process.execPath, [script], {
     encoding: "utf8",
     env,
     stdio: ["ignore", "pipe", "inherit"],
   })
   if (result.error) throw result.error
-  if (result.status !== 0) throw new Error("check:changed --plan --push --git failed")
+  if (result.status !== 0) throw new Error("push-plan.mjs failed")
   return JSON.parse(result.stdout)
 }
 
@@ -101,9 +101,13 @@ export function main({
   run = git,
   makePlan = changedPlan,
   runChecks = (commands, env) =>
-    runScripts(commands, (file, args, options) =>
-      spawnSync(file, args, { ...options, env }),
-    ),
+    runScripts(commands, (file, args, options) => {
+      const started = Date.now()
+      const result = spawnSync(file, args, { ...options, env })
+      const seconds = ((Date.now() - started) / 1000).toFixed(1)
+      process.stderr.write(`pre-push: ${args.at(-1)} took ${seconds} s\n`)
+      return result
+    }),
   env = process.env,
   log = (line) => process.stderr.write(`${line}\n`),
 } = {}) {

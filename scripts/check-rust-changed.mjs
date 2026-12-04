@@ -1,0 +1,74 @@
+#!/usr/bin/env node
+import { spawnSync } from "node:child_process"
+import { existsSync, readFileSync } from "node:fs"
+import { pathToFileURL } from "node:url"
+
+import { changedPaths, gitBase, gitOutput } from "./check-changed.mjs"
+import { canBuildTheHost } from "./desktop/host-build.mjs"
+
+const HOST = "src-tauri"
+
+export function memberDirectory(path) {
+  if (path.startsWith(`${HOST}/`)) return HOST
+  const match = path.match(/^(crates\/[^/]+)\//)
+  return match ? match[1] : null
+}
+
+export function packageName(manifest) {
+  const section = manifest.split(/^\[/m).find((part) => part.startsWith("package]"))
+  return section?.match(/^name\s*=\s*"([^"]+)"/m)?.[1] ?? null
+}
+
+export function rustCommands(paths, { read, hostLints }) {
+  const directories = [...new Set(paths.map(memberDirectory).filter(Boolean))].sort()
+  const packages = directories
+    .map((directory) => ({ directory, manifest: read(`${directory}/Cargo.toml`) }))
+    .filter(({ manifest }) => manifest !== null)
+    .map(({ directory, manifest }) => ({ directory, name: packageName(manifest) }))
+    .filter(({ name }) => name !== null)
+  if (packages.length === 0) return []
+  const all = packages.flatMap(({ name }) => ["-p", name])
+  const commands = [["fmt", ...all, "--", "--check"]]
+  const crates = packages.filter(({ directory }) => directory !== HOST)
+  if (crates.length > 0) {
+    commands.push([
+      "clippy",
+      ...crates.flatMap(({ name }) => ["-p", name]),
+      "--all-targets",
+      "--",
+      "-D",
+      "warnings",
+    ])
+  }
+  const host = packages.find(({ directory }) => directory === HOST)
+  if (host && hostLints) {
+    commands.push([
+      "clippy",
+      "-p",
+      host.name,
+      "--no-default-features",
+      "--all-targets",
+      "--",
+      "-D",
+      "warnings",
+    ])
+  }
+  return commands
+}
+
+const invoked = process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href
+if (invoked) {
+  const commands = rustCommands(changedPaths(gitOutput, gitBase(gitOutput)), {
+    read: (file) => (existsSync(file) ? readFileSync(file, "utf8") : null),
+    hostLints: canBuildTheHost(),
+  })
+  for (const args of commands) {
+    process.stderr.write(`cargo ${args.join(" ")}\n`)
+    const result = spawnSync("cargo", args, { stdio: "inherit" })
+    if (result.error) throw result.error
+    if (result.status !== 0) {
+      process.exitCode = result.status ?? 1
+      break
+    }
+  }
+}
