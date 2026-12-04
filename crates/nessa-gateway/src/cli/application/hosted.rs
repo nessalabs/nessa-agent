@@ -65,6 +65,8 @@ pub enum HostedError {
     Store,
     /// The person did not finish in time.
     TimedOut,
+    /// A sign-out or a newer sign-in replaced this sign-in while its code exchange was out.
+    Superseded,
 }
 
 impl fmt::Display for HostedError {
@@ -78,6 +80,7 @@ impl fmt::Display for HostedError {
             Self::Mismatch => "the gateway or its identity provider described itself wrongly",
             Self::StateMismatch => "the sign-in came back for another request",
             Self::Refused => "the identity provider refused the sign-in",
+            Self::Superseded => "a sign-out or a newer sign-in replaced this sign-in",
             Self::SignedOut => "sign in to this organization with nessa login URL",
             Self::Store => "the sign-in could not be kept in the private credential directory",
             Self::TimedOut => "sign-in was not finished in the browser in time",
@@ -158,8 +161,12 @@ pub trait TokenStore {
 /// One gateway's tokens, held.
 pub trait HeldTokens {
     fn tokens(&self) -> Option<&HostedTokens>;
-    /// Keep `next` (`None` forgets the sign-in).
+    /// Moves on with every sign-in and sign-out, and never with a refresh.
+    fn generation(&self) -> u64;
+    /// Keep a refresh's answer (`None` forgets the sign-in), in the same generation.
     fn replace(&mut self, next: Option<HostedTokens>) -> Result<(), HostedError>;
+    /// Keep a sign-in's tokens, or forget them on a sign-out, in a new generation.
+    fn renew(&mut self, next: Option<HostedTokens>) -> Result<(), HostedError>;
 }
 
 /// The provider's way back to this process.
@@ -379,6 +386,7 @@ pub fn sign_in(
     entropy: &[u8; 72],
     show: &mut dyn FnMut(&str),
 ) -> Result<HostedTokens, HostedError> {
+    let began = store.hold(origin)?.generation();
     let discovery = discover(http, origin)?;
     let provider = provider(http, &discovery)?;
     let (url, request) = authorization(&discovery, &provider, &back.redirect_uri(), entropy);
@@ -395,8 +403,17 @@ pub fn sign_in(
             ("code_verifier", &request.verifier),
         ],
     )?;
-    store.hold(origin)?.replace(Some(tokens.clone()))?;
+    let mut held = store.hold(origin)?;
+    if held.generation() != began {
+        return Err(HostedError::Superseded);
+    }
+    held.renew(Some(tokens.clone()))?;
     Ok(tokens)
+}
+
+/// Forget the sign-in kept for `origin`, so no exchange that began before it writes it back.
+pub fn sign_out(store: &dyn TokenStore, origin: &str) -> Result<(), HostedError> {
+    store.hold(origin)?.renew(None)
 }
 
 /// A current token (the one the gateway's discovery names) for a

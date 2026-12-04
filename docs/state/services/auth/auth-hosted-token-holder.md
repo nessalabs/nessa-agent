@@ -69,7 +69,7 @@ modelCheck:
 
 | Fact | Owner |
 |---|---|
-| The CLI's tokens for a gateway | `FileTokenStore`: one file per gateway origin and one lock file beside it. Whoever holds the lock is the only reader-and-writer of that gateway's tokens. |
+| The CLI's tokens for a gateway | `FileTokenStore`: one file per gateway origin and one lock file beside it. Whoever holds the lock is the only reader-and-writer of that gateway's tokens. The file keeps the tokens' generation, which a sign-in's code exchange checks before it writes. |
 | A web window's or the phone's tokens for a gateway | `HostedSignIn` in `@nessa/client`: every read and write of a gateway's tokens in this window waits for the one before it, whichever connection it came through, so a refresh is held from its read through its write the same way, and `signOut()` waits for it. |
 | Which refresh tokens still work | the identity provider. A refresh token is spent once; the provider answers with a new one. Only its `invalid_grant` answer says a refresh token no longer works, so only that answer forgets the sign-in. A rate limit (429), an outage (5xx), any other error or an answer without a token leaves the tokens as they were, and the refresh is tried again while the token lasts. |
 | Whether a code exchange may hold its tokens | `HostedSignIn` in `@nessa/client`: each gateway's tokens in the window have a generation that every sign-in and sign-out moves on. `complete()` reads it before the exchange goes out and holds the answer only if it has not moved, so an exchange that answers after a sign-out or a newer sign-in is refused (`superseded`) and writes nothing. |
@@ -84,7 +84,7 @@ A CLI process that needs an identity token takes the gateway's tokens with `Toke
 - `nessa logout` while a refresh is out waits for it, then forgets the tokens, so the refresh cannot write them back;
 - `nessa login` while a refresh is out waits for it, then writes the new sign-in over it.
 
-A CLI sign-in is one `nessa login` run the person started and is waiting on, so its code exchange is the newest sign-in when it answers; it writes over whatever is there and needs no generation. The generation fence is for a window, where one attempt can be abandoned for another or a sign-out while its exchange is out.
+The token file also keeps a generation that moves on with every sign-in and sign-out (`HeldTokens::renew`) and never with a refresh (`HeldTokens::replace`). `nessa login` reads it before it shows the provider's address and writes its tokens only if it has not moved, so a `nessa logout` or another `nessa login` that finished while it waited is not undone (`superseded`). A sign-out keeps the file with no tokens, so the generation outlives it.
 
 The provider answering a refresh is bounded by the HTTP timeout (15 s), so a holder never waits longer than that. A sign-in waits for the person in the browser without holding the tokens; it takes them only to write.
 

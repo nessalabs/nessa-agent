@@ -194,23 +194,20 @@ impl FileTokenStore {
         file.lock().map_err(|_| HostedError::Store)?;
         Ok(file)
     }
-    fn replace(&self, origin: &str, tokens: Option<&HostedTokens>) -> Result<(), HostedError> {
+    fn replace(
+        &self,
+        origin: &str,
+        tokens: Option<&HostedTokens>,
+        generation: u64,
+    ) -> Result<(), HostedError> {
         let path = self.file(origin);
-        let Some(tokens) = tokens else {
-            let relative = path
-                .strip_prefix(&self.root)
-                .map_err(|_| HostedError::Store)?;
-            return match nessa_local_storage::remove_file_beneath(&self.root, relative) {
-                Err(error) if error.kind() != ErrorKind::NotFound => Err(HostedError::Store),
-                _ => Ok(()),
-            };
-        };
         nessa_local_storage::create_directory(&self.root.join(DIRECTORY))
             .map_err(|_| HostedError::Store)?;
         let bytes = zeroize::Zeroizing::new(
             serde_json::to_vec(&Held {
                 origin: origin.to_owned(),
-                tokens: tokens.clone(),
+                tokens: tokens.cloned(),
+                generation,
             })
             .map_err(|_| HostedError::Store)?,
         );
@@ -225,11 +222,11 @@ impl FileTokenStore {
 }
 
 impl FileTokenStore {
-    fn load(&self, origin: &str) -> Result<Option<HostedTokens>, HostedError> {
+    fn load(&self, origin: &str) -> Result<(Option<HostedTokens>, u64), HostedError> {
         let path = self.file(origin);
         let mut file = match nessa_local_storage::open(&path, nessa_local_storage::OpenMode::Read) {
             Ok(file) => file,
-            Err(error) if error.kind() == ErrorKind::NotFound => return Ok(None),
+            Err(error) if error.kind() == ErrorKind::NotFound => return Ok((None, 0)),
             Err(_) => return Err(HostedError::Store),
         };
         let mut bytes = zeroize::Zeroizing::new(Vec::new());
@@ -238,18 +235,22 @@ impl FileTokenStore {
             .read_to_end(&mut bytes)
             .map_err(|_| HostedError::Store)?;
         let held: Held = serde_json::from_slice(&bytes).map_err(|_| HostedError::Store)?;
-        Ok((held.origin == origin).then_some(held.tokens))
+        if held.origin != origin {
+            return Err(HostedError::Store);
+        }
+        Ok((held.tokens, held.generation))
     }
 }
 
 impl TokenStore for FileTokenStore {
     fn hold<'a>(&'a self, origin: &'a str) -> Result<Box<dyn HeldTokens + 'a>, HostedError> {
         let lock = self.lock(origin)?;
-        let tokens = self.load(origin)?;
+        let (tokens, generation) = self.load(origin)?;
         Ok(Box::new(HeldFile {
             store: self,
             origin,
             tokens,
+            generation,
             _lock: lock,
         }))
     }
@@ -259,6 +260,7 @@ struct HeldFile<'a> {
     store: &'a FileTokenStore,
     origin: &'a str,
     tokens: Option<HostedTokens>,
+    generation: u64,
     _lock: std::fs::File,
 }
 
@@ -266,9 +268,20 @@ impl HeldTokens for HeldFile<'_> {
     fn tokens(&self) -> Option<&HostedTokens> {
         self.tokens.as_ref()
     }
+    fn generation(&self) -> u64 {
+        self.generation
+    }
     fn replace(&mut self, next: Option<HostedTokens>) -> Result<(), HostedError> {
-        self.store.replace(self.origin, next.as_ref())?;
+        self.store
+            .replace(self.origin, next.as_ref(), self.generation)?;
         self.tokens = next;
+        Ok(())
+    }
+    fn renew(&mut self, next: Option<HostedTokens>) -> Result<(), HostedError> {
+        let generation = self.generation + 1;
+        self.store.replace(self.origin, next.as_ref(), generation)?;
+        self.tokens = next;
+        self.generation = generation;
         Ok(())
     }
 }
@@ -276,5 +289,6 @@ impl HeldTokens for HeldFile<'_> {
 #[derive(serde::Serialize, serde::Deserialize)]
 struct Held {
     origin: String,
-    tokens: HostedTokens,
+    tokens: Option<HostedTokens>,
+    generation: u64,
 }

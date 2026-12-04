@@ -1,5 +1,5 @@
 use crate::cli::application::hosted::{
-    current_token, gateway_origin, sign_in, token_times, Answer, HeldTokens, HostedError,
+    current_token, gateway_origin, sign_in, sign_out, token_times, Answer, HeldTokens, HostedError,
     HostedHttp, HostedTokens, ReturnAddress, TokenStore,
 };
 use crate::cli::infrastructure::hosted::{answered_with_code, callback_path, FileTokenStore};
@@ -60,6 +60,7 @@ impl HostedHttp for Provider {
 #[derive(Default)]
 struct Store {
     held: Mutex<HashMap<String, HostedTokens>>,
+    generations: Mutex<HashMap<String, u64>>,
     gate: Mutex<()>,
 }
 
@@ -76,16 +77,25 @@ struct HeldInMemory<'a> {
     store: &'a Store,
     origin: &'a str,
     tokens: Option<HostedTokens>,
+    generation: u64,
     _gate: MutexGuard<'a, ()>,
 }
 
 impl TokenStore for Store {
     fn hold<'a>(&'a self, origin: &'a str) -> Result<Box<dyn HeldTokens + 'a>, HostedError> {
         let gate = self.gate.lock().unwrap();
+        let generation = self
+            .generations
+            .lock()
+            .unwrap()
+            .get(origin)
+            .copied()
+            .unwrap_or(0);
         Ok(Box::new(HeldInMemory {
             store: self,
             origin,
             tokens: self.load(origin),
+            generation,
             _gate: gate,
         }))
     }
@@ -103,6 +113,18 @@ impl HeldTokens for HeldInMemory<'_> {
         };
         self.tokens = next;
         Ok(())
+    }
+    fn generation(&self) -> u64 {
+        self.generation
+    }
+    fn renew(&mut self, next: Option<HostedTokens>) -> Result<(), HostedError> {
+        self.generation += 1;
+        self.store
+            .generations
+            .lock()
+            .unwrap()
+            .insert(self.origin.to_owned(), self.generation);
+        self.replace(next)
     }
 }
 
@@ -220,6 +242,43 @@ fn a_gateway_that_names_the_access_token_gets_the_access_token() {
         current_token(&http, &store, GATEWAY, 1_100).unwrap(),
         with_organization
     );
+}
+
+#[test]
+fn a_sign_in_never_writes_back_over_a_sign_out_or_a_newer_sign_in_made_while_it_waited() {
+    for newer in [None, Some(jwt(9_000, 1_000))] {
+        let http = Provider {
+            hosted: true,
+            ..Provider::default()
+        };
+        http.answers.lock().unwrap().push(Answer {
+            status: 200,
+            body: json!({"id_token": jwt(2_000, 1_000), "refresh_token": "late"}),
+        });
+        let store = Store::default();
+        let replacement = newer.clone().map(|token| HostedTokens {
+            token,
+            refresh_token: Some("newer".into()),
+            expires_at: 9_000,
+            issued_at: Some(1_000),
+        });
+        let late = run_sign_in(&http, &store, |url| {
+            match &replacement {
+                None => sign_out(&store, GATEWAY).unwrap(),
+                Some(tokens) => store
+                    .hold(GATEWAY)
+                    .unwrap()
+                    .renew(Some(tokens.clone()))
+                    .unwrap(),
+            }
+            format!(
+                "http://127.0.0.1:4000/callback?code=c1&state={}",
+                query(url, "state")
+            )
+        });
+        assert_eq!(late, Err(HostedError::Superseded));
+        assert_eq!(store.load(GATEWAY), replacement);
+    }
 }
 
 #[test]
@@ -481,7 +540,7 @@ fn a_sign_out_or_sign_in_while_a_refresh_is_out_waits_for_it_and_stays() {
                 FileTokenStore::new(&auth)
                     .hold(GATEWAY)
                     .unwrap()
-                    .replace(person.clone())
+                    .renew(person.clone())
                     .unwrap();
             });
             nessa_timer::clock::os::sleep(std::time::Duration::from_millis(100));
@@ -491,7 +550,9 @@ fn a_sign_out_or_sign_in_while_a_refresh_is_out_waits_for_it_and_stays() {
         });
         assert_eq!(refreshed, Ok(jwt(1_202, 1_080)));
         let store = FileTokenStore::new(&auth);
-        assert_eq!(store.hold(GATEWAY).unwrap().tokens(), person.as_ref());
+        let held = store.hold(GATEWAY).unwrap();
+        assert_eq!(held.tokens(), person.as_ref());
+        assert_eq!(held.generation(), 1);
     }
 }
 
