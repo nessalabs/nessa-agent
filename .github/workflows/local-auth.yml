@@ -247,9 +247,21 @@ jobs:
           product.mkdir(parents=True)
           shutil.copy2('crates/nessa-protocol/src/product/generated.rs', product / 'generated.rs')
           shutil.copy2('vitest.config.ts', root / 'vitest.config.ts')
-          # The config's setup file: every run loads it, this harness's included.
-          (root / 'src/test').mkdir(parents=True)
-          shutil.copy2('src/test/match-media.ts', root / 'src/test/match-media.ts')
+          # Every run loads the config's setup files, this harness's included, so
+          # copy each one and the local modules it imports, read from the config.
+          import re
+          config = pathlib.Path('vitest.config.ts').read_text()
+          pending = re.findall(r'"([^"]+)"', re.search(r'setupFiles:\s*\[([^\]]*)\]', config).group(1))
+          copied = set()
+          while pending:
+              source = pathlib.Path(pending.pop()).resolve().relative_to(pathlib.Path.cwd())
+              if source in copied:
+                  continue
+              copied.add(source)
+              (root / source).parent.mkdir(parents=True, exist_ok=True)
+              shutil.copy2(source, root / source)
+              for spec in re.findall(r'from\s+"(\.[^"]+)"', source.read_text()):
+                  pending.append(str(source.parent / (spec + '.ts')))
           shutil.copy2('prettier.config.js', root / 'prettier.config.js')
           shutil.copy2('.prettierignore', root / '.prettierignore')
           package = json.loads(pathlib.Path('package.json').read_text())
