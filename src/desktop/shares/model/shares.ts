@@ -232,22 +232,45 @@ export function reachingShare(read: SharesRead, work: SharedWork): Share | undef
   return best
 }
 
+/** A chat shared with the person, as the window's guest chats hold it. */
+export interface GuestChatEntry {
+  readonly conversationId: string
+  readonly title?: string
+  readonly access: ShareAccess | "ended"
+}
+
 /**
- * A timeline's earlier pages joined to its newest page, read again: held
- * only while that page still holds `boundary`, the entry the earlier pages
- * end just before, so nothing can fall between them. Each entry once.
+ * The chats shared with the person after a newer read of what is shared with
+ * them: each chat a share in force reaches (a shared chat, or a shared
+ * project's lead chat) at the most any of them gives; and each chat held
+ * before that this read no longer reaches, which ended only when the read was
+ * complete. A read cut short (`more`) may leave a share unlisted, so a chat
+ * it leaves out keeps what it had.
  */
-export function joinedPages<T extends { readonly entryId: string }>(
-  earlier: { readonly entries: readonly T[]; readonly boundary: string | undefined },
-  newest: readonly T[],
-): { readonly joined: boolean; readonly entries: readonly T[] } {
-  const joined =
-    earlier.boundary !== undefined &&
-    newest.some((entry) => entry.entryId === earlier.boundary)
-  if (!joined) return { joined, entries: newest }
-  const seen = new Set(newest.map((entry) => entry.entryId))
-  return {
-    joined,
-    entries: [...earlier.entries.filter((entry) => !seen.has(entry.entryId)), ...newest],
+export function guestChats(
+  held: readonly GuestChatEntry[],
+  read: SharesRead,
+): readonly GuestChatEntry[] {
+  const next = new Map<string, GuestChatEntry>()
+  for (const share of read.shares) {
+    if (!inForce(share)) continue
+    const conversationId =
+      share.work.kind === "conversation"
+        ? share.work.id
+        : share.work.kind === "channel"
+          ? share.lead
+          : undefined
+    if (conversationId === undefined) continue
+    const was = next.get(conversationId)
+    if (was && was.access !== "ended" && rank(was.access) >= rank(share.access)) continue
+    next.set(conversationId, {
+      conversationId,
+      access: share.access,
+      ...(share.title === undefined ? {} : { title: share.title }),
+    })
   }
+  for (const chat of held)
+    if (!next.has(chat.conversationId))
+      next.set(chat.conversationId, read.more ? chat : { ...chat, access: "ended" })
+  return [...next.values()]
 }

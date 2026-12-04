@@ -121,6 +121,7 @@ export {
   resendMessage,
   retryReview,
   sendMessage,
+  commentOn,
   signInToProvider,
   stopTurn,
   type AnswerOutcome,

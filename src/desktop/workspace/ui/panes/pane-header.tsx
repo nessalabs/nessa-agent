@@ -16,6 +16,8 @@ import { StatusGlyph } from "../chrome/status-glyph"
 import { PaneMenuItems } from "./pane-menu"
 import { ClosePaneButton, PaneHeaderFrame } from "./pane-header-frame"
 import { useRememberedSession } from "../../adapters/store/remembered-session"
+import { offers } from "../../model/viewer"
+import { useViewer } from "./use-viewer"
 import { ChatContextButton } from "./chat-context-button"
 import { tooltip } from "../../../ui/tooltip"
 import { useChooseHeaderPicture } from "../../../adapters/header-image"
@@ -70,6 +72,7 @@ export const PaneHeader = memo(function PaneHeader({
     return () => window.clearTimeout(timer)
   }, [refusal])
   const session = useRememberedSession(sessionId)
+  const own = offers("conversation", useViewer(sessionId)).own
   const main = useWorkspaceSelector((state) => {
     const channelId =
       selectSession(state, sessionId)?.channelId ??
@@ -118,45 +121,49 @@ export const PaneHeader = memo(function PaneHeader({
           }
           actions={
             <>
-              {context.available ? (
+              {own && context.available ? (
                 <ChatContextButton
                   shown={context.shown}
                   controls={context.id}
                   onToggle={context.onToggle}
                 />
               ) : null}
-              <DropdownMenu>
-                <DropdownMenuTrigger asChild>
-                  <IconButton
-                    icon="moreHorizontal"
-                    label="Pane Actions"
-                    draggable={false}
-                  />
-                </DropdownMenuTrigger>
-                <DropdownMenuContent align="end" sideOffset={6}>
-                  <PaneMenuItems
-                    pane={pane}
-                    sessionId={sessionId}
-                    moves={false}
-                    openBrowser={openBrowser}
-                    onChooseHeaderPicture={choosePicture}
-                  />
-                </DropdownMenuContent>
-              </DropdownMenu>
+              {own ? (
+                <DropdownMenu>
+                  <DropdownMenuTrigger asChild>
+                    <IconButton
+                      icon="moreHorizontal"
+                      label="Pane Actions"
+                      draggable={false}
+                    />
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align="end" sideOffset={6}>
+                    <PaneMenuItems
+                      pane={pane}
+                      sessionId={sessionId}
+                      moves={false}
+                      openBrowser={openBrowser}
+                      onChooseHeaderPicture={choosePicture}
+                    />
+                  </DropdownMenuContent>
+                </DropdownMenu>
+              ) : null}
               <ClosePaneButton pane={pane} />
             </>
           }
         />
       </ContextMenuTrigger>
-      <ContextMenuContent>
-        <PaneMenuItems
-          pane={pane}
-          sessionId={sessionId}
-          moves
-          openBrowser={openBrowser}
-          onChooseHeaderPicture={choosePicture}
-        />
-      </ContextMenuContent>
+      {own ? (
+        <ContextMenuContent>
+          <PaneMenuItems
+            pane={pane}
+            sessionId={sessionId}
+            moves
+            openBrowser={openBrowser}
+            onChooseHeaderPicture={choosePicture}
+          />
+        </ContextMenuContent>
+      ) : null}
     </ContextMenu>
   )
 })

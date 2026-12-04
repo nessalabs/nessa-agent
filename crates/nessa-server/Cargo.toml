@@ -93,6 +93,7 @@ sha2 = "0.10"
 # One leader per deployment (ADR 1705): its ports, and their Postgres adapters.
 nessa-deployment = { path = "../nessa-deployment" }
 nessa-postgres = { path = "../nessa-postgres" }
+nessa-sql = { path = "../nessa-sql" }
 
 [target.'cfg(unix)'.dependencies]
 workspace_sdk = { git = "https://github.com/nessalabs/workspace-sdk", rev = "228c65ce651c9a223ab5efb87e1aff075a0d8f50" }

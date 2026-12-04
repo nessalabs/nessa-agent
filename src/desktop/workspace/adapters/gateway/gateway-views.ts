@@ -268,6 +268,7 @@ const sameField: {
   readonly [K in keyof Required<Said>]: (a: Said[K], b: Said[K]) => boolean
 } = {
   id: Object.is,
+  access: Object.is,
   channelId: Object.is,
   gatewayId: Object.is,
   title: Object.is,

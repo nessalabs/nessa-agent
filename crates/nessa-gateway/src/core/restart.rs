@@ -151,7 +151,7 @@ mod tests {
             RunError::Usage("unknown command".into()),
             // A store this build cannot read is the same file next time.
             RunError::opening_browser_sessions(
-                std::path::Path::new("browser-sessions.jsonl"),
+                std::path::Path::new("browser-sessions.sqlite3"),
                 crate::browser_session::adapters::JournalOpenError::Unreadable {
                     line: Some(1),
                     problem: "is not a journal record",

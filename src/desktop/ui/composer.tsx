@@ -122,6 +122,7 @@ export function Composer({
   text,
   onTextChange,
   placeholder = "What would you like to work on?",
+  settings = true,
 }: {
   /** Whether the composer shows as a full writing page rather than a card. */
   page: boolean
@@ -170,6 +171,12 @@ export function Composer({
    * Without it a paste of images does nothing here.
    */
   images?: ComposerImages
+  /**
+   * Whether the row offers what the chat's owner sets: attach, the model and
+   * thinking, and the access. A chat shared with the person offers none of
+   * them, only the draft and Send.
+   */
+  settings?: boolean
 }) {
   const draft = text
   const textareaRef = useRef<HTMLTextAreaElement>(null)
@@ -306,7 +313,7 @@ export function Composer({
         </div>
         <div className="desktop-composer-row">
           <div className="desktop-composer-controls">
-            {!simplified ? (
+            {!settings ? null : !simplified ? (
               <>
                 {attached ? (
                   <AttachButton onFiles={attached.onPaste} note={attached.note} />
@@ -364,7 +371,7 @@ export function Composer({
             )}
           </div>
           <div className="desktop-composer-controls">
-            {simplified ? null : (
+            {simplified || !settings ? null : (
               <ComposerAccessMode
                 value={access?.value ?? "ask-approval"}
                 onValueChange={access?.onChange}
@@ -385,7 +392,7 @@ export function Composer({
               />
             )}
             {/* Settings to its left, what acts to its right; simplified, none are here. */}
-            {simplified ? null : (
+            {simplified || !settings ? null : (
               <span className="desktop-composer-divider" aria-hidden="true" />
             )}
             {voice ? <VoiceControls voice={voice} /> : null}

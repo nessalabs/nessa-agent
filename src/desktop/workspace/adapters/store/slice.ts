@@ -464,6 +464,10 @@ const workspaceSlice = createSlice({
       sessions.sessionRead(state, payload),
     setComposerText: (state, { payload }: Payload<{ sessionId: string; text: string }>) =>
       sessions.composerTextChanged(state, payload),
+    composerDraftKept: (
+      state,
+      { payload }: Payload<{ sessionId: string; revision: number }>,
+    ) => sessions.composerDraftKept(state, payload),
     composerImagesAdded: (
       state,
       { payload }: Payload<{ sessionId: string; images: readonly DraftImage[] }>,

@@ -39,15 +39,16 @@ model:
     OnDataWake: "The follower applies a change carried in a wake (a control only)."
 modelCheck:
   checker: tlc-1.7.4
-  date: 2026-12-03T21:29:56.790Z
+  date: 2026-12-04T17:07:04.369Z
   config: tla/services/gateway/DeploymentLeaderEffects.cfg
-  modelDigest: c7d814e033e7f66caf0133d5e73a7ad6c1cdee0d8b517291eb6ca3bb3eafdac0
+  modelDigest: 2992e856ae9831f503be506665283c2507c3f32dd6b9d527367f327e8ed64727
   states: 741
   held:
     - EpochMonotonePerStore
     - OneWriterPerEpoch
     - NoCommitAfterReplay
     - NoTornDecision
+    - WholeWritesReplayed
     - EffectDuplicatesShareKey
     - NoEffectAfterSuccessor
     - Witness

@@ -34,7 +34,7 @@ impl MemoryRegistry {
 impl RegistryStore for MemoryRegistry {
     fn raise(&self, epoch: Epoch) -> Result<(), RegistryError> {
         let mut state = self.state();
-        if state.fence > epoch.get() {
+        if epoch.against(state.fence) == crate::Fenced::Deposed {
             return Err(RegistryError::Deposed);
         }
         state.fence = epoch.get();
@@ -53,7 +53,7 @@ impl RegistryStore for MemoryRegistry {
         body: &[u8],
     ) -> Result<Applied, RegistryError> {
         let mut state = self.state();
-        if state.fence != epoch.get() {
+        if epoch.against(state.fence) == crate::Fenced::Deposed {
             return Ok(Applied::Deposed);
         }
         let current = state.documents.get(scope).map(|document| document.revision);

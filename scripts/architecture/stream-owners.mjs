@@ -20,6 +20,61 @@ export const streamOwners = [
     ],
   },
   {
+    stream: "a conversation's messages and notes",
+    owners: {
+      "src/desktop/": "src/desktop/workspace/adapters/gateway/gateway-source.ts",
+      "src/": "src/conversation/adapters/store/slice.ts",
+    },
+    fakes: ["src/desktop/workspace/adapters/gateway/fake-gateway.ts"],
+    patterns: [
+      /\bconversation\s*\.\s*(?:message|submit)\s*\(/,
+      /\bPick<\s*ConversationApi\s*,[^>]*["'`](?:message|submit)["'`]/,
+      /["'`]record_only["'`]/,
+      /["'`]conversation\.(?:message|submit)["'`]/,
+    ],
+  },
+  {
+    stream: "an issue's reads and comments",
+    owners: {
+      "src/desktop/": "src/desktop/issues/adapters/gateway/issue-gateway.ts",
+      "src/": null,
+    },
+    fakes: [],
+    patterns: [
+      /\bissues\s*\.\s*(?:read|readText|comment)\s*\(/,
+      /\bIssueApi\b/,
+      /["'`]issue\.(?:read|readText|comment)["'`]/,
+    ],
+  },
+  {
+    stream: "the one issue view",
+    owners: { "src/desktop/": "src/desktop/issues/ui/issue-detail.tsx" },
+    fakes: [],
+    patterns: [/\buseIssueDetail\s*\(/],
+  },
+  {
+    stream: "the one chat view",
+    owners: {
+      "src/desktop/": [
+        "src/desktop/workspace/ui/panes/conversation.tsx",
+        "src/desktop/subagents/ui/subagents-panel.tsx",
+      ],
+    },
+    fakes: [],
+    patterns: [/<(?:Transcript|ReadOnlyTranscript)\s+(?:[A-Za-z{]|\/>)/],
+  },
+  {
+    stream: "the one chat composer",
+    owners: {
+      "src/desktop/": [
+        "src/desktop/workspace/ui/panes/conversation.tsx",
+        "src/desktop/ui/home.tsx",
+      ],
+    },
+    fakes: [],
+    patterns: [/<Composer\s+(?:[A-Za-z{]|\/>)/],
+  },
+  {
     stream: "a project's issue feed",
     owners: {
       "src/desktop/": "src/desktop/issues/adapters/gateway/issue-gateway.ts",

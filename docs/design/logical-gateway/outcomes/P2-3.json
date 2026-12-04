@@ -229,7 +229,7 @@
   },
   {
     "id": "S18c",
-    "item": "`browser-sessions.jsonl`",
+    "item": "`browser-sessions.sqlite3` / Postgres `records` rows (was `browser-sessions.jsonl`)",
     "sites": [
       "crates/nessa-gateway/src/browser_session/adapters/store.rs",
       "crates/nessa-server/src/composition/local_auth.rs"
@@ -241,8 +241,27 @@
         "phase": "P2-3"
       }
     ],
-    "text": "Port `BrowserSessionStore` on Postgres, P2-3; used by hosted web sign-in, P2-4",
-    "note": "Listed in P2-3 (\"browser sessions\")."
+    "text": "Port `BrowserSessionStore` on `SqlStore` (SQLite local, Postgres shared), P2-3; used by hosted web sign-in, P2-4",
+    "note": "Listed in P2-3 (\"browser sessions\"). Each commit is one fenced row append; a successor replays the rows, a deposed writer is refused."
+  },
+  {
+    "id": "N14",
+    "item": "Fenced SQL store (`nessa-sql`)",
+    "sites": [
+      "crates/nessa-postgres/src/fence.rs",
+      "crates/nessa-sql/src/error.rs",
+      "crates/nessa-sql/src/sqlite.rs",
+      "crates/nessa-sql/src/postgres.rs"
+    ],
+    "parts": [
+      {
+        "outcome": "port",
+        "ports": ["SqlStore"],
+        "phase": "P2-3"
+      }
+    ],
+    "text": "Port `SqlStore`, P2-3",
+    "note": "One store implementation runs on SQLite (local) or Postgres (shared). Each store keeps one fence raised on open; every write checks it in its own transaction and answers `Deposed` below it. The fence is the `Raise` and `FenceCheck` of docs/state/services/gateway/deployment-leader.md; its Postgres statements live once in `nessa-postgres/src/fence.rs`."
   },
   {
     "id": "S18e",

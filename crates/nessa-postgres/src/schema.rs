@@ -18,25 +18,33 @@ pub struct DeploymentSchemas {
 impl DeploymentSchemas {
     pub fn for_deployment(id: &DeploymentId) -> Self {
         Self {
-            deployment: name('d', id),
-            records: name('r', id),
+            deployment: name("d", id),
+            records: name("r", id),
         }
+    }
+
+    pub fn store(id: &DeploymentId, store: &str) -> Result<String, PostgresError> {
+        let plain = |byte: u8| byte.is_ascii_lowercase() || byte.is_ascii_digit();
+        if store.is_empty() || !store.bytes().all(plain) || store.len() > 24 {
+            return Err(PostgresError::Invalid(format!("store name {store:?}")));
+        }
+        Ok(name(&format!("s{store}"), id))
     }
 }
 
 const MAX_NAME: usize = 63;
 
-fn name(kind: char, id: &DeploymentId) -> String {
+fn name(prefix: &str, id: &DeploymentId) -> String {
     let label = id.as_str().replace('-', "_");
-    if 2 + label.len() <= MAX_NAME {
-        return format!("{kind}_{label}");
+    if prefix.len() + 1 + label.len() <= MAX_NAME {
+        return format!("{prefix}_{label}");
     }
     let digest: String = Sha256::digest(id.as_str().as_bytes())[..16]
         .iter()
         .map(|byte| format!("{byte:02x}"))
         .collect();
-    let keep = MAX_NAME - 3 - digest.len() - 1;
-    format!("{kind}h_{digest}_{}", &label[..keep])
+    let keep = MAX_NAME.saturating_sub(prefix.len() + 2 + digest.len() + 1);
+    format!("{prefix}h_{digest}_{}", &label[..keep.min(label.len())])
 }
 
 pub async fn ensure_schema(
@@ -81,6 +89,9 @@ pub async fn ensure_schema(
         }
         None => {
             transaction
+                .batch_execute(&format!("SET LOCAL search_path TO \"{schema}\""))
+                .await?;
+            transaction
                 .batch_execute(
                     &component
                         .create
@@ -114,6 +125,32 @@ pub(crate) fn valid_identifier(name: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn store_schemas_are_valid_and_apart_per_store_and_deployment() {
+        let short = DeploymentId::new("acme-eu").unwrap();
+        assert_eq!(
+            DeploymentSchemas::store(&short, "webhooks").unwrap(),
+            "swebhooks_acme_eu"
+        );
+        let long = DeploymentId::new("a".repeat(63)).unwrap();
+        let other = DeploymentId::new(format!("{}b", "a".repeat(62))).unwrap();
+        for store in ["browsersessions", "webhooks"] {
+            let name = DeploymentSchemas::store(&long, store).unwrap();
+            assert!(valid_identifier(&name), "{name}");
+            assert_ne!(name, DeploymentSchemas::store(&other, store).unwrap());
+        }
+        assert_ne!(
+            DeploymentSchemas::store(&long, "webhooks").unwrap(),
+            DeploymentSchemas::store(&long, "browsersessions").unwrap()
+        );
+        assert!(DeploymentSchemas::store(&short, "Bad-Name").is_err());
+        assert!(DeploymentSchemas::store(&short, "a_b").is_err());
+        assert_ne!(
+            DeploymentSchemas::store(&DeploymentId::new("b-c").unwrap(), "a").unwrap(),
+            DeploymentSchemas::store(&DeploymentId::new("c").unwrap(), "ab").unwrap()
+        );
+    }
 
     #[test]
     fn names_are_valid_and_distinct_for_every_id_length() {
