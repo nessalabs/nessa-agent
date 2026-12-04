@@ -7,6 +7,7 @@ pub const CLOCK_SKEW_MS: u64 = 30 * 1000;
 pub const MAX_STATEMENT_GROUPS: usize = 256;
 pub const MAX_ORG_KEYS: usize = 4;
 pub const MAX_STATEMENT_BYTES: usize = 16 * 1024;
+pub const MAX_STATEMENT_GROUP_BYTES: usize = 8 * 1024;
 pub const ORG_SUBJECT_PREFIX: &str = "org:";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -117,6 +118,19 @@ fn plain_id(id: &str) -> bool {
     !id.starts_with(ORG_SUBJECT_PREFIX) && !id.starts_with(PEER_PRINCIPAL_PREFIX)
 }
 
+fn escaped_bytes(id: &str) -> usize {
+    id.len() + id.bytes().filter(|b| matches!(b, b'"' | b'\\')).count()
+}
+
+fn groups_fit(groups: &[GroupId]) -> bool {
+    groups.len() <= MAX_STATEMENT_GROUPS
+        && groups
+            .iter()
+            .map(|group| escaped_bytes(group.as_str()))
+            .sum::<usize>()
+            <= MAX_STATEMENT_GROUP_BYTES
+}
+
 impl OrgStatement {
     pub fn new(
         organization: OrganizationId,
@@ -137,7 +151,7 @@ impl OrgStatement {
         let plain = match &body {
             StatementBody::GatewayRegistration { owner, .. } => plain_id(owner.as_str()),
             StatementBody::GuestSession { person, groups, .. } => {
-                groups.len() <= MAX_STATEMENT_GROUPS
+                groups_fit(groups)
                     && plain_id(person.as_str())
                     && groups.iter().all(|group| plain_id(group.as_str()))
             }
@@ -228,15 +242,39 @@ pub struct OrgTrust<'a> {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct GuestSessionFacts {
-    pub organization: OrganizationId,
-    pub person: PrincipalId,
-    pub groups: Vec<GroupId>,
-    pub registry_revision: u64,
-    pub issued_at_ms: u64,
-    pub until_ms: u64,
+    organization: OrganizationId,
+    person: PrincipalId,
+    groups: Vec<GroupId>,
+    registry_revision: u64,
+    issued_at_ms: u64,
+    until_ms: u64,
 }
 
 impl GuestSessionFacts {
+    pub fn organization(&self) -> &OrganizationId {
+        &self.organization
+    }
+
+    pub fn person(&self) -> &PrincipalId {
+        &self.person
+    }
+
+    pub fn groups(&self) -> &[GroupId] {
+        &self.groups
+    }
+
+    pub const fn registry_revision(&self) -> u64 {
+        self.registry_revision
+    }
+
+    pub const fn issued_at_ms(&self) -> u64 {
+        self.issued_at_ms
+    }
+
+    pub const fn until_ms(&self) -> u64 {
+        self.until_ms
+    }
+
     pub fn newer_than(&self, held: &Self) -> bool {
         (self.registry_revision, self.issued_at_ms) > (held.registry_revision, held.issued_at_ms)
     }

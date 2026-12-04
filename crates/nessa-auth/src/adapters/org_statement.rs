@@ -15,6 +15,7 @@ const SIGNATURE_BYTES: usize = 64;
 #[derive(Debug, PartialEq, Eq)]
 pub enum SignerError {
     Unavailable,
+    TooLarge,
 }
 
 pub trait StatementSigner: Send + Sync {
@@ -158,7 +159,7 @@ pub fn seal(statement: &OrgStatement, signer: &dyn StatementSigner) -> Result<St
         URL_SAFE_NO_PAD.encode(signature)
     );
     if sealed.len() > MAX_STATEMENT_BYTES {
-        return Err(SignerError::Unavailable);
+        return Err(SignerError::TooLarge);
     }
     Ok(sealed)
 }

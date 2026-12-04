@@ -67,8 +67,8 @@ fn a_current_statement_for_this_gateway_and_key_is_accepted() {
         NOW,
     )
     .unwrap();
-    assert_eq!(facts.person.as_str(), "kai");
-    assert_eq!(facts.groups.len(), 1);
+    assert_eq!(facts.person().as_str(), "kai");
+    assert_eq!(facts.groups().len(), 1);
 }
 
 #[test]
