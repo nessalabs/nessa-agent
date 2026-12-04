@@ -82,7 +82,10 @@ impl GuestRoster {
             Some((generation, current)) if *generation == slot.generation => current,
             _ => return false,
         };
-        if session.principal() != &slot.principal || session.guest_key() != current.guest_key() {
+        if session.principal() != &slot.principal
+            || session.guest_key() != current.guest_key()
+            || !session.facts().newer_than(current.facts())
+        {
             return false;
         }
         *current = session;

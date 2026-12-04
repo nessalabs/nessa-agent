@@ -118,6 +118,13 @@ fn plain_id(id: &str) -> bool {
     !id.starts_with(ORG_SUBJECT_PREFIX) && !id.starts_with(PEER_PRINCIPAL_PREFIX)
 }
 
+fn qualifies(organization: &OrganizationId, id: &str) -> bool {
+    plain_id(id)
+        && !organization.as_str().contains('/')
+        && ORG_SUBJECT_PREFIX.len() + organization.as_str().len() + 1 + id.len()
+            <= super::MAX_IDENTIFIER_BYTES
+}
+
 fn escaped_bytes(id: &str) -> usize {
     id.len() + id.bytes().filter(|b| matches!(b, b'"' | b'\\')).count()
 }
@@ -152,8 +159,10 @@ impl OrgStatement {
             StatementBody::GatewayRegistration { owner, .. } => plain_id(owner.as_str()),
             StatementBody::GuestSession { person, groups, .. } => {
                 groups_fit(groups)
-                    && plain_id(person.as_str())
-                    && groups.iter().all(|group| plain_id(group.as_str()))
+                    && qualifies(&organization, person.as_str())
+                    && groups
+                        .iter()
+                        .all(|group| qualifies(&organization, group.as_str()))
             }
             StatementBody::KeyRotation { keys } => !keys.is_empty() && keys.len() <= MAX_ORG_KEYS,
         };
@@ -381,7 +390,7 @@ pub fn accept_rotation(
 }
 
 pub fn org_qualified(organization: &OrganizationId, id: &str) -> Option<String> {
-    (!organization.as_str().contains('/') && plain_id(id))
+    qualifies(organization, id)
         .then(|| format!("{ORG_SUBJECT_PREFIX}{}/{id}", organization.as_str()))
 }
 
