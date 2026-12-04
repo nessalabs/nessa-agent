@@ -1737,10 +1737,6 @@ it("observes heading visibility without forcing the mounting layout", async () =
 })
 
 it("watches no box holding the turns, so WebKit reports no ResizeObserver loop", async () => {
-  // The stack's pass runs inside its rows' resize report and resizes the stack:
-  // a box above the rows that is watched and changes then is one the browser
-  // must report again in the same frame, which WebKit flags as a loop. Only a
-  // scroller's box keeps its size whatever it holds.
   const callbacks: ResizeObserverCallback[] = []
   const watched: Element[] = []
   const observers: Element[][] = []
@@ -1774,19 +1770,15 @@ it("watches no box holding the turns, so WebKit reports no ResizeObserver loop",
     const turns = host.querySelector('[data-slot="virtual-stack"]')
     if (!scroller || !turns) throw new Error("no transcript")
     Object.defineProperty(scroller, "clientHeight", { configurable: true, value: 200 })
-    // The observer following the turns' siblings watches the scroller too: a
-    // pane resizing changes how far is away from the end.
     const heading = scroller.firstElementChild?.firstElementChild
     const siblings = observers.find((boxes) => heading && boxes.includes(heading))
     expect(siblings).toContain(scroller)
-    // By its border box, which a classic scrollbar coming or going leaves alone.
     expect(siblings && boxOptions.get(siblings)?.get(scroller)).toBe("border-box")
     const holding = watched.filter((box) => box !== scroller && box.contains(turns))
     expect(holding.map((box) => box.className)).toEqual([])
     await act(async () => {
       for (const callback of callbacks) callback([], {} as ResizeObserver)
     })
-    // The pass still lands, in the next frame.
     await act(() => new Promise((resolve) => requestAnimationFrame(resolve)))
     expect(scroller.scrollTop).toBe(800)
   } finally {
@@ -1796,8 +1788,6 @@ it("watches no box holding the turns, so WebKit reports no ResizeObserver loop",
 })
 
 it("offers the way back when the last reply grows past half a screen with no scroll and no resize report", async () => {
-  // The turns are the stack's to report: the transcript watches no box holding
-  // them, so the stack's own layout report is what moves the button.
   class LayoutObserver {
     observe() {}
     unobserve() {}
@@ -1819,14 +1809,12 @@ it("offers the way back when the last reply grows past half a screen with no scr
     const jump = host.querySelector<HTMLButtonElement>(".workspace-jump")
     if (!scroller || !jump) throw new Error("no transcript")
     Object.defineProperty(scroller, "clientHeight", { configurable: true, value: 200 })
-    // At the end first, then a little above it: not following, not yet away.
     scroller.scrollTop = 800
     await act(async () => scroller.dispatchEvent(new Event("scroll")))
     scroller.scrollTop = 700
     await act(async () => scroller.dispatchEvent(new Event("scroll")))
     await act(() => new Promise((resolve) => requestAnimationFrame(resolve)))
     expect(jump.hasAttribute("data-hidden")).toBe(true)
-    // The last reply grows by screens: only the stack changes.
     height = 1600
     await act(async () => {
       source.emit({

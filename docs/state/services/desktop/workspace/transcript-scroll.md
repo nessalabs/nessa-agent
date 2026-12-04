@@ -51,6 +51,8 @@ A row the stack stops drawing is unmounted, so state held inside it would go wit
 
 The stack is the only thing that moves the scroller apart from the reader: it turns off the browser's own scroll anchoring inside it (`overflow-anchor: none`), which would otherwise shift the scroller under a growing row and read as the reader moving. Return to latest asks the stack to follow the end, and so does the person sending a message from this window (a message new to the outbox), as in any chat; the disclosure hold asks it to recheck from where the reader is.
 
+Nothing watches a box that holds the turns. The stack's pass runs inside its rows' resize report and resizes the stack, its holder and the stand-ins; a watched box above those rows changing then is one the browser must report again in the same frame, which WebKit reports as a ResizeObserver loop. So the stack follows its drawn rows and the scroller, and the scroller only by its border box, which a classic scrollbar coming or going leaves alone. The transcript's Jump to Latest learns of the turns' size from the stack's `onLayout`, after each pass that settles, and reads layout there without changing it. It watches only the scroller (by its border box) and the turns' siblings (the live row, a card), and its own pass for them runs in the next frame, never inside the observer's callback. Rows measured at one width are forgotten when the stack's width changes, so a narrower pane does not lay out with the old heights.
+
 ```mermaid
 stateDiagram-v2
  [*] --> Following

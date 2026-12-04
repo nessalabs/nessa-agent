@@ -249,13 +249,6 @@ export const Transcript = memo(function Transcript({
     // the pane resizing: the window's pass notes a move the scroll event has
     // not reported yet, so it never pulls a reader back, then keeps the end
     // shown for a reader following it.
-    //
-    // The boxes watched are the scroller and the stack's siblings, never the
-    // stack or the box holding it: the stack's own pass runs inside its rows'
-    // resize report and resizes the stack, and a box shallower than those rows
-    // changing then is one the browser has to report again in the same frame,
-    // which WebKit flags as a ResizeObserver loop. For the same reason this
-    // pass runs in the next frame, never inside the observer's callback.
     const view = scroller.ownerDocument.defaultView ?? window
     let frame = 0
     const observer = new ResizeObserver(() => {
@@ -267,9 +260,6 @@ export const Transcript = memo(function Transcript({
         measure()
       })
     })
-    // The turns growing are the stack's to report, not a box to watch: after
-    // each of its passes, how far the end is is read again. Reading layout and
-    // setting state change nothing inside the resize report it may come from.
     layoutChanged.current = () => {
       if (active) measure()
     }
@@ -281,8 +271,6 @@ export const Transcript = memo(function Transcript({
         if (!(child instanceof HTMLElement) || child.dataset.slot !== "virtual-stack")
           now.add(child)
       for (const box of watched) if (!now.has(box)) observer.unobserve(box)
-      // The scroller by its border box: a classic scrollbar coming or going as
-      // the turns grow changes its content box inside the stack's report.
       for (const box of now)
         if (!watched.has(box))
           observer.observe(box, box === scroller ? { box: "border-box" } : undefined)
@@ -290,7 +278,6 @@ export const Transcript = memo(function Transcript({
       for (const box of now) watched.add(box)
     }
     follow()
-    // A sibling arriving (the live row, a card) is watched from when it lands.
     const arrivals = new MutationObserver(follow)
     if (inner) arrivals.observe(inner, { childList: true })
     scroller.addEventListener("scroll", measure, { passive: true })
