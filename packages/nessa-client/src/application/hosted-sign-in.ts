@@ -18,7 +18,7 @@
  * ID token for plain OIDC, the access token for a provider that names the
  * organization only there.
  *
- * A gateway's tokens have one holder at a time per store
+ * A gateway's tokens have one holder at a time in this realm
  * (`docs/state/services/auth/auth-hosted-token-holder.md`): a refresh holds
  * them from its read through the provider's answer to its write, and a
  * sign-in or sign-out waits for it rather than being undone by it.
@@ -45,25 +45,23 @@ export interface HostedTokenStore {
   save(key: string, tokens: HostedTokens | undefined): Promise<void>
 }
 
-const holders = new WeakMap<HostedTokenStore, Map<string, Promise<unknown>>>()
+const holders = new Map<string, Promise<unknown>>()
 
-/** Run `work` once every earlier holder of `key` in `store` has finished. */
-function holding<T>(
-  store: HostedTokenStore,
-  key: string,
-  work: () => Promise<T>,
-): Promise<T> {
-  let queue = holders.get(store)
-  if (!queue) holders.set(store, (queue = new Map()))
-  const before = queue.get(key) ?? Promise.resolve()
+/**
+ * Run `work` once every earlier holder of gateway `key` in this realm has
+ * finished, whichever `HostedSignIn` and store it came through: a reconnect
+ * makes a new one, and it must still wait for a refresh the last one has out.
+ */
+function holding<T>(key: string, work: () => Promise<T>): Promise<T> {
+  const before = holders.get(key) ?? Promise.resolve()
   const turn = before.then(work, work)
   const settled = turn.then(
     () => {},
     () => {},
   )
-  queue.set(key, settled)
+  holders.set(key, settled)
   void settled.then(() => {
-    if (queue.get(key) === settled) queue.delete(key)
+    if (holders.get(key) === settled) holders.delete(key)
   })
   return turn
 }
@@ -410,17 +408,17 @@ export class HostedSignIn {
 
   /** The tokens held now, if any. */
   async tokens(): Promise<HostedTokens | undefined> {
-    return holding(this.store, this.key, () => this.store.load(this.key))
+    return holding(this.key, () => this.store.load(this.key))
   }
 
   /** Hold `tokens` for this gateway (a host that ran the code exchange itself). */
   async hold(tokens: HostedTokens): Promise<void> {
-    await holding(this.store, this.key, () => this.store.save(this.key, tokens))
+    await holding(this.key, () => this.store.save(this.key, tokens))
   }
 
   /** Forget this gateway's tokens, once any refresh that is out has finished. */
   async signOut(): Promise<void> {
-    await holding(this.store, this.key, () => this.store.save(this.key, undefined))
+    await holding(this.key, () => this.store.save(this.key, undefined))
   }
 
   /** Trade the refresh token for new tokens now. */
@@ -440,7 +438,7 @@ export class HostedSignIn {
    */
   private current(force: boolean): Promise<HostedTokens> {
     const run = () =>
-      holding(this.store, this.key, async () => {
+      holding(this.key, async () => {
         const held = await this.store.load(this.key)
         if (!held)
           throw new HostedSignInError("signed_out", "sign in to this organization first")

@@ -42,28 +42,37 @@ type ConnectOptions = Omit<
 >
 
 /**
- * Connect to a hosted gateway at `options.url` with `tokens`, keep the
- * session signed in, and `save` each refreshed credential (or `null` when
- * the provider ended the sign-in).
+ * Connect to a hosted gateway at `options.url`, keep the session signed in,
+ * and `save` each refreshed credential (or `null` when the provider ended
+ * the sign-in). The tokens belong to the gateway entry, not this
+ * connection: `load` reads the entry's saved credential each time the
+ * tokens are taken, so a reconnect that waited for this connection's
+ * refresh reads the tokens that refresh wrote.
  */
 export async function connectHosted(
   options: ConnectOptions & { url: string },
-  tokens: HostedTokens,
   deps: {
     now: () => number
+    load: () => string | undefined
     save: (credential: string | null) => void
     connect?: typeof NessaClient.connect
+    fetch?: (input: string, init?: RequestInit) => Promise<Response>
   },
 ): Promise<NessaClient> {
-  let held: HostedTokens | undefined = tokens
   const store: HostedTokenStore = {
-    load: async () => held,
+    load: async () => {
+      const credential = deps.load()
+      return credential === undefined ? undefined : hostedTokensOf(credential)
+    },
     save: async (_key, next) => {
-      held = next
       deps.save(next ? hostedCredential(next) : null)
     },
   }
-  const signIn = await HostedSignIn.forGateway(options.url, { now: deps.now, store })
+  const signIn = await HostedSignIn.forGateway(options.url, {
+    now: deps.now,
+    store,
+    ...(deps.fetch && { fetch: deps.fetch }),
+  })
   if (!signIn)
     throw new Error("This gateway no longer signs people in with an organization.")
   const client = await (deps.connect ?? NessaClient.connect.bind(NessaClient))({

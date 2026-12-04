@@ -106,6 +106,8 @@ export type RemoteClientConnector = (params: {
    * gateway's refreshed sign-in), or `null` when its sign-in ended.
    */
   readonly saveCredential?: (credential: string | null) => void
+  /** The credential as it is saved now (a hosted sign-in reads it each time it takes its tokens). */
+  readonly loadCredential?: () => string | undefined
 }) => Promise<RemoteClient>
 
 /** Process-boundary port for persistent Cloud Box VM lifecycle orchestration (#1420). */
@@ -195,10 +197,10 @@ function defaultConnectRemote(now: () => number): RemoteClientConnector {
       surface: { kind: "desktop", instance: crypto.randomUUID() },
       client: { id: "nessa-desktop-remote", version: "0.1.0", platform: "browser" },
     } as const
-    const hosted = hostedTokensOf(params.credential)
-    if (hosted)
-      return connectHosted(options, hosted, {
+    if (hostedTokensOf(params.credential))
+      return connectHosted(options, {
         now,
+        load: params.loadCredential ?? (() => params.credential),
         save: (credential) => params.saveCredential?.(credential),
       }) as unknown as Promise<RemoteClient>
     return NessaClient.connect({
@@ -743,9 +745,8 @@ export function createGatewayRegistry(
           url: entry.record.url,
           credential,
           ...(keep && {
-            saveCredential: (next: string | null) => {
-              if (current()) keep(next)
-            },
+            saveCredential: keep,
+            loadCredential: () => credentialOf(entry.record.gatewayId) ?? undefined,
           }),
         })
       } catch (error) {
@@ -854,6 +855,10 @@ export function createGatewayRegistry(
         client = await connectRemote({
           url,
           credential,
+          loadCredential: () =>
+            owner === null
+              ? credential
+              : (credentialOf(owner.record.gatewayId) ?? undefined),
           saveCredential: (next) => {
             if (owner === null) {
               if (next !== null) credential = next

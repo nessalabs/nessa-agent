@@ -59,10 +59,10 @@ modelCheck:
 | Fact | Owner |
 |---|---|
 | The CLI's tokens for a gateway | `FileTokenStore`: one file per gateway origin and one lock file beside it. Whoever holds the lock is the only reader-and-writer of that gateway's tokens. |
-| A web window's or the phone's tokens for a gateway | `HostedSignIn` in `@nessa/client`: every read and write of a gateway's tokens in one store waits for the one before it, so a refresh is held from its read through its write the same way, and `signOut()` waits for it. |
+| A web window's or the phone's tokens for a gateway | `HostedSignIn` in `@nessa/client`: every read and write of a gateway's tokens in this window waits for the one before it, whichever connection it came through, so a refresh is held from its read through its write the same way, and `signOut()` waits for it. |
 | Which refresh tokens still work | the identity provider. A refresh token is spent once; the provider answers with a new one. |
 | The desktop's sign-in attempt | `Attempts` in `add-organization.tsx`: the current attempt. A cancel, a newer attempt or leaving the page ends it. |
-| The desktop's saved tokens for a gateway | the gateway's registry entry; a renewal writes only to the entry it started for (see [hosted sign-in](auth-hosted-sign-in.md)). |
+| The desktop's saved tokens for a gateway | the gateway's registry entry, for the entry's whole life, not one connection's. Each connection reads the entry's saved credential every time it takes the tokens, and a refresh's answer is saved to the entry while the entry lives, whichever connection made it. A reconnect waits for the refresh the last connection has out (the `@nessa/client` holder is per gateway in the window, not per connection) and then reads what it wrote. |
 
 ## The CLI: one holder per gateway
 
