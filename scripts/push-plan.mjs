@@ -12,7 +12,8 @@
  * check, and CI is where it is tested.
  *
  * What stays is what fails in seconds and used to break `main` when skipped:
- * committed build output and conflict markers, formatting and lint on the
+ * committed build output and conflict markers, prose comments added
+ * to source, formatting and lint on the
  * files that changed, the vitest files that import them, TypeScript, the
  * protocol drift check, the architecture contract, the tests beside a changed
  * script, and `rustfmt` plus clippy on the crates that changed (not their
@@ -72,6 +73,10 @@ const PROTOCOL = either(
  */
 export const ROWS = [
   { command: "push:files", owns: () => true },
+  {
+    command: "comments:changed",
+    owns: (path) => /\.(rs|css|ts|tsx|mjs|js)$/.test(path),
+  },
   { command: "format:check", owns: FORMAT_CONFIG },
   { command: "lint", owns: LINT_CONFIG },
   {

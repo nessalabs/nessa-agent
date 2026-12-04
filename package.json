@@ -53,6 +53,7 @@
     "check": "pnpm frontend:check && pnpm agents:check && pnpm server:fmt:check && pnpm server:clippy && pnpm server:test && pnpm auth:fmt:check && pnpm auth:clippy && pnpm auth:test && pnpm sdk:check && pnpm mcp:check && pnpm database:check && pnpm images:check && pnpm desktop:check",
     "check:changed": "node scripts/check-changed.mjs",
     "push:files": "node scripts/check-pushed-files.mjs",
+    "comments:changed": "node scripts/source-comments.mjs check --base origin/main",
     "scripts:changed": "node scripts/check-scripts-changed.mjs",
     "rust:changed": "node scripts/check-rust-changed.mjs",
     "architecture:check": "node scripts/check-architecture.mjs",
