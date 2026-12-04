@@ -237,6 +237,7 @@ button.teams-item,
   color: var(--foreground);
   font-size: var(--desktop-text-caption);
   font-weight: 600;
+  line-height: 1;
 }
 
 .teams-mark[data-size="small"] {
@@ -301,11 +302,14 @@ button.teams-item,
 
 .teams-crumb {
   display: flex;
+  flex: 1;
   flex-wrap: wrap;
   align-items: center;
   gap: 6px;
-  margin-bottom: 10px;
+  min-width: 0;
   color: var(--desktop-muted);
+  font-size: var(--desktop-text-title);
+  line-height: 1.3;
 }
 
 .teams-crumb button {
@@ -323,9 +327,15 @@ button.teams-item,
   gap: 6px;
 }
 
+.teams-crumb-step[data-here] {
+  flex: 1;
+  min-width: 0;
+}
+
 .teams-crumb-step svg {
-  width: 8px;
-  height: 8px;
+  flex: none;
+  width: 10px;
+  height: 10px;
   color: var(--desktop-faint);
 }
 
@@ -347,17 +357,19 @@ button.teams-item,
   flex: 1;
   min-width: 0;
   margin: 0;
-  font-size: var(--desktop-text-display);
+  overflow: hidden;
+  color: var(--foreground);
+  font-size: inherit;
   font-weight: 600;
-  line-height: 1.3;
-  letter-spacing: -0.02em;
+  line-height: inherit;
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }
 
 .teams-rename {
   padding: 0;
   border: 0;
   background: none;
-  color: inherit;
   font-family: inherit;
   outline: none;
 }

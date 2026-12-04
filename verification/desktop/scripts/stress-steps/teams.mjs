@@ -12,7 +12,7 @@ import {
 export const plan = {
   knob: "teams",
   default: 1,
-  what: "teams in Advanced: a team made in Settings › Teams, which New project offers only once the person is in it, put there with Add people…; the person renamed from their row and named back, each name the registry's; a project given to the team, its Access naming the team; deleting the team refused while it owns the project, the project moved back to the person from that dialog, the person taken out again with Remove, and the team then deleted",
+  what: "teams in Advanced: a team made in Settings › Teams, which New project offers only once the person is in it, put there with the Add people (+) button; the person renamed from their row's ⋯ menu and named back, each name the registry's; a project given to the team, its Access naming the team; deleting the team refused while it owns the project, the project moved back to the person from that dialog, the person taken out again with that menu's Remove from team, and the team then deleted",
   after: 320,
 }
 
@@ -20,7 +20,7 @@ export const plan = {
  * teams (Advanced): Settings › Teams lists the organization; New team…
  * makes one, named where it opens. Until the person is in it, New project
  * offers the person and the organization but not the team: the gateway
- * decides who may own work. The team's Add people… then puts the window's
+ * decides who may own work. The team's Add people (+) button then puts the window's
  * own person in it (an admin may) and New project offers it; the project is given to
  * the team, and its settings' Access names the team with the person among
  * who can use it. Deleting the team is refused because it owns the project;
@@ -112,7 +112,7 @@ export default async function teamsStep(run, step, failures) {
       (await panel.channels.ownerChoices()).owners.some(
         (each) => each.owner.id === team.id,
       )
-    await page.getByRole("button", { name: "Add people…" }).click({ timeout: 10_000 })
+    await page.getByRole("button", { name: "Add people" }).click({ timeout: 10_000 })
     const adding = page.getByRole("dialog", { name: `Add people to ${teamName}` })
     await adding.waitFor({ timeout: 10_000 })
     await shoot("add-people")
@@ -120,7 +120,7 @@ export default async function teamsStep(run, step, failures) {
     await adding.getByRole("button", { name: "Add", exact: true }).click()
     await adding.waitFor({ state: "detached", timeout: 10_000 }).catch(() => {})
     if (!(await waitFor(inTeam, 10_000))) {
-      failures.push("Add people… did not put the person in the team")
+      failures.push("Add people did not put the person in the team")
       return
     }
     const youRow = page.locator(".settings-teams .teams-item", { hasText: "(you)" })
@@ -217,7 +217,10 @@ export default async function teamsStep(run, step, failures) {
 
     await page
       .locator(".settings-teams .teams-item", { hasText: "(you)" })
-      .getByRole("button", { name: "Remove" })
+      .getByRole("button", { name: /^Actions for / })
+      .click({ timeout: 10_000 })
+    await page
+      .getByRole("menuitem", { name: "Remove from team" })
       .click({ timeout: 10_000 })
     if (!(await waitFor(async () => !(await inTeam()), 10_000)))
       failures.push("Remove did not take the person out of the team")
@@ -292,7 +295,10 @@ async function renameSelf(page, admin, teamId, teamName, failures, shoot) {
     [was, to],
     [to, was],
   ]) {
-    await row.getByRole("button", { name: `Rename ${from}` }).click({ timeout: 10_000 })
+    await row
+      .getByRole("button", { name: `Actions for ${from}` })
+      .click({ timeout: 10_000 })
+    await page.getByRole("menuitem", { name: "Rename" }).click({ timeout: 10_000 })
     const field = page.getByRole("textbox", { name: "Person's name" })
     await field.waitFor({ timeout: 10_000 })
     if ((await field.inputValue()) !== from)

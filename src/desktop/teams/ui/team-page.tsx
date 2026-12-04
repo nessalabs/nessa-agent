@@ -9,6 +9,7 @@ import {
   MenuSeparator,
 } from "../../ui/menu"
 import { DesktopIcon } from "../../ui/icons"
+import { IconButton } from "../../ui/icon-button"
 import {
   countOf,
   peopleCount,
@@ -43,6 +44,67 @@ type TeamPageProps = {
   everyone: Shown<readonly TeamPerson[]>
   onChange: (change: TeamChange) => Promise<void>
   startRenaming?: boolean
+}
+
+function PersonActions({
+  person,
+  disabled,
+  removable,
+  onRename,
+  onRemove,
+  onClosed,
+}: {
+  person: TeamPerson
+  disabled: boolean
+  removable: boolean
+  onRename: (revision: number) => void
+  onRemove: (membershipId: string) => void
+  onClosed: () => void
+}) {
+  const renaming = useRef(false)
+  const { revision, membershipId } = person
+  const canRemove = removable && membershipId !== undefined
+  if (revision === undefined && !canRemove) return null
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <Button
+          variant="plain"
+          size="icon-sm"
+          aria-label={`Actions for ${person.name}`}
+          disabled={disabled}
+        >
+          <DesktopIcon name="moreHorizontal" />
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent
+        align="end"
+        onCloseAutoFocus={(event) => {
+          if (!renaming.current) return
+          renaming.current = false
+          event.preventDefault()
+          onClosed()
+        }}
+      >
+        {revision === undefined ? null : (
+          <MenuItem
+            data-close-immediately
+            onSelect={() => {
+              renaming.current = true
+              onRename(revision)
+            }}
+          >
+            Rename
+          </MenuItem>
+        )}
+        {canRemove ? (
+          <MenuItem data-close-immediately onSelect={() => onRemove(membershipId)}>
+            Remove from team
+          </MenuItem>
+        ) : null}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  )
 }
 
 function pendingName(people: Shown<PeopleList>, state: TeamPageState): Shown<PeopleList> {
@@ -100,13 +162,6 @@ function OneTeamPage({
     renameRef.current?.select()
   }, [])
 
-  const namingPerson = state.kind === "naming" ? state.principalId : undefined
-  useEffect(() => {
-    if (namingPerson === undefined) return
-    nameRef.current?.focus()
-    nameRef.current?.select()
-  }, [namingPerson])
-
   useEffect(() => {
     const idle = state.kind === "idle"
     const settledBack = idle && !wasIdle.current
@@ -143,46 +198,51 @@ function OneTeamPage({
 
   return (
     <div className="teams-page">
-      <nav className="teams-crumb" aria-label="Where this team sits">
-        <button type="button" onClick={() => onOpenTeam(undefined)}>
-          Teams
-        </button>
-        {above.slice(1).map((each) => (
-          <span key={each.id} className="teams-crumb-step">
-            <DesktopIcon name="chevronRight" />
-            <button type="button" onClick={() => onOpenTeam(each.id)}>
-              {each.name}
-            </button>
-          </span>
-        ))}
-      </nav>
       <header className="teams-head">
-        {state.kind === "renaming" ? (
-          <input
-            ref={renameRef}
-            className="teams-rename"
-            aria-label="Team name"
-            value={state.draft}
-            onChange={(event) => dispatch({ type: "edit", draft: event.target.value })}
-            onBlur={() => {
-              if (document.hasFocus()) commit()
-            }}
-            onKeyDown={(event) => {
-              if (event.nativeEvent.isComposing) return
-              if (event.key === "Enter") commit()
-              if (event.key === "Escape") {
-                event.preventDefault()
-                dispatch({ type: "cancel" })
-              }
-            }}
-          />
-        ) : (
-          <h2 className="teams-title">
-            {state.kind === "sending" && state.change.kind === "rename"
-              ? state.change.name
-              : team.name}
-          </h2>
-        )}
+        <nav className="teams-crumb" aria-label="Where this team sits">
+          <button type="button" onClick={() => onOpenTeam(undefined)}>
+            Teams
+          </button>
+          {above.slice(1).map((each) => (
+            <span key={each.id} className="teams-crumb-step">
+              <DesktopIcon name="chevronRight" />
+              <button type="button" onClick={() => onOpenTeam(each.id)}>
+                {each.name}
+              </button>
+            </span>
+          ))}
+          <span className="teams-crumb-step" data-here="">
+            <DesktopIcon name="chevronRight" />
+            {state.kind === "renaming" ? (
+              <input
+                ref={renameRef}
+                className="teams-rename"
+                aria-label="Team name"
+                value={state.draft}
+                onChange={(event) =>
+                  dispatch({ type: "edit", draft: event.target.value })
+                }
+                onBlur={() => {
+                  if (document.hasFocus()) commit()
+                }}
+                onKeyDown={(event) => {
+                  if (event.nativeEvent.isComposing) return
+                  if (event.key === "Enter") commit()
+                  if (event.key === "Escape") {
+                    event.preventDefault()
+                    dispatch({ type: "cancel" })
+                  }
+                }}
+              />
+            ) : (
+              <h2 className="teams-title">
+                {state.kind === "sending" && state.change.kind === "rename"
+                  ? state.change.name
+                  : team.name}
+              </h2>
+            )}
+          </span>
+        </nav>
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
             <Button
@@ -233,14 +293,14 @@ function OneTeamPage({
         empty="Nobody yet"
         action={
           team.parentId === null ? undefined : (
-            <button
-              type="button"
-              className="teams-text-button"
+            <IconButton
+              icon="add"
+              label="Add people"
+              size="sm"
+              tone="muted"
               disabled={sending}
               onClick={() => dispatch({ type: "addPeople" })}
-            >
-              Add people…
-            </button>
+            />
           )
         }
         nameOf={(person) => {
@@ -273,40 +333,24 @@ function OneTeamPage({
         side={(person) => (
           <>
             {person.admin ? <span>Admin</span> : null}
-            {person.revision === undefined ? null : (
-              <button
-                type="button"
-                className="teams-text-button"
-                data-quiet
-                disabled={state.kind !== "idle"}
-                aria-label={`Rename ${person.name}`}
-                onClick={() =>
-                  person.revision !== undefined &&
-                  dispatch({
-                    type: "namePerson",
-                    principalId: person.principalId,
-                    revision: person.revision,
-                    name: person.displayName,
-                  })
-                }
-              >
-                Rename
-              </button>
-            )}
-            {team.parentId !== null && person.membershipId !== undefined ? (
-              <button
-                type="button"
-                className="teams-text-button"
-                data-quiet
-                disabled={sending}
-                onClick={() =>
-                  person.membershipId !== undefined &&
-                  dispatch({ type: "remove", membershipId: person.membershipId })
-                }
-              >
-                Remove
-              </button>
-            ) : null}
+            <PersonActions
+              person={person}
+              disabled={state.kind !== "idle"}
+              removable={team.parentId !== null}
+              onRename={(revision) =>
+                dispatch({
+                  type: "namePerson",
+                  principalId: person.principalId,
+                  revision,
+                  name: person.displayName,
+                })
+              }
+              onRemove={(membershipId) => dispatch({ type: "remove", membershipId })}
+              onClosed={() => {
+                nameRef.current?.focus()
+                nameRef.current?.select()
+              }}
+            />
           </>
         )}
       />
@@ -327,13 +371,13 @@ function OneTeamPage({
                 <TeamMark name={child.name} />
                 <span className="teams-row-text">
                   <span className="teams-row-name">{child.name}</span>
-                  {insideOf(tree, child.id) > 0 ? (
-                    <span className="teams-row-detail">
-                      {countOf(insideOf(tree, child.id), "team")} inside
-                    </span>
-                  ) : null}
                 </span>
-                <span className="teams-row-side">{peopleCount(child.memberCount)}</span>
+                <span className="teams-row-side">
+                  {insideOf(tree, child.id) > 0 ? (
+                    <span>{countOf(insideOf(tree, child.id), "team")} inside</span>
+                  ) : null}
+                  <span>{peopleCount(child.memberCount)}</span>
+                </span>
                 <DesktopIcon name="chevronRight" className="teams-chevron" />
               </button>
             ))}
