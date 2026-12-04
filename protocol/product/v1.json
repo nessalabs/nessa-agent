@@ -16545,7 +16545,7 @@
     "GuestKeyResult": {
       "type": "object",
       "additionalProperties": false,
-      "description": "This gateway's dedicated guest key, made on the first ask. It is never the gateway's native or peer key.",
+      "description": "This gateway's dedicated guest key, made once when native pairing first starts. It is never the gateway's native or peer key.",
       "properties": {
         "guestKey": {
           "type": "string",

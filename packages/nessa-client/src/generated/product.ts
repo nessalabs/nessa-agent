@@ -6485,7 +6485,7 @@ export interface GuestRefreshResult {
   /** When the session ends unless refreshed again, in Unix milliseconds. */
   untilMs: number
 }
-/** This gateway's dedicated guest key, made on the first ask. It is never the gateway's native or peer key. */
+/** This gateway's dedicated guest key, made once when native pairing first starts. It is never the gateway's native or peer key. */
 export interface GuestKeyResult {
   /** The guest key's Ed25519 public half, hex. */
   guestKey: string
