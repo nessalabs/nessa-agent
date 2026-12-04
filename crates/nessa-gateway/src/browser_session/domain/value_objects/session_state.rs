@@ -9,6 +9,10 @@ pub struct BrowserSessionState {
     credential_id: CredentialId,
     lifetime: Lifetime,
     origin: BrowserSessionOrigin,
+    /// A hard end the sign-in carried: the identity token's expiry on a
+    /// hosted gateway. Activity never moves it; a new sign-in replaces the
+    /// session (`TokenPathBound`, `docs/state/tla/services/auth/HostedSignIn.tla`).
+    ends_at: Option<u64>,
 }
 
 impl BrowserSessionState {
@@ -21,6 +25,7 @@ impl BrowserSessionState {
             lifetime: Lifetime::new(now)?,
             credential_id,
             origin,
+            ends_at: None,
         })
     }
 
@@ -35,7 +40,17 @@ impl BrowserSessionState {
             lifetime: Lifetime::restore(created_at, renewed_at, idle_expires_at)?,
             credential_id,
             origin,
+            ends_at: None,
         })
+    }
+
+    /// This session, ending at `ends_at` whatever its activity.
+    pub fn ending_at(self, ends_at: Option<u64>) -> Self {
+        Self { ends_at, ..self }
+    }
+
+    pub fn ends_at(&self) -> Option<u64> {
+        self.ends_at
     }
 
     pub fn renewed_for_check(&self, now: u64) -> Option<Self> {
@@ -50,11 +65,12 @@ impl BrowserSessionState {
             credential_id: self.credential_id.clone(),
             origin: self.origin.clone(),
             lifetime,
+            ends_at: self.ends_at,
         })
     }
 
     pub fn is_active_at(&self, now: u64) -> bool {
-        self.lifetime.is_active_at(now)
+        self.lifetime.is_active_at(now) && self.ends_at.is_none_or(|end| now < end)
     }
 
     /// Whether this session's renewal instant is one a clock at `now` can vouch for.
@@ -65,6 +81,8 @@ impl BrowserSessionState {
     pub fn expiration_reason(&self, now: u64) -> Option<RemovalReason> {
         if self.is_active_at(now) {
             None
+        } else if self.ends_at.is_some_and(|end| now >= end) {
+            Some(RemovalReason::CredentialExpired)
         } else {
             Some(RemovalReason::IdleExpired)
         }
@@ -88,5 +106,11 @@ impl BrowserSessionState {
 
     pub fn idle_expires_at(&self) -> u64 {
         self.lifetime.idle_expires_at()
+    }
+
+    /// When the cookie should stop: the idle deadline or the hard end.
+    pub fn cookie_expires_at(&self) -> u64 {
+        self.ends_at
+            .map_or(self.idle_expires_at(), |end| end.min(self.idle_expires_at()))
     }
 }

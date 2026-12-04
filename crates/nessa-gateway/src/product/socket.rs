@@ -1084,18 +1084,17 @@ async fn serve_authenticated<S>(
     let mut current_state = interval(state.settings.current_state_interval());
     current_state.set_missed_tick_behavior(MissedTickBehavior::Delay);
     current_state.tick().await;
+    // The deadline is read again after every wait: `session.refresh` moves
+    // it (`session_refresh.rs`), and a moved deadline must not be slept past.
     let expiry = async {
-        if let Some(expires_at) = session.expires_at() {
-            loop {
-                let remaining = expires_at.saturating_sub(state.clock.unix_seconds());
-                if remaining == 0 {
-                    break;
-                }
-                clock::sleep(Duration::from_secs(remaining.min(3600))).await;
+        while let Some(expires_at) = session.expires_at() {
+            let remaining = expires_at.saturating_sub(state.clock.unix_seconds());
+            if remaining == 0 {
+                return;
             }
-        } else {
-            std::future::pending::<()>().await;
+            clock::sleep(Duration::from_secs(remaining.min(3600))).await;
         }
+        std::future::pending::<()>().await;
     };
     tokio::pin!(expiry);
     // Admission retains a response slot through the physical write (a record's
@@ -2026,6 +2025,7 @@ async fn answer_request(
 ) -> OutgoingMessage {
     let (request, _permit) = admitted.into_parts();
     let frame = request.frame();
+    let session_of_socket = session;
     let (session, snapshot) = match current_identity(state, session).await {
         Ok(current) => current,
         Err(_) => return failure(&frame.id, "unauthorized"),
@@ -2050,6 +2050,10 @@ async fn answer_request(
             return failure(&frame.id, "unauthorized");
         }
         return success(&frame.id, &session_ready(state, &session, &snapshot));
+    }
+    if frame.method == "session.refresh" {
+        // The socket's own session, so the deadline every read shares moves.
+        return super::session_refresh::answer(state, session_of_socket, frame).await;
     }
     match super::read_access::admit_request(state, &session, frame).await {
         Ok(initiation) => {
@@ -2801,6 +2805,7 @@ async fn dispatch_authorized(
         // methods this stage serves.
         ProductMethod::SessionAuthenticate
         | ProductMethod::AuthSession
+        | ProductMethod::SessionRefresh
         | ProductMethod::AgentsSubscribe
         | ProductMethod::AgentsUnsubscribe
         | ProductMethod::GrantsSubscribe
@@ -2839,7 +2844,7 @@ fn correlatable_invalid_request(text: &str) -> Option<OutgoingMessage> {
     Some(failure(request_id, "invalid_request"))
 }
 
-fn session_ready(
+pub(super) fn session_ready(
     state: &ProductRouteState,
     session: &AuthenticatedSession,
     snapshot: &AccessSnapshot,

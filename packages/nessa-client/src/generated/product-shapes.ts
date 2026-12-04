@@ -58,6 +58,7 @@ export type ProductShapeName =
   | "AttachmentBeginResult"
   | "AttachmentWriteParams"
   | "AttachmentWriteResult"
+  | "AuthorizeParameter"
   | "BoatErrorCode"
   | "BoatRuntimeSelection"
   | "BoatSaveParams"
@@ -660,6 +661,7 @@ export type ProductShapeKeyword =
 export const productMethodResults: Readonly<Record<string, readonly string[] | null>> = {
   "session.authenticate": ["ProductSessionReady"],
   "auth.session": ["ProductSessionReady"],
+  "session.refresh": ["ProductSessionReady"],
   "server.health": null,
   "server.reach": ["ServerReachResult"],
   "server.activity": ["ServerActivityResult"],
@@ -1012,6 +1014,8 @@ export const productShapeSources: Readonly<Record<ProductShapeName, string>> = {
     '{"type":["object"],"additionalProperties":false,"properties":{"ticket":{"type":["string"],"minLength":64,"maxLength":64,"pattern":"^[0-9a-f]{64}$"},"offset":{"type":["integer"],"minimum":0,"maximum":67108864},"data":{"type":["string"],"maxLength":43692},"last":{"type":["boolean"]}},"required":["ticket","offset","data","last"]}',
   AttachmentWriteResult:
     '{"type":["object"],"additionalProperties":false,"properties":{"received":{"type":["integer"],"minimum":0},"digest":{"type":["string","null"],"minLength":71,"maxLength":71,"pattern":"^sha256:[0-9a-f]{64}$"},"mimeType":{"type":["string","null"],"minLength":3,"maxLength":127},"size":{"type":["integer","null"],"minimum":1}},"required":["received","digest","mimeType","size"]}',
+  AuthorizeParameter:
+    '{"type":["object"],"additionalProperties":false,"properties":{"name":{"type":["string"],"minLength":1,"maxLength":64},"value":{"type":["string"],"minLength":1,"maxLength":256}},"required":["name","value"]}',
   BoatErrorCode:
     '{"type":["string"],"enum":["vault_locked","boat_not_configured","invalid_request","boat_storage_unavailable","boat_resource_missing","boat_unreachable","boat_worker_unavailable","boat_environment_blocks_credentials","boat_provisioning_uncertain","boat_cleanup_uncertain","boat_sign_in_unavailable"]}',
   BoatRuntimeSelection: '{"type":["string"],"enum":["default","never","after"]}',
@@ -1552,7 +1556,7 @@ export const productShapeSources: Readonly<Record<ProductShapeName, string>> = {
   GuidePart:
     '{"type":["object"],"additionalProperties":false,"properties":{"title":{"type":["string"],"minLength":1,"maxLength":120,"x-utf8MaxBytes":480},"body":{"type":["string"],"minLength":1,"maxLength":4000,"x-utf8MaxBytes":16000},"files":{"type":["array"],"items":{"$ref":"FileRef"},"maxItems":2000,"minItems":1}},"required":["title","body","files"]}',
   IdentityProviderDiscovery:
-    '{"type":["object"],"additionalProperties":false,"properties":{"issuer":{"type":["string"],"minLength":1,"maxLength":2048,"x-utf8MaxBytes":2048},"clientId":{"type":["string"],"minLength":1,"maxLength":256,"x-utf8MaxBytes":256},"audience":{"type":["string"],"minLength":1,"maxLength":63,"pattern":"^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$"},"scopes":{"type":["array"],"minItems":1,"maxItems":16,"items":{"type":["string"],"minLength":1,"maxLength":128}}},"required":["issuer","clientId","audience","scopes"]}',
+    '{"type":["object"],"additionalProperties":false,"properties":{"issuer":{"type":["string"],"minLength":1,"maxLength":2048,"x-utf8MaxBytes":2048},"clientId":{"type":["string"],"minLength":1,"maxLength":256,"x-utf8MaxBytes":256},"audience":{"type":["string"],"minLength":1,"maxLength":63,"pattern":"^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$"},"scopes":{"type":["array"],"minItems":1,"maxItems":16,"items":{"type":["string"],"minLength":1,"maxLength":128}},"authorizeParameters":{"type":["array"],"maxItems":8,"items":{"$ref":"AuthorizeParameter"}}},"required":["issuer","clientId","audience","scopes"]}',
   ImageAttachment:
     '{"type":["object"],"additionalProperties":false,"properties":{"digest":{"type":["string"],"minLength":71,"maxLength":71,"pattern":"^sha256:[0-9a-f]{64}$"},"mimeType":{"type":["string"],"enum":["image/png","image/jpeg","image/gif","image/webp"]},"size":{"type":["integer"],"minimum":1,"maximum":5242880}},"required":["digest","mimeType","size"]}',
   IncomingElicitationSupport:
@@ -1911,7 +1915,7 @@ export const productShapeSources: Readonly<Record<ProductShapeName, string>> = {
   ProductResource:
     '{"type":["object"],"additionalProperties":false,"properties":{"organizationId":{"type":["string"],"minLength":1,"maxLength":256},"id":{"type":["string"],"minLength":1,"maxLength":256}},"required":["organizationId","id"]}',
   ProductSessionReady:
-    '{"type":["object"],"additionalProperties":false,"properties":{"version":{"type":["integer"],"const":1},"gatewayId":{"type":["string"],"minLength":1,"maxLength":256},"buildVersion":{"type":["string"],"minLength":1,"maxLength":64},"principalId":{"type":["string"],"minLength":1,"maxLength":256},"organizationId":{"type":["string"],"minLength":1,"maxLength":256},"membershipId":{"type":["string"],"minLength":1,"maxLength":256},"credentialId":{"type":["string"],"minLength":1,"maxLength":256},"audienceId":{"type":["string"],"minLength":1,"maxLength":256},"expiresAt":{"type":["integer","null"],"minimum":0,"maximum":9007199254740991},"grants":{"type":["array"],"items":{"$ref":"ProductGrant"},"maxItems":16},"methods":{"type":["array"],"items":{"type":["string"]},"maxItems":217}},"required":["version","gatewayId","buildVersion","principalId","organizationId","membershipId","credentialId","audienceId","expiresAt","grants","methods"]}',
+    '{"type":["object"],"additionalProperties":false,"properties":{"version":{"type":["integer"],"const":1},"gatewayId":{"type":["string"],"minLength":1,"maxLength":256},"buildVersion":{"type":["string"],"minLength":1,"maxLength":64},"principalId":{"type":["string"],"minLength":1,"maxLength":256},"organizationId":{"type":["string"],"minLength":1,"maxLength":256},"membershipId":{"type":["string"],"minLength":1,"maxLength":256},"credentialId":{"type":["string"],"minLength":1,"maxLength":256},"audienceId":{"type":["string"],"minLength":1,"maxLength":256},"expiresAt":{"type":["integer","null"],"minimum":0,"maximum":9007199254740991},"grants":{"type":["array"],"items":{"$ref":"ProductGrant"},"maxItems":16},"methods":{"type":["array"],"items":{"type":["string"]},"maxItems":218}},"required":["version","gatewayId","buildVersion","principalId","organizationId","membershipId","credentialId","audienceId","expiresAt","grants","methods"]}',
   ProductSurface:
     '{"type":["object"],"additionalProperties":false,"properties":{"kind":{"$ref":"ProductSurfaceKind"},"instance":{"type":["string"],"minLength":1,"maxLength":256}},"required":["kind","instance"]}',
   ProductSurfaceKind: '{"type":["string"],"enum":["panel","web","desktop","cli"]}',

@@ -42,6 +42,8 @@ struct StoredSession {
     renewed_at: u64,
     origin: String,
     idle_expires_at: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    ends_at: Option<u64>,
 }
 impl TryFrom<StoredSession> for BrowserSessionState {
     type Error = AccessError;
@@ -53,6 +55,7 @@ impl TryFrom<StoredSession> for BrowserSessionState {
             value.renewed_at,
             value.idle_expires_at,
         )
+        .map(|session| session.ending_at(value.ends_at))
         .ok_or(AccessError::Unavailable)
     }
 }
@@ -64,6 +67,7 @@ impl From<&BrowserSessionState> for StoredSession {
             renewed_at: value.renewed_at(),
             origin: value.origin().to_owned(),
             idle_expires_at: value.idle_expires_at(),
+            ends_at: value.ends_at(),
         }
     }
 }

@@ -6254,16 +6254,23 @@ export interface SessionRefreshParams {
   /** A fresh OpenID Connect ID token from the identity provider named by IdentityProviderDiscovery, issued for this gateway's audience. Send it only to the host it was issued for; do not log it. */
   identityToken: string
 }
+/** One extra authorization-request parameter an identity provider needs. */
+export interface AuthorizeParameter {
+  name: string
+  value: string
+}
 /** What a hosted organization gateway answers at GET /.well-known/nessa-identity before sign-in: which OpenID Connect provider signs its members in. Clients speak plain OIDC to that issuer and send the resulting ID token to session.authenticate or session.refresh on this host only. */
 export interface IdentityProviderDiscovery {
   /** The OpenID Connect issuer URL. The client reads the provider's own /.well-known/openid-configuration from it; nothing here names a vendor. */
   issuer: string
   /** The OAuth client id this gateway registered with the issuer for its sign-in clients. */
   clientId: string
-  /** The organization deployment's id. An identity token is accepted only when it names this audience. */
+  /** The organization deployment's id. A client keys the tokens it holds for this gateway by it together with the gateway's origin. */
   audience: string
   /** Scopes the client asks for; always includes openid. */
   scopes: string[]
+  /** Extra parameters the provider needs on the authorization request, such as the organization to sign in to. Clients add them to the authorization URL as they are and read nothing else from them. */
+  authorizeParameters?: AuthorizeParameter[]
 }
 export const vmLifetimeSeconds = { minimum: 1, maximum: 4294967295 } as const
 export const maxIssueCountsProjects = 1024 as const
@@ -6337,7 +6344,7 @@ export const bounds = {
   maxAppTransferPartBytes: 32768,
   maxPlanSteps: 256,
   maxRequestFrameBytes: 65536,
-  maxReadyMethods: 217,
+  maxReadyMethods: 218,
   maxAuthCredentialCharacters: 16384,
   maxProductClientIdCharacters: 256,
   maxProductSurfaceInstanceCharacters: 256,
@@ -6560,6 +6567,7 @@ export const conversationEventMetadataRules = [
 export const ProductMethod = {
   SessionAuthenticate: "session.authenticate",
   AuthSession: "auth.session",
+  SessionRefresh: "session.refresh",
   ServerHealth: "server.health",
   ServerReach: "server.reach",
   ServerActivity: "server.activity",
@@ -6800,6 +6808,7 @@ export const ProductEvent = {
 export const ProductHandshakeMethod = "session.authenticate" as const
 export const productReadyMethods = [
   "auth.session",
+  "session.refresh",
   "server.health",
   "server.reach",
   "server.activity",
@@ -7021,6 +7030,7 @@ export const productReadyMethods = [
 export const productMethodGrants = {
   "session.authenticate": null,
   "auth.session": null,
+  "session.refresh": null,
   "server.health": "server.read",
   "server.reach": "server.read",
   "server.activity": "credential.manage",

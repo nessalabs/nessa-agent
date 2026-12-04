@@ -1,5 +1,6 @@
 {
   "session.authenticate": "Opens the session. A signed-in call cannot send it; the gateway answers already_authenticated.",
+  "session.refresh": "Renews a hosted sign-in on the open socket with a new identity token. The client's sign-in flow sends it, never a person or an agent.",
   "attachment.write": "One piece of an upload's bytes for a surface that cannot reach PUT /attachments. The action is attachment.begin; the bytes are not a JSON call.",
   "grants.subscribe": "Follows this receiver's grants by a stream of events after the acknowledgement. One call would drop the stream.",
   "grants.page": "Continues one grant snapshot on the subscription that opened it. One call would drop the stream.",

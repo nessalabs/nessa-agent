@@ -135,6 +135,9 @@ pub struct BrowserRoutes {
     pub login_codes: Arc<crate::browser_session::application::LoginCodes>,
     pub session_id: Option<String>,
     pub session_origin: Option<String>,
+    /// On a hosted organization gateway, which identity provider signs
+    /// people in, as `GET /.well-known/nessa-identity` publishes it.
+    pub hosted_sign_in: Option<Arc<nessa_auth::application::identity_verifier::SignInDescriptor>>,
 }
 
 /// How the owner's own phone is told apart and what it may reach.
@@ -458,6 +461,15 @@ impl ProductRouteState {
         store: Arc<dyn crate::browser_session::application::SessionStore>,
     ) -> Self {
         self.browser.sessions = Some(store);
+        self
+    }
+
+    /// A hosted organization gateway: publish its identity provider.
+    pub fn with_hosted_sign_in(
+        mut self,
+        descriptor: nessa_auth::application::identity_verifier::SignInDescriptor,
+    ) -> Self {
+        self.browser.hosted_sign_in = Some(Arc::new(descriptor));
         self
     }
 

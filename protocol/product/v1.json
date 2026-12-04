@@ -463,7 +463,7 @@
         "methods": {
           "type": "array",
           "items": { "type": "string" },
-          "maxItems": 217,
+          "maxItems": 218,
           "description": "Registered product methods; permission is checked for every command."
         }
       },
@@ -15861,6 +15861,16 @@
       "required": ["identityToken"],
       "description": "Wire request for session.refresh on a hosted organization gateway: renew the signed-in session with a new identity token before the current one expires, without reconnecting. The answer is ProductSessionReady with the new expiresAt. A refused token closes the session as credential_expired or authorization_lost."
     },
+    "AuthorizeParameter": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "name": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "value": { "type": "string", "minLength": 1, "maxLength": 256 }
+      },
+      "required": ["name", "value"],
+      "description": "One extra authorization-request parameter an identity provider needs."
+    },
     "IdentityProviderDiscovery": {
       "type": "object",
       "additionalProperties": false,
@@ -15884,7 +15894,7 @@
           "minLength": 1,
           "maxLength": 63,
           "pattern": "^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$",
-          "description": "The organization deployment's id. An identity token is accepted only when it names this audience."
+          "description": "The organization deployment's id. A client keys the tokens it holds for this gateway by it together with the gateway's origin."
         },
         "scopes": {
           "type": "array",
@@ -15892,6 +15902,12 @@
           "maxItems": 16,
           "items": { "type": "string", "minLength": 1, "maxLength": 128 },
           "description": "Scopes the client asks for; always includes openid."
+        },
+        "authorizeParameters": {
+          "type": "array",
+          "maxItems": 8,
+          "items": { "$ref": "#/$defs/AuthorizeParameter" },
+          "description": "Extra parameters the provider needs on the authorization request, such as the organization to sign in to. Clients add them to the authorization URL as they are and read nothing else from them."
         }
       },
       "required": ["issuer", "clientId", "audience", "scopes"],
