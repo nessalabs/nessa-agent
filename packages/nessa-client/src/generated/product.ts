@@ -49,6 +49,7 @@ export interface ShareChangeResult {
 }
 /** One share, live or ended. */
 export interface ShareView {
+  /** The project, chat or issue the share is on. */
   resource: SharedResourceRef
   /** Who owns it now, read at this answer: where the person it is shared with reaches it. For an issue, the board it is on: pass it as `owner` to issue.read, issue.readText, issue.comment, issue.list and issue.subscribe. Absent when it is gone. */
   owner?: WorkOwner
@@ -56,7 +57,9 @@ export interface ShareView {
   title?: string
   /** A shared project's lead chat, read at this answer. Absent for a chat or an issue, and for a project with no lead. */
   lead?: string
+  /** The person or team the work is shared with. */
   subject: ShareSubjectRef
+  /** What the share lets them do: read, comment or use. */
   access: ShareAccessLevel
   /** When it ends or ended; absent for no end. */
   endsAtMs?: number
@@ -110,7 +113,9 @@ export interface ShareCandidatesResult {
 }
 /** A team of the caller's organization. */
 export interface ShareCandidateTeam {
+  /** The team id, as a share subject. */
   id: string
+  /** The team name. */
   name: string
   /** How many people reach it. */
   people: number

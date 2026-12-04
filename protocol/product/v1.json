@@ -173,7 +173,10 @@
       "additionalProperties": false,
       "description": "One share, live or ended.",
       "properties": {
-        "resource": { "$ref": "#/$defs/SharedResourceRef" },
+        "resource": {
+          "$ref": "#/$defs/SharedResourceRef",
+          "description": "The project, chat or issue the share is on."
+        },
         "owner": {
           "$ref": "#/$defs/WorkOwner",
           "description": "Who owns it now, read at this answer: where the person it is shared with reaches it. For an issue, the board it is on: pass it as `owner` to issue.read, issue.readText, issue.comment, issue.list and issue.subscribe. Absent when it is gone."
@@ -191,8 +194,14 @@
           "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
           "description": "A shared project's lead chat, read at this answer. Absent for a chat or an issue, and for a project with no lead."
         },
-        "subject": { "$ref": "#/$defs/ShareSubjectRef" },
-        "access": { "$ref": "#/$defs/ShareAccessLevel" },
+        "subject": {
+          "$ref": "#/$defs/ShareSubjectRef",
+          "description": "The person or team the work is shared with."
+        },
+        "access": {
+          "$ref": "#/$defs/ShareAccessLevel",
+          "description": "What the share lets them do: read, comment or use."
+        },
         "endsAtMs": {
           "type": "integer",
           "minimum": 0,
@@ -334,13 +343,15 @@
           "type": "string",
           "minLength": 1,
           "maxLength": 256,
-          "x-utf8MaxBytes": 256
+          "x-utf8MaxBytes": 256,
+          "description": "The team id, as a share subject."
         },
         "name": {
           "type": "string",
           "minLength": 1,
           "maxLength": 256,
-          "x-utf8MaxBytes": 256
+          "x-utf8MaxBytes": 256,
+          "description": "The team name."
         },
         "people": {
           "type": "integer",
