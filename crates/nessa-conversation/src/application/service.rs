@@ -6065,6 +6065,7 @@ impl ConversationService {
                 })
                 .transpose()?;
             let live = service.resolve_holding_reviews(&id, &caller).await?;
+            let _shared = service.shared_effect(&id, &caller).await?;
             if !service
                 .live_ask_is_for(&id, &live, &execution_id, &caller)
                 .await?
@@ -6157,6 +6158,7 @@ impl ConversationService {
                 }
             }
             let live = service.resolve_holding_reviews(&id, &caller).await?;
+            let _shared = service.shared_effect(&id, &caller).await?;
             if !service
                 .review_is_for(&id, &live, &execution_id, &caller)
                 .await?
@@ -6327,6 +6329,7 @@ impl ConversationService {
             let permission_id =
                 PermissionId::new(&permission).map_err(|_| ConversationError::InvalidInput)?;
             let live = service.resolve_holding_reviews(&id, &caller).await?;
+            let _shared = service.shared_effect(&id, &caller).await?;
             if !service
                 .review_is_for(&id, &live, &execution_id, &caller)
                 .await?

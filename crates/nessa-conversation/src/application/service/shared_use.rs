@@ -270,6 +270,33 @@ impl ConversationService {
         self.shares_allow(&record, &person, SharedUse::Drive, RequestShape::default())
     }
 
+    /// The hold a command's effect runs under when a share admitted its
+    /// caller (`caller.person`): the registry and the share guard, taken and
+    /// asked again here, and kept until the effect is applied, so a revoke
+    /// lands before the check or after the effect. `None` for anyone else,
+    /// whose access the chat's own admission already decided.
+    ///
+    /// # Errors
+    /// `Revoked` when no share lets the person use the chat any more.
+    pub(super) async fn shared_effect(
+        &self,
+        id: &ConversationId,
+        caller: &ConversationCaller,
+    ) -> Result<Option<SharedSteady>, ConversationError> {
+        let Some(person) = &caller.person else {
+            return Ok(None);
+        };
+        let steady = self.shared_steady().await?;
+        let record = load_conversation(self.inner.metadata.as_ref(), id)
+            .await?
+            .ok_or(ConversationError::NotFound)?;
+        if self.shares_allow(&record, person, SharedUse::Drive, RequestShape::default())? {
+            Ok(Some(steady))
+        } else {
+            Err(ConversationError::Revoked)
+        }
+    }
+
     /// Where a note from `author` goes, decided under the registry and the
     /// share guard; the returned hold keeps both still until the note is
     /// written, so a revoke lands before the check or after the note. A

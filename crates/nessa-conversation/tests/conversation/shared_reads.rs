@@ -426,3 +426,69 @@ async fn a_sharees_note_is_checked_and_written_under_the_share_guard() {
     ));
     service.shutdown().await.unwrap();
 }
+
+struct OnApiKey;
+
+impl crate::application::AgentBillings for OnApiKey {
+    fn billing(
+        &self,
+        _: Option<&ConversationId>,
+        _: nessa_protocol::agents::AgentId,
+    ) -> Result<crate::application::AgentBilling, AccessError> {
+        Ok(crate::application::AgentBilling::ApiKey)
+    }
+}
+
+/// Every command a share admitted (stop, answer, cancel, pause) applies its
+/// effect under one hold, asked again there: a use share lets it, a share
+/// write waits for it to finish, and after a revoke the next one is refused.
+/// The owner's own commands take no hold.
+#[tokio::test]
+async fn a_shared_commands_effect_is_asked_again_and_applied_under_the_share_guard() {
+    let rows = Arc::new(KaiShare(std::sync::Mutex::new(Some(ShareRole::Use))));
+    let policy = CedarConversationAccessPolicy::new()
+        .unwrap()
+        .with_groups(Arc::new(Members))
+        .with_shares(rows.clone())
+        .with_billings(Arc::new(OnApiKey));
+    let (service, _) = fixture_with_policy(Arc::new(policy));
+    let id = ConversationId::new(&uuid::Uuid::from_u128(86).to_string()).unwrap();
+    service
+        .create(
+            id.clone(),
+            as_person("person", "create"),
+            RequestedConversation::default(),
+        )
+        .await
+        .unwrap();
+    let shared = ConversationCaller {
+        person: Some(PrincipalId::new("kai").unwrap()),
+        ..as_person("person", "stop")
+    };
+
+    assert!(service
+        .shared_effect(&id, &as_person("person", "own"))
+        .await
+        .unwrap()
+        .is_none());
+    let hold = service.shared_effect(&id, &shared).await.unwrap();
+    assert!(hold.is_some());
+    let write = {
+        let guard = Arc::clone(&service.inner.share_guard);
+        tokio::spawn(async move { drop(guard.write_owned().await) })
+    };
+    tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+    assert!(
+        !write.is_finished(),
+        "a share write landed during an effect"
+    );
+    drop(hold);
+    write.await.unwrap();
+
+    *rows.0.lock().unwrap() = Some(ShareRole::Comment);
+    assert!(matches!(
+        service.shared_effect(&id, &shared).await,
+        Err(ConversationError::Revoked)
+    ));
+    service.shutdown().await.unwrap();
+}

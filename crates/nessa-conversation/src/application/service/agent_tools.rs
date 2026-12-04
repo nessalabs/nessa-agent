@@ -231,6 +231,7 @@ impl ConversationService {
             .await?
             .ok_or(ConversationError::NotFound)?;
         self.access().admit(&record, &caller)?;
+        let _shared = self.shared_effect(&conversation, &caller).await?;
         // Read and written under the summary lock auto-pick records its
         // answer under: a pause either lands first and holds the pick, or
         // finds the ask answered and says it did not apply.
