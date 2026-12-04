@@ -8,6 +8,8 @@
   --teams-mark-fill: color-mix(in oklab, var(--foreground) 8%, transparent);
   --teams-row-inset: 14px;
   --teams-indent: 18px;
+  --teams-lead: 22px;
+  --teams-name-line: 20px;
   color: var(--foreground);
   font-size: var(--desktop-text-body);
 }
@@ -438,4 +440,51 @@ button.teams-item,
 
 .teams-card :focus-visible {
   outline-offset: -2px;
+}
+
+.teams-row-name {
+  line-height: var(--teams-name-line);
+}
+
+.teams-mark {
+  --teams-lead-size: 20px;
+}
+
+.teams-mark[data-size="small"],
+.teams-item-icon {
+  --teams-lead-size: 16px;
+}
+
+.teams-person {
+  --teams-lead-size: 22px;
+}
+
+.teams-mark,
+.teams-item-icon,
+.teams-person {
+  margin-inline-end: calc(var(--teams-lead) - var(--teams-lead-size));
+}
+
+.teams-item:has(.teams-row-detail),
+.teams-choice:has(.teams-row-detail),
+.teams-row-main:has(.teams-row-detail) {
+  align-items: flex-start;
+}
+
+:is(.teams-item, .teams-choice, .teams-row-main):has(.teams-row-detail)
+  > :is(.teams-mark, .teams-item-icon, .teams-person, .teams-check, .teams-chevron) {
+  margin-block-start: calc((var(--teams-name-line) - var(--teams-lead-size)) / 2);
+}
+
+:is(.teams-item, .teams-choice, .teams-row-main):has(.teams-row-detail)
+  > .teams-row-side {
+  line-height: var(--teams-name-line);
+}
+
+.teams-check {
+  --teams-lead-size: 14px;
+}
+
+.teams-chevron {
+  --teams-lead-size: 10px;
 }

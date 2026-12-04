@@ -2970,6 +2970,12 @@ Contract: [Teams in the desktop window](../../docs/design/teams-desktop.md).
 - [ ] **A tree row's hover covers the whole row.** The hovered row spans the
   card edge to edge and draws the window's hover. _Check:_ `teams.mjs`
   (`row-hover`).
+- [ ] **Team rows and the team head are one line each.** Every team and
+  person row keeps its name on one line, its mark and its right-hand counts or
+  ⋯ centred with the name, and the counts inside the row clear of the name.
+  The head's `Teams › … › Team` crumb is the title: one line, each crumb part
+  centred with the title and the ⋯ button, and a long team name truncates
+  before the ⋯. _Check:_ `teams.mjs` (`layout`).
 - [ ] **Rename takes focus as the menu closes.** Text typed right after
   picking Rename lands in the field; after the rename ends, focus is on the ⋯
   button. _Check:_ `teams.mjs` (`rename-focus`).
