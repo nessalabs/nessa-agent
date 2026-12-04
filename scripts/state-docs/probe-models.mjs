@@ -26,6 +26,7 @@ import { probes as harnessAgentChoice } from "./probes/harness-agent-choice.mjs"
 import { probes as agentSignInEvidence } from "./probes/agent-sign-in-evidence.mjs"
 import { probes as signInRecovery } from "./probes/sign-in-recovery.mjs"
 import { probes as retryRow } from "./probes/retry-row.mjs"
+import { probes as cleanupProof } from "./probes/cleanup-proof.mjs"
 import { probes as appDesktopGrants } from "./probes/app-desktop-grants.mjs"
 import { probes as outsideAppKeys } from "./probes/outside-app-keys.mjs"
 import { probes as appLocalCode } from "./probes/app-local-code.mjs"
@@ -70,6 +71,7 @@ const probes = [
   ...agentSignInEvidence,
   ...signInRecovery,
   ...retryRow,
+  ...cleanupProof,
   ...appDesktopGrants,
   ...outsideAppKeys,
   ...appLocalCode,
