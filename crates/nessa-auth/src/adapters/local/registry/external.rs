@@ -237,10 +237,15 @@ impl LocalCredentialStore {
                     person.standing
                 }
                 None => {
+                    // A token from before the last resync (plus skew) may
+                    // be a removed person's that the member list could not
+                    // show. Not decided yet, rather than refused: the feed
+                    // shows the person within a poll, or a newer token is
+                    // admitted, so the client tries again.
                     if current.external.resynced_at.is_some_and(|at| {
                         identity.issued_at < at.saturating_add(RESYNC_SKEW_SECONDS)
                     }) {
-                        return Err(AccessError::InvalidCredential);
+                        return Err(AccessError::Unavailable);
                     }
                     Standing::role(identity.role)
                 }

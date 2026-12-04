@@ -1,0 +1,442 @@
+/**
+ * Sign in to a hosted organization gateway with its identity provider
+ * (`docs/state/services/auth/auth-hosted-sign-in.md`).
+ *
+ * ```text
+ *   GET <gateway>/.well-known/nessa-identity   which provider, client id, audience
+ *   GET <issuer>/.well-known/openid-configuration
+ *   browser → authorization endpoint (PKCE S256, state) → redirect with code
+ *   POST token endpoint (code + verifier)       ID token + refresh token
+ *   session.authenticate(ID token)              on this gateway only
+ *   before expiry: POST token endpoint (refresh) → session.refresh(new ID token)
+ * ```
+ *
+ * Plain OpenID Connect: nothing here names a vendor. The tokens are held for
+ * one gateway, keyed by its origin and audience, and are only ever handed to
+ * a connection to that origin: a credential source asked for another host
+ * refuses.
+ */
+import type { IdentityProviderDiscovery } from "../generated/product.js"
+import { NessaCredentialUnavailableError, type CredentialSource } from "./credential-source.js"
+
+/** The tokens one gateway's sign-in holds. `expiresAt` is the ID token's `exp`, in seconds. */
+export type HostedTokens = {
+  idToken: string
+  refreshToken?: string
+  expiresAt: number
+  /** The ID token's `iat`, when it has one: short-lived tokens refresh sooner. */
+  issuedAt?: number
+}
+
+/** Where a host keeps a gateway's tokens (a keychain, a private file). Keys name the gateway, never the person. */
+export interface HostedTokenStore {
+  load(key: string): Promise<HostedTokens | undefined>
+  save(key: string, tokens: HostedTokens | undefined): Promise<void>
+}
+
+/** Keeps tokens for this process only. */
+export class MemoryHostedTokenStore implements HostedTokenStore {
+  private readonly held = new Map<string, HostedTokens>()
+  async load(key: string) {
+    return this.held.get(key)
+  }
+  async save(key: string, tokens: HostedTokens | undefined) {
+    if (tokens) this.held.set(key, tokens)
+    else this.held.delete(key)
+  }
+}
+
+/** Sign-in failed: the provider refused, or answered something that is not OIDC. Safe to show; holds no token. */
+export class HostedSignInError extends Error {
+  constructor(
+    readonly code:
+      | "not_hosted"
+      | "provider_unreachable"
+      | "provider_mismatch"
+      | "state_mismatch"
+      | "refused"
+      | "signed_out",
+    message: string,
+  ) {
+    super(message)
+    this.name = "HostedSignInError"
+  }
+}
+
+type Fetch = (input: string, init?: RequestInit) => Promise<Response>
+
+type ProviderMetadata = {
+  authorizationEndpoint: string
+  tokenEndpoint: string
+}
+
+/** Refresh this long before the ID token expires, or a quarter of its life if that is shorter. */
+export const HOSTED_REFRESH_LEAD_SECONDS = 60
+
+function refreshLead(tokens: HostedTokens): number {
+  if (tokens.issuedAt === undefined) return HOSTED_REFRESH_LEAD_SECONDS
+  return Math.min(HOSTED_REFRESH_LEAD_SECONDS, (tokens.expiresAt - tokens.issuedAt) / 4)
+}
+const RETRY_MS = 5_000
+
+const loopbackHosts = new Set(["127.0.0.1", "localhost", "[::1]"])
+
+/** Only https, or http to this machine (a test provider beside the gateway). */
+function allowedUrl(value: string): URL {
+  const url = new URL(value)
+  if (url.protocol === "https:") return url
+  if (url.protocol === "http:" && loopbackHosts.has(url.hostname)) return url
+  throw new HostedSignInError("provider_mismatch", `refusing a non-https address: ${url.origin}`)
+}
+
+/** The http(s) origin a gateway URL (ws, wss, http or https) is served at. */
+export function gatewayOrigin(url: string): string {
+  const parsed = new URL(url)
+  if (parsed.protocol === "ws:") parsed.protocol = "http:"
+  else if (parsed.protocol === "wss:") parsed.protocol = "https:"
+  return parsed.origin
+}
+
+function base64url(bytes: Uint8Array): string {
+  let text = ""
+  for (const byte of bytes) text += String.fromCharCode(byte)
+  return btoa(text).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "")
+}
+
+function randomText(length = 32): string {
+  return base64url(globalThis.crypto.getRandomValues(new Uint8Array(length)))
+}
+
+async function challengeOf(verifier: string): Promise<string> {
+  const digest = await globalThis.crypto.subtle.digest(
+    "SHA-256",
+    new TextEncoder().encode(verifier),
+  )
+  return base64url(new Uint8Array(digest))
+}
+
+/** The `exp` and `iat` of a JWT, read without verifying it: the gateway verifies, this only schedules. */
+export function tokenTimes(idToken: string): { expiresAt: number; issuedAt?: number } {
+  const payload = idToken.split(".")[1]
+  if (!payload) throw new HostedSignInError("refused", "the provider's ID token is not a JWT")
+  const json = atob(payload.replace(/-/g, "+").replace(/_/g, "/"))
+  const claims = JSON.parse(json) as { exp?: unknown; iat?: unknown }
+  if (typeof claims.exp !== "number" || !Number.isFinite(claims.exp))
+    throw new HostedSignInError("refused", "the provider's ID token has no expiry")
+  return {
+    expiresAt: claims.exp,
+    issuedAt:
+      typeof claims.iat === "number" && claims.iat < claims.exp ? claims.iat : undefined,
+  }
+}
+
+/**
+ * Read which provider a gateway signs its members in with. `undefined` when
+ * the gateway is not a hosted organization gateway (it answers 404).
+ */
+export async function discoverHostedSignIn(
+  gatewayUrl: string,
+  fetcher: Fetch = globalThis.fetch,
+): Promise<IdentityProviderDiscovery | undefined> {
+  const origin = gatewayOrigin(gatewayUrl)
+  let answer: Response
+  try {
+    answer = await fetcher(`${origin}/.well-known/nessa-identity`, {
+      headers: { accept: "application/json" },
+      redirect: "error",
+    })
+  } catch {
+    throw new HostedSignInError("provider_unreachable", "the gateway could not be reached")
+  }
+  if (answer.status === 404) return undefined
+  if (!answer.ok)
+    throw new HostedSignInError("provider_unreachable", `the gateway answered ${answer.status}`)
+  const body = (await answer.json()) as Partial<IdentityProviderDiscovery>
+  if (
+    typeof body.issuer !== "string" ||
+    typeof body.clientId !== "string" ||
+    typeof body.audience !== "string" ||
+    !Array.isArray(body.scopes)
+  )
+    throw new HostedSignInError("provider_mismatch", "the gateway's sign-in description is malformed")
+  allowedUrl(body.issuer)
+  return body as IdentityProviderDiscovery
+}
+
+/** A pending browser sign-in: open `url`, then hand the redirect back to `complete`. */
+export type PendingHostedSignIn = {
+  url: string
+  complete(redirectedTo: string): Promise<HostedTokens>
+}
+
+/**
+ * One gateway's sign-in. Holds that gateway's tokens and hands them only to
+ * connections to that gateway's origin.
+ */
+export class HostedSignIn {
+  private metadata: ProviderMetadata | undefined
+  private refreshing: Promise<HostedTokens> | undefined
+  readonly key: string
+
+  private constructor(
+    readonly origin: string,
+    readonly descriptor: IdentityProviderDiscovery,
+    private readonly store: HostedTokenStore,
+    private readonly fetcher: Fetch,
+  ) {
+    this.key = `${origin}#${descriptor.audience}`
+  }
+
+  /** Sign-in for the gateway at `gatewayUrl`, or `undefined` when it is not hosted. */
+  static async forGateway(
+    gatewayUrl: string,
+    options: { store?: HostedTokenStore; fetch?: Fetch } = {},
+  ): Promise<HostedSignIn | undefined> {
+    const fetcher = options.fetch ?? ((input, init) => globalThis.fetch(input, init))
+    const descriptor = await discoverHostedSignIn(gatewayUrl, fetcher)
+    if (!descriptor) return undefined
+    return new HostedSignIn(
+      gatewayOrigin(gatewayUrl),
+      descriptor,
+      options.store ?? new MemoryHostedTokenStore(),
+      fetcher,
+    )
+  }
+
+  private async provider(): Promise<ProviderMetadata> {
+    if (this.metadata) return this.metadata
+    const issuer = this.descriptor.issuer.replace(/\/$/, "")
+    let answer: Response
+    try {
+      answer = await this.fetcher(`${issuer}/.well-known/openid-configuration`, {
+        redirect: "error",
+      })
+    } catch {
+      throw new HostedSignInError("provider_unreachable", "the identity provider could not be reached")
+    }
+    if (!answer.ok)
+      throw new HostedSignInError(
+        "provider_unreachable",
+        `the identity provider answered ${answer.status}`,
+      )
+    const body = (await answer.json()) as Record<string, unknown>
+    // The discovery document must name exactly the issuer the gateway trusts.
+    if (body.issuer !== this.descriptor.issuer)
+      throw new HostedSignInError("provider_mismatch", "the provider names another issuer")
+    if (
+      typeof body.authorization_endpoint !== "string" ||
+      typeof body.token_endpoint !== "string"
+    )
+      throw new HostedSignInError("provider_mismatch", "the provider's description is incomplete")
+    this.metadata = {
+      authorizationEndpoint: allowedUrl(body.authorization_endpoint).href,
+      tokenEndpoint: allowedUrl(body.token_endpoint).href,
+    }
+    return this.metadata
+  }
+
+  /** Start a browser sign-in that returns to `redirectUri` (a loopback or app URL). */
+  async begin(redirectUri: string): Promise<PendingHostedSignIn> {
+    const provider = await this.provider()
+    const verifier = randomText(48)
+    const state = randomText(24)
+    const url = new URL(provider.authorizationEndpoint)
+    const query = url.searchParams
+    query.set("response_type", "code")
+    query.set("client_id", this.descriptor.clientId)
+    query.set("redirect_uri", redirectUri)
+    query.set("scope", this.descriptor.scopes.join(" "))
+    query.set("state", state)
+    query.set("code_challenge", await challengeOf(verifier))
+    query.set("code_challenge_method", "S256")
+    for (const each of this.descriptor.authorizeParameters ?? []) query.set(each.name, each.value)
+    return {
+      url: url.href,
+      complete: async (redirectedTo) => {
+        const back = new URL(redirectedTo)
+        if (back.searchParams.get("state") !== state)
+          throw new HostedSignInError("state_mismatch", "the sign-in came back for another request")
+        const code = back.searchParams.get("code")
+        if (!code)
+          throw new HostedSignInError(
+            "refused",
+            back.searchParams.get("error_description") ??
+              back.searchParams.get("error") ??
+              "the provider did not sign you in",
+          )
+        const tokens = await this.exchange({
+          grant_type: "authorization_code",
+          code,
+          redirect_uri: redirectUri,
+          code_verifier: verifier,
+        })
+        await this.store.save(this.key, tokens)
+        return tokens
+      },
+    }
+  }
+
+  private async exchange(form: Record<string, string>): Promise<HostedTokens> {
+    const provider = await this.provider()
+    let answer: Response
+    try {
+      answer = await this.fetcher(provider.tokenEndpoint, {
+        method: "POST",
+        headers: {
+          "content-type": "application/x-www-form-urlencoded",
+          accept: "application/json",
+        },
+        body: new URLSearchParams({ ...form, client_id: this.descriptor.clientId }).toString(),
+        redirect: "error",
+      })
+    } catch {
+      throw new HostedSignInError("provider_unreachable", "the identity provider could not be reached")
+    }
+    if (answer.status >= 500)
+      throw new HostedSignInError("provider_unreachable", `the identity provider answered ${answer.status}`)
+    if (!answer.ok) throw new HostedSignInError("refused", "the identity provider refused the sign-in")
+    const body = (await answer.json()) as Record<string, unknown>
+    if (typeof body.id_token !== "string")
+      throw new HostedSignInError("refused", "the identity provider returned no ID token")
+    return {
+      idToken: body.id_token,
+      refreshToken: typeof body.refresh_token === "string" ? body.refresh_token : undefined,
+      ...tokenTimes(body.id_token),
+    }
+  }
+
+  /** The tokens held now, if any. */
+  async tokens(): Promise<HostedTokens | undefined> {
+    return this.store.load(this.key)
+  }
+
+  /** Hold `tokens` for this gateway (a host that ran the code exchange itself). */
+  async hold(tokens: HostedTokens): Promise<void> {
+    await this.store.save(this.key, tokens)
+  }
+
+  /** Forget this gateway's tokens. */
+  async signOut(): Promise<void> {
+    await this.store.save(this.key, undefined)
+  }
+
+  /**
+   * Trade the refresh token for new tokens. One refresh at a time: refresh
+   * tokens are often single-use, so two at once would sign the person out.
+   */
+  refresh(): Promise<HostedTokens> {
+    this.refreshing ??= (async () => {
+      try {
+        const held = await this.store.load(this.key)
+        if (!held?.refreshToken)
+          throw new HostedSignInError("signed_out", "sign in to this organization again")
+        let tokens: HostedTokens
+        try {
+          tokens = await this.exchange({
+            grant_type: "refresh_token",
+            refresh_token: held.refreshToken,
+          })
+        } catch (error) {
+          // A refused refresh means the provider ended the sign-in.
+          if (error instanceof HostedSignInError && error.code === "refused")
+            await this.store.save(this.key, undefined)
+          throw error
+        }
+        tokens.refreshToken ??= held.refreshToken
+        await this.store.save(this.key, tokens)
+        return tokens
+      } finally {
+        this.refreshing = undefined
+      }
+    })()
+    return this.refreshing
+  }
+
+  /** A current ID token, refreshed first when it is near its expiry. */
+  async idToken(nowSeconds = Date.now() / 1000): Promise<string> {
+    const held = await this.store.load(this.key)
+    if (!held) throw new HostedSignInError("signed_out", "sign in to this organization first")
+    if (held.expiresAt - nowSeconds > refreshLead(held)) return held.idToken
+    if (held.refreshToken) return (await this.refresh()).idToken
+    if (held.expiresAt > nowSeconds) return held.idToken
+    throw new HostedSignInError("signed_out", "sign in to this organization again")
+  }
+
+  /**
+   * The credential source a client connects with: a current ID token, and
+   * only for a connection to this gateway's origin.
+   */
+  credentialSource(): CredentialSource {
+    return {
+      load: async ({ url }) => {
+        if (gatewayOrigin(url) !== this.origin)
+          throw new NessaCredentialUnavailableError(
+            "This sign-in belongs to another gateway; its token is not sent here",
+          )
+        try {
+          return await this.idToken()
+        } catch (error) {
+          throw new NessaCredentialUnavailableError(
+            error instanceof Error ? error.message : "sign in to this organization again",
+          )
+        }
+      },
+    }
+  }
+
+  /**
+   * Keep a connected session signed in: shortly before the ID token
+   * expires, get a new one from the provider and hand it to the gateway with
+   * session.refresh. Returns a stop function. `onSignedOut` hears when the
+   * provider refuses, so the host can show sign-in again.
+   */
+  keepFresh(
+    session: { refresh(identityToken: string): Promise<unknown> },
+    options: {
+      onSignedOut?: (error: Error) => void
+      now?: () => number
+      setTimer?: (ms: number, run: () => void) => () => void
+    } = {},
+  ): () => void {
+    const now = options.now ?? (() => Date.now())
+    const setTimer =
+      options.setTimer ??
+      ((ms, run) => {
+        const timer = setTimeout(run, ms)
+        return () => clearTimeout(timer)
+      })
+    let stopped = false
+    let cancel = () => {}
+    const arm = async (afterMs?: number) => {
+      if (stopped) return
+      const held = await this.store.load(this.key)
+      if (!held) return
+      const due =
+        afterMs ?? Math.max(0, (held.expiresAt - refreshLead(held)) * 1000 - now())
+      cancel = setTimer(due, () => void run())
+    }
+    const run = async () => {
+      if (stopped) return
+      try {
+        const tokens = await this.refresh()
+        if (stopped) return
+        await session.refresh(tokens.idToken)
+        await arm()
+      } catch (error) {
+        if (error instanceof HostedSignInError && error.code !== "provider_unreachable") {
+          options.onSignedOut?.(error)
+          return
+        }
+        // A provider or gateway that did not answer: try again while the token lives.
+        const held = await this.store.load(this.key)
+        if (held && held.expiresAt * 1000 > now()) await arm(RETRY_MS)
+        else options.onSignedOut?.(error instanceof Error ? error : new Error(String(error)))
+      }
+    }
+    void arm()
+    return () => {
+      stopped = true
+      cancel()
+    }
+  }
+}

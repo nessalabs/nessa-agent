@@ -193,10 +193,11 @@ fn a_resync_rebuilds_from_the_list_and_refuses_older_tokens_of_strangers() {
     assert!(!membership(&store, &dropped).is_active());
     assert_eq!(ready(store.feed_state()).unwrap().resynced_at, Some(1_000));
     // Someone the list could not show as removed: a token from before the
-    // resync (plus skew) is refused; a fresh one is not.
+    // resync (plus skew) is not admitted yet (the client tries again); a
+    // fresh one is.
     assert_eq!(
         admit(&store, &identity("user_3", ExternalRole::Member, 1_050), 1),
-        Err(AccessError::InvalidCredential)
+        Err(AccessError::Unavailable)
     );
     assert!(admit(&store, &identity("user_3", ExternalRole::Member, 1_060), 1).is_ok());
 }

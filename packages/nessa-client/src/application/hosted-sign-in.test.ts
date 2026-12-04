@@ -1,0 +1,156 @@
+import { describe, expect, it } from "vitest"
+import {
+  HostedSignIn,
+  HostedSignInError,
+  discoverHostedSignIn,
+  gatewayOrigin,
+} from "./hosted-sign-in.js"
+
+const GATEWAY = "http://127.0.0.1:7777"
+const ISSUER = "https://auth.example.test"
+
+function jwt(exp: number): string {
+  const part = (value: object) => btoa(JSON.stringify(value)).replace(/=+$/, "")
+  return `${part({ alg: "ES256" })}.${part({ exp, sub: "user_1" })}.c2ln`
+}
+
+type Call = { url: string; init?: RequestInit }
+
+function provider(options: { refusesRefresh?: boolean; discovery?: number } = {}) {
+  const calls: Call[] = []
+  let issued = 0
+  const fetcher = async (url: string, init?: RequestInit) => {
+    calls.push({ url, init })
+    const json = (status: number, body: unknown) =>
+      new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } })
+    if (url === `${GATEWAY}/.well-known/nessa-identity`) {
+      if (options.discovery) return json(options.discovery, {})
+      return json(200, {
+        issuer: ISSUER,
+        clientId: "client_1",
+        audience: "acme",
+        scopes: ["openid", "profile", "offline_access"],
+        authorizeParameters: [{ name: "organization_id", value: "org_acme" }],
+      })
+    }
+    if (url === `${ISSUER}/.well-known/openid-configuration`)
+      return json(200, {
+        issuer: ISSUER,
+        authorization_endpoint: `${ISSUER}/authorize`,
+        token_endpoint: `${ISSUER}/token`,
+      })
+    if (url === `${ISSUER}/token`) {
+      const form = new URLSearchParams(String(init?.body))
+      if (form.get("grant_type") === "refresh_token" && options.refusesRefresh)
+        return json(400, { error: "invalid_grant" })
+      issued += 1
+      return json(200, {
+        id_token: jwt(1_000 + issued * 300),
+        refresh_token: `refresh_${issued}`,
+      })
+    }
+    return json(404, {})
+  }
+  return { calls, fetcher }
+}
+
+describe("hosted sign-in", () => {
+  it("is absent for a gateway that is not hosted", async () => {
+    const { fetcher } = provider({ discovery: 404 })
+    expect(await discoverHostedSignIn(GATEWAY, fetcher)).toBeUndefined()
+    expect(await HostedSignIn.forGateway(GATEWAY, { fetch: fetcher })).toBeUndefined()
+  })
+
+  it("signs in with PKCE and the provider's extra parameters, and checks state", async () => {
+    const { calls, fetcher } = provider()
+    const signIn = (await HostedSignIn.forGateway(`ws://127.0.0.1:7777/session`, {
+      fetch: fetcher,
+    }))!
+    const pending = await signIn.begin("http://127.0.0.1:9999/callback")
+    const url = new URL(pending.url)
+    expect(url.origin + url.pathname).toBe(`${ISSUER}/authorize`)
+    expect(url.searchParams.get("code_challenge_method")).toBe("S256")
+    expect(url.searchParams.get("organization_id")).toBe("org_acme")
+    expect(url.searchParams.get("scope")).toBe("openid profile offline_access")
+    await expect(
+      pending.complete("http://127.0.0.1:9999/callback?code=c&state=wrong"),
+    ).rejects.toMatchObject({ code: "state_mismatch" })
+    const state = url.searchParams.get("state")!
+    const tokens = await pending.complete(
+      `http://127.0.0.1:9999/callback?code=c&state=${state}`,
+    )
+    expect(tokens.expiresAt).toBe(1_300)
+    const exchange = new URLSearchParams(String(calls.at(-1)?.init?.body))
+    expect(exchange.get("code_verifier")).toBeTruthy()
+    expect(exchange.get("client_id")).toBe("client_1")
+  })
+
+  it("refuses a provider whose discovery names another issuer", async () => {
+    const { fetcher } = provider()
+    const lying = async (url: string, init?: RequestInit) =>
+      url.endsWith("/openid-configuration")
+        ? new Response(JSON.stringify({ issuer: "https://evil.test" }), { status: 200 })
+        : fetcher(url, init)
+    const signIn = (await HostedSignIn.forGateway(GATEWAY, { fetch: lying }))!
+    await expect(signIn.begin("http://127.0.0.1:1/cb")).rejects.toMatchObject({
+      code: "provider_mismatch",
+    })
+  })
+
+  it("hands its token only to a connection to its own gateway", async () => {
+    const { fetcher } = provider()
+    const signIn = (await HostedSignIn.forGateway(GATEWAY, { fetch: fetcher }))!
+    await signIn.hold({ idToken: jwt(Date.now() / 1000 + 600), expiresAt: Date.now() / 1000 + 600 })
+    const source = signIn.credentialSource()
+    const context = { clientId: "c", stage: "ci" as const }
+    expect(await source.load({ ...context, url: "ws://127.0.0.1:7777/session" })).toContain(".")
+    await expect(
+      source.load({ ...context, url: "ws://127.0.0.1:8888/session" }),
+    ).rejects.toThrow(/another gateway/)
+    expect(gatewayOrigin("wss://a.example/session")).toBe("https://a.example")
+  })
+
+  it("refreshes once for callers that ask together, and forgets a refused sign-in", async () => {
+    const { calls, fetcher } = provider()
+    const signIn = (await HostedSignIn.forGateway(GATEWAY, { fetch: fetcher }))!
+    await signIn.hold({ idToken: jwt(100), refreshToken: "refresh_0", expiresAt: 100 })
+    const [a, b] = await Promise.all([signIn.idToken(90), signIn.idToken(90)])
+    expect(a).toBe(b)
+    expect(calls.filter((each) => each.url === `${ISSUER}/token`)).toHaveLength(1)
+    // A token far from expiry is used as it is.
+    expect(await signIn.idToken(0)).toBe(a)
+
+    const refused = provider({ refusesRefresh: true })
+    const ended = (await HostedSignIn.forGateway(GATEWAY, { fetch: refused.fetcher }))!
+    await ended.hold({ idToken: jwt(100), refreshToken: "r", expiresAt: 100 })
+    await expect(ended.idToken(90)).rejects.toBeInstanceOf(HostedSignInError)
+    expect(await ended.tokens()).toBeUndefined()
+  })
+
+  it("keeps a session fresh: refresh at the provider, then session.refresh", async () => {
+    const { fetcher } = provider()
+    const signIn = (await HostedSignIn.forGateway(GATEWAY, { fetch: fetcher }))!
+    await signIn.hold({ idToken: jwt(1_000), refreshToken: "r", expiresAt: 1_000 })
+    const timers: Array<{ ms: number; run: () => void }> = []
+    const sent: string[] = []
+    const stop = signIn.keepFresh(
+      { refresh: async (token) => void sent.push(token) },
+      {
+        now: () => 900_000,
+        setTimer: (ms, run) => {
+          timers.push({ ms, run })
+          return () => {}
+        },
+      },
+    )
+    await new Promise((done) => setTimeout(done, 0))
+    // 1000 s expiry, 60 s lead, now 900 s: due in 40 s.
+    expect(timers[0]?.ms).toBe(40_000)
+    timers[0]!.run()
+    await new Promise((done) => setTimeout(done, 0))
+    await new Promise((done) => setTimeout(done, 0))
+    expect(sent).toEqual([(await signIn.tokens())!.idToken])
+    expect(timers).toHaveLength(2)
+    stop()
+  })
+})
