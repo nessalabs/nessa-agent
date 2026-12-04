@@ -1,0 +1,177 @@
+use crate::{
+    application::{
+        group_admin::{GroupClosure, GroupClosureReader},
+        ports::{AccessError, Clock},
+        session::GuestSession,
+    },
+    domain::{org_statement::is_org_qualified, GroupId, OrganizationId, PrincipalId},
+};
+use std::{
+    collections::HashMap,
+    sync::{Arc, Mutex, MutexGuard, PoisonError},
+};
+use tokio::sync::watch;
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct GuestSlot {
+    principal: PrincipalId,
+    generation: u64,
+}
+
+impl GuestSlot {
+    pub fn principal(&self) -> &PrincipalId {
+        &self.principal
+    }
+}
+
+#[derive(Default)]
+struct Held {
+    next: u64,
+    live: HashMap<PrincipalId, (u64, GuestSession)>,
+}
+
+pub struct GuestRoster {
+    organization: OrganizationId,
+    registry: Arc<dyn GroupClosureReader>,
+    clock: Arc<dyn Clock>,
+    held: Mutex<Held>,
+    changed: watch::Sender<u64>,
+}
+
+impl GuestRoster {
+    pub fn new(
+        organization: OrganizationId,
+        registry: Arc<dyn GroupClosureReader>,
+        clock: Arc<dyn Clock>,
+    ) -> Self {
+        Self {
+            organization,
+            registry,
+            clock,
+            held: Mutex::default(),
+            changed: watch::channel(0).0,
+        }
+    }
+
+    fn held(&self) -> MutexGuard<'_, Held> {
+        self.held.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    fn bump(&self) {
+        self.changed
+            .send_modify(|count| *count = count.wrapping_add(1));
+    }
+
+    pub fn hold(&self, session: GuestSession) -> GuestSlot {
+        let mut held = self.held();
+        held.next += 1;
+        let slot = GuestSlot {
+            principal: session.principal().clone(),
+            generation: held.next,
+        };
+        held.live
+            .insert(slot.principal.clone(), (slot.generation, session));
+        drop(held);
+        self.bump();
+        slot
+    }
+
+    pub fn refresh(&self, slot: &GuestSlot, session: GuestSession) -> bool {
+        let mut held = self.held();
+        let current = match held.live.get_mut(&slot.principal) {
+            Some((generation, current)) if *generation == slot.generation => current,
+            _ => return false,
+        };
+        if session.principal() != &slot.principal || session.guest_key() != current.guest_key() {
+            return false;
+        }
+        *current = session;
+        drop(held);
+        self.bump();
+        true
+    }
+
+    pub fn current(&self, slot: &GuestSlot) -> Option<GuestSession> {
+        let now = self.clock.unix_milliseconds();
+        self.held()
+            .live
+            .get(&slot.principal)
+            .filter(|(generation, session)| {
+                *generation == slot.generation && now < session.until_ms()
+            })
+            .map(|(_, session)| session.clone())
+    }
+
+    pub fn release(&self, slot: &GuestSlot) {
+        let mut held = self.held();
+        if held
+            .live
+            .get(&slot.principal)
+            .is_some_and(|(generation, _)| *generation == slot.generation)
+        {
+            held.live.remove(&slot.principal);
+            drop(held);
+            self.bump();
+        }
+    }
+
+    pub fn release_all(&self) {
+        let emptied = {
+            let mut held = self.held();
+            let any = !held.live.is_empty();
+            held.live.clear();
+            any
+        };
+        if emptied {
+            self.bump();
+        }
+    }
+
+    pub fn earliest_until_ms(&self) -> Option<u64> {
+        self.held()
+            .live
+            .values()
+            .map(|(_, session)| session.until_ms())
+            .min()
+    }
+
+    pub fn changes(&self) -> watch::Receiver<u64> {
+        self.changed.subscribe()
+    }
+}
+
+impl GroupClosureReader for GuestRoster {
+    fn closure(
+        &self,
+        organization: &OrganizationId,
+        principal: &PrincipalId,
+    ) -> Result<GroupClosure, AccessError> {
+        if !is_org_qualified(principal.as_str()) {
+            return self.registry.closure(organization, principal);
+        }
+        if organization != &self.organization {
+            return Err(AccessError::Denied);
+        }
+        let now = self.clock.unix_milliseconds();
+        let held = self.held();
+        let Some((_, session)) = held.live.get(principal) else {
+            return Err(AccessError::Denied);
+        };
+        if now >= session.until_ms() {
+            return Err(AccessError::InactiveMembership);
+        }
+        let facts = session.facts();
+        Ok(GroupClosure {
+            revision: facts.registry_revision,
+            groups: facts
+                .qualified_groups()
+                .into_iter()
+                .filter_map(|id| GroupId::new(id).ok())
+                .collect(),
+        })
+    }
+}
+
+#[cfg(test)]
+#[path = "guest_roster_tests.rs"]
+mod tests;

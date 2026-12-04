@@ -183,7 +183,10 @@ pub fn open(sealed: &str) -> Result<VerifiedStatement, StatementRefusal> {
     ) {
         return Err(StatementRefusal::BadSignature);
     }
-    Ok(VerifiedStatement::signature_checked(statement))
+    Ok(VerifiedStatement::signature_checked(
+        statement,
+        sealed.to_owned(),
+    ))
 }
 
 #[cfg(test)]

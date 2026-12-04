@@ -50,7 +50,7 @@ fn accept(
         keys: &keys,
     };
     accept_guest_session(
-        &VerifiedStatement::signature_checked(statement.clone()),
+        &VerifiedStatement::signature_checked(statement.clone(), String::new()),
         &trust,
         &key(9),
         &key(5),
@@ -213,7 +213,7 @@ fn an_id_that_is_already_qualified_cannot_be_named() {
 }
 
 fn verified(statement: OrgStatement) -> VerifiedStatement {
-    VerifiedStatement::signature_checked(statement)
+    VerifiedStatement::signature_checked(statement, String::new())
 }
 
 fn trusted<T>(run: impl FnOnce(&OrgTrust<'_>) -> T) -> T {

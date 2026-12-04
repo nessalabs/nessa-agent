@@ -200,15 +200,22 @@ impl OrgStatement {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct VerifiedStatement(OrgStatement);
+pub struct VerifiedStatement {
+    statement: OrgStatement,
+    sealed: String,
+}
 
 impl VerifiedStatement {
-    pub(crate) fn signature_checked(statement: OrgStatement) -> Self {
-        Self(statement)
+    pub(crate) fn signature_checked(statement: OrgStatement, sealed: String) -> Self {
+        Self { statement, sealed }
     }
 
     pub const fn statement(&self) -> &OrgStatement {
-        &self.0
+        &self.statement
+    }
+
+    pub fn sealed(&self) -> &str {
+        &self.sealed
     }
 }
 
