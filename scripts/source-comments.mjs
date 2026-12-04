@@ -113,6 +113,22 @@ export const cleanScripts = [
   "verification/desktop/scripts/stress-steps/twoOrgTelemetry.mjs",
   "verification/desktop/scripts/stress-steps/usageReconcile.mjs",
   "verification/desktop/scripts/stress-steps/usageSummary.mjs",
+  "scripts/mcp-test-server/scenarios/enterprise.mjs",
+  "scripts/mcp-test-server/scenarios/enterprise/",
+  "scripts/mcp-test-server/scripted-model.mjs",
+  "scripts/mcp-test-server/scripted-model.test.mjs",
+  "verification/desktop/scripts/chaos-actions/",
+  "verification/desktop/scripts/lib/enterprise-chaos-plan.mjs",
+  "verification/desktop/scripts/lib/enterprise-chaos-plan.test.mjs",
+  "verification/desktop/scripts/lib/enterprise-org.mjs",
+  "verification/desktop/scripts/lib/fake-model-provider.mjs",
+  "verification/desktop/scripts/lib/fake-model-provider.test.mjs",
+  "verification/desktop/scripts/lib/fake-oauth-rotating.mjs",
+  "verification/desktop/scripts/lib/fake-slack.mjs",
+  "verification/desktop/scripts/lib/stress-fixtures.mjs",
+  "verification/desktop/scripts/lib/stress-fixtures.test.mjs",
+  "verification/desktop/scripts/stress-fixtures/",
+  "verification/desktop/scripts/stress-steps/enterpriseSmoke.mjs",
 ]
 
 export const eslintFiles = cleanScripts.map((path) =>

@@ -3,7 +3,8 @@ import { readdirSync, readFileSync } from "node:fs"
 import { test } from "node:test"
 
 import { knobsFrom, plan } from "./stress-plan.mjs"
-import { stepPlans, steps } from "./stress-steps.mjs"
+import { fixtures, stepNeeds } from "./stress-fixtures.mjs"
+import { stepPairs, stepPlans, steps } from "./stress-steps.mjs"
 
 const directory = new URL("../stress-steps/", import.meta.url)
 
@@ -48,4 +49,27 @@ test("raising a step placed after the shuffle changes no other step of any seed"
       assert.deepEqual(kept(4), kept(0), `${each.knob} at seed ${seed}`)
       assert.deepEqual(kept(1), kept(0), `${each.knob} at seed ${seed}`)
     }
+})
+
+test("a step file exports a plan or a pair, never both", () => {
+  for (const kind of Object.keys(steps))
+    assert.ok(!(stepPlans[kind] && stepPairs[kind]), `${kind} exports both plan and pair`)
+})
+
+test("every fixture a step needs is a stress-fixtures file", () => {
+  for (const kind of Object.keys(steps))
+    for (const need of stepNeeds({ plan: stepPlans[kind], pair: stepPairs[kind] }))
+      assert.ok(
+        Object.hasOwn(fixtures, need),
+        `${kind} needs ${need}, which no stress-fixtures file is`,
+      )
+})
+
+test("a pair step takes the pair, the step and the failures", () => {
+  const paired = Object.keys(steps).filter((kind) => stepPairs[kind])
+  assert.ok(paired.includes("leaderKill"))
+  for (const kind of paired) {
+    assert.equal(steps[kind].length, 3, `${kind} takes (pair, step, failures)`)
+    assert.ok(Array.isArray(stepPairs[kind].needs), `${kind}'s pair names its needs`)
+  }
 })

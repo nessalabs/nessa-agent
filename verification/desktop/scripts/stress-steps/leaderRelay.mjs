@@ -3,6 +3,8 @@ import { setTimeout as sleep } from "node:timers/promises"
 import { SAYS, STRESS } from "../../../../scripts/mcp-test-server/scenarios/stress.mjs"
 import { viewUntil } from "../lib/replica-pair.mjs"
 
+export const pair = { needs: [] }
+
 const DRAIN = 4010
 
 async function closeCode(client, id, ms = 15_000) {

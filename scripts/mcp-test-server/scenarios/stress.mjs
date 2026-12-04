@@ -10,6 +10,7 @@
  */
 
 import { demoTurns } from "./demo.mjs"
+import { enterpriseTurns } from "./enterprise.mjs"
 
 /** Where a publish turn writes the file it publishes, under its folder. */
 export const PUBLISHED_PATH = "stress-outputs/report.md"
@@ -1729,6 +1730,7 @@ export function stressScenario({
           { do: "end" },
         ],
       },
+      ...enterpriseTurns({ agent }, STRESS),
       ...demoTurns(),
     ],
   }

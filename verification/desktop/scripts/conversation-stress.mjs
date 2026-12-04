@@ -118,7 +118,8 @@ import {
   untilTurn,
   watched,
 } from "./lib/stress-shared.mjs"
-import { steps } from "./lib/stress-steps.mjs"
+import { stepPlans, steps } from "./lib/stress-steps.mjs"
+import { neededBy, startFixtures } from "./lib/stress-fixtures.mjs"
 
 const meta = {
   name: "conversation-stress",
@@ -406,6 +407,22 @@ async function startStack(options) {
     rmSync(directory, { recursive: true, force: true })
     throw error
   }
+  let fixtureSet
+  try {
+    fixtureSet = await startFixtures(
+      neededBy(selected.map((step) => ({ plan: stepPlans[step.kind] }))),
+      {
+        directory,
+        postgres: process.env.NESSA_STRESS_POSTGRES_URL,
+        harness: "single",
+        knobs,
+        agent: profile.agent,
+      },
+    )
+  } catch (error) {
+    rmSync(directory, { recursive: true, force: true })
+    throw error
+  }
   const github =
     knobs.githubs > 0
       ? await startFakeGithub({ clockBehindSeconds: GITHUB_CLOCK_BEHIND })
@@ -430,6 +447,7 @@ async function startStack(options) {
   const collector = knobs.telemetries > 0 ? await startFakeOtlp() : null
   const closeFixtures = async () => {
     const outcomes = await Promise.allSettled([
+      fixtureSet.close(),
       github?.close(),
       boat?.close(),
       realtime?.close(),
@@ -444,6 +462,7 @@ async function startStack(options) {
       throw new AggregateError(failures, "stress fixture cleanup failed")
   }
   const environment = {
+    ...fixtureSet.environment,
     ...(profile.agent === "opencode"
       ? { OPENCODE_API_KEY: "stress-fixture-placeholder" }
       : {}),
@@ -588,6 +607,7 @@ async function startStack(options) {
     cloudBoxHost,
     realtime,
     collector,
+    fixtures: fixtureSet.handles,
     scenario,
     nativeContext,
     // Removed when the stack closes.

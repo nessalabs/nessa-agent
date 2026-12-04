@@ -1,0 +1,387 @@
+import assert from "node:assert/strict"
+import { spawn } from "node:child_process"
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
+import { tmpdir } from "node:os"
+import { dirname, join } from "node:path"
+import { createInterface } from "node:readline"
+import { after, test } from "node:test"
+import { fileURLToPath } from "node:url"
+
+import {
+  FAKE_MODELS,
+  fingerprint,
+  startFakeModelProvider,
+} from "../../verification/desktop/scripts/lib/fake-model-provider.mjs"
+import {
+  acpUsage,
+  callModel,
+  codexConfig,
+  modelEndpoint,
+  print,
+} from "./scripted-model.mjs"
+
+const here = dirname(fileURLToPath(import.meta.url))
+const started = []
+after(() => {
+  for (const child of started) if (child.exitCode === null) child.kill("SIGKILL")
+})
+
+function helperScript(t, key) {
+  const root = mkdtempSync(join(tmpdir(), "scripted-model-"))
+  t.after(() => rmSync(root, { recursive: true, force: true }))
+  const counter = join(root, "count")
+  writeFileSync(counter, "")
+  const script = join(root, "helper.sh")
+  writeFileSync(script, `#!/bin/sh\necho x >> ${counter}\necho ${key}\n`, { mode: 0o755 })
+  return {
+    root,
+    script,
+    runs: () => readFileSync(counter, "utf8").split("\n").filter(Boolean).length,
+  }
+}
+
+async function provider(t) {
+  const fake = await startFakeModelProvider({ seed: 5 })
+  t.after(() => fake.close())
+  return fake
+}
+
+test("claude reads ANTHROPIC_BASE_URL and the apiKeyHelper from the session settings", async (t) => {
+  const fake = await provider(t)
+  const key = fake.key("red")
+  const helper = helperScript(t, key)
+  const endpoint = modelEndpoint(
+    "claude",
+    { ANTHROPIC_BASE_URL: fake.anthropicBaseUrl },
+    { settings: { apiKeyHelper: helper.script } },
+  )
+  const result = await callModel(endpoint, {
+    model: FAKE_MODELS.anthropic,
+    text: "hello",
+    stream: true,
+  })
+  assert.equal(result.status, 200)
+  assert.equal(result.providerRequestId, "req_fake_1")
+  assert.equal(result.credential, print(key))
+  const [seen] = fake.seen()
+  assert.equal(seen.path, "/anthropic/v1/messages")
+  assert.equal(seen.fingerprint, fingerprint(key))
+  assert.equal(result.usage.input, seen.usage.input)
+  assert.equal(result.usage.output, seen.usage.output)
+  assert.equal(result.text, "fake reply to: hello")
+  assert.equal(helper.runs(), 1)
+})
+
+test("a 401 re-runs the helper once and a 403 is not retried", async (t) => {
+  const fake = await provider(t)
+  const key = fake.key("red")
+  const helper = helperScript(t, key)
+  const endpoint = modelEndpoint(
+    "claude",
+    { ANTHROPIC_BASE_URL: fake.anthropicBaseUrl },
+    { settings: { apiKeyHelper: helper.script } },
+  )
+  fake.fail("", { status: 401 })
+  const first = await callModel(endpoint, { model: FAKE_MODELS.anthropic, text: "a" })
+  assert.equal(first.status, 200)
+  assert.deepEqual(
+    first.attempts.map((attempt) => attempt.status),
+    [401, 200],
+  )
+  assert.equal(helper.runs(), 2)
+  fake.fail("", { status: 403 })
+  const denied = await callModel(endpoint, {
+    model: FAKE_MODELS.anthropic,
+    text: "b",
+    retries: 3,
+  })
+  assert.equal(denied.status, 403)
+  assert.equal(denied.attempts.length, 1)
+  assert.equal(denied.usage, null)
+})
+
+test("429, 500 and 529 retry up to the asked number, each a new upstream request", async (t) => {
+  const fake = await provider(t)
+  const endpoint = modelEndpoint("claude", {
+    ANTHROPIC_BASE_URL: fake.url,
+    ANTHROPIC_API_KEY: fake.key("red"),
+  })
+  fake.fail("", { status: 429, retryAfterSeconds: 0 })
+  fake.fail("", { status: 500 })
+  const result = await callModel(endpoint, {
+    model: FAKE_MODELS.anthropic,
+    text: "r",
+    retries: 2,
+  })
+  assert.deepEqual(
+    result.attempts.map((attempt) => attempt.status),
+    [429, 500, 200],
+  )
+  assert.deepEqual(
+    fake.seen().map((record) => record.retryCount),
+    [0, 1, 2],
+  )
+  assert.equal(
+    new Set(result.attempts.map((attempt) => attempt.providerRequestId)).size,
+    3,
+  )
+  fake.fail("", { status: 529, times: 2 })
+  const exhausted = await callModel(endpoint, {
+    model: FAKE_MODELS.anthropic,
+    text: "r",
+    retries: 1,
+  })
+  assert.equal(exhausted.status, 529)
+})
+
+test("a cut stream is reported cut", async (t) => {
+  const fake = await provider(t)
+  const endpoint = modelEndpoint("claude", {
+    ANTHROPIC_BASE_URL: fake.url,
+    ANTHROPIC_API_KEY: fake.key("red"),
+  })
+  fake.cut("", { afterEvents: 2 })
+  const result = await callModel(endpoint, {
+    model: FAKE_MODELS.anthropic,
+    text: "c",
+    stream: true,
+  })
+  assert.equal(result.cut, true)
+})
+
+test("codex reads the provider from CODEX_CONFIG and -c overrides, with its auth command", async (t) => {
+  const fake = await provider(t)
+  const key = fake.key("org")
+  const helper = helperScript(t, key)
+  const config = codexConfig(
+    {
+      CODEX_CONFIG: JSON.stringify({
+        model_provider: "nessa",
+        model_providers: {
+          nessa: {
+            base_url: "http://wrong.invalid",
+            wire_api: "responses",
+            requires_openai_auth: false,
+          },
+        },
+      }),
+    },
+    [
+      `model_providers.nessa.base_url="${fake.openaiBaseUrl}"`,
+      `model_providers.nessa.auth={command="${helper.script}", args=["openai"], refresh_interval_ms=5000}`,
+    ],
+  )
+  const endpoint = modelEndpoint("codex", {}, { config })
+  const result = await callModel(endpoint, {
+    model: FAKE_MODELS.responses,
+    text: "plan",
+    stream: true,
+    tools: ["web_search"],
+  })
+  assert.equal(result.status, 200)
+  const [seen] = fake.seen()
+  assert.equal(seen.path, "/openai/v1/responses")
+  assert.equal(seen.headers.authorization, `Bearer ${key}`)
+  assert.equal(result.usage.webSearches, 1)
+  assert.equal(result.usage.cacheRead, seen.usage.cacheRead)
+  assert.equal(result.usage.input, seen.usage.input)
+  assert.equal(result.usage.reasoning, seen.usage.reasoning)
+})
+
+test("no base URL or no credential means no endpoint, and a codex provider must speak responses", () => {
+  assert.equal(modelEndpoint("claude", {}), null)
+  assert.equal(modelEndpoint("claude", { ANTHROPIC_BASE_URL: "http://x" }), null)
+  assert.equal(modelEndpoint("codex", {}, { config: {} }), null)
+  assert.equal(
+    modelEndpoint("opencode", { ANTHROPIC_BASE_URL: "http://x", ANTHROPIC_API_KEY: "k" }),
+    null,
+  )
+  assert.throws(
+    () =>
+      modelEndpoint(
+        "codex",
+        {},
+        {
+          config: {
+            model_provider: "p",
+            model_providers: { p: { base_url: "http://x", wire_api: "chat" } },
+          },
+        },
+      ),
+    /responses/,
+  )
+  assert.throws(() => codexConfig({}, ["novalue"]), /key=value/)
+})
+
+test("acpUsage sums the provider usage of a turn", () => {
+  const usage = acpUsage([
+    {
+      usage: {
+        input: 10,
+        output: 5,
+        reasoning: 1,
+        cacheRead: 3,
+        cacheWrite: 2,
+        webSearches: 0,
+      },
+    },
+    { usage: null },
+    {
+      usage: {
+        input: 1,
+        output: 1,
+        reasoning: 0,
+        cacheRead: 0,
+        cacheWrite: 0,
+        webSearches: 1,
+      },
+    },
+  ])
+  assert.deepEqual(usage, {
+    inputTokens: 16,
+    outputTokens: 6,
+    thoughtTokens: 1,
+    cachedReadTokens: 3,
+  })
+})
+
+function startAgent(agent, scenario, env, extra = []) {
+  const child = spawn(
+    process.execPath,
+    [join(here, "scripted-agent.mjs"), agent, "--scenario", scenario, ...extra],
+    {
+      env: { ...process.env, ...env },
+      stdio: ["pipe", "pipe", "inherit"],
+    },
+  )
+  started.push(child)
+  const notes = []
+  const waiting = new Map()
+  createInterface({ input: child.stdout }).on("line", (line) => {
+    const message = JSON.parse(line)
+    if (message.id === undefined) return notes.push(message)
+    waiting.get(message.id)?.({ ...message, notes: notes.splice(0) })
+  })
+  let next = 1
+  return {
+    child,
+    request: (method, params) =>
+      new Promise((done, fail) => {
+        const id = next++
+        const timer = setTimeout(() => fail(new Error(`no answer to ${method}`)), 20_000)
+        waiting.set(id, (answer) => {
+          clearTimeout(timer)
+          done(answer)
+        })
+        child.stdin.write(`${JSON.stringify({ jsonrpc: "2.0", id, method, params })}\n`)
+      }),
+  }
+}
+
+function scenarioFile(t, steps) {
+  const root = mkdtempSync(join(tmpdir(), "scripted-model-agent-"))
+  t.after(() => rmSync(root, { recursive: true, force: true }))
+  const path = join(root, "scenario.json")
+  writeFileSync(path, JSON.stringify({ turns: [{ steps }] }))
+  return { root, path }
+}
+
+test("a scripted claude turn's model step reaches the provider through the session's apiKeyHelper", async (t) => {
+  const fake = await provider(t)
+  const key = fake.key("red")
+  const helper = helperScript(t, key)
+  const { root, path } = scenarioFile(t, [
+    { do: "model", calls: 2, parallel: true, stream: true, say: true, save: "calls" },
+    { do: "text", chunks: ["seen ${credentials.modelCredential}"] },
+  ])
+  const agent = startAgent("claude", path, { ANTHROPIC_BASE_URL: fake.anthropicBaseUrl })
+  await agent.request("initialize", { protocolVersion: 1, clientCapabilities: {} })
+  const opened = await agent.request("session/new", {
+    cwd: root,
+    mcpServers: [],
+    _meta: {
+      claudeCode: {
+        options: {
+          model: FAKE_MODELS.anthropic,
+          settings: { apiKeyHelper: helper.script },
+        },
+      },
+    },
+  })
+  const { sessionId } = opened.result
+  const answer = await agent.request("session/prompt", {
+    sessionId,
+    prompt: [{ type: "text", text: "go" }],
+  })
+  assert.equal(answer.result.stopReason, "end_turn")
+  const seen = fake.seen()
+  assert.equal(seen.length, 2)
+  assert.ok(seen.every((record) => record.account === "red" && record.status === 200))
+  const usage = acpUsage(seen.map((record) => ({ usage: record.usage })))
+  assert.deepEqual(answer.result.usage, usage)
+  const said = answer.notes
+    .map((note) => note.params?.update)
+    .filter((update) => update?.sessionUpdate === "agent_message_chunk")
+    .map((update) => update.content.text)
+  assert.ok(said.includes("fake reply to: go"))
+  assert.ok(said.includes(`seen ${print(key)}`))
+  agent.child.kill()
+})
+
+test("a scripted codex turn reads -c pairs, and a refused call fails the turn unless kept", async (t) => {
+  const fake = await provider(t)
+  const key = fake.key("org")
+  const helper = helperScript(t, key)
+  const { root, path } = scenarioFile(t, [{ do: "model" }])
+  const agent = startAgent(
+    "codex",
+    path,
+    { CODEX_CONFIG: JSON.stringify({ model: FAKE_MODELS.responses }) },
+    [
+      "-c",
+      "model_provider=nessa",
+      "-c",
+      `model_providers.nessa={base_url="${fake.openaiBaseUrl}", wire_api="responses", auth={command="${helper.script}", args=["openai"]}}`,
+    ],
+  )
+  await agent.request("initialize", { protocolVersion: 1, clientCapabilities: {} })
+  const { sessionId } = (
+    await agent.request("session/new", { cwd: root, mcpServers: [] })
+  ).result
+  const ok = await agent.request("session/prompt", {
+    sessionId,
+    prompt: [{ type: "text", text: "one" }],
+  })
+  assert.equal(ok.result.stopReason, "end_turn")
+  assert.equal(fake.seen()[0].path, "/openai/v1/responses")
+  fake.fail("", { status: 403 })
+  const refused = await agent.request("session/prompt", {
+    sessionId,
+    prompt: [{ type: "text", text: "two" }],
+  })
+  assert.ok(refused.error)
+  assert.match(refused.error.message, /403/)
+  agent.child.kill()
+})
+
+test("a model step with no endpoint in the launch fails the turn", async (t) => {
+  const { root, path } = scenarioFile(t, [{ do: "model" }])
+  const agent = startAgent("claude", path, {
+    ANTHROPIC_BASE_URL: "",
+    ANTHROPIC_API_KEY: "",
+  })
+  await agent.request("initialize", { protocolVersion: 1, clientCapabilities: {} })
+  const { sessionId } = (
+    await agent.request("session/new", {
+      cwd: root,
+      mcpServers: [],
+      _meta: { claudeCode: { options: { model: FAKE_MODELS.anthropic } } },
+    })
+  ).result
+  const answer = await agent.request("session/prompt", {
+    sessionId,
+    prompt: [{ type: "text", text: "x" }],
+  })
+  assert.match(answer.error.message, /no model endpoint/)
+  agent.child.kill()
+})

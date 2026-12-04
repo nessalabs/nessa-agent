@@ -457,7 +457,8 @@
         "verification/desktop/scripts/stress-steps/egressTokenRefused.mjs",
         "verification/desktop/scripts/stress-steps/teamProfile.mjs",
         "verification/desktop/scripts/stress-steps/connectorRefresh.mjs",
-        "verification/desktop/scripts/stress-steps/teamConnectorsOnly.mjs"
+        "verification/desktop/scripts/stress-steps/teamConnectorsOnly.mjs",
+        "verification/desktop/scripts/stress-steps/enterpriseSmoke.mjs"
       ],
       "stubs": [],
       "consumes": ["P2-0", "P2-2", "P2-3", "P2-4"],
@@ -487,6 +488,7 @@
         "egressTokenRefused",
         "connectorRefresh",
         "teamConnectorsOnly",
+        "enterpriseSmoke",
         "tokenUsage",
         "usageLimit",
         "mcp",

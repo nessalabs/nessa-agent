@@ -2,6 +2,8 @@ import { randomUUID } from "node:crypto"
 import { STRESS } from "../../../../scripts/mcp-test-server/scenarios/stress.mjs"
 import { viewUntil } from "../lib/replica-pair.mjs"
 
+export const pair = { needs: [] }
+
 const CHATS = 6
 const KILLS = 3
 const READABLE_MS = 20_000

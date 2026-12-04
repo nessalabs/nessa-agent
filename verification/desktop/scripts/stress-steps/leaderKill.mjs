@@ -2,6 +2,8 @@ import { randomUUID } from "node:crypto"
 import { SAYS, STRESS } from "../../../../scripts/mcp-test-server/scenarios/stress.mjs"
 import { viewUntil } from "../lib/replica-pair.mjs"
 
+export const pair = { needs: [] }
+
 export default async function leaderKillStep(pair, step, failures) {
   const before = failures.length
   const leader = await pair.leader()
