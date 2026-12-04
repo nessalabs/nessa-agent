@@ -99,9 +99,10 @@ export function answerLists(schema, manifest) {
 }
 
 function capViolation(root, list) {
-  const [file, name] = String(list.whole).split("#")
+  const [file, cap = ""] = String(list.whole).split("#")
+  const [, name, extra = "0"] = /^([^+]*)(?:\+([0-9]+))?$/.exec(cap) ?? []
   if (!file || !name)
-    return `x-whole must be "<repository path>#<name of the cap>", not "${list.whole}"`
+    return `x-whole must be "<repository path>#<name of the cap>" or "…#<name>+<rows the answer adds>", not "${list.whole}"`
   const path = join(root, file)
   if (!existsSync(path)) return `x-whole names ${file}, which does not exist`
   const text = readFileSync(path, "utf8")
@@ -113,12 +114,13 @@ function capViolation(root, list) {
     if (sets.test(text)) return undefined
     return `x-whole names ${file}, which does not set ${field}'s maxItems from ${name}`
   }
-  const cap = capSize(file, name, text)
-  if (typeof cap === "string") return cap
+  const size = capSize(file, name, text)
+  if (typeof size === "string") return size
+  const bound = size + Number(extra)
   if (list.maxItems === undefined)
-    return `x-whole needs a maxItems on the list to compare ${name} with`
-  if (cap > list.maxItems)
-    return `x-whole names ${name}, which allows ${cap}, more than the answer's maxItems ${list.maxItems}`
+    return `x-whole needs a maxItems on the list to compare ${cap} with`
+  if (bound > list.maxItems)
+    return `x-whole names ${cap}, which allows ${bound}, more than the answer's maxItems ${list.maxItems}`
   return undefined
 }
 

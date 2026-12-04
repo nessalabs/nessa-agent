@@ -11605,7 +11605,7 @@
           "description": "The group registry revision the owners were read at."
         },
         "owners": {
-          "x-whole": "crates/nessa-auth/src/adapters/local/registry/groups.rs#MAX_LIVE_GROUPS",
+          "x-whole": "crates/nessa-auth/src/adapters/local/registry/groups.rs#MAX_LIVE_GROUPS+1",
           "type": "array",
           "minItems": 1,
           "maxItems": 65,

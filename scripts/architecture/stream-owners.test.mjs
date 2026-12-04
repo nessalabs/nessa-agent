@@ -117,6 +117,12 @@ test("reaching the subscriptions API another way is refused too", () => {
     'readonly conversation: Pick<ConversationApi, "shares" | "read">',
     "connected: () => Promise<{ conversation: ConversationApi }>",
     "const c = (await connected()).subscriptions\n",
+    "interface Api extends ConversationApi {}",
+    "const byId: Record<string, ConversationApi> = {}",
+    "const api = value as ConversationApi",
+    "const api = value satisfies ConversationApi",
+    'import "./a.css"\nconst x = await gw.conversation.read(id)\n' + importLine,
+    'const ui = import("./ui")\nconst x = await gw.conversation.read(id)\n' + importLine,
   ])
     assert.ok(
       streamOwnerViolations("src/desktop/shares/adapters/x.ts", line).length > 0,
@@ -136,6 +142,8 @@ test("store subscriptions and code outside src are not gateway streams", () => {
     ["src/desktop/settings/adapters/rules.ts", importLine],
     ["src/desktop/settings/adapters/rules.ts", 'type A = ConversationApi["answer"]'],
     ["src/desktop/voice/adapters/calls.ts", "this.subscriptions.clear()"],
+    ["src/desktop/voice/adapters/calls.ts", "for (const s of this.subscriptions) s()"],
+    ["src/desktop/voice/adapters/calls.ts", "return this.subscriptions\n"],
     [
       "packages/nessa-client/src/presentation/nessa-client.ts",
       "openThreadSubscription(s, id)",

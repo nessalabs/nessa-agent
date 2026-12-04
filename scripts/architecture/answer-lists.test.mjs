@@ -64,6 +64,20 @@ test("a stated cap must exist and fit within maxItems", () => {
   assert.match(ok("crates/caps.rs#MAX_GONE")[0], /does not define as/)
   assert.match(ok("crates/missing.rs#MAX_ROWS")[0], /does not exist/)
   assert.match(ok("MAX_ROWS")[0], /must be/)
+  assert.match(
+    ok("crates/caps.rs#MAX_ROWS+1")[0],
+    /allows 65, more than the answer's maxItems 64/,
+  )
+  assert.deepEqual(
+    answerListViolations(
+      root,
+      answer(rows({ "x-whole": "crates/caps.rs#MAX_ROWS+1", maxItems: 65 })),
+      manifest,
+      {},
+    ),
+    [],
+  )
+  assert.match(ok("crates/caps.rs#MAX_ROWS+x")[0], /must be/)
 })
 
 test("a fixed-size value is not a list", () => {
