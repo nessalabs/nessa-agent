@@ -1,7 +1,14 @@
-import { createContext, useCallback, useContext, useEffect, type ReactNode } from "react"
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useState,
+  type ReactNode,
+} from "react"
 import { useFeature } from "../../app-mode"
 import { useTeamRead, type Shown } from "../../teams"
-import type { SharesGateway } from "../adapters/shares-gateway"
+import { RECEIVED_PAGES, type SharesGateway } from "../adapters/shares-gateway"
 import type { Candidates, SharesRead } from "../model/shares"
 
 const SharesContext = createContext<SharesGateway | undefined>(undefined)
@@ -12,11 +19,14 @@ const RECEIVED_EVERY_MS = 30_000
 interface Received {
   readonly read: Shown<SharesRead>
   readonly reread: () => void
+  /** Reads further: more pages of what is shared, from then on. */
+  readonly showMore: () => void
 }
 
 const ReceivedContext = createContext<Received>({
   read: { kind: "reading" },
   reread: () => {},
+  showMore: () => {},
 })
 
 interface CandidatesRead {
@@ -45,9 +55,11 @@ export function SharesProvider({
 }) {
   // Sharing is part of teams, which shows in Advanced (Settings › Workspace).
   const gateway = useFeature("teams") ? given : undefined
+  const [pages, setPages] = useState(RECEIVED_PAGES)
+  const showMore = useCallback(() => setPages((count) => count + RECEIVED_PAGES), [])
   const [read, reread] = useTeamRead(
-    gateway ? () => gateway.received() : undefined,
-    "received",
+    gateway ? () => gateway.received(pages) : undefined,
+    `received ${pages}`,
   )
   const [candidates, rereadCandidates] = useTeamRead(
     gateway ? () => gateway.candidates() : undefined,
@@ -64,7 +76,7 @@ export function SharesProvider({
   }, [gateway, reread])
   return (
     <SharesContext.Provider value={gateway}>
-      <ReceivedContext.Provider value={{ read, reread }}>
+      <ReceivedContext.Provider value={{ read, reread, showMore }}>
         <CandidatesContext.Provider
           value={{ read: candidates, reread: rereadCandidates }}
         >

@@ -121,6 +121,22 @@ describe("sharing over the gateway client", () => {
     })
   })
 
+  it("says when there is more than the pages it read, and reads further when asked", async () => {
+    const { value, shares } = client()
+    shares.received.mockImplementation(async (cursor?: { n: number }) => ({
+      shares: [view({ resource: { kind: "conversation", id: `c${cursor?.n ?? 0}` } })],
+      serverNowMs: 1,
+      next: { n: (cursor?.n ?? 0) + 1 },
+    }))
+    const gateway = sharesGateway({ connected: async () => value })
+    const first = await gateway.received(2)
+    expect(first.shares).toHaveLength(2)
+    expect(first.more).toBe(true)
+    const further = await gateway.received(4)
+    expect(further.shares).toHaveLength(4)
+    expect(further.more).toBe(true)
+  })
+
   it("opens a chat's stream again after it drops, reading the chat again, until access is lost", async () => {
     vi.useFakeTimers()
     try {

@@ -46,6 +46,8 @@ export interface Share {
 export interface SharesRead {
   readonly shares: readonly Share[]
   readonly nowMs: number
+  /** Whether the gateway has more shares than this read took. */
+  readonly more?: boolean
 }
 
 /** A person of the organization, as `share.candidates` lists them. */

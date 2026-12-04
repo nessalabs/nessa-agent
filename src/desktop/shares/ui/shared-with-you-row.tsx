@@ -11,7 +11,7 @@ export function SharedWithYouRow() {
   const { read } = useReceivedShares()
   if (!sidebar || read.kind !== "read") return null
   const rows = receivedWork(read.value)
-  if (rows.length === 0) return null
+  if (rows.length === 0 && !read.value.more) return null
   const open = sidebar.state.view === "shared"
   return (
     <SidebarRow

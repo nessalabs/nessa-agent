@@ -42,14 +42,15 @@ function splitOpen(key: string): ["conversation" | "issue", string] {
 }
 
 function SharedList({ onOpen }: { onOpen: (key: string) => void }) {
-  const { read } = useReceivedShares()
+  const { read, showMore } = useReceivedShares()
   const candidates = useShareCandidates()
   const known = candidates.kind === "read" ? candidates.value : undefined
   const rows = read.kind === "read" ? receivedWork(read.value) : []
+  const more = read.kind === "read" && read.value.more === true
   return (
     <div className="shared-page" data-shared-with-you>
       <h1 className="shared-title">Shared with you</h1>
-      {read.kind === "read" && rows.length === 0 ? (
+      {read.kind === "read" && rows.length === 0 && !more ? (
         <p className="shared-empty">Nothing is shared with you now.</p>
       ) : null}
       <ul role="list" className="shared-list">
@@ -63,6 +64,16 @@ function SharedList({ onOpen }: { onOpen: (key: string) => void }) {
           </li>
         ))}
       </ul>
+      {more ? (
+        <button
+          type="button"
+          className="teams-text-button shared-more"
+          data-shared-more
+          onClick={showMore}
+        >
+          Show more
+        </button>
+      ) : null}
     </div>
   )
 }

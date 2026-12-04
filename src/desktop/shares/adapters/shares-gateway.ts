@@ -67,7 +67,7 @@ export interface SharesClient {
 }
 
 /** The most pages of `share.received` one read walks (32 shares each). */
-const RECEIVED_PAGES = 8
+export const RECEIVED_PAGES = 8
 
 export interface ShareChange {
   readonly work: SharedWork
@@ -81,7 +81,8 @@ export interface ShareChange {
 
 export interface SharesGateway {
   list(work: SharedWork): Promise<SharesRead>
-  received(): Promise<SharesRead>
+  /** What is shared with the person, reading at most `pages` pages. */
+  received(pages?: number): Promise<SharesRead>
   candidates(): Promise<Candidates>
   change(change: ShareChange): Promise<void>
   /** The shared chat as the gateway reads it for this person now. */
@@ -145,19 +146,19 @@ export function sharesGateway({
         nowMs: read.serverNowMs,
       }
     },
-    async received() {
+    async received(pages = RECEIVED_PAGES) {
       const { shares } = await connected()
       const all: Share[] = []
       let nowMs = 0
       let cursor: Parameters<ShareApi["received"]>[0]
-      for (let page = 0; page < RECEIVED_PAGES; page += 1) {
+      for (let page = 0; page < pages; page += 1) {
         const read = await shares.received(cursor)
         nowMs = Math.max(nowMs, read.serverNowMs)
         all.push(...read.shares.map((view) => shareFrom(view, read.serverNowMs)))
-        if (!read.next) break
         cursor = read.next
+        if (!cursor) break
       }
-      return { shares: all, nowMs }
+      return { shares: all, nowMs, ...(cursor ? { more: true } : {}) }
     },
     async candidates() {
       const { shares } = await connected()
