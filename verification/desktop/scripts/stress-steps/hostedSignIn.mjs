@@ -8,6 +8,7 @@ import { waitFor } from "../lib/gateway-stack.mjs"
 import { css } from "../lib/selectors.mjs"
 import { closeSettings, openGateways } from "../lib/stress-shared.mjs"
 import { openDevices } from "./gatewayPairing.mjs"
+import { showTasks } from "../lib/stress-conversation.mjs"
 import { refusalOf, startHostedGateway } from "../lib/hosted-gateway.mjs"
 import { FAKE_OIDC_CLIENT, FAKE_OIDC_ORGANIZATION } from "../lib/fake-oidc.mjs"
 
@@ -470,6 +471,7 @@ async function desktopSignIn(run, hosted, failures) {
   const remove = row.getByRole("button", { name: "Remove" })
   if (await remove.count()) await remove.click().catch(() => {})
   await closeSettings(page).catch(() => {})
+  await showTasks(page)
 }
 
 /** Run the gateway's CLI in `environment`; `onError` hears its stderr as it comes. */
