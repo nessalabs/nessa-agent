@@ -299,3 +299,18 @@ fn release_returns_the_last_accepted_statement_and_why_it_ended() {
     );
     assert!(roster.release(&begin(&roster), &unlinked).is_none());
 }
+
+#[test]
+fn a_transition_waits_for_every_check_holding_the_roster_still() {
+    let (roster, _) = roster();
+    let check = match std::pin::pin!(roster.steady()).poll(&mut Context::from_waker(Waker::noop()))
+    {
+        Poll::Ready(guard) => guard,
+        Poll::Pending => panic!("pending"),
+    };
+    assert!(std::pin::pin!(roster.begin())
+        .poll(&mut Context::from_waker(Waker::noop()))
+        .is_pending());
+    drop(check);
+    drop(begin(&roster));
+}

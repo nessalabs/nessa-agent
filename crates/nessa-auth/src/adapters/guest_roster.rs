@@ -1,7 +1,7 @@
 use crate::{
     application::{
         group_admin::{GroupClosure, GroupClosureReader},
-        ports::{AccessError, Clock},
+        ports::{AccessError, Clock, PortFuture, RegistryFence},
         session::{GuestSession, GuestSessionEnd, HeldGuests, GUEST_CREDENTIAL_PREFIX},
     },
     domain::{
@@ -28,7 +28,7 @@ impl GuestSlot {
 }
 
 pub struct Transition<'a> {
-    _turn: tokio::sync::MutexGuard<'a, ()>,
+    _turn: tokio::sync::RwLockWriteGuard<'a, ()>,
 }
 
 #[derive(Default)]
@@ -54,7 +54,7 @@ pub struct GuestRoster {
     registry: Arc<dyn GroupClosureReader>,
     clock: Arc<dyn Clock>,
     held: Mutex<Held>,
-    transitions: tokio::sync::Mutex<()>,
+    transitions: Arc<tokio::sync::RwLock<()>>,
     changed: watch::Sender<u64>,
 }
 
@@ -69,7 +69,7 @@ impl GuestRoster {
             registry,
             clock,
             held: Mutex::default(),
-            transitions: tokio::sync::Mutex::new(()),
+            transitions: Arc::new(tokio::sync::RwLock::new(())),
             changed: watch::channel(0).0,
         }
     }
@@ -85,8 +85,12 @@ impl GuestRoster {
 
     pub async fn begin(&self) -> Transition<'_> {
         Transition {
-            _turn: self.transitions.lock().await,
+            _turn: self.transitions.write().await,
         }
+    }
+
+    pub async fn steady(&self) -> tokio::sync::OwnedRwLockReadGuard<()> {
+        Arc::clone(&self.transitions).read_owned().await
     }
 
     pub fn hold(&self, _: &Transition<'_>, session: GuestSession) -> (GuestSlot, GuestSession) {
@@ -287,6 +291,21 @@ impl GroupClosureReader for GuestRoster {
                 .into_iter()
                 .filter_map(|id| GroupId::new(id).ok())
                 .collect(),
+        })
+    }
+}
+
+pub struct GuestFence {
+    pub roster: Arc<GuestRoster>,
+    pub registry: Arc<dyn RegistryFence>,
+}
+
+impl RegistryFence for GuestFence {
+    fn steady(&self) -> PortFuture<'_, Box<dyn Send>> {
+        Box::pin(async move {
+            let guests = self.roster.steady().await;
+            let registry = self.registry.steady().await?;
+            Ok(Box::new((guests, registry)) as Box<dyn Send>)
         })
     }
 }
