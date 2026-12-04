@@ -114,7 +114,7 @@ export function AddOrganization({
       pending.current = back
       const { url, request } = await attempt.step(signIn.authorization(back.redirectUri))
       openInBrowser(url)
-      const answered = await attempt.step(back.wait())
+      const answered = await attempt.step(back.wait(request.state))
       pending.current = undefined
       const tokens = await attempt.step(signIn.complete(request, answered))
       setStep({ kind: "adding" })

@@ -16,8 +16,12 @@ export const HOSTED_RETURN_CHANNEL = "nessa-hosted-sign-in"
 
 export type HostedReturn = {
   readonly redirectUri: string
-  /** The address the provider sent the browser to. Rejects when cancelled. */
-  wait(): Promise<string>
+  /**
+   * The address the provider sent the browser to for the sign-in whose
+   * request carries `state`; an answer for any other sign-in is not this
+   * one's. Rejects when cancelled.
+   */
+  wait(state: string): Promise<string>
   cancel(): void
 }
 
@@ -48,10 +52,13 @@ export function browserHostedReturn(origin: string): HostedReturnPort {
   return async () => {
     const channel = new BroadcastChannel(HOSTED_RETURN_CHANNEL)
     let stop: (reason: Error) => void = () => {}
+    let expect: (state: string) => void = () => {}
     const back = new Promise<string>((resolve, reject) => {
       stop = reject
-      channel.onmessage = (event: MessageEvent<unknown>) => {
-        if (typeof event.data === "string" && event.data.startsWith(origin)) {
+      expect = (state) => {
+        channel.onmessage = (event: MessageEvent<unknown>) => {
+          if (typeof event.data !== "string" || !event.data.startsWith(origin)) return
+          if (new URL(event.data).searchParams.get("state") !== state) return
           channel.close()
           resolve(event.data)
         }
@@ -60,7 +67,10 @@ export function browserHostedReturn(origin: string): HostedReturnPort {
     back.catch(() => {})
     return {
       redirectUri: `${origin}/hosted-return.html`,
-      wait: () => back,
+      wait: (state) => {
+        expect(state)
+        return back
+      },
       cancel: () => {
         channel.close()
         stop(new Error("cancelled"))
