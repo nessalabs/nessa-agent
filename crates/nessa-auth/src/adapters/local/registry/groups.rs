@@ -485,9 +485,9 @@ impl LocalCredentialStore {
         if let GroupChange::Delete { id } = &request.change {
             let owner = Owner::new(request.organization.clone(), OwnerRef::Group(id.clone()));
             for store in resources {
-                match store.owns_any(&owner) {
-                    Ok(false) => {}
-                    Ok(true) => return Err(GroupAdminError::Refused(GroupRefusal::OwnsResources)),
+                match store.keeps(&owner) {
+                    Ok(None) => {}
+                    Ok(Some(refusal)) => return Err(GroupAdminError::Refused(refusal)),
                     Err(_) => return Err(GroupAdminError::Unavailable),
                 }
             }

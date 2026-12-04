@@ -13,6 +13,7 @@ const texts: Readonly<Record<GroupErrorCode, string>> = {
   group_too_deep: "That would nest teams too deep.",
   group_has_children: "It still has teams inside it.",
   group_owns_resources: "It still owns work.",
+  group_has_shares: "It’s still shared with people. Stop sharing it first.",
   group_member_not_found: "That person isn't in this team any more.",
   group_already_member: "They're already in this team.",
   group_not_member: "They aren't in this team.",

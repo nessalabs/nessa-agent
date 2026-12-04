@@ -217,6 +217,7 @@ impl CatalogueEntryAdmission<'_> {
                 AccessAction::CatalogueEntry
             },
             resource: AccessResource::Conversation {
+                id: None,
                 owner: self.owner,
                 app_namespace: &entry.app_namespace,
                 deleted: entry.deleted,

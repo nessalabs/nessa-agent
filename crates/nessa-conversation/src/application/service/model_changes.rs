@@ -588,7 +588,7 @@ impl ConversationService {
         let record = load_conversation(self.inner.metadata.as_ref(), id)
             .await?
             .ok_or(ConversationError::NotFound)?;
-        self.access().admit(&record, caller)?;
+        self.access().admit_reader(&record, caller)?;
         let Some(request) = self.inner.metadata.pending_model_change(id).await? else {
             return Ok(None);
         };

@@ -1388,6 +1388,34 @@
       "grant": "conversation.write",
       "readOnly": true,
       "destructive": false
+    },
+    {
+      "name": "share.grant",
+      "params": "ShareGrantParams",
+      "grant": "conversation.write",
+      "readOnly": false,
+      "destructive": false
+    },
+    {
+      "name": "share.revoke",
+      "params": "ShareRevokeParams",
+      "grant": "conversation.write",
+      "readOnly": false,
+      "destructive": true
+    },
+    {
+      "name": "share.list",
+      "params": "ShareListParams",
+      "grant": "conversation.write",
+      "readOnly": true,
+      "destructive": false
+    },
+    {
+      "name": "share.received",
+      "params": "ShareReceivedParams",
+      "grant": "conversation.write",
+      "readOnly": true,
+      "destructive": false
     }
   ]
 }

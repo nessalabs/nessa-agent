@@ -89,6 +89,7 @@ mod pairing;
 mod peers;
 pub mod preview;
 mod reply_style;
+mod shares;
 mod terminal;
 mod voice;
 
