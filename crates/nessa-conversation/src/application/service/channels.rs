@@ -29,6 +29,7 @@ use crate::domain::{
     Channel, ChannelFolder, ChannelId, ChannelParts, ChannelPath, ChannelPlace, ChannelRequest,
     ChannelResources, ChannelTwin, DefaultCoordinator, PlaceBox, MAX_CHANNELS_PER_OWNER,
 };
+use nessa_auth::application::owner_moves::OwnerMoving;
 use nessa_auth::domain::{OrganizationId, Owner, PrincipalId};
 use nessa_protocol::conversation::domain::{ConversationApprovalMode, ConversationId};
 use sha2::{Digest, Sha256};
@@ -121,7 +122,7 @@ pub trait ChannelStore: Send + Sync {
         &self,
         channel: &ChannelId,
         transfer: &crate::application::OwnerTransfer,
-        moving: &nessa_auth::application::owner_moves::OwnerMoving,
+        moving: &OwnerMoving,
     ) -> ConversationFuture<'_, bool>;
     /// Every conversation placed in `channel`.
     fn conversations_in(&self, channel: &ChannelId) -> ConversationFuture<'_, Vec<ConversationId>>;

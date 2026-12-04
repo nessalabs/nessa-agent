@@ -4,6 +4,7 @@ use crate::application::{
     AccessAction, AccessAsk, AccessDecision, AccessDenial, CatalogueHead, CataloguePage,
     CataloguePageRequest, CatalogueValue, ConversationAccessPolicyEvaluator, ConversationFuture,
 };
+use crate::domain::Creation;
 use crate::{
     application::{
         AdmitOwnerPhoneReader, AdmittedCatalogueRead, CatalogueReadError, CatalogueReadOperation,
@@ -74,7 +75,7 @@ async fn create(store: &LocalConversationStore, owner: &str, org: &str) -> Conve
     store
         .create(Conversation::new(
             id.clone(),
-            crate::domain::Creation::new(
+            Creation::new(
                 nessa_auth::domain::Owner::person(
                     OrganizationId::new(org).unwrap(),
                     PrincipalId::new(owner).unwrap(),

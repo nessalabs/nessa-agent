@@ -1,6 +1,7 @@
 //! Who may write the deletion inventory, and the fences a committed
 //! command records there. Restore and quarantine are not this capture.
 
+use crate::conversation::domain::Creation;
 use std::path::Path;
 use std::pin::Pin;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
@@ -872,7 +873,7 @@ fn write_worker_bytes(root: &Path, directory: &str, name: &str, bytes: &[u8]) {
 fn owned(id: &ConversationId) -> Conversation {
     Conversation::new(
         id.clone(),
-        crate::conversation::domain::Creation::new(
+        Creation::new(
             nessa_auth::domain::Owner::person(
                 OrganizationId::new("org").unwrap(),
                 PrincipalId::new("alice").unwrap(),

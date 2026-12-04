@@ -1,3 +1,4 @@
+use crate::conversation::domain::Creation;
 use crate::conversation::infrastructure::NessaRecordWatches;
 use tempfile::TempDir;
 
@@ -25,7 +26,7 @@ impl HostProductFixture {
         let id = ConversationId::new(&Uuid::new_v4().to_string()).unwrap();
         metadata
             .create(
-                Conversation::new(id.clone(), crate::conversation::domain::Creation::new(nessa_auth::domain::Owner::person(OrganizationId::new("organization").unwrap(), PrincipalId::new("principal").unwrap()), PrincipalId::new("principal").unwrap(), "panel".into(), "create".into(), 1)
+                Conversation::new(id.clone(), Creation::new(nessa_auth::domain::Owner::person(OrganizationId::new("organization").unwrap(), PrincipalId::new("principal").unwrap()), PrincipalId::new("principal").unwrap(), "panel".into(), "create".into(), 1)
 .unwrap(), AgentId::Claude, ConversationModelId::new("model").unwrap(), ConversationApprovalMode::Ask),
             )
             .await

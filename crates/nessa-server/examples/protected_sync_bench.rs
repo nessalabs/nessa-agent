@@ -55,6 +55,7 @@ use nessa_sdk::domain::agent_execution::{
 use nessa_sdk::infrastructure::session_storage::RecordStorage;
 use nessa_server::conversation::application::ConversationRepository;
 use nessa_server::conversation::domain::Conversation;
+use nessa_server::conversation::domain::Creation;
 use nessa_server::conversation::infrastructure::LocalConversationStore;
 use serde_json::{json, Value};
 use std::io::{Read, Write};
@@ -1045,7 +1046,7 @@ fn seed(
         metadata
             .create(Conversation::new(
                 ConversationId::new(conversation).unwrap(),
-                nessa_server::conversation::domain::Creation::new(
+                Creation::new(
                     nessa_auth::domain::Owner::person(
                         OrganizationId::new(organization).unwrap(),
                         PrincipalId::new(owner).unwrap(),

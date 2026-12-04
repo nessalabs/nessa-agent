@@ -3,6 +3,7 @@
 //! rows refused rather than repaired, and a list that reads only its owner's.
 use super::store::{list_query, LocalConversationStore, StoredConversation, UNFINISHED};
 use super::ConversationStoreOpenError;
+use crate::domain::Creation;
 use crate::{
     application::{
         CatalogueChangeWatch, CatalogueKey, CataloguePageRequest, CatalogueWatchState,
@@ -16,6 +17,7 @@ use crate::{
         ProviderSessionLink, ShareAccess, ToolPolicy, ToolPreset, ToolRules,
     },
 };
+use nessa_auth::application::owner_moves::OwnerMoves;
 use nessa_auth::domain::{OrganizationId, PrincipalId, MAX_IDENTIFIER_BYTES};
 use nessa_local_database::rusqlite::{params, Connection, StatementStatus};
 use nessa_local_database::{OpenError, Schema};
@@ -76,7 +78,7 @@ fn new_id() -> ConversationId {
 fn owned_by(id: &ConversationId, organization: &str, owner: &str, at: u64) -> Conversation {
     Conversation::new(
         id.clone(),
-        crate::domain::Creation::new(
+        Creation::new(
             nessa_auth::domain::Owner::person(
                 OrganizationId::new(organization).unwrap(),
                 PrincipalId::new(owner).unwrap(),
@@ -376,7 +378,7 @@ async fn ownership_is_create_once_and_survives_reopening() {
     );
     let impostor = Conversation::new(
         id.clone(),
-        crate::domain::Creation::new(
+        Creation::new(
             nessa_auth::domain::Owner::person(org(), PrincipalId::new("bob").unwrap()),
             PrincipalId::new("bob").unwrap(),
             "other".into(),
@@ -468,7 +470,7 @@ async fn a_conversation_with_no_agent_is_never_created() {
     let unknown = Conversation::restore(
         id.clone(),
         nessa_auth::domain::Owner::person(org(), alice()),
-        crate::domain::Creation::new(
+        Creation::new(
             nessa_auth::domain::Owner::person(org(), alice()),
             alice(),
             "panel".into(),
@@ -2552,7 +2554,7 @@ async fn catalogue_acquisition_accepts_full_supported_multibyte_fields() {
     let owner = PrincipalId::new("é".repeat(MAX_IDENTIFIER_BYTES / 2)).unwrap();
     let conversation = Conversation::new(
         id.clone(),
-        crate::domain::Creation::new(
+        Creation::new(
             nessa_auth::domain::Owner::person(organization.clone(), owner.clone()),
             owner.clone(),
             "é".repeat(Conversation::MAX_CREATOR_CONTEXT_BYTES / 2),
@@ -5697,9 +5699,7 @@ async fn an_owner_transfer_moves_one_conversation_between_catalogues_and_both_he
         action: "give".into(),
         at_ms: 5,
     };
-    let moving = nessa_auth::application::owner_moves::OwnerMoves::default()
-        .moving()
-        .await;
+    let moving = OwnerMoves::default().moving().await;
     assert!(opened
         .store
         .transfer(&id, &transfer, &moving)

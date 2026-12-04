@@ -3,6 +3,7 @@
 use super::super::mutation::SubmissionPermit;
 use super::fold_catalogue_page;
 use crate::application::ConversationError;
+use crate::domain::Creation;
 use tokio::sync::Notify;
 
 #[test]
@@ -1935,7 +1936,7 @@ async fn a_failed_schedule_plan_does_not_submit() {
                 OrganizationId::new("org").unwrap(),
                 PrincipalId::new("person").unwrap(),
             ),
-            crate::domain::Creation::new(
+            Creation::new(
                 nessa_auth::domain::Owner::person(
                     OrganizationId::new("org").unwrap(),
                     PrincipalId::new("person").unwrap(),
@@ -2004,7 +2005,7 @@ async fn a_failed_delivery_plan_waits_out_its_backoff() {
                 OrganizationId::new("org").unwrap(),
                 PrincipalId::new("person").unwrap(),
             ),
-            crate::domain::Creation::new(
+            Creation::new(
                 nessa_auth::domain::Owner::person(
                     OrganizationId::new("org").unwrap(),
                     PrincipalId::new("person").unwrap(),
@@ -2087,7 +2088,7 @@ async fn a_delivery_plan_the_database_refuses_does_not_spin() {
                 OrganizationId::new("org").unwrap(),
                 PrincipalId::new("person").unwrap(),
             ),
-            crate::domain::Creation::new(
+            Creation::new(
                 nessa_auth::domain::Owner::person(
                     OrganizationId::new("org").unwrap(),
                     PrincipalId::new("person").unwrap(),
@@ -2164,7 +2165,7 @@ async fn a_model_request_records_absence_even_without_a_committed_session() {
                 OrganizationId::new("org").unwrap(),
                 PrincipalId::new("person").unwrap(),
             ),
-            crate::domain::Creation::new(
+            Creation::new(
                 nessa_auth::domain::Owner::person(
                     OrganizationId::new("org").unwrap(),
                     PrincipalId::new("person").unwrap(),
@@ -2224,7 +2225,7 @@ async fn an_applied_model_change_is_not_complete_until_reconciliation_commits() 
         crate::domain::Conversation::restore(
             id.clone(),
             nessa_auth::domain::Owner::person(organization.clone(), principal.clone()),
-            crate::domain::Creation::new(
+            Creation::new(
                 nessa_auth::domain::Owner::person(organization.clone(), principal.clone()),
                 principal.clone(),
                 "desktop".into(),
@@ -2326,7 +2327,7 @@ async fn a_failed_model_reconciliation_is_retried_when_nothing_is_pending() {
         crate::domain::Conversation::restore(
             id.clone(),
             nessa_auth::domain::Owner::person(organization.clone(), principal.clone()),
-            crate::domain::Creation::new(
+            Creation::new(
                 nessa_auth::domain::Owner::person(organization.clone(), principal.clone()),
                 principal.clone(),
                 "desktop".into(),
@@ -2873,7 +2874,7 @@ async fn a_failed_catch_up_scan_schedules_the_skipped_owner_on_a_later_pass() {
             OrganizationId::new("org-b").unwrap(),
             PrincipalId::new("person-b").unwrap(),
         ),
-        crate::domain::Creation::new(
+        Creation::new(
             nessa_auth::domain::Owner::person(
                 OrganizationId::new("org-b").unwrap(),
                 PrincipalId::new("person-b").unwrap(),
@@ -2971,7 +2972,7 @@ async fn a_failed_preference_read_retries_catch_up_when_nothing_is_due() {
             OrganizationId::new("org-b").unwrap(),
             PrincipalId::new("person-b").unwrap(),
         ),
-        crate::domain::Creation::new(
+        Creation::new(
             nessa_auth::domain::Owner::person(
                 OrganizationId::new("org-b").unwrap(),
                 PrincipalId::new("person-b").unwrap(),
@@ -3069,7 +3070,7 @@ fn blocked_conversation(id: &ConversationId) -> crate::domain::Conversation {
             OrganizationId::new("org").unwrap(),
             PrincipalId::new("person").unwrap(),
         ),
-        crate::domain::Creation::new(
+        Creation::new(
             nessa_auth::domain::Owner::person(
                 OrganizationId::new("org").unwrap(),
                 PrincipalId::new("person").unwrap(),

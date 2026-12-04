@@ -5,6 +5,7 @@ use crate::application::{
 };
 use crate::domain::{CommentBody, Description, Intent, ThreadId, Title};
 use crate::infrastructure::{cedar::CedarIssuePolicyEvaluator, LocalIssueStore};
+use nessa_auth::application::owner_moves::OwnerMoves;
 use nessa_auth::domain::{OrganizationId, PrincipalId};
 use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicI64, AtomicUsize, Ordering};
@@ -369,9 +370,7 @@ impl World {
                 project(),
                 Some(repo(name)),
                 None,
-                &nessa_auth::application::owner_moves::OwnerMoves::default()
-                    .steady()
-                    .await,
+                &OwnerMoves::default().steady().await,
             )
             .await
             .unwrap()
@@ -423,9 +422,7 @@ impl World {
                 IssueRef::Id(issue.id.clone()),
                 issue.version,
                 PersonChange::Move(to),
-                &nessa_auth::application::owner_moves::OwnerMoves::default()
-                    .steady()
-                    .await,
+                &OwnerMoves::default().steady().await,
             )
             .await
             .unwrap()
@@ -610,9 +607,7 @@ async fn a_run_whose_source_moved_on_mid_read_keeps_nothing() {
                     project(),
                     None,
                     None,
-                    &nessa_auth::application::owner_moves::OwnerMoves::default()
-                        .steady()
-                        .await,
+                    &OwnerMoves::default().steady().await,
                 )
                 .await
                 .unwrap();
@@ -681,9 +676,7 @@ async fn a_github_project_opens_no_top_level_issue_of_its_own_pending_included()
                 owner(),
                 person(),
                 create(),
-                &nessa_auth::application::owner_moves::OwnerMoves::default()
-                    .steady()
-                    .await
+                &OwnerMoves::default().steady().await
             )
             .await
             .err(),
@@ -702,9 +695,7 @@ async fn a_github_project_opens_no_top_level_issue_of_its_own_pending_included()
                 owner(),
                 person(),
                 create(),
-                &nessa_auth::application::owner_moves::OwnerMoves::default()
-                    .steady()
-                    .await
+                &OwnerMoves::default().steady().await
             )
             .await
             .err(),
@@ -717,9 +708,7 @@ async fn a_github_project_opens_no_top_level_issue_of_its_own_pending_included()
             project(),
             None,
             None,
-            &nessa_auth::application::owner_moves::OwnerMoves::default()
-                .steady()
-                .await,
+            &OwnerMoves::default().steady().await,
         )
         .await
         .unwrap();
@@ -729,9 +718,7 @@ async fn a_github_project_opens_no_top_level_issue_of_its_own_pending_included()
             owner(),
             person(),
             create(),
-            &nessa_auth::application::owner_moves::OwnerMoves::default()
-                .steady()
-                .await
+            &OwnerMoves::default().steady().await
         )
         .await
         .is_ok());
@@ -754,9 +741,7 @@ async fn a_source_change_names_the_version_it_was_decided_on() {
                 project(),
                 None,
                 Some(version + 1),
-                &nessa_auth::application::owner_moves::OwnerMoves::default()
-                    .steady()
-                    .await
+                &OwnerMoves::default().steady().await
             )
             .await,
         Err(SourceRefused::Stale)
@@ -768,9 +753,7 @@ async fn a_source_change_names_the_version_it_was_decided_on() {
             project(),
             Some(repo("nessalabs/alpha")),
             Some(version),
-            &nessa_auth::application::owner_moves::OwnerMoves::default()
-                .steady()
-                .await,
+            &OwnerMoves::default().steady().await,
         )
         .await
         .unwrap();
@@ -783,9 +766,7 @@ async fn a_source_change_names_the_version_it_was_decided_on() {
                 project(),
                 Some(repo("nessalabs/nowhere")),
                 None,
-                &nessa_auth::application::owner_moves::OwnerMoves::default()
-                    .steady()
-                    .await
+                &OwnerMoves::default().steady().await
             )
             .await,
         Err(SourceRefused::Source(SourceError::NotFound))
@@ -1184,9 +1165,7 @@ async fn one_owners_default_project_never_joins_anothers() {
             default.clone(),
             Some(repo("nessalabs/alpha")),
             None,
-            &nessa_auth::application::owner_moves::OwnerMoves::default()
-                .steady()
-                .await,
+            &OwnerMoves::default().steady().await,
         )
         .await
         .unwrap();
@@ -1228,9 +1207,7 @@ async fn a_mirrors_own_link_stays_and_the_lead_splits_under_it() {
                 IssueRef::Id(mirror.id.clone()),
                 mirror.version,
                 PersonChange::Unlink(mirror.external[0].clone()),
-                &nessa_auth::application::owner_moves::OwnerMoves::default()
-                    .steady()
-                    .await
+                &OwnerMoves::default().steady().await
             )
             .await
             .err(),
@@ -1246,9 +1223,7 @@ async fn a_mirrors_own_link_stays_and_the_lead_splits_under_it() {
             IssueRef::Id(mirror.id.clone()),
             mirror.version,
             PersonChange::HandTo(ThreadId::new("lead").unwrap()),
-            &nessa_auth::application::owner_moves::OwnerMoves::default()
-                .steady()
-                .await,
+            &OwnerMoves::default().steady().await,
         )
         .await
         .unwrap();
@@ -1329,9 +1304,7 @@ async fn a_persons_link_to_the_tracked_repository_is_a_reference_not_a_mirror() 
             owner(),
             person(),
             own_issue(vec![link(7), link(9)]),
-            &nessa_auth::application::owner_moves::OwnerMoves::default()
-                .steady()
-                .await,
+            &OwnerMoves::default().steady().await,
         )
         .await
         .unwrap();
@@ -1376,9 +1349,7 @@ async fn an_old_mirror_behind_five_hundred_newer_issues_is_still_followed() {
             project(),
             None,
             None,
-            &nessa_auth::application::owner_moves::OwnerMoves::default()
-                .steady()
-                .await,
+            &OwnerMoves::default().steady().await,
         )
         .await
         .unwrap();
@@ -1389,9 +1360,7 @@ async fn an_old_mirror_behind_five_hundred_newer_issues_is_still_followed() {
                 owner(),
                 person(),
                 own_issue(Vec::new()),
-                &nessa_auth::application::owner_moves::OwnerMoves::default()
-                    .steady()
-                    .await,
+                &OwnerMoves::default().steady().await,
             )
             .await
             .unwrap();

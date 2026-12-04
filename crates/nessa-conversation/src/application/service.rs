@@ -1,5 +1,6 @@
 mod agent_tools;
 pub use host_notes::{HostNoteError, HostNoteGate, HostNoteVerdicts};
+use nessa_auth::application::owner_moves::OwnerMoves;
 mod auto_picks;
 mod background_tasks;
 mod changes;
@@ -1199,7 +1200,7 @@ struct Inner {
     /// any transfer running has finished. Read by a write of work another
     /// store keeps under a channel's project (`owners_steady`), so a
     /// transfer's check of that work and its move are one step.
-    owner_moves: nessa_auth::application::owner_moves::OwnerMoves,
+    owner_moves: OwnerMoves,
     /// Stores that keep work under a channel's project for its owner.
     channel_work: OnceLock<group_owners::ChannelWorkStores>,
     /// Where each settled turn's sign-in outcome goes. Unbound reports nothing.

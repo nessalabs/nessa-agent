@@ -1,5 +1,6 @@
 //! Actual product credential/share contracts with synthetic private authorities.
 use crate::agents::application::{AgentProbe, AgentProbeEvidence};
+use crate::conversation::domain::Creation;
 use crate::conversation::{
     application::{
         error_code, ConversationCaller, ConversationError, ConversationRepository,
@@ -390,7 +391,7 @@ impl Harness {
             let _ = grants
                 .create(Conversation::new(
                     id.clone(),
-                    crate::conversation::domain::Creation::new(
+                    Creation::new(
                         nessa_auth::domain::Owner::person(
                             OrganizationId::new("org").unwrap(),
                             PrincipalId::new("owner").unwrap(),

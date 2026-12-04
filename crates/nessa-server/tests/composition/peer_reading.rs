@@ -16,6 +16,7 @@ use crate::composition::runtime_config::{NativeConfig, RelayAddress};
 use crate::conversation::application::{
     ConversationCaller, ConversationRepository, ShareGrantChange, ShareGrantTransition, ShareGrants,
 };
+use crate::conversation::domain::Creation;
 use crate::conversation::domain::{Conversation, ConversationDeletion, ShareAccess};
 use crate::conversation::infrastructure::{
     LocalConversationStore, LocalReceiverAuthority, NessaCatalogueReadSource,
@@ -320,7 +321,7 @@ impl Peer {
         self.metadata
             .create(Conversation::new(
                 id.clone(),
-                crate::conversation::domain::Creation::new(
+                Creation::new(
                     nessa_auth::domain::Owner::person(
                         OrganizationId::new(self.organization.clone()).unwrap(),
                         PrincipalId::new(self.owner.clone()).unwrap(),

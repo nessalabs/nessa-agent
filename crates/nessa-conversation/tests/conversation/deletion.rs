@@ -11,6 +11,7 @@ use crate::conversation_test_support::{
     RecordingDeletionAudit, RecordingFileLinkAudit, RecordingTurnOriginAudit, TestClock, Unlisted,
     DELETION_BUDGETS,
 };
+use crate::domain::Creation;
 use crate::domain::{
     Channel, ChannelDefaults, ChannelFolder, ChannelId, ChannelName, ChannelNotes, ChannelParts,
     ChannelPath, ChannelResources,
@@ -29,6 +30,7 @@ use crate::{
     },
 };
 use async_trait::async_trait;
+use nessa_auth::application::owner_moves::OwnerMoving;
 use nessa_protocol::conversation::domain::{ConversationApprovalMode, ConversationModelId};
 use nessa_protocol::conversation::fence_capture::{FenceCapture, FenceCaptureError};
 use nessa_protocol::conversation::view::ConversationMessageStatus;
@@ -746,7 +748,7 @@ impl ConversationRepository for Unfenceable {
         &self,
         id: &ConversationId,
         transfer: &crate::application::OwnerTransfer,
-        moving: &nessa_auth::application::owner_moves::OwnerMoving,
+        moving: &OwnerMoving,
     ) -> ConversationFuture<'_, bool> {
         self.0.transfer(id, transfer, moving)
     }
@@ -987,7 +989,7 @@ impl ConversationRepository for Faulty {
         &self,
         id: &ConversationId,
         transfer: &crate::application::OwnerTransfer,
-        moving: &nessa_auth::application::owner_moves::OwnerMoving,
+        moving: &OwnerMoving,
     ) -> ConversationFuture<'_, bool> {
         self.repository.transfer(id, transfer, moving)
     }
@@ -2178,7 +2180,7 @@ impl ConversationRepository for PausingRepository {
         &self,
         id: &ConversationId,
         transfer: &crate::application::OwnerTransfer,
-        moving: &nessa_auth::application::owner_moves::OwnerMoving,
+        moving: &OwnerMoving,
     ) -> ConversationFuture<'_, bool> {
         self.inner.transfer(id, transfer, moving)
     }
@@ -2671,7 +2673,7 @@ fn never_opened(fixture: &Deleting) -> ConversationId {
         id.clone(),
         Conversation::new(
             id.clone(),
-            crate::domain::Creation::new(
+            Creation::new(
                 nessa_auth::domain::Owner::person(
                     OrganizationId::new("org").unwrap(),
                     PrincipalId::new("person").unwrap(),
@@ -3244,7 +3246,7 @@ async fn a_history_that_names_another_session_is_refused_and_nothing_is_erased()
         id.clone(),
         Conversation::new(
             id.clone(),
-            crate::domain::Creation::new(
+            Creation::new(
                 nessa_auth::domain::Owner::person(
                     OrganizationId::new("org").unwrap(),
                     PrincipalId::new("person").unwrap(),
@@ -3397,7 +3399,7 @@ async fn deleting_a_conversation_that_never_opened_creates_no_history_lock() {
     repository
         .create(Conversation::new(
             id.clone(),
-            crate::domain::Creation::new(
+            Creation::new(
                 nessa_auth::domain::Owner::person(
                     OrganizationId::new("org").unwrap(),
                     PrincipalId::new("person").unwrap(),
@@ -5631,7 +5633,7 @@ async fn a_clock_stepped_back_since_creation_still_deletes() {
         id.clone(),
         Conversation::new(
             id.clone(),
-            crate::domain::Creation::new(
+            Creation::new(
                 nessa_auth::domain::Owner::person(
                     OrganizationId::new("org").unwrap(),
                     PrincipalId::new("person").unwrap(),

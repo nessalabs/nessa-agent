@@ -4,6 +4,7 @@ use crate::conversation_test_support::{
     fixture, mode_agents, mode_fixture, mode_fixture_with_summaries, MemoryRepository,
     MemorySummaries, ModeReadbackFault, ModeRecordChange, ModeTerminalFault, ProviderFactory,
 };
+use crate::domain::Creation;
 use nessa_auth::domain::{OrganizationId, PrincipalId};
 use std::time::Duration;
 use tokio::sync::oneshot;
@@ -1043,7 +1044,7 @@ async fn terminal_loaded_conversation_must_be_the_pending_query_target() {
     let closes = provider.close_calls.load(Ordering::SeqCst);
     *repository.mode_loaded_reply.lock().unwrap() = Some(Conversation::new(
         ConversationId::new(&Uuid::from_u128(2).to_string()).unwrap(),
-        crate::domain::Creation::new(
+        Creation::new(
             nessa_auth::domain::Owner::person(
                 OrganizationId::new("org").unwrap(),
                 PrincipalId::new("person").unwrap(),
@@ -1245,7 +1246,7 @@ async fn retained_stopping_publication_rechecks_owner_after_summary_wait() {
 fn foreign_metadata() -> Conversation {
     Conversation::new(
         ConversationId::new(&Uuid::from_u128(2).to_string()).unwrap(),
-        crate::domain::Creation::new(
+        Creation::new(
             nessa_auth::domain::Owner::person(
                 OrganizationId::new("org").unwrap(),
                 PrincipalId::new("person").unwrap(),

@@ -5,6 +5,7 @@
 //! source that is gone is a refusal that leaves every other session file as
 //! it was. Historical outbox names are not executed.
 
+use crate::conversation::domain::Creation;
 use std::ffi::OsString;
 use std::fs;
 use std::path::PathBuf;
@@ -1067,7 +1068,7 @@ async fn a_deleted_conversation_stays_deleted_and_a_later_owner_is_not_rebound()
     let again = store
         .create(Conversation::new(
             deleted_id.clone(),
-            crate::conversation::domain::Creation::new(
+            Creation::new(
                 nessa_auth::domain::Owner::person(
                     OrganizationId::new("restored").unwrap(),
                     PrincipalId::new("restored").unwrap(),
@@ -1095,7 +1096,7 @@ async fn a_deleted_conversation_stays_deleted_and_a_later_owner_is_not_rebound()
     let created = store
         .create(Conversation::new(
             ConversationId::new("00000000-0000-4000-8000-0000000000ee").unwrap(),
-            crate::conversation::domain::Creation::new(
+            Creation::new(
                 nessa_auth::domain::Owner::person(
                     OrganizationId::new("org-other").unwrap(),
                     PrincipalId::new("person-other").unwrap(),

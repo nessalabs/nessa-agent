@@ -1,5 +1,6 @@
 //! Bounded discovery, shared command availability and corruption refusal.
 use super::*;
+use crate::conversation::domain::Creation;
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn discovery_overflow_keeps_shared_commands_and_healthy_sibling_available() {
@@ -21,7 +22,7 @@ async fn discovery_overflow_keeps_shared_commands_and_healthy_sibling_available(
         f.grants
             .create(Conversation::new(
                 id.clone(),
-                crate::conversation::domain::Creation::new(
+                Creation::new(
                     nessa_auth::domain::Owner::person(
                         OrganizationId::new("org").unwrap(),
                         PrincipalId::new("owner").unwrap(),

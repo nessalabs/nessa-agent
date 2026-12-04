@@ -23,6 +23,7 @@ use nessa_attachments::{
     application::{AttachmentService, HeldReads},
     entrypoint::socket::SocketUploads,
 };
+use nessa_auth::application::owner_moves::OwnerMoves;
 use nessa_auth::{
     application::{
         credential_admin::CredentialAdmin,
@@ -528,7 +529,7 @@ impl ProductRouteState {
         admission.hold(credential).await.map(Some)
     }
 
-    pub(super) fn owner_moves(&self) -> nessa_auth::application::owner_moves::OwnerMoves {
+    pub(super) fn owner_moves(&self) -> OwnerMoves {
         self.conversation
             .service
             .as_ref()

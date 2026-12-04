@@ -10,6 +10,7 @@ use super::{
 use crate::application::{
     ConversationModelApplication, ConversationModelRequest, ConversationModelRequestState,
 };
+use crate::domain::Creation;
 use crate::{
     conversation_test_support::{
         capabilities, fixture, mode_agents, mode_fixture, only, AcceptingCreationAudit,
@@ -19,6 +20,7 @@ use crate::{
     },
     domain::{Conversation, ConversationDeletion},
 };
+use nessa_auth::application::owner_moves::OwnerMoving;
 use nessa_protocol::conversation::domain::{ConversationApprovalMode, ConversationModelId};
 use nessa_protocol::conversation::view::{
     ConversationApprovalModeChangeStatus, ConversationDisposition, ConversationLifecyclePhase,
@@ -856,7 +858,7 @@ async fn a_cold_open_recovers_an_unfinished_intent_from_the_committed_mode() {
         conversation_id.clone(),
         Conversation::new(
             conversation_id.clone(),
-            crate::domain::Creation::new(
+            Creation::new(
                 nessa_auth::domain::Owner::person(
                     OrganizationId::new("org").unwrap(),
                     PrincipalId::new("person").unwrap(),
@@ -1723,7 +1725,7 @@ async fn malformed_controls_do_not_open_a_dormant_owned_provider() {
         id.clone(),
         Conversation::new(
             id.clone(),
-            crate::domain::Creation::new(
+            Creation::new(
                 nessa_auth::domain::Owner::person(
                     OrganizationId::new("org").unwrap(),
                     PrincipalId::new("person").unwrap(),
@@ -2541,7 +2543,7 @@ async fn an_answer_naming_another_reviews_key_is_stale_and_answers_nothing() {
 fn ownership_and_creation_context_are_domain_state() {
     let record = Conversation::new(
         id(),
-        crate::domain::Creation::new(
+        Creation::new(
             nessa_auth::domain::Owner::person(
                 OrganizationId::new("org").unwrap(),
                 PrincipalId::new("person").unwrap(),
@@ -2571,7 +2573,7 @@ fn ownership_and_creation_context_are_domain_state() {
     assert!(ConversationId::new("00000000-0000-4000-8000-000000000001").is_ok());
     assert!(ConversationId::new("00000000-0000-4000-8000-00000000000A").is_err());
     assert!(ConversationId::new("{00000000-0000-4000-8000-000000000001}").is_err());
-    assert!(crate::domain::Creation::new(
+    assert!(Creation::new(
         record.owner().clone(),
         record.creation().creator().clone(),
         "\n".into(),
@@ -2815,7 +2817,7 @@ async fn first_read_caller_loss_cannot_leave_an_unstarted_shutdown_slot() {
         id.clone(),
         Conversation::new(
             id.clone(),
-            crate::domain::Creation::new(
+            Creation::new(
                 nessa_auth::domain::Owner::person(
                     OrganizationId::new("org").unwrap(),
                     PrincipalId::new("person").unwrap(),
@@ -2934,7 +2936,7 @@ impl ConversationRepository for GatedCreateRepository {
         &self,
         id: &ConversationId,
         transfer: &crate::application::OwnerTransfer,
-        moving: &nessa_auth::application::owner_moves::OwnerMoving,
+        moving: &OwnerMoving,
     ) -> ConversationFuture<'_, bool> {
         self.inner.transfer(id, transfer, moving)
     }
@@ -4629,7 +4631,7 @@ async fn a_context_only_fingerprint_change_opens_fresh_and_keeps_the_conversatio
         id.clone(),
         Conversation::new(
             id.clone(),
-            crate::domain::Creation::new(
+            Creation::new(
                 nessa_auth::domain::Owner::person(
                     OrganizationId::new("org").unwrap(),
                     PrincipalId::new("person").unwrap(),

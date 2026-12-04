@@ -12,6 +12,7 @@ use crate::conversation_test_support::{
     TestClock, DELETION_BUDGETS,
 };
 use crate::domain::Conversation;
+use crate::domain::Creation;
 use nessa_auth::application::ports::Clock;
 use nessa_auth::domain::{OrganizationId, PrincipalId};
 use nessa_protocol::agents::AgentId;
@@ -94,7 +95,7 @@ fn id() -> ConversationId {
 fn historical(id: ConversationId) -> Conversation {
     Conversation::new(
         id,
-        crate::domain::Creation::new(
+        Creation::new(
             nessa_auth::domain::Owner::person(
                 OrganizationId::new("org").unwrap(),
                 PrincipalId::new("person").unwrap(),

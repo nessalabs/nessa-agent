@@ -4,6 +4,7 @@ use crate::conversation::application::{
     ConversationCaller, ConversationRepository, ConversationSummaries, ShareGrantChange,
     ShareGrantTransition, ShareGrants, MAX_LISTED_CONVERSATIONS,
 };
+use crate::conversation::domain::Creation;
 use crate::conversation::domain::{Conversation, ShareAccess};
 use crate::conversation::infrastructure::LocalConversationStore;
 use nessa_auth::domain::{CredentialId, OrganizationId, PrincipalId};
@@ -28,7 +29,7 @@ pub(super) async fn serve(setup: &Setup, metadata: Arc<LocalConversationStore>) 
         metadata
             .create(Conversation::new(
                 id.clone(),
-                crate::conversation::domain::Creation::new(
+                Creation::new(
                     nessa_auth::domain::Owner::person(
                         OrganizationId::new(&setup.organization).unwrap(),
                         PrincipalId::new(&setup.owner).unwrap(),

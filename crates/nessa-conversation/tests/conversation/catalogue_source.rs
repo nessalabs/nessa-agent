@@ -1,5 +1,6 @@
 use super::super::store::LocalConversationStore;
 use super::*;
+use crate::domain::Creation;
 use crate::{
     application::{
         AccessAction, AccessAsk, AccessDecision, AccessDenial, CatalogueEntryAccess, CatalogueHead,
@@ -126,7 +127,7 @@ fn scope(incarnation: &str) -> Scope {
 fn owned(id: &ConversationId, owner: &str) -> Conversation {
     Conversation::new(
         id.clone(),
-        crate::domain::Creation::new(
+        Creation::new(
             nessa_auth::domain::Owner::person(
                 OrganizationId::new("org").unwrap(),
                 PrincipalId::new(owner).unwrap(),

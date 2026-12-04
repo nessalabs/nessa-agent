@@ -21,6 +21,7 @@ use nessa_protocol::{
     conversation::domain::{ConversationApprovalMode, ConversationId, ConversationModelId},
     pairing::wire::NativePairingStatus,
 };
+use nessa_server::conversation::domain::Creation;
 use nessa_server::{
     app::dependencies::RuntimeDependencies,
     conversation::{
@@ -166,7 +167,7 @@ fn audit_count(path: &Path) -> i64 {
 fn chat(fixture: &Fixture) -> Conversation {
     Conversation::new(
         ConversationId::new(&uuid::Uuid::new_v4().to_string()).unwrap(),
-        nessa_server::conversation::domain::Creation::new(
+        Creation::new(
             nessa_auth::domain::Owner::person(
                 fixture.session.context().organization_id().clone(),
                 fixture.session.context().principal_id().clone(),

@@ -16,6 +16,7 @@ use crate::application::{
 };
 use crate::domain::{Conversation, ConversationDeletion, ProviderSessionErasure};
 use crate::infrastructure::CedarConversationAccessPolicy;
+use nessa_auth::application::owner_moves::OwnerMoving;
 use nessa_auth::domain::{OrganizationId, PrincipalId};
 use nessa_protocol::agents::AgentId;
 use nessa_protocol::conversation::domain::ConversationApprovalMode;
@@ -305,7 +306,7 @@ impl ConversationRepository for MemoryRepository {
         &self,
         id: &ConversationId,
         transfer: &crate::application::OwnerTransfer,
-        _moving: &nessa_auth::application::owner_moves::OwnerMoving,
+        _moving: &OwnerMoving,
     ) -> ConversationFuture<'_, bool> {
         let mut records = self.records.lock().unwrap();
         let moved = match records.get(id) {

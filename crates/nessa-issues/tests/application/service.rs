@@ -2,6 +2,7 @@ use super::*;
 use crate::application::{GithubReadFacts, IssueFuture, PolicyUnavailable, ThreadFacts};
 use crate::domain::{Label, PersonMove, Role};
 use crate::infrastructure::{cedar::CedarIssuePolicyEvaluator, LocalIssueStore};
+use nessa_auth::application::owner_moves::OwnerMoves;
 use nessa_auth::domain::{OrganizationId, PrincipalId};
 use std::sync::atomic::{AtomicI64, Ordering};
 
@@ -87,9 +88,7 @@ async fn opening_with_a_lead_starts_the_work_and_records_each_step() {
             owner(),
             person(),
             create(Some("t1")),
-            &nessa_auth::application::owner_moves::OwnerMoves::default()
-                .steady()
-                .await,
+            &OwnerMoves::default().steady().await,
         )
         .await
         .unwrap();
@@ -130,9 +129,7 @@ async fn the_lead_moves_status_and_a_helper_may_only_post() {
             owner(),
             person(),
             create(Some("t1")),
-            &nessa_auth::application::owner_moves::OwnerMoves::default()
-                .steady()
-                .await,
+            &OwnerMoves::default().steady().await,
         )
         .await
         .unwrap();
@@ -143,9 +140,7 @@ async fn the_lead_moves_status_and_a_helper_may_only_post() {
             IssueRef::Id(issue.id),
             issue.version,
             PersonChange::AddHelper(thread("t2")),
-            &nessa_auth::application::owner_moves::OwnerMoves::default()
-                .steady()
-                .await,
+            &OwnerMoves::default().steady().await,
         )
         .await
         .unwrap();
@@ -193,9 +188,7 @@ async fn a_late_write_from_a_replaced_lead_is_refused() {
             owner(),
             person(),
             create(Some("t1")),
-            &nessa_auth::application::owner_moves::OwnerMoves::default()
-                .steady()
-                .await,
+            &OwnerMoves::default().steady().await,
         )
         .await
         .unwrap();
@@ -207,9 +200,7 @@ async fn a_late_write_from_a_replaced_lead_is_refused() {
             IssueRef::Id(issue.id.clone()),
             read_version,
             PersonChange::HandTo(thread("t2")),
-            &nessa_auth::application::owner_moves::OwnerMoves::default()
-                .steady()
-                .await,
+            &OwnerMoves::default().steady().await,
         )
         .await
         .unwrap();
@@ -257,9 +248,7 @@ async fn closing_and_reopening_does_not_let_an_earlier_round_land() {
             owner(),
             person(),
             create(Some("t1")),
-            &nessa_auth::application::owner_moves::OwnerMoves::default()
-                .steady()
-                .await,
+            &OwnerMoves::default().steady().await,
         )
         .await
         .unwrap();
@@ -272,9 +261,7 @@ async fn closing_and_reopening_does_not_let_an_earlier_round_land() {
             id.clone(),
             earlier,
             PersonChange::Move(PersonMove::Close),
-            &nessa_auth::application::owner_moves::OwnerMoves::default()
-                .steady()
-                .await,
+            &OwnerMoves::default().steady().await,
         )
         .await
         .unwrap();
@@ -285,9 +272,7 @@ async fn closing_and_reopening_does_not_let_an_earlier_round_land() {
             id.clone(),
             closed.version,
             PersonChange::Move(PersonMove::Reopen),
-            &nessa_auth::application::owner_moves::OwnerMoves::default()
-                .steady()
-                .await,
+            &OwnerMoves::default().steady().await,
         )
         .await
         .unwrap();
@@ -298,9 +283,7 @@ async fn closing_and_reopening_does_not_let_an_earlier_round_land() {
             id.clone(),
             reopened.version,
             PersonChange::HandTo(thread("t1")),
-            &nessa_auth::application::owner_moves::OwnerMoves::default()
-                .steady()
-                .await,
+            &OwnerMoves::default().steady().await,
         )
         .await
         .unwrap();
@@ -320,9 +303,7 @@ async fn a_policy_that_cannot_answer_refuses_the_write() {
             owner(),
             person(),
             create(Some("t1")),
-            &nessa_auth::application::owner_moves::OwnerMoves::default()
-                .steady()
-                .await,
+            &OwnerMoves::default().steady().await,
         )
         .await
         .unwrap();
@@ -348,9 +329,7 @@ async fn another_owner_cannot_read_or_change_the_issue() {
             owner(),
             person(),
             create(None),
-            &nessa_auth::application::owner_moves::OwnerMoves::default()
-                .steady()
-                .await,
+            &OwnerMoves::default().steady().await,
         )
         .await
         .unwrap();
@@ -372,9 +351,7 @@ async fn another_owner_cannot_read_or_change_the_issue() {
                 IssueRef::Id(issue.id),
                 0,
                 PersonChange::Move(PersonMove::Close),
-                &nessa_auth::application::owner_moves::OwnerMoves::default()
-                    .steady()
-                    .await
+                &OwnerMoves::default().steady().await
             )
             .await,
         Err(IssueError::NotFound)
@@ -392,9 +369,7 @@ async fn a_parent_must_be_one_of_the_owners_issues() {
                 owner(),
                 person(),
                 orphan,
-                &nessa_auth::application::owner_moves::OwnerMoves::default()
-                    .steady()
-                    .await
+                &OwnerMoves::default().steady().await
             )
             .await,
         Err(IssueError::NotFound)
@@ -404,9 +379,7 @@ async fn a_parent_must_be_one_of_the_owners_issues() {
             owner(),
             person(),
             create(None),
-            &nessa_auth::application::owner_moves::OwnerMoves::default()
-                .steady()
-                .await,
+            &OwnerMoves::default().steady().await,
         )
         .await
         .unwrap();
@@ -417,9 +390,7 @@ async fn a_parent_must_be_one_of_the_owners_issues() {
             owner(),
             person(),
             child,
-            &nessa_auth::application::owner_moves::OwnerMoves::default()
-                .steady()
-                .await,
+            &OwnerMoves::default().steady().await,
         )
         .await
         .unwrap();
@@ -440,9 +411,7 @@ async fn a_comment_by_the_person_is_appended() {
             owner(),
             person(),
             create(None),
-            &nessa_auth::application::owner_moves::OwnerMoves::default()
-                .steady()
-                .await,
+            &OwnerMoves::default().steady().await,
         )
         .await
         .unwrap();
@@ -479,9 +448,7 @@ async fn the_lead_splits_off_a_sub_issue_that_nobody_is_on_yet() {
             owner(),
             person(),
             create(Some("lead")),
-            &nessa_auth::application::owner_moves::OwnerMoves::default()
-                .steady()
-                .await,
+            &OwnerMoves::default().steady().await,
         )
         .await
         .unwrap();
@@ -492,9 +459,7 @@ async fn the_lead_splits_off_a_sub_issue_that_nobody_is_on_yet() {
             IssueRef::Id(parent.id.clone()),
             parent.version,
             PersonChange::AddHelper(thread("helper")),
-            &nessa_auth::application::owner_moves::OwnerMoves::default()
-                .steady()
-                .await,
+            &OwnerMoves::default().steady().await,
         )
         .await
         .unwrap();
@@ -540,9 +505,7 @@ async fn a_thread_reads_only_an_issue_it_is_on_and_only_the_newest_entries() {
             owner(),
             person(),
             create(Some("lead")),
-            &nessa_auth::application::owner_moves::OwnerMoves::default()
-                .steady()
-                .await,
+            &OwnerMoves::default().steady().await,
         )
         .await
         .unwrap();
@@ -598,9 +561,7 @@ async fn a_split_decided_before_a_hand_off_or_close_opens_nothing() {
             owner(),
             person(),
             create(Some("lead")),
-            &nessa_auth::application::owner_moves::OwnerMoves::default()
-                .steady()
-                .await,
+            &OwnerMoves::default().steady().await,
         )
         .await
         .unwrap();
@@ -683,9 +644,7 @@ async fn a_split_decided_before_a_hand_off_or_close_opens_nothing() {
             IssueRef::Id(parent.id.clone()),
             parent.version,
             PersonChange::HandTo(thread("next")),
-            &nessa_auth::application::owner_moves::OwnerMoves::default()
-                .steady()
-                .await,
+            &OwnerMoves::default().steady().await,
         )
         .await
         .unwrap();
@@ -711,9 +670,7 @@ async fn a_split_decided_before_a_hand_off_or_close_opens_nothing() {
             IssueRef::Id(parent.id.clone()),
             handed.version,
             PersonChange::Move(PersonMove::Cancel),
-            &nessa_auth::application::owner_moves::OwnerMoves::default()
-                .steady()
-                .await,
+            &OwnerMoves::default().steady().await,
         )
         .await
         .unwrap();
@@ -755,9 +712,7 @@ async fn an_edit_keeps_what_the_description_and_labels_were_and_became() {
             owner(),
             person(),
             create(None),
-            &nessa_auth::application::owner_moves::OwnerMoves::default()
-                .steady()
-                .await,
+            &OwnerMoves::default().steady().await,
         )
         .await
         .unwrap();
@@ -772,9 +727,7 @@ async fn an_edit_keeps_what_the_description_and_labels_were_and_became() {
                 labels: Some(Labels::new(vec![Label::new("boat").unwrap()]).unwrap()),
                 ..IssueEdit::default()
             }),
-            &nessa_auth::application::owner_moves::OwnerMoves::default()
-                .steady()
-                .await,
+            &OwnerMoves::default().steady().await,
         )
         .await
         .unwrap();
@@ -808,9 +761,7 @@ async fn reads_show_the_newest_entries_and_page_back_to_the_first() {
             owner(),
             person(),
             create(Some("lead")),
-            &nessa_auth::application::owner_moves::OwnerMoves::default()
-                .steady()
-                .await,
+            &OwnerMoves::default().steady().await,
         )
         .await
         .unwrap();
@@ -892,9 +843,7 @@ async fn chain(service: &IssuesService, top: Issue, levels: usize) -> Vec<Issue>
                 owner(),
                 person(),
                 under(issues.last().unwrap(), &format!("level {n}")),
-                &nessa_auth::application::owner_moves::OwnerMoves::default()
-                    .steady()
-                    .await,
+                &OwnerMoves::default().steady().await,
             )
             .await
             .unwrap();
@@ -922,9 +871,7 @@ async fn reparent(
                 parent: Some(parent.map(|parent| parent.id.clone())),
                 ..IssueEdit::default()
             }),
-            &nessa_auth::application::owner_moves::OwnerMoves::default()
-                .steady()
-                .await,
+            &OwnerMoves::default().steady().await,
         )
         .await
 }
@@ -937,9 +884,7 @@ async fn the_tree_refuses_loops_depth_past_eight_and_other_projects() {
             owner(),
             person(),
             create(None),
-            &nessa_auth::application::owner_moves::OwnerMoves::default()
-                .steady()
-                .await,
+            &OwnerMoves::default().steady().await,
         )
         .await
         .unwrap();
@@ -950,9 +895,7 @@ async fn the_tree_refuses_loops_depth_past_eight_and_other_projects() {
                 owner(),
                 person(),
                 under(&levels[7], "ninth"),
-                &nessa_auth::application::owner_moves::OwnerMoves::default()
-                    .steady()
-                    .await
+                &OwnerMoves::default().steady().await
             )
             .await
             .unwrap_err(),
@@ -978,9 +921,7 @@ async fn the_tree_refuses_loops_depth_past_eight_and_other_projects() {
                 project: ProjectId::new("ch_other").unwrap(),
                 ..create(None)
             },
-            &nessa_auth::application::owner_moves::OwnerMoves::default()
-                .steady()
-                .await,
+            &OwnerMoves::default().steady().await,
         )
         .await
         .unwrap();
@@ -999,9 +940,7 @@ async fn the_tree_refuses_loops_depth_past_eight_and_other_projects() {
                     project: ProjectId::new("ch_other").unwrap(),
                     ..under(&levels[0], "across")
                 },
-                &nessa_auth::application::owner_moves::OwnerMoves::default()
-                    .steady()
-                    .await
+                &OwnerMoves::default().steady().await
             )
             .await
             .unwrap_err(),
@@ -1017,9 +956,7 @@ async fn a_move_counts_everything_under_the_issue_that_moves() {
             owner(),
             person(),
             create(None),
-            &nessa_auth::application::owner_moves::OwnerMoves::default()
-                .steady()
-                .await,
+            &OwnerMoves::default().steady().await,
         )
         .await
         .unwrap();
@@ -1029,9 +966,7 @@ async fn a_move_counts_everything_under_the_issue_that_moves() {
             owner(),
             person(),
             create(None),
-            &nessa_auth::application::owner_moves::OwnerMoves::default()
-                .steady()
-                .await,
+            &OwnerMoves::default().steady().await,
         )
         .await
         .unwrap();
@@ -1059,9 +994,7 @@ async fn a_move_counts_everything_under_the_issue_that_moves() {
                 owner(),
                 person(),
                 under(&tall[5], "too deep"),
-                &nessa_auth::application::owner_moves::OwnerMoves::default()
-                    .steady()
-                    .await
+                &OwnerMoves::default().steady().await
             )
             .await
             .unwrap_err(),
@@ -1078,9 +1011,7 @@ async fn a_move_counts_everything_under_the_issue_that_moves() {
                 .unwrap()
                 .version,
             PersonChange::HandTo(thread("deep")),
-            &nessa_auth::application::owner_moves::OwnerMoves::default()
-                .steady()
-                .await,
+            &OwnerMoves::default().steady().await,
         )
         .await
         .unwrap();
@@ -1110,9 +1041,7 @@ async fn every_write_moves_the_change_number_and_the_feed_reads_it_once() {
             owner(),
             person(),
             create(None),
-            &nessa_auth::application::owner_moves::OwnerMoves::default()
-                .steady()
-                .await,
+            &OwnerMoves::default().steady().await,
         )
         .await
         .unwrap();
@@ -1121,9 +1050,7 @@ async fn every_write_moves_the_change_number_and_the_feed_reads_it_once() {
             owner(),
             person(),
             under(&a, "child"),
-            &nessa_auth::application::owner_moves::OwnerMoves::default()
-                .steady()
-                .await,
+            &OwnerMoves::default().steady().await,
         )
         .await
         .unwrap();
@@ -1225,9 +1152,7 @@ async fn a_timeline_replayed_from_opened_rebuilds_the_issue() {
             owner(),
             person(),
             create(None),
-            &nessa_auth::application::owner_moves::OwnerMoves::default()
-                .steady()
-                .await,
+            &OwnerMoves::default().steady().await,
         )
         .await
         .unwrap();
@@ -1236,9 +1161,7 @@ async fn a_timeline_replayed_from_opened_rebuilds_the_issue() {
             owner(),
             person(),
             create(Some("first")),
-            &nessa_auth::application::owner_moves::OwnerMoves::default()
-                .steady()
-                .await,
+            &OwnerMoves::default().steady().await,
         )
         .await
         .unwrap();
@@ -1268,9 +1191,7 @@ async fn a_timeline_replayed_from_opened_rebuilds_the_issue() {
                 id.clone(),
                 now.version,
                 change,
-                &nessa_auth::application::owner_moves::OwnerMoves::default()
-                    .steady()
-                    .await,
+                &OwnerMoves::default().steady().await,
             )
             .await
             .unwrap();
@@ -1328,9 +1249,7 @@ async fn every_thread_read_and_write_keeps_cedars_decision_before_it_answers() {
             owner(),
             person(),
             create(Some("t1")),
-            &nessa_auth::application::owner_moves::OwnerMoves::default()
-                .steady()
-                .await,
+            &OwnerMoves::default().steady().await,
         )
         .await
         .unwrap();
@@ -1341,9 +1260,7 @@ async fn every_thread_read_and_write_keeps_cedars_decision_before_it_answers() {
             IssueRef::Id(issue.id),
             issue.version,
             PersonChange::AddHelper(thread("t2")),
-            &nessa_auth::application::owner_moves::OwnerMoves::default()
-                .steady()
-                .await,
+            &OwnerMoves::default().steady().await,
         )
         .await
         .unwrap();
@@ -1426,9 +1343,7 @@ async fn a_thread_cedar_does_not_let_read_sees_nothing_of_the_issue() {
             owner(),
             person(),
             create(Some("t1")),
-            &nessa_auth::application::owner_moves::OwnerMoves::default()
-                .steady()
-                .await,
+            &OwnerMoves::default().steady().await,
         )
         .await
         .unwrap();
@@ -1455,9 +1370,7 @@ async fn a_thread_cedar_does_not_let_read_sees_nothing_of_the_issue() {
             owner(),
             person(),
             create(Some("t1")),
-            &nessa_auth::application::owner_moves::OwnerMoves::default()
-                .steady()
-                .await,
+            &OwnerMoves::default().steady().await,
         )
         .await
         .unwrap();
@@ -1610,9 +1523,7 @@ async fn a_decision_that_cannot_be_kept_refuses_the_read_and_writes_nothing() {
             owner(),
             person(),
             create(Some("t1")),
-            &nessa_auth::application::owner_moves::OwnerMoves::default()
-                .steady()
-                .await,
+            &OwnerMoves::default().steady().await,
         )
         .await
         .unwrap();
@@ -1671,9 +1582,7 @@ async fn two_issues_never_become_each_others_parent() {
             owner(),
             person(),
             create(None),
-            &nessa_auth::application::owner_moves::OwnerMoves::default()
-                .steady()
-                .await,
+            &OwnerMoves::default().steady().await,
         )
         .await
         .unwrap();
@@ -1682,9 +1591,7 @@ async fn two_issues_never_become_each_others_parent() {
             owner(),
             person(),
             create(None),
-            &nessa_auth::application::owner_moves::OwnerMoves::default()
-                .steady()
-                .await,
+            &OwnerMoves::default().steady().await,
         )
         .await
         .unwrap();

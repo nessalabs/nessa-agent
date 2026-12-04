@@ -3218,6 +3218,7 @@ mod tests {
     use super::super::state::SessionSettings;
     use super::route_fixture::*;
     use super::*;
+    use crate::conversation::domain::Creation;
 
     /// A writer's close slot whose owner ended without a reason.
     fn no_close() -> oneshot::Receiver<SessionCloseReason> {
@@ -3629,7 +3630,7 @@ mod tests {
     fn owned_conversation(id: &str, owner: &str) -> Conversation {
         Conversation::new(
             ConversationId::new(id).unwrap(),
-            crate::conversation::domain::Creation::new(
+            Creation::new(
                 nessa_auth::domain::Owner::person(
                     OrganizationId::new("organization").unwrap(),
                     PrincipalId::new(owner).unwrap(),
@@ -4997,7 +4998,7 @@ mod tests {
         conversations
             .create(Conversation::new(
                 id.clone(),
-                crate::conversation::domain::Creation::new(
+                Creation::new(
                     nessa_auth::domain::Owner::person(
                         OrganizationId::new("organization").unwrap(),
                         PrincipalId::new("principal").unwrap(),
@@ -6722,7 +6723,7 @@ mod tests {
                 id.clone(),
                 Conversation::new(
                     id.clone(),
-                    crate::conversation::domain::Creation::new(
+                    Creation::new(
                         nessa_auth::domain::Owner::person(
                             OrganizationId::new("organization").unwrap(),
                             PrincipalId::new("principal").unwrap(),

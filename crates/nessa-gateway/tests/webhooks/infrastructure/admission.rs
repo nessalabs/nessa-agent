@@ -1,3 +1,4 @@
+use crate::conversation::domain::Creation;
 use crate::conversation::{
     application::{
         AccessAction, AccessAsk, AccessDecision, AccessResource, AccessSubject,
@@ -136,7 +137,7 @@ impl Fixture {
             let _created = grants
                 .create(Conversation::new(
                     id.clone(),
-                    crate::conversation::domain::Creation::new(
+                    Creation::new(
                         nessa_auth::domain::Owner::person(org.clone(), owner.clone()),
                         owner.clone(),
                         "test".into(),

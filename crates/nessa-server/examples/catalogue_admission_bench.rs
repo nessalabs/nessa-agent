@@ -40,6 +40,7 @@ use nessa_server::conversation::application::{
     ConversationListing, ConversationRepository, ConversationSummaries, OwnerAccess, Reader,
     RequestShape, ShareGrantChange, ShareGrantTransition, ShareGrants, MAX_LISTED_CONVERSATIONS,
 };
+use nessa_server::conversation::domain::Creation;
 use nessa_server::conversation::domain::{
     Capabilities, Conversation, ConversationDeletion, ShareAccess,
 };
@@ -255,7 +256,7 @@ async fn seed(store: &Arc<LocalConversationStore>, size: usize) -> Result<String
         let at = 1_700_000_000_000 + index as u64;
         let conversation = Conversation::new(
             id.clone(),
-            nessa_server::conversation::domain::Creation::new(
+            Creation::new(
                 nessa_auth::domain::Owner::person(organization(), owner()),
                 owner(),
                 "bench".into(),

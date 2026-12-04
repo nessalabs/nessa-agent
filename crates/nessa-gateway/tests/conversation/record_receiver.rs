@@ -1,5 +1,6 @@
 // Separate gateway and receiver processes exercise the authenticated product
 // route. Receiver files are test data, never a second gateway journal.
+use crate::conversation::domain::Creation;
 use super::*;
 use crate::conversation::application::{
     ConversationRepository, ReceiverAuthority, ReceiverBinding,
@@ -91,7 +92,7 @@ async fn gateway_child() {
     if conversations.load(&conversation).await.unwrap().is_none() {
         conversations
             .create(
-                Conversation::new(conversation, crate::conversation::domain::Creation::new(nessa_auth::domain::Owner::person(OrganizationId::new("organization").unwrap(), PrincipalId::new("principal").unwrap()), PrincipalId::new("principal").unwrap(), "panel".into(), "create".into(), 1)
+                Conversation::new(conversation, Creation::new(nessa_auth::domain::Owner::person(OrganizationId::new("organization").unwrap(), PrincipalId::new("principal").unwrap()), PrincipalId::new("principal").unwrap(), "panel".into(), "create".into(), 1)
 .unwrap(), AgentId::Claude, ConversationModelId::new("model").unwrap(), ConversationApprovalMode::Ask),
             )
             .await

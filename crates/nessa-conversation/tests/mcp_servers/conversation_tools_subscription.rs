@@ -10,6 +10,7 @@ use crate::conversation_test_support::{
     RecordingTurnOriginAudit, TestClock, Unlisted, DELETION_BUDGETS,
 };
 use crate::domain::Conversation;
+use crate::domain::Creation;
 use nessa_auth::domain::{OrganizationId, PrincipalId};
 use nessa_protocol::conversation::domain::{ConversationApprovalMode, ConversationModelId};
 use nessa_sdk::application::agent_execution::sessions::{
@@ -155,7 +156,7 @@ fn observing_service(
         id(),
         Conversation::new(
             id(),
-            crate::domain::Creation::new(
+            Creation::new(
                 nessa_auth::domain::Owner::person(
                     owner.organization_id,
                     owner.principal_id.clone(),

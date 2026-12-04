@@ -8,6 +8,7 @@
 //! behaviour now that the Rust is gone.
 use super::*;
 use crate::application::{AccessAction, OwnerAccess, PairedAccess, PairedParty, PairedRefusal};
+use crate::domain::Creation;
 use crate::domain::{
     Conversation, ConversationDeletion, ConversationRefusal, Setting, SettingLevel,
 };
@@ -115,7 +116,7 @@ fn principal(name: &str) -> PrincipalId {
 fn conversation(org: &str, owner: &str, deleted: bool) -> Conversation {
     let live = Conversation::new(
         ConversationId::new("00000000-0000-4000-8000-000000000001").unwrap(),
-        crate::domain::Creation::new(
+        Creation::new(
             nessa_auth::domain::Owner::person(organization(org), principal(owner)),
             principal(owner),
             "panel".into(),

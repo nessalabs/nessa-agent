@@ -5,6 +5,7 @@ mod export;
 mod grant_database;
 pub use grant_database::access_grants_path;
 pub use grant_database::ConversationStoreOpenError;
+use nessa_auth::application::owner_moves::OwnerMoving;
 mod model_changes;
 mod person_links;
 pub use person_links::LocalPersonLinks;
@@ -1293,7 +1294,7 @@ impl ConversationRepository for LocalConversationStore {
         &self,
         id: &ConversationId,
         transfer: &OwnerTransfer,
-        _moving: &nessa_auth::application::owner_moves::OwnerMoving,
+        _moving: &OwnerMoving,
     ) -> ConversationFuture<'_, bool> {
         let id = id.clone();
         let transfer = transfer.clone();

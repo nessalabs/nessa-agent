@@ -6,6 +6,7 @@ use super::{
     SubmissionMode, SubmittedImage, SubmittedMessage,
 };
 use crate::attachments::ConversationHolds;
+use crate::domain::Creation;
 use crate::{
     conversation_test_support::{
         image_fixture, image_fixture_with_model, only, AcceptingCreationAudit,
@@ -468,7 +469,7 @@ async fn a_close_that_never_reached_the_agent_keeps_the_uploads_its_queue_may_st
     repository
         .create(Conversation::new(
             unreachable.clone(),
-            crate::domain::Creation::new(
+            Creation::new(
                 nessa_auth::domain::Owner::person(
                     OrganizationId::new("org").unwrap(),
                     PrincipalId::new("person").unwrap(),

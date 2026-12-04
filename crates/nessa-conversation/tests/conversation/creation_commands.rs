@@ -1,6 +1,7 @@
 //! Actual conversation creation uses real control and session record storage.
 use super::super::LiveConversation;
 use super::*;
+use crate::domain::Creation;
 use crate::{
     conversation_test_support::{
         only, AcceptingCreationAudit, AcceptingDeletionAudit, AcceptingModeAudit, Provider,
@@ -815,7 +816,7 @@ async fn deletion_refuses_each_creation_state_and_read_only_lookup() {
         metadata
             .create(Conversation::new(
                 target.clone(),
-                crate::domain::Creation::new(
+                Creation::new(
                     nessa_auth::domain::Owner::person(
                         caller.organization_id.clone(),
                         caller.principal_id.clone(),

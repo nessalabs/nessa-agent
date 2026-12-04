@@ -8,6 +8,7 @@ use crate::application::{
     RecordReadResponse, RecordReadSource, RecordReadValue,
 };
 use crate::domain::Conversation;
+use crate::domain::Creation;
 use crate::infrastructure::LocalConversationStore;
 use nessa_auth::adapters::cedar::CedarPolicyEvaluator;
 use nessa_auth::application::authorization::AuthorizeAction;
@@ -90,7 +91,7 @@ async fn record_use_case_admits_before_metadata_and_rechecks_each_request() {
     conversations
         .create(Conversation::new(
             id.clone(),
-            crate::domain::Creation::new(
+            Creation::new(
                 nessa_auth::domain::Owner::person(
                     OrganizationId::new("org").unwrap(),
                     PrincipalId::new("owner").unwrap(),
@@ -496,7 +497,7 @@ async fn every_refusal_precedes_source_and_valid_owner_reaches_it() {
     conversations
         .create(Conversation::new(
             id.clone(),
-            crate::domain::Creation::new(
+            Creation::new(
                 nessa_auth::domain::Owner::person(
                     OrganizationId::new("org").unwrap(),
                     PrincipalId::new("owner").unwrap(),
@@ -658,7 +659,7 @@ async fn every_refusal_precedes_source_and_valid_owner_reaches_it() {
     conversations
         .create(Conversation::new(
             other.clone(),
-            crate::domain::Creation::new(
+            Creation::new(
                 nessa_auth::domain::Owner::person(
                     OrganizationId::new("org").unwrap(),
                     PrincipalId::new("another-owner").unwrap(),
@@ -1305,7 +1306,7 @@ impl GrantFixture {
         store
             .create(Conversation::new(
                 id.clone(),
-                crate::domain::Creation::new(
+                Creation::new(
                     nessa_auth::domain::Owner::person(
                         OrganizationId::new("org").unwrap(),
                         PrincipalId::new("owner").unwrap(),
@@ -1573,7 +1574,7 @@ async fn metadata_query_target_fences_passive_admission_and_shares() {
     let foreign = || {
         Conversation::new(
             ConversationId::new(&Uuid::from_u128(2).to_string()).unwrap(),
-            crate::domain::Creation::new(
+            Creation::new(
                 nessa_auth::domain::Owner::person(
                     OrganizationId::new("org").unwrap(),
                     PrincipalId::new("owner").unwrap(),

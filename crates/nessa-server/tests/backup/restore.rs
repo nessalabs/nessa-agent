@@ -4,6 +4,7 @@
 //! rename onto an empty live path. An oversized conversation is fetched only
 //! when it is opened, and only when its stream still matches the cut.
 
+use crate::conversation::domain::Creation;
 use std::fs;
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
@@ -2348,7 +2349,7 @@ async fn a_later_deletion_is_installed_as_a_fence() {
     let created = store
         .create(Conversation::new(
             conversation_id,
-            crate::conversation::domain::Creation::new(
+            Creation::new(
                 nessa_auth::domain::Owner::person(
                     OrganizationId::new("restored").unwrap(),
                     PrincipalId::new("restored").unwrap(),

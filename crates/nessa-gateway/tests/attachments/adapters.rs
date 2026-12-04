@@ -1,6 +1,7 @@
 //! The adapters other contexts reach attachments through, each against the
 //! port it implements.
 use super::*;
+use crate::conversation::domain::Creation;
 use crate::{
     conversation::{
         application::{
@@ -149,7 +150,7 @@ async fn ownership_by_its_access_policy(action: AccessAction) {
     repository
         .create(Conversation::new(
             conversation(CONVERSATION),
-            crate::conversation::domain::Creation::new(
+            Creation::new(
                 nessa_auth::domain::Owner::person(organization("org"), principal("owner")),
                 principal("owner"),
                 "panel".into(),
@@ -235,7 +236,7 @@ async fn ownership_the_policy_cannot_decide_is_unavailable() {
     repository
         .create(Conversation::new(
             conversation(CONVERSATION),
-            crate::conversation::domain::Creation::new(
+            Creation::new(
                 nessa_auth::domain::Owner::person(organization("org"), principal("owner")),
                 principal("owner"),
                 "panel".into(),

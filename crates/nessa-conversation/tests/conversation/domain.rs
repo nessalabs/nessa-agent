@@ -5,6 +5,7 @@ use super::{
     Conversation, ConversationDeletion, DeletionContradiction, ProviderSessionErasure,
     ProviderSessionLink,
 };
+use crate::domain::Creation;
 use nessa_auth::domain::{OrganizationId, PrincipalId};
 use nessa_protocol::agents::AgentId;
 use nessa_protocol::conversation::domain::ConversationId;
@@ -24,7 +25,7 @@ fn deletion(request: &str) -> ConversationDeletion {
 fn owned() -> Conversation {
     Conversation::new(
         ConversationId::new("00000000-0000-4000-8000-000000000001").unwrap(),
-        crate::domain::Creation::new(
+        Creation::new(
             nessa_auth::domain::Owner::person(
                 OrganizationId::new("org").unwrap(),
                 PrincipalId::new("person").unwrap(),
@@ -393,7 +394,7 @@ fn every_restored_tombstone_state_is_accepted_or_refused_by_the_rule() {
 fn a_record_created_past_the_latest_time_is_refused() {
     use nessa_protocol::conversation::domain::LATEST_TIME_MS;
     let created = |at: u64| {
-        crate::domain::Creation::new(
+        Creation::new(
             nessa_auth::domain::Owner::person(
                 OrganizationId::new("org").unwrap(),
                 PrincipalId::new("person").unwrap(),

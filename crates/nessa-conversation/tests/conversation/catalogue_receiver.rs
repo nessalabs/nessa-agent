@@ -2,6 +2,7 @@
 //! This fixture uses Nessa's SQLite version, avoiding a second rusqlite in the
 //! Cargo graph. It is receiver test data, never a production metadata mirror.
 use super::*;
+use crate::domain::Creation;
 use crate::{
     application::{ConversationRepository, ConversationSummaries},
     domain::{Conversation, ConversationDeletion},
@@ -49,7 +50,7 @@ fn scope(receiver: &str, incarnation: &str) -> Scope {
 fn conversation(id: ConversationId, owner: &str) -> Conversation {
     Conversation::new(
         id,
-        crate::domain::Creation::new(
+        Creation::new(
             nessa_auth::domain::Owner::person(
                 OrganizationId::new("org").unwrap(),
                 PrincipalId::new(owner).unwrap(),

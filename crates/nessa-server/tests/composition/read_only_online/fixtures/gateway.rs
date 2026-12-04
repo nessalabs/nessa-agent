@@ -10,6 +10,7 @@ use crate::conversation::application::{
     RecordReadOperation, RecordReadResponse, RecordReadSource,
 };
 use crate::conversation::domain::Conversation;
+use crate::conversation::domain::Creation;
 use crate::conversation::infrastructure::{
     LocalConversationStore, LocalReceiverAuthority, NessaCatalogueReadSource,
     NessaRecordReadSource, NessaRecordWatches,
@@ -598,7 +599,7 @@ async fn gateway_child() {
             metadata
                 .create(Conversation::new(
                     id,
-                    crate::conversation::domain::Creation::new(
+                    Creation::new(
                         nessa_auth::domain::Owner::person(
                             OrganizationId::new(setup.organization.clone()).unwrap(),
                             PrincipalId::new(setup.owner.clone()).unwrap(),

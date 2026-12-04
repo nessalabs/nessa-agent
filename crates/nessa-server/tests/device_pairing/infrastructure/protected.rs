@@ -39,6 +39,7 @@ use nessa_protocol::pairing::{
     },
     EnrollmentChannel, FrameReader, MAX_PROTECTED_REQUEST_BYTES, MAX_PROTECTED_RESPONSE_BYTES,
 };
+use nessa_server::conversation::domain::Creation;
 use nessa_server::{
     agents::application::{AgentProbe, AgentProbeEvidence},
     app::dependencies::RuntimeDependencies,
@@ -457,7 +458,7 @@ async fn a_phone_paired_by_code_reads_every_owned_conversation() {
     let device = pair(&fixture, address, "device").await;
     let conversation = Conversation::new(
         ConversationId::new(&Uuid::new_v4().to_string()).unwrap(),
-        nessa_server::conversation::domain::Creation::new(
+        Creation::new(
             nessa_auth::domain::Owner::person(
                 fixture.session.context().organization_id().clone(),
                 fixture.session.context().principal_id().clone(),
@@ -749,7 +750,7 @@ async fn an_environment_is_paired_but_never_shared_with() {
     );
     let conversation = Conversation::new(
         ConversationId::new(&Uuid::new_v4().to_string()).unwrap(),
-        nessa_server::conversation::domain::Creation::new(
+        Creation::new(
             nessa_auth::domain::Owner::person(
                 fixture.session.context().organization_id().clone(),
                 fixture.session.context().principal_id().clone(),
@@ -825,7 +826,7 @@ async fn k3_a_worker_reads_nothing_on_the_gateway_it_serves() {
     let device = pair(&fixture, address, "device").await;
     let conversation = Conversation::new(
         ConversationId::new(&Uuid::new_v4().to_string()).unwrap(),
-        nessa_server::conversation::domain::Creation::new(
+        Creation::new(
             nessa_auth::domain::Owner::person(
                 fixture.session.context().organization_id().clone(),
                 fixture.session.context().principal_id().clone(),
@@ -954,7 +955,7 @@ async fn a_peer_reads_only_what_it_was_granted() {
     let owned = || {
         Conversation::new(
             ConversationId::new(&Uuid::new_v4().to_string()).unwrap(),
-            nessa_server::conversation::domain::Creation::new(
+            Creation::new(
                 nessa_auth::domain::Owner::person(
                     fixture.session.context().organization_id().clone(),
                     fixture.session.context().principal_id().clone(),
@@ -1555,7 +1556,7 @@ async fn an_idle_record_carrier_uses_product_wake_while_status_and_product_keep_
     .await;
     let conversation = Conversation::new(
         ConversationId::new(&Uuid::new_v4().to_string()).unwrap(),
-        nessa_server::conversation::domain::Creation::new(
+        Creation::new(
             nessa_auth::domain::Owner::person(
                 fixture.session.context().organization_id().clone(),
                 fixture.session.context().principal_id().clone(),

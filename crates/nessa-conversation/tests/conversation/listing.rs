@@ -5,6 +5,7 @@ use super::{
     ConversationService, ProviderSessionErasers, SubmissionMode, SubmittedFile, SubmittedMessage,
     MAX_LISTED_CONVERSATIONS,
 };
+use crate::domain::Creation;
 use crate::{
     conversation_test_support::{
         only, AcceptingCreationAudit, AcceptingDeletionAudit, MemoryListing, MemoryRepository,
@@ -21,6 +22,7 @@ use crate::{
         infrastructure::LocalConversationStore,
     },
 };
+use nessa_auth::application::owner_moves::OwnerMoves;
 use nessa_auth::domain::{OrganizationId, PrincipalId};
 use nessa_local_database::rusqlite::{params, Connection};
 use nessa_protocol::conversation::domain::{
@@ -267,7 +269,7 @@ async fn stored_put(
 ) {
     let record = Conversation::new(
         id.clone(),
-        crate::domain::Creation::new(
+        Creation::new(
             nessa_auth::domain::Owner::person(
                 OrganizationId::new(organization).unwrap(),
                 PrincipalId::new(principal).unwrap(),
@@ -319,7 +321,7 @@ fn owner() -> ConversationCaller {
 fn put(listing: &Listing, id: &ConversationId, organization: &str, principal: &str, at: u64) {
     let record = Conversation::new(
         id.clone(),
-        crate::domain::Creation::new(
+        Creation::new(
             nessa_auth::domain::Owner::person(
                 OrganizationId::new(organization).unwrap(),
                 PrincipalId::new(principal).unwrap(),
@@ -1662,7 +1664,7 @@ impl ConversationListing for Answering {
 fn listed_record(organization: &str, principal: &str, deleted: bool) -> Conversation {
     let record = Conversation::new(
         id(),
-        crate::domain::Creation::new(
+        Creation::new(
             nessa_auth::domain::Owner::person(
                 OrganizationId::new(organization).unwrap(),
                 PrincipalId::new(principal).unwrap(),
@@ -2247,7 +2249,6 @@ async fn a_pending_change_on_group_work_is_settled_for_a_member_and_not_for_a_st
 #[tokio::test]
 async fn a_pending_change_outlives_a_transfer_to_a_group_its_initiator_is_in() {
     use crate::application::OwnerTransfer;
-    use nessa_auth::application::owner_moves::OwnerMoves;
     use nessa_auth::domain::{GroupId, Owner, OwnerRef};
     let closure = Arc::new(InRootAndTeam);
     let policy: Arc<dyn ConversationAccessPolicyEvaluator> = Arc::new(

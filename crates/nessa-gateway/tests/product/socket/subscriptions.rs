@@ -2,6 +2,7 @@
 // a real conversation service (`docs/design/record-subscriptions.md`). Each
 // test is one row of that design's state table.
 
+use crate::conversation::domain::Creation;
 use nessa_projection::IntoView;
 use super::*;
 use crate::conversation::application::{
@@ -660,7 +661,7 @@ impl SubscriptionFixture {
         drop(writer);
         self.metadata
             .create(
-                Conversation::new(id.clone(), crate::conversation::domain::Creation::new(nessa_auth::domain::Owner::person(OrganizationId::new("organization").unwrap(), PrincipalId::new("principal").unwrap()), PrincipalId::new("principal").unwrap(), "panel".into(), format!("create-{id}"), 1)
+                Conversation::new(id.clone(), Creation::new(nessa_auth::domain::Owner::person(OrganizationId::new("organization").unwrap(), PrincipalId::new("principal").unwrap()), PrincipalId::new("principal").unwrap(), "panel".into(), format!("create-{id}"), 1)
 .unwrap(), AgentId::Claude, ConversationModelId::new("test").unwrap(), ConversationApprovalMode::Ask),
             )
             .await
@@ -1903,7 +1904,7 @@ async fn a_change_the_incomplete_list_leaves_out_is_still_sent() {
         fixture
             .metadata
             .create(
-                Conversation::new(id.clone(), crate::conversation::domain::Creation::new(nessa_auth::domain::Owner::person(OrganizationId::new("organization").unwrap(), PrincipalId::new("principal").unwrap()), PrincipalId::new("principal").unwrap(), "panel".into(), format!("create-{id}"), created as u64)
+                Conversation::new(id.clone(), Creation::new(nessa_auth::domain::Owner::person(OrganizationId::new("organization").unwrap(), PrincipalId::new("principal").unwrap()), PrincipalId::new("principal").unwrap(), "panel".into(), format!("create-{id}"), created as u64)
 .unwrap(), AgentId::Claude, ConversationModelId::new("test").unwrap(), ConversationApprovalMode::Ask),
             )
             .await

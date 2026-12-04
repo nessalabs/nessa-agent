@@ -1,3 +1,4 @@
+use nessa_auth::application::owner_moves::OwnerMoves;
 use super::*;
 use nessa_issues::application::{CreateIssue, IssueRef, IssuesService, PersonChange};
 use nessa_issues::domain::{Actor, CommentBody, Description, IssueEdit, Labels, Priority, ProjectId, Title};
@@ -83,7 +84,7 @@ impl IssueFixture {
                     parent: parent.map(|issue| IssueRef::Id(issue.id.clone())),
                     external: Vec::new(),
                     lead: None,
-                }, &nessa_auth::application::owner_moves::OwnerMoves::default().steady().await)
+                }, &OwnerMoves::default().steady().await)
             .await
             .unwrap()
     }
@@ -95,7 +96,7 @@ impl IssueFixture {
             .await
             .unwrap();
         self.service
-            .person_change(self.owner(), self.author(), IssueRef::Id(issue.id.clone()), now.version, PersonChange::Move(nessa_issues::domain::PersonMove::Close), &nessa_auth::application::owner_moves::OwnerMoves::default().steady().await)
+            .person_change(self.owner(), self.author(), IssueRef::Id(issue.id.clone()), now.version, PersonChange::Move(nessa_issues::domain::PersonMove::Close), &OwnerMoves::default().steady().await)
             .await
             .unwrap();
     }
@@ -110,7 +111,7 @@ impl IssueFixture {
             .person_change(self.owner(), self.author(), IssueRef::Id(issue.id.clone()), now.version, PersonChange::Edit(IssueEdit {
                     title: Some(Title::new(title).unwrap()),
                     ..IssueEdit::default()
-                }), &nessa_auth::application::owner_moves::OwnerMoves::default().steady().await)
+                }), &OwnerMoves::default().steady().await)
             .await
             .unwrap();
     }
@@ -357,7 +358,7 @@ impl IssueFixture {
                     parent: None,
                     external: Vec::new(),
                     lead: None,
-                }, &nessa_auth::application::owner_moves::OwnerMoves::default().steady().await)
+                }, &OwnerMoves::default().steady().await)
             .await
             .unwrap()
     }
