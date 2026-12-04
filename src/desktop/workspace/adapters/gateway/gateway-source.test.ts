@@ -202,10 +202,71 @@ describe("the index and the list subscription", () => {
         revision: 1,
       }),
     ])
-    expect(gateway.calls.map((call) => call.method)).toEqual([
-      "subscribeList",
+    expect(gateway.calls.map((call) => call.method).sort()).toEqual([
       "listChannels",
+      "subscribeList",
     ])
+  })
+
+  it("L15: the first load answers on the replay's first frame, and the rest come as sessions", async () => {
+    const { gateway, source, updates, follow } = started()
+    const ids = ["c1", "c2", "c3", "c4", "c5"]
+    ids.forEach((id, at) => gateway.rows.set(id, row(id, { updatedAtMs: 10_000 - at })))
+    gateway.firstListParts = 2
+    const rest = deferred<void>()
+    gateway.firstListRest = rest.promise
+    follow()
+    const first = (await source.index()).sessions.map((session) => session.id)
+    expect(first.slice(0, 2)).toEqual(["c1", "c2"])
+    expect(first).not.toContain("c5")
+    expect(gateway.count("listChannels")).toBe(1)
+    updates.length = 0
+    rest.resolve()
+    await flush()
+    expect(kinds(updates)).toEqual(ids.slice(first.length).map(() => "session"))
+    expect((await source.index()).sessions.map((session) => session.id).sort()).toEqual(
+      ids,
+    )
+  })
+
+  it("L15: an index after the first waits out a replay for the whole list", async () => {
+    const { gateway, source, follow } = started()
+    for (const id of ["c1", "c2", "c3"])
+      gateway.rows.set(id, row(id, { updatedAtMs: 10_000 - Number(id.slice(1)) }))
+    gateway.firstListParts = 1
+    const rest = deferred<void>()
+    gateway.firstListRest = rest.promise
+    follow()
+    await source.index()
+    gateway.rows.delete("c3")
+    let answered: string[] | undefined
+    void source.index().then((index) => {
+      answered = index.sessions.map((session) => session.id)
+    })
+    await flush()
+    expect(answered).toBeUndefined()
+    rest.resolve()
+    await flush()
+    expect(answered?.sort()).toEqual(["c1", "c2"])
+  })
+
+  it("L15: rows in many channels read the channels once on load", async () => {
+    const { gateway, source, updates, follow } = started()
+    follow()
+    for (const name of ["one", "two", "three"])
+      await gateway.client.channels.create({
+        requestId: name,
+        name,
+        agent: "codex",
+        model: "gpt-5",
+      })
+    gateway.channels.forEach(({ channel }, at) =>
+      gateway.rows.set(`c${at}`, { ...row(`c${at}`), channelId: channel.channelId }),
+    )
+    const index = await source.index()
+    expect(index.sessions).toHaveLength(3)
+    expect(gateway.count("listChannels")).toBe(1)
+    expect(kinds(updates)).not.toContain("resync")
   })
 
   it("C1: lists the person's channels after the default one, each conversation in its own", async () => {
@@ -390,35 +451,6 @@ describe("the index and the list subscription", () => {
         session: expect.objectContaining({ id: conversationA, revision: 3 }),
       },
     ])
-  })
-
-  it("an older walk cannot remove a row a newer frame named", async () => {
-    const { gateway, source, follow } = started()
-    for (const id of [conversationA, conversationB])
-      gateway.rows.set(id, row(id, { updatedAtMs: id.charCodeAt(0) * 1_000 }))
-    gateway.listLimit = 1
-    gateway.observePageSize = 10
-    follow()
-    await source.index()
-    const held = deferred<void>()
-    let seen:
-      { conversations: { conversationId: string }[]; complete: boolean } | undefined
-    gateway.once("observe", async (normal) => {
-      seen = (await normal()) as {
-        conversations: { conversationId: string }[]
-        complete: boolean
-      }
-      await held.promise
-      return { ...seen, complete: true }
-    })
-    gateway.publishList()
-    await flush()
-    gateway.rows.set("d", row("d", { updatedAtMs: 1_000_000, title: "Shared chat" }))
-    gateway.publishList()
-    await flush()
-    held.resolve()
-    await flush()
-    expect((await source.index()).sessions.map((session) => session.id)).toContain("d")
   })
 
   it("D9: a list subscription that ends is a gap: opened again on the retry clock, never at once, and its first frame resyncs once", async () => {
@@ -1065,8 +1097,6 @@ describe("conversations", () => {
     const { gateway, source, updates, follow, advance } = started()
     gateway.rows.set(conversationA, row(conversationA, { running: true }))
     gateway.views.set(conversationA, view(conversationA))
-    // An incomplete list, which proves nothing of what it leaves out.
-    gateway.complete = false
     follow()
     await source.index()
     await source.transcript(conversationA)
@@ -3170,88 +3200,6 @@ describe("writes", () => {
         : [],
     )
     expect(titles.at(-1)).toBe(before)
-  })
-
-  it("D18: a walk owed again keeps what was on its way as its frame came", async () => {
-    const { gateway, source, updates, follow, advance } = started()
-    for (const id of [conversationA, conversationB, "c", "d"])
-      gateway.rows.set(id, row(id, { updatedAtMs: id.charCodeAt(0) * 1_000 }))
-    gateway.listLimit = 2
-    gateway.observePageSize = 10
-    follow()
-    await source.index()
-    // Listed first of all, so every frame read before its archive names it.
-    const newest = [...gateway.rows.values()].sort(
-      (one, other) => other.updatedAtMs - one.updatedAtMs,
-    )[0].conversationId
-    const archived = deferred<void>()
-    gateway.once("archive", (normal) => archived.promise.then(normal))
-    const archiving = source.archive(newest, "person")
-    await flush()
-    // A frame read before the archive was stored, whose walk fails.
-    gateway.once("observe", () => Promise.reject(rpcCode("unavailable")))
-    gateway.publishList()
-    await flush()
-    archived.resolve()
-    await archiving
-    await flush()
-    updates.length = 0
-    // Walked again once the archive is stored: a page that cannot resume
-    // keeps the frame's rows, which still name it.
-    gateway.once("observe", () => Promise.resolve({ conversations: [], complete: false }))
-    await advance(timing.retryMs)
-    await flush()
-    expect(
-      updates.some((update) => update.kind === "session" && update.session.id === newest),
-    ).toBe(false)
-    expect((await source.index()).sessions.map((session) => session.id)).not.toContain(
-      newest,
-    )
-  })
-
-  it("D18: a walk owed again after a later rename says the later title", async () => {
-    const { gateway, source, updates, follow, advance } = started()
-    for (const id of [conversationA, conversationB, "c", "d"])
-      gateway.rows.set(id, row(id, { updatedAtMs: id.charCodeAt(0) * 1_000 }))
-    gateway.listLimit = 2
-    gateway.observePageSize = 10
-    follow()
-    await source.index()
-    const newest = [...gateway.rows.values()].sort(
-      (one, other) => other.updatedAtMs - one.updatedAtMs,
-    )[0].conversationId
-    // A frame read before the first rename was stored, whose walk fails.
-    const renamed = deferred<void>()
-    gateway.once("rename", (normal) => renamed.promise.then(normal))
-    const first = source.rename(newest, "Rain plan", "person")
-    await flush()
-    gateway.once("observe", () => Promise.reject(rpcCode("unavailable")))
-    gateway.publishList()
-    await flush()
-    renamed.resolve()
-    await first
-    await flush()
-    // A second rename, stored while that walk is still owed.
-    const second = deferred<void>()
-    gateway.once("rename", (normal) => second.promise.then(normal))
-    const later = source.rename(newest, "Snow plan", "person")
-    await flush()
-    second.resolve()
-    await later
-    await flush()
-    updates.length = 0
-    gateway.once("observe", () => Promise.resolve({ conversations: [], complete: false }))
-    await advance(timing.retryMs)
-    await flush()
-    const titles = updates.flatMap((update) =>
-      update.kind === "session" && update.session.id === newest
-        ? [update.session.title]
-        : [],
-    )
-    expect(titles.filter((title) => title !== "Snow plan")).toEqual([])
-    expect(
-      (await source.index()).sessions.find((session) => session.id === newest)?.title,
-    ).toBe("Snow plan")
   })
 
   it("a rename of a session taken out is refused as unknown and asks nobody", async () => {

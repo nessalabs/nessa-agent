@@ -171,23 +171,26 @@ export function listFold(): (
 ) => ConversationListResult | undefined {
   let held = new Map<string, ConversationListChange["conversations"][number]>()
   let replay: typeof held | undefined
+  let whole = false
+  const list = (rows: typeof held, frame: ConversationListChange) => ({
+    conversations: [...rows.values()].sort(
+      (left, right) =>
+        right.updatedAtMs - left.updatedAtMs ||
+        (left.conversationId < right.conversationId ? -1 : 1),
+    ),
+    complete: frame.complete,
+    serverNowMs: frame.serverNowMs,
+  })
   return (frame) => {
     if (frame.replace) replay = new Map()
     const into = replay ?? held
     for (const id of frame.removed) into.delete(id)
     for (const row of frame.conversations) into.set(row.conversationId, row)
-    if (!frame.complete) return undefined
+    if (!frame.complete) return whole || !replay ? undefined : list(replay, frame)
     if (replay) held = replay
     replay = undefined
-    return {
-      conversations: [...held.values()].sort(
-        (left, right) =>
-          right.updatedAtMs - left.updatedAtMs ||
-          (left.conversationId < right.conversationId ? -1 : 1),
-      ),
-      complete: true,
-      serverNowMs: frame.serverNowMs,
-    }
+    whole = true
+    return list(held, frame)
   }
 }
 

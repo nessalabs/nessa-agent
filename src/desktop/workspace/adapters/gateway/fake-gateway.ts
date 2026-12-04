@@ -110,7 +110,6 @@ type Method =
   | "subscribe"
   | "subscribeList"
   | "unsubscribe"
-  | "observe"
   | "create"
   | "attachmentBegin"
   | "attachmentUpload"
@@ -151,7 +150,6 @@ export const fakeCallMethods = {
   subscribe: "conversation.subscribe",
   subscribeList: "conversation.subscribeList",
   unsubscribe: "conversation.unsubscribe",
-  observe: "conversation.observe",
   create: "conversation.create",
   attachmentBegin: "attachment.begin",
   attachmentUpload: null,
@@ -478,21 +476,6 @@ export interface FakeGateway {
     readonly params: ChannelCreateParams
     readonly channel: WireChannel
   }[]
-  /** Whether a list names every conversation. */
-  complete: boolean
-  /**
-   * When set, a list frame carries only this many newest rows and is
-   * incomplete once more are stored. Unset, it carries every row.
-   */
-  listLimit: number | null
-  /**
-   * When set, `observe` pages the rows in insertion order, this many at a
-   * time, and the last page is complete. Unset, an incomplete list's observe
-   * returns the current rows with `complete: false` and no cursor.
-   */
-  observePageSize: number | null
-  /** An observe page answers `complete: false` and no cursor, so the pass stops. */
-  observeStops: boolean
   /** The stored history's incarnation: every cursor names it. */
   incarnation: string
   /**
@@ -501,6 +484,8 @@ export interface FakeGateway {
    * frame.
    */
   sharedConversationIds: string[] | null
+  firstListParts: number | null
+  firstListRest: Promise<void> | null
   /** The next call of `method` is answered by `behaviour` instead. */
   once(method: Exclude<Method, "answer">, behaviour: Behaviour): void
   /** Answer the next review with its captured SDK arguments, rather than a global last call. */
@@ -579,70 +564,22 @@ export function fakeGateway(
   let ids = 0
   let decisionSettings = { autoPick: true, autoPickAfterSeconds: 300 }
   const fake = {
-    complete: true,
-    listLimit: null as number | null,
-    observePageSize: null as number | null,
-    observeStops: false,
     incarnation: "history-1",
     // `null` omits the field. An array, including an empty one, is the
     // shared membership the list claims.
     sharedConversationIds: null as string[] | null,
-  }
-  const listedRows = () => {
-    const stored = [...rows.values()]
-    if (fake.listLimit === null) return stored
-    return [...stored]
-      .sort(
-        (left, right) =>
-          right.updatedAtMs - left.updatedAtMs ||
-          left.conversationId.localeCompare(right.conversationId),
-      )
-      .slice(0, fake.listLimit)
+    firstListParts: null as number | null,
+    firstListRest: null as Promise<void> | null,
   }
   const listed = (): ConversationListResult => ({
-    conversations: listedRows(),
+    conversations: [...rows.values()],
     serverNowMs: options.now ? options.now() : GATEWAY_NOW_MS,
-    complete:
-      fake.listLimit !== null && rows.size > fake.listLimit ? false : fake.complete,
+    complete: true,
     ...(fake.sharedConversationIds === null
       ? {}
       : { sharedConversationIds: fake.sharedConversationIds }),
   })
-  const observePage = (options: { cursor?: { id: string } } | undefined) => {
-    if (fake.observePageSize === null || fake.observeStops) {
-      const stored = [...rows.values()]
-      const page =
-        fake.observeStops && fake.observePageSize !== null
-          ? stored.slice(0, fake.observePageSize)
-          : stored
-      return { conversations: page, complete: false }
-    }
-    const stored = [...rows.values()]
-    const cursorId = options?.cursor?.id
-    const found =
-      cursorId === undefined
-        ? -1
-        : stored.findIndex((row) => row.conversationId === cursorId)
-    const start = found < 0 && cursorId !== undefined ? stored.length : found + 1
-    const page = stored.slice(start, start + fake.observePageSize)
-    const last = page[page.length - 1]
-    const lastIndex = last === undefined ? -1 : stored.indexOf(last)
-    const more = start + page.length < stored.length
-    return {
-      conversations: page,
-      complete: !more,
-      ...(more && last
-        ? {
-            cursor: {
-              incarnation: "catalogue",
-              boundary: "1",
-              creation: String(9 + lastIndex),
-              id: last.conversationId,
-            },
-          }
-        : {}),
-    }
-  }
+
   const answer = (
     method: Exclude<Method, "answer" | "answerQuestion">,
     args: readonly unknown[],
@@ -679,9 +616,29 @@ export function fakeGateway(
           view: options.now ? { ...held, serverNowMs: options.now() } : held,
         })
     })
+  const firstListSent = new Set<string>()
   const sendList = (id: string) =>
     deliver(id, (live) => {
-      if (live.kind === "list") live.handlers.list(listed())
+      if (live.kind !== "list") return
+      const size = fake.firstListParts
+      if (size === null || firstListSent.has(id)) {
+        live.handlers.list(listed())
+        return
+      }
+      firstListSent.add(id)
+      const whole = listed()
+      const newest = [...whole.conversations].sort(
+        (left, right) => right.updatedAtMs - left.updatedAtMs,
+      )
+      for (let count = size; count < newest.length; count += size)
+        live.handlers.firstRows?.({
+          ...whole,
+          conversations: newest.slice(0, count),
+          complete: false,
+        })
+      void (fake.firstListRest ?? Promise.resolve()).then(() => {
+        if (subscriptions.get(id) === live) live.handlers.list(listed())
+      })
     })
   /** Takes `live` as a new subscription, and returns its handle. */
   const opened = (live: Live) => {
@@ -765,8 +722,6 @@ export function fakeGateway(
       share: notShared,
       unshare: notShared,
       shares: notShared,
-      observe: (options) =>
-        answer("observe", [options], () => observePage(options)) as never,
       create: (options) =>
         answer("create", [options], () => {
           const conversationId = options?.conversationId ?? ""

@@ -70,6 +70,7 @@ export type ViewSubscriptionHandlers = {
 
 export type ListSubscriptionHandlers = {
   list(list: ConversationListResult): void
+  firstRows?(list: ConversationListResult): void
   /** Called once; nothing of the subscription follows. */
   ended(end: SubscriptionEnd): void
 }
@@ -532,7 +533,8 @@ export function createSubscriptionApi(port: SubscriptionPort): SubscriptionApi {
               const frame = listedFrame(payload, archived)
               return () => {
                 const list = fold(frame)
-                if (list) handlers.list(list)
+                if (list?.complete) handlers.list(list)
+                else if (list) handlers.firstRows?.(list)
               }
             },
             ended: (end) => handlers.ended(end),
