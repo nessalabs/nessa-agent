@@ -382,6 +382,11 @@ pub struct LocalCredentialStore {
     fail_before_replace: AtomicBool,
 }
 
+/// The longest a write waits for readers holding the registry steady.
+const WRITE_WAIT: std::time::Duration = std::time::Duration::from_secs(5);
+/// How often a blocking write looks again while it waits.
+const WRITE_POLL: std::time::Duration = std::time::Duration::from_millis(1);
+
 struct RegistrySlot<'a> {
     // Release the effect fence before handing the canonical mutex to the next
     // writer. Otherwise it can spuriously observe this completed writer.
@@ -1275,21 +1280,16 @@ impl LocalCredentialStore {
         self.revoke_in_slot(request, &mut slot)
     }
 
-    fn revoke_fenced(
-        &self,
-        request: RevokeCredentialRequest,
-        fence: OwnedRwLockWriteGuard<()>,
-    ) -> Result<RevokeCredentialOutcome, LocalStoreError> {
-        let mut slot = self.fenced_slot(fence)?;
-        self.revoke_in_slot(request, &mut slot)
-    }
-
-    /// The registry for an async writer: it waits for the admission write
-    /// fence, as a revoke and a group change do, so a reader holding the
-    /// registry steady (an access hold, a share check) delays the write
-    /// instead of failing it.
+    /// The registry for an async writer. Like [`Self::slot`] it waits up to
+    /// [`WRITE_WAIT`] for readers holding the registry steady to let go, but
+    /// yields while it waits instead of blocking its thread.
     async fn waited_slot(&self) -> Result<RegistrySlot<'_>, LocalStoreError> {
-        let fence = Arc::clone(&self.admission).write_owned().await;
+        let fence = match Arc::clone(&self.admission).try_write_owned() {
+            Ok(fence) => fence,
+            Err(_) => tokio::time::timeout(WRITE_WAIT, Arc::clone(&self.admission).write_owned())
+                .await
+                .map_err(|_| LocalStoreError::Locked)?,
+        };
         self.fenced_slot(fence)
     }
 
@@ -1386,18 +1386,25 @@ impl LocalCredentialStore {
         })
     }
 
+    /// The registry for a writer: the one place every write takes the
+    /// admission fence. A reader holding the registry steady (an access
+    /// hold, a share check) is brief, so the write waits up to
+    /// [`WRITE_WAIT`] for it to let go and only then answers `Locked`; a
+    /// held registry never fails a write at once. The fence is taken before
+    /// the registry mutex, as [`Self::waited_slot`] takes it, so writers
+    /// never wait on each other in two orders.
     fn slot(&self) -> Result<RegistrySlot<'_>, LocalStoreError> {
-        // Ordinary writers retain the existing mutex serialization. Only try
-        // the effect fence while holding it: a current read hold still refuses
-        // without waiting, including when an async revoke has queued behind it.
-        let guard = self.unfenced_slot()?;
-        let fence = Arc::clone(&self.admission)
-            .try_write_owned()
-            .map_err(|_| LocalStoreError::Locked)?;
-        Ok(RegistrySlot {
-            _fence: fence,
-            guard,
-        })
+        let started = nessa_timer::clock::os::now();
+        let fence = loop {
+            match Arc::clone(&self.admission).try_write_owned() {
+                Ok(fence) => break fence,
+                Err(_) if nessa_timer::clock::os::now() - started >= WRITE_WAIT => {
+                    return Err(LocalStoreError::Locked);
+                }
+                Err(_) => nessa_timer::clock::os::sleep(WRITE_POLL),
+            }
+        };
+        self.fenced_slot(fence)
     }
 
     fn unfenced_slot(&self) -> Result<MutexGuard<'_, Option<Registry>>, LocalStoreError> {
@@ -1668,8 +1675,8 @@ impl CredentialAdmin for LocalCredentialStore {
         request: RevokeCredentialRequest,
     ) -> PortFuture<'a, RevokeCredentialOutcome, CredentialAdminError> {
         Box::pin(async move {
-            let _fence = Arc::clone(&self.admission).write_owned().await;
-            self.revoke_fenced(request, _fence)
+            let mut slot = self.waited_slot().await?;
+            self.revoke_in_slot(request, &mut slot)
                 .map_err(CredentialAdminError::from)
         })
     }
@@ -2763,8 +2770,8 @@ mod tests {
         }
     }
 
-    #[test]
-    fn effect_hold_fences_revocation_and_reads_the_committed_replacement() {
+    #[tokio::test]
+    async fn effect_hold_fences_revocation_and_reads_the_committed_replacement() {
         let root = tempfile::tempdir().unwrap();
         let store = open_store(root.path().join("auth/credentials.v1.json")).unwrap();
         store.bootstrap(bootstrap()).unwrap();
@@ -2813,30 +2820,78 @@ mod tests {
         );
     }
 
-    /// A held registry delays an issue through the admin port instead of
-    /// refusing it: a share check or an access hold in flight never turns a
-    /// person's credential issue into `Unavailable`.
-    #[test]
-    fn a_held_registry_delays_an_issue_instead_of_refusing_it() {
+    /// Every write waits for a reader holding the registry steady (an access
+    /// hold, a share check) instead of refusing at once: a blocking writer
+    /// and an async one both commit once the hold lets go.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn every_write_waits_for_a_held_registry_instead_of_refusing() {
         let root = tempfile::tempdir().unwrap();
-        let store = open_store(root.path().join("auth/credentials.v1.json")).unwrap();
+        let store = Arc::new(open_store(root.path().join("auth/credentials.v1.json")).unwrap());
         store.bootstrap(bootstrap()).unwrap();
-        let steady = ready(crate::application::ports::RegistryFence::steady(&store)).unwrap();
-        let request = member_issue("issue-held", "member-held");
-        assert!(matches!(
-            store.issue_sync(request.clone()),
-            Err(LocalStoreError::Locked)
-        ));
-        let mut issue = CredentialAdmin::issue(&store, request);
-        assert!(matches!(
-            issue.as_mut().poll(&mut Context::from_waker(Waker::noop())),
-            Poll::Pending
-        ));
+        let steady = ready(crate::application::ports::RegistryFence::steady(&*store)).unwrap();
+        let blocking = {
+            let store = Arc::clone(&store);
+            std::thread::spawn(move || store.issue_sync(member_issue("issue-held", "held-sync")))
+        };
+        let waiting = {
+            let store = Arc::clone(&store);
+            tokio::spawn(async move {
+                CredentialAdmin::issue(&*store, member_issue("issue-held-port", "held-port")).await
+            })
+        };
+        tokio::task::yield_now().await;
+        std::thread::sleep(std::time::Duration::from_millis(100));
+        assert!(!blocking.is_finished(), "a blocking write did not wait");
+        assert!(!waiting.is_finished(), "an async write did not wait");
         drop(steady);
         assert!(matches!(
-            issue.as_mut().poll(&mut Context::from_waker(Waker::noop())),
-            Poll::Ready(Ok(IssueCredentialOutcome::Issued { .. }))
+            blocking.join().unwrap(),
+            Ok(IssueCredentialOutcome::Issued { .. })
         ));
+        assert!(matches!(
+            waiting.await.unwrap(),
+            Ok(IssueCredentialOutcome::Issued { .. })
+        ));
+    }
+
+    /// The guard behind the test above: the admission fence is taken for
+    /// writing in exactly two places, [`LocalCredentialStore::slot`] and
+    /// [`LocalCredentialStore::waited_slot`], so a new write path cannot
+    /// take it its own way and refuse at once.
+    #[test]
+    fn only_the_slot_takes_the_registry_for_writing() {
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/adapters/local");
+        let mut files = vec![root.join("registry.rs")];
+        let mut directories = vec![root.join("registry")];
+        while let Some(directory) = directories.pop() {
+            for entry in std::fs::read_dir(directory).unwrap() {
+                let path = entry.unwrap().path();
+                if path.is_dir() {
+                    directories.push(path);
+                } else if path.extension().is_some_and(|extension| extension == "rs") {
+                    files.push(path);
+                }
+            }
+        }
+        let mut takes = Vec::new();
+        for file in files {
+            let text = std::fs::read_to_string(&file).unwrap();
+            for (number, line) in text.lines().enumerate() {
+                if line.contains(concat!(".admission).", "write_owned"))
+                    || line.contains(concat!(".admission).", "try_write_owned"))
+                    || (line.contains(concat!("fenced", "_slot(")) && !line.contains("unfenced"))
+                {
+                    takes.push(format!("{}:{}", file.display(), number + 1));
+                }
+            }
+        }
+        // slot's try, waited_slot's try and wait, and the two calls into
+        // fenced_slot plus its definition.
+        assert_eq!(
+            takes.len(),
+            6,
+            "the registry is taken for writing at {takes:#?}"
+        );
     }
 
     #[test]
