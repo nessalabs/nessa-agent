@@ -692,12 +692,32 @@ pub(super) async fn product_state(
                 nessa_auth::domain::PrincipalId::new(principal).ok()?,
             ))
         });
+    // A hosted organization gateway also signs people in with identity
+    // tokens; this gateway's own credentials are tried first.
+    let hosted = config
+        .hosted_identity()
+        .map(|settings| {
+            super::identity::HostedSignIn::compose(
+                settings,
+                audience.as_str(),
+                store.clone(),
+                store.clone(),
+                Arc::new(SystemClock),
+                leader.epoch().get(),
+            )
+        })
+        .transpose()
+        .map_err(setup_error)?;
+    let verifier: Arc<dyn nessa_auth::application::ports::CredentialVerifier> = match &hosted {
+        Some(hosted) => hosted.verifier.clone(),
+        None => store.clone(),
+    };
     let mut product = ProductRouteState::new(
         gateway,
         organization,
         audience,
         ProductDependencies {
-            verifier: store.clone(),
+            verifier,
             owner_phone_purpose: store.clone(),
             owner_phone_policy,
             owner_phone_receivers: receivers.as_ref().map(|authority| {
@@ -729,6 +749,10 @@ pub(super) async fn product_state(
     }));
     if let Some(owner) = catalogue_owner {
         product = product.with_catalogue_owner(owner);
+    }
+    if let Some(hosted) = &hosted {
+        product = product.with_hosted_sign_in(hosted.descriptor.clone());
+        hosted.follow(leader.scheduler().as_ref(), Arc::new(SystemClock));
     }
     if let Some(runtime) = &webhooks {
         product = product.with_webhooks(runtime.clone());

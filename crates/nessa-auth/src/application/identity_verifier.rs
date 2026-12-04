@@ -145,6 +145,10 @@ pub struct HostedCredentials {
     pub clock: Arc<dyn super::ports::Clock>,
     /// The leader's epoch: a create from a deposed leader is refused.
     pub epoch: u64,
+    /// Set once this leader read the directory feed to its head. Until then
+    /// no hosted sign-in is admitted (`NoAdmitAfterKnownRemoval`,
+    /// `docs/state/tla/services/auth/DirectoryFeed.tla`).
+    pub caught_up: Arc<std::sync::atomic::AtomicBool>,
 }
 
 impl CredentialVerifier for HostedCredentials {
@@ -154,6 +158,9 @@ impl CredentialVerifier for HostedCredentials {
         audience: &'a AudienceId,
     ) -> PortFuture<'a, VerifiedCredential> {
         Box::pin(async move {
+            if !self.caught_up.load(std::sync::atomic::Ordering::Acquire) {
+                return Err(AccessError::Unavailable);
+            }
             let identity = self
                 .identity
                 .verify(evidence, self.clock.unix_seconds())

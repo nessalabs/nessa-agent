@@ -25,6 +25,43 @@ pub struct Environment {
     namespace: Option<PathBuf>,
     socket_directory: Option<PathBuf>,
     shared_deployment: Option<SharedDeployment>,
+    hosted_identity: Option<HostedIdentity>,
+}
+
+/// A hosted organization gateway's identity provider (ADR 1705, contract
+/// 11): who signs people in and, for WorkOS, where its directory is read.
+#[derive(Clone, PartialEq, Eq)]
+pub struct HostedIdentity {
+    pub provider: IdentityProvider,
+    /// Exact issuer URL, as every token's `iss`.
+    pub issuer: String,
+    /// The OAuth client id clients sign in with.
+    pub client_id: String,
+    /// The provider's id of this deployment's organization.
+    pub organization: String,
+    /// The role value that means admin.
+    pub admin_role: String,
+}
+
+#[derive(Clone, PartialEq, Eq)]
+pub enum IdentityProvider {
+    /// Plain OpenID Connect: organization and role are named by claims.
+    Oidc {
+        organization_claim: String,
+        role_claim: Option<String>,
+    },
+    /// WorkOS AuthKit, with its Events API as the directory feed.
+    Workos { api_url: String, api_key: String },
+}
+
+impl std::fmt::Debug for HostedIdentity {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter
+            .debug_struct("HostedIdentity")
+            .field("issuer", &self.issuer)
+            .field("organization", &self.organization)
+            .finish_non_exhaustive()
+    }
 }
 
 #[derive(Clone, PartialEq, Eq)]
@@ -101,6 +138,7 @@ impl Environment {
         };
 
         let shared_deployment = load_shared_deployment(source)?;
+        let hosted_identity = load_hosted_identity(source)?;
 
         Ok(Self {
             stage,
@@ -114,6 +152,7 @@ impl Environment {
             namespace,
             socket_directory,
             shared_deployment,
+            hosted_identity,
         })
     }
 
@@ -185,10 +224,71 @@ impl Environment {
         self.shared_deployment.as_ref()
     }
 
+    pub fn hosted_identity(&self) -> Option<&HostedIdentity> {
+        self.hosted_identity.as_ref()
+    }
+
     /// The already-resolved instance shared by service-owned adapters.
     pub fn instance(&self) -> Option<&str> {
         self.instance.as_deref()
     }
+}
+
+fn load_hosted_identity(
+    source: &impl EnvSource,
+) -> Result<Option<HostedIdentity>, EnvironmentError> {
+    let Some(issuer) = read_optional(source, key::IDENTITY_ISSUER)? else {
+        for variable in [
+            key::IDENTITY_PROVIDER,
+            key::IDENTITY_CLIENT_ID,
+            key::IDENTITY_ORGANIZATION,
+            key::IDENTITY_API_KEY,
+        ] {
+            if read_optional(source, variable)?.is_some() {
+                return Err(EnvironmentError::Backend(
+                    "an identity setting is set without NESSA_IDENTITY_ISSUER",
+                ));
+            }
+        }
+        return Ok(None);
+    };
+    let required = |variable: &'static str| -> Result<String, EnvironmentError> {
+        read_optional(source, variable)?.ok_or(EnvironmentError::Backend(
+            "NESSA_IDENTITY_ISSUER needs NESSA_IDENTITY_CLIENT_ID and NESSA_IDENTITY_ORGANIZATION",
+        ))
+    };
+    let client_id = required(key::IDENTITY_CLIENT_ID)?;
+    let organization = required(key::IDENTITY_ORGANIZATION)?;
+    let admin_role =
+        read_optional(source, key::IDENTITY_ADMIN_ROLE)?.unwrap_or_else(|| "admin".into());
+    let provider = match read_optional(source, key::IDENTITY_PROVIDER)?.as_deref() {
+        None | Some("oidc") => IdentityProvider::Oidc {
+            organization_claim: read_optional(source, key::IDENTITY_ORGANIZATION_CLAIM)?
+                .unwrap_or_else(|| "org_id".into()),
+            role_claim: Some(
+                read_optional(source, key::IDENTITY_ROLE_CLAIM)?.unwrap_or_else(|| "role".into()),
+            ),
+        },
+        Some("workos") => IdentityProvider::Workos {
+            api_url: read_optional(source, key::IDENTITY_API_URL)?
+                .unwrap_or_else(|| "https://api.workos.com".into()),
+            api_key: read_optional(source, key::IDENTITY_API_KEY)?.ok_or(
+                EnvironmentError::Backend("NESSA_IDENTITY_PROVIDER=workos needs NESSA_IDENTITY_API_KEY"),
+            )?,
+        },
+        Some(_) => {
+            return Err(EnvironmentError::Backend(
+                "NESSA_IDENTITY_PROVIDER must be oidc or workos",
+            ))
+        }
+    };
+    Ok(Some(HostedIdentity {
+        provider,
+        issuer,
+        client_id,
+        organization,
+        admin_role,
+    }))
 }
 
 fn load_shared_deployment(

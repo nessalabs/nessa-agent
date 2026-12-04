@@ -26,7 +26,9 @@ mod stage;
 mod stage_port;
 
 pub use config::key::{HOST, PORT, SOCKET_DIR, STAGE};
-pub use environment::{home_folder_from_system, Environment, SharedDeployment};
+pub use environment::{
+    home_folder_from_system, Environment, HostedIdentity, IdentityProvider, SharedDeployment,
+};
 pub use error::EnvironmentError;
 /// This build's release version: the one `src-tauri/tauri.conf.json` names
 /// and the updater carries (`build.rs`), so a gateway and the app built
