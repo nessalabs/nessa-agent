@@ -33,9 +33,24 @@ const shot = (run, page, name) =>
 /** The owner's window shares the chat from its row's menu: Share…, the person, the access. */
 async function shareFromWindow(run, page, conversationId, principalId, access, failures) {
   const row = page.locator(`[data-session-row="${conversationId}"]`).first()
-  await row.click({ button: "right", timeout: 15_000 })
-  await page.locator("[data-share-people]").click({ timeout: 10_000 })
   const dialog = page.locator(".shares-dialog")
+  // A row drawn again as its chat settles (a new title) closes its open menu
+  // under the pointer; the person opens it again, and so does this.
+  const opened = await waitFor(async () => {
+    await row.click({ button: "right", timeout: 15_000 })
+    await page
+      .locator("[data-share-people]")
+      .click({ timeout: 3_000 })
+      .catch(() => page.keyboard.press("Escape"))
+    return dialog.waitFor({ timeout: 2_000 }).then(
+      () => true,
+      () => false,
+    )
+  }, 30_000)
+  if (!opened) {
+    failures.push("the chat's menu does not open Share…")
+    return false
+  }
   await dialog.locator("[data-share-find]").fill(principalId)
   const offer = dialog.locator(`[data-share-offer="person:${principalId}"]`)
   if (
@@ -65,7 +80,7 @@ async function shareFromWindow(run, page, conversationId, principalId, access, f
 const lookAgain = (page) => page.evaluate(() => window.dispatchEvent(new Event("focus")))
 
 /** The shared chat open in the second person's window, at `access`. */
-async function openShared(page, conversationId, access, failures) {
+async function openShared(run, page, conversationId, access, failures) {
   await lookAgain(page)
   const entry = page.locator(".shared-with-you-entry")
   if (
@@ -77,6 +92,7 @@ async function openShared(page, conversationId, access, failures) {
     failures.push(
       "the person a chat was shared with has no Shared with you in their window",
     )
+    await shot(run, page, "no-shared")
     return null
   }
   await entry.click()
@@ -160,6 +176,7 @@ export default async function resourceShareUseStep(run, step, failures) {
 
     if (
       !(await shareFromWindow(
+        run,
         run.page,
         conversationId,
         sharee.principalId,
@@ -170,8 +187,15 @@ export default async function resourceShareUseStep(run, step, failures) {
       return
     if ((await held())?.access !== "read")
       failures.push("Share… from the chat's menu left no read share with the person")
+    const received = (await sharee.client.shares.received()).shares.find(
+      (share) => share.resource.id === conversationId,
+    )
+    if (!received?.title)
+      failures.push(
+        `what is shared with the person names no title for the chat: ${JSON.stringify(received)}`,
+      )
     other = await run.windowAs(sharee.secret)
-    const reading = await openShared(other.page, conversationId, "read", failures)
+    const reading = await openShared(run, other.page, conversationId, "read", failures)
     if (!reading) return
     if (!(await reading.locator("[data-shared-read-only]").isVisible()))
       failures.push(
@@ -191,7 +215,13 @@ export default async function resourceShareUseStep(run, step, failures) {
       access: "comment",
       expectedRevision: before?.revision,
     })
-    const commenting = await openShared(other.page, conversationId, "comment", failures)
+    const commenting = await openShared(
+      run,
+      other.page,
+      conversationId,
+      "comment",
+      failures,
+    )
     if (!commenting) return
     const remark = `a comment from the person it is shared with s${run.knobs.seed}`
     await sendFrom(commenting, remark)
@@ -233,7 +263,7 @@ export default async function resourceShareUseStep(run, step, failures) {
           `driving a chat whose agent runs on a subscription: ${drove}, not forbidden`,
         )
     } else {
-      const using = await openShared(other.page, conversationId, "use", failures)
+      const using = await openShared(run, other.page, conversationId, "use", failures)
       if (!using) return
       await sendFrom(using, driving)
       await settled(as(run, sharee), conversationId, seen, driving, "completed", failures)
@@ -262,6 +292,7 @@ export default async function resourceShareUseStep(run, step, failures) {
         failures.push(
           "the other window does not say their access ended once the share stopped",
         )
+      else await shot(run, other.page, "ended")
     }
     const stopped = await sends(prompt(run, STRESS.reply, step, " share-use stopped"))
     if (stopped === "allowed") failures.push("a stopped use share still sent in the chat")

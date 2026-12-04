@@ -1,8 +1,8 @@
 import { useState } from "react"
-import { Button } from "@nessa-ui/react/button"
 import { OwnerMark, useTeamRead } from "../../teams"
 import { accessLabels, reachingShare, subjectName, type Share } from "../model/shares"
-import { AccessEnded, lostAccess, useEnded } from "./shared-chat"
+import { AccessEnded, lostAccess, useEnded, useLastShare } from "./shared-chat"
+import { ShareeComposer } from "./sharee-composer"
 import { useReceivedShares, useShareCandidates, useSharesGateway } from "./shares-context"
 import "./shares.css"
 
@@ -29,15 +29,13 @@ export function SharedIssue({
     received.kind === "read"
       ? reachingShare(received.value, { kind: "issue", id: issueId })
       : opened
-  const share = reach ?? opened
+  const share = useLastShare(reach ?? opened)
   const { ended, refuse } = useEnded(received.kind !== "read" || reach !== undefined)
   const owner = share?.owner
   const [read, reread] = useTeamRead(
     gateway && owner ? () => gateway.readIssue(issueId, owner) : undefined,
     `${issueId} ${owner?.kind}:${owner?.id}`,
   )
-  const [text, setText] = useState("")
-  const [sending, setSending] = useState(false)
   const [why, setWhy] = useState<string | null>(null)
   if (ended || (read.kind === "failed" && lostAccess(read.error) && !reach))
     return (
@@ -47,23 +45,13 @@ export function SharedIssue({
   const ownerName = subjectName(owner, known)
   const access = share?.access
   const issue = read.kind === "read" ? read.value.issue : undefined
-  const comment = () => {
-    const body = text.trim()
-    if (body === "") return
-    setSending(true)
+  const comment = (body: string) => {
     setWhy(null)
-    gateway.commentIssue(issueId, owner, body).then(
-      () => {
-        setText("")
-        setSending(false)
-        reread()
-      },
-      (error: unknown) => {
-        setSending(false)
-        if (lostAccess(error)) refuse()
-        else setWhy("That didn't go through. Try again.")
-      },
-    )
+    return gateway.commentIssue(issueId, owner, body).then(reread, (error: unknown) => {
+      if (lostAccess(error)) refuse()
+      else setWhy("That didn't go through. Try again.")
+      throw error
+    })
   }
   return (
     <div className="shared-chat" data-shared-issue={issueId} data-access={access}>
@@ -72,12 +60,12 @@ export function SharedIssue({
           <h1 className="shared-title">
             {issue ? `#${issue.number} ${issue.title}` : (share?.title ?? "Shared issue")}
           </h1>
-          <p className="shared-subline">
+          <div className="shared-subline">
             <OwnerMark owner={owner} name={ownerName} />
             <span>
               {ownerName}’s issue{access ? ` · ${accessLabels[access]}` : ""}
             </span>
-          </p>
+          </div>
         </header>
         {read.kind === "failed" ? (
           <p className="shared-empty">
@@ -113,42 +101,11 @@ export function SharedIssue({
             Read only
           </p>
         ) : (
-          <form
-            className="shared-comment"
-            onSubmit={(event) => {
-              event.preventDefault()
-              comment()
-            }}
-          >
-            <textarea
-              className="shared-comment-field"
-              aria-label="Comment"
-              placeholder="Comment…"
-              rows={2}
-              value={text}
-              disabled={sending}
-              onChange={(event) => setText(event.target.value)}
-              onKeyDown={(event) => {
-                if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
-                  event.preventDefault()
-                  comment()
-                }
-              }}
-            />
-            <div className="shared-comment-foot">
-              <span className="shared-hint" role="status">
-                {why ?? `${ownerName} and the issue’s agents see comments`}
-              </span>
-              <Button
-                type="submit"
-                variant="inverse"
-                size="30"
-                disabled={sending || text.trim() === ""}
-              >
-                Comment
-              </Button>
-            </div>
-          </form>
+          <ShareeComposer
+            placeholder="Comment…"
+            hint={why ?? `${ownerName} and the issue’s agents see comments`}
+            onSend={comment}
+          />
         )}
       </div>
     </div>

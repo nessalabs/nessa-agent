@@ -30,7 +30,7 @@ import {
 } from "../model/shares"
 import { shareChanged, shareRefusalText } from "./refusal-text"
 import { PickDateDialog, ShareRow, type RowChange } from "./share-row"
-import { useShareCandidates, useWorkShares } from "./shares-context"
+import { useFreshShareCandidates, useWorkShares } from "./shares-context"
 import "./shares.css"
 
 /** One person or team the picker offers. */
@@ -78,7 +78,7 @@ export function ShareDialog({
   listShares: boolean
   onDone: (shared: boolean) => void
 }) {
-  const candidates = useShareCandidates()
+  const candidates = useFreshShareCandidates()
   const now = useClock()
   const [current, reread] = useWorkShares(gateway, work.kind, work.id)
   const known = candidates.kind === "read" ? candidates.value : undefined

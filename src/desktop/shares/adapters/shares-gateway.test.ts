@@ -13,14 +13,13 @@ const view = (over: Partial<ShareView> = {}): ShareView =>
     ...over,
   }) as ShareView
 
-function client(over: Partial<SharesClient["shares"]> = {}) {
+function client() {
   const shares = {
     list: vi.fn(),
     received: vi.fn(),
     candidates: vi.fn(),
     grant: vi.fn(async () => ({})),
     revoke: vi.fn(async () => ({})),
-    ...over,
   }
   const conversation = { read: vi.fn(), submit: vi.fn(), message: vi.fn() }
   const issues = { read: vi.fn(), comment: vi.fn() }

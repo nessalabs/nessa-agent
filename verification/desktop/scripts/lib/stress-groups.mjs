@@ -57,10 +57,12 @@ export async function groupWithPeople(run, step, tag) {
           state: "active",
         },
         expiresAt: null,
-        grants: ["conversation.read", "conversation.write"].map((action) => ({
-          action,
-          resource: { organizationId, id: gatewayId },
-        })),
+        grants: ["server.read", "conversation.read", "conversation.write"].map(
+          (action) => ({
+            action,
+            resource: { organizationId, id: gatewayId },
+          }),
+        ),
       })
       if (typeof issued.secret !== "string")
         throw new CannotRun(`${principalId} was issued no secret to connect with`)

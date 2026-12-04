@@ -5,7 +5,11 @@ import { subjectKey } from "../model/shares"
 import { shareRefusalText } from "./refusal-text"
 import { ShareDialog } from "./share-dialog"
 import { ShareRow, type RowChange } from "./share-row"
-import { useShareCandidates, useSharesGateway, useWorkShares } from "./shares-context"
+import {
+  useFreshShareCandidates,
+  useSharesGateway,
+  useWorkShares,
+} from "./shares-context"
 import "./shares.css"
 
 /**
@@ -22,7 +26,7 @@ export function SharedWithSection({
   workName: string
 }) {
   const gateway = useSharesGateway()
-  const candidates = useShareCandidates()
+  const candidates = useFreshShareCandidates()
   const [read, reread] = useWorkShares(gateway, work.kind, work.id)
   const [sharing, setSharing] = useState(false)
   const [changing, setChanging] = useState<string | null>(null)

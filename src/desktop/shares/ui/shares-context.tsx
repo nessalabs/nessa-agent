@@ -19,7 +19,15 @@ const ReceivedContext = createContext<Received>({
   reread: () => {},
 })
 
-const CandidatesContext = createContext<Shown<Candidates>>({ kind: "reading" })
+interface CandidatesRead {
+  readonly read: Shown<Candidates>
+  readonly reread: () => void
+}
+
+const CandidatesContext = createContext<CandidatesRead>({
+  read: { kind: "reading" },
+  reread: () => {},
+})
 
 /**
  * The window's sharing: the gateway for every share read and change, and
@@ -41,7 +49,7 @@ export function SharesProvider({
     gateway ? () => gateway.received() : undefined,
     "received",
   )
-  const [candidates] = useTeamRead(
+  const [candidates, rereadCandidates] = useTeamRead(
     gateway ? () => gateway.candidates() : undefined,
     "candidates",
   )
@@ -57,7 +65,9 @@ export function SharesProvider({
   return (
     <SharesContext.Provider value={gateway}>
       <ReceivedContext.Provider value={{ read, reread }}>
-        <CandidatesContext.Provider value={candidates}>
+        <CandidatesContext.Provider
+          value={{ read: candidates, reread: rereadCandidates }}
+        >
           {children}
         </CandidatesContext.Provider>
       </ReceivedContext.Provider>
@@ -76,7 +86,20 @@ export function useReceivedShares(): Received {
 
 /** The organization's people and teams, as last read. */
 export function useShareCandidates(): Shown<Candidates> {
-  return useContext(CandidatesContext)
+  return useContext(CandidatesContext).read
+}
+
+/**
+ * The organization's people and teams, read again when the calling view
+ * opens: people and teams change while the window is open, and a picker
+ * offers who is there now.
+ */
+export function useFreshShareCandidates(): Shown<Candidates> {
+  const { read, reread } = useContext(CandidatesContext)
+  useEffect(() => {
+    reread()
+  }, [reread])
+  return read
 }
 
 /** The shares on one piece of work, read again on `reread`. */

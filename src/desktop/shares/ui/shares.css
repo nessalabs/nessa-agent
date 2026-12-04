@@ -293,10 +293,11 @@
 .shared-comment {
   display: flex;
   flex-direction: column;
-  gap: 6px;
-  padding: 10px 12px;
+  gap: 8px;
+  padding: 14px 14px 10px 16px;
   border: 0.5px solid var(--teams-line);
-  border-radius: var(--desktop-radius-md, 12px);
+  border-radius: var(--desktop-radius-xl);
+  background: var(--teams-surface);
 }
 
 .shared-comment-field {

@@ -3,7 +3,6 @@ import { NessaRpcError, type ConversationView } from "@nessa/client"
 import { Button } from "@nessa-ui/react/button"
 import { OwnerMark, useTeamRead } from "../../teams"
 import { useClock } from "../../../clock"
-import { Composer } from "../../ui/composer"
 import { ReadOnlyTranscript, transcriptFrom } from "../../workspace"
 import {
   accessLabels,
@@ -12,20 +11,24 @@ import {
   subjectName,
   type Share,
 } from "../model/shares"
+import { ShareeComposer } from "./sharee-composer"
 import { useReceivedShares, useShareCandidates, useSharesGateway } from "./shares-context"
 import "./shares.css"
 
 /** A refusal that means the person no longer reaches the work. */
 export function lostAccess(error: unknown): boolean {
-  return (
-    error instanceof NessaRpcError &&
-    (error.code === "forbidden" ||
-      error.code === "conversation_not_found" ||
-      error.code === "conversation_deleted" ||
-      error.code === "issue_not_found" ||
-      error.code === "project_not_found")
-  )
+  for (let each: unknown = error; each instanceof Error; each = each.cause)
+    if (each instanceof NessaRpcError) return lostCodes.has(each.code)
+  return false
 }
+
+const lostCodes = new Set([
+  "forbidden",
+  "conversation_not_found",
+  "conversation_deleted",
+  "issue_not_found",
+  "project_not_found",
+])
 
 /**
  * Whether the view says the person's access ended
@@ -42,6 +45,16 @@ export function useEnded(reaches: boolean) {
     reread()
   }, [reread])
   return { ended: refused && !reaches, refuse }
+}
+
+/**
+ * The share the view last held: once the share ends, a newer read no longer
+ * lists it, and the ended page still names the work and when it ended.
+ */
+export function useLastShare(share: Share | undefined): Share | undefined {
+  const [last, setLast] = useState(share)
+  if (share && share !== last) setLast(share)
+  return share ?? last
 }
 
 /** The page a share's end leaves: what ended, and Close. */
@@ -94,7 +107,7 @@ export function SharedChat({
     received.kind === "read"
       ? reachingShare(received.value, { kind: "conversation", id: conversationId })
       : opened
-  const share = reach ?? opened
+  const share = useLastShare(reach ?? opened)
   const { ended, refuse } = useEnded(received.kind !== "read" || reach !== undefined)
   const [changes, setChanges] = useState(0)
   const [view, rereadView] = useTeamRead(
@@ -136,7 +149,6 @@ export function SharedChat({
       at,
     )
   }, [view, clock])
-  const [text, setText] = useState("")
   const [why, setWhy] = useState<string | null>(null)
   if (ended || (view.kind === "failed" && lostAccess(view.error) && !reach))
     return (
@@ -147,16 +159,11 @@ export function SharedChat({
   const access = share?.access
   const act = (step: Promise<void>) => {
     setWhy(null)
-    step.then(
-      () => {
-        setText("")
-        rereadView()
-      },
-      (error: unknown) => {
-        if (lostAccess(error)) refuse()
-        else setWhy("That didn't go through. Try again.")
-      },
-    )
+    return step.then(rereadView, (error: unknown) => {
+      if (lostAccess(error)) refuse()
+      else setWhy("That didn't go through. Try again.")
+      throw error
+    })
   }
   const title = view.kind === "read" ? (view.value.title ?? share?.title) : share?.title
   return (
@@ -164,12 +171,12 @@ export function SharedChat({
       <div className="shared-chat-scroll">
         <header className="shared-chat-head">
           <h1 className="shared-title">{title ?? "Shared chat"}</h1>
-          <p className="shared-subline">
+          <div className="shared-subline">
             {share?.owner ? <OwnerMark owner={share.owner} name={owner} /> : null}
             <span>
               {owner}’s chat{access ? ` · ${accessLabels[access]}` : ""}
             </span>
-          </p>
+          </div>
         </header>
         {transcript ? (
           <ReadOnlyTranscript
@@ -192,14 +199,14 @@ export function SharedChat({
           </p>
         ) : (
           <>
-            <Composer
-              page={false}
-              onPageChange={() => {}}
-              model={undefined}
-              modelDisabled
-              text={text}
-              onTextChange={setText}
+            <ShareeComposer
               placeholder={access === "comment" ? "Comment…" : "Reply…"}
+              hint={
+                why ??
+                (access === "comment"
+                  ? `${owner} sees comments; the agent doesn’t act on them`
+                  : `You’re using ${owner}’s chat`)
+              }
               onSend={(message) =>
                 act(
                   access === "comment"
@@ -208,12 +215,6 @@ export function SharedChat({
                 )
               }
             />
-            <p className="shared-hint" role="status">
-              {why ??
-                (access === "comment"
-                  ? `${owner} sees comments; the agent doesn’t act on them`
-                  : `You’re using ${owner}’s chat`)}
-            </p>
           </>
         )}
       </div>
