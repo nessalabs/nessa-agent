@@ -2,7 +2,7 @@
 use super::local_auth::SystemClock;
 use crate::{
     cli::{
-        application::hosted::{self, Expected, HostedError, TokenStore},
+        application::hosted::{self, HostedError, TokenStore},
         application::{invoke, issue_token, refusal_body, web_link, Gateway},
         infrastructure::{
             hosted::{FileTokenStore, LoopbackReturn, ReqwestHttp},
@@ -75,8 +75,8 @@ pub(super) fn login(gateway: &str) -> Result<(), RunError> {
 pub(super) fn logout(gateway: &str) -> Result<(), RunError> {
     let (origin, store) = hosted_store(gateway)?;
     store
-        .write(&origin, Expected::Anything, None)
-        .map(|_| ())
+        .hold(&origin)
+        .and_then(|mut held| held.replace(None))
         .map_err(hosted_failure)
 }
 

@@ -2,7 +2,7 @@
 //! a loopback return address for the provider's answer (RFC 8252 §7.3), and
 //! a private token file per gateway origin beneath the auth directory.
 use crate::cli::application::hosted::{
-    Answer, Expected, HostedError, HostedHttp, HostedTokens, ReturnAddress, TokenStore,
+    Answer, HeldTokens, HostedError, HostedHttp, HostedTokens, ReturnAddress, TokenStore,
 };
 use sha2::{Digest, Sha256};
 use std::{
@@ -183,8 +183,8 @@ impl FileTokenStore {
             .join(DIRECTORY)
             .join(format!("{}.json", Self::name(origin)))
     }
-    /// Held while one write compares and replaces `origin`'s tokens; another
-    /// process writing the same gateway's tokens waits for it.
+    /// `origin`'s lock file, held by whoever holds its tokens; another
+    /// process taking the same gateway's tokens waits for it.
     fn lock(&self, origin: &str) -> Result<std::fs::File, HostedError> {
         nessa_local_storage::create_directory(&self.root.join(DIRECTORY))
             .map_err(|_| HostedError::Store)?;
@@ -227,7 +227,7 @@ impl FileTokenStore {
     }
 }
 
-impl TokenStore for FileTokenStore {
+impl FileTokenStore {
     fn load(&self, origin: &str) -> Result<Option<HostedTokens>, HostedError> {
         let path = self.file(origin);
         let mut file = match nessa_local_storage::open(&path, nessa_local_storage::OpenMode::Read) {
@@ -243,18 +243,36 @@ impl TokenStore for FileTokenStore {
         let held: Held = serde_json::from_slice(&bytes).map_err(|_| HostedError::Store)?;
         Ok((held.origin == origin).then_some(held.tokens))
     }
-    fn write(
-        &self,
-        origin: &str,
-        expected: Expected<'_>,
-        next: Option<&HostedTokens>,
-    ) -> Result<bool, HostedError> {
-        let _held = self.lock(origin)?;
-        if !expected.holds(self.load(origin)?.as_ref()) {
-            return Ok(false);
-        }
-        self.replace(origin, next)?;
-        Ok(true)
+}
+
+impl TokenStore for FileTokenStore {
+    fn hold<'a>(&'a self, origin: &'a str) -> Result<Box<dyn HeldTokens + 'a>, HostedError> {
+        let lock = self.lock(origin)?;
+        let tokens = self.load(origin)?;
+        Ok(Box::new(HeldFile {
+            store: self,
+            origin,
+            tokens,
+            _lock: lock,
+        }))
+    }
+}
+
+struct HeldFile<'a> {
+    store: &'a FileTokenStore,
+    origin: &'a str,
+    tokens: Option<HostedTokens>,
+    _lock: std::fs::File,
+}
+
+impl HeldTokens for HeldFile<'_> {
+    fn tokens(&self) -> Option<&HostedTokens> {
+        self.tokens.as_ref()
+    }
+    fn replace(&mut self, next: Option<HostedTokens>) -> Result<(), HostedError> {
+        self.store.replace(self.origin, next.as_ref())?;
+        self.tokens = next;
+        Ok(())
     }
 }
 

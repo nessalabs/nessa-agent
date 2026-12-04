@@ -92,6 +92,65 @@ it("lets go of the return address when the provider cannot be reached", async ()
   )
 })
 
+it("never adds the gateway when the sign-in is cancelled while its code is exchanged", async () => {
+  let exchanged: (tokens: unknown) => void = () => {}
+  const signIn = {
+    ...signInThat(() => Promise.reject(new Error("unused"))),
+    authorization: async () => ({
+      url: "https://idp.example.com/authorize",
+      request: {},
+    }),
+    complete: () =>
+      new Promise((resolve) => {
+        exchanged = resolve
+      }),
+  } as unknown as HostedSignIn
+  vi.spyOn(HostedSignIn, "forGateway").mockResolvedValue(signIn)
+  const add = vi.fn(async () => {})
+  const onDone = vi.fn()
+  const hostedReturn = async (): Promise<HostedReturn> => ({
+    redirectUri: "http://127.0.0.1:4000/callback",
+    wait: async () => "http://127.0.0.1:4000/callback?code=c&state=s",
+    cancel: vi.fn(),
+  })
+  await act(async () =>
+    root.render(
+      <ClockProvider now={() => 1_000} elapsed={() => 1_000}>
+        <AddOrganization
+          registry={{ add } as unknown as GatewayRegistryPort}
+          hostedReturn={hostedReturn}
+          openInBrowser={vi.fn()}
+          onBack={vi.fn()}
+          onDone={onDone}
+        />
+      </ClockProvider>,
+    ),
+  )
+  const input = container.querySelector<HTMLInputElement>("[data-organization-address]")
+  if (!input) throw new Error("no address field")
+  await act(async () => {
+    const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set
+    set?.call(input, "team.example.com")
+    input.dispatchEvent(new Event("input", { bubbles: true }))
+  })
+  await act(async () =>
+    container
+      .querySelector("form")
+      ?.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })),
+  )
+  await press('[data-organization-action="sign-in"]')
+  const cancel = [...container.querySelectorAll("button")].find(
+    (button) => button.textContent === "Cancel",
+  )
+  if (!cancel) throw new Error("no cancel")
+  await act(async () => cancel.click())
+  await act(async () =>
+    exchanged({ idToken: "e30.e30.sig", expiresAt: 2_000, refreshToken: "r" }),
+  )
+  expect(add).not.toHaveBeenCalled()
+  expect(onDone).not.toHaveBeenCalled()
+})
+
 it("reads a typed address as the gateway's https origin", () => {
   expect(organizationOrigin("team.example.com")).toBe("https://team.example.com")
   expect(organizationOrigin("wss://team.example.com/")).toBe("https://team.example.com")

@@ -7,7 +7,7 @@
 //!         ──▶ Console: the provider's address (PKCE S256, state)
 //!         ──▶ ReturnAddress: the provider's answer on 127.0.0.1 (RFC 8252 §7.3)
 //!         ──▶ HostedHttp: code + verifier for tokens ──▶ TokenStore (keyed by origin)
-//! id_token ──▶ TokenStore ──▶ refreshed first when near expiry ──▶ the caller
+//! id_token ──▶ TokenStore::hold ──▶ refreshed first when near expiry, still held ──▶ the caller
 //! ```
 //!
 //! Arrows are calls. Tokens are kept under the gateway's origin and handed
@@ -119,35 +119,17 @@ pub trait HostedHttp {
 
 /// Where tokens are kept, by gateway origin. Never names the person.
 pub trait TokenStore {
-    fn load(&self, origin: &str) -> Result<Option<HostedTokens>, HostedError>;
-    /// Write `next` for `origin` (`None` forgets the sign-in) when what is
-    /// stored is `expected`, in one step no other writer can come between.
-    /// Answers whether it wrote.
-    fn write(
-        &self,
-        origin: &str,
-        expected: Expected<'_>,
-        next: Option<&HostedTokens>,
-    ) -> Result<bool, HostedError>;
+    /// Take `origin`'s tokens, waiting while any other holder (in this or
+    /// another process) has them. Nobody else reads or writes them until the
+    /// answer is dropped.
+    fn hold<'a>(&'a self, origin: &'a str) -> Result<Box<dyn HeldTokens + 'a>, HostedError>;
 }
 
-/// What a token write requires to find stored before it writes.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Expected<'a> {
-    /// A new sign-in or a sign-out: whatever is there is replaced.
-    Anything,
-    /// A refresh: only the tokens it was refreshed from, so a sign-out or a
-    /// newer sign-in that came in between is never undone.
-    Exactly(Option<&'a HostedTokens>),
-}
-
-impl Expected<'_> {
-    pub fn holds(self, stored: Option<&HostedTokens>) -> bool {
-        match self {
-            Self::Anything => true,
-            Self::Exactly(expected) => expected == stored,
-        }
-    }
+/// One gateway's tokens, held.
+pub trait HeldTokens {
+    fn tokens(&self) -> Option<&HostedTokens>;
+    /// Keep `next` (`None` forgets the sign-in).
+    fn replace(&mut self, next: Option<HostedTokens>) -> Result<(), HostedError>;
 }
 
 /// The provider's way back to this process.
@@ -379,33 +361,35 @@ pub fn sign_in(
             ("code_verifier", &request.verifier),
         ],
     )?;
-    store.write(origin, Expected::Anything, Some(&tokens))?;
+    store.hold(origin)?.replace(Some(tokens.clone()))?;
     Ok(tokens)
 }
 
 /// A current ID token for a connection to `origin`, refreshed first when it
-/// is near its expiry (`now` in seconds). A refused refresh forgets the
-/// sign-in, unless another process kept newer tokens meanwhile.
+/// is near its expiry (`now` in seconds). The tokens are held from the read
+/// through the provider's answer to the write
+/// (`docs/state/services/auth/auth-hosted-token-holder.md`).
 pub fn id_token(
     http: &dyn HostedHttp,
     store: &dyn TokenStore,
     origin: &str,
     now: u64,
 ) -> Result<String, HostedError> {
-    let held = store.load(origin)?.ok_or(HostedError::SignedOut)?;
-    if held.expires_at.saturating_sub(now) > held.lead() {
-        return Ok(held.id_token);
+    let mut held = store.hold(origin)?;
+    let tokens = held.tokens().cloned().ok_or(HostedError::SignedOut)?;
+    if tokens.expires_at.saturating_sub(now) > tokens.lead() {
+        return Ok(tokens.id_token);
     }
-    let Some(refresh_token) = held.refresh_token.clone() else {
-        return if held.expires_at > now {
-            Ok(held.id_token)
+    let Some(refresh_token) = tokens.refresh_token.clone() else {
+        return if tokens.expires_at > now {
+            Ok(tokens.id_token)
         } else {
             Err(HostedError::SignedOut)
         };
     };
     let discovery = discover(http, origin)?;
     let provider = provider(http, &discovery)?;
-    let next = match exchange(
+    match exchange(
         http,
         &discovery,
         &provider,
@@ -414,20 +398,16 @@ pub fn id_token(
             ("refresh_token", &refresh_token),
         ],
     ) {
-        Ok(mut tokens) => {
-            tokens.refresh_token.get_or_insert(refresh_token);
-            Some(tokens)
+        Ok(mut next) => {
+            next.refresh_token.get_or_insert(refresh_token);
+            let id_token = next.id_token.clone();
+            held.replace(Some(next))?;
+            Ok(id_token)
         }
-        Err(HostedError::Refused) => None,
-        Err(error) => return Err(error),
-    };
-    if store.write(origin, Expected::Exactly(Some(&held)), next.as_ref())? {
-        return next
-            .map(|tokens| tokens.id_token)
-            .ok_or(HostedError::SignedOut);
-    }
-    match store.load(origin)? {
-        Some(newer) if newer.expires_at > now => Ok(newer.id_token),
-        _ => Err(HostedError::SignedOut),
+        Err(HostedError::Refused) => {
+            held.replace(None)?;
+            Err(HostedError::SignedOut)
+        }
+        Err(error) => Err(error),
     }
 }

@@ -13,6 +13,7 @@ import { PageHeader } from "@nessa-ui/react/page-header"
 import { HostedSignIn } from "@nessa/client"
 import { useEffect, useRef, useState } from "react"
 import { useClock } from "../../../clock"
+import { attempts } from "./attempts"
 import { BackButton } from "./back-button"
 import { hostedCredential } from "../../workspace/adapters/gateway/hosted-credential"
 import type { GatewayRegistryPort } from "../../workspace/application/gateway-registry"
@@ -66,13 +67,13 @@ export function AddOrganization({
   const [step, setStep] = useState<Step>({ kind: "address" })
   const [message, setMessage] = useState("")
   const pending = useRef<HostedReturn | undefined>(undefined)
-  const generation = useRef(0)
+  const [tracker] = useState(attempts)
   useEffect(
     () => () => {
-      generation.current += 1
+      tracker.end()
       pending.current?.cancel()
     },
-    [],
+    [tracker],
   )
 
   async function check() {
@@ -81,12 +82,11 @@ export function AddOrganization({
       setMessage("Enter the gateway's address, such as team.example.com.")
       return
     }
-    const ticket = ++generation.current
+    const attempt = tracker.begin()
     setMessage("")
     setStep({ kind: "checking" })
     try {
-      const signIn = await HostedSignIn.forGateway(origin, { now })
-      if (ticket !== generation.current) return
+      const signIn = await attempt.step(HostedSignIn.forGateway(origin, { now }))
       if (!signIn) {
         setStep({ kind: "address" })
         setMessage(
@@ -96,7 +96,7 @@ export function AddOrganization({
       }
       setStep({ kind: "ready", signIn, provider: new URL(signIn.descriptor.issuer).host })
     } catch {
-      if (ticket !== generation.current) return
+      if (!attempt.live()) return
       setStep({ kind: "address" })
       setMessage("Nessa could not reach that gateway. Check the address and try again.")
     }
@@ -104,29 +104,30 @@ export function AddOrganization({
 
   async function signIn(signIn: HostedSignIn, provider: string) {
     if (!registry) return
-    const ticket = ++generation.current
+    const attempt = tracker.begin()
     setMessage("")
     setStep({ kind: "waiting", provider })
     pending.current?.cancel()
     pending.current = undefined
     try {
-      const back = await hostedReturn()
+      const back = await attempt.step(hostedReturn(), (late) => late.cancel())
       pending.current = back
-      const { url, request } = await signIn.authorization(back.redirectUri)
+      const { url, request } = await attempt.step(signIn.authorization(back.redirectUri))
       openInBrowser(url)
-      const answered = await back.wait()
+      const answered = await attempt.step(back.wait())
       pending.current = undefined
-      if (ticket !== generation.current) return
-      const tokens = await signIn.complete(request, answered)
+      const tokens = await attempt.step(signIn.complete(request, answered))
       setStep({ kind: "adding" })
-      await registry.add({
-        label: new URL(signIn.origin).hostname,
-        url: socketUrl(signIn.origin),
-        credential: hostedCredential(tokens),
-      })
-      if (ticket === generation.current) onDone()
+      await attempt.step(
+        registry.add({
+          label: new URL(signIn.origin).hostname,
+          url: socketUrl(signIn.origin),
+          credential: hostedCredential(tokens),
+        }),
+      )
+      onDone()
     } catch (error) {
-      if (ticket !== generation.current) return
+      if (!attempt.live()) return
       pending.current?.cancel()
       pending.current = undefined
       setStep({ kind: "ready", signIn, provider })
@@ -139,7 +140,7 @@ export function AddOrganization({
   }
 
   function cancel() {
-    generation.current += 1
+    tracker.end()
     pending.current?.cancel()
     pending.current = undefined
     setStep({ kind: "address" })
