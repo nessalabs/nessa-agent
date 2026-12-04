@@ -72,11 +72,11 @@ mod conversation;
 mod directory;
 mod github;
 mod groups;
-mod people;
 mod installed_apps;
 mod issue_github;
 mod issue_source;
 mod issues;
+mod people;
 mod remote;
 pub use issues::{
     entry_preview as issue_entry_preview, error_code as issue_error_code,

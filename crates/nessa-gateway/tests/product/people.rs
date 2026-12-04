@@ -121,9 +121,14 @@ async fn share_candidates_carry_names_and_match_a_query_by_name() {
             {"principalId": "reader", "displayName": "Grace", "you": false},
         ])
     );
-    let found = call(&state, &session, "share.candidates", json!({"query": "GRA"}))
-        .await
-        .unwrap();
+    let found = call(
+        &state,
+        &session,
+        "share.candidates",
+        json!({"query": "GRA"}),
+    )
+    .await
+    .unwrap();
     assert_eq!(
         found["people"],
         json!([{"principalId": "reader", "displayName": "Grace", "you": false}])

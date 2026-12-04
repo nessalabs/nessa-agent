@@ -66,7 +66,10 @@ mod tests {
 
     #[test]
     fn the_full_name_comes_first_then_the_login_then_owner() {
-        assert_eq!(named([Some("Ada Lovelace".into()), Some("ada".into())]), "Ada Lovelace");
+        assert_eq!(
+            named([Some("Ada Lovelace".into()), Some("ada".into())]),
+            "Ada Lovelace"
+        );
         assert_eq!(named([Some("  ".into()), Some("ada".into())]), "ada");
         assert_eq!(named([None, None]), "Owner");
         assert_eq!(named([Some("x".repeat(80)), None]).chars().count(), 64);

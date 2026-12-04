@@ -47,7 +47,10 @@ pub(super) fn check_new(principal: &PrincipalInputDto) -> Result<(), LocalStoreE
         .display_name
         .as_ref()
         .is_some_and(|name| PersonName::new(name.clone()).is_ok());
-    match (principal.kind == PrincipalKindDto::Human, &principal.display_name) {
+    match (
+        principal.kind == PrincipalKindDto::Human,
+        &principal.display_name,
+    ) {
         (true, _) if !named => Err(LocalStoreError::NameRequired),
         (false, Some(_)) => Err(LocalStoreError::Conflict),
         _ => Ok(()),
@@ -67,7 +70,11 @@ pub(super) fn admit_principal(
     registry: &mut Registry,
     principal: PrincipalInputDto,
 ) -> Result<(), LocalStoreError> {
-    match registry.principals.iter().find(|each| each.id == principal.id) {
+    match registry
+        .principals
+        .iter()
+        .find(|each| each.id == principal.id)
+    {
         Some(held) if same_principal(held, &principal) => Ok(()),
         Some(_) => Err(LocalStoreError::Conflict),
         None => {
@@ -173,10 +180,7 @@ impl LocalCredentialStore {
 }
 
 impl PersonAdmin for LocalCredentialStore {
-    fn rename<'a>(
-        &'a self,
-        request: PersonRenameRequest,
-    ) -> PortFuture<'a, u64, PersonAdminError> {
+    fn rename<'a>(&'a self, request: PersonRenameRequest) -> PortFuture<'a, u64, PersonAdminError> {
         Box::pin(async move {
             let mut slot = self
                 .waited_slot()

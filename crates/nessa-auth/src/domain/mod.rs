@@ -28,9 +28,9 @@ mod identifiers;
 mod models;
 mod namespace;
 mod owner;
-mod person_name;
 /// One-use native device enrollment rules and replayed causal evidence.
 pub mod pairing;
+mod person_name;
 mod transition;
 
 pub use auth_context::AuthContext;
@@ -49,8 +49,8 @@ pub use models::{
     PrincipalKind, Resource,
 };
 pub use namespace::AppNamespace;
-pub use person_name::{PersonName, MAX_PERSON_NAME_CHARS};
 pub use owner::{Owner, OwnerRef};
+pub use person_name::{PersonName, MAX_PERSON_NAME_CHARS};
 pub use transition::{
     CredentialLifecycle, CredentialTransition, Initiator, IssuanceCause, RevocationCause,
     Supersession, TransitionCause,

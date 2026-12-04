@@ -1,6 +1,6 @@
 use super::super::tests::{bootstrap, member_issue, open_store, ready};
-use crate::application::credential_admin::IssueCredentialRequest;
 use super::*;
+use crate::application::credential_admin::IssueCredentialRequest;
 use crate::domain::{OrganizationId, PrincipalId};
 
 fn organization() -> OrganizationId {

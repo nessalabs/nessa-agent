@@ -95,14 +95,29 @@ pub(super) async fn dispatch(
             None => return failure(&frame.id, ChannelErrorCode::Forbidden.as_str()),
         },
     };
-    let complete = people.len() <= MAX_PEOPLE;
-    success(
-        &frame.id,
-        &OwnerPeopleResult {
-            people: people.into_iter().take(MAX_PEOPLE).collect(),
-            complete,
-        },
-    )
+    let (people, complete) = within_frame(people, MAX_PEOPLE, FRAME_ROOM);
+    success(&frame.id, &OwnerPeopleResult { people, complete })
+}
+
+pub(super) const FRAME_ROOM: usize = nessa_protocol::protocol::MAX_PAYLOAD_BYTES as usize - 1024;
+
+pub(super) fn within_frame<T: serde::Serialize>(
+    listed: Vec<T>,
+    most: usize,
+    room: usize,
+) -> (Vec<T>, bool) {
+    let total = listed.len();
+    let mut used = 0;
+    let kept: Vec<T> = listed
+        .into_iter()
+        .take(most)
+        .take_while(|each| {
+            used += serde_json::to_vec(each).map_or(usize::MAX, |bytes| bytes.len() + 1);
+            used <= room
+        })
+        .collect();
+    let complete = kept.len() == total;
+    (kept, complete)
 }
 
 /// Whether Cedar's `owner.list` lets the caller list `owner`'s work, the

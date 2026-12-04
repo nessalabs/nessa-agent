@@ -20,8 +20,5 @@ pub enum PersonAdminError {
 }
 
 pub trait PersonAdmin: Send + Sync {
-    fn rename<'a>(
-        &'a self,
-        request: PersonRenameRequest,
-    ) -> PortFuture<'a, u64, PersonAdminError>;
+    fn rename<'a>(&'a self, request: PersonRenameRequest) -> PortFuture<'a, u64, PersonAdminError>;
 }
