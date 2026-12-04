@@ -1,0 +1,69 @@
+# One logical gateway per organization (ADR 1705), phase P2-2: the deployment
+# ports' contract suites against a real Postgres, and the two-replica check
+# (verification/desktop/scripts/two-replica.mjs) with both replicas sharing
+# that database: the leader killed mid-turn, then paused and woken as a zombie.
+name: Shared store contract
+on:
+  pull_request:
+  merge_group:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name == 'push' && github.sha || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  store-contract:
+    name: Shared store contract and two replicas
+    runs-on: ubuntu-latest
+    # A cold gateway build is most of it; the two steps take about a minute.
+    timeout-minutes: 60
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 2s
+          --health-timeout 5s
+          --health-retries 30
+    env:
+      NESSA_POSTGRES_URL: postgres://postgres:postgres@localhost:5432/postgres
+      NESSA_STRESS_POSTGRES_URL: postgres://postgres:postgres@localhost:5432/postgres
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: store-contract
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+          cache-on-failure: true
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: ./.github/actions/pnpm-install
+      - name: Lease contract on memory and Postgres, record store fenced on Postgres
+        run: cargo test -p nessa-deployment -p nessa-postgres
+      - name: Build the gateway
+        run: cargo build -p nessa-server --bin nessa
+      # leaderZombie joins in P2-3, once the browser-session journal, the
+      # webhooks outbox and the pairing state leave the replicas' shared
+      # directory: until then a paused leader keeps their file locks and its
+      # successor cannot start.
+      - name: Run the two-replica check
+        run: node verification/desktop/scripts/two-replica.mjs --only leaderKill --rounds 3 --out "${{ runner.temp }}/two-replica.json"
+        timeout-minutes: 10
+      - if: ${{ always() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: two-replica-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/two-replica.json
+          if-no-files-found: ignore

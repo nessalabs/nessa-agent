@@ -10,7 +10,7 @@ sources:
   - crates/nessa-conversation/src/infrastructure/store_reset.rs
   - crates/nessa-conversation/src/infrastructure/schema.sql
   - crates/nessa-conversation/src/infrastructure/channels.sql
-  - crates/nessa-server/src/composition/local_auth.rs
+  - crates/nessa-server/src/composition/leader.rs
 diagramLinks: {}
 model:
   spec: tla/services/storage/ConversationStoreReset.tla

@@ -302,9 +302,14 @@ async fn startup_records_offline_credential_rotations_once() {
 
     let config = startup_environment(&namespace);
     drop(
-        product_state(&config, Arc::new(StartupClock), None)
-            .await
-            .unwrap(),
+        product_state(
+            &config,
+            Arc::new(StartupClock),
+            None,
+            &super::super::leader::lead(&config).await.unwrap(),
+        )
+        .await
+        .unwrap(),
     );
     let captured = log.load().await.unwrap();
     let keys: Vec<_> = captured
@@ -330,9 +335,14 @@ async fn startup_records_offline_credential_rotations_once() {
     }
 
     drop(
-        product_state(&config, Arc::new(StartupClock), None)
-            .await
-            .unwrap(),
+        product_state(
+            &config,
+            Arc::new(StartupClock),
+            None,
+            &super::super::leader::lead(&config).await.unwrap(),
+        )
+        .await
+        .unwrap(),
     );
     assert_eq!(log.load().await.unwrap(), captured);
 }
@@ -363,12 +373,9 @@ async fn startup_refuses_an_unreadable_committed_fence_source() {
     let (before, _) = empty
         .append(nessa_backup::domain::DeletionFence::conversation("previously-deleted").unwrap());
     log.store(&empty, &before).await.unwrap();
-    let result = product_state(
-        &startup_environment(&namespace),
-        Arc::new(StartupClock),
-        None,
-    )
-    .await;
+    let config = startup_environment(&namespace);
+    let leader = super::super::leader::lead(&config).await.unwrap();
+    let result = product_state(&config, Arc::new(StartupClock), None, &leader).await;
     assert!(matches!(result, Err(RunError::Authentication(_))));
     assert_eq!(log.load().await.unwrap(), before);
 }

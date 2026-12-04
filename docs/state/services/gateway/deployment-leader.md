@@ -189,3 +189,160 @@ cap. The narrowing is named in the probe.
 | `sandbox` | Stamp an output with the runner's epoch, not its command's | `OutputFromOwnEpoch` |
 | `sandbox` | Accept an output without an epoch check | `OutputFromOwnEpoch` |
 | `sandbox` | Witness: an epoch-1 output is pending after the runner adopted epoch 2 | `Witness` |
+
+## What phase P2-2 builds, and where
+
+The first P2-2 pull request builds the lease, the term and the record store's
+fence; the registry and audit stores move onto their ports in the next one,
+and the follower's relay in the one after.
+
+| Model step | Code | Built |
+| --- | --- | --- |
+| `Acquire` | `DeploymentLease::acquire` (`crates/nessa-deployment/src/application/lease.rs`); Postgres: one `UPDATE … WHERE deadline < clock_timestamp()` bumping the epoch (`crates/nessa-postgres/src/lease.rs`); one machine: the namespace lock plus a durable epoch counter (`LocalLease`, `crates/nessa-gateway/src/env/namespace_lock.rs`) | yes |
+| `Expire` | the lease row's deadline, kept by the database's own clock; the core never compares clocks | yes |
+| `Raise(records)` | `RecordStorage::fenced(epoch)`: opening the event-stream store raises its fence before any read (`crates/nessa-sdk/src/infrastructure/session_storage/save_batch.rs`) | yes |
+| `Replay(records)` | the record runtime's replay on open, after the raise | yes |
+| `Write` → `Deposed` | every event-stream append checks the fence in its own transaction; `Deposed` refuses the write | yes |
+| `Raise`/`Replay` of registry and audit | `RegistryStore`, `AuditSink` | next P2-2 PR |
+| `Repair` | roll-forward of recorded intents | with the first multi-store decision (next P2-2 PR) |
+| `OnWake`, `Poll`, `DropWake` | `ChangeNotify` and the follower's registry view | next P2-2 PR |
+| `Adopt`, `SendCmd`, `SbAct`, `SbEmit`, `AcceptOut` | the sandbox runner | P2-6 |
+| `EffCheck`, `EffSend` | webhooks, GitHub sync | P2-3, P2-5 |
+
+One rule the model leaves out because it only shortens a zombie's life: the
+leader also stops on its own. A keep-alive answered "yours" for a request sent
+at `t` proves the store's deadline is at least `t + ttl`, so the leader trusts
+its term until `t + ttl − ttl/5` and ends it (`LeadershipEnd::Expired`) if no
+newer answer came by then. Trust moves by the send time of the newest answer,
+never its arrival, so a late answer to an older request cannot stretch it
+(`Belief` in `crates/nessa-deployment/src/application/leadership.rs`, with an
+exhaustive test over every arrival order). When the term ends the process
+stops its jobs and exits with status 75; the fences, not this rule, are what
+keep a paused leader's writes out.
+A term this process drops itself, because it is shutting down for another
+reason, ends as `LeadershipEnd::Released`: nobody deposed it, so the watcher
+leaves the process's own exit status alone instead of reporting status 75.
+
+### The lease port's rules
+
+`DeploymentLease` (`crates/nessa-deployment/src/application/lease.rs`) is the
+lease one process holds to lead a deployment. The store keeps the holder, the
+epoch and a deadline it measures itself; the core never compares clock
+readings with the store, it asks and the store answers "still yours at epoch
+N" or not. How the deadline is kept (a row update, a held session, a lock) is
+the adapter's business. Every adapter keeps these rules, checked by
+`lease_contract` in the crate's `contract-tests` feature:
+
+- `join` hands out the slot's next incarnation, so two starts of one slot
+  never share one.
+- Each epoch is granted to one replica only, and epochs only go up.
+- `acquire` succeeds only when no deadline is running, and bumps the epoch, so
+  a restarted replica leads only at a new epoch. A grant promises the term for
+  at least `ttl` from the moment the request was sent.
+- `keep_alive` and `release` act only for the grant's own epoch and replica.
+  `Held::Lost` is final for that grant; an unreachable store is an error, an
+  unknown answer, not a loss. Releasing a grant no longer held does nothing.
+
+`Scheduler` runs the leader's boot sweeps and loops (retries, scheduled
+messages, parking, auto picks). Only a leader schedules, and every job ends
+with its term, so no loop outlives the epoch it decided under; a job handed in
+after the term ended never runs. In a process the adapter is a set of tasks
+(`TermTasks`); a serverless adapter would use alarms.
+
+### The Postgres adapter
+
+`crates/nessa-postgres` holds the Postgres adapters of one organization's
+deployment. The core never sees a Postgres type: composition builds the
+adapters and hands the core the ports.
+
+- **Schemas.** Each deployment keeps its tables in two schemas,
+  `deployment` for Nessa's own tables and `records` for the shared record
+  store, where event-stream keeps its own tables and versions.
+  `DeploymentSchemas::for_deployment` names them `d_`/`r_` plus the id, with
+  `-` written as `_`, when that fits a Postgres name. A longer id gets
+  `dh_`/`rh_` plus 128 bits of the id's digest and as much of the id as fits.
+  A literal name's second character is `_` and a shortened name's is `h`.
+  Deployment ids have no `_` of their own, so no short id can name a long id's
+  schema.
+- **Versions.** `ensure` makes a schema component present at its version.
+  In an empty schema it creates the component and records the version in one
+  transaction, under an advisory lock, so two replicas starting together
+  create it once. A schema made by any other version is refused: hosted
+  stores never migrate or recreate on their own (contract 9). Recreating one
+  is an explicit operator step.
+- **Lease.** The lease row's deadline is measured by the database's own
+  clock (`clock_timestamp()`), so replicas never compare clocks.
+- **Pool.** The connection pool is small on purpose: at most `size`
+  connections, idle ones reused, closed ones dropped. Connections are
+  plaintext for now, so the database must sit on a private network. The
+  first hosted deployment (P2-H) adds TLS.
+- **Tests.** The tests run against the Postgres that `NESSA_POSTGRES_URL`
+  names. Without it they pass without running, so `cargo test` needs no
+  database; CI's store-contract job sets it.
+
+### Leader composition
+
+`crates/nessa-server/src/composition/leader.rs` decides who leads and what
+the leader holds:
+
+```text
+Environment ─┬─ no shared deployment ─> LocalLease (namespace lock, epoch file)
+             └─ NESSA_DEPLOYMENT_DATABASE_URL ─> PostgresLease (waits its turn)
+                                 │
+                    Leadership::lead() ─> Term at epoch E
+                                 │
+  older store generation started again ─> records fence probed (local only)
+  record store opened fenced at E (raise, then replay) ─> product composition
+  boot sweeps and loops ─> TermTasks (end with the term)
+  term ends (lost or expired) ─> stop every job, exit 75
+```
+
+A gateway on one machine leads its namespace for as long as it runs, and
+each start is a new epoch. A restored records image keeps the fence of the
+epoch it was taken at, so before granting, the local leader raises its epoch
+counter above that fence; otherwise the store would refuse to open. The
+leader owns the reset of an older conversation-store generation, and runs it
+before anything reads or probes a file under the conversations folder,
+including that fence probe (`conversation-store-reset.md`). A replica of a
+shared deployment waits until the lease is free. A waiting replica asks for
+the lease again every share of the lease's time to live.
+
+### The two-replica check
+
+`verification/desktop/scripts/two-replica.mjs` runs two `nessa server`
+replicas of one shared deployment with one Postgres between them. Build the
+gateway first. `--postgres` defaults to `$NESSA_STRESS_POSTGRES_URL`. It exits
+0 when every step held, 1 when a step failed, and 2 when the check could not
+run because there was no database or no gateway. It runs the steps only a
+second replica can show:
+
+- `leaderKill`: the leader dies in the middle of a turn. The other replica
+  takes over at a higher epoch and carries the turn on.
+- `leaderZombie`: the leader is paused (SIGSTOP) in the middle of a turn and
+  woken after it lost the lease. Its late writes are refused by the fence, it
+  exits 75, and the new leader keeps serving. It joins CI in P2-3: until then
+  a paused leader keeps file locks in the shared data directory.
+
+### Record store rules kept outside the code
+
+- **Admission order.** Commands are listed in catalog order, which is the
+  order stream lifetimes began. A request's stream lifetime begins only at
+  its first save, under the store-wide `admissions` lock, together with that
+  save's commit, so catalog order is first-commit order. Opening a stream
+  admits nothing. A lifetime left empty by a failed first save began before
+  the requests admitted since, so the retry resets it and a fresh lifetime
+  begins at the retry. The catalog is read through the store's own interface
+  and never through a private table, so the same code runs on SQLite and on
+  the shared Postgres store.
+- **Fenced writes.** Opening the store at the leader's epoch raises its
+  fence before anything is read, and every later write from an older epoch
+  is refused. Once a newer leader opens the shared store, nothing this
+  process writes is kept, and its lease keeper ends the term.
+- **The local epoch counter.** The counter in `deployment.epoch` is the only
+  place the local epoch is kept. Each epoch is written durably before it is
+  used, so a crash can skip an epoch but never reuse one. `raise_floor` moves
+  the counter durably above a store's existing fence before any grant is
+  made. `RecordStorage::stored_fence` reads that fence without raising it or
+  creating anything, and a missing store counts as fence 0.
+- **Secrets in the configuration.** The shared deployment's URL can carry a
+  password, so it is never printed.

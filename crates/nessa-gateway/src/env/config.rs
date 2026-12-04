@@ -15,6 +15,16 @@ pub mod key {
     /// gateway under. Set only in that plist, so its presence is what tells a
     /// process it is the desktop's background service rather than a hand-run one.
     pub const SERVICE_GENERATION: &str = "NESSA_SERVICE_GENERATION";
+    /// A shared deployment's database (ADR 1705). Set, the gateway is one
+    /// replica of that deployment: it waits for the deployment lease instead
+    /// of the namespace lock, and keeps its records there.
+    pub const DEPLOYMENT_DATABASE_URL: &str = "NESSA_DEPLOYMENT_DATABASE_URL";
+    /// Which organization deployment the database holds; required with it.
+    pub const DEPLOYMENT_ID: &str = "NESSA_DEPLOYMENT_ID";
+    /// This replica's slot in the deployment; required with the database.
+    pub const REPLICA_SLOT: &str = "NESSA_REPLICA_SLOT";
+    /// How long a lease grant lasts, in milliseconds (default 10 000).
+    pub const LEASE_TTL_MS: &str = "NESSA_LEASE_TTL_MS";
 }
 
 /// Fallback values when a var is unset.

@@ -1,0 +1,30 @@
+[package]
+name = "nessa-postgres"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish = false
+description = "Postgres adapters of the deployment ports: a connection pool, per-schema versions, the deployment lease, and connections for the shared record store (ADR 1705)."
+
+# An adapter crate (contract 15): the only place outside composition that names
+# tokio-postgres.
+[package.metadata.nessa]
+adapter = true
+
+[dependencies]
+async-trait = "0.1"
+event-stream = { git = "https://github.com/nessalabs/event-stream", rev = "beea55e6ecd201aa8016b46eacfb4168fe528764", default-features = false, features = ["postgres"] }
+nessa-deployment = { path = "../nessa-deployment" }
+nessa-timer = { path = "../nessa-timer" }
+sha2 = "0.10"
+tokio = { version = "1", features = ["sync", "rt", "time"] }
+tokio-postgres = { version = "=0.7.19", default-features = false, features = ["runtime"] }
+
+[dev-dependencies]
+nessa-deployment = { path = "../nessa-deployment", features = ["contract-tests"] }
+nessa-sdk = { path = "../nessa-sdk", features = ["postgres"] }
+tempfile = "3"
+tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
+
+[lints]
+workspace = true
