@@ -9,7 +9,7 @@ import { unlockRequestedVault } from "../lib/vault.mjs"
 export const plan = {
   knob: "wideIndexes",
   default: 1,
-  what: "times the window is reloaded over more chats with long previews than one 64 KB frame holds: it opens one socket and keeps it, the list comes as a replay in several frames, the oldest chat opens from the list, and a rename after it is one small frame naming that chat, with no catalogue walk",
+  what: "times the window is reloaded over more chats with long previews than one 64 KB frame holds: it opens one socket and keeps it, the list comes as a replay in several frames, the oldest chat opens from the list, and a rename after it is one small frame naming that chat, with no catalogue walk; the channels are read once, alongside the list",
   after: 330,
 }
 
@@ -48,17 +48,22 @@ export default async function wideIndexStep(run, step, failures) {
   const sockets = []
   const listed = []
   const asked = []
+  const order = []
   const opened = (socket) => {
     if (!new URL(socket.url()).pathname.endsWith("/session")) return
     sockets.push(socket)
     socket.on("framereceived", ({ payload }) => {
       const frame = parsed(payload)
-      if (frame?.event === "conversation.listed")
+      if (frame?.event === "conversation.listed") {
         listed.push({ bytes: payload.length, payload: frame.payload })
+        if (frame.payload?.complete) order.push("whole list")
+      }
     })
     socket.on("framesent", ({ payload }) => {
       const frame = parsed(payload)
-      if (frame?.method) asked.push(frame.method)
+      if (!frame?.method) return
+      asked.push(frame.method)
+      order.push(frame.method)
     })
   }
   run.page.on("websocket", opened)
@@ -79,6 +84,11 @@ export default async function wideIndexStep(run, step, failures) {
     )
   if (replay.slice(1).some((frame) => frame.payload.replace))
     failures.push("a frame after the first of the replay said replace")
+  const channelReads = asked.filter((method) => method === "channel.list").length
+  if (channelReads !== 1)
+    failures.push(`the window read its channels ${channelReads} times on load, not once`)
+  if (order.indexOf("channel.list") > order.indexOf("whole list"))
+    failures.push("the window asked for its channels only after the whole list came")
   if (sockets.length !== 1)
     failures.push(`the window opened ${sockets.length} sockets after a reload, not one`)
   if (sockets.some((socket) => socket.isClosed()))

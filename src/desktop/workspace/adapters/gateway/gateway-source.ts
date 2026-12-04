@@ -187,7 +187,6 @@ import {
 export interface GatewayClient {
   readonly conversation: Pick<
     ConversationApi,
-    | "observe"
     | "create"
     | "submit"
     | "answer"
@@ -612,6 +611,9 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
   // A subscription that ended or could not open, or an index that failed,
   // since the last resync: the next list frame says resync.
   let gap = false
+  let indexAnswered = false
+  let listWhole = false
+  let heldWhole = false
   const resync = () => {
     gap = false
     emit({ kind: "resync" })
@@ -908,13 +910,16 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
     // A channel made since the index was read (from another window, or an
     // agent's thread) is read with the index again, once per channel: the
     // session is placed in it then.
+    if (indexAnswered) askForUnknownChannel(summary.channelId)
+  }
+  const askForUnknownChannel = (channelId: string): void => {
     if (
-      !channels.some((channel) => channel.id === summary.channelId) &&
-      !unknownChannels.has(summary.channelId)
-    ) {
-      unknownChannels.add(summary.channelId)
-      resync()
-    }
+      channels.some((channel) => channel.id === channelId) ||
+      unknownChannels.has(channelId)
+    )
+      return
+    unknownChannels.add(channelId)
+    resync()
   }
   // Channels a session was in before the index listed them, each read for once.
   const unknownChannels = new Set<string>()
@@ -985,6 +990,10 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
       if (clock >= named) namedAt.set(row.conversationId, clock)
       rows.set(row.conversationId, row)
       publish(row.conversationId)
+    }
+    if (!result.complete) {
+      noteAsks()
+      return
     }
     for (const sessionId of summaries.keys()) {
       if (listed.has(sessionId)) continue
@@ -1065,9 +1074,16 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
           clock,
         )
       apply(result)
-      list.applied = true
-      if (gap) resync()
-      settle(list, { value: undefined })
+      if (result.complete) {
+        list.applied = true
+        listWhole = true
+        heldWhole = true
+        if (gap) resync()
+        settle(list, { value: undefined })
+      } else if (!indexAnswered) {
+        list.applied = true
+        settle(list, { value: undefined })
+      }
     })
     listing = settled
   }
@@ -1093,6 +1109,7 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
     const token = {}
     list.token = token
     list.applied = false
+    listWhole = false
     const { signal } = (list.giveUp = new AbortController())
     const current = () => list.token === token && !disposed
     const opening = within(
@@ -1100,15 +1117,19 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
         const connected = await client(who)
         if (list.closing) await list.closing
         if (!live() || !current()) throw new WorkspaceSourceError("unavailable")
+        const listed = (result: ConversationListResult) => {
+          if (!current()) return
+          const clock = ++listClock
+          gatewayOffsetMs = options.clock.now() - result.serverNowMs
+          applyList(result, clock)
+          listFrame(result, current, clock)
+        }
         const handle = await connected.subscriptions
           .list(
             {
-              list: (result) => {
-                if (!current()) return
-                const clock = ++listClock
-                gatewayOffsetMs = options.clock.now() - result.serverNowMs
-                applyList(result, clock)
-                listFrame(result, current, clock)
+              list: (result) => listed(result),
+              firstRows: (result) => {
+                if (!heldWhole) listed(result)
               },
               ended: (end) => {
                 if (current()) listEnded(end)
@@ -1153,6 +1174,7 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
     list.handle = undefined
     list.opening = undefined
     list.applied = false
+    listWhole = false
     list.token = {}
     if (end.reason === "disconnected") return
     if (end.reason === "lagging") {
@@ -1186,7 +1208,7 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
 
   /** The index once a list frame is applied: opening the list subscription as `who`. */
   const listReady = async (who: Caller): Promise<void> => {
-    if (list.applied) return
+    if (list.applied && (listWhole || !indexAnswered)) return
     const ready = new Promise<void>((resolve, reject) =>
       list.waiters.add({ resolve, reject }),
     )
@@ -1696,13 +1718,19 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
   return {
     index: () =>
       within(async (live) => {
+        const channelsRead = listChannels(live)
+        channelsRead.catch(noop)
         await listReady("person").catch((error: unknown) => {
           gap = true
           throw error
         })
-        // The index is the resync: what any gap missed is read now (S20).
         gap = false
-        channels = await listChannels(live)
+        channels = await channelsRead
+        if (!indexAnswered) {
+          indexAnswered = true
+          for (const summary of summaries.values())
+            askForUnknownChannel(summary.channelId)
+        }
         const index: WorkspaceIndex = {
           sections: [gatewaySection],
           channels,

@@ -101,6 +101,7 @@ flowchart TB
 
 ## Browse flows
 
+- [Show the chat list from its first frame](show-the-chat-list-from-its-first-frame.md)
 - [Manage MCP integrations](manage-mcp-integrations.md)
 - [Configure native harness hooks](configure-native-hooks.md)
 - [Enable waiting-review notifications](enable-review-notices.md)

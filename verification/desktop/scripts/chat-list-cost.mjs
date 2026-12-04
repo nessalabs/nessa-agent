@@ -155,6 +155,19 @@ async function run() {
 
     browser = await chromium.launch()
     const page = await browser.newPage({ viewport: { width: 1440, height: 900 } })
+    await page.addInitScript(() => {
+      const marks = { longTasks: [] }
+      window.__listCost = marks
+      new PerformanceObserver((list) => {
+        for (const entry of list.getEntries())
+          marks.longTasks.push([Math.round(entry.startTime), Math.round(entry.duration)])
+      }).observe({ type: "longtask", buffered: true })
+      new MutationObserver((_, observer) => {
+        if (!document.querySelector("[data-session-row]")) return
+        marks.firstRowInDom = Math.round(performance.now())
+        observer.disconnect()
+      }).observe(document, { childList: true, subtree: true })
+    })
     const cdp = await page.context().newCDPSession(page)
     const ledger = frameLedger()
     page.on("websocket", (socket) => {
@@ -178,6 +191,7 @@ async function run() {
       })
     report.firstRowMs = Date.now() - started
     report.firstFrameMs = ledger.firsts()
+    report.window = await page.evaluate(() => window.__listCost)
     report.navigation = await page.evaluate(() => {
       const [entry] = performance.getEntriesByType("navigation")
       const scripts = performance

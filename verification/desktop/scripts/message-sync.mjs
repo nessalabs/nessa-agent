@@ -317,10 +317,7 @@ await main(
                 failures.push(
                   `active delivery opened ${after.subscribes - before.subscribes} subscriptions`,
                 )
-              if (
-                rested.subscribes !== idle.subscribes ||
-                rested.observes !== idle.observes
-              )
+              if (rested.subscribes !== idle.subscribes)
                 failures.push(
                   `a window at rest asked again: ${JSON.stringify({ idle, rested })}`,
                 )

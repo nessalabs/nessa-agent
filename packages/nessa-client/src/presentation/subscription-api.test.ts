@@ -522,7 +522,7 @@ describe("subscription API", () => {
 
   it("follows the list with its archived filter checked on every frame", async () => {
     const wire = port()
-    const handlers = { list: vi.fn(), ended: vi.fn() }
+    const handlers = { list: vi.fn(), firstRows: vi.fn(), ended: vi.fn() }
     await createSubscriptionApi(wire.session).list(handlers, { archived: true })
     expect(wire.request).toHaveBeenCalledWith(
       ProductMethod.ConversationSubscribeList,
@@ -554,6 +554,11 @@ describe("subscription API", () => {
       })
     listed({ replace: true, conversations: [row], complete: false })
     expect(handlers.list).not.toHaveBeenCalled()
+    expect(handlers.firstRows).toHaveBeenLastCalledWith({
+      conversations: [row],
+      complete: false,
+      serverNowMs: 0,
+    })
     listed({ conversations: [other], complete: true })
     expect(handlers.list).toHaveBeenLastCalledWith({
       conversations: [other, row],
@@ -568,6 +573,7 @@ describe("subscription API", () => {
     })
     listed({ replace: true, conversations: [other], complete: false })
     expect(handlers.list).toHaveBeenCalledTimes(2)
+    expect(handlers.firstRows).toHaveBeenCalledOnce()
     listed({ complete: true })
     expect(handlers.list).toHaveBeenLastCalledWith({
       conversations: [other],
