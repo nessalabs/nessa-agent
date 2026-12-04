@@ -12,6 +12,9 @@ sources:
   - docs/state/tla/services/gateway/LeaderRelay.tla
   - docs/adr/todo/1705-logical-gateway-per-organization.md
   - crates/nessa-deployment/src/application/route.rs
+  - crates/nessa-gateway/src/leader_relay/infrastructure/standby.rs
+  - crates/nessa-gateway/src/leader_relay/infrastructure/endpoint.rs
+  - crates/nessa-postgres/src/lease.rs
 diagramLinks: {}
 model:
   spec: tla/services/gateway/LeaderRelay.tla
@@ -73,6 +76,18 @@ sequenceDiagram
 | `RelayedAtRouteEpoch` | A relayed request is answered only at the epoch its route was published at. A target that moved on refuses, and the client reconnects. |
 | `RouteMonotone` | A deposed leader's late publish never replaces its successor's route. |
 | `Only4010OnDrain` | 4010 means "this leader is draining". A leader that loses the lease, and a relay whose target went away, close plainly, and the client reconnects to the same address. |
+
+## Code
+
+| Model | Code |
+| --- | --- |
+| `Publish` and its fence | `LeaderRoute::publish` (`nessa-deployment/src/application/route.rs`). The Postgres adapter lands the route row only in the same statement that finds this replica holding the lease at this epoch before its deadline. The memory adapter checks the same under one lock. Both run `route_contract`. |
+| `Relay` | `stand_by` (`nessa-gateway/src/leader_relay/infrastructure/standby.rs`). It accepts on the product port while the replica waits, picks the target with `relay_target`, dials it over mutual TLS with `WorkloadIdentity` credentials, and sends the route's epoch. With no route it waits up to one lease TTL, then closes plainly. |
+| `ServeRelayed` | `relay_endpoint` (`endpoint.rs`). It accepts only a peer whose certificate chains to the deployment's roots and names `<deployment>.replicas.nessa.internal`, then decides with `admit(standing.leading_at(), expected)`. A waiting replica's endpoint refuses everything. An admitted socket is served by the leader's own router, so a drain closes it with 4010 like any direct socket. |
+| `Lose` | The leader exits 75 when its term ends; every relayed socket then closes plainly. |
+| Composition | `nessa-server/src/composition/leader.rs`: a shared replica binds its product port and its relay port before it waits for the lease, and keeps the same product listener once it leads. |
+
+The two-replica check's `leaderRelay` step runs a turn through the standby, kills the leader (the socket closes without 4010), runs a turn through the restarted replica, then stops the leader with SIGTERM and sees 4010 on the relayed socket.
 
 ## Negative controls and witnesses
 

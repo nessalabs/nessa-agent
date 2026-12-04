@@ -1,7 +1,9 @@
 use crate::{ensure_schema, schema::valid_identifier, Pool, PostgresError, SchemaComponent};
 use async_trait::async_trait;
-use nessa_deployment::application::{DeploymentLease, Held, LeaseError, LeaseGrant};
-use nessa_deployment::{Epoch, Incarnation, ReplicaId, SlotId};
+use nessa_deployment::application::{
+    DeploymentLease, Held, LeaderRoute, LeaseError, LeaseGrant, Published, Route,
+};
+use nessa_deployment::{Epoch, Incarnation, RelayAddress, ReplicaId, SlotId};
 use std::time::Duration;
 
 const LEASE: SchemaComponent = SchemaComponent {
@@ -20,6 +22,16 @@ const LEASE: SchemaComponent = SchemaComponent {
                incarnation bigint NOT NULL CHECK (incarnation > 0));",
 };
 
+const ROUTE: SchemaComponent = SchemaComponent {
+    name: "leader_route",
+    version: 1,
+    create: "CREATE TABLE {schema}.leader_route(
+               singleton boolean PRIMARY KEY DEFAULT true CHECK (singleton),
+               slot text NOT NULL,
+               address text NOT NULL,
+               epoch bigint NOT NULL CHECK (epoch > 0));",
+};
+
 pub struct PostgresLease {
     pool: Pool,
     ttl: Duration,
@@ -31,6 +43,8 @@ struct Statements {
     acquire: String,
     keep_alive: String,
     release: String,
+    publish: String,
+    route: String,
 }
 
 impl PostgresLease {
@@ -42,7 +56,9 @@ impl PostgresLease {
             return Err(PostgresError::Invalid("lease ttl below 10 ms".into()));
         }
         ensure_schema(&pool, schema, LEASE).await?;
+        ensure_schema(&pool, schema, ROUTE).await?;
         let table = format!("\"{schema}\".deployment_lease");
+        let route = format!("\"{schema}\".leader_route");
         let replicas = format!("\"{schema}\".deployment_replicas");
         Ok(Self {
             pool,
@@ -67,6 +83,16 @@ impl PostgresLease {
                     "UPDATE {table} SET deadline='-infinity'
                      WHERE epoch=$1 AND slot=$2 AND incarnation=$3"
                 ),
+                publish: format!(
+                    "INSERT INTO {route}(singleton,slot,address,epoch)
+                     SELECT true,$2,$4,$1 FROM {table}
+                      WHERE epoch=$1 AND slot=$2 AND incarnation=$3
+                        AND deadline >= clock_timestamp()
+                     ON CONFLICT(singleton) DO UPDATE
+                       SET slot=excluded.slot, address=excluded.address, epoch=excluded.epoch
+                     RETURNING epoch"
+                ),
+                route: format!("SELECT slot,address,epoch FROM {route}"),
             },
         })
     }
@@ -161,5 +187,52 @@ impl DeploymentLease for PostgresLease {
             .await
             .map_err(unavailable)?;
         Ok(())
+    }
+}
+
+#[async_trait]
+impl LeaderRoute for PostgresLease {
+    async fn publish(
+        &self,
+        grant: &LeaseGrant,
+        address: &RelayAddress,
+    ) -> Result<Published, LeaseError> {
+        let (epoch, slot, incarnation) = identity(grant)?;
+        let client = self.pool.get().await.map_err(unavailable)?;
+        let row = client
+            .query_opt(
+                &self.sql.publish,
+                &[&epoch, &slot, &incarnation, &address.as_str()],
+            )
+            .await
+            .map_err(unavailable)?;
+        Ok(if row.is_some() {
+            Published::Landed
+        } else {
+            Published::Refused
+        })
+    }
+
+    async fn route(&self) -> Result<Option<Route>, LeaseError> {
+        let client = self.pool.get().await.map_err(unavailable)?;
+        let Some(row) = client
+            .query_opt(&self.sql.route, &[])
+            .await
+            .map_err(unavailable)?
+        else {
+            return Ok(None);
+        };
+        let corrupt = |field: &str| LeaseError::Corrupt(format!("route {field}"));
+        let slot: String = row.get(0);
+        let address: String = row.get(1);
+        let epoch: i64 = row.get(2);
+        Ok(Some(Route {
+            slot: SlotId::new(slot).map_err(|_| corrupt("slot"))?,
+            address: RelayAddress::new(address).map_err(|_| corrupt("address"))?,
+            epoch: u64::try_from(epoch)
+                .ok()
+                .and_then(|value| Epoch::new(value).ok())
+                .ok_or_else(|| corrupt("epoch"))?,
+        }))
     }
 }

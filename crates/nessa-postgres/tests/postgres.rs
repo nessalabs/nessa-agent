@@ -27,6 +27,17 @@ fn rand_suffix() -> u32 {
 }
 
 #[tokio::test]
+async fn the_postgres_route_keeps_the_contract() {
+    let Some(pool) = pool() else { return };
+    let ttl = Duration::from_millis(600);
+    let schemas = fresh("route");
+    let lease = PostgresLease::open(pool, &schemas.deployment, ttl)
+        .await
+        .unwrap();
+    nessa_deployment::application::contract_tests::route_contract(&lease, &lease, ttl).await;
+}
+
+#[tokio::test]
 async fn the_postgres_lease_keeps_the_contract() {
     let Some(pool) = pool() else { return };
     let ttl = Duration::from_millis(600);

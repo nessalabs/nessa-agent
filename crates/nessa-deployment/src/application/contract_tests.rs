@@ -1,4 +1,4 @@
-use super::{DeploymentLease, Held};
+use super::{DeploymentLease, Held, LeaderRoute, Published};
 use crate::SlotId;
 use std::time::Duration;
 
@@ -121,4 +121,63 @@ pub fn registry_contract(store: &dyn super::RegistryStore, notify: &dyn super::C
         store.apply(two, &scope, Some(second), b"third").unwrap(),
         Applied::Committed(_)
     ));
+}
+
+pub async fn route_contract(lease: &dyn DeploymentLease, route: &dyn LeaderRoute, ttl: Duration) {
+    let a = lease.join(&SlotId::new("a").unwrap()).await.unwrap();
+    let b = lease.join(&SlotId::new("b").unwrap()).await.unwrap();
+    let here = crate::RelayAddress::new("127.0.0.1:7001").unwrap();
+    let there = crate::RelayAddress::new("127.0.0.1:7002").unwrap();
+    assert_eq!(route.route().await.unwrap(), None);
+
+    let first = lease.acquire(&a).await.unwrap().expect("a free lease");
+    assert_eq!(
+        route.publish(&first, &here).await.unwrap(),
+        Published::Landed
+    );
+    let published = route.route().await.unwrap().expect("a landed route");
+    assert_eq!(
+        (published.slot.as_str(), &published.address, published.epoch),
+        ("a", &here, first.epoch)
+    );
+
+    let forged = super::LeaseGrant {
+        replica: b.clone(),
+        ..first.clone()
+    };
+    assert_eq!(
+        route.publish(&forged, &there).await.unwrap(),
+        Published::Refused,
+        "only the holder publishes"
+    );
+
+    nessa_timer::clock::sleep(ttl + ttl / 2).await;
+    assert_eq!(
+        route.publish(&first, &here).await.unwrap(),
+        Published::Refused,
+        "an expired holder does not publish"
+    );
+    let second = lease.acquire(&b).await.unwrap().expect("an expired lease");
+    assert_eq!(
+        route.publish(&first, &here).await.unwrap(),
+        Published::Refused,
+        "a deposed holder does not publish"
+    );
+    assert_eq!(route.route().await.unwrap().unwrap().epoch, first.epoch);
+    assert_eq!(
+        route.publish(&second, &there).await.unwrap(),
+        Published::Landed
+    );
+    let moved = route.route().await.unwrap().unwrap();
+    assert_eq!(
+        (moved.slot.as_str(), &moved.address, moved.epoch),
+        ("b", &there, second.epoch)
+    );
+    assert_eq!(
+        route.publish(&first, &here).await.unwrap(),
+        Published::Refused,
+        "a late publish never replaces its successor's route"
+    );
+    assert_eq!(route.route().await.unwrap().unwrap(), moved);
+    lease.release(&second).await.unwrap();
 }

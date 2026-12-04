@@ -59,7 +59,7 @@ jobs:
       # directory: until then a paused leader keeps their file locks and its
       # successor cannot start.
       - name: Run the two-replica check
-        run: node verification/desktop/scripts/two-replica.mjs --only leaderKill --rounds 3 --out "${{ runner.temp }}/two-replica.json"
+        run: node verification/desktop/scripts/two-replica.mjs --only leaderKill,leaderRelay --rounds 3 --out "${{ runner.temp }}/two-replica.json"
         timeout-minutes: 10
       - if: ${{ always() }}
         uses: actions/upload-artifact@v4

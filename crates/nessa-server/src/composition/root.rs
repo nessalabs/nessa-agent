@@ -337,12 +337,15 @@ impl CompositionRoot {
         // still waits for and handles the stop request.
         let shutdown = shutdown_signal().map_err(RunError::Serve)?;
         let listen_addr = config.listen_addr();
-        let listener = tokio::net::TcpListener::bind(&listen_addr)
-            .await
-            .map_err(|source| RunError::Bind {
-                addr: listen_addr.clone(),
-                source,
-            })?;
+        let listener = match leader.take_listener() {
+            Some(listener) => listener,
+            None => tokio::net::TcpListener::bind(&listen_addr)
+                .await
+                .map_err(|source| RunError::Bind {
+                    addr: listen_addr.clone(),
+                    source,
+                })?,
+        };
         let bound_address = listener.local_addr().map_err(|error| {
             tracing::error!(
                 operation = "read bound listener address",
@@ -482,6 +485,7 @@ impl CompositionRoot {
         if let Some(identity) = &desktop_identity {
             router = router.layer(Extension(identity.clone()));
         }
+        leader.serve_relayed(router.clone());
 
         tracing::info!(
             listen_addr = %bound_address,

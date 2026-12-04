@@ -7,6 +7,7 @@ pub enum IdentityError {
     NotALabel { field: &'static str },
     Exhausted { field: &'static str },
     Zero { field: &'static str },
+    NotAnAddress,
 }
 
 impl fmt::Display for IdentityError {
@@ -24,6 +25,7 @@ impl fmt::Display for IdentityError {
             ),
             Self::Exhausted { field } => write!(formatter, "{field} cannot go higher"),
             Self::Zero { field } => write!(formatter, "{field} starts at 1"),
+            Self::NotAnAddress => write!(formatter, "relay address must be host:port"),
         }
     }
 }
