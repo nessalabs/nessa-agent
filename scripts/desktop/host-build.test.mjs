@@ -9,7 +9,16 @@ test("only Linux asks pkg-config, and only a found WebKitGTK builds the host", (
   }
   assert.equal(canBuildTheHost("darwin", never), true)
   assert.equal(canBuildTheHost("win32", never), true)
-  assert.equal(canBuildTheHost("linux", () => ({ status: 0 })), true)
-  assert.equal(canBuildTheHost("linux", () => ({ status: 1 })), false)
-  assert.equal(canBuildTheHost("linux", () => ({ error: new Error("missing") })), false)
+  assert.equal(
+    canBuildTheHost("linux", () => ({ status: 0 })),
+    true,
+  )
+  assert.equal(
+    canBuildTheHost("linux", () => ({ status: 1 })),
+    false,
+  )
+  assert.equal(
+    canBuildTheHost("linux", () => ({ error: new Error("missing") })),
+    false,
+  )
 })
