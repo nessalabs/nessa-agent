@@ -303,6 +303,17 @@ test("a step names its file: a stress-steps module, or a path of its own", () =>
     "verification/desktop/scripts/enterprise-chaos.mjs",
   )
   assert.equal(stepPath("hosted-image"), ".github/workflows/hosted-gateway.yml")
+  for (const inherited of ["constructor", "toString", "__proto__"])
+    assert.equal(
+      stepPath(inherited),
+      `verification/desktop/scripts/stress-steps/${inherited}.mjs`,
+    )
+})
+
+test("a step named like an inherited property is still checked for its file", () => {
+  const inherited = table()
+  inherited.phases["P2-3"].stress = ["constructor", "toString", "__proto__"]
+  assert.equal(stressViolations(inherited, "P2-3", () => false).length, 3)
 })
 
 test("the outcome page is rendered from the table", () => {

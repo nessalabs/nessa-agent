@@ -234,7 +234,7 @@ export function stressViolations(table, phase, stepExists) {
     if (!row.stress?.length) failures.push(`${name}: names no stress step (contract 21)`)
     if (phase !== name) continue
     for (const step of row.stress) {
-      if (step in SPECIAL_STEPS) continue
+      if (Object.hasOwn(SPECIAL_STEPS, step)) continue
       if (!stepExists(step))
         failures.push(`${name}: stress step ${step} does not exist in this tree`)
     }
@@ -345,7 +345,8 @@ export function treeChecks(root) {
 
 export function stepPath(step) {
   return (
-    SPECIAL_STEP_PATHS[step] ?? `verification/desktop/scripts/stress-steps/${step}.mjs`
+    (Object.hasOwn(SPECIAL_STEP_PATHS, step) ? SPECIAL_STEP_PATHS[step] : null) ??
+    `verification/desktop/scripts/stress-steps/${step}.mjs`
   )
 }
 
