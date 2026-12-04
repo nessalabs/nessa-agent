@@ -6,16 +6,18 @@ status: "implemented"
 summary: "Opening the desktop shows its native window and restores its local
   workspace view."
 parent: "desktop-workspace"
-sourceRevision: "ad6a92835b454007b0736b3e4f9b71b2f7b0f3d2"
+sourceRevision: "473ed37ae6a6ddd89e952520cacda44fdccd03a5"
 sources:
   - "src-tauri/src/desktop_window.rs"
   - "src-tauri/tests/dictation_close_acceptance/native.rs"
   - "src-tauri/tests/packaged_dictation_close/native.rs"
   - "src-tauri/tests/packaged_dictation_close/native/controls.rs"
   - "src-tauri/tests/packaged_dictation_close/native/dispatch.rs"
+  - "src-tauri/tests/packaged_dictation_close/native/dispatch/admission.rs"
   - "src-tauri/tests/packaged_dictation_close/native/driver.rs"
   - "src-tauri/tests/packaged_dictation_close/navigation.rs"
   - "src-tauri/tests/packaged_dictation_close/process.rs"
+  - "src-tauri/tests/packaged_dictation_close_gate.rs"
   - "src-tauri/tests/packaged_dictation_close/gate.rs"
   - "src-tauri/src/main.rs"
   - "src-tauri/src/tray.rs"
@@ -43,9 +45,9 @@ work:
       desktop
     anchor: { diagram: 1, node: Preparing }
 modelCheck:
-  sourceRevision: "ad6a92835b454007b0736b3e4f9b71b2f7b0f3d2"
+  sourceRevision: "473ed37ae6a6ddd89e952520cacda44fdccd03a5"
   checker: tlc-1.7.4
-  date: 2026-12-04T19:12:03.086Z
+  date: 2026-12-04T19:18:23.397Z
   config: tla/services/desktop/workspace/open-dismiss-and-reopen-the-desktop-window.cfg
   modelDigest: f2125464c23359c1c5381c01d12a3b453da363045c11540539bfd42d08c8b428
   states: 308
@@ -264,8 +266,8 @@ stateDiagram-v2
 
 | Ordering | Authority and disposition | Fixture evidence |
 | --- | --- | --- |
-| Worker timeout precedes main admission | The queued dispatch checks its own cutoff before effects. A missed cutoff cannot consume Ready or bind. | Hold the real callback before admission until the worker's wait expires; release it and observe deadline refusal and still-pending Ready. |
-| Main admission precedes worker timeout | The callback has already started; a lost response does not retract the action. The fixture fails without claiming rollback. | The normal bind is the timely neighbor; a worker timeout is an error even if the result arrives later. |
+| Worker timeout precedes main admission | The worker cancels only unclaimed work. The main-thread claim checks its own cutoff before effects. A missed cutoff cannot consume Ready or bind. | Hold the real callback until worker timeout, then observe refusal and still-pending Ready. A pure admission check also expires a queued claim without worker cancellation. |
+| Main admission precedes worker timeout | The callback has already started; a lost response does not retract the action. The fixture fails without claiming rollback. | The normal bind is the timely neighbor. The admission check verifies that a worker cancellation and a second main claim both lose once main is admitted. |
 | Bind is attempted after the document changed | `State` checks view, committed navigation, marker and native sender; `Gate` requires exact synthetic clearance. Dispatch timing alone is not document authority. | Same-URL replacement and both old-sender ACK refusals remain required. |
 | Rust action unwinds before taking Ready | The main-thread action catch takes the installation once and begins live cleanup; it does not wait for Tauri Exit to do so. | Inject a panic inside the real bind callback before it takes Ready. Require the typed unwind and exact WebKit promise rejection. |
 | Live cleanup precedes Exit | Stop fixture effects, remove handlers and verify the Wry delegate identity. WebKit evaluation observes handler absence in the registered worlds and Ready rejection when it was held. Exit attests normal shutdown separately. | The child controls require ordered fault, cleanup and Exit receipts and their distinct nonzero statuses. The normal path still requires the ordinary PASS receipt. |
