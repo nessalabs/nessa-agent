@@ -19,6 +19,7 @@ fn caller() -> ConversationCaller {
         principal_id: PrincipalId::new("person").unwrap(),
         surface_id: "desktop".into(),
         action_id: "request-1".into(),
+        person: None,
     }
 }
 

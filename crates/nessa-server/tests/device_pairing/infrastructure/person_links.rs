@@ -201,6 +201,7 @@ fn share(
             principal_id: fixture.session.context().principal_id().clone(),
             surface_id: "test".into(),
             action_id: request.into(),
+            person: None,
         },
         at_ms: 110_001,
     }

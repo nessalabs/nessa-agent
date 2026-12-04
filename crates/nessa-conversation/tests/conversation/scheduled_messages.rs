@@ -92,6 +92,7 @@ fn caller_as(action: &str) -> ConversationCaller {
         principal_id: PrincipalId::new("person").unwrap(),
         surface_id: "desktop".into(),
         action_id: action.into(),
+        person: None,
     }
 }
 

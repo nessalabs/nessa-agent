@@ -7,8 +7,11 @@ import { useDriftInEffect } from "../adapters/window-preferences"
 import { useWindowZoomInEffect } from "../adapters/window-zoom"
 import { useWorkspaceLayoutPreference } from "../adapters/workspace-layout-preference"
 import { SettingsHost, useSettingsOpening } from "../settings"
-import { DevicesView } from "../devices"
-import { IssuesLayout, useNeedsYouLink } from "../issues"
+import { Suspense, useEffect } from "react"
+import { loadDevicesView } from "../devices"
+import { loadIssuesLayout, useNeedsYouLink } from "../issues"
+import { lazySurface, SurfaceBoundary } from "../lazy/lazy-surface"
+import { everySurface, preloadInTurn } from "../lazy/surface-registry"
 import {
   DecisionAnswersProvider,
   DecisionsHost,
@@ -23,8 +26,31 @@ import { startupFailureCode } from "../workspace/ui/startup-failure"
 import { ConnectingSplash, useConnecting } from "./connecting-splash"
 import { StartupFallback } from "./startup-fallback"
 
+export const devicesView = lazySurface("Devices", loadDevicesView)
+export const issuesLayout = lazySurface("Issues", loadIssuesLayout)
+
+const preloadAfterMs = 1500
+
+function usePreloadedSurfaces() {
+  useEffect(() => {
+    const timer = window.setTimeout(
+      () => void preloadInTurn(everySurface()),
+      preloadAfterMs,
+    )
+    return () => window.clearTimeout(timer)
+  }, [])
+}
+
 /** What each of the sidebar's places shows (`workspace/ui/chrome/sidebar-view.tsx`). */
-const placeViews = { devices: <DevicesView /> }
+const placeViews = {
+  devices: (
+    <SurfaceBoundary place="inline">
+      <Suspense fallback={null}>
+        <devicesView.Surface />
+      </Suspense>
+    </SurfaceBoundary>
+  ),
+}
 
 /**
  * The window: the workspace in the layout chosen in Settings › Workspace ›
@@ -43,6 +69,7 @@ export function DesktopWindow({
   inspectable: boolean
 }) {
   const [layout] = useWorkspaceLayoutPreference()
+  usePreloadedSurfaces()
   // One tooltip for the whole window, in its own glass.
   useWindowTooltips()
   // Right-clicks open the window's menus or none: the webview's only on text.
@@ -75,7 +102,11 @@ export function DesktopWindow({
           {layout === "sidebar" ? (
             <SessionsInSidebar {...props} />
           ) : layout === "issues" ? (
-            <IssuesLayout {...props} />
+            <SurfaceBoundary place="inline">
+              <Suspense fallback={null}>
+                <issuesLayout.Surface {...props} />
+              </Suspense>
+            </SurfaceBoundary>
           ) : (
             <ThreeColumns {...props} />
           )}

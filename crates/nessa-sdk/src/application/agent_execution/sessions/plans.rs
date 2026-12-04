@@ -90,13 +90,15 @@ impl fmt::Display for PlanRecordError {
 impl std::error::Error for PlanRecordError {}
 
 /// The record that follows `snapshot`'s plan for `turn` with `steps`, or
-/// [`PlanRecordError::UnknownTurn`].
+/// [`PlanRecordError::UnknownTurn`] when `holds` says `snapshot` has no such
+/// turn.
 pub(super) fn next(
     snapshot: &SessionSnapshot,
+    holds: impl FnOnce(&ExecutionId) -> bool,
     turn: ExecutionId,
     steps: PlanSteps,
 ) -> Result<PlanRecord, PlanRecordError> {
-    if !holds_turn(snapshot, &turn) {
+    if !holds(&turn) {
         return Err(PlanRecordError::UnknownTurn);
     }
     Ok(PlanRecord {
@@ -110,12 +112,13 @@ pub(super) fn next(
 }
 
 /// Checks a saved plan against the snapshot it follows: its turn is held,
-/// and it is the next one recorded.
+/// as `holds` finds the snapshot's turns, and it is the next one recorded.
 pub(super) fn admit_saved(
     snapshot: &SessionSnapshot,
+    holds: impl FnOnce(&ExecutionId) -> bool,
     record: &PlanRecord,
 ) -> Result<(), StorageError> {
-    if !holds_turn(snapshot, &record.turn) {
+    if !holds(&record.turn) {
         return Err(corrupt(
             "a plan names a turn the conversation does not hold",
         ));

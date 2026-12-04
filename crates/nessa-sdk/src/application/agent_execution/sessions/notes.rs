@@ -331,7 +331,7 @@ impl NoteRecord {
     pub fn context(&self) -> Result<NoteContext, StorageError> {
         let author = match self.author {
             Initiator::Owner => NoteAuthor::Owner,
-            Initiator::Grant(_) => NoteAuthor::Grant,
+            Initiator::Grant(_) | Initiator::Shared(_) => NoteAuthor::Grant,
             Initiator::Agent(_) => NoteAuthor::Agent,
         };
         NoteContext::new(author, self.actor.surface_id(), self.text.as_str())
@@ -345,12 +345,14 @@ impl NoteRecord {
             <= now_ms
     }
     /// Whether `retirement` is one this note can have: expired only once
-    /// past its lifetime, and permission lost only for a grant's note, since
-    /// the owner never loses the right to leave one.
+    /// past its lifetime, and permission lost only for a grant's or a shared
+    /// person's note, since the owner never loses the right to leave one.
     fn may_be_retired(&self, retirement: &NoteRetirement) -> bool {
         match retirement.reason {
             NoteRetirementReason::Expired => self.overdue(retirement.at_ms),
-            NoteRetirementReason::PermissionLost => matches!(self.author, Initiator::Grant(_)),
+            NoteRetirementReason::PermissionLost => {
+                matches!(self.author, Initiator::Grant(_) | Initiator::Shared(_))
+            }
             NoteRetirementReason::Withdrawn => self.mark.is_some(),
         }
     }
@@ -394,12 +396,13 @@ impl NoteRecord {
     }
 }
 
-/// Whether two authors are the same authority: the owner, or the same grant
-/// at any revision.
+/// Whether two authors are the same authority: the owner, the same grant at
+/// any revision, or the same shared person.
 fn same_authority(left: &Initiator, right: &Initiator) -> bool {
     match (left, right) {
         (Initiator::Owner, Initiator::Owner) => true,
         (Initiator::Grant(left), Initiator::Grant(right)) => left.grant() == right.grant(),
+        (Initiator::Shared(left), Initiator::Shared(right)) => left == right,
         (Initiator::Agent(left), Initiator::Agent(right)) => left == right,
         _ => false,
     }
@@ -462,7 +465,8 @@ pub(super) fn admit(
         && snapshot
             .notes
             .iter()
-            .filter(|note| snapshot.note_state(note) == NoteState::Pending && !note.overdue(now_ms))
+            .zip(snapshot.note_states())
+            .filter(|(note, state)| *state == NoteState::Pending && !note.overdue(now_ms))
             .count()
             >= NoteRecord::MAX_PENDING
     {
@@ -514,8 +518,8 @@ pub(super) fn select(
     now_ms: u64,
 ) -> NoteSelection {
     let mut selection = NoteSelection::default();
-    for note in &snapshot.notes {
-        if snapshot.note_state(note) != NoteState::Pending {
+    for (note, state) in snapshot.notes.iter().zip(snapshot.note_states()) {
+        if state != NoteState::Pending {
             continue;
         }
         let reason = if note.overdue(now_ms) {
@@ -524,7 +528,7 @@ pub(super) fn select(
             None
         } else if note.mark.is_some() {
             Some(NoteRetirementReason::Withdrawn)
-        } else if matches!(note.author, Initiator::Grant(_)) {
+        } else if matches!(note.author, Initiator::Grant(_) | Initiator::Shared(_)) {
             Some(NoteRetirementReason::PermissionLost)
         } else {
             None
@@ -586,6 +590,10 @@ pub(super) fn admit_taken(
     if taken.len() > NoteRecord::MAX_PER_TURN {
         return Err(corrupt("a turn takes more notes than it may"));
     }
+    if taken.is_empty() {
+        return Ok(());
+    }
+    let states = snapshot.note_states();
     for (index, id) in taken.iter().enumerate() {
         if taken[..index].contains(id) {
             return Err(corrupt("a turn names one note twice"));
@@ -593,8 +601,8 @@ pub(super) fn admit_taken(
         let pending = snapshot
             .notes
             .iter()
-            .find(|note| &note.id == id)
-            .is_some_and(|note| snapshot.note_state(note) == NoteState::Pending);
+            .position(|note| &note.id == id)
+            .is_some_and(|at| states[at] == NoteState::Pending);
         if !pending {
             return Err(corrupt("a turn takes a note that is not pending"));
         }

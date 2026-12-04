@@ -1,0 +1,993 @@
+[
+  {
+    "id": "S4",
+    "item": "`conversations/sessions/records.sqlite3`",
+    "sites": ["crates/nessa-sdk/src/infrastructure/session_storage/record.rs"],
+    "parts": [
+      {
+        "outcome": "port",
+        "ports": ["EventStore"],
+        "phase": "P2-1"
+      }
+    ],
+    "text": "Port `EventStore` (fenced batch + change feed), P2-1 (event-stream), wired P2-2",
+    "note": "One fence per store per org, raised on acquire and checked inside the append transaction (per-stream fences wait for P3.4); the SQLite adapter keeps its file lock locally."
+  },
+  {
+    "id": "S9a",
+    "item": "`directory-grants.sqlite3`",
+    "sites": ["crates/nessa-conversation/src/infrastructure/directory_grants/mod.rs"],
+    "parts": [
+      {
+        "outcome": "disabled"
+      }
+    ],
+    "text": "Disabled hosted",
+    "note": "Contract 14 (directory grants)."
+  },
+  {
+    "id": "S9b",
+    "item": "`receiver-access/receiver-access.sqlite3`",
+    "sites": [
+      "crates/nessa-conversation/src/infrastructure/receiver_authority.rs",
+      "crates/nessa-server/src/composition/local_auth.rs"
+    ],
+    "parts": [
+      {
+        "outcome": "port",
+        "ports": ["RegistryStore"],
+        "phase": "P2-2"
+      }
+    ],
+    "text": "Port `RegistryStore`, P2-2",
+    "note": "Today held with credentials by `publication.lock`; on one store it is one write set."
+  },
+  {
+    "id": "S11",
+    "item": "`auth/credentials.v1.json` `LocalCredentialStore`",
+    "sites": ["crates/nessa-auth/src/adapters/local/registry.rs"],
+    "parts": [
+      {
+        "outcome": "port",
+        "ports": ["RegistryStore"],
+        "phase": "P2-2"
+      }
+    ],
+    "text": "Port `RegistryStore` (per-org CAS revision), P2-2",
+    "note": "Contract 10. Pairings (`PairingStore`) move with it."
+  },
+  {
+    "id": "S13",
+    "item": "`peer-gateways/*.json`, per-peer `.sqlite3`, `peer-gateways-audit/`",
+    "sites": ["crates/nessa-peer-gateways/src/infrastructure/records.rs"],
+    "parts": [
+      {
+        "outcome": "disabled"
+      }
+    ],
+    "text": "Disabled hosted",
+    "note": "Plan lead decision: reach to personal gateways is track G (guest enrollment)."
+  },
+  {
+    "id": "S14",
+    "item": "Audit directories (`conversations/audit/{creation,deletion,approval-mode,file-links,turn-origins,mcp-apps,agent-tools,changes,window-control,settings,ownership,drive-tools,warm-up,mcp-servers,github}`, execution audit)",
+    "sites": [
+      "crates/nessa-conversation/src/infrastructure/audit.rs",
+      "crates/nessa-server/src/composition/local_auth.rs"
+    ],
+    "parts": [
+      {
+        "outcome": "port",
+        "ports": ["AuditSink"],
+        "phase": "P2-2"
+      }
+    ],
+    "text": "Port `AuditSink`, P2-2",
+    "note": "Audit-before-effect order kept: the sink write must return before the effect. `window-control`, `warm-up`, `changes` audits have no hosted producer (their features are disabled hosted)."
+  },
+  {
+    "id": "S18b",
+    "item": "`terminals/settings.json` + saved terminals",
+    "sites": [
+      "crates/nessa-gateway/src/terminal/resume_store.rs",
+      "crates/nessa-server/src/composition/local_auth.rs"
+    ],
+    "parts": [
+      {
+        "outcome": "disabled"
+      }
+    ],
+    "text": "Disabled hosted",
+    "note": "Contract 14."
+  },
+  {
+    "id": "S18d",
+    "item": "`native-hooks.json`",
+    "sites": ["crates/nessa-gateway/src/agents/infrastructure/native_hooks.rs"],
+    "parts": [
+      {
+        "outcome": "disabled"
+      }
+    ],
+    "text": "Disabled hosted",
+    "note": "Contract 14."
+  },
+  {
+    "id": "S18f",
+    "item": "`conversations/warm-up/`",
+    "sites": ["crates/nessa-server/src/composition/local_auth.rs"],
+    "parts": [
+      {
+        "outcome": "disabled"
+      }
+    ],
+    "text": "Disabled hosted",
+    "note": "Agents run in sandboxes; a warm sandbox pool is P2-6's business."
+  },
+  {
+    "id": "S18g",
+    "item": "`cloud-boxes/`, `cloud-boxes-audit/`, `workspace-cloud/`",
+    "sites": ["crates/nessa-server/src/composition/local_auth.rs"],
+    "parts": [
+      {
+        "outcome": "disabled"
+      }
+    ],
+    "text": "Disabled hosted",
+    "note": "Personal Cloud Box orchestration. `SandboxProvider` (P2-6) replaces it for team chats."
+  },
+  {
+    "id": "S18h",
+    "item": "`environment/grants.json`",
+    "sites": ["crates/nessa-gateway/src/backup/infrastructure/gateway.rs"],
+    "parts": [
+      {
+        "outcome": "disabled"
+      }
+    ],
+    "text": "Disabled hosted",
+    "note": "Environment/directory grants (contract 14)."
+  },
+  {
+    "id": "S18k",
+    "item": "`run/listen.json`",
+    "sites": ["crates/nessa-gateway/src/env/paths.rs"],
+    "parts": [
+      {
+        "outcome": "replica"
+      }
+    ],
+    "text": "Per replica",
+    "note": "Local endpoint discovery for this process only."
+  },
+  {
+    "id": "N1",
+    "item": "SDK command streams read with raw rusqlite on event-stream tables",
+    "sites": ["crates/nessa-sdk/src/infrastructure/session_storage/creation.rs"],
+    "parts": [
+      {
+        "outcome": "port",
+        "ports": ["EventStore"],
+        "phase": "P2-2"
+      }
+    ],
+    "text": "Port `EventStore` (no private-table reads), P2-2",
+    "note": "Already in P2-2 text; survey did not list it. Contract 15 negative fixture targets this file."
+  },
+  {
+    "id": "N5",
+    "item": "Managed agent runtimes `agents/` (`installed.json`, `install.lock`, `reclamation.json`, delivery journal)",
+    "sites": [
+      "crates/nessa-agent-install/src/infrastructure/managed_runtimes.rs",
+      "crates/nessa-agent-install/src/infrastructure/delivery/journal.rs",
+      "crates/nessa-server/src/composition/install_command.rs"
+    ],
+    "parts": [
+      {
+        "outcome": "disabled"
+      }
+    ],
+    "text": "Disabled hosted",
+    "note": "Agents are baked into the sandbox image (P2-6)."
+  },
+  {
+    "id": "N6",
+    "item": "Desktop surface credentials `auth/surfaces/`",
+    "sites": [
+      "crates/nessa-server/src/composition/provisioning.rs",
+      "crates/nessa-server/src/composition/auth_command.rs"
+    ],
+    "parts": [
+      {
+        "outcome": "disabled"
+      }
+    ],
+    "text": "Disabled hosted",
+    "note": "Hosted surfaces sign in through OIDC (P2-4)."
+  },
+  {
+    "id": "N7",
+    "item": "Tunnel state: `device-secrets.json`, `process.json`",
+    "sites": [
+      "crates/nessa-device-pairing/src/tunnel/infrastructure/secrets.rs",
+      "crates/nessa-server/src/composition/tunnel.rs"
+    ],
+    "parts": [
+      {
+        "outcome": "disabled"
+      }
+    ],
+    "text": "Disabled hosted",
+    "note": "Hosted reach is DNS/TLS (P2-H)."
+  },
+  {
+    "id": "N8",
+    "item": "`gateway-startup-failure.json`, `gateway-endpoint.json`",
+    "sites": [
+      "crates/nessa-gateway/src/core/startup_failure.rs",
+      "crates/nessa-gateway-endpoint/src/infrastructure/file.rs"
+    ],
+    "parts": [
+      {
+        "outcome": "replica"
+      }
+    ],
+    "text": "Per replica",
+    "note": "Process diagnostics and local discovery."
+  },
+  {
+    "id": "N9",
+    "item": "Host install `state.json`, `host.lock`",
+    "sites": ["crates/nessa-gateway/src/host_install/infrastructure/files.rs"],
+    "parts": [
+      {
+        "outcome": "disabled"
+      }
+    ],
+    "text": "Disabled hosted",
+    "note": "Laptop/SSH host service only."
+  },
+  {
+    "id": "N10",
+    "item": "Audits outside `conversations/audit`: `audit/native-linking`, `audit/review-notices`, `audit/voice`, `audit/remote-gateways`, `audit/apps`, `process-audit`, `logs/`",
+    "sites": [
+      "crates/nessa-server/src/composition/local_auth.rs",
+      "crates/nessa-server/src/composition/voice.rs",
+      "crates/nessa-server/src/composition/remote_gateways.rs",
+      "crates/nessa-server/src/composition/installed_apps.rs",
+      "crates/nessa-server/src/composition/desktop.rs"
+    ],
+    "parts": [
+      {
+        "outcome": "port",
+        "ports": ["AuditSink"],
+        "phase": "P2-2",
+        "what": "review-notices, voice and apps audits"
+      },
+      {
+        "outcome": "disabled",
+        "what": "native-linking, remote-gateways and process audits"
+      },
+      {
+        "outcome": "replica",
+        "what": "logs/ (stdout in P2-H)"
+      }
+    ],
+    "text": "review-notices, voice, apps: `AuditSink`, P2-2. native-linking, remote-gateways, process-audit: disabled hosted. `logs/`: per replica (stdout in P2-H)",
+    "note": ""
+  },
+  {
+    "id": "N11",
+    "item": "Desktop retirement request/result files",
+    "sites": ["crates/nessa-conversation/src/desktop_runtime/infrastructure/files.rs"],
+    "parts": [
+      {
+        "outcome": "disabled"
+      }
+    ],
+    "text": "Disabled hosted",
+    "note": "Desktop-bundle only (SIGUSR2 path)."
+  },
+  {
+    "id": "N12",
+    "item": "Remote gateways (SSH hosts) vault entry",
+    "sites": ["crates/nessa-server/src/composition/remote_gateways.rs"],
+    "parts": [
+      {
+        "outcome": "disabled"
+      }
+    ],
+    "text": "Disabled hosted",
+    "note": "Personal feature."
+  },
+  {
+    "id": "A1",
+    "item": "`gateway.lock` namespace flock",
+    "sites": [
+      "crates/nessa-gateway/src/env/namespace_lock.rs",
+      "crates/nessa-server/src/composition/root.rs"
+    ],
+    "parts": [
+      {
+        "outcome": "replica"
+      }
+    ],
+    "text": "Per replica",
+    "note": "Guards one local namespace. Hosted exclusivity is `DeploymentLease` (P2-2); hosted replicas share no disk."
+  },
+  {
+    "id": "A2",
+    "item": "event-stream `OWNED` set + `.event-stream.lock` + one worker thread",
+    "sites": [],
+    "parts": [
+      {
+        "outcome": "replica",
+        "what": "SQLite adapter only; the fence is EventStore's (P2-1)"
+      }
+    ],
+    "text": "Per replica (SQLite adapter only); fence via `EventStore`, P2-1",
+    "note": "The Postgres adapter has no process lock; the store's one fence per org is the guard.",
+    "repository": "nessalabs/event-stream"
+  },
+  {
+    "id": "A3",
+    "item": "SDK writer lease `HashSet<String>`",
+    "sites": ["crates/nessa-sdk/src/infrastructure/session_storage/record_lifecycle.rs"],
+    "parts": [
+      {
+        "outcome": "leader",
+        "phase": "P2-2"
+      }
+    ],
+    "text": "Leader-scoped + `Epoch` on every append, P2-2",
+    "note": "Store-side refusal (`Deposed`) replaces \"excludes other local processes\" (`storage.rs:1006-1011`)."
+  },
+  {
+    "id": "A4",
+    "item": "`RecordChanges`, `committed_views`, runtime `observed_tail`/`generation`",
+    "sites": [
+      "crates/nessa-sdk/src/infrastructure/session_storage/record_changes.rs",
+      "crates/nessa-sdk/src/infrastructure/session_storage/record.rs"
+    ],
+    "parts": [
+      {
+        "outcome": "leader",
+        "phase": "P2-1"
+      }
+    ],
+    "text": "Leader-scoped, rebuilt by replay on acquire; `ChangeNotify` for cross-process wakes, P2-1/P2-2",
+    "note": "Followers do not serve subscriptions, so the in-process wake stays the fast path."
+  },
+  {
+    "id": "A5",
+    "item": "`credentials.lock` + `registry` mutex + `published` copy",
+    "sites": ["crates/nessa-auth/src/adapters/local/registry.rs"],
+    "parts": [
+      {
+        "outcome": "port",
+        "ports": ["RegistryStore"],
+        "phase": "P2-2"
+      }
+    ],
+    "text": "Port `RegistryStore`, P2-2",
+    "note": ""
+  },
+  {
+    "id": "A6",
+    "item": "`admission` RwLock / `AccessAdmission::hold`",
+    "sites": ["crates/nessa-auth/src/adapters/local/registry.rs"],
+    "parts": [
+      {
+        "outcome": "leader"
+      }
+    ],
+    "text": "Leader-scoped",
+    "note": "Contract 10: the registry view is in process on the leader; the 1 s socket re-check stays."
+  },
+  {
+    "id": "A7",
+    "item": "`subscribers` + `publish_revision`",
+    "sites": ["crates/nessa-auth/src/adapters/local/registry.rs"],
+    "parts": [
+      {
+        "outcome": "port",
+        "ports": ["ChangeNotify", "RegistryStore"],
+        "phase": "P2-2"
+      }
+    ],
+    "text": "`ChangeNotify` on `RegistryStore`, P2-2",
+    "note": "No production consumer today (survey); P2-4's `DirectoryFeed` is the first writer from outside."
+  },
+  {
+    "id": "A8",
+    "item": "registry `stage_gates` (invitation stages) **[new]**",
+    "sites": ["crates/nessa-auth/src/adapters/local/registry.rs"],
+    "parts": [
+      {
+        "outcome": "port",
+        "ports": ["RegistryStore"],
+        "phase": "P2-2"
+      }
+    ],
+    "text": "Port `RegistryStore` CAS, P2-2",
+    "note": ""
+  },
+  {
+    "id": "A9",
+    "item": "`ConversationService` slot map (live agent per conversation)",
+    "sites": ["crates/nessa-conversation/src/application/service.rs"],
+    "parts": [
+      {
+        "outcome": "leader"
+      }
+    ],
+    "text": "Leader-scoped",
+    "note": "The core reason for one leader per org."
+  },
+  {
+    "id": "A11",
+    "item": "`creating` + live cap 65,536 + SDK `LiveCapacity`",
+    "sites": [
+      "crates/nessa-conversation/src/application/service.rs",
+      "crates/nessa-gateway/src/product/operational_limits.rs",
+      "crates/nessa-sdk/src/application/agent_execution/subagents/memory.rs"
+    ],
+    "parts": [
+      {
+        "outcome": "leader"
+      }
+    ],
+    "text": "Leader-scoped",
+    "note": "Hosted meaning shifts to the sandbox pool size (P2-6)."
+  },
+  {
+    "id": "A12",
+    "item": "`records: ConversationRecords` per-conversation gates",
+    "sites": ["crates/nessa-conversation/src/application/service.rs"],
+    "parts": [
+      {
+        "outcome": "leader"
+      }
+    ],
+    "text": "Leader-scoped",
+    "note": ""
+  },
+  {
+    "id": "A13",
+    "item": "`thread_admission`",
+    "sites": ["crates/nessa-conversation/src/application/service.rs"],
+    "parts": [
+      {
+        "outcome": "leader"
+      }
+    ],
+    "text": "Leader-scoped",
+    "note": ""
+  },
+  {
+    "id": "A14",
+    "item": "`owner_moves`",
+    "sites": [
+      "crates/nessa-conversation/src/application/service.rs",
+      "crates/nessa-conversation/src/application/service/group_owners.rs"
+    ],
+    "parts": [
+      {
+        "outcome": "leader"
+      }
+    ],
+    "text": "Leader-scoped",
+    "note": "Plan \"Open\": stays valid with one leader. #1695 turns it into a guard parameter; no P2 edit needed."
+  },
+  {
+    "id": "A15",
+    "item": "`channel_switches`, `ownership_preparations`, `agent_tool_admissions`, `app_calls`, `agents_asked`",
+    "sites": ["crates/nessa-conversation/src/application/service.rs"],
+    "parts": [
+      {
+        "outcome": "leader"
+      }
+    ],
+    "text": "Leader-scoped",
+    "note": ""
+  },
+  {
+    "id": "A16",
+    "item": "`grant_gates` per (conversation, receiver), `grant_log` Notify",
+    "sites": [
+      "crates/nessa-conversation/src/infrastructure/store.rs",
+      "crates/nessa-conversation/src/infrastructure/store/share_grants.rs"
+    ],
+    "parts": [
+      {
+        "outcome": "leader"
+      }
+    ],
+    "text": "Leader-scoped (phase 8 owns the guard)",
+    "note": ""
+  },
+  {
+    "id": "A17",
+    "item": "Retry/debt maps: `auto_pick_failures`, `picks_in_flight`, `persons_writing`, `auto_pick_takebacks`, `reconcile_retry_owed`, `submit_retry_owed`, `DeletionRetries`",
+    "sites": ["crates/nessa-conversation/src/application/service.rs"],
+    "parts": [
+      {
+        "outcome": "leader"
+      }
+    ],
+    "text": "Leader-scoped",
+    "note": "A failover drops them as a crash does today; the acquire sweeps rebuild what is durable."
+  },
+  {
+    "id": "A18",
+    "item": "Fan-out: `CatalogueChanges`, `LiveChanges`, issues `FeedWake`, subscription `Sources`",
+    "sites": [
+      "crates/nessa-conversation/src/infrastructure/catalogue_changes.rs",
+      "crates/nessa-conversation/src/application/live_changes.rs",
+      "crates/nessa-server/src/composition/issues.rs",
+      "crates/nessa-gateway/src/product/subscription/target.rs"
+    ],
+    "parts": [
+      {
+        "outcome": "leader"
+      }
+    ],
+    "text": "Leader-scoped",
+    "note": ""
+  },
+  {
+    "id": "A19",
+    "item": "Caches: prepared statements, Drive admitted policies, terminal cache",
+    "sites": [
+      "crates/nessa-conversation/src/infrastructure/store/cached.rs",
+      "crates/nessa-conversation/src/application/drive_tools.rs"
+    ],
+    "parts": [
+      {
+        "outcome": "leader"
+      }
+    ],
+    "text": "Leader-scoped, cleared on acquire",
+    "note": ""
+  },
+  {
+    "id": "A20",
+    "item": "Request admission semaphores, socket slots, `socket_uploads`",
+    "sites": [
+      "crates/nessa-gateway/src/product/admission.rs",
+      "crates/nessa-gateway/src/product/socket.rs"
+    ],
+    "parts": [
+      {
+        "outcome": "replica"
+      }
+    ],
+    "text": "Per replica",
+    "note": "They bound one process's memory and CPU. `installs=1` is moot hosted (N5)."
+  },
+  {
+    "id": "A24",
+    "item": "Per-principal command gates `Principals.gates` **[new]**",
+    "sites": ["crates/nessa-conversation/src/application/service/principals.rs"],
+    "parts": [
+      {
+        "outcome": "leader"
+      }
+    ],
+    "text": "Leader-scoped, seeded from records on acquire",
+    "note": "Plan item 1 names per-principal command streams as fenced; the gate itself is in process."
+  },
+  {
+    "id": "A27",
+    "item": "Issue sync `runners` / `making`, issues project wakes **[new]**",
+    "sites": [
+      "crates/nessa-issues/src/application/sync.rs",
+      "crates/nessa-issues/src/application/service.rs"
+    ],
+    "parts": [
+      {
+        "outcome": "leader"
+      }
+    ],
+    "text": "Leader-scoped",
+    "note": ""
+  },
+  {
+    "id": "A28",
+    "item": "Scheduled messages `armed` set **[new]**",
+    "sites": ["crates/nessa-conversation/src/infrastructure/scheduled_messages.rs"],
+    "parts": [
+      {
+        "outcome": "leader",
+        "phase": "P2-2"
+      }
+    ],
+    "text": "Leader-scoped; timers through `Scheduler`, P2-2",
+    "note": ""
+  },
+  {
+    "id": "A29",
+    "item": "Upload ticket book + socket upload entries **[new]**",
+    "sites": [
+      "crates/nessa-attachments/src/application/service.rs",
+      "crates/nessa-attachments/src/entrypoint/socket.rs"
+    ],
+    "parts": [
+      {
+        "outcome": "leader"
+      }
+    ],
+    "text": "Leader-scoped",
+    "note": "A ticket dies with its leader; the client re-begins after it reconnects."
+  },
+  {
+    "id": "A30",
+    "item": "Port preview grants **[new]**",
+    "sites": ["crates/nessa-gateway/src/product/preview/mod.rs"],
+    "parts": [
+      {
+        "outcome": "disabled"
+      }
+    ],
+    "text": "Disabled hosted",
+    "note": "Previews of workspace processes are a host power."
+  },
+  {
+    "id": "A31",
+    "item": "App package transfer `held` **[new]**",
+    "sites": ["crates/nessa-gateway/src/installed_apps/transfer.rs"],
+    "parts": [
+      {
+        "outcome": "replica"
+      }
+    ],
+    "text": "Per replica (per connection)",
+    "note": "Bound to one socket; ends on reconnect by design."
+  },
+  {
+    "id": "A32",
+    "item": "SDK in-memory turn authority: pending permissions/questions, `dispatched`, `DeclineAttempts`, creation `receipts` **[new]**",
+    "sites": [
+      "crates/nessa-sdk/src/domain/agent_execution/permissions/authority.rs",
+      "crates/nessa-sdk/src/application/agent_execution/sessions/manager.rs",
+      "crates/nessa-sdk/src/application/agent_execution/agents/resumption.rs",
+      "crates/nessa-sdk/src/infrastructure/session_storage/creation.rs"
+    ],
+    "parts": [
+      {
+        "outcome": "leader"
+      }
+    ],
+    "text": "Leader-scoped, rebuilt by replay",
+    "note": "Asks raised inside a sandbox reach the leader over ACP (P2-6)."
+  },
+  {
+    "id": "A33",
+    "item": "Thread report watches/queuing, background owners, source permits, decision trace spans **[new]**",
+    "sites": [
+      "crates/nessa-conversation/src/application/service/thread_reports.rs",
+      "crates/nessa-conversation/src/application/service/background_tasks.rs",
+      "crates/nessa-conversation/src/application/source_permits.rs",
+      "crates/nessa-conversation/src/application/service/decision_traces.rs"
+    ],
+    "parts": [
+      {
+        "outcome": "leader"
+      }
+    ],
+    "text": "Leader-scoped (decision traces: per replica, telemetry only)",
+    "note": ""
+  },
+  {
+    "id": "A34",
+    "item": "Cloud Box locks, peer `syncs` **[new]**",
+    "sites": [
+      "crates/nessa-conversation/src/workspaces/application/cloud_boxes.rs",
+      "crates/nessa-peer-gateways/src/infrastructure/commands.rs"
+    ],
+    "parts": [
+      {
+        "outcome": "disabled"
+      }
+    ],
+    "text": "Disabled hosted",
+    "note": ""
+  },
+  {
+    "id": "A35",
+    "item": "OTel open spans **[new]**",
+    "sites": ["crates/nessa-telemetry/src/infrastructure/otel.rs"],
+    "parts": [
+      {
+        "outcome": "replica"
+      }
+    ],
+    "text": "Per replica",
+    "note": "Each process exports its own spans (contract 16)."
+  },
+  {
+    "id": "B1",
+    "item": "`run_failure_retries`",
+    "sites": [
+      "crates/nessa-server/src/composition/root.rs",
+      "crates/nessa-conversation/src/application/service/resumption.rs"
+    ],
+    "parts": [
+      {
+        "outcome": "leader",
+        "phase": "P2-2"
+      }
+    ],
+    "text": "Leader-scoped, started on acquire through `Scheduler`, P2-2",
+    "note": ""
+  },
+  {
+    "id": "B2",
+    "item": "`run_scheduled_messages`",
+    "sites": [
+      "crates/nessa-server/src/composition/root.rs",
+      "crates/nessa-conversation/src/application/service/scheduled_messages.rs"
+    ],
+    "parts": [
+      {
+        "outcome": "leader",
+        "phase": "P2-2"
+      }
+    ],
+    "text": "Leader-scoped via `Scheduler`, P2-2",
+    "note": ""
+  },
+  {
+    "id": "B3",
+    "item": "`run_parking`",
+    "sites": [
+      "crates/nessa-server/src/composition/root.rs",
+      "crates/nessa-conversation/src/application/service/parking.rs"
+    ],
+    "parts": [
+      {
+        "outcome": "leader",
+        "phase": "P2-2"
+      }
+    ],
+    "text": "Leader-scoped via `Scheduler`, P2-2; in hosted, a park stops the sandbox (P2-6)",
+    "note": ""
+  },
+  {
+    "id": "B4",
+    "item": "`run_auto_picks`",
+    "sites": [
+      "crates/nessa-server/src/composition/root.rs",
+      "crates/nessa-conversation/src/application/service/auto_picks.rs"
+    ],
+    "parts": [
+      {
+        "outcome": "leader",
+        "phase": "P2-2"
+      }
+    ],
+    "text": "Leader-scoped via `Scheduler`, P2-2",
+    "note": ""
+  },
+  {
+    "id": "B5",
+    "item": "`resume_unfinished` sweep",
+    "sites": [
+      "crates/nessa-server/src/composition/root.rs",
+      "crates/nessa-conversation/src/application/service/resumption.rs"
+    ],
+    "parts": [
+      {
+        "outcome": "leader",
+        "phase": "P2-2"
+      }
+    ],
+    "text": "Leader-scoped: runs once per acquire after the fence raise, P2-2",
+    "note": "The unmarked \"nothing in this process running it\" rule becomes true because only the leader runs turns."
+  },
+  {
+    "id": "B6",
+    "item": "`finish_deletions` sweep",
+    "sites": ["crates/nessa-server/src/composition/root.rs"],
+    "parts": [
+      {
+        "outcome": "leader",
+        "phase": "P2-2"
+      }
+    ],
+    "text": "Leader-scoped, on acquire, P2-2",
+    "note": ""
+  },
+  {
+    "id": "B7",
+    "item": "`resume_background_tasks` + `resume_thread_reports` **[new]**",
+    "sites": ["crates/nessa-server/src/composition/root.rs"],
+    "parts": [
+      {
+        "outcome": "disabled",
+        "what": "background tasks"
+      },
+      {
+        "outcome": "leader",
+        "phase": "P2-2",
+        "what": "thread reports"
+      }
+    ],
+    "text": "Background tasks: disabled hosted. Thread reports: leader-scoped on acquire, P2-2",
+    "note": ""
+  },
+  {
+    "id": "B14",
+    "item": "Tunnel release tasks **[new]**",
+    "sites": ["crates/nessa-server/src/composition/tunnel.rs"],
+    "parts": [
+      {
+        "outcome": "disabled"
+      }
+    ],
+    "text": "Disabled hosted",
+    "note": ""
+  },
+  {
+    "id": "B16",
+    "item": "MCP audit tasks `audit_ticket_ends`, `audit_context_drops` **[new]**",
+    "sites": ["crates/nessa-server/src/composition/mcp_servers.rs"],
+    "parts": [
+      {
+        "outcome": "leader",
+        "phase": "P2-2"
+      }
+    ],
+    "text": "Leader-scoped, writes to `AuditSink`, P2-2",
+    "note": ""
+  },
+  {
+    "id": "B17",
+    "item": "Agent warm-ups **[new]**",
+    "sites": [
+      "crates/nessa-server/src/composition/root.rs",
+      "crates/nessa-server/src/composition/current_agent.rs",
+      "crates/nessa-server/src/composition/warm_up.rs"
+    ],
+    "parts": [
+      {
+        "outcome": "disabled"
+      }
+    ],
+    "text": "Disabled hosted",
+    "note": "Warm sandboxes are P2-6's choice."
+  },
+  {
+    "id": "B18",
+    "item": "SIGUSR1 stop-agents / SIGUSR2 desktop retirement **[new]**",
+    "sites": ["crates/nessa-server/src/composition/root.rs"],
+    "parts": [
+      {
+        "outcome": "disabled"
+      }
+    ],
+    "text": "Disabled hosted (desktop bundle only)",
+    "note": ""
+  },
+  {
+    "id": "B19",
+    "item": "Per-socket current-identity poll (1 s)",
+    "sites": ["crates/nessa-gateway/src/product/socket.rs"],
+    "parts": [
+      {
+        "outcome": "replica"
+      }
+    ],
+    "text": "Per replica (per socket, on the leader)",
+    "note": "Contract 10 keeps it."
+  },
+  {
+    "id": "B20",
+    "item": "Attachment expired-ticket sweep (inline on each upload begin, not a loop) **[new]**",
+    "sites": ["crates/nessa-attachments/src/application/service.rs"],
+    "parts": [
+      {
+        "outcome": "leader"
+      }
+    ],
+    "text": "Leader-scoped",
+    "note": ""
+  },
+  {
+    "id": "A36",
+    "item": "Changes listings and guide locks",
+    "sites": [
+      "crates/nessa-changes/src/application/listings.rs",
+      "crates/nessa-changes/src/application/service.rs"
+    ],
+    "parts": [
+      {
+        "outcome": "disabled"
+      }
+    ],
+    "text": "Disabled hosted",
+    "note": "Contract 14 (`changes_read` is a host power).",
+    "added": "P2-0"
+  },
+  {
+    "id": "A37",
+    "item": "Unstarted owned threads",
+    "sites": ["crates/nessa-conversation/src/application/service/owned_threads.rs"],
+    "parts": [
+      {
+        "outcome": "leader"
+      }
+    ],
+    "text": "Leader-scoped",
+    "note": "Rebuilt from records on acquire.",
+    "added": "P2-0"
+  },
+  {
+    "id": "A38",
+    "item": "Agent terminal workplaces",
+    "sites": ["crates/nessa-conversation/src/application/service/terminals.rs"],
+    "parts": [
+      {
+        "outcome": "disabled"
+      }
+    ],
+    "text": "Disabled hosted",
+    "note": "Contract 14 (terminals).",
+    "added": "P2-0"
+  },
+  {
+    "id": "A39",
+    "item": "Agent sign-in evidence",
+    "sites": ["crates/nessa-gateway/src/agents/application/sign_in_evidence.rs"],
+    "parts": [
+      {
+        "outcome": "disabled"
+      }
+    ],
+    "text": "Disabled hosted",
+    "note": "Team turns run on API keys in the sandbox (P2-5 launch specs); there is no agent login to observe.",
+    "added": "P2-0"
+  },
+  {
+    "id": "A40",
+    "item": "CLI schema validator cache",
+    "sites": ["crates/nessa-gateway/src/cli/application/surface.rs"],
+    "parts": [
+      {
+        "outcome": "replica"
+      }
+    ],
+    "text": "Per replica",
+    "note": "A compiled-schema cache in the CLI client; no gateway state.",
+    "added": "P2-0"
+  },
+  {
+    "id": "B21",
+    "item": "Native linking tasks",
+    "sites": ["crates/nessa-server/src/composition/native_linking.rs"],
+    "parts": [
+      {
+        "outcome": "disabled"
+      }
+    ],
+    "text": "Disabled hosted",
+    "note": "Phone linking on a personal gateway; hosted phones sign in through OIDC (P2-4).",
+    "added": "P2-0"
+  },
+  {
+    "id": "C1",
+    "item": "Client-side caches and outbox of a surface",
+    "sites": [
+      "crates/nessa-client-core/src/outbox/infrastructure/sqlite.rs",
+      "crates/nessa-client-core/src/read_only_sync/infrastructure/cache/records.rs"
+    ],
+    "parts": [
+      {
+        "outcome": "client"
+      }
+    ],
+    "text": "Not gateway state",
+    "note": "A surface's own local store; it reconnects to whichever replica relays to the leader.",
+    "added": "P2-0"
+  }
+]

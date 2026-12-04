@@ -1400,6 +1400,9 @@ pub enum OwnerDecisionOutcome {
     },
     /// A newer ask, `by`, took its place before anyone answered.
     Replaced { by: String, at_ms: u64 },
+    /// The person it was for could no longer use the conversation, so the
+    /// turn that asked it was stopped before they answered.
+    Withdrawn { at_ms: u64 },
 }
 
 impl OwnerDecisionOutcome {

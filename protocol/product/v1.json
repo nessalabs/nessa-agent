@@ -46,8 +46,270 @@
     "maxCopyBytes": 67108864,
     "copyChunkBytes": 32768
   },
-  "x-frameBytes": { "maxPayloadBytes": 65536 },
+  "x-frameBytes": {
+    "maxPayloadBytes": 65536
+  },
   "$defs": {
+    "SharedResourceRef": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Something a share is on: a channel (a project, with its lead, every chat in it and its issues), one conversation or one issue.",
+      "properties": {
+        "kind": {
+          "type": "string",
+          "enum": ["channel", "conversation", "issue"],
+          "description": "What kind of work it is."
+        },
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "The channel, conversation or issue id."
+        }
+      },
+      "required": ["kind", "id"]
+    },
+    "ShareSubjectRef": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Who a share reaches: one person of the organization, or one team (and everyone in it and in the teams under it).",
+      "properties": {
+        "kind": {
+          "type": "string",
+          "enum": ["person", "group"],
+          "description": "A person, or a team (group)."
+        },
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "The person's principal id or the group's id."
+        }
+      },
+      "required": ["kind", "id"]
+    },
+    "ShareAccessLevel": {
+      "type": "string",
+      "enum": ["read", "comment", "use"],
+      "description": "What the share allows. read: read it. comment: read it and leave comments. use: read, comment and drive it (start, steer and answer turns)."
+    },
+    "ShareGrantParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Share work with a person or a team, or change the access or end time of the share they already hold. Only someone in the work's owner may. A share never lets its holder share on, move, delete or change the work.",
+      "properties": {
+        "requestId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "Stable action identifier retained for retries of one logical command."
+        },
+        "resource": {
+          "$ref": "#/$defs/SharedResourceRef"
+        },
+        "subject": {
+          "$ref": "#/$defs/ShareSubjectRef"
+        },
+        "access": {
+          "$ref": "#/$defs/ShareAccessLevel"
+        },
+        "endsAtMs": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "When the share ends, in Unix milliseconds; after now. Absent for a share with no end."
+        },
+        "expectedRevision": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991,
+          "description": "The revision the caller read the share at. The change is made only while the share is still at it (share_changed otherwise)."
+        }
+      },
+      "required": ["requestId", "resource", "subject", "access"]
+    },
+    "ShareRevokeParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Stop sharing work with a person or a team. Only someone in the work's owner may; their next step is refused.",
+      "properties": {
+        "requestId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "Stable action identifier retained for retries of one logical command."
+        },
+        "resource": {
+          "$ref": "#/$defs/SharedResourceRef"
+        },
+        "subject": {
+          "$ref": "#/$defs/ShareSubjectRef"
+        },
+        "expectedRevision": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991,
+          "description": "The revision the caller read the share at."
+        }
+      },
+      "required": ["requestId", "resource", "subject"]
+    },
+    "ShareChangeResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Result of share.grant or share.revoke.",
+      "properties": {
+        "requestId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "Stable action identifier retained for retries of one logical command."
+        },
+        "applied": {
+          "type": "boolean",
+          "description": "Whether anything changed."
+        },
+        "revision": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991,
+          "description": "The share's revision once the change was made; absent after a revoke."
+        }
+      },
+      "required": ["requestId", "applied"]
+    },
+    "ShareView": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "One share, live or ended.",
+      "properties": {
+        "resource": {
+          "$ref": "#/$defs/SharedResourceRef"
+        },
+        "subject": {
+          "$ref": "#/$defs/ShareSubjectRef"
+        },
+        "access": {
+          "$ref": "#/$defs/ShareAccessLevel"
+        },
+        "endsAtMs": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "When it ends or ended; absent for no end."
+        },
+        "sharedBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "The principal who last set it."
+        },
+        "sharedAtMs": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "When it was last set."
+        },
+        "revision": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991,
+          "description": "Its revision, which share.grant and share.revoke name as expectedRevision."
+        }
+      },
+      "required": ["resource", "subject", "access", "sharedBy", "sharedAtMs", "revision"]
+    },
+    "ShareListParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "The shares on one piece of work, for someone in its owner.",
+      "properties": {
+        "resource": {
+          "$ref": "#/$defs/SharedResourceRef"
+        }
+      },
+      "required": ["resource"]
+    },
+    "ShareListResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Every share on the work, live and ended, oldest first.",
+      "properties": {
+        "shares": {
+          "type": "array",
+          "maxItems": 64,
+          "items": {
+            "$ref": "#/$defs/ShareView"
+          },
+          "description": "At most 64."
+        }
+      },
+      "required": ["shares"]
+    },
+    "ShareReceivedCursor": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Where the next page of share.received starts.",
+      "properties": {
+        "resource": {
+          "$ref": "#/$defs/SharedResourceRef"
+        },
+        "subject": {
+          "$ref": "#/$defs/ShareSubjectRef"
+        }
+      },
+      "required": ["resource", "subject"]
+    },
+    "ShareReceivedParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "What is shared with the caller or a team they are in now, a page at a time. The first page names no cursor.",
+      "properties": {
+        "cursor": {
+          "$ref": "#/$defs/ShareReceivedCursor",
+          "description": "Absent on the first page."
+        }
+      },
+      "required": []
+    },
+    "ShareReceivedResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "One page of the shares that reach the caller. A share that has ended is listed so the caller can be told it ended.",
+      "properties": {
+        "shares": {
+          "type": "array",
+          "maxItems": 32,
+          "items": {
+            "$ref": "#/$defs/ShareView"
+          },
+          "description": "At most 32."
+        },
+        "next": {
+          "$ref": "#/$defs/ShareReceivedCursor",
+          "description": "Present when there may be more."
+        }
+      },
+      "required": ["shares"]
+    },
+    "ShareErrorCode": {
+      "type": "string",
+      "enum": [
+        "invalid_request",
+        "share_not_found",
+        "share_subject_not_found",
+        "share_changed",
+        "share_capacity",
+        "share_store_unavailable"
+      ],
+      "description": "Why the gateway refused a share method; nothing changed. invalid_request: a malformed resource, subject, access or end time, or an end time not after now. share_not_found: the work does not exist or the caller is not in its owner. share_subject_not_found: no active person or live team of the organization has that id. share_changed: the share is no longer at expectedRevision. share_capacity: the work already holds 64 shares. share_store_unavailable: the shares could not be read or saved."
+    },
     "SessionChallenge": {
       "type": "object",
       "additionalProperties": false,
@@ -223,14 +485,18 @@
         },
         "grants": {
           "type": "array",
-          "items": { "$ref": "#/$defs/ProductGrant" },
+          "items": {
+            "$ref": "#/$defs/ProductGrant"
+          },
           "maxItems": 16,
           "description": "Current credential restrictions; not permanent authorization."
         },
         "methods": {
           "type": "array",
-          "items": { "type": "string" },
-          "maxItems": 211,
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 215,
           "description": "Registered product methods; permission is checked for every command."
         }
       },
@@ -391,7 +657,9 @@
         },
         "grants": {
           "type": "array",
-          "items": { "$ref": "#/$defs/ProductGrant" },
+          "items": {
+            "$ref": "#/$defs/ProductGrant"
+          },
           "maxItems": 16,
           "description": "Action/resource restrictions evaluated along with current server policy."
         }
@@ -435,7 +703,9 @@
         },
         "grants": {
           "type": "array",
-          "items": { "$ref": "#/$defs/ProductGrant" },
+          "items": {
+            "$ref": "#/$defs/ProductGrant"
+          },
           "minItems": 1,
           "maxItems": 16,
           "description": "Requested action/resource restrictions; at least one is required."
@@ -512,7 +782,9 @@
       "properties": {
         "credentials": {
           "type": "array",
-          "items": { "$ref": "#/$defs/ProductCredentialMetadata" },
+          "items": {
+            "$ref": "#/$defs/ProductCredentialMetadata"
+          },
           "maxItems": 1000,
           "description": "Non-secret credential records returned by the gateway."
         }
@@ -554,7 +826,9 @@
         "groups": {
           "type": "array",
           "maxItems": 64,
-          "items": { "$ref": "#/$defs/GroupView" },
+          "items": {
+            "$ref": "#/$defs/GroupView"
+          },
           "description": "The organization's live groups, the root group first. Deleted groups are not listed."
         }
       },
@@ -652,7 +926,9 @@
         "members": {
           "type": "array",
           "maxItems": 32,
-          "items": { "$ref": "#/$defs/GroupMemberView" },
+          "items": {
+            "$ref": "#/$defs/GroupMemberView"
+          },
           "description": "The memberships put directly in the group. A member also reaches every group above it."
         }
       },
@@ -759,7 +1035,7 @@
           "description": "The group to delete."
         }
       },
-      "description": "Delete a group and its memberships. Refused while it has child groups (group_has_children) or still owns channels, conversations or issues (group_owns_resources), and always for the root. Its id is never used again."
+      "description": "Delete a group and its memberships. Refused while it has child groups (group_has_children) or still owns channels, conversations or issues (group_owns_resources), or is shared with (group_has_shares), and always for the root. Its id is never used again."
     },
     "GroupMemberParams": {
       "type": "object",
@@ -836,6 +1112,7 @@
         "group_too_deep",
         "group_has_children",
         "group_owns_resources",
+        "group_has_shares",
         "group_self_membership",
         "group_member_not_found",
         "group_already_member",
@@ -843,7 +1120,7 @@
         "group_capacity",
         "group_store_unavailable"
       ],
-      "description": "Why the gateway refused a group method; nothing changed. invalid_request: a name or id that is not one a group holds. revision_conflict: the registry moved past the revision the change named (details: GroupRevisionConflictDetails). group_not_found: no live group has that id in the caller's organization. group_parent_not_found: the parent is not a live group of the organization. group_root_fixed: the root group is never moved or deleted. group_cycle: the new parent sits under the group. group_too_deep: a chain would hold more than 8 groups. group_has_children: the group has child groups. group_owns_resources: the group still owns channels, conversations or issues; move them first. group_self_membership: an admin never changes their own membership. group_member_not_found: no membership of the organization has that id, or it is disabled. group_already_member and group_not_member: the membership is already in, or not in, the group. group_capacity: the organization keeps 64 live groups or 512 ever made, or the group holds 32 members. group_store_unavailable: the registry could not be read or the change saved."
+      "description": "Why the gateway refused a group method; nothing changed. invalid_request: a name or id that is not one a group holds. revision_conflict: the registry moved past the revision the change named (details: GroupRevisionConflictDetails). group_not_found: no live group has that id in the caller's organization. group_parent_not_found: the parent is not a live group of the organization. group_root_fixed: the root group is never moved or deleted. group_cycle: the new parent sits under the group. group_too_deep: a chain would hold more than 8 groups. group_has_children: the group has child groups. group_owns_resources: the group still owns channels, conversations or issues; move them first. group_has_shares: a share names the group; remove those shares first. group_self_membership: an admin never changes their own membership. group_member_not_found: no membership of the organization has that id, or it is disabled. group_already_member and group_not_member: the membership is already in, or not in, the group. group_capacity: the organization keeps 64 live groups or 512 ever made, or the group holds 32 members. group_store_unavailable: the registry could not be read or the change saved."
     },
     "SessionCloseReason": {
       "type": "string",
@@ -861,19 +1138,52 @@
         "transport_interrupted"
       ],
       "x-close-policy": {
-        "authentication_failed": { "webSocketCode": 4001, "retryable": false },
-        "credential_revoked": { "webSocketCode": 4002, "retryable": false },
-        "credential_expired": { "webSocketCode": 4003, "retryable": false },
-        "authorization_lost": { "webSocketCode": 4004, "retryable": false },
-        "protocol_incompatible": { "webSocketCode": 4005, "retryable": false },
-        "handshake_timeout": { "webSocketCode": 4006, "retryable": true },
-        "temporary_unavailable": { "webSocketCode": 4010, "retryable": true },
-        "gateway_restarting": { "webSocketCode": 1012, "retryable": true },
-        "gateway_overloaded": { "webSocketCode": 1013, "retryable": true },
-        "server_shutdown": { "webSocketCode": 1000, "retryable": false },
-        "transport_interrupted": { "webSocketCode": 1006, "retryable": true }
+        "authentication_failed": {
+          "webSocketCode": 4001,
+          "retryable": false
+        },
+        "credential_revoked": {
+          "webSocketCode": 4002,
+          "retryable": false
+        },
+        "credential_expired": {
+          "webSocketCode": 4003,
+          "retryable": false
+        },
+        "authorization_lost": {
+          "webSocketCode": 4004,
+          "retryable": false
+        },
+        "protocol_incompatible": {
+          "webSocketCode": 4005,
+          "retryable": false
+        },
+        "handshake_timeout": {
+          "webSocketCode": 4006,
+          "retryable": true
+        },
+        "temporary_unavailable": {
+          "webSocketCode": 4010,
+          "retryable": true
+        },
+        "gateway_restarting": {
+          "webSocketCode": 1012,
+          "retryable": true
+        },
+        "gateway_overloaded": {
+          "webSocketCode": 1013,
+          "retryable": true
+        },
+        "server_shutdown": {
+          "webSocketCode": 1000,
+          "retryable": false
+        },
+        "transport_interrupted": {
+          "webSocketCode": 1006,
+          "retryable": true
+        }
       },
-      "description": "Product session termination reasons used to determine whether connection recovery is allowed. Revocation, expiry, authorization loss, and incompatible protocols are terminal; transient transport and gateway failures may retry."
+      "description": "Product session termination reasons used to determine whether connection recovery is allowed. Revocation, expiry, authorization loss, and incompatible protocols are terminal; transient transport and gateway failures may retry. A gateway that is draining (a deploy, or a hosted deployment handing its leadership to another replica) closes with temporary_unavailable (4010) and a retryAfterMs hint; the client reconnects to the same address, and a standby replica relays it to the leader."
     },
     "PrincipalKind": {
       "type": "string",
@@ -1006,11 +1316,21 @@
       "allOf": [
         {
           "if": {
-            "properties": { "phase": { "const": "failed" } },
+            "properties": {
+              "phase": {
+                "const": "failed"
+              }
+            },
             "required": ["phase"]
           },
-          "then": { "required": ["failure"] },
-          "else": { "not": { "required": ["failure"] } }
+          "then": {
+            "required": ["failure"]
+          },
+          "else": {
+            "not": {
+              "required": ["failure"]
+            }
+          }
         }
       ]
     },
@@ -1592,73 +1912,151 @@
       "allOf": [
         {
           "if": {
-            "properties": { "status": { "const": "renamed" } },
-            "required": ["status"]
-          },
-          "then": { "properties": { "oldPath": { "type": "string" } } },
-          "else": {
-            "if": {
-              "properties": { "status": { "const": "submodule" } },
-              "required": ["status"]
+            "properties": {
+              "status": {
+                "const": "renamed"
+              }
             },
-            "else": { "properties": { "oldPath": { "type": "null" } } }
-          }
-        },
-        {
-          "if": {
-            "properties": { "status": { "const": "added" } },
-            "required": ["status"]
-          },
-          "then": { "properties": { "oldBlob": { "type": "null" } } },
-          "else": {
-            "if": {
-              "properties": { "status": { "enum": ["modified", "deleted", "renamed"] } },
-              "required": ["status"]
-            },
-            "then": { "properties": { "oldBlob": { "type": "string" } } }
-          }
-        },
-        {
-          "if": {
-            "properties": { "status": { "const": "deleted" } },
             "required": ["status"]
           },
           "then": {
             "properties": {
-              "newBlob": { "type": "null" },
-              "largeStamp": { "type": "null" }
+              "oldPath": {
+                "type": "string"
+              }
             }
           },
           "else": {
             "if": {
-              "properties": { "status": { "const": "submodule" } },
+              "properties": {
+                "status": {
+                  "const": "submodule"
+                }
+              },
               "required": ["status"]
             },
-            "then": { "properties": { "largeStamp": { "type": "null" } } }
+            "else": {
+              "properties": {
+                "oldPath": {
+                  "type": "null"
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "status": {
+                "const": "added"
+              }
+            },
+            "required": ["status"]
+          },
+          "then": {
+            "properties": {
+              "oldBlob": {
+                "type": "null"
+              }
+            }
+          },
+          "else": {
+            "if": {
+              "properties": {
+                "status": {
+                  "enum": ["modified", "deleted", "renamed"]
+                }
+              },
+              "required": ["status"]
+            },
+            "then": {
+              "properties": {
+                "oldBlob": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "status": {
+                "const": "deleted"
+              }
+            },
+            "required": ["status"]
+          },
+          "then": {
+            "properties": {
+              "newBlob": {
+                "type": "null"
+              },
+              "largeStamp": {
+                "type": "null"
+              }
+            }
+          },
+          "else": {
+            "if": {
+              "properties": {
+                "status": {
+                  "const": "submodule"
+                }
+              },
+              "required": ["status"]
+            },
+            "then": {
+              "properties": {
+                "largeStamp": {
+                  "type": "null"
+                }
+              }
+            }
           }
         },
         {
           "oneOf": [
-            { "properties": { "largeStamp": { "type": "null" } } },
             {
               "properties": {
-                "largeStamp": { "type": "string" },
-                "newBlob": { "type": "null" },
-                "status": { "enum": ["added", "modified"] }
+                "largeStamp": {
+                  "type": "null"
+                }
+              }
+            },
+            {
+              "properties": {
+                "largeStamp": {
+                  "type": "string"
+                },
+                "newBlob": {
+                  "type": "null"
+                },
+                "status": {
+                  "enum": ["added", "modified"]
+                }
               }
             }
           ]
         },
         {
           "if": {
-            "properties": { "status": { "enum": ["added", "modified", "renamed"] } },
+            "properties": {
+              "status": {
+                "enum": ["added", "modified", "renamed"]
+              }
+            },
             "required": ["status"]
           },
           "then": {
             "not": {
               "properties": {
-                "newBlob": { "type": "null" },
-                "largeStamp": { "type": "null" }
+                "newBlob": {
+                  "type": "null"
+                },
+                "largeStamp": {
+                  "type": "null"
+                }
               }
             }
           }
@@ -1670,9 +2068,21 @@
       "additionalProperties": false,
       "description": "Sums over every listed file of the listing, not only this page.",
       "properties": {
-        "files": { "type": "integer", "minimum": 0, "description": "Files listed." },
-        "additions": { "type": "integer", "minimum": 0, "description": "Lines added." },
-        "deletions": { "type": "integer", "minimum": 0, "description": "Lines removed." }
+        "files": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Files listed."
+        },
+        "additions": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Lines added."
+        },
+        "deletions": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Lines removed."
+        }
       },
       "required": ["files", "additions", "deletions"]
     },
@@ -1703,7 +2113,9 @@
         },
         "files": {
           "type": "array",
-          "items": { "$ref": "#/$defs/ChangedFile" },
+          "items": {
+            "$ref": "#/$defs/ChangedFile"
+          },
           "maxItems": 256,
           "description": "This page's rows, in path order: at most 256, and a whole listing holds at most 2,000 files, of them at most 500 untracked. Present exactly when ready."
         },
@@ -1732,7 +2144,11 @@
       "allOf": [
         {
           "if": {
-            "properties": { "state": { "const": "ready" } },
+            "properties": {
+              "state": {
+                "const": "ready"
+              }
+            },
             "required": ["state"]
           },
           "then": {
@@ -1749,14 +2165,30 @@
           "else": {
             "not": {
               "anyOf": [
-                { "required": ["version"] },
-                { "required": ["root"] },
-                { "required": ["repository"] },
-                { "required": ["files"] },
-                { "required": ["offset"] },
-                { "required": ["next"] },
-                { "required": ["totals"] },
-                { "required": ["truncated"] }
+                {
+                  "required": ["version"]
+                },
+                {
+                  "required": ["root"]
+                },
+                {
+                  "required": ["repository"]
+                },
+                {
+                  "required": ["files"]
+                },
+                {
+                  "required": ["offset"]
+                },
+                {
+                  "required": ["next"]
+                },
+                {
+                  "required": ["totals"]
+                },
+                {
+                  "required": ["truncated"]
+                }
               ]
             }
           }
@@ -1866,27 +2298,53 @@
       "allOf": [
         {
           "if": {
-            "properties": { "state": { "const": "ready" } },
+            "properties": {
+              "state": {
+                "const": "ready"
+              }
+            },
             "required": ["state"]
           },
-          "then": { "required": ["size", "offset", "data"] },
+          "then": {
+            "required": ["size", "offset", "data"]
+          },
           "else": {
             "not": {
               "anyOf": [
-                { "required": ["size"] },
-                { "required": ["offset"] },
-                { "required": ["data"] }
+                {
+                  "required": ["size"]
+                },
+                {
+                  "required": ["offset"]
+                },
+                {
+                  "required": ["data"]
+                }
               ]
             }
           }
         },
         {
           "if": {
-            "properties": { "state": { "const": "tooLarge" } },
+            "properties": {
+              "state": {
+                "const": "tooLarge"
+              }
+            },
             "required": ["state"]
           },
-          "then": { "required": ["limit"] },
-          "else": { "not": { "anyOf": [{ "required": ["limit"] }] } }
+          "then": {
+            "required": ["limit"]
+          },
+          "else": {
+            "not": {
+              "anyOf": [
+                {
+                  "required": ["limit"]
+                }
+              ]
+            }
+          }
         }
       ]
     },
@@ -1895,7 +2353,11 @@
       "additionalProperties": false,
       "description": "A range of lines, 1-based and inclusive.",
       "properties": {
-        "start": { "type": "integer", "minimum": 1, "description": "First line." },
+        "start": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "First line."
+        },
         "end": {
           "type": "integer",
           "minimum": 1,
@@ -1974,7 +2436,10 @@
           "x-utf8MaxBytes": 120,
           "description": "What is sent."
         },
-        "reply": { "type": "boolean", "description": "Drawn as a reply. Absent: false." }
+        "reply": {
+          "type": "boolean",
+          "description": "Drawn as a reply. Absent: false."
+        }
       },
       "required": ["from", "to", "label"]
     },
@@ -1985,14 +2450,18 @@
       "properties": {
         "actors": {
           "type": "array",
-          "items": { "$ref": "#/$defs/SequenceActor" },
+          "items": {
+            "$ref": "#/$defs/SequenceActor"
+          },
           "maxItems": 8,
           "description": "Participants, left to right.",
           "minItems": 1
         },
         "steps": {
           "type": "array",
-          "items": { "$ref": "#/$defs/SequenceStep" },
+          "items": {
+            "$ref": "#/$defs/SequenceStep"
+          },
           "maxItems": 14,
           "description": "Messages, top to bottom. Each names declared actors.",
           "minItems": 1
@@ -2025,10 +2494,24 @@
       "allOf": [
         {
           "oneOf": [
-            { "required": ["before", "after"], "not": { "required": ["unchanged"] } },
+            {
+              "required": ["before", "after"],
+              "not": {
+                "required": ["unchanged"]
+              }
+            },
             {
               "required": ["unchanged"],
-              "not": { "anyOf": [{ "required": ["before"] }, { "required": ["after"] }] }
+              "not": {
+                "anyOf": [
+                  {
+                    "required": ["before"]
+                  },
+                  {
+                    "required": ["after"]
+                  }
+                ]
+              }
             }
           ]
         }
@@ -2093,7 +2576,9 @@
         },
         "files": {
           "type": "array",
-          "items": { "$ref": "#/$defs/FileRef" },
+          "items": {
+            "$ref": "#/$defs/FileRef"
+          },
           "maxItems": 2000,
           "description": "The files of this part, in reading order.",
           "minItems": 1
@@ -2115,7 +2600,9 @@
         },
         "files": {
           "type": "array",
-          "items": { "$ref": "#/$defs/FileRef" },
+          "items": {
+            "$ref": "#/$defs/FileRef"
+          },
           "maxItems": 2000,
           "description": "The files.",
           "minItems": 1
@@ -2152,7 +2639,9 @@
         },
         "groups": {
           "type": "array",
-          "items": { "$ref": "#/$defs/ChangeSmallerGroup" },
+          "items": {
+            "$ref": "#/$defs/ChangeSmallerGroup"
+          },
           "maxItems": 16,
           "description": "Groups, in order. At least one unless rest is present.",
           "minItems": 0
@@ -2165,8 +2654,18 @@
       "required": ["summary", "groups"],
       "allOf": [
         {
-          "if": { "not": { "required": ["rest"] } },
-          "then": { "properties": { "groups": { "minItems": 1 } } }
+          "if": {
+            "not": {
+              "required": ["rest"]
+            }
+          },
+          "then": {
+            "properties": {
+              "groups": {
+                "minItems": 1
+              }
+            }
+          }
         }
       ]
     },
@@ -2181,7 +2680,9 @@
         },
         "parts": {
           "type": "array",
-          "items": { "$ref": "#/$defs/GuidePart" },
+          "items": {
+            "$ref": "#/$defs/GuidePart"
+          },
           "maxItems": 64,
           "description": "The core parts, in reading order. The gateway's check (guide_parts_out_of_range) owns the 1 to 6 rule; 64 only bounds the payload."
         },
@@ -2219,7 +2720,10 @@
           "x-utf8MaxBytes": 4096,
           "description": "Absolute path of the repository's top folder, as changes.read names it. A reader applies the guide only to the listing of this root."
         },
-        "guide": { "$ref": "#/$defs/ChangeGuide", "description": "The guide." },
+        "guide": {
+          "$ref": "#/$defs/ChangeGuide",
+          "description": "The guide."
+        },
         "version": {
           "$ref": "#/$defs/ChangesVersion",
           "description": "The listing it was written for."
@@ -2229,9 +2733,20 @@
       "allOf": [
         {
           "oneOf": [
-            { "required": ["root", "guide", "version"] },
             {
-              "not": { "anyOf": [{ "required": ["guide"] }, { "required": ["version"] }] }
+              "required": ["root", "guide", "version"]
+            },
+            {
+              "not": {
+                "anyOf": [
+                  {
+                    "required": ["guide"]
+                  },
+                  {
+                    "required": ["version"]
+                  }
+                ]
+              }
             }
           ]
         }
@@ -2254,7 +2769,10 @@
           "$ref": "#/$defs/ChangesVersion",
           "description": "The listing it was written for; must be the current one."
         },
-        "guide": { "$ref": "#/$defs/ChangeGuide", "description": "The guide." }
+        "guide": {
+          "$ref": "#/$defs/ChangeGuide",
+          "description": "The guide."
+        }
       },
       "required": ["conversationId", "version", "guide"]
     },
@@ -2475,19 +2993,25 @@
           "type": "array",
           "maxItems": 10,
           "x-maxTotalBytes": 10485760,
-          "items": { "$ref": "#/$defs/ImageAttachment" },
+          "items": {
+            "$ref": "#/$defs/ImageAttachment"
+          },
           "description": "Images the user sent with this turn, in attachment order."
         },
         "uploads": {
           "type": "array",
           "maxItems": 10,
-          "items": { "$ref": "#/$defs/UploadedFileAttachment" },
+          "items": {
+            "$ref": "#/$defs/UploadedFileAttachment"
+          },
           "description": "Original stored file inputs, in order; at most 64 MiB together. Omitted means none."
         },
         "files": {
           "type": "array",
           "maxItems": 10,
-          "items": { "$ref": "#/$defs/LinkedFile" },
+          "items": {
+            "$ref": "#/$defs/LinkedFile"
+          },
           "description": "Files the user pointed this turn at, in attachment order. No bytes were ever carried for them."
         },
         "app": {
@@ -2531,7 +3055,9 @@
         "parts": {
           "type": "array",
           "maxItems": 4096,
-          "items": { "$ref": "#/$defs/ConversationPart" },
+          "items": {
+            "$ref": "#/$defs/ConversationPart"
+          },
           "description": "Provider observations in execution order; offsets address the retained SDK event sequence."
         },
         "steeringOffset": {
@@ -2570,19 +3096,25 @@
           "type": "array",
           "maxItems": 10,
           "x-maxTotalBytes": 10485760,
-          "items": { "$ref": "#/$defs/ImageAttachment" },
+          "items": {
+            "$ref": "#/$defs/ImageAttachment"
+          },
           "description": "Images waiting with this input, in attachment order."
         },
         "uploads": {
           "type": "array",
           "maxItems": 10,
-          "items": { "$ref": "#/$defs/UploadedFileAttachment" },
+          "items": {
+            "$ref": "#/$defs/UploadedFileAttachment"
+          },
           "description": "Original stored file inputs, in order; at most 64 MiB together. Omitted means none."
         },
         "files": {
           "type": "array",
           "maxItems": 10,
-          "items": { "$ref": "#/$defs/LinkedFile" },
+          "items": {
+            "$ref": "#/$defs/LinkedFile"
+          },
           "description": "Files the waiting input points at, in attachment order."
         },
         "app": {
@@ -2727,10 +3259,20 @@
       "allOf": [
         {
           "if": {
-            "properties": { "effect": { "const": "allow" } },
+            "properties": {
+              "effect": {
+                "const": "allow"
+              }
+            },
             "required": ["effect"]
           },
-          "then": { "properties": { "stopsTurn": { "const": false } } }
+          "then": {
+            "properties": {
+              "stopsTurn": {
+                "const": false
+              }
+            }
+          }
         }
       ]
     },
@@ -2776,7 +3318,9 @@
         },
         "options": {
           "type": "array",
-          "items": { "$ref": "#/$defs/ConversationPermissionOption" },
+          "items": {
+            "$ref": "#/$defs/ConversationPermissionOption"
+          },
           "maxItems": 64,
           "description": "Complete offered choices; never silently shortened.",
           "minItems": 1
@@ -2965,7 +3509,9 @@
         "changes": {
           "type": "array",
           "maxItems": 16,
-          "items": { "$ref": "#/$defs/ConversationToolChange" },
+          "items": {
+            "$ref": "#/$defs/ConversationToolChange"
+          },
           "description": "The files the call changed, as the agent reported them and in its order, at most 16. The same changes are written into details as text; these are for a reader that draws them, and the first a view gives up for room, before any turn. Absent when the call reported none."
         },
         "changesCut": {
@@ -3062,7 +3608,9 @@
           "type": "array",
           "minItems": 1,
           "maxItems": 8,
-          "items": { "$ref": "#/$defs/ConversationSetupStep" },
+          "items": {
+            "$ref": "#/$defs/ConversationSetupStep"
+          },
           "description": "The steps in the order they began. Only the last can still be under way."
         }
       },
@@ -3120,25 +3668,33 @@
         },
         "messages": {
           "type": "array",
-          "items": { "$ref": "#/$defs/ConversationMessage" },
+          "items": {
+            "$ref": "#/$defs/ConversationMessage"
+          },
           "maxItems": 128,
           "description": "Recent turns with current streamed output."
         },
         "pending": {
           "type": "array",
-          "items": { "$ref": "#/$defs/ConversationPending" },
+          "items": {
+            "$ref": "#/$defs/ConversationPending"
+          },
           "maxItems": 128,
           "description": "Current removable queue entries."
         },
         "permissions": {
           "type": "array",
-          "items": { "$ref": "#/$defs/ConversationReviewEntry" },
+          "items": {
+            "$ref": "#/$defs/ConversationReviewEntry"
+          },
           "maxItems": 144,
           "description": "Every review waiting on a person now, oldest first: the agent's (the SDK holds at most MAX_OPEN_REVIEWS open) and then the MCP Apps'. Each entry is small and of fixed size, and a bounded view gives up everything else before any of them, so none is ever left out."
         },
         "tools": {
           "type": "array",
-          "items": { "$ref": "#/$defs/ConversationTool" },
+          "items": {
+            "$ref": "#/$defs/ConversationTool"
+          },
           "maxItems": 128,
           "description": "Recent tool states."
         },
@@ -3192,7 +3748,9 @@
         "setup": {
           "type": "array",
           "maxItems": 2,
-          "items": { "$ref": "#/$defs/ConversationSetup" },
+          "items": {
+            "$ref": "#/$defs/ConversationSetup"
+          },
           "description": "Getting a cloud machine ready for this conversation's agent, as this gateway saw it since it started, oldest first: the opening under way, if any, and the last one that finished. Held in memory only, so absent after a restart and for a conversation that runs on no cloud machine."
         },
         "lease": {
@@ -3201,7 +3759,9 @@
         },
         "artifacts": {
           "type": "array",
-          "items": { "$ref": "#/$defs/ConversationArtifact" },
+          "items": {
+            "$ref": "#/$defs/ConversationArtifact"
+          },
           "maxItems": 64,
           "description": "Files its agent published under a lease that the conversation held when it recorded them, the newest 64 in the order they were recorded; empty before any was. A record is history and stays when the hold is let go, as closing the conversation does; whether the bytes are still held is asked when they are fetched. An older one is left out of the list, not out of the conversation, and the list may give up its oldest entries to bound the response."
         },
@@ -3213,19 +3773,25 @@
         },
         "notes": {
           "type": "array",
-          "items": { "$ref": "#/$defs/ConversationNote" },
+          "items": {
+            "$ref": "#/$defs/ConversationNote"
+          },
           "maxItems": 64,
           "description": "Notes left in the conversation (conversation.message), the newest 64 in the order they were left; empty before any was. An older one is left out of the list, not out of the conversation, and the list may give up its oldest entries to bound the response."
         },
         "handoffs": {
           "type": "array",
-          "items": { "$ref": "#/$defs/ConversationHandoff" },
+          "items": {
+            "$ref": "#/$defs/ConversationHandoff"
+          },
           "maxItems": 256,
           "description": "Switches to another agent or model, and the fork the conversation began as, in the order they were recorded; empty before any."
         },
         "unreadable": {
           "type": "array",
-          "items": { "$ref": "#/$defs/ConversationUnreadable" },
+          "items": {
+            "$ref": "#/$defs/ConversationUnreadable"
+          },
           "maxItems": 32,
           "description": "Records this read could not apply, oldest first, at most 32. Empty when every record could be read. A chat with no turns may still list these. Each is one line in the transcript. The line is where a future report action attaches; this view carries no report control."
         },
@@ -3243,7 +3809,9 @@
         "questions": {
           "type": "array",
           "maxItems": 8,
-          "items": { "$ref": "#/$defs/ConversationQuestionEntry" },
+          "items": {
+            "$ref": "#/$defs/ConversationQuestionEntry"
+          },
           "description": "Every question the agent is waiting on now, oldest first (the SDK holds at most MAX_OPEN_QUESTIONS open). Each entry is small and of fixed size, and a bounded view gives up everything else before any of them, so none is ever left out."
         },
         "approvalMode": {
@@ -3252,7 +3820,9 @@
         },
         "approvalModes": {
           "type": "array",
-          "items": { "$ref": "#/$defs/ApprovalModeChoice" },
+          "items": {
+            "$ref": "#/$defs/ApprovalModeChoice"
+          },
           "maxItems": 3,
           "description": "Presets supported by this model."
         },
@@ -3437,7 +4007,11 @@
           "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
           "description": "Canonical lowercase hyphenated UUID identifying the conversation within the authenticated organization."
         },
-        "executionId": { "type": ["string", "null"], "minLength": 1, "maxLength": 256 }
+        "executionId": {
+          "type": ["string", "null"],
+          "minLength": 1,
+          "maxLength": 256
+        }
       },
       "required": ["conversationId", "executionId"]
     },
@@ -3517,19 +4091,25 @@
         },
         "messages": {
           "type": "array",
-          "items": { "$ref": "#/$defs/ConversationMessage" },
+          "items": {
+            "$ref": "#/$defs/ConversationMessage"
+          },
           "maxItems": 128,
           "description": "The turns before the point, oldest first; the first may start partway (startsAt) and the last may end partway, where the point falls."
         },
         "tools": {
           "type": "array",
-          "items": { "$ref": "#/$defs/ConversationTool" },
+          "items": {
+            "$ref": "#/$defs/ConversationTool"
+          },
           "maxItems": 128,
           "description": "The calls the messages made."
         },
         "handoffs": {
           "type": "array",
-          "items": { "$ref": "#/$defs/ConversationHandoff" },
+          "items": {
+            "$ref": "#/$defs/ConversationHandoff"
+          },
           "maxItems": 256,
           "description": "The fork the conversation began as, with its copied turns, on the page that reaches the start; empty otherwise."
         },
@@ -3594,7 +4174,9 @@
           "type": "array",
           "minItems": 2,
           "maxItems": 4,
-          "items": { "$ref": "#/$defs/OwnerAskChoice" },
+          "items": {
+            "$ref": "#/$defs/OwnerAskChoice"
+          },
           "description": "The choices, in the order the agent gave them; labels differ."
         },
         "recommended": {
@@ -3768,17 +4350,17 @@
     },
     "OwnerDecisionState": {
       "type": "string",
-      "enum": ["decided", "replaced"],
-      "description": "How an ask stopped waiting: decided by the owner's message, or replaced by a newer ask before anyone answered."
+      "enum": ["decided", "replaced", "withdrawn"],
+      "description": "How an ask stopped waiting: decided by the owner's message, replaced by a newer ask before anyone answered, or withdrawn because the person it was for could no longer use the conversation."
     },
     "OwnerDecisionOutcome": {
       "type": "object",
       "additionalProperties": false,
-      "description": "How an ask stopped waiting. A decided one carries the owner's message as text, and choice when that message names one; a replaced one carries by.",
+      "description": "How an ask stopped waiting. A decided one carries the owner's message as text, and choice when that message names one; a replaced one carries by; a withdrawn one carries neither.",
       "properties": {
         "state": {
           "$ref": "#/$defs/OwnerDecisionState",
-          "description": "Decided or replaced."
+          "description": "Decided, replaced or withdrawn."
         },
         "text": {
           "type": "string",
@@ -3909,7 +4491,9 @@
         "questions": {
           "type": "array",
           "maxItems": 16,
-          "items": { "$ref": "#/$defs/ConversationQuestionEntry" },
+          "items": {
+            "$ref": "#/$defs/ConversationQuestionEntry"
+          },
           "description": "The questions the conversation's live agent waits on its owner to answer, oldest first: the same entries its view lists. Read what each asks with conversation.questionReview. Absent or empty while the conversation is not open on this gateway, and for a reader who is not its owner."
         }
       },
@@ -3929,7 +4513,9 @@
       "properties": {
         "conversations": {
           "type": "array",
-          "items": { "$ref": "#/$defs/ConversationSummary" },
+          "items": {
+            "$ref": "#/$defs/ConversationSummary"
+          },
           "maxItems": 500,
           "description": "The caller's conversations, most recently updated first. Ownership is applied before the bound, so another principal's conversations never take a place in it."
         },
@@ -4021,7 +4607,9 @@
       "properties": {
         "conversations": {
           "type": "array",
-          "items": { "$ref": "#/$defs/ConversationSummary" },
+          "items": {
+            "$ref": "#/$defs/ConversationSummary"
+          },
           "x-core-max-items-bound": "catalogue_max_entries",
           "maxItems": 256,
           "description": "Summaries from this catalogue page whose archived flag is the one asked for, creation order. At most one catalogue page. Deleted rows, rows with no summary, and the other archived flag are left out of this array and still advance the cursor. Ownership is applied before the page is returned."
@@ -4075,19 +4663,25 @@
           "type": "array",
           "maxItems": 10,
           "x-maxTotalBytes": 10485760,
-          "items": { "$ref": "#/$defs/ImageAttachment" },
+          "items": {
+            "$ref": "#/$defs/ImageAttachment"
+          },
           "description": "Images already uploaded into this conversation, in attachment order; at most 10 MiB in total. Empty for a message of text alone."
         },
         "uploads": {
           "type": "array",
           "maxItems": 10,
-          "items": { "$ref": "#/$defs/UploadedFileAttachment" },
+          "items": {
+            "$ref": "#/$defs/UploadedFileAttachment"
+          },
           "description": "Original stored file inputs, in order; at most 64 MiB together. Omitted means none."
         },
         "files": {
           "type": "array",
           "maxItems": 10,
-          "items": { "$ref": "#/$defs/LinkedFile" },
+          "items": {
+            "$ref": "#/$defs/LinkedFile"
+          },
           "description": "Files on this machine the message points the agent at, in attachment order. Nothing is uploaded for them and nothing is read here. Empty for a message that points at none."
         },
         "spoken": {
@@ -4249,19 +4843,25 @@
           "type": "array",
           "maxItems": 10,
           "x-maxTotalBytes": 10485760,
-          "items": { "$ref": "#/$defs/ImageAttachment" },
+          "items": {
+            "$ref": "#/$defs/ImageAttachment"
+          },
           "description": "Original submit or steer images, in attachment order. Omitted means an empty list, the same fingerprint as a send that carried none."
         },
         "uploads": {
           "type": "array",
           "maxItems": 10,
-          "items": { "$ref": "#/$defs/UploadedFileAttachment" },
+          "items": {
+            "$ref": "#/$defs/UploadedFileAttachment"
+          },
           "description": "Original stored file inputs, in order; at most 64 MiB together. Omitted means none."
         },
         "files": {
           "type": "array",
           "maxItems": 10,
-          "items": { "$ref": "#/$defs/LinkedFile" },
+          "items": {
+            "$ref": "#/$defs/LinkedFile"
+          },
           "description": "Original submit or steer file paths, in attachment order. Omitted means an empty list, the same fingerprint as a send that carried none."
         },
         "agent": {
@@ -4733,7 +5333,9 @@
         "decisions": {
           "type": "array",
           "maxItems": 100,
-          "items": { "$ref": "#/$defs/OwnerDecision" },
+          "items": {
+            "$ref": "#/$defs/OwnerDecision"
+          },
           "description": "Newest first, by when each was asked."
         }
       },
@@ -4835,7 +5437,9 @@
           "minItems": 1,
           "maxItems": 3,
           "uniqueItems": true,
-          "items": { "$ref": "#/$defs/ConversationCapability" },
+          "items": {
+            "$ref": "#/$defs/ConversationCapability"
+          },
           "description": "The capabilities to grant, in any order. read; or read and comment; or read, comment and drive."
         },
         "policy": {
@@ -4946,7 +5550,9 @@
           "minItems": 1,
           "maxItems": 3,
           "uniqueItems": true,
-          "items": { "$ref": "#/$defs/ConversationCapability" },
+          "items": {
+            "$ref": "#/$defs/ConversationCapability"
+          },
           "description": "What the grant allows: read; or read and comment; or read, comment and drive."
         },
         "policy": {
@@ -4976,7 +5582,9 @@
       "properties": {
         "items": {
           "type": "array",
-          "items": { "$ref": "#/$defs/ConversationShare" },
+          "items": {
+            "$ref": "#/$defs/ConversationShare"
+          },
           "maxItems": 8,
           "description": "This page's grants, oldest first, at most the page size asked for. A conversation's grants may take more than one page."
         },
@@ -5228,7 +5836,10 @@
           "maximum": 4294967295,
           "description": "Catalog context-window ceiling."
         },
-        "reasoning": { "type": "boolean", "description": "Catalog reasoning capability." }
+        "reasoning": {
+          "type": "boolean",
+          "description": "Catalog reasoning capability."
+        }
       },
       "required": [
         "model",
@@ -5460,7 +6071,10 @@
           "x-utf8MaxBytes": 256,
           "description": "Stable action identifier retained for retries of one logical command."
         },
-        "app": { "$ref": "#/$defs/McpAppReference", "description": "The app giving it." },
+        "app": {
+          "$ref": "#/$defs/McpAppReference",
+          "description": "The app giving it."
+        },
         "server": {
           "type": "string",
           "minLength": 1,
@@ -5502,7 +6116,10 @@
           "x-utf8MaxBytes": 256,
           "description": "Stable action identifier retained for retries of one logical command."
         },
-        "app": { "$ref": "#/$defs/McpAppReference", "description": "The app asking." },
+        "app": {
+          "$ref": "#/$defs/McpAppReference",
+          "description": "The app asking."
+        },
         "server": {
           "type": "string",
           "minLength": 1,
@@ -5560,7 +6177,10 @@
           "x-utf8MaxBytes": 256,
           "description": "Stable action identifier retained for retries of one logical command."
         },
-        "app": { "$ref": "#/$defs/McpAppReference", "description": "The app asking." },
+        "app": {
+          "$ref": "#/$defs/McpAppReference",
+          "description": "The app asking."
+        },
         "server": {
           "type": "string",
           "minLength": 1,
@@ -5635,9 +6255,18 @@
       "additionalProperties": false,
       "description": "What the app asked of the host (_meta.ui.permissions). Each is true only when asked for as {} or true; nothing else is ever granted.",
       "properties": {
-        "camera": { "type": "boolean", "description": "Asked for camera." },
-        "microphone": { "type": "boolean", "description": "Asked for microphone." },
-        "geolocation": { "type": "boolean", "description": "Asked for geolocation." },
+        "camera": {
+          "type": "boolean",
+          "description": "Asked for camera."
+        },
+        "microphone": {
+          "type": "boolean",
+          "description": "Asked for microphone."
+        },
+        "geolocation": {
+          "type": "boolean",
+          "description": "Asked for geolocation."
+        },
         "clipboardWrite": {
           "type": "boolean",
           "description": "Asked for clipboardWrite."
@@ -5762,12 +6391,16 @@
         },
         "args": {
           "type": "array",
-          "items": { "type": "string" },
+          "items": {
+            "type": "string"
+          },
           "description": "The arguments it is started with, in order."
         },
         "envNames": {
           "type": "array",
-          "items": { "type": "string" },
+          "items": {
+            "type": "string"
+          },
           "description": "The names of the variables it is given over the gateway's own, sorted by name. Never their values."
         },
         "enabled": {
@@ -5865,7 +6498,10 @@
           "type": "string",
           "description": "The revision the caller last listed."
         },
-        "id": { "type": "string", "description": "The remote server's durable id." }
+        "id": {
+          "type": "string",
+          "description": "The remote server's durable id."
+        }
       },
       "required": ["revision", "id"]
     },
@@ -5955,7 +6591,9 @@
           "x-utf8MaxBytes": 256,
           "description": "Stable action identifier retained for retries of one logical command."
         },
-        "applied": { "type": "boolean" }
+        "applied": {
+          "type": "boolean"
+        }
       },
       "required": ["requestId", "applied"]
     },
@@ -5994,7 +6632,9 @@
         "assets": {
           "type": "array",
           "maxItems": 8,
-          "items": { "$ref": "#/$defs/AppPackageAsset" },
+          "items": {
+            "$ref": "#/$defs/AppPackageAsset"
+          },
           "description": "Every file the manifest declares, each once."
         }
       },
@@ -6042,7 +6682,9 @@
         },
         "requestedCapabilities": {
           "type": "array",
-          "items": { "$ref": "#/$defs/AppCapability" },
+          "items": {
+            "$ref": "#/$defs/AppCapability"
+          },
           "maxItems": 6,
           "uniqueItems": true,
           "description": "What the app asks to do in Nessa, in a fixed order. Empty for an app that asks for nothing. Installing the app approves exactly these: apps.issueCredential issues a credential that holds them and nothing else."
@@ -6136,9 +6778,15 @@
       "additionalProperties": false,
       "description": "A verified package and its review (apps.starter, apps.read). Exactly one of package and transfer: the package inline when it fits one socket frame, otherwise a transfer holding its JSON, read with apps.transferRead.",
       "properties": {
-        "package": { "$ref": "#/$defs/AppPackage" },
-        "transfer": { "$ref": "#/$defs/AppTransfer" },
-        "review": { "$ref": "#/$defs/AppReview" }
+        "package": {
+          "$ref": "#/$defs/AppPackage"
+        },
+        "transfer": {
+          "$ref": "#/$defs/AppTransfer"
+        },
+        "review": {
+          "$ref": "#/$defs/AppReview"
+        }
       },
       "required": ["review"]
     },
@@ -6147,7 +6795,9 @@
       "additionalProperties": false,
       "description": "Verify a package and say what it holds (apps.review). Exactly one of package, inline, and transfer, a complete transfer holding its JSON. Nothing is installed or kept.",
       "properties": {
-        "package": { "$ref": "#/$defs/AppPackage" },
+        "package": {
+          "$ref": "#/$defs/AppPackage"
+        },
         "transfer": {
           "type": "string",
           "minLength": 36,
@@ -6170,7 +6820,9 @@
           "x-utf8MaxBytes": 256,
           "description": "Stable action identifier retained for retries of one logical command."
         },
-        "package": { "$ref": "#/$defs/AppPackage" },
+        "package": {
+          "$ref": "#/$defs/AppPackage"
+        },
         "transfer": {
           "type": "string",
           "minLength": 36,
@@ -6233,7 +6885,9 @@
           "x-utf8MaxBytes": 256,
           "description": "Stable action identifier retained for retries of one logical command."
         },
-        "app": { "$ref": "#/$defs/InstalledApp" }
+        "app": {
+          "$ref": "#/$defs/InstalledApp"
+        }
       },
       "required": ["requestId", "app"]
     },
@@ -6245,7 +6899,9 @@
         "apps": {
           "type": "array",
           "maxItems": 256,
-          "items": { "$ref": "#/$defs/InstalledApp" },
+          "items": {
+            "$ref": "#/$defs/InstalledApp"
+          },
           "description": "The installed apps."
         }
       },
@@ -6377,7 +7033,9 @@
         },
         "capabilities": {
           "type": "array",
-          "items": { "$ref": "#/$defs/AppCapability" },
+          "items": {
+            "$ref": "#/$defs/AppCapability"
+          },
           "minItems": 1,
           "maxItems": 6,
           "uniqueItems": true,
@@ -6686,7 +7344,10 @@
           "type": "string",
           "description": "The revision the caller last listed."
         },
-        "id": { "type": "string", "description": "The remote server's durable id." }
+        "id": {
+          "type": "string",
+          "description": "The remote server's durable id."
+        }
       },
       "required": ["revision", "id"]
     },
@@ -6695,7 +7356,10 @@
       "additionalProperties": false,
       "description": "Result of mcpServers.revoke. settled is true only after the local drain, secret deletion, remote observation and required evidence all finished. An incomplete result stays incomplete.",
       "properties": {
-        "settled": { "type": "boolean", "description": "Whether revoke finished." },
+        "settled": {
+          "type": "boolean",
+          "description": "Whether revoke finished."
+        },
         "localDrained": {
           "type": "boolean",
           "description": "Whether local sessions of this server were closed."
@@ -6738,7 +7402,9 @@
         },
         "servers": {
           "type": "array",
-          "items": { "$ref": "#/$defs/McpServerListEntry" },
+          "items": {
+            "$ref": "#/$defs/McpServerListEntry"
+          },
           "description": "The stored servers in stored order, then the managed one."
         }
       },
@@ -6779,12 +7445,16 @@
         },
         "args": {
           "type": "array",
-          "items": { "type": "string" },
+          "items": {
+            "type": "string"
+          },
           "description": "Its arguments, in order: at most x-mcpServerRules.maxArgs, each at most x-mcpServerRules.argMaxBytes bytes. Never put credentials here; use env."
         },
         "env": {
           "type": "array",
-          "items": { "$ref": "#/$defs/McpServerEnvEntry" },
+          "items": {
+            "$ref": "#/$defs/McpServerEnvEntry"
+          },
           "description": "Every variable it is given over the gateway's own, each name once; they are stored, and listed, sorted by name whatever order they are given in. A stored variable left out is removed."
         },
         "enabled": {
@@ -6969,7 +7639,10 @@
           "x-utf8MaxBytes": 2048,
           "description": "The ui:// resource the tool declares."
         },
-        "csp": { "$ref": "#/$defs/McpUiCsp", "description": "The CSP the app asks for." },
+        "csp": {
+          "$ref": "#/$defs/McpUiCsp",
+          "description": "The CSP the app asks for."
+        },
         "permissions": {
           "$ref": "#/$defs/McpUiPermissions",
           "description": "What the app asks of the host."
@@ -6982,7 +7655,10 @@
       "additionalProperties": false,
       "description": "One tool a server lists, as mcpServers.inspect reports it.",
       "properties": {
-        "name": { "type": "string", "description": "The tool's name on the server." },
+        "name": {
+          "type": "string",
+          "description": "The tool's name on the server."
+        },
         "readOnlyHint": {
           "type": "boolean",
           "description": "annotations.readOnlyHint, when the server gives it as a boolean."
@@ -7013,7 +7689,9 @@
         },
         "tools": {
           "type": "array",
-          "items": { "$ref": "#/$defs/McpInspectedTool" },
+          "items": {
+            "$ref": "#/$defs/McpInspectedTool"
+          },
           "description": "The tools, in the server's order."
         }
       },
@@ -7193,7 +7871,9 @@
         "options": {
           "type": "array",
           "maxItems": 32,
-          "items": { "$ref": "#/$defs/ConversationAnswerOption" },
+          "items": {
+            "$ref": "#/$defs/ConversationAnswerOption"
+          },
           "description": "What may be chosen, in the order the agent offered it."
         }
       },
@@ -7235,7 +7915,9 @@
         "questions": {
           "type": "array",
           "maxItems": 16,
-          "items": { "$ref": "#/$defs/ConversationAsked" },
+          "items": {
+            "$ref": "#/$defs/ConversationAsked"
+          },
           "description": "What is being asked, in the order the agent asked it."
         }
       },
@@ -7316,7 +7998,9 @@
         "choices": {
           "type": ["array", "null"],
           "maxItems": 16,
-          "items": { "$ref": "#/$defs/ConversationQuestionChoice" },
+          "items": {
+            "$ref": "#/$defs/ConversationQuestionChoice"
+          },
           "description": "What was chosen. Null declines the question, which is an answer the agent is told."
         }
       },
@@ -7388,7 +8072,9 @@
         },
         "approvalModes": {
           "type": "array",
-          "items": { "$ref": "#/$defs/ApprovalModeChoice" },
+          "items": {
+            "$ref": "#/$defs/ApprovalModeChoice"
+          },
           "maxItems": 3,
           "description": "Presets verified for this model."
         }
@@ -7423,7 +8109,9 @@
         },
         "models": {
           "type": "array",
-          "items": { "$ref": "#/$defs/AgentModelOption" },
+          "items": {
+            "$ref": "#/$defs/AgentModelOption"
+          },
           "maxItems": 256,
           "description": "Models runnable by this agent."
         }
@@ -7507,7 +8195,10 @@
           "$ref": "#/$defs/NativeHooksAgent",
           "description": "The harness this command changed."
         },
-        "enabled": { "type": "boolean", "description": "The choice now in effect." }
+        "enabled": {
+          "type": "boolean",
+          "description": "The choice now in effect."
+        }
       },
       "required": ["requestId", "agent", "enabled"]
     },
@@ -7518,7 +8209,9 @@
       "properties": {
         "agents": {
           "type": "array",
-          "items": { "$ref": "#/$defs/AgentOption" },
+          "items": {
+            "$ref": "#/$defs/AgentOption"
+          },
           "maxItems": 4,
           "description": "Configured agents."
         },
@@ -7549,7 +8242,9 @@
       "type": "object",
       "additionalProperties": false,
       "properties": {
-        "subscriptionId": { "$ref": "#/$defs/ConversationSubscriptionId" },
+        "subscriptionId": {
+          "$ref": "#/$defs/ConversationSubscriptionId"
+        },
         "catalog": {
           "$ref": "#/$defs/AgentsListResult",
           "description": "The same catalog agents.list returns, read again now."
@@ -7680,7 +8375,9 @@
       "properties": {
         "agents": {
           "type": "array",
-          "items": { "$ref": "#/$defs/AgentInstallOffer" },
+          "items": {
+            "$ref": "#/$defs/AgentInstallOffer"
+          },
           "maxItems": 4,
           "description": "Supported native downloads; unsupported agents are absent."
         }
@@ -7921,7 +8618,9 @@
           "type": "array",
           "minItems": 1,
           "maxItems": 16,
-          "items": { "$ref": "#/$defs/RecordWireRecord" },
+          "items": {
+            "$ref": "#/$defs/RecordWireRecord"
+          },
           "description": "One through sixteen contiguous physical records, validated before encoding."
         }
       },
@@ -8118,7 +8817,9 @@
         },
         "entries": {
           "type": "array",
-          "items": { "$ref": "#/$defs/CatalogueDescriptor" },
+          "items": {
+            "$ref": "#/$defs/CatalogueDescriptor"
+          },
           "description": "Current descriptors returned in stable creation order.",
           "x-core-max-items-bound": "catalogue_max_entries",
           "maxItems": 256
@@ -8278,7 +8979,9 @@
         },
         "grants": {
           "type": "array",
-          "items": { "$ref": "#/$defs/ProductGrant" },
+          "items": {
+            "$ref": "#/$defs/ProductGrant"
+          },
           "minItems": 1,
           "maxItems": 16,
           "description": "Complete canonical ordered action/resource set. No singular grant alias."
@@ -8303,7 +9006,11 @@
         },
         "gatewayKey": {
           "type": "array",
-          "items": { "type": "integer", "minimum": 0, "maximum": 255 },
+          "items": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 255
+          },
           "minItems": 44,
           "maxItems": 44,
           "description": "Exact gateway TLS SPKI bytes; Auth validates its key grammar."
@@ -8322,7 +9029,11 @@
       "properties": {
         "requestId": {
           "type": "array",
-          "items": { "type": "integer", "minimum": 0, "maximum": 255 },
+          "items": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 255
+          },
           "minItems": 16,
           "maxItems": 16,
           "description": "Original allocated nonzero request UUID bytes, retained through lost replies."
@@ -8333,7 +9044,11 @@
         },
         "deviceKey": {
           "type": "array",
-          "items": { "type": "integer", "minimum": 0, "maximum": 255 },
+          "items": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 255
+          },
           "minItems": 32,
           "maxItems": 32,
           "description": "Exact permanent device public key. No private key is published.",
@@ -8353,7 +9068,11 @@
         },
         "signature": {
           "type": "array",
-          "items": { "type": "integer", "minimum": 0, "maximum": 255 },
+          "items": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 255
+          },
           "minItems": 64,
           "maxItems": 64,
           "description": "Ed25519 signature of the Auth-owned original transcript."
@@ -8368,14 +9087,22 @@
       "properties": {
         "requestId": {
           "type": "array",
-          "items": { "type": "integer", "minimum": 0, "maximum": 255 },
+          "items": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 255
+          },
           "minItems": 16,
           "maxItems": 16,
           "description": "Original request UUID bytes."
         },
         "originalDigest": {
           "type": "array",
-          "items": { "type": "integer", "minimum": 0, "maximum": 255 },
+          "items": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 255
+          },
           "minItems": 32,
           "maxItems": 32,
           "description": "SHA-256 digest computed by the cryptographic owner from the original transcript."
@@ -8394,14 +9121,22 @@
         },
         "originalDigest": {
           "type": "array",
-          "items": { "type": "integer", "minimum": 0, "maximum": 255 },
+          "items": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 255
+          },
           "minItems": 32,
           "maxItems": 32,
           "description": "Auth-computed digest of this original transcript."
         },
         "invitationId": {
           "type": "array",
-          "items": { "type": "integer", "minimum": 0, "maximum": 255 },
+          "items": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 255
+          },
           "minItems": 16,
           "maxItems": 16,
           "description": "Original invitation identity.",
@@ -8409,7 +9144,11 @@
         },
         "consentId": {
           "type": "array",
-          "items": { "type": "integer", "minimum": 0, "maximum": 255 },
+          "items": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 255
+          },
           "minItems": 16,
           "maxItems": 16,
           "description": "Original immutable consent identity.",
@@ -8499,7 +9238,11 @@
           "x-pairing-byte-array": "InvitationId",
           "description": "Random identity of the invitation, as its bytes.",
           "type": "array",
-          "items": { "type": "integer", "minimum": 0, "maximum": 255 },
+          "items": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 255
+          },
           "maxItems": 16,
           "minItems": 16
         }
@@ -8515,7 +9258,11 @@
           "x-pairing-byte-array": "InvitationId",
           "description": "Random identity of the invitation, as its bytes.",
           "type": "array",
-          "items": { "type": "integer", "minimum": 0, "maximum": 255 },
+          "items": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 255
+          },
           "maxItems": 16,
           "minItems": 16
         },
@@ -8523,7 +9270,11 @@
           "x-pairing-byte-array": "DeviceKey",
           "description": "The exact device key the owner was shown as claimed, as its bytes. Any other key is refused.",
           "type": "array",
-          "items": { "type": "integer", "minimum": 0, "maximum": 255 },
+          "items": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 255
+          },
           "maxItems": 32,
           "minItems": 32
         }
@@ -8564,7 +9315,11 @@
           "x-pairing-byte-array": "DeviceKey",
           "description": "The device key, when kind is device.",
           "type": "array",
-          "items": { "type": "integer", "minimum": 0, "maximum": 255 },
+          "items": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 255
+          },
           "maxItems": 32,
           "minItems": 32
         }
@@ -8619,7 +9374,11 @@
           "x-pairing-byte-array": "InvitationId",
           "description": "Random identity of the invitation, as its bytes.",
           "type": "array",
-          "items": { "type": "integer", "minimum": 0, "maximum": 255 },
+          "items": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 255
+          },
           "maxItems": 16,
           "minItems": 16
         },
@@ -8627,7 +9386,11 @@
           "x-pairing-byte-array": "ConsentIntentId",
           "description": "Identity of the immutable consent the invitation carries.",
           "type": "array",
-          "items": { "type": "integer", "minimum": 0, "maximum": 255 },
+          "items": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 255
+          },
           "maxItems": 16,
           "minItems": 16
         },
@@ -8664,7 +9427,11 @@
           "x-pairing-byte-array": "DeviceKey",
           "description": "The device key that claimed the invitation, once one has. Approval must name exactly this key.",
           "type": "array",
-          "items": { "type": "integer", "minimum": 0, "maximum": 255 },
+          "items": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 255
+          },
           "maxItems": 32,
           "minItems": 32
         },
@@ -8746,7 +9513,9 @@
       "properties": {
         "items": {
           "type": "array",
-          "items": { "$ref": "#/$defs/PairingOwnerStatus" },
+          "items": {
+            "$ref": "#/$defs/PairingOwnerStatus"
+          },
           "description": "The caller's unfinished enrollments, including ended ones still owed cleanup. Bounded by the registry's configured capacity rather than a wire constant."
         }
       },
@@ -8775,7 +9544,10 @@
       "additionalProperties": false,
       "description": "Result of pairing.setLinking.",
       "properties": {
-        "enabled": { "type": "boolean", "description": "The saved choice." },
+        "enabled": {
+          "type": "boolean",
+          "description": "The saved choice."
+        },
         "applies": {
           "$ref": "#/$defs/PairingLinkingApply",
           "description": "How the saved choice takes effect."
@@ -8821,8 +9593,14 @@
       "additionalProperties": false,
       "description": "Result of pairing.setTunnel.",
       "properties": {
-        "enabled": { "type": "boolean", "description": "The saved choice." },
-        "mode": { "$ref": "#/$defs/PairingTunnelMode", "description": "The saved mode." },
+        "enabled": {
+          "type": "boolean",
+          "description": "The saved choice."
+        },
+        "mode": {
+          "$ref": "#/$defs/PairingTunnelMode",
+          "description": "The saved mode."
+        },
         "applies": {
           "$ref": "#/$defs/PairingLinkingApply",
           "description": "How the saved choice takes effect."
@@ -8954,7 +9732,9 @@
         },
         "disks": {
           "type": "array",
-          "items": { "$ref": "#/$defs/DeviceDisk" },
+          "items": {
+            "$ref": "#/$defs/DeviceDisk"
+          },
           "maxItems": 16,
           "description": "Each local disk, once however many volumes share it, the root first. Absent or empty when none could be read."
         }
@@ -9049,7 +9829,9 @@
           "type": "boolean",
           "description": "True when nothing ran and admission is now closed; false when something ran, and nothing changed."
         },
-        "activity": { "$ref": "#/$defs/ServerActivityResult" }
+        "activity": {
+          "$ref": "#/$defs/ServerActivityResult"
+        }
       },
       "required": ["drained", "activity"]
     },
@@ -9175,9 +9957,19 @@
       "type": "object",
       "additionalProperties": false,
       "properties": {
-        "enabled": { "type": "boolean" },
-        "repositories": { "type": "integer", "minimum": 0, "maximum": 16 },
-        "gaps": { "type": "integer", "minimum": 0, "maximum": 16 }
+        "enabled": {
+          "type": "boolean"
+        },
+        "repositories": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 16
+        },
+        "gaps": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 16
+        }
       },
       "required": ["enabled", "repositories", "gaps"],
       "description": "Live delivery is opted in for this gateway's signed-in GitHub account. Gaps report expired catch-up history; they are not acknowledged automatically."
@@ -9186,7 +9978,9 @@
       "type": "object",
       "additionalProperties": false,
       "properties": {
-        "enabled": { "type": "boolean" },
+        "enabled": {
+          "type": "boolean"
+        },
         "acceptGaps": {
           "type": "boolean",
           "description": "Explicit acknowledgement of missing history, continue within retained events."
@@ -9285,7 +10079,9 @@
         "repositories": {
           "type": "array",
           "maxItems": 1000,
-          "items": { "$ref": "#/$defs/GithubRepository" },
+          "items": {
+            "$ref": "#/$defs/GithubRepository"
+          },
           "description": "The repositories the app is installed on for this sign-in, by name."
         },
         "complete": {
@@ -9337,7 +10133,11 @@
           "x-pairing-byte-array": "DeviceKey",
           "description": "The peer's key, as peer.list shows it.",
           "type": "array",
-          "items": { "type": "integer", "minimum": 0, "maximum": 255 },
+          "items": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 255
+          },
           "maxItems": 32,
           "minItems": 32
         }
@@ -9353,7 +10153,11 @@
           "x-pairing-byte-array": "DeviceKey",
           "description": "The peer's key, as peer.list shows it.",
           "type": "array",
-          "items": { "type": "integer", "minimum": 0, "maximum": 255 },
+          "items": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 255
+          },
           "maxItems": 32,
           "minItems": 32
         },
@@ -9376,7 +10180,11 @@
           "x-pairing-byte-array": "DeviceKey",
           "description": "The peer's key, as peer.list shows it.",
           "type": "array",
-          "items": { "type": "integer", "minimum": 0, "maximum": 255 },
+          "items": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 255
+          },
           "maxItems": 32,
           "minItems": 32
         },
@@ -9411,13 +10219,21 @@
           "x-pairing-byte-array": "DeviceKey",
           "description": "The peer the rule was stored for.",
           "type": "array",
-          "items": { "type": "integer", "minimum": 0, "maximum": 255 },
+          "items": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 255
+          },
           "maxItems": 32,
           "minItems": 32
         },
         "conversations": {
           "type": "array",
-          "items": { "type": "string", "minLength": 36, "maxLength": 36 },
+          "items": {
+            "type": "string",
+            "minLength": 36,
+            "maxLength": 36
+          },
           "minItems": 0,
           "maxItems": 256,
           "description": "The conversations the stored rule replicates, in id order."
@@ -9449,11 +10265,17 @@
           "x-pairing-byte-array": "DeviceKey",
           "description": "The peer's key: what identifies the peer, whatever address it answers at. Its TLS key is pinned to exactly this.",
           "type": "array",
-          "items": { "type": "integer", "minimum": 0, "maximum": 255 },
+          "items": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 255
+          },
           "maxItems": 32,
           "minItems": 32
         },
-        "phase": { "$ref": "#/$defs/PeerPhase" },
+        "phase": {
+          "$ref": "#/$defs/PeerPhase"
+        },
         "address": {
           "type": "string",
           "minLength": 1,
@@ -9496,7 +10318,9 @@
       "type": "object",
       "additionalProperties": false,
       "properties": {
-        "state": { "$ref": "#/$defs/PeerSyncState" },
+        "state": {
+          "$ref": "#/$defs/PeerSyncState"
+        },
         "lastSyncedAtMs": {
           "type": "integer",
           "minimum": 0,
@@ -9519,7 +10343,9 @@
       "properties": {
         "items": {
           "type": "array",
-          "items": { "$ref": "#/$defs/PeerGateway" },
+          "items": {
+            "$ref": "#/$defs/PeerGateway"
+          },
           "maxItems": 64,
           "description": "Every peer this gateway keeps, by key."
         }
@@ -9606,7 +10432,9 @@
       "type": "object",
       "additionalProperties": false,
       "properties": {
-        "subscriptionId": { "$ref": "#/$defs/ConversationSubscriptionId" }
+        "subscriptionId": {
+          "$ref": "#/$defs/ConversationSubscriptionId"
+        }
       },
       "required": ["subscriptionId"],
       "description": "The subscription is live. Its first frame follows this reply."
@@ -9615,7 +10443,9 @@
       "type": "object",
       "additionalProperties": false,
       "properties": {
-        "subscriptionId": { "$ref": "#/$defs/ConversationSubscriptionId" }
+        "subscriptionId": {
+          "$ref": "#/$defs/ConversationSubscriptionId"
+        }
       },
       "required": ["subscriptionId"],
       "description": "Stop one subscription of this connection: conversation.unsubscribe stops one made by conversation.subscribe or conversation.subscribeList, agents.unsubscribe one made by agents.subscribe, and either answers unknown_subscription for the other's. A frame already being written may arrive before the reply; none arrives after it."
@@ -9624,8 +10454,12 @@
       "type": "object",
       "additionalProperties": false,
       "properties": {
-        "subscriptionId": { "$ref": "#/$defs/ConversationSubscriptionId" },
-        "cursor": { "$ref": "#/$defs/ConversationViewCursor" },
+        "subscriptionId": {
+          "$ref": "#/$defs/ConversationSubscriptionId"
+        },
+        "cursor": {
+          "$ref": "#/$defs/ConversationViewCursor"
+        },
         "view": {
           "$ref": "#/$defs/ConversationView",
           "description": "The same bounded replacement conversation.read returns."
@@ -9638,7 +10472,9 @@
       "type": "object",
       "additionalProperties": false,
       "properties": {
-        "subscriptionId": { "$ref": "#/$defs/ConversationSubscriptionId" },
+        "subscriptionId": {
+          "$ref": "#/$defs/ConversationSubscriptionId"
+        },
         "list": {
           "$ref": "#/$defs/ConversationListResult",
           "description": "The same list conversation.list returns, cut newest first and marked incomplete when it would not fit one frame."
@@ -9656,8 +10492,12 @@
       "type": "object",
       "additionalProperties": false,
       "properties": {
-        "subscriptionId": { "$ref": "#/$defs/ConversationSubscriptionId" },
-        "reason": { "$ref": "#/$defs/ConversationSubscriptionEndReason" },
+        "subscriptionId": {
+          "$ref": "#/$defs/ConversationSubscriptionId"
+        },
+        "reason": {
+          "$ref": "#/$defs/ConversationSubscriptionEndReason"
+        },
         "code": {
           "type": "string",
           "minLength": 1,
@@ -9712,7 +10552,9 @@
       "type": "object",
       "additionalProperties": false,
       "properties": {
-        "subscriptionId": { "$ref": "#/$defs/ConversationSubscriptionId" },
+        "subscriptionId": {
+          "$ref": "#/$defs/ConversationSubscriptionId"
+        },
         "snapshotId": {
           "type": "string",
           "minLength": 1,
@@ -9732,7 +10574,9 @@
       "type": "object",
       "additionalProperties": false,
       "properties": {
-        "subscriptionId": { "$ref": "#/$defs/ConversationSubscriptionId" }
+        "subscriptionId": {
+          "$ref": "#/$defs/ConversationSubscriptionId"
+        }
       },
       "required": ["subscriptionId"],
       "description": "Stop the grant subscription on this connection. A frame already being written may arrive before the reply; none arrives after it."
@@ -9753,7 +10597,7 @@
         },
         "capabilities": {
           "type": "string",
-          "enum": ["read", "read+comment", "read+comment+drive"],
+          "enum": ["read", "comment", "use"],
           "description": "The capabilities that commit stored. Absent on a tombstone."
         },
         "policyRevision": {
@@ -9770,8 +10614,12 @@
       "type": "object",
       "additionalProperties": false,
       "properties": {
-        "subscriptionId": { "$ref": "#/$defs/ConversationSubscriptionId" },
-        "cursor": { "$ref": "#/$defs/GrantStreamCursor" },
+        "subscriptionId": {
+          "$ref": "#/$defs/ConversationSubscriptionId"
+        },
+        "cursor": {
+          "$ref": "#/$defs/GrantStreamCursor"
+        },
         "complete": {
           "type": "boolean",
           "description": "False when this frame is a prefix cut on a grant boundary. It does not advance after."
@@ -9789,7 +10637,9 @@
         },
         "grants": {
           "type": "array",
-          "items": { "$ref": "#/$defs/GrantFrameEntry" },
+          "items": {
+            "$ref": "#/$defs/GrantFrameEntry"
+          },
           "description": "The commits in this frame, in log order. A complete snapshot's pages together are the set."
         }
       },
@@ -9844,7 +10694,9 @@
         },
         "steps": {
           "type": "array",
-          "items": { "$ref": "#/$defs/ConversationPlanStep" },
+          "items": {
+            "$ref": "#/$defs/ConversationPlanStep"
+          },
           "minItems": 1,
           "maxItems": 64,
           "description": "The plan's steps, in order."
@@ -10038,7 +10890,9 @@
         },
         "turns": {
           "type": "array",
-          "items": { "$ref": "#/$defs/ConversationCarriedTurn" },
+          "items": {
+            "$ref": "#/$defs/ConversationCarriedTurn"
+          },
           "maxItems": 256,
           "description": "A fork's copied turns, oldest first, shown before everything the conversation said itself. Absent for a switch, and when the view left them all out."
         },
@@ -10078,7 +10932,9 @@
       "additionalProperties": false,
       "description": "One turn a fork copied, as the new conversation's agent was given it: what was said, and the agent's final reply. Text only.",
       "properties": {
-        "agent": { "$ref": "#/$defs/ConversationAgentSource" },
+        "agent": {
+          "$ref": "#/$defs/ConversationAgentSource"
+        },
         "said": {
           "type": "string",
           "minLength": 1,
@@ -10321,7 +11177,9 @@
         "rules": {
           "type": "array",
           "maxItems": 256,
-          "items": { "$ref": "#/$defs/PermissionRule" },
+          "items": {
+            "$ref": "#/$defs/PermissionRule"
+          },
           "description": "Rules the owner can revoke."
         }
       },
@@ -10419,7 +11277,9 @@
         "reviews": {
           "type": "array",
           "maxItems": 128,
-          "items": { "$ref": "#/$defs/PermissionReviewNotice" },
+          "items": {
+            "$ref": "#/$defs/PermissionReviewNotice"
+          },
           "description": "Waiting reviews, oldest first, at most 128."
         }
       },
@@ -10501,71 +11361,167 @@
       "description": "Metadata projected from one complete committed semantic fact. No prompt, thinking, tool arguments or results are included.",
       "allOf": [
         {
-          "if": { "properties": { "kind": { "const": "turn.accepted" } } },
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "turn.accepted"
+              }
+            }
+          },
           "then": {
             "required": ["executionId", "status"],
-            "properties": { "status": { "const": "accepted" } },
+            "properties": {
+              "status": {
+                "const": "accepted"
+              }
+            },
             "not": {
               "anyOf": [
-                { "required": ["toolId"] },
-                { "required": ["name"] },
-                { "required": ["outcome"] }
+                {
+                  "required": ["toolId"]
+                },
+                {
+                  "required": ["name"]
+                },
+                {
+                  "required": ["outcome"]
+                }
               ]
             }
           }
         },
         {
-          "if": { "properties": { "kind": { "const": "turn.started" } } },
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "turn.started"
+              }
+            }
+          },
           "then": {
             "required": ["executionId", "status"],
-            "properties": { "status": { "const": "running" } },
+            "properties": {
+              "status": {
+                "const": "running"
+              }
+            },
             "not": {
               "anyOf": [
-                { "required": ["toolId"] },
-                { "required": ["name"] },
-                { "required": ["outcome"] }
+                {
+                  "required": ["toolId"]
+                },
+                {
+                  "required": ["name"]
+                },
+                {
+                  "required": ["outcome"]
+                }
               ]
             }
           }
         },
         {
-          "if": { "properties": { "kind": { "const": "turn.ended" } } },
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "turn.ended"
+              }
+            }
+          },
           "then": {
             "required": ["executionId", "status", "outcome"],
-            "properties": { "status": { "const": "settled" } },
-            "not": { "anyOf": [{ "required": ["toolId"] }, { "required": ["name"] }] }
+            "properties": {
+              "status": {
+                "const": "settled"
+              }
+            },
+            "not": {
+              "anyOf": [
+                {
+                  "required": ["toolId"]
+                },
+                {
+                  "required": ["name"]
+                }
+              ]
+            }
           }
         },
         {
-          "if": { "properties": { "kind": { "const": "tool.updated" } } },
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "tool.updated"
+              }
+            }
+          },
           "then": {
             "required": ["executionId", "toolId"],
             "properties": {
-              "status": { "enum": ["pending", "running", "completed", "failed"] }
+              "status": {
+                "enum": ["pending", "running", "completed", "failed"]
+              }
             },
-            "not": { "anyOf": [{ "required": ["outcome"] }] }
+            "not": {
+              "anyOf": [
+                {
+                  "required": ["outcome"]
+                }
+              ]
+            }
           }
         },
         {
-          "if": { "properties": { "kind": { "const": "state.changed" } } },
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "state.changed"
+              }
+            }
+          },
           "then": {
             "oneOf": [
               {
                 "required": ["status"],
-                "properties": { "status": { "const": "opened" } },
+                "properties": {
+                  "status": {
+                    "const": "opened"
+                  }
+                },
                 "not": {
                   "anyOf": [
-                    { "required": ["executionId"] },
-                    { "required": ["toolId"] },
-                    { "required": ["name"] },
-                    { "required": ["outcome"] }
+                    {
+                      "required": ["executionId"]
+                    },
+                    {
+                      "required": ["toolId"]
+                    },
+                    {
+                      "required": ["name"]
+                    },
+                    {
+                      "required": ["outcome"]
+                    }
                   ]
                 }
               },
               {
                 "required": ["executionId", "status", "outcome"],
-                "properties": { "status": { "const": "settlement_updated" } },
-                "not": { "anyOf": [{ "required": ["toolId"] }, { "required": ["name"] }] }
+                "properties": {
+                  "status": {
+                    "const": "settlement_updated"
+                  }
+                },
+                "not": {
+                  "anyOf": [
+                    {
+                      "required": ["toolId"]
+                    },
+                    {
+                      "required": ["name"]
+                    }
+                  ]
+                }
               },
               {
                 "required": ["executionId", "status"],
@@ -10588,9 +11544,15 @@
                 },
                 "not": {
                   "anyOf": [
-                    { "required": ["toolId"] },
-                    { "required": ["name"] },
-                    { "required": ["outcome"] }
+                    {
+                      "required": ["toolId"]
+                    },
+                    {
+                      "required": ["name"]
+                    },
+                    {
+                      "required": ["outcome"]
+                    }
                   ]
                 }
               }
@@ -10620,7 +11582,9 @@
         },
         "kinds": {
           "type": "array",
-          "items": { "$ref": "#/$defs/ConversationEventKind" },
+          "items": {
+            "$ref": "#/$defs/ConversationEventKind"
+          },
           "minItems": 1,
           "maxItems": 5,
           "uniqueItems": true,
@@ -10628,7 +11592,9 @@
         }
       },
       "required": ["conversationId"],
-      "not": { "required": ["after", "replay"] },
+      "not": {
+        "required": ["after", "replay"]
+      },
       "description": "Follow committed semantic events without opening an Agent. Replay uses complete saved facts and explicit gap refusals; default is future events. Stop with conversation.unsubscribe."
     },
     "ConversationEvents": {
@@ -10645,7 +11611,9 @@
         },
         "events": {
           "type": "array",
-          "items": { "$ref": "#/$defs/ConversationEvent" },
+          "items": {
+            "$ref": "#/$defs/ConversationEvent"
+          },
           "maxItems": 64,
           "description": "Committed semantic events in source order; empty advances filtered progress."
         }
@@ -10906,7 +11874,9 @@
           "type": "array",
           "minItems": 1,
           "maxItems": 8,
-          "items": { "$ref": "#/$defs/WorkspacePane" },
+          "items": {
+            "$ref": "#/$defs/WorkspacePane"
+          },
           "description": "The column's panes, top to bottom."
         }
       },
@@ -10925,7 +11895,9 @@
           "type": "array",
           "minItems": 0,
           "maxItems": 16,
-          "items": { "$ref": "#/$defs/WorkspaceWidget" },
+          "items": {
+            "$ref": "#/$defs/WorkspaceWidget"
+          },
           "description": "The focused chat's panel tabs, in the order they were opened. Empty when that chat has none. At most 16, the domain's MAX_PANEL_TABS."
         },
         "front": {
@@ -10968,7 +11940,9 @@
           "type": "array",
           "minItems": 1,
           "maxItems": 8,
-          "items": { "$ref": "#/$defs/WorkspaceColumn" },
+          "items": {
+            "$ref": "#/$defs/WorkspaceColumn"
+          },
           "description": "The panes' columns, left to right."
         }
       },
@@ -11074,7 +12048,14 @@
           "description": "Where the channel's new sessions start, and its twins on Cloud Boxes. Only channel.setHome changes it."
         },
         "twinOf": {
-          "anyOf": [{ "$ref": "#/$defs/ChannelTwinOf" }, { "type": "null" }],
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ChannelTwinOf"
+            },
+            {
+              "type": "null"
+            }
+          ],
           "description": "The root channel this one is a twin of, as channel.create was told; null for any other channel, and always for the default one."
         }
       },
@@ -11138,7 +12119,9 @@
           "type": "array",
           "minItems": 0,
           "maxItems": 32,
-          "items": { "$ref": "#/$defs/ChannelTwin" },
+          "items": {
+            "$ref": "#/$defs/ChannelTwin"
+          },
           "description": "The channel's twins, at most one a box, in box order. A twin stays listed when new sessions move away from its box. At most x-channelRules.maxTwins."
         }
       },
@@ -11259,7 +12242,10 @@
       "required": ["kind", "id"],
       "description": "Who owns a piece of work: a person (their principal id) or a group (its id), in the caller's organization.",
       "properties": {
-        "kind": { "type": "string", "enum": ["person", "group"] },
+        "kind": {
+          "type": "string",
+          "enum": ["person", "group"]
+        },
         "id": {
           "type": "string",
           "minLength": 1,
@@ -11295,7 +12281,9 @@
           "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
           "description": "A conversation in the default channel to give away; it goes to the new owner's default channel. One in a stored channel is invalid_request: give its channel."
         },
-        "to": { "$ref": "#/$defs/WorkOwner" }
+        "to": {
+          "$ref": "#/$defs/WorkOwner"
+        }
       }
     },
     "OwnerTransferResult": {
@@ -11304,9 +12292,17 @@
       "required": ["from", "to", "conversations"],
       "description": "What owner.transfer moved: the owner the work left, the one it went to, and how many conversations moved with it in this call.",
       "properties": {
-        "from": { "$ref": "#/$defs/WorkOwner" },
-        "to": { "$ref": "#/$defs/WorkOwner" },
-        "conversations": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 }
+        "from": {
+          "$ref": "#/$defs/WorkOwner"
+        },
+        "to": {
+          "$ref": "#/$defs/WorkOwner"
+        },
+        "conversations": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        }
       }
     },
     "ChannelCreateResult": {
@@ -11314,7 +12310,9 @@
       "additionalProperties": false,
       "description": "The channel channel.create made, or made earlier under the same requestId.",
       "properties": {
-        "channel": { "$ref": "#/$defs/Channel" },
+        "channel": {
+          "$ref": "#/$defs/Channel"
+        },
         "issues": {
           "$ref": "#/$defs/IssueSourceView",
           "description": "The channel's issue source as stored, when it has one other than nessa."
@@ -11352,7 +12350,11 @@
       "type": "object",
       "additionalProperties": false,
       "description": "The channel as channel.setCoordinator left it.",
-      "properties": { "channel": { "$ref": "#/$defs/Channel" } },
+      "properties": {
+        "channel": {
+          "$ref": "#/$defs/Channel"
+        }
+      },
       "required": ["channel"]
     },
     "ChannelSetHomeParams": {
@@ -11381,7 +12383,14 @@
           "description": "The place version the caller last read."
         },
         "home": {
-          "anyOf": [{ "$ref": "#/$defs/ChannelTwin" }, { "type": "null" }],
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ChannelTwin"
+            },
+            {
+              "type": "null"
+            }
+          ],
           "description": "The twin new sessions start on, which becomes one of the channel's twins, replacing any earlier twin on the same box; null starts them here."
         }
       },
@@ -11391,7 +12400,11 @@
       "type": "object",
       "additionalProperties": false,
       "description": "The channel as channel.setHome left it.",
-      "properties": { "channel": { "$ref": "#/$defs/Channel" } },
+      "properties": {
+        "channel": {
+          "$ref": "#/$defs/Channel"
+        }
+      },
       "required": ["channel"]
     },
     "ChannelFolderPackParams": {
@@ -11445,7 +12458,11 @@
       "type": "object",
       "additionalProperties": false,
       "description": "The pack channel.folderPack made.",
-      "properties": { "pack": { "$ref": "#/$defs/ChannelFolderPack" } },
+      "properties": {
+        "pack": {
+          "$ref": "#/$defs/ChannelFolderPack"
+        }
+      },
       "required": ["pack"]
     },
     "ChannelFolderReadParams": {
@@ -11577,7 +12594,9 @@
           "type": "array",
           "minItems": 0,
           "maxItems": 1001,
-          "items": { "$ref": "#/$defs/Channel" },
+          "items": {
+            "$ref": "#/$defs/Channel"
+          },
           "description": "This page's channels, as many as fit one frame. Only the first page holds the default channel, and only when the gateway has a workspace."
         },
         "complete": {
@@ -11679,7 +12698,10 @@
       "additionalProperties": false,
       "description": "One change the gateway asks a window to make. Each kind names exactly the fields it takes: open for sidebar, session_list and panel; widget for panel_tab; view for show; conversationId (and place, for open_conversation) for open_conversation, focus_pane and close_pane.",
       "properties": {
-        "kind": { "$ref": "#/$defs/WorkspaceActionKind", "description": "The change." },
+        "kind": {
+          "$ref": "#/$defs/WorkspaceActionKind",
+          "description": "The change."
+        },
         "open": {
           "type": "boolean",
           "description": "Whether the side column or panel is to be open, for sidebar, session_list and panel."
@@ -11711,7 +12733,10 @@
       "additionalProperties": false,
       "description": "The change workspace.arrange asks for, named as a WorkspaceAction is.",
       "properties": {
-        "kind": { "$ref": "#/$defs/WorkspaceArrangeKind", "description": "The change." },
+        "kind": {
+          "$ref": "#/$defs/WorkspaceArrangeKind",
+          "description": "The change."
+        },
         "open": {
           "type": "boolean",
           "description": "Whether the side column or panel is to be open, for sidebar, session_list and panel."
@@ -11756,7 +12781,10 @@
           "maximum": 9007199254740991,
           "description": "The gateway's id for this command, for the answer to name."
         },
-        "action": { "$ref": "#/$defs/WorkspaceAction", "description": "The change." }
+        "action": {
+          "$ref": "#/$defs/WorkspaceAction",
+          "description": "The change."
+        }
       },
       "required": ["windowId", "commandId", "action"]
     },
@@ -11884,7 +12912,10 @@
           "maximum": 9007199254740991,
           "description": "The publication that shows it, held by the gateway when this answer is sent."
         },
-        "changed": { "type": "boolean", "description": "False when it was so already." }
+        "changed": {
+          "type": "boolean",
+          "description": "False when it was so already."
+        }
       },
       "required": ["windowId", "revision", "changed"]
     },
@@ -12105,7 +13136,11 @@
     "CloudChooseParams": {
       "type": "object",
       "additionalProperties": false,
-      "properties": { "cloud": { "$ref": "#/$defs/Cloud" } },
+      "properties": {
+        "cloud": {
+          "$ref": "#/$defs/Cloud"
+        }
+      },
       "required": ["cloud"],
       "description": "Make new thread VMs on this cloud, which must be connected. A thread whose VM exists stays on the cloud it was made on."
     },
@@ -12152,7 +13187,10 @@
           "$ref": "#/$defs/Cloud",
           "description": "Cloud provider hosting this persistent gateway VM."
         },
-        "vm": { "type": "string", "description": "Provider-assigned VM identifier." },
+        "vm": {
+          "type": "string",
+          "description": "Provider-assigned VM identifier."
+        },
         "url": {
           "type": "string",
           "description": "Current wss:// endpoint URL for connecting to the cloud box gateway."
@@ -12257,7 +13295,9 @@
       "properties": {
         "boxes": {
           "type": "array",
-          "items": { "$ref": "#/$defs/CloudBoxSummary" },
+          "items": {
+            "$ref": "#/$defs/CloudBoxSummary"
+          },
           "description": "Active persistent cloud gateway VMs ordered by creation time."
         }
       },
@@ -12284,7 +13324,10 @@
       "type": "object",
       "additionalProperties": false,
       "properties": {
-        "boxId": { "type": "string", "description": "UUID of the woken cloud box." },
+        "boxId": {
+          "type": "string",
+          "description": "UUID of the woken cloud box."
+        },
         "url": {
           "type": "string",
           "description": "Current wss:// endpoint URL, refreshed if rotated on wake."
@@ -12309,7 +13352,10 @@
       "type": "object",
       "additionalProperties": false,
       "properties": {
-        "boxId": { "type": "string", "description": "UUID of the deleted cloud box." },
+        "boxId": {
+          "type": "string",
+          "description": "UUID of the deleted cloud box."
+        },
         "deleted": {
           "type": "boolean",
           "description": "True once the cloud box VM has been destroyed and marked deleted."
@@ -12598,7 +13644,10 @@
       "additionalProperties": false,
       "required": ["mode"],
       "properties": {
-        "mode": { "$ref": "#/$defs/ReplyStyleMode", "description": "Which style." },
+        "mode": {
+          "$ref": "#/$defs/ReplyStyleMode",
+          "description": "Which style."
+        },
         "text": {
           "type": "string",
           "minLength": 1,
@@ -12966,7 +14015,9 @@
         "terminals": {
           "type": "array",
           "maxItems": 64,
-          "items": { "$ref": "#/$defs/TerminalSummary" },
+          "items": {
+            "$ref": "#/$defs/TerminalSummary"
+          },
           "description": "The person's terminals, oldest first."
         }
       },
@@ -12980,7 +14031,9 @@
         "terminals": {
           "type": "array",
           "maxItems": 64,
-          "items": { "$ref": "#/$defs/TerminalSummary" },
+          "items": {
+            "$ref": "#/$defs/TerminalSummary"
+          },
           "description": "The whole list after the change, oldest first."
         }
       },
@@ -12991,7 +14044,10 @@
       "additionalProperties": false,
       "description": "Show a terminal in a view (terminal.attach), or make the view the size owner (terminal.focus), or report its new fit (terminal.fit). Attach sends a checkpoint of the screen then live terminal.output. Focus resizes the terminal to the view's fit when it differs; fit resizes it only when this view owns the size.",
       "properties": {
-        "terminalId": { "$ref": "#/$defs/TerminalId", "description": "The terminal." },
+        "terminalId": {
+          "$ref": "#/$defs/TerminalId",
+          "description": "The terminal."
+        },
         "viewId": {
           "$ref": "#/$defs/TerminalViewId",
           "description": "The view, chosen by the window, unique per connection."
@@ -13016,7 +14072,10 @@
       "additionalProperties": false,
       "description": "Stop showing a terminal in a view (terminal.detach). The terminal keeps running; if this view owned the size, the size is kept.",
       "properties": {
-        "terminalId": { "$ref": "#/$defs/TerminalId", "description": "The terminal." },
+        "terminalId": {
+          "$ref": "#/$defs/TerminalId",
+          "description": "The terminal."
+        },
         "viewId": {
           "$ref": "#/$defs/TerminalViewId",
           "description": "The view, chosen by the window, unique per connection."
@@ -13029,7 +14088,10 @@
       "additionalProperties": false,
       "description": "Bytes the person typed or pasted, for the terminal's program (terminal.input).",
       "properties": {
-        "terminalId": { "$ref": "#/$defs/TerminalId", "description": "The terminal." },
+        "terminalId": {
+          "$ref": "#/$defs/TerminalId",
+          "description": "The terminal."
+        },
         "data": {
           "type": "string",
           "minLength": 1,
@@ -13045,7 +14107,10 @@
       "additionalProperties": false,
       "description": "Read retained rows for one view (terminal.history); the rows arrive as a history terminal.output for that view. Reading moves no other view.",
       "properties": {
-        "terminalId": { "$ref": "#/$defs/TerminalId", "description": "The terminal." },
+        "terminalId": {
+          "$ref": "#/$defs/TerminalId",
+          "description": "The terminal."
+        },
         "viewId": {
           "$ref": "#/$defs/TerminalViewId",
           "description": "The view, chosen by the window, unique per connection."
@@ -13070,7 +14135,10 @@
       "additionalProperties": false,
       "description": "End a terminal and remove it from the list (terminal.close): its program is hung up, then killed after 5 s.",
       "properties": {
-        "terminalId": { "$ref": "#/$defs/TerminalId", "description": "The terminal." }
+        "terminalId": {
+          "$ref": "#/$defs/TerminalId",
+          "description": "The terminal."
+        }
       },
       "required": ["terminalId"]
     },
@@ -13079,7 +14147,10 @@
       "additionalProperties": false,
       "description": "Give a terminal the person's own name (terminal.rename); every window's list shows it. Kept while the terminal runs.",
       "properties": {
-        "terminalId": { "$ref": "#/$defs/TerminalId", "description": "The terminal." },
+        "terminalId": {
+          "$ref": "#/$defs/TerminalId",
+          "description": "The terminal."
+        },
         "title": {
           "type": "string",
           "minLength": 1,
@@ -13111,7 +14182,11 @@
         "args": {
           "type": "array",
           "maxItems": 16,
-          "items": { "type": "string", "maxLength": 1024, "x-utf8MaxBytes": 1024 },
+          "items": {
+            "type": "string",
+            "maxLength": 1024,
+            "x-utf8MaxBytes": 1024
+          },
           "description": "Only when every one of these is an argument of the command, exactly."
         },
         "action": {
@@ -13134,7 +14209,9 @@
         "rules": {
           "type": "array",
           "maxItems": 64,
-          "items": { "$ref": "#/$defs/TerminalResumeRule" },
+          "items": {
+            "$ref": "#/$defs/TerminalResumeRule"
+          },
           "description": "The rules, at most 64."
         }
       },
@@ -13199,7 +14276,9 @@
         "saved": {
           "type": "array",
           "maxItems": 64,
-          "items": { "$ref": "#/$defs/TerminalSavedProgram" },
+          "items": {
+            "$ref": "#/$defs/TerminalSavedProgram"
+          },
           "description": "The kept programs, oldest first."
         }
       },
@@ -13222,7 +14301,10 @@
       "additionalProperties": false,
       "description": "One message of pty-runtime's terminal client protocol, version 1 (ready, styles, modes, frame, history, exit, error), for one view (terminal.output). The server renders: the window paints the rows it is given and runs no terminal emulator.",
       "properties": {
-        "terminalId": { "$ref": "#/$defs/TerminalId", "description": "The terminal." },
+        "terminalId": {
+          "$ref": "#/$defs/TerminalId",
+          "description": "The terminal."
+        },
         "viewId": {
           "$ref": "#/$defs/TerminalViewId",
           "description": "The view, chosen by the window, unique per connection."
@@ -13383,7 +14465,10 @@
           "maximum": 9007199254740991,
           "description": "With descriptionCut: the tracker text's size in bytes."
         },
-        "status": { "$ref": "#/$defs/IssueStatus", "description": "Where it stands." },
+        "status": {
+          "$ref": "#/$defs/IssueStatus",
+          "description": "Where it stands."
+        },
         "priority": {
           "$ref": "#/$defs/IssuePriority",
           "description": "How soon it matters."
@@ -13410,14 +14495,19 @@
         "external": {
           "type": "array",
           "maxItems": 16,
-          "items": { "$ref": "#/$defs/IssueExternal" },
+          "items": {
+            "$ref": "#/$defs/IssueExternal"
+          },
           "description": "Outside issues linked to it."
         },
         "mirrorOf": {
           "$ref": "#/$defs/IssueExternal",
           "description": "Present on a mirror: the outside issue it stands for, which is also in external. Its tracker keeps it; it is not linked work of its own."
         },
-        "createdBy": { "$ref": "#/$defs/IssueActor", "description": "Who opened it." },
+        "createdBy": {
+          "$ref": "#/$defs/IssueActor",
+          "description": "Who opened it."
+        },
         "createdAt": {
           "type": "integer",
           "minimum": 0,
@@ -13449,7 +14539,9 @@
         "helpers": {
           "type": "array",
           "maxItems": 16,
-          "items": { "$ref": "#/$defs/IssueAssignment" },
+          "items": {
+            "$ref": "#/$defs/IssueAssignment"
+          },
           "description": "Threads helping, in the order they joined; at most 16."
         },
         "childCount": {
@@ -13641,7 +14733,10 @@
           "maximum": 9007199254740991,
           "description": "When it was written, in Unix milliseconds."
         },
-        "author": { "$ref": "#/$defs/IssueActor", "description": "Who wrote it." },
+        "author": {
+          "$ref": "#/$defs/IssueActor",
+          "description": "Who wrote it."
+        },
         "kind": {
           "type": "string",
           "enum": ["comment", "event"],
@@ -13773,7 +14868,9 @@
         "external": {
           "type": "array",
           "maxItems": 16,
-          "items": { "$ref": "#/$defs/IssueExternal" },
+          "items": {
+            "$ref": "#/$defs/IssueExternal"
+          },
           "description": "Outside issues to link."
         },
         "leadThreadId": {
@@ -13795,7 +14892,10 @@
       "additionalProperties": false,
       "required": ["issue"],
       "properties": {
-        "issue": { "$ref": "#/$defs/Issue", "description": "The issue as it now stands." }
+        "issue": {
+          "$ref": "#/$defs/Issue",
+          "description": "The issue as it now stands."
+        }
       },
       "description": "The issue opened."
     },
@@ -13838,7 +14938,9 @@
         "issues": {
           "type": "array",
           "maxItems": 256,
-          "items": { "$ref": "#/$defs/IssueCard" },
+          "items": {
+            "$ref": "#/$defs/IssueCard"
+          },
           "description": "Up to 256 issues that fit one answer, most recently changed first."
         },
         "before": {
@@ -13899,7 +15001,9 @@
         "entries": {
           "type": "array",
           "maxItems": 100,
-          "items": { "$ref": "#/$defs/IssueEntry" },
+          "items": {
+            "$ref": "#/$defs/IssueEntry"
+          },
           "description": "The newest entries older than `before` (the newest of all without it) that fit one answer, oldest first. An entry that does not fit whole comes with its texts cut to their first 512 bytes, so a page always holds one."
         },
         "moreEntries": {
@@ -13945,7 +15049,10 @@
           "x-utf8MaxBytes": 16384,
           "description": "A new description."
         },
-        "priority": { "$ref": "#/$defs/IssuePriority", "description": "A new priority." },
+        "priority": {
+          "$ref": "#/$defs/IssuePriority",
+          "description": "A new priority."
+        },
         "labels": {
           "type": "array",
           "maxItems": 16,
@@ -13973,7 +15080,10 @@
       "additionalProperties": false,
       "required": ["issue"],
       "properties": {
-        "issue": { "$ref": "#/$defs/Issue", "description": "The issue as it now stands." }
+        "issue": {
+          "$ref": "#/$defs/Issue",
+          "description": "The issue as it now stands."
+        }
       },
       "description": "The issue as edited."
     },
@@ -14012,7 +15122,10 @@
       "additionalProperties": false,
       "required": ["issue"],
       "properties": {
-        "issue": { "$ref": "#/$defs/Issue", "description": "The issue as it now stands." }
+        "issue": {
+          "$ref": "#/$defs/Issue",
+          "description": "The issue as it now stands."
+        }
       },
       "description": "The issue as moved."
     },
@@ -14057,7 +15170,10 @@
       "additionalProperties": false,
       "required": ["issue"],
       "properties": {
-        "issue": { "$ref": "#/$defs/Issue", "description": "The issue as it now stands." }
+        "issue": {
+          "$ref": "#/$defs/Issue",
+          "description": "The issue as it now stands."
+        }
       },
       "description": "The issue as handed."
     },
@@ -14102,7 +15218,10 @@
       "additionalProperties": false,
       "required": ["issue"],
       "properties": {
-        "issue": { "$ref": "#/$defs/Issue", "description": "The issue as it now stands." }
+        "issue": {
+          "$ref": "#/$defs/Issue",
+          "description": "The issue as it now stands."
+        }
       },
       "description": "The issue as changed."
     },
@@ -14190,7 +15309,10 @@
           "$ref": "#/$defs/IssueExternal",
           "description": "The outside issue."
         },
-        "linked": { "type": "boolean", "description": "true links it; false unlinks it." }
+        "linked": {
+          "type": "boolean",
+          "description": "true links it; false unlinks it."
+        }
       },
       "description": "Link or unlink an outside issue (issue.linkExternal)."
     },
@@ -14199,7 +15321,10 @@
       "additionalProperties": false,
       "required": ["issue"],
       "properties": {
-        "issue": { "$ref": "#/$defs/Issue", "description": "The issue as it now stands." }
+        "issue": {
+          "$ref": "#/$defs/Issue",
+          "description": "The issue as it now stands."
+        }
       },
       "description": "The issue as linked."
     },
@@ -14487,7 +15612,10 @@
           "maximum": 9007199254740991,
           "description": "The description's size in bytes; issue.read has the text."
         },
-        "status": { "$ref": "#/$defs/IssueStatus", "description": "Where it stands." },
+        "status": {
+          "$ref": "#/$defs/IssueStatus",
+          "description": "Where it stands."
+        },
         "priority": {
           "$ref": "#/$defs/IssuePriority",
           "description": "How soon it matters."
@@ -14514,14 +15642,19 @@
         "external": {
           "type": "array",
           "maxItems": 16,
-          "items": { "$ref": "#/$defs/IssueExternal" },
+          "items": {
+            "$ref": "#/$defs/IssueExternal"
+          },
           "description": "Outside issues linked to it."
         },
         "mirrorOf": {
           "$ref": "#/$defs/IssueExternal",
           "description": "Present on a mirror: the outside issue it stands for, which is also in external. Its tracker keeps it; it is not linked work of its own."
         },
-        "createdBy": { "$ref": "#/$defs/IssueActor", "description": "Who opened it." },
+        "createdBy": {
+          "$ref": "#/$defs/IssueActor",
+          "description": "Who opened it."
+        },
         "createdAt": {
           "type": "integer",
           "minimum": 0,
@@ -14553,7 +15686,9 @@
         "helpers": {
           "type": "array",
           "maxItems": 16,
-          "items": { "$ref": "#/$defs/IssueAssignment" },
+          "items": {
+            "$ref": "#/$defs/IssueAssignment"
+          },
           "description": "Threads helping, in the order they joined; at most 16."
         },
         "childCount": {
@@ -14631,7 +15766,9 @@
           "$ref": "#/$defs/IssueStatus",
           "description": "working when it opened with a lead, else todo."
         },
-        "priority": { "$ref": "#/$defs/IssuePriority" },
+        "priority": {
+          "$ref": "#/$defs/IssuePriority"
+        },
         "labels": {
           "type": "array",
           "maxItems": 16,
@@ -14654,7 +15791,9 @@
         "external": {
           "type": "array",
           "maxItems": 16,
-          "items": { "$ref": "#/$defs/IssueExternal" },
+          "items": {
+            "$ref": "#/$defs/IssueExternal"
+          },
           "description": "Outside issues linked to it."
         },
         "leadThreadId": {
@@ -14775,7 +15914,9 @@
       "additionalProperties": false,
       "required": ["subscriptionId", "head", "resumed"],
       "properties": {
-        "subscriptionId": { "$ref": "#/$defs/ConversationSubscriptionId" },
+        "subscriptionId": {
+          "$ref": "#/$defs/ConversationSubscriptionId"
+        },
         "head": {
           "$ref": "#/$defs/IssueCursor",
           "description": "Where frames start when resumed is false: the store's newest change when the subscription opened."
@@ -14806,7 +15947,9 @@
       "additionalProperties": false,
       "required": ["subscriptionId"],
       "properties": {
-        "subscriptionId": { "$ref": "#/$defs/ConversationSubscriptionId" },
+        "subscriptionId": {
+          "$ref": "#/$defs/ConversationSubscriptionId"
+        },
         "cursor": {
           "$ref": "#/$defs/IssuePageCursor",
           "description": "The cursor of the page before; without it, the first page."
@@ -14835,7 +15978,9 @@
         "issues": {
           "type": "array",
           "maxItems": 256,
-          "items": { "$ref": "#/$defs/IssueCard" },
+          "items": {
+            "$ref": "#/$defs/IssueCard"
+          },
           "description": "Up to 256 issues that fit one answer, by number."
         },
         "complete": {
@@ -14854,7 +15999,9 @@
       "additionalProperties": false,
       "required": ["subscriptionId", "after", "cursor", "issues"],
       "properties": {
-        "subscriptionId": { "$ref": "#/$defs/ConversationSubscriptionId" },
+        "subscriptionId": {
+          "$ref": "#/$defs/ConversationSubscriptionId"
+        },
         "after": {
           "$ref": "#/$defs/IssueCursor",
           "description": "The cursor of the frame before, or the subscribe's after or head."
@@ -14867,7 +16014,9 @@
           "type": "array",
           "minItems": 1,
           "maxItems": 64,
-          "items": { "$ref": "#/$defs/IssueCard" },
+          "items": {
+            "$ref": "#/$defs/IssueCard"
+          },
           "description": "The followed issues changed since after, lowest changeSeq first, each as it stands now."
         }
       },
@@ -14906,7 +16055,9 @@
         "projects": {
           "type": "array",
           "maxItems": 1024,
-          "items": { "$ref": "#/$defs/IssueProjectCount" },
+          "items": {
+            "$ref": "#/$defs/IssueProjectCount"
+          },
           "description": "Every project the person may read that has issues, by projectId (an owner has at most x-channelRules.maxChannels projects). A project not named is not shown."
         }
       },
@@ -15075,7 +16226,9 @@
         "checks": {
           "type": "array",
           "maxItems": 50,
-          "items": { "$ref": "#/$defs/IssueGithubCheck" },
+          "items": {
+            "$ref": "#/$defs/IssueGithubCheck"
+          },
           "description": "Its head commit's check runs, at most 50."
         },
         "checksTruncated": {
@@ -15107,7 +16260,10 @@
           "x-utf8MaxBytes": 1024,
           "description": "The GitHub issue's title."
         },
-        "closed": { "type": "boolean", "description": "It is closed on GitHub." }
+        "closed": {
+          "type": "boolean",
+          "description": "It is closed on GitHub."
+        }
       },
       "description": "A GitHub issue linked to the issue."
     },
@@ -15142,13 +16298,17 @@
         "pullRequests": {
           "type": "array",
           "maxItems": 10,
-          "items": { "$ref": "#/$defs/IssueGithubPull" },
+          "items": {
+            "$ref": "#/$defs/IssueGithubPull"
+          },
           "description": "At most 10, open ones first."
         },
         "issues": {
           "type": "array",
           "maxItems": 16,
-          "items": { "$ref": "#/$defs/IssueGithubIssue" },
+          "items": {
+            "$ref": "#/$defs/IssueGithubIssue"
+          },
           "description": "The linked GitHub issues."
         },
         "truncated": {
@@ -15182,7 +16342,9 @@
       "additionalProperties": false,
       "required": ["subscriptionId"],
       "properties": {
-        "subscriptionId": { "$ref": "#/$defs/ConversationSubscriptionId" }
+        "subscriptionId": {
+          "$ref": "#/$defs/ConversationSubscriptionId"
+        }
       },
       "description": "Stop following a project's issues (issue.unsubscribe)."
     },
@@ -15219,7 +16381,11 @@
           "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
           "description": "Canonical lowercase hyphenated UUID identifying the conversation within the authenticated organization."
         },
-        "port": { "type": "integer", "minimum": 1, "maximum": 65535 }
+        "port": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 65535
+        }
       },
       "required": ["conversationId", "port"],
       "description": "Open an HTTP preview for a service in the active conversation process group."
@@ -15265,7 +16431,9 @@
           "minItems": 1,
           "maxItems": 2,
           "uniqueItems": true,
-          "items": { "$ref": "#/$defs/DirectoryCapability" },
+          "items": {
+            "$ref": "#/$defs/DirectoryCapability"
+          },
           "description": "What the grant allows, in any order."
         }
       },
@@ -15346,7 +16514,9 @@
         "capabilities": {
           "type": "array",
           "maxItems": 2,
-          "items": { "$ref": "#/$defs/DirectoryCapability" },
+          "items": {
+            "$ref": "#/$defs/DirectoryCapability"
+          },
           "description": "What it allows. Empty once revoked."
         }
       },
@@ -15360,7 +16530,9 @@
         "grants": {
           "type": "array",
           "maxItems": 1000,
-          "items": { "$ref": "#/$defs/DirectoryGrant" },
+          "items": {
+            "$ref": "#/$defs/DirectoryGrant"
+          },
           "description": "The grants, live and revoked."
         }
       },
@@ -15419,7 +16591,9 @@
       "properties": {
         "items": {
           "type": "array",
-          "items": { "$ref": "#/$defs/RemoteGateway" },
+          "items": {
+            "$ref": "#/$defs/RemoteGateway"
+          },
           "maxItems": 64,
           "description": "Every remote gateway this gateway keeps."
         }
@@ -15493,6 +16667,60 @@
         }
       },
       "required": ["id", "credential"]
+    },
+    "SessionRefreshParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "identityToken": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 16384,
+          "description": "A fresh OpenID Connect ID token from the identity provider named by IdentityProviderDiscovery, issued for this gateway's audience. Send it only to the host it was issued for; do not log it."
+        }
+      },
+      "required": ["identityToken"],
+      "description": "Wire request for session.refresh on a hosted organization gateway: renew the signed-in session with a new identity token before the current one expires, without reconnecting. The answer is ProductSessionReady with the new expiresAt. A refused token closes the session as credential_expired or authorization_lost."
+    },
+    "IdentityProviderDiscovery": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "issuer": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2048,
+          "x-utf8MaxBytes": 2048,
+          "description": "The OpenID Connect issuer URL. The client reads the provider's own /.well-known/openid-configuration from it; nothing here names a vendor."
+        },
+        "clientId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "The OAuth client id this gateway registered with the issuer for its sign-in clients."
+        },
+        "audience": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 63,
+          "pattern": "^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$",
+          "description": "The organization deployment's id. An identity token is accepted only when it names this audience."
+        },
+        "scopes": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 16,
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "description": "Scopes the client asks for; always includes openid."
+        }
+      },
+      "required": ["issuer", "clientId", "audience", "scopes"],
+      "description": "What a hosted organization gateway answers at GET /.well-known/nessa-identity before sign-in: which OpenID Connect provider signs its members in. Clients speak plain OIDC to that issuer and send the resulting ID token to session.authenticate or session.refresh on this host only."
     }
   }
 }

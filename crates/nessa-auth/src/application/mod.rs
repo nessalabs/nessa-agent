@@ -49,6 +49,7 @@ pub mod owner_moves;
 /// Bounded device enrollment through current authentication and policy.
 pub mod pairing;
 pub mod ports;
+pub mod resource_shares;
 pub mod revocation;
 pub mod session;
 

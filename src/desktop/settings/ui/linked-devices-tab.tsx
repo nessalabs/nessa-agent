@@ -10,7 +10,6 @@
  * scanner, and how a phone finds the gateway, are not this screen.
  */
 import {
-  createContext,
   useContext,
   useEffect,
   useReducer,
@@ -50,23 +49,9 @@ import {
 } from "../model/linked-devices"
 import { FoundSetting } from "./settings-controls"
 import { TunnelGroup } from "./tunnel-group"
+import { LinkedDevicesContext } from "./settings-wiring"
 
 /** The window's pairing gateway, given by composition (`main.tsx`); none without one. */
-const LinkedDevicesContext = createContext<LinkedDevicesGateway | undefined>(undefined)
-
-export function LinkedDevicesProvider({
-  gateway,
-  children,
-}: {
-  gateway: LinkedDevicesGateway | undefined
-  children: ReactNode
-}) {
-  return (
-    <LinkedDevicesContext.Provider value={gateway}>
-      {children}
-    </LinkedDevicesContext.Provider>
-  )
-}
 
 const orbSize = 176
 

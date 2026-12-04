@@ -1,0 +1,299 @@
+import assert from "node:assert/strict"
+import { readFileSync } from "node:fs"
+import test from "node:test"
+import { fileURLToPath } from "node:url"
+import {
+  changedFiles,
+  newPaths,
+  inventoryHits,
+  inventoryViolations,
+  laneViolations,
+  outcomeOrder,
+  ownerOf,
+  partitionViolations,
+  renderOutcomes,
+  stressViolations,
+  titlePhase,
+  treeChecks,
+  untitledViolations,
+} from "./phase-table.mjs"
+
+const fixture = (name) =>
+  readFileSync(new URL(`./fixtures/phase-table/${name}`, import.meta.url), "utf8")
+const table = () => JSON.parse(fixture("phases.json"))
+const everything = () => true
+
+test("the fixture table is a partition", () => {
+  assert.deepEqual(partitionViolations(table(), everything), [])
+})
+
+test("check 1: one path owned by two phases is refused", () => {
+  const broken = table()
+  broken.phases["P2-3"].owns.push(
+    "crates/nessa-sdk/src/infrastructure/session_storage/record.rs",
+  )
+  assert.match(partitionViolations(broken, everything)[0], /owned by P2-2 and P2-3/)
+})
+
+test("check 1: one port provided by two phases is refused", () => {
+  const broken = table()
+  broken.phases["P2-3"].provides.push("AuditSink")
+  assert.match(
+    partitionViolations(broken, everything)[0],
+    /AuditSink: provided by P2-2 and P2-3/,
+  )
+})
+
+test("check 1: an owned path that does not exist must be listed under creates", () => {
+  const missing = (entry) => entry !== "crates/nessa-issues/src/infrastructure/store.rs"
+  assert.match(
+    partitionViolations(table(), missing)[0],
+    /does not exist; list a new path under creates/,
+  )
+})
+
+test("check 1: a stub must be owned by a later phase that consumes the stubbing phase", () => {
+  const broken = table()
+  broken.phases["P2-2"].stubs.push("crates/nessa-deployment/src/lib.rs")
+  assert.match(
+    partitionViolations(broken, everything)[0],
+    /P2-2 stubs it for P2-0, which does not consume P2-2/,
+  )
+})
+
+test("check 1: a path nested in another phase's entry needs the phases ordered", () => {
+  const broken = table()
+  broken.phases["P2-1"].repository = "nessalabs/nessa-agent"
+  broken.phases["P2-1"].creates = ["crates/nessa-deployment/src/domain/extra.rs"]
+  assert.match(
+    partitionViolations(broken, everything).join("\n"),
+    /P2-1 claims a path inside crates\/nessa-deployment\/src\/domain\/ of P2-0, and neither phase consumes the other/,
+  )
+})
+
+test("a nested path belongs to the most specific entry", () => {
+  assert.equal(
+    ownerOf(table(), "crates/nessa-conversation/src/application/service.rs"),
+    "P2-3",
+  )
+  assert.equal(
+    ownerOf(table(), "crates/nessa-conversation/src/application/ports/usage.rs"),
+    "P2-5",
+  )
+})
+
+test("check 2: a phase may change its own files, earlier phases' files and unowned files", () => {
+  const changed = [
+    "crates/nessa-deployment/src/application/lease.rs",
+    "crates/nessa-deployment/src/lib.rs",
+    "crates/nessa-deployment/Cargo.toml",
+    "Cargo.toml",
+    "crates/nessa-auth/src/lib.rs",
+  ]
+  assert.deepEqual(laneViolations(table(), "P2-2", changed), [])
+  assert.deepEqual(
+    laneViolations(table(), "P2-5", [
+      "crates/nessa-conversation/src/application/service.rs",
+    ]),
+    [],
+  )
+})
+
+test("check 2: a phase may not change a later phase's files, except to create its stubs", () => {
+  assert.deepEqual(
+    laneViolations(table(), "P2-0", ["crates/nessa-issues/src/infrastructure/store.rs"]),
+    [
+      "crates/nessa-issues/src/infrastructure/store.rs: owned by P2-3, a later phase; not P2-0",
+    ],
+  )
+  const stub = "crates/nessa-deployment/src/application/mod.rs"
+  assert.deepEqual(laneViolations(table(), "P2-0", [stub], new Set([stub])), [])
+  assert.equal(laneViolations(table(), "P2-0", [stub]).length, 1)
+})
+
+test("check 2: a phase may not change the files of a phase that may run beside it", () => {
+  const parallel = table()
+  parallel.phases["P2-5"].consumes = ["P2-2"]
+  assert.deepEqual(
+    laneViolations(parallel, "P2-5", ["crates/nessa-issues/src/infrastructure/store.rs"]),
+    [
+      "crates/nessa-issues/src/infrastructure/store.rs: owned by P2-3, a phase that may run beside it; not P2-5",
+    ],
+  )
+})
+
+test("check 2: the changed files come from git, both sides of a rename included", () => {
+  const files = changedFiles(
+    "M\tCargo.toml\nR087\tcrates/a/src/old.rs\tcrates/a/src/new.rs\nA\tcrates/b/Cargo.toml\n",
+  )
+  assert.deepEqual(files, [
+    { status: "M", paths: ["Cargo.toml"] },
+    { status: "R", paths: ["crates/a/src/old.rs", "crates/a/src/new.rs"] },
+    { status: "A", paths: ["crates/b/Cargo.toml"] },
+  ])
+})
+
+test("a renamed or copied file is new at its destination", () => {
+  const files = changedFiles(
+    "A\tcrates/b/Cargo.toml\nR100\tscripts/example.rs\tcrates/nessa-deployment/src/application/lease.rs\nC090\ta.rs\tb.rs\nM\tCargo.toml\n",
+  )
+  assert.deepEqual(
+    [...newPaths(files)],
+    ["crates/b/Cargo.toml", "crates/nessa-deployment/src/application/lease.rs", "b.rs"],
+  )
+  const moved = [...newPaths(files)].filter((path) =>
+    path.startsWith("crates/nessa-deployment"),
+  )
+  assert.match(untitledViolations(table(), moved)[0], /P2-2/)
+})
+
+test("a phase is named only at the start of a title", () => {
+  assert.equal(titlePhase("P2-3: every other store"), "P2-3")
+  assert.equal(titlePhase("Flake after P2-2 merged"), null)
+  assert.equal(titlePhase("Fix AP2-3x"), null)
+})
+
+test("an untitled pull request may not touch what only a phase creates", () => {
+  assert.deepEqual(
+    untitledViolations(table(), [
+      "src/desktop/app.tsx",
+      "crates/nessa-issues/src/infrastructure/store.rs",
+    ]),
+    [],
+  )
+  assert.match(
+    untitledViolations(table(), ["crates/nessa-deployment/src/application/lease.rs"])[0],
+    /adds files only P2-2 creates; start its title with "P2-2: "/,
+  )
+})
+
+test("check 5: a store, boot loop or process-local map needs an outcome row", () => {
+  assert.deepEqual(
+    inventoryHits(
+      "crates/nessa-x/src/application/cache.rs",
+      fixture("store-in-application.rs"),
+    ),
+    ["process-local map"],
+  )
+  assert.deepEqual(
+    inventoryHits(
+      "crates/nessa-x/src/infrastructure/store.rs",
+      fixture("store-opened.rs"),
+    ),
+    ["store"],
+  )
+  assert.deepEqual(
+    inventoryHits(
+      "crates/nessa-x/src/infrastructure/error.rs",
+      fixture("store-only-in-tests.rs"),
+    ),
+    [],
+  )
+  assert.deepEqual(
+    inventoryHits(
+      "crates/nessa-x/src/infrastructure/export.rs",
+      fixture("store-connection-opened.rs"),
+    ),
+    ["store"],
+  )
+  assert.deepEqual(
+    inventoryHits(
+      "crates/nessa-x/src/infrastructure/peer.rs",
+      fixture("connection-without-sqlite.rs"),
+    ),
+    [],
+  )
+  assert.deepEqual(
+    inventoryHits(
+      "crates/nessa-x/src/application/index.rs",
+      fixture("lock-in-application.rs"),
+    ),
+    ["process-local map"],
+  )
+  assert.deepEqual(
+    inventoryHits(
+      "crates/nessa-server/src/composition/helper.rs",
+      fixture("thread-in-composition.rs"),
+    ),
+    ["boot loop"],
+  )
+  assert.deepEqual(
+    inventoryHits(
+      "crates/nessa-x/src/infrastructure/pool.rs",
+      fixture("store-postgres.rs"),
+    ),
+    ["store"],
+  )
+  const sources = new Map([
+    ["crates/nessa-issues/src/infrastructure/store.rs", fixture("store-opened.rs")],
+    ["crates/nessa-x/src/infrastructure/store.rs", fixture("store-opened.rs")],
+  ])
+  assert.deepEqual(inventoryViolations(table(), sources, everything), [
+    "crates/nessa-x/src/infrastructure/store.rs: a store with no row in docs/design/logical-gateway/outcomes/",
+  ])
+})
+
+test("check 5: every outcome row names sites that exist", () => {
+  const gone = (path) =>
+    path !== "crates/nessa-sdk/src/infrastructure/session_storage/record.rs"
+  assert.deepEqual(inventoryViolations(table(), new Map(), everything), [])
+  assert.deepEqual(
+    inventoryViolations(table(), new Map(), (path) => !gone(path)),
+    ["outcome S10: crates/nessa-issues/src/infrastructure/store.rs does not exist"],
+  )
+})
+
+test("outcome rows are ordered by group, then number, then suffix", () => {
+  const ids = ["B2", "A10", "S1b", "N1", "S10", "A2", "S1", "C1"]
+  assert.deepEqual(
+    ids
+      .map((id) => ({ id }))
+      .sort(outcomeOrder)
+      .map((row) => row.id),
+    ["S1", "S1b", "S10", "N1", "A2", "A10", "B2", "C1"],
+  )
+})
+
+test("check 5: a port outcome names a port its phase or an earlier one provides", () => {
+  const broken = table()
+  broken.outcomes[0].parts[0].ports = ["SandboxProvider"]
+  assert.match(
+    inventoryViolations(broken, new Map(), everything)[0],
+    /SandboxProvider is provided by neither P2-3/,
+  )
+  assert.deepEqual(inventoryViolations(table(), new Map(), everything), [])
+})
+
+test("check 6: every phase names stress, and a phase's own PR carries its steps", () => {
+  assert.deepEqual(
+    stressViolations(table(), null, () => false),
+    [],
+  )
+  assert.deepEqual(
+    stressViolations(table(), "P2-0", () => false),
+    [],
+  )
+  assert.deepEqual(
+    stressViolations(table(), "P2-2", () => false),
+    ["P2-2: stress step leaderKill does not exist in this tree"],
+  )
+  const silent = table()
+  silent.phases["P2-3"].stress = []
+  assert.match(
+    stressViolations(silent, null, everything)[0],
+    /P2-3: names no stress step/,
+  )
+})
+
+test("the outcome page is rendered from the table", () => {
+  const page = renderOutcomes(table())
+  assert.match(
+    page,
+    /\| S10 \| Issue store \| `crates\/nessa-issues\/src\/infrastructure\/store.rs` \| Port `IssueStore`, P2-3 \|/,
+  )
+})
+
+test("the repository's table, outcomes and code agree", () => {
+  const root = fileURLToPath(new URL("../..", import.meta.url))
+  assert.deepEqual(treeChecks(root).failures, [])
+})

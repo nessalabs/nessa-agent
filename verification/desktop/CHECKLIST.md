@@ -51,6 +51,20 @@ Opt-in. Not part of `run-all`. The contract is
   `lib/perf.mjs` at 4× after calibration. A frame over 50 ms is a finding,
   not a failure of this check. WebKit runs the journeys without that throttle.
 
+## Startup bundle
+
+Opt-in. Not part of `run-all`. The contract is
+[startup bundle](../../docs/design/startup-bundle.md).
+
+- [ ] **The window lists its chats from the startup chunks alone, and every
+  asset arrives compressed.** Cold loads of a seeded large demo report first
+  contentful paint, the first sidebar row, script bytes decoded and sent, and
+  Chromium's script time; every script the browser accepted brotli for came
+  with `Content-Encoding: br`.
+  _Check:_ `startup-load.mjs --network local,remote --coding identity,compressed`
+  (`--web <dist>` measures another build on the same seed). The size budget
+  itself is CI's `pnpm bundle:check`.
+
 ## Alpha startup and stress
 
 - [ ] **An agent-authored thread report names its agent and keeps that origin.**

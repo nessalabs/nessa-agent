@@ -32,6 +32,7 @@ fn caller() -> ConversationCaller {
         principal_id: PrincipalId::new("owner").unwrap(),
         surface_id: "panel".into(),
         action_id: "observe".into(),
+        person: None,
     }
 }
 

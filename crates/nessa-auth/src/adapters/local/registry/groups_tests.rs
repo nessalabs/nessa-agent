@@ -163,20 +163,32 @@ fn a_membership_change_names_the_people_it_is_about() {
 
 struct Owns(Mutex<Vec<Owner>>);
 impl GroupResources for Owns {
-    fn owns_any(&self, owner: &Owner) -> Result<bool, AccessError> {
-        Ok(self.0.lock().unwrap().contains(owner))
+    fn keeps(&self, owner: &Owner) -> Result<Option<GroupRefusal>, AccessError> {
+        Ok(self
+            .0
+            .lock()
+            .unwrap()
+            .contains(owner)
+            .then_some(GroupRefusal::OwnsResources))
+    }
+}
+
+struct SharedWith(Owner);
+impl GroupResources for SharedWith {
+    fn keeps(&self, owner: &Owner) -> Result<Option<GroupRefusal>, AccessError> {
+        Ok((owner == &self.0).then_some(GroupRefusal::Shared))
     }
 }
 
 struct CannotTell;
 impl GroupResources for CannotTell {
-    fn owns_any(&self, _: &Owner) -> Result<bool, AccessError> {
+    fn keeps(&self, _: &Owner) -> Result<Option<GroupRefusal>, AccessError> {
         Err(AccessError::Unavailable)
     }
 }
 
 #[test]
-fn a_group_that_owns_work_or_has_children_is_not_deleted() {
+fn a_group_that_owns_work_is_shared_or_has_children_is_not_deleted() {
     let directory = tempfile::tempdir().unwrap();
     let (store, root, base) = store(&directory);
     let revision = change(&store, base, create("design", &root)).unwrap();
@@ -195,6 +207,20 @@ fn a_group_that_owns_work_or_has_children_is_not_deleted() {
             &holding(owns),
         ),
         Err(GroupAdminError::Refused(GroupRefusal::OwnsResources))
+    );
+    let shared = WorkStore::Open(Arc::new(SharedWith(Owner::new(
+        organization(),
+        OwnerRef::Group(id("web")),
+    ))));
+    assert_eq!(
+        change_with(
+            &store,
+            revision,
+            GroupChange::Delete { id: id("web") },
+            &holding(shared),
+        ),
+        Err(GroupAdminError::Refused(GroupRefusal::Shared)),
+        "a team a share names is kept until the share goes"
     );
     for unchecked in [WorkStore::Open(Arc::new(CannotTell)), WorkStore::NotOpened] {
         assert_eq!(

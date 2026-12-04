@@ -73,7 +73,7 @@ pub enum GroupAdminError {
 /// holds the registry's admission write fence, so a store that gives a group
 /// work must do it under an admission hold that sees the group live.
 pub trait GroupResources: Send + Sync {
-    fn owns_any(&self, owner: &Owner) -> Result<bool, AccessError>;
+    fn keeps(&self, owner: &Owner) -> Result<Option<GroupRefusal>, AccessError>;
 }
 
 #[derive(Clone)]
@@ -83,9 +83,9 @@ pub enum WorkStore {
 }
 
 impl WorkStore {
-    pub fn owns_any(&self, owner: &Owner) -> Result<bool, AccessError> {
+    pub fn keeps(&self, owner: &Owner) -> Result<Option<GroupRefusal>, AccessError> {
         match self {
-            Self::Open(store) => store.owns_any(owner),
+            Self::Open(store) => store.keeps(owner),
             Self::NotOpened => Err(AccessError::Unavailable),
         }
     }
@@ -99,18 +99,18 @@ pub struct OwnerWorkStores {
 }
 
 impl OwnerWorkStores {
-    pub fn owns_any(&self, owner: &Owner) -> Result<bool, AccessError> {
+    pub fn keeps(&self, owner: &Owner) -> Result<Option<GroupRefusal>, AccessError> {
         let Self {
             conversations,
             channels,
             issues,
         } = self;
         for store in [conversations, channels, issues] {
-            if store.owns_any(owner)? {
-                return Ok(true);
+            if let Some(refusal) = store.keeps(owner)? {
+                return Ok(Some(refusal));
             }
         }
-        Ok(false)
+        Ok(None)
     }
 }
 

@@ -782,6 +782,7 @@ async fn an_environment_is_paired_but_never_shared_with() {
         principal_id: fixture.session.context().principal_id().clone(),
         surface_id: "panel".into(),
         action_id: "share-environment".into(),
+        person: None,
     };
     assert!(matches!(
         shares
@@ -858,6 +859,7 @@ async fn k3_a_worker_reads_nothing_on_the_gateway_it_serves() {
         principal_id: fixture.session.context().principal_id().clone(),
         surface_id: "panel".into(),
         action_id: "share-device".into(),
+        person: None,
     };
     assert!(
         shares
@@ -980,6 +982,7 @@ async fn a_peer_reads_only_what_it_was_granted() {
         principal_id: fixture.session.context().principal_id().clone(),
         surface_id: "panel".into(),
         action_id: request.into(),
+        person: None,
     };
     let peer_credential = CredentialId::new(peer.credential.clone()).unwrap();
     // An access reader that answers about another credential (here, always

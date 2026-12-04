@@ -873,3 +873,60 @@ fn agent_catalog_intersects_model_images_with_the_shared_upload_offer() {
         );
     }
 }
+
+struct StoredCredential(std::sync::Mutex<Option<crate::agents::application::AgentCredentialKind>>);
+
+impl crate::agents::application::AgentCredentialSource for StoredCredential {
+    fn read(
+        &self,
+        _: nessa_protocol::agents::AgentId,
+    ) -> Result<
+        Option<crate::agents::application::AgentCredential>,
+        crate::agents::application::AgentCredentialFailure,
+    > {
+        Ok(self.0.lock().unwrap().map(|kind| {
+            crate::agents::application::AgentCredential::new(kind, b"secret".to_vec()).unwrap()
+        }))
+    }
+}
+
+/// A running Claude is asked about by what it started with: a stored
+/// credential switched to a subscription mid-run changes nothing until the
+/// chat's next start, which records the subscription.
+#[test]
+fn a_running_claude_is_billed_by_what_it_started_with() {
+    use crate::agents::application::{AgentCredentialKind, AgentCredentialSource};
+    use crate::conversation::application::{AgentBilling, AgentBillings};
+    use nessa_protocol::agents::AgentId;
+    use nessa_protocol::conversation::domain::ConversationId;
+    let stored = std::sync::Arc::new(StoredCredential(std::sync::Mutex::new(Some(
+        AgentCredentialKind::ApiKey,
+    ))));
+    let launched = std::sync::Arc::new(
+        crate::agents::infrastructure::LaunchedAgentCredentials::new(stored.clone()),
+    );
+    let billings = LaunchBillings(launched.clone());
+    let chat = ConversationId::new("00000000-0000-4000-8000-000000000001").unwrap();
+    let billing = |agent| billings.billing(Some(&chat), agent).unwrap();
+    // Before any start: what the next start would read.
+    assert_eq!(billing(AgentId::Claude), AgentBilling::ApiKey);
+    let first = launched.launched(&chat.to_string(), Some(AgentCredentialKind::ApiKey));
+    *stored.0.lock().unwrap() = Some(AgentCredentialKind::OAuthToken);
+    // Running on the key it started with.
+    assert_eq!(billing(AgentId::Claude), AgentBilling::ApiKey);
+    // Parked, then started again: the start reads the subscription and
+    // records it.
+    drop(first);
+    assert_eq!(billing(AgentId::Claude), AgentBilling::Subscription);
+    let second = launched.launched(&chat.to_string(), Some(AgentCredentialKind::OAuthToken));
+    assert_eq!(billing(AgentId::Claude), AgentBilling::Subscription);
+    // Switched back to a key while that process runs: still the subscription.
+    *stored.0.lock().unwrap() = Some(AgentCredentialKind::ApiKey);
+    assert_eq!(billing(AgentId::Claude), AgentBilling::Subscription);
+    // Once it is parked, what the next start would read: the key.
+    drop(second);
+    assert_eq!(billing(AgentId::Claude), AgentBilling::ApiKey);
+    // Codex never has a credential of Nessa's.
+    *stored.0.lock().unwrap() = None;
+    assert_eq!(billing(AgentId::Codex), AgentBilling::Subscription);
+}

@@ -364,6 +364,7 @@ impl Peer {
                     principal_id: PrincipalId::new(self.owner.clone()).unwrap(),
                     surface_id: "peer".into(),
                     action_id: uuid(),
+                    person: None,
                 },
                 at_ms: SystemClock.unix_milliseconds(),
             },

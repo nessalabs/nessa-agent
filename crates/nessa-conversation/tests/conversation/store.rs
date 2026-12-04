@@ -3068,6 +3068,7 @@ fn grant_change(
             principal_id: alice(),
             surface_id: "desktop".into(),
             action_id: request.into(),
+            person: None,
         },
         at_ms: 7,
     }
@@ -3394,6 +3395,7 @@ async fn grants_are_keyed_by_receiver_or_principal_subject() {
         principal_id: alice(),
         surface_id: "desktop".into(),
         action_id: request.into(),
+        person: None,
     };
     let stored = opened
         .store

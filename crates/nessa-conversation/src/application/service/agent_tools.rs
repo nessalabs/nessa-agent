@@ -178,7 +178,7 @@ impl ConversationService {
             let settings = self
                 .inner
                 .summaries
-                .decision_settings(&caller.organization_id, &caller.principal_id)
+                .decision_settings(&caller.organization_id, caller.answerer())
                 .await?;
             for decision in &mut decisions {
                 decision.auto_pick_due_at_ms = decision.auto_pick_due(settings);
@@ -234,6 +234,7 @@ impl ConversationService {
             .await?
             .ok_or(ConversationError::NotFound)?;
         self.access().admit(&record, &caller)?;
+        let _shared = self.shared_effect(&conversation, &caller).await?;
         // Read and written under the summary lock auto-pick records its
         // answer under: a pause either lands first and holds the pick, or
         // finds the ask answered and says it did not apply.
@@ -368,6 +369,29 @@ impl ConversationService {
         let principal =
             PrincipalId::new(actor.principal_id()).map_err(|_| ConversationError::InvalidInput)?;
         let owner_initiated = matches!(initiation.initiator(), Initiator::Owner);
+        let shared = match initiation.initiator() {
+            Initiator::Shared(person) => Some(
+                PrincipalId::new(person.person()).map_err(|_| ConversationError::InvalidInput)?,
+            ),
+            Initiator::Owner | Initiator::Grant(_) | Initiator::Agent(_) => None,
+        };
+        // A shared person's turn calls a tool only while a share still lets
+        // them use the chat, asked as each of the agent's own calls is.
+        let share_holds = match &shared {
+            Some(person) => {
+                self.shared_call(
+                    &source,
+                    person.as_str(),
+                    super::shared_use::SharedToolCall {
+                        turn: Some(execution.as_str()),
+                        call: &call,
+                        tool: &tool,
+                    },
+                )
+                .await?
+            }
+            None => true,
+        };
         // The snapshot fixes provenance; current metadata fixes resource
         // authority. In particular, a fence may have landed during live()
         // or snapshot(). Read it last, directly before synchronous Cedar.
@@ -385,9 +409,13 @@ impl ConversationService {
             _ => None,
         };
         let conversation = source.to_string();
+        // A turn a share started is asked about as the person who started
+        // it, whose share decides it (`share.turn_tools`), never as the name
+        // the chat was opened in, which may no longer act on it.
+        let asked_as = shared.as_ref().unwrap_or(&principal);
         let subject = AccessSubject::AgentTurn {
             organization: record.organization(),
-            principal: &principal,
+            principal: asked_as,
             owner_initiated,
             conversation: &conversation,
         };
@@ -432,6 +460,9 @@ impl ConversationService {
             (decision, _) => decision,
         };
         let (allowed, policies, reason) = match decision {
+            AccessDecision::Allow { .. } if !share_holds => {
+                (false, Vec::new(), Some("share_ended".into()))
+            }
             AccessDecision::Allow { policies } => (true, policies, None),
             AccessDecision::Deny(AccessDenial::Forbidden { policies }) => {
                 (false, policies, Some("forbidden".into()))
@@ -477,13 +508,18 @@ impl ConversationService {
             principal_id: principal,
             surface_id: actor.surface_id().into(),
             action_id: request.command,
+            // A tool of a turn a share started opens the chat on that share,
+            // as every command a share admitted does.
+            person: shared.clone(),
         };
         caller.actor()?;
+        let asked_of = shared.unwrap_or_else(|| caller.principal_id.clone());
         Ok(AgentToolSource {
             caller,
             source,
             execution,
             lease,
+            asked_of,
         })
     }
 }

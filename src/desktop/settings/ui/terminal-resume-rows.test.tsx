@@ -6,7 +6,8 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest"
 import type { TerminalResumeSettings, TerminalResumeState } from "@nessa/client"
 import type { TerminalResumeGateway } from "../adapters/terminal-resume-gateway"
 import { RuleRefused } from "../model/terminal-resume"
-import { TerminalResumeProvider, TerminalResumeRows } from "./terminal-resume-rows"
+import { TerminalResumeRows } from "./terminal-resume-rows"
+import { TerminalResumeProvider } from "./settings-wiring"
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 

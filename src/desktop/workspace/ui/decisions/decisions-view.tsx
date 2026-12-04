@@ -1,11 +1,4 @@
-import {
-  useCallback,
-  useEffect,
-  useLayoutEffect,
-  useRef,
-  useState,
-  type KeyboardEvent,
-} from "react"
+import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from "react"
 import { AutoPickLine } from "../chrome/auto-pick"
 import { Button } from "@nessa-ui/react/button"
 import { CheckboxList } from "@nessa-ui/react/checkbox-list"
@@ -36,7 +29,6 @@ import {
   type ViewerAnswered,
   type ViewerDraft,
   type ViewerState,
-  type ViewerTarget,
 } from "../../model/decisions-viewer"
 import { failureWords, useDecisionAnswers } from "./decision-answers"
 import {
@@ -48,63 +40,7 @@ import {
 import type { OwnerAskChoice } from "../../model/workspace-index"
 import "./decisions-view.css"
 
-const openEvent = "nessa:open-decisions"
-
-export type DecisionTarget = ViewerTarget
-
-export type IssueLink = (
-  sessionId: string,
-  askId: string,
-) => { readonly label: string; readonly open: () => void } | null
-
-export function openDecisions(target: DecisionTarget = {}) {
-  window.dispatchEvent(new CustomEvent<DecisionTarget>(openEvent, { detail: target }))
-}
-
-export function useDecisionsOpening(): {
-  open: boolean
-  on: DecisionTarget | undefined
-  close: () => void
-} {
-  const [opened, setOpened] = useState<{ on: DecisionTarget | undefined } | null>(null)
-  useEffect(() => {
-    const show = (event: Event) => {
-      const asked: unknown = event instanceof CustomEvent ? event.detail : undefined
-      setOpened({ on: targetOf(asked) })
-    }
-    window.addEventListener(openEvent, show)
-    return () => window.removeEventListener(openEvent, show)
-  }, [])
-  const close = useCallback(() => setOpened(null), [])
-  return { open: opened !== null, on: opened?.on, close }
-}
-
-function targetOf(asked: unknown): DecisionTarget | undefined {
-  if (typeof asked !== "object" || asked === null) return undefined
-  const { sessionId, askId } = asked as Record<string, unknown>
-  return {
-    sessionId: typeof sessionId === "string" ? sessionId : undefined,
-    askId: typeof askId === "string" ? askId : undefined,
-  }
-}
-
-export function DecisionsHost({
-  open,
-  on,
-  onClose,
-  title = "Needs you",
-  issueLink,
-}: {
-  open: boolean
-  on: DecisionTarget | undefined
-  onClose: () => void
-  title?: string
-  issueLink?: IssueLink
-}) {
-  return open ? (
-    <DecisionsSurface on={on} onClose={onClose} title={title} issueLink={issueLink} />
-  ) : null
-}
+import type { DecisionTarget, IssueLink } from "./decisions-opening"
 
 function typing(event: KeyboardEvent) {
   const target = event.target
@@ -121,7 +57,7 @@ function typing(event: KeyboardEvent) {
 /** The list beside the page, shown or hidden for as long as the window runs. */
 let listShown = true
 
-function DecisionsSurface({
+export default function DecisionsSurface({
   on,
   onClose,
   title,

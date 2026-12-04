@@ -268,6 +268,7 @@ fn refusal(request_id: &str, error: GroupAdminError) -> OutgoingMessage {
             GroupRefusal::TooDeep => "group_too_deep",
             GroupRefusal::HasChildren => "group_has_children",
             GroupRefusal::OwnsResources => "group_owns_resources",
+            GroupRefusal::Shared => "group_has_shares",
             GroupRefusal::SelfMembership => "group_self_membership",
             GroupRefusal::MemberNotFound => "group_member_not_found",
             GroupRefusal::AlreadyMember => "group_already_member",

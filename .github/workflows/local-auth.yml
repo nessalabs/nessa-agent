@@ -208,6 +208,8 @@ jobs:
       - run: cargo clippy -p nessa-mcp --all-targets -- -D warnings
       - run: cargo test -p nessa-images
       - run: cargo clippy -p nessa-images --all-targets -- -D warnings
+      - run: cargo test -p nessa-deployment
+      - run: cargo clippy -p nessa-deployment --all-targets -- -D warnings
       - run: node scripts/check-architecture.mjs
       # The official client and protocol checks do not require the desktop UI's
       # separate repository. Install only their tooling in an isolated harness.
@@ -398,8 +400,10 @@ jobs:
           mkdir -p "$STRESS_EVIDENCE"
           pnpm test:e2e:stress -- --inputFiles 0 --channel bundled --evidence "$STRESS_EVIDENCE" --out "$STRESS_EVIDENCE/result.json" 2>&1 | tee "$STRESS_EVIDENCE/stress.log"
         # The run builds its VM fixture gateway first (about 4 minutes, with
-        # terminals), then 87 steps in about 16; 20 cut a run that held them all.
-        timeout-minutes: 30
+        # terminals), then each planned step in about 12 seconds; 131 steps
+        # took 30. stress-plan.test.mjs keeps this at least 10 minutes plus
+        # 15 seconds a step of the plan this job runs.
+        timeout-minutes: 45
       - name: Run the Codex and OpenCode conversation stress scenarios
         shell: bash
         run: |
@@ -1207,6 +1211,9 @@ jobs:
         if: ${{ steps.scope.outputs.run != 'false' }}
         working-directory: .nessa-docs
         run: npm ci && npm run build:server
+      - name: Test the state-docs scripts and model copies
+        if: ${{ steps.scope.outputs.run != 'false' }}
+        run: node --test scripts/state-docs/*.test.mjs
       - name: Check every model
         if: ${{ steps.scope.outputs.run != 'false' }}
         env:

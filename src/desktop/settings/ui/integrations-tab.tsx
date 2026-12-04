@@ -1,5 +1,4 @@
 import {
-  createContext,
   useContext,
   useEffect,
   useId,
@@ -9,7 +8,6 @@ import {
   type KeyboardEvent,
   type DragEvent,
   type ClipboardEvent,
-  type ReactNode,
 } from "react"
 import { Button } from "@nessa-ui/react/button"
 import { Dialog } from "@nessa-ui/react/dialog"
@@ -59,6 +57,7 @@ import {
   SettingGroup,
   Toggle,
 } from "./settings-controls"
+import { McpServersContext } from "./settings-wiring"
 
 /**
  * Settings › Connections › MCP servers: the gateway's stored MCP servers
@@ -91,32 +90,6 @@ import {
  * servers, none without one; and a way to open that gateway's `config.json`,
  * only where it is on this computer (the app's own).
  */
-interface McpServersWiring {
-  readonly gateway: McpServersGateway | undefined
-  readonly openConfig: (() => Promise<void>) | undefined
-}
-
-const McpServersContext = createContext<McpServersWiring>({
-  gateway: undefined,
-  openConfig: undefined,
-})
-
-export function McpServersProvider({
-  gateway,
-  openConfig,
-  children,
-}: {
-  gateway: McpServersGateway | undefined
-  openConfig?: () => Promise<void>
-  children: ReactNode
-}) {
-  return (
-    <McpServersContext.Provider value={{ gateway, openConfig }}>
-      {children}
-    </McpServersContext.Provider>
-  )
-}
-
 export function IntegrationsTab() {
   const { gateway } = useContext(McpServersContext)
   if (!gateway)

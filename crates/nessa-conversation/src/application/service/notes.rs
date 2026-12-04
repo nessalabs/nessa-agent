@@ -54,8 +54,9 @@ impl ConversationService {
         let (marked, waiting): (Vec<NoteRecord>, Vec<NoteRecord>) = snapshot
             .notes
             .iter()
-            .filter(|note| snapshot.note_state(note) == NoteState::Pending)
-            .cloned()
+            .zip(snapshot.note_states())
+            .filter(|(_, state)| *state == NoteState::Pending)
+            .map(|(note, _)| note.clone())
             .partition(|note| note.mark.is_some());
         let mut candidates = self.request_note_candidates(id, &waiting).await;
         self.host_note_candidates(id, &marked, &mut candidates)
@@ -140,6 +141,12 @@ impl ConversationService {
         let _admission = self.admit().await?;
         let live = self.resolve(&id, &access).await?;
         let manager = live.agent.session_manager();
+        let first = manager.snapshot().await.and_then(|snapshot| {
+            snapshot
+                .note(actor.principal_id(), actor.request_id())
+                .map(|note| note.delivery)
+        });
+        let (_steady, delivery) = self.shared_note(&id, &author, delivery, first).await?;
         let record = manager
             .record_note(NoteRequest {
                 text,

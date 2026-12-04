@@ -20,9 +20,9 @@ use nessa_sdk::{
         agents::AgentError,
         executions::ExecutionAudit,
         providers::{
-            AgentProvider, ApprovalMode, NativeHooksSwitch, ProviderIdentity, ProviderOpenError,
-            ProviderOpenFuture, ProviderOpenRequest, ProviderSessionDeleter,
-            ProviderSessionDeletionFuture,
+            AgentProvider, ApprovalMode, ExecutionEventStream, NativeHooksSwitch, ProviderIdentity,
+            ProviderObservationFuture, ProviderOpenError, ProviderOpenFuture, ProviderOpenRequest,
+            ProviderSessionDeleter, ProviderSessionDeletionFuture,
         },
         traces::LocalTraceStore,
     },
@@ -36,7 +36,7 @@ use nessa_sdk::{
 };
 
 use crate::agents::application::{
-    AgentCredentialFailure, AgentCredentialKind, AgentCredentialSource,
+    AgentCredentialFailure, AgentCredentialKind, AgentCredentialSource, LaunchLease,
 };
 use crate::conversation::infrastructure::LaunchedDeletions;
 use nessa_protocol::agents::AgentId;
@@ -127,8 +127,11 @@ impl CredentialedClaudeProvider {
         self
     }
 
-    /// A Claude binding launched with the credential current now.
-    async fn current(&self) -> Result<ClaudeAcpProvider, ProviderOpenError> {
+    /// A Claude binding launched with the credential current now, and the
+    /// kind of credential it is launched with.
+    async fn current(
+        &self,
+    ) -> Result<(ClaudeAcpProvider, Option<AgentCredentialKind>), ProviderOpenError> {
         let mut config = self.config.clone();
         let inherited_environment = mem::take(&mut config.credential_environment);
         config.credential_environment = read_credential_environment(
@@ -137,7 +140,9 @@ impl CredentialedClaudeProvider {
             CREDENTIAL_READ_DEADLINE,
         )
         .await?;
+        let kind = launched_kind(&config.credential_environment);
         self.configured(config)
+            .map(|provider| (provider, kind))
             .map_err(ProviderOpenError::no_resources)
     }
 
@@ -161,7 +166,8 @@ impl ProviderSessionDeleter for CredentialedClaudeProvider {
             let binding = Arc::new(
                 self.current()
                     .await
-                    .map_err(|failure| failure.cause().clone())?,
+                    .map_err(|failure| failure.cause().clone())?
+                    .0,
             );
             self.deleting.push(binding.clone());
             binding.delete_session(session).await
@@ -238,7 +244,25 @@ impl AgentProvider for CredentialedClaudeProvider {
     }
 
     fn open(&self, request: ProviderOpenRequest) -> ProviderOpenFuture<'_> {
-        Box::pin(async move { self.current().await?.open(request).await })
+        Box::pin(async move {
+            let (provider, kind) = self.current().await?;
+            // What this process starts with is the one fact a share's use
+            // is asked about while it runs; a later change of the stored
+            // credential applies from the next start. The record's lease
+            // rides on the session's event stream, which lives as long as
+            // the process: when it ends, the record is retired.
+            let lease = request
+                .session_key()
+                .and_then(|session| self.credentials.launched(session, kind));
+            let mut opened = provider.open(request).await?;
+            if let Some(lease) = lease {
+                opened.events = Box::new(LeasedEvents {
+                    events: opened.events,
+                    _lease: lease,
+                });
+            }
+            Ok(opened)
+        })
     }
 
     /// Claude on another machine runs with that machine's own sign-in: the
@@ -280,6 +304,30 @@ pub(super) fn credential_environment(
         environment.insert(variable.into(), credential.expose().into());
     }
     Ok(environment)
+}
+
+/// The kind of credential a launch environment carries, as
+/// [`credential_environment`] wrote it.
+/// A session's event stream that holds its launch record's lease.
+struct LeasedEvents {
+    events: Box<dyn ExecutionEventStream>,
+    _lease: LaunchLease,
+}
+
+impl ExecutionEventStream for LeasedEvents {
+    fn next(&mut self) -> ProviderObservationFuture<'_> {
+        self.events.next()
+    }
+}
+
+fn launched_kind(environment: &BTreeMap<OsString, OsString>) -> Option<AgentCredentialKind> {
+    if environment.contains_key(&OsString::from("ANTHROPIC_API_KEY")) {
+        Some(AgentCredentialKind::ApiKey)
+    } else if environment.contains_key(&OsString::from("CLAUDE_CODE_OAUTH_TOKEN")) {
+        Some(AgentCredentialKind::OAuthToken)
+    } else {
+        None
+    }
 }
 
 fn credential_open_failure(failure: AgentCredentialFailure) -> ProviderOpenError {
@@ -436,8 +484,8 @@ mod tests {
         assert_eq!(normalized.capabilities(), provider.capabilities());
         assert!(Arc::ptr_eq(&normalized.traces().unwrap(), &traces));
 
-        let first = provider.current().await.unwrap();
-        let second = provider.current().await.unwrap();
+        let first = provider.current().await.unwrap().0;
+        let second = provider.current().await.unwrap().0;
         assert_eq!(first.approval_mode(), Some(ApprovalMode::Auto));
         assert_eq!(second.approval_mode(), Some(ApprovalMode::Auto));
         let store = provider.traces().unwrap();
@@ -641,7 +689,10 @@ mod tests {
                 environment.get(&OsString::from(variable)).unwrap(),
                 "private"
             );
+            assert_eq!(launched_kind(&environment), Some(kind));
         }
+        let none = credential_environment(BTreeMap::new(), &Credentials(Ok(None))).unwrap();
+        assert_eq!(launched_kind(&none), None);
     }
 
     #[test]

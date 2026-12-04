@@ -2402,6 +2402,10 @@ async fn dispatch_authorized(
         | ProductMethod::GroupRemoveMember => {
             super::groups::dispatch(state, session, method, frame).await
         }
+        ProductMethod::ShareGrant
+        | ProductMethod::ShareRevoke
+        | ProductMethod::ShareList
+        | ProductMethod::ShareReceived => super::shares::dispatch(state, session, frame).await,
         ProductMethod::AppsTrusted | ProductMethod::AppsUntrust => {
             super::trusted_apps::dispatch(state, session, frame).await
         }

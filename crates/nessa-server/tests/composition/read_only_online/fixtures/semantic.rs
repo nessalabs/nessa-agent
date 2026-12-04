@@ -182,6 +182,7 @@ pub(super) async fn serve(
         principal_id: PrincipalId::new(&setup.owner).unwrap(),
         surface_id: "semantic-acceptance".into(),
         action_id: action.into(),
+        person: None,
     };
     service
         .create(

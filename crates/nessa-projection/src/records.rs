@@ -18,7 +18,7 @@ use nessa_sdk::{
         },
         sessions::{
             ArtifactRecord, CommittedViewState, HandoffKind, HandoffRecord, NoteDelivery,
-            NoteRecord, NoteRetirementReason, NoteState, SessionSnapshot,
+            NoteRecord, NoteRetirementReason, NoteState,
         },
     },
     domain::agent_execution::{
@@ -205,9 +205,9 @@ impl ViewOf<&ArtifactRecord> for ConversationArtifact {
     }
 }
 
-/// `note` as `snapshot`, which holds it, says it stands.
-pub fn note(snapshot: &SessionSnapshot, note: &NoteRecord) -> ConversationNote {
-    let state = snapshot.note_state(note);
+/// `note` where it stands: `state` is its
+/// [`SessionSnapshot::note_state`](nessa_sdk::application::agent_execution::sessions::SessionSnapshot::note_state).
+pub fn note(note: &NoteRecord, state: &NoteState) -> ConversationNote {
     ConversationNote {
         message_id: note.id.as_str().into(),
         text: note.text.as_str().into(),
@@ -216,17 +216,17 @@ pub fn note(snapshot: &SessionSnapshot, note: &NoteRecord) -> ConversationNote {
             NoteDelivery::RecordOnly => ConversationNoteDelivery::RecordOnly,
             NoteDelivery::NextTurn => ConversationNoteDelivery::NextTurn,
         },
-        delivery_state: match &state {
+        delivery_state: match state {
             NoteState::Recorded => ConversationNoteState::Recorded,
             NoteState::Pending => ConversationNoteState::Pending,
             NoteState::Assigned(_) => ConversationNoteState::Assigned,
             NoteState::Retired(_) => ConversationNoteState::Retired,
         },
-        execution_id: match &state {
+        execution_id: match state {
             NoteState::Assigned(turn) => Some(turn.as_str().into()),
             _ => None,
         },
-        retired_reason: match &state {
+        retired_reason: match state {
             NoteState::Retired(retirement) => Some(match retirement.reason {
                 NoteRetirementReason::Expired => ConversationNoteRetiredReason::Expired,
                 NoteRetirementReason::PermissionLost => {
@@ -243,7 +243,7 @@ pub fn note(snapshot: &SessionSnapshot, note: &NoteRecord) -> ConversationNote {
         author: ConversationNoteAuthor {
             kind: match note.author {
                 Initiator::Owner => ConversationNoteAuthorKind::Owner,
-                Initiator::Grant(_) => ConversationNoteAuthorKind::Grant,
+                Initiator::Grant(_) | Initiator::Shared(_) => ConversationNoteAuthorKind::Grant,
                 Initiator::Agent(_) => ConversationNoteAuthorKind::Agent,
             },
             surface: note.actor.surface_id().into(),

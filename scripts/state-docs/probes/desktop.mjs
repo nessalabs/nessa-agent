@@ -411,11 +411,65 @@ export const probes = [
         "selected' = queue[Len(queue)] /\\ queue' = SubSeq(queue,1,Len(queue)-1)",
       ),
   },
-  {
+  ...[
+    [
+      "Hold the first item by its top while a read is under way",
+      "PlaceHeld",
+      'edge |-> IF TopItem(t) = first /\\ r THEN "bottom" ELSE "top"',
+      'edge |-> "top"',
+    ],
+    [
+      "Leave the scroll where it was after a page or a measure",
+      "PlaceHeld",
+      "t2 == IF pinned THEN Max ELSE Clamp(EdgePos(anchor) - anchor.off)",
+      "t2 == IF pinned THEN Max ELSE top",
+    ],
+    [
+      "Keep the anchor from before a settle instead of taking it again",
+      "PlaceHeld",
+      "/\\ anchor' = IF dirty' THEN anchor ELSE Capture(top, reading)",
+      "/\\ anchor' = anchor",
+    ],
+    [
+      "Take the anchor before the read flag is set",
+      "PlaceHeld",
+      "anchor' = Capture(top, TRUE)",
+      "anchor' = Capture(top, FALSE)",
+    ],
+    [
+      "Hold the place even while following the end",
+      "EndFollowed",
+      "t2 == IF pinned THEN Max ELSE",
+      "t2 == IF FALSE THEN Max ELSE",
+    ],
+    [
+      "Draw only what is on screen, dropping the focused item",
+      "FocusDrawn",
+      "/\\ mounted' = Visible(t2) \\cup Kept",
+      "/\\ mounted' = Visible(t2)",
+    ],
+    [
+      "Keep the size measured before, not what is drawn now",
+      "MeasuredDrawn",
+      "LET k2 == [k \\in Ks |-> IF k \\in mounted THEN size[k] ELSE known[k]]",
+      "LET k2 == known",
+    ],
+    [
+      "Never let a drawn item go",
+      "OnlyNeeded",
+      "/\\ mounted' = Visible(t2) \\cup Kept",
+      "/\\ mounted' = mounted \\cup Visible(t2) \\cup Kept",
+    ],
+    [
+      "Draw nothing new, only keep what was drawn",
+      "ScreenDrawn",
+      "/\\ mounted' = Visible(t2) \\cup Kept",
+      "/\\ mounted' = (Visible(t2) \\cap mounted) \\cup Kept",
+    ],
+  ].map(([name, rule, from, to]) => ({
     document: "desktop-transcript-scroll",
-    name: "Reuse stale pin after reader movement before its scroll event",
-    expectedRules: ["ReaderMovementWins"],
-    mutate: (spec) =>
-      spec.replaceAll("IF top # seenTop THEN height - 1 - top < 1 ELSE pinned", "pinned"),
-  },
+    name,
+    expectedRules: [rule],
+    mutate: (spec) => spec.replace(from, to),
+  })),
 ]

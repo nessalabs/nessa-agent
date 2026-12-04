@@ -96,6 +96,7 @@ fn access(row: &OutboxRow, mark: &IssueMark) -> ConversationCaller {
         principal_id: row.actor_principal.clone(),
         surface_id: row.actor_surface.clone(),
         action_id: format!("{REQUEST_PREFIX}{}", mark.key()),
+        person: None,
     }
 }
 
@@ -393,6 +394,7 @@ fn owner_caller(owner: &Owner) -> Option<ConversationCaller> {
         },
         surface_id: "nessa-issues".into(),
         action_id: "issnote-sweep".into(),
+        person: None,
     })
 }
 

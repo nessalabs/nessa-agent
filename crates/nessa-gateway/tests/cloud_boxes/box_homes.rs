@@ -54,6 +54,7 @@ fn caller() -> ConversationCaller {
         principal_id: PrincipalId::new("principal").unwrap(),
         surface_id: "desktop".into(),
         action_id: "home".into(),
+        person: None,
     }
 }
 

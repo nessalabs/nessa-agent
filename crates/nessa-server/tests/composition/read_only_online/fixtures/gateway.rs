@@ -1006,6 +1006,7 @@ pub(super) async fn share_with_devices(
                     principal_id: PrincipalId::new(setup.owner.clone()).unwrap(),
                     surface_id: "setup".into(),
                     action_id: uuid(),
+                    person: None,
                 },
                 at_ms: SystemClock.unix_milliseconds(),
             },

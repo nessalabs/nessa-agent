@@ -688,6 +688,9 @@ pub trait ConversationSummaries: Send + Sync {
     /// Every decision still waiting whose auto-pick nobody paused, with its
     /// conversation's owner and their settings: what auto-pick looks at.
     fn auto_picks_waiting(&self) -> ConversationFuture<'_, Vec<WaitingAutoPick>>;
+    /// Every conversation with a decision still waiting, paused or not, with
+    /// the person it is asked of: what the share settle pass looks at.
+    fn asks_waiting(&self) -> ConversationFuture<'_, Vec<(ConversationId, PrincipalId)>>;
     /// Pause auto-pick on ask `ask_id`, at `paused_at_ms`, or resume it with
     /// `None`. False when it is not waiting there.
     fn pause_auto_pick(

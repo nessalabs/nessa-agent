@@ -35,6 +35,7 @@ fn owner() -> crate::application::ConversationCaller {
         principal_id: PrincipalId::new("alice").unwrap(),
         surface_id: "panel".into(),
         action_id: "sync".into(),
+        person: None,
     }
 }
 fn scope(receiver: &str, incarnation: &str) -> Scope {

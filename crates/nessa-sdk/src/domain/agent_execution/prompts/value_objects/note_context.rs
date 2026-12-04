@@ -8,7 +8,8 @@ use crate::domain::agent_execution::ExecutionError;
 pub enum NoteAuthor {
     /// The conversation's owner left it.
     Owner,
-    /// Someone the conversation is shared with left it, under their grant.
+    /// Someone the conversation is shared with left it: a paired party under
+    /// its grant, or a person a share reaches.
     Grant,
     /// An agent in another turn left it.
     Agent,

@@ -392,6 +392,15 @@ impl AccessAdmission for LocalCredentialStore {
     }
 }
 
+impl crate::application::ports::RegistryFence for LocalCredentialStore {
+    fn steady(&self) -> PortFuture<'_, Box<dyn Send>> {
+        Box::pin(async move {
+            let fence = Arc::clone(&self.admission).read_owned().await;
+            Ok(Box::new((fence, Arc::clone(&self._lock))) as Box<dyn Send>)
+        })
+    }
+}
+
 impl LocalCredentialStore {
     /// Open `path` beneath the already-private trusted `root` and acquire its
     /// sibling lifetime lock. A missing registry is represented as uninitialized.

@@ -77,6 +77,7 @@ fn caller(action: &str) -> ConversationCaller {
         principal_id: PrincipalId::new("person").unwrap(),
         surface_id: "desktop".into(),
         action_id: action.into(),
+        person: None,
     }
 }
 
@@ -2176,6 +2177,7 @@ async fn revoke_drive(store: &LocalConversationStore, id: &ConversationId, recei
                 principal_id: conversation.creation().creator().clone(),
                 surface_id: "test".into(),
                 action_id: uuid::Uuid::new_v4().to_string(),
+                person: None,
             },
             at_ms: 1,
         },

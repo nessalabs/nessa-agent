@@ -1,8 +1,7 @@
-import { useCallback, useEffect, useState } from "react"
+import { Suspense, useCallback, useEffect, useState } from "react"
 import type { HostKind } from "../../../host/features"
 import { isSettingsTab, type SettingsTabId } from "../model/settings-catalogue"
-import { SettingsLayout } from "./settings-layout"
-import { useSettingsSurface } from "./use-settings-surface"
+import { lazySurface, SurfaceBoundary } from "../../lazy/lazy-surface"
 
 /**
  * Prototype: Settings as its own surface over the window. A short sidebar of
@@ -90,11 +89,14 @@ export function SettingsHost({
   onClose,
   ...props
 }: SettingsHostProps & { open: boolean; tab?: SettingsTabId; onClose: () => void }) {
-  return open ? <SettingsSurface {...props} onClose={onClose} /> : null
+  if (!open) return null
+  return (
+    <SurfaceBoundary place="overlay" onClose={onClose}>
+      <Suspense fallback={null}>
+        <settingsSurface.Surface {...props} onClose={onClose} />
+      </Suspense>
+    </SurfaceBoundary>
+  )
 }
 
-function SettingsSurface(
-  props: SettingsHostProps & { tab?: SettingsTabId; onClose: () => void },
-) {
-  return <SettingsLayout {...useSettingsSurface(props)} />
-}
+export const settingsSurface = lazySurface("Settings", () => import("./settings-surface"))

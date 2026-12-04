@@ -1295,6 +1295,28 @@ impl ConversationSummaries for MemorySummaries {
             .unwrap_or_default();
         Box::pin(async move { Ok(kept) })
     }
+    fn asks_waiting(
+        &self,
+    ) -> ConversationFuture<'_, Vec<(ConversationId, nessa_auth::domain::PrincipalId)>> {
+        let waiting = self
+            .decisions
+            .lock()
+            .unwrap()
+            .iter()
+            .flat_map(|(id, kept)| {
+                kept.iter()
+                    .filter(|decision| decision.outcome.is_none())
+                    .filter_map(|decision| {
+                        let person = decision.ask.asked_of.as_deref()?;
+                        Some((
+                            id.clone(),
+                            nessa_auth::domain::PrincipalId::new(person).ok()?,
+                        ))
+                    })
+            })
+            .collect();
+        Box::pin(async move { Ok(waiting) })
+    }
     /// The memory store keeps no owners, so it never offers a pick: auto-pick
     /// is tested against the file store.
     fn auto_picks_waiting(
@@ -2101,7 +2123,53 @@ pub fn fixture_with_listing(
     .0
 }
 
+/// [`fixture`], deciding access with `access_policy`.
+pub fn fixture_with_policy(
+    access_policy: Arc<dyn ConversationAccessPolicyEvaluator>,
+) -> (ConversationService, Arc<ProviderFactory>) {
+    let summaries = Arc::new(MemorySummaries::default());
+    let repository = Arc::new(MemoryRepository::default());
+    let (service, provider, _, _) = assemble_with(
+        access_policy,
+        ConversationLimits::default(),
+        crate::infrastructure::in_process_environment().into(),
+        Arc::new(MemoryListing {
+            repository: repository.clone(),
+            summaries: summaries.clone(),
+        }),
+        repository,
+        Arc::new(InMemoryStorage::new()),
+        summaries,
+    );
+    (service, provider)
+}
+
 fn assemble(
+    limits: ConversationLimits,
+    environment: crate::application::Environments,
+    listing: Arc<dyn crate::application::ConversationListing>,
+    repository: Arc<MemoryRepository>,
+    storage: Arc<InMemoryStorage>,
+    summaries: Arc<MemorySummaries>,
+) -> (
+    ConversationService,
+    Arc<ProviderFactory>,
+    Arc<MemoryRepository>,
+    Arc<InMemoryStorage>,
+) {
+    assemble_with(
+        crate::conversation_test_support::access_policy(),
+        limits,
+        environment,
+        listing,
+        repository,
+        storage,
+        summaries,
+    )
+}
+
+fn assemble_with(
+    access_policy: Arc<dyn ConversationAccessPolicyEvaluator>,
     limits: ConversationLimits,
     environment: crate::application::Environments,
     listing: Arc<dyn crate::application::ConversationListing>,
@@ -2118,7 +2186,7 @@ fn assemble(
     let service = ConversationService::new(
         ConversationDependencies {
             input_files: None,
-            access_policy: crate::conversation_test_support::access_policy(),
+            access_policy,
             agents: only(Arc::new(Provider::new(provider.clone()))),
             storage: storage.clone(),
             metadata: repository.clone(),
@@ -2988,6 +3056,7 @@ pub async fn grant_as(
                 principal_id: conversation.creation().creator().clone(),
                 surface_id: "test".into(),
                 action_id: uuid::Uuid::new_v4().to_string(),
+                person: None,
             },
             at_ms: 1,
         },

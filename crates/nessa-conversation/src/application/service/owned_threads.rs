@@ -94,6 +94,7 @@ impl Preparation {
                 .map_err(|_| ConversationError::InvalidInput)?,
             surface_id: self.surface.clone(),
             action_id: self.action.clone(),
+            person: None,
         })
     }
     fn requested(

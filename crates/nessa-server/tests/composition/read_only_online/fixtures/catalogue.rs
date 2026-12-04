@@ -84,6 +84,7 @@ pub(super) async fn serve(setup: &Setup, metadata: Arc<LocalConversationStore>) 
                         principal_id: PrincipalId::new(&setup.owner).unwrap(),
                         surface_id: "catalogue".into(),
                         action_id: uuid(),
+                        person: None,
                     },
                     at_ms: revision,
                 };

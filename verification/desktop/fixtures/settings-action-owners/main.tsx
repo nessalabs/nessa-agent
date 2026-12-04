@@ -1,10 +1,8 @@
 /** Production settings rows over controlled ports; no gateway or OS prompt. */
 import * as React from "react"
 import { createRoot } from "react-dom/client"
-import {
-  NativeHooksProvider,
-  NativeHooksRows,
-} from "../../../../src/desktop/settings/ui/native-hooks-rows"
+import { NativeHooksRows } from "../../../../src/desktop/settings/ui/native-hooks-rows"
+import { NativeHooksProvider } from "../../../../src/desktop/settings/ui/settings-wiring"
 import type {
   NativeHooksGateway,
   NativeHooksRead,

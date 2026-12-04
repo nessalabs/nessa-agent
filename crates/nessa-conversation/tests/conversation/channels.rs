@@ -182,6 +182,7 @@ fn caller(who: &str, action: &str) -> ConversationCaller {
         principal_id: PrincipalId::new(who).unwrap(),
         surface_id: "panel".into(),
         action_id: action.into(),
+        person: None,
     }
 }
 
@@ -1012,6 +1013,7 @@ async fn owned_threads_use_channel_start_without_accepting_caller_overrides() {
             .await
             .unwrap();
         let source = |action| AgentToolSource {
+            asked_of: caller("person", action).principal_id,
             caller: caller("person", action),
             source: parent.clone(),
             execution: nessa_sdk::domain::agent_execution::executions::ExecutionId::new("active")

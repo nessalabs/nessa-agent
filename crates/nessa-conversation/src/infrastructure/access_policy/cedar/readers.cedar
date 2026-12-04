@@ -121,13 +121,14 @@ when {
     !resource.deleted
 };
 
-// A driver sends text. An image is named by a digest in the owner's
-// attachment store and a linked file by a path on the owner's machine, so a
-// driver could name what was never shared with it; and a receipt names only
-// a command a driver may make, never a creation.
+// A driver sends text, whether a paired reader or a person a share lets
+// use the chat. An image is named by a digest in the owner's attachment
+// store and a linked file by a path on the owner's machine, so a driver
+// could name what was never shared with it; and a receipt names only a
+// command a driver may make, never a creation.
 @id("drive.text_only")
 forbid (
-    principal is NessaConversation::Reader,
+    principal,
     action == NessaConversation::Action::"conversation.drive",
     resource
 )

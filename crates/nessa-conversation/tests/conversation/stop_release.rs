@@ -292,6 +292,7 @@ fn caller(
         principal_id: principal.clone(),
         surface_id: "panel".into(),
         action_id: action.into(),
+        person: None,
     }
 }
 

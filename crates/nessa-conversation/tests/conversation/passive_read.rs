@@ -1345,6 +1345,7 @@ impl GrantFixture {
                         principal_id: PrincipalId::new("owner").unwrap(),
                         surface_id: "desktop".into(),
                         action_id: uuid::Uuid::new_v4().to_string(),
+                        person: None,
                     },
                     at_ms: 1,
                 })
@@ -1646,6 +1647,7 @@ async fn metadata_query_target_fences_passive_admission_and_shares() {
         principal_id: PrincipalId::new("owner").unwrap(),
         surface_id: "desktop".into(),
         action_id: Uuid::new_v4().to_string(),
+        person: None,
     };
     *repository.mode_loaded_reply.lock().unwrap() = Some(foreign());
     assert!(matches!(

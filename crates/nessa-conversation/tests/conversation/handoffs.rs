@@ -90,6 +90,7 @@ fn caller(action: &str) -> ConversationCaller {
         principal_id: PrincipalId::new("person").unwrap(),
         surface_id: "panel".into(),
         action_id: action.into(),
+        person: None,
     }
 }
 fn new_id() -> ConversationId {
@@ -1828,6 +1829,7 @@ async fn a_fork_stops_when_the_deferred_source_cannot_be_fetched() {
         principal_id: PrincipalId::new("stranger").unwrap(),
         surface_id: "panel".into(),
         action_id: "fork".into(),
+        person: None,
     };
     let _ = fixture
         .service

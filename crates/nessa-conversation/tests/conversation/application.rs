@@ -1063,6 +1063,7 @@ fn caller(surface: &str, action: &str) -> ConversationCaller {
         principal_id: PrincipalId::new("person").unwrap(),
         surface_id: surface.into(),
         action_id: action.into(),
+        person: None,
     }
 }
 

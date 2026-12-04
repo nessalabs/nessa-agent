@@ -152,7 +152,11 @@ impl LocalIssueStore {
 }
 
 impl nessa_auth::application::group_admin::GroupResources for LocalIssueStore {
-    fn owns_any(&self, owner: &Owner) -> Result<bool, nessa_auth::application::ports::AccessError> {
+    fn keeps(
+        &self,
+        owner: &Owner,
+    ) -> Result<Option<nessa_auth::domain::GroupRefusal>, nessa_auth::application::ports::AccessError>
+    {
         let (organization, kind, id) = owner_values(owner);
         let connection = self
             .connection
@@ -165,8 +169,9 @@ impl nessa_auth::application::group_admin::GroupResources for LocalIssueStore {
                  OR EXISTS (SELECT 1 FROM project_sources \
                    WHERE organization_id = ?1 AND owner_kind = ?2 AND owner_id = ?3)",
                 params![organization, kind, id],
-                |row| row.get(0),
+                |row| row.get::<_, bool>(0),
             )
+            .map(|owns| owns.then_some(nessa_auth::domain::GroupRefusal::OwnsResources))
             .map_err(|_| nessa_auth::application::ports::AccessError::Unavailable)
     }
 }

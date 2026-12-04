@@ -813,6 +813,7 @@ impl ConversationService {
             caller,
             AccessAction::ChannelSettings,
             AccessResource::Channel {
+                id: None,
                 owner: &caller.owner(),
             },
         )?;
@@ -911,6 +912,7 @@ impl ConversationService {
                 caller,
                 AccessAction::ChannelSettings,
                 AccessResource::Channel {
+                    id: None,
                     owner: &caller.owner(),
                 },
             )?;
@@ -1055,6 +1057,7 @@ impl ConversationService {
             caller,
             action,
             AccessResource::Channel {
+                id: None,
                 owner: found.owner(),
             },
         ) {

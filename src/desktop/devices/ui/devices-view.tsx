@@ -14,14 +14,7 @@ import { Button } from "@nessa-ui/react/button"
 import { DeviceFigure, type DeviceFigureKind } from "@nessa-ui/react/device-figure"
 import { LoadingText } from "@nessa-ui/react/loading-text"
 import { Meter } from "@nessa-ui/react/meter"
-import {
-  createContext,
-  useContext,
-  useEffect,
-  useId,
-  useState,
-  type ReactNode,
-} from "react"
+import { useContext, useEffect, useId, useState, type ReactNode } from "react"
 import { linkedOn, type LinkedDevice } from "../../model/linked-device"
 import { LinkedDevicesTab } from "../../settings/ui/linked-devices-tab"
 import { PageHeader } from "@nessa-ui/react/page-header"
@@ -40,18 +33,7 @@ import {
 } from "../model/devices"
 import { AddGateway, listeningPort } from "./add-gateway"
 import "./devices.css"
-
-const Gateway = createContext<DevicesGateway | undefined>(undefined)
-
-export function DevicesProvider({
-  gateway,
-  children,
-}: {
-  gateway: DevicesGateway | undefined
-  children: ReactNode
-}) {
-  return <Gateway.Provider value={gateway}>{children}</Gateway.Provider>
-}
+import { DevicesGatewayContext as Gateway } from "./devices-context"
 
 /** What the page last read. `undefined`: not answered yet. */
 interface Read {
@@ -106,7 +88,7 @@ type Page =
   | { readonly kind: "add-phone" }
   | { readonly kind: "add-gateway" }
 
-export function DevicesView() {
+export default function DevicesView() {
   const gateway = useContext(Gateway)
   const devices = useDevices(gateway)
   const [page, setPage] = useState<Page>({ kind: "list" })

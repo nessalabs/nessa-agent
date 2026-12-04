@@ -133,6 +133,7 @@ fn caller() -> ConversationCaller {
         principal_id: owner(),
         surface_id: "bench".into(),
         action_id: "bench".into(),
+        person: None,
     }
 }
 
@@ -406,11 +407,13 @@ fn bench_evaluations(count: usize, cedar: &CedarConversationAccessPolicy) {
         },
         action: AccessAction::CatalogueEntry,
         resource: AccessResource::Conversation {
+            id: None,
             owner: &content_owner,
             app_namespace: &nessa_auth::domain::AppNamespace::DEFAULT,
             deleted: false,
             created_by: None,
             asked_of: None,
+            agent: None,
         },
         held: Some(Capabilities::read()),
         request: RequestShape::default(),

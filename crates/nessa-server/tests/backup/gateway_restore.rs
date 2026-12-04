@@ -536,6 +536,7 @@ async fn a_missing_restored_source_does_not_open_a_fresh_session() {
                 principal_id: PrincipalId::new("person").unwrap(),
                 surface_id: "panel".into(),
                 action_id: "create".into(),
+                person: None,
             },
             RequestedConversation::default(),
         )
@@ -580,6 +581,7 @@ async fn a_read_only_view_fetches_deferred_history_and_a_deleted_one_does_not() 
         principal_id: PrincipalId::new("person").unwrap(),
         surface_id: "panel".into(),
         action_id: "create".into(),
+        person: None,
     };
     service
         .create(id.clone(), caller.clone(), RequestedConversation::default())
@@ -625,6 +627,7 @@ async fn an_unauthorized_open_does_not_fetch_deferred_history() {
         principal_id: PrincipalId::new("person").unwrap(),
         surface_id: "panel".into(),
         action_id: "create".into(),
+        person: None,
     };
     service
         .create(id.clone(), owner.clone(), RequestedConversation::default())
@@ -638,6 +641,7 @@ async fn an_unauthorized_open_does_not_fetch_deferred_history() {
         principal_id: PrincipalId::new("stranger").unwrap(),
         surface_id: "panel".into(),
         action_id: "read".into(),
+        person: None,
     };
     let error = service
         .read_at(id, stranger, ReadOpening::Open)

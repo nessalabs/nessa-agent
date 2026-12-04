@@ -313,6 +313,7 @@ fn caller(organization: &str, principal: &str) -> ConversationCaller {
         principal_id: PrincipalId::new(principal).unwrap(),
         surface_id: "panel".into(),
         action_id: "list".into(),
+        person: None,
     }
 }
 fn owner() -> ConversationCaller {
