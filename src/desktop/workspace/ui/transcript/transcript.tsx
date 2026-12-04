@@ -265,7 +265,7 @@ export const Transcript = memo(function Transcript({
       })
     })
     const inner = scroller.firstElementChild
-    const watched = new Set<Element>([scroller])
+    const watched = new Set<Element>()
     const follow = () => {
       const now = new Set<Element>([scroller])
       for (const child of inner?.children ?? [])

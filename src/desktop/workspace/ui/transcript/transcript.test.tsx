@@ -1743,12 +1743,16 @@ it("watches no box holding the turns, so WebKit reports no ResizeObserver loop",
   // scroller's box keeps its size whatever it holds.
   const callbacks: ResizeObserverCallback[] = []
   const watched: Element[] = []
+  const observers: Element[][] = []
   class LayoutObserver {
+    boxes: Element[] = []
     constructor(callback: ResizeObserverCallback) {
       callbacks.push(callback)
+      observers.push(this.boxes)
     }
     observe(element: Element) {
       watched.push(element)
+      this.boxes.push(element)
     }
     unobserve() {}
     disconnect() {}
@@ -1766,6 +1770,11 @@ it("watches no box holding the turns, so WebKit reports no ResizeObserver loop",
     const turns = host.querySelector('[data-slot="virtual-stack"]')
     if (!scroller || !turns) throw new Error("no transcript")
     Object.defineProperty(scroller, "clientHeight", { configurable: true, value: 200 })
+    // The observer following the turns' siblings watches the scroller too: a
+    // pane resizing changes how far is away from the end.
+    const heading = scroller.firstElementChild?.firstElementChild
+    const siblings = observers.find((boxes) => heading && boxes.includes(heading))
+    expect(siblings).toContain(scroller)
     const holding = watched.filter((box) => box !== scroller && box.contains(turns))
     expect(holding.map((box) => box.className)).toEqual([])
     await act(async () => {
