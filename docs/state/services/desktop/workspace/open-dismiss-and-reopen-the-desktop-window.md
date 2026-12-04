@@ -6,7 +6,7 @@ status: "implemented"
 summary: "Opening the desktop shows its native window and restores its local
   workspace view."
 parent: "desktop-workspace"
-sourceRevision: "b1b208d17cd339384bda2804670122f461c984b5"
+sourceRevision: "ad6a92835b454007b0736b3e4f9b71b2f7b0f3d2"
 sources:
   - "src-tauri/src/desktop_window.rs"
   - "src-tauri/tests/dictation_close_acceptance/native.rs"
@@ -15,6 +15,7 @@ sources:
   - "src-tauri/tests/packaged_dictation_close/native/dispatch.rs"
   - "src-tauri/tests/packaged_dictation_close/native/driver.rs"
   - "src-tauri/tests/packaged_dictation_close/navigation.rs"
+  - "src-tauri/tests/packaged_dictation_close/process.rs"
   - "src-tauri/tests/packaged_dictation_close/gate.rs"
   - "src-tauri/src/main.rs"
   - "src-tauri/src/tray.rs"
@@ -42,9 +43,9 @@ work:
       desktop
     anchor: { diagram: 1, node: Preparing }
 modelCheck:
-  sourceRevision: "b1b208d17cd339384bda2804670122f461c984b5"
+  sourceRevision: "ad6a92835b454007b0736b3e4f9b71b2f7b0f3d2"
   checker: tlc-1.7.4
-  date: 2026-12-04T15:51:06.060Z
+  date: 2026-12-04T19:12:03.086Z
   config: tla/services/desktop/workspace/open-dismiss-and-reopen-the-desktop-window.cfg
   modelDigest: f2125464c23359c1c5381c01d12a3b453da363045c11540539bfd42d08c8b428
   states: 308
