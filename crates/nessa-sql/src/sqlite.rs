@@ -18,23 +18,8 @@ pub(crate) struct SqliteEngine {
 
 impl SqliteEngine {
     pub(crate) fn open(path: &Path, schema: SqlSchema) -> Result<Self, SqlError> {
-        let stated = nessa_local_database::Schema::new(schema.sqlite)
-            .map_err(|error| SqlError::Invalid(error.to_string()))?;
-        if stated.version() != schema.version {
-            return Err(SqlError::Invalid(format!(
-                "{} states SQLite version {} but version {}",
-                schema.name,
-                stated.version(),
-                schema.version
-            )));
-        }
-        let connection =
-            nessa_local_database::open(path, &stated).map_err(|error| match error {
-                nessa_local_database::OpenError::Version { found, expected } => {
-                    SqlError::SchemaMismatch { found, expected }
-                }
-                other => SqlError::Unavailable(other.to_string()),
-            })?;
+        let stated = schema.stated()?;
+        let connection = nessa_local_database::open(path, &stated).map_err(SqlError::Open)?;
         connection.execute_batch(FENCE)?;
         Ok(Self {
             connection: Mutex::new(connection),
@@ -46,6 +31,32 @@ impl SqliteEngine {
             .lock()
             .map_err(|_| SqlError::Unavailable("a store write panicked".into()))
     }
+}
+
+pub(crate) fn stored_fence(path: &Path) -> Result<u64, SqlError> {
+    if !path.is_file() {
+        return Ok(0);
+    }
+    let read = || -> rusqlite::Result<i64> {
+        let connection =
+            Connection::open_with_flags(path, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY)?;
+        let fenced: i64 = connection.query_row(
+            "SELECT count(*) FROM sqlite_master WHERE type = 'table' AND name = 'nessa_store_fence'",
+            [],
+            |row| row.get(0),
+        )?;
+        if fenced == 0 {
+            return Ok(0);
+        }
+        connection.query_row("SELECT epoch FROM nessa_store_fence", [], |row| row.get(0))
+    };
+    let epoch = read().map_err(|error| match error.sqlite_error_code() {
+        Some(rusqlite::ErrorCode::NotADatabase | rusqlite::ErrorCode::DatabaseCorrupt) => {
+            SqlError::Open(nessa_local_database::OpenError::Unreadable(error))
+        }
+        _ => SqlError::from(error),
+    })?;
+    u64::try_from(epoch).map_err(|_| SqlError::Conversion(format!("fence {epoch}")))
 }
 
 impl Engine for SqliteEngine {

@@ -17,7 +17,6 @@ const MAX_RECORD_BYTES: usize = 1_048_576;
 
 pub const SCHEMA: SqlSchema = SqlSchema {
     name: "browser_session_records",
-    version: 1,
     sqlite: "PRAGMA user_version = 1;
 CREATE TABLE records(
     sequence INTEGER PRIMARY KEY CHECK(sequence > 0),
@@ -179,8 +178,9 @@ struct State {
     healthy: bool,
 }
 
-#[derive(Debug, PartialEq, Eq)]
+#[derive(Debug)]
 pub enum JournalOpenError {
+    Open(nessa_sql::OpenError),
     Unreadable {
         line: Option<u64>,
         problem: &'static str,
@@ -191,9 +191,32 @@ pub enum JournalOpenError {
     Deposed,
     Unavailable,
 }
+impl PartialEq for JournalOpenError {
+    fn eq(&self, other: &Self) -> bool {
+        match (self, other) {
+            (Self::Open(left), Self::Open(right)) => left.to_string() == right.to_string(),
+            (
+                Self::Unreadable {
+                    line: left_line,
+                    problem: left,
+                },
+                Self::Unreadable {
+                    line: right_line,
+                    problem: right,
+                },
+            ) => left_line == right_line && left == right,
+            (Self::SweepRefused { problem: left }, Self::SweepRefused { problem: right }) => {
+                left == right
+            }
+            (Self::Deposed, Self::Deposed) | (Self::Unavailable, Self::Unavailable) => true,
+            _ => false,
+        }
+    }
+}
 impl std::fmt::Display for JournalOpenError {
     fn fmt(&self, output: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
+            Self::Open(error) => write!(output, "browser session journal: {error}"),
             Self::Unreadable {
                 line: Some(line),
                 problem,
@@ -217,6 +240,7 @@ impl std::error::Error for JournalOpenError {}
 impl From<SqlError> for JournalOpenError {
     fn from(error: SqlError) -> Self {
         match error {
+            SqlError::Open(error) => Self::Open(error),
             SqlError::SchemaMismatch { .. } => Self::Unreadable {
                 line: None,
                 problem: "is at a schema version this build does not read",
@@ -585,7 +609,7 @@ impl State {
                 )
             });
             if let Err(error) = appended {
-                if error == SqlError::Deposed {
+                if matches!(error, SqlError::Deposed) {
                     tracing::error!("browser session store: a newer leader holds the journal");
                 }
                 self.healthy = false;

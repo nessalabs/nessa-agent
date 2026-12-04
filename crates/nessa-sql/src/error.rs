@@ -1,7 +1,8 @@
 use std::fmt;
 
-#[derive(Clone, Debug, Eq, PartialEq)]
+#[derive(Debug)]
 pub enum SqlError {
+    Open(nessa_local_database::OpenError),
     Unavailable(String),
     Deposed,
     NotFound,
@@ -14,6 +15,7 @@ pub enum SqlError {
 impl fmt::Display for SqlError {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
+            Self::Open(error) => write!(formatter, "store could not be opened: {error}"),
             Self::Unavailable(detail) => write!(formatter, "store unavailable: {detail}"),
             Self::Deposed => formatter.write_str("a newer leader holds this store"),
             Self::NotFound => formatter.write_str("no row"),

@@ -1,7 +1,7 @@
 export const STORE_OWNERS = [
   {
     fact: "the epoch fence's raise and check statements",
-    pattern: /greatest\(\s*epoch|_fence\s+FOR\s+SHARE/i,
+    pattern: /greatest\(\s*epoch|SELECT\s+epoch\s+FROM\s+[\w."{}]*_fence\b/i,
     owners: ["crates/nessa-postgres/src/fence.rs", "crates/nessa-sql/src/sqlite.rs"],
   },
   {
@@ -12,6 +12,20 @@ export const STORE_OWNERS = [
       "crates/nessa-postgres/src/blocking.rs",
       "crates/nessa-server/src/composition/leader.rs",
     ],
+  },
+  {
+    fact: "a reset of an older store generation",
+    pattern: /\b(?:retire_older_journal|reset_older_stores)\(/,
+    owners: [
+      "crates/nessa-server/src/composition/leader.rs",
+      "crates/nessa-gateway/src/browser_session/adapters/store.rs",
+      "crates/nessa-conversation/src/infrastructure/store_reset.rs",
+    ],
+  },
+  {
+    fact: "a fenced SQL store opened outside the leader's acquire",
+    pattern: /\bSqlStore::(?:sqlite|postgres)\(/,
+    owners: ["crates/nessa-server/src/composition/leader.rs"],
   },
   {
     fact: "a blocking Postgres database",

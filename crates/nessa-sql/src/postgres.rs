@@ -38,7 +38,7 @@ impl PostgresEngine {
             search_path: format!("SET LOCAL search_path TO \"{}\"", target.schema),
             fence: Fence::new(FENCE_TABLE),
         };
-        let version = i32::try_from(schema.version)
+        let version = i32::try_from(schema.stated()?.version())
             .map_err(|_| SqlError::Invalid("schema version too large".into()))?;
         let component = SchemaComponent {
             name: schema.name,

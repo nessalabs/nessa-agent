@@ -5,7 +5,6 @@ use nessa_sql::{
 
 const SCHEMA: SqlSchema = SqlSchema {
     name: "contract_items",
-    version: 1,
     sqlite: "PRAGMA user_version = 1;
 CREATE TABLE items(id TEXT PRIMARY KEY, n INTEGER NOT NULL, b BLOB, f INTEGER NOT NULL CHECK(f IN (0, 1)));",
     postgres: "CREATE TABLE items(id text PRIMARY KEY, n bigint NOT NULL, b bytea, f bigint NOT NULL CHECK(f IN (0, 1)));",
@@ -69,7 +68,10 @@ fn suite(open: &Open<'_>, dialect: Dialect) {
 
     let successor = open(epoch(2)).unwrap();
     let late = first.write(|tx| tx.execute("UPDATE items SET n = 1 WHERE id = ?1", params!["a"]));
-    assert_eq!(late, Err(SqlError::Deposed), "a deposed writer is refused");
+    assert!(
+        matches!(late, Err(SqlError::Deposed)),
+        "a deposed writer is refused: {late:?}"
+    );
     let n: i64 = successor
         .read(|tx| {
             tx.query_one("SELECT n FROM items WHERE id = ?1", params!["a"])?
@@ -85,14 +87,31 @@ fn suite(open: &Open<'_>, dialect: Dialect) {
         .write(|tx| tx.execute("UPDATE items SET n = 9 WHERE id = ?1", params!["a"]))
         .unwrap();
 
-    assert_eq!(
-        open(epoch(1)).err(),
-        Some(SqlError::Deposed),
+    assert!(
+        matches!(open(epoch(1)).err(), Some(SqlError::Deposed)),
         "an older leader cannot raise"
     );
     let missing =
         successor.read(|tx| tx.query_one("SELECT n FROM items WHERE id = ?1", params!["z"]));
-    assert_eq!(missing, Err(SqlError::NotFound));
+    assert!(matches!(missing, Err(SqlError::NotFound)), "{missing:?}");
+}
+
+#[test]
+fn a_sqlite_fence_is_read_without_raising_it() {
+    let directory = tempfile::tempdir().unwrap();
+    let private = directory.path().join("private");
+    std::fs::create_dir(&private).unwrap();
+    #[cfg(unix)]
+    std::fs::set_permissions(
+        &private,
+        std::os::unix::fs::PermissionsExt::from_mode(0o700),
+    )
+    .unwrap();
+    let path = private.join("fence.sqlite3");
+    assert_eq!(SqlStore::sqlite_fence(&path).unwrap(), 0);
+    drop(SqlStore::sqlite(&path, SCHEMA, epoch(4)).unwrap());
+    assert_eq!(SqlStore::sqlite_fence(&path).unwrap(), 4);
+    assert_eq!(SqlStore::sqlite_fence(&path).unwrap(), 4);
 }
 
 #[test]

@@ -8,6 +8,7 @@ mod value;
 
 pub use error::SqlError;
 pub use nessa_deployment::Epoch;
+pub use nessa_local_database::OpenError;
 pub use nessa_postgres::{BlockingDatabase, PoolOptions};
 pub use postgres::PostgresTarget;
 pub use value::{FromSql, Row, ToSql, Value};
@@ -56,9 +57,15 @@ macro_rules! params {
 #[derive(Clone, Copy, Debug)]
 pub struct SqlSchema {
     pub name: &'static str,
-    pub version: u32,
     pub sqlite: &'static str,
     pub postgres: &'static str,
+}
+
+impl SqlSchema {
+    fn stated(&self) -> Result<nessa_local_database::Schema, SqlError> {
+        nessa_local_database::Schema::new(self.sqlite)
+            .map_err(|error| SqlError::Invalid(format!("{}: {error}", self.name)))
+    }
 }
 
 pub(crate) type Body<'a> = &'a mut dyn FnMut(&mut dyn Tx) -> Result<bool, SqlError>;
@@ -96,6 +103,10 @@ impl SqlStore {
     fn raised(engine: Arc<dyn Engine>, epoch: Epoch) -> Result<Self, SqlError> {
         engine.raise(epoch)?;
         Ok(Self { engine, epoch })
+    }
+
+    pub fn sqlite_fence(path: &Path) -> Result<u64, SqlError> {
+        sqlite::stored_fence(path)
     }
 
     pub fn epoch(&self) -> Epoch {

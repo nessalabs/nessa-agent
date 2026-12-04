@@ -469,8 +469,9 @@ the server's blocking pool and browser authentication deadlines cover the comple
 storage and identity operation. The journal has a 64 MiB total bound, checked
 before replay and before every append. Reaching the bound fails further session
 transitions without discarding historical audit evidence or growing the file. To
-rotate it, stop the gateway, move the journal to private archival storage, and
-restart; browsers then sign in once to create a new journal. Do not truncate a live
+rotate a local journal, stop the gateway, move the journal to private archival storage, and
+restart; browsers then sign in once to create a new journal. In a shared deployment, copy the
+`records` table of the browser-sessions schema to archival storage before emptying it. Do not truncate a live
 journal or discard the archive. A `browser-sessions.jsonl` left by an older build is
 removed at startup; browsers sign in once.
 Existing in-memory sessions need one sign-in after upgrading. Existing finite

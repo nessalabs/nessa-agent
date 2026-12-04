@@ -27,7 +27,8 @@ impl DeploymentSchemas {
 const MAX_NAME: usize = 63;
 
 pub fn store_schema(id: &DeploymentId, store: &str) -> Result<String, PostgresError> {
-    if !valid_identifier(store) || store.len() > 24 {
+    let plain_name = |byte: u8| byte.is_ascii_lowercase() || byte.is_ascii_digit();
+    if store.is_empty() || !store.bytes().all(plain_name) || store.len() > 24 {
         return Err(PostgresError::Invalid(format!("store name {store:?}")));
     }
     let label = id.as_str().replace('-', "_");
@@ -143,16 +144,21 @@ mod tests {
         );
         let long = DeploymentId::new("a".repeat(63)).unwrap();
         let other = DeploymentId::new(format!("{}b", "a".repeat(62))).unwrap();
-        for store in ["browser_sessions", "webhooks"] {
+        for store in ["browsersessions", "webhooks"] {
             let name = store_schema(&long, store).unwrap();
             assert!(valid_identifier(&name), "{name}");
             assert_ne!(name, store_schema(&other, store).unwrap());
         }
         assert_ne!(
             store_schema(&long, "webhooks").unwrap(),
-            store_schema(&long, "browser_sessions").unwrap()
+            store_schema(&long, "browsersessions").unwrap()
         );
         assert!(store_schema(&short, "Bad-Name").is_err());
+        assert!(store_schema(&short, "a_b").is_err());
+        assert_ne!(
+            store_schema(&DeploymentId::new("b-c").unwrap(), "a").unwrap(),
+            store_schema(&DeploymentId::new("c").unwrap(), "ab").unwrap()
+        );
     }
 
     #[test]

@@ -65,7 +65,7 @@ use crate::{
         infrastructure::{LocalAgentCredentials, LocalAgentProbe},
     },
     backup::infrastructure::CommittedInventory,
-    browser_session::adapters::{self as browser_sessions, PersistentSessions},
+    browser_session::adapters::PersistentSessions,
     conversation::{
         application::{
             ConversationAccessPolicyEvaluator, ConversationService, McpAppAudit, ReceiverAuthority,
@@ -725,14 +725,9 @@ pub(super) async fn product_state(
     .with_limits(limits)
     .with_browser_sessions(Arc::new({
         let path = directory.join("browser-sessions.sqlite3");
-        if browser_sessions::retire_older_journal(directory).map_err(|error| {
-            RunError::Authentication(format!("browser session journal: {error}"))
-        })? {
-            tracing::warn!("browser sessions were from an older build; browsers sign in once");
-        }
         let journal = leader
-            .sql_store(&path, "browser_sessions", browser_sessions::SCHEMA)
-            .map_err(|error| RunError::opening_browser_sessions(&path, error.into()))?;
+            .sql(&super::leader::BROWSER_SESSIONS)
+            .ok_or_else(|| RunError::Authentication("set NESSA_DATA_DIR or HOME".into()))?;
         PersistentSessions::open(journal, SystemClock.unix_seconds())
             .map_err(|cause| RunError::opening_browser_sessions(&path, cause))?
     }));

@@ -20,7 +20,10 @@ test("a second fence statement outside its owner is refused", () => {
 
 test("a pool or blocking database made outside the leader is refused", () => {
   const sources = new Map([
-    ["crates/nessa-x/src/store.rs", "let pool = nessa_postgres::Pool::new(&url, options)?;"],
+    [
+      "crates/nessa-x/src/store.rs",
+      "let pool = nessa_postgres::Pool::new(&url, options)?;",
+    ],
     ["crates/nessa-y/src/store.rs", "let db = BlockingDatabase::open(&url, options)?;"],
     ["crates/nessa-server/src/composition/leader.rs", "BlockingDatabase::open(&url, o)"],
   ])
@@ -36,4 +39,16 @@ test("tests may open their own", () => {
     ],
   ])
   assert.deepEqual(storeOwnerFailures(sources), [])
+})
+
+test("a SQL store opened or an older store reset outside the leader is refused", () => {
+  const sources = new Map([
+    [
+      "crates/nessa-x/src/composition.rs",
+      "let s = SqlStore::sqlite(&path, SCHEMA, epoch)?;",
+    ],
+    ["crates/nessa-y/src/composition.rs", "retire_older_journal(&dir)?;"],
+    ["crates/nessa-z/src/store.rs", 'let e = "SELECT epoch FROM x_fence";'],
+  ])
+  assert.equal(storeOwnerFailures(sources).length, 3)
 })

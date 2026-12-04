@@ -242,6 +242,7 @@ impl RunError {
     /// locked or synced stays `Authentication`, which is retried.
     pub fn opening_browser_sessions(path: &Path, cause: JournalOpenError) -> Self {
         match cause {
+            JournalOpenError::Open(error) => Self::opening(Dataset::BrowserSessions, path, error),
             JournalOpenError::Unreadable { .. } | JournalOpenError::SweepRefused { .. } => {
                 Self::Dataset(DatasetRefusal::new(Dataset::BrowserSessions, path, cause))
             }
