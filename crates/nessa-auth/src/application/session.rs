@@ -9,7 +9,8 @@ pub use app::{
 };
 pub use guest::{
     EnterGuestSession, GuestCallFacts, GuestCallPolicy, GuestRefusal, GuestSession,
-    GuestSessionAudit, GuestSessionEvent, GuestSessionRecord, GUEST_CREDENTIAL_PREFIX,
+    GuestSessionAudit, GuestSessionEnd, GuestSessionEvent, GuestSessionRecord,
+    GUEST_CREDENTIAL_PREFIX,
 };
 
 use super::ports::{

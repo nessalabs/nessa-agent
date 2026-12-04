@@ -67,7 +67,11 @@ P accepts a statement only when O's key signed it (one of the org link's keys), 
 
 ## Journal
 
-P keeps one durable record, in `conversations/audit/guest-sessions`, for each step that changes who can reach the owner's chats: a session entered, refreshed or ended, and a statement O signed that P refused (another key or gateway, too early, expired, older). Entering and refreshing write the record before the step takes effect, so a session whose record cannot be kept does not open. The end is written when the socket that held the session closes, with the last statement P accepted for it, whether it expired, a newer session replaced it, or the owner unlinked. The roster keeps that statement until the socket releases its slot. A statement O did not sign leaves no record: anyone can present one, and a log line is enough. Each guest call is not recorded; what a guest reads through a share is the share's own use record.
+P keeps one durable record, in `conversations/audit/guest-sessions`, for each step that changes who can reach the owner's chats: a session entered, refreshed or ended, and a statement O signed that P refused (another key or gateway, too early, expired, older). Entering and refreshing write the record before the step takes effect, so a session whose record cannot be kept does not open. The end is written when the socket that held the session closes, with the last statement P accepted for it and why it ended: `closed` (the connection went away), `expired`, `replaced` (a newer session of the same person), or `unlinked`, which also names the owner who unlinked. The roster keeps that statement until the socket releases its slot. A statement O did not sign leaves no record: anyone can present one, and a log line is enough. Each guest call is not recorded; what a guest reads through a share is the share's own use record.
+
+## One slot, one credential
+
+The roster gives each held session its own credential, `guest:<key>.<slot>`, and every check of a socket's standing, expiry and refresh looks the session up by that credential. A second socket that proves the same key gets a new slot and a new credential, so the first socket finds nothing and ends, even though both proved the same key.
 
 ## One transition at a time
 

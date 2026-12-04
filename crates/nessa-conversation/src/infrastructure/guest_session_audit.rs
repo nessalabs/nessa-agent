@@ -2,8 +2,9 @@ use super::mode_audit::write_once;
 use crate::application::ConversationError;
 use nessa_auth::application::{
     ports::{AccessError, Clock, PortFuture},
-    session::{GuestSessionAudit, GuestSessionEvent, GuestSessionRecord},
+    session::{GuestSessionAudit, GuestSessionRecord},
 };
+use nessa_auth::domain::PrincipalId;
 use nessa_local_storage::create_directory;
 use serde_json::{json, Value};
 use std::{path::PathBuf, sync::Arc};
@@ -24,10 +25,8 @@ pub fn stored(record: &GuestSessionRecord) -> Value {
     json!({
         "kind": "guest_session",
         "event": record.event.as_str(),
-        "code": match record.event {
-            GuestSessionEvent::Refused(refusal) => Value::from(refusal.as_str()),
-            _ => Value::Null,
-        },
+        "code": record.event.code(),
+        "initiatorId": record.initiator.as_ref().map(PrincipalId::as_str),
         "organizationId": record.organization.as_str(),
         "personId": record.person.as_str(),
         "guestKey": record.guest_key.hex(),
@@ -59,9 +58,8 @@ impl GuestSessionAudit for DurableGuestSessionAudit {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use nessa_auth::domain::{
-        org_statement::StatementRefusal, pairing::DeviceKey, OrganizationId, PrincipalId,
-    };
+    use nessa_auth::application::session::{GuestSessionEnd, GuestSessionEvent};
+    use nessa_auth::domain::{org_statement::StatementRefusal, pairing::DeviceKey, OrganizationId};
 
     struct ClockAt(u64);
     impl Clock for ClockAt {
@@ -78,6 +76,7 @@ mod tests {
             guest_key: DeviceKey::new([5; DeviceKey::LENGTH]),
             registry_revision: 3,
             until_ms: 60_000,
+            initiator: None,
         }
     }
 
@@ -90,10 +89,9 @@ mod tests {
             .record(record(GuestSessionEvent::Entered))
             .await
             .unwrap();
-        audit
-            .record(record(GuestSessionEvent::Entered))
-            .await
-            .unwrap();
+        let mut unlinked = record(GuestSessionEvent::Ended(GuestSessionEnd::Unlinked));
+        unlinked.initiator = Some(PrincipalId::new("owner").unwrap());
+        audit.record(unlinked).await.unwrap();
         audit
             .record(record(GuestSessionEvent::Refused(
                 StatementRefusal::OtherKey,
@@ -108,12 +106,16 @@ mod tests {
             .collect();
         kept.sort_by_key(|value| value["event"].as_str().unwrap().to_owned());
         assert_eq!(kept.len(), 3);
-        assert_eq!(kept[0]["event"], "entered");
+        assert_eq!(kept[0]["event"], "ended");
+        assert_eq!(kept[0]["code"], "unlinked");
+        assert_eq!(kept[0]["initiatorId"], "owner");
+        assert_eq!(kept[1]["event"], "entered");
+        assert_eq!(kept[1]["code"], Value::Null);
         assert_eq!(
-            kept[0]["guestKey"],
+            kept[1]["guestKey"],
             DeviceKey::new([5; DeviceKey::LENGTH]).hex()
         );
-        assert_eq!(kept[0]["observedAtMs"], 7);
+        assert_eq!(kept[1]["observedAtMs"], 7);
         assert_eq!(kept[2]["event"], "refused");
         assert_eq!(kept[2]["code"], StatementRefusal::OtherKey.as_str());
         assert_eq!(kept[2]["personId"], "kai");

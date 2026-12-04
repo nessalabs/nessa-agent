@@ -2,7 +2,7 @@ use crate::{
     application::{
         group_admin::{GroupClosure, GroupClosureReader},
         ports::{AccessError, Clock},
-        session::GuestSession,
+        session::{GuestSession, GuestSessionEnd, GUEST_CREDENTIAL_PREFIX},
     },
     domain::{org_statement::is_org_qualified, CredentialId, GroupId, OrganizationId, PrincipalId},
 };
@@ -32,7 +32,18 @@ pub struct Transition<'a> {
 struct Held {
     next: u64,
     live: HashMap<PrincipalId, (u64, GuestSession)>,
-    last: HashMap<u64, GuestSession>,
+    last: HashMap<u64, Last>,
+}
+
+struct Last {
+    session: GuestSession,
+    end: Option<(GuestSessionEnd, Option<PrincipalId>)>,
+}
+
+pub struct Released {
+    pub session: GuestSession,
+    pub end: GuestSessionEnd,
+    pub initiator: Option<PrincipalId>,
 }
 
 pub struct GuestRoster {
@@ -75,19 +86,38 @@ impl GuestRoster {
         }
     }
 
-    pub fn hold(&self, _: &Transition<'_>, session: GuestSession) -> GuestSlot {
+    pub fn hold(&self, _: &Transition<'_>, session: GuestSession) -> (GuestSlot, GuestSession) {
         let mut held = self.held();
         held.next += 1;
         let slot = GuestSlot {
             principal: session.principal().clone(),
             generation: held.next,
         };
-        held.last.insert(slot.generation, session.clone());
-        held.live
-            .insert(slot.principal.clone(), (slot.generation, session));
+        let credential = CredentialId::new(format!(
+            "{GUEST_CREDENTIAL_PREFIX}{}.{}",
+            session.guest_key().hex(),
+            slot.generation
+        ))
+        .unwrap_or_else(|_| session.identity().context().credential_id().clone());
+        let session = session.bound_to(credential);
+        held.last.insert(
+            slot.generation,
+            Last {
+                session: session.clone(),
+                end: None,
+            },
+        );
+        if let Some((replaced, _)) = held
+            .live
+            .insert(slot.principal.clone(), (slot.generation, session.clone()))
+        {
+            if let Some(last) = held.last.get_mut(&replaced) {
+                last.end = Some((GuestSessionEnd::Replaced, None));
+            }
+        }
         drop(held);
         self.bump();
-        slot
+        (slot, session)
     }
 
     pub fn refresh(&self, _: &Transition<'_>, slot: &GuestSlot, session: GuestSession) -> bool {
@@ -102,8 +132,11 @@ impl GuestRoster {
         {
             return false;
         }
+        let session = session.bound_to(current.identity().context().credential_id().clone());
         *current = session.clone();
-        held.last.insert(slot.generation, session);
+        if let Some(last) = held.last.get_mut(&slot.generation) {
+            last.session = session;
+        }
         drop(held);
         self.bump();
         true
@@ -151,9 +184,21 @@ impl GuestRoster {
         slot.is_some_and(|slot| self.refresh(transition, &slot, session))
     }
 
-    pub fn release(&self, slot: &GuestSlot) -> Option<GuestSession> {
+    pub fn release(&self, slot: &GuestSlot) -> Option<Released> {
+        let now = self.clock.unix_milliseconds();
         let mut held = self.held();
-        let last = held.last.remove(&slot.generation);
+        let last = held.last.remove(&slot.generation).map(|last| {
+            let (end, initiator) = last.end.unwrap_or(if now < last.session.until_ms() {
+                (GuestSessionEnd::Closed, None)
+            } else {
+                (GuestSessionEnd::Expired, None)
+            });
+            Released {
+                session: last.session,
+                end,
+                initiator,
+            }
+        });
         if held
             .live
             .get(&slot.principal)
@@ -166,11 +211,20 @@ impl GuestRoster {
         last
     }
 
-    pub fn release_all(&self, _: &Transition<'_>) {
+    pub fn release_all(&self, _: &Transition<'_>, initiator: &PrincipalId) {
         let emptied = {
             let mut held = self.held();
             let any = !held.live.is_empty();
-            held.live.clear();
+            let ended: Vec<u64> = held
+                .live
+                .drain()
+                .map(|(_, (generation, _))| generation)
+                .collect();
+            for generation in ended {
+                if let Some(last) = held.last.get_mut(&generation) {
+                    last.end = Some((GuestSessionEnd::Unlinked, Some(initiator.clone())));
+                }
+            }
             any
         };
         if emptied {

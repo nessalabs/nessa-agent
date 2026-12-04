@@ -561,3 +561,56 @@ async fn a_guest_sessions_entry_refresh_and_end_are_journaled() {
     let refused = kept.iter().find(|record| record["event"] == "refused").unwrap();
     assert_eq!(refused["code"], "statement_other_key");
 }
+
+#[tokio::test]
+async fn a_second_socket_with_the_same_key_ends_the_first() {
+    let Linked {
+        fixture,
+        state,
+        org,
+        journal,
+    } = linked().await;
+    share_with_kai(&fixture, &fixture.id).await;
+    let key = identity(43).device_key();
+    let now = state.clock.unix_milliseconds();
+    let mut first = Guest::open(state.clone(), key);
+    let ready = first.authenticate(&org.session(&key, now, 1)).await;
+    assert_eq!(ready["ok"], true, "{ready}");
+    let mut second = Guest::open(state.clone(), key);
+    let ready = second.authenticate(&org.session(&key, now, 2)).await;
+    assert_eq!(ready["ok"], true, "{ready}");
+    let read = json!({"conversationId": fixture.id.to_string()});
+    let stale = first.call("conversation.read", read.clone()).await;
+    assert!(
+        stale.as_ref().is_none_or(|frame| frame["ok"] == false),
+        "{stale:?}"
+    );
+    let refreshed = first
+        .call(
+            "guest.refresh",
+            json!({"statement": org.session(&key, now + 1, 3)}),
+        )
+        .await;
+    assert!(
+        refreshed.as_ref().is_none_or(|frame| frame["ok"] == false),
+        "{refreshed:?}"
+    );
+    let current = second.call("conversation.read", read).await.unwrap();
+    assert_eq!(current["ok"], true, "{current}");
+    timeout(EXPECTED, first.socket).await.unwrap().unwrap();
+    let replaced = timeout(EXPECTED, async {
+        loop {
+            if let Some(record) = journaled(&journal)
+                .into_iter()
+                .find(|record| record["event"] == "ended")
+            {
+                return record;
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    })
+    .await
+    .unwrap();
+    assert_eq!(replaced["code"], "replaced");
+    assert_eq!(replaced["registryRevision"], 1);
+}

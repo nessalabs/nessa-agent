@@ -169,7 +169,9 @@ async fn unlink(
         .await
         .map_err(unavailable)?;
     if let (Some(guests), Some(transition)) = (guests, &transition) {
-        guests.roster.release_all(transition);
+        guests
+            .roster
+            .release_all(transition, session.context().principal_id());
     }
     drop(transition);
     Ok(success(

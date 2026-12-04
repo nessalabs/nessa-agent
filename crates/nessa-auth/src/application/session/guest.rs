@@ -43,6 +43,17 @@ impl GuestSession {
     pub const fn until_ms(&self) -> u64 {
         self.facts.until_ms()
     }
+
+    pub(crate) fn bound_to(mut self, credential: CredentialId) -> Self {
+        self.identity.context = AuthContext::new(
+            self.identity.context.principal_id().clone(),
+            self.identity.context.organization_id().clone(),
+            self.identity.context.membership_id().clone(),
+            credential,
+            self.identity.context.audience_id().clone(),
+        );
+        self
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -151,6 +162,7 @@ fn refused(
             guest_key: *guest_key,
             registry_revision: *registry_revision,
             until_ms: statement.until_ms(),
+            initiator: None,
         })
 }
 
@@ -169,10 +181,29 @@ pub trait GuestCallPolicy: Send + Sync {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum GuestSessionEnd {
+    Closed,
+    Expired,
+    Replaced,
+    Unlinked,
+}
+
+impl GuestSessionEnd {
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Closed => "closed",
+            Self::Expired => "expired",
+            Self::Replaced => "replaced",
+            Self::Unlinked => "unlinked",
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum GuestSessionEvent {
     Entered,
     Refreshed,
-    Ended,
+    Ended(GuestSessionEnd),
     Refused(StatementRefusal),
 }
 
@@ -181,8 +212,16 @@ impl GuestSessionEvent {
         match self {
             Self::Entered => "entered",
             Self::Refreshed => "refreshed",
-            Self::Ended => "ended",
+            Self::Ended(_) => "ended",
             Self::Refused(_) => "refused",
+        }
+    }
+
+    pub const fn code(self) -> Option<&'static str> {
+        match self {
+            Self::Ended(end) => Some(end.as_str()),
+            Self::Refused(refusal) => Some(refusal.as_str()),
+            Self::Entered | Self::Refreshed => None,
         }
     }
 }
@@ -195,6 +234,7 @@ pub struct GuestSessionRecord {
     pub guest_key: DeviceKey,
     pub registry_revision: u64,
     pub until_ms: u64,
+    pub initiator: Option<PrincipalId>,
 }
 
 impl GuestSessionRecord {
@@ -207,6 +247,7 @@ impl GuestSessionRecord {
             guest_key: session.guest_key,
             registry_revision: facts.registry_revision(),
             until_ms: facts.until_ms(),
+            initiator: None,
         }
     }
 }

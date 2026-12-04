@@ -36,8 +36,8 @@ use nessa_auth::application::session::{
     AuthenticateSession, AuthenticatedSession, ReadCurrentSession, ResumeSession, ScopedAppSession,
 };
 use nessa_auth::application::session::{
-    EnterGuestSession, GuestCallFacts, GuestRefusal, GuestSession, GuestSessionEvent,
-    GuestSessionRecord, GUEST_CREDENTIAL_PREFIX,
+    EnterGuestSession, GuestCallFacts, GuestRefusal, GuestSessionEvent, GuestSessionRecord,
+    GUEST_CREDENTIAL_PREFIX,
 };
 use nessa_auth::domain::pairing::DeviceKey;
 use nessa_auth::domain::{Action, AudienceId, CredentialId};
@@ -227,20 +227,19 @@ impl Drop for GuestRelease {
         let Some((guests, slot)) = self.0.take() else {
             return;
         };
-        if let Some(last) = guests.roster.release(&slot) {
-            journal_end(guests, &last);
+        let Some(released) = guests.roster.release(&slot) else {
+            return;
+        };
+        let mut ended =
+            GuestSessionRecord::of(GuestSessionEvent::Ended(released.end), &released.session);
+        ended.initiator = released.initiator;
+        if let Ok(runtime) = tokio::runtime::Handle::try_current() {
+            runtime.spawn(async move {
+                if guests.audit.record(ended).await.is_err() {
+                    tracing::warn!("guest session end was not journaled");
+                }
+            });
         }
-    }
-}
-
-fn journal_end(guests: Arc<super::state::GuestRoutes>, last: &GuestSession) {
-    let ended = GuestSessionRecord::of(GuestSessionEvent::Ended, last);
-    if let Ok(runtime) = tokio::runtime::Handle::try_current() {
-        runtime.spawn(async move {
-            if guests.audit.record(ended).await.is_err() {
-                tracing::warn!("guest session end was not journaled");
-            }
-        });
     }
 }
 
@@ -606,8 +605,8 @@ async fn enter_guest(
     .await;
     Some(match entered {
         Ok(session) => {
-            let identity = session.identity().clone();
-            Ok((identity, guests.roster.hold(&transition, session)))
+            let (slot, held) = guests.roster.hold(&transition, session);
+            Ok((held.identity().clone(), slot))
         }
         Err(GuestRefusal::Unavailable) => Err(AccessError::Unavailable),
         Err(refusal) => {
