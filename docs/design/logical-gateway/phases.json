@@ -249,7 +249,8 @@
         "crates/nessa-server/src/composition/stores/apps.rs",
         "crates/nessa-server/src/composition/stores/backup.rs",
         "verification/desktop/scripts/stress-steps/attachmentGcVsHold.mjs",
-        "verification/desktop/scripts/stress-steps/ownerTransferVsCreate.mjs"
+        "verification/desktop/scripts/stress-steps/ownerTransferVsCreate.mjs",
+        "verification/desktop/scripts/stress-steps/leaderKillMidSave.mjs"
       ],
       "stubs": [],
       "consumes": ["P2-2", "P2-1"],
@@ -283,7 +284,8 @@
         "channel",
         "groupChannel",
         "sharedChat",
-        "two-replica"
+        "two-replica",
+        "leaderKillMidSave"
       ]
     },
     "P2-4": {
