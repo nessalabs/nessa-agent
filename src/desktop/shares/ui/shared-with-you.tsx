@@ -1,36 +1,11 @@
 import { OwnerMark } from "../../teams"
 import { DesktopIcon } from "../../ui/icons"
-import { SidebarRow, useSidebarView } from "../../workspace"
+import { useSidebarView } from "../../workspace"
 import { accessLabels, receivedWork, subjectName, type Share } from "../model/shares"
 import { SharedChat } from "./shared-chat"
 import { SharedIssue } from "./shared-issue"
 import { useReceivedShares, useShareCandidates } from "./shares-context"
 import "./shares.css"
-
-/**
- * The Tasks sidebar's Shared with you row: there only while something is
- * shared with the person, with how many things are.
- */
-export function SharedWithYouRow() {
-  const sidebar = useSidebarView()
-  const { read } = useReceivedShares()
-  if (!sidebar || read.kind !== "read") return null
-  const rows = receivedWork(read.value)
-  if (rows.length === 0) return null
-  const open = sidebar.state.view === "shared"
-  return (
-    <SidebarRow
-      className="shared-with-you-entry"
-      icon="share"
-      label="Shared with you"
-      active={open}
-      current={open}
-      badge={rows.length}
-      badgeLabel={`${rows.length} shared with you`}
-      onClick={() => sidebar.dispatch({ type: "showShared", chat: null })}
-    />
-  )
-}
 
 /** Shared with you's page: the list, or the shared chat or issue open in it. */
 export function SharedWithYouPage() {
@@ -139,3 +114,5 @@ function SharedRow({
     </button>
   )
 }
+
+export default SharedWithYouPage

@@ -429,3 +429,5 @@ function Picker({
     </div>
   )
 }
+
+export default ShareDialog

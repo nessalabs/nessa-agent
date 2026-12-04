@@ -100,3 +100,5 @@ export function SharedWithSection({
     </div>
   )
 }
+
+export default SharedWithSection

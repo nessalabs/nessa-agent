@@ -1,6 +1,6 @@
 import { useCallback, useState, type ReactNode } from "react"
 import { SharePeopleProvider, type ShareableWork } from "../../workspace"
-import { ShareDialog } from "./share-dialog"
+import { LazyShareDialog } from "./lazy-shares"
 import { useSharesGateway } from "./shares-context"
 
 /**
@@ -15,7 +15,7 @@ export function ShareHost({ children }: { children: ReactNode }) {
     <SharePeopleProvider open={gateway ? openSharing : null}>
       {children}
       {gateway && open ? (
-        <ShareDialog
+        <LazyShareDialog
           key={`${open.kind}:${open.id}`}
           gateway={gateway}
           work={{ kind: open.kind, id: open.id }}
