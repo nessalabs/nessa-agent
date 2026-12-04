@@ -1,4 +1,5 @@
 use super::ports::HostFailure;
+use super::wire::Wire;
 use serde_json::{json, Map, Value};
 
 const SECRET_FIELDS: [&str; 2] = ["credential", "code"];
@@ -59,7 +60,9 @@ impl Transition {
                 }
                 kept
             }
-            Err((refusal, detail)) => json!({"ok": false, "refusal": refusal, "detail": detail}),
+            Err((refusal, detail)) => {
+                json!({"ok": false, "refusal": refusal.wire(), "detail": detail})
+            }
         };
         self.record.insert("outcome".into(), recorded);
     }

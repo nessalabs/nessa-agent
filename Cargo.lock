@@ -4209,9 +4209,6 @@ dependencies = [
 [[package]]
 name = "nessa-host-core"
 version = "0.1.0"
-dependencies = [
- "serde",
-]
 
 [[package]]
 name = "nessa-images"

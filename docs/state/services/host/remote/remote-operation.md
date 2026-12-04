@@ -288,8 +288,10 @@ invariants after every step, including another name of this laptop adding
 the same host; its negative controls, a reducer that probes on while the
 flock is held and one that never claims, break it.
 
-A probe that pins a different gateway than before drops what the old one
-minted and confirmed. Without that, a host reinstalled while the run waited on
+What a gateway minted, the build it was expected to run and its ready reply
+live inside that gateway's pin, and the ready reply inside the build it
+confirmed, so a probe that pins another gateway, or a status read that names
+another build, drops them. Without that, a host reinstalled while the run waited on
 its flock to register got the old gateway's credential registered under the
 new id. The model cannot reach that sequence, since only this run's own lost
 call holds the flock there; the exhaustive check of one step from every

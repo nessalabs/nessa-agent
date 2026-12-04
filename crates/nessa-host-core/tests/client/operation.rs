@@ -724,7 +724,7 @@ impl World {
         if operation.phase() == Phase::Done {
             assert!(operation.seen_commit(), "DoneAfterCommit");
             assert_eq!(
-                operation.confirmed().map(|c| c.build_version.as_str()),
+                operation.confirmed().map(|c| c.build_version).as_deref(),
                 Some(target().version()),
                 "DoneAfterCommit"
             );
@@ -844,6 +844,46 @@ fn the_models_host_in_random_order_never_breaks_its_rules_and_runs_converge() {
 }
 
 #[test]
+fn spec_hostop_003_rebuilt_while_waiting() {
+    let run = steps(
+        Operation::start(target(), None),
+        vec![
+            probe(None, None),
+            Event::Fetched,
+            Event::Uploaded,
+            Event::Staged,
+            Event::Activated,
+            status("g1", Some(target())),
+            Event::Claimed,
+            Event::Minted {
+                gateway_id: gid("g1"),
+                credential: "secret".into(),
+            },
+            Event::ReadyAnswered {
+                gateway_id: gid("g1"),
+                build_version: "0.2.2".into(),
+            },
+            Event::Locked,
+            Event::FlockFree,
+            probe(Some(target()), Some("g1")),
+            Event::StatusRead(StatusReading {
+                gateway_id: Some(gid("g1")),
+                running: Some(target()),
+                build_version: Some("0.2.3".into()),
+            }),
+        ],
+    );
+    assert_eq!(run.confirmed(), None);
+    assert_eq!(run.minted(), Some("secret"));
+    assert_eq!(
+        run.next(),
+        Next::Ready {
+            credential: "secret".into()
+        }
+    );
+}
+
+#[test]
 fn spec_hostop_003_reinstall_while_waiting() {
     let run = steps(
         Operation::start(target(), None),
@@ -882,7 +922,7 @@ fn spec_hostop_003_reinstall_while_waiting() {
 }
 
 fn every_phase() -> Vec<Phase> {
-    vec![
+    let phases = vec![
         Phase::Probing,
         Phase::Claiming,
         Phase::Waiting,
@@ -897,7 +937,26 @@ fn every_phase() -> Vec<Phase> {
         Phase::Done,
         Phase::Refused(Cause::Locked),
         Phase::RolledBack,
-    ]
+    ];
+    for phase in &phases {
+        match phase {
+            Phase::Probing
+            | Phase::Claiming
+            | Phase::Waiting
+            | Phase::Repairing
+            | Phase::Fetching
+            | Phase::Uploading
+            | Phase::Staging
+            | Phase::Activating
+            | Phase::StatusChecking
+            | Phase::Registering
+            | Phase::ReadyChecking
+            | Phase::Done
+            | Phase::Refused(_)
+            | Phase::RolledBack => {}
+        }
+    }
+    phases
 }
 
 fn maybe<T: Clone>(values: &[T]) -> Vec<Option<T>> {
@@ -962,6 +1021,30 @@ fn every_event(gateways: &[GatewayId], versions: &[VersionName], builds: &[Strin
             });
         }
     }
+    for event in &events {
+        match event {
+            Event::Probed(_)
+            | Event::FlockFree
+            | Event::WaitRanOut
+            | Event::Locked
+            | Event::Dropped(_)
+            | Event::Repaired
+            | Event::Fetched
+            | Event::Uploaded
+            | Event::Staged
+            | Event::Activated
+            | Event::Busy
+            | Event::RolledBack
+            | Event::StatusRead(_)
+            | Event::Minted { .. }
+            | Event::ReadyAnswered { .. }
+            | Event::ReadyRefused
+            | Event::Registered
+            | Event::Claimed
+            | Event::AlreadyAdded
+            | Event::Refused(_) => {}
+        }
+    }
     events
 }
 
@@ -985,14 +1068,10 @@ fn resumable(phase: Phase) -> bool {
 }
 
 fn holds(operation: &Operation) -> bool {
-    let confirmed_here = operation
-        .confirmed
-        .as_ref()
-        .is_none_or(|confirmed| Some(&confirmed.gateway_id) == operation.pin.as_ref());
     let committed = !(after_commit(operation.phase) || operation.resume.is_some_and(after_commit))
         || operation.seen_commit;
-    let done_confirmed = operation.phase != Phase::Done || operation.confirmed.is_some();
-    confirmed_here && committed && done_confirmed && operation.resume.is_none_or(resumable)
+    let done_confirmed = operation.phase != Phase::Done || operation.confirmed().is_some();
+    committed && done_confirmed && operation.resume.is_none_or(resumable)
 }
 
 #[test]
@@ -1008,58 +1087,57 @@ fn prop_hostop_002() {
             credential: "kept".into(),
         }),
     ];
-    let mut confirmations = vec![None];
-    for gateway_id in &gateways {
-        for build_version in &builds {
-            confirmations.push(Some(Confirmed {
-                gateway_id: gateway_id.clone(),
+    let mut expectations = vec![None];
+    for build_version in &builds {
+        for confirmed_credential in [None, Some("minted".to_string())] {
+            expectations.push(Some(Expected {
                 build_version: build_version.clone(),
-                credential: "minted".into(),
+                confirmed_credential,
             }));
+        }
+    }
+    let mut pins = vec![None];
+    for gateway_id in &gateways {
+        for minted in [None, Some("minted".to_string())] {
+            for expected in &expectations {
+                pins.push(Some(Pinned {
+                    gateway_id: gateway_id.clone(),
+                    minted: minted.clone(),
+                    expected: expected.clone(),
+                }));
+            }
         }
     }
     assert!(holds(&Operation::start(target(), None)));
     let (mut consistent, mut steps, mut reached_done, mut moved_pin) = (0u64, 0u64, false, false);
     for registered in &registrations {
         for phase in every_phase() {
-            for pin in maybe(&gateways) {
+            for pinned in &pins {
                 for seen_commit in [false, true] {
-                    for minted in [None, Some("minted".to_string())] {
-                        for expected_build in maybe(&builds) {
-                            for confirmed in &confirmations {
-                                for claimed in maybe(&gateways) {
-                                    for resume in maybe(&every_phase()) {
-                                        let operation = Operation {
-                                            target: target(),
-                                            registered: registered.clone(),
-                                            phase,
-                                            pin: pin.clone(),
-                                            seen_commit,
-                                            minted: minted.clone(),
-                                            expected_build: expected_build.clone(),
-                                            confirmed: confirmed.clone(),
-                                            claimed: claimed.clone(),
-                                            resume,
-                                        };
-                                        if !holds(&operation) {
-                                            continue;
-                                        }
-                                        consistent += 1;
-                                        for event in &events {
-                                            let Ok(next) = operation.clone().apply(event.clone())
-                                            else {
-                                                continue;
-                                            };
-                                            steps += 1;
-                                            assert!(
-                                                holds(&next),
-                                                "{operation:?} --{event:?}--> {next:?}"
-                                            );
-                                            reached_done |= next.phase == Phase::Done;
-                                            moved_pin |= phase == Phase::Probing && next.pin != pin;
-                                        }
-                                    }
-                                }
+                    for claimed in maybe(&gateways) {
+                        for resume in maybe(&every_phase()) {
+                            let operation = Operation {
+                                target: target(),
+                                registered: registered.clone(),
+                                phase,
+                                pinned: pinned.clone(),
+                                seen_commit,
+                                claimed: claimed.clone(),
+                                resume,
+                            };
+                            if !holds(&operation) {
+                                continue;
+                            }
+                            consistent += 1;
+                            for event in &events {
+                                let Ok(next) = operation.clone().apply(event.clone()) else {
+                                    continue;
+                                };
+                                steps += 1;
+                                assert!(holds(&next), "{operation:?} --{event:?}--> {next:?}");
+                                reached_done |= next.phase == Phase::Done;
+                                moved_pin |=
+                                    phase == Phase::Probing && next.pin() != operation.pin();
                             }
                         }
                     }

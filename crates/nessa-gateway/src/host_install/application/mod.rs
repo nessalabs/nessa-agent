@@ -1,6 +1,7 @@
 mod audit;
 mod ports;
 mod service;
+pub(crate) mod wire;
 
 pub use audit::{HostAudit, Initiator};
 pub use ports::{
