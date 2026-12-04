@@ -679,9 +679,17 @@ pub(super) fn run() -> Result<()> {
     });
     let completion = Rc::new(Cell::new(None));
     let finalized = completion.clone();
+    let requested_exit = Rc::new(Cell::new(false));
+    let observed_exit_request = requested_exit.clone();
     let exit = app.run_return(move |_, event| match event {
         tauri::RunEvent::Ready => {
             let _ = ready_tx.try_send(());
+        }
+        tauri::RunEvent::ExitRequested {
+            code: Some(FIXTURE_EXIT_REQUEST),
+            ..
+        } => {
+            observed_exit_request.set(true);
         }
         tauri::RunEvent::Exit => {
             let installed = INSTALLED.with_borrow_mut(Option::take);
@@ -705,7 +713,7 @@ pub(super) fn run() -> Result<()> {
         return Err(failure.into());
     }
     check(
-        exit == FIXTURE_EXIT_REQUEST,
+        requested_exit.get() && exit == 0,
         &format!("unexpected Tauri exit code {exit}"),
     )?;
     println!("packaged_dictation_close: PASS packaged-origin-and-policy verified-replacement native-close-timeout-fail-visible");
