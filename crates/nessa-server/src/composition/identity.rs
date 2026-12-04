@@ -65,7 +65,10 @@ impl Https {
         }
         let response = request.send().await.map_err(|_| AccessError::Unavailable)?;
         let status = response.status().as_u16();
-        let body = response.bytes().await.map_err(|_| AccessError::Unavailable)?;
+        let body = response
+            .bytes()
+            .await
+            .map_err(|_| AccessError::Unavailable)?;
         if body.len() > BODY_LIMIT {
             return Err(AccessError::Unavailable);
         }
@@ -211,10 +214,14 @@ impl HostedSignIn {
                                 && !report.resynced
                                 && !caught_up.swap(true, Ordering::AcqRel)
                             {
-                                tracing::info!("directory feed caught up; admitting hosted sign-ins");
+                                tracing::info!(
+                                    "directory feed caught up; admitting hosted sign-ins"
+                                );
                             }
                         }
-                        Err(error) => tracing::warn!(?error, "the directory feed could not be read"),
+                        Err(error) => {
+                            tracing::warn!(?error, "the directory feed could not be read")
+                        }
                     }
                     // A full page or a resync reads again at once.
                     if !more {

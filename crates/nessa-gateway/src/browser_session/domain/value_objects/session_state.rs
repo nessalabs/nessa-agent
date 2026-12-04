@@ -110,7 +110,8 @@ impl BrowserSessionState {
 
     /// When the cookie should stop: the idle deadline or the hard end.
     pub fn cookie_expires_at(&self) -> u64 {
-        self.ends_at
-            .map_or(self.idle_expires_at(), |end| end.min(self.idle_expires_at()))
+        self.ends_at.map_or(self.idle_expires_at(), |end| {
+            end.min(self.idle_expires_at())
+        })
     }
 }

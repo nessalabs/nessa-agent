@@ -73,11 +73,7 @@ async fn identity_discovery(State(state): State<crate::product::ProductRouteStat
         scopes: descriptor.scopes.clone(),
         authorize_parameters: (!parameters.is_empty()).then_some(parameters),
     };
-    (
-        [(header::CACHE_CONTROL, "no-store")],
-        axum::Json(body),
-    )
-        .into_response()
+    ([(header::CACHE_CONTROL, "no-store")], axum::Json(body)).into_response()
 }
 
 async fn product_upgrade(

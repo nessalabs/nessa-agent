@@ -1,6 +1,8 @@
 import { writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { log } from "../lib/cli.mjs"
+import { waitFor } from "../lib/gateway-stack.mjs"
+import { css } from "../lib/selectors.mjs"
 import { startHostedGateway } from "../lib/hosted-gateway.mjs"
 import { FAKE_OIDC_CLIENT, FAKE_OIDC_ORGANIZATION } from "../lib/fake-oidc.mjs"
 
@@ -36,6 +38,7 @@ async function browserLogin(origin, token) {
 export default async function hostedSignInStep(run, step, failures) {
   const hosted = await startHostedGateway(run, {
     instance: `hosted-sign-in-${step.index ?? 0}`,
+    web: run.stack.webDirectory ?? undefined,
   })
   const { idp, gateway } = hosted
   try {
@@ -140,6 +143,8 @@ export default async function hostedSignInStep(run, step, failures) {
     if ((await browserLogin(origin, "not-a-token")).status !== 401)
       failures.push("a browser signed in with a token that is not one")
 
+    if (run.stack.webDirectory && run.page) await webSignIn(run, hosted, failures)
+
     // Removed by the provider: the live session closes and a new sign-in
     // with a still-valid token is refused.
     const token = idp.token("user_member")
@@ -173,5 +178,68 @@ export default async function hostedSignInStep(run, step, failures) {
       )
   } finally {
     await hosted.close()
+  }
+}
+
+/**
+ * The window the hosted gateway serves signs in through its provider: the
+ * page goes to the provider, comes back with a code, exchanges it and signs
+ * the origin in with the ID token. No token is left in the address or in
+ * the page's storage.
+ */
+async function webSignIn(run, hosted, failures) {
+  const { idp, gateway } = hosted
+  idp.member("user_web")
+  await hosted.applied()
+  idp.signInAs("user_web")
+  const origin = new URL(gateway.url).origin
+  const browser = run.page.context().browser()
+  const context = await browser.newContext({ viewport: run.page.viewportSize() })
+  try {
+    const page = await context.newPage()
+    await page.goto(`${origin}/`, { waitUntil: "domcontentloaded", timeout: 60_000 })
+    const check = () =>
+      page.evaluate(
+        async () =>
+          (
+            await fetch("/browser/check", {
+              method: "POST",
+              headers: { "x-nessa-browser": "1" },
+            })
+          ).status,
+      )
+    const signedIn = await waitFor(async () => {
+      const at = new URL(page.url())
+      return (
+        at.origin === origin && !at.searchParams.has("code") && (await check()) === 204
+      )
+    }, 45_000)
+    if (!signedIn) {
+      failures.push(
+        `the hosted gateway's window did not sign in through its provider (at ${page.url()})`,
+      )
+      return
+    }
+    await page
+      .locator(css.composer)
+      .first()
+      .waitFor({ timeout: 30_000 })
+      .catch(() =>
+        failures.push("the hosted gateway's window shows no composer after signing in"),
+      )
+    const at = new URL(page.url())
+    if (at.searchParams.has("state") || at.search !== "?gateway")
+      failures.push(`the hosted window kept the provider's answer in ${page.url()}`)
+    const stored = await page.evaluate(() =>
+      JSON.stringify({ ...window.sessionStorage, ...window.localStorage }),
+    )
+    if (/eyJ[A-Za-z0-9_-]{10,}\./.test(stored))
+      failures.push("the hosted window kept a token in the page's storage")
+    if (run.evidence)
+      await page
+        .screenshot({ path: join(run.evidence, "hosted-web-sign-in.png") })
+        .catch(() => {})
+  } finally {
+    await context.close()
   }
 }

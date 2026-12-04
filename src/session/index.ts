@@ -14,4 +14,8 @@ export {
   nativeCredentialSource,
   nativeGatewayEndpointSource,
 } from "./adapters/client/credential-source"
-export { isSignedOut } from "./adapters/client/authentication-failure"
+export {
+  isAuthenticationFailure,
+  isSignedOut,
+} from "./adapters/client/authentication-failure"
+export { createHostedBrowserSignIn } from "./adapters/client/hosted-browser-sign-in"

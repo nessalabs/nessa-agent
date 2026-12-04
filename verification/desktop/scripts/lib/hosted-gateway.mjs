@@ -18,9 +18,9 @@ async function nessaClient() {
 
 /**
  * Start the provider and a hosted gateway beside it. `ttl` is the ID
- * tokens' lifetime in seconds.
+ * tokens' lifetime in seconds; `web` a built window the gateway serves.
  */
-export async function startHostedGateway(run, { instance, ttl = 300 } = {}) {
+export async function startHostedGateway(run, { instance, ttl = 300, web } = {}) {
   const idp = await startFakeOidc({ ttl })
   const launch = scriptedLaunch(run.stack.agent, { scenario: run.stack.scenario })
   let gateway
@@ -37,6 +37,7 @@ export async function startHostedGateway(run, { instance, ttl = 300 } = {}) {
       mcpServers: [],
       signedOut: true,
       environment: idp.environment(),
+      serverArgs: web ? ["--web", web] : [],
     })
   } catch (error) {
     await idp.close()

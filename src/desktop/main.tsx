@@ -45,13 +45,16 @@ import {
   runSshHost,
   openSshHost,
 } from "../host"
-import { ClipboardProvider, HeldFilesProvider } from "../conversation"
+import { ClipboardProvider, HeldFilesProvider, monotonicWallClock } from "../conversation"
 import { ClockProvider, monotonicElapsed } from "../clock"
 import { environmentFromVite } from "../env/vite"
-import { connectBrowserSession, createBrowserAuth, takeLoginCode } from "../session"
-import { createHostedBrowserSignIn } from "../session/adapters/client/hosted-browser-sign-in"
-import { monotonicWallClock } from "../conversation/adapters/browser/wall-clock"
-import { isAuthenticationFailure } from "../session/adapters/client/authentication-failure"
+import {
+  connectBrowserSession,
+  createBrowserAuth,
+  createHostedBrowserSignIn,
+  isAuthenticationFailure,
+  takeLoginCode,
+} from "../session"
 import { StartupMounted } from "../startup/ui/mounted-signal"
 import { createDesktopDependencies } from "./dependencies"
 import type { SampleWorkspace } from "./sample-workspace"

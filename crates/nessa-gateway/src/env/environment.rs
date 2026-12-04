@@ -273,7 +273,9 @@ fn load_hosted_identity(
             api_url: read_optional(source, key::IDENTITY_API_URL)?
                 .unwrap_or_else(|| "https://api.workos.com".into()),
             api_key: read_optional(source, key::IDENTITY_API_KEY)?.ok_or(
-                EnvironmentError::Backend("NESSA_IDENTITY_PROVIDER=workos needs NESSA_IDENTITY_API_KEY"),
+                EnvironmentError::Backend(
+                    "NESSA_IDENTITY_PROVIDER=workos needs NESSA_IDENTITY_API_KEY",
+                ),
             )?,
         },
         Some(_) => {
