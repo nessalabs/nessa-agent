@@ -147,6 +147,11 @@ export function checkVendor({ root, git = gitQuery, requireOwned = false } = {})
   return null
 }
 
+export function requireVendor(options) {
+  const problem = checkVendor(options)
+  if (problem) throw new Error(problem)
+}
+
 export function prepareVendor({ root, run = command, git = gitQuery } = {}) {
   const vendor = resolve(root, ".vendor/nessa_ui")
   const repo = "https://github.com/nessalabs/nessa_ui.git"
