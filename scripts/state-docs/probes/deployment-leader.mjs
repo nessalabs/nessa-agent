@@ -48,6 +48,17 @@ export const probes = [
   },
   {
     document: "gateway-deployment-leader",
+    name: "Commit a records write in two transactions (part, then the rest)",
+    expectedRules: ["WholeWritesReplayed"],
+    mutate: (spec) =>
+      replaceOnce(
+        replaceOnce(spec, "\nOneCommitPerWrite == TRUE", "\nOneCommitPerWrite == FALSE"),
+        "\nControlScope == TRUE",
+        '\nControlScope == scenario = "follower" /\\ fview = << >>',
+      ),
+  },
+  {
+    document: "gateway-deployment-leader",
     name: "Write the intent to the registry first, roll forward from the records",
     expectedRules: ["NoTornDecision"],
     mutate: (spec) =>

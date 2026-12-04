@@ -10,7 +10,7 @@
  * place is kept while Tasks shows, so flipping back opens the place left.
  *
  * Shared with you is a third: the Tasks sidebar, with a page over the content
- * listing what others shared with the person, or one shared chat open in it
+ * listing what others shared with the person, or one shared issue open in it
  * (`shares/`). It is a page like a place's, so whatever moves the workspace
  * closes it the same way.
  */
@@ -24,7 +24,7 @@ export interface SidebarViewState {
   readonly view: "tasks" | "places" | "shared"
   /** The place Places shows; kept while Tasks shows. */
   readonly place: SidebarPlaceId
-  /** The shared chat open in Shared with you, or null for its list; null on any other view. */
+  /** The shared issue open in Shared with you, or null for its list; null on any other view. */
   readonly shared: string | null
 }
 
@@ -42,8 +42,8 @@ export type SidebarViewEvent =
    * Tasks comes back to show it.
    */
   | { readonly type: "workspaceMoved" }
-  /** Shared with you: its list (`chat` null) or one shared chat in it. */
-  | { readonly type: "showShared"; readonly chat: string | null }
+  /** Shared with you: its list (`issue` null) or one shared issue in it. */
+  | { readonly type: "showShared"; readonly issue: string | null }
 
 export const initialSidebarView: SidebarViewState = {
   view: "tasks",
@@ -69,8 +69,8 @@ export function nextSidebarView(
     case "workspaceMoved":
       return state.view === "tasks" ? state : { ...state, view: "tasks", shared: null }
     case "showShared":
-      return state.view === "shared" && state.shared === event.chat
+      return state.view === "shared" && state.shared === event.issue
         ? state
-        : { ...state, view: "shared", shared: event.chat }
+        : { ...state, view: "shared", shared: event.issue }
   }
 }

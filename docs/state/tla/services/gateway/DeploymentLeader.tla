@@ -59,6 +59,7 @@ OwnFence == TRUE               \* the audit store keeps its own fence
 FenceCheck == TRUE             \* stores check the fence, not only expected_revision
 RetakeBumps == TRUE            \* a restarted incarnation retakes only by bumping
 RollForward == TRUE            \* new leader completes torn decisions after replay
+OneCommitPerWrite == TRUE      \* a store commits one decision's write in one transaction
 SandboxEpochCheck == TRUE      \* runner acts only on commands of its adopted epoch
 AdoptMonotone == TRUE          \* runner ignores an Adopt older than the one it has
 StampCmdEpoch == TRUE          \* output is stamped with its command's epoch
@@ -228,11 +229,18 @@ Write(p) ==
      THEN \* Stale: re-read and retry
           /\ view' = [view EXCEPT ![p][s] = Len(log[s])]
           /\ UNCHANGED <<mine, pc, raised, replayed, wi, chk, log, wake>>
-     ELSE /\ log' = [log EXCEPT ![s] = Append(@, x)]
+     ELSE IF ~OneCommitPerWrite /\ s = "rec" /\ ~chk[p]
+     THEN \* control: the first part of the write commits on its own
+          /\ log' = [log EXCEPT ![s] = Append(@, Entry(mine[p], p, <<"part", mine[p]>>))]
+          /\ view' = [view EXCEPT ![p][s] = @ + 1]
+          /\ chk' = [chk EXCEPT ![p] = TRUE]
+          /\ UNCHANGED <<mine, pc, raised, replayed, wi, wake>>
+     ELSE /\ chk' = [chk EXCEPT ![p] = FALSE]
+          /\ log' = [log EXCEPT ![s] = Append(@, x)]
           /\ view' = [view EXCEPT ![p][s] = @ + 1]
           /\ wi' = [wi EXCEPT ![p] = Next1(@)]
           /\ NotifyReg(s)
-          /\ UNCHANGED <<mine, pc, raised, replayed, chk>>
+          /\ UNCHANGED <<mine, pc, raised, replayed>>
   /\ UNCHANGED <<decided, sent, fence, rd, lease, sbox, dwakes, fview, eff>>
 
 \* Roll forward: after replay, copy a decision found in the record store
@@ -406,6 +414,12 @@ Settled ==
   \E p \in Procs : lease.holder = p /\ mine[p] = lease.epoch
                    /\ pc[p] = "ready" /\ wi[p] = 0
 NoTornDecision == Settled => \A s, t \in Stores : DecIds(s) = DecIds(t)
+
+\* 4b. A newer leader's replay never ends inside a write: what it reads
+\*     of a store is whole decisions, so nothing is left half done that
+\*     only the deposed writer could finish.
+WholeWritesReplayed ==
+  \A r \in rd : r[3] = 0 \/ log[r[2]][r[3]].d[1] # "part"
 
 \* 5. After the sandbox adopted epoch e, it acts on no command below e.
 SandboxOneController ==

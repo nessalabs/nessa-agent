@@ -1,0 +1,148 @@
+use nessa_sql::{
+    params, BlockingDatabase, Dialect, Epoch, PoolOptions, PostgresTarget, SqlError, SqlSchema,
+    SqlStore,
+};
+
+const SCHEMA: SqlSchema = SqlSchema {
+    name: "contract_items",
+    sqlite: "PRAGMA user_version = 1;
+CREATE TABLE items(id TEXT PRIMARY KEY, n INTEGER NOT NULL, b BLOB, f INTEGER NOT NULL CHECK(f IN (0, 1)));",
+    postgres: "CREATE TABLE items(id text PRIMARY KEY, n bigint NOT NULL, b bytea, f bigint NOT NULL CHECK(f IN (0, 1)));",
+};
+
+fn epoch(value: u64) -> Epoch {
+    Epoch::new(value).unwrap()
+}
+
+type Open<'a> = dyn Fn(Epoch) -> Result<SqlStore, SqlError> + 'a;
+
+fn suite(open: &Open<'_>, dialect: Dialect) {
+    let first = open(epoch(1)).unwrap();
+    assert_eq!(first.dialect(), dialect);
+    first
+        .write(|tx| {
+            tx.execute(
+                "INSERT INTO items(id, n, b, f) VALUES(?1, ?2, ?3, ?4)",
+                params!["a", 7_i64, Some(vec![1_u8, 2]), true],
+            )?;
+            tx.execute(
+                "INSERT INTO items(id, n, b, f) VALUES(?, ?, ?, ?)",
+                params!["b", 8_u32, None::<Vec<u8>>, false],
+            )
+        })
+        .unwrap();
+    let rows = first
+        .read(|tx| {
+            tx.query(
+                "SELECT id, n, b, f FROM items WHERE n >= ?1 ORDER BY id",
+                params![7_i64],
+            )
+        })
+        .unwrap();
+    assert_eq!(rows.len(), 2);
+    assert_eq!(rows[0].get::<String>(0).unwrap(), "a");
+    assert_eq!(rows[0].get::<u64>(1).unwrap(), 7);
+    assert_eq!(rows[0].get::<Option<Vec<u8>>>(2).unwrap(), Some(vec![1, 2]));
+    assert!(rows[0].get::<bool>(3).unwrap());
+    assert_eq!(rows[1].get::<Option<Vec<u8>>>(2).unwrap(), None);
+
+    let rolled: Result<(), SqlError> = first.write(|tx| {
+        tx.execute("UPDATE items SET n = 100 WHERE id = ?1", params!["a"])?;
+        Err(SqlError::Invalid("the caller changed its mind".into()))
+    });
+    assert!(rolled.is_err());
+    let n: i64 = first
+        .read(|tx| {
+            tx.query_one("SELECT n FROM items WHERE id = ?1", params!["a"])?
+                .get(0)
+        })
+        .unwrap();
+    assert_eq!(n, 7, "a write whose body failed leaves nothing behind");
+
+    let duplicate =
+        first.write(|tx| tx.execute("INSERT INTO items(id, n, f) VALUES(?1, 1, 0)", params!["a"]));
+    assert!(
+        matches!(duplicate, Err(SqlError::Constraint(_))),
+        "{duplicate:?}"
+    );
+
+    let successor = open(epoch(2)).unwrap();
+    let late = first.write(|tx| tx.execute("UPDATE items SET n = 1 WHERE id = ?1", params!["a"]));
+    assert!(
+        matches!(late, Err(SqlError::Deposed)),
+        "a deposed writer is refused: {late:?}"
+    );
+    let n: i64 = successor
+        .read(|tx| {
+            tx.query_one("SELECT n FROM items WHERE id = ?1", params!["a"])?
+                .get(0)
+        })
+        .unwrap();
+    assert_eq!(n, 7, "the deposed writer's change never landed");
+    let read_by_zombie = first
+        .read(|tx| tx.query("SELECT id FROM items", params![]))
+        .unwrap();
+    assert_eq!(read_by_zombie.len(), 2, "reads are not fenced");
+    successor
+        .write(|tx| tx.execute("UPDATE items SET n = 9 WHERE id = ?1", params!["a"]))
+        .unwrap();
+
+    assert!(
+        matches!(open(epoch(1)).err(), Some(SqlError::Deposed)),
+        "an older leader cannot raise"
+    );
+    let missing =
+        successor.read(|tx| tx.query_one("SELECT n FROM items WHERE id = ?1", params!["z"]));
+    assert!(matches!(missing, Err(SqlError::NotFound)), "{missing:?}");
+}
+
+#[test]
+fn a_sqlite_fence_is_read_without_raising_it() {
+    let directory = tempfile::tempdir().unwrap();
+    let private = directory.path().join("private");
+    nessa_local_storage::create_directory(&private).unwrap();
+    let path = private.join("fence.sqlite3");
+    assert_eq!(SqlStore::sqlite_fence(&path).unwrap(), 0);
+    drop(SqlStore::sqlite(&path, SCHEMA, epoch(4)).unwrap());
+    assert_eq!(SqlStore::sqlite_fence(&path).unwrap(), 4);
+    assert_eq!(SqlStore::sqlite_fence(&path).unwrap(), 4);
+}
+
+#[test]
+fn sqlite_store_keeps_the_contract() {
+    let directory = tempfile::tempdir().unwrap();
+    let private = directory.path().join("private");
+    nessa_local_storage::create_directory(&private).unwrap();
+    let path = private.join("contract.sqlite3");
+    suite(
+        &|epoch| SqlStore::sqlite(&path, SCHEMA, epoch),
+        Dialect::Sqlite,
+    );
+}
+
+#[test]
+fn postgres_store_keeps_the_contract() {
+    let Ok(url) = std::env::var("NESSA_POSTGRES_URL") else {
+        eprintln!("NESSA_POSTGRES_URL is not set; the Postgres contract did not run");
+        return;
+    };
+    let schema = format!("contract_{}", std::process::id());
+    let target = PostgresTarget {
+        database: BlockingDatabase::open(&url, PoolOptions::default()).unwrap(),
+        schema,
+    };
+    suite(
+        &|epoch| SqlStore::postgres(&target, SCHEMA, epoch),
+        Dialect::Postgres,
+    );
+    let store = SqlStore::postgres(&target, SCHEMA, epoch(3)).unwrap();
+    let swallowed: Result<(), SqlError> = store.write(|tx| {
+        let _ = tx.execute("INSERT INTO items(id, n, f) VALUES('a', 1, 0)", params![]);
+        tx.execute("UPDATE items SET n = 2 WHERE id = 'a'", params![])?;
+        Ok(())
+    });
+    assert!(
+        swallowed.is_err(),
+        "Postgres cannot go on after a failed statement"
+    );
+}

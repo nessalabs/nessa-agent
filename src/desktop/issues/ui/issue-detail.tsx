@@ -30,6 +30,8 @@ import { refusalText, statusLabels } from "../model/board"
 import { issueText, tooLongText } from "../model/issue-text"
 import { withDecidedRows, type DecidedRow } from "../model/question-entry"
 import { issuesActions, selectProjectCopy } from "../adapters/store/issues-store"
+import { joinedPages } from "../model/timeline-pages"
+import { offers, type Viewer } from "../../workspace/model/viewer"
 import { useAge, useLead } from "./issue-card"
 import { planShare, runTime } from "../model/run-time"
 import { useNow } from "../../../clock"
@@ -48,6 +50,7 @@ import type { LeadPick } from "../application/ports"
 import { ThreadPicker } from "./thread-picker"
 import { ThreadAvatar } from "./thread-avatar"
 import { inNewTab, type OpenIssue } from "./open-issue"
+import "./issues.css"
 
 function useCopy(project: string) {
   return useWorkspaceSelector((state) =>
@@ -78,9 +81,18 @@ export function useIssueDetail(project: string, issueId: string | null) {
 
 type Sessions = Record<string, { title: string; model: Parameters<typeof agentOf>[0] }>
 
-function authorOf(project: string, entry: IssueEntry, sessions: Sessions) {
+function authorOf(
+  project: string,
+  entry: IssueEntry,
+  sessions: Sessions,
+  nameOf?: (personId: string) => string,
+) {
   if (entry.author.kind === "person")
-    return { name: "You", thread: undefined, seed: "person" }
+    return {
+      name: nameOf?.(entry.author.id) ?? "You",
+      thread: undefined,
+      seed: `person:${entry.author.id}`,
+    }
   if (entry.author.kind === "tracker")
     return { name: "GitHub", thread: undefined, seed: "tracker:github" }
   const id = qualifyEntityId(parseQualifiedId(project).gatewayId, entry.author.id)
@@ -106,14 +118,23 @@ export function IssueDetail({
   variant,
   onOpenThread,
   onOpenIssue,
+  viewer = "owner",
+  whose,
+  nameOf,
+  onRefused,
 }: {
   project: string
   issueId: string
   variant: "peek" | "page"
   onOpenThread: (threadId: string) => void
   onOpenIssue: OpenIssue
+  viewer?: Viewer
+  whose?: string
+  nameOf?: (personId: string) => string
+  onRefused?: (error: unknown) => void
 }) {
   useIssueDetail(project, issueId)
+  const given = offers("issue", viewer)
   const copy = useCopy(project)
   const card = Object.hasOwn(copy.held, issueId) ? copy.held[issueId] : undefined
   const detail = Object.hasOwn(copy.details, issueId) ? copy.details[issueId] : undefined
@@ -126,19 +147,21 @@ export function IssueDetail({
   const [earlier, setEarlier] = useState<{
     readonly entries: readonly IssueEntry[]
     readonly more: boolean
-    readonly before: readonly IssueEntry[] | undefined
-  }>({ entries: [], more: false, before: undefined })
+    readonly boundary: string | undefined
+  }>({ entries: [], more: false, boundary: undefined })
   const [reading, setReading] = useState(false)
   const issues = useIssues()
   const opened = useAge(card?.createdAt ?? 0)
   const decided = useDecidedRows(project, [...earlier.entries, ...(data?.entries ?? [])])
   if (!card)
-    return <p className="issue-detail-gone">This task is not on the board any more.</p>
+    return given.own || data !== undefined ? (
+      <p className="issue-detail-gone">This task is not on the board any more.</p>
+    ) : (
+      <p className="issue-detail-quiet">Reading…</p>
+    )
   const newest = data?.entries ?? []
-  const joined = earlier.before === data?.entries
+  const { joined, entries } = joinedPages(earlier, newest)
   const held = joined ? earlier.entries : []
-  const seen = new Set(newest.map((entry) => entry.entryId))
-  const entries = [...held.filter((entry) => !seen.has(entry.entryId)), ...newest]
   const more = joined && held.length > 0 ? earlier.more : (data?.moreEntries ?? false)
   const comments = entries.filter((entry) => entry.kind === "comment")
   const activity = withDecidedRows(entries, decided)
@@ -152,22 +175,23 @@ export function IssueDetail({
     : undefined
   const openedBy =
     card.createdBy.kind === "person"
-      ? "you"
+      ? (nameOf?.(card.createdBy.id) ?? "you")
       : card.createdBy.kind === "tracker"
         ? "GitHub"
-        : authorOf(project, { author: card.createdBy } as IssueEntry, sessions).name
+        : authorOf(project, { author: card.createdBy } as IssueEntry, sessions, nameOf)
+            .name
   const showEarlier = async () => {
     const before = entries[0]?.entryId
     const gateway = issues.gateway(project)
     if (!before || !gateway || reading) return
-    const page = data?.entries
+    const boundary = held.length > 0 ? earlier.boundary : newest[0]?.entryId
     setReading(true)
     try {
       const answer = await gateway.read(issueId, { before })
       setEarlier({
         entries: [...answer.entries, ...held],
         more: answer.moreEntries,
-        before: page,
+        boundary,
       })
     } catch {
       return
@@ -184,12 +208,12 @@ export function IssueDetail({
       <p className="issue-meta">
         <span className="issue-meta-number">#{card.number}</span>
         <span aria-hidden="true">·</span>
-        <span>{channel?.name ?? "Tasks"}</span>
+        <span>{whose ?? channel?.name ?? "Tasks"}</span>
         <span aria-hidden="true">·</span>
         <span>
           opened by {openedBy} {opened === "now" ? "just now" : `${opened} ago`}
         </span>
-        {parent ? (
+        {parent && given.own ? (
           <>
             <span aria-hidden="true">·</span>
             <span>
@@ -207,22 +231,28 @@ export function IssueDetail({
       </p>
       <div className="issue-detail-heading">
         <h2 className="issue-detail-title">{card.title}</h2>
-        <IssueMenu issueId={issueId} title={`#${card.number} ${card.title}`} />
+        {given.own ? (
+          <IssueMenu issueId={issueId} title={`#${card.number} ${card.title}`} />
+        ) : null}
       </div>
-      <Properties project={project} card={card} />
-      <Owner project={project} card={card} onOpenThread={onOpenThread} />
+      <Properties project={project} card={card} own={given.own} />
+      {given.own ? (
+        <Owner project={project} card={card} onOpenThread={onOpenThread} />
+      ) : null}
       <Description
         project={project}
         data={data}
         title={card.title}
         clamp={variant === "page"}
       />
-      <SubIssues
-        project={project}
-        card={card}
-        variant={variant}
-        onOpenIssue={onOpenIssue}
-      />
+      {given.own ? (
+        <SubIssues
+          project={project}
+          card={card}
+          variant={variant}
+          onOpenIssue={onOpenIssue}
+        />
+      ) : null}
       <IssueAnswering>
         <section
           className="issue-activity"
@@ -278,20 +308,36 @@ export function IssueDetail({
                     entry={item.entry}
                     sessions={sessions}
                     onOpenThread={onOpenThread}
+                    own={given.own}
+                    nameOf={nameOf}
                   />
                 ),
               )
             )}
-            <LiveLine project={project} card={card} />
+            {given.own ? <LiveLine project={project} card={card} /> : null}
           </div>
-          <CommentBox project={project} issueId={issueId} />
+          {given.comment ? (
+            <CommentBox project={project} issueId={issueId} onRefused={onRefused} />
+          ) : (
+            <p className="issue-detail-quiet" data-shared-read-only>
+              Read only
+            </p>
+          )}
         </section>
       </IssueAnswering>
     </article>
   )
 }
 
-function Properties({ project, card }: { project: string; card: IssueCard }) {
+function Properties({
+  project,
+  card,
+  own,
+}: {
+  project: string
+  card: IssueCard
+  own: boolean
+}) {
   return (
     <div className="issue-props">
       <span className="issue-prop">
@@ -310,7 +356,7 @@ function Properties({ project, card }: { project: string; card: IssueCard }) {
           {card.labels.join(", ")}
         </span>
       ) : null}
-      <GithubChip project={project} card={card} />
+      {own ? <GithubChip project={project} card={card} /> : null}
     </div>
   )
 }
@@ -712,14 +758,18 @@ function TimelineEntry({
   entry,
   sessions,
   onOpenThread,
+  own,
+  nameOf,
 }: {
   project: string
   issueId: string
   entry: IssueEntry
   sessions: Sessions
   onOpenThread: (threadId: string) => void
+  own: boolean
+  nameOf: ((personId: string) => string) | undefined
 }) {
-  const who = authorOf(project, entry, sessions)
+  const who = authorOf(project, entry, sessions, nameOf)
   const when = useAge(entry.at)
   const issues = useIssues()
   const readWhole = async (entryId: string) => {
@@ -791,7 +841,7 @@ function TimelineEntry({
             <IssueMarkdown project={project}>{entry.body ?? ""}</IssueMarkdown>
           )}
         </div>
-        {entry.decision ? (
+        {entry.decision && own ? (
           <QuestionEntry
             project={project}
             issueId={issueId}
@@ -805,9 +855,17 @@ function TimelineEntry({
   )
 }
 
-function CommentBox({ project, issueId }: { project: string; issueId: string }) {
+function CommentBox({
+  project,
+  issueId,
+  onRefused,
+}: {
+  project: string
+  issueId: string
+  onRefused: ((error: unknown) => void) | undefined
+}) {
   const own = useOwnWordsAnswer()
-  const comment = useComment(project, issueId)
+  const comment = useComment(project, issueId, onRefused)
   return own ? <AnswerBox own={own} /> : <PlainCommentBox comment={comment} />
 }
 
@@ -872,7 +930,11 @@ function AnswerBox({ own }: { own: NonNullable<ReturnType<typeof useOwnWordsAnsw
   )
 }
 
-function useComment(project: string, issueId: string) {
+function useComment(
+  project: string,
+  issueId: string,
+  onRefused: ((error: unknown) => void) | undefined,
+) {
   const issues = useIssues()
   const [text, setText] = useState("")
   const [sending, setSending] = useState(false)
@@ -890,8 +952,10 @@ function useComment(project: string, issueId: string) {
     setProblem(null)
     try {
       await gateway.comment({ issue: issueId, body: written.text })
-      setText("")
+      setText((now) => (now === text ? "" : now))
+      issues.refresh(project)
     } catch (error) {
+      if (issueRefusal(error)) onRefused?.(error)
       setProblem(
         issueRefusal(error)
           ? refusalText(issueRefusal(error))

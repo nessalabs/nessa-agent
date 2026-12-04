@@ -6,12 +6,19 @@ import { parseArgs } from "node:util"
 import { stressScenario } from "../../../scripts/mcp-test-server/scenarios/stress.mjs"
 import { startReplicaPair } from "./lib/replica-pair.mjs"
 import leaderKill from "./stress-steps/leaderKill.mjs"
+import leaderKillMidSave from "./stress-steps/leaderKillMidSave.mjs"
 import leaderRelay from "./stress-steps/leaderRelay.mjs"
 import leaderZombie from "./stress-steps/leaderZombie.mjs"
 import hostedFailover from "./stress-steps/hostedFailover.mjs"
 import { startFakeOidc } from "./lib/fake-oidc.mjs"
 
-export const STEPS = { leaderKill, leaderRelay, leaderZombie, hostedFailover }
+export const STEPS = {
+  leaderKill,
+  leaderKillMidSave,
+  leaderRelay,
+  leaderZombie,
+  hostedFailover,
+}
 
 const { values } = parseArgs({
   options: {
@@ -26,7 +33,7 @@ const { values } = parseArgs({
 
 if (values.help) {
   console.error(
-    "node verification/desktop/scripts/two-replica.mjs --postgres <url> [--agent claude] [--rounds 1] [--only leaderKill,leaderRelay,leaderZombie,hostedFailover] [--out file]",
+    "node verification/desktop/scripts/two-replica.mjs --postgres <url> [--agent claude] [--rounds 1] [--only leaderKill,leaderKillMidSave,leaderRelay,leaderZombie,hostedFailover] [--out file]",
   )
   process.exit(0)
 }

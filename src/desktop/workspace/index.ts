@@ -94,8 +94,8 @@ export {
   defaultGatewayTiming,
   gatewaySource,
   type GatewayClient,
-  type ConversationWatcher,
   type GatewaySource,
+  type GuestChat,
   type ImageBytes,
 } from "./adapters/gateway/gateway-source"
 export { sharingGateway, type SharingClient } from "./adapters/gateway/sharing-gateway"

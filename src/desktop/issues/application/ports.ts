@@ -1,3 +1,4 @@
+import type { BoardOwner } from "../model/board-key"
 import type { FeedCursor, ProjectCopy } from "../model/issue-copy"
 import type {
   Issue,
@@ -99,7 +100,7 @@ export interface IssuesGateway {
 }
 
 export interface IssuesSource {
-  gateway(gatewayId: string): IssuesGateway | undefined
+  gateway(gatewayId: string, owner?: BoardOwner): IssuesGateway | undefined
 }
 
 export interface IssuesTimers {

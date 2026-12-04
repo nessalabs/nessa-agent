@@ -10,10 +10,25 @@ const document = "desktop-workspace-shared-with-you"
 export const probes = [
   {
     document,
+    name: "The one view offers a step only the owner takes to a use share",
+    expectedRules: ["OwnerStepsOnlyByOwner"],
+    mutate: (spec) =>
+      replaceExactlyOnce(
+        spec,
+        'Viewer == IF owns THEN "owner" ELSE offered',
+        'Viewer == IF owns \\/ offered = "use" THEN "owner" ELSE offered',
+      ),
+  },
+  {
+    document,
     name: "The gateway admits a step by what the sharee's window offered",
     expectedRules: ["ActedWithinShare"],
     mutate: (spec) =>
-      replaceExactlyOnce(spec, "IF Rank(role) >= need", "IF Rank(offered) >= need"),
+      replaceExactlyOnce(
+        spec,
+        "IF owns \\/ Rank(role) >= need",
+        "IF owns \\/ Rank(offered) >= need",
+      ),
   },
   {
     document,

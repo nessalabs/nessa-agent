@@ -1848,7 +1848,7 @@ dependencies = [
 [[package]]
 name = "event-stream"
 version = "0.1.0"
-source = "git+https://github.com/nessalabs/event-stream?rev=beea55e6ecd201aa8016b46eacfb4168fe528764#beea55e6ecd201aa8016b46eacfb4168fe528764"
+source = "git+https://github.com/nessalabs/event-stream?rev=c7b827c91732d71b64f67127111faba1a764a326#c7b827c91732d71b64f67127111faba1a764a326"
 dependencies = [
  "async-trait",
  "fs2",
@@ -4148,6 +4148,7 @@ dependencies = [
  "nessa-projection",
  "nessa-protocol",
  "nessa-sdk",
+ "nessa-sql",
  "nessa-ssh-forward",
  "nessa-sync",
  "nessa-timer",
@@ -4432,6 +4433,7 @@ dependencies = [
  "nessa-projection",
  "nessa-protocol",
  "nessa-sdk",
+ "nessa-sql",
  "nessa-ssh-forward",
  "nessa-sync",
  "nessa-telemetry",
@@ -4455,6 +4457,20 @@ dependencies = [
  "uuid",
  "workspace_sdk",
  "zeroize",
+]
+
+[[package]]
+name = "nessa-sql"
+version = "0.1.0"
+dependencies = [
+ "bytes",
+ "nessa-deployment",
+ "nessa-local-database",
+ "nessa-local-storage",
+ "nessa-postgres",
+ "tempfile",
+ "tokio",
+ "tokio-postgres",
 ]
 
 [[package]]

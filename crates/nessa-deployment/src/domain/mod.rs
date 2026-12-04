@@ -5,7 +5,7 @@ mod label;
 mod replica;
 
 pub use address::{RelayAddress, MAX_ADDRESS_BYTES};
-pub use epoch::Epoch;
+pub use epoch::{Epoch, Fenced};
 pub use error::IdentityError;
 pub use label::{CellId, DeploymentId, SlotId, MAX_LABEL_BYTES};
 pub use replica::{Incarnation, ReplicaId};

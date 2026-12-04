@@ -35,6 +35,7 @@ use crate::mcp_servers::{
 };
 use crate::product::mcp_servers::list_fits;
 use crate::timer::clock;
+use nessa_deployment::SlotId;
 use nessa_mcp_authorization::application::AuthorizationOwner;
 use nessa_mcp_authorization::infrastructure::{
     FileAuthorizationAudit, FileRecords, HttpsOAuth, LoopbackCallback, OsEntropy, SystemAuthClock,
@@ -168,16 +169,12 @@ pub(super) async fn finish_recorders(
     .await;
 }
 
-/// Where the relay socket of the namespace at `namespace` is, for the user
-/// `uid`: `/tmp/nessa-mcp-<uid>/<16 hex of the namespace's digest>.sock`.
-///
-/// Short, because a socket's path has a platform limit (104 bytes on macOS)
-/// that a namespace under a long data directory passes; in a directory of the
-/// user's own, created private and refused when it is not (`relay::bind`); and
-/// derived from the namespace alone, so two gateways of one namespace meet at
-/// one socket and the second cannot take it over (`relay::bind`).
-pub(super) fn relay_socket(namespace: &Path, uid: u32) -> PathBuf {
-    let digest = Sha256::digest(namespace.as_os_str().as_encoded_bytes());
+pub(super) fn relay_socket(namespace: &Path, slot: &SlotId, uid: u32) -> PathBuf {
+    let mut hasher = Sha256::new();
+    hasher.update(namespace.as_os_str().as_encoded_bytes());
+    hasher.update([0]);
+    hasher.update(slot.as_str().as_bytes());
+    let digest = hasher.finalize();
     let name: String = digest[..8]
         .iter()
         .map(|byte| format!("{byte:02x}"))

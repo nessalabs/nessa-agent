@@ -13,6 +13,7 @@ import {
   approvalAnswering,
   approvalFailed,
   chooseModel,
+  composerDraftKept,
   composerImagesAdded,
   composerTextChanged,
   messageDelivered,
@@ -794,5 +795,23 @@ describe("what is typed and not sent", () => {
     expect(drafted.composerText.new?.text).toBe("y")
     const replaced = openSession(drafted, { sessionId: "c" })
     expect(replaced.composerText.new).toBe(drafted.composerText.new)
+  })
+
+  it("clears a kept comment only when the field still holds the revision sent", () => {
+    const draft = createDraft(loaded(), { draftId: "new" })
+    const typed = composerTextChanged(draft, { sessionId: "new", text: "A note" })
+    const sent = typed.composerText.new
+    if (!sent) throw new Error("no draft")
+    expect(
+      composerDraftKept(typed, { sessionId: "new", revision: sent.revision }).composerText
+        .new,
+    ).toBeUndefined()
+    const more = composerTextChanged(typed, {
+      sessionId: "new",
+      text: "A note, and more",
+    })
+    const kept = composerDraftKept(more, { sessionId: "new", revision: sent.revision })
+    expect(kept).toBe(more)
+    expect(kept.composerText.new?.text).toBe("A note, and more")
   })
 })

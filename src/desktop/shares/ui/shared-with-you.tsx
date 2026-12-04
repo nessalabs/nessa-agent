@@ -1,47 +1,50 @@
 import { OwnerMark } from "../../teams"
 import { DesktopIcon } from "../../ui/icons"
-import { useSidebarView } from "../../workspace"
+import { hereId, useSidebarView, useWorkspaceDispatch } from "../../workspace"
+import { openSession } from "../../workspace/adapters/store/commands"
 import { accessLabels, receivedWork, subjectName, type Share } from "../model/shares"
-import { SharedChat } from "./shared-chat"
 import { SharedIssue } from "./shared-issue"
 import { useReceivedShares, useShareCandidates } from "./shares-context"
 import "./shares.css"
 
-/** Shared with you's page: the list, or the shared chat or issue open in it. */
+/**
+ * Shared with you's page: the list, or a shared issue open in it. A shared
+ * chat opens in the workspace's own chat view, as the person's chats do.
+ */
 export function SharedWithYouPage() {
   const sidebar = useSidebarView()
+  const dispatch = useWorkspaceDispatch()
   const { read } = useReceivedShares()
-  const open = sidebar?.state.shared ?? null
+  const issueId = sidebar?.state.shared ?? null
   const shares = read.kind === "read" ? read.value : undefined
-  const close = () => sidebar?.dispatch({ type: "showShared", chat: null })
-  if (open !== null) {
-    const [kind, id] = splitOpen(open)
+  const close = () => sidebar?.dispatch({ type: "showShared", issue: null })
+  if (issueId !== null) {
     const share = shares?.shares.find(
-      (each) => each.work.kind === kind && each.work.id === id,
+      (each) => each.work.kind === "issue" && each.work.id === issueId,
     )
-    return kind === "issue" ? (
-      <SharedIssue issueId={id} share={share} onClose={close} />
-    ) : (
-      <SharedChat conversationId={id} share={share} onClose={close} />
-    )
+    return <SharedIssue issueId={issueId} share={share} onClose={close} />
   }
   return (
-    <SharedList onOpen={(key) => sidebar?.dispatch({ type: "showShared", chat: key })} />
+    <SharedList
+      onOpen={(target) => {
+        if (target.kind === "issue")
+          sidebar?.dispatch({ type: "showShared", issue: target.id })
+        else {
+          dispatch(openSession({ sessionId: hereId(target.id) }))
+          sidebar?.dispatch({ type: "workspaceMoved" })
+        }
+      }}
+    />
   )
 }
 
-/** What the page has open: `conversation:<id>` or `issue:<id>`. */
-export function openKey(kind: "conversation" | "issue", id: string): string {
-  return `${kind}:${id}`
+/** What a row opens: a shared chat (or a shared project's lead chat), or a shared issue. */
+interface OpenTarget {
+  readonly kind: "conversation" | "issue"
+  readonly id: string
 }
 
-function splitOpen(key: string): ["conversation" | "issue", string] {
-  const at = key.indexOf(":")
-  const kind = key.slice(0, at)
-  return [kind === "issue" ? "issue" : "conversation", key.slice(at + 1)]
-}
-
-function SharedList({ onOpen }: { onOpen: (key: string) => void }) {
+function SharedList({ onOpen }: { onOpen: (target: OpenTarget) => void }) {
   const { read, showMore } = useReceivedShares()
   const candidates = useShareCandidates()
   const known = candidates.kind === "read" ? candidates.value : undefined
@@ -89,16 +92,14 @@ function SharedRow({
 }: {
   share: Share
   ownerName: string
-  onOpen: (key: string) => void
+  onOpen: (target: OpenTarget) => void
 }) {
-  const target =
-    share.work.kind === "conversation"
-      ? openKey("conversation", share.work.id)
-      : share.work.kind === "issue"
-        ? openKey("issue", share.work.id)
-        : share.lead
-          ? openKey("conversation", share.lead)
-          : undefined
+  const target: OpenTarget | undefined =
+    share.work.kind === "channel"
+      ? share.lead
+        ? { kind: "conversation", id: share.lead }
+        : undefined
+      : { kind: share.work.kind, id: share.work.id }
   return (
     <button
       type="button"

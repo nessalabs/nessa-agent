@@ -10,12 +10,12 @@
     "parts": [
       {
         "outcome": "port",
-        "ports": ["UsageLedger"],
+        "ports": ["EgressStore"],
         "phase": "P2-5"
       }
     ],
-    "text": "Port `UsageLedger` in its own scope, P2-5",
-    "note": "Contracts 3, 12, 19: the model-usage ledger is its own scope with **no leader fence**. Only the egress proxy writes it, one row per upstream model request, idempotent on (conversation, turn, proxy request id); late usage (after turn end or an epoch change) is kept. Each row carries org, owning team, initiator, payer account (team key or the org fallback fixed at turn start) and cost, so P3.3's usage view and limits read it without a new store. Budget permits are the only version-checked write. P2-3 moves the trait to its own file and leaves it unchanged; P2-5 owns it from then. The settlement-then-row repair stays until P2-5 makes the egress row the authority."
+    "text": "Being retired: replaced by the egress ledger (`EgressStore`), P2-5",
+    "note": "Contracts 3, 12, 19; enterprise-contracts.md section 3. The agent's self-reported `token_usage` table is deleted by the first P2-5 egress pull request (thread 5a), which removes this row and adds N-P5-1. The authority for usage is the egress ledger row in `u_<deployment>`, one per upstream request, keyed by `(store_incarnation, request_id)`."
   },
   {
     "id": "A26",

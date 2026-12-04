@@ -469,3 +469,57 @@ describe("a pane's composer offers Stop while the agent is at work", () => {
     expect(button()?.getAttribute("aria-label")).toBe("Stop")
   })
 })
+
+describe("a chat shared with the person opens in the same view, offering only what the share gives", () => {
+  async function guest(access: "read" | "comment" | "use" | "ended") {
+    const source = fakeSource()
+    const store = testStore(source)
+    store.dispatch(followWorkspace())
+    await store.dispatch(loadWorkspace())
+    await settle()
+    await act(async () => {
+      source.emit({
+        kind: "session",
+        session: { ...summary("g", "desktop", 500, "idle", { revision: 1 }), access },
+      })
+      await settle()
+    })
+    await mount(store, <Conversation sessionId="g" onHeadingVisible={() => {}} />)
+    return store
+  }
+  const offered = () => ({
+    field: field()?.getAttribute("placeholder") ?? null,
+    model: host.querySelector(".desktop-chip-model") !== null,
+    shield: host.querySelector("[data-access-mode]") !== null,
+    readOnly: host.querySelector("[data-shared-read-only]") !== null,
+    ended: host.querySelector("[data-shared-ended]") !== null,
+  })
+
+  it("keeps a guest out of the person's own chats", async () => {
+    const store = await guest("read")
+    expect(store.getState().workspace.sessions.g).toBeUndefined()
+    expect(store.getState().workspace.guests.g?.access).toBe("read")
+  })
+
+  for (const [access, want] of [
+    ["read", { field: null, model: false, shield: false, readOnly: true, ended: false }],
+    [
+      "comment",
+      { field: "Comment…", model: false, shield: false, readOnly: false, ended: false },
+    ],
+    [
+      "use",
+      { field: "Reply…", model: false, shield: false, readOnly: false, ended: false },
+    ],
+    ["ended", { field: null, model: false, shield: false, readOnly: false, ended: true }],
+  ] as const)
+    it(`shared to ${access}`, async () => {
+      await guest(access)
+      expect(offered()).toEqual(want)
+    })
+
+  it("offers its owner the whole composer", async () => {
+    await conversation()
+    expect(offered()).toMatchObject({ field: "Reply…", model: true, readOnly: false })
+  })
+})

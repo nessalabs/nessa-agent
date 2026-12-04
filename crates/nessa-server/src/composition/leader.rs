@@ -19,7 +19,30 @@ pub(crate) struct Leader {
     tasks: Arc<TermTasks>,
     records: Records,
     relay: Option<Relay>,
+    sql: std::collections::BTreeMap<&'static str, OpenedStore>,
 }
+
+#[derive(Clone)]
+pub(crate) struct OpenedStore {
+    pub(crate) store: nessa_sql::SqlStore,
+    pub(crate) place: std::path::PathBuf,
+}
+
+pub(crate) struct SqlStoreSpec {
+    pub(crate) name: &'static str,
+    file: &'static str,
+    schema: nessa_sql::SqlSchema,
+    opening: fn(&Path, nessa_sql::SqlError) -> RunError,
+}
+
+pub(crate) const BROWSER_SESSIONS: SqlStoreSpec = SqlStoreSpec {
+    name: "browsersessions",
+    file: "browser-sessions.sqlite3",
+    schema: nessa_gateway::browser_session::adapters::SCHEMA,
+    opening: |path, error| RunError::opening_browser_sessions(path, error.into()),
+};
+
+const SQL_STORES: [SqlStoreSpec; 1] = [BROWSER_SESSIONS];
 
 struct Relay {
     product: std::sync::Mutex<Option<tokio::net::TcpListener>>,
@@ -36,6 +59,8 @@ enum Records {
         pool: nessa_postgres::Pool,
         schemas: nessa_postgres::DeploymentSchemas,
         registry: Arc<nessa_postgres::PostgresRegistry>,
+        database: nessa_postgres::BlockingDatabase,
+        deployment: nessa_deployment::DeploymentId,
     },
 }
 
@@ -57,7 +82,7 @@ pub(crate) async fn lead_now(config: &Environment) -> Result<Leader, RunError> {
 
 async fn lead_with(config: &Environment, wait: Wait) -> Result<Leader, RunError> {
     let Some(shared) = config.shared_deployment() else {
-        return lead_locally(config.namespace()).await;
+        return lead_locally(config.namespace(), config.auth_directory.as_deref()).await;
     };
     let pool =
         nessa_postgres::Pool::new(&shared.database_url, nessa_postgres::PoolOptions::default())
@@ -106,12 +131,16 @@ async fn lead_with(config: &Environment, wait: Wait) -> Result<Leader, RunError>
         None => None,
     };
     if let Some(namespace) = config.namespace() {
-        start_older_stores_again(namespace)?;
+        start_older_stores_again(namespace, config.auth_directory.as_deref())?;
     }
+    let database = nessa_postgres::BlockingDatabase::open(
+        &shared.database_url,
+        nessa_postgres::PoolOptions::default(),
+    )
+    .map_err(|error| RunError::Runtime(error.to_string()))?;
     let registry = Arc::new(
         nessa_postgres::PostgresRegistry::open(
-            &shared.database_url,
-            nessa_postgres::PoolOptions::default(),
+            database.clone(),
             &schemas.deployment,
             REGISTRY_POLL,
         )
@@ -123,9 +152,12 @@ async fn lead_with(config: &Environment, wait: Wait) -> Result<Leader, RunError>
             pool,
             schemas,
             registry,
+            database,
+            deployment: shared.deployment.clone(),
         },
     );
     leader.relay = relay;
+    leader.open_sql_stores(config.auth_directory.as_deref())?;
     Ok(leader)
 }
 
@@ -185,7 +217,14 @@ async fn stand_by_for(
     ))
 }
 
-fn start_older_stores_again(namespace: &Path) -> Result<(), RunError> {
+fn start_older_stores_again(namespace: &Path, auth: Option<&Path>) -> Result<(), RunError> {
+    if let Some(auth) = auth {
+        if nessa_gateway::browser_session::adapters::retire_older_journal(auth).map_err(
+            |error| RunError::Authentication(format!("browser session journal: {error}")),
+        )? {
+            tracing::warn!("browser sessions were from an older build; browsers sign in once");
+        }
+    }
     if crate::conversation::infrastructure::reset_older_stores(
         &super::local_auth::conversation_root(namespace),
     )
@@ -196,7 +235,19 @@ fn start_older_stores_again(namespace: &Path) -> Result<(), RunError> {
     Ok(())
 }
 
-async fn lead_locally(namespace: Option<&Path>) -> Result<Leader, RunError> {
+fn local_sql_floor(auth: Option<&Path>) -> Result<u64, RunError> {
+    let Some(auth) = auth else {
+        return Ok(0);
+    };
+    SQL_STORES.iter().try_fold(0, |floor, spec| {
+        let path = auth.join(spec.file);
+        nessa_sql::SqlStore::sqlite_fence(&path)
+            .map(|fence| floor.max(fence))
+            .map_err(|error| (spec.opening)(&path, error))
+    })
+}
+
+async fn lead_locally(namespace: Option<&Path>, auth: Option<&Path>) -> Result<Leader, RunError> {
     let lease: Arc<dyn DeploymentLease> = match namespace {
         Some(namespace) => {
             let lease =
@@ -206,10 +257,11 @@ async fn lead_locally(namespace: Option<&Path>) -> Result<Leader, RunError> {
                         other => RunError::Serve(std::io::Error::other(other.to_string())),
                     }
                 })?;
-            start_older_stores_again(namespace)?;
+            start_older_stores_again(namespace, auth)?;
             let fence = RecordStorage::stored_fence(&local_records(namespace))
                 .await
-                .map_err(|error| RunError::Runtime(error.to_string()))?;
+                .map_err(|error| RunError::Runtime(error.to_string()))?
+                .max(local_sql_floor(auth)?);
             lease.raise_floor(fence).map_err(RunError::Serve)?;
             Arc::new(lease)
         }
@@ -224,7 +276,9 @@ async fn lead_locally(namespace: Option<&Path>) -> Result<Leader, RunError> {
         .await
         .map_err(|error| RunError::Runtime(error.to_string()))?
         .ok_or_else(|| RunError::Runtime("the local lease was not free".into()))?;
-    Ok(Leader::new(term, Records::Local))
+    let mut leader = Leader::new(term, Records::Local);
+    leader.open_sql_stores(auth)?;
+    Ok(leader)
 }
 
 pub(crate) fn local_records(namespace: &Path) -> std::path::PathBuf {
@@ -238,11 +292,37 @@ impl Leader {
             tasks: Arc::new(TermTasks::new()),
             records,
             relay: None,
+            sql: std::collections::BTreeMap::new(),
         }
+    }
+
+    fn open_sql_stores(&mut self, auth: Option<&Path>) -> Result<(), RunError> {
+        let Some(auth) = auth else {
+            return Ok(());
+        };
+        nessa_local_storage::create_directory(auth).map_err(|error| {
+            RunError::Authentication(format!(
+                "could not create the private directory {}: {error}",
+                auth.display()
+            ))
+        })?;
+        for spec in &SQL_STORES {
+            let opened = self.open_sql_store(auth, spec)?;
+            self.sql.insert(spec.name, opened);
+        }
+        Ok(())
+    }
+
+    pub(crate) fn sql(&self, spec: &SqlStoreSpec) -> Option<OpenedStore> {
+        self.sql.get(spec.name).cloned()
     }
 
     pub(crate) fn epoch(&self) -> Epoch {
         self.term.epoch()
+    }
+
+    pub(crate) fn slot(&self) -> &SlotId {
+        self.term.grant().replica.slot()
     }
 
     pub(crate) fn registry_source(&self) -> super::credential_registry::RegistrySource {
@@ -254,6 +334,37 @@ impl Leader {
                     epoch: self.epoch(),
                 }
             }
+        }
+    }
+
+    fn open_sql_store(&self, auth: &Path, spec: &SqlStoreSpec) -> Result<OpenedStore, RunError> {
+        let local = auth.join(spec.file);
+        let (place, store) = match &self.records {
+            Records::Local => {
+                let store = nessa_sql::SqlStore::sqlite(&local, spec.schema, self.epoch());
+                (local, store)
+            }
+            Records::Shared {
+                database,
+                deployment,
+                ..
+            } => {
+                let schema = nessa_postgres::DeploymentSchemas::store(deployment, spec.name)
+                    .map_err(|error| (spec.opening)(&local, error.into()))?;
+                let place = std::path::PathBuf::from(format!("postgres:{schema}"));
+                let target = nessa_sql::PostgresTarget {
+                    database: database.clone(),
+                    schema,
+                };
+                (
+                    place,
+                    nessa_sql::SqlStore::postgres(&target, spec.schema, self.epoch()),
+                )
+            }
+        };
+        match store {
+            Ok(store) => Ok(OpenedStore { store, place }),
+            Err(error) => Err((spec.opening)(&place, error)),
         }
     }
 
@@ -373,11 +484,64 @@ mod tests {
         restored.shutdown().await.unwrap();
         drop(restored);
 
-        let leader = lead_locally(Some(&namespace)).await.unwrap();
+        let leader = lead_locally(Some(&namespace), None).await.unwrap();
         assert_eq!(leader.epoch().get(), 6);
         let records = leader.record_storage(local_records(&namespace)).unwrap();
         records.initialize().await.unwrap();
         records.shutdown().await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn a_local_leader_starts_above_its_sql_stores_fences_and_opens_them() {
+        let directory = tempfile::tempdir().unwrap();
+        let namespace = directory.path().join("namespace");
+        let auth = directory.path().join("auth");
+        nessa_local_storage::create_directory(&namespace).unwrap();
+        nessa_local_storage::create_directory(&auth).unwrap();
+        drop(
+            nessa_sql::SqlStore::sqlite(
+                &auth.join(BROWSER_SESSIONS.file),
+                BROWSER_SESSIONS.schema,
+                Epoch::new(7).unwrap(),
+            )
+            .unwrap(),
+        );
+        std::fs::write(auth.join("browser-sessions.jsonl"), b"{}\n").unwrap();
+        let leader = lead_locally(Some(&namespace), Some(&auth)).await.unwrap();
+        assert_eq!(leader.epoch().get(), 8);
+        assert_eq!(
+            leader.sql(&BROWSER_SESSIONS).unwrap().place,
+            auth.join(BROWSER_SESSIONS.file)
+        );
+        assert!(!auth.join("browser-sessions.jsonl").exists());
+    }
+
+    #[tokio::test]
+    async fn a_fresh_local_leader_creates_its_auth_directory_before_opening_its_sql_stores() {
+        let directory = tempfile::tempdir().unwrap();
+        let namespace = directory.path().join("namespace");
+        let auth = directory.path().join("auth");
+        nessa_local_storage::create_directory(&namespace).unwrap();
+        let leader = lead_locally(Some(&namespace), Some(&auth)).await.unwrap();
+        assert_eq!(
+            leader.sql(&BROWSER_SESSIONS).unwrap().place,
+            auth.join(BROWSER_SESSIONS.file)
+        );
+        assert!(auth.join(BROWSER_SESSIONS.file).exists());
+    }
+
+    #[tokio::test]
+    async fn a_damaged_sql_store_stops_the_local_leader_for_good() {
+        let directory = tempfile::tempdir().unwrap();
+        let namespace = directory.path().join("namespace");
+        let auth = directory.path().join("auth");
+        nessa_local_storage::create_directory(&namespace).unwrap();
+        nessa_local_storage::create_directory(&auth).unwrap();
+        std::fs::write(auth.join(BROWSER_SESSIONS.file), vec![7_u8; 8192]).unwrap();
+        let Err(error) = lead_locally(Some(&namespace), Some(&auth)).await else {
+            panic!("a damaged store opened");
+        };
+        assert!(matches!(error, RunError::Dataset(_)), "{error}");
     }
 
     #[tokio::test]
@@ -393,7 +557,7 @@ mod tests {
         .execute_batch("CREATE TABLE kept (value TEXT); PRAGMA user_version = 1;")
         .unwrap();
         std::fs::write(local_records(&namespace).join("records.sqlite3"), b"old").unwrap();
-        let leader = lead_locally(Some(&namespace)).await.unwrap();
+        let leader = lead_locally(Some(&namespace), None).await.unwrap();
         assert!(!local_records(&namespace).join("records.sqlite3").exists());
         let records = leader.record_storage(local_records(&namespace)).unwrap();
         records.initialize().await.unwrap();

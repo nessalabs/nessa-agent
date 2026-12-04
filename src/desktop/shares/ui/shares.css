@@ -213,111 +213,15 @@
   height: 16px;
 }
 
-.shared-chat {
-  display: flex;
-  flex-direction: column;
-  height: 100%;
-  min-height: 0;
-}
-
 .shared-chat-scroll {
   flex: 1;
   min-height: 0;
   overflow-y: auto;
 }
 
-.shared-chat-head {
-  width: min(760px, 100%);
-  margin: 0 auto;
-  padding: 40px 24px 8px;
-}
-
-.shared-subline {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  margin: 4px 0 0;
-  color: var(--desktop-muted);
-}
-
 .shared-subline .teams-person {
   width: 18px;
   height: 18px;
-}
-
-.shared-chat-foot {
-  width: min(760px, 100%);
-  margin: 0 auto;
-  padding: 8px 24px 16px;
-}
-
-.shared-read-only {
-  margin: 0;
-  padding: 12px 0;
-  border-top: 0.5px solid var(--teams-line);
-  color: var(--desktop-muted);
-  text-align: center;
-}
-
-.shared-hint {
-  display: block;
-  margin: 6px 0 0;
-  color: var(--desktop-muted);
-  font-size: var(--desktop-text-footnote);
-}
-
-.shared-issue-text {
-  width: min(760px, 100%);
-  margin: 8px auto 0;
-  padding: 0 24px;
-}
-
-.shared-entries {
-  width: min(760px, 100%);
-  margin: 16px auto 0;
-  padding: 0 24px;
-  list-style: none;
-}
-
-.shared-entry {
-  padding: 6px 0;
-  color: var(--desktop-muted);
-}
-
-.shared-entry-author {
-  display: block;
-  color: var(--foreground);
-  font-weight: 500;
-}
-
-.shared-comment {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  padding: 14px 14px 10px 16px;
-  border: 0.5px solid var(--teams-line);
-  border-radius: var(--desktop-radius-xl);
-  background: var(--teams-surface);
-}
-
-.shared-comment-field {
-  resize: none;
-  border: 0;
-  background: none;
-  color: inherit;
-  font: inherit;
-  outline: none;
-}
-
-.shared-comment-foot {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-}
-
-.shared-comment-foot .shared-hint {
-  margin: 0;
 }
 
 .shared-ended {
