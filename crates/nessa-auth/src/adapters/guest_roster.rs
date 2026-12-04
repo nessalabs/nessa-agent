@@ -24,10 +24,13 @@ impl GuestSlot {
     }
 }
 
+pub struct Transition<'a> {
+    _turn: tokio::sync::MutexGuard<'a, ()>,
+}
+
 #[derive(Default)]
 struct Held {
     next: u64,
-    epoch: u64,
     live: HashMap<PrincipalId, (u64, GuestSession)>,
     last: HashMap<u64, GuestSession>,
 }
@@ -37,6 +40,7 @@ pub struct GuestRoster {
     registry: Arc<dyn GroupClosureReader>,
     clock: Arc<dyn Clock>,
     held: Mutex<Held>,
+    transitions: tokio::sync::Mutex<()>,
     changed: watch::Sender<u64>,
 }
 
@@ -51,6 +55,7 @@ impl GuestRoster {
             registry,
             clock,
             held: Mutex::default(),
+            transitions: tokio::sync::Mutex::new(()),
             changed: watch::channel(0).0,
         }
     }
@@ -64,15 +69,14 @@ impl GuestRoster {
             .send_modify(|count| *count = count.wrapping_add(1));
     }
 
-    pub fn epoch(&self) -> u64 {
-        self.held().epoch
+    pub async fn begin(&self) -> Transition<'_> {
+        Transition {
+            _turn: self.transitions.lock().await,
+        }
     }
 
-    pub fn hold(&self, epoch: u64, session: GuestSession) -> Option<GuestSlot> {
+    pub fn hold(&self, _: &Transition<'_>, session: GuestSession) -> GuestSlot {
         let mut held = self.held();
-        if held.epoch != epoch {
-            return None;
-        }
         held.next += 1;
         let slot = GuestSlot {
             principal: session.principal().clone(),
@@ -83,10 +87,10 @@ impl GuestRoster {
             .insert(slot.principal.clone(), (slot.generation, session));
         drop(held);
         self.bump();
-        Some(slot)
+        slot
     }
 
-    pub fn refresh(&self, slot: &GuestSlot, session: GuestSession) -> bool {
+    pub fn refresh(&self, _: &Transition<'_>, slot: &GuestSlot, session: GuestSession) -> bool {
         let mut held = self.held();
         let current = match held.live.get_mut(&slot.principal) {
             Some((generation, current)) if *generation == slot.generation => current,
@@ -129,7 +133,12 @@ impl GuestRoster {
             .cloned()
     }
 
-    pub fn refresh_by_credential(&self, credential: &CredentialId, session: GuestSession) -> bool {
+    pub fn refresh_by_credential(
+        &self,
+        transition: &Transition<'_>,
+        credential: &CredentialId,
+        session: GuestSession,
+    ) -> bool {
         let slot = self
             .held()
             .live
@@ -139,7 +148,7 @@ impl GuestRoster {
                 principal: principal.clone(),
                 generation: *generation,
             });
-        slot.is_some_and(|slot| self.refresh(&slot, session))
+        slot.is_some_and(|slot| self.refresh(transition, &slot, session))
     }
 
     pub fn release(&self, slot: &GuestSlot) -> Option<GuestSession> {
@@ -157,10 +166,9 @@ impl GuestRoster {
         last
     }
 
-    pub fn release_all(&self) {
+    pub fn release_all(&self, _: &Transition<'_>) {
         let emptied = {
             let mut held = self.held();
-            held.epoch = held.epoch.wrapping_add(1);
             let any = !held.live.is_empty();
             held.live.clear();
             any

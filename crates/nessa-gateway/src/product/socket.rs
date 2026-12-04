@@ -593,7 +593,7 @@ async fn enter_guest(
     let statement = nessa_auth::adapters::org_statement::open(credential).ok()?;
     let service = state.conversation.service.as_ref()?;
     let links = super::org_link::ServiceLinks(service);
-    let epoch = guests.roster.epoch();
+    let transition = guests.roster.begin().await;
     let entered = EnterGuestSession {
         links: &links,
         clock: state.clock.as_ref(),
@@ -607,13 +607,7 @@ async fn enter_guest(
     Some(match entered {
         Ok(session) => {
             let identity = session.identity().clone();
-            match guests.roster.hold(epoch, session.clone()) {
-                Some(slot) => Ok((identity, slot)),
-                None => {
-                    journal_end(guests.clone(), &session);
-                    Err(AccessError::InvalidCredential)
-                }
-            }
+            Ok((identity, guests.roster.hold(&transition, session)))
         }
         Err(GuestRefusal::Unavailable) => Err(AccessError::Unavailable),
         Err(refusal) => {

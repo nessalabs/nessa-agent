@@ -39,6 +39,7 @@ async fn refreshed(
         serde_json::from_value(frame.params.clone()).map_err(|_| GuestErrorCode::InvalidRequest)?;
     let statement = open(&params.statement).map_err(statement_code)?;
     let credential = session.context().credential_id();
+    let transition = guests.roster.begin().await;
     let held = guests
         .roster
         .current_by_credential(credential)
@@ -63,7 +64,10 @@ async fn refreshed(
         GuestRefusal::NotLinked | GuestRefusal::Unavailable => GuestErrorCode::GuestSessionEnded,
     })?;
     let until_ms = next.until_ms();
-    if !guests.roster.refresh_by_credential(credential, next) {
+    if !guests
+        .roster
+        .refresh_by_credential(&transition, credential, next)
+    {
         return Err(GuestErrorCode::GuestSessionEnded);
     }
     Ok(until_ms)

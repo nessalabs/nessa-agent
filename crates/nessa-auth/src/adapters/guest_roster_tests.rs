@@ -112,6 +112,13 @@ fn guest(person: &str, guest: u8, revision: u64) -> GuestSession {
     entered
 }
 
+fn begin(roster: &GuestRoster) -> Transition<'_> {
+    match std::pin::pin!(roster.begin()).poll(&mut Context::from_waker(Waker::noop())) {
+        Poll::Ready(transition) => transition,
+        Poll::Pending => panic!("pending"),
+    }
+}
+
 fn roster() -> (GuestRoster, Arc<Time>) {
     let time = Arc::new(Time(AtomicU64::new(NOW)));
     (
@@ -131,7 +138,7 @@ fn a_held_guest_reaches_its_qualified_groups_until_expiry() {
         roster.closure(&personal(), &kai()),
         Err(AccessError::Denied)
     );
-    let slot = roster.hold(roster.epoch(), guest("kai", 5, 3)).unwrap();
+    let slot = roster.hold(&begin(&roster), guest("kai", 5, 3));
     let closure = roster.closure(&personal(), &kai()).unwrap();
     assert_eq!(closure.groups, [GroupId::new("org:acme/platform").unwrap()]);
     assert_eq!(roster.earliest_until_ms(), Some(NOW + 60_000));
@@ -146,7 +153,7 @@ fn a_held_guest_reaches_its_qualified_groups_until_expiry() {
 #[test]
 fn a_guest_is_read_only_for_this_gateways_organization() {
     let (roster, _) = roster();
-    roster.hold(roster.epoch(), guest("kai", 5, 3)).unwrap();
+    roster.hold(&begin(&roster), guest("kai", 5, 3));
     assert_eq!(
         roster.closure(&OrganizationId::new("other").unwrap(), &kai()),
         Err(AccessError::Denied)
@@ -168,33 +175,33 @@ fn registry_principals_are_answered_by_the_registry() {
 #[test]
 fn the_newest_session_of_a_person_replaces_the_older() {
     let (roster, _) = roster();
-    let older = roster.hold(roster.epoch(), guest("kai", 5, 3)).unwrap();
-    let newer = roster.hold(roster.epoch(), guest("kai", 6, 3)).unwrap();
+    let older = roster.hold(&begin(&roster), guest("kai", 5, 3));
+    let newer = roster.hold(&begin(&roster), guest("kai", 6, 3));
     assert_eq!(roster.current(&older), None);
-    assert!(!roster.refresh(&older, guest("kai", 5, 4)));
+    assert!(!roster.refresh(&begin(&roster), &older, guest("kai", 5, 4)));
     roster.release(&older);
     assert!(roster.current(&newer).is_some());
-    assert!(roster.refresh(&newer, guest("kai", 6, 4)));
+    assert!(roster.refresh(&begin(&roster), &newer, guest("kai", 6, 4)));
     assert_eq!(roster.closure(&personal(), &kai()).unwrap().revision, 4);
 }
 
 #[test]
 fn a_refresh_cannot_change_the_person_or_key() {
     let (roster, _) = roster();
-    let slot = roster.hold(roster.epoch(), guest("kai", 5, 3)).unwrap();
-    assert!(!roster.refresh(&slot, guest("kai", 6, 4)));
-    assert!(!roster.refresh(&slot, guest("eve", 5, 4)));
+    let slot = roster.hold(&begin(&roster), guest("kai", 5, 3));
+    assert!(!roster.refresh(&begin(&roster), &slot, guest("kai", 6, 4)));
+    assert!(!roster.refresh(&begin(&roster), &slot, guest("eve", 5, 4)));
 }
 
 #[test]
 fn a_late_older_refresh_never_replaces_a_newer_one() {
     let (roster, _) = roster();
-    let slot = roster.hold(roster.epoch(), guest("kai", 5, 3)).unwrap();
+    let slot = roster.hold(&begin(&roster), guest("kai", 5, 3));
     let older = guest("kai", 5, 4);
     let newer = guest("kai", 5, 5);
-    assert!(roster.refresh(&slot, newer));
-    assert!(!roster.refresh(&slot, older));
-    assert!(!roster.refresh(&slot, guest("kai", 5, 5)));
+    assert!(roster.refresh(&begin(&roster), &slot, newer));
+    assert!(!roster.refresh(&begin(&roster), &slot, older));
+    assert!(!roster.refresh(&begin(&roster), &slot, guest("kai", 5, 5)));
     assert_eq!(roster.closure(&personal(), &kai()).unwrap().revision, 5);
 }
 
@@ -202,9 +209,9 @@ fn a_late_older_refresh_never_replaces_a_newer_one() {
 fn unlink_releases_everyone_and_wakes_watchers() {
     let (roster, _) = roster();
     let mut changes = roster.changes();
-    let slot = roster.hold(roster.epoch(), guest("kai", 5, 3)).unwrap();
+    let slot = roster.hold(&begin(&roster), guest("kai", 5, 3));
     changes.borrow_and_update();
-    roster.release_all();
+    roster.release_all(&begin(&roster));
     assert!(changes.has_changed().unwrap());
     assert_eq!(roster.current(&slot), None);
     assert_eq!(
@@ -218,13 +225,13 @@ fn a_session_is_found_by_its_credential_only_while_it_is_the_current_one() {
     let (roster, time) = roster();
     let older = guest("kai", 5, 3);
     let credential = older.identity().context().credential_id().clone();
-    roster.hold(roster.epoch(), older).unwrap();
+    roster.hold(&begin(&roster), older);
     assert!(roster.current_by_credential(&credential).is_some());
-    assert!(roster.refresh_by_credential(&credential, guest("kai", 5, 4)));
+    assert!(roster.refresh_by_credential(&begin(&roster), &credential, guest("kai", 5, 4)));
     assert_eq!(roster.closure(&personal(), &kai()).unwrap().revision, 4);
-    roster.hold(roster.epoch(), guest("kai", 6, 4)).unwrap();
+    roster.hold(&begin(&roster), guest("kai", 6, 4));
     assert_eq!(roster.current_by_credential(&credential), None);
-    assert!(!roster.refresh_by_credential(&credential, guest("kai", 5, 5)));
+    assert!(!roster.refresh_by_credential(&begin(&roster), &credential, guest("kai", 5, 5)));
     let newer = guest("kai", 6, 4);
     let newer_credential = newer.identity().context().credential_id().clone();
     time.0.store(NOW + 60_000, Ordering::SeqCst);
@@ -232,23 +239,21 @@ fn a_session_is_found_by_its_credential_only_while_it_is_the_current_one() {
 }
 
 #[test]
-fn a_session_checked_before_an_unlink_is_not_held_after_it() {
+fn one_transition_at_a_time() {
     let (roster, _) = roster();
-    let epoch = roster.epoch();
-    roster.release_all();
-    assert_eq!(roster.hold(epoch, guest("kai", 5, 3)), None);
-    assert_eq!(
-        roster.closure(&personal(), &kai()),
-        Err(AccessError::Denied)
-    );
-    assert!(roster.hold(roster.epoch(), guest("kai", 5, 3)).is_some());
+    let first = begin(&roster);
+    assert!(std::pin::pin!(roster.begin())
+        .poll(&mut Context::from_waker(Waker::noop()))
+        .is_pending());
+    drop(first);
+    drop(begin(&roster));
 }
 
 #[test]
 fn release_returns_the_last_accepted_statement_whatever_ended_it() {
     let (roster, time) = roster();
-    let expired = roster.hold(roster.epoch(), guest("kai", 5, 3)).unwrap();
-    assert!(roster.refresh(&expired, guest("kai", 5, 4)));
+    let expired = roster.hold(&begin(&roster), guest("kai", 5, 3));
+    assert!(roster.refresh(&begin(&roster), &expired, guest("kai", 5, 4)));
     time.0.store(NOW + 60_000, Ordering::SeqCst);
     assert_eq!(
         roster
@@ -257,9 +262,9 @@ fn release_returns_the_last_accepted_statement_whatever_ended_it() {
         Some(4)
     );
     time.0.store(NOW, Ordering::SeqCst);
-    let unlinked = roster.hold(roster.epoch(), guest("eve", 6, 3)).unwrap();
-    assert!(roster.refresh(&unlinked, guest("eve", 6, 5)));
-    roster.release_all();
+    let unlinked = roster.hold(&begin(&roster), guest("eve", 6, 3));
+    assert!(roster.refresh(&begin(&roster), &unlinked, guest("eve", 6, 5)));
+    roster.release_all(&begin(&roster));
     assert_eq!(
         roster
             .release(&unlinked)

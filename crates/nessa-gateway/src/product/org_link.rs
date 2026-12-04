@@ -156,6 +156,11 @@ async fn unlink(
         .service
         .as_ref()
         .ok_or(OrgLinkErrorCode::OrgLinkUnavailable)?;
+    let guests = state.accounts.guests.as_ref();
+    let transition = match guests {
+        Some(guests) => Some(guests.roster.begin().await),
+        None => None,
+    };
     let removed = service
         .unlink_org(
             session.context().principal_id(),
@@ -163,9 +168,10 @@ async fn unlink(
         )
         .await
         .map_err(unavailable)?;
-    if let Some(guests) = &state.accounts.guests {
-        guests.roster.release_all();
+    if let (Some(guests), Some(transition)) = (guests, &transition) {
+        guests.roster.release_all(transition);
     }
+    drop(transition);
     Ok(success(
         &frame.id,
         &OrgUnlinkResult {
