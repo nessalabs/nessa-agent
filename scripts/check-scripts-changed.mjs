@@ -1,11 +1,4 @@
 #!/usr/bin/env node
-/**
- * Run the `node --test` files a branch changes, and the test beside each
- * script it changes (`name.mjs` is tested by `name.test.mjs`).
- *
- * A suite that reaches a script from further away, such as the whole
- * `pnpm scripts:test`, is CI's.
- */
 import { spawnSync } from "node:child_process"
 import { existsSync } from "node:fs"
 import { pathToFileURL } from "node:url"
@@ -15,7 +8,6 @@ import { changedPaths, gitBase, gitOutput } from "./check-changed.mjs"
 const NODE_TEST = /\.test\.(mjs|js|cjs)$/
 const SCRIPT = /\.(mjs|js|cjs)$/
 
-/** The node test files for these paths that exist, sorted. */
 export function scriptTests(paths, exists) {
   const tests = new Set()
   for (const path of paths) {

@@ -136,6 +136,14 @@ no check. What it keeps is what fails in seconds and used to break `main`:
 | TypeScript sources or their configuration | `typecheck`, and `client:typecheck` for the client package. |
 | A workspace crate or the desktop host | `rust:changed`: `rustfmt` and clippy on the changed crates only. The host is linted only where WebKitGTK is installed. |
 
+`push:files` asks git which branch paths `.gitignore` excludes, so
+`.gitignore` stays the one list of what is never committed. `rust:changed`
+lints only the crates the branch changes, not their dependents, and asks
+`scripts/desktop/host-build.mjs` whether this machine can build the desktop
+host: on Linux that is whether pkg-config finds WebKitGTK, so CI, which
+installs it, never skips. `scripts:changed` runs `name.test.mjs` beside a
+changed `name.mjs`; suites that reach a script from further away are CI's.
+
 `pnpm check:changed` is the separate, larger local review: it selects the
 package suites that own the paths, or the full `pnpm check`.
 The local plan does not replace the required hosted gate.

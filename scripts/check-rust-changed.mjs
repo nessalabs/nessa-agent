@@ -1,14 +1,4 @@
 #!/usr/bin/env node
-/**
- * `rustfmt` and clippy for the workspace crates a branch changes, and nothing
- * that depends on them.
- *
- * Clippy compiles in check mode, without code generation or linking, so on a
- * checkout that has built before it costs seconds to a couple of minutes; the
- * tests, and the crates downstream of a change, are CI's. The desktop host
- * (`src-tauri`) is linted only where `scripts/desktop/host-build.mjs` says
- * this machine can build it.
- */
 import { spawnSync } from "node:child_process"
 import { existsSync, readFileSync } from "node:fs"
 import { pathToFileURL } from "node:url"
@@ -18,23 +8,17 @@ import { canBuildTheHost } from "./desktop/host-build.mjs"
 
 const HOST = "src-tauri"
 
-/** The member directory a path belongs to: `crates/<name>` or `src-tauri`. */
 export function memberDirectory(path) {
   if (path.startsWith(`${HOST}/`)) return HOST
   const match = path.match(/^(crates\/[^/]+)\//)
   return match ? match[1] : null
 }
 
-/** The package name a member's `Cargo.toml` declares. */
 export function packageName(manifest) {
   const section = manifest.split(/^\[/m).find((part) => part.startsWith("package]"))
   return section?.match(/^name\s*=\s*"([^"]+)"/m)?.[1] ?? null
 }
 
-/**
- * The cargo commands for the changed members that still exist. `hostLints`
- * says whether this machine can compile the desktop host.
- */
 export function rustCommands(paths, { read, hostLints }) {
   const directories = [...new Set(paths.map(memberDirectory).filter(Boolean))].sort()
   const packages = directories

@@ -1,27 +1,4 @@
 #!/usr/bin/env node
-/**
- * What the pre-push hook runs: quick checks scoped to the paths a branch
- * changes, each a `pnpm` script.
- *
- * The hook is a pre-flight, not a second CI. Required CI runs every suite on
- * every pull request (`cargo test`, vitest, the build, the stress and chaos
- * checks), and the hook used to repeat most of it: any path the old table did
- * not own fell back to the whole `pnpm check`, which is a cold Rust build plus
- * every test, 25 to 50 minutes in a cloud sandbox. So the rule here is the
- * opposite one: nothing falls back to a suite. A path no row owns adds no
- * check, and CI is where it is tested.
- *
- * What stays is what fails in seconds and used to break `main` when skipped:
- * committed build output and conflict markers, prose comments added
- * to source, formatting and lint on the
- * files that changed, the vitest files that import them, TypeScript, the
- * protocol drift check, the architecture contract, the tests beside a changed
- * script, and `rustfmt` plus clippy on the crates that changed (not their
- * dependents, and no tests).
- *
- *   node scripts/push-plan.mjs              prints the plan for this branch
- *   node scripts/push-plan.mjs -- <paths>   prints the plan for those paths
- */
 import { pathToFileURL } from "node:url"
 
 import { changedPaths, gitBase, gitOutput } from "./check-changed.mjs"
@@ -64,13 +41,6 @@ const PROTOCOL = either(
   ),
 )
 
-/**
- * The plan's rows, in the order they run: cheapest and most often wrong first,
- * so a push that is going to be refused is refused early. Each row is a
- * `pnpm` script and the test that selects it. The changed-file scripts
- * (`push:files`, `frontend:changed`, `scripts:changed`, `rust:changed`) read
- * the branch's paths themselves, the same way this plan does.
- */
 export const ROWS = [
   { command: "push:files", owns: () => true },
   {
@@ -120,10 +90,6 @@ export const ROWS = [
   { command: "rust:changed", owns: startsWith("crates/", "src-tauri/") },
 ]
 
-/**
- * @param {string[]} paths repository paths the branch changes
- * @returns {{ tier: "docs" | "quick", commands: string[], reason: string }}
- */
 export function pushPlan(paths) {
   const changed = paths.filter((path) => path.length > 0)
   const substantive = changed.filter((path) => !inertPath(path))

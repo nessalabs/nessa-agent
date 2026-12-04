@@ -1,19 +1,9 @@
 #!/usr/bin/env node
-/**
- * Refuse a branch that commits what no one meant to commit: a file
- * `.gitignore` says is never tracked (the model checker's `states/` output,
- * `target/`, `node_modules/`), or a leftover merge conflict marker.
- *
- * `.gitignore` is the one list of what does not belong in the repository;
- * this asks git about it rather than keeping a second list. A file added with
- * `git add -f` on purpose is the exception to name in the refusal.
- */
 import { spawnSync } from "node:child_process"
 import { pathToFileURL } from "node:url"
 
 import { changedPaths, gitBase, gitOutput } from "./check-changed.mjs"
 
-/** Problems in what `git` says about the branch's paths, one sentence each. */
 export function pushedFileProblems({ ignored, diffCheck }) {
   const problems = ignored
     .filter(Boolean)
