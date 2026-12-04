@@ -130,3 +130,9 @@ async fn a_term_this_process_drops_ends_as_released_not_lost() {
     released.release().await.unwrap();
     assert_eq!(ended.await, LeadershipEnd::Released);
 }
+
+#[test]
+fn the_memory_registry_keeps_the_contract() {
+    let registry = nessa_deployment::infrastructure::MemoryRegistry::new();
+    nessa_deployment::application::contract_tests::registry_contract(&registry, &registry);
+}

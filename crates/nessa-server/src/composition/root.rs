@@ -92,7 +92,17 @@ impl CompositionRoot {
                         ],
                     );
                 }
-                super::auth_command::execute(&args)
+                let config = Environment::from_system()?;
+                if config.shared_deployment().is_none() {
+                    return super::auth_command::execute(
+                        &args,
+                        &super::credential_registry::RegistrySource::File,
+                    );
+                }
+                let leader = super::leader::lead_now(&config).await?;
+                let done = super::auth_command::execute(&args, &leader.registry_source());
+                leader.release().await?;
+                done
             }
             Command::Token {
                 credential_file,
@@ -229,7 +239,7 @@ impl CompositionRoot {
             _ => None,
         };
         if options.provisioning == LocalProvisioning::Automatic {
-            super::provisioning::ensure_local_credentials(&config)?;
+            super::provisioning::ensure_local_credentials(&config, leader.registry_source())?;
         }
         let dependencies = runtime_dependencies(&config);
         let composed =
