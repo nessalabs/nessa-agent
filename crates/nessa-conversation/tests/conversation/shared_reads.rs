@@ -492,3 +492,57 @@ async fn a_shared_commands_effect_is_asked_again_and_applied_under_the_share_gua
     ));
     service.shutdown().await.unwrap();
 }
+
+struct StillRegistry;
+
+impl nessa_auth::application::ports::RegistryFence for StillRegistry {
+    fn steady(&self) -> nessa_auth::application::ports::PortFuture<'_, Box<dyn Send>> {
+        Box::pin(async { Ok(Box::new(()) as Box<dyn Send>) })
+    }
+}
+
+/// A registry whose change notice outlives every service that follows it.
+#[derive(Default)]
+struct LastingNotices(std::sync::Mutex<Vec<std::sync::mpsc::Sender<u64>>>);
+
+impl nessa_auth::application::credential_admin::AuthRevisionSource for LastingNotices {
+    fn revision(&self) -> Result<u64, AccessError> {
+        Ok(1)
+    }
+
+    fn subscribe(&self) -> Result<std::sync::mpsc::Receiver<u64>, AccessError> {
+        let (sender, receiver) = std::sync::mpsc::channel();
+        self.0.lock().unwrap().push(sender);
+        Ok(receiver)
+    }
+}
+
+/// Following the registry's change notice never keeps the runtime from
+/// shutting down, even while the registry lives on: a blocking-pool task
+/// waiting on it would hold the gateway past its shutdown deadline.
+#[test]
+fn following_the_registry_never_holds_the_runtime_open() {
+    let registry = Arc::new(LastingNotices::default());
+    let runtime = tokio::runtime::Runtime::new().unwrap();
+    runtime.block_on(async {
+        let (service, _) = fixture_with_policy(crate::conversation_test_support::access_policy());
+        service.bind_shared_use(
+            Arc::new(StillRegistry),
+            registry.clone(),
+            Arc::new(SharedWithKai),
+        );
+        service.shutdown().await.unwrap();
+    });
+    let (stopped, stopping) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        drop(runtime);
+        let _ = stopped.send(());
+    });
+    assert!(
+        stopping
+            .recv_timeout(std::time::Duration::from_secs(10))
+            .is_ok(),
+        "the runtime waited on the registry's change notice"
+    );
+    assert_eq!(registry.0.lock().unwrap().len(), 1);
+}

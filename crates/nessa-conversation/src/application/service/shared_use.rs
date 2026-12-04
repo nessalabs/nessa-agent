@@ -135,14 +135,26 @@ impl ConversationService {
             return;
         }
         let _ = self.inner.share_rows.set(rows);
-        let wake = Arc::clone(&self.inner.shared_turns);
+        let wake = Arc::downgrade(&self.inner.shared_turns);
         match revisions.subscribe() {
+            // A thread of its own, not the runtime's blocking pool: the
+            // runtime waits for its blocking tasks when it shuts down, and
+            // this one waits on the registry for as long as the registry
+            // lives. It ends with the registry or with the service.
             Ok(notices) => {
-                tokio::task::spawn_blocking(move || {
-                    while notices.recv().is_ok() {
-                        wake.notify_one();
-                    }
-                });
+                let spawned = std::thread::Builder::new()
+                    .name("share-notices".into())
+                    .spawn(move || {
+                        while notices.recv().is_ok() {
+                            let Some(wake) = wake.upgrade() else {
+                                return;
+                            };
+                            wake.notify_one();
+                        }
+                    });
+                if let Err(error) = spawned {
+                    tracing::warn!(?error, "the registry's change notice could not be followed");
+                }
             }
             Err(error) => {
                 tracing::warn!(
