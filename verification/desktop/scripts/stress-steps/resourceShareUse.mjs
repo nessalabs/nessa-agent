@@ -1,5 +1,4 @@
 import { STRESS } from "../../../../scripts/mcp-test-server/scenarios/stress.mjs"
-import { randomUUID } from "node:crypto"
 import { waitFor } from "../lib/gateway-stack.mjs"
 import { composerControls, css, keys } from "../lib/selectors.mjs"
 import {
