@@ -84,6 +84,13 @@
           "maxLength": 256,
           "x-utf8MaxBytes": 256,
           "description": "The person's principal id or the group's id."
+        },
+        "organizationId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "For a person or team of the organization this gateway is linked to (org.link): that organization's id. Absent for this gateway's own people and teams."
         }
       },
       "required": ["kind", "id"]
@@ -337,9 +344,9 @@
           "description": "At most 256."
         },
         "complete": {
+          "x-continues": "people teams",
           "type": "boolean",
-          "description": "False when the organization has more people or teams than one answer lists.",
-          "x-continues": "people teams"
+          "description": "False when the organization has more people or teams than one answer lists."
         }
       },
       "required": ["people", "teams", "complete"]
@@ -567,7 +574,7 @@
           "x-whole": "scripts/generate-product-protocol.mjs#readyMethods.length",
           "type": "array",
           "items": { "type": "string" },
-          "maxItems": 218,
+          "maxItems": 229,
           "description": "Registered product methods; permission is checked for every command."
         }
       },
@@ -600,11 +607,21 @@
         "kind": {
           "$ref": "#/$defs/PrincipalKind",
           "description": "Category of actor; this alone does not grant access."
+        },
+        "displayName": {
+          "$ref": "#/$defs/PersonName",
+          "description": "Required when a human is registered; absent for any other kind."
         }
       },
       "required": ["id", "kind"],
       "x-rust-type": "nessa_auth::application::dto::PrincipalInputDto",
       "description": "Identity that acts in the product: a human, integration, agent, or paired peer gateway. A principal needs an active organization membership and an appropriate credential to access the gateway."
+    },
+    "PersonName": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64,
+      "description": "A person's display name, 1 to 64 characters with no surrounding whitespace or control characters. An organization admin gives it when registering a human principal, which then requires it, and changes it with person.rename."
     },
     "ProductMembership": {
       "type": "object",
@@ -950,6 +967,10 @@
           "maxLength": 256,
           "x-utf8MaxBytes": 256,
           "description": "The principal the membership belongs to."
+        },
+        "displayName": {
+          "$ref": "#/$defs/PersonName",
+          "description": "Absent for a person registered before people had names, until an admin names them."
         }
       },
       "description": "A membership in a group, and the principal it belongs to."
@@ -1050,6 +1071,42 @@
         }
       },
       "description": "Rename a live group, the root included."
+    },
+    "PersonRenameParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["revision", "principalId", "displayName"],
+      "properties": {
+        "revision": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "The registry revision the rename was made from, as the people answer last read it. Any other revision is refused revision_conflict and nothing changes."
+        },
+        "principalId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "A person in the caller's organization, the caller included."
+        },
+        "displayName": { "$ref": "#/$defs/PersonName" }
+      },
+      "description": "An organization admin gives a person a new display name. Only admins name people, their own name included."
+    },
+    "PersonRenameResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["revision"],
+      "properties": {
+        "revision": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "The registry revision that saved the rename."
+        }
+      },
+      "description": "A saved rename, recorded with who made it."
     },
     "GroupMoveParams": {
       "type": "object",
@@ -1183,6 +1240,17 @@
         "group_store_unavailable"
       ],
       "description": "Why the gateway refused a group method; nothing changed. invalid_request: a name or id that is not one a group holds. revision_conflict: the registry moved past the revision the change named (details: GroupRevisionConflictDetails). group_not_found: no live group has that id in the caller's organization. group_parent_not_found: the parent is not a live group of the organization. group_root_fixed: the root group is never moved or deleted, and holds every person, so no one is added to or removed from it. group_cycle: the new parent sits under the group. group_too_deep: a chain would hold more than 8 groups. group_has_children: the group has child groups. group_owns_resources: the group still owns channels, conversations or issues; move them first. group_has_shares: a share names the group; remove those shares first. group_member_not_found: no membership of the organization has that id, or it is disabled. group_already_member and group_not_member: the membership is already in, or not in, the group. group_capacity: the organization keeps 64 live groups or 512 ever made, or the group holds 32 members. group_store_unavailable: the registry could not be read or the change saved."
+    },
+    "PersonErrorCode": {
+      "type": "string",
+      "enum": [
+        "invalid_request",
+        "revision_conflict",
+        "person_not_found",
+        "person_capacity",
+        "person_store_unavailable"
+      ],
+      "description": "Why the gateway refused person.rename; nothing changed. invalid_request: the name is empty, longer than 64 characters, has a control character or space at either end, or the id is not a principal id. revision_conflict: the registry moved past the revision the rename named (details: GroupRevisionConflictDetails). person_not_found: no active human of the caller's organization has that id. person_capacity: the registry keeps no more renames. person_store_unavailable: the registry could not be read or the rename saved."
     },
     "SessionCloseReason": {
       "type": "string",
@@ -11780,7 +11848,11 @@
           "maxLength": 256,
           "x-utf8MaxBytes": 256
         },
-        "you": { "type": "boolean", "description": "Whether this is the caller." }
+        "you": { "type": "boolean", "description": "Whether this is the caller." },
+        "displayName": {
+          "$ref": "#/$defs/PersonName",
+          "description": "Absent for a person registered before people had names, until an admin names them."
+        }
       }
     },
     "ChannelCreateResult": {
@@ -16019,6 +16091,2078 @@
       },
       "required": ["issuer", "clientId", "audience", "scopes"],
       "description": "What a hosted organization gateway answers at GET /.well-known/nessa-identity before sign-in: which OpenID Connect provider signs its members in. Clients speak plain OIDC to that issuer and send the resulting ID token to session.authenticate or session.refresh on this host only."
+    },
+    "OrgKeysResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "The caller's organization and the keys its gateway signs statements with.",
+      "properties": {
+        "organizationId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "The organization's id."
+        },
+        "organizationName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "What the organization is called; its id when no name is set."
+        },
+        "keys": {
+          "type": "array",
+          "x-whole": "crates/nessa-auth/src/domain/org_statement.rs#MAX_ORG_KEYS",
+          "minItems": 1,
+          "maxItems": 4,
+          "items": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$",
+            "minLength": 64,
+            "maxLength": 64,
+            "x-utf8MaxBytes": 64,
+            "description": "An Ed25519 public key, lowercase hex."
+          },
+          "description": "Every key a statement may be signed by. At most 4."
+        },
+        "relay": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 255,
+          "x-utf8MaxBytes": 255,
+          "description": "The organization's relay, when it runs one: where linked gateways serve and guests connect."
+        }
+      },
+      "required": ["organizationId", "organizationName", "keys"]
+    },
+    "OrgAttestGatewayParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Register a gateway to the caller so its owner can link it to the organization.",
+      "properties": {
+        "gatewayKey": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$",
+          "minLength": 64,
+          "maxLength": 64,
+          "x-utf8MaxBytes": 64,
+          "description": "The gateway's Ed25519 public key, lowercase hex."
+        },
+        "proof": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{128}$",
+          "minLength": 128,
+          "maxLength": 128,
+          "x-utf8MaxBytes": 128,
+          "description": "The gateway's signature, lowercase hex, that the caller may register it with this organization, made at provedAtMs (org.gatewayProof on that gateway)."
+        },
+        "provedAtMs": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "When the gateway made the proof, in Unix milliseconds. It must be at most five minutes old and newer than the proof the key is registered with."
+        }
+      },
+      "required": ["gatewayKey", "proof", "provedAtMs"]
+    },
+    "OrgStatementResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "A sealed statement and when it lapses.",
+      "properties": {
+        "statement": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 16384,
+          "x-utf8MaxBytes": 16384,
+          "description": "A statement the organization's gateway sealed: base64url JSON, a dot, base64url Ed25519 signature."
+        },
+        "untilMs": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "When the statement lapses, in Unix milliseconds."
+        }
+      },
+      "required": ["statement", "untilMs"]
+    },
+    "OrgAttestSessionParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Vouch for the caller on one gateway: a guest-session statement naming the caller, their teams and the guest key their own gateway holds.",
+      "properties": {
+        "gatewayKey": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$",
+          "minLength": 64,
+          "maxLength": 64,
+          "x-utf8MaxBytes": 64,
+          "description": "The gateway the statement is for."
+        },
+        "guestKey": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$",
+          "minLength": 64,
+          "maxLength": 64,
+          "x-utf8MaxBytes": 64,
+          "description": "The guest key the caller's own gateway holds."
+        }
+      },
+      "required": ["gatewayKey", "guestKey"]
+    },
+    "OfferSubject": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Who an offer reaches: one person of the organization, or one team and everyone in it and the teams under it.",
+      "properties": {
+        "kind": {
+          "type": "string",
+          "enum": ["person", "group"],
+          "description": "A person, or a team (group)."
+        },
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "The person's principal id or the group's id."
+        }
+      },
+      "required": ["kind", "id"]
+    },
+    "ShareOfferParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Tell a person or a team that work on the caller's own gateway is shared with them. The offer is only a pointer; the gateway decides every read.",
+      "properties": {
+        "requestId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200,
+          "x-utf8MaxBytes": 200,
+          "description": "Stable action identifier retained for retries of one logical command."
+        },
+        "gatewayKey": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$",
+          "minLength": 64,
+          "maxLength": 64,
+          "x-utf8MaxBytes": 64,
+          "description": "The gateway holding the work. The caller must hold its live registration."
+        },
+        "relay": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 255,
+          "x-utf8MaxBytes": 255,
+          "description": "A relay's host:port."
+        },
+        "subject": { "$ref": "#/$defs/OfferSubject" },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200,
+          "x-utf8MaxBytes": 200,
+          "description": "What the sender calls the work."
+        }
+      },
+      "required": ["requestId", "gatewayKey", "subject"]
+    },
+    "ShareOfferResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "The offer kept.",
+      "properties": {
+        "offerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "x-utf8MaxBytes": 64,
+          "description": "The offer's id."
+        }
+      },
+      "required": ["offerId"]
+    },
+    "ShareOfferRevokeParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Withdraw one of the caller's offers.",
+      "properties": {
+        "offerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "x-utf8MaxBytes": 64,
+          "description": "The offer's id."
+        }
+      },
+      "required": ["offerId"]
+    },
+    "ShareOfferView": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "One offer reaching the caller.",
+      "properties": {
+        "offerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "x-utf8MaxBytes": 64,
+          "description": "The offer's id."
+        },
+        "gatewayKey": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$",
+          "minLength": 64,
+          "maxLength": 64,
+          "x-utf8MaxBytes": 64,
+          "description": "The gateway holding the work."
+        },
+        "relay": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 255,
+          "x-utf8MaxBytes": 255,
+          "description": "A relay's host:port."
+        },
+        "from": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "The sender's principal id."
+        },
+        "subject": { "$ref": "#/$defs/OfferSubject" },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200,
+          "x-utf8MaxBytes": 200,
+          "description": "What the sender calls the work."
+        },
+        "offeredAtMs": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "When it was posted, in Unix milliseconds."
+        }
+      },
+      "required": ["offerId", "gatewayKey", "from", "subject", "offeredAtMs"]
+    },
+    "ShareOffersResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Every live offer reaching the caller or a team they are in.",
+      "properties": {
+        "offers": {
+          "type": "array",
+          "maxItems": 1024,
+          "items": { "$ref": "#/$defs/ShareOfferView" },
+          "x-whole": "crates/nessa-auth/src/application/org_offers.rs#MAX_ORG_OFFERS",
+          "description": "At most 1024."
+        }
+      },
+      "required": ["offers"]
+    },
+    "OrgErrorCode": {
+      "type": "string",
+      "enum": [
+        "invalid_request",
+        "not_a_member",
+        "gateway_proof_invalid",
+        "no_offer",
+        "not_registered",
+        "subject_not_found",
+        "offer_not_found",
+        "offer_capacity",
+        "org_unavailable"
+      ],
+      "description": "Why the gateway refused an org or offer method; nothing changed. invalid_request: malformed keys, proof, title or relay. not_a_member: the caller is no active person of the organization. gateway_proof_invalid: the proof is not that gateway's for this organization and the caller. no_offer: no live offer for that gateway reaches the caller. not_registered: the caller holds no live registration of that gateway. subject_not_found: no active person or live team has that id. offer_not_found: no offer of the caller has that id. offer_capacity: the caller or the organization keeps the most offers it may. org_unavailable: the registry or signing key could not be used."
+    },
+    "OrgLinkParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Link this personal gateway to an organization, so its people and teams can be shared with. The registration is the organization's signed statement that this gateway is the caller's. Linking again with a newer registration of the same organization renews it.",
+      "properties": {
+        "organizationId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "The organization's id at its org gateway."
+        },
+        "organizationName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120,
+          "x-utf8MaxBytes": 480,
+          "description": "The organization's name, as its org gateway gives it."
+        },
+        "keys": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 4,
+          "items": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$",
+            "minLength": 64,
+            "maxLength": 64,
+            "x-utf8MaxBytes": 64,
+            "description": "An Ed25519 public key in lowercase hex."
+          },
+          "description": "The organization's signing keys, as org.keys gives them."
+        },
+        "registration": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 16384,
+          "x-utf8MaxBytes": 16384,
+          "description": "The sealed gateway registration org.attestGateway answered."
+        },
+        "relay": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 512,
+          "x-utf8MaxBytes": 512,
+          "description": "The organization's relay, where teammates reach this gateway. Absent when it has none."
+        }
+      },
+      "required": ["organizationId", "organizationName", "keys", "registration"]
+    },
+    "OrgLinkView": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "The organization this gateway is linked to.",
+      "properties": {
+        "organizationId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "The organization's id at its org gateway."
+        },
+        "organizationName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120,
+          "x-utf8MaxBytes": 480,
+          "description": "The organization's name."
+        },
+        "keys": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 4,
+          "items": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$",
+            "minLength": 64,
+            "maxLength": 64,
+            "x-utf8MaxBytes": 64,
+            "description": "An Ed25519 public key in lowercase hex."
+          },
+          "description": "The signing keys guest sessions are checked against."
+        },
+        "registeredUntilMs": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "When the registration ends, in Unix milliseconds. Link again before it does."
+        },
+        "relay": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 512,
+          "x-utf8MaxBytes": 512,
+          "description": "The organization's relay, if it has one."
+        }
+      },
+      "required": ["organizationId", "organizationName", "keys", "registeredUntilMs"]
+    },
+    "OrgLinkStatusResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Result of org.link and org.linkStatus.",
+      "properties": { "link": { "$ref": "#/$defs/OrgLinkView" } },
+      "required": []
+    },
+    "OrgUnlinkResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Result of org.unlink: the link is gone, every share with that organization's people and teams is removed, and their open sessions end.",
+      "properties": {
+        "removedShares": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "How many shares were removed."
+        }
+      },
+      "required": ["removedShares"]
+    },
+    "OrgLinkErrorCode": {
+      "type": "string",
+      "enum": [
+        "invalid_request",
+        "org_mismatch",
+        "org_link_unavailable",
+        "statement_malformed",
+        "statement_bad_signature",
+        "statement_wrong_kind",
+        "statement_unknown_signer",
+        "statement_other_organization",
+        "statement_other_gateway",
+        "statement_other_key",
+        "statement_not_yet_valid",
+        "statement_expired",
+        "statement_too_long",
+        "statement_older"
+      ],
+      "description": "Why the gateway refused an org link method; nothing changed. invalid_request: malformed params. org_mismatch: another organization is linked; unlink it first. org_link_unavailable: the link could not be read or saved. statement_*: the registration failed that check (statement_older: not newer than the held one)."
+    },
+    "GuestRefreshParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "A guest of a linked organization presents a newer signed guest session statement for this gateway and the same key, before the held one ends. Its groups and end time replace the held ones at once.",
+      "properties": {
+        "statement": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 16384,
+          "x-utf8MaxBytes": 16384,
+          "description": "The sealed guest session statement org.attestSession answered."
+        }
+      },
+      "required": ["statement"]
+    },
+    "GuestRefreshResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Result of guest.refresh.",
+      "properties": {
+        "untilMs": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "When the session ends unless refreshed again, in Unix milliseconds."
+        }
+      },
+      "required": ["untilMs"]
+    },
+    "GuestErrorCode": {
+      "type": "string",
+      "enum": [
+        "invalid_request",
+        "not_a_guest",
+        "guest_session_ended",
+        "statement_malformed",
+        "statement_bad_signature",
+        "statement_wrong_kind",
+        "statement_unknown_signer",
+        "statement_other_organization",
+        "statement_other_gateway",
+        "statement_other_key",
+        "statement_not_yet_valid",
+        "statement_expired",
+        "statement_too_long",
+        "statement_older"
+      ],
+      "description": "Why the gateway refused guest.refresh; the held session is unchanged. not_a_guest: the caller is not a guest session. guest_session_ended: the held session was replaced, released or has ended. statement_*: the statement failed that check (statement_older: not newer than the held one; statement_other_key: for another key or person)."
+    },
+    "AgentProfile": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "One agent profile: which agent and model a team chat runs, and the team or org connectors attached. Who pays is not here: it is the owning team's model account, or the organization's when the team has no key.",
+      "properties": {
+        "profileId": {
+          "type": "string",
+          "pattern": "^pf_[a-z2-7]{10}$",
+          "minLength": 13,
+          "maxLength": 13,
+          "description": "A profile id."
+        },
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "A live group of the caller's organization; the root group is the organization itself."
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "description": "1 to 80 characters, no surrounding whitespace or control characters."
+        },
+        "agent": {
+          "type": "string",
+          "enum": ["claude", "codex"],
+          "description": "The agent team chats on this profile run."
+        },
+        "model": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "Catalogue model identifier for that agent; applied from the next turn after a change."
+        },
+        "approvalMode": {
+          "$ref": "#/$defs/ApprovalMode"
+        },
+        "connectorIds": {
+          "type": "array",
+          "maxItems": 32,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "pattern": "^cn_[a-z2-7]{10}$",
+            "minLength": 13,
+            "maxLength": 13,
+            "description": "A team or org connector id."
+          },
+          "description": "Connectors attached. A detach stops the next connector call, even in a running turn; an attach is offered from the next agent start."
+        },
+        "boundConversations": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "How many conversations are bound to this profile."
+        }
+      },
+      "required": [
+        "profileId",
+        "ownerId",
+        "name",
+        "agent",
+        "model",
+        "approvalMode",
+        "connectorIds",
+        "boundConversations"
+      ]
+    },
+    "BudgetChangeResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["revision"],
+      "properties": {
+        "revision": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        }
+      }
+    },
+    "BudgetErrorCode": {
+      "type": "string",
+      "enum": [
+        "invalid_request",
+        "revision_conflict",
+        "budget_subject_not_found",
+        "budget_capacity",
+        "budget_store_unavailable",
+        "usage_window_too_long"
+      ],
+      "description": "Why the gateway refused a budget or usage method; nothing changed. invalid_request: malformed scope, period, amount or date. revision_conflict: limits moved past the revision the change named (details: BudgetRevisionConflictDetails). budget_subject_not_found: no live team or active person of the organization has that id. budget_capacity: the organization already has 1024 limits. budget_store_unavailable: the ledger scope could not be read or written. usage_window_too_long: to is more than 366 days after from."
+    },
+    "BudgetLimitView": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "scope",
+        "period",
+        "limitMicros",
+        "spentMicros",
+        "reservedMicros",
+        "periodEndMs",
+        "revision"
+      ],
+      "properties": {
+        "scope": {
+          "$ref": "#/$defs/BudgetScopeRef"
+        },
+        "period": {
+          "$ref": "#/$defs/BudgetPeriod"
+        },
+        "limitMicros": {
+          "$ref": "#/$defs/CostMicros"
+        },
+        "spentMicros": {
+          "$ref": "#/$defs/CostMicros"
+        },
+        "reservedMicros": {
+          "$ref": "#/$defs/CostMicros",
+          "description": "Worst case of requests in flight now."
+        },
+        "periodEndMs": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "setBy": {
+          "type": "string"
+        },
+        "setAtMs": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "revision": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "The limits' revision when this limit was last set."
+        }
+      }
+    },
+    "BudgetListResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["revision", "limits"],
+      "properties": {
+        "revision": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "The limits' revision; every change names it.",
+          "maximum": 9007199254740991
+        },
+        "limits": {
+          "type": "array",
+          "maxItems": 1024,
+          "items": {
+            "$ref": "#/$defs/BudgetLimitView"
+          }
+        }
+      }
+    },
+    "BudgetPeriod": {
+      "type": "string",
+      "enum": ["day", "month"],
+      "description": "A UTC calendar day or month, by the ledger store's clock."
+    },
+    "BudgetRemoveParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["requestId", "revision", "scope", "period"],
+      "properties": {
+        "requestId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "Stable action identifier retained for retries of one logical command."
+        },
+        "revision": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "The revision budget.list last read; any other is refused revision_conflict."
+        },
+        "scope": {
+          "$ref": "#/$defs/BudgetScopeRef"
+        },
+        "period": {
+          "$ref": "#/$defs/BudgetPeriod"
+        }
+      }
+    },
+    "BudgetRevisionConflictDetails": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["revision"],
+      "properties": {
+        "revision": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        }
+      }
+    },
+    "BudgetScopeRef": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind"],
+      "properties": {
+        "kind": {
+          "type": "string",
+          "enum": ["organization", "team", "person"]
+        },
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "The team's group id or the person's principal id; absent for organization."
+        }
+      },
+      "description": "Whose spend a limit caps. organization: every model request of the organization, whoever pays. team: requests of turns in chats the team owned directly when the turn started, whichever key pays. person: requests of turns the person started, whichever team pays."
+    },
+    "BudgetSetParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["requestId", "revision", "scope", "period", "limitMicros"],
+      "properties": {
+        "requestId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "Stable action identifier retained for retries of one logical command."
+        },
+        "revision": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "The revision budget.list last read; any other is refused revision_conflict."
+        },
+        "scope": {
+          "$ref": "#/$defs/BudgetScopeRef"
+        },
+        "period": {
+          "$ref": "#/$defs/BudgetPeriod"
+        },
+        "limitMicros": {
+          "$ref": "#/$defs/CostMicros"
+        }
+      }
+    },
+    "ConnectorAuthorizeResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Result of connector.authorize. pending_consent carries the consent URL, whose redirect is the cell's one callback host and whose state is <deployment>.<attempt nonce>: the nonce is 128 random bits held only by this attempt on the leader, with the attempt's PKCE verifier. The callback stores nothing: the admin who started the attempt confirms the account the provider returned, in the browser session that started it, before the token is kept. An attempt the leader holds when it loses the lease is gone: authorize again.",
+      "properties": {
+        "status": {
+          "type": "string",
+          "enum": ["not_required", "pending_consent", "ready"],
+          "description": "What authorize settled to."
+        },
+        "attemptId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "Present for pending_consent."
+        },
+        "consentUrl": {
+          "type": "string",
+          "maxLength": 4096,
+          "description": "Present for pending_consent."
+        },
+        "deadlineMs": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "When the attempt expires. Present for pending_consent."
+        },
+        "generation": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "Present for ready."
+        }
+      },
+      "required": ["status"]
+    },
+    "ConnectorChangeResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "A saved connector change.",
+      "properties": {
+        "requestId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "Stable action identifier retained for retries of one logical command."
+        },
+        "applied": {
+          "type": "boolean",
+          "description": "Whether anything changed."
+        },
+        "revision": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "The connectors revision that saved it."
+        },
+        "connectorId": {
+          "type": "string",
+          "pattern": "^cn_[a-z2-7]{10}$",
+          "minLength": 13,
+          "maxLength": 13,
+          "description": "A team or org connector id."
+        }
+      },
+      "required": ["requestId", "applied", "revision", "connectorId"]
+    },
+    "ConnectorCreateParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Create a team or org connector. Name url for remote_mcp and installationId for github_app.",
+      "properties": {
+        "requestId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "Stable action identifier retained for retries of one logical command."
+        },
+        "revision": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "As connector.list."
+        },
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "A live group of the caller's organization; the root group is the organization itself."
+        },
+        "kind": {
+          "$ref": "#/$defs/ConnectorKind"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "description": "Display name."
+        },
+        "url": {
+          "type": "string",
+          "maxLength": 2048,
+          "description": "remote_mcp: the server's https URL."
+        },
+        "installationId": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "github_app: the installation id."
+        }
+      },
+      "required": ["requestId", "revision", "ownerId", "kind", "name"]
+    },
+    "ConnectorErrorCode": {
+      "type": "string",
+      "enum": [
+        "invalid_request",
+        "revision_conflict",
+        "connector_not_found",
+        "connector_owner_not_found",
+        "connector_in_use",
+        "connector_url_invalid",
+        "connector_registration_unsupported",
+        "connector_discovery_failed",
+        "connector_busy",
+        "connector_capacity",
+        "connector_store_unavailable",
+        "audit_unavailable"
+      ],
+      "description": "Why the gateway refused a connector method; nothing changed. connector_in_use: a profile still attaches it (remove). connector_busy: a refresh or revoke of it is in flight. Others as their mcpServers counterparts. revision_conflict: the connector.list revision moved (details: ConnectorRevisionConflictDetails)."
+    },
+    "ConnectorKind": {
+      "type": "string",
+      "enum": ["remote_mcp", "github_app"],
+      "description": "remote_mcp: a remote MCP server authorized with OAuth (Slack and other services through their MCP servers). github_app: a GitHub App installation; the gateway mints installation tokens."
+    },
+    "ConnectorListParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "List the team and org connectors the caller may see.",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "A live group of the caller's organization; the root group is the organization itself."
+        }
+      },
+      "required": []
+    },
+    "ConnectorListResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Result of connector.list.",
+      "properties": {
+        "revision": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "The connectors revision this list was read at."
+        },
+        "connectors": {
+          "type": "array",
+          "maxItems": 256,
+          "items": {
+            "$ref": "#/$defs/TeamConnector"
+          }
+        }
+      },
+      "required": ["revision", "connectors"]
+    },
+    "ConnectorRefParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Name one connector at a revision.",
+      "properties": {
+        "requestId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "Stable action identifier retained for retries of one logical command."
+        },
+        "revision": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "As connector.list."
+        },
+        "connectorId": {
+          "type": "string",
+          "pattern": "^cn_[a-z2-7]{10}$",
+          "minLength": 13,
+          "maxLength": 13,
+          "description": "A team or org connector id."
+        }
+      },
+      "required": ["requestId", "revision", "connectorId"]
+    },
+    "ConnectorRevisionConflictDetails": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["revision"],
+      "properties": {
+        "revision": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "The revision now. Call connector.list again before making the change again."
+        }
+      },
+      "description": "Attached to a refusal coded revision_conflict."
+    },
+    "ConnectorStatus": {
+      "type": "string",
+      "enum": [
+        "ready",
+        "needs_consent",
+        "consent_pending",
+        "not_required",
+        "unavailable"
+      ],
+      "description": "ready: a token is usable. needs_consent: never authorized, revoked, or a refresh could not complete (a leader change inside a refresh ends here, by design). consent_pending: an attempt is open. not_required: the server accepted a probe with no credentials. unavailable: the store could not be read."
+    },
+    "ConversationBudgetExhausted": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["scope", "period", "periodEndMs"],
+      "properties": {
+        "scope": {
+          "type": "string",
+          "enum": ["organization", "team", "person"]
+        },
+        "period": {
+          "$ref": "#/$defs/BudgetPeriod"
+        },
+        "periodEndMs": {
+          "type": "integer",
+          "minimum": 1704067200000,
+          "maximum": 4102444800000
+        }
+      },
+      "description": "The turn ended because a cost limit had no room for its next model request; the egress refused it (403 nessa_budget_exhausted) and the leader read the refusal row. Never auto-continued. Amounts are shown only to admins (budget.list). An admin raising the limit lets the turn be resumed; otherwise it can resume after periodEndMs."
+    },
+    "ConversationResetSandboxParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Destroy every generation of the conversation's org sandbox and its snapshot; the next turn starts from a fresh clone. Refused turn_running while a run or background task is live, and sandbox_reset_denied when Cedar sandbox.reset denies the caller.",
+      "properties": {
+        "conversationId": {
+          "type": "string",
+          "minLength": 36,
+          "maxLength": 36,
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "description": "Canonical lowercase hyphenated UUID identifying the conversation within the authenticated organization."
+        },
+        "requestId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "Identity of this deliberate control action; an uncertain acknowledgement requires a fresh read, not replay."
+        },
+        "expectedRevision": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "The conversation view revision the caller read. The reset is made only while the conversation is still at it (conversation_configuration_changed otherwise)."
+        }
+      },
+      "required": ["conversationId", "requestId"]
+    },
+    "ConversationResetSandboxResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "The reset was recorded. The sandbox is asleep with no snapshot; the old generations are stopped and deleted after the record is written.",
+      "properties": {
+        "requestId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "The requestId of the reset."
+        },
+        "sandbox": {
+          "$ref": "#/$defs/ConversationSandbox"
+        }
+      },
+      "required": ["requestId", "sandbox"]
+    },
+    "ConversationSandbox": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "The org sandbox this conversation's turns run in, projected from the leader's sandbox record; never set by a client. Present only for a conversation that runs in an org sandbox. waking: a message is held until the sandbox answers, within wakeBudgetMs. sleeping: a snapshot is committed and the instance is being stopped; the next message wakes a new generation from it. unavailable: the last wake failed; the next message tries again.",
+      "properties": {
+        "state": {
+          "type": "string",
+          "enum": ["asleep", "waking", "awake", "sleeping", "unavailable"],
+          "description": "The record's state."
+        },
+        "generation": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "The record's generation; every wake starts a new one. 0 before the first wake. Compare for equality only."
+        },
+        "sinceMs": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991,
+          "description": "When the record entered this state, in Unix milliseconds on the gateway's clock; measure against the view's serverNowMs."
+        },
+        "wakeBudgetMs": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 600000,
+          "description": "Present exactly while state is waking: how long after sinceMs the controller waits for the runner before it gives the wake up."
+        },
+        "snapshotAtMs": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991,
+          "description": "When the last committed snapshot was taken, on the gateway's clock. Absent before the first snapshot. A wake restores this snapshot."
+        }
+      },
+      "required": ["state", "generation", "sinceMs"]
+    },
+    "ConversationSetProfileParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Bind a team-owned conversation to a profile its owning group may use (owned by that group or by the organization). Applies from the next turn; a running turn keeps the agent, model and payer it started with. A conversation owned by a person cannot be bound: personal chats keep their own agent and subscription.",
+      "properties": {
+        "conversationId": {
+          "type": "string",
+          "minLength": 36,
+          "maxLength": 36,
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "description": "Canonical lowercase hyphenated UUID identifying the conversation within the authenticated organization."
+        },
+        "requestId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "Stable action identifier retained for retries of one logical command."
+        },
+        "profileId": {
+          "type": "string",
+          "pattern": "^pf_[a-z2-7]{10}$",
+          "minLength": 13,
+          "maxLength": 13,
+          "description": "A profile id."
+        }
+      },
+      "required": ["conversationId", "requestId", "profileId"]
+    },
+    "ConversationTurnFacts": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Who a turn ran for and who paid, fixed in the turn record when the turn started; a successor turn after a leader change carries its predecessor's facts unchanged. Present on the turn's messages in a group-owned conversation.",
+      "properties": {
+        "initiatorId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "The person the turn is attributed to."
+        },
+        "owningGroupId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "The group that owned the conversation when the turn started."
+        },
+        "payerKind": {
+          "type": "string",
+          "enum": ["team", "organization"],
+          "description": "Whose key pays this turn."
+        },
+        "payerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "The paying group's id; the root group for the organization."
+        },
+        "payerFallback": {
+          "type": "boolean",
+          "description": "True when the owning team had no key and the organization pays."
+        },
+        "profileId": {
+          "type": "string",
+          "pattern": "^pf_[a-z2-7]{10}$",
+          "minLength": 13,
+          "maxLength": 13,
+          "description": "The profile the turn ran on."
+        },
+        "profileRevision": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "The profile set's revision read at turn start."
+        },
+        "runEpoch": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "The leader epoch of the turn's current run."
+        }
+      },
+      "required": [
+        "initiatorId",
+        "owningGroupId",
+        "payerKind",
+        "payerId",
+        "payerFallback",
+        "profileId",
+        "profileRevision",
+        "runEpoch"
+      ]
+    },
+    "CostMicros": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 9007199254740991,
+      "description": "US dollars times 1,000,000, from the gateway's price table."
+    },
+    "ModelAccountChangeResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "A saved model account change.",
+      "properties": {
+        "requestId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "Stable action identifier retained for retries of one logical command."
+        },
+        "applied": {
+          "type": "boolean",
+          "description": "Whether anything changed."
+        },
+        "revision": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "The model accounts revision that saved it."
+        }
+      },
+      "required": ["requestId", "applied", "revision"]
+    },
+    "ModelAccountClearKeyParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Remove a group's provider key. A running turn whose payer is this account fails its next model request with model_account_key_removed; it never moves to another payer.",
+      "properties": {
+        "requestId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "Stable action identifier retained for retries of one logical command."
+        },
+        "revision": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "As modelAccount.get."
+        },
+        "groupId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "A live group of the caller's organization; the root group is the organization itself."
+        },
+        "provider": {
+          "$ref": "#/$defs/ModelProviderName"
+        }
+      },
+      "required": ["requestId", "revision", "groupId", "provider"]
+    },
+    "ModelAccountErrorCode": {
+      "type": "string",
+      "enum": [
+        "invalid_request",
+        "revision_conflict",
+        "group_not_found",
+        "model_key_rejected",
+        "model_account_store_unavailable"
+      ],
+      "description": "Why the gateway refused a model account method; nothing changed. model_key_rejected: the provider refused the key on the probe. revision_conflict: the modelAccount.get revision moved (details: ModelAccountRevisionConflictDetails)."
+    },
+    "ModelAccountParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Name one group's model account; the root group is the organization's. Organization admins only.",
+      "properties": {
+        "groupId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "A live group of the caller's organization; the root group is the organization itself."
+        }
+      },
+      "required": ["groupId"]
+    },
+    "ModelAccountRevisionConflictDetails": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["revision"],
+      "properties": {
+        "revision": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "The revision now. Call modelAccount.get again before making the change again."
+        }
+      },
+      "description": "Attached to a refusal coded revision_conflict."
+    },
+    "ModelAccountSetKeyParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Set or replace a group's provider key. The gateway probes the provider once with it before saving. Running turns keep their payer; a replaced key is used from the next request.",
+      "properties": {
+        "requestId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "Stable action identifier retained for retries of one logical command."
+        },
+        "revision": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "As modelAccount.get."
+        },
+        "groupId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "A live group of the caller's organization; the root group is the organization itself."
+        },
+        "provider": {
+          "$ref": "#/$defs/ModelProviderName"
+        },
+        "apiKey": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 512,
+          "x-utf8MaxBytes": 512,
+          "description": "The provider API key. Never echoed, logged or returned."
+        }
+      },
+      "required": ["requestId", "revision", "groupId", "provider", "apiKey"]
+    },
+    "ModelAccountView": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "One group's model account: which providers it holds a key for. A key is never returned. A team chat is billed to its owning group's account when that account has a key for the agent's provider, otherwise to the organization's; which one is fixed in the turn record when the turn starts. Cost limits are budget.* (organization admins).",
+      "properties": {
+        "groupId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "A live group of the caller's organization; the root group is the organization itself."
+        },
+        "revision": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "The model accounts revision this was read at."
+        },
+        "keys": {
+          "type": "array",
+          "maxItems": 2,
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/$defs/ModelProviderName"
+          },
+          "description": "Providers this account holds a key for.",
+          "x-whole": "crates/nessa-agent-launch/src/spec.rs#EgressProvider"
+        },
+        "fallsBackToOrganization": {
+          "type": "boolean",
+          "description": "True when this is a team account with no key for some provider."
+        }
+      },
+      "required": ["groupId", "revision", "keys", "fallsBackToOrganization"]
+    },
+    "ModelProviderName": {
+      "type": "string",
+      "enum": ["anthropic", "openai"],
+      "description": "The provider wire the key is for: Anthropic Messages (Claude) or OpenAI Responses (Codex)."
+    },
+    "ModelUsageListParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Page through the organization's model usage ledger, oldest admission first. Organization admins only (grant usage.read).",
+      "properties": {
+        "sinceMs": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "Rows written at or after this instant."
+        },
+        "groupId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "A live group of the caller's organization; the root group is the organization itself."
+        },
+        "conversationId": {
+          "type": "string",
+          "minLength": 36,
+          "maxLength": 36,
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "description": "Canonical lowercase hyphenated UUID identifying the conversation within the authenticated organization."
+        },
+        "cursor": {
+          "type": "string",
+          "maxLength": 512,
+          "description": "The cursor the previous page returned."
+        },
+        "limit": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 500,
+          "description": "At most this many rows; default 100."
+        }
+      },
+      "required": []
+    },
+    "ModelUsageListResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Result of modelUsage.list.",
+      "properties": {
+        "rows": {
+          "type": "array",
+          "maxItems": 500,
+          "items": {
+            "$ref": "#/$defs/ModelUsageRow"
+          }
+        },
+        "cursor": {
+          "type": "string",
+          "maxLength": 512,
+          "description": "Absent on the last page."
+        }
+      },
+      "required": ["rows"]
+    },
+    "ModelUsageOutcome": {
+      "type": "string",
+      "enum": [
+        "settled",
+        "forfeit",
+        "refused_budget",
+        "refused_key_removed",
+        "provider_refused"
+      ],
+      "description": "settled: the provider reported usage; costMicros is the price of it. forfeit: the request was forwarded and no usage arrived (stream cut, proxy crash); costMicros is the reservation, an upper bound. refused_budget: a cost limit had no room; not forwarded, cost 0. refused_key_removed: the payer's key was removed after the turn started; not forwarded, cost 0. provider_refused: the provider answered 4xx or 5xx before any stream; cost 0."
+    },
+    "ModelUsageRow": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "One model request that reached the egress with a valid turn token: the egress ledger row, written only by the egress, once per upstream request (key: requestId), and kept when usage arrives after the turn ended, the leader changed or the deployment was restored. Every attribution field was fixed when the turn started.",
+      "properties": {
+        "requestId": {
+          "type": "string",
+          "minLength": 36,
+          "maxLength": 36,
+          "description": "The egress's own UUIDv7 for this upstream request; never the agent's."
+        },
+        "conversationId": {
+          "type": "string",
+          "minLength": 36,
+          "maxLength": 36,
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "description": "Canonical lowercase hyphenated UUID identifying the conversation within the authenticated organization."
+        },
+        "executionId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "The turn (execution) the token was minted for."
+        },
+        "runEpoch": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "The leader epoch of the run the token was minted for."
+        },
+        "storeIncarnation": {
+          "type": "string",
+          "minLength": 36,
+          "maxLength": 36,
+          "description": "The deployment store incarnation the token was minted under."
+        },
+        "providerRequestId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "The provider's own id for the request (Anthropic request-id, OpenAI x-request-id). Absent when the provider sent none (refused before forwarding)."
+        },
+        "owningGroupId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "The group that owned the conversation when the turn started. Hosted gateways refuse person-owned conversations (owner_required), so every row has one."
+        },
+        "initiatorId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "The person the turn is attributed to (plan contract 19)."
+        },
+        "originKind": {
+          "type": "string",
+          "enum": [
+            "person",
+            "grant",
+            "agent",
+            "resumed",
+            "continued",
+            "event",
+            "autoPick",
+            "app",
+            "internal"
+          ],
+          "description": "TurnOrigin::kind() of the turn (nessa-conversation turn_origins.rs). A successor turn is resumed and keeps its predecessor's attribution."
+        },
+        "payerKind": {
+          "type": "string",
+          "enum": ["team", "organization"],
+          "description": "Whose key paid: the owning team's, or the organization's."
+        },
+        "payerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "The paying group's id; the root group for the organization."
+        },
+        "payerFallback": {
+          "type": "boolean",
+          "description": "True when the owning team had no key for this provider and the organization paid."
+        },
+        "provider": {
+          "$ref": "#/$defs/ModelProviderName"
+        },
+        "model": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "The model the request named."
+        },
+        "usage": {
+          "$ref": "#/$defs/ModelUsageTokens",
+          "description": "Absent unless outcome is settled."
+        },
+        "costMicros": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "Cost in millionths of a US dollar from the price table named by priceVersion."
+        },
+        "reservedMicros": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "The reservation W the request was admitted with (0 when refused)."
+        },
+        "priceVersion": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "The protocol/defaults/model-prices.json version the cost was computed with."
+        },
+        "outcome": {
+          "$ref": "#/$defs/ModelUsageOutcome"
+        },
+        "admittedAtMs": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "When the egress store admitted the request, on the store's clock. The request counts in the cost-limit period this instant falls in."
+        },
+        "settledAtMs": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "When the row was settled, on the store's clock. Absent while the request is in flight."
+        }
+      },
+      "required": [
+        "requestId",
+        "conversationId",
+        "executionId",
+        "runEpoch",
+        "storeIncarnation",
+        "owningGroupId",
+        "initiatorId",
+        "originKind",
+        "payerKind",
+        "payerId",
+        "payerFallback",
+        "provider",
+        "model",
+        "costMicros",
+        "reservedMicros",
+        "priceVersion",
+        "outcome",
+        "admittedAtMs"
+      ]
+    },
+    "ModelUsageTokens": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Provider-reported usage of one request, as the provider counted it.",
+      "properties": {
+        "uncachedInput": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "Input tokens billed at the uncached input rate. Disjoint from every cache bucket."
+        },
+        "output": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "Output tokens, reasoning included."
+        },
+        "reasoning": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "Reasoning tokens (a part of output)."
+        },
+        "cacheRead": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "Input tokens read from the prompt cache."
+        },
+        "cacheWrite5m": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "Input tokens written to the cache with a 5-minute lifetime."
+        },
+        "cacheWrite30m": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "Input tokens written to the cache with a 30-minute lifetime."
+        },
+        "cacheWrite1h": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "Input tokens written to the cache with a 1-hour lifetime."
+        },
+        "cacheWrite12h": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "Input tokens written to the cache with a 12-hour lifetime."
+        },
+        "unsplitInput": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "Input tokens whose bucket the provider did not report, priced at the unsplitCeiling rate."
+        },
+        "unsplitCeiling": {
+          "type": "string",
+          "enum": [
+            "uncached",
+            "cacheWrite5m",
+            "cacheWrite30m",
+            "cacheWrite1h",
+            "cacheWrite12h"
+          ],
+          "description": "The costliest bucket the unsplit tokens could be in. Present exactly when unsplitInput is above 0."
+        },
+        "serverToolUses": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "Provider-side tool uses billed per use, such as web search."
+        }
+      },
+      "required": [
+        "uncachedInput",
+        "output",
+        "reasoning",
+        "cacheRead",
+        "cacheWrite5m",
+        "cacheWrite30m",
+        "cacheWrite1h",
+        "cacheWrite12h",
+        "unsplitInput",
+        "serverToolUses"
+      ]
+    },
+    "ProfileChangeResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "A saved profile change.",
+      "properties": {
+        "requestId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "Stable action identifier retained for retries of one logical command."
+        },
+        "applied": {
+          "type": "boolean",
+          "description": "Whether anything changed."
+        },
+        "revision": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "The profiles revision that saved it."
+        },
+        "profileId": {
+          "type": "string",
+          "pattern": "^pf_[a-z2-7]{10}$",
+          "minLength": 13,
+          "maxLength": 13,
+          "description": "A profile id."
+        }
+      },
+      "required": ["requestId", "applied", "revision", "profileId"]
+    },
+    "ProfileConnectorParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Attach or detach one team or org connector. Cedar connector.attach decides: only a connector owned by the profile's group or by the organization can be attached; a person's own sign-in never can.",
+      "properties": {
+        "requestId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "Stable action identifier retained for retries of one logical command."
+        },
+        "revision": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "As profile.save."
+        },
+        "profileId": {
+          "type": "string",
+          "pattern": "^pf_[a-z2-7]{10}$",
+          "minLength": 13,
+          "maxLength": 13,
+          "description": "A profile id."
+        },
+        "connectorId": {
+          "type": "string",
+          "pattern": "^cn_[a-z2-7]{10}$",
+          "minLength": 13,
+          "maxLength": 13,
+          "description": "A team or org connector id."
+        }
+      },
+      "required": ["requestId", "revision", "profileId", "connectorId"]
+    },
+    "ProfileErrorCode": {
+      "type": "string",
+      "enum": [
+        "invalid_request",
+        "revision_conflict",
+        "profile_not_found",
+        "profile_owner_not_found",
+        "profile_agent_unsupported",
+        "profile_model_unknown",
+        "connector_not_found",
+        "connector_not_attachable",
+        "profile_in_use",
+        "profile_capacity",
+        "profile_store_unavailable"
+      ],
+      "description": "Why the gateway refused a profile method; nothing changed. invalid_request: a malformed id, name or field. revision_conflict: the organization's profiles moved past the revision the change named (details: ProfileRevisionConflictDetails). profile_not_found: no profile has that id in the caller's organization, or the caller may not see it. profile_owner_not_found: the owner is not a live group of the organization. profile_agent_unsupported: the agent cannot run a team chat on an API key (OpenCode and Kiro until their egress path exists). profile_model_unknown: the model is not in the catalogue for that agent. connector_not_found: no team or org connector has that id. connector_not_attachable: the connector is owned by a person, or by a team other than the profile's owner, and only the profile's team or the organization may own a connector it uses. profile_in_use: conversations are still bound to the profile. profile_capacity: the organization already holds 256 profiles, or the profile 32 connectors. profile_store_unavailable: profiles could not be read or saved."
+    },
+    "ProfileListParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "List the profiles the caller may see: those of the groups they are in and the organization's, at one revision.",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "A live group of the caller's organization; the root group is the organization itself."
+        }
+      },
+      "required": []
+    },
+    "ProfileListResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Result of profile.list.",
+      "properties": {
+        "revision": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "The organization's profiles revision this list was read at. The next change names it."
+        },
+        "profiles": {
+          "type": "array",
+          "maxItems": 256,
+          "items": {
+            "$ref": "#/$defs/AgentProfile"
+          }
+        }
+      },
+      "required": ["revision", "profiles"]
+    },
+    "ProfileRemoveParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Remove a profile no conversation is bound to.",
+      "properties": {
+        "requestId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "Stable action identifier retained for retries of one logical command."
+        },
+        "revision": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "As profile.save."
+        },
+        "profileId": {
+          "type": "string",
+          "pattern": "^pf_[a-z2-7]{10}$",
+          "minLength": 13,
+          "maxLength": 13,
+          "description": "A profile id."
+        }
+      },
+      "required": ["requestId", "revision", "profileId"]
+    },
+    "ProfileRevisionConflictDetails": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["revision"],
+      "properties": {
+        "revision": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "The revision now. Call profile.list again before making the change again."
+        }
+      },
+      "description": "Attached to a refusal coded revision_conflict."
+    },
+    "ProfileSaveParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Create a profile (profileId absent) or replace one's name, agent, model and approval mode. Connectors are attached separately. The caller must be in the owning group, or an organization admin; for an organization-owned profile, an admin.",
+      "properties": {
+        "requestId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "Stable action identifier retained for retries of one logical command."
+        },
+        "revision": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "The revision profile.list last read; any other is refused revision_conflict."
+        },
+        "profileId": {
+          "type": "string",
+          "pattern": "^pf_[a-z2-7]{10}$",
+          "minLength": 13,
+          "maxLength": 13,
+          "description": "A profile id."
+        },
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "A live group of the caller's organization; the root group is the organization itself."
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "description": "1 to 80 characters, no surrounding whitespace or control characters."
+        },
+        "agent": {
+          "type": "string",
+          "enum": ["claude", "codex"],
+          "description": "The agent team chats on this profile run."
+        },
+        "model": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "Catalogue model identifier for that agent; applied from the next turn after a change."
+        },
+        "approvalMode": {
+          "$ref": "#/$defs/ApprovalMode"
+        }
+      },
+      "required": ["requestId", "revision", "ownerId", "name", "agent", "model"]
+    },
+    "TeamConnector": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "One team- or org-owned connector. Its credential never leaves the leader and is used only for turns of chats whose profile attaches it.",
+      "properties": {
+        "connectorId": {
+          "type": "string",
+          "pattern": "^cn_[a-z2-7]{10}$",
+          "minLength": 13,
+          "maxLength": 13,
+          "description": "A team or org connector id."
+        },
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "A live group of the caller's organization; the root group is the organization itself."
+        },
+        "kind": {
+          "$ref": "#/$defs/ConnectorKind"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "description": "Display name."
+        },
+        "url": {
+          "type": "string",
+          "maxLength": 2048,
+          "description": "remote_mcp: the server's https URL."
+        },
+        "installationId": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "github_app: the installation id."
+        },
+        "status": {
+          "$ref": "#/$defs/ConnectorStatus"
+        },
+        "generation": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "The token generation now; absent before the first consent."
+        },
+        "attachedTo": {
+          "type": "array",
+          "maxItems": 256,
+          "items": {
+            "type": "string",
+            "pattern": "^pf_[a-z2-7]{10}$",
+            "minLength": 13,
+            "maxLength": 13,
+            "description": "A profile id."
+          },
+          "description": "Profiles it is attached to."
+        }
+      },
+      "required": ["connectorId", "ownerId", "kind", "name", "status", "attachedTo"]
+    },
+    "UsageRow": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "subject",
+        "costMicros",
+        "requests",
+        "turns",
+        "chatsActive",
+        "chatsCreated",
+        "issuesCreated",
+        "issuesClosed"
+      ],
+      "properties": {
+        "subject": {
+          "$ref": "#/$defs/BudgetScopeRef"
+        },
+        "costMicros": {
+          "$ref": "#/$defs/CostMicros"
+        },
+        "requests": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "turns": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Turns with at least one model request.",
+          "maximum": 9007199254740991
+        },
+        "chatsActive": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Chats with at least one model request in the window.",
+          "maximum": 9007199254740991
+        },
+        "chatsCreated": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "issuesCreated": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "issuesClosed": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Moves to done or canceled in the window.",
+          "maximum": 9007199254740991
+        }
+      },
+      "description": "One subject's spend and work in the window. A person's cost is what turns they started cost, though their team paid; a team's is what its chats cost; issues an agent opened count under the owning team, not a person."
+    },
+    "UsageSummaryParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["from", "to", "by"],
+      "properties": {
+        "from": {
+          "type": "string",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        },
+        "to": {
+          "type": "string",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+          "description": "Exclusive. At most 366 days after from."
+        },
+        "by": {
+          "type": "string",
+          "enum": ["organization", "team", "person"]
+        },
+        "teamId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "description": "With by=person: only turns of chats this team owns."
+        },
+        "cursor": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 512,
+          "description": "The next value of the previous page; absent for the first page."
+        }
+      }
+    },
+    "UsageSummaryResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["from", "to", "asOfMs", "reconciledThrough", "rows", "total"],
+      "properties": {
+        "from": {
+          "type": "string"
+        },
+        "to": {
+          "type": "string"
+        },
+        "asOfMs": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Every request settled by this instant is counted; requests still in flight are not.",
+          "maximum": 9007199254740991
+        },
+        "reconciledThrough": {
+          "type": ["string", "null"],
+          "description": "The last UTC day checked against the provider's own usage report, or null."
+        },
+        "unattributedMicros": {
+          "$ref": "#/$defs/CostMicros",
+          "description": "Provider-reported spend no ledger row explains, organization level only."
+        },
+        "rows": {
+          "type": "array",
+          "maxItems": 1000,
+          "items": {
+            "$ref": "#/$defs/UsageRow"
+          }
+        },
+        "total": {
+          "$ref": "#/$defs/UsageRow"
+        },
+        "next": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 512,
+          "description": "Present when more rows follow: pass it as cursor to read them. Absent on the last page."
+        }
+      }
     }
   }
 }

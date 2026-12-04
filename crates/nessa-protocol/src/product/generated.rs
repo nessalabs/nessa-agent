@@ -20,6 +20,8 @@ pub struct SharedResourceRef {
 pub struct ShareSubjectRef {
     pub kind: String,
     pub id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub organization_id: Option<String>,
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 pub enum ShareAccessLevel {
@@ -230,6 +232,7 @@ pub struct ProductSessionReady {
     pub grants: Vec<CredentialGrantDto>,
     pub methods: Vec<String>,
 }
+pub type PersonName = String;
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct CredentialIssueParams {
@@ -292,6 +295,8 @@ pub struct GroupView {
 pub struct GroupMemberView {
     pub membership_id: String,
     pub principal_id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub display_name: Option<PersonName>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -318,6 +323,18 @@ pub struct GroupRenameParams {
     pub revision: u64,
     pub group_id: String,
     pub name: String,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct PersonRenameParams {
+    pub revision: u64,
+    pub principal_id: String,
+    pub display_name: PersonName,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct PersonRenameResult {
+    pub revision: u64,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -401,6 +418,30 @@ impl GroupErrorCode {
             Self::GroupNotMember => "group_not_member",
             Self::GroupCapacity => "group_capacity",
             Self::GroupStoreUnavailable => "group_store_unavailable",
+        }
+    }
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub enum PersonErrorCode {
+    #[serde(rename = "invalid_request")]
+    InvalidRequest,
+    #[serde(rename = "revision_conflict")]
+    RevisionConflict,
+    #[serde(rename = "person_not_found")]
+    PersonNotFound,
+    #[serde(rename = "person_capacity")]
+    PersonCapacity,
+    #[serde(rename = "person_store_unavailable")]
+    PersonStoreUnavailable,
+}
+impl PersonErrorCode {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::InvalidRequest => "invalid_request",
+            Self::RevisionConflict => "revision_conflict",
+            Self::PersonNotFound => "person_not_found",
+            Self::PersonCapacity => "person_capacity",
+            Self::PersonStoreUnavailable => "person_store_unavailable",
         }
     }
 }
@@ -4912,6 +4953,8 @@ pub struct OwnerPeopleResult {
 pub struct OwnerPerson {
     pub principal_id: String,
     pub you: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub display_name: Option<PersonName>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -6938,6 +6981,881 @@ pub struct IdentityProviderDiscovery {
     pub audience: String,
     pub scopes: Vec<String>,
 }
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct OrgKeysResult {
+    pub organization_id: String,
+    pub organization_name: String,
+    pub keys: Vec<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub relay: Option<String>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct OrgAttestGatewayParams {
+    pub gateway_key: String,
+    pub proof: String,
+    pub proved_at_ms: u64,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct OrgStatementResult {
+    pub statement: String,
+    pub until_ms: u64,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct OrgAttestSessionParams {
+    pub gateway_key: String,
+    pub guest_key: String,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct OfferSubject {
+    pub kind: String,
+    pub id: String,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ShareOfferParams {
+    pub request_id: String,
+    pub gateway_key: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub relay: Option<String>,
+    pub subject: OfferSubject,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub title: Option<String>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ShareOfferResult {
+    pub offer_id: String,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ShareOfferRevokeParams {
+    pub offer_id: String,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ShareOfferView {
+    pub offer_id: String,
+    pub gateway_key: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub relay: Option<String>,
+    pub from: String,
+    pub subject: OfferSubject,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub title: Option<String>,
+    pub offered_at_ms: u64,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ShareOffersResult {
+    pub offers: Vec<ShareOfferView>,
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub enum OrgErrorCode {
+    #[serde(rename = "invalid_request")]
+    InvalidRequest,
+    #[serde(rename = "not_a_member")]
+    NotAMember,
+    #[serde(rename = "gateway_proof_invalid")]
+    GatewayProofInvalid,
+    #[serde(rename = "no_offer")]
+    NoOffer,
+    #[serde(rename = "not_registered")]
+    NotRegistered,
+    #[serde(rename = "subject_not_found")]
+    SubjectNotFound,
+    #[serde(rename = "offer_not_found")]
+    OfferNotFound,
+    #[serde(rename = "offer_capacity")]
+    OfferCapacity,
+    #[serde(rename = "org_unavailable")]
+    OrgUnavailable,
+}
+impl OrgErrorCode {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::InvalidRequest => "invalid_request",
+            Self::NotAMember => "not_a_member",
+            Self::GatewayProofInvalid => "gateway_proof_invalid",
+            Self::NoOffer => "no_offer",
+            Self::NotRegistered => "not_registered",
+            Self::SubjectNotFound => "subject_not_found",
+            Self::OfferNotFound => "offer_not_found",
+            Self::OfferCapacity => "offer_capacity",
+            Self::OrgUnavailable => "org_unavailable",
+        }
+    }
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct OrgLinkParams {
+    pub organization_id: String,
+    pub organization_name: String,
+    pub keys: Vec<String>,
+    pub registration: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub relay: Option<String>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct OrgLinkView {
+    pub organization_id: String,
+    pub organization_name: String,
+    pub keys: Vec<String>,
+    pub registered_until_ms: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub relay: Option<String>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct OrgLinkStatusResult {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub link: Option<OrgLinkView>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct OrgUnlinkResult {
+    pub removed_shares: u64,
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub enum OrgLinkErrorCode {
+    #[serde(rename = "invalid_request")]
+    InvalidRequest,
+    #[serde(rename = "org_mismatch")]
+    OrgMismatch,
+    #[serde(rename = "org_link_unavailable")]
+    OrgLinkUnavailable,
+    #[serde(rename = "statement_malformed")]
+    StatementMalformed,
+    #[serde(rename = "statement_bad_signature")]
+    StatementBadSignature,
+    #[serde(rename = "statement_wrong_kind")]
+    StatementWrongKind,
+    #[serde(rename = "statement_unknown_signer")]
+    StatementUnknownSigner,
+    #[serde(rename = "statement_other_organization")]
+    StatementOtherOrganization,
+    #[serde(rename = "statement_other_gateway")]
+    StatementOtherGateway,
+    #[serde(rename = "statement_other_key")]
+    StatementOtherKey,
+    #[serde(rename = "statement_not_yet_valid")]
+    StatementNotYetValid,
+    #[serde(rename = "statement_expired")]
+    StatementExpired,
+    #[serde(rename = "statement_too_long")]
+    StatementTooLong,
+    #[serde(rename = "statement_older")]
+    StatementOlder,
+}
+impl OrgLinkErrorCode {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::InvalidRequest => "invalid_request",
+            Self::OrgMismatch => "org_mismatch",
+            Self::OrgLinkUnavailable => "org_link_unavailable",
+            Self::StatementMalformed => "statement_malformed",
+            Self::StatementBadSignature => "statement_bad_signature",
+            Self::StatementWrongKind => "statement_wrong_kind",
+            Self::StatementUnknownSigner => "statement_unknown_signer",
+            Self::StatementOtherOrganization => "statement_other_organization",
+            Self::StatementOtherGateway => "statement_other_gateway",
+            Self::StatementOtherKey => "statement_other_key",
+            Self::StatementNotYetValid => "statement_not_yet_valid",
+            Self::StatementExpired => "statement_expired",
+            Self::StatementTooLong => "statement_too_long",
+            Self::StatementOlder => "statement_older",
+        }
+    }
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct GuestRefreshParams {
+    pub statement: String,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct GuestRefreshResult {
+    pub until_ms: u64,
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub enum GuestErrorCode {
+    #[serde(rename = "invalid_request")]
+    InvalidRequest,
+    #[serde(rename = "not_a_guest")]
+    NotAGuest,
+    #[serde(rename = "guest_session_ended")]
+    GuestSessionEnded,
+    #[serde(rename = "statement_malformed")]
+    StatementMalformed,
+    #[serde(rename = "statement_bad_signature")]
+    StatementBadSignature,
+    #[serde(rename = "statement_wrong_kind")]
+    StatementWrongKind,
+    #[serde(rename = "statement_unknown_signer")]
+    StatementUnknownSigner,
+    #[serde(rename = "statement_other_organization")]
+    StatementOtherOrganization,
+    #[serde(rename = "statement_other_gateway")]
+    StatementOtherGateway,
+    #[serde(rename = "statement_other_key")]
+    StatementOtherKey,
+    #[serde(rename = "statement_not_yet_valid")]
+    StatementNotYetValid,
+    #[serde(rename = "statement_expired")]
+    StatementExpired,
+    #[serde(rename = "statement_too_long")]
+    StatementTooLong,
+    #[serde(rename = "statement_older")]
+    StatementOlder,
+}
+impl GuestErrorCode {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::InvalidRequest => "invalid_request",
+            Self::NotAGuest => "not_a_guest",
+            Self::GuestSessionEnded => "guest_session_ended",
+            Self::StatementMalformed => "statement_malformed",
+            Self::StatementBadSignature => "statement_bad_signature",
+            Self::StatementWrongKind => "statement_wrong_kind",
+            Self::StatementUnknownSigner => "statement_unknown_signer",
+            Self::StatementOtherOrganization => "statement_other_organization",
+            Self::StatementOtherGateway => "statement_other_gateway",
+            Self::StatementOtherKey => "statement_other_key",
+            Self::StatementNotYetValid => "statement_not_yet_valid",
+            Self::StatementExpired => "statement_expired",
+            Self::StatementTooLong => "statement_too_long",
+            Self::StatementOlder => "statement_older",
+        }
+    }
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct AgentProfile {
+    pub profile_id: String,
+    pub owner_id: String,
+    pub name: String,
+    pub agent: String,
+    pub model: String,
+    pub approval_mode: ApprovalMode,
+    pub connector_ids: Vec<String>,
+    pub bound_conversations: u64,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct BudgetChangeResult {
+    pub revision: u64,
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub enum BudgetErrorCode {
+    #[serde(rename = "invalid_request")]
+    InvalidRequest,
+    #[serde(rename = "revision_conflict")]
+    RevisionConflict,
+    #[serde(rename = "budget_subject_not_found")]
+    BudgetSubjectNotFound,
+    #[serde(rename = "budget_capacity")]
+    BudgetCapacity,
+    #[serde(rename = "budget_store_unavailable")]
+    BudgetStoreUnavailable,
+    #[serde(rename = "usage_window_too_long")]
+    UsageWindowTooLong,
+}
+impl BudgetErrorCode {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::InvalidRequest => "invalid_request",
+            Self::RevisionConflict => "revision_conflict",
+            Self::BudgetSubjectNotFound => "budget_subject_not_found",
+            Self::BudgetCapacity => "budget_capacity",
+            Self::BudgetStoreUnavailable => "budget_store_unavailable",
+            Self::UsageWindowTooLong => "usage_window_too_long",
+        }
+    }
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct BudgetLimitView {
+    pub scope: BudgetScopeRef,
+    pub period: BudgetPeriod,
+    pub limit_micros: CostMicros,
+    pub spent_micros: CostMicros,
+    pub reserved_micros: CostMicros,
+    pub period_end_ms: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub set_by: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub set_at_ms: Option<u64>,
+    pub revision: u64,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct BudgetListResult {
+    pub revision: u64,
+    pub limits: Vec<BudgetLimitView>,
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub enum BudgetPeriod {
+    #[serde(rename = "day")]
+    Day,
+    #[serde(rename = "month")]
+    Month,
+}
+impl BudgetPeriod {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Day => "day",
+            Self::Month => "month",
+        }
+    }
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct BudgetRemoveParams {
+    pub request_id: String,
+    pub revision: u64,
+    pub scope: BudgetScopeRef,
+    pub period: BudgetPeriod,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct BudgetRevisionConflictDetails {
+    pub revision: u64,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct BudgetScopeRef {
+    pub kind: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub id: Option<String>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct BudgetSetParams {
+    pub request_id: String,
+    pub revision: u64,
+    pub scope: BudgetScopeRef,
+    pub period: BudgetPeriod,
+    pub limit_micros: CostMicros,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ConnectorAuthorizeResult {
+    pub status: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub attempt_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub consent_url: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub deadline_ms: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub generation: Option<u64>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ConnectorChangeResult {
+    pub request_id: String,
+    pub applied: bool,
+    pub revision: u64,
+    pub connector_id: String,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ConnectorCreateParams {
+    pub request_id: String,
+    pub revision: u64,
+    pub owner_id: String,
+    pub kind: ConnectorKind,
+    pub name: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub url: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub installation_id: Option<u64>,
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub enum ConnectorErrorCode {
+    #[serde(rename = "invalid_request")]
+    InvalidRequest,
+    #[serde(rename = "revision_conflict")]
+    RevisionConflict,
+    #[serde(rename = "connector_not_found")]
+    ConnectorNotFound,
+    #[serde(rename = "connector_owner_not_found")]
+    ConnectorOwnerNotFound,
+    #[serde(rename = "connector_in_use")]
+    ConnectorInUse,
+    #[serde(rename = "connector_url_invalid")]
+    ConnectorUrlInvalid,
+    #[serde(rename = "connector_registration_unsupported")]
+    ConnectorRegistrationUnsupported,
+    #[serde(rename = "connector_discovery_failed")]
+    ConnectorDiscoveryFailed,
+    #[serde(rename = "connector_busy")]
+    ConnectorBusy,
+    #[serde(rename = "connector_capacity")]
+    ConnectorCapacity,
+    #[serde(rename = "connector_store_unavailable")]
+    ConnectorStoreUnavailable,
+    #[serde(rename = "audit_unavailable")]
+    AuditUnavailable,
+}
+impl ConnectorErrorCode {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::InvalidRequest => "invalid_request",
+            Self::RevisionConflict => "revision_conflict",
+            Self::ConnectorNotFound => "connector_not_found",
+            Self::ConnectorOwnerNotFound => "connector_owner_not_found",
+            Self::ConnectorInUse => "connector_in_use",
+            Self::ConnectorUrlInvalid => "connector_url_invalid",
+            Self::ConnectorRegistrationUnsupported => "connector_registration_unsupported",
+            Self::ConnectorDiscoveryFailed => "connector_discovery_failed",
+            Self::ConnectorBusy => "connector_busy",
+            Self::ConnectorCapacity => "connector_capacity",
+            Self::ConnectorStoreUnavailable => "connector_store_unavailable",
+            Self::AuditUnavailable => "audit_unavailable",
+        }
+    }
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub enum ConnectorKind {
+    #[serde(rename = "remote_mcp")]
+    RemoteMcp,
+    #[serde(rename = "github_app")]
+    GithubApp,
+}
+impl ConnectorKind {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::RemoteMcp => "remote_mcp",
+            Self::GithubApp => "github_app",
+        }
+    }
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ConnectorListParams {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub owner_id: Option<String>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ConnectorListResult {
+    pub revision: u64,
+    pub connectors: Vec<TeamConnector>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ConnectorRefParams {
+    pub request_id: String,
+    pub revision: u64,
+    pub connector_id: String,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ConnectorRevisionConflictDetails {
+    pub revision: u64,
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub enum ConnectorStatus {
+    #[serde(rename = "ready")]
+    Ready,
+    #[serde(rename = "needs_consent")]
+    NeedsConsent,
+    #[serde(rename = "consent_pending")]
+    ConsentPending,
+    #[serde(rename = "not_required")]
+    NotRequired,
+    #[serde(rename = "unavailable")]
+    Unavailable,
+}
+impl ConnectorStatus {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Ready => "ready",
+            Self::NeedsConsent => "needs_consent",
+            Self::ConsentPending => "consent_pending",
+            Self::NotRequired => "not_required",
+            Self::Unavailable => "unavailable",
+        }
+    }
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ConversationBudgetExhausted {
+    pub scope: String,
+    pub period: BudgetPeriod,
+    pub period_end_ms: u64,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ConversationResetSandboxParams {
+    pub conversation_id: String,
+    pub request_id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub expected_revision: Option<String>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ConversationResetSandboxResult {
+    pub request_id: String,
+    pub sandbox: ConversationSandbox,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ConversationSandbox {
+    pub state: String,
+    pub generation: u64,
+    pub since_ms: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub wake_budget_ms: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub snapshot_at_ms: Option<u64>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ConversationSetProfileParams {
+    pub conversation_id: String,
+    pub request_id: String,
+    pub profile_id: String,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ConversationTurnFacts {
+    pub initiator_id: String,
+    pub owning_group_id: String,
+    pub payer_kind: String,
+    pub payer_id: String,
+    pub payer_fallback: bool,
+    pub profile_id: String,
+    pub profile_revision: u64,
+    pub run_epoch: u64,
+}
+pub type CostMicros = u64;
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ModelAccountChangeResult {
+    pub request_id: String,
+    pub applied: bool,
+    pub revision: u64,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ModelAccountClearKeyParams {
+    pub request_id: String,
+    pub revision: u64,
+    pub group_id: String,
+    pub provider: ModelProviderName,
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub enum ModelAccountErrorCode {
+    #[serde(rename = "invalid_request")]
+    InvalidRequest,
+    #[serde(rename = "revision_conflict")]
+    RevisionConflict,
+    #[serde(rename = "group_not_found")]
+    GroupNotFound,
+    #[serde(rename = "model_key_rejected")]
+    ModelKeyRejected,
+    #[serde(rename = "model_account_store_unavailable")]
+    ModelAccountStoreUnavailable,
+}
+impl ModelAccountErrorCode {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::InvalidRequest => "invalid_request",
+            Self::RevisionConflict => "revision_conflict",
+            Self::GroupNotFound => "group_not_found",
+            Self::ModelKeyRejected => "model_key_rejected",
+            Self::ModelAccountStoreUnavailable => "model_account_store_unavailable",
+        }
+    }
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ModelAccountParams {
+    pub group_id: String,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ModelAccountRevisionConflictDetails {
+    pub revision: u64,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ModelAccountSetKeyParams {
+    pub request_id: String,
+    pub revision: u64,
+    pub group_id: String,
+    pub provider: ModelProviderName,
+    pub api_key: String,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ModelAccountView {
+    pub group_id: String,
+    pub revision: u64,
+    pub keys: Vec<ModelProviderName>,
+    pub falls_back_to_organization: bool,
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub enum ModelProviderName {
+    #[serde(rename = "anthropic")]
+    Anthropic,
+    #[serde(rename = "openai")]
+    Openai,
+}
+impl ModelProviderName {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Anthropic => "anthropic",
+            Self::Openai => "openai",
+        }
+    }
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ModelUsageListParams {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub since_ms: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub group_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub conversation_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cursor: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub limit: Option<u64>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ModelUsageListResult {
+    pub rows: Vec<ModelUsageRow>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cursor: Option<String>,
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub enum ModelUsageOutcome {
+    #[serde(rename = "settled")]
+    Settled,
+    #[serde(rename = "forfeit")]
+    Forfeit,
+    #[serde(rename = "refused_budget")]
+    RefusedBudget,
+    #[serde(rename = "refused_key_removed")]
+    RefusedKeyRemoved,
+    #[serde(rename = "provider_refused")]
+    ProviderRefused,
+}
+impl ModelUsageOutcome {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Settled => "settled",
+            Self::Forfeit => "forfeit",
+            Self::RefusedBudget => "refused_budget",
+            Self::RefusedKeyRemoved => "refused_key_removed",
+            Self::ProviderRefused => "provider_refused",
+        }
+    }
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ModelUsageRow {
+    pub request_id: String,
+    pub conversation_id: String,
+    pub execution_id: String,
+    pub run_epoch: u64,
+    pub store_incarnation: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub provider_request_id: Option<String>,
+    pub owning_group_id: String,
+    pub initiator_id: String,
+    pub origin_kind: String,
+    pub payer_kind: String,
+    pub payer_id: String,
+    pub payer_fallback: bool,
+    pub provider: ModelProviderName,
+    pub model: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub usage: Option<ModelUsageTokens>,
+    pub cost_micros: u64,
+    pub reserved_micros: u64,
+    pub price_version: String,
+    pub outcome: ModelUsageOutcome,
+    pub admitted_at_ms: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub settled_at_ms: Option<u64>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ModelUsageTokens {
+    pub uncached_input: u64,
+    pub output: u64,
+    pub reasoning: u64,
+    pub cache_read: u64,
+    pub cache_write5m: u64,
+    pub cache_write30m: u64,
+    pub cache_write1h: u64,
+    pub cache_write12h: u64,
+    pub unsplit_input: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub unsplit_ceiling: Option<String>,
+    pub server_tool_uses: u64,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ProfileChangeResult {
+    pub request_id: String,
+    pub applied: bool,
+    pub revision: u64,
+    pub profile_id: String,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ProfileConnectorParams {
+    pub request_id: String,
+    pub revision: u64,
+    pub profile_id: String,
+    pub connector_id: String,
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub enum ProfileErrorCode {
+    #[serde(rename = "invalid_request")]
+    InvalidRequest,
+    #[serde(rename = "revision_conflict")]
+    RevisionConflict,
+    #[serde(rename = "profile_not_found")]
+    ProfileNotFound,
+    #[serde(rename = "profile_owner_not_found")]
+    ProfileOwnerNotFound,
+    #[serde(rename = "profile_agent_unsupported")]
+    ProfileAgentUnsupported,
+    #[serde(rename = "profile_model_unknown")]
+    ProfileModelUnknown,
+    #[serde(rename = "connector_not_found")]
+    ConnectorNotFound,
+    #[serde(rename = "connector_not_attachable")]
+    ConnectorNotAttachable,
+    #[serde(rename = "profile_in_use")]
+    ProfileInUse,
+    #[serde(rename = "profile_capacity")]
+    ProfileCapacity,
+    #[serde(rename = "profile_store_unavailable")]
+    ProfileStoreUnavailable,
+}
+impl ProfileErrorCode {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::InvalidRequest => "invalid_request",
+            Self::RevisionConflict => "revision_conflict",
+            Self::ProfileNotFound => "profile_not_found",
+            Self::ProfileOwnerNotFound => "profile_owner_not_found",
+            Self::ProfileAgentUnsupported => "profile_agent_unsupported",
+            Self::ProfileModelUnknown => "profile_model_unknown",
+            Self::ConnectorNotFound => "connector_not_found",
+            Self::ConnectorNotAttachable => "connector_not_attachable",
+            Self::ProfileInUse => "profile_in_use",
+            Self::ProfileCapacity => "profile_capacity",
+            Self::ProfileStoreUnavailable => "profile_store_unavailable",
+        }
+    }
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ProfileListParams {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub owner_id: Option<String>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ProfileListResult {
+    pub revision: u64,
+    pub profiles: Vec<AgentProfile>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ProfileRemoveParams {
+    pub request_id: String,
+    pub revision: u64,
+    pub profile_id: String,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ProfileRevisionConflictDetails {
+    pub revision: u64,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ProfileSaveParams {
+    pub request_id: String,
+    pub revision: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub profile_id: Option<String>,
+    pub owner_id: String,
+    pub name: String,
+    pub agent: String,
+    pub model: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub approval_mode: Option<ApprovalMode>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct TeamConnector {
+    pub connector_id: String,
+    pub owner_id: String,
+    pub kind: ConnectorKind,
+    pub name: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub url: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub installation_id: Option<u64>,
+    pub status: ConnectorStatus,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub generation: Option<u64>,
+    pub attached_to: Vec<String>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct UsageRow {
+    pub subject: BudgetScopeRef,
+    pub cost_micros: CostMicros,
+    pub requests: u64,
+    pub turns: u64,
+    pub chats_active: u64,
+    pub chats_created: u64,
+    pub issues_created: u64,
+    pub issues_closed: u64,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct UsageSummaryParams {
+    pub from: String,
+    pub to: String,
+    pub by: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub team_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cursor: Option<String>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct UsageSummaryResult {
+    pub from: String,
+    pub to: String,
+    pub as_of_ms: u64,
+    #[serde(deserialize_with = "Option::deserialize")]
+    pub reconciled_through: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub unattributed_micros: Option<CostMicros>,
+    pub rows: Vec<UsageRow>,
+    pub total: UsageRow,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub next: Option<String>,
+}
 pub const MAX_PEERS: usize = 64;
 pub const MAX_ISSUE_COUNTS_PROJECTS: usize = 1024;
 pub const MAX_CONNECTION_CONVERSATION_SUBSCRIPTIONS: usize = 8;
@@ -7032,6 +7950,7 @@ pub mod product_method {
     pub const GROUP_LIST: &str = "group.list";
     pub const GROUP_MEMBERS: &str = "group.members";
     pub const GROUP_CREATE: &str = "group.create";
+    pub const PERSON_RENAME: &str = "person.rename";
     pub const GROUP_RENAME: &str = "group.rename";
     pub const GROUP_MOVE: &str = "group.move";
     pub const GROUP_DELETE: &str = "group.delete";
@@ -7239,6 +8158,16 @@ pub mod product_method {
     pub const SHARE_LIST: &str = "share.list";
     pub const SHARE_RECEIVED: &str = "share.received";
     pub const SHARE_CANDIDATES: &str = "share.candidates";
+    pub const ORG_KEYS: &str = "org.keys";
+    pub const ORG_ATTEST_GATEWAY: &str = "org.attestGateway";
+    pub const ORG_ATTEST_SESSION: &str = "org.attestSession";
+    pub const SHARE_OFFER: &str = "share.offer";
+    pub const SHARE_OFFER_REVOKE: &str = "share.offerRevoke";
+    pub const SHARE_OFFERS: &str = "share.offers";
+    pub const ORG_LINK: &str = "org.link";
+    pub const ORG_UNLINK: &str = "org.unlink";
+    pub const ORG_LINK_STATUS: &str = "org.linkStatus";
+    pub const GUEST_REFRESH: &str = "guest.refresh";
 }
 pub mod product_event {
     pub const SESSION_CHALLENGE: &str = "session.challenge";
@@ -7444,7 +8373,7 @@ pub fn wire_shape_product_session_ready(value: &Value) -> bool {
         }) && object.get("methods").is_some_and(|field| {
             let _ = field;
             field.as_array().is_some_and(|items| {
-                items.len() <= 218
+                items.len() <= 229
                     && items.iter().all(|item| {
                         let _ = item;
                         item.is_string()
@@ -7482,6 +8411,7 @@ pub const PRODUCT_READY_METHODS: &[&str] = &[
     "group.list",
     "group.members",
     "group.create",
+    "person.rename",
     "group.rename",
     "group.move",
     "group.delete",
@@ -7688,6 +8618,16 @@ pub const PRODUCT_READY_METHODS: &[&str] = &[
     "share.list",
     "share.received",
     "share.candidates",
+    "org.keys",
+    "org.attestGateway",
+    "org.attestSession",
+    "share.offer",
+    "share.offerRevoke",
+    "share.offers",
+    "org.link",
+    "org.unlink",
+    "org.linkStatus",
+    "guest.refresh",
 ];
 /// The grant Cedar is asked for before this method is dispatched.
 ///
@@ -7781,6 +8721,8 @@ pub enum ProductMethod {
     GroupMembers,
     /// `group.create`
     GroupCreate,
+    /// `person.rename`
+    PersonRename,
     /// `group.rename`
     GroupRename,
     /// `group.move`
@@ -8193,6 +9135,26 @@ pub enum ProductMethod {
     ShareReceived,
     /// `share.candidates`
     ShareCandidates,
+    /// `org.keys`
+    OrgKeys,
+    /// `org.attestGateway`
+    OrgAttestGateway,
+    /// `org.attestSession`
+    OrgAttestSession,
+    /// `share.offer`
+    ShareOffer,
+    /// `share.offerRevoke`
+    ShareOfferRevoke,
+    /// `share.offers`
+    ShareOffers,
+    /// `org.link`
+    OrgLink,
+    /// `org.unlink`
+    OrgUnlink,
+    /// `org.linkStatus`
+    OrgLinkStatus,
+    /// `guest.refresh`
+    GuestRefresh,
 }
 
 impl ProductMethod {
@@ -8211,6 +9173,7 @@ impl ProductMethod {
         ProductMethod::GroupList,
         ProductMethod::GroupMembers,
         ProductMethod::GroupCreate,
+        ProductMethod::PersonRename,
         ProductMethod::GroupRename,
         ProductMethod::GroupMove,
         ProductMethod::GroupDelete,
@@ -8417,6 +9380,16 @@ impl ProductMethod {
         ProductMethod::ShareList,
         ProductMethod::ShareReceived,
         ProductMethod::ShareCandidates,
+        ProductMethod::OrgKeys,
+        ProductMethod::OrgAttestGateway,
+        ProductMethod::OrgAttestSession,
+        ProductMethod::ShareOffer,
+        ProductMethod::ShareOfferRevoke,
+        ProductMethod::ShareOffers,
+        ProductMethod::OrgLink,
+        ProductMethod::OrgUnlink,
+        ProductMethod::OrgLinkStatus,
+        ProductMethod::GuestRefresh,
     ];
 
     /// The method a frame names, or `None` when the manifest has none by
@@ -8436,6 +9409,7 @@ impl ProductMethod {
             "group.list" => Some(ProductMethod::GroupList),
             "group.members" => Some(ProductMethod::GroupMembers),
             "group.create" => Some(ProductMethod::GroupCreate),
+            "person.rename" => Some(ProductMethod::PersonRename),
             "group.rename" => Some(ProductMethod::GroupRename),
             "group.move" => Some(ProductMethod::GroupMove),
             "group.delete" => Some(ProductMethod::GroupDelete),
@@ -8648,6 +9622,16 @@ impl ProductMethod {
             "share.list" => Some(ProductMethod::ShareList),
             "share.received" => Some(ProductMethod::ShareReceived),
             "share.candidates" => Some(ProductMethod::ShareCandidates),
+            "org.keys" => Some(ProductMethod::OrgKeys),
+            "org.attestGateway" => Some(ProductMethod::OrgAttestGateway),
+            "org.attestSession" => Some(ProductMethod::OrgAttestSession),
+            "share.offer" => Some(ProductMethod::ShareOffer),
+            "share.offerRevoke" => Some(ProductMethod::ShareOfferRevoke),
+            "share.offers" => Some(ProductMethod::ShareOffers),
+            "org.link" => Some(ProductMethod::OrgLink),
+            "org.unlink" => Some(ProductMethod::OrgUnlink),
+            "org.linkStatus" => Some(ProductMethod::OrgLinkStatus),
+            "guest.refresh" => Some(ProductMethod::GuestRefresh),
             _ => None,
         }
     }
@@ -8668,6 +9652,7 @@ impl ProductMethod {
             ProductMethod::GroupList => "group.list",
             ProductMethod::GroupMembers => "group.members",
             ProductMethod::GroupCreate => "group.create",
+            ProductMethod::PersonRename => "person.rename",
             ProductMethod::GroupRename => "group.rename",
             ProductMethod::GroupMove => "group.move",
             ProductMethod::GroupDelete => "group.delete",
@@ -8876,6 +9861,16 @@ impl ProductMethod {
             ProductMethod::ShareList => "share.list",
             ProductMethod::ShareReceived => "share.received",
             ProductMethod::ShareCandidates => "share.candidates",
+            ProductMethod::OrgKeys => "org.keys",
+            ProductMethod::OrgAttestGateway => "org.attestGateway",
+            ProductMethod::OrgAttestSession => "org.attestSession",
+            ProductMethod::ShareOffer => "share.offer",
+            ProductMethod::ShareOfferRevoke => "share.offerRevoke",
+            ProductMethod::ShareOffers => "share.offers",
+            ProductMethod::OrgLink => "org.link",
+            ProductMethod::OrgUnlink => "org.unlink",
+            ProductMethod::OrgLinkStatus => "org.linkStatus",
+            ProductMethod::GuestRefresh => "guest.refresh",
         }
     }
 
@@ -8896,6 +9891,7 @@ impl ProductMethod {
             ProductMethod::GroupList => Some("group.manage"),
             ProductMethod::GroupMembers => Some("group.manage"),
             ProductMethod::GroupCreate => Some("group.manage"),
+            ProductMethod::PersonRename => Some("person.manage"),
             ProductMethod::GroupRename => Some("group.manage"),
             ProductMethod::GroupMove => Some("group.manage"),
             ProductMethod::GroupDelete => Some("group.manage"),
@@ -9102,6 +10098,16 @@ impl ProductMethod {
             ProductMethod::ShareList => Some("conversation.write"),
             ProductMethod::ShareReceived => Some("conversation.write"),
             ProductMethod::ShareCandidates => Some("conversation.write"),
+            ProductMethod::OrgKeys => Some("conversation.write"),
+            ProductMethod::OrgAttestGateway => Some("conversation.write"),
+            ProductMethod::OrgAttestSession => Some("conversation.write"),
+            ProductMethod::ShareOffer => Some("conversation.write"),
+            ProductMethod::ShareOfferRevoke => Some("conversation.write"),
+            ProductMethod::ShareOffers => Some("conversation.write"),
+            ProductMethod::OrgLink => Some("credential.manage"),
+            ProductMethod::OrgUnlink => Some("credential.manage"),
+            ProductMethod::OrgLinkStatus => Some("conversation.write"),
+            ProductMethod::GuestRefresh => Some("conversation.write"),
         }
     }
 
@@ -9121,6 +10127,7 @@ impl ProductMethod {
             ProductMethod::GroupList => ProductLane::Requests,
             ProductMethod::GroupMembers => ProductLane::Requests,
             ProductMethod::GroupCreate => ProductLane::Requests,
+            ProductMethod::PersonRename => ProductLane::Requests,
             ProductMethod::GroupRename => ProductLane::Requests,
             ProductMethod::GroupMove => ProductLane::Requests,
             ProductMethod::GroupDelete => ProductLane::Requests,
@@ -9327,6 +10334,16 @@ impl ProductMethod {
             ProductMethod::ShareList => ProductLane::Requests,
             ProductMethod::ShareReceived => ProductLane::Requests,
             ProductMethod::ShareCandidates => ProductLane::Requests,
+            ProductMethod::OrgKeys => ProductLane::Requests,
+            ProductMethod::OrgAttestGateway => ProductLane::Requests,
+            ProductMethod::OrgAttestSession => ProductLane::Requests,
+            ProductMethod::ShareOffer => ProductLane::Requests,
+            ProductMethod::ShareOfferRevoke => ProductLane::Requests,
+            ProductMethod::ShareOffers => ProductLane::Requests,
+            ProductMethod::OrgLink => ProductLane::Requests,
+            ProductMethod::OrgUnlink => ProductLane::Requests,
+            ProductMethod::OrgLinkStatus => ProductLane::Requests,
+            ProductMethod::GuestRefresh => ProductLane::Requests,
         }
     }
 
@@ -9349,6 +10366,7 @@ impl ProductMethod {
             ProductMethod::GroupList => Some(&["GroupListResult"]),
             ProductMethod::GroupMembers => Some(&["GroupMembersResult"]),
             ProductMethod::GroupCreate => Some(&["GroupChangeResult"]),
+            ProductMethod::PersonRename => Some(&["PersonRenameResult"]),
             ProductMethod::GroupRename => Some(&["GroupChangeResult"]),
             ProductMethod::GroupMove => Some(&["GroupChangeResult"]),
             ProductMethod::GroupDelete => Some(&["GroupChangeResult"]),
@@ -9571,6 +10589,16 @@ impl ProductMethod {
             ProductMethod::ShareList => Some(&["ShareListResult"]),
             ProductMethod::ShareReceived => Some(&["ShareReceivedResult"]),
             ProductMethod::ShareCandidates => Some(&["ShareCandidatesResult"]),
+            ProductMethod::OrgKeys => Some(&["OrgKeysResult"]),
+            ProductMethod::OrgAttestGateway => Some(&["OrgStatementResult"]),
+            ProductMethod::OrgAttestSession => Some(&["OrgStatementResult"]),
+            ProductMethod::ShareOffer => Some(&["ShareOfferResult"]),
+            ProductMethod::ShareOfferRevoke => Some(&["EmptyResult"]),
+            ProductMethod::ShareOffers => Some(&["ShareOffersResult"]),
+            ProductMethod::OrgLink => Some(&["OrgLinkStatusResult"]),
+            ProductMethod::OrgUnlink => Some(&["OrgUnlinkResult"]),
+            ProductMethod::OrgLinkStatus => Some(&["OrgLinkStatusResult"]),
+            ProductMethod::GuestRefresh => Some(&["GuestRefreshResult"]),
         }
     }
 
@@ -9623,6 +10651,9 @@ impl ProductMethod {
                 serde_json::from_value(params).map_err(|_| ParamsRefused)?,
             ),
             ProductMethod::GroupCreate => ProductParams::GroupCreate(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
+            ProductMethod::PersonRename => ProductParams::PersonRename(
                 serde_json::from_value(params).map_err(|_| ParamsRefused)?,
             ),
             ProductMethod::GroupRename => ProductParams::GroupRename(
@@ -10296,6 +11327,40 @@ impl ProductMethod {
             ProductMethod::ShareCandidates => ProductParams::ShareCandidates(
                 serde_json::from_value(params).map_err(|_| ParamsRefused)?,
             ),
+            ProductMethod::OrgKeys => match params {
+                Value::Object(fields) if fields.is_empty() => ProductParams::OrgKeys,
+                _ => return Err(ParamsRefused),
+            },
+            ProductMethod::OrgAttestGateway => ProductParams::OrgAttestGateway(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
+            ProductMethod::OrgAttestSession => ProductParams::OrgAttestSession(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
+            ProductMethod::ShareOffer => ProductParams::ShareOffer(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
+            ProductMethod::ShareOfferRevoke => ProductParams::ShareOfferRevoke(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
+            ProductMethod::ShareOffers => match params {
+                Value::Object(fields) if fields.is_empty() => ProductParams::ShareOffers,
+                _ => return Err(ParamsRefused),
+            },
+            ProductMethod::OrgLink => {
+                ProductParams::OrgLink(serde_json::from_value(params).map_err(|_| ParamsRefused)?)
+            }
+            ProductMethod::OrgUnlink => match params {
+                Value::Object(fields) if fields.is_empty() => ProductParams::OrgUnlink,
+                _ => return Err(ParamsRefused),
+            },
+            ProductMethod::OrgLinkStatus => match params {
+                Value::Object(fields) if fields.is_empty() => ProductParams::OrgLinkStatus,
+                _ => return Err(ParamsRefused),
+            },
+            ProductMethod::GuestRefresh => ProductParams::GuestRefresh(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
         })
     }
 }
@@ -10319,6 +11384,7 @@ pub enum ProductParams {
     GroupList,
     GroupMembers(GroupMembersParams),
     GroupCreate(GroupCreateParams),
+    PersonRename(PersonRenameParams),
     GroupRename(GroupRenameParams),
     GroupMove(GroupMoveParams),
     GroupDelete(GroupDeleteParams),
@@ -10525,6 +11591,16 @@ pub enum ProductParams {
     ShareList(ShareListParams),
     ShareReceived(ShareReceivedParams),
     ShareCandidates(ShareCandidatesParams),
+    OrgKeys,
+    OrgAttestGateway(OrgAttestGatewayParams),
+    OrgAttestSession(OrgAttestSessionParams),
+    ShareOffer(ShareOfferParams),
+    ShareOfferRevoke(ShareOfferRevokeParams),
+    ShareOffers,
+    OrgLink(OrgLinkParams),
+    OrgUnlink,
+    OrgLinkStatus,
+    GuestRefresh(GuestRefreshParams),
 }
 
 impl ProductParams {
@@ -10544,6 +11620,7 @@ impl ProductParams {
             ProductParams::GroupList => ProductMethod::GroupList,
             ProductParams::GroupMembers(_) => ProductMethod::GroupMembers,
             ProductParams::GroupCreate(_) => ProductMethod::GroupCreate,
+            ProductParams::PersonRename(_) => ProductMethod::PersonRename,
             ProductParams::GroupRename(_) => ProductMethod::GroupRename,
             ProductParams::GroupMove(_) => ProductMethod::GroupMove,
             ProductParams::GroupDelete(_) => ProductMethod::GroupDelete,
@@ -10774,6 +11851,16 @@ impl ProductParams {
             ProductParams::ShareList(_) => ProductMethod::ShareList,
             ProductParams::ShareReceived(_) => ProductMethod::ShareReceived,
             ProductParams::ShareCandidates(_) => ProductMethod::ShareCandidates,
+            ProductParams::OrgKeys => ProductMethod::OrgKeys,
+            ProductParams::OrgAttestGateway(_) => ProductMethod::OrgAttestGateway,
+            ProductParams::OrgAttestSession(_) => ProductMethod::OrgAttestSession,
+            ProductParams::ShareOffer(_) => ProductMethod::ShareOffer,
+            ProductParams::ShareOfferRevoke(_) => ProductMethod::ShareOfferRevoke,
+            ProductParams::ShareOffers => ProductMethod::ShareOffers,
+            ProductParams::OrgLink(_) => ProductMethod::OrgLink,
+            ProductParams::OrgUnlink => ProductMethod::OrgUnlink,
+            ProductParams::OrgLinkStatus => ProductMethod::OrgLinkStatus,
+            ProductParams::GuestRefresh(_) => ProductMethod::GuestRefresh,
         }
     }
 }

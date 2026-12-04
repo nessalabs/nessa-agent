@@ -8,6 +8,9 @@ const replies: Record<string, unknown> = {
   "share.list": { shares: [], serverNowMs: 1 },
   "share.received": { shares: [], serverNowMs: 1 },
   "share.candidates": { people: [], teams: [], complete: true },
+  "share.offer": { offerId: "offer-1" },
+  "share.offerRevoke": {},
+  "share.offers": { offers: [] },
 }
 
 function recording() {
@@ -33,6 +36,9 @@ describe("shares", () => {
     await api.received()
     await api.received({ resource, subject })
     await api.candidates()
+    await api.offer({ requestId: "o1", gatewayKey: "aa", subject })
+    await api.offerRevoke("offer-1")
+    await api.offers()
     expect(asked).toEqual([
       ["share.grant", { requestId: "r1", resource, subject, access: "read" }],
       ["share.revoke", { requestId: "r2", resource, subject, expectedRevision: 3 }],
@@ -40,6 +46,9 @@ describe("shares", () => {
       ["share.received", {}],
       ["share.received", { cursor: { resource, subject } }],
       ["share.candidates", {}],
+      ["share.offer", { requestId: "o1", gatewayKey: "aa", subject }],
+      ["share.offerRevoke", { offerId: "offer-1" }],
+      ["share.offers", {}],
     ])
   })
 

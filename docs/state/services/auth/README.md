@@ -15,6 +15,9 @@ diagramLinks:
   Owner4: "auth-group-access"
   Owner5: "auth-resource-shares"
   Owner6: "auth-shared-use-credential"
+  Owner7: "auth-guest-session"
+  Owner8: "auth-guest-settle"
+  Owner9: "auth-org-attest"
 ---
 
 # Identity and access
@@ -36,6 +39,9 @@ flowchart TB
     Owner4["Reach work owned by a group"]
     Owner5["Share work with a person or another team"]
     Owner6["What a shared chat's agent runs on"]
+    Owner7["Reach a teammate's personal chat as a guest"]
+    Owner8["Stop a guest's turn on a personal chat"]
+    Owner9["Vouch for a guest and admit them at the org relay"]
 ```
 
 ## Browse this area
@@ -47,6 +53,9 @@ flowchart TB
 - [Reach work owned by a group](auth-group-access.md) (proposed)
 - [Share work with a person or another team](auth-resource-shares.md) (proposed)
 - [What a shared chat's agent runs on](auth-shared-use-credential.md)
+- [Reach a teammate's personal chat as a guest](auth-guest-session.md) (proposed)
+- [Stop a guest's turn on a personal chat](auth-guest-settle.md) (proposed)
+- [Vouch for a guest and admit them at the org relay](auth-org-attest.md) (proposed)
 
 ## Model coverage
 

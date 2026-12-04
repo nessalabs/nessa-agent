@@ -48,11 +48,15 @@ export const probes = [
   },
   {
     document: "gateway-model-egress",
-    name: "Re-read model_use when adopting a turn after a leader change (one turn)",
+    name: "Recompute the payer for the successor turn after a leader change (one turn)",
     expectedRules: ["PayerFixedAtTurnStart"],
     mutate: (spec) =>
       replaceOnce(
-        replaceOnce(spec, "\nAdoptKeepsPayer == TRUE", "\nAdoptKeepsPayer == FALSE"),
+        replaceOnce(
+          spec,
+          "\nSuccessorInheritsFacts == TRUE",
+          "\nSuccessorInheritsFacts == FALSE",
+        ),
         "\nControlScope == TRUE",
         '\nControlScope == scenario = "identity" /\\ init[2] = None',
       ),

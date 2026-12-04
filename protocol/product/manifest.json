@@ -80,6 +80,12 @@
       "lane": "requests",
       "result": "GroupChangeResult"
     },
+    "person.rename": {
+      "params": "PersonRenameParams",
+      "grant": "person.manage",
+      "lane": "requests",
+      "result": "PersonRenameResult"
+    },
     "group.rename": {
       "params": "GroupRenameParams",
       "grant": "group.manage",
@@ -1315,6 +1321,66 @@
       "grant": "conversation.write",
       "lane": "requests",
       "result": "ShareCandidatesResult"
+    },
+    "org.keys": {
+      "params": null,
+      "grant": "conversation.write",
+      "lane": "requests",
+      "result": "OrgKeysResult"
+    },
+    "org.attestGateway": {
+      "params": "OrgAttestGatewayParams",
+      "grant": "conversation.write",
+      "lane": "requests",
+      "result": "OrgStatementResult"
+    },
+    "org.attestSession": {
+      "params": "OrgAttestSessionParams",
+      "grant": "conversation.write",
+      "lane": "requests",
+      "result": "OrgStatementResult"
+    },
+    "share.offer": {
+      "params": "ShareOfferParams",
+      "grant": "conversation.write",
+      "lane": "requests",
+      "result": "ShareOfferResult"
+    },
+    "share.offerRevoke": {
+      "params": "ShareOfferRevokeParams",
+      "grant": "conversation.write",
+      "lane": "requests",
+      "result": "EmptyResult"
+    },
+    "share.offers": {
+      "params": null,
+      "grant": "conversation.write",
+      "lane": "requests",
+      "result": "ShareOffersResult"
+    },
+    "org.link": {
+      "params": "OrgLinkParams",
+      "grant": "credential.manage",
+      "lane": "requests",
+      "result": "OrgLinkStatusResult"
+    },
+    "org.unlink": {
+      "params": null,
+      "grant": "credential.manage",
+      "lane": "requests",
+      "result": "OrgUnlinkResult"
+    },
+    "org.linkStatus": {
+      "params": null,
+      "grant": "conversation.write",
+      "lane": "requests",
+      "result": "OrgLinkStatusResult"
+    },
+    "guest.refresh": {
+      "params": "GuestRefreshParams",
+      "grant": "conversation.write",
+      "lane": "requests",
+      "result": "GuestRefreshResult"
     }
   },
   "events": {

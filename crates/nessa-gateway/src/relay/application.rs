@@ -21,8 +21,8 @@
 use crate::timer::{within, Moment, Timer};
 use nessa_protocol::relay::wire::{next_frame, read_frame, write_frame};
 use nessa_protocol::relay::{
-    key_id, GatewayKey, JoinToken, PublishedOrigin, RelayFrame, JOIN_DEADLINE, MISSED_PINGS,
-    PING_INTERVAL, PREAMBLE_DEADLINE,
+    key_id, Credential, GatewayKey, JoinToken, PublishedOrigin, RelayFrame, JOIN_DEADLINE,
+    MISSED_PINGS, PING_INTERVAL, PREAMBLE_DEADLINE,
 };
 use std::{
     collections::HashMap,
@@ -47,6 +47,17 @@ pub trait RelayProofs: Send + Sync {
     fn verify(&self, key: &GatewayKey, challenge: &[u8; 32], signature: &[u8; 64]) -> bool;
 }
 
+pub trait OrgAdmission: Send + Sync {
+    fn registration(&self, key: &GatewayKey, credential: &Credential) -> bool;
+    fn guest(
+        &self,
+        key: &GatewayKey,
+        credential: &Credential,
+        challenge: &[u8; 32],
+        signature: &[u8; 64],
+    ) -> bool;
+}
+
 /// How much the relay holds at once. Past any of these, what would go over
 /// is refused at its first frame and nothing else is touched (row RL8).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -59,6 +70,8 @@ pub struct RelayLimits {
     pub waiting_per_gateway: usize,
     /// Joined pairs, and readers waiting to become one.
     pub joined: usize,
+    /// Guests joined to one gateway through an organization's relay.
+    pub guests_per_gateway: usize,
 }
 
 impl Default for RelayLimits {
@@ -68,6 +81,7 @@ impl Default for RelayLimits {
             registrations: 256,
             waiting_per_gateway: 8,
             joined: 384,
+            guests_per_gateway: 8,
         }
     }
 }
@@ -118,6 +132,7 @@ struct Table<S> {
     registrations: HashMap<GatewayKey, Registration>,
     waiting: HashMap<JoinToken, Waiting<S>>,
     lookups: HashMap<JoinToken, LookupWait>,
+    guests: HashMap<GatewayKey, usize>,
     next: u64,
 }
 
@@ -127,6 +142,7 @@ pub struct Relay<S> {
     timer: Arc<dyn Timer>,
     entropy: Arc<dyn RelayEntropy>,
     proofs: Arc<dyn RelayProofs>,
+    org: Option<Arc<dyn OrgAdmission>>,
     limits: RelayLimits,
     connections: Arc<Semaphore>,
     joined: Arc<Semaphore>,
@@ -143,16 +159,38 @@ where
         proofs: Arc<dyn RelayProofs>,
         limits: RelayLimits,
     ) -> Arc<Self> {
+        Self::build(timer, entropy, proofs, None, limits)
+    }
+
+    pub fn for_org(
+        timer: Arc<dyn Timer>,
+        entropy: Arc<dyn RelayEntropy>,
+        proofs: Arc<dyn RelayProofs>,
+        org: Arc<dyn OrgAdmission>,
+        limits: RelayLimits,
+    ) -> Arc<Self> {
+        Self::build(timer, entropy, proofs, Some(org), limits)
+    }
+
+    fn build(
+        timer: Arc<dyn Timer>,
+        entropy: Arc<dyn RelayEntropy>,
+        proofs: Arc<dyn RelayProofs>,
+        org: Option<Arc<dyn OrgAdmission>>,
+        limits: RelayLimits,
+    ) -> Arc<Self> {
         Arc::new(Self {
             table: Mutex::new(Table {
                 registrations: HashMap::new(),
                 waiting: HashMap::new(),
                 lookups: HashMap::new(),
+                guests: HashMap::new(),
                 next: 0,
             }),
             timer,
             entropy,
             proofs,
+            org,
             limits,
             connections: Arc::new(Semaphore::new(limits.connections)),
             joined: Arc::new(Semaphore::new(limits.joined)),
@@ -175,7 +213,7 @@ where
         };
         match first {
             RelayFrame::Serve { key } => self.serve(stream, key, deadline).await,
-            RelayFrame::Connect { key } => self.connect(stream, key).await,
+            RelayFrame::Connect { key } => self.connect(stream, key, deadline).await,
             RelayFrame::Lookup { key } => self.lookup(stream, key).await,
             // The permit goes with the stream to the reader's task.
             RelayFrame::Accept { key, token } => return self.accept(stream, key, token, permit),
@@ -196,13 +234,18 @@ where
         {
             return;
         }
-        let proof = within(&*self.timer, deadline, read_frame(&mut stream)).await;
-        let Ok(Ok(RelayFrame::Proof { signature })) = proof else {
+        let Some((credential, signature)) = self.proof(&mut stream, deadline).await else {
             return;
         };
         if !self.proofs.verify(&key, &nonce, &signature) {
             tracing::debug!(key = %key_id(&key), "relay proof refused");
             return;
+        }
+        if let Some(org) = &self.org {
+            if !credential.is_some_and(|credential| org.registration(&key, &credential)) {
+                tracing::debug!(key = %key_id(&key), "relay registration refused");
+                return;
+            }
         }
         let (incoming, mut tokens) =
             mpsc::channel(self.limits.waiting_per_gateway.saturating_mul(2).max(1));
@@ -296,6 +339,54 @@ where
                 }
             }
         }
+    }
+
+    async fn proof(
+        &self,
+        stream: &mut S,
+        deadline: Moment,
+    ) -> Option<(Option<Credential>, [u8; 64])> {
+        let mut credential = None;
+        loop {
+            match within(&*self.timer, deadline, read_frame(stream)).await {
+                Ok(Ok(RelayFrame::Credential { bytes })) if credential.is_none() => {
+                    credential = Some(bytes);
+                }
+                Ok(Ok(RelayFrame::Proof { signature })) => return Some((credential, signature)),
+                _ => return None,
+            }
+        }
+    }
+
+    async fn guest_admitted(
+        &self,
+        stream: &mut S,
+        key: GatewayKey,
+        deadline: Moment,
+    ) -> Option<GuestSlot<'_, S>> {
+        let org = self.org.as_ref()?;
+        let mut nonce = [0; 32];
+        self.entropy.fill(&mut nonce);
+        if !self
+            .send_by(stream, RelayFrame::Challenge { nonce }, deadline)
+            .await
+        {
+            return None;
+        }
+        let (Some(credential), signature) = self.proof(stream, deadline).await? else {
+            return None;
+        };
+        if !org.guest(&key, &credential, &nonce, &signature) {
+            tracing::debug!(key = %key_id(&key), "relay guest refused");
+            return None;
+        }
+        let mut table = self.lock();
+        let held = table.guests.entry(key).or_insert(0);
+        if *held >= self.limits.guests_per_gateway {
+            return None;
+        }
+        *held += 1;
+        Some(GuestSlot { relay: self, key })
     }
 
     /// Tell a paired device the tunnel origin `key` has published, or refuse.
@@ -429,7 +520,16 @@ where
 
     /// Join a reader to the gateway registered under `key`, or say why not
     /// (rows RL4, RL4b and RL6).
-    async fn connect(&self, mut stream: S, key: GatewayKey) {
+    async fn connect(&self, mut stream: S, key: GatewayKey, deadline: Moment) {
+        let guest = if self.org.is_some() {
+            let Some(guest) = self.guest_admitted(&mut stream, key, deadline).await else {
+                self.send(&mut stream, RelayFrame::NoAnswer).await;
+                return;
+            };
+            Some(guest)
+        } else {
+            None
+        };
         let (token, joining, slot) = match self.wait_for(key) {
             Ok(waiting) => waiting,
             Err(answer) => {
@@ -451,6 +551,7 @@ where
         }
         join(stream, gateway).await;
         drop(slot);
+        drop(guest);
     }
 
     /// Enter a reader as waiting for `key` and send its token to `key`'s
@@ -559,6 +660,23 @@ impl<S> Drop for Registered<'_, S> {
         table
             .lookups
             .retain(|_, lookup| lookup.registration != self.id);
+    }
+}
+
+struct GuestSlot<'a, S> {
+    relay: &'a Relay<S>,
+    key: GatewayKey,
+}
+
+impl<S> Drop for GuestSlot<'_, S> {
+    fn drop(&mut self) {
+        let mut table = self.relay.lock();
+        if let Some(held) = table.guests.get_mut(&self.key) {
+            *held = held.saturating_sub(1);
+            if *held == 0 {
+                table.guests.remove(&self.key);
+            }
+        }
     }
 }
 

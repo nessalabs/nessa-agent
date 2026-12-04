@@ -242,6 +242,29 @@ export function stressViolations(table, phase, stepExists) {
   return failures
 }
 
+export const PLACEHOLDER =
+  /^\s*(?:export const placeholder =|NESSA_PLACEHOLDER:)\s*"([^"]+)"/m
+
+export function doneViolations(table, readStep) {
+  const failures = []
+  for (const [name, row] of Object.entries(table.phases)) {
+    if (typeof row.done !== "boolean")
+      failures.push(`${name}: "done" must be true or false`)
+    if (row.done !== true) continue
+    for (const step of row.stress) {
+      if (Object.hasOwn(SPECIAL_STEPS, step)) continue
+      const source = readStep(step)
+      if (source === null)
+        failures.push(`${name}: done, but stress step ${step} does not exist`)
+      else if (PLACEHOLDER.test(source))
+        failures.push(
+          `${name}: done, but stress step ${step} is still a placeholder (${stepPath(step)})`,
+        )
+    }
+  }
+  return failures
+}
+
 export function renderOutcomes(table) {
   const words = {
     port: (part) =>
@@ -331,6 +354,7 @@ export function treeChecks(root) {
     ...partitionViolations(table, present),
     ...inventoryViolations(table, rustSources(root), present),
     ...stressViolations(table, null, () => true),
+    ...doneViolations(table, (step) => readStep(root, step)),
   ]
   const page = join(root, OUTCOME_PAGE)
   if (
@@ -352,6 +376,10 @@ export function stepPath(step) {
 
 function stepExists(root, step) {
   return existsSync(join(root, stepPath(step)))
+}
+
+function readStep(root, step) {
+  return stepExists(root, step) ? readFileSync(join(root, stepPath(step)), "utf8") : null
 }
 
 export function changedFiles(nameStatus) {

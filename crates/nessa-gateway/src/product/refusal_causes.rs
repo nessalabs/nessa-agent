@@ -101,6 +101,7 @@ fn conversation(out: &mut String, error: &ConversationError) {
         E::ShareTargetNotPaired => "share-target-not-paired",
         E::CapabilitiesRefused { .. } => "capabilities-refused",
         E::ShareGrantChanged => "share-grant-changed",
+        E::OrgLinkStale => "org-link-stale",
         E::IdempotencyConflict => "idempotency-conflict",
         E::MessageQuotaExceeded => "message-quota-exceeded",
         E::DrivePolicyUnenforceable => "drive-policy-unenforceable",

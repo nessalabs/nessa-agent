@@ -158,7 +158,9 @@ impl CompositionRoot {
             Command::McpRelay { .. } => {
                 Err(RunError::Agent("MCP stand-ins require Unix sockets".into()))
             }
-            Command::RelayServe { listen } => super::relay_command::execute(&listen).await,
+            Command::RelayServe { listen, org } => {
+                super::relay_command::execute(&listen, org).await
+            }
             Command::Service(invocation) => {
                 tokio::task::spawn_blocking(move || super::host_service::execute(invocation))
                     .await

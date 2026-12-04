@@ -115,8 +115,9 @@ relay.
 
 The relay speaks a tiny framed preamble on each TCP connection, then
 either keeps the connection as a serve connection or joins it to another
-and stops framing. Frames are a version byte, a type byte, a length byte
-and a body. The join frames have a fixed length and are at most 67 bytes.
+and stops framing. Frames are a version byte (2), a type byte, a two-byte
+big-endian length and a body. The join frames have a fixed length and are
+at most 68 bytes. A `Credential` body is 1 byte up to the largest org-signed statement (16 KiB).
 A published tunnel origin is an Ed25519 signature (64 bytes) by the
 gateway's key and then the origin text, at most 255 bytes together. The
 text alone is at most 191 bytes. Empty clears it. A connection that sends
@@ -133,6 +134,7 @@ anything else, or nothing for the preamble deadline, is closed.
 | `Admit` / `Allow` / `Deny` | Relay and gateway, on the serve connection | The gateway accepts the mac only for a paired device's current secret |
 | `Located{origin}` | The relay, after `Allow` | The origin K last published, signature and all, or empty when it has none. The phone checks the signature against K before it dials |
 | `Unlisted` | The relay | The gateway refused, or the lookup was not asked. The origin is not sent |
+| `Credential{bytes}` | A gateway or a reader, after `Challenge` and before `Proof` | An org-signed statement, as text. A plain relay ignores it. An org relay requires it (below) |
 
 **The proof message** is the bytes `nessa-relay-serve-v1`, a zero byte,
 K (32 bytes) and n (32 bytes), in that order. K's key is also the key its
@@ -190,10 +192,32 @@ is the reader's and the gateway's own. Each side reads the preamble with
 exact-length reads on the raw socket, never through a buffered reader, so
 the first TLS bytes after `Joined` are never swallowed.
 
-Access control on the relay itself (who may register or connect) is out
-of scope for the first relay. A person runs it for their own gateways; a
-shared relay would need its own admission, recorded under "What this does
-not do".
+### An organization's relay
+
+`nessa relay serve --listen ADDRESS --org ORG --org-keys HEX[,HEX]` runs a
+relay that admits only what the organization signed
+([guest sessions](../../state/services/auth/auth-guest-session.md),
+[org attestation](../../state/services/auth/auth-org-attest.md)). It
+keeps no state of its own: every decision is the statement in front of it,
+checked against the keys it was started with and its clock.
+
+- `Serve{K}` must send `Credential` with a gateway registration for K
+  before its `Proof`. No registration, one for another key, one signed by
+  another key or one past its end is closed after the proof.
+- `Connect{K}` gets a `Challenge`. The reader sends `Credential` with a
+  guest session for K and its own guest key, then `Proof`, an Ed25519
+  signature by the guest key over `nessa-relay-guest-v1`, a zero byte, K
+  and n. A missing or bad statement or proof is answered `NoAnswer`.
+- At most `guests_per_gateway` (8) guests are joined to one K at once; one
+  more is `NoAnswer` until a guest leaves.
+
+A personal gateway serves through the org relay as a second leg beside its
+own relay, with the registration its org link holds; a change to that
+registration restarts the leg. The link store is the one source: the
+gateway's link store is wrapped by `PublishedOrgLinks`, which reads the
+stored link back after every link, replacement and unlink (and once at
+startup) and publishes its relay and registration to the leg's watch. An
+unlink, a link without a relay, or a link it cannot read stops the leg.
 
 ## Who uses it
 
@@ -335,19 +359,21 @@ connection owner reports the relay's address for every joined connection.
 copies every other byte unchanged, each way; the test asserts both
 exactly. In one measured run, the reader sent 8,559 bytes and received
 229,326 directly, and through the relay 8,594 and 229,329: its 35-byte
-`Connect` and 3-byte `Joined` more, and the TLS bytes of the two reads
+`Connect` and 3-byte `Joined` more (a byte more each since version 2's
+two-byte length), and the TLS bytes of the two reads
 the same size (observed, not asserted: two reads need not match).
 
 | Who | Over a direct read |
 | --- | --- |
-| Reader | 38 bytes: `Connect` (35) out, `Joined` (3) in. One TCP connection, to the relay instead of the gateway |
-| Gateway | 73 bytes: `Incoming` (19) on its serve connection, `Accept` (51) out and `Joined` (3) in on a new TCP connection it dials to the relay for the reader |
+| Reader | 40 bytes: `Connect` (36) out, `Joined` (4) in. One TCP connection, to the relay instead of the gateway |
+| Gateway | 76 bytes: `Incoming` (20) on its serve connection, `Accept` (52) out and `Joined` (4) in on a new TCP connection it dials to the relay for the reader |
 | Relay | Every byte of the session twice, in from one side and out to the other, plus the frames above |
 
-**What staying registered costs.** Registering is 102 bytes out (`Serve`,
-`Proof`) and 38 in (`Challenge`, `Registered`), again after each lost
-serve connection. Then the relay sends a 3-byte `Ping` every 15 s and the
-gateway answers a 3-byte `Pong`: 6 bytes of frames a ping interval. The
+**What staying registered costs.** Registering is 104 bytes out (`Serve`,
+`Proof`) and 40 in (`Challenge`, `Registered`), again after each lost
+serve connection, plus the registration's `Credential` on an org relay.
+Then the relay sends a 4-byte `Ping` every 15 s and the gateway answers a
+4-byte `Pong`: 8 bytes of frames a ping interval. The
 test checks that nothing else crosses the serve connection: registration,
 one `Incoming` per join, and whole `Ping`s and `Pong`s. On the wire each is one small TCP segment, so with
 headers and acknowledgements that is a few hundred bytes every 15 s,

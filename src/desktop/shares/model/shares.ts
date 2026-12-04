@@ -53,6 +53,7 @@ export interface SharesRead {
 /** A person of the organization, as `share.candidates` lists them. */
 export interface CandidatePerson {
   readonly id: string
+  readonly name: string
   readonly you: boolean
 }
 
@@ -118,8 +119,7 @@ export function shareStatus(share: Share): string {
 export function subjectName(subject: ShareSubject, candidates?: Candidates): string {
   if (subject.kind === "group")
     return candidates?.teams.find((team) => team.id === subject.id)?.name ?? "A team"
-  const person = candidates?.people.find((each) => each.id === subject.id)
-  return person?.you ? "You" : subject.id
+  return candidates?.people.find((each) => each.id === subject.id)?.name ?? "Someone"
 }
 
 /** The end of the day `ms` falls on, in the person's time zone. */

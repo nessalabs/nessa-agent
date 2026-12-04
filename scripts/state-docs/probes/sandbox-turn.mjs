@@ -281,4 +281,19 @@ export const probes = [
         '\nControlScope == scenario = "ideal" /\\ epoch = 1',
       ),
   },
+  {
+    document: "gateway-sandbox-turn-defences",
+    name: "Take a runner output whatever its command epoch",
+    expectedRules: ["AttributedToCaller"],
+    mutate: (spec) =>
+      replaceOnce(
+        replaceOnce(
+          spec,
+          "\nOutputEpochChecked == TRUE",
+          "\nOutputEpochChecked == FALSE",
+        ),
+        "\nControlScope == TRUE",
+        '\nControlScope == scenario = "persons"',
+      ),
+  },
 ]

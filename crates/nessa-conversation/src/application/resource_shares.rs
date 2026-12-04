@@ -1,4 +1,5 @@
 use super::ConversationFuture;
+use nessa_auth::application::org_link::OrgLink;
 use nessa_auth::application::resource_shares::{ShareRole, SharedKind};
 use nessa_auth::domain::{OrganizationId, OwnerRef, PrincipalId};
 
@@ -156,4 +157,15 @@ pub trait AgentBillings: Send + Sync {
         conversation: Option<&nessa_protocol::conversation::domain::ConversationId>,
         agent: nessa_protocol::agents::AgentId,
     ) -> Result<AgentBilling, nessa_auth::application::ports::AccessError>;
+}
+
+pub trait OrgLinkStore: Send + Sync {
+    fn org_link(&self) -> ConversationFuture<'_, Option<OrgLink>>;
+    fn link_org<'a>(
+        &'a self,
+        link: OrgLink,
+        by: &'a PrincipalId,
+        at_ms: u64,
+    ) -> ConversationFuture<'a, ()>;
+    fn unlink_org<'a>(&'a self, by: &'a PrincipalId, at_ms: u64) -> ConversationFuture<'a, usize>;
 }

@@ -13,6 +13,8 @@ export interface ShareSubjectRef {
   kind: "person" | "group"
   /** The person's principal id or the group's id. */
   id: string
+  /** For a person or team of the organization this gateway is linked to (org.link): that organization's id. Absent for this gateway's own people and teams. */
+  organizationId?: string
 }
 /** What the share allows. read: read it. comment: read it and leave comments. use: read, comment and drive it (start, steer and answer turns). */
 export const ShareAccessLevel = { Read: "read", Comment: "comment", Use: "use" } as const
@@ -211,7 +213,11 @@ export interface ProductPrincipal {
   id: string
   /** Category of actor; this alone does not grant access. */
   kind: PrincipalKind
+  /** Required when a human is registered; absent for any other kind. */
+  displayName?: PersonName
 }
+/** A person's display name, 1 to 64 characters with no surrounding whitespace or control characters. An organization admin gives it when registering a human principal, which then requires it, and changes it with person.rename. */
+export type PersonName = string
 /** Relationship between a principal and an organization. The role participates in authorization and disabled membership prevents access. */
 export interface ProductMembership {
   /** Stable identifier of this membership. */
@@ -332,6 +338,8 @@ export interface GroupMemberView {
   membershipId: string
   /** The principal the membership belongs to. */
   principalId: string
+  /** Absent for a person registered before people had names, until an admin names them. */
+  displayName?: PersonName
 }
 /** List the memberships put directly in one group. */
 export interface GroupMembersParams {
@@ -364,6 +372,19 @@ export interface GroupRenameParams {
   groupId: string
   /** The group's name: 1 to 80 characters, no surrounding whitespace or control characters. */
   name: string
+}
+/** An organization admin gives a person a new display name. Only admins name people, their own name included. */
+export interface PersonRenameParams {
+  /** The registry revision the rename was made from, as the people answer last read it. Any other revision is refused revision_conflict and nothing changes. */
+  revision: number
+  /** A person in the caller's organization, the caller included. */
+  principalId: string
+  displayName: PersonName
+}
+/** A saved rename, recorded with who made it. */
+export interface PersonRenameResult {
+  /** The registry revision that saved the rename. */
+  revision: number
 }
 /** Put a group, with everything under it, under another live group. Refused group_cycle when the new parent sits under the group, group_too_deep past the depth cap, and group_root_fixed for the root. */
 export interface GroupMoveParams {
@@ -421,6 +442,15 @@ export const GroupErrorCode = {
   GroupStoreUnavailable: "group_store_unavailable",
 } as const
 export type GroupErrorCode = (typeof GroupErrorCode)[keyof typeof GroupErrorCode]
+/** Why the gateway refused person.rename; nothing changed. invalid_request: the name is empty, longer than 64 characters, has a control character or space at either end, or the id is not a principal id. revision_conflict: the registry moved past the revision the rename named (details: GroupRevisionConflictDetails). person_not_found: no active human of the caller's organization has that id. person_capacity: the registry keeps no more renames. person_store_unavailable: the registry could not be read or the rename saved. */
+export const PersonErrorCode = {
+  InvalidRequest: "invalid_request",
+  RevisionConflict: "revision_conflict",
+  PersonNotFound: "person_not_found",
+  PersonCapacity: "person_capacity",
+  PersonStoreUnavailable: "person_store_unavailable",
+} as const
+export type PersonErrorCode = (typeof PersonErrorCode)[keyof typeof PersonErrorCode]
 /** Product session termination reasons used to determine whether connection recovery is allowed. Revocation, expiry, authorization loss, and incompatible protocols are terminal; transient transport and gateway failures may retry. A gateway that is draining (a deploy, or a hosted deployment handing its leadership to another replica) closes with temporary_unavailable (4010) and a retryAfterMs hint; the client reconnects to the same address, and a standby replica relays it to the leader. */
 export const SessionCloseReason = {
   AuthenticationFailed: "authentication_failed",
@@ -4572,6 +4602,8 @@ export interface OwnerPerson {
   principalId: string
   /** Whether this is the caller. */
   you: boolean
+  /** Absent for a person registered before people had names, until an admin names them. */
+  displayName?: PersonName
 }
 /** The channel channel.create made, or made earlier under the same requestId. */
 export interface ChannelCreateResult {
@@ -6301,6 +6333,728 @@ export interface IdentityProviderDiscovery {
   /** Scopes the client asks for; always includes openid. */
   scopes: string[]
 }
+/** The caller's organization and the keys its gateway signs statements with. */
+export interface OrgKeysResult {
+  /** The organization's id. */
+  organizationId: string
+  /** What the organization is called; its id when no name is set. */
+  organizationName: string
+  /** Every key a statement may be signed by. At most 4. */
+  keys: string[]
+  /** The organization's relay, when it runs one: where linked gateways serve and guests connect. */
+  relay?: string
+}
+/** Register a gateway to the caller so its owner can link it to the organization. */
+export interface OrgAttestGatewayParams {
+  /** The gateway's Ed25519 public key, lowercase hex. */
+  gatewayKey: string
+  /** The gateway's signature, lowercase hex, that the caller may register it with this organization, made at provedAtMs (org.gatewayProof on that gateway). */
+  proof: string
+  /** When the gateway made the proof, in Unix milliseconds. It must be at most five minutes old and newer than the proof the key is registered with. */
+  provedAtMs: number
+}
+/** A sealed statement and when it lapses. */
+export interface OrgStatementResult {
+  /** A statement the organization's gateway sealed: base64url JSON, a dot, base64url Ed25519 signature. */
+  statement: string
+  /** When the statement lapses, in Unix milliseconds. */
+  untilMs: number
+}
+/** Vouch for the caller on one gateway: a guest-session statement naming the caller, their teams and the guest key their own gateway holds. */
+export interface OrgAttestSessionParams {
+  /** The gateway the statement is for. */
+  gatewayKey: string
+  /** The guest key the caller's own gateway holds. */
+  guestKey: string
+}
+/** Who an offer reaches: one person of the organization, or one team and everyone in it and the teams under it. */
+export interface OfferSubject {
+  /** A person, or a team (group). */
+  kind: "person" | "group"
+  /** The person's principal id or the group's id. */
+  id: string
+}
+/** Tell a person or a team that work on the caller's own gateway is shared with them. The offer is only a pointer; the gateway decides every read. */
+export interface ShareOfferParams {
+  /** Stable action identifier retained for retries of one logical command. */
+  requestId: string
+  /** The gateway holding the work. The caller must hold its live registration. */
+  gatewayKey: string
+  /** A relay's host:port. */
+  relay?: string
+  subject: OfferSubject
+  /** What the sender calls the work. */
+  title?: string
+}
+/** The offer kept. */
+export interface ShareOfferResult {
+  /** The offer's id. */
+  offerId: string
+}
+/** Withdraw one of the caller's offers. */
+export interface ShareOfferRevokeParams {
+  /** The offer's id. */
+  offerId: string
+}
+/** One offer reaching the caller. */
+export interface ShareOfferView {
+  /** The offer's id. */
+  offerId: string
+  /** The gateway holding the work. */
+  gatewayKey: string
+  /** A relay's host:port. */
+  relay?: string
+  /** The sender's principal id. */
+  from: string
+  subject: OfferSubject
+  /** What the sender calls the work. */
+  title?: string
+  /** When it was posted, in Unix milliseconds. */
+  offeredAtMs: number
+}
+/** Every live offer reaching the caller or a team they are in. */
+export interface ShareOffersResult {
+  /** At most 1024. */
+  offers: ShareOfferView[]
+}
+/** Why the gateway refused an org or offer method; nothing changed. invalid_request: malformed keys, proof, title or relay. not_a_member: the caller is no active person of the organization. gateway_proof_invalid: the proof is not that gateway's for this organization and the caller. no_offer: no live offer for that gateway reaches the caller. not_registered: the caller holds no live registration of that gateway. subject_not_found: no active person or live team has that id. offer_not_found: no offer of the caller has that id. offer_capacity: the caller or the organization keeps the most offers it may. org_unavailable: the registry or signing key could not be used. */
+export const OrgErrorCode = {
+  InvalidRequest: "invalid_request",
+  NotAMember: "not_a_member",
+  GatewayProofInvalid: "gateway_proof_invalid",
+  NoOffer: "no_offer",
+  NotRegistered: "not_registered",
+  SubjectNotFound: "subject_not_found",
+  OfferNotFound: "offer_not_found",
+  OfferCapacity: "offer_capacity",
+  OrgUnavailable: "org_unavailable",
+} as const
+export type OrgErrorCode = (typeof OrgErrorCode)[keyof typeof OrgErrorCode]
+/** Link this personal gateway to an organization, so its people and teams can be shared with. The registration is the organization's signed statement that this gateway is the caller's. Linking again with a newer registration of the same organization renews it. */
+export interface OrgLinkParams {
+  /** The organization's id at its org gateway. */
+  organizationId: string
+  /** The organization's name, as its org gateway gives it. */
+  organizationName: string
+  /** The organization's signing keys, as org.keys gives them. */
+  keys: string[]
+  /** The sealed gateway registration org.attestGateway answered. */
+  registration: string
+  /** The organization's relay, where teammates reach this gateway. Absent when it has none. */
+  relay?: string
+}
+/** The organization this gateway is linked to. */
+export interface OrgLinkView {
+  /** The organization's id at its org gateway. */
+  organizationId: string
+  /** The organization's name. */
+  organizationName: string
+  /** The signing keys guest sessions are checked against. */
+  keys: string[]
+  /** When the registration ends, in Unix milliseconds. Link again before it does. */
+  registeredUntilMs: number
+  /** The organization's relay, if it has one. */
+  relay?: string
+}
+/** Result of org.link and org.linkStatus. */
+export interface OrgLinkStatusResult {
+  link?: OrgLinkView
+}
+/** Result of org.unlink: the link is gone, every share with that organization's people and teams is removed, and their open sessions end. */
+export interface OrgUnlinkResult {
+  /** How many shares were removed. */
+  removedShares: number
+}
+/** Why the gateway refused an org link method; nothing changed. invalid_request: malformed params. org_mismatch: another organization is linked; unlink it first. org_link_unavailable: the link could not be read or saved. statement_*: the registration failed that check (statement_older: not newer than the held one). */
+export const OrgLinkErrorCode = {
+  InvalidRequest: "invalid_request",
+  OrgMismatch: "org_mismatch",
+  OrgLinkUnavailable: "org_link_unavailable",
+  StatementMalformed: "statement_malformed",
+  StatementBadSignature: "statement_bad_signature",
+  StatementWrongKind: "statement_wrong_kind",
+  StatementUnknownSigner: "statement_unknown_signer",
+  StatementOtherOrganization: "statement_other_organization",
+  StatementOtherGateway: "statement_other_gateway",
+  StatementOtherKey: "statement_other_key",
+  StatementNotYetValid: "statement_not_yet_valid",
+  StatementExpired: "statement_expired",
+  StatementTooLong: "statement_too_long",
+  StatementOlder: "statement_older",
+} as const
+export type OrgLinkErrorCode = (typeof OrgLinkErrorCode)[keyof typeof OrgLinkErrorCode]
+/** A guest of a linked organization presents a newer signed guest session statement for this gateway and the same key, before the held one ends. Its groups and end time replace the held ones at once. */
+export interface GuestRefreshParams {
+  /** The sealed guest session statement org.attestSession answered. */
+  statement: string
+}
+/** Result of guest.refresh. */
+export interface GuestRefreshResult {
+  /** When the session ends unless refreshed again, in Unix milliseconds. */
+  untilMs: number
+}
+/** Why the gateway refused guest.refresh; the held session is unchanged. not_a_guest: the caller is not a guest session. guest_session_ended: the held session was replaced, released or has ended. statement_*: the statement failed that check (statement_older: not newer than the held one; statement_other_key: for another key or person). */
+export const GuestErrorCode = {
+  InvalidRequest: "invalid_request",
+  NotAGuest: "not_a_guest",
+  GuestSessionEnded: "guest_session_ended",
+  StatementMalformed: "statement_malformed",
+  StatementBadSignature: "statement_bad_signature",
+  StatementWrongKind: "statement_wrong_kind",
+  StatementUnknownSigner: "statement_unknown_signer",
+  StatementOtherOrganization: "statement_other_organization",
+  StatementOtherGateway: "statement_other_gateway",
+  StatementOtherKey: "statement_other_key",
+  StatementNotYetValid: "statement_not_yet_valid",
+  StatementExpired: "statement_expired",
+  StatementTooLong: "statement_too_long",
+  StatementOlder: "statement_older",
+} as const
+export type GuestErrorCode = (typeof GuestErrorCode)[keyof typeof GuestErrorCode]
+/** One agent profile: which agent and model a team chat runs, and the team or org connectors attached. Who pays is not here: it is the owning team's model account, or the organization's when the team has no key. */
+export interface AgentProfile {
+  /** A profile id. */
+  profileId: string
+  /** A live group of the caller's organization; the root group is the organization itself. */
+  ownerId: string
+  /** 1 to 80 characters, no surrounding whitespace or control characters. */
+  name: string
+  /** The agent team chats on this profile run. */
+  agent: "claude" | "codex"
+  /** Catalogue model identifier for that agent; applied from the next turn after a change. */
+  model: string
+  approvalMode: ApprovalMode
+  /** Connectors attached. A detach stops the next connector call, even in a running turn; an attach is offered from the next agent start. */
+  connectorIds: string[]
+  /** How many conversations are bound to this profile. */
+  boundConversations: number
+}
+export interface BudgetChangeResult {
+  revision: number
+}
+/** Why the gateway refused a budget or usage method; nothing changed. invalid_request: malformed scope, period, amount or date. revision_conflict: limits moved past the revision the change named (details: BudgetRevisionConflictDetails). budget_subject_not_found: no live team or active person of the organization has that id. budget_capacity: the organization already has 1024 limits. budget_store_unavailable: the ledger scope could not be read or written. usage_window_too_long: to is more than 366 days after from. */
+export const BudgetErrorCode = {
+  InvalidRequest: "invalid_request",
+  RevisionConflict: "revision_conflict",
+  BudgetSubjectNotFound: "budget_subject_not_found",
+  BudgetCapacity: "budget_capacity",
+  BudgetStoreUnavailable: "budget_store_unavailable",
+  UsageWindowTooLong: "usage_window_too_long",
+} as const
+export type BudgetErrorCode = (typeof BudgetErrorCode)[keyof typeof BudgetErrorCode]
+export interface BudgetLimitView {
+  scope: BudgetScopeRef
+  period: BudgetPeriod
+  limitMicros: CostMicros
+  spentMicros: CostMicros
+  /** Worst case of requests in flight now. */
+  reservedMicros: CostMicros
+  periodEndMs: number
+  setBy?: string
+  setAtMs?: number
+  /** The limits' revision when this limit was last set. */
+  revision: number
+}
+export interface BudgetListResult {
+  /** The limits' revision; every change names it. */
+  revision: number
+  limits: BudgetLimitView[]
+}
+/** A UTC calendar day or month, by the ledger store's clock. */
+export const BudgetPeriod = { Day: "day", Month: "month" } as const
+export type BudgetPeriod = (typeof BudgetPeriod)[keyof typeof BudgetPeriod]
+export interface BudgetRemoveParams {
+  /** Stable action identifier retained for retries of one logical command. */
+  requestId: string
+  /** The revision budget.list last read; any other is refused revision_conflict. */
+  revision: number
+  scope: BudgetScopeRef
+  period: BudgetPeriod
+}
+export interface BudgetRevisionConflictDetails {
+  revision: number
+}
+/** Whose spend a limit caps. organization: every model request of the organization, whoever pays. team: requests of turns in chats the team owned directly when the turn started, whichever key pays. person: requests of turns the person started, whichever team pays. */
+export interface BudgetScopeRef {
+  kind: "organization" | "team" | "person"
+  /** The team's group id or the person's principal id; absent for organization. */
+  id?: string
+}
+export interface BudgetSetParams {
+  /** Stable action identifier retained for retries of one logical command. */
+  requestId: string
+  /** The revision budget.list last read; any other is refused revision_conflict. */
+  revision: number
+  scope: BudgetScopeRef
+  period: BudgetPeriod
+  limitMicros: CostMicros
+}
+/** Result of connector.authorize. pending_consent carries the consent URL, whose redirect is the cell's one callback host and whose state is <deployment>.<attempt nonce>: the nonce is 128 random bits held only by this attempt on the leader, with the attempt's PKCE verifier. The callback stores nothing: the admin who started the attempt confirms the account the provider returned, in the browser session that started it, before the token is kept. An attempt the leader holds when it loses the lease is gone: authorize again. */
+export interface ConnectorAuthorizeResult {
+  /** What authorize settled to. */
+  status: "not_required" | "pending_consent" | "ready"
+  /** Present for pending_consent. */
+  attemptId?: string
+  /** Present for pending_consent. */
+  consentUrl?: string
+  /** When the attempt expires. Present for pending_consent. */
+  deadlineMs?: number
+  /** Present for ready. */
+  generation?: number
+}
+/** A saved connector change. */
+export interface ConnectorChangeResult {
+  /** Stable action identifier retained for retries of one logical command. */
+  requestId: string
+  /** Whether anything changed. */
+  applied: boolean
+  /** The connectors revision that saved it. */
+  revision: number
+  /** A team or org connector id. */
+  connectorId: string
+}
+/** Create a team or org connector. Name url for remote_mcp and installationId for github_app. */
+export interface ConnectorCreateParams {
+  /** Stable action identifier retained for retries of one logical command. */
+  requestId: string
+  /** As connector.list. */
+  revision: number
+  /** A live group of the caller's organization; the root group is the organization itself. */
+  ownerId: string
+  kind: ConnectorKind
+  /** Display name. */
+  name: string
+  /** remote_mcp: the server's https URL. */
+  url?: string
+  /** github_app: the installation id. */
+  installationId?: number
+}
+/** Why the gateway refused a connector method; nothing changed. connector_in_use: a profile still attaches it (remove). connector_busy: a refresh or revoke of it is in flight. Others as their mcpServers counterparts. revision_conflict: the connector.list revision moved (details: ConnectorRevisionConflictDetails). */
+export const ConnectorErrorCode = {
+  InvalidRequest: "invalid_request",
+  RevisionConflict: "revision_conflict",
+  ConnectorNotFound: "connector_not_found",
+  ConnectorOwnerNotFound: "connector_owner_not_found",
+  ConnectorInUse: "connector_in_use",
+  ConnectorUrlInvalid: "connector_url_invalid",
+  ConnectorRegistrationUnsupported: "connector_registration_unsupported",
+  ConnectorDiscoveryFailed: "connector_discovery_failed",
+  ConnectorBusy: "connector_busy",
+  ConnectorCapacity: "connector_capacity",
+  ConnectorStoreUnavailable: "connector_store_unavailable",
+  AuditUnavailable: "audit_unavailable",
+} as const
+export type ConnectorErrorCode =
+  (typeof ConnectorErrorCode)[keyof typeof ConnectorErrorCode]
+/** remote_mcp: a remote MCP server authorized with OAuth (Slack and other services through their MCP servers). github_app: a GitHub App installation; the gateway mints installation tokens. */
+export const ConnectorKind = { RemoteMcp: "remote_mcp", GithubApp: "github_app" } as const
+export type ConnectorKind = (typeof ConnectorKind)[keyof typeof ConnectorKind]
+/** List the team and org connectors the caller may see. */
+export interface ConnectorListParams {
+  /** A live group of the caller's organization; the root group is the organization itself. */
+  ownerId?: string
+}
+/** Result of connector.list. */
+export interface ConnectorListResult {
+  /** The connectors revision this list was read at. */
+  revision: number
+  connectors: TeamConnector[]
+}
+/** Name one connector at a revision. */
+export interface ConnectorRefParams {
+  /** Stable action identifier retained for retries of one logical command. */
+  requestId: string
+  /** As connector.list. */
+  revision: number
+  /** A team or org connector id. */
+  connectorId: string
+}
+/** Attached to a refusal coded revision_conflict. */
+export interface ConnectorRevisionConflictDetails {
+  /** The revision now. Call connector.list again before making the change again. */
+  revision: number
+}
+/** ready: a token is usable. needs_consent: never authorized, revoked, or a refresh could not complete (a leader change inside a refresh ends here, by design). consent_pending: an attempt is open. not_required: the server accepted a probe with no credentials. unavailable: the store could not be read. */
+export const ConnectorStatus = {
+  Ready: "ready",
+  NeedsConsent: "needs_consent",
+  ConsentPending: "consent_pending",
+  NotRequired: "not_required",
+  Unavailable: "unavailable",
+} as const
+export type ConnectorStatus = (typeof ConnectorStatus)[keyof typeof ConnectorStatus]
+/** The turn ended because a cost limit had no room for its next model request; the egress refused it (403 nessa_budget_exhausted) and the leader read the refusal row. Never auto-continued. Amounts are shown only to admins (budget.list). An admin raising the limit lets the turn be resumed; otherwise it can resume after periodEndMs. */
+export interface ConversationBudgetExhausted {
+  scope: "organization" | "team" | "person"
+  period: BudgetPeriod
+  periodEndMs: number
+}
+/** Destroy every generation of the conversation's org sandbox and its snapshot; the next turn starts from a fresh clone. Refused turn_running while a run or background task is live, and sandbox_reset_denied when Cedar sandbox.reset denies the caller. */
+export interface ConversationResetSandboxParams {
+  /** Canonical lowercase hyphenated UUID identifying the conversation within the authenticated organization. */
+  conversationId: string
+  /** Identity of this deliberate control action; an uncertain acknowledgement requires a fresh read, not replay. */
+  requestId: string
+  /** The conversation view revision the caller read. The reset is made only while the conversation is still at it (conversation_configuration_changed otherwise). */
+  expectedRevision?: string
+}
+/** The reset was recorded. The sandbox is asleep with no snapshot; the old generations are stopped and deleted after the record is written. */
+export interface ConversationResetSandboxResult {
+  /** The requestId of the reset. */
+  requestId: string
+  sandbox: ConversationSandbox
+}
+/** The org sandbox this conversation's turns run in, projected from the leader's sandbox record; never set by a client. Present only for a conversation that runs in an org sandbox. waking: a message is held until the sandbox answers, within wakeBudgetMs. sleeping: a snapshot is committed and the instance is being stopped; the next message wakes a new generation from it. unavailable: the last wake failed; the next message tries again. */
+export interface ConversationSandbox {
+  /** The record's state. */
+  state: "asleep" | "waking" | "awake" | "sleeping" | "unavailable"
+  /** The record's generation; every wake starts a new one. 0 before the first wake. Compare for equality only. */
+  generation: number
+  /** When the record entered this state, in Unix milliseconds on the gateway's clock; measure against the view's serverNowMs. */
+  sinceMs: number
+  /** Present exactly while state is waking: how long after sinceMs the controller waits for the runner before it gives the wake up. */
+  wakeBudgetMs?: number
+  /** When the last committed snapshot was taken, on the gateway's clock. Absent before the first snapshot. A wake restores this snapshot. */
+  snapshotAtMs?: number
+}
+/** Bind a team-owned conversation to a profile its owning group may use (owned by that group or by the organization). Applies from the next turn; a running turn keeps the agent, model and payer it started with. A conversation owned by a person cannot be bound: personal chats keep their own agent and subscription. */
+export interface ConversationSetProfileParams {
+  /** Canonical lowercase hyphenated UUID identifying the conversation within the authenticated organization. */
+  conversationId: string
+  /** Stable action identifier retained for retries of one logical command. */
+  requestId: string
+  /** A profile id. */
+  profileId: string
+}
+/** Who a turn ran for and who paid, fixed in the turn record when the turn started; a successor turn after a leader change carries its predecessor's facts unchanged. Present on the turn's messages in a group-owned conversation. */
+export interface ConversationTurnFacts {
+  /** The person the turn is attributed to. */
+  initiatorId: string
+  /** The group that owned the conversation when the turn started. */
+  owningGroupId: string
+  /** Whose key pays this turn. */
+  payerKind: "team" | "organization"
+  /** The paying group's id; the root group for the organization. */
+  payerId: string
+  /** True when the owning team had no key and the organization pays. */
+  payerFallback: boolean
+  /** The profile the turn ran on. */
+  profileId: string
+  /** The profile set's revision read at turn start. */
+  profileRevision: number
+  /** The leader epoch of the turn's current run. */
+  runEpoch: number
+}
+/** US dollars times 1,000,000, from the gateway's price table. */
+export type CostMicros = number
+/** A saved model account change. */
+export interface ModelAccountChangeResult {
+  /** Stable action identifier retained for retries of one logical command. */
+  requestId: string
+  /** Whether anything changed. */
+  applied: boolean
+  /** The model accounts revision that saved it. */
+  revision: number
+}
+/** Remove a group's provider key. A running turn whose payer is this account fails its next model request with model_account_key_removed; it never moves to another payer. */
+export interface ModelAccountClearKeyParams {
+  /** Stable action identifier retained for retries of one logical command. */
+  requestId: string
+  /** As modelAccount.get. */
+  revision: number
+  /** A live group of the caller's organization; the root group is the organization itself. */
+  groupId: string
+  provider: ModelProviderName
+}
+/** Why the gateway refused a model account method; nothing changed. model_key_rejected: the provider refused the key on the probe. revision_conflict: the modelAccount.get revision moved (details: ModelAccountRevisionConflictDetails). */
+export const ModelAccountErrorCode = {
+  InvalidRequest: "invalid_request",
+  RevisionConflict: "revision_conflict",
+  GroupNotFound: "group_not_found",
+  ModelKeyRejected: "model_key_rejected",
+  ModelAccountStoreUnavailable: "model_account_store_unavailable",
+} as const
+export type ModelAccountErrorCode =
+  (typeof ModelAccountErrorCode)[keyof typeof ModelAccountErrorCode]
+/** Name one group's model account; the root group is the organization's. Organization admins only. */
+export interface ModelAccountParams {
+  /** A live group of the caller's organization; the root group is the organization itself. */
+  groupId: string
+}
+/** Attached to a refusal coded revision_conflict. */
+export interface ModelAccountRevisionConflictDetails {
+  /** The revision now. Call modelAccount.get again before making the change again. */
+  revision: number
+}
+/** Set or replace a group's provider key. The gateway probes the provider once with it before saving. Running turns keep their payer; a replaced key is used from the next request. */
+export interface ModelAccountSetKeyParams {
+  /** Stable action identifier retained for retries of one logical command. */
+  requestId: string
+  /** As modelAccount.get. */
+  revision: number
+  /** A live group of the caller's organization; the root group is the organization itself. */
+  groupId: string
+  provider: ModelProviderName
+  /** The provider API key. Never echoed, logged or returned. */
+  apiKey: string
+}
+/** One group's model account: which providers it holds a key for. A key is never returned. A team chat is billed to its owning group's account when that account has a key for the agent's provider, otherwise to the organization's; which one is fixed in the turn record when the turn starts. Cost limits are budget.* (organization admins). */
+export interface ModelAccountView {
+  /** A live group of the caller's organization; the root group is the organization itself. */
+  groupId: string
+  /** The model accounts revision this was read at. */
+  revision: number
+  /** Providers this account holds a key for. */
+  keys: ModelProviderName[]
+  /** True when this is a team account with no key for some provider. */
+  fallsBackToOrganization: boolean
+}
+/** The provider wire the key is for: Anthropic Messages (Claude) or OpenAI Responses (Codex). */
+export const ModelProviderName = { Anthropic: "anthropic", Openai: "openai" } as const
+export type ModelProviderName = (typeof ModelProviderName)[keyof typeof ModelProviderName]
+/** Page through the organization's model usage ledger, oldest admission first. Organization admins only (grant usage.read). */
+export interface ModelUsageListParams {
+  /** Rows written at or after this instant. */
+  sinceMs?: number
+  /** A live group of the caller's organization; the root group is the organization itself. */
+  groupId?: string
+  /** Canonical lowercase hyphenated UUID identifying the conversation within the authenticated organization. */
+  conversationId?: string
+  /** The cursor the previous page returned. */
+  cursor?: string
+  /** At most this many rows; default 100. */
+  limit?: number
+}
+/** Result of modelUsage.list. */
+export interface ModelUsageListResult {
+  rows: ModelUsageRow[]
+  /** Absent on the last page. */
+  cursor?: string
+}
+/** settled: the provider reported usage; costMicros is the price of it. forfeit: the request was forwarded and no usage arrived (stream cut, proxy crash); costMicros is the reservation, an upper bound. refused_budget: a cost limit had no room; not forwarded, cost 0. refused_key_removed: the payer's key was removed after the turn started; not forwarded, cost 0. provider_refused: the provider answered 4xx or 5xx before any stream; cost 0. */
+export const ModelUsageOutcome = {
+  Settled: "settled",
+  Forfeit: "forfeit",
+  RefusedBudget: "refused_budget",
+  RefusedKeyRemoved: "refused_key_removed",
+  ProviderRefused: "provider_refused",
+} as const
+export type ModelUsageOutcome = (typeof ModelUsageOutcome)[keyof typeof ModelUsageOutcome]
+/** One model request that reached the egress with a valid turn token: the egress ledger row, written only by the egress, once per upstream request (key: requestId), and kept when usage arrives after the turn ended, the leader changed or the deployment was restored. Every attribution field was fixed when the turn started. */
+export interface ModelUsageRow {
+  /** The egress's own UUIDv7 for this upstream request; never the agent's. */
+  requestId: string
+  /** Canonical lowercase hyphenated UUID identifying the conversation within the authenticated organization. */
+  conversationId: string
+  /** The turn (execution) the token was minted for. */
+  executionId: string
+  /** The leader epoch of the run the token was minted for. */
+  runEpoch: number
+  /** The deployment store incarnation the token was minted under. */
+  storeIncarnation: string
+  /** The provider's own id for the request (Anthropic request-id, OpenAI x-request-id). Absent when the provider sent none (refused before forwarding). */
+  providerRequestId?: string
+  /** The group that owned the conversation when the turn started. Hosted gateways refuse person-owned conversations (owner_required), so every row has one. */
+  owningGroupId: string
+  /** The person the turn is attributed to (plan contract 19). */
+  initiatorId: string
+  /** TurnOrigin::kind() of the turn (nessa-conversation turn_origins.rs). A successor turn is resumed and keeps its predecessor's attribution. */
+  originKind:
+    | "person"
+    | "grant"
+    | "agent"
+    | "resumed"
+    | "continued"
+    | "event"
+    | "autoPick"
+    | "app"
+    | "internal"
+  /** Whose key paid: the owning team's, or the organization's. */
+  payerKind: "team" | "organization"
+  /** The paying group's id; the root group for the organization. */
+  payerId: string
+  /** True when the owning team had no key for this provider and the organization paid. */
+  payerFallback: boolean
+  provider: ModelProviderName
+  /** The model the request named. */
+  model: string
+  /** Absent unless outcome is settled. */
+  usage?: ModelUsageTokens
+  /** Cost in millionths of a US dollar from the price table named by priceVersion. */
+  costMicros: number
+  /** The reservation W the request was admitted with (0 when refused). */
+  reservedMicros: number
+  /** The protocol/defaults/model-prices.json version the cost was computed with. */
+  priceVersion: string
+  outcome: ModelUsageOutcome
+  /** When the egress store admitted the request, on the store's clock. The request counts in the cost-limit period this instant falls in. */
+  admittedAtMs: number
+  /** When the row was settled, on the store's clock. Absent while the request is in flight. */
+  settledAtMs?: number
+}
+/** Provider-reported usage of one request, as the provider counted it. */
+export interface ModelUsageTokens {
+  /** Input tokens billed at the uncached input rate. Disjoint from every cache bucket. */
+  uncachedInput: number
+  /** Output tokens, reasoning included. */
+  output: number
+  /** Reasoning tokens (a part of output). */
+  reasoning: number
+  /** Input tokens read from the prompt cache. */
+  cacheRead: number
+  /** Input tokens written to the cache with a 5-minute lifetime. */
+  cacheWrite5m: number
+  /** Input tokens written to the cache with a 30-minute lifetime. */
+  cacheWrite30m: number
+  /** Input tokens written to the cache with a 1-hour lifetime. */
+  cacheWrite1h: number
+  /** Input tokens written to the cache with a 12-hour lifetime. */
+  cacheWrite12h: number
+  /** Input tokens whose bucket the provider did not report, priced at the unsplitCeiling rate. */
+  unsplitInput: number
+  /** The costliest bucket the unsplit tokens could be in. Present exactly when unsplitInput is above 0. */
+  unsplitCeiling?:
+    "uncached" | "cacheWrite5m" | "cacheWrite30m" | "cacheWrite1h" | "cacheWrite12h"
+  /** Provider-side tool uses billed per use, such as web search. */
+  serverToolUses: number
+}
+/** A saved profile change. */
+export interface ProfileChangeResult {
+  /** Stable action identifier retained for retries of one logical command. */
+  requestId: string
+  /** Whether anything changed. */
+  applied: boolean
+  /** The profiles revision that saved it. */
+  revision: number
+  /** A profile id. */
+  profileId: string
+}
+/** Attach or detach one team or org connector. Cedar connector.attach decides: only a connector owned by the profile's group or by the organization can be attached; a person's own sign-in never can. */
+export interface ProfileConnectorParams {
+  /** Stable action identifier retained for retries of one logical command. */
+  requestId: string
+  /** As profile.save. */
+  revision: number
+  /** A profile id. */
+  profileId: string
+  /** A team or org connector id. */
+  connectorId: string
+}
+/** Why the gateway refused a profile method; nothing changed. invalid_request: a malformed id, name or field. revision_conflict: the organization's profiles moved past the revision the change named (details: ProfileRevisionConflictDetails). profile_not_found: no profile has that id in the caller's organization, or the caller may not see it. profile_owner_not_found: the owner is not a live group of the organization. profile_agent_unsupported: the agent cannot run a team chat on an API key (OpenCode and Kiro until their egress path exists). profile_model_unknown: the model is not in the catalogue for that agent. connector_not_found: no team or org connector has that id. connector_not_attachable: the connector is owned by a person, or by a team other than the profile's owner, and only the profile's team or the organization may own a connector it uses. profile_in_use: conversations are still bound to the profile. profile_capacity: the organization already holds 256 profiles, or the profile 32 connectors. profile_store_unavailable: profiles could not be read or saved. */
+export const ProfileErrorCode = {
+  InvalidRequest: "invalid_request",
+  RevisionConflict: "revision_conflict",
+  ProfileNotFound: "profile_not_found",
+  ProfileOwnerNotFound: "profile_owner_not_found",
+  ProfileAgentUnsupported: "profile_agent_unsupported",
+  ProfileModelUnknown: "profile_model_unknown",
+  ConnectorNotFound: "connector_not_found",
+  ConnectorNotAttachable: "connector_not_attachable",
+  ProfileInUse: "profile_in_use",
+  ProfileCapacity: "profile_capacity",
+  ProfileStoreUnavailable: "profile_store_unavailable",
+} as const
+export type ProfileErrorCode = (typeof ProfileErrorCode)[keyof typeof ProfileErrorCode]
+/** List the profiles the caller may see: those of the groups they are in and the organization's, at one revision. */
+export interface ProfileListParams {
+  /** A live group of the caller's organization; the root group is the organization itself. */
+  ownerId?: string
+}
+/** Result of profile.list. */
+export interface ProfileListResult {
+  /** The organization's profiles revision this list was read at. The next change names it. */
+  revision: number
+  profiles: AgentProfile[]
+}
+/** Remove a profile no conversation is bound to. */
+export interface ProfileRemoveParams {
+  /** Stable action identifier retained for retries of one logical command. */
+  requestId: string
+  /** As profile.save. */
+  revision: number
+  /** A profile id. */
+  profileId: string
+}
+/** Attached to a refusal coded revision_conflict. */
+export interface ProfileRevisionConflictDetails {
+  /** The revision now. Call profile.list again before making the change again. */
+  revision: number
+}
+/** Create a profile (profileId absent) or replace one's name, agent, model and approval mode. Connectors are attached separately. The caller must be in the owning group, or an organization admin; for an organization-owned profile, an admin. */
+export interface ProfileSaveParams {
+  /** Stable action identifier retained for retries of one logical command. */
+  requestId: string
+  /** The revision profile.list last read; any other is refused revision_conflict. */
+  revision: number
+  /** A profile id. */
+  profileId?: string
+  /** A live group of the caller's organization; the root group is the organization itself. */
+  ownerId: string
+  /** 1 to 80 characters, no surrounding whitespace or control characters. */
+  name: string
+  /** The agent team chats on this profile run. */
+  agent: "claude" | "codex"
+  /** Catalogue model identifier for that agent; applied from the next turn after a change. */
+  model: string
+  approvalMode?: ApprovalMode
+}
+/** One team- or org-owned connector. Its credential never leaves the leader and is used only for turns of chats whose profile attaches it. */
+export interface TeamConnector {
+  /** A team or org connector id. */
+  connectorId: string
+  /** A live group of the caller's organization; the root group is the organization itself. */
+  ownerId: string
+  kind: ConnectorKind
+  /** Display name. */
+  name: string
+  /** remote_mcp: the server's https URL. */
+  url?: string
+  /** github_app: the installation id. */
+  installationId?: number
+  status: ConnectorStatus
+  /** The token generation now; absent before the first consent. */
+  generation?: number
+  /** Profiles it is attached to. */
+  attachedTo: string[]
+}
+/** One subject's spend and work in the window. A person's cost is what turns they started cost, though their team paid; a team's is what its chats cost; issues an agent opened count under the owning team, not a person. */
+export interface UsageRow {
+  subject: BudgetScopeRef
+  costMicros: CostMicros
+  requests: number
+  /** Turns with at least one model request. */
+  turns: number
+  /** Chats with at least one model request in the window. */
+  chatsActive: number
+  chatsCreated: number
+  issuesCreated: number
+  /** Moves to done or canceled in the window. */
+  issuesClosed: number
+}
+export interface UsageSummaryParams {
+  from: string
+  /** Exclusive. At most 366 days after from. */
+  to: string
+  by: "organization" | "team" | "person"
+  /** With by=person: only turns of chats this team owns. */
+  teamId?: string
+  /** The next value of the previous page; absent for the first page. */
+  cursor?: string
+}
+export interface UsageSummaryResult {
+  from: string
+  to: string
+  /** Every request settled by this instant is counted; requests still in flight are not. */
+  asOfMs: number
+  /** The last UTC day checked against the provider's own usage report, or null. */
+  reconciledThrough: string | null
+  /** Provider-reported spend no ledger row explains, organization level only. */
+  unattributedMicros?: CostMicros
+  rows: UsageRow[]
+  total: UsageRow
+  /** Present when more rows follow: pass it as cursor to read them. Absent on the last page. */
+  next?: string
+}
 export const vmLifetimeSeconds = { minimum: 1, maximum: 4294967295 } as const
 export const maxIssueCountsProjects = 1024 as const
 export const subscriptionLimits = {
@@ -6373,7 +7127,7 @@ export const bounds = {
   maxAppTransferPartBytes: 32768,
   maxPlanSteps: 256,
   maxRequestFrameBytes: 65536,
-  maxReadyMethods: 218,
+  maxReadyMethods: 229,
   maxAuthCredentialCharacters: 16384,
   maxProductClientIdCharacters: 256,
   maxProductSurfaceInstanceCharacters: 256,
@@ -6607,6 +7361,7 @@ export const ProductMethod = {
   GroupList: "group.list",
   GroupMembers: "group.members",
   GroupCreate: "group.create",
+  PersonRename: "person.rename",
   GroupRename: "group.rename",
   GroupMove: "group.move",
   GroupDelete: "group.delete",
@@ -6813,6 +7568,16 @@ export const ProductMethod = {
   ShareList: "share.list",
   ShareReceived: "share.received",
   ShareCandidates: "share.candidates",
+  OrgKeys: "org.keys",
+  OrgAttestGateway: "org.attestGateway",
+  OrgAttestSession: "org.attestSession",
+  ShareOffer: "share.offer",
+  ShareOfferRevoke: "share.offerRevoke",
+  ShareOffers: "share.offers",
+  OrgLink: "org.link",
+  OrgUnlink: "org.unlink",
+  OrgLinkStatus: "org.linkStatus",
+  GuestRefresh: "guest.refresh",
 } as const
 export const ProductEvent = {
   SessionChallenge: "session.challenge",
@@ -6848,6 +7613,7 @@ export const productReadyMethods = [
   "group.list",
   "group.members",
   "group.create",
+  "person.rename",
   "group.rename",
   "group.move",
   "group.delete",
@@ -7054,6 +7820,16 @@ export const productReadyMethods = [
   "share.list",
   "share.received",
   "share.candidates",
+  "org.keys",
+  "org.attestGateway",
+  "org.attestSession",
+  "share.offer",
+  "share.offerRevoke",
+  "share.offers",
+  "org.link",
+  "org.unlink",
+  "org.linkStatus",
+  "guest.refresh",
 ] as const
 /** The grant each product method asks Cedar for, generated from protocol/product/manifest.json. null means another owner admits the method: the handshake or auth.session. Writing to a conversation — an answer, an upload, an app's calls — asks for conversation.write; reading its records or catalogue asks for conversation.read; running a configured server, or enrolling a device, asks for credential.manage. */
 export const productMethodGrants = {
@@ -7070,6 +7846,7 @@ export const productMethodGrants = {
   "group.list": "group.manage",
   "group.members": "group.manage",
   "group.create": "group.manage",
+  "person.rename": "person.manage",
   "group.rename": "group.manage",
   "group.move": "group.manage",
   "group.delete": "group.manage",
@@ -7276,4 +8053,14 @@ export const productMethodGrants = {
   "share.list": "conversation.write",
   "share.received": "conversation.write",
   "share.candidates": "conversation.write",
+  "org.keys": "conversation.write",
+  "org.attestGateway": "conversation.write",
+  "org.attestSession": "conversation.write",
+  "share.offer": "conversation.write",
+  "share.offerRevoke": "conversation.write",
+  "share.offers": "conversation.write",
+  "org.link": "credential.manage",
+  "org.unlink": "credential.manage",
+  "org.linkStatus": "conversation.write",
+  "guest.refresh": "conversation.write",
 } as const

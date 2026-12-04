@@ -17,7 +17,8 @@ model:
   config: tla/services/gateway/ModelEgress.cfg
   steps:
     StartTurn: "The leader starts a turn and fixes its payer in the turn record."
-    Adopt: "After a leader change the new leader adopts an interrupted turn."
+    Successor: "After a leader change the new leader resumes an interrupted turn as
+      a successor turn whose record inherits the predecessor's turn facts."
     EndTurn: "The turn ends and its token is revoked at the proxy."
     Acquire: "A new leader takes the lease at epoch 2."
     RefreshCache: "The proxy refreshes its cached epoch from the lease store."
@@ -30,9 +31,9 @@ model:
       reservation."
 modelCheck:
   checker: tlc-1.7.4
-  date: 2026-12-03T21:30:00.273Z
+  date: 2026-12-04T12:00:04.879Z
   config: tla/services/gateway/ModelEgress.cfg
-  modelDigest: 17041b4a1573409666c89e2e7b35177a04cd149e93270ef831fb3a714a450e1b
+  modelDigest: 5e430a9d40a9091b58a3418c4840e274982cb104a888ae4b556436a7b3f3f261
   states: 1842
   held:
     - TypeOK
@@ -117,8 +118,12 @@ stateDiagram-v2
   the proxy still forwards for the interrupted run's own process with its old
   token. That spend is charged to the same payer and gets its row, but "no
   request forwarded with a dead token" holds only outside that window.
-- **The payer must come from the turn record on adoption.** A new leader that
-  re-reads `model_use` when it adopts a turn changes who pays mid-turn.
+- **A successor turn inherits its predecessor's facts.** After a leader
+  change the interrupted turn is resumed as a successor turn (a new execution
+  and run; the new leader never re-mints for the old run). The successor's
+  record copies the predecessor's `HostTurnFacts`; admission never recomputes
+  them for a turn whose resumption names a predecessor. A successor that
+  re-reads `model_use` changes who pays mid-turn.
 - **Outbound key injection per sandbox is not this port.** Injection applies
   to every process in the sandbox, so a leftover process of Ben's turn is
   charged to the turn live now. It can only inject the proxy's address,
@@ -134,7 +139,7 @@ and auto-pick turns inherit the initiator of the turn that caused them.
 
 ## Bounded rule model
 
-The spec follows one chat: two people, two turns run one at a time, one leader change with adoption, the team key set or removed at any time, processes that outlive their turn until killed, a caller outside the sandbox holding any leaked token, and a proxy whose epoch cache lags. The provider effect log has one record per upstream request with the ghost truth of which run's process sent it and its real cost; the ledger is separate. This page checks the identity rules with one forward per behaviour: each is a property of one forward, reading only write-once facts, and an earlier forward can only block a later one. Ledger and budget rules have their own pages.
+The spec follows one chat: two people, two turns run one at a time, one leader change with a successor turn, the team key set or removed at any time, processes that outlive their turn until killed, a caller outside the sandbox holding any leaked token, and a proxy whose epoch cache lags. The provider effect log has one record per upstream request with the ghost truth of which run's process sent it and its real cost; the ledger is separate. This page checks the identity rules with one forward per behaviour: each is a property of one forward, reading only write-once facts, and an earlier forward can only block a later one. Ledger and budget rules have their own pages.
 
 A `scenario` variable is chosen at Init and never changes, so one page checks several scopes side by side. This page's scenarios:
 
@@ -144,6 +149,25 @@ The model's pages:
 
 - [Send a turn's model requests through the cell's egress proxy](model-egress.md) checks scenarios `identity` and holds `TypeOK`, `PayerFixedAtTurnStart`, `NoForeignToken`, `DeadTokenOnlyWhileCacheStale`.
 - [One ledger row per model request, spend within a stated bound](model-egress-budget.md) checks scenarios `ledger`, `excess`, `twopermits` and holds `TypeOK`, `OneRowPerReservedForward`, `BudgetBound`.
+
+## Adversary actions
+
+Each row is an action of the model that the design text gives an adversary
+or a fault, the defence that stops it, and the negative control that removes
+that defence and must break the named rule.
+`scripts/state-docs/adversary-actions.test.mjs` checks that each action and
+defence is in the model and that the control removes the defence.
+
+The budget's adversary actions are on [model-egress-budget.md](model-egress-budget.md).
+
+| Adversary action | Defence | Control | Breaks |
+| --- | --- | --- | --- |
+| `Forward`: a leaked token is presented from outside the sandbox | `WorkloadBound` | Accept a token from outside the sandbox (one epoch) | `NoForeignToken` |
+| `Forward`: a process of another person's turn in the same sandbox sends a request | `PerUserToken` | Inject the key per sandbox, not per turn user | `NoForeignToken` |
+| `ChangeProfile`: the team key is set or unset while a turn runs | `PayerFromToken` | Re-read model_use on every request | `PayerFixedAtTurnStart` |
+| `StartTurn`: a second person's turn starts in the same conversation and epoch | `TokenTurnBound` | Mint one token per conversation and epoch | `PayerFixedAtTurnStart` |
+| `Successor`: a leader change resumes the turn after the profile changed | `SuccessorInheritsFacts` | Recompute the payer for the successor turn after a leader change (one turn) | `PayerFixedAtTurnStart` |
+| `Acquire`: a new leader takes the lease while the old run's processes keep sending | `ProxyEpochFence` | Never check the token's epoch at the proxy (one turn) | `DeadTokenOnlyWhileCacheStale` |
 
 ## Negative controls and witnesses
 
@@ -161,7 +185,7 @@ cap. The narrowing is named in the probe.
 | `identity` | Inject the key per sandbox, not per turn user | `NoForeignToken` |
 | `identity` | Accept a token from outside the sandbox (one epoch) | `NoForeignToken` |
 | `identity` | Re-read model_use on every request | `PayerFixedAtTurnStart` |
-| `identity` | Re-read model_use when adopting a turn after a leader change (one turn) | `PayerFixedAtTurnStart` |
+| `identity` | Recompute the payer for the successor turn after a leader change (one turn) | `PayerFixedAtTurnStart` |
 | `identity` | Never check the token's epoch at the proxy (one turn) | `DeadTokenOnlyWhileCacheStale` |
 | `identity` | Finding: a dead-epoch token is forwarded while the cache is stale | `Witness` |
 | `identity` | Witness: a forward at epoch 2 | `Witness` |

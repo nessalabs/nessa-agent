@@ -28,6 +28,7 @@ diagramLinks:
   GitHubRelay: "github-webhooks"
   Peers: "gateway-peer-gateways"
   Sync: "sync"
+  Cells: "cells"
 ---
 
 # Nessa system
@@ -62,6 +63,7 @@ flowchart TB
     GitHubRelay[Optional hosted GitHub relay]
     Peers[Paired peer gateways]
     Sync[Sync engine and followers]
+    Cells[Hosted cells and routing]
     Host -->|mounts surfaces| Desktop
     Host -->|manages release gateway| Gateway
     Desktop -->|product commands| Client
@@ -79,6 +81,7 @@ flowchart TB
     Gateway -->|authorized peer record reads| Peers
     Gateway -->|record and catalogue pages| Sync
     GitHubRelay -->|opt-in retained events| Gateway
+    Cells -->|routes an organization's sockets| Gateway
 ```
 
 ## Opening Nessa and sending a message

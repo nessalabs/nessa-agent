@@ -312,6 +312,7 @@ async fn gateway_child() {
                 principal: PrincipalInputDto {
                     id: owner.clone(),
                     kind: PrincipalKindDto::Human,
+                    display_name: Some("Ada".to_owned()),
                 },
                 membership: MembershipInputDto {
                     id: uuid(),
@@ -389,6 +390,7 @@ async fn gateway_child() {
                 ResourceId::new(gateway.clone()).unwrap(),
             ),
             audience: AudienceId::new(gateway.clone()).unwrap(),
+            org_relay: None,
         },
     )
     .await

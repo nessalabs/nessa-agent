@@ -519,6 +519,7 @@ export interface OwnerPeople {
 /** A person who reaches an owner's work, as `owner.people` lists them. */
 export interface OwnerPerson {
   readonly principalId: string
+  readonly displayName?: string
   readonly you: boolean
 }
 
