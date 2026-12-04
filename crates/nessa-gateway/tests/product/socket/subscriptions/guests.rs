@@ -121,6 +121,42 @@ impl Org {
     }
 }
 
+struct GuestsAskTheRegistry {
+    registry: nessa_auth::adapters::local::LocalCredentialStore,
+    people: Arc<dyn nessa_auth::application::pairing::OwnerPhonePurposeSource>,
+}
+
+impl nessa_auth::application::pairing::OwnerPhonePurposeSource for GuestsAskTheRegistry {
+    fn owner_phone_purpose<'a>(
+        &'a self,
+        session: &'a AuthenticatedSession,
+        clock: &'a dyn Clock,
+    ) -> PortFuture<'a, Option<nessa_auth::application::pairing::OwnerPhonePurpose>> {
+        if crate::product::socket::is_guest(session) {
+            self.registry.owner_phone_purpose(session, clock)
+        } else {
+            self.people.owner_phone_purpose(session, clock)
+        }
+    }
+}
+
+struct RegistryOnly(Arc<dyn nessa_auth::application::ports::AccessReader>);
+
+impl nessa_auth::application::ports::AccessReader for RegistryOnly {
+    fn read<'a>(
+        &'a self,
+        credential: &'a nessa_auth::domain::CredentialId,
+    ) -> PortFuture<'a, nessa_auth::application::ports::AccessSnapshot> {
+        if credential
+            .as_str()
+            .starts_with(nessa_auth::application::session::GUEST_CREDENTIAL_PREFIX)
+        {
+            return Box::pin(async { Err(AccessError::InvalidCredential) });
+        }
+        self.0.read(credential)
+    }
+}
+
 struct Linked {
     fixture: SubscriptionFixture,
     state: ProductRouteState,
@@ -197,7 +233,20 @@ async fn linked() -> Linked {
         .await
         .unwrap();
     let journal = TempDir::new().unwrap();
-    let state = fixture.state.clone().with_guests(Arc::new(GuestRoutes {
+    let registry = journal.path().join("auth");
+    nessa_local_storage::create_directory(&registry).unwrap();
+    let mut registered = fixture.state.clone();
+    registered.owner_phone.purpose = Arc::new(GuestsAskTheRegistry {
+        registry: nessa_auth::adapters::local::LocalCredentialStore::open(
+            &registry,
+            "credentials.json",
+            Arc::new(nessa_auth::adapters::cedar::CedarPolicyEvaluator::new().unwrap()),
+        )
+        .unwrap(),
+        people: fixture.state.owner_phone.purpose.clone(),
+    });
+    registered.access = Arc::new(RegistryOnly(fixture.state.access.clone()));
+    let state = registered.with_guests(Arc::new(GuestRoutes {
         roster,
         this_gateway: org.gateway,
         organization,
@@ -245,6 +294,7 @@ struct Guest {
     output: tokio::sync::mpsc::UnboundedReceiver<Message>,
     socket: JoinHandle<()>,
     next: u64,
+    events: Vec<Value>,
 }
 
 impl Guest {
@@ -269,6 +319,7 @@ impl Guest {
             output,
             socket,
             next: 0,
+            events: Vec::new(),
         }
     }
 
@@ -295,6 +346,9 @@ impl Guest {
             let frame = self.frame().await?;
             if frame["type"] == "res" && frame["id"] == id.as_str() {
                 return Some(frame);
+            }
+            if frame["event"].is_string() {
+                self.events.push(frame);
             }
         }
     }
@@ -613,4 +667,42 @@ async fn a_second_socket_with_the_same_key_ends_the_first() {
     .unwrap();
     assert_eq!(replaced["code"], "replaced");
     assert_eq!(replaced["registryRevision"], 1);
+}
+
+#[tokio::test]
+async fn a_guest_is_not_sent_the_owners_waiting_reviews() {
+    let Linked {
+        fixture,
+        state,
+        org,
+        journal: _journal,
+    } = linked().await;
+    share_with_kai(&fixture, &fixture.id).await;
+    let (_rules, board) = super::open_rules();
+    board.waiting(&ReviewNotice {
+        conversation_id: fixture.id.to_string(),
+        execution_id: ExecutionId::new("turn").unwrap(),
+        permission_id: PermissionId::new("waiting").unwrap(),
+        tool: "Bash".into(),
+    });
+    let state = state.with_permission_rules(board);
+    let key = identity(43).device_key();
+    let now = state.clock.unix_milliseconds();
+    let mut guest = Guest::open(state, key);
+    let ready = guest.authenticate(&org.session(&key, now, 1)).await;
+    assert_eq!(ready["ok"], true, "{ready}");
+    let read = json!({"conversationId": fixture.id.to_string()});
+    for _ in 0..3 {
+        let answer = guest.call("conversation.read", read.clone()).await.unwrap();
+        assert_eq!(answer["ok"], true, "{answer}");
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    assert!(
+        guest
+            .events
+            .iter()
+            .all(|event| event["event"] != product_event::PERMISSION_REVIEW_WAITING),
+        "{:?}",
+        guest.events
+    );
 }

@@ -73,6 +73,10 @@ P keeps one durable record, in `conversations/audit/guest-sessions`, for each st
 
 The roster gives each held session its own credential, `guest:<key>.<slot>`, and every check of a socket's standing, expiry and refresh looks the session up by that credential. A second socket that proves the same key gets a new slot and a new credential, so the first socket finds nothing and ends, even though both proved the same key.
 
+## No registry entry
+
+A guest has no credential in P's registry, and the registry never issues a `guest:` credential, so it answers for one without looking: a guest is never the owner's phone. Paths that only a registry credential can use (waiting reviews, remembered rules, usage settings) are not offered to guests: the waiting-review publisher does not start for a guest socket, and the rest are outside the guest method set. The guest socket tests run against a registry that refuses guest credentials, as the real one does, so a guest path that still asks the registry fails there.
+
 ## One transition at a time
 
 Entering, refreshing and unlinking each run as one roster transition: the roster hands out one transition at a time, and holding, refreshing and releasing everyone take it as an argument. Inside it, P checks the link and the held statement, commits the journal record, then publishes to the roster, so nothing can change in between: an unlink cannot land between an entry's link check and its hold, and two refreshes cannot both be journaled when only one is kept. Guests on one personal gateway are few and enter every few minutes, so one at a time costs nothing that matters.

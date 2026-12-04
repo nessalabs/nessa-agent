@@ -1171,16 +1171,21 @@ async fn serve_authenticated<S>(
     // A waiting review is a snapshot on the ordinary lane. Abort this before
     // the lane's sender is dropped: the task holds one, and the writer
     // finishes only when every sender is gone.
-    let mut notice_task = state.conversation.permission_rules.clone().map(|board| {
-        tokio::spawn(forward_review_notices(
-            board,
-            ordinary_send.clone(),
-            Arc::clone(&ordinary_slots),
-            state.clone(),
-            session.clone(),
-            authority_updates,
-        ))
-    });
+    let mut notice_task = state
+        .conversation
+        .permission_rules
+        .clone()
+        .filter(|_| !is_guest(&session))
+        .map(|board| {
+            tokio::spawn(forward_review_notices(
+                board,
+                ordinary_send.clone(),
+                Arc::clone(&ordinary_slots),
+                state.clone(),
+                session.clone(),
+                authority_updates,
+            ))
+        });
     // This connection's place for its window (`workspace.publish`), withdrawn
     // when the socket goes and this is dropped.
     let (window, window_commands) = match state.conversation.service.as_ref() {
