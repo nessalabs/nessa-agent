@@ -65,13 +65,20 @@ export const probes = [
   },
   {
     document: "auth-hosted-token-holder",
-    name: "Witness: two refreshes and a cancelled attempt all happen",
+    name: "A code exchange holds its tokens after a sign-out or a newer sign-in replaced them",
+    expectedRules: ["SignOutSticks"],
+    mutate: (spec) =>
+      scoped(spec, "\nExchangeFenced == TRUE", "\nExchangeFenced == FALSE", refreshOnly),
+  },
+  {
+    document: "auth-hosted-token-holder",
+    name: "Witness: refreshes, a cancelled attempt and a replaced code exchange all happen",
     expectedRules: ["Witness"],
     mutate: (spec) =>
       replaceOnce(
         spec,
         "\nWitness == TRUE",
-        "\nWitness == ~(store = 3 /\\ out = FALSE /\\ cancelled # {} /\\ added # {})",
+        '\nWitness == ~(store = 3 /\\ out = FALSE /\\ cancelled # {} /\\ late = "done" /\\ lateTok # 3)',
       ),
   },
 ]

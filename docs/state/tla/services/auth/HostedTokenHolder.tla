@@ -8,6 +8,8 @@
 \*      or sign in again meanwhile.
 \*   2. A desktop sign-in attempt: it awaits the provider's code exchange and
 \*      then adds the gateway. The person may cancel while it waits.
+\*   3. A code exchange: the client trades a sign-in's code for tokens and
+\*      then holds them. The person may sign out or sign in again meanwhile.
 \*
 \* Owners (one per fact):
 \*   store        the token file for the gateway: the refresh token it holds
@@ -28,6 +30,11 @@
 \*                the desktop: how many attempts began, the one still current
 \*                (0 = none: cancelled or finished), the attempts whose code
 \*                exchange is out, and the attempts that added a gateway.
+\*   late, lateTok
+\*                one code exchange that is out while other things happen:
+\*                "out" while nothing has replaced the tokens since it began,
+\*                "stale" once a sign-in or sign-out has, then "done"; and the
+\*                refresh token the provider gave it.
 \*   Ghost: out (the person's last word was "sign out"); cancelled (attempts
 \*   the person cancelled).
 EXTENDS Integers, FiniteSets
@@ -47,11 +54,14 @@ CompareOnWrite == FALSE \* a write lands only over what its writer read
 AttemptChecked == TRUE  \* every await in an attempt checks it is still current
 ForgetOnlyDeadGrant == TRUE \* only the provider's "this grant is dead" forgets the sign-in
 EntryFenced == TRUE     \* a connection reads the tokens only while its gateway entry is current
+ExchangeFenced == TRUE  \* a code exchange holds its tokens only if nothing replaced them since it began
 
 VARIABLES store, holder, valid, next, pc, seen, got, starts,
-          attempt, current, waiting, added, out, cancelled, entry, bound
+          attempt, current, waiting, added, out, cancelled, entry, bound,
+          late, lateTok
 vars == <<store, holder, valid, next, pc, seen, got, starts,
-          attempt, current, waiting, added, out, cancelled, entry, bound>>
+          attempt, current, waiting, added, out, cancelled, entry, bound,
+          late, lateTok>>
 
 Witness == TRUE         \* replaced by a reachability claim in controls
 ControlScope == TRUE    \* narrows a control's state space
@@ -73,6 +83,8 @@ Init ==
   /\ cancelled = {}
   /\ entry = 1
   /\ bound = [p \in Procs |-> 1]
+  /\ late = "none"
+  /\ lateTok = 0
 
 Free(who) == holder = "none" \/ holder = who
 
@@ -86,7 +98,7 @@ Read(p) ==
   /\ seen' = [seen EXCEPT ![p] = store]
   /\ pc' = [pc EXCEPT ![p] = "read"]
   /\ starts' = [starts EXCEPT ![p] = @ + 1]
-  /\ UNCHANGED <<store, valid, next, got, attempt, current, waiting, added, out, cancelled, entry, bound>>
+  /\ UNCHANGED <<store, valid, next, got, attempt, current, waiting, added, out, cancelled, entry, bound, late, lateTok>>
 
 Exchange(p) ==
   /\ pc[p] = "read"
@@ -96,9 +108,9 @@ Exchange(p) ==
             /\ got' = [got EXCEPT ![p] = next]
             /\ next' = next + 1
        ELSE /\ got' = [got EXCEPT ![p] = -1]
-            /\ UNCHANGED <<valid, next, entry, bound>>
+            /\ UNCHANGED <<valid, next, entry, bound, late, lateTok>>
   /\ pc' = [pc EXCEPT ![p] = "answered"]
-  /\ UNCHANGED <<store, holder, seen, starts, attempt, current, waiting, added, out, cancelled, entry, bound>>
+  /\ UNCHANGED <<store, holder, seen, starts, attempt, current, waiting, added, out, cancelled, entry, bound, late, lateTok>>
 
 Busy(p) ==
   /\ p = "a"
@@ -106,7 +118,7 @@ Busy(p) ==
   /\ store' = IF ForgetOnlyDeadGrant THEN store ELSE 0
   /\ holder' = IF holder = p THEN "none" ELSE holder
   /\ pc' = [pc EXCEPT ![p] = "idle"]
-  /\ UNCHANGED <<valid, next, seen, got, starts, attempt, current, waiting, added, out, cancelled, entry, bound>>
+  /\ UNCHANGED <<valid, next, seen, got, starts, attempt, current, waiting, added, out, cancelled, entry, bound, late, lateTok>>
 
 Write(p) ==
   /\ pc[p] = "answered"
@@ -115,7 +127,7 @@ Write(p) ==
               ELSE IF got[p] = -1 THEN 0 ELSE got[p]
   /\ holder' = IF holder = p THEN "none" ELSE holder
   /\ pc' = [pc EXCEPT ![p] = "idle"]
-  /\ UNCHANGED <<valid, next, seen, got, starts, attempt, current, waiting, added, out, cancelled, entry, bound>>
+  /\ UNCHANGED <<valid, next, seen, got, starts, attempt, current, waiting, added, out, cancelled, entry, bound, late, lateTok>>
 
 SignIn ==
   /\ next <= MaxTokens
@@ -125,14 +137,16 @@ SignIn ==
   /\ next' = next + 1
   /\ out' = FALSE
   /\ entry' = entry + 1
-  /\ UNCHANGED <<holder, pc, seen, got, starts, attempt, current, waiting, added, cancelled, bound>>
+  /\ late' = IF late = "out" THEN "stale" ELSE late
+  /\ UNCHANGED <<holder, pc, seen, got, starts, attempt, current, waiting, added, cancelled, bound, lateTok>>
 
 SignOut ==
   /\ ~out
   /\ ~PersonHolds \/ holder = "none"
   /\ store' = 0
   /\ out' = TRUE
-  /\ UNCHANGED <<holder, valid, next, pc, seen, got, starts, attempt, current, waiting, added, cancelled, entry, bound>>
+  /\ late' = IF late = "out" THEN "stale" ELSE late
+  /\ UNCHANGED <<holder, valid, next, pc, seen, got, starts, attempt, current, waiting, added, cancelled, entry, bound, lateTok>>
 
 Rebind(p) ==
   /\ p = "a"
@@ -140,31 +154,50 @@ Rebind(p) ==
   /\ bound[p] # entry
   /\ bound' = [bound EXCEPT ![p] = entry]
   /\ UNCHANGED <<store, holder, valid, next, pc, seen, got, starts,
-                 attempt, current, waiting, added, out, cancelled, entry>>
+                 attempt, current, waiting, added, out, cancelled, entry, late, lateTok>>
+
+ExchangeStart ==
+  /\ late = "none"
+  /\ next <= MaxTokens
+  /\ valid' = valid \cup {next}
+  /\ lateTok' = next
+  /\ next' = next + 1
+  /\ late' = "out"
+  /\ UNCHANGED <<store, holder, pc, seen, got, starts, attempt, current, waiting, added, out, cancelled, entry, bound>>
+
+ExchangeHold ==
+  /\ late \in {"out", "stale"}
+  /\ ~PersonHolds \/ holder = "none"
+  /\ IF ExchangeFenced /\ late = "stale"
+       THEN UNCHANGED <<store, out>>
+       ELSE /\ store' = lateTok
+            /\ out' = IF late = "out" THEN FALSE ELSE out
+  /\ late' = "done"
+  /\ UNCHANGED <<holder, valid, next, pc, seen, got, starts, attempt, current, waiting, added, cancelled, entry, bound, lateTok>>
 
 Begin ==
   /\ attempt < MaxAttempts
   /\ attempt' = attempt + 1
   /\ current' = attempt + 1
   /\ waiting' = waiting \cup {attempt + 1}
-  /\ UNCHANGED <<store, holder, valid, next, pc, seen, got, starts, added, out, cancelled, entry, bound>>
+  /\ UNCHANGED <<store, holder, valid, next, pc, seen, got, starts, added, out, cancelled, entry, bound, late, lateTok>>
 
 Cancel ==
   /\ current # 0
   /\ cancelled' = cancelled \cup {current}
   /\ current' = 0
-  /\ UNCHANGED <<store, holder, valid, next, pc, seen, got, starts, attempt, waiting, added, out, entry, bound>>
+  /\ UNCHANGED <<store, holder, valid, next, pc, seen, got, starts, attempt, waiting, added, out, entry, bound, late, lateTok>>
 
 Exchanged(w) ==
   /\ w \in waiting
   /\ added' = IF AttemptChecked /\ w # current THEN added ELSE added \cup {w}
   /\ current' = IF current = w THEN 0 ELSE current
   /\ waiting' = waiting \ {w}
-  /\ UNCHANGED <<store, holder, valid, next, pc, seen, got, starts, attempt, out, cancelled, entry, bound>>
+  /\ UNCHANGED <<store, holder, valid, next, pc, seen, got, starts, attempt, out, cancelled, entry, bound, late, lateTok>>
 
 Next ==
   \/ \E p \in Procs : Read(p) \/ Exchange(p) \/ Busy(p) \/ Write(p) \/ Rebind(p)
-  \/ SignIn \/ SignOut
+  \/ SignIn \/ SignOut \/ ExchangeStart \/ ExchangeHold
   \/ Begin \/ Cancel \/ \E w \in 1..MaxAttempts : Exchanged(w)
 
 Spec == Init /\ [][Next]_vars
@@ -183,6 +216,8 @@ TypeOK ==
   /\ added \subseteq 1..MaxAttempts
   /\ entry \in 1..MaxTokens
   /\ bound \in [Procs -> 1..MaxTokens]
+  /\ late \in {"none", "out", "stale", "done"}
+  /\ lateTok \in 0..MaxTokens
 
 \* A sign-out stays: no refresh that was out writes tokens back.
 SignOutSticks == out => store = 0

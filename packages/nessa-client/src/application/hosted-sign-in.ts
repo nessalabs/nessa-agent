@@ -67,6 +67,10 @@ function holding<T>(key: string, work: () => Promise<T>): Promise<T> {
   return turn
 }
 
+const generations = new Map<string, number>()
+const generationOf = (key: string) => generations.get(key) ?? 0
+const replaced = (key: string) => generations.set(key, generationOf(key) + 1)
+
 /** Keeps tokens for this process only. */
 export class MemoryHostedTokenStore implements HostedTokenStore {
   private readonly held = new Map<string, HostedTokens>()
@@ -88,7 +92,8 @@ export class HostedSignInError extends Error {
       | "provider_mismatch"
       | "state_mismatch"
       | "refused"
-      | "signed_out",
+      | "signed_out"
+      | "superseded",
     message: string,
   ) {
     super(message)
@@ -362,13 +367,22 @@ export class HostedSignIn {
           back.searchParams.get("error") ??
           "the provider did not sign you in",
       )
+    const began = generationOf(this.key)
     const tokens = await this.exchange({
       grant_type: "authorization_code",
       code,
       redirect_uri: request.redirectUri,
       code_verifier: request.verifier,
     })
-    await this.hold(tokens)
+    await holding(this.key, async () => {
+      if (generationOf(this.key) !== began)
+        throw new HostedSignInError(
+          "superseded",
+          "a sign-out or a newer sign-in replaced this sign-in",
+        )
+      replaced(this.key)
+      await this.store.save(this.key, tokens)
+    })
     return tokens
   }
 
@@ -432,12 +446,18 @@ export class HostedSignIn {
 
   /** Hold `tokens` for this gateway (a host that ran the code exchange itself). */
   async hold(tokens: HostedTokens): Promise<void> {
-    await holding(this.key, () => this.store.save(this.key, tokens))
+    await holding(this.key, () => {
+      replaced(this.key)
+      return this.store.save(this.key, tokens)
+    })
   }
 
   /** Forget this gateway's tokens, once any refresh that is out has finished. */
   async signOut(): Promise<void> {
-    await holding(this.key, () => this.store.save(this.key, undefined))
+    await holding(this.key, () => {
+      replaced(this.key)
+      return this.store.save(this.key, undefined)
+    })
   }
 
   /** Trade the refresh token for new tokens now. */

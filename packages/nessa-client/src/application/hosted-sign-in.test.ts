@@ -25,6 +25,7 @@ function provider(
     discovery?: number
     presented?: "id_token" | "access_token"
     gate?: Promise<void>
+    codeGate?: Promise<void>
     refreshAnswer?: { status: number; body?: unknown; raw?: string }
   } = {},
 ) {
@@ -61,6 +62,7 @@ function provider(
     if (url === `${ISSUER}/token`) {
       const form = new URLSearchParams(String(init?.body))
       if (form.get("grant_type") === "refresh_token") await options.gate
+      if (form.get("grant_type") === "authorization_code") await options.codeGate
       if (form.get("grant_type") === "refresh_token" && options.refusesRefresh)
         return json(400, { error: "invalid_grant" })
       if (form.get("grant_type") === "refresh_token" && options.refreshAnswer)
@@ -252,6 +254,32 @@ describe("hosted sign-in", () => {
     await refreshed
     await signedOut
     expect(await signIn.tokens()).toBeUndefined()
+  })
+
+  it("never holds a code exchange's answer after a sign-out or a newer sign-in replaced it", async () => {
+    for (const replace of ["sign-out", "newer sign-in"] as const) {
+      let release = () => {}
+      const codeGate = new Promise<void>((done) => {
+        release = done
+      })
+      const { fetcher } = provider({ codeGate })
+      const signIn = (await HostedSignIn.forGateway(GATEWAY, { fetch: fetcher, now }))!
+      const pending = await signIn.begin("http://127.0.0.1:9999/callback")
+      const state = new URL(pending.url).searchParams.get("state")!
+      const late = pending.complete(
+        `http://127.0.0.1:9999/callback?code=c&state=${state}`,
+      )
+      await new Promise((done) => setTimeout(done, 0))
+      const newer = { token: jwt(900), refreshToken: "refresh_newer", expiresAt: 900 }
+      if (replace === "sign-out") await signIn.signOut()
+      else await signIn.hold(newer)
+      release()
+      await expect(late, replace).rejects.toMatchObject({ code: "superseded" })
+      expect(await signIn.tokens(), replace).toEqual(
+        replace === "sign-out" ? undefined : newer,
+      )
+      await signIn.signOut()
+    }
   })
 
   it("keeps a session fresh: refresh at the provider, then session.refresh", async () => {
