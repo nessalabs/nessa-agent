@@ -1,6 +1,7 @@
 //! Concrete identity and access adapters selected by application composition.
 
 pub mod cedar;
+pub mod guest_roster;
 pub mod local;
 pub mod org_statement;
 

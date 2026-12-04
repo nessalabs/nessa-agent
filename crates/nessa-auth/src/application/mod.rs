@@ -44,6 +44,7 @@ pub mod credential_registry;
 pub mod dto;
 pub mod group_admin;
 mod mapping;
+pub mod org_link;
 pub mod org_offers;
 pub mod org_relay;
 pub mod origin;

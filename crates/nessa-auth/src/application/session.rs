@@ -2,10 +2,12 @@
 //! original issuance permits entry. Callers still authorize each operation against
 //! fresh state and own invalidation/expiry handling for open connections.
 mod app;
+mod guest;
 pub use app::{
     AdmitAppCall, AdmitAppUsage, AppCallAsk, AppUsage, AuthenticateAppSession,
     ReadCurrentAppSession, ScopedAppSession,
 };
+pub use guest::{EnterGuestSession, GuestRefusal, GuestSession, GUEST_CREDENTIAL_PREFIX};
 
 use super::ports::{
     AccessError, AccessReader, AccessSnapshot, Clock, CredentialEvidence, CredentialVerifier,
