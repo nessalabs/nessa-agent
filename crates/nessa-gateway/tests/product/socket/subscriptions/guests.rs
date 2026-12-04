@@ -18,7 +18,7 @@ use nessa_auth::application::ports::CredentialEvidence;
 use nessa_auth::domain::AudienceId;
 use nessa_auth::application::ports::Clock;
 use crate::conversation::infrastructure::{
-    CedarConversationAccessPolicy, LocalChannelStore, LocalShareRows,
+    CedarConversationAccessPolicy, DurableGuestSessionAudit, LocalChannelStore, LocalShareRows,
 };
 use zeroize::Zeroizing;
 
@@ -125,6 +125,20 @@ struct Linked {
     fixture: SubscriptionFixture,
     state: ProductRouteState,
     org: Org,
+    journal: TempDir,
+}
+
+fn journaled(journal: &TempDir) -> Vec<Value> {
+    let mut kept: Vec<Value> = std::fs::read_dir(journal.path().join("guest-sessions"))
+        .unwrap()
+        .filter_map(|entry| {
+            let path = entry.unwrap().path();
+            (path.extension()? == "json")
+                .then(|| serde_json::from_slice(&std::fs::read(path).unwrap()).unwrap())
+        })
+        .collect();
+    kept.sort_by_key(|value| value["recordId"].as_str().unwrap().to_owned());
+    kept
 }
 
 async fn linked() -> Linked {
@@ -182,16 +196,22 @@ async fn linked() -> Linked {
         .link_org(link, &PrincipalId::new("principal").unwrap(), now)
         .await
         .unwrap();
+    let journal = TempDir::new().unwrap();
     let state = fixture.state.clone().with_guests(Arc::new(GuestRoutes {
         roster,
         this_gateway: org.gateway,
         organization,
         calls: Arc::new(nessa_auth::adapters::cedar::guest_call::CedarGuestCallPolicy::new().unwrap()),
+        audit: Arc::new(
+            DurableGuestSessionAudit::new(journal.path().join("guest-sessions"), fixture.state.clock.clone())
+                .unwrap(),
+        ),
     }));
     Linked {
         fixture,
         state,
         org,
+        journal,
     }
 }
 
@@ -299,6 +319,7 @@ async fn a_guest_reads_what_was_shared_with_its_org_principal_and_nothing_else()
         fixture,
         state,
         org,
+        journal: _journal,
     } = linked().await;
     let unshared = fixture.create().await;
     share_with_kai(&fixture, &fixture.id).await;
@@ -383,6 +404,7 @@ async fn a_statement_for_another_key_or_an_unlinked_gateway_opens_nothing() {
         fixture,
         state,
         org,
+        journal: _journal,
     } = linked().await;
     let key = identity(43).device_key();
     let now = state.clock.unix_milliseconds();
@@ -405,6 +427,7 @@ async fn unlinking_ends_a_live_guest_session() {
         fixture,
         state,
         org,
+        journal: _journal,
     } = linked().await;
     *fixture.authority.snapshot.lock().unwrap() = super::super::route_fixture::snapshot_with(
         MembershipRole::Admin,
@@ -442,6 +465,7 @@ async fn a_refreshed_guest_session_outlives_its_first_statement() {
         fixture,
         state,
         org,
+        journal: _journal,
     } = linked().await;
     share_with_kai(&fixture, &fixture.id).await;
     let key = identity(43).device_key();
@@ -477,4 +501,63 @@ async fn a_refreshed_guest_session_outlives_its_first_statement() {
         read.as_ref().is_some_and(|frame| frame["ok"] == true),
         "{read:?}"
     );
+}
+
+#[tokio::test]
+async fn a_guest_sessions_entry_refresh_and_end_are_journaled() {
+    let Linked {
+        fixture,
+        state,
+        org,
+        journal,
+    } = linked().await;
+    share_with_kai(&fixture, &fixture.id).await;
+    let key = identity(43).device_key();
+    let now = state.clock.unix_milliseconds();
+    let mut stranger = Guest::open(state.clone(), identity(45).device_key());
+    let refused = stranger.authenticate(&org.session(&key, now, 1)).await;
+    assert_eq!(refused["ok"], false, "{refused}");
+    let mut guest = Guest::open(state.clone(), key);
+    let ready = guest.authenticate(&org.session(&key, now, 1)).await;
+    assert_eq!(ready["ok"], true, "{ready}");
+    let refreshed = guest
+        .call(
+            "guest.refresh",
+            json!({"statement": org.session(&key, now + 1, 2)}),
+        )
+        .await
+        .unwrap();
+    assert_eq!(refreshed["ok"], true, "{refreshed}");
+    drop(guest.input);
+    timeout(EXPECTED, guest.socket).await.unwrap().unwrap();
+    let kept = timeout(EXPECTED, async {
+        loop {
+            let kept = journaled(&journal);
+            if kept.len() == 4 {
+                return kept;
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    })
+    .await
+    .unwrap();
+    let mut events: Vec<(&str, u64)> = kept
+        .iter()
+        .map(|record| {
+            (
+                record["event"].as_str().unwrap(),
+                record["registryRevision"].as_u64().unwrap(),
+            )
+        })
+        .collect();
+    events.sort();
+    assert_eq!(
+        events,
+        [("ended", 2), ("entered", 1), ("refreshed", 2), ("refused", 1)]
+    );
+    assert!(kept
+        .iter()
+        .all(|record| record["personId"] == "kai" && record["guestKey"] == key.hex()));
+    let refused = kept.iter().find(|record| record["event"] == "refused").unwrap();
+    assert_eq!(refused["code"], "statement_other_key");
 }

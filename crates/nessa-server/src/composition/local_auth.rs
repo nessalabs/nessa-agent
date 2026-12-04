@@ -450,14 +450,25 @@ pub(super) async fn product_state(
         nessa_auth::adapters::cedar::guest_call::CedarGuestCallPolicy::new()
             .map_err(|_| RunError::Agent("the guest call policy did not load".into()))?,
     );
-    let guest_routes = native.as_ref().map(|(prepared, _, _)| {
-        Arc::new(nessa_gateway::product::GuestRoutes {
-            roster: guest_roster.clone(),
-            this_gateway: prepared.gateway_key(),
-            organization: organization.clone(),
-            calls: guest_calls.clone(),
+    let guest_routes = native
+        .as_ref()
+        .map(|(prepared, _, _)| -> Result<_, RunError> {
+            let audit = crate::conversation::infrastructure::DurableGuestSessionAudit::new(
+                conversation_root(namespace)
+                    .join("audit")
+                    .join("guest-sessions"),
+                Arc::new(SystemClock),
+            )
+            .map_err(|error| RunError::Agent(error.to_string()))?;
+            Ok(Arc::new(nessa_gateway::product::GuestRoutes {
+                roster: guest_roster.clone(),
+                this_gateway: prepared.gateway_key(),
+                organization: organization.clone(),
+                calls: guest_calls.clone(),
+                audit: Arc::new(audit),
+            }))
         })
-    });
+        .transpose()?;
     // The web tunnel rides the native listener. With none to run, a
     // provider program an earlier run left running is ended.
     #[cfg(unix)]

@@ -9,6 +9,7 @@ use crate::domain::{
 };
 use std::{
     future::Future,
+    sync::Mutex,
     task::{Context, Poll, Waker},
 };
 
@@ -72,7 +73,45 @@ fn statement(issued: u64, revision: u64) -> VerifiedStatement {
     )
 }
 
+#[derive(Default)]
+struct Journal {
+    records: Mutex<Vec<GuestSessionRecord>>,
+    broken: bool,
+}
+impl GuestSessionAudit for Journal {
+    fn record(&self, record: GuestSessionRecord) -> PortFuture<'_, ()> {
+        let result = if self.broken {
+            Err(AccessError::Unavailable)
+        } else {
+            self.records.lock().unwrap().push(record);
+            Ok(())
+        };
+        Box::pin(async move { result })
+    }
+}
+
+impl Journal {
+    fn events(&self) -> Vec<GuestSessionEvent> {
+        self.records
+            .lock()
+            .unwrap()
+            .iter()
+            .map(|record| record.event)
+            .collect()
+    }
+}
+
 fn enter(
+    links: &Linked,
+    statement: &VerifiedStatement,
+    proved: u8,
+    held: Option<&GuestSession>,
+) -> Result<GuestSession, GuestRefusal> {
+    enter_into(&Journal::default(), links, statement, proved, held)
+}
+
+fn enter_into(
+    journal: &Journal,
     links: &Linked,
     statement: &VerifiedStatement,
     proved: u8,
@@ -85,6 +124,7 @@ fn enter(
             this_gateway: &key(9),
             organization: &OrganizationId::new("personal").unwrap(),
             audience: &AudienceId::new("gateway-p").unwrap(),
+            audit: journal,
         }
         .execute(statement, &key(proved), held),
     )
@@ -124,4 +164,69 @@ fn a_refresh_must_be_newer_and_for_the_same_key() {
         Err(GuestRefusal::Statement(StatementRefusal::OtherKey))
     );
     assert!(enter(&acme(), &statement(NOW, 4), 5, Some(&held)).is_ok());
+}
+
+fn foreign(issued: u64) -> VerifiedStatement {
+    VerifiedStatement::signature_checked(
+        OrgStatement::new(
+            OrganizationId::new("acme").unwrap(),
+            key(2),
+            issued,
+            issued + 60_000,
+            StatementBody::GuestSession {
+                person: PrincipalId::new("kai").unwrap(),
+                guest_key: key(5),
+                gateway_key: key(9),
+                groups: vec![],
+                registry_revision: 3,
+            },
+        )
+        .unwrap(),
+        String::new(),
+    )
+}
+
+#[test]
+fn entry_refresh_and_signed_refusals_are_journaled_before_they_are_answered() {
+    let journal = Journal::default();
+    let held = enter_into(&journal, &acme(), &statement(NOW, 3), 5, None).unwrap();
+    enter_into(&journal, &acme(), &statement(NOW, 4), 5, Some(&held)).unwrap();
+    assert_eq!(
+        enter_into(&journal, &acme(), &statement(NOW, 4), 6, None),
+        Err(GuestRefusal::Statement(StatementRefusal::OtherKey))
+    );
+    assert_eq!(
+        journal.events(),
+        [
+            GuestSessionEvent::Entered,
+            GuestSessionEvent::Refreshed,
+            GuestSessionEvent::Refused(StatementRefusal::OtherKey),
+        ]
+    );
+    let refused = journal.records.lock().unwrap()[2].clone();
+    assert_eq!(refused.person.as_str(), "kai");
+    assert_eq!(refused.guest_key, key(5));
+    assert_eq!(refused.registry_revision, 4);
+}
+
+#[test]
+fn a_statement_the_linked_org_did_not_sign_is_refused_without_a_record() {
+    let journal = Journal::default();
+    assert_eq!(
+        enter_into(&journal, &acme(), &foreign(NOW), 5, None),
+        Err(GuestRefusal::Statement(StatementRefusal::UnknownSigner))
+    );
+    assert!(journal.events().is_empty());
+}
+
+#[test]
+fn no_session_opens_when_its_record_cannot_be_kept() {
+    let journal = Journal {
+        broken: true,
+        ..Journal::default()
+    };
+    assert_eq!(
+        enter_into(&journal, &acme(), &statement(NOW, 3), 5, None),
+        Err(GuestRefusal::Unavailable)
+    );
 }

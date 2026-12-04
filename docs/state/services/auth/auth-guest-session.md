@@ -65,6 +65,10 @@ stateDiagram-v2
 
 P accepts a statement only when O's key signed it (one of the org link's keys), it names the key this session's handshake proved, it names P's own key and the `guest-session` kind, it has not expired, and it is newer than the one held (registry revision, then signing time). The session then reaches as `org:<org>/<person>`, a member of the organization while the statement says so, with the statement's teams as its parents. Cedar's `guest.share_only` refuses every guest ask no share admits.
 
+## Journal
+
+P keeps one durable record, in `conversations/audit/guest-sessions`, for each step that changes who can reach the owner's chats: a session entered, refreshed or ended, and a statement O signed that P refused (another key or gateway, too early, expired, older). Entering and refreshing write the record before the step takes effect, so a session whose record cannot be kept does not open. The end is written when the socket that held the session closes, with the last statement it held. A statement O did not sign leaves no record: anyone can present one, and a log line is enough. Each guest call is not recorded; what a guest reads through a share is the share's own use record.
+
 ## Rules
 
 - `ReachBounded`: a guest reads only as the rule allows: Kai, through a share naming Kai or a team Kai is in, allowing a lag of at most one statement's life after Kai leaves the organization or the team.

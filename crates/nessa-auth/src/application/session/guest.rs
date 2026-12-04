@@ -2,11 +2,12 @@ use super::AuthenticatedSession;
 use crate::{
     application::{
         org_link::OrgLinks,
-        ports::{AccessError, Clock},
+        ports::{AccessError, Clock, PortFuture},
     },
     domain::{
         org_statement::{
-            accept_guest_session, GuestSessionFacts, StatementRefusal, VerifiedStatement,
+            accept_guest_session, GuestSessionFacts, StatementBody, StatementRefusal,
+            VerifiedStatement,
         },
         pairing::DeviceKey,
         AudienceId, AuthContext, CredentialId, MembershipId, OrganizationId, PrincipalId,
@@ -63,6 +64,7 @@ pub struct EnterGuestSession<'a> {
     pub this_gateway: &'a DeviceKey,
     pub organization: &'a OrganizationId,
     pub audience: &'a AudienceId,
+    pub audit: &'a dyn GuestSessionAudit,
 }
 
 impl EnterGuestSession<'_> {
@@ -76,15 +78,22 @@ impl EnterGuestSession<'_> {
         if held.is_some_and(|held| held.guest_key != *proved_key) {
             return Err(GuestRefusal::Statement(StatementRefusal::OtherKey));
         }
-        let facts = accept_guest_session(
+        let facts = match accept_guest_session(
             statement,
             &link.trust(),
             self.this_gateway,
             proved_key,
             held.map(GuestSession::facts),
             self.clock.unix_milliseconds(),
-        )
-        .map_err(GuestRefusal::Statement)?;
+        ) {
+            Ok(facts) => facts,
+            Err(refusal) => {
+                if let Some(record) = refused(statement, &link, refusal) {
+                    self.audit.record(record).await?;
+                }
+                return Err(GuestRefusal::Statement(refusal));
+            }
+        };
         let principal = facts
             .principal()
             .and_then(|id| PrincipalId::new(id).ok())
@@ -97,7 +106,7 @@ impl EnterGuestSession<'_> {
                 .map_err(|_| GuestRefusal::Unavailable)?,
             self.audience.clone(),
         );
-        Ok(GuestSession {
+        let session = GuestSession {
             identity: AuthenticatedSession {
                 context,
                 expires_at: Some(facts.until_ms() / 1000),
@@ -105,8 +114,44 @@ impl EnterGuestSession<'_> {
             },
             facts,
             guest_key: *proved_key,
-        })
+        };
+        let event = if held.is_some() {
+            GuestSessionEvent::Refreshed
+        } else {
+            GuestSessionEvent::Entered
+        };
+        self.audit
+            .record(GuestSessionRecord::of(event, &session))
+            .await?;
+        Ok(session)
     }
+}
+
+fn refused(
+    statement: &VerifiedStatement,
+    link: &crate::application::org_link::OrgLink,
+    refusal: StatementRefusal,
+) -> Option<GuestSessionRecord> {
+    let statement = statement.statement();
+    let StatementBody::GuestSession {
+        person,
+        guest_key,
+        registry_revision,
+        ..
+    } = statement.body()
+    else {
+        return None;
+    };
+    statement
+        .signed_for(&link.trust())
+        .then(|| GuestSessionRecord {
+            event: GuestSessionEvent::Refused(refusal),
+            organization: statement.organization().clone(),
+            person: person.clone(),
+            guest_key: *guest_key,
+            registry_revision: *registry_revision,
+            until_ms: statement.until_ms(),
+        })
 }
 
 #[cfg(test)]
@@ -121,4 +166,51 @@ pub struct GuestCallFacts<'a> {
 
 pub trait GuestCallPolicy: Send + Sync {
     fn admits(&self, facts: &GuestCallFacts<'_>) -> Result<bool, AccessError>;
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum GuestSessionEvent {
+    Entered,
+    Refreshed,
+    Ended,
+    Refused(StatementRefusal),
+}
+
+impl GuestSessionEvent {
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Entered => "entered",
+            Self::Refreshed => "refreshed",
+            Self::Ended => "ended",
+            Self::Refused(_) => "refused",
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct GuestSessionRecord {
+    pub event: GuestSessionEvent,
+    pub organization: OrganizationId,
+    pub person: PrincipalId,
+    pub guest_key: DeviceKey,
+    pub registry_revision: u64,
+    pub until_ms: u64,
+}
+
+impl GuestSessionRecord {
+    pub fn of(event: GuestSessionEvent, session: &GuestSession) -> Self {
+        let facts = session.facts();
+        Self {
+            event,
+            organization: facts.organization().clone(),
+            person: facts.person().clone(),
+            guest_key: session.guest_key,
+            registry_revision: facts.registry_revision(),
+            until_ms: facts.until_ms(),
+        }
+    }
+}
+
+pub trait GuestSessionAudit: Send + Sync {
+    fn record(&self, record: GuestSessionRecord) -> PortFuture<'_, ()>;
 }

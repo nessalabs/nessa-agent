@@ -54,6 +54,7 @@ async fn refreshed(
         this_gateway: &guests.this_gateway,
         organization: &guests.organization,
         audience: &state.audience,
+        audit: guests.audit.as_ref(),
     }
     .execute(&statement, held.guest_key(), Some(&held))
     .await

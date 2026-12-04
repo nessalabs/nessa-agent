@@ -183,6 +183,8 @@ mod settings_audit;
 pub use settings_audit::DurableSettingsAudit;
 mod window_control_audit;
 pub use window_control_audit::DurableWindowControlAudit;
+mod guest_session_audit;
+pub use guest_session_audit::DurableGuestSessionAudit;
 mod drive_tool_audit;
 pub use drive_tool_audit::DurableDriveToolAudit;
 
