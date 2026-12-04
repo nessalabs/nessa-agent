@@ -2,7 +2,7 @@
 //! a loopback return address for the provider's answer (RFC 8252 §7.3), and
 //! a private token file per gateway origin beneath the auth directory.
 use crate::cli::application::hosted::{
-    Answer, HostedError, HostedHttp, HostedTokens, ReturnAddress, TokenStore,
+    Answer, Expected, HostedError, HostedHttp, HostedTokens, ReturnAddress, TokenStore,
 };
 use sha2::{Digest, Sha256};
 use std::{
@@ -174,30 +174,30 @@ impl FileTokenStore {
             root: auth_directory.to_path_buf(),
         }
     }
-    fn file(&self, origin: &str) -> PathBuf {
+    fn name(origin: &str) -> String {
         let digest = Sha256::digest(origin.as_bytes());
-        let name: String = digest.iter().map(|byte| format!("{byte:02x}")).collect();
-        self.root.join(DIRECTORY).join(format!("{name}.json"))
+        digest.iter().map(|byte| format!("{byte:02x}")).collect()
     }
-}
-
-impl TokenStore for FileTokenStore {
-    fn load(&self, origin: &str) -> Result<Option<HostedTokens>, HostedError> {
-        let path = self.file(origin);
-        let mut file = match nessa_local_storage::open(&path, nessa_local_storage::OpenMode::Read) {
-            Ok(file) => file,
-            Err(error) if error.kind() == ErrorKind::NotFound => return Ok(None),
-            Err(_) => return Err(HostedError::Store),
-        };
-        let mut bytes = zeroize::Zeroizing::new(Vec::new());
-        Read::by_ref(&mut file)
-            .take(64 * 1024)
-            .read_to_end(&mut bytes)
+    fn file(&self, origin: &str) -> PathBuf {
+        self.root
+            .join(DIRECTORY)
+            .join(format!("{}.json", Self::name(origin)))
+    }
+    /// Held while one write compares and replaces `origin`'s tokens; another
+    /// process writing the same gateway's tokens waits for it.
+    fn lock(&self, origin: &str) -> Result<std::fs::File, HostedError> {
+        nessa_local_storage::create_directory(&self.root.join(DIRECTORY))
             .map_err(|_| HostedError::Store)?;
-        let held: Held = serde_json::from_slice(&bytes).map_err(|_| HostedError::Store)?;
-        Ok((held.origin == origin).then_some(held.tokens))
+        let path = self
+            .root
+            .join(DIRECTORY)
+            .join(format!("{}.lock", Self::name(origin)));
+        let file = nessa_local_storage::open(&path, nessa_local_storage::OpenMode::OpenOrCreate)
+            .map_err(|_| HostedError::Store)?;
+        file.lock().map_err(|_| HostedError::Store)?;
+        Ok(file)
     }
-    fn save(&self, origin: &str, tokens: Option<&HostedTokens>) -> Result<(), HostedError> {
+    fn replace(&self, origin: &str, tokens: Option<&HostedTokens>) -> Result<(), HostedError> {
         let path = self.file(origin);
         let Some(tokens) = tokens else {
             let relative = path
@@ -224,6 +224,37 @@ impl TokenStore for FileTokenStore {
             .and_then(|()| file.as_file_mut().sync_all())
             .map_err(|_| HostedError::Store)?;
         file.persist(&path).map_err(|_| HostedError::Store)
+    }
+}
+
+impl TokenStore for FileTokenStore {
+    fn load(&self, origin: &str) -> Result<Option<HostedTokens>, HostedError> {
+        let path = self.file(origin);
+        let mut file = match nessa_local_storage::open(&path, nessa_local_storage::OpenMode::Read) {
+            Ok(file) => file,
+            Err(error) if error.kind() == ErrorKind::NotFound => return Ok(None),
+            Err(_) => return Err(HostedError::Store),
+        };
+        let mut bytes = zeroize::Zeroizing::new(Vec::new());
+        Read::by_ref(&mut file)
+            .take(64 * 1024)
+            .read_to_end(&mut bytes)
+            .map_err(|_| HostedError::Store)?;
+        let held: Held = serde_json::from_slice(&bytes).map_err(|_| HostedError::Store)?;
+        Ok((held.origin == origin).then_some(held.tokens))
+    }
+    fn write(
+        &self,
+        origin: &str,
+        expected: Expected<'_>,
+        next: Option<&HostedTokens>,
+    ) -> Result<bool, HostedError> {
+        let _held = self.lock(origin)?;
+        if !expected.holds(self.load(origin)?.as_ref()) {
+            return Ok(false);
+        }
+        self.replace(origin, next)?;
+        Ok(true)
     }
 }
 

@@ -120,7 +120,34 @@ pub trait HostedHttp {
 /// Where tokens are kept, by gateway origin. Never names the person.
 pub trait TokenStore {
     fn load(&self, origin: &str) -> Result<Option<HostedTokens>, HostedError>;
-    fn save(&self, origin: &str, tokens: Option<&HostedTokens>) -> Result<(), HostedError>;
+    /// Write `next` for `origin` (`None` forgets the sign-in) when what is
+    /// stored is `expected`, in one step no other writer can come between.
+    /// Answers whether it wrote.
+    fn write(
+        &self,
+        origin: &str,
+        expected: Expected<'_>,
+        next: Option<&HostedTokens>,
+    ) -> Result<bool, HostedError>;
+}
+
+/// What a token write requires to find stored before it writes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Expected<'a> {
+    /// A new sign-in or a sign-out: whatever is there is replaced.
+    Anything,
+    /// A refresh: only the tokens it was refreshed from, so a sign-out or a
+    /// newer sign-in that came in between is never undone.
+    Exactly(Option<&'a HostedTokens>),
+}
+
+impl Expected<'_> {
+    pub fn holds(self, stored: Option<&HostedTokens>) -> bool {
+        match self {
+            Self::Anything => true,
+            Self::Exactly(expected) => expected == stored,
+        }
+    }
 }
 
 /// The provider's way back to this process.
@@ -352,7 +379,7 @@ pub fn sign_in(
             ("code_verifier", &request.verifier),
         ],
     )?;
-    store.save(origin, Some(&tokens))?;
+    store.write(origin, Expected::Anything, Some(&tokens))?;
     Ok(tokens)
 }
 
@@ -378,7 +405,7 @@ pub fn id_token(
     };
     let discovery = discover(http, origin)?;
     let provider = provider(http, &discovery)?;
-    match exchange(
+    let next = match exchange(
         http,
         &discovery,
         &provider,
@@ -389,19 +416,18 @@ pub fn id_token(
     ) {
         Ok(mut tokens) => {
             tokens.refresh_token.get_or_insert(refresh_token);
-            store.save(origin, Some(&tokens))?;
-            Ok(tokens.id_token)
+            Some(tokens)
         }
-        Err(HostedError::Refused) => {
-            let now_held = store.load(origin)?;
-            match now_held {
-                Some(newer) if newer != held && newer.expires_at > now => Ok(newer.id_token),
-                _ => {
-                    store.save(origin, None)?;
-                    Err(HostedError::SignedOut)
-                }
-            }
-        }
-        Err(error) => Err(error),
+        Err(HostedError::Refused) => None,
+        Err(error) => return Err(error),
+    };
+    if store.write(origin, Expected::Exactly(Some(&held)), next.as_ref())? {
+        return next
+            .map(|tokens| tokens.id_token)
+            .ok_or(HostedError::SignedOut);
+    }
+    match store.load(origin)? {
+        Some(newer) if newer.expires_at > now => Ok(newer.id_token),
+        _ => Err(HostedError::SignedOut),
     }
 }

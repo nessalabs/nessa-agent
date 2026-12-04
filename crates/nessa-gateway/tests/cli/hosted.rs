@@ -1,8 +1,8 @@
 use crate::cli::application::hosted::{
-    gateway_origin, id_token, sign_in, token_times, Answer, HostedError, HostedHttp, HostedTokens,
-    ReturnAddress, TokenStore,
+    gateway_origin, id_token, sign_in, token_times, Answer, Expected, HostedError, HostedHttp,
+    HostedTokens, ReturnAddress, TokenStore,
 };
-use crate::cli::infrastructure::hosted::{answered_with_code, callback_path};
+use crate::cli::infrastructure::hosted::{answered_with_code, callback_path, FileTokenStore};
 use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine};
 use serde_json::{json, Value};
 use std::{cell::RefCell, collections::HashMap};
@@ -53,21 +53,46 @@ impl HostedHttp for Provider {
 }
 
 #[derive(Default)]
-struct Store(RefCell<HashMap<String, HostedTokens>>);
+struct Store {
+    held: RefCell<HashMap<String, HostedTokens>>,
+    /// What another process writes just before this one's next write.
+    meanwhile: RefCell<Option<Option<HostedTokens>>>,
+}
+
+impl Store {
+    fn save(&self, origin: &str, tokens: Option<&HostedTokens>) {
+        self.write(origin, Expected::Anything, tokens).unwrap();
+    }
+}
 
 impl TokenStore for Store {
     fn load(&self, origin: &str) -> Result<Option<HostedTokens>, HostedError> {
-        Ok(self.0.borrow().get(origin).cloned())
+        Ok(self.held.borrow().get(origin).cloned())
     }
-    fn save(&self, origin: &str, tokens: Option<&HostedTokens>) -> Result<(), HostedError> {
-        match tokens {
-            Some(tokens) => self
-                .0
-                .borrow_mut()
-                .insert(origin.to_owned(), tokens.clone()),
-            None => self.0.borrow_mut().remove(origin),
+    fn write(
+        &self,
+        origin: &str,
+        expected: Expected<'_>,
+        next: Option<&HostedTokens>,
+    ) -> Result<bool, HostedError> {
+        let set = |tokens: Option<&HostedTokens>| match tokens {
+            Some(tokens) => {
+                self.held
+                    .borrow_mut()
+                    .insert(origin.to_owned(), tokens.clone());
+            }
+            None => {
+                self.held.borrow_mut().remove(origin);
+            }
         };
-        Ok(())
+        if let Some(other) = self.meanwhile.borrow_mut().take() {
+            set(other.as_ref());
+        }
+        if !expected.holds(self.load(origin)?.as_ref()) {
+            return Ok(false);
+        }
+        set(next);
+        Ok(true)
     }
 }
 
@@ -205,7 +230,7 @@ fn a_token_near_its_end_is_refreshed_and_a_refused_refresh_signs_out() {
         expires_at: 1_100,
         issued_at: Some(1_000),
     };
-    store.save(GATEWAY, Some(&first)).unwrap();
+    store.save(GATEWAY, Some(&first));
     assert_eq!(
         id_token(&http, &store, GATEWAY, 1_070).unwrap(),
         first.id_token
@@ -237,17 +262,15 @@ fn a_token_near_its_end_is_refreshed_and_a_refused_refresh_signs_out() {
 fn tokens_are_only_found_under_their_own_gateway() {
     let http = Provider::default();
     let store = Store::default();
-    store
-        .save(
-            GATEWAY,
-            Some(&HostedTokens {
-                id_token: jwt(9_000, 1_000),
-                refresh_token: None,
-                expires_at: 9_000,
-                issued_at: Some(1_000),
-            }),
-        )
-        .unwrap();
+    store.save(
+        GATEWAY,
+        Some(&HostedTokens {
+            id_token: jwt(9_000, 1_000),
+            refresh_token: None,
+            expires_at: 9_000,
+            issued_at: Some(1_000),
+        }),
+    );
     assert_eq!(
         id_token(&http, &store, "https://other.example.com", 2_000),
         Err(HostedError::SignedOut)
@@ -292,4 +315,87 @@ fn only_the_callback_is_taken() {
     assert_eq!(callback_path("GET /callbackx HTTP/1.1"), None);
     assert!(answered_with_code("/callback?code=a&state=b"));
     assert!(!answered_with_code("/callback?error=access_denied&state=b"));
+}
+
+fn near_its_end() -> HostedTokens {
+    HostedTokens {
+        id_token: jwt(1_100, 1_000),
+        refresh_token: Some("r1".into()),
+        expires_at: 1_100,
+        issued_at: Some(1_000),
+    }
+}
+
+#[test]
+fn a_sign_out_while_a_refresh_is_out_is_not_undone() {
+    let http = Provider {
+        hosted: true,
+        ..Provider::default()
+    };
+    let store = Store::default();
+    store.save(GATEWAY, Some(&near_its_end()));
+    http.answers.borrow_mut().push(Answer {
+        status: 200,
+        body: json!({"id_token": jwt(1_200, 1_080)}),
+    });
+    *store.meanwhile.borrow_mut() = Some(None);
+    assert_eq!(
+        id_token(&http, &store, GATEWAY, 1_080),
+        Err(HostedError::SignedOut)
+    );
+    assert_eq!(store.load(GATEWAY).unwrap(), None);
+}
+
+#[test]
+fn a_newer_sign_in_while_a_refresh_is_out_is_kept_and_used() {
+    let http = Provider {
+        hosted: true,
+        ..Provider::default()
+    };
+    let store = Store::default();
+    store.save(GATEWAY, Some(&near_its_end()));
+    let newer = HostedTokens {
+        id_token: jwt(5_000, 1_050),
+        refresh_token: Some("r9".into()),
+        expires_at: 5_000,
+        issued_at: Some(1_050),
+    };
+    http.answers.borrow_mut().push(Answer {
+        status: 400,
+        body: json!({"error": "invalid_grant"}),
+    });
+    *store.meanwhile.borrow_mut() = Some(Some(newer.clone()));
+    assert_eq!(
+        id_token(&http, &store, GATEWAY, 1_080).unwrap(),
+        newer.id_token
+    );
+    assert_eq!(store.load(GATEWAY).unwrap(), Some(newer));
+}
+
+#[test]
+fn the_file_store_writes_only_over_what_the_writer_read() {
+    let directory = tempfile::tempdir().unwrap();
+    let auth = directory.path().join("auth");
+    nessa_local_storage::create_directory(&auth).unwrap();
+    let store = FileTokenStore::new(&auth);
+    let first = near_its_end();
+    assert!(store
+        .write(GATEWAY, Expected::Anything, Some(&first))
+        .unwrap());
+    let other = HostedTokens {
+        id_token: jwt(2_000, 1_500),
+        ..near_its_end()
+    };
+    assert!(!store
+        .write(GATEWAY, Expected::Exactly(Some(&other)), None)
+        .unwrap());
+    assert_eq!(store.load(GATEWAY).unwrap(), Some(first.clone()));
+    assert!(store
+        .write(GATEWAY, Expected::Exactly(Some(&first)), Some(&other))
+        .unwrap());
+    assert!(!store
+        .write(GATEWAY, Expected::Exactly(None), Some(&first))
+        .unwrap());
+    assert!(store.write(GATEWAY, Expected::Anything, None).unwrap());
+    assert_eq!(store.load(GATEWAY).unwrap(), None);
 }

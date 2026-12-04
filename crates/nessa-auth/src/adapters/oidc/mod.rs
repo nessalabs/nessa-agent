@@ -21,6 +21,9 @@ const SKEW_SECONDS: u64 = 60;
 /// An unknown `kid` reads the keys again at most this often, so a stream of
 /// forged kids cannot make the gateway hammer the provider.
 const KEY_REFRESH_SECONDS: u64 = 30;
+/// A key set read longer ago than this is read again before any key in it is
+/// trusted, so a key the provider withdrew stops working within this time.
+const KEY_MAX_AGE_SECONDS: u64 = 300;
 
 /// Fetches a JSON document over HTTPS (loopback HTTP is allowed for tests).
 /// Composition supplies it; this crate opens no socket.
@@ -99,8 +102,11 @@ impl OidcVerifier {
         jwt::parse_jwks(&self.fetch.get(jwks_uri).await?).ok_or(AccessError::Unavailable)
     }
 
-    /// The key for `kid`, reading the keys again when it is unknown and the
-    /// last read is older than [`KEY_REFRESH_SECONDS`].
+    /// The key for `kid`. The keys are read again when the last read is
+    /// older than [`KEY_MAX_AGE_SECONDS`], whatever `kid` names, or when
+    /// `kid` is unknown and the last read is older than
+    /// [`KEY_REFRESH_SECONDS`]. A read that fails leaves no key trusted past
+    /// its age.
     async fn key(&self, kid: Option<&str>, now: u64) -> Result<Option<Jwk>, AccessError> {
         let mut cache = self.keys.lock().await;
         let find = |keys: &[Jwk]| -> Option<Jwk> {
@@ -113,14 +119,18 @@ impl OidcVerifier {
                 None => None,
             }
         };
-        if let Some(found) = find(&cache.keys) {
-            return Ok(Some(found));
-        }
-        if cache
-            .fetched_at
-            .is_some_and(|at| now < at.saturating_add(KEY_REFRESH_SECONDS))
-        {
-            return Ok(None);
+        let younger_than = |seconds: u64| {
+            cache
+                .fetched_at
+                .is_some_and(|at| now < at.saturating_add(seconds))
+        };
+        if younger_than(KEY_MAX_AGE_SECONDS) {
+            if let Some(found) = find(&cache.keys) {
+                return Ok(Some(found));
+            }
+            if younger_than(KEY_REFRESH_SECONDS) {
+                return Ok(None);
+            }
         }
         let keys = self.fetch_keys().await?;
         cache.keys = keys;

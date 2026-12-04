@@ -2,7 +2,7 @@
 use super::local_auth::SystemClock;
 use crate::{
     cli::{
-        application::hosted::{self, HostedError, TokenStore},
+        application::hosted::{self, Expected, HostedError, TokenStore},
         application::{invoke, issue_token, refusal_body, web_link, Gateway},
         infrastructure::{
             hosted::{FileTokenStore, LoopbackReturn, ReqwestHttp},
@@ -74,7 +74,10 @@ pub(super) fn login(gateway: &str) -> Result<(), RunError> {
 /// Forget the sign-in kept for the hosted organization gateway at `gateway`.
 pub(super) fn logout(gateway: &str) -> Result<(), RunError> {
     let (origin, store) = hosted_store(gateway)?;
-    store.save(&origin, None).map_err(hosted_failure)
+    store
+        .write(&origin, Expected::Anything, None)
+        .map(|_| ())
+        .map_err(hosted_failure)
 }
 
 /// How long `login` waits for the person to finish in the browser.

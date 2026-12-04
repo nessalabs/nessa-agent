@@ -330,13 +330,18 @@ export function createGatewayRegistry(
   }
 
   /**
-   * Where a renewed credential for `gatewayId` is kept: the window's store,
-   * or nowhere for an SSH host's, which the app holds and the window never saves.
+   * Where a renewed credential for `entry` is kept: the window's store while
+   * `entry` is still the one the registry holds for its gateway, or nowhere
+   * for an SSH host's, which the app holds and the window never saves. A
+   * renewal that lands after the entry was removed or replaced writes nothing.
    */
-  function renewalOf(gatewayId: string): ((next: string | null) => void) | undefined {
+  function renewalOf(
+    entry: ManagedRemoteEntry,
+  ): ((next: string | null) => void) | undefined {
+    const gatewayId = entry.record.gatewayId
     if (sshCredentials.has(gatewayId)) return undefined
     return (next) => {
-      if (!remotes.has(gatewayId)) return
+      if (!live(entry)) return
       if (next === null) credentialStore.remove(gatewayId)
       else credentialStore.write(gatewayId, next)
     }
@@ -733,7 +738,7 @@ export function createGatewayRegistry(
       }
       let client: RemoteClient
       try {
-        const keep = renewalOf(entry.record.gatewayId)
+        const keep = renewalOf(entry)
         client = await connectRemote({
           url: entry.record.url,
           credential,
@@ -831,7 +836,7 @@ export function createGatewayRegistry(
         )
       }
       let credential = input.credential.trim()
-      let savedAs: string | null = null
+      let owner: ManagedRemoteEntry | null = null
       if (credential === "") {
         throw new GatewayRegistryError(
           "invalid-credential",
@@ -850,8 +855,11 @@ export function createGatewayRegistry(
           url,
           credential,
           saveCredential: (next) => {
-            if (next !== null) credential = next
-            if (savedAs !== null) renewalOf(savedAs)?.(next)
+            if (owner === null) {
+              if (next !== null) credential = next
+              return
+            }
+            renewalOf(owner)?.(next)
           },
         })
       } catch (error) {
@@ -906,7 +914,6 @@ export function createGatewayRegistry(
       }
 
       credentialStore.write(verifiedGatewayId, credential)
-      savedAs = verifiedGatewayId
       const record: PersistedRemoteGateway = {
         gatewayId: verifiedGatewayId,
         label,
@@ -915,6 +922,7 @@ export function createGatewayRegistry(
         addedAtMs: options.now(),
       }
       const mounted = createEntry(record, client)
+      owner = mounted
       remotes.set(verifiedGatewayId, mounted)
       persisted = upsertRemoteGateway(persisted, record)
       saveRecords()

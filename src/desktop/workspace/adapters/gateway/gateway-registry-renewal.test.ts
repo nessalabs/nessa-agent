@@ -73,6 +73,40 @@ describe("a renewed gateway credential (hosted sign-in)", () => {
     registry.dispose()
   })
 
+  it("is never written over the entry that replaced its gateway", async () => {
+    const renewals: Array<(next: string | null) => void> = []
+    const connectRemote = vi.fn<RemoteClientConnector>(async (params) => {
+      if (params.saveCredential) renewals.push(params.saveCredential)
+      return client("gw-team")
+    })
+    const { registry, credentialStore } = registryWith(connectRemote)
+    const accountA = hostedCredential({ idToken: "a.a.a", expiresAt: 2000 })
+    const accountB = hostedCredential({ idToken: "b.b.b", expiresAt: 2000 })
+    await registry.add({
+      label: "team",
+      url: "wss://team.example.com/",
+      credential: accountA,
+    })
+    const fromA = renewals.length
+    await registry.add({
+      label: "team",
+      url: "wss://team.example.com/",
+      credential: accountB,
+    })
+    expect(credentialStore.read("gw-team")).toBe(accountB)
+    for (const renew of renewals.slice(0, fromA)) {
+      renew(hostedCredential({ idToken: "a.late.renewal", expiresAt: 5000 }))
+      expect(credentialStore.read("gw-team")).toBe(accountB)
+      renew(null)
+      expect(credentialStore.read("gw-team")).toBe(accountB)
+    }
+    const fromB = renewals.at(-1)
+    const renewedB = hostedCredential({ idToken: "b.renewed.b", expiresAt: 6000 })
+    fromB?.(renewedB)
+    expect(credentialStore.read("gw-team")).toBe(renewedB)
+    registry.dispose()
+  })
+
   it("reads back only a hosted credential's tokens", () => {
     expect(hostedTokensOf(first)).toEqual({
       idToken: "a.b.c",

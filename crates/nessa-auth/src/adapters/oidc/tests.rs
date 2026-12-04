@@ -256,3 +256,50 @@ fn the_descriptor_always_asks_for_openid_and_names_no_vendor() {
         vec![("organization_id".to_owned(), "org_acme".to_owned())]
     );
 }
+
+#[tokio::test]
+async fn a_key_the_provider_withdrew_stops_working_once_the_keys_are_too_old() {
+    let withdrawn = Signer::new("k1");
+    let kept = Signer::new("k2");
+    let (verifier, provider) = verifier(&[&withdrawn, &kept]);
+    assert!(check(&verifier, withdrawn.sign(claims())).await.is_ok());
+    *provider.jwks.lock().unwrap() = json!({"keys": [kept.jwk()]});
+    let at = |now: u64| with(with(claims(), "iat", json!(now)), "exp", json!(now + 600));
+    assert!(
+        verifier
+            .verify(&evidence(withdrawn.sign(at(NOW + 200))), NOW + 200)
+            .await
+            .is_ok(),
+        "within the keys' age the cached key still answers"
+    );
+    assert_eq!(provider.reads.load(Ordering::SeqCst), 1);
+    assert!(verifier
+        .verify(&evidence(withdrawn.sign(at(NOW + 301))), NOW + 301)
+        .await
+        .is_err());
+    assert_eq!(provider.reads.load(Ordering::SeqCst), 2);
+    assert!(verifier
+        .verify(&evidence(kept.sign(at(NOW + 302))), NOW + 302)
+        .await
+        .is_ok());
+    assert_eq!(provider.reads.load(Ordering::SeqCst), 2);
+}
+
+#[tokio::test]
+async fn keys_too_old_to_trust_are_not_used_when_the_provider_does_not_answer() {
+    let signer = Signer::new("k1");
+    let (verifier, provider) = verifier(&[&signer]);
+    assert!(check(&verifier, signer.sign(claims())).await.is_ok());
+    *provider.jwks.lock().unwrap() = json!("not a key set");
+    let later = with(
+        with(claims(), "iat", json!(NOW + 400)),
+        "exp",
+        json!(NOW + 900),
+    );
+    assert_eq!(
+        verifier
+            .verify(&evidence(signer.sign(later)), NOW + 400)
+            .await,
+        Err(AccessError::Unavailable)
+    );
+}
