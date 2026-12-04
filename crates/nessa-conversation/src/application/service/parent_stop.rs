@@ -148,7 +148,10 @@ impl ConversationService {
             let _service_admission = service.admit().await.map_err(|_| unavailable())?;
             let selection = service
                 .select_stop(storage.clone(), &id, &access, &command, base)
-                .await?;
+                .await
+                .inspect_err(|error| {
+                    tracing::warn!(conversation_id = %id, execution_id = %execution, ?error, "a stop's selection was refused");
+                })?;
             drop(admission);
             let mut root_result = None;
             let mut failure = None;
@@ -175,12 +178,13 @@ impl ConversationService {
                     continue;
                 }
                 let result = service
-                    .execute_selected_stop(storage.clone(), binding, &access)
+                    .execute_selected_stop(storage.clone(), binding.clone(), &access)
                     .await;
                 match result {
                     Ok(receipt) if is_root => root_result = Some(receipt),
                     Ok(_) => {}
                     Err(error) => {
+                        tracing::warn!(conversation_id = %id, target = %binding.target().as_str(), execution_id = %binding.turn_id().as_str(), is_root, ?error, "a selected stop failed");
                         if failure.is_none() {
                             failure = Some(error);
                         }
@@ -294,6 +298,9 @@ impl ConversationService {
                             }
                             ensure_live(self, &child_id, access)
                                 .await
+                                .inspect_err(|error| {
+                                    tracing::warn!(conversation_id = %id, child = %child_id, lifetime_state = ?child.state, ?error, "a stop could not reach an owned thread");
+                                })
                                 .map_err(MutationFailure::Target)?;
                             // Read committed identities without opening a provider or
                             // admitting automatic resumption during selection. Each

@@ -28,6 +28,19 @@
  * has already released the slot, the next probe is accepted past the limit.
  */
 const RESUMED = new Set(["disconnected", "lagging", "source_closed"])
+/**
+ * Whether a follow that ended `end` is followed again. Besides `RESUMED`, an
+ * owner that is stopping with its cleanup not yet confirmed (an uncertain
+ * model or mode change retiring it, a close it could not confirm) ends its
+ * view `refused` with `conversation_closed` by contract, as it refuses reads
+ * (`retained_stopping_publication_refuses_wire_and_subscription_until_cleanup`).
+ * The client follows again, as the desktop does (row P3); a conversation
+ * closed for good is shown let go (row S26), so following it again opens,
+ * and one that stays refused fails in `retry`.
+ */
+const resumes = (end) =>
+  RESUMED.has(end.reason) ||
+  (end.reason === "refused" && end.code === "conversation_closed")
 /** Refusals that say this follower asked for something it should not have. */
 const REFUSED = new Set(["subscription_capacity", "subscription_duplicate"])
 /**
@@ -237,9 +250,8 @@ export class Follower {
   ended(what, end) {
     if (this.stopping && end.reason === "disconnected") return
     if (end.reason === "lagging") this.counts.lagging += 1
-    if (end.reason === "disconnected" || end.reason === "source_closed")
-      this.counts.resumed += 1
-    if (!RESUMED.has(end.reason))
+    if (end.reason !== "lagging" && resumes(end)) this.counts.resumed += 1
+    if (!resumes(end))
       this.fail(`${what} ended ${end.reason}${end.code ? ` (${end.code})` : ""}`)
   }
 
@@ -256,7 +268,7 @@ export class Follower {
           if (!current()) return
           held.token = null
           held.subscription = null
-          held.lost = RESUMED.has(end.reason)
+          held.lost = resumes(end)
           if (this.gone(conversationId)) {
             held.lost = false
             return
