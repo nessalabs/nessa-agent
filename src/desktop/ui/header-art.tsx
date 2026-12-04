@@ -1,4 +1,12 @@
-import { memo, Suspense, useCallback, useEffect, useRef, useState } from "react"
+import {
+  memo,
+  Suspense,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type CSSProperties,
+} from "react"
 import {
   useChooseHeaderPicture,
   useHeaderFraming,
@@ -37,11 +45,27 @@ const nightScene = lazySurface<{ still?: boolean }>("Night scene", () =>
   import("./night-scene").then(({ NightScene }) => ({ default: NightScene })),
 )
 
+/**
+ * The night scene's empty box, the same height in the page as the drawn scene
+ * (its fade rows' padding and negative margin cancel), held while the scene
+ * loads so the greeting and composer never move when it arrives.
+ */
+function NightSceneShell({ still }: { still?: boolean }) {
+  return (
+    <pre
+      aria-hidden="true"
+      className="desktop-night-scene"
+      data-still={still || undefined}
+      style={{ "--night-scene-fade-rows": 0 } as CSSProperties}
+    />
+  )
+}
+
 /** The night scene, loaded when it is first drawn rather than with the startup code. */
 function NightScene({ still }: { still?: boolean }) {
   return (
     <SurfaceBoundary place="inline">
-      <Suspense fallback={null}>
+      <Suspense fallback={<NightSceneShell still={still} />}>
         <nightScene.Surface still={still} />
       </Suspense>
     </SurfaceBoundary>
