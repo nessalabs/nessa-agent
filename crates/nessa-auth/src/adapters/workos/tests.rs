@@ -43,6 +43,7 @@ fn settings() -> WorkosSettings {
     WorkosSettings {
         issuer: "https://auth.example.authkit.app".into(),
         client_id: "client_1".into(),
+        token_audience: "client_environment".into(),
         audience: "acme".into(),
         organization: "org_acme".into(),
         admin_role: "admin".into(),

@@ -83,6 +83,7 @@ fn settings() -> OidcSettings {
     OidcSettings {
         issuer: ISSUER.into(),
         client_id: "client-1".into(),
+        token_audience: "client-1".into(),
         audience: "acme".into(),
         organization_claim: "org_id".into(),
         organization: "org_acme".into(),
@@ -322,7 +323,8 @@ async fn workos_signs_in_with_its_access_token_and_never_its_id_token() {
     let signer = Signer::new("k1");
     let workos = crate::adapters::workos::WorkosSettings {
         issuer: ISSUER.into(),
-        client_id: "client_123".into(),
+        client_id: "client_app".into(),
+        token_audience: "client_environment".into(),
         audience: "acme".into(),
         organization: "org_acme".into(),
         admin_role: "admin".into(),
@@ -339,14 +341,39 @@ async fn workos_signs_in_with_its_access_token_and_never_its_id_token() {
     );
     let access = signer.sign_with(
         json!({"alg": "ES256", "kid": "k1", "typ": "at+jwt"}),
-        json!({"iss": ISSUER, "aud": "client_123", "sub": "user_1", "client_id": "client_123",
+        json!({"iss": ISSUER, "aud": "client_environment", "sub": "user_1", "client_id": "client_app",
                "org_id": "org_acme", "sid": "consent_1", "jti": "j1",
                "iat": NOW - 10, "exp": NOW + 300}),
     );
     let identity = check(&verifier, access).await.unwrap();
     assert_eq!(identity.organization, "org_acme");
     assert_eq!(identity.role, ExternalRole::Member);
-    let id_token = signer.sign(json!({"iss": ISSUER, "aud": "client_123", "sub": "user_1",
+    for (aud, client) in [
+        ("client_app", "client_app"),
+        ("client_environment", "client_other"),
+        ("client_other", "client_app"),
+    ] {
+        let wrong = signer.sign_with(
+            json!({"alg": "ES256", "kid": "k1", "typ": "at+jwt"}),
+            json!({"iss": ISSUER, "aud": aud, "sub": "user_1", "client_id": client,
+                   "org_id": "org_acme", "iat": NOW - 10, "exp": NOW + 300}),
+        );
+        assert_eq!(
+            check(&verifier, wrong).await,
+            Err(AccessError::InvalidCredential),
+            "aud {aud}, client_id {client}"
+        );
+    }
+    let without_client = signer.sign_with(
+        json!({"alg": "ES256", "kid": "k1", "typ": "at+jwt"}),
+        json!({"iss": ISSUER, "aud": "client_environment", "sub": "user_1",
+               "org_id": "org_acme", "iat": NOW - 10, "exp": NOW + 300}),
+    );
+    assert_eq!(
+        check(&verifier, without_client).await,
+        Err(AccessError::InvalidCredential)
+    );
+    let id_token = signer.sign(json!({"iss": ISSUER, "aud": "client_app", "sub": "user_1",
         "name": "Ada", "email": "ada@example.com", "email_verified": true,
         "iat": NOW - 10, "exp": NOW + 300}));
     assert_eq!(

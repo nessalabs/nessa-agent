@@ -37,8 +37,12 @@ pub struct OidcSettings {
     /// Exact issuer URL; must equal the discovery document's `issuer` and
     /// every token's `iss`.
     pub issuer: String,
-    /// The OAuth client id clients sign in with; every token's `aud` names it.
+    /// The OAuth client id clients sign in with. An ID token names it in
+    /// `aud`; an access token names it in `client_id`.
     pub client_id: String,
+    /// The `aud` every presented token must name: the client id for an ID
+    /// token, the resource or environment an access token was issued for.
+    pub token_audience: String,
     /// The organization deployment's id, published to clients.
     pub audience: String,
     /// The claim that names the provider's organization (WorkOS: `org_id`).
@@ -160,15 +164,22 @@ impl OidcVerifier {
             Some(Value::Array(many)) => many.iter().filter_map(Value::as_str).collect(),
             _ => return Err(invalid),
         };
-        if !audiences.contains(&client) {
+        if !audiences.contains(&self.settings.token_audience.as_str()) {
             return Err(invalid);
         }
-        if audiences.len() > 1 && text("azp") != Some(client) {
-            return Err(invalid);
-        }
-        if let Some(azp) = text("azp") {
-            if azp != client {
-                return Err(invalid);
+        match self.settings.presented_token {
+            PresentedToken::IdToken => {
+                if audiences.len() > 1 && text("azp") != Some(client) {
+                    return Err(invalid);
+                }
+                if text("azp").is_some_and(|azp| azp != client) {
+                    return Err(invalid);
+                }
+            }
+            PresentedToken::AccessToken => {
+                if text("client_id") != Some(client) {
+                    return Err(invalid);
+                }
             }
         }
         let expires_at = number("exp").ok_or(invalid)?;

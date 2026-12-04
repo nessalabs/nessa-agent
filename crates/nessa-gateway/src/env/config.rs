@@ -44,6 +44,9 @@ pub mod key {
     pub const IDENTITY_API_URL: &str = "NESSA_IDENTITY_API_URL";
     /// WorkOS: the API key the directory feed reads with.
     pub const IDENTITY_API_KEY: &str = "NESSA_IDENTITY_API_KEY";
+    /// WorkOS: the `aud` its access tokens carry: the environment's client id,
+    /// or the resource the application asks for.
+    pub const IDENTITY_TOKEN_AUDIENCE: &str = "NESSA_IDENTITY_TOKEN_AUDIENCE";
     /// Where this replica accepts sockets its peers relay to it while it leads
     /// (default `127.0.0.1:0`).
     pub const RELAY_LISTEN: &str = "NESSA_RELAY_LISTEN";

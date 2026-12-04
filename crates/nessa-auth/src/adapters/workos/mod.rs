@@ -47,6 +47,9 @@ pub struct WorkosSettings {
     /// The AuthKit domain, exactly as the tokens' `iss`.
     pub issuer: String,
     pub client_id: String,
+    /// The `aud` AuthKit puts in this application's access tokens: the
+    /// environment's client id, or the resource the application asks for.
+    pub token_audience: String,
     /// The organization deployment's id, published to clients.
     pub audience: String,
     /// The WorkOS organization (`org_…`) this deployment serves.
@@ -57,13 +60,15 @@ pub struct WorkosSettings {
 
 impl WorkosSettings {
     /// OIDC settings for AuthKit. AuthKit names the organization (`org_id`)
-    /// only in its access token, whose `aud` is the client id; its ID token
-    /// carries identity alone. So clients present the access token, and
-    /// sign-in asks for this organization. The role comes from the feed.
+    /// only in its access token; its ID token carries identity alone. So
+    /// clients present the access token, whose `aud` is the environment or
+    /// resource and whose `client_id` is this application, and sign-in asks
+    /// for this organization. The role comes from the feed.
     pub fn oidc(&self) -> OidcSettings {
         OidcSettings {
             issuer: self.issuer.clone(),
             client_id: self.client_id.clone(),
+            token_audience: self.token_audience.clone(),
             audience: self.audience.clone(),
             organization_claim: "org_id".into(),
             organization: self.organization.clone(),

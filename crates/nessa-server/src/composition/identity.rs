@@ -126,6 +126,7 @@ impl HostedSignIn {
                 OidcSettings {
                     issuer: settings.issuer.clone(),
                     client_id: settings.client_id.clone(),
+                    token_audience: settings.client_id.clone(),
                     audience: audience.to_owned(),
                     organization_claim: organization_claim.clone(),
                     organization: settings.organization.clone(),
@@ -137,10 +138,15 @@ impl HostedSignIn {
                 },
                 None,
             ),
-            IdentityProvider::Workos { api_url, api_key } => {
+            IdentityProvider::Workos {
+                api_url,
+                api_key,
+                token_audience,
+            } => {
                 let workos = WorkosSettings {
                     issuer: settings.issuer.clone(),
                     client_id: settings.client_id.clone(),
+                    token_audience: token_audience.clone(),
                     audience: audience.to_owned(),
                     organization: settings.organization.clone(),
                     admin_role: settings.admin_role.clone(),

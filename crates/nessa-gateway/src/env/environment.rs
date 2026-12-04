@@ -51,7 +51,11 @@ pub enum IdentityProvider {
         role_claim: Option<String>,
     },
     /// WorkOS AuthKit, with its Events API as the directory feed.
-    Workos { api_url: String, api_key: String },
+    Workos {
+        api_url: String,
+        api_key: String,
+        token_audience: String,
+    },
 }
 
 impl std::fmt::Debug for HostedIdentity {
@@ -246,6 +250,7 @@ fn load_hosted_identity(
             key::IDENTITY_CLIENT_ID,
             key::IDENTITY_ORGANIZATION,
             key::IDENTITY_API_KEY,
+            key::IDENTITY_TOKEN_AUDIENCE,
         ] {
             if read_optional(source, variable)?.is_some() {
                 return Err(EnvironmentError::Backend(
@@ -278,6 +283,11 @@ fn load_hosted_identity(
             api_key: read_optional(source, key::IDENTITY_API_KEY)?.ok_or(
                 EnvironmentError::Backend(
                     "NESSA_IDENTITY_PROVIDER=workos needs NESSA_IDENTITY_API_KEY",
+                ),
+            )?,
+            token_audience: read_optional(source, key::IDENTITY_TOKEN_AUDIENCE)?.ok_or(
+                EnvironmentError::Backend(
+                    "NESSA_IDENTITY_PROVIDER=workos needs NESSA_IDENTITY_TOKEN_AUDIENCE",
                 ),
             )?,
         },

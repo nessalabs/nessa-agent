@@ -31,13 +31,14 @@
  *
  * Token shapes follow WorkOS's documented ones: the ID token carries identity
  * only, and the organization (`org_id`) is in the access token, whose `aud`
- * is the client id. `role` stands for a JWT-template claim. In plain OIDC
+ * is the environment's client id and whose `client_id` is the application's. `role` stands for a JWT-template claim. In plain OIDC
  * mode the ID token carries the organization and role.
  */
 import { createHash, generateKeyPairSync, randomBytes, sign } from "node:crypto"
 import { createServer } from "node:http"
 
 export const FAKE_OIDC_CLIENT = "client_stress"
+export const FAKE_OIDC_ENVIRONMENT = "client_environment_stress"
 export const FAKE_OIDC_ORGANIZATION = "org_stress"
 export const FAKE_OIDC_API_KEY = "sk_test_stress"
 export const FAKE_OIDC_ADMIN_ROLE = "admin"
@@ -109,7 +110,7 @@ export async function startFakeOidc({
     jwt("at+jwt", {
       iss: base,
       sub: user,
-      aud: FAKE_OIDC_CLIENT,
+      aud: FAKE_OIDC_ENVIRONMENT,
       client_id: FAKE_OIDC_CLIENT,
       sid: `consent_${user}`,
       jti: base64url(randomBytes(9)),
@@ -285,7 +286,11 @@ export async function startFakeOidc({
       NESSA_IDENTITY_ORGANIZATION: FAKE_OIDC_ORGANIZATION,
       NESSA_IDENTITY_ADMIN_ROLE: FAKE_OIDC_ADMIN_ROLE,
       ...(provider === "workos"
-        ? { NESSA_IDENTITY_API_URL: base, NESSA_IDENTITY_API_KEY: FAKE_OIDC_API_KEY }
+        ? {
+            NESSA_IDENTITY_API_URL: base,
+            NESSA_IDENTITY_API_KEY: FAKE_OIDC_API_KEY,
+            NESSA_IDENTITY_TOKEN_AUDIENCE: FAKE_OIDC_ENVIRONMENT,
+          }
         : {}),
     }),
     /** Add `user` to the organization, or change their role: one event. */
