@@ -2,6 +2,7 @@
 // a real conversation service (`docs/design/record-subscriptions.md`). Each
 // test is one row of that design's state table.
 
+use crate::conversation::domain::Creation;
 use nessa_projection::IntoView;
 use super::*;
 use crate::conversation::application::{
@@ -660,17 +661,8 @@ impl SubscriptionFixture {
         drop(writer);
         self.metadata
             .create(
-                Conversation::new(
-                    id.clone(),
-                    nessa_auth::domain::Owner::person(OrganizationId::new("organization").unwrap(), PrincipalId::new("principal").unwrap()),
-                    "panel".into(),
-                    format!("create-{id}"),
-                    1,
-                    AgentId::Claude,
-                    ConversationModelId::new("test").unwrap(),
-                    ConversationApprovalMode::Ask,
-                )
-                .unwrap(),
+                Conversation::new(id.clone(), Creation::new(nessa_auth::domain::Owner::person(OrganizationId::new("organization").unwrap(), PrincipalId::new("principal").unwrap()), PrincipalId::new("principal").unwrap(), "panel".into(), format!("create-{id}"), 1)
+.unwrap(), AgentId::Claude, ConversationModelId::new("test").unwrap(), ConversationApprovalMode::Ask),
             )
             .await
             .unwrap();
@@ -1910,17 +1902,8 @@ async fn a_long_list_replays_in_frames_then_sends_only_what_changed() {
         fixture
             .metadata
             .create(
-                Conversation::new(
-                    id.clone(),
-                    nessa_auth::domain::Owner::person(OrganizationId::new("organization").unwrap(), PrincipalId::new("principal").unwrap()),
-                    "panel".into(),
-                    format!("create-{id}"),
-                    created as u64,
-                    AgentId::Claude,
-                    ConversationModelId::new("test").unwrap(),
-                    ConversationApprovalMode::Ask,
-                )
-                .unwrap(),
+                Conversation::new(id.clone(), Creation::new(nessa_auth::domain::Owner::person(OrganizationId::new("organization").unwrap(), PrincipalId::new("principal").unwrap()), PrincipalId::new("principal").unwrap(), "panel".into(), format!("create-{id}"), created as u64)
+.unwrap(), AgentId::Claude, ConversationModelId::new("test").unwrap(), ConversationApprovalMode::Ask),
             )
             .await
             .unwrap();

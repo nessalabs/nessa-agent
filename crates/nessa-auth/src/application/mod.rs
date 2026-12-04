@@ -45,6 +45,7 @@ pub mod dto;
 pub mod group_admin;
 mod mapping;
 pub mod origin;
+pub mod owner_moves;
 /// Bounded device enrollment through current authentication and policy.
 pub mod pairing;
 pub mod ports;

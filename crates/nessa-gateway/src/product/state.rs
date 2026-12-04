@@ -23,10 +23,11 @@ use nessa_attachments::{
     application::{AttachmentService, HeldReads},
     entrypoint::socket::SocketUploads,
 };
+use nessa_auth::application::owner_moves::OwnerMoves;
 use nessa_auth::{
     application::{
         credential_admin::CredentialAdmin,
-        group_admin::{GroupAdmin, GroupResources},
+        group_admin::{GroupAdmin, OwnerWorkStores},
         pairing::OwnerPhonePurposeSource,
         ports::{AccessReader, Clock, CredentialVerifier, PolicyEvaluator},
     },
@@ -276,7 +277,7 @@ pub struct AccountRoutes {
     /// `group_store_unavailable`.
     pub groups: Option<Arc<dyn GroupAdmin>>,
     /// Every store that can own work, asked before a group is deleted.
-    pub group_resources: Vec<Arc<dyn GroupResources>>,
+    pub group_resources: Option<OwnerWorkStores>,
     /// The registry's admission fence: held while work is given to a group,
     /// so no membership change, disable or group delete lands in between.
     pub group_admission: Option<Arc<dyn nessa_auth::application::ports::AccessAdmission>>,
@@ -516,8 +517,9 @@ impl ProductRouteState {
         Option<nessa_auth::application::ports::AccessHold>,
         nessa_auth::application::ports::AccessError,
     > {
-        if owner.subject().as_person().is_some() {
-            return Ok(None);
+        match owner.subject() {
+            nessa_auth::domain::OwnerRef::Person(_) => return Ok(None),
+            nessa_auth::domain::OwnerRef::Group(_) => {}
         }
         let admission = self
             .accounts
@@ -525,6 +527,13 @@ impl ProductRouteState {
             .as_ref()
             .ok_or(nessa_auth::application::ports::AccessError::Unavailable)?;
         admission.hold(credential).await.map(Some)
+    }
+
+    pub(super) fn owner_moves(&self) -> OwnerMoves {
+        self.conversation
+            .service
+            .as_ref()
+            .map_or_else(Default::default, |service| service.owner_moves().clone())
     }
 
     /// The registry's admission, held for the whole of a change a
@@ -553,11 +562,11 @@ impl ProductRouteState {
     pub fn with_groups(
         mut self,
         groups: Arc<dyn GroupAdmin>,
-        resources: Vec<Arc<dyn GroupResources>>,
+        resources: OwnerWorkStores,
         admission: Arc<dyn nessa_auth::application::ports::AccessAdmission>,
     ) -> Self {
         self.accounts.groups = Some(groups);
-        self.accounts.group_resources = resources;
+        self.accounts.group_resources = Some(resources);
         self.accounts.group_admission = Some(admission);
         self
     }

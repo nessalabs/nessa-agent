@@ -59,13 +59,6 @@ impl OwnerRef {
     pub fn cedar_id(&self) -> String {
         format!("{}:{}", self.kind(), self.id())
     }
-
-    pub fn as_person(&self) -> Option<&PrincipalId> {
-        match self {
-            Self::Person(principal) => Some(principal),
-            Self::Group(_) => None,
-        }
-    }
 }
 
 #[cfg(test)]
@@ -87,10 +80,6 @@ mod tests {
         assert_eq!(
             OwnerRef::Group(GroupId::new("g1").unwrap()).cedar_id(),
             "group:g1"
-        );
-        assert_eq!(
-            OwnerRef::Group(GroupId::new("g1").unwrap()).as_person(),
-            None
         );
     }
 }

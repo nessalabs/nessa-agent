@@ -9,6 +9,7 @@ use crate::domain::{
     ChannelPath, ChannelPlace, ChannelResources, ChannelTwin, DefaultCoordinator, PlaceBox,
     ReplyStyle, RoleStyles, StyleRole, StyleText, TwinOf,
 };
+use nessa_auth::application::owner_moves::OwnerMoving;
 use nessa_auth::domain::{OrganizationId, Owner, OwnerRef, PrincipalId};
 use nessa_local_database::{
     rusqlite::{params, Connection, OptionalExtension, Row},
@@ -785,6 +786,7 @@ impl ChannelStore for LocalChannelStore {
         &self,
         channel: &ChannelId,
         transfer: &OwnerTransfer,
+        _moving: &OwnerMoving,
     ) -> ConversationFuture<'_, bool> {
         let channel = channel.as_str().to_owned();
         let transfer = transfer.clone();

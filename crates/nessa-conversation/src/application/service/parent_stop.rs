@@ -667,9 +667,7 @@ impl ConversationService {
                     if let Some(record) =
                         super::load_conversation(self.inner.metadata.as_ref(), &id).await?
                     {
-                        if let Some(person) = record.creator() {
-                            owners.insert(person.as_str().to_owned());
-                        }
+                        owners.insert(record.creation().creator().as_str().to_owned());
                     }
                 }
                 let mut groups = Vec::new();

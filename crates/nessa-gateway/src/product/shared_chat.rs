@@ -1177,6 +1177,7 @@ fn placeholder(id: &ConversationId) -> OpenedReplica {
 
 #[cfg(test)]
 mod tests {
+    use crate::conversation::domain::Creation;
     use std::sync::Arc;
 
     use super::include_retained;
@@ -2058,19 +2059,22 @@ mod tests {
                     crate::conversation::application::ListedConversation {
                         conversation: crate::conversation::domain::Conversation::new(
                             id,
-                            nessa_auth::domain::Owner::person(
-                                OrganizationId::new("org").unwrap(),
+                            Creation::new(
+                                nessa_auth::domain::Owner::person(
+                                    OrganizationId::new("org").unwrap(),
+                                    nessa_auth::domain::PrincipalId::new("owner").unwrap(),
+                                ),
                                 nessa_auth::domain::PrincipalId::new("owner").unwrap(),
-                            ),
-                            "credential".into(),
-                            "create".into(),
-                            1,
+                                "credential".into(),
+                                "create".into(),
+                                1,
+                            )
+                            .unwrap(),
                             nessa_protocol::agents::AgentId::Claude,
                             nessa_protocol::conversation::domain::ConversationModelId::new("model")
                                 .unwrap(),
                             nessa_protocol::conversation::domain::ConversationApprovalMode::Ask,
-                        )
-                        .unwrap(),
+                        ),
                         summary: nessa_protocol::conversation::domain::ConversationSummary::new(
                             None, None, 1, false,
                         )

@@ -14,7 +14,7 @@ use nessa_auth::{
         ports::{AccessError, Decision},
         session::AuthenticatedSession,
     },
-    domain::{Action, CredentialId, Resource},
+    domain::{Action, CredentialId, OwnerRef, Resource},
 };
 use nessa_protocol::conversation::domain::ConversationId;
 use nessa_protocol::conversation::read_scope::{
@@ -36,7 +36,10 @@ impl AdmittedCatalogueRead {
                 let receiver = phone.receiver();
                 receiver.receiver_id == self.scope.receiver_id
                     && self.scope.owner.organization() == &receiver.organization_id
-                    && self.scope.owner.subject().as_person() == Some(&receiver.owner_id)
+                    && match self.scope.owner.subject() {
+                        OwnerRef::Person(owner) => owner == &receiver.owner_id,
+                        OwnerRef::Group(_) => false,
+                    }
                     && receiver.access_epoch == self.scope.access_epoch
             }
             Reader::PairedDevice { receiver_id } => receiver_id == &self.scope.receiver_id,

@@ -16,6 +16,7 @@ use crate::composition::runtime_config::{NativeConfig, RelayAddress};
 use crate::conversation::application::{
     ConversationCaller, ConversationRepository, ShareGrantChange, ShareGrantTransition, ShareGrants,
 };
+use crate::conversation::domain::Creation;
 use crate::conversation::domain::{Conversation, ConversationDeletion, ShareAccess};
 use crate::conversation::infrastructure::{
     LocalConversationStore, LocalReceiverAuthority, NessaCatalogueReadSource,
@@ -318,22 +319,23 @@ impl Peer {
     async fn conversation_for(&self, agent: AgentId) -> ConversationId {
         let id = ConversationId::new(&uuid()).unwrap();
         self.metadata
-            .create(
-                Conversation::new(
-                    id.clone(),
+            .create(Conversation::new(
+                id.clone(),
+                Creation::new(
                     nessa_auth::domain::Owner::person(
                         OrganizationId::new(self.organization.clone()).unwrap(),
                         PrincipalId::new(self.owner.clone()).unwrap(),
                     ),
+                    PrincipalId::new(self.owner.clone()).unwrap(),
                     "peer".into(),
                     uuid(),
                     SystemClock.unix_milliseconds(),
-                    agent,
-                    ConversationModelId::new("model").unwrap(),
-                    ConversationApprovalMode::Ask,
                 )
                 .unwrap(),
-            )
+                agent,
+                ConversationModelId::new("model").unwrap(),
+                ConversationApprovalMode::Ask,
+            ))
             .await
             .unwrap();
         let session =

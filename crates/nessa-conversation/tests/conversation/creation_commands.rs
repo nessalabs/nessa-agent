@@ -1,6 +1,7 @@
 //! Actual conversation creation uses real control and session record storage.
 use super::super::LiveConversation;
 use super::*;
+use crate::domain::Creation;
 use crate::{
     conversation_test_support::{
         only, AcceptingCreationAudit, AcceptingDeletionAudit, AcceptingModeAudit, Provider,
@@ -814,22 +815,23 @@ async fn deletion_refuses_each_creation_state_and_read_only_lookup() {
         let request = target.to_string();
         let caller = caller(&request);
         metadata
-            .create(
-                Conversation::new(
-                    target.clone(),
+            .create(Conversation::new(
+                target.clone(),
+                Creation::new(
                     nessa_auth::domain::Owner::person(
                         caller.organization_id.clone(),
                         caller.principal_id.clone(),
                     ),
+                    caller.principal_id.clone(),
                     caller.surface_id.clone(),
                     caller.action_id.clone(),
                     1,
-                    AgentId::Claude,
-                    ConversationModelId::new("test").unwrap(),
-                    ConversationApprovalMode::Ask,
                 )
                 .unwrap(),
-            )
+                AgentId::Claude,
+                ConversationModelId::new("test").unwrap(),
+                ConversationApprovalMode::Ask,
+            ))
             .await
             .unwrap();
         if let Some(stage) = stage {
@@ -1427,8 +1429,8 @@ async fn a_second_creation_request_cannot_reinitialize_the_original_target() {
         .await
         .unwrap()
         .unwrap();
-    assert_eq!(record.creation_action(), "original");
-    assert_eq!(record.creator_surface(), "panel");
+    assert_eq!(record.creation().action(), "original");
+    assert_eq!(record.creation().surface(), "panel");
     retire(service, storage, metadata).await;
 }
 
@@ -1515,7 +1517,7 @@ async fn a_new_request_reopens_an_owned_conversation_and_attaches_after_restart(
         .await
         .unwrap()
         .unwrap();
-    assert_eq!(record.creation_action(), "original");
+    assert_eq!(record.creation().action(), "original");
     assert!(service
         .lookup_creation(
             storage.clone(),

@@ -12,7 +12,7 @@ use crate::{
         dto::{InitiatorDto, MembershipStateDto, PrincipalKindDto},
         group_admin::{
             GroupAdmin, GroupAdminError, GroupChangeOutcome, GroupChangeRequest, GroupClosure,
-            GroupClosureReader, GroupMember, GroupResources, GroupsView, OwnerReach, ReachedGroup,
+            GroupClosureReader, GroupMember, GroupsView, OwnerReach, OwnerWorkStores, ReachedGroup,
             ReachingPerson,
         },
         ports::{AccessError, PortFuture},
@@ -495,7 +495,7 @@ impl LocalCredentialStore {
     fn change_group_in_slot(
         &self,
         mut request: GroupChangeRequest,
-        resources: &[Arc<dyn GroupResources>],
+        resources: &OwnerWorkStores,
         slot: &mut RegistrySlot<'_>,
     ) -> Result<GroupChangeOutcome, GroupAdminError> {
         let current = slot.as_ref().ok_or(GroupAdminError::Unavailable)?;
@@ -516,12 +516,10 @@ impl LocalCredentialStore {
         admit(current, &request, &next)?;
         if let GroupChange::Delete { id } = &request.change {
             let owner = Owner::new(request.organization.clone(), OwnerRef::Group(id.clone()));
-            for store in resources {
-                match store.keeps(&owner) {
-                    Ok(None) => {}
-                    Ok(Some(refusal)) => return Err(GroupAdminError::Refused(refusal)),
-                    Err(_) => return Err(GroupAdminError::Unavailable),
-                }
+            match resources.keeps(&owner) {
+                Ok(None) => {}
+                Ok(Some(refusal)) => return Err(GroupAdminError::Refused(refusal)),
+                Err(_) => return Err(GroupAdminError::Unavailable),
             }
         }
         let mut registry = current.clone();
@@ -587,7 +585,7 @@ impl GroupAdmin for LocalCredentialStore {
     fn change<'a>(
         &'a self,
         request: GroupChangeRequest,
-        resources: &'a [Arc<dyn GroupResources>],
+        resources: &'a OwnerWorkStores,
     ) -> PortFuture<'a, GroupChangeOutcome, GroupAdminError> {
         Box::pin(async move {
             let fence = Arc::clone(&self.admission).write_owned().await;

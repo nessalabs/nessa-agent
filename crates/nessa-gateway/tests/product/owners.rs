@@ -19,7 +19,11 @@ async fn session(
         MembershipStatus::Active,
         &["server.read", "credential.manage", "conversation.write"],
     );
-    let mut state = state.with_groups(store.clone(), Vec::new(), store.clone());
+    let mut state = state.with_groups(
+        store.clone(),
+        crate::product::groups::tests::owning_nothing(),
+        store.clone(),
+    );
     state.reads.conversation_access = Some(std::sync::Arc::new(
         crate::conversation::infrastructure::CedarConversationAccessPolicy::new()
             .unwrap()

@@ -16,6 +16,7 @@ use crate::application::{
 };
 use crate::domain::{Conversation, ConversationDeletion, ProviderSessionErasure};
 use crate::infrastructure::CedarConversationAccessPolicy;
+use nessa_auth::application::owner_moves::OwnerMoving;
 use nessa_auth::domain::{OrganizationId, PrincipalId};
 use nessa_protocol::agents::AgentId;
 use nessa_protocol::conversation::domain::ConversationApprovalMode;
@@ -305,6 +306,7 @@ impl ConversationRepository for MemoryRepository {
         &self,
         id: &ConversationId,
         transfer: &crate::application::OwnerTransfer,
+        _moving: &OwnerMoving,
     ) -> ConversationFuture<'_, bool> {
         let mut records = self.records.lock().unwrap();
         let moved = match records.get(id) {
@@ -1252,8 +1254,9 @@ impl ConversationListing for MemoryListing {
             }
             observed.conversations.sort_by(|left, right| {
                 left.conversation
-                    .creation_requested_at_ms()
-                    .cmp(&right.conversation.creation_requested_at_ms())
+                    .creation()
+                    .requested_at_ms()
+                    .cmp(&right.conversation.creation().requested_at_ms())
                     .then_with(|| {
                         left.conversation
                             .id()
@@ -3180,7 +3183,7 @@ pub async fn grant_as(
             expected_policy_revision: None,
             initiator: crate::application::ConversationCaller {
                 organization_id: conversation.organization().clone(),
-                principal_id: conversation.owner_person().unwrap().clone(),
+                principal_id: conversation.creation().creator().clone(),
                 surface_id: "test".into(),
                 action_id: uuid::Uuid::new_v4().to_string(),
                 person: None,

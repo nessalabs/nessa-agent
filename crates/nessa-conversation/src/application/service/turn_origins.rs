@@ -30,6 +30,7 @@
 //!   the credential registry says what it was issued to: their phone, a token
 //!   on a computer, or another device.
 use super::{load_conversation, ConversationCaller, ConversationError, ConversationService};
+use crate::application::AskedOf;
 use nessa_auth::{
     application::pairing::{CredentialDevice, CredentialDeviceSource},
     domain::CredentialId,
@@ -140,6 +141,17 @@ pub enum ChainEnd {
     Unreadable,
 }
 
+pub(super) struct AnsweredAsk {
+    ask_id: String,
+    _asked: AskedOf,
+}
+
+impl AnsweredAsk {
+    pub(super) fn ask_id(&self) -> &str {
+        &self.ask_id
+    }
+}
+
 impl ConversationService {
     /// The id of the question waiting in `thread` that this message answers:
     /// the one waiting now, when the message is the owner's own, as its
@@ -155,7 +167,7 @@ impl ConversationService {
         thread: &ConversationId,
         origin: Option<&TurnOrigin>,
         sender: &ConversationCaller,
-    ) -> Option<String> {
+    ) -> Option<AnsweredAsk> {
         if !matches!(origin, Some(TurnOrigin::Person { .. })) {
             return None;
         }
@@ -173,8 +185,20 @@ impl ConversationService {
                 return None;
             }
         };
-        self.ask_is_for(&record, ask.asked_of.as_deref(), sender)
-            .then_some(ask.ask_id)
+        let asked = match self
+            .access()
+            .asked_of(&record, ask.asked_of.as_deref(), sender)
+        {
+            Ok(asked) => asked?,
+            Err(error) => {
+                tracing::warn!(%thread, ?error, "who the waiting ask is for could not be decided");
+                return None;
+            }
+        };
+        Some(AnsweredAsk {
+            ask_id: ask.ask_id,
+            _asked: asked,
+        })
     }
 
     /// How a submission about to be saved arrived, read as `read_turn` will

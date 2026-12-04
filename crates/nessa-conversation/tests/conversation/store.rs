@@ -3,6 +3,7 @@
 //! rows refused rather than repaired, and a list that reads only its owner's.
 use super::store::{list_query, LocalConversationStore, StoredConversation, UNFINISHED};
 use super::ConversationStoreOpenError;
+use crate::domain::Creation;
 use crate::{
     application::{
         CatalogueChangeWatch, CatalogueKey, CataloguePageRequest, CatalogueWatchState,
@@ -16,6 +17,7 @@ use crate::{
         ProviderSessionLink, ShareAccess, ToolPolicy, ToolPreset, ToolRules,
     },
 };
+use nessa_auth::application::owner_moves::OwnerMoves;
 use nessa_auth::domain::{OrganizationId, PrincipalId, MAX_IDENTIFIER_BYTES};
 use nessa_local_database::rusqlite::{params, Connection, StatementStatus};
 use nessa_local_database::{OpenError, Schema};
@@ -76,18 +78,21 @@ fn new_id() -> ConversationId {
 fn owned_by(id: &ConversationId, organization: &str, owner: &str, at: u64) -> Conversation {
     Conversation::new(
         id.clone(),
-        nessa_auth::domain::Owner::person(
-            OrganizationId::new(organization).unwrap(),
+        Creation::new(
+            nessa_auth::domain::Owner::person(
+                OrganizationId::new(organization).unwrap(),
+                PrincipalId::new(owner).unwrap(),
+            ),
             PrincipalId::new(owner).unwrap(),
-        ),
-        "panel".into(),
-        "create".into(),
-        at,
+            "panel".into(),
+            "create".into(),
+            at,
+        )
+        .unwrap(),
         AgentId::Claude,
         ConversationModelId::new("test-model").unwrap(),
         ConversationApprovalMode::Ask,
     )
-    .unwrap()
 }
 fn owned(id: &ConversationId) -> Conversation {
     owned_by(id, "org", "alice", 1)
@@ -373,15 +378,18 @@ async fn ownership_is_create_once_and_survives_reopening() {
     );
     let impostor = Conversation::new(
         id.clone(),
-        nessa_auth::domain::Owner::person(org(), PrincipalId::new("bob").unwrap()),
-        "other".into(),
-        "overwrite".into(),
-        456,
+        Creation::new(
+            nessa_auth::domain::Owner::person(org(), PrincipalId::new("bob").unwrap()),
+            PrincipalId::new("bob").unwrap(),
+            "other".into(),
+            "overwrite".into(),
+            456,
+        )
+        .unwrap(),
         AgentId::Codex,
         ConversationModelId::new("test-model").unwrap(),
         ConversationApprovalMode::Ask,
-    )
-    .unwrap();
+    );
     let existing = store.create(impostor).await.unwrap();
     assert_eq!(existing.conversation, original);
     assert_eq!(
@@ -462,9 +470,14 @@ async fn a_conversation_with_no_agent_is_never_created() {
     let unknown = Conversation::restore(
         id.clone(),
         nessa_auth::domain::Owner::person(org(), alice()),
-        "panel".into(),
-        "create".into(),
-        1,
+        Creation::new(
+            nessa_auth::domain::Owner::person(org(), alice()),
+            alice(),
+            "panel".into(),
+            "create".into(),
+            1,
+        )
+        .unwrap(),
         None,
         ConversationModelId::new("test-model").unwrap(),
         ConversationApprovalMode::Ask,
@@ -2541,15 +2554,18 @@ async fn catalogue_acquisition_accepts_full_supported_multibyte_fields() {
     let owner = PrincipalId::new("é".repeat(MAX_IDENTIFIER_BYTES / 2)).unwrap();
     let conversation = Conversation::new(
         id.clone(),
-        nessa_auth::domain::Owner::person(organization.clone(), owner.clone()),
-        "é".repeat(Conversation::MAX_CREATOR_CONTEXT_BYTES / 2),
-        "é".repeat(Conversation::MAX_CREATOR_CONTEXT_BYTES / 2),
-        1,
+        Creation::new(
+            nessa_auth::domain::Owner::person(organization.clone(), owner.clone()),
+            owner.clone(),
+            "é".repeat(Conversation::MAX_CREATOR_CONTEXT_BYTES / 2),
+            "é".repeat(Conversation::MAX_CREATOR_CONTEXT_BYTES / 2),
+            1,
+        )
+        .unwrap(),
         AgentId::Opencode,
         ConversationModelId::new("é".repeat(ConversationModelId::MAX_BYTES / 2)).unwrap(),
         ConversationApprovalMode::Full,
-    )
-    .unwrap();
+    );
     opened.store.create(conversation).await.unwrap();
     let head = opened
         .store
@@ -5685,20 +5701,29 @@ async fn an_owner_transfer_moves_one_conversation_between_catalogues_and_both_he
         action: "give".into(),
         at_ms: 5,
     };
-    assert!(opened.store.transfer(&id, &transfer).await.unwrap());
+    let moving = OwnerMoves::default().moving().await;
+    assert!(opened
+        .store
+        .transfer(&id, &transfer, &moving)
+        .await
+        .unwrap());
     let moved = ConversationRepository::load(&opened.store, &id)
         .await
         .unwrap()
         .unwrap();
     assert_eq!(moved.owner(), &team);
-    assert_eq!(moved.creator(), Some(&alice()));
+    assert_eq!(moved.creation().creator(), &alice());
     // The owner it was made under is a creation fact a move keeps, so its
     // creation audit still reconciles.
-    assert_eq!(moved.creation_owner(), &mine);
+    assert_eq!(moved.creation().owner(), &mine);
     assert_eq!(head_of(&opened.store, &team).await, 1);
     assert_eq!(head_of(&opened.store, &mine).await, 3);
     // Moved already: the same transfer again writes nothing.
-    assert!(!opened.store.transfer(&id, &transfer).await.unwrap());
+    assert!(!opened
+        .store
+        .transfer(&id, &transfer, &moving)
+        .await
+        .unwrap());
     let departures: i64 = raw(&opened.path)
         .query_row(
             "SELECT COUNT(*) FROM owner_transfers WHERE conversation_id = ?1 AND initiator_id = 'alice'",
@@ -5723,14 +5748,17 @@ async fn an_owner_transfer_moves_one_conversation_between_catalogues_and_both_he
         .await
         .unwrap();
     assert_eq!(head_of(&reopened, &mine).await, 4);
-    assert!(!reopened.transfer(&kept, &transfer).await.unwrap());
+    assert!(!reopened.transfer(&kept, &transfer, &moving).await.unwrap());
 
     // The newest conversation moves too, and so does an owner's only one:
     // the departure is counted before the row leaves.
     let newest = new_id();
     reopened.create(owned(&newest)).await.unwrap();
     assert_eq!(head_of(&reopened, &mine).await, 5);
-    assert!(reopened.transfer(&newest, &transfer).await.unwrap());
+    assert!(reopened
+        .transfer(&newest, &transfer, &moving)
+        .await
+        .unwrap());
     assert_eq!(head_of(&reopened, &mine).await, 6);
     assert_eq!(head_of(&reopened, &team).await, 2);
     let back = OwnerTransfer {
@@ -5738,8 +5766,8 @@ async fn an_owner_transfer_moves_one_conversation_between_catalogues_and_both_he
         to: mine.clone(),
         ..transfer.clone()
     };
-    assert!(reopened.transfer(&id, &back).await.unwrap());
-    assert!(reopened.transfer(&newest, &back).await.unwrap());
+    assert!(reopened.transfer(&id, &back, &moving).await.unwrap());
+    assert!(reopened.transfer(&newest, &back, &moving).await.unwrap());
     assert_eq!(head_of(&reopened, &team).await, 4);
     assert_eq!(head_of(&reopened, &mine).await, 8);
 }

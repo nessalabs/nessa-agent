@@ -174,9 +174,11 @@ async fn run(
         .reset_snapshot(credential.clone(), conversation.clone())
         .await
         .map_err(store_error)?;
-    if Some(&snapshot.registration.target.owner) != record.owner_person()
-        || &snapshot.registration.target.organization != record.organization()
-    {
+    let owned_by_target = match record.owner().subject() {
+        nessa_auth::domain::OwnerRef::Person(owner) => owner == &snapshot.registration.target.owner,
+        nessa_auth::domain::OwnerRef::Group(_) => false,
+    };
+    if !owned_by_target || &snapshot.registration.target.organization != record.organization() {
         return Err("forbidden");
     }
     let target = runtime
@@ -404,7 +406,10 @@ fn owner_scope(
         registration,
         session.context().principal_id().clone(),
         record.organization().clone(),
-        record.owner_person().ok_or("forbidden")?.clone(),
+        match record.owner().subject() {
+            nessa_auth::domain::OwnerRef::Person(owner) => owner.clone(),
+            nessa_auth::domain::OwnerRef::Group(_) => return Err("forbidden"),
+        },
         record.id().clone(),
         epoch,
     ))
