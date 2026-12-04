@@ -1,4 +1,5 @@
 use super::*;
+use crate::domain::org_statement::MAX_STATEMENT_GROUPS;
 use ring::{
     rand::SystemRandom,
     signature::{Ed25519KeyPair, KeyPair},
@@ -111,4 +112,61 @@ fn garbage_is_malformed() {
     for text in ["", "a", "a.b", "e30.AAAA"] {
         assert_eq!(open(text), Err(StatementRefusal::Malformed));
     }
+}
+
+fn largest_session(
+    signer: &TestSigner,
+    groups: Vec<GroupId>,
+) -> Result<OrgStatement, StatementRefusal> {
+    OrgStatement::new(
+        OrganizationId::new("o".repeat(256)).unwrap(),
+        signer.public_key(),
+        1_000,
+        61_000,
+        StatementBody::GuestSession {
+            person: PrincipalId::new(format!("p{}", "\"".repeat(255))).unwrap(),
+            guest_key: DeviceKey::new([5; DeviceKey::LENGTH]),
+            gateway_key: DeviceKey::new([9; DeviceKey::LENGTH]),
+            groups,
+            registry_revision: u64::MAX,
+        },
+    )
+}
+
+#[test]
+fn the_largest_statement_the_domain_allows_seals_and_opens() {
+    let signer = TestSigner::new();
+    let quoted = |n: usize| GroupId::new(format!("gg{}", "\\".repeat(n))).unwrap();
+    let groups: Vec<_> = (0..32).map(|_| quoted(127)).collect();
+    let statement = largest_session(&signer, groups.clone()).unwrap();
+    let sealed = seal(&statement, &signer).unwrap();
+    assert!(sealed.len() <= MAX_STATEMENT_BYTES);
+    assert_eq!(open(&sealed).unwrap().statement(), &statement);
+    let mut over = groups;
+    over.push(GroupId::new("g").unwrap());
+    assert_eq!(
+        largest_session(&signer, over),
+        Err(StatementRefusal::Malformed)
+    );
+}
+
+#[test]
+fn many_small_groups_fit_up_to_the_count_bound() {
+    let signer = TestSigner::new();
+    let groups: Vec<_> = (0..MAX_STATEMENT_GROUPS)
+        .map(|n| GroupId::new(format!("{n:0>31}")).unwrap())
+        .collect();
+    let statement = largest_session(&signer, groups.clone()).unwrap();
+    assert_eq!(
+        open(&seal(&statement, &signer).unwrap())
+            .unwrap()
+            .statement(),
+        &statement
+    );
+    let mut over = groups;
+    over.push(GroupId::new("extra").unwrap());
+    assert_eq!(
+        largest_session(&signer, over),
+        Err(StatementRefusal::Malformed)
+    );
 }

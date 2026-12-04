@@ -521,7 +521,7 @@ fn guest_current(
     Ok((
         current.identity().clone(),
         Standing::Guest {
-            revision: current.facts().registry_revision,
+            revision: current.facts().registry_revision(),
         },
     ))
 }

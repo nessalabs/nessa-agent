@@ -40,7 +40,7 @@ impl GuestSession {
     }
 
     pub const fn until_ms(&self) -> u64 {
-        self.facts.until_ms
+        self.facts.until_ms()
     }
 }
 
@@ -100,8 +100,8 @@ impl EnterGuestSession<'_> {
         Ok(GuestSession {
             identity: AuthenticatedSession {
                 context,
-                expires_at: Some(facts.until_ms / 1000),
-                auth_revision: facts.registry_revision,
+                expires_at: Some(facts.until_ms() / 1000),
+                auth_revision: facts.registry_revision(),
             },
             facts,
             guest_key: *proved_key,

@@ -188,7 +188,7 @@ impl GroupClosureReader for GuestRoster {
         }
         let facts = session.facts();
         Ok(GroupClosure {
-            revision: facts.registry_revision,
+            revision: facts.registry_revision(),
             groups: facts
                 .qualified_groups()
                 .into_iter()
