@@ -37,7 +37,7 @@ const nightScene = lazySurface<{ still?: boolean }>("Night scene", () =>
   import("./night-scene").then(({ NightScene }) => ({ default: NightScene })),
 )
 
-/** The night scene, whose drawing loads after the window's first frame. */
+/** The night scene, loaded when it is first drawn rather than with the startup code. */
 function NightScene({ still }: { still?: boolean }) {
   return (
     <SurfaceBoundary place="inline">
