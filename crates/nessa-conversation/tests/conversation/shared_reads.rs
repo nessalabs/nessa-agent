@@ -668,3 +668,50 @@ async fn a_shared_calls_decision_is_recorded_with_its_policies_before_it_answers
     assert!(service.shared_call(&id, "kai", call("c3")).await.is_err());
     service.shutdown().await.unwrap();
 }
+
+/// A command a share admitted opens the chat in a name that may no longer
+/// act on it (a team chat's creator who left the team): the share, asked
+/// for its person, is what lets it in, and it is refused once no share does.
+#[tokio::test]
+async fn a_shared_command_opens_the_chat_on_its_share_whoever_it_is_opened_as() {
+    let rows = Arc::new(KaiShare(std::sync::Mutex::new(Some(ShareRole::Comment))));
+    let policy = CedarConversationAccessPolicy::new()
+        .unwrap()
+        .with_groups(Arc::new(Members))
+        .with_shares(rows.clone());
+    let (service, _) = fixture_with_policy(Arc::new(policy));
+    let id = ConversationId::new(&uuid::Uuid::from_u128(88).to_string()).unwrap();
+    service
+        .create(
+            id.clone(),
+            as_person("person", "create"),
+            RequestedConversation::default(),
+        )
+        .await
+        .unwrap();
+    let opened_as_one_who_left = |request: &str| ConversationCaller {
+        person: Some(PrincipalId::new("kai").unwrap()),
+        ..as_person("left-the-team", request)
+    };
+    let note = |request: &'static str| {
+        let service = service.clone();
+        let id = id.clone();
+        let access = opened_as_one_who_left(request);
+        async move {
+            service
+                .leave_attributed_note(
+                    id,
+                    access,
+                    as_person("kai", request).actor().unwrap(),
+                    Initiator::Shared(SharedInitiator::new("kai").unwrap()),
+                    "hello".into(),
+                    NoteDelivery::RecordOnly,
+                )
+                .await
+        }
+    };
+    assert!(note("n1").await.is_ok());
+    *rows.0.lock().unwrap() = None;
+    assert!(note("n2").await.is_err());
+    service.shutdown().await.unwrap();
+}

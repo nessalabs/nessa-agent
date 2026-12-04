@@ -559,7 +559,9 @@ impl<'a> OwnerAccess<'a> {
         Self { policy }
     }
 
-    /// Whether `caller` may act on `conversation` (`conversation.act`).
+    /// Whether `caller` may act on `conversation` (`conversation.act`), or,
+    /// for a command a share admitted (`caller.person`), whether a share
+    /// still lets its person reach it (`conversation.comment`).
     ///
     /// # Errors
     /// As [`Self::admit_to`].
@@ -568,12 +570,25 @@ impl<'a> OwnerAccess<'a> {
         conversation: &Conversation,
         caller: &ConversationCaller,
     ) -> Result<(), ConversationRefusal> {
-        self.admit_to(
-            AccessAction::Act,
-            conversation,
-            &caller.organization_id,
-            &caller.principal_id,
-        )
+        match &caller.person {
+            // A command a share admitted opens the chat in its owner's name,
+            // but the share is what lets it in: whoever that name is may have
+            // left the team that owns the chat. Opening needs the least any
+            // shared command needs, comment; each effect asks again for its
+            // own use under the share guard.
+            Some(person) => self.admit_to(
+                AccessAction::Comment,
+                conversation,
+                &caller.organization_id,
+                person,
+            ),
+            None => self.admit_to(
+                AccessAction::Act,
+                conversation,
+                &caller.organization_id,
+                &caller.principal_id,
+            ),
+        }
     }
 
     /// Whether `caller` may read `conversation` (`conversation.read`): its
