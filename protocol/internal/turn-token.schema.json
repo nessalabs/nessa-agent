@@ -1,0 +1,360 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "nessa:internal/turn-token/v1",
+  "title": "Turn tokens: helper socket, runner and leader frames, the signed claims, and the egress refusals",
+  "$comment": "File protocol/internal/turn-token.schema.json, landed by the P2-0 contracts PR (P2-0 owns protocol/internal/). Rust authority: crate nessa-agent-launch, module protocol (P2-5), serde tag 'type', camelCase, deny_unknown_fields; a round-trip test checks the Rust types against this file. Frames are one JSON object per line (UTF-8, at most 4096 bytes) on the helper's Unix socket, or one message on the runner's leader channel (nessa:internal/sandbox-runner/v1). No field carries a provider key. The local composition uses the same frames on the gateway's own socket.",
+  "$defs": {
+    "Provider": {
+      "type": "string",
+      "enum": ["anthropic", "openai"],
+      "description": "Which provider wire the agent speaks. Claude: anthropic. Codex: openai."
+    },
+    "StoreIncarnation": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+      "description": "nessa_deployment::StoreIncarnation: the deployment's store incarnation, read from deployment_lease.store_incarnation. Three writers mint one: schema creation (the column default), nessa deployment recreate, and DeploymentAdministration::adopt_restore (every restore, a local BackupRestore included). With the epoch it forms LeaseTerm."
+    },
+    "Epoch": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 9007199254740991
+    },
+    "HelperRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Sent by /opt/nessa/bin/nessa-token-helper <provider> to /run/nessa/turn-token.sock (directory root 0755, socket 0666). The runner reads SO_PEERCRED and answers only when the peer uid is the Unix user of the run that is live now; it never trusts a field for identity.",
+      "properties": {
+        "v": {
+          "const": 1
+        },
+        "provider": {
+          "$ref": "#/$defs/Provider"
+        }
+      },
+      "required": ["v", "provider"]
+    },
+    "HelperAnswer": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "v": {
+              "const": 1
+            },
+            "token": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 2048,
+              "description": "The turn token. The helper prints it, and only it, on stdout and exits 0."
+            },
+            "expiresAtMs": {
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          "required": ["v", "token", "expiresAtMs"]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "v": {
+              "const": 1
+            },
+            "refused": {
+              "type": "string",
+              "enum": ["not_this_turn", "no_live_turn", "leader_unreachable"],
+              "description": "The helper prints nothing on stdout and exits 1. not_this_turn: the peer uid is not the live run's user. no_live_turn: the run ended. leader_unreachable: no token within 5 s."
+            }
+          },
+          "required": ["v", "refused"]
+        }
+      ]
+    },
+    "MintRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Runner to leader on the runner's channel. The leader answers only for a run live at its own term: storeIncarnation equal to its lease row's, epoch equal to its own epoch (contract 8).",
+      "properties": {
+        "type": {
+          "const": "turnToken.mint"
+        },
+        "request": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "description": "Runner-chosen id; the answer repeats it."
+        },
+        "conversationId": {
+          "type": "string"
+        },
+        "executionId": {
+          "type": "string",
+          "description": "From the run's runBound frame."
+        },
+        "runEpoch": {
+          "$ref": "#/$defs/Epoch",
+          "description": "The run's cmdEpoch."
+        },
+        "epoch": {
+          "$ref": "#/$defs/Epoch",
+          "description": "The runner's adopted epoch."
+        },
+        "storeIncarnation": {
+          "$ref": "#/$defs/StoreIncarnation",
+          "description": "The incarnation the runner adopted with."
+        },
+        "provider": {
+          "$ref": "#/$defs/Provider"
+        }
+      },
+      "required": [
+        "type",
+        "request",
+        "conversationId",
+        "executionId",
+        "runEpoch",
+        "epoch",
+        "storeIncarnation",
+        "provider"
+      ]
+    },
+    "MintAnswer": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "type": {
+              "const": "turnToken.issued"
+            },
+            "request": {
+              "type": "string"
+            },
+            "token": {
+              "type": "string",
+              "maxLength": 2048
+            },
+            "expiresAtMs": {
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          "required": ["type", "request", "token", "expiresAtMs"]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "type": {
+              "const": "turnToken.refused"
+            },
+            "request": {
+              "type": "string"
+            },
+            "reason": {
+              "type": "string",
+              "enum": [
+                "run_not_live",
+                "epoch_mismatch",
+                "incarnation_mismatch",
+                "model_account_missing"
+              ]
+            }
+          },
+          "required": ["type", "request", "reason"]
+        }
+      ]
+    },
+    "TurnAccounts": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "nessa_agent_launch::protocol::TurnAccounts (the one Rust type; TeamTurnFacts and the egress use it), fixed at turn start. The egress books every account here, limited or not, and refuses when an account that has a limit has no room; the organization account counts all of the organization's spend.",
+      "properties": {
+        "organization": {
+          "type": "string"
+        },
+        "team": {
+          "type": ["string", "null"],
+          "description": "The owning group when it is not the organization root; null for a chat the root owns."
+        },
+        "person": {
+          "type": "string",
+          "description": "The initiator's principal id."
+        }
+      },
+      "required": ["organization", "team", "person"]
+    },
+    "Payer": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "nessa_agent_launch::protocol::Payer: whose provider key pays, the owning team's key, else the organization's (fallback true). Copied from the turn record; never from a fresh model-account read, and a successor turn copies its predecessor's.",
+      "properties": {
+        "kind": {
+          "type": "string",
+          "enum": ["team", "organization"]
+        },
+        "group": {
+          "type": "string"
+        },
+        "fallback": {
+          "type": "boolean"
+        }
+      },
+      "required": ["kind", "group", "fallback"]
+    },
+    "TurnTokenClaims": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "The signed body of a turn token: nt1.<base64url(canonical JSON of these claims)>.<base64url(Ed25519 signature by the deployment's DeploymentSigner over 'nessa-turn-token/v1' || body)>. Every field is fixed for the run; only exp changes between mints. The egress writes the ledger row's who-fields from these claims and from nothing else.",
+      "properties": {
+        "deployment": {
+          "type": "string",
+          "description": "P3-1: must equal the deployment segment of the mTLS workload name."
+        },
+        "org": {
+          "type": "string"
+        },
+        "conversation": {
+          "type": "string"
+        },
+        "turn": {
+          "type": "string",
+          "description": "The execution id."
+        },
+        "storeIncarnation": {
+          "$ref": "#/$defs/StoreIncarnation",
+          "description": "Refused unless equal to the lease row's current incarnation (HostedRestore NoZombieEgress)."
+        },
+        "runEpoch": {
+          "$ref": "#/$defs/Epoch",
+          "description": "Refused when below the cached current epoch; a value above the cache forces one refresh (ModelEgress DeadTokenOnlyWhileCacheStale)."
+        },
+        "initiator": {
+          "type": "string",
+          "description": "Principal id by contract 19's chain. Attribution and the person account."
+        },
+        "originKind": {
+          "type": "string",
+          "enum": [
+            "person",
+            "grant",
+            "agent",
+            "resumed",
+            "continued",
+            "event",
+            "autoPick",
+            "app",
+            "internal"
+          ],
+          "description": "TurnOrigin::kind() of the turn (nessa-conversation application/service/turn_origins.rs). A successor turn (resumed) keeps its predecessor's payer, accounts and initiator."
+        },
+        "owningGroup": {
+          "type": "string"
+        },
+        "payer": {
+          "$ref": "#/$defs/Payer"
+        },
+        "accounts": {
+          "$ref": "#/$defs/TurnAccounts"
+        },
+        "provider": {
+          "$ref": "#/$defs/Provider"
+        },
+        "workload": {
+          "type": "string",
+          "description": "The mTLS peer name the forwarding connection must present: <sandbox>-<inc8>-g<generation>.sandboxes.<deployment>.nessa.internal; local composition: local:<deployment>."
+        },
+        "exp": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Unix ms; at most one lease TTL after minting."
+        }
+      },
+      "required": [
+        "deployment",
+        "org",
+        "conversation",
+        "turn",
+        "storeIncarnation",
+        "runEpoch",
+        "initiator",
+        "originKind",
+        "owningGroup",
+        "payer",
+        "accounts",
+        "provider",
+        "workload",
+        "exp"
+      ]
+    },
+    "TokenRefusal": {
+      "type": "string",
+      "enum": [
+        "malformed",
+        "bad_signature",
+        "expired",
+        "foreign_deployment",
+        "workload_mismatch",
+        "incarnation_mismatch",
+        "stale_epoch",
+        "revoked"
+      ],
+      "description": "Why the egress refused a token. Answered HTTP 401 with the provider's authentication_error shape; agents re-run their helper. Not ledgered (nothing to attribute); counted in nessa.egress.token_refused{reason}. revoked: a turn_revocations row exists for the run (read inside admit)."
+    },
+    "EgressRefusalBody": {
+      "description": "The HTTP answers the egress gives an agent for a valid token. 403 with the provider's permission_error shape; neither agent retries a 403 (pinned-binary tests). Each writes a ledger row with cost 0: nessa_budget_exhausted -> outcome refused_budget plus a budget_refusals row the leader reads; nessa_key_removed -> outcome refused_key_removed with the turn's payer unchanged.",
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "type": {
+              "const": "error"
+            },
+            "error": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "type": {
+                  "const": "permission_error"
+                },
+                "message": {
+                  "enum": ["nessa_budget_exhausted", "nessa_key_removed"]
+                }
+              },
+              "required": ["type", "message"]
+            }
+          },
+          "required": ["type", "error"],
+          "description": "Anthropic shape."
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "error": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "type": {
+                  "const": "permission_error"
+                },
+                "code": {
+                  "enum": ["nessa_budget_exhausted", "nessa_key_removed"]
+                },
+                "message": {
+                  "enum": ["nessa_budget_exhausted", "nessa_key_removed"]
+                }
+              },
+              "required": ["type", "code", "message"]
+            }
+          },
+          "required": ["error"],
+          "description": "OpenAI shape."
+        }
+      ]
+    }
+  }
+}

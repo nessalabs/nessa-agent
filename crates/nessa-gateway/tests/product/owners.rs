@@ -99,8 +99,8 @@ async fn the_caller_is_offered_themself_and_the_groups_they_reach() {
         everyone,
         json!({
             "people": [
-                {"principalId": "principal", "you": true},
-                {"principalId": "reader", "you": false},
+                {"principalId": "principal", "displayName": "Ada", "you": true},
+                {"principalId": "reader", "displayName": "Grace", "you": false},
             ],
             "complete": true,
         })
@@ -115,7 +115,7 @@ async fn the_caller_is_offered_themself_and_the_groups_they_reach() {
     .unwrap();
     assert_eq!(
         yours["people"],
-        json!([{"principalId": "principal", "you": true}])
+        json!([{"principalId": "principal", "displayName": "Ada", "you": true}])
     );
 
     for owner in [
@@ -185,4 +185,44 @@ async fn who_reaches_an_owner_is_the_access_policys_to_show() {
         ),
         "temporarily_unavailable"
     );
+}
+
+#[test]
+fn the_largest_people_and_team_pages_fit_one_frame() {
+    use nessa_protocol::product::generated::{
+        OwnerPeopleResult, OwnerPerson, ShareCandidateTeam, ShareCandidatesResult,
+    };
+    use nessa_protocol::protocol::MAX_PAYLOAD_BYTES;
+    let escaped = "\\".repeat(256);
+    let person = || OwnerPerson {
+        principal_id: escaped.clone(),
+        display_name: Some("\u{1F600}".repeat(64)),
+        you: false,
+    };
+    let team = || ShareCandidateTeam {
+        id: escaped.clone(),
+        name: "\u{1F600}".repeat(64),
+        people: u64::MAX,
+    };
+    let (people, complete) =
+        super::within_frame((0..300).map(|_| person()).collect(), 128, super::FRAME_ROOM);
+    assert!(!complete);
+    assert!(!people.is_empty());
+    let page = OwnerPeopleResult { people, complete };
+    assert!(serde_json::to_vec(&page).unwrap().len() <= MAX_PAYLOAD_BYTES as usize - 900);
+    let (teams, _) = super::within_frame(
+        (0..300).map(|_| team()).collect(),
+        256,
+        super::FRAME_ROOM / 2,
+    );
+    let room = super::FRAME_ROOM - serde_json::to_vec(&teams).unwrap().len();
+    let (people, _) = super::within_frame((0..300).map(|_| person()).collect(), 128, room);
+    let page = ShareCandidatesResult {
+        people,
+        teams,
+        complete: false,
+    };
+    assert!(serde_json::to_vec(&page).unwrap().len() <= MAX_PAYLOAD_BYTES as usize - 900);
+    let (all, complete) = super::within_frame(vec![1_u8; 3], 128, super::FRAME_ROOM);
+    assert_eq!((all.len(), complete), (3, true));
 }

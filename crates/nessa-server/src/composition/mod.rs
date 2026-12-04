@@ -23,6 +23,7 @@
 //! where the conversation process stack can run. Configuration parsing and
 //! desktop defaults remain portable; non-Unix composition refuses conversations.
 
+mod account_name;
 mod backup_output;
 mod backup_verification;
 mod restore_command;

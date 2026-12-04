@@ -31,9 +31,9 @@ model:
       reservation."
 modelCheck:
   checker: tlc-1.7.4
-  date: 2026-12-03T21:29:59.135Z
+  date: 2026-12-04T12:00:03.680Z
   config: tla/services/gateway/ModelEgressBudget.cfg
-  modelDigest: c7de652c41744bc8740699ac35a93bb6b434a0a04ab5eb344ecb3c0b1ac65fa9
+  modelDigest: 7196dc40dbebb94a005790bf037cc5b43546850b9a81943bb025ccae514be7b5
   states: 1736
   held:
     - TypeOK
@@ -54,6 +54,24 @@ The egress model's ledger and budget: each upstream request gets exactly one row
 - `ledger`: One person, one turn (adoptable after one leader change), two forwards, costs 1 or 2 within a reservation of 2. Ledger keys include the turn, so rows of different turns never meet, and two forwards in one turn cover every key collision.
 - `excess`: The ledger scope with requests that can cost 3 against a reservation of 2 (`Cmax = W + 1`), so the reservation is not a true worst case and `OneRowPerForward` is not checked.
 - `twopermits`: The ledger scope with `Limit = 4`, so two permits can be open at once, requests that can cost 3, and no leader change (budget admission does not read the epoch).
+
+## Adversary actions
+
+Each row is an action of the model that the design text gives an adversary
+or a fault, the defence that stops it, and the negative control that removes
+that defence and must break the named rule.
+`scripts/state-docs/adversary-actions.test.mjs` checks that each action and
+defence is in the model and that the control removes the defence.
+
+The payer and token adversary actions are on [model-egress.md](model-egress.md).
+
+| Adversary action | Defence | Control | Breaks |
+| --- | --- | --- | --- |
+| `Forward`: the agent sends retries under one request id | `LedgerKey` | Key the ledger by the agent's own request id | `OneRowPerReservedForward` |
+| `Forward`: several requests of one turn are in flight at once | `Admission` | Admit while settled spend is under the limit, with no reservation | `BudgetBound` |
+| `Settle`: usage arrives after the turn ended or the epoch moved | `KeepLateUsage` | Drop usage that arrives after the turn ended or the epoch moved | `OneRowPerReservedForward`, `BudgetBound` |
+| `Lose`: the stream is cut and no usage ever arrives | `LostKeepsPermit` | Free the permit of a forward with no usage and write no row | `OneRowPerReservedForward`, `BudgetBound` |
+| `Settle`: the provider bills a cache write | `CountCacheWrite` | Leave the cache-write part out of the ledger | `OneRowPerReservedForward`, `BudgetBound` |
 
 ## Negative controls and witnesses
 

@@ -1089,6 +1089,7 @@ fn ordinary_issue(identity: &str) -> IssueCredentialRequest {
         principal: PrincipalInputDto {
             id: "reader".into(),
             kind: PrincipalKindDto::Agent,
+            display_name: None,
         },
         membership: MembershipInputDto {
             id: "reader-membership".into(),
@@ -3101,6 +3102,7 @@ fn equal_revision_alternate_admission_requires_active_membership() {
     let mut request = bootstrap();
     request.principal.id = "reader".into();
     request.principal.kind = PrincipalKindDto::Agent;
+    request.principal.display_name = None;
     request.membership.id = "alternate-member".into();
     request.membership.principal_id = "reader".into();
     request.credential_id = "current-issuer".into();
@@ -3641,6 +3643,7 @@ fn a_gateway_principal_holds_only_what_pairing_issued_it() {
     request.principal = PrincipalInputDto {
         id: "gateway:another".into(),
         kind: PrincipalKindDto::Gateway,
+        display_name: None,
     };
     request.membership.principal_id = "gateway:another".into();
     request.membership.id = "gateway:another".into();

@@ -4,6 +4,7 @@ import test from "node:test"
 import { fileURLToPath } from "node:url"
 import {
   changedFiles,
+  doneViolations,
   newPaths,
   inventoryHits,
   inventoryViolations,
@@ -11,6 +12,7 @@ import {
   outcomeOrder,
   ownerOf,
   partitionViolations,
+  PLACEHOLDER,
   renderOutcomes,
   stepPath,
   stressViolations,
@@ -314,6 +316,34 @@ test("a step named like an inherited property is still checked for its file", ()
   const inherited = table()
   inherited.phases["P2-3"].stress = ["constructor", "toString", "__proto__"]
   assert.equal(stressViolations(inherited, "P2-3", () => false).length, 3)
+})
+
+test("a done phase names no placeholder step, and every phase says whether it is done", () => {
+  const steps = {
+    issue: fixture("placeholder-step.mjs"),
+    leaderKill: fixture("built-step.mjs"),
+  }
+  const read = (step) => steps[step] ?? null
+  assert.deepEqual(doneViolations(table(), read), [])
+  const done = table()
+  done.phases["P2-3"].done = true
+  assert.deepEqual(doneViolations(done, read), [
+    "P2-3: done, but stress step issue is still a placeholder (verification/desktop/scripts/stress-steps/issue.mjs)",
+  ])
+  done.phases["P2-3"].done = false
+  done.phases["P2-2"].done = true
+  assert.deepEqual(doneViolations(done, read), [])
+  done.phases["P2-2"].stress = ["leaderKill", "restart"]
+  assert.deepEqual(doneViolations(done, read), [
+    "P2-2: done, but stress step restart does not exist",
+  ])
+  done.phases["P2-0"].done = true
+  assert.equal(doneViolations(done, read).length, 1)
+  delete done.phases["P2-1"].done
+  assert.match(doneViolations(done, read)[0], /P2-1: "done" must be true or false/)
+  assert.ok(
+    PLACEHOLDER.test('on: workflow_dispatch\nenv:\n  NESSA_PLACEHOLDER: "P2-H"\n'),
+  )
 })
 
 test("the outcome page is rendered from the table", () => {

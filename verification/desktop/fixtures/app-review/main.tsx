@@ -325,6 +325,7 @@ const settingsParts = {
   devices: {} as import("@nessa/client").DevicesApi,
   // Settings › Teams is not opened here.
   groups: {} as import("@nessa/client").GroupApi,
+  people: {} as import("@nessa/client").PeopleApi,
   shares: {} as import("@nessa/client").ShareApi,
   issues: {} as import("@nessa/client").IssueApi,
   // Read back only for a file a view names; none here does.

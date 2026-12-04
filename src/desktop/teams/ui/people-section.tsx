@@ -18,6 +18,7 @@ export function PeopleSection({
   action,
   flat,
   side,
+  nameOf,
 }: {
   title: string
   people: Shown<PeopleList>
@@ -26,6 +27,7 @@ export function PeopleSection({
   action?: ReactNode
   flat?: boolean
   side?: (person: TeamPerson) => ReactNode
+  nameOf?: (person: TeamPerson) => ReactNode
 }) {
   const [all, setAll] = useState(false)
   const listed = people.kind === "read" ? people.value : undefined
@@ -60,10 +62,12 @@ export function PeopleSection({
           <div key={person.principalId} className="teams-item">
             <PersonMark id={person.principalId} name={person.name} />
             <span className="teams-row-text">
-              <span className="teams-row-name">
-                {person.name}
-                {person.you ? <span className="teams-quiet"> (you)</span> : null}
-              </span>
+              {nameOf?.(person) ?? (
+                <span className="teams-row-name">
+                  {person.name}
+                  {person.you ? <span className="teams-quiet"> (you)</span> : null}
+                </span>
+              )}
             </span>
             {side ? <span className="teams-row-side">{side(person)}</span> : null}
           </div>

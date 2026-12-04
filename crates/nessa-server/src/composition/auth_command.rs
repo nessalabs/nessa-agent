@@ -84,6 +84,7 @@ pub(super) fn execute_with_context(
             principal: PrincipalInputDto {
                 id: principal_id.clone(),
                 kind: PrincipalKindDto::Human,
+                display_name: Some(super::account_name::account_name()),
             },
             membership: MembershipInputDto {
                 id: Uuid::new_v4().to_string(),

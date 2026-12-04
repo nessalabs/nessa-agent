@@ -117,6 +117,7 @@ pub enum CredentialAdminError {
     OriginRecoveryRequired,
     /// The authority could not read or durably commit its state.
     Unavailable,
+    NameRequired,
 }
 impl std::fmt::Display for CredentialAdminError {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {

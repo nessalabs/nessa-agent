@@ -17,6 +17,8 @@ export interface TeamPerson {
   readonly principalId: string
   readonly membershipId?: string
   readonly name: string
+  readonly displayName?: string
+  readonly revision?: number
   readonly admin?: boolean
   readonly you?: boolean
 }
@@ -42,4 +44,14 @@ export function peopleCount(count: number): string {
 
 export function countOf(count: number, word: string): string {
   return `${count} ${word}${count === 1 ? "" : "s"}`
+}
+
+export const UNNAMED_PERSON = "Unnamed person"
+
+export function personName(person: {
+  readonly you?: boolean
+  readonly displayName?: string | null
+}): string {
+  if (person.you) return "You"
+  return person.displayName ?? UNNAMED_PERSON
 }

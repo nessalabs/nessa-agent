@@ -12,7 +12,8 @@
       "stubs": ["crates/nessa-deployment/src/application/mod.rs"],
       "consumes": [],
       "provides": ["Epoch"],
-      "stress": ["models"]
+      "stress": ["models"],
+      "done": false
     },
     "P2-1": {
       "title": "Event-stream",
@@ -22,7 +23,8 @@
       "stubs": [],
       "consumes": [],
       "provides": ["EventStore"],
-      "stress": ["es-contract-suite"]
+      "stress": ["es-contract-suite"],
+      "done": false
     },
     "P2-2": {
       "title": "Leader",
@@ -32,7 +34,8 @@
       "stubs": ["crates/nessa-server/src/composition/stores/issues.rs"],
       "consumes": ["P2-0", "P2-1"],
       "provides": ["DeploymentLease", "AuditSink"],
-      "stress": ["leaderKill"]
+      "stress": ["leaderKill"],
+      "done": false
     },
     "P2-3": {
       "title": "Stores",
@@ -45,7 +48,8 @@
       "stubs": [],
       "consumes": ["P2-2"],
       "provides": ["IssueStore"],
-      "stress": ["issue"]
+      "stress": ["issue"],
+      "done": false
     },
     "P2-5": {
       "title": "Egress",
@@ -58,7 +62,8 @@
       "stubs": [],
       "consumes": ["P2-3"],
       "provides": ["UsageLedger"],
-      "stress": ["egressLedger"]
+      "stress": ["egressLedger"],
+      "done": false
     }
   },
   "outcomes": [
