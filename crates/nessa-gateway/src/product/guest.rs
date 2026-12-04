@@ -56,6 +56,7 @@ async fn refreshed(
         organization: &guests.organization,
         audience: &state.audience,
         audit: guests.audit.as_ref(),
+        held: guests.roster.as_ref(),
     }
     .execute(&statement, held.guest_key(), Some(&held))
     .await

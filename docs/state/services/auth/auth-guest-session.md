@@ -63,7 +63,7 @@ stateDiagram-v2
     Live --> [*]: the statement expires, or the owner unlinks
 ```
 
-P accepts a statement only when O's key signed it (one of the org link's keys), it names the key this session's handshake proved, it names P's own key and the `guest-session` kind, it has not expired, and it is newer than the one held (registry revision, then signing time). The session then reaches as `org:<org>/<person>`, a member of the organization while the statement says so, with the statement's teams as its parents. Cedar's `guest.share_only` refuses every guest ask no share admits.
+P accepts a statement only when O's key signed it (one of the org link's keys), it names the key this session's handshake proved, it names P's own key and the `guest-session` kind, it has not expired, and it is newer than the one held (registry revision, then signing time). A new session for a person who already holds one, from any socket or key, must not be older than the statement held: reconnecting with an older statement cannot roll back the person's teams. The session then reaches as `org:<org>/<person>`, a member of the organization while the statement says so, with the statement's teams as its parents. Cedar's `guest.share_only` refuses every guest ask no share admits.
 
 ## Journal
 

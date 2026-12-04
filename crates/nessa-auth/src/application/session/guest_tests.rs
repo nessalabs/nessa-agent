@@ -101,6 +101,14 @@ impl Journal {
     }
 }
 
+#[derive(Default)]
+struct Held(Option<GuestSessionFacts>);
+impl HeldGuests for Held {
+    fn held_facts(&self, _: &PrincipalId) -> Option<GuestSessionFacts> {
+        self.0.clone()
+    }
+}
+
 fn enter(
     links: &Linked,
     statement: &VerifiedStatement,
@@ -117,6 +125,17 @@ fn enter_into(
     proved: u8,
     held: Option<&GuestSession>,
 ) -> Result<GuestSession, GuestRefusal> {
+    enter_beside(&Held::default(), journal, links, statement, proved, held)
+}
+
+fn enter_beside(
+    others: &Held,
+    journal: &Journal,
+    links: &Linked,
+    statement: &VerifiedStatement,
+    proved: u8,
+    held: Option<&GuestSession>,
+) -> Result<GuestSession, GuestRefusal> {
     ready(
         EnterGuestSession {
             links,
@@ -125,6 +144,7 @@ fn enter_into(
             organization: &OrganizationId::new("personal").unwrap(),
             audience: &AudienceId::new("gateway-p").unwrap(),
             audit: journal,
+            held: others,
         }
         .execute(statement, &key(proved), held),
     )
@@ -254,4 +274,20 @@ fn the_socket_deadline_never_ends_before_the_statement() {
     let deadline = session.identity().expires_at().unwrap();
     assert!(deadline * 1000 >= NOW + 60_500);
     assert!(deadline * 1000 < NOW + 61_500);
+}
+
+#[test]
+fn a_new_session_never_rolls_back_the_persons_newer_held_statement() {
+    let newer = enter(&acme(), &statement(NOW, 4), 5, None).unwrap();
+    let others = Held(Some(newer.facts().clone()));
+    let journal = Journal::default();
+    assert_eq!(
+        enter_beside(&others, &journal, &acme(), &statement(NOW, 3), 5, None),
+        Err(GuestRefusal::Statement(StatementRefusal::Older))
+    );
+    assert_eq!(
+        journal.events(),
+        [GuestSessionEvent::Refused(StatementRefusal::Older)]
+    );
+    assert!(enter_beside(&others, &journal, &acme(), &statement(NOW, 4), 5, None).is_ok());
 }

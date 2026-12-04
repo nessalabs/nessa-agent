@@ -76,6 +76,7 @@ pub struct EnterGuestSession<'a> {
     pub organization: &'a OrganizationId,
     pub audience: &'a AudienceId,
     pub audit: &'a dyn GuestSessionAudit,
+    pub held: &'a dyn HeldGuests,
 }
 
 impl EnterGuestSession<'_> {
@@ -109,6 +110,17 @@ impl EnterGuestSession<'_> {
             .principal()
             .and_then(|id| PrincipalId::new(id).ok())
             .ok_or(GuestRefusal::Statement(StatementRefusal::Malformed))?;
+        if held.is_none()
+            && self
+                .held
+                .held_facts(&principal)
+                .is_some_and(|newest| newest.newer_than(&facts))
+        {
+            if let Some(record) = refused(statement, &link, StatementRefusal::Older) {
+                self.audit.record(record).await?;
+            }
+            return Err(GuestRefusal::Statement(StatementRefusal::Older));
+        }
         let context = AuthContext::new(
             principal.clone(),
             self.organization.clone(),
@@ -254,4 +266,8 @@ impl GuestSessionRecord {
 
 pub trait GuestSessionAudit: Send + Sync {
     fn record(&self, record: GuestSessionRecord) -> PortFuture<'_, ()>;
+}
+
+pub trait HeldGuests: Send + Sync {
+    fn held_facts(&self, principal: &PrincipalId) -> Option<GuestSessionFacts>;
 }

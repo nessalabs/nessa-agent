@@ -2,10 +2,12 @@ use super::*;
 use crate::application::{
     org_link::{OrgLink, OrgLinkParts, OrgLinks},
     ports::PortFuture,
-    session::{EnterGuestSession, GuestSessionAudit, GuestSessionEnd, GuestSessionRecord},
+    session::{
+        EnterGuestSession, GuestSessionAudit, GuestSessionEnd, GuestSessionRecord, HeldGuests,
+    },
 };
 use crate::domain::{
-    org_statement::{OrgStatement, StatementBody, VerifiedStatement},
+    org_statement::{GuestSessionFacts, OrgStatement, StatementBody, VerifiedStatement},
     pairing::DeviceKey,
     AudienceId,
 };
@@ -35,6 +37,13 @@ impl OrgLinks for Linked {
                 relay: None,
             }))
         })
+    }
+}
+
+struct NoneHeld;
+impl HeldGuests for NoneHeld {
+    fn held_facts(&self, _: &PrincipalId) -> Option<GuestSessionFacts> {
+        None
     }
 }
 
@@ -102,6 +111,7 @@ fn guest(person: &str, guest: u8, revision: u64) -> GuestSession {
         organization: &organization,
         audience: &audience,
         audit: &Unrecorded,
+        held: &NoneHeld,
     };
     let entered = match std::pin::pin!(entry.execute(&statement, &proved, None))
         .poll(&mut Context::from_waker(Waker::noop()))

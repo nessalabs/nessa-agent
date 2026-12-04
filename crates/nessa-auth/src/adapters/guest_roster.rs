@@ -2,9 +2,12 @@ use crate::{
     application::{
         group_admin::{GroupClosure, GroupClosureReader},
         ports::{AccessError, Clock},
-        session::{GuestSession, GuestSessionEnd, GUEST_CREDENTIAL_PREFIX},
+        session::{GuestSession, GuestSessionEnd, HeldGuests, GUEST_CREDENTIAL_PREFIX},
     },
-    domain::{org_statement::is_org_qualified, CredentialId, GroupId, OrganizationId, PrincipalId},
+    domain::{
+        org_statement::{is_org_qualified, GuestSessionFacts},
+        CredentialId, GroupId, OrganizationId, PrincipalId,
+    },
 };
 use std::{
     collections::HashMap,
@@ -242,6 +245,17 @@ impl GuestRoster {
 
     pub fn changes(&self) -> watch::Receiver<u64> {
         self.changed.subscribe()
+    }
+}
+
+impl HeldGuests for GuestRoster {
+    fn held_facts(&self, principal: &PrincipalId) -> Option<GuestSessionFacts> {
+        let now = self.clock.unix_milliseconds();
+        self.held()
+            .live
+            .get(principal)
+            .filter(|(_, session)| now < session.until_ms())
+            .map(|(_, session)| session.facts().clone())
     }
 }
 

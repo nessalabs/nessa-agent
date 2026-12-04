@@ -605,6 +605,7 @@ async fn enter_guest(
         organization: &guests.organization,
         audience: &state.audience,
         audit: guests.audit.as_ref(),
+        held: guests.roster.as_ref(),
     }
     .execute(&statement, &proved, None)
     .await;

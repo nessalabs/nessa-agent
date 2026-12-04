@@ -706,3 +706,30 @@ async fn a_guest_is_not_sent_the_owners_waiting_reviews() {
         guest.events
     );
 }
+
+#[tokio::test]
+async fn reconnecting_with_an_older_statement_cannot_roll_back_the_newer_session() {
+    let Linked {
+        fixture,
+        state,
+        org,
+        journal: _journal,
+    } = linked().await;
+    share_with_kai(&fixture, &fixture.id).await;
+    let key = identity(43).device_key();
+    let now = state.clock.unix_milliseconds();
+    let mut current = Guest::open(state.clone(), key);
+    let ready = current.authenticate(&org.session(&key, now, 2)).await;
+    assert_eq!(ready["ok"], true, "{ready}");
+    let mut stale = Guest::open(state.clone(), key);
+    let refused = stale.authenticate(&org.session(&key, now, 1)).await;
+    assert_eq!(refused["ok"], false, "{refused}");
+    let read = current
+        .call(
+            "conversation.read",
+            json!({"conversationId": fixture.id.to_string()}),
+        )
+        .await
+        .unwrap();
+    assert_eq!(read["ok"], true, "{read}");
+}

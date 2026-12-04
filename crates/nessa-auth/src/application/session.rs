@@ -9,7 +9,7 @@ pub use app::{
 };
 pub use guest::{
     EnterGuestSession, GuestCallFacts, GuestCallPolicy, GuestRefusal, GuestSession,
-    GuestSessionAudit, GuestSessionEnd, GuestSessionEvent, GuestSessionRecord,
+    GuestSessionAudit, GuestSessionEnd, GuestSessionEvent, GuestSessionRecord, HeldGuests,
     GUEST_CREDENTIAL_PREFIX,
 };
 
