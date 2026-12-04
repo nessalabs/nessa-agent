@@ -287,9 +287,6 @@ impl ConversationService {
                             pending.push(child.lifetime);
                             let child_id = ConversationId::new(child.session.as_str())
                                 .map_err(|_| unavailable())?;
-                            // Turns are the history's fact: a lifetime never made,
-                            // erased, or with no history yet has none
-                            // (`ParentStopChildren.tla`).
                             let Some(record) =
                                 super::load_conversation(self.inner.metadata.as_ref(), &child_id)
                                     .await

@@ -2776,11 +2776,6 @@ async fn startup_retains_attempted_child_creation_without_binding_or_replaying_i
     }
 }
 
-/// A gateway killed part way through `create_thread` leaves the thread's
-/// lifetime open without its conversation, or with a conversation that has
-/// no history yet. Neither has a turn to stop: the parent's Stop leaves it
-/// out, ends the parent's turn, and is not refused `NotFound`
-/// (`ParentStopChildren.tla`).
 #[tokio::test]
 async fn a_thread_reserved_but_never_made_does_not_block_its_parents_stop() {
     for made in [false, true] {
@@ -2817,8 +2812,6 @@ async fn a_thread_reserved_but_never_made_does_not_block_its_parents_stop() {
             .unwrap()
             .clone()
             .expect("actual acknowledged SDK Reserved prefix");
-        // The thread the crash left behind: nothing made, or a conversation
-        // whose record was saved and whose agent never opened to write history.
         let left = id();
         if made {
             let template = metadata.load(&parent).await.unwrap().unwrap();
@@ -2849,8 +2842,6 @@ async fn a_thread_reserved_but_never_made_does_not_block_its_parents_stop() {
         retire(service, storage, metadata).await;
         drop(coordinator);
         drop(captured);
-        // Point the saved reservation at that thread; every other fact is the
-        // SDK's own.
         let reserved = crash_image.spawns[0].child_lifetime.clone();
         for row in &mut crash_image.lifetimes {
             if row.lifetime_id == reserved {

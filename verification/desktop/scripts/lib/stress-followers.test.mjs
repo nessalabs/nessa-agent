@@ -313,7 +313,6 @@ for (const kind of ["view", "list", "events"]) {
       ["lagging"],
       ["invalid_frame"],
       ["too_large"],
-      // A stopping owner whose cleanup is not confirmed yet ends its follows.
       ["refused", "conversation_closed"],
       ["refused", "forbidden"],
     ]) {
