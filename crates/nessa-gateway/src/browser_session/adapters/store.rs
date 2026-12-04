@@ -15,6 +15,10 @@ use tokio::sync::Semaphore;
 const MAX_JOURNAL_BYTES: u64 = 64 * 1024 * 1024;
 const MAX_RECORD_BYTES: usize = 1_048_576;
 
+fn record_fits(bytes: u64) -> bool {
+    bytes.saturating_add(1) <= MAX_RECORD_BYTES as u64
+}
+
 pub const SCHEMA: SqlSchema = SqlSchema {
     name: "browser_session_records",
     sqlite: "PRAGMA user_version = 1;
@@ -291,16 +295,19 @@ impl PersistentSessions {
                     Dialect::Sqlite => "length(CAST(record AS BLOB))",
                     Dialect::Postgres => "octet_length(record)",
                 };
-                let total: i64 = tx
-                    .query_one(
-                        &format!(
-                            "SELECT CAST(coalesce(sum({length} + 1), 0) AS BIGINT) FROM records"
-                        ),
-                        params![],
-                    )?
-                    .get(0)?;
+                let sizes = tx.query_one(
+                    &format!(
+                        "SELECT CAST(coalesce(sum({length} + 1), 0) AS BIGINT), \
+                         CAST(coalesce(max({length}), 0) AS BIGINT) FROM records"
+                    ),
+                    params![],
+                )?;
+                let (total, largest): (i64, i64) = (sizes.get(0)?, sizes.get(1)?);
                 if u64::try_from(total).map_or(true, |total| total > max_journal_bytes) {
-                    return Ok(None);
+                    return Ok(Err("larger than a journal may grow"));
+                }
+                if !u64::try_from(largest).is_ok_and(record_fits) {
+                    return Ok(Err("holds a record longer than a record may be"));
                 }
                 tx.query(
                     "SELECT sequence, record FROM records ORDER BY sequence",
@@ -309,12 +316,12 @@ impl PersistentSessions {
                 .into_iter()
                 .map(|row| Ok((row.get::<u64>(0)?, row.get::<String>(1)?)))
                 .collect::<Result<Vec<_>, SqlError>>()
-                .map(Some)
+                .map(Ok)
             })
             .map_err(JournalOpenError::from)?
-            .ok_or(Unreadable {
+            .map_err(|problem| Unreadable {
                 line: None,
-                problem: "larger than a journal may grow",
+                problem,
             })?;
         let mut state = State {
             sessions: BTreeMap::new(),
@@ -330,6 +337,9 @@ impl PersistentSessions {
                 line: Some(sequence),
                 problem,
             };
+            if !record_fits(line.len() as u64) {
+                return Err(unreadable("is longer than a record may be"));
+            }
             state.journal_bytes += line.len() as u64 + 1;
             if state.journal_bytes > max_journal_bytes {
                 return Err(Unreadable {
@@ -606,7 +616,7 @@ impl State {
             .map_err(|_| CommitError::Refused("it is not a legal next step"))?;
         let line = serde_json::to_string(&StoredRecord::from(&record))
             .map_err(|_| CommitError::Refused("it cannot be written as a record"))?;
-        if line.len() + 1 > MAX_RECORD_BYTES {
+        if !record_fits(line.len() as u64) {
             return Err(CommitError::Refused("it is longer than a record may be"));
         }
         let grown = self

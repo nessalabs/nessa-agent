@@ -1451,3 +1451,21 @@ fn an_older_builds_jsonl_journal_is_removed_once() {
     assert!(!old.exists());
     assert!(!retire(directory.path()).unwrap());
 }
+
+#[test]
+fn a_stored_record_longer_than_a_write_may_be_is_refused_before_replay_parses_it() {
+    let directory = private_directory();
+    let path = directory.path().join("oversized.sqlite3");
+    let oversized = format!(
+        "{{\"padding\":\"{}\"}}",
+        "x".repeat(super::MAX_RECORD_BYTES)
+    );
+    write_journal(&path, oversized).unwrap();
+    assert!(matches!(
+        reopen(&path),
+        Err(JournalOpenError::Unreadable {
+            line: None,
+            problem: "holds a record longer than a record may be"
+        })
+    ));
+}
