@@ -1,4 +1,4 @@
-import { memo, useCallback, useEffect, useRef, useState } from "react"
+import { memo, Suspense, useCallback, useEffect, useRef, useState } from "react"
 import {
   useChooseHeaderPicture,
   useHeaderFraming,
@@ -31,7 +31,22 @@ import {
   MenuLabel,
   MenuSeparator,
 } from "./menu"
-import { NightScene } from "./night-scene"
+import { lazySurface, SurfaceBoundary } from "../lazy/lazy-surface"
+
+const nightScene = lazySurface<{ still?: boolean }>("Night scene", () =>
+  import("./night-scene").then(({ NightScene }) => ({ default: NightScene })),
+)
+
+/** The night scene, whose drawing loads after the window's first frame. */
+function NightScene({ still }: { still?: boolean }) {
+  return (
+    <SurfaceBoundary place="inline">
+      <Suspense fallback={null}>
+        <nightScene.Surface still={still} />
+      </Suspense>
+    </SurfaceBoundary>
+  )
+}
 
 /** How long a refused file's reason stays on screen. */
 
