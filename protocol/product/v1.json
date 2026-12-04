@@ -346,8 +346,7 @@
         "complete": {
           "x-continues": "people teams",
           "type": "boolean",
-          "description": "False when the organization has more people or teams than one answer lists.",
-          "x-continues": "people teams"
+          "description": "False when the organization has more people or teams than one answer lists."
         }
       },
       "required": ["people", "teams", "complete"]
@@ -575,7 +574,7 @@
           "x-whole": "scripts/generate-product-protocol.mjs#readyMethods.length",
           "type": "array",
           "items": { "type": "string" },
-          "maxItems": 228,
+          "maxItems": 231,
           "description": "Registered product methods; permission is checked for every command."
         }
       },
@@ -1205,7 +1204,10 @@
         "gateway_restarting",
         "gateway_overloaded",
         "server_shutdown",
-        "transport_interrupted"
+        "transport_interrupted",
+        "guest_away",
+        "guest_retry",
+        "guest_ended"
       ],
       "x-close-policy": {
         "authentication_failed": { "webSocketCode": 4001, "retryable": false },
@@ -1218,9 +1220,12 @@
         "gateway_restarting": { "webSocketCode": 1012, "retryable": true },
         "gateway_overloaded": { "webSocketCode": 1013, "retryable": true },
         "server_shutdown": { "webSocketCode": 1000, "retryable": false },
-        "transport_interrupted": { "webSocketCode": 1006, "retryable": true }
+        "transport_interrupted": { "webSocketCode": 1006, "retryable": true },
+        "guest_away": { "webSocketCode": 4011, "retryable": true },
+        "guest_retry": { "webSocketCode": 4012, "retryable": true },
+        "guest_ended": { "webSocketCode": 4013, "retryable": false }
       },
-      "description": "Product session termination reasons used to determine whether connection recovery is allowed. Revocation, expiry, authorization loss, and incompatible protocols are terminal; transient transport and gateway failures may retry. A gateway that is draining (a deploy, or a hosted deployment handing its leadership to another replica) closes with temporary_unavailable (4010) and a retryAfterMs hint; the client reconnects to the same address, and a standby replica relays it to the leader."
+      "description": "Product session termination reasons used to determine whether connection recovery is allowed. Revocation, expiry, authorization loss, and incompatible protocols are terminal; transient transport and gateway failures may retry. A gateway that is draining (a deploy, or a hosted deployment handing its leadership to another replica) closes with temporary_unavailable (4010) and a retryAfterMs hint; the client reconnects to the same address, and a standby replica relays it to the leader. A session bridged to a teammate's personal gateway (/guest/<key>/session) closes with the bridge's own reasons for anything the personal gateway or the relay decided: guest_away (the relay says the gateway is not connected to it), guest_retry (ask for a fresh statement and open again), guest_ended (the personal gateway refused or ended the guest, or another window of the person took the bridge); the bridged client does not reconnect by itself."
     },
     "PrincipalKind": {
       "type": "string",
@@ -16194,9 +16199,7 @@
           "x-utf8MaxBytes": 255,
           "description": "A relay's host:port."
         },
-        "subject": {
-          "$ref": "#/$defs/OfferSubject"
-        },
+        "subject": { "$ref": "#/$defs/OfferSubject" },
         "title": {
           "type": "string",
           "minLength": 1,
@@ -16271,9 +16274,7 @@
           "x-utf8MaxBytes": 256,
           "description": "The sender's principal id."
         },
-        "subject": {
-          "$ref": "#/$defs/OfferSubject"
-        },
+        "subject": { "$ref": "#/$defs/OfferSubject" },
         "title": {
           "type": "string",
           "minLength": 1,
@@ -16298,9 +16299,7 @@
         "offers": {
           "type": "array",
           "maxItems": 1024,
-          "items": {
-            "$ref": "#/$defs/ShareOfferView"
-          },
+          "items": { "$ref": "#/$defs/ShareOfferView" },
           "x-whole": "crates/nessa-auth/src/application/org_offers.rs#MAX_ORG_OFFERS",
           "description": "At most 1024."
         }
@@ -16490,6 +16489,85 @@
         }
       },
       "required": ["untilMs"]
+    },
+    "GuestKeyResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "This gateway's dedicated guest key, made on the first ask. It is never the gateway's native or peer key.",
+      "properties": {
+        "guestKey": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$",
+          "description": "The guest key's Ed25519 public half, hex."
+        }
+      },
+      "required": ["guestKey"]
+    },
+    "GuestDialParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Keep the caller's dial to a teammate's personal gateway with a guest session statement the organization signed for this gateway's guest key. The dial belongs to the person behind the caller; their windows share it. An older statement than the held one is kept out, not refused.",
+      "properties": {
+        "gatewayKey": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$",
+          "description": "The personal gateway's key, hex."
+        },
+        "statement": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 16384,
+          "x-utf8MaxBytes": 16384,
+          "description": "The sealed guest session statement org.attestSession answered for this gateway's guest key."
+        }
+      },
+      "required": ["gatewayKey", "statement"]
+    },
+    "GuestDialResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Where the caller's window opens the bridged session.",
+      "properties": {
+        "path": {
+          "type": "string",
+          "pattern": "^/guest/[0-9a-f]{64}/session$",
+          "description": "The bridged session's path on this gateway; the window authenticates there with its own credential for this gateway."
+        }
+      },
+      "required": ["path"]
+    },
+    "GuestHangUpParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "End the caller's person's dial to a gateway and close its bridge.",
+      "properties": {
+        "gatewayKey": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$",
+          "description": "The personal gateway's key, hex."
+        }
+      },
+      "required": ["gatewayKey"]
+    },
+    "GuestDialErrorCode": {
+      "type": "string",
+      "enum": [
+        "invalid_request",
+        "org_not_linked",
+        "guest_capacity",
+        "guest_unavailable",
+        "statement_malformed",
+        "statement_bad_signature",
+        "statement_wrong_kind",
+        "statement_unknown_signer",
+        "statement_other_organization",
+        "statement_other_gateway",
+        "statement_other_key",
+        "statement_not_yet_valid",
+        "statement_expired",
+        "statement_too_long"
+      ],
+      "description": "Why the gateway refused guest.key, guest.dial or guest.hangUp; nothing changed. org_not_linked: this gateway is not linked to an organization. guest_capacity: it holds the most dials it keeps. guest_unavailable: the guest key could not be read or made. statement_*: the statement failed that check against this gateway's org link (statement_other_key: for another guest key or person; statement_other_gateway: for another gateway than gatewayKey)."
     },
     "GuestErrorCode": {
       "type": "string",

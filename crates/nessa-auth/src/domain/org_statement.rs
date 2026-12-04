@@ -350,6 +350,21 @@ pub fn accept_guest_session(
     Ok(facts)
 }
 
+pub fn accept_guest_dial(
+    verified: &VerifiedStatement,
+    trust: &OrgTrust<'_>,
+    gateway: &DeviceKey,
+    guest_key: &DeviceKey,
+    person: &PrincipalId,
+    now_ms: u64,
+) -> Result<GuestSessionFacts, StatementRefusal> {
+    let facts = accept_guest_session(verified, trust, gateway, guest_key, None, now_ms)?;
+    if &facts.person != person {
+        return Err(StatementRefusal::OtherKey);
+    }
+    Ok(facts)
+}
+
 fn newer(statement: &OrgStatement, held_issued_at_ms: Option<u64>) -> Result<(), StatementRefusal> {
     match held_issued_at_ms {
         Some(held) if statement.issued_at_ms() <= held => Err(StatementRefusal::Older),

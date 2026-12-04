@@ -10,7 +10,8 @@ pub enum ConnectionOutcome {
     Retryable,
     /// Stop. Do not retry this authorization.
     TerminalRevoke,
-    /// The peer said the server shut down. The authorization stays.
+    /// The peer ended the session for good: the server shut down, or a
+    /// bridged guest session ended. The authorization stays.
     TerminalShutdown,
     /// The protocol does not match. The authorization stays.
     TerminalProtocol,
@@ -25,7 +26,9 @@ pub fn connection_outcome(reason: Option<SessionCloseReason>) -> ConnectionOutco
             | SessionCloseReason::TemporaryUnavailable
             | SessionCloseReason::GatewayRestarting
             | SessionCloseReason::GatewayOverloaded
-            | SessionCloseReason::TransportInterrupted,
+            | SessionCloseReason::TransportInterrupted
+            | SessionCloseReason::GuestAway
+            | SessionCloseReason::GuestRetry,
         ) => ConnectionOutcome::Retryable,
         Some(
             SessionCloseReason::AuthenticationFailed
@@ -33,7 +36,9 @@ pub fn connection_outcome(reason: Option<SessionCloseReason>) -> ConnectionOutco
             | SessionCloseReason::CredentialExpired
             | SessionCloseReason::AuthorizationLost,
         ) => ConnectionOutcome::TerminalRevoke,
-        Some(SessionCloseReason::ServerShutdown) => ConnectionOutcome::TerminalShutdown,
+        Some(SessionCloseReason::ServerShutdown | SessionCloseReason::GuestEnded) => {
+            ConnectionOutcome::TerminalShutdown
+        }
         Some(SessionCloseReason::ProtocolIncompatible) => ConnectionOutcome::TerminalProtocol,
     }
 }
@@ -90,6 +95,12 @@ mod tests {
             (
                 SessionCloseReason::TransportInterrupted,
                 ConnectionOutcome::Retryable,
+            ),
+            (SessionCloseReason::GuestAway, ConnectionOutcome::Retryable),
+            (SessionCloseReason::GuestRetry, ConnectionOutcome::Retryable),
+            (
+                SessionCloseReason::GuestEnded,
+                ConnectionOutcome::TerminalShutdown,
             ),
         ];
         for (reason, class) in cases {

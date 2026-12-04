@@ -135,9 +135,14 @@ pub(super) struct PreparedNative {
     #[cfg(unix)]
     tunnel: Option<super::tunnel::PreparedTunnel>,
     org_relay: Option<Arc<dyn OrgRelayCredential>>,
+    guest_key: Arc<nessa_auth::adapters::pairing::NativeIdentity>,
 }
 
 impl PreparedNative {
+    pub(super) fn guest_key(&self) -> Arc<nessa_auth::adapters::pairing::NativeIdentity> {
+        self.guest_key.clone()
+    }
+
     pub(super) fn statement_signer(&self) -> Arc<dyn StatementSigner> {
         Arc::new(GatewaySigner(self.gateway.clone()))
     }
@@ -218,6 +223,12 @@ pub(super) async fn prepare(
     )
     .await
     .map_err(|error| RunError::Native(NativeFailure::Identity(error)))?;
+    let guest_key = crate::guest_bridge::infrastructure::restore_guest_key(
+        &root,
+        &inputs.audience,
+        inputs.clock.as_ref(),
+    )
+    .map_err(RunError::Native)?;
     let registry = inputs.registry;
     let audience_id = inputs.audience.clone();
     let audience = inputs.audience.as_str().to_owned();
@@ -290,6 +301,7 @@ pub(super) async fn prepare(
             #[cfg(unix)]
             tunnel: None,
             org_relay: inputs.org_relay,
+            guest_key,
         },
         commands,
         peers,
@@ -404,6 +416,7 @@ pub(super) async fn bind(
         #[cfg(unix)]
         tunnel,
         org_relay,
+        guest_key: _,
     } = prepared;
     let bind_failed = |source| RunError::Native(NativeFailure::Bind { address, source });
     let listener = match bound_socket {

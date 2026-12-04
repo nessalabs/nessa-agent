@@ -302,3 +302,29 @@ fn an_id_whose_qualified_form_is_too_long_cannot_be_named() {
     assert_eq!(with(vec![over.clone()]), Err(StatementRefusal::Malformed));
     assert_eq!(org_qualified(&org("acme"), over.as_str()), None);
 }
+
+#[test]
+fn a_dial_accepts_only_the_statement_for_the_link_person() {
+    let organization = org("acme");
+    let keys = trust_keys();
+    let trust = OrgTrust {
+        organization: &organization,
+        keys: &keys,
+    };
+    let verified = VerifiedStatement::signature_checked(
+        session(key(1), key(5), key(9), NOW, NOW + 60_000, 3),
+        String::new(),
+    );
+    let dial = |person: &str| {
+        accept_guest_dial(
+            &verified,
+            &trust,
+            &key(9),
+            &key(5),
+            &PrincipalId::new(person).unwrap(),
+            NOW,
+        )
+    };
+    assert_eq!(dial("kai").unwrap().person().as_str(), "kai");
+    assert_eq!(dial("mia"), Err(StatementRefusal::OtherKey));
+}

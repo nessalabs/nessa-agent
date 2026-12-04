@@ -469,6 +469,15 @@ pub(super) async fn product_state(
             calls: guest_calls.clone(),
         })
     });
+    let guest_bridges = native.as_ref().map(|(prepared, _, _)| {
+        Arc::new(crate::guest_bridge::application::GuestBridges::new(
+            prepared.guest_key(),
+            Arc::new(SystemClock),
+            Arc::new(crate::guest_bridge::infrastructure::RelayGuestDialer::new(
+                uptime.clone(),
+            )),
+        ))
+    });
     // The web tunnel rides the native listener. With none to run, a
     // provider program an earlier run left running is ended.
     #[cfg(unix)]
@@ -778,6 +787,9 @@ pub(super) async fn product_state(
     product = product.with_session_journal(session_journal);
     if let Some(guests) = guest_routes {
         product = product.with_guests(guests);
+    }
+    if let Some(bridges) = guest_bridges {
+        product = product.with_guest_bridges(bridges);
     }
     if let Some(runtime) = &webhooks {
         product = product.with_webhooks(runtime.clone());

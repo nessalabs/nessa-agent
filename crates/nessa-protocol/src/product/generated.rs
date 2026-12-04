@@ -7141,6 +7141,78 @@ pub struct GuestRefreshParams {
 pub struct GuestRefreshResult {
     pub until_ms: u64,
 }
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct GuestKeyResult {
+    pub guest_key: String,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct GuestDialParams {
+    pub gateway_key: String,
+    pub statement: String,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct GuestDialResult {
+    pub path: String,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct GuestHangUpParams {
+    pub gateway_key: String,
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub enum GuestDialErrorCode {
+    #[serde(rename = "invalid_request")]
+    InvalidRequest,
+    #[serde(rename = "org_not_linked")]
+    OrgNotLinked,
+    #[serde(rename = "guest_capacity")]
+    GuestCapacity,
+    #[serde(rename = "guest_unavailable")]
+    GuestUnavailable,
+    #[serde(rename = "statement_malformed")]
+    StatementMalformed,
+    #[serde(rename = "statement_bad_signature")]
+    StatementBadSignature,
+    #[serde(rename = "statement_wrong_kind")]
+    StatementWrongKind,
+    #[serde(rename = "statement_unknown_signer")]
+    StatementUnknownSigner,
+    #[serde(rename = "statement_other_organization")]
+    StatementOtherOrganization,
+    #[serde(rename = "statement_other_gateway")]
+    StatementOtherGateway,
+    #[serde(rename = "statement_other_key")]
+    StatementOtherKey,
+    #[serde(rename = "statement_not_yet_valid")]
+    StatementNotYetValid,
+    #[serde(rename = "statement_expired")]
+    StatementExpired,
+    #[serde(rename = "statement_too_long")]
+    StatementTooLong,
+}
+impl GuestDialErrorCode {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::InvalidRequest => "invalid_request",
+            Self::OrgNotLinked => "org_not_linked",
+            Self::GuestCapacity => "guest_capacity",
+            Self::GuestUnavailable => "guest_unavailable",
+            Self::StatementMalformed => "statement_malformed",
+            Self::StatementBadSignature => "statement_bad_signature",
+            Self::StatementWrongKind => "statement_wrong_kind",
+            Self::StatementUnknownSigner => "statement_unknown_signer",
+            Self::StatementOtherOrganization => "statement_other_organization",
+            Self::StatementOtherGateway => "statement_other_gateway",
+            Self::StatementOtherKey => "statement_other_key",
+            Self::StatementNotYetValid => "statement_not_yet_valid",
+            Self::StatementExpired => "statement_expired",
+            Self::StatementTooLong => "statement_too_long",
+        }
+    }
+}
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 pub enum GuestErrorCode {
     #[serde(rename = "invalid_request")]
@@ -7503,6 +7575,9 @@ pub mod product_method {
     pub const ORG_UNLINK: &str = "org.unlink";
     pub const ORG_LINK_STATUS: &str = "org.linkStatus";
     pub const GUEST_REFRESH: &str = "guest.refresh";
+    pub const GUEST_KEY: &str = "guest.key";
+    pub const GUEST_DIAL: &str = "guest.dial";
+    pub const GUEST_HANG_UP: &str = "guest.hangUp";
 }
 pub mod product_event {
     pub const SESSION_CHALLENGE: &str = "session.challenge";
@@ -7708,7 +7783,7 @@ pub fn wire_shape_product_session_ready(value: &Value) -> bool {
         }) && object.get("methods").is_some_and(|field| {
             let _ = field;
             field.as_array().is_some_and(|items| {
-                items.len() <= 228
+                items.len() <= 231
                     && items.iter().all(|item| {
                         let _ = item;
                         item.is_string()
@@ -7962,6 +8037,9 @@ pub const PRODUCT_READY_METHODS: &[&str] = &[
     "org.unlink",
     "org.linkStatus",
     "guest.refresh",
+    "guest.key",
+    "guest.dial",
+    "guest.hangUp",
 ];
 /// The grant Cedar is asked for before this method is dispatched.
 ///
@@ -8487,6 +8565,12 @@ pub enum ProductMethod {
     OrgLinkStatus,
     /// `guest.refresh`
     GuestRefresh,
+    /// `guest.key`
+    GuestKey,
+    /// `guest.dial`
+    GuestDial,
+    /// `guest.hangUp`
+    GuestHangUp,
 }
 
 impl ProductMethod {
@@ -8721,6 +8805,9 @@ impl ProductMethod {
         ProductMethod::OrgUnlink,
         ProductMethod::OrgLinkStatus,
         ProductMethod::GuestRefresh,
+        ProductMethod::GuestKey,
+        ProductMethod::GuestDial,
+        ProductMethod::GuestHangUp,
     ];
 
     /// The method a frame names, or `None` when the manifest has none by
@@ -8962,6 +9049,9 @@ impl ProductMethod {
             "org.unlink" => Some(ProductMethod::OrgUnlink),
             "org.linkStatus" => Some(ProductMethod::OrgLinkStatus),
             "guest.refresh" => Some(ProductMethod::GuestRefresh),
+            "guest.key" => Some(ProductMethod::GuestKey),
+            "guest.dial" => Some(ProductMethod::GuestDial),
+            "guest.hangUp" => Some(ProductMethod::GuestHangUp),
             _ => None,
         }
     }
@@ -9200,6 +9290,9 @@ impl ProductMethod {
             ProductMethod::OrgUnlink => "org.unlink",
             ProductMethod::OrgLinkStatus => "org.linkStatus",
             ProductMethod::GuestRefresh => "guest.refresh",
+            ProductMethod::GuestKey => "guest.key",
+            ProductMethod::GuestDial => "guest.dial",
+            ProductMethod::GuestHangUp => "guest.hangUp",
         }
     }
 
@@ -9436,6 +9529,9 @@ impl ProductMethod {
             ProductMethod::OrgUnlink => Some("credential.manage"),
             ProductMethod::OrgLinkStatus => Some("conversation.write"),
             ProductMethod::GuestRefresh => Some("conversation.write"),
+            ProductMethod::GuestKey => Some("credential.manage"),
+            ProductMethod::GuestDial => Some("credential.manage"),
+            ProductMethod::GuestHangUp => Some("credential.manage"),
         }
     }
 
@@ -9671,6 +9767,9 @@ impl ProductMethod {
             ProductMethod::OrgUnlink => ProductLane::Requests,
             ProductMethod::OrgLinkStatus => ProductLane::Requests,
             ProductMethod::GuestRefresh => ProductLane::Requests,
+            ProductMethod::GuestKey => ProductLane::Requests,
+            ProductMethod::GuestDial => ProductLane::Requests,
+            ProductMethod::GuestHangUp => ProductLane::Requests,
         }
     }
 
@@ -9925,6 +10024,9 @@ impl ProductMethod {
             ProductMethod::OrgUnlink => Some(&["OrgUnlinkResult"]),
             ProductMethod::OrgLinkStatus => Some(&["OrgLinkStatusResult"]),
             ProductMethod::GuestRefresh => Some(&["GuestRefreshResult"]),
+            ProductMethod::GuestKey => Some(&["GuestKeyResult"]),
+            ProductMethod::GuestDial => Some(&["GuestDialResult"]),
+            ProductMethod::GuestHangUp => Some(&["EmptyResult"]),
         }
     }
 
@@ -10684,6 +10786,16 @@ impl ProductMethod {
             ProductMethod::GuestRefresh => ProductParams::GuestRefresh(
                 serde_json::from_value(params).map_err(|_| ParamsRefused)?,
             ),
+            ProductMethod::GuestKey => match params {
+                Value::Object(fields) if fields.is_empty() => ProductParams::GuestKey,
+                _ => return Err(ParamsRefused),
+            },
+            ProductMethod::GuestDial => {
+                ProductParams::GuestDial(serde_json::from_value(params).map_err(|_| ParamsRefused)?)
+            }
+            ProductMethod::GuestHangUp => ProductParams::GuestHangUp(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
         })
     }
 }
@@ -10923,6 +11035,9 @@ pub enum ProductParams {
     OrgUnlink,
     OrgLinkStatus,
     GuestRefresh(GuestRefreshParams),
+    GuestKey,
+    GuestDial(GuestDialParams),
+    GuestHangUp(GuestHangUpParams),
 }
 
 impl ProductParams {
@@ -11182,6 +11297,9 @@ impl ProductParams {
             ProductParams::OrgUnlink => ProductMethod::OrgUnlink,
             ProductParams::OrgLinkStatus => ProductMethod::OrgLinkStatus,
             ProductParams::GuestRefresh(_) => ProductMethod::GuestRefresh,
+            ProductParams::GuestKey => ProductMethod::GuestKey,
+            ProductParams::GuestDial(_) => ProductMethod::GuestDial,
+            ProductParams::GuestHangUp(_) => ProductMethod::GuestHangUp,
         }
     }
 }

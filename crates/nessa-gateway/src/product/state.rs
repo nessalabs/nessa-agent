@@ -302,6 +302,7 @@ pub struct AccountRoutes {
     pub vault_lease: Option<nessa_vault::application::Lease>,
     pub org: Option<Arc<crate::org_attest::application::OrgAttest>>,
     pub guests: Option<Arc<GuestRoutes>>,
+    pub bridges: Option<Arc<crate::guest_bridge::application::GuestBridges>>,
 }
 
 pub struct GuestRoutes {
@@ -662,6 +663,14 @@ impl ProductRouteState {
 
     pub fn with_guests(mut self, guests: Arc<GuestRoutes>) -> Self {
         self.accounts.guests = Some(guests);
+        self
+    }
+
+    pub fn with_guest_bridges(
+        mut self,
+        bridges: Arc<crate::guest_bridge::application::GuestBridges>,
+    ) -> Self {
+        self.accounts.bridges = Some(bridges);
         self
     }
 
