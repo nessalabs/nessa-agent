@@ -29,6 +29,7 @@ impl SqlOutbox {
                     principal: PrincipalInputDto {
                         id: target.principal.as_str().into(),
                         kind: PrincipalKindDto::Integration,
+                        display_name: None,
                     },
                     membership: MembershipInputDto {
                         id: "fixture-membership".into(),

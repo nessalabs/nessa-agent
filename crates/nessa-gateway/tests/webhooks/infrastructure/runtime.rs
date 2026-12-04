@@ -27,6 +27,7 @@ fn bootstrap() -> BootstrapRequest {
         principal: PrincipalInputDto {
             id: "owner".into(),
             kind: PrincipalKindDto::Human,
+            display_name: Some("Ada".to_owned()),
         },
         membership: MembershipInputDto {
             id: "owner-member".into(),
@@ -50,6 +51,7 @@ fn member_issue() -> IssueCredentialRequest {
         principal: PrincipalInputDto {
             id: "person".into(),
             kind: PrincipalKindDto::Human,
+            display_name: Some("Ada".to_owned()),
         },
         membership: MembershipInputDto {
             id: "person-member".into(),

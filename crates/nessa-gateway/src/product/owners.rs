@@ -80,6 +80,13 @@ pub(super) async fn dispatch(
     let people = match &owner {
         OwnerRef::Person(person) if person == you => vec![OwnerPerson {
             principal_id: yours.id,
+            display_name: reach
+                .groups
+                .iter()
+                .flat_map(|group| &group.people)
+                .find(|person| person.you)
+                .and_then(|person| person.name.as_ref())
+                .map(|name| name.as_str().to_owned()),
             you: true,
         }],
         OwnerRef::Person(_) => return failure(&frame.id, ChannelErrorCode::Forbidden.as_str()),
@@ -88,14 +95,29 @@ pub(super) async fn dispatch(
             None => return failure(&frame.id, ChannelErrorCode::Forbidden.as_str()),
         },
     };
-    let complete = people.len() <= MAX_PEOPLE;
-    success(
-        &frame.id,
-        &OwnerPeopleResult {
-            people: people.into_iter().take(MAX_PEOPLE).collect(),
-            complete,
-        },
-    )
+    let (people, complete) = within_frame(people, MAX_PEOPLE, FRAME_ROOM);
+    success(&frame.id, &OwnerPeopleResult { people, complete })
+}
+
+pub(super) const FRAME_ROOM: usize = nessa_protocol::protocol::MAX_PAYLOAD_BYTES as usize - 1024;
+
+pub(super) fn within_frame<T: serde::Serialize>(
+    listed: Vec<T>,
+    most: usize,
+    room: usize,
+) -> (Vec<T>, bool) {
+    let total = listed.len();
+    let mut used = 0;
+    let kept: Vec<T> = listed
+        .into_iter()
+        .take(most)
+        .take_while(|each| {
+            used += serde_json::to_vec(each).map_or(usize::MAX, |bytes| bytes.len() + 1);
+            used <= room
+        })
+        .collect();
+    let complete = kept.len() == total;
+    (kept, complete)
 }
 
 /// Whether Cedar's `owner.list` lets the caller list `owner`'s work, the
@@ -171,6 +193,7 @@ fn listed(mut people: Vec<ReachingPerson>) -> Vec<OwnerPerson> {
         .into_iter()
         .map(|person| OwnerPerson {
             principal_id: person.principal.as_str().to_owned(),
+            display_name: person.name.map(|name| name.as_str().to_owned()),
             you: person.you,
         })
         .collect()

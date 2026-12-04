@@ -37,6 +37,8 @@ const people: TeamPerson[] = names.map((name, at) => ({
   principalId: `person-${at}`,
   membershipId: `membership-${at}`,
   name,
+  displayName: name,
+  revision: 1,
   admin: at < 2,
   you: at === 0,
 }))

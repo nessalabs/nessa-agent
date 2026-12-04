@@ -51,6 +51,7 @@ pub(super) async fn registered(f: &Fixture) -> (SqlOutbox, Registration, PathBuf
             principal: PrincipalInputDto {
                 id: "hook".into(),
                 kind: PrincipalKindDto::Integration,
+                display_name: None,
             },
             membership: MembershipInputDto {
                 id: "hook-member".into(),

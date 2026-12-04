@@ -213,7 +213,11 @@ export interface ProductPrincipal {
   id: string
   /** Category of actor; this alone does not grant access. */
   kind: PrincipalKind
+  /** Required when a human is registered; absent for any other kind. */
+  displayName?: PersonName
 }
+/** A person's display name, 1 to 64 characters with no surrounding whitespace or control characters. An organization admin gives it when registering a human principal, which then requires it, and changes it with person.rename. */
+export type PersonName = string
 /** Relationship between a principal and an organization. The role participates in authorization and disabled membership prevents access. */
 export interface ProductMembership {
   /** Stable identifier of this membership. */
@@ -334,6 +338,8 @@ export interface GroupMemberView {
   membershipId: string
   /** The principal the membership belongs to. */
   principalId: string
+  /** Absent for a person registered before people had names, until an admin names them. */
+  displayName?: PersonName
 }
 /** List the memberships put directly in one group. */
 export interface GroupMembersParams {
@@ -366,6 +372,19 @@ export interface GroupRenameParams {
   groupId: string
   /** The group's name: 1 to 80 characters, no surrounding whitespace or control characters. */
   name: string
+}
+/** An organization admin gives a person a new display name. Only admins name people, their own name included. */
+export interface PersonRenameParams {
+  /** The registry revision the rename was made from, as the people answer last read it. Any other revision is refused revision_conflict and nothing changes. */
+  revision: number
+  /** A person in the caller's organization, the caller included. */
+  principalId: string
+  displayName: PersonName
+}
+/** A saved rename, recorded with who made it. */
+export interface PersonRenameResult {
+  /** The registry revision that saved the rename. */
+  revision: number
 }
 /** Put a group, with everything under it, under another live group. Refused group_cycle when the new parent sits under the group, group_too_deep past the depth cap, and group_root_fixed for the root. */
 export interface GroupMoveParams {
@@ -423,6 +442,15 @@ export const GroupErrorCode = {
   GroupStoreUnavailable: "group_store_unavailable",
 } as const
 export type GroupErrorCode = (typeof GroupErrorCode)[keyof typeof GroupErrorCode]
+/** Why the gateway refused person.rename; nothing changed. invalid_request: the name is empty, longer than 64 characters, has a control character or space at either end, or the id is not a principal id. revision_conflict: the registry moved past the revision the rename named (details: GroupRevisionConflictDetails). person_not_found: no active human of the caller's organization has that id. person_capacity: the registry keeps no more renames. person_store_unavailable: the registry could not be read or the rename saved. */
+export const PersonErrorCode = {
+  InvalidRequest: "invalid_request",
+  RevisionConflict: "revision_conflict",
+  PersonNotFound: "person_not_found",
+  PersonCapacity: "person_capacity",
+  PersonStoreUnavailable: "person_store_unavailable",
+} as const
+export type PersonErrorCode = (typeof PersonErrorCode)[keyof typeof PersonErrorCode]
 /** Product session termination reasons used to determine whether connection recovery is allowed. Revocation, expiry, authorization loss, and incompatible protocols are terminal; transient transport and gateway failures may retry. A gateway that is draining (a deploy, or a hosted deployment handing its leadership to another replica) closes with temporary_unavailable (4010) and a retryAfterMs hint; the client reconnects to the same address, and a standby replica relays it to the leader. */
 export const SessionCloseReason = {
   AuthenticationFailed: "authentication_failed",
@@ -4574,6 +4602,8 @@ export interface OwnerPerson {
   principalId: string
   /** Whether this is the caller. */
   you: boolean
+  /** Absent for a person registered before people had names, until an admin names them. */
+  displayName?: PersonName
 }
 /** The channel channel.create made, or made earlier under the same requestId. */
 export interface ChannelCreateResult {
@@ -7097,7 +7127,7 @@ export const bounds = {
   maxAppTransferPartBytes: 32768,
   maxPlanSteps: 256,
   maxRequestFrameBytes: 65536,
-  maxReadyMethods: 228,
+  maxReadyMethods: 229,
   maxAuthCredentialCharacters: 16384,
   maxProductClientIdCharacters: 256,
   maxProductSurfaceInstanceCharacters: 256,
@@ -7331,6 +7361,7 @@ export const ProductMethod = {
   GroupList: "group.list",
   GroupMembers: "group.members",
   GroupCreate: "group.create",
+  PersonRename: "person.rename",
   GroupRename: "group.rename",
   GroupMove: "group.move",
   GroupDelete: "group.delete",
@@ -7582,6 +7613,7 @@ export const productReadyMethods = [
   "group.list",
   "group.members",
   "group.create",
+  "person.rename",
   "group.rename",
   "group.move",
   "group.delete",
@@ -7814,6 +7846,7 @@ export const productMethodGrants = {
   "group.list": "group.manage",
   "group.members": "group.manage",
   "group.create": "group.manage",
+  "person.rename": "person.manage",
   "group.rename": "group.manage",
   "group.move": "group.manage",
   "group.delete": "group.manage",

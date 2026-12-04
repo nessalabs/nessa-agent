@@ -11,6 +11,7 @@ fn request() -> IssueCredentialRequest {
         principal: PrincipalInputDto {
             id: "webhook".into(),
             kind: PrincipalKindDto::Integration,
+            display_name: None,
         },
         membership: MembershipInputDto {
             id: "webhook-membership".into(),
