@@ -36,7 +36,7 @@ enum Records {
         pool: nessa_postgres::Pool,
         schemas: nessa_postgres::DeploymentSchemas,
         registry: Arc<nessa_postgres::PostgresRegistry>,
-        url: String,
+        database: nessa_postgres::BlockingDatabase,
         deployment: nessa_deployment::DeploymentId,
     },
 }
@@ -110,10 +110,14 @@ async fn lead_with(config: &Environment, wait: Wait) -> Result<Leader, RunError>
     if let Some(namespace) = config.namespace() {
         start_older_stores_again(namespace)?;
     }
+    let database = nessa_postgres::BlockingDatabase::open(
+        &shared.database_url,
+        nessa_postgres::PoolOptions::default(),
+    )
+    .map_err(|error| RunError::Runtime(error.to_string()))?;
     let registry = Arc::new(
         nessa_postgres::PostgresRegistry::open(
-            &shared.database_url,
-            nessa_postgres::PoolOptions::default(),
+            database.clone(),
             &schemas.deployment,
             REGISTRY_POLL,
         )
@@ -125,7 +129,7 @@ async fn lead_with(config: &Environment, wait: Wait) -> Result<Leader, RunError>
             pool,
             schemas,
             registry,
-            url: shared.database_url.clone(),
+            database,
             deployment: shared.deployment.clone(),
         },
     );
@@ -274,10 +278,12 @@ impl Leader {
         match &self.records {
             Records::Local => nessa_sql::SqlStore::sqlite(local, schema, self.epoch()),
             Records::Shared {
-                url, deployment, ..
+                database,
+                deployment,
+                ..
             } => {
                 let target = nessa_sql::PostgresTarget {
-                    url: url.clone(),
+                    database: database.clone(),
                     schema: nessa_postgres::store_schema(deployment, name)?,
                 };
                 nessa_sql::SqlStore::postgres(&target, schema, self.epoch())

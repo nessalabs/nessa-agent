@@ -446,8 +446,11 @@ Refresh, browser restart, and gateway restart reconnect without entering a token
 clears its cookie. Submitted access tokens are never stored in localStorage,
 sessionStorage, Redux, or URLs. The server retains only the verified credential
 ID, bound origin, and idle-lifetime evidence, not the submitted token or copied
-identity claims. Sessions are bounded to 128 per gateway and persisted in the private namespace
-file `auth/browser-sessions.jsonl`. Its append-only journal retains typed transition
+identity claims. Sessions are bounded to 128 per gateway and persisted as rows in the private
+namespace database `auth/browser-sessions.sqlite3`, or, in a shared deployment, in that
+deployment's Postgres schema for browser sessions. Each commit appends one row in a write
+that checks the leader's epoch, so a paused leader that wakes after its successor took over
+cannot add to it. Its append-only journal retains typed transition
 causes (including credential revocation/expiry, inactive membership, identity
 mismatch, and invalid credential state), honest
 automatic or caller attribution, and before/after state; it contains no submitted access tokens.
@@ -458,8 +461,8 @@ that removal is journalled with the cause `FutureRenewal` and no initiator. A
 forged or clock-damaged journal therefore cannot extend a session past the next
 startup, and a backwards clock step costs one sign-in rather than refusing to
 open the store or leaving it unable to record a sign-out. A forged *expiry*
-remains possible; it grants nothing beyond what truncating the private,
-exclusively locked journal already would.
+remains possible; it grants nothing beyond what truncating the private journal
+already would.
 Storage failure rejects the transition and makes the store unavailable until
 restart; corrupt journals fail startup. Journal reads, writes, and flushes run on
 the server's blocking pool and browser authentication deadlines cover the complete
@@ -468,7 +471,8 @@ before replay and before every append. Reaching the bound fails further session
 transitions without discarding historical audit evidence or growing the file. To
 rotate it, stop the gateway, move the journal to private archival storage, and
 restart; browsers then sign in once to create a new journal. Do not truncate a live
-journal or discard the archive.
+journal or discard the archive. A `browser-sessions.jsonl` left by an older build is
+removed at startup; browsers sign in once.
 Existing in-memory sessions need one sign-in after upgrading. Existing finite
 tokens keep their original expiry; generate a new token for ongoing access.
 Revocation and permission changes

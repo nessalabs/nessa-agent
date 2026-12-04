@@ -13,6 +13,9 @@ sources:
   - docs/state/tla/services/gateway/DeploymentLeader.tla
   - docs/adr/todo/1705-logical-gateway-per-organization.md
   - crates/nessa-deployment/src/domain/epoch.rs
+  - crates/nessa-postgres/src/fence.rs
+  - crates/nessa-sql/src/sqlite.rs
+  - crates/nessa-sql/src/postgres.rs
 diagramLinks: {}
 model:
   spec: tla/services/gateway/DeploymentLeader.tla

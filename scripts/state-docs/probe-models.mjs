@@ -48,7 +48,6 @@ import { probes as sharedWithYou } from "./probes/shared-with-you.mjs"
 import { probes as teamMembers } from "./probes/team-members.mjs"
 import { probes as deploymentLeader } from "./probes/deployment-leader.mjs"
 import { probes as leaderRelay } from "./probes/leader-relay.mjs"
-import { probes as leaderStores } from "./probes/leader-stores.mjs"
 import { probes as sandboxTurn } from "./probes/sandbox-turn.mjs"
 import { probes as modelEgress } from "./probes/model-egress.mjs"
 import { probes as listFeed } from "./probes/list-feed.mjs"
@@ -100,7 +99,6 @@ const probes = [
   ...teamMembers,
   ...deploymentLeader,
   ...leaderRelay,
-  ...leaderStores,
   ...sandboxTurn,
   ...modelEgress,
   ...listFeed,

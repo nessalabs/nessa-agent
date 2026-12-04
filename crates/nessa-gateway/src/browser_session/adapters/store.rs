@@ -179,28 +179,16 @@ struct State {
     healthy: bool,
 }
 
-/// Why the journal was not opened.
-///
-/// What the file holds is told apart from what could clear, because opening
-/// the same bytes again refuses them again
-/// (docs/adr/todo/202-versioned-local-datasets.md).
 #[derive(Debug, PartialEq, Eq)]
 pub enum JournalOpenError {
-    /// The journal holds something replay refuses: a file or line over its
-    /// bound, JSON that does not parse, or a record that is not a legal next
-    /// step. A last line without its newline is not one of these: it is an
-    /// append that never finished, and is cut off at open. `line` counts from 1; `None` is
-    /// the file as a whole.
     Unreadable {
         line: Option<u64>,
         problem: &'static str,
     },
-    /// Replay succeeded, but the record retiring sessions dated in the future
-    /// could not be appended for a reason the same journal repeats: it has no
-    /// room left, or the record is not one it can take.
-    SweepRefused { problem: &'static str },
-    /// The file could not be opened privately, locked, read, synced, or
-    /// written: a failure that can clear.
+    SweepRefused {
+        problem: &'static str,
+    },
+    Deposed,
     Unavailable,
 }
 impl std::fmt::Display for JournalOpenError {
@@ -218,14 +206,44 @@ impl std::fmt::Display for JournalOpenError {
                 output,
                 "browser session journal cannot record retiring sessions dated in the future: {problem}"
             ),
+            Self::Deposed => {
+                output.write_str("browser session journal is held by a newer leader")
+            }
             Self::Unavailable => output.write_str("browser session journal is unavailable"),
         }
     }
 }
 impl std::error::Error for JournalOpenError {}
+impl From<SqlError> for JournalOpenError {
+    fn from(error: SqlError) -> Self {
+        match error {
+            SqlError::SchemaMismatch { .. } => Self::Unreadable {
+                line: None,
+                problem: "is at a schema version this build does not read",
+            },
+            SqlError::Conversion(_) => Self::Unreadable {
+                line: None,
+                problem: "holds a column of the wrong type",
+            },
+            SqlError::Deposed => Self::Deposed,
+            SqlError::Unavailable(_)
+            | SqlError::NotFound
+            | SqlError::Constraint(_)
+            | SqlError::Invalid(_) => Self::Unavailable,
+        }
+    }
+}
 impl From<AccessError> for JournalOpenError {
     fn from(_: AccessError) -> Self {
         Self::Unavailable
+    }
+}
+
+pub fn retire_older_journal(directory: &std::path::Path) -> std::io::Result<bool> {
+    match std::fs::remove_file(directory.join("browser-sessions.jsonl")) {
+        Ok(()) => Ok(true),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(false),
+        Err(error) => Err(error),
     }
 }
 
@@ -256,7 +274,7 @@ impl PersistentSessions {
                 .map(|row| Ok((row.get::<u64>(0)?, row.get::<String>(1)?)))
                 .collect::<Result<_, SqlError>>()
             })
-            .map_err(|_: SqlError| Unavailable)?;
+            .map_err(JournalOpenError::from)?;
         let mut state = State {
             sessions: BTreeMap::new(),
             login_replacements: BTreeMap::new(),
@@ -818,6 +836,23 @@ pub(crate) mod journal_fixture {
         )
         .unwrap();
         SqlStore::sqlite(path, SCHEMA, nessa_sql::Epoch::new(1).unwrap()).unwrap()
+    }
+    pub(crate) fn opened_at(
+        path: impl AsRef<std::path::Path>,
+        epoch: u64,
+    ) -> Result<SqlStore, super::JournalOpenError> {
+        Ok(SqlStore::sqlite(
+            path.as_ref(),
+            SCHEMA,
+            nessa_sql::Epoch::new(epoch).unwrap(),
+        )?)
+    }
+    pub(crate) fn schema_mismatch() -> super::JournalOpenError {
+        SqlError::SchemaMismatch {
+            found: 9,
+            expected: 1,
+        }
+        .into()
     }
     pub(crate) fn journal_text(path: impl AsRef<std::path::Path>) -> Result<String, SqlError> {
         journal(path.as_ref()).read(|tx| {

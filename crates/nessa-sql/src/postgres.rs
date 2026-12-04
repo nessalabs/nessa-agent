@@ -4,9 +4,11 @@ use crate::{
     Body, Dialect, Engine, Epoch, Row, SqlError, SqlSchema, ToSql, Tx,
 };
 use bytes::{BufMut, BytesMut};
-use nessa_postgres::{ensure_schema, Pool, PoolOptions, SchemaComponent};
-use std::{error::Error, future::Future, sync::mpsc};
+use nessa_postgres::{ensure_schema, BlockingDatabase, Fence, SchemaComponent, Standing};
+use std::{error::Error, sync::mpsc};
 use tokio_postgres::types::{self, IsNull, Type};
+
+const FENCE_TABLE: &str = "nessa_store_fence";
 
 const FENCE: SchemaComponent = SchemaComponent {
     name: "nessa_store_fence",
@@ -17,31 +19,24 @@ const FENCE: SchemaComponent = SchemaComponent {
              INSERT INTO nessa_store_fence(singleton, epoch) VALUES(true, 0);",
 };
 
-#[derive(Clone, Debug, Eq, PartialEq)]
+#[derive(Clone)]
 pub struct PostgresTarget {
-    pub url: String,
+    pub database: BlockingDatabase,
     pub schema: String,
 }
 
 pub(crate) struct PostgresEngine {
-    pool: Pool,
+    database: BlockingDatabase,
     search_path: String,
-    runtime: Option<tokio::runtime::Runtime>,
+    fence: Fence,
 }
 
 impl PostgresEngine {
     pub(crate) fn open(target: &PostgresTarget, schema: SqlSchema) -> Result<Self, SqlError> {
-        let runtime = tokio::runtime::Builder::new_multi_thread()
-            .worker_threads(2)
-            .thread_name("nessa-sql")
-            .enable_all()
-            .build()
-            .map_err(|error| SqlError::Unavailable(error.to_string()))?;
-        let pool = Pool::new(&target.url, PoolOptions::default())?;
         let engine = Self {
-            pool,
+            database: target.database.clone(),
             search_path: format!("SET LOCAL search_path TO \"{}\"", target.schema),
-            runtime: Some(runtime),
+            fence: Fence::new(FENCE_TABLE),
         };
         let version = i32::try_from(schema.version)
             .map_err(|_| SqlError::Invalid("schema version too large".into()))?;
@@ -50,39 +45,21 @@ impl PostgresEngine {
             version,
             create: schema.postgres,
         };
-        let pool = engine.pool.clone();
+        let pool = engine.database.pool().clone();
         let name = target.schema.clone();
-        engine.run(async move {
+        engine.database.run(async move {
             ensure_schema(&pool, &name, FENCE).await?;
             ensure_schema(&pool, &name, component).await?;
             Ok::<_, SqlError>(())
         })??;
         Ok(engine)
     }
-
-    fn runtime(&self) -> &tokio::runtime::Runtime {
-        self.runtime.as_ref().expect("present until drop")
-    }
-
-    fn run<T: Send + 'static>(
-        &self,
-        work: impl Future<Output = T> + Send + 'static,
-    ) -> Result<T, SqlError> {
-        let (answer, answered) = mpsc::sync_channel(1);
-        self.runtime().spawn(async move {
-            let _ = answer.send(work.await);
-        });
-        answered
-            .recv()
-            .map_err(|_| SqlError::Unavailable("the store runtime stopped".into()))
-    }
 }
 
-impl Drop for PostgresEngine {
-    fn drop(&mut self) {
-        if let Some(runtime) = self.runtime.take() {
-            runtime.shutdown_background();
-        }
+fn standing(answer: Standing) -> Result<(), SqlError> {
+    match answer {
+        Standing::Holds => Ok(()),
+        Standing::Deposed => Err(SqlError::Deposed),
     }
 }
 
@@ -101,9 +78,10 @@ impl Engine for PostgresEngine {
     fn transaction(&self, fenced: Option<Epoch>, body: Body<'_>) -> Result<(), SqlError> {
         let (commands, mut receiver) = tokio::sync::mpsc::unbounded_channel::<Command>();
         let (started, start) = mpsc::sync_channel::<Result<(), SqlError>>(1);
-        let pool = self.pool.clone();
+        let pool = self.database.pool().clone();
         let search_path = self.search_path.clone();
-        self.runtime().spawn(async move {
+        let fence = self.fence.clone();
+        self.database.spawn(async move {
             let mut client = match pool.get().await {
                 Ok(client) => client,
                 Err(error) => {
@@ -121,15 +99,9 @@ impl Engine for PostgresEngine {
             let opened = async {
                 transaction.batch_execute(&search_path).await?;
                 if let Some(epoch) = fenced {
-                    let fence: i64 = transaction
-                        .query_one("SELECT epoch FROM nessa_store_fence FOR SHARE", &[])
-                        .await?
-                        .get(0);
-                    if u64::try_from(fence).ok() != Some(epoch.get()) {
-                        return Err(SqlError::Deposed);
-                    }
+                    standing(fence.check(&transaction, epoch).await?)?;
                 }
-                Ok(())
+                Ok::<_, SqlError>(())
             }
             .await;
             let failed = opened.is_err();
@@ -204,24 +176,14 @@ impl Engine for PostgresEngine {
     }
 
     fn raise(&self, epoch: Epoch) -> Result<(), SqlError> {
-        let pool = self.pool.clone();
+        let pool = self.database.pool().clone();
         let search_path = self.search_path.clone();
-        let mine = i64::try_from(epoch.get())
-            .map_err(|_| SqlError::Invalid("epoch does not fit a stored integer".into()))?;
-        self.run(async move {
+        let fence = self.fence.clone();
+        self.database.run(async move {
             let mut client = pool.get().await?;
             let transaction = client.transaction().await?;
             transaction.batch_execute(&search_path).await?;
-            let fence: i64 = transaction
-                .query_one(
-                    "UPDATE nessa_store_fence SET epoch = greatest(epoch, $1) RETURNING epoch",
-                    &[&mine],
-                )
-                .await?
-                .get(0);
-            if fence > mine {
-                return Err(SqlError::Deposed);
-            }
+            standing(fence.raise(&transaction, epoch).await?)?;
             transaction.commit().await?;
             Ok(())
         })?

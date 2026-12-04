@@ -1406,7 +1406,8 @@ async fn a_successor_on_the_shared_store_replays_and_its_zombie_is_refused() {
         return;
     };
     let target = nessa_sql::PostgresTarget {
-        url,
+        database: nessa_sql::BlockingDatabase::open(&url, nessa_sql::PoolOptions::default())
+            .unwrap(),
         schema: format!("browser_sessions_{}", std::process::id()),
     };
     let at = |epoch| SqlStore::postgres(&target, SCHEMA, nessa_sql::Epoch::new(epoch).unwrap());
@@ -1433,4 +1434,15 @@ async fn a_successor_on_the_shared_store_replays_and_its_zombie_is_refused() {
     );
     let reopened = PersistentSessions::open(at(2).unwrap(), REPLAY_NOW).unwrap();
     assert_eq!(reopened.get(kept).await.unwrap(), None);
+}
+
+#[test]
+fn an_older_builds_jsonl_journal_is_removed_once() {
+    let directory = tempfile::tempdir().unwrap();
+    let old = directory.path().join("browser-sessions.jsonl");
+    std::fs::write(&old, "{}\n").unwrap();
+    let retire = crate::browser_session::adapters::retire_older_journal;
+    assert!(retire(directory.path()).unwrap());
+    assert!(!old.exists());
+    assert!(!retire(directory.path()).unwrap());
 }

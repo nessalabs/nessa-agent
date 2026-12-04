@@ -308,7 +308,7 @@ async fn browser_session_reads_current_membership_role_grants_and_revision() {
 #[tokio::test]
 async fn minimal_session_survives_restart_and_rejects_malformed_credential_ids() {
     let directory = tempfile::tempdir().unwrap();
-    let sessions_path = directory.path().join("browser-sessions.jsonl");
+    let sessions_path = directory.path().join("browser-sessions.sqlite3");
     let (state, _) = fixture(MembershipRole::Admin);
     let credential_id = authenticate(&state).await.context().credential_id().clone();
     let id = "8".repeat(64);

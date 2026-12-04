@@ -155,7 +155,7 @@ mod tests {
             ),
             RunError::Usage("unknown command".into()),
             RunError::opening_browser_sessions(
-                std::path::Path::new("browser-sessions.jsonl"),
+                std::path::Path::new("browser-sessions.sqlite3"),
                 crate::browser_session::adapters::JournalOpenError::Unreadable {
                     line: Some(1),
                     problem: "is not a journal record",

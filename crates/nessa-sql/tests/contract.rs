@@ -1,4 +1,7 @@
-use nessa_sql::{params, Dialect, Epoch, PostgresTarget, SqlError, SqlSchema, SqlStore};
+use nessa_sql::{
+    params, BlockingDatabase, Dialect, Epoch, PoolOptions, PostgresTarget, SqlError, SqlSchema,
+    SqlStore,
+};
 
 const SCHEMA: SqlSchema = SqlSchema {
     name: "contract_items",
@@ -117,7 +120,10 @@ fn postgres_store_keeps_the_contract() {
         return;
     };
     let schema = format!("contract_{}", std::process::id());
-    let target = PostgresTarget { url, schema };
+    let target = PostgresTarget {
+        database: BlockingDatabase::open(&url, PoolOptions::default()).unwrap(),
+        schema,
+    };
     suite(
         &|epoch| SqlStore::postgres(&target, SCHEMA, epoch),
         Dialect::Postgres,

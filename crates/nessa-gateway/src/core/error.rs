@@ -245,7 +245,9 @@ impl RunError {
             JournalOpenError::Unreadable { .. } | JournalOpenError::SweepRefused { .. } => {
                 Self::Dataset(DatasetRefusal::new(Dataset::BrowserSessions, path, cause))
             }
-            JournalOpenError::Unavailable => Self::Authentication(cause.to_string()),
+            JournalOpenError::Deposed | JournalOpenError::Unavailable => {
+                Self::Authentication(cause.to_string())
+            }
         }
     }
 
@@ -650,6 +652,37 @@ mod tests {
         assert_eq!(
             crate::browser_session::adapters::journal_fixture::journal_text(&path).unwrap(),
             "not a record\n"
+        );
+    }
+
+    #[test]
+    fn a_browser_session_journal_held_by_a_newer_leader_is_still_retried() {
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join("browser-sessions.sqlite3");
+        drop(crate::browser_session::adapters::journal_fixture::journal(
+            &path,
+        ));
+        let at = |epoch| crate::browser_session::adapters::journal_fixture::opened_at(&path, epoch);
+        let _newer = at(2).unwrap();
+        let Err(cause) = at(1) else {
+            panic!("an older leader raised the fence");
+        };
+        let error = RunError::opening_browser_sessions(&path, cause);
+        assert!(matches!(error, RunError::Authentication(_)), "{error}");
+        assert_eq!(
+            super::super::restart::restart(&error),
+            super::super::restart::Restart::Worthwhile
+        );
+    }
+
+    #[test]
+    fn a_browser_session_journal_at_another_schema_version_stops_the_gateway_for_good() {
+        let cause = crate::browser_session::adapters::journal_fixture::schema_mismatch();
+        let error = RunError::opening_browser_sessions(Path::new("browser-sessions"), cause);
+        assert!(matches!(&error, RunError::Dataset(_)), "{error}");
+        assert_eq!(
+            super::super::restart::restart(&error),
+            super::super::restart::Restart::Pointless
         );
     }
 

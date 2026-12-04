@@ -3,4 +3,6 @@
 mod store;
 #[cfg(test)]
 pub(crate) use store::journal_fixture;
-pub use store::{JournalOpenError, MemorySessions, PersistentSessions, SCHEMA};
+pub use store::{
+    retire_older_journal, JournalOpenError, MemorySessions, PersistentSessions, SCHEMA,
+};
