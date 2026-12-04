@@ -977,12 +977,6 @@ html:not(.dark) .agents-request {
   white-space: nowrap;
 }
 
-/* ——— The sidebar's way in ——— */
-
-.workspace-sidebar[data-variant="tree"] .agents-overview-entry {
-  margin-top: 4px;
-}
-
 /* Less motion, as Settings › Appearance › Motion or the system asks (`data-motion`). */
 :root[data-motion="reduced"] :is(.agents-overview-surface, .agents-clear-mark) {
   animation: none;
