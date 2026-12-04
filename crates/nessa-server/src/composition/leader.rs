@@ -38,6 +38,7 @@ pub(crate) struct Leader {
     records: Records,
 }
 
+#[cfg_attr(not(unix), allow(dead_code))]
 enum Records {
     Local,
     Shared {
@@ -136,6 +137,7 @@ impl Leader {
 
     /// The record store under `root`, or the deployment's shared one, opened
     /// at this leader's epoch so its fence rises before anything is read.
+    #[cfg_attr(not(unix), allow(dead_code))]
     pub(crate) fn record_storage(
         &self,
         root: std::path::PathBuf,
@@ -176,7 +178,7 @@ impl Leader {
     }
 }
 
-#[cfg(test)]
+#[cfg(all(test, unix))]
 mod tests {
     use super::*;
     use nessa_sdk::application::agent_execution::sessions::SessionStorage;
