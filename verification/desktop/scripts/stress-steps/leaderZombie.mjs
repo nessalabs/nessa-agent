@@ -106,6 +106,8 @@ export default async function leaderZombieStep(pair, step, failures) {
         failures.push(
           "leaderZombie: the new leader stopped serving after the zombie woke",
         )
+      const off = next.log().match(/.*(MCP servers are off|unavailable).*/)
+      if (off) failures.push(`leaderZombie: the new leader started degraded: ${off[0]}`)
       step.evidence = { epoch, next: next.epoch(), zombieExit: zombie.child.exitCode }
     } finally {
       successor.close()

@@ -249,6 +249,10 @@ impl Leader {
         self.term.epoch()
     }
 
+    pub(crate) fn slot(&self) -> &SlotId {
+        self.term.grant().replica.slot()
+    }
+
     pub(crate) fn registry_source(&self) -> super::credential_registry::RegistrySource {
         match &self.records {
             Records::Local => super::credential_registry::RegistrySource::File,
