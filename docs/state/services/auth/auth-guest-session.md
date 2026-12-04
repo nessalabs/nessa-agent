@@ -1,0 +1,88 @@
+---
+id: auth-guest-session
+title: Reach a teammate's personal chat as a guest
+kind: statechart
+status: proposed
+summary: A teammate reaches a chat shared from someone's own gateway P through a
+  guest key their own gateway holds. Each session carries a statement the org's
+  gateway signed for that key (who holds it, still in the org, their teams, five
+  minutes at most). P checks it, keeps the newest, stores nothing about the
+  teammate, and asks Cedar with the statement's person and teams.
+parent: auth
+sources:
+  - docs/state/tla/services/auth/GuestSession.tla
+diagramLinks: {}
+model:
+  spec: tla/services/auth/GuestSession.tla
+  config: tla/services/auth/GuestSession.cfg
+  steps:
+    Init: P is linked to the org, nothing is shared, no session holds a statement,
+      and Kai is in the org and in team T.
+    SetShareK: Someone in the owner shares the chat with Kai, or stops.
+    SetShareT: Someone in the owner shares the chat with team T, or stops.
+    SetKaiActive: An org admin removes Kai from the org or adds Kai back. Nothing reaches P.
+    SetKaiInT: An org admin removes Kai from T or adds Kai back. Nothing reaches P.
+    SignKai: The org's gateway signs a session statement for Kai's key from its
+      registry now. Kai keeps it after it expires.
+    Present: A session hands P a statement, perhaps late, stolen, or signed by
+      another org's key; P keeps it only if it accepts it.
+    Tick: Time passes; statements age from their signing and a session whose
+      statement expires closes.
+    Read: A guest session reads; P asks Cedar first.
+modelCheck:
+  checker: tlc-1.7.4
+  date: 2026-12-04T10:35:47.227Z
+  config: tla/services/auth/GuestSession.cfg
+  modelDigest: 3d26b9d94ae03ddc6b139c62ac5928f20fcd7c834a5ccb9889f65e514eaaeb7b
+  states: 1236
+  held:
+    - TypeOK
+    - ReachBounded
+    - EveReachesNothing
+    - NoSessionPastExpiry
+  broke: []
+  unchecked: []
+---
+# Reach a teammate's personal chat as a guest
+
+Someone shares a chat that runs on their own gateway P (their laptop or Cloud Box) with a teammate, or a team, of their organization. The teammate signs in to the organization's gateway O, never to P. Their own gateway holds a dedicated guest key and bridges their window's session to P. The chat never moves. This is enterprise piece 2, track G, built on [share work](auth-resource-shares.md); the plan is `/mnt/project-files/enterprise-track-g/plan.md`.
+
+Authorities, each read where it is used and never copied:
+
+- O's registry: who holds a guest key, that they are still in the organization, and their teams (transitive). It is read only when O signs a session statement.
+- P's registry: the org link, O's keys, written only by P's owner.
+- P's grant store: the shares, whose subjects name the organization's people and teams by the organization ([share work](auth-resource-shares.md)).
+- The statement a session holds: the newest one P accepted, dropped with the session when it expires. Nothing about the teammate is written on P.
+
+```mermaid
+stateDiagram-v2
+    [*] --> Opening
+    Opening --> Live: a statement P accepts
+    Opening --> [*]: none, or refused
+    Live --> Live: a newer statement replaces it
+    Live --> [*]: the statement expires, or the owner unlinks
+```
+
+P accepts a statement only when O's key signed it (one of the org link's keys), it names the key this session's handshake proved, it names P's own key and the `guest-session` kind, it has not expired, and it is newer than the one held (registry revision, then signing time). The session then reaches as `org:<org>/<person>`, a member of the organization while the statement says so, with the statement's teams as its parents. Cedar's `guest.share_only` refuses every guest ask no share admits.
+
+## Rules
+
+- `ReachBounded`: a guest reads only as the rule allows: Kai, through a share naming Kai or a team Kai is in, allowing a lag of at most one statement's life after Kai leaves the organization or the team.
+- `EveReachesNothing`: Eve, whom nothing names and who is in no shared team, reads nothing, whatever statement she presents (Kai's, another organization's, her own).
+- `NoSessionPastExpiry`: no session holds a statement past its life.
+
+Keeping the newest statement is not a safety rule: an older one still bounds the lag by its own expiry, and the model confirms that removing the check breaks nothing. It only stops a session's teams from flapping. The gateway and kind checks are not in the model (Eve cannot use a statement for another gateway without its key, which the key check already refuses); Rust tests cover them.
+
+## Model coverage
+
+Two guest keys, one share naming Kai and one naming T (read only here), a statement life of two ticks. Turns, settling and unlinking are in [stop a guest's turn](auth-guest-settle.md). Deadlock checking is off.
+
+## Negative controls
+
+`scripts/state-docs/probes/guest-session.mjs` removes one check at a time; each must break a rule:
+
+- accept a statement another organization's key signed
+- accept a statement for another key
+- accept an expired statement
+- let O sign for someone who left the organization
+- let guest membership read without a share
