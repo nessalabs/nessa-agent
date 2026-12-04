@@ -11,7 +11,11 @@ export const SPECIAL_STEPS = {
   models:
     "the state models' negative controls and witnesses, run by the state-models job",
   "es-contract-suite": "the event-stream contract suite, run in that repository's CI",
+}
+export const SPECIAL_STEP_PATHS = {
   "two-replica": "verification/desktop/scripts/two-replica.mjs",
+  "enterprise-chaos": "verification/desktop/scripts/enterprise-chaos.mjs",
+  "hosted-image": ".github/workflows/hosted-gateway.yml",
 }
 
 const isDir = (entry) => entry.endsWith("/")
@@ -115,7 +119,7 @@ export function laneViolations(table, phase, changed, added = new Set()) {
 }
 
 export function titlePhase(title) {
-  return /^\s*(P2-[0-6H])\s*:/.exec(title ?? "")?.[1] ?? null
+  return /^\s*(P2-[0-6H]|P3-[1-6])\s*:/.exec(title ?? "")?.[1] ?? null
 }
 
 export function untitledViolations(table, changed) {
@@ -230,7 +234,7 @@ export function stressViolations(table, phase, stepExists) {
     if (!row.stress?.length) failures.push(`${name}: names no stress step (contract 21)`)
     if (phase !== name) continue
     for (const step of row.stress) {
-      if (step === "models" || step === "es-contract-suite") continue
+      if (Object.hasOwn(SPECIAL_STEPS, step)) continue
       if (!stepExists(step))
         failures.push(`${name}: stress step ${step} does not exist in this tree`)
     }
@@ -339,11 +343,15 @@ export function treeChecks(root) {
   return { table, failures }
 }
 
-function stepExists(root, step) {
-  if (step === "two-replica") return existsSync(join(root, SPECIAL_STEPS["two-replica"]))
-  return existsSync(
-    join(root, "verification/desktop/scripts/stress-steps", `${step}.mjs`),
+export function stepPath(step) {
+  return (
+    (Object.hasOwn(SPECIAL_STEP_PATHS, step) ? SPECIAL_STEP_PATHS[step] : null) ??
+    `verification/desktop/scripts/stress-steps/${step}.mjs`
   )
+}
+
+function stepExists(root, step) {
+  return existsSync(join(root, stepPath(step)))
 }
 
 export function changedFiles(nameStatus) {
