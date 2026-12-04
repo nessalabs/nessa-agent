@@ -683,6 +683,7 @@ export const names = {
   accessTab: "Access",
   /** Settings' category and tab holding the previews. */
   advanced: "Advanced",
+  teams: "Teams",
   experimental: "Experimental",
   /** Settings › Advanced's tab holding first-run setup, and its row's button. */
   setupTab: "Setup",

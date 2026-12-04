@@ -467,6 +467,14 @@
     "readOnly": false,
     "destructive": false
   },
+  "owner.choices": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "owner.people": {
+    "readOnly": true,
+    "destructive": false
+  },
   "channel.list": {
     "readOnly": true,
     "destructive": false

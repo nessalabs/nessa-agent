@@ -323,6 +323,8 @@ const settingsParts = {
   vault: {} as import("@nessa/client").VaultApi,
   // The Devices page is not opened here.
   devices: {} as import("@nessa/client").DevicesApi,
+  // Settings › Teams is not opened here.
+  groups: {} as import("@nessa/client").GroupApi,
   // Read back only for a file a view names; none here does.
   attachments: {} as AttachmentApi,
   agents: {

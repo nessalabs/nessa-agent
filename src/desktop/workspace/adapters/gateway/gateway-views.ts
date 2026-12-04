@@ -156,6 +156,7 @@ export function channelFrom(wire: WireChannel): Channel {
   if (wire.channelId === defaultChannelId)
     return {
       ...gatewayChannel,
+      owner: wire.owner,
       folder: wire.folder,
       access: wire.approvalMode,
       ...(wire.coordinatorConversationId ? coordinator : {}),
@@ -169,6 +170,7 @@ export function channelFrom(wire: WireChannel): Channel {
     sectionId: gatewaySection.id,
     private: false,
     topic: "",
+    owner: wire.owner,
     folder: wire.folder,
     ...coordinator,
     access: wire.approvalMode,

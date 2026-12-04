@@ -389,6 +389,8 @@ const client = Object.assign(gateway.client, {
   voice: {} as VoiceApi,
   vault: {} as import("@nessa/client").VaultApi,
   devices: {} as import("@nessa/client").DevicesApi,
+  // Settings › Teams is not opened here.
+  groups: {} as import("@nessa/client").GroupApi,
   attachments,
   agents: {} as AgentsApi,
 })

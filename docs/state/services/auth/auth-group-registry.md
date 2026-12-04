@@ -6,8 +6,9 @@ status: implemented
 parent: auth
 summary: Groups nest under one root group per organization. A change is checked
   against the whole registry before it is saved, a group that owns work is never
-  deleted, an admin never changes their own membership, two edits made from the
-  same revision cannot both apply, and a disabled membership reaches no group.
+  deleted, an admin can put anyone in a group, themselves included, two edits
+  made from the same revision cannot both apply, and a disabled membership
+  reaches no group.
 sources:
   - docs/state/tla/services/auth/GroupRegistry.tla
   - crates/nessa-auth/src/domain/group.rs
@@ -28,16 +29,16 @@ model:
       depth cap.
     DeleteGroup: A group is deleted only when it owns nothing and has no children,
       and its members leave it.
-    AddMember: An admin puts someone in a group, never themselves.
-    RemoveMember: An admin takes someone out of a group, never themselves.
+    AddMember: An admin puts someone in a group, themselves included.
+    RemoveMember: An admin takes someone out of a group, themselves included.
     Abandon: An edit that was refused changes nothing.
     DisableMembership: A disabled membership reaches no group.
 modelCheck:
   checker: tlc-1.7.4
-  date: 2026-12-02T23:15:38.791Z
+  date: 2026-12-03T20:52:18.351Z
   config: tla/services/auth/GroupRegistry.cfg
-  modelDigest: 74f08b496ad6894c9539475001990d666a1797f0ac995d080417cc6efb638797
-  states: 451
+  modelDigest: a0401a5ca6e3d6367e0c2a432e83dbc30543f4ff169891a41b1dae710bb5b24d
+  states: 796
   held:
     - TypeOK
     - RootAlways
@@ -45,7 +46,6 @@ modelCheck:
     - DepthCapped
     - ParentLive
     - OwnedByLiveOwner
-    - NoSelfMembership
     - MembersOnlyInLiveGroups
     - ClosureHoldsAncestors
     - DisabledHasNoClosure
@@ -66,7 +66,6 @@ stateDiagram-v2
     [*] --> Current
     Current --> Fenced: admin change naming revision N
     Fenced --> Current: revision moved, revision_conflict, nothing changed
-    Current --> Current: membership change about the admin's own person, Cedar group.changeMember denies, group_self_membership
     Fenced --> Current: cycle, depth over 8, root, children or owned work, refused, nothing changed
     Fenced --> Current: whole tree valid, saved with its transition, revision N + 1
 ```
@@ -76,7 +75,7 @@ stateDiagram-v2
 | `group.list`, `group.members` | An org admin (Cedar `group.manage`) reads the live groups, root first, and one group's direct members at one revision. |
 | `group.create`, `group.rename`, `group.move` | Saved when the revision is current and every group still reaches the root within 8 groups, with no cycle and a live parent. |
 | `group.delete` | Refused for the root, while the group has child groups, and while any store says it owns work (`GroupResources`, asked under the write fence). Its members leave it and its id is never reused. |
-| `group.addMember`, `group.removeMember` | Cedar `group.changeMember` decides, with the people the change is about as facts the registry gives (a surface, the owner's own window, stands for the owner): an admin never changes their own membership. A membership's person never changes, so the facts still hold under the fence. Only an active membership is put in a group. |
+| `group.addMember`, `group.removeMember` | An org admin (Cedar `group.manage`) puts any active membership in a group, their own included, or takes it out. An admin owns the organization's groups, so joining a team is an admin change like any other: a lone admin can put themselves in a team to give it work. |
 | Concurrent edits | Two edits made from the same revision cannot both apply. The second gets `revision_conflict` with the revision now. |
 | Disabled membership | `closure` answers `InactiveMembership`: it reaches no group, without a group change. |
 
@@ -85,7 +84,6 @@ stateDiagram-v2
 - `RootAlways`: the root group is live, has no parent, and every active membership's closure holds it.
 - `Acyclic`, `DepthCapped` and `ParentLive`: every live group reaches the root through live parents within the depth cap.
 - `OwnedByLiveOwner`: a group that owns work is never deleted.
-- `NoSelfMembership`: an admin never changes their own membership.
 - `MembersOnlyInLiveGroups`: a deleted group keeps no members.
 - `ClosureHoldsAncestors`: a closure holds every group above each group in it.
 - `DisabledHasNoClosure`: a disabled membership reaches no group.

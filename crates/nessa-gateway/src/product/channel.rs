@@ -178,7 +178,7 @@ pub(super) async fn dispatch(
                 }
                 Ok(listing) => success(
                     &frame.id,
-                    &fitted(listed(listing, after.as_ref()), &frame.id),
+                    &fitted(listed(listing, after.as_ref(), &caller.owner()), &frame.id),
                 ),
                 Err(error) => refused(&frame.id, error),
             }
@@ -199,7 +199,7 @@ pub(super) async fn dispatch(
                 service
                     .set_default_coordinator(&caller, params.on)
                     .await
-                    .map(|default| wire_default(&default))
+                    .map(|default| wire_default(&default, &caller.owner()))
             } else {
                 match service
                     .set_channel_coordinator(&caller, &channel, params.on)
@@ -240,7 +240,7 @@ pub(super) async fn dispatch(
                 Ok(PlacedChannel::Default(default)) => success(
                     &frame.id,
                     &ChannelSetHomeResult {
-                        channel: wire_default(&default),
+                        channel: wire_default(&default, &caller.owner()),
                     },
                 ),
                 Ok(PlacedChannel::Made(channel, place)) => success(
@@ -434,6 +434,7 @@ fn wire_channel(channel: &Channel, place: &ChannelPlace) -> WireChannel {
         coordinator_on: channel.coordinator_on(),
         created_at_ms: channel.created_at_ms(),
         place: wire_place(place),
+        owner: wire_owner(channel.owner()),
         twin_of: channel.twin_of().map(|root| WireTwinOf {
             gateway: root.gateway().to_owned(),
             channel: root.channel().as_str().to_owned(),
@@ -443,9 +444,11 @@ fn wire_channel(channel: &Channel, place: &ChannelPlace) -> WireChannel {
 }
 
 /// The default channel as the caller has it: the gateway's workspace, and
-/// their own coordinator there when a channel store keeps one.
-fn wire_default(default: &DefaultChannel) -> WireChannel {
+/// their own coordinator there when a channel store keeps one. It is always
+/// the caller's own.
+fn wire_default(default: &DefaultChannel, owner: &Owner) -> WireChannel {
     WireChannel {
+        owner: wire_owner(owner),
         channel_id: ChannelId::DEFAULT.to_owned(),
         name: DEFAULT_NAME.to_owned(),
         folder: default.folder.clone(),
@@ -471,7 +474,7 @@ fn wire_default(default: &DefaultChannel) -> WireChannel {
 /// The default channel, then the stored ones; after `after`, only the stored
 /// ones made after it. With no workspace configured the default channel has
 /// no folder to show, and is left out.
-fn listed(listing: ChannelListing, after: Option<&ChannelId>) -> ChannelListResult {
+fn listed(listing: ChannelListing, after: Option<&ChannelId>, owner: &Owner) -> ChannelListResult {
     let placed = |channel: &Channel| {
         wire_channel(
             channel,
@@ -493,7 +496,7 @@ fn listed(listing: ChannelListing, after: Option<&ChannelId>) -> ChannelListResu
         None => listing
             .default
             .as_ref()
-            .map(wire_default)
+            .map(|default| wire_default(default, owner))
             .into_iter()
             .chain(listing.channels.iter().map(placed))
             .collect(),

@@ -13,6 +13,7 @@ const model = { provider: "openai", modelId: "gpt-5.6-terra" }
 
 const made: WireChannel = {
   channelId: "ch_abcdefgh27",
+  owner: { kind: "person", id: "person" },
   name: "design-review",
   folder: "/Users/me/.nessa/channels/ch_abcdefgh27",
   folderMade: true,
