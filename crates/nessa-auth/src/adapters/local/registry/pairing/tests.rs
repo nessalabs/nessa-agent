@@ -3999,12 +3999,16 @@ fn ordinary_pairing_expiry_and_cancellation_serialize_with_a_held_noop_writer() 
         });
         let decision = threads.spawn(|| {
             started_tx.send("decision").unwrap();
-            let result = ready(fixture.store.decide_pairing(
-                id,
-                OwnerDecision::Cancel,
-                &admission,
-                &Time,
-            ));
+            let result = tokio::runtime::Builder::new_current_thread()
+                .enable_time()
+                .build()
+                .unwrap()
+                .block_on(fixture.store.decide_pairing(
+                    id,
+                    OwnerDecision::Cancel,
+                    &admission,
+                    &Time,
+                ));
             done_tx.send(("decision", result.clone())).unwrap();
             result
         });

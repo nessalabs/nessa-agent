@@ -21,6 +21,7 @@ import {
   ensureWorkspace,
   linkedWorkspacePackages,
   prepareVendor,
+  requireVendor,
 } from "./ensure-nessa-ui.mjs"
 
 test("clean vendor preparation installs and builds every linked source package", (context) => {
@@ -194,6 +195,15 @@ test("check names both commits and the remedy when the vendor is behind", (conte
   const problem = checkVendor({ root, git: fakeGit({ head: OTHER }) })
   assert.match(problem, /at bbbbbbb but nessa-ui-revision wants aaaaaaa/)
   assert.match(problem, /pnpm ui:types/)
+})
+
+test("tests refuse to start on a vendor behind the pin, naming the remedy", (context) => {
+  const root = makeRoot(context)
+  assert.doesNotThrow(() => requireVendor({ root, git: fakeGit({ head: PIN }) }))
+  assert.throws(
+    () => requireVendor({ root, git: fakeGit({ head: OTHER }) }),
+    /at bbbbbbb but nessa-ui-revision wants aaaaaaa[\s\S]*pnpm ui:types/,
+  )
 })
 
 test("check tells you to install when the vendor is missing", (context) => {

@@ -1,7 +1,7 @@
 use super::super::tests::{bootstrap, member_issue, open_store, ready};
 use super::*;
 use crate::application::group_admin::{GroupAdmin, GroupResources, OwnerWorkStores, WorkStore};
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 
 fn organization() -> OrganizationId {
     OrganizationId::new("org-1").unwrap()
@@ -444,8 +444,8 @@ fn the_closure_follows_membership_and_drops_a_disabled_one() {
     );
 }
 
-#[test]
-fn a_change_waits_for_held_effects() {
+#[tokio::test]
+async fn a_change_waits_for_held_effects() {
     let directory = tempfile::tempdir().unwrap();
     let (store, root, base) = store(&directory);
     let held = ready(crate::application::ports::AccessAdmission::hold(

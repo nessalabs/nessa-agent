@@ -181,7 +181,7 @@ impl LocalCredentialStore {
                 },
                 observed_revision: snapshot.revision,
             }),
-            self.slot()?,
+            self.waited_slot().await?,
         )
     }
 
