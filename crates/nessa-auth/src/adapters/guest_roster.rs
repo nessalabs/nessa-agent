@@ -2,9 +2,12 @@ use crate::{
     application::{
         group_admin::{GroupClosure, GroupClosureReader},
         ports::{AccessError, Clock},
-        session::GuestSession,
+        session::{GuestSession, GuestSessionEnd, HeldGuests, GUEST_CREDENTIAL_PREFIX},
     },
-    domain::{org_statement::is_org_qualified, CredentialId, GroupId, OrganizationId, PrincipalId},
+    domain::{
+        org_statement::{is_org_qualified, GuestSessionFacts},
+        CredentialId, GroupId, OrganizationId, PrincipalId,
+    },
 };
 use std::{
     collections::HashMap,
@@ -24,10 +27,26 @@ impl GuestSlot {
     }
 }
 
+pub struct Transition<'a> {
+    _turn: tokio::sync::MutexGuard<'a, ()>,
+}
+
 #[derive(Default)]
 struct Held {
     next: u64,
     live: HashMap<PrincipalId, (u64, GuestSession)>,
+    last: HashMap<u64, Last>,
+}
+
+struct Last {
+    session: GuestSession,
+    end: Option<(GuestSessionEnd, Option<PrincipalId>)>,
+}
+
+pub struct Released {
+    pub session: GuestSession,
+    pub end: GuestSessionEnd,
+    pub initiator: Option<PrincipalId>,
 }
 
 pub struct GuestRoster {
@@ -35,6 +54,7 @@ pub struct GuestRoster {
     registry: Arc<dyn GroupClosureReader>,
     clock: Arc<dyn Clock>,
     held: Mutex<Held>,
+    transitions: tokio::sync::Mutex<()>,
     changed: watch::Sender<u64>,
 }
 
@@ -49,6 +69,7 @@ impl GuestRoster {
             registry,
             clock,
             held: Mutex::default(),
+            transitions: tokio::sync::Mutex::new(()),
             changed: watch::channel(0).0,
         }
     }
@@ -62,21 +83,47 @@ impl GuestRoster {
             .send_modify(|count| *count = count.wrapping_add(1));
     }
 
-    pub fn hold(&self, session: GuestSession) -> GuestSlot {
+    pub async fn begin(&self) -> Transition<'_> {
+        Transition {
+            _turn: self.transitions.lock().await,
+        }
+    }
+
+    pub fn hold(&self, _: &Transition<'_>, session: GuestSession) -> (GuestSlot, GuestSession) {
         let mut held = self.held();
         held.next += 1;
         let slot = GuestSlot {
             principal: session.principal().clone(),
             generation: held.next,
         };
-        held.live
-            .insert(slot.principal.clone(), (slot.generation, session));
+        let credential = CredentialId::new(format!(
+            "{GUEST_CREDENTIAL_PREFIX}{}.{}",
+            session.guest_key().hex(),
+            slot.generation
+        ))
+        .unwrap_or_else(|_| session.identity().context().credential_id().clone());
+        let session = session.bound_to(credential);
+        held.last.insert(
+            slot.generation,
+            Last {
+                session: session.clone(),
+                end: None,
+            },
+        );
+        if let Some((replaced, _)) = held
+            .live
+            .insert(slot.principal.clone(), (slot.generation, session.clone()))
+        {
+            if let Some(last) = held.last.get_mut(&replaced) {
+                last.end = Some((GuestSessionEnd::Replaced, None));
+            }
+        }
         drop(held);
         self.bump();
-        slot
+        (slot, session)
     }
 
-    pub fn refresh(&self, slot: &GuestSlot, session: GuestSession) -> bool {
+    pub fn refresh(&self, _: &Transition<'_>, slot: &GuestSlot, session: GuestSession) -> bool {
         let mut held = self.held();
         let current = match held.live.get_mut(&slot.principal) {
             Some((generation, current)) if *generation == slot.generation => current,
@@ -88,7 +135,11 @@ impl GuestRoster {
         {
             return false;
         }
-        *current = session;
+        let session = session.bound_to(current.identity().context().credential_id().clone());
+        *current = session.clone();
+        if let Some(last) = held.last.get_mut(&slot.generation) {
+            last.session = session;
+        }
         drop(held);
         self.bump();
         true
@@ -118,7 +169,12 @@ impl GuestRoster {
             .cloned()
     }
 
-    pub fn refresh_by_credential(&self, credential: &CredentialId, session: GuestSession) -> bool {
+    pub fn refresh_by_credential(
+        &self,
+        transition: &Transition<'_>,
+        credential: &CredentialId,
+        session: GuestSession,
+    ) -> bool {
         let slot = self
             .held()
             .live
@@ -128,11 +184,24 @@ impl GuestRoster {
                 principal: principal.clone(),
                 generation: *generation,
             });
-        slot.is_some_and(|slot| self.refresh(&slot, session))
+        slot.is_some_and(|slot| self.refresh(transition, &slot, session))
     }
 
-    pub fn release(&self, slot: &GuestSlot) {
+    pub fn release(&self, _: &Transition<'_>, slot: &GuestSlot) -> Option<Released> {
+        let now = self.clock.unix_milliseconds();
         let mut held = self.held();
+        let last = held.last.remove(&slot.generation).map(|last| {
+            let (end, initiator) = last.end.unwrap_or(if now < last.session.until_ms() {
+                (GuestSessionEnd::Closed, None)
+            } else {
+                (GuestSessionEnd::Expired, None)
+            });
+            Released {
+                session: last.session,
+                end,
+                initiator,
+            }
+        });
         if held
             .live
             .get(&slot.principal)
@@ -142,13 +211,23 @@ impl GuestRoster {
             drop(held);
             self.bump();
         }
+        last
     }
 
-    pub fn release_all(&self) {
+    pub fn release_all(&self, _: &Transition<'_>, initiator: &PrincipalId) {
         let emptied = {
             let mut held = self.held();
             let any = !held.live.is_empty();
-            held.live.clear();
+            let ended: Vec<u64> = held
+                .live
+                .drain()
+                .map(|(_, (generation, _))| generation)
+                .collect();
+            for generation in ended {
+                if let Some(last) = held.last.get_mut(&generation) {
+                    last.end = Some((GuestSessionEnd::Unlinked, Some(initiator.clone())));
+                }
+            }
             any
         };
         if emptied {
@@ -166,6 +245,17 @@ impl GuestRoster {
 
     pub fn changes(&self) -> watch::Receiver<u64> {
         self.changed.subscribe()
+    }
+}
+
+impl HeldGuests for GuestRoster {
+    fn held_facts(&self, principal: &PrincipalId) -> Option<GuestSessionFacts> {
+        let now = self.clock.unix_milliseconds();
+        self.held()
+            .live
+            .get(principal)
+            .filter(|(_, session)| now < session.until_ms())
+            .map(|(_, session)| session.facts().clone())
     }
 }
 

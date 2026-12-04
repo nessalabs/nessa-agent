@@ -36,7 +36,8 @@ use nessa_auth::application::session::{
     AuthenticateSession, AuthenticatedSession, ReadCurrentSession, ResumeSession, ScopedAppSession,
 };
 use nessa_auth::application::session::{
-    EnterGuestSession, GuestCallFacts, GuestRefusal, GUEST_CREDENTIAL_PREFIX,
+    EnterGuestSession, GuestCallFacts, GuestRefusal, GuestSessionEvent, GuestSessionRecord,
+    GUEST_CREDENTIAL_PREFIX,
 };
 use nessa_auth::domain::pairing::DeviceKey;
 use nessa_auth::domain::{Action, AudienceId, CredentialId};
@@ -223,9 +224,27 @@ where
 struct GuestRelease(Option<(Arc<super::state::GuestRoutes>, GuestSlot)>);
 impl Drop for GuestRelease {
     fn drop(&mut self) {
-        if let Some((guests, slot)) = self.0.take() {
-            guests.roster.release(&slot);
-        }
+        let Some((guests, slot)) = self.0.take() else {
+            return;
+        };
+        let Ok(runtime) = tokio::runtime::Handle::try_current() else {
+            return;
+        };
+        runtime.spawn(async move {
+            let released = {
+                let transition = guests.roster.begin().await;
+                guests.roster.release(&transition, &slot)
+            };
+            let Some(released) = released else {
+                return;
+            };
+            let mut ended =
+                GuestSessionRecord::of(GuestSessionEvent::Ended(released.end), &released.session);
+            ended.initiator = released.initiator;
+            if guests.audit.record(ended).await.is_err() {
+                tracing::warn!("guest session end was not journaled");
+            }
+        });
     }
 }
 
@@ -578,19 +597,22 @@ async fn enter_guest(
     let statement = nessa_auth::adapters::org_statement::open(credential).ok()?;
     let service = state.conversation.service.as_ref()?;
     let links = super::org_link::ServiceLinks(service);
+    let transition = guests.roster.begin().await;
     let entered = EnterGuestSession {
         links: &links,
         clock: state.clock.as_ref(),
         this_gateway: &guests.this_gateway,
         organization: &guests.organization,
         audience: &state.audience,
+        audit: guests.audit.as_ref(),
+        held: guests.roster.as_ref(),
     }
     .execute(&statement, &proved, None)
     .await;
     Some(match entered {
         Ok(session) => {
-            let identity = session.identity().clone();
-            Ok((identity, guests.roster.hold(session)))
+            let (slot, held) = guests.roster.hold(&transition, session);
+            Ok((held.identity().clone(), slot))
         }
         Err(GuestRefusal::Unavailable) => Err(AccessError::Unavailable),
         Err(refusal) => {
@@ -1155,16 +1177,21 @@ async fn serve_authenticated<S>(
     // A waiting review is a snapshot on the ordinary lane. Abort this before
     // the lane's sender is dropped: the task holds one, and the writer
     // finishes only when every sender is gone.
-    let mut notice_task = state.conversation.permission_rules.clone().map(|board| {
-        tokio::spawn(forward_review_notices(
-            board,
-            ordinary_send.clone(),
-            Arc::clone(&ordinary_slots),
-            state.clone(),
-            session.clone(),
-            authority_updates,
-        ))
-    });
+    let mut notice_task = state
+        .conversation
+        .permission_rules
+        .clone()
+        .filter(|_| !is_guest(&session))
+        .map(|board| {
+            tokio::spawn(forward_review_notices(
+                board,
+                ordinary_send.clone(),
+                Arc::clone(&ordinary_slots),
+                state.clone(),
+                session.clone(),
+                authority_updates,
+            ))
+        });
     // This connection's place for its window (`workspace.publish`), withdrawn
     // when the socket goes and this is dropped.
     let (window, window_commands) = match state.conversation.service.as_ref() {

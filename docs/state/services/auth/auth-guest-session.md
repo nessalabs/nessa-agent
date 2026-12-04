@@ -63,7 +63,23 @@ stateDiagram-v2
     Live --> [*]: the statement expires, or the owner unlinks
 ```
 
-P accepts a statement only when O's key signed it (one of the org link's keys), it names the key this session's handshake proved, it names P's own key and the `guest-session` kind, it has not expired, and it is newer than the one held (registry revision, then signing time). The session then reaches as `org:<org>/<person>`, a member of the organization while the statement says so, with the statement's teams as its parents. Cedar's `guest.share_only` refuses every guest ask no share admits.
+P accepts a statement only when O's key signed it (one of the org link's keys), it names the key this session's handshake proved, it names P's own key and the `guest-session` kind, it has not expired, and it is newer than the one held (registry revision, then signing time). A new session for a person who already holds one, from any socket or key, must not be older than the statement held: reconnecting with an older statement cannot roll back the person's teams. The session then reaches as `org:<org>/<person>`, a member of the organization while the statement says so, with the statement's teams as its parents. Cedar's `guest.share_only` refuses every guest ask no share admits.
+
+## Journal
+
+P keeps one durable record, in `conversations/audit/guest-sessions`, for each step that changes who can reach the owner's chats: a session entered, refreshed or ended, and a statement O signed that P refused (another key or gateway, too early, expired, older). Entering and refreshing write the record before the step takes effect, so a session whose record cannot be kept does not open. The end is written when the socket that held the session closes, with the last statement P accepted for it and why it ended: `closed` (the connection went away), `expired`, `replaced` (a newer session of the same person), or `unlinked`, which also names the owner who unlinked. The roster keeps that statement until the socket releases its slot. A statement O did not sign leaves no record: anyone can present one, and a log line is enough. Each guest call is not recorded; what a guest reads through a share is the share's own use record.
+
+## One slot, one credential
+
+The roster gives each held session its own credential, `guest:<key>.<slot>`, and every check of a socket's standing, expiry and refresh looks the session up by that credential. A second socket that proves the same key gets a new slot and a new credential, so the first socket finds nothing and ends, even though both proved the same key.
+
+## No registry entry
+
+A guest has no credential in P's registry, and the registry never issues a `guest:` credential, so it answers for one without looking: a guest is never the owner's phone. Paths that only a registry credential can use (waiting reviews, remembered rules, usage settings) are not offered to guests: the waiting-review publisher does not start for a guest socket, and the rest are outside the guest method set. The guest socket tests run against a registry that refuses guest credentials, as the real one does, so a guest path that still asks the registry fails there.
+
+## One transition at a time
+
+Entering, refreshing, unlinking and a socket letting its session go each run as one roster transition: the roster hands out one transition at a time, and holding, refreshing, releasing one slot and releasing everyone take it as an argument. A closing socket releases its slot from a task that waits for the transition, so a refresh already under way finishes, and is journaled, before the end is. Inside it, P checks the link and the held statement, commits the journal record, then publishes to the roster, so nothing can change in between: an unlink cannot land between an entry's link check and its hold, and two refreshes cannot both be journaled when only one is kept. Guests on one personal gateway are few and enter every few minutes, so one at a time costs nothing that matters.
 
 ## Rules
 

@@ -212,6 +212,10 @@ impl OrgStatement {
         Ok(())
     }
 
+    pub fn signed_for(&self, link: &OrgTrust<'_>) -> bool {
+        self.trusted_by(link).is_ok()
+    }
+
     fn trusted_by(&self, link: &OrgTrust<'_>) -> Result<(), StatementRefusal> {
         if &self.organization != link.organization {
             return Err(StatementRefusal::OtherOrganization);
