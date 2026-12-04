@@ -92,7 +92,17 @@ impl CompositionRoot {
                         ],
                     );
                 }
-                super::auth_command::execute(&args)
+                let config = Environment::from_system()?;
+                if config.shared_deployment().is_none() {
+                    return super::auth_command::execute(
+                        &args,
+                        &super::credential_registry::RegistrySource::File,
+                    );
+                }
+                let leader = super::leader::lead_now(&config).await?;
+                let done = super::auth_command::execute(&args, &leader.registry_source());
+                leader.release().await?;
+                done
             }
             Command::Token {
                 credential_file,
@@ -229,7 +239,7 @@ impl CompositionRoot {
             _ => None,
         };
         if options.provisioning == LocalProvisioning::Automatic {
-            super::provisioning::ensure_local_credentials(&config)?;
+            super::provisioning::ensure_local_credentials(&config, leader.registry_source())?;
         }
         let dependencies = runtime_dependencies(&config);
         let composed =
@@ -327,12 +337,15 @@ impl CompositionRoot {
         // still waits for and handles the stop request.
         let shutdown = shutdown_signal().map_err(RunError::Serve)?;
         let listen_addr = config.listen_addr();
-        let listener = tokio::net::TcpListener::bind(&listen_addr)
-            .await
-            .map_err(|source| RunError::Bind {
-                addr: listen_addr.clone(),
-                source,
-            })?;
+        let listener = match leader.take_listener() {
+            Some(listener) => listener,
+            None => tokio::net::TcpListener::bind(&listen_addr)
+                .await
+                .map_err(|source| RunError::Bind {
+                    addr: listen_addr.clone(),
+                    source,
+                })?,
+        };
         let bound_address = listener.local_addr().map_err(|error| {
             tracing::error!(
                 operation = "read bound listener address",
@@ -472,6 +485,7 @@ impl CompositionRoot {
         if let Some(identity) = &desktop_identity {
             router = router.layer(Extension(identity.clone()));
         }
+        leader.serve_relayed(router.clone());
 
         tracing::info!(
             listen_addr = %bound_address,

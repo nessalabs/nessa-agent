@@ -103,6 +103,9 @@ review does not advance unrelated pages.
 
 ## Reviewing, locally and delegated
 
+- [Authority review](CODING_STANDARDS.md#authority-review) — before every push,
+  a fresh subagent asks who already owns each fact, stream, limit and decision
+  the diff touches, and whether the diff makes a second one. It runs first.
 - [Before handing off](CODING_STANDARDS.md#before-handing-off) — the gate run on
   your own diff before anyone else reviews it.
 - [The review loop](CODING_STANDARDS.md#the-review-loop) — how rounds repeat, in

@@ -99,6 +99,7 @@ jobs:
     # file-list API call, which is the only thing here that can stall.
     timeout-minutes: 10
     permissions:
+      actions: read
       contents: read
       pull-requests: read
     outputs:
@@ -114,6 +115,7 @@ jobs:
           sparse-checkout: |
             /scripts/documentation-only.mjs
             /scripts/ci-plan.mjs
+            /scripts/ci-main-run.mjs
             /Cargo.toml
             /crates/**/Cargo.toml
             /crates/**/*.rs
@@ -133,9 +135,8 @@ jobs:
         run: |
           set -euo pipefail
           if [ "$EVENT" = push ]; then
-            newest=$(gh api "repos/${GITHUB_REPOSITORY}/commits/${GITHUB_REF_NAME}" --jq .sha)
-            if [ "$newest" != "$GITHUB_SHA" ]; then
-              echo "${GITHUB_REF_NAME} is now at $newest, whose run checks this commit too."
+            plan=$(node scripts/ci-main-run.mjs)
+            if [ "$plan" = superseded ]; then
               : | EVENT=superseded node scripts/ci-plan.mjs --github-output
               exit 0
             fi

@@ -7,6 +7,7 @@ description = "Provider-neutral identity and access contracts for Nessa"
 publish = false
 
 [dependencies]
+nessa-deployment = { path = "../nessa-deployment" }
 nessa-local-storage = { path = "../nessa-local-storage" }
 nessa-types = { path = "../nessa-types" }
 serde = { version = "1", features = ["derive"] }

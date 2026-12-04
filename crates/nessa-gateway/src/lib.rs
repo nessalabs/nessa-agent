@@ -23,6 +23,7 @@ pub mod health;
 pub mod host_client;
 pub mod host_install;
 pub mod installed_apps;
+pub mod leader_relay;
 pub mod limits;
 pub mod mcp_servers;
 pub mod product;

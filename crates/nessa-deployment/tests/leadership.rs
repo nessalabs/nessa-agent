@@ -130,3 +130,44 @@ async fn a_term_this_process_drops_ends_as_released_not_lost() {
     released.release().await.unwrap();
     assert_eq!(ended.await, LeadershipEnd::Released);
 }
+
+#[test]
+fn the_memory_registry_keeps_the_contract() {
+    let registry = nessa_deployment::infrastructure::MemoryRegistry::new();
+    nessa_deployment::application::contract_tests::registry_contract(&registry, &registry);
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_memory_route_keeps_the_contract() {
+    let lease = MemoryLease::new(TTL);
+    nessa_deployment::application::contract_tests::route_contract(&lease, &lease, TTL).await;
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_standing_ends_with_its_term() {
+    let lease = Arc::new(MemoryLease::new(TTL));
+    let leadership = Leadership::join(lease.clone(), &SlotId::new("a").unwrap(), TTL / 4)
+        .await
+        .unwrap();
+    let term = leadership.try_lead().await.unwrap().unwrap();
+    let standing = term.standing();
+    assert_eq!(standing.leading_at(), Some(term.epoch()));
+    lease.set_unavailable(true);
+    let _ = term.ended().await;
+    assert_eq!(
+        standing.leading_at(),
+        None,
+        "an expired term no longer leads"
+    );
+
+    lease.set_unavailable(false);
+    nessa_timer::clock::sleep(TTL * 2).await;
+    let next = leadership.try_lead().await.unwrap().unwrap();
+    let released = next.standing();
+    drop(next);
+    assert_eq!(
+        released.leading_at(),
+        None,
+        "a dropped term no longer leads"
+    );
+}

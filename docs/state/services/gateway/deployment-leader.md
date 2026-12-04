@@ -203,9 +203,10 @@ and the follower's relay in the one after.
 | `Raise(records)` | `RecordStorage::fenced(epoch)`: opening the event-stream store raises its fence before any read (`crates/nessa-sdk/src/infrastructure/session_storage/save_batch.rs`) | yes |
 | `Replay(records)` | the record runtime's replay on open, after the raise | yes |
 | `Write` → `Deposed` | every event-stream append checks the fence in its own transaction; `Deposed` refuses the write | yes |
-| `Raise`/`Replay` of registry and audit | `RegistryStore`, `AuditSink` | next P2-2 PR |
+| `Raise`/`Replay` of the registry | `RegistryStore::raise` then `load` (`crates/nessa-deployment/src/application/registry.rs`); Postgres: a fence row raised with `greatest`, and every write checks it and names the document's current revision in one transaction (`crates/nessa-postgres/src/registry.rs`); the credential registry opens on it at the leader's epoch (`LocalCredentialStore::open_shared`) | yes |
+| `Raise`/`Replay` of audits | `AuditSink` | P2-3 |
 | `Repair` | roll-forward of recorded intents | with the first multi-store decision (next P2-2 PR) |
-| `OnWake`, `Poll`, `DropWake` | `ChangeNotify` and the follower's registry view | next P2-2 PR |
+| `OnWake`, `Poll`, `DropWake` | `ChangeNotify` (wake-then-read: the Postgres adapter polls revisions, so a lost wake is recovered by the next poll); the follower's registry view comes with the relay | port yes, follower view in the last P2-2 PR |
 | `Adopt`, `SendCmd`, `SbAct`, `SbEmit`, `AcceptOut` | the sandbox runner | P2-6 |
 | `EffCheck`, `EffSend` | webhooks, GitHub sync | P2-3, P2-5 |
 
@@ -346,3 +347,20 @@ second replica can show:
   creating anything, and a missing store counts as fence 0.
 - **Secrets in the configuration.** The shared deployment's URL can carry a
   password, so it is never printed.
+
+### The shared credential registry
+
+In a shared deployment, the credential registry is one document in the
+`RegistryStore` under the `credentials` scope. Nothing on disk is locked:
+the deployment lease is what lets one process write it, and `root` holds only
+the process's private files. Opening the registry as the leader at an epoch
+raises the store's fence first, so no older leader can write it after that
+read. Every write sends the whole registry and names the revision this
+process last read or wrote. Any answer other than a commit means another
+writer moved the registry, and since only the leader writes, that writer is a
+newer leader. The store is then closed for good, the same as after a failed
+durable write. A write that fails without an answer may or may not have
+landed, and only a re-read can tell, so that case also ends in a restart.
+Offline `auth` commands in a shared deployment lead only for the command
+(`lead_now` refuses when a replica already leads) and release the lease
+afterwards.

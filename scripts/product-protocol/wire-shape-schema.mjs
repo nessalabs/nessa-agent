@@ -1,5 +1,5 @@
 /** Admission owner for the deliberately small current wire-schema grammar. */
-const annotations = ["description", "x-rust-type"]
+const annotations = ["description", "x-rust-type", "x-whole", "x-continues"]
 const owns = (value, key) => Object.hasOwn(value, key)
 const record = (value) =>
   value !== null &&

@@ -1,5 +1,8 @@
-import { spawn } from "node:child_process"
+import { execFileSync, spawn } from "node:child_process"
 import { randomBytes } from "node:crypto"
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
 import { setTimeout as sleep } from "node:timers/promises"
 import {
   exited,
@@ -20,10 +23,13 @@ export async function startReplicaPair({
 }) {
   if (!postgres) throw new Error("the two-replica check needs a Postgres URL")
   const deployment = `stress-${randomBytes(6).toString("hex")}`
+  const identity = workloadIdentity(deployment)
   const shared = {
     NESSA_DEPLOYMENT_DATABASE_URL: postgres,
     NESSA_DEPLOYMENT_ID: deployment,
     NESSA_LEASE_TTL_MS: String(ttlMs),
+    NESSA_WORKLOAD_IDENTITY_DIR: identity,
+    NESSA_RELAY_LISTEN: "127.0.0.1:0",
   }
   const launch = scriptedLaunch(agent, { scenario })
   const first = await startLocalGateway({
@@ -61,7 +67,8 @@ export async function startReplicaPair({
       const end = Date.now() + ms
       do {
         for (const replica of replicas)
-          if (replica.running() && (await replica.healthy())) return replica
+          if (replica.running() && replica.leads() && (await replica.healthy()))
+            return replica
         await sleep(200)
       } while (Date.now() < end)
       throw new Error(
@@ -77,6 +84,7 @@ export async function startReplicaPair({
     async close() {
       for (const replica of replicas.slice(1)) await replica.stop()
       await first.stop()
+      rmSync(identity, { recursive: true, force: true })
     },
   }
   replicas.push(
@@ -85,6 +93,50 @@ export async function startReplicaPair({
     }),
   )
   return pair
+}
+
+function workloadIdentity(deployment) {
+  const directory = mkdtempSync(join(tmpdir(), "nessa-workload-"))
+  const name = `${deployment}.replicas.nessa.internal`
+  const openssl = (...args) =>
+    execFileSync("openssl", args, { cwd: directory, stdio: "pipe" })
+  const ec = ["-newkey", "ec", "-pkeyopt", "ec_paramgen_curve:prime256v1", "-nodes"]
+  openssl(
+    "req",
+    "-x509",
+    ...ec,
+    "-keyout",
+    "ca.key",
+    "-out",
+    "ca.pem",
+    "-days",
+    "1",
+    "-subj",
+    "/CN=two-replica CA",
+  )
+  openssl("req", ...ec, "-keyout", "key.pem", "-out", "leaf.csr", "-subj", `/CN=${name}`)
+  writeFileSync(
+    join(directory, "leaf.ext"),
+    `subjectAltName=DNS:${name}\nextendedKeyUsage=serverAuth,clientAuth\nbasicConstraints=CA:FALSE\n`,
+  )
+  openssl(
+    "x509",
+    "-req",
+    "-in",
+    "leaf.csr",
+    "-CA",
+    "ca.pem",
+    "-CAkey",
+    "ca.key",
+    "-CAcreateserial",
+    "-out",
+    "cert.pem",
+    "-days",
+    "1",
+    "-extfile",
+    "leaf.ext",
+  )
+  return directory
 }
 
 function wrap(slot, port, child, existingLog) {
@@ -112,6 +164,8 @@ function wrap(slot, port, child, existingLog) {
         return false
       }
     },
+    leads: () => /leading the deployment/.test(log()),
+    standingBy: () => /standing by: relaying sockets to the leader/.test(log()),
     epoch() {
       const found = [...log().matchAll(/leading the deployment.*?epoch[=:" ]+(\d+)/g)]
       return found.length ? Number(found.at(-1)[1]) : null
