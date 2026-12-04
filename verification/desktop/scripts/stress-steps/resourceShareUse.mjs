@@ -78,7 +78,11 @@ async function shareFromWindow(run, page, conversationId, principalId, access, f
 /** The second person's window reads what is shared with them again, as focusing it does. */
 const lookAgain = (page) => page.evaluate(() => window.dispatchEvent(new Event("focus")))
 
-/** The shared chat open in the second person's window, at `access`. */
+/**
+ * The shared chat open in the second person's window, at `access`: opened
+ * from Shared with you into the workspace's own chat view, the one the
+ * person's own chats open in, never a second copy of it.
+ */
 async function openShared(run, page, conversationId, access, failures) {
   await lookAgain(page)
   const entry = page.locator(".shared-with-you-entry")
@@ -94,25 +98,42 @@ async function openShared(run, page, conversationId, access, failures) {
     await shot(run, page, "no-shared")
     return null
   }
-  await entry.click()
-  const chat = page.locator(`[data-shared-chat="${conversationId}"]`)
-  if (!(await chat.isVisible())) {
-    await page.locator(`[data-shared-row="conversation:${conversationId}"]`).click({
-      timeout: 15_000,
-    })
-  }
-  const shown = await page
-    .locator(`[data-shared-chat="${conversationId}"][data-access="${access}"]`)
-    .waitFor({ timeout: 30_000 })
-    .then(
-      () => true,
-      () => false,
-    )
+  const chat = page.locator(`${css.focusedPane} .workspace-conversation`)
+  const at = page.locator(
+    `${css.focusedPane} .workspace-conversation[data-viewer="${access}"]`,
+  )
+  const list = page.locator("[data-shared-with-you]")
+  const shown = await waitFor(async () => {
+    if ((await at.count()) > 0 && !(await list.isVisible())) return true
+    await lookAgain(page)
+    await entry.click()
+    await page
+      .locator(`[data-shared-row="conversation:${conversationId}"]`)
+      .click({ timeout: 5_000 })
+      .catch(() => {})
+    return (await at.count()) > 0 && !(await list.isVisible())
+  }, 30_000)
   if (!shown) {
-    failures.push(`the shared chat does not open in the other window as ${access}`)
+    failures.push(
+      `the shared chat does not open in the other window's own chat view as ${access}`,
+    )
     return null
   }
   return chat
+}
+
+/** What only a chat's owner is offered, none of which the person it is shared with may see. */
+async function offersNoOwnerSteps(page, chat, failures, access) {
+  const pane = page.locator(css.focusedPane)
+  for (const [what, found] of [
+    ["the pane's ⋯ menu", pane.locator(css.paneActions)],
+    ["Stop", chat.getByRole("button", { name: "Stop", exact: true })],
+    ["the model picker", chat.locator(".desktop-chip-model")],
+    ["the access shield", chat.locator("[data-access-mode]")],
+    ["an approval", chat.locator(".workspace-approval")],
+  ])
+    if (await found.count())
+      failures.push(`a chat shared to ${access} offers ${what} in the other window`)
 }
 
 /** Types into the shared chat's composer and sends it, as the person does. */
@@ -156,7 +177,9 @@ async function sharedIssue(run, step, sharee, other, failures) {
   await lookAgain(page)
   await page.locator(".shared-with-you-entry").click()
   await page.locator(`[data-shared-row="issue:${issue}"]`).click({ timeout: 30_000 })
-  const view = page.locator(`[data-shared-issue="${issue}"][data-access="comment"]`)
+  const view = page.locator(
+    `[data-shared-issue="${issue}"][data-access="comment"] .issue-detail`,
+  )
   if (
     !(await view.waitFor({ timeout: 30_000 }).then(
       () => true,
@@ -167,26 +190,38 @@ async function sharedIssue(run, step, sharee, other, failures) {
     return
   }
   const listed = await waitFor(
-    async () => (await view.locator(".shared-issue-text li").count()) === 2,
+    async () => (await view.locator(".issue-detail-description li").count()) === 2,
     15_000,
   )
   if (!listed) failures.push("the shared issue's description does not read as Markdown")
   const coded = await waitFor(
-    async () => (await view.locator("[data-issue-entry] code").count()) > 0,
+    async () => (await view.locator(".issue-comment-text code").count()) > 0,
     15_000,
   )
   if (!coded) failures.push("a comment on the shared issue does not read as Markdown")
   await shot(run, page, "issue")
+  for (const [what, found] of [
+    ["the issue's menu", view.locator("[data-issue-menu]")],
+    [
+      "the issue's owner and hand-off",
+      view.locator(".issue-owner, [data-issue-handoff]"),
+    ],
+  ])
+    if (await found.count())
+      failures.push(`an issue shared to comment offers ${what} in the other window`)
+  const comment = view.locator('textarea[aria-label="Leave a comment"]')
   const remark = `a comment on the shared issue s${run.knobs.seed}`
-  await view.locator("[data-sharee-composer] textarea").fill(remark)
-  await view.getByRole(...composerControls.send).click({ timeout: 10_000 })
+  await comment.fill(remark)
+  await view
+    .getByRole("button", { name: "Comment", exact: true })
+    .click({ timeout: 10_000 })
   const landed = await waitFor(async () => {
     const read = await run.client.issues.read(issue)
     return read.entries.some((entry) => entry.body === remark)
   }, 30_000)
   if (!landed) failures.push("a comment from the other window did not land on the issue")
   const shown = await view
-    .locator("[data-issue-entry]")
+    .locator(".issue-comment")
     .filter({ hasText: remark })
     .waitFor({ timeout: 30_000 })
     .then(
@@ -195,8 +230,10 @@ async function sharedIssue(run, step, sharee, other, failures) {
     )
   if (!shown) failures.push("the other window does not show its comment on the issue")
   await run.client.shares.revoke({ requestId: `${tag}-stop`, resource, subject })
-  await view.locator("[data-sharee-composer] textarea").fill(`${remark} again`)
-  await view.getByRole(...composerControls.send).click({ timeout: 10_000 })
+  await comment.fill(`${remark} again`)
+  await view
+    .getByRole("button", { name: "Comment", exact: true })
+    .click({ timeout: 10_000 })
   const ended = await page
     .locator("[data-shared-ended]")
     .waitFor({ timeout: 10_000 })
@@ -294,15 +331,18 @@ export default async function resourceShareUseStep(run, step, failures) {
     other = await run.windowAs(sharee.secret)
     const reading = await openShared(run, other.page, conversationId, "read", failures)
     if (!reading) return
-    if (!(await reading.locator("[data-shared-read-only]").isVisible()))
+    if (
+      !(await reading.locator("[data-shared-read-only]").isVisible()) ||
+      (await reading.locator(css.field).count()) > 0
+    )
       failures.push(
         "a chat shared to read offers more than Read only in the other window",
       )
+    await offersNoOwnerSteps(other.page, reading, failures, "read")
     await expectShown(other.page, opening, failures)
     await shot(run, other.page, "read")
     await other.page.locator(".shared-with-you-entry").click()
     await shot(run, other.page, "list")
-    await other.page.locator(`[data-shared-row="conversation:${conversationId}"]`).click()
 
     const before = await held()
     await owner.client.shares.grant({
@@ -320,6 +360,7 @@ export default async function resourceShareUseStep(run, step, failures) {
       failures,
     )
     if (!commenting) return
+    await offersNoOwnerSteps(other.page, commenting, failures, "comment")
     const remark = `a comment from the person it is shared with s${run.knobs.seed}`
     await sendFrom(commenting, remark)
     await expectShown(run.page, remark, failures)
@@ -374,6 +415,7 @@ export default async function resourceShareUseStep(run, step, failures) {
     } else {
       const using = await openShared(run, other.page, conversationId, "use", failures)
       if (!using) return
+      await offersNoOwnerSteps(other.page, using, failures, "use")
       await sendFrom(using, driving)
       await settled(as(run, sharee), conversationId, seen, driving, "completed", failures)
       await expectShown(run.page, driving, failures)
@@ -388,7 +430,7 @@ export default async function resourceShareUseStep(run, step, failures) {
       expectedRevision: used.revision,
     })
     if (run.stack.agent !== "codex") {
-      const using = other.page.locator(`[data-shared-chat="${conversationId}"]`)
+      const using = other.page.locator(`${css.focusedPane} .workspace-conversation`)
       await sendFrom(using, prompt(run, STRESS.reply, step, " share-use stopped window"))
       const ended = await other.page
         .locator("[data-shared-ended]")

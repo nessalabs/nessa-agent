@@ -172,6 +172,7 @@ export const Transcript = memo(function Transcript({
   scrollRef,
   onHeadingVisible,
   jumpSlot = null,
+  own = true,
 }: {
   sessionId: string
   /** Set when this conversation replaces the home that sent its first message. */
@@ -180,6 +181,11 @@ export const Transcript = memo(function Transcript({
   onHeadingVisible: (visible: boolean) => void
   /** The tray row's right end, when the tray shows: the way back to the latest sits there. */
   jumpSlot?: HTMLElement | null
+  /**
+   * Whether the viewer owns the chat (`model/viewer.ts`): only its owner is
+   * offered the usage limit, a sign-in, questions, the owner's ask and reviews.
+   */
+  own?: boolean
 }) {
   const dispatch = useWorkspaceDispatch()
   const transcript = useRememberedTranscript(sessionId)
@@ -550,7 +556,7 @@ export const Transcript = memo(function Transcript({
           >
             {drawMessage}
           </VirtualStack>
-          {usageLimit?.usageLimit ? (
+          {own && usageLimit?.usageLimit ? (
             <UsageLimitCard
               limit={usageLimit.usageLimit}
               enabled={transcript?.usageLimitAutoContinue === true}
@@ -559,7 +565,7 @@ export const Transcript = memo(function Transcript({
               }
             />
           ) : null}
-          {recoveryShown && provider ? (
+          {own && recoveryShown && provider ? (
             <ProviderSignIn
               key={provider}
               provider={provider}
@@ -577,7 +583,7 @@ export const Transcript = memo(function Transcript({
             </p>
           ) : null}
           <LiveRow activity={transcript?.activity ?? null} after={messages} view={view} />
-          {(transcript?.questions ?? []).map((question) => (
+          {(own ? (transcript?.questions ?? []) : []).map((question) => (
             <QuestionCard
               key={JSON.stringify([
                 question.key ?? null,
@@ -588,10 +594,10 @@ export const Transcript = memo(function Transcript({
               question={question}
             />
           ))}
-          <OwnerAsk sessionId={sessionId} />
+          {own ? <OwnerAsk sessionId={sessionId} /> : null}
           {/* One card for each review, in the order the source lists them:
             each loads, retries and is answered on its own. */}
-          {model
+          {own && model
             ? transcript?.approvals.map((approval) => (
                 <ApprovalCard
                   key={approval.id}

@@ -158,6 +158,7 @@ import {
   worthRetrying,
 } from "../../../../conversation"
 import type { Channel, SessionSummary, WorkspaceIndex } from "../../model/workspace-index"
+import type { Viewer } from "../../model/viewer"
 import {
   channelFrom,
   gatewayChannel,
@@ -205,7 +206,8 @@ export interface GatewayClient {
     | "rename"
     | "delete"
     | "unpublish"
-  >
+  > &
+    Partial<Pick<ConversationApi, "message">>
   /** Where a message's images are put before it names them. */
   readonly attachments: Pick<AttachmentApi, "begin" | "upload">
   readonly subscriptions: Pick<SubscriptionApi, "view" | "list">
@@ -309,23 +311,25 @@ export interface GatewaySource<
    */
   appCall<T>(conversationId: string, call: () => Promise<T>): Promise<T>
   /**
-   * Follows a conversation this window does not list, such as one shared
-   * with the person, until the returned stop is called: `watcher` hears its
-   * transcript first as it is and then after each frame, and each refusal of
-   * its read or subscription. It is followed as the window's own chats are,
-   * opened again on the retry clock, and never let go past the limit while
-   * watched.
+   * The chats shared with the person, each a session carrying its `access`,
+   * opened and followed as the person's own are and never listed with them.
+   * A chat this window lists is its own and stays so; one left out of
+   * `chats` is taken out; one whose share ended is let go and not opened.
    */
-  watch(conversationId: string, watcher: ConversationWatcher): () => void
+  guests(chats: readonly GuestChat[]): void
+  /** A note in a guest chat shared to comment: kept beside it, never handed to its agent. */
+  comment(sessionId: string, text: string): Promise<void>
+  /** Hears each refusal of a guest chat: its read or subscription, a note or a message. */
+  onGuestRefused(listener: (conversationId: string, refusal: unknown) => void): () => void
   /** Closes every subscription, refuses every later call, and closes the client it connected. */
   dispose(): void
 }
 
-/** Who hears a watched conversation (`GatewaySource.watch`). */
-export interface ConversationWatcher {
-  transcript(transcript: Transcript): void
-  /** The read or subscription was refused; following goes on unless it is gone. */
-  refused(refusal: unknown): void
+/** A chat shared with the person, as the newest read of what is shared with them says. */
+export interface GuestChat {
+  readonly conversationId: string
+  readonly title?: string
+  readonly access: Viewer | "ended"
 }
 
 /** Who is told each conversation view as it is applied, and each conversation deleted (#384). */
@@ -907,14 +911,19 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
    * count when it says something new, or was taken out. Nothing without a row.
    */
   const publish = (sessionId: string): void => {
-    const row = rows.get(sessionId)
+    const own = rows.get(sessionId)
+    const guest = own ? undefined : guestChats.get(sessionId)
+    const row = own ?? guest?.row
     if (!row) return
-    const said = summaryFrom(row, {
-      model: modelOf(sessionId),
-      waitingOnPerson: waitsOnPerson(reads.get(sessionId)?.transcript),
-      onWindowClock: (gatewayMs) => gatewayMs + gatewayOffsetMs,
-      questionDetails: rowQuestionDetails(sessionId, row),
-    })
+    const said = {
+      ...summaryFrom(row, {
+        model: modelOf(sessionId),
+        waitingOnPerson: waitsOnPerson(reads.get(sessionId)?.transcript),
+        onWindowClock: (gatewayMs) => gatewayMs + gatewayOffsetMs,
+        questionDetails: rowQuestionDetails(sessionId, row),
+      }),
+      ...(guest ? { access: guest.access } : {}),
+    }
     const held = summaries.get(sessionId)
     if (held && !takenOut(sessionId) && sameSummary(held, said)) return
     const revision = (summaryCounts.get(sessionId) ?? 0) + 1
@@ -926,7 +935,7 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
     // A channel made since the index was read (from another window, or an
     // agent's thread) is read with the index again, once per channel: the
     // session is placed in it then.
-    if (indexAnswered) askForUnknownChannel(summary.channelId)
+    if (indexAnswered && !guest) askForUnknownChannel(summary.channelId)
   }
   const askForUnknownChannel = (channelId: string): void => {
     if (
@@ -944,27 +953,48 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
   const views = new Map<string, Followed<Transcript>>()
   // The one the window holds off screen (`keepFollowing`): never the one let go.
   let kept: string | null = null
-  /** Conversations watched by id (`watch`), with who hears each: never let go. */
-  const watched = new Map<string, Set<ConversationWatcher>>()
+  /** The chats shared with the person (`guests`), each with the row it is published from. */
+  const guestChats = new Map<string, GuestChat & { readonly row: ConversationSummary }>()
   /**
-   * A watched conversation the window does not list, refused: how often in a
-   * row, and the open again it waits for. Its own clock, doubling to a minute.
+   * A guest chat refused: how often in a row, and the open again it waits
+   * for. Its own clock, doubling to a minute, since only a newer read of
+   * what is shared with the person says whether its share still reaches them.
    */
-  const watchRefusals = new Map<string, number>()
-  const watchRetries = new Map<string, () => void>()
-  const onlyWatched = (sessionId: string) =>
-    watched.has(sessionId) && !rows.has(sessionId) && !creating.has(sessionId)
-  const tellWatchers = (
-    sessionId: string,
-    tell: (watcher: ConversationWatcher) => void,
-  ) => {
-    for (const watcher of [...(watched.get(sessionId) ?? [])]) {
+  const guestRefusals = new Map<string, number>()
+  const guestRetries = new Map<string, () => void>()
+  /**
+   * A note whose answer was lost, by chat: sent again with its first
+   * identity, so the gateway answers the first rather than keeping a second.
+   */
+  const notes = new Map<string, { text: string; retry: () => Promise<unknown> }>()
+  const notesSending = new Map<string, { text: string; sent: Promise<void> }>()
+  const guestRefusalListeners = new Set<
+    (conversationId: string, refusal: unknown) => void
+  >()
+  const tellGuestRefused = (sessionId: string, refusal: unknown) => {
+    for (const listener of [...guestRefusalListeners]) {
       try {
-        tell(watcher)
+        listener(sessionId, refusal)
       } catch (error) {
-        console.error("A conversation watcher failed", error)
+        console.error("A guest chat refusal listener failed", error)
       }
     }
+  }
+  /** A step the person takes in a guest chat: a refusal is told as its subscription's is. */
+  const guestStep = <T>(sessionId: string, step: () => Promise<T>): Promise<T> => {
+    const guest = onlyGuest(sessionId)
+    const taken = step()
+    if (guest) taken.catch((error: unknown) => tellGuestRefused(sessionId, error))
+    return taken
+  }
+  const onlyGuest = (sessionId: string) =>
+    guestChats.has(sessionId) && !rows.has(sessionId) && !creating.has(sessionId)
+  const guestOpen = (sessionId: string) =>
+    onlyGuest(sessionId) && guestChats.get(sessionId)?.access !== "ended"
+  const stopGuestRetry = (sessionId: string) => {
+    guestRetries.get(sessionId)?.()
+    guestRetries.delete(sessionId)
+    guestRefusals.delete(sessionId)
   }
   const list: Followed<void> = followed()
   // Sessions whose archive or delete is on its way: a list frame that arrives
@@ -1034,7 +1064,7 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
       return
     }
     for (const sessionId of summaries.keys()) {
-      if (listed.has(sessionId)) continue
+      if (listed.has(sessionId) || onlyGuest(sessionId)) continue
       omittedAt.set(sessionId, Math.max(omittedAt.get(sessionId) ?? 0, clock))
       if (takenOut(sessionId)) continue
       if ((namedAt.get(sessionId) ?? 0) > clock) continue
@@ -1444,8 +1474,7 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
     reads.set(sessionId, { sent, view: shown, receivedAtMs, key, transcript, cursor })
     tellApps(() => options.apps?.observe(sent))
     emit({ kind: "transcript", transcript })
-    watchRefusals.delete(sessionId)
-    tellWatchers(sessionId, (watcher) => watcher.transcript(transcript))
+    guestRefusals.delete(sessionId)
     // The summary follows what the frame says: an approval waiting, the model it runs on.
     publish(sessionId)
     return transcript
@@ -1489,19 +1518,19 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
     refusal: unknown,
     deleted: boolean,
   ) => {
-    tellWatchers(sessionId, (watcher) => watcher.refused(refusal))
-    if (onlyWatched(sessionId)) {
+    if (onlyGuest(sessionId)) {
+      tellGuestRefused(sessionId, refusal)
       unfollow(sessionId, refusal)
-      const count = (watchRefusals.get(sessionId) ?? 0) + 1
-      watchRefusals.set(sessionId, count)
-      watchRetries.get(sessionId)?.()
+      const count = (guestRefusals.get(sessionId) ?? 0) + 1
+      guestRefusals.set(sessionId, count)
+      guestRetries.get(sessionId)?.()
       const wait = Math.min(timing.retryMs * 2 ** (count - 1), 60_000)
-      watchRetries.set(
+      guestRetries.set(
         sessionId,
         clock.after(wait, () => {
-          watchRetries.delete(sessionId)
-          if (!disposed && watched.has(sessionId) && !views.has(sessionId))
-            followWatched(sessionId)
+          guestRetries.delete(sessionId)
+          if (!disposed && guestOpen(sessionId) && !views.has(sessionId))
+            followGuest(sessionId)
         }),
       )
       return
@@ -1655,7 +1684,7 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
       follow = followed<Transcript>()
       while (views.size >= subscriptionLimits.conversationTargets) {
         // The least recently opened, passing over the one kept.
-        const oldest = [...views.keys()].find((id) => id !== kept && !watched.has(id))
+        const oldest = [...views.keys()].find((id) => id !== kept)
         if (oldest === undefined) break
         // Answered and closed before this one is subscribed (D25); one
         // already answered is closed at once, ahead of the next subscribe.
@@ -1681,8 +1710,7 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
     return follow
   }
 
-  /** Opens a watched conversation again after its refusal's wait (`refused`). */
-  const followWatched = (sessionId: string) => {
+  const followGuest = (sessionId: string) => {
     follow(sessionId, "person")
   }
 
@@ -1694,6 +1722,8 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
   /** The conversation as its subscription last said it, waiting for the first frame when none is held (D20). */
   const transcriptOf = (sessionId: string, who: Caller): Promise<Transcript> => {
     held(sessionId)
+    if (onlyGuest(sessionId) && !guestOpen(sessionId))
+      return Promise.reject(new WorkspaceSourceError("unavailable"))
     const followedNow = follow(sessionId, who)
     const last = reads.get(sessionId)
     if (followedNow.applied && last) return Promise.resolve(last.transcript)
@@ -1777,7 +1807,7 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
       )
     })
 
-  return {
+  const source: GatewaySource<C> = {
     index: () =>
       within(async (live) => {
         const channelsRead = listChannels(live)
@@ -1791,12 +1821,14 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
         if (!indexAnswered) {
           indexAnswered = true
           for (const summary of summaries.values())
-            askForUnknownChannel(summary.channelId)
+            if (summary.access === undefined) askForUnknownChannel(summary.channelId)
         }
         const index: WorkspaceIndex = {
           sections: [gatewaySection],
           channels,
-          sessions: [...summaries.values()].filter((summary) => !takenOut(summary.id)),
+          sessions: [...summaries.values()].filter(
+            (summary) => summary.access === undefined && !takenOut(summary.id),
+          ),
         }
         return index
       }),
@@ -2361,46 +2393,72 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
       if (current) listener(current.client)
       return () => clientListeners.delete(listener)
     },
-    watch(conversationId, watcher) {
-      if (disposed) return noop
-      const watchers = watched.get(conversationId) ?? new Set<ConversationWatcher>()
-      watched.set(conversationId, watchers)
-      watchers.add(watcher)
-      let watching = true
-      within(() => transcriptOf(conversationId, "person")).then(
-        (transcript) => {
-          if (watching) watcher.transcript(transcript)
-        },
-        (error: unknown) => {
-          const following = views.has(conversationId) || watchRetries.has(conversationId)
-          if (watching && !following) watcher.refused(error)
-        },
-      )
-      return () => {
-        watching = false
-        watchers.delete(watcher)
-        if (watchers.size > 0 || watched.get(conversationId) !== watchers) return
-        watched.delete(conversationId)
-        watchRefusals.delete(conversationId)
-        watchRetries.get(conversationId)?.()
-        watchRetries.delete(conversationId)
-        if (kept !== conversationId && !rows.has(conversationId)) {
-          const leaving = views.get(conversationId)
-          if (leaving?.opening && leaving.subscribing) {
-            const waiting = Promise.all([evicted, leaving.subscribing]).then(noop)
-            evicted = waiting
-            void waiting.then(() => {
-              if (evicted === waiting) evicted = undefined
-            })
-          }
-          unfollow(conversationId, new WorkspaceSourceError("unavailable"))
-          letQuestionsGo(conversationId, "all")
-          reads.delete(conversationId)
-          earlier.delete(conversationId)
-          unpageable.delete(conversationId)
-          dropReviews(conversationId, true)
-        }
+    guests(chats) {
+      if (disposed) return
+      const next = new Map(chats.map((chat) => [chat.conversationId, chat]))
+      for (const sessionId of [...guestChats.keys()]) {
+        if (next.has(sessionId)) continue
+        guestChats.delete(sessionId)
+        stopGuestRetry(sessionId)
+        if (!rows.has(sessionId)) remove(sessionId)
       }
+      for (const chat of next.values()) {
+        const sessionId = chat.conversationId
+        const held = guestChats.get(sessionId)
+        if (held && held.access === chat.access && held.title === chat.title) continue
+        guestChats.set(sessionId, {
+          ...chat,
+          row: {
+            conversationId: sessionId,
+            title: chat.title ?? null,
+            preview: null,
+            createdAtMs: 0,
+            updatedAtMs: 0,
+            running: false,
+            archived: false,
+          },
+        })
+        if (rows.has(sessionId)) continue
+        if (chat.access === "ended") {
+          stopGuestRetry(sessionId)
+          unfollow(sessionId, new WorkspaceSourceError("unavailable"))
+        } else if (held?.access === "ended" && reads.has(sessionId))
+          followGuest(sessionId)
+        publish(sessionId)
+      }
+    },
+    onGuestRefused(listener) {
+      guestRefusalListeners.add(listener)
+      return () => guestRefusalListeners.delete(listener)
+    },
+    comment(sessionId, text) {
+      const sending = notesSending.get(sessionId)
+      if (sending?.text === text) return sending.sent
+      const sent = guestStep(sessionId, () =>
+        within(async () => {
+          const connected = await client("person")
+          const { conversation } = connected
+          if (!conversation.message) throw new WorkspaceSourceError("unavailable")
+          const unsettled = notes.get(sessionId)
+          try {
+            await (unsettled?.text === text
+              ? unsettled.retry()
+              : conversation.message(sessionId, text, "record_only", {
+                  requestId: crypto.randomUUID(),
+                }))
+            notes.delete(sessionId)
+          } catch (error) {
+            if (error instanceof NessaConversationMutationError && error.uncertain)
+              notes.set(sessionId, { text, retry: () => error.retry() })
+            else notes.delete(sessionId)
+            throw error
+          }
+        }),
+      ).finally(() => {
+        if (notesSending.get(sessionId)?.sent === sent) notesSending.delete(sessionId)
+      })
+      notesSending.set(sessionId, { text, sent })
+      return sent
     },
     appCall(conversationId, call) {
       // Followed, so the review the call may open is shown (#436); not one taken out (P9).
@@ -2409,8 +2467,8 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
     },
     dispose() {
       disposed = true
-      for (const cancel of watchRetries.values()) cancel()
-      watchRetries.clear()
+      for (const cancel of guestRetries.values()) cancel()
+      guestRetries.clear()
       for (const ended of [...callEnds]) ended.abort()
       callEnds.clear()
       stopStreams()
@@ -2425,6 +2483,10 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
       current?.client.close()
       current = undefined
     },
+  }
+  return {
+    ...source,
+    send: (message) => guestStep(message.sessionId, () => source.send(message)),
   }
 }
 
