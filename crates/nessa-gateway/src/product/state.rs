@@ -297,6 +297,13 @@ pub struct AccountRoutes {
     /// Shared vault; each socket attaches a distinct non-owning lease.
     pub vault: Option<Arc<super::VaultRoutes>>,
     pub vault_lease: Option<nessa_vault::application::Lease>,
+    pub guests: Option<Arc<GuestRoutes>>,
+}
+
+pub struct GuestRoutes {
+    pub roster: Arc<nessa_auth::adapters::guest_roster::GuestRoster>,
+    pub this_gateway: nessa_auth::domain::pairing::DeviceKey,
+    pub organization: nessa_auth::domain::OrganizationId,
 }
 
 /// The pre-authentication onboarding route is given one way to ask this machine
@@ -634,6 +641,11 @@ impl ProductRouteState {
         self
     }
     /// Register the reusable vault independently of provider configuration.
+    pub fn with_guests(mut self, guests: Arc<GuestRoutes>) -> Self {
+        self.accounts.guests = Some(guests);
+        self
+    }
+
     pub fn with_vault(mut self, vault: Arc<super::VaultRoutes>) -> Self {
         self.accounts.vault = Some(vault);
         self

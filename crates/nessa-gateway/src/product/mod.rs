@@ -60,7 +60,9 @@ pub use operational_limits::ConfiguredLimits;
 pub use operational_limits::{InvalidOperationalLimits, OperationalLimits};
 pub use socket::handle_socket;
 pub use socket::{RECORD_LANE, RECORD_SLOT, REFUSAL_LANE};
-pub use state::{InvalidSessionSettings, ProductDependencies, ProductRouteState, SessionSettings};
+pub use state::{
+    GuestRoutes, InvalidSessionSettings, ProductDependencies, ProductRouteState, SessionSettings,
+};
 
 mod agent37;
 mod boat;
@@ -84,6 +86,7 @@ pub use issues::{
 mod mcp_apps;
 pub mod mcp_servers;
 mod native;
+mod org_link;
 mod owners;
 mod pairing;
 mod peers;

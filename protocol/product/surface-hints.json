@@ -40,6 +40,9 @@
   "share.list": { "readOnly": true, "destructive": false },
   "share.received": { "readOnly": true, "destructive": false },
   "share.candidates": { "readOnly": true, "destructive": false },
+  "org.link": { "readOnly": false, "destructive": false },
+  "org.unlink": { "readOnly": false, "destructive": true },
+  "org.linkStatus": { "readOnly": true, "destructive": false },
   "group.list": {
     "readOnly": true,
     "destructive": false

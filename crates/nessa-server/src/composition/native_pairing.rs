@@ -150,6 +150,10 @@ impl PreparedNative {
     /// Record a pairing cancellation in the deletion inventory. The inventory
     /// is opened before `prepare`, and a cancellation commits inside Auth,
     /// which does not call the credential admin.
+    pub(super) fn gateway_key(&self) -> nessa_auth::domain::pairing::DeviceKey {
+        self.gateway.identity().device_key()
+    }
+
     pub(super) fn bind_fence_capture(&self, capture: Arc<dyn FenceCapture>) {
         self.gateway.bind_fence_capture(capture);
     }

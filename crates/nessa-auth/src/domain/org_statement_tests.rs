@@ -188,6 +188,7 @@ fn qualified_ids_carry_their_organization() {
     assert_eq!(id, "org:acme/kai");
     assert!(is_org_qualified(&id));
     assert_eq!(org_of_qualified(&id), Some("acme"));
+    assert_eq!(split_org_qualified(&id), Some(("acme", "kai")));
     assert!(!is_org_qualified("kai"));
 }
 

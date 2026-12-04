@@ -351,9 +351,11 @@ pub fn is_org_qualified(id: &str) -> bool {
 }
 
 pub fn org_of_qualified(id: &str) -> Option<&str> {
-    id.strip_prefix(ORG_SUBJECT_PREFIX)?
-        .split_once('/')
-        .map(|(org, _)| org)
+    split_org_qualified(id).map(|(org, _)| org)
+}
+
+pub fn split_org_qualified(id: &str) -> Option<(&str, &str)> {
+    id.strip_prefix(ORG_SUBJECT_PREFIX)?.split_once('/')
 }
 
 #[cfg(test)]

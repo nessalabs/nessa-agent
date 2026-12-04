@@ -84,6 +84,13 @@
           "maxLength": 256,
           "x-utf8MaxBytes": 256,
           "description": "The person's principal id or the group's id."
+        },
+        "organizationId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "For a person or team of the organization this gateway is linked to (org.link): that organization's id. Absent for this gateway's own people and teams."
         }
       },
       "required": ["kind", "id"]
@@ -566,7 +573,7 @@
           "x-whole": "scripts/generate-product-protocol.mjs#readyMethods.length",
           "type": "array",
           "items": { "type": "string" },
-          "maxItems": 218,
+          "maxItems": 221,
           "description": "Registered product methods; permission is checked for every command."
         }
       },
@@ -16018,6 +16025,146 @@
       },
       "required": ["issuer", "clientId", "audience", "scopes"],
       "description": "What a hosted organization gateway answers at GET /.well-known/nessa-identity before sign-in: which OpenID Connect provider signs its members in. Clients speak plain OIDC to that issuer and send the resulting ID token to session.authenticate or session.refresh on this host only."
+    },
+    "OrgLinkParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Link this personal gateway to an organization, so its people and teams can be shared with. The registration is the organization's signed statement that this gateway is the caller's. Linking again with a newer registration of the same organization renews it.",
+      "properties": {
+        "organizationId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "The organization's id at its org gateway."
+        },
+        "organizationName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120,
+          "x-utf8MaxBytes": 480,
+          "description": "The organization's name, as its org gateway gives it."
+        },
+        "keys": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 4,
+          "items": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$",
+            "minLength": 64,
+            "maxLength": 64,
+            "x-utf8MaxBytes": 64,
+            "description": "An Ed25519 public key in lowercase hex."
+          },
+          "description": "The organization's signing keys, as org.keys gives them."
+        },
+        "registration": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 16384,
+          "x-utf8MaxBytes": 16384,
+          "description": "The sealed gateway registration org.attestGateway answered."
+        },
+        "relay": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 512,
+          "x-utf8MaxBytes": 512,
+          "description": "The organization's relay, where teammates reach this gateway. Absent when it has none."
+        }
+      },
+      "required": ["organizationId", "organizationName", "keys", "registration"]
+    },
+    "OrgLinkView": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "The organization this gateway is linked to.",
+      "properties": {
+        "organizationId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "The organization's id at its org gateway."
+        },
+        "organizationName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120,
+          "x-utf8MaxBytes": 480,
+          "description": "The organization's name."
+        },
+        "keys": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 4,
+          "items": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$",
+            "minLength": 64,
+            "maxLength": 64,
+            "x-utf8MaxBytes": 64,
+            "description": "An Ed25519 public key in lowercase hex."
+          },
+          "description": "The signing keys guest sessions are checked against."
+        },
+        "registeredUntilMs": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "When the registration ends, in Unix milliseconds. Link again before it does."
+        },
+        "relay": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 512,
+          "x-utf8MaxBytes": 512,
+          "description": "The organization's relay, if it has one."
+        }
+      },
+      "required": ["organizationId", "organizationName", "keys", "registeredUntilMs"]
+    },
+    "OrgLinkStatusResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Result of org.link and org.linkStatus.",
+      "properties": { "link": { "$ref": "#/$defs/OrgLinkView" } },
+      "required": []
+    },
+    "OrgUnlinkResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Result of org.unlink: the link is gone, every share with that organization's people and teams is removed, and their open sessions end.",
+      "properties": {
+        "removedShares": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "How many shares were removed."
+        }
+      },
+      "required": ["removedShares"]
+    },
+    "OrgLinkErrorCode": {
+      "type": "string",
+      "enum": [
+        "invalid_request",
+                "org_mismatch",
+        "org_link_unavailable",
+        "statement_malformed",
+        "statement_bad_signature",
+        "statement_wrong_kind",
+        "statement_unknown_signer",
+        "statement_other_organization",
+        "statement_other_gateway",
+        "statement_other_key",
+        "statement_not_yet_valid",
+        "statement_expired",
+        "statement_too_long",
+        "statement_older"
+      ],
+      "description": "Why the gateway refused an org link method; nothing changed. invalid_request: malformed params. org_mismatch: another organization is linked; unlink it first. org_link_unavailable: the link could not be read or saved. statement_*: the registration failed that check (statement_older: not newer than the held one)."
     }
   }
 }

@@ -1,5 +1,8 @@
 use super::*;
-use crate::domain::org_statement::{OrgStatement, StatementBody};
+use crate::domain::{
+    org_statement::{OrgStatement, StatementBody},
+    PrincipalId,
+};
 
 fn key(byte: u8) -> DeviceKey {
     DeviceKey::new([byte; DeviceKey::LENGTH])
@@ -33,7 +36,6 @@ fn link(
 ) -> Result<OrgLink, LinkRefusal> {
     LinkOrg {
         this_gateway: &key(9),
-        owner: &PrincipalId::new("saurav").unwrap(),
         now_ms: 1_000,
     }
     .execute(
@@ -65,10 +67,6 @@ fn each_mismatch_is_refused() {
     assert_eq!(
         link(&registration(1, 8, "saurav", 1_000), "Acme", None),
         Err(LinkRefusal::Statement(StatementRefusal::OtherGateway))
-    );
-    assert_eq!(
-        link(&registration(1, 9, "kai", 1_000), "Acme", None),
-        Err(LinkRefusal::NotOwner)
     );
     assert_eq!(
         link(&registration(1, 9, "saurav", 1_000), " ", None),

@@ -2410,6 +2410,9 @@ async fn dispatch_authorized(
         | ProductMethod::ShareList
         | ProductMethod::ShareReceived
         | ProductMethod::ShareCandidates => super::shares::dispatch(state, session, frame).await,
+        ProductMethod::OrgLink | ProductMethod::OrgUnlink | ProductMethod::OrgLinkStatus => {
+            super::org_link::dispatch(state, session, frame).await
+        }
         ProductMethod::AppsTrusted | ProductMethod::AppsUntrust => {
             super::trusted_apps::dispatch(state, session, frame).await
         }

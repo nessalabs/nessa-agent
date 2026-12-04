@@ -13,6 +13,8 @@ export interface ShareSubjectRef {
   kind: "person" | "group"
   /** The person's principal id or the group's id. */
   id: string
+  /** For a person or team of the organization this gateway is linked to (org.link): that organization's id. Absent for this gateway's own people and teams. */
+  organizationId?: string
 }
 /** What the share allows. read: read it. comment: read it and leave comments. use: read, comment and drive it (start, steer and answer turns). */
 export const ShareAccessLevel = { Read: "read", Comment: "comment", Use: "use" } as const
@@ -6301,6 +6303,59 @@ export interface IdentityProviderDiscovery {
   /** Scopes the client asks for; always includes openid. */
   scopes: string[]
 }
+/** Link this personal gateway to an organization, so its people and teams can be shared with. The registration is the organization's signed statement that this gateway is the caller's. Linking again with a newer registration of the same organization renews it. */
+export interface OrgLinkParams {
+  /** The organization's id at its org gateway. */
+  organizationId: string
+  /** The organization's name, as its org gateway gives it. */
+  organizationName: string
+  /** The organization's signing keys, as org.keys gives them. */
+  keys: string[]
+  /** The sealed gateway registration org.attestGateway answered. */
+  registration: string
+  /** The organization's relay, where teammates reach this gateway. Absent when it has none. */
+  relay?: string
+}
+/** The organization this gateway is linked to. */
+export interface OrgLinkView {
+  /** The organization's id at its org gateway. */
+  organizationId: string
+  /** The organization's name. */
+  organizationName: string
+  /** The signing keys guest sessions are checked against. */
+  keys: string[]
+  /** When the registration ends, in Unix milliseconds. Link again before it does. */
+  registeredUntilMs: number
+  /** The organization's relay, if it has one. */
+  relay?: string
+}
+/** Result of org.link and org.linkStatus. */
+export interface OrgLinkStatusResult {
+  link?: OrgLinkView
+}
+/** Result of org.unlink: the link is gone, every share with that organization's people and teams is removed, and their open sessions end. */
+export interface OrgUnlinkResult {
+  /** How many shares were removed. */
+  removedShares: number
+}
+/** Why the gateway refused an org link method; nothing changed. invalid_request: malformed params. org_mismatch: another organization is linked; unlink it first. org_link_unavailable: the link could not be read or saved. statement_*: the registration failed that check (statement_older: not newer than the held one). */
+export const OrgLinkErrorCode = {
+  InvalidRequest: "invalid_request",
+  OrgMismatch: "org_mismatch",
+  OrgLinkUnavailable: "org_link_unavailable",
+  StatementMalformed: "statement_malformed",
+  StatementBadSignature: "statement_bad_signature",
+  StatementWrongKind: "statement_wrong_kind",
+  StatementUnknownSigner: "statement_unknown_signer",
+  StatementOtherOrganization: "statement_other_organization",
+  StatementOtherGateway: "statement_other_gateway",
+  StatementOtherKey: "statement_other_key",
+  StatementNotYetValid: "statement_not_yet_valid",
+  StatementExpired: "statement_expired",
+  StatementTooLong: "statement_too_long",
+  StatementOlder: "statement_older",
+} as const
+export type OrgLinkErrorCode = (typeof OrgLinkErrorCode)[keyof typeof OrgLinkErrorCode]
 export const vmLifetimeSeconds = { minimum: 1, maximum: 4294967295 } as const
 export const maxIssueCountsProjects = 1024 as const
 export const subscriptionLimits = {
@@ -6373,7 +6428,7 @@ export const bounds = {
   maxAppTransferPartBytes: 32768,
   maxPlanSteps: 256,
   maxRequestFrameBytes: 65536,
-  maxReadyMethods: 218,
+  maxReadyMethods: 221,
   maxAuthCredentialCharacters: 16384,
   maxProductClientIdCharacters: 256,
   maxProductSurfaceInstanceCharacters: 256,
@@ -6813,6 +6868,9 @@ export const ProductMethod = {
   ShareList: "share.list",
   ShareReceived: "share.received",
   ShareCandidates: "share.candidates",
+  OrgLink: "org.link",
+  OrgUnlink: "org.unlink",
+  OrgLinkStatus: "org.linkStatus",
 } as const
 export const ProductEvent = {
   SessionChallenge: "session.challenge",
@@ -7054,6 +7112,9 @@ export const productReadyMethods = [
   "share.list",
   "share.received",
   "share.candidates",
+  "org.link",
+  "org.unlink",
+  "org.linkStatus",
 ] as const
 /** The grant each product method asks Cedar for, generated from protocol/product/manifest.json. null means another owner admits the method: the handshake or auth.session. Writing to a conversation — an answer, an upload, an app's calls — asks for conversation.write; reading its records or catalogue asks for conversation.read; running a configured server, or enrolling a device, asks for credential.manage. */
 export const productMethodGrants = {
@@ -7276,4 +7337,7 @@ export const productMethodGrants = {
   "share.list": "conversation.write",
   "share.received": "conversation.write",
   "share.candidates": "conversation.write",
+  "org.link": "credential.manage",
+  "org.unlink": "credential.manage",
+  "org.linkStatus": "conversation.write",
 } as const
