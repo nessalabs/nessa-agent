@@ -21,10 +21,10 @@ model:
   config: tla/services/gateway/ListFeed.cfg
 modelCheck:
   checker: tlc-1.7.4
-  date: 2026-12-03T20:52:40.400Z
+  date: 2026-12-04T02:49:59.242Z
   config: tla/services/gateway/ListFeed.cfg
-  modelDigest: 59cd303fe14608110f931bd4576dc457648061367b0d1de5fa126fdf471e9bb4
-  states: 544
+  modelDigest: 3ac4ab08048a29b5fd5857a80713ea3efb9f30ce8eee670144289f8d6ddb69f3
+  states: 883
   held:
     - TypeOK
     - Converges
@@ -49,7 +49,7 @@ over the whole catalogue. On the large demo (246 chats) one rename cost about
 | Fact | Owner |
 |---|---|
 | A row's change revision, and the catalogue's incarnation and head | the conversation store (`conversations.change_revision`, `catalogue_owners.head`, `catalogue_identity`) |
-| The rows changed past a revision, paged by `(revision, id)` | `ConversationListing::changes` in the store, one transaction per page |
+| The rows changed past a revision and no later than the head the pass's first page saw, paged by `(revision, id)` | `ConversationListing::changes` in the store, one transaction per page; the head travels in the page cursor (`ChangeCursor::until`) |
 | Whether the caller may see a row | `ConversationService::list_changes` (the policy and reached catalogues), a row it may not see sent as a removal |
 | A row's live facts | `ConversationService::live_list_rows`, read from the open session's committed snapshot in place |
 | What this subscription delivered: each catalogue's mark, a digest per row held, the shared rows held, the chats open at the last pass | `ListFeed` in the gateway, one per subscription |
@@ -66,10 +66,13 @@ stateDiagram-v2
     Follow --> [*]: lagging, lost socket, refused
 ```
 
-A pass reads, then sends. Its boundary for each catalogue is the head the
-pass read at, so a write after the read has a later revision and lands in the
-next pass. A pass that sees a catalogue's incarnation move while it pages
-starts over reading every row.
+A pass reads, then sends. Its first page takes the catalogue's head, and the
+pass reads only changes up to that head, page by page, while the store keeps
+writing. A chat written again during the walk (archived, deleted, moved to
+another owner) moves past that head and is left to the next pass, so a pass
+never meets a chat twice and never counts a change it did not read. The head
+the walk was bounded by is the boundary it delivers. A pass that sees a
+catalogue's incarnation move while it pages starts over reading every row.
 
 The first pass is the replay: every row, newest first, cut into frames that
 each fit the socket's bound. Only its first frame says `replace` and only its
@@ -88,18 +91,19 @@ a removal for each held row it no longer lists.
 ## What the model checks
 
 `ListFeed.tla` models the store (rows with a revision and a listed flag, a
-reset to a new incarnation), the feed (marks, boundary, replay), the channel,
-and the client's fold. `Converges` says that with nothing left to send, the
+reset to a new incarnation), the feed (marks, boundary, replay, and a walk
+that meets one change at a time up to the head its first page saw while the
+store writes), the channel, and the client's fold. `Converges` says that with nothing left to send, the
 client holds exactly what the store lists. Live facts move no revision and
 are covered by the gateway's socket tests instead.
 
 Controls that break it, in `scripts/state-docs/probes/list-feed.mjs`:
 
-- the boundary is the head at send time rather than at read time (a write
-  between read and send is lost);
+- the boundary is the head at send time rather than the head the walk was
+  bounded by: a chat archived, deleted or moved away during the walk is
+  counted as delivered and never sent;
 - a `replace` frame is applied as a change, so rows not named survive.
 
-A third control, a feed that ignores the incarnation, breaks only with two
-revisions per incarnation: about 3,500 states before the break, more than the
-checker's CI cap of 2,000, so it was run locally and is not a CI probe. The
-model with two revisions and two frames in flight (17,800 states) holds.
+The CI configuration is one row with two revisions, under the checker's cap
+of 2,000 states. Run locally, the model with two rows, two revisions and two
+frames in flight, and with two rows and three revisions, holds.

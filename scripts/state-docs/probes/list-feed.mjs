@@ -8,14 +8,10 @@ function replaceExactlyOnce(spec, before, after) {
 export const probes = [
   {
     document: "gateway-list-feed",
-    name: "The boundary is the head when sent, not when read",
+    name: "The boundary is the head when sent, not the head the walk was bounded by",
     expectedRules: ["Converges"],
     mutate: (spec) =>
-      replaceExactlyOnce(
-        spec,
-        "through' = bound /\\ phase'",
-        "through' = Top /\\ phase'",
-      ),
+      replaceExactlyOnce(spec, "through' = Upto /\\ phase'", "through' = Top /\\ phase'"),
   },
   {
     document: "gateway-list-feed",

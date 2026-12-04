@@ -652,6 +652,7 @@ pub struct ObservedConversations {
 pub struct ChangeCursor {
     pub revision: u64,
     pub id: ConversationId,
+    pub until: u64,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

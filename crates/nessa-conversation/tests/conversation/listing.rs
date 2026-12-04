@@ -2352,3 +2352,98 @@ async fn the_change_query_pages_the_callers_rows_in_revision_order_and_then_only
         [crate::application::ListChange::Removed(mine[1].to_string())]
     );
 }
+
+#[tokio::test]
+async fn a_pass_reads_up_to_the_head_its_first_page_saw_and_the_next_pass_reads_the_rest() {
+    let stored = stored(ConversationLimits::default());
+    let mine = stored_many(&stored, "org", "person", 5, false, |n| 100 + n);
+    let person = PrincipalId::new("person").unwrap();
+    let catalogue =
+        nessa_auth::domain::Owner::person(OrganizationId::new("org").unwrap(), person.clone());
+    let scope = crate::application::ListScope {
+        reader: &Reader::Owner,
+        owner: &person,
+        policy: None,
+    };
+    let page = |after| {
+        stored.service.list_changes(
+            owner(),
+            false,
+            &scope,
+            &catalogue,
+            crate::application::ChangePage {
+                since: 0,
+                after,
+                limit: 2,
+            },
+        )
+    };
+    let first = page(None).await.unwrap();
+    let ids = |rows: &[(
+        Option<crate::application::ChangeCursor>,
+        crate::application::ListChange,
+    )]| {
+        rows.iter()
+            .map(|(_, row)| match row {
+                crate::application::ListChange::Listed(entry) => entry.conversation_id.clone(),
+                crate::application::ListChange::Removed(id) => format!("removed {id}"),
+            })
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(ids(&first.rows), [mine[0].to_string(), mine[1].to_string()]);
+
+    assert!(stored
+        .service
+        .archive(mine[0].clone(), owner(), true)
+        .await
+        .unwrap());
+    let group = nessa_auth::domain::Owner::new(
+        OrganizationId::new("org").unwrap(),
+        nessa_auth::domain::OwnerRef::Group(nessa_auth::domain::GroupId::new("team").unwrap()),
+    );
+    assert!(crate::application::ConversationRepository::transfer(
+        stored.store.as_ref(),
+        &mine[1],
+        &crate::application::OwnerTransfer {
+            from: catalogue.clone(),
+            to: group,
+            initiator: person.clone(),
+            surface: "test".to_owned(),
+            action: "move".to_owned(),
+            at_ms: 1,
+        },
+    )
+    .await
+    .unwrap());
+
+    let mut rows = first.rows;
+    let mut after = first.next;
+    let head = loop {
+        let next = page(after).await.unwrap();
+        rows.extend(next.rows);
+        match next.next {
+            Some(next) => after = Some(next),
+            None => break next.head,
+        }
+    };
+    assert_eq!(head.revision, first.head.revision);
+    assert_eq!(
+        ids(&rows),
+        mine.iter().map(ToString::to_string).collect::<Vec<_>>()
+    );
+
+    let (_, rest) = changes_since(&stored, head.revision, 2).await;
+    let mut removed: Vec<_> = rest
+        .iter()
+        .map(|row| match row {
+            crate::application::ListChange::Removed(id) => id.clone(),
+            crate::application::ListChange::Listed(entry) => {
+                panic!("listed {} again", entry.conversation_id)
+            }
+        })
+        .collect();
+    removed.sort();
+    let mut expected = vec![mine[0].to_string(), mine[1].to_string()];
+    expected.sort();
+    assert_eq!(removed, expected);
+}

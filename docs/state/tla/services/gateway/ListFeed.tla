@@ -5,9 +5,12 @@
 \* whose frame names every listed row and replaces what the client holds.
 \* After that it sends only the rows whose revision is past the boundary it
 \* delivered through: listed ones as they are, the rest as removals. A pass
-\* takes its boundary when it reads, so a write after the read lands in the
-\* next pass. A new incarnation is read whole and sent as the difference; a
-\* subscription that ends replays again.
+\* reads the changes page by page in revision order up to the head its
+\* first page saw, while the store keeps writing: a row written again during
+\* the walk moves past that head and is left to the next pass, and the head
+\* the walk was bounded by is the boundary it delivers. A new
+\* incarnation is read whole and sent as the difference; a subscription
+\* that ends replays again.
 \* Live facts (whether a row's turn runs) move no revision; the feed's
 \* property tests cover them.
 EXTENDS Naturals, Sequences
@@ -22,13 +25,14 @@ Skip == <<8, 8>>
 \* inc: the store's incarnation.
 \* fInc, through: the incarnation and boundary the feed delivered through.
 \* phase: "replay" until a replace is sent, "follow" after.
-\* reading, page, bound: a pass that has read and not yet sent, what it
-\* says of each row (Skip: nothing), and the boundary it took.
+\* reading, page, bound, upto: a pass that is walking and has not yet sent,
+\* what it says of each row (Skip: nothing), how far it has read, and the
+\* head its first page saw.
 \* chan: frames on their way, in order. held: what the client shows.
 VARIABLES rev, shown, inc, fInc, through, phase, reading, page, bound,
-          chan, held
+          upto, chan, held
 vars == <<rev, shown, inc, fInc, through, phase, reading, page, bound,
-          chan, held>>
+          upto, chan, held>>
 
 Top == IF \E r \in Rows: rev[r] > 0
           THEN CHOOSE m \in {rev[r]: r \in Rows}: \A r \in Rows: rev[r] <= m
@@ -40,11 +44,11 @@ Idle == [r \in Rows |-> Skip]
 
 Init == /\ rev = [r \in Rows |-> 0] /\ shown = [r \in Rows |-> FALSE]
         /\ inc = 0 /\ fInc = 0 /\ through = 0
-        /\ phase = "replay" /\ reading = FALSE /\ page = Idle /\ bound = 0
+        /\ phase = "replay" /\ reading = FALSE /\ page = Idle /\ bound = 0 /\ upto = 0
         /\ chan = <<>> /\ held = [r \in Rows |-> None]
 
 Store == <<rev, shown, inc>>
-Feed == <<fInc, through, phase, reading, page, bound>>
+Feed == <<fInc, through, phase, reading, page, bound, upto>>
 
 \* A summary write, an archive, a delete or a create: the next revision.
 Write == /\ Top < MaxRev
@@ -61,23 +65,41 @@ Reset == /\ inc = 0
 \* incarnation reads every row and names each, a removal when it is not
 \* listed, so the client is told the difference without a replace. A delta
 \* names each row past the boundary delivered, a removal when it is not
-\* listed. Its boundary is the head it read at.
+\* listed. The walk starts past the boundary delivered, or from the start
+\* when the pass reads everything.
 Fresh == phase = "replay" \/ fInc # inc
-Says(r) == IF phase = "replay" THEN (IF shown[r] THEN Shows(r) ELSE Skip)
-           ELSE IF fInc # inc THEN Shows(r)
-           ELSE IF rev[r] > through THEN Shows(r) ELSE Skip
-Read == /\ ~reading
-        /\ Fresh \/ through < Top
-        /\ reading' = TRUE /\ page' = [r \in Rows |-> Says(r)] /\ bound' = Top
-        /\ fInc' = inc
+Starts == ~reading /\ (Fresh \/ through < Top)
+From == IF reading THEN bound ELSE IF Fresh THEN 0 ELSE through
+Upto == IF reading THEN upto ELSE Top
+Held == IF reading THEN page
+        ELSE IF phase = "follow" /\ fInc # inc THEN [r \in Rows |-> None] ELSE Idle
+
+\* The walk meets the next change past how far it has read and no later
+\* than the head its first page saw: the row whose revision is the lowest
+\* there. In a replay a row no longer listed is left unnamed. The first page
+\* a pass reads starts its walk and takes the head.
+Next1 == {r \in Rows: rev[r] > From /\ rev[r] <= Upto}
+Says(r) == IF phase = "replay" /\ ~shown[r] THEN Skip ELSE Shows(r)
+Step == /\ reading \/ Starts
+        /\ Next1 # {}
+        /\ \E r \in Next1:
+             /\ \A o \in Next1: rev[r] <= rev[o]
+             /\ page' = [Held EXCEPT ![r] = Says(r)]
+             /\ bound' = rev[r]
+        /\ reading' = TRUE /\ upto' = Upto
+        /\ fInc' = IF reading THEN fInc ELSE inc
         /\ UNCHANGED <<through, phase>> /\ UNCHANGED Store /\ UNCHANGED <<chan, held>>
 
-\* The pass sends one frame, and the boundary it took is delivered.
-Send == /\ reading /\ Len(chan) < MaxChan
-        /\ chan' = Append(chan, [replace |-> phase = "replay", rows |-> page])
-        /\ through' = bound /\ phase' = "follow"
-        /\ reading' = FALSE /\ page' = Idle /\ bound' = 0
-        /\ UNCHANGED fInc /\ UNCHANGED Store /\ UNCHANGED held
+\* The walk meets nothing more up to its head: the pass sends one frame,
+\* and that head is delivered.
+Send == /\ reading \/ Starts
+        /\ Next1 = {}
+        /\ Len(chan) < MaxChan
+        /\ chan' = Append(chan, [replace |-> phase = "replay", rows |-> Held])
+        /\ through' = Upto /\ phase' = "follow"
+        /\ fInc' = IF reading THEN fInc ELSE inc
+        /\ reading' = FALSE /\ page' = Idle /\ bound' = 0 /\ upto' = 0
+        /\ UNCHANGED Store /\ UNCHANGED held
 
 \* The client applies the oldest frame: a replace drops every row it does
 \* not name, a change keeps them.
@@ -92,10 +114,10 @@ Deliver == /\ chan # <<>>
 \* ended one's frames are not applied.
 Restart == /\ phase = "follow"
            /\ phase' = "replay" /\ reading' = FALSE /\ page' = Idle /\ bound' = 0
-           /\ chan' = <<>>
+           /\ upto' = 0 /\ chan' = <<>>
            /\ UNCHANGED <<fInc, through>> /\ UNCHANGED Store /\ UNCHANGED held
 
-Next == Write \/ Reset \/ Read \/ Send \/ Deliver \/ Restart
+Next == Write \/ Reset \/ Step \/ Send \/ Deliver \/ Restart
 Spec == Init /\ [][Next]_vars
 
 TypeOK == /\ phase \in {"replay", "follow"} /\ through \in 0..MaxRev

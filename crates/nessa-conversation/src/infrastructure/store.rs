@@ -2314,7 +2314,11 @@ impl ConversationListing for LocalConversationStore {
             };
             let transaction = connection.transaction().map_err(failed)?;
             admit_catalogue_target(&reader, &owner)?;
-            let head = catalogue_head(&transaction, &owner, &reader)?;
+            let mut head = catalogue_head(&transaction, &owner, &reader)?;
+            if let Some(cursor) = &after {
+                head.revision = cursor.until;
+            }
+            let until = i64::try_from(head.revision).map_err(|_| ConversationError::Metadata)?;
             let [organization_id, owner_kind, owner_id] = owned_by(&owner);
             let mut rows = Vec::new();
             if after.is_none() && since > 0 {
@@ -2322,13 +2326,13 @@ impl ConversationListing for LocalConversationStore {
                     .prepare_cached(
                         "SELECT conversation_id FROM owner_transfers
                          WHERE organization_id = ?1 AND from_kind = ?2 AND from_id = ?3
-                           AND departure_revision > ?4
+                           AND departure_revision > ?4 AND departure_revision <= ?5
                          ORDER BY departure_revision",
                     )
                     .map_err(failed)?;
                 let ids = departed
                     .query_map(
-                        params![organization_id, owner_kind, owner_id, since],
+                        params![organization_id, owner_kind, owner_id, since, until],
                         |row| row.get::<_, String>(0),
                     )
                     .map_err(failed)?
@@ -2350,6 +2354,7 @@ impl ConversationListing for LocalConversationStore {
                      WHERE c.organization_id = ?1 AND c.owner_kind = ?2 AND c.owner_id = ?3
                        AND c.app_namespace = '{DEFAULT_APP_NAMESPACE}'
                        AND (c.change_revision > ?4 OR (c.change_revision = ?4 AND c.id > ?5))
+                       AND c.change_revision <= ?8
                        AND (?7 IS NULL OR {})
                      ORDER BY c.change_revision, c.id LIMIT ?6",
                     acquisition::conversation("c."),
@@ -2367,6 +2372,7 @@ impl ConversationListing for LocalConversationStore {
                     after_id,
                     fetch,
                     granted_to(&reader),
+                    until,
                 ])
                 .map_err(failed)?;
             let width = StoredConversation::WIDTH;
@@ -2388,6 +2394,7 @@ impl ConversationListing for LocalConversationStore {
                     revision: u64::try_from(revision)
                         .map_err(|_| unreadable("conversations", &name))?,
                     id,
+                    until: head.revision,
                 };
                 if taken == limit {
                     next = rows

@@ -1052,6 +1052,10 @@ impl ConversationListing for MemoryListing {
         _: &Reader,
     ) -> ConversationFuture<'_, crate::application::ChangedConversations> {
         let revisions = self.repository.change_revisions.lock().unwrap().clone();
+        let until = after.as_ref().map_or_else(
+            || revisions.values().copied().max().unwrap_or(0),
+            |cursor| cursor.until,
+        );
         let mut records: Vec<(u64, Conversation)> = self
             .repository
             .records
@@ -1071,14 +1075,14 @@ impl ConversationListing for MemoryListing {
                 }
                 None => *revision > since,
             })
+            .filter(|(revision, _)| *revision <= until)
             .collect();
         records.sort_by_key(|(revision, record)| (*revision, record.id().to_string()));
-        let top = revisions.values().copied().max().unwrap_or(0);
         Box::pin(async move {
             let mut changed = crate::application::ChangedConversations {
                 head: crate::application::CatalogueHead {
                     incarnation: "memory".to_owned(),
-                    revision: top,
+                    revision: until,
                 },
                 rows: Vec::new(),
                 unreadable: 0,
@@ -1088,6 +1092,7 @@ impl ConversationListing for MemoryListing {
                 let cursor = crate::application::ChangeCursor {
                     revision,
                     id: conversation.id().clone(),
+                    until,
                 };
                 if changed.rows.len() == limit {
                     changed.next = changed.rows.last().and_then(|(cursor, _)| cursor.clone());
