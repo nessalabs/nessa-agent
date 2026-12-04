@@ -37,7 +37,9 @@ test("a page is measured by what it loads before it runs, and checked against it
   assert.equal(measured["desktop.html"].css.bytes, 1000)
   const fits = { pages: { "desktop.html": { js: 10_000, css: 10_000 } } }
   assert.deepEqual(overBudget(measured, fits), [])
-  const tight = { pages: { "desktop.html": { js: 1, css: 10_000 }, "index.html": { js: 1 } } }
+  const tight = {
+    pages: { "desktop.html": { js: 1, css: 10_000 }, "index.html": { js: 1 } },
+  }
   const over = overBudget(measured, tight)
   assert.equal(over.length, 2)
   assert.match(over[0], /^desktop\.html: js \d+ gzip bytes, budget 1 \(\+\d+\)$/)
