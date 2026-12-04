@@ -203,9 +203,10 @@ and the follower's relay in the one after.
 | `Raise(records)` | `RecordStorage::fenced(epoch)`: opening the event-stream store raises its fence before any read (`crates/nessa-sdk/src/infrastructure/session_storage/save_batch.rs`) | yes |
 | `Replay(records)` | the record runtime's replay on open, after the raise | yes |
 | `Write` → `Deposed` | every event-stream append checks the fence in its own transaction; `Deposed` refuses the write | yes |
-| `Raise`/`Replay` of registry and audit | `RegistryStore`, `AuditSink` | next P2-2 PR |
+| `Raise`/`Replay` of the registry | `RegistryStore::raise` then `load` (`crates/nessa-deployment/src/application/registry.rs`); Postgres: a fence row raised with `greatest`, and every write checks it and names the document's current revision in one transaction (`crates/nessa-postgres/src/registry.rs`); the credential registry opens on it at the leader's epoch (`LocalCredentialStore::open_shared`) | yes |
+| `Raise`/`Replay` of audits | `AuditSink` | P2-3 |
 | `Repair` | roll-forward of recorded intents | with the first multi-store decision (next P2-2 PR) |
-| `OnWake`, `Poll`, `DropWake` | `ChangeNotify` and the follower's registry view | next P2-2 PR |
+| `OnWake`, `Poll`, `DropWake` | `ChangeNotify` (wake-then-read: the Postgres adapter polls revisions, so a lost wake is recovered by the next poll); the follower's registry view comes with the relay | port yes, follower view in the last P2-2 PR |
 | `Adopt`, `SendCmd`, `SbAct`, `SbEmit`, `AcceptOut` | the sandbox runner | P2-6 |
 | `EffCheck`, `EffSend` | webhooks, GitHub sync | P2-3, P2-5 |
 
