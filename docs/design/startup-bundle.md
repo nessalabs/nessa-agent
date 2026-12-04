@@ -65,14 +65,16 @@ stylesheet has loaded, so a surface never paints unstyled.
 
 ## A way out of a failed surface
 
-`SurfaceBoundary` takes a required `place` and `onClose`. An overlay
-(Settings, Decisions, Share, New project) is `place="overlay"` and must pass
-its own close: its failure is drawn fixed over the whole window, where a modal
-that made the window inert is, and Close or Escape closes it. A chat's views
-are `inline` with their own close. A place or a whole layout (Devices, Issues)
-is `inline` with `null`: the rest of the window is reachable, so only Try
-again is offered. The boundary, not its caller, decides where its failure is
-drawn, and the props are required, so a new surface cannot get either wrong.
+`SurfaceBoundary` takes a required `place`. A surface that draws over the
+window (Settings, Decisions, Share, New project, a chat's Outputs, Changes and
+Decisions views, which are portalled focus views) is `place="overlay"` and
+must pass its own `onClose`: its failure is drawn fixed over the whole window,
+where the surface would have been, and Close or Escape closes it. A surface
+that fills a box the layout gave it (Places › Devices, the Issues layout) is
+`place="inline"` and takes no close: its failure fills that box, the rest of
+the window stays reachable, and Try again is offered. The boundary, not its
+caller, decides where its failure is drawn, and the type ties a close to an
+overlay, so a new surface cannot get either wrong.
 
 ## Compression and caching
 

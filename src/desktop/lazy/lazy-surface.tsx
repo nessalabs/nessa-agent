@@ -86,7 +86,7 @@ export class SurfaceLoadFailure extends Error {
 
 export type SurfaceBoundaryProps = { readonly children: ReactNode } & (
   | { readonly place: "overlay"; readonly onClose: () => void }
-  | { readonly place: "inline"; readonly onClose: (() => void) | null }
+  | { readonly place: "inline"; readonly onClose?: never }
 )
 
 export class SurfaceBoundary extends Component<

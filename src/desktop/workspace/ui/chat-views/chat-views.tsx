@@ -52,7 +52,7 @@ export function ChatViews() {
     },
   }
   return (
-    <SurfaceBoundary place="inline" onClose={frame.onClose}>
+    <SurfaceBoundary place="overlay" onClose={frame.onClose}>
       <Suspense fallback={null}>
         {view.kind === "decisions" ? (
           <chatDecisionsView.Surface

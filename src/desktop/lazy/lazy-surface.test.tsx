@@ -45,7 +45,7 @@ const module = { default: Word }
 function draw(Surface: ComponentType<{ word: string }>) {
   act(() =>
     root.render(
-      <SurfaceBoundary place="inline" onClose={null}>
+      <SurfaceBoundary place="inline">
         <Suspense fallback={<span data-waiting />}>
           <Surface word="ready" />
         </Suspense>
@@ -107,7 +107,7 @@ it("keeps a surface that throws while drawing to its own place", () => {
     root.render(
       <div>
         <p data-beside>still here</p>
-        <SurfaceBoundary place="inline" onClose={null}>
+        <SurfaceBoundary place="inline">
           <Broken />
         </SurfaceBoundary>
       </div>,
@@ -130,9 +130,15 @@ it("lets a failed overlay be closed by its button or Escape, and offers no Close
   const drawBroken = (close: (() => void) | null) =>
     act(() =>
       root.render(
-        <SurfaceBoundary place="inline" onClose={close}>
-          <Broken />
-        </SurfaceBoundary>,
+        close ? (
+          <SurfaceBoundary place="overlay" onClose={close}>
+            <Broken />
+          </SurfaceBoundary>
+        ) : (
+          <SurfaceBoundary place="inline">
+            <Broken />
+          </SurfaceBoundary>
+        ),
       ),
     )
   const closeButton = () =>
