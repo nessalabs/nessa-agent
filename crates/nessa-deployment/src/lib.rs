@@ -5,5 +5,6 @@ pub mod domain;
 pub mod infrastructure;
 
 pub use domain::{
-    CellId, DeploymentId, Epoch, IdentityError, Incarnation, ReplicaId, SlotId, MAX_LABEL_BYTES,
+    CellId, DeploymentId, Epoch, IdentityError, Incarnation, RelayAddress, ReplicaId, SlotId,
+    MAX_ADDRESS_BYTES, MAX_LABEL_BYTES,
 };

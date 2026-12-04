@@ -33,6 +33,9 @@ pub struct SharedDeployment {
     pub deployment: nessa_deployment::DeploymentId,
     pub slot: nessa_deployment::SlotId,
     pub lease_ttl: std::time::Duration,
+    pub relay_listen: String,
+    pub relay_address: Option<nessa_deployment::RelayAddress>,
+    pub identity_directory: PathBuf,
 }
 
 impl std::fmt::Debug for SharedDeployment {
@@ -195,7 +198,14 @@ fn load_shared_deployment(
     source: &impl EnvSource,
 ) -> Result<Option<SharedDeployment>, EnvironmentError> {
     let Some(database_url) = read_optional(source, key::DEPLOYMENT_DATABASE_URL)? else {
-        for variable in [key::DEPLOYMENT_ID, key::REPLICA_SLOT, key::LEASE_TTL_MS] {
+        for variable in [
+            key::DEPLOYMENT_ID,
+            key::REPLICA_SLOT,
+            key::LEASE_TTL_MS,
+            key::RELAY_LISTEN,
+            key::RELAY_ADDRESS,
+            key::WORKLOAD_IDENTITY_DIR,
+        ] {
             if read_optional(source, variable)?.is_some() {
                 return Err(EnvironmentError::Backend(
                     "a deployment setting is set without NESSA_DEPLOYMENT_DATABASE_URL",
@@ -206,7 +216,7 @@ fn load_shared_deployment(
     };
     let required = |variable: &'static str| -> Result<String, EnvironmentError> {
         read_optional(source, variable)?.ok_or(EnvironmentError::Backend(
-            "NESSA_DEPLOYMENT_DATABASE_URL needs NESSA_DEPLOYMENT_ID and NESSA_REPLICA_SLOT",
+            "NESSA_DEPLOYMENT_DATABASE_URL needs NESSA_DEPLOYMENT_ID, NESSA_REPLICA_SLOT and NESSA_WORKLOAD_IDENTITY_DIR",
         ))
     };
     let deployment = nessa_deployment::DeploymentId::new(required(key::DEPLOYMENT_ID)?)
@@ -226,11 +236,19 @@ fn load_shared_deployment(
             }
         },
     };
+    let relay_address = read_optional(source, key::RELAY_ADDRESS)?
+        .map(nessa_deployment::RelayAddress::new)
+        .transpose()
+        .map_err(|_| EnvironmentError::Backend("NESSA_RELAY_ADDRESS must be host:port"))?;
     Ok(Some(SharedDeployment {
         database_url,
         deployment,
         slot,
         lease_ttl,
+        relay_listen: read_optional(source, key::RELAY_LISTEN)?
+            .unwrap_or_else(|| "127.0.0.1:0".to_owned()),
+        relay_address,
+        identity_directory: PathBuf::from(required(key::WORKLOAD_IDENTITY_DIR)?),
     }))
 }
 

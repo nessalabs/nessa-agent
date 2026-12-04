@@ -1,8 +1,12 @@
 use crate::core::RunError;
 use crate::env::{Environment, LocalLease, MissingNamespace, NamespaceLockError};
-use nessa_deployment::application::{DeploymentLease, Leadership, LeadershipEnd, Scheduler, Term};
+use nessa_deployment::application::{
+    DeploymentLease, LeaderRoute, Leadership, LeadershipEnd, Published, Scheduler, Term,
+    WorkloadIdentity,
+};
 use nessa_deployment::infrastructure::{MemoryLease, TermTasks};
-use nessa_deployment::{Epoch, SlotId};
+use nessa_deployment::{Epoch, RelayAddress, SlotId};
+use nessa_gateway::leader_relay::{relay_endpoint, stand_by, FileIdentity, RelayTiming, Serving};
 use nessa_sdk::infrastructure::session_storage::RecordStorage;
 use std::{path::Path, sync::Arc, time::Duration};
 
@@ -14,6 +18,15 @@ pub(crate) struct Leader {
     term: Term,
     tasks: Arc<TermTasks>,
     records: Records,
+    relay: Option<Relay>,
+}
+
+struct Relay {
+    product: std::sync::Mutex<Option<tokio::net::TcpListener>>,
+    serving: tokio::sync::watch::Sender<Serving>,
+    route: Arc<dyn LeaderRoute>,
+    address: RelayAddress,
+    retry: Duration,
 }
 
 #[cfg_attr(not(unix), allow(dead_code))]
@@ -50,17 +63,18 @@ async fn lead_with(config: &Environment, wait: Wait) -> Result<Leader, RunError>
         nessa_postgres::Pool::new(&shared.database_url, nessa_postgres::PoolOptions::default())
             .map_err(|error| RunError::Runtime(error.to_string()))?;
     let schemas = nessa_postgres::DeploymentSchemas::for_deployment(&shared.deployment);
-    let lease =
+    let lease = Arc::new(
         nessa_postgres::PostgresLease::open(pool.clone(), &schemas.deployment, shared.lease_ttl)
             .await
-            .map_err(|error| RunError::Runtime(error.to_string()))?;
-    let leadership = Leadership::join(
-        Arc::new(lease),
-        &shared.slot,
-        shared.lease_ttl / RETRY_SHARE,
-    )
-    .await
-    .map_err(|error| RunError::Runtime(error.to_string()))?;
+            .map_err(|error| RunError::Runtime(error.to_string()))?,
+    );
+    let leadership = Leadership::join(lease.clone(), &shared.slot, shared.lease_ttl / RETRY_SHARE)
+        .await
+        .map_err(|error| RunError::Runtime(error.to_string()))?;
+    let standby = match wait {
+        Wait::UntilFree => Some(stand_by_for(config, shared, lease.clone()).await?),
+        Wait::No => None,
+    };
     tracing::info!(
         deployment = shared.deployment.as_str(),
         slot = leadership.replica().slot().as_str(),
@@ -80,6 +94,17 @@ async fn lead_with(config: &Environment, wait: Wait) -> Result<Leader, RunError>
             })?,
     };
     tracing::info!(epoch = term.epoch().get(), "leading the deployment");
+    let relay = match standby {
+        Some((standby, relay)) => {
+            let product = standby.stop().await.map_err(RunError::Serve)?;
+            *relay
+                .product
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner()) = Some(product);
+            Some(relay)
+        }
+        None => None,
+    };
     if let Some(namespace) = config.namespace() {
         start_older_stores_again(namespace)?;
     }
@@ -92,12 +117,70 @@ async fn lead_with(config: &Environment, wait: Wait) -> Result<Leader, RunError>
         )
         .map_err(|error| RunError::Runtime(error.to_string()))?,
     );
-    Ok(Leader::new(
+    let mut leader = Leader::new(
         term,
         Records::Shared {
             pool,
             schemas,
             registry,
+        },
+    );
+    leader.relay = relay;
+    Ok(leader)
+}
+
+async fn stand_by_for(
+    config: &Environment,
+    shared: &crate::env::SharedDeployment,
+    lease: Arc<nessa_postgres::PostgresLease>,
+) -> Result<(nessa_gateway::leader_relay::StandbyRelay, Relay), RunError> {
+    let bind = |address: String| async move {
+        tokio::net::TcpListener::bind(&address)
+            .await
+            .map_err(|source| RunError::Bind {
+                addr: address,
+                source,
+            })
+    };
+    let product = bind(config.listen_addr()).await?;
+    let relay = bind(shared.relay_listen.clone()).await?;
+    let address = match &shared.relay_address {
+        Some(address) => address.clone(),
+        None => RelayAddress::new(relay.local_addr().map_err(RunError::Serve)?.to_string())
+            .map_err(|error| RunError::Runtime(error.to_string()))?,
+    };
+    let identity: Arc<dyn WorkloadIdentity> = Arc::new(FileIdentity::new(
+        shared.identity_directory.clone(),
+        shared.deployment.replica_name(),
+    ));
+    identity
+        .credentials()
+        .await
+        .map_err(|error| RunError::Runtime(error.to_string()))?;
+    let timing = RelayTiming::for_lease(shared.lease_ttl);
+    let (serving, watching) = tokio::sync::watch::channel(Serving::Standby);
+    tokio::spawn(relay_endpoint(relay, identity.clone(), watching, timing));
+    tracing::info!(
+        listen_addr = %product.local_addr().map_err(RunError::Serve)?,
+        relay_address = address.as_str(),
+        "standing by: relaying sockets to the leader"
+    );
+    let route: Arc<dyn LeaderRoute> = lease;
+    let standby = stand_by(
+        product,
+        shared.slot.clone(),
+        route.clone(),
+        identity,
+        timing,
+    );
+    Ok((
+        standby,
+        Relay {
+            product: std::sync::Mutex::new(None),
+            serving,
+            route,
+            address,
+            retry: shared.lease_ttl / RETRY_SHARE,
         },
     ))
 }
@@ -154,6 +237,7 @@ impl Leader {
             term,
             tasks: Arc::new(TermTasks::new()),
             records,
+            relay: None,
         }
     }
 
@@ -198,6 +282,56 @@ impl Leader {
             }
         };
         Ok(storage.fenced(self.epoch().get()))
+    }
+
+    pub(crate) fn take_listener(&self) -> Option<tokio::net::TcpListener> {
+        self.relay.as_ref().and_then(|relay| {
+            relay
+                .product
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner())
+                .take()
+        })
+    }
+
+    pub(crate) fn serve_relayed(&self, router: axum::Router) {
+        let Some(relay) = &self.relay else { return };
+        relay.serving.send_replace(Serving::Leading {
+            standing: self.term.standing(),
+            router,
+        });
+        let route = relay.route.clone();
+        let address = relay.address.clone();
+        let grant = self.term.grant().clone();
+        let retry = relay.retry;
+        self.tasks.spawn(
+            "publish_route",
+            Box::pin(async move {
+                loop {
+                    match route.publish(&grant, &address).await {
+                        Ok(Published::Landed) => {
+                            tracing::info!(
+                                epoch = grant.epoch.get(),
+                                relay_address = address.as_str(),
+                                "published the leader route"
+                            );
+                            return;
+                        }
+                        Ok(Published::Refused) => {
+                            tracing::warn!(
+                                epoch = grant.epoch.get(),
+                                "the lease store refused the leader route: no longer the holder"
+                            );
+                            return;
+                        }
+                        Err(error) => {
+                            tracing::warn!(%error, "the leader route could not be published yet");
+                            nessa_timer::clock::sleep(retry).await;
+                        }
+                    }
+                }
+            }),
+        );
     }
 
     pub(crate) fn stop_when_deposed(&self) {

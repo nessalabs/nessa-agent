@@ -1,5 +1,7 @@
-use crate::application::{DeploymentLease, Held, LeaseError, LeaseGrant};
-use crate::{Epoch, Incarnation, ReplicaId, SlotId};
+use crate::application::{
+    DeploymentLease, Held, LeaderRoute, LeaseError, LeaseGrant, Published, Route,
+};
+use crate::{Epoch, Incarnation, RelayAddress, ReplicaId, SlotId};
 use async_trait::async_trait;
 use nessa_timer::clock;
 use std::{collections::HashMap, sync::Mutex, time::Duration};
@@ -15,6 +17,7 @@ struct State {
     epoch: u64,
     holder: Option<(ReplicaId, Instant)>,
     incarnations: HashMap<SlotId, u64>,
+    route: Option<Route>,
     unavailable: bool,
 }
 
@@ -110,5 +113,35 @@ impl DeploymentLease for MemoryLease {
             state.holder = None;
         }
         Ok(())
+    }
+}
+
+#[async_trait]
+impl LeaderRoute for MemoryLease {
+    async fn publish(
+        &self,
+        grant: &LeaseGrant,
+        address: &RelayAddress,
+    ) -> Result<Published, LeaseError> {
+        let mut state = self.open()?;
+        let now = clock::now();
+        let holds = state.epoch == grant.epoch.get()
+            && state
+                .holder
+                .as_ref()
+                .is_some_and(|(holder, deadline)| *holder == grant.replica && *deadline > now);
+        if !holds {
+            return Ok(Published::Refused);
+        }
+        state.route = Some(Route {
+            slot: grant.replica.slot().clone(),
+            address: address.clone(),
+            epoch: grant.epoch,
+        });
+        Ok(Published::Landed)
+    }
+
+    async fn route(&self) -> Result<Option<Route>, LeaseError> {
+        Ok(self.open()?.route.clone())
     }
 }

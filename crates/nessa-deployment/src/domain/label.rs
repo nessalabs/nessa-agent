@@ -38,3 +38,9 @@ macro_rules! label {
 label!(CellId, "cell id");
 label!(DeploymentId, "deployment id");
 label!(SlotId, "slot id");
+
+impl DeploymentId {
+    pub fn replica_name(&self) -> String {
+        format!("{}.replicas.nessa.internal", self.0)
+    }
+}
