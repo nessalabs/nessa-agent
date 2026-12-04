@@ -405,7 +405,3 @@ impl Operation {
 #[cfg(test)]
 #[path = "../../tests/client/operation.rs"]
 mod tests;
-
-#[cfg(kani)]
-#[path = "operation_proofs.rs"]
-mod proofs;

@@ -880,3 +880,192 @@ fn spec_hostop_003_reinstall_while_waiting() {
         }
     );
 }
+
+fn every_phase() -> Vec<Phase> {
+    vec![
+        Phase::Probing,
+        Phase::Claiming,
+        Phase::Waiting,
+        Phase::Repairing,
+        Phase::Fetching,
+        Phase::Uploading,
+        Phase::Staging,
+        Phase::Activating,
+        Phase::StatusChecking,
+        Phase::Registering,
+        Phase::ReadyChecking,
+        Phase::Done,
+        Phase::Refused(Cause::Locked),
+        Phase::RolledBack,
+    ]
+}
+
+fn maybe<T: Clone>(values: &[T]) -> Vec<Option<T>> {
+    std::iter::once(None)
+        .chain(values.iter().cloned().map(Some))
+        .collect()
+}
+
+fn every_event(gateways: &[GatewayId], versions: &[VersionName], builds: &[String]) -> Vec<Event> {
+    let mut events = vec![
+        Event::FlockFree,
+        Event::WaitRanOut,
+        Event::Locked,
+        Event::Dropped(Cause::SshFailed),
+        Event::Repaired,
+        Event::Fetched,
+        Event::Uploaded,
+        Event::Staged,
+        Event::Activated,
+        Event::Busy,
+        Event::RolledBack,
+        Event::ReadyRefused,
+        Event::Registered,
+        Event::Claimed,
+        Event::AlreadyAdded,
+        Event::Refused(Cause::Busy),
+    ];
+    for locked in [false, true] {
+        for needs_repair in [false, true] {
+            for current in maybe(versions) {
+                for gateway_id in maybe(gateways) {
+                    events.push(Event::Probed(ProbeReading {
+                        locked,
+                        current: current.clone(),
+                        needs_repair,
+                        gateway_id,
+                    }));
+                }
+            }
+        }
+    }
+    for gateway_id in maybe(gateways) {
+        for running in maybe(versions) {
+            for build_version in maybe(builds) {
+                events.push(Event::StatusRead(StatusReading {
+                    gateway_id: gateway_id.clone(),
+                    running: running.clone(),
+                    build_version,
+                }));
+            }
+        }
+    }
+    for gateway_id in gateways {
+        events.push(Event::Minted {
+            gateway_id: gateway_id.clone(),
+            credential: "minted".into(),
+        });
+        for build_version in builds {
+            events.push(Event::ReadyAnswered {
+                gateway_id: gateway_id.clone(),
+                build_version: build_version.clone(),
+            });
+        }
+    }
+    events
+}
+
+fn after_commit(phase: Phase) -> bool {
+    matches!(
+        phase,
+        Phase::StatusChecking | Phase::ReadyChecking | Phase::Registering | Phase::Done
+    )
+}
+
+fn resumable(phase: Phase) -> bool {
+    matches!(
+        phase,
+        Phase::Waiting
+            | Phase::Repairing
+            | Phase::StatusChecking
+            | Phase::Fetching
+            | Phase::Registering
+            | Phase::ReadyChecking
+    )
+}
+
+fn holds(operation: &Operation) -> bool {
+    let confirmed_here = operation
+        .confirmed
+        .as_ref()
+        .is_none_or(|confirmed| Some(&confirmed.gateway_id) == operation.pin.as_ref());
+    let committed = !(after_commit(operation.phase) || operation.resume.is_some_and(after_commit))
+        || operation.seen_commit;
+    let done_confirmed = operation.phase != Phase::Done || operation.confirmed.is_some();
+    confirmed_here && committed && done_confirmed && operation.resume.is_none_or(resumable)
+}
+
+#[test]
+fn prop_hostop_002() {
+    let gateways = [gid("g1"), gid("g2")];
+    let versions = [target(), old()];
+    let builds = ["0.2.2".to_string(), "0.2.1".to_string()];
+    let events = every_event(&gateways, &versions, &builds);
+    let registrations = [
+        None,
+        Some(Registered {
+            gateway_id: gid("g1"),
+            credential: "kept".into(),
+        }),
+    ];
+    let mut confirmations = vec![None];
+    for gateway_id in &gateways {
+        for build_version in &builds {
+            confirmations.push(Some(Confirmed {
+                gateway_id: gateway_id.clone(),
+                build_version: build_version.clone(),
+                credential: "minted".into(),
+            }));
+        }
+    }
+    assert!(holds(&Operation::start(target(), None)));
+    let (mut consistent, mut steps, mut reached_done, mut moved_pin) = (0u64, 0u64, false, false);
+    for registered in &registrations {
+        for phase in every_phase() {
+            for pin in maybe(&gateways) {
+                for seen_commit in [false, true] {
+                    for minted in [None, Some("minted".to_string())] {
+                        for expected_build in maybe(&builds) {
+                            for confirmed in &confirmations {
+                                for claimed in maybe(&gateways) {
+                                    for resume in maybe(&every_phase()) {
+                                        let operation = Operation {
+                                            target: target(),
+                                            registered: registered.clone(),
+                                            phase,
+                                            pin: pin.clone(),
+                                            seen_commit,
+                                            minted: minted.clone(),
+                                            expected_build: expected_build.clone(),
+                                            confirmed: confirmed.clone(),
+                                            claimed: claimed.clone(),
+                                            resume,
+                                        };
+                                        if !holds(&operation) {
+                                            continue;
+                                        }
+                                        consistent += 1;
+                                        for event in &events {
+                                            let Ok(next) = operation.clone().apply(event.clone())
+                                            else {
+                                                continue;
+                                            };
+                                            steps += 1;
+                                            assert!(
+                                                holds(&next),
+                                                "{operation:?} --{event:?}--> {next:?}"
+                                            );
+                                            reached_done |= next.phase == Phase::Done;
+                                            moved_pin |= phase == Phase::Probing && next.pin != pin;
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    assert!(consistent > 0 && steps > 0 && reached_done && moved_pin);
+}

@@ -1249,13 +1249,14 @@ is the worked example.
   TLA+ invariants as `page-id#Invariant`, and each one needs a negative control
   in `scripts/state-docs/probes/` that breaks it. The state page still owns the
   chart and the model; the feature links to it.
-- **Decisions** are `[provable]` rules. Put the decision in a pure step, in a
-  crate with no I/O dependencies (Kani cannot build a crate whose build scripts
-  or system dependencies it cannot run; `nessa-host-core` is the example), and
-  prove it with a Kani harness named `proof_<prefix>_<number>` in a
-  `#[cfg(kani)]` `*_proofs.rs` module beside it. Give the harness a
-  `kani::cover!` for each case it is written for. A one-step proof from any
-  state that holds the invariant covers every run length.
+- **Decisions** live in a pure step, in a crate with no I/O dependencies
+  (`nessa-host-core` is the example). Check the step once from every state
+  that holds its invariant, which covers every run length. When its values are
+  numbers and enums, prove it with Kani as a `[provable]` rule: a harness named
+  `proof_<prefix>_<number>` in a `#[cfg(kani)]` `*_proofs.rs` module, with a
+  `kani::cover!` for each case it is written for. When it carries text (ids,
+  versions), Kani is too slow; enumerate a small finite domain in a test named
+  `prop_<prefix>_<number>` as a `[property]` rule instead.
 - **Behavior** is a plain rule with `Required scenarios:`. Name a Rust test
   `spec_<prefix>_<number>_<scenario>` and a TypeScript or Playwright test
   `[ID|test|scenario] title`. App behavior still needs its

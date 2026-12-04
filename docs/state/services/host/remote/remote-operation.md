@@ -277,7 +277,7 @@ run updates the registration to v2, and says Done.
 ## As built
 
 The reducer is `nessa_host_core::client::Operation`, in a crate with no I/O
-dependencies so Kani can prove its step: `next()` names the one step
+dependencies: `next()` names the one step
 to take and `apply(event)` moves the run, refusing an event its phase does not
 expect. `host_client::application::install` takes each step through a port
 (`HostLink`, `Bundles`, `GatewayCheck`, `Registry`, `Waits`), so the tests
@@ -292,8 +292,8 @@ A probe that pins a different gateway than before drops what the old one
 minted and confirmed. Without that, a host reinstalled while the run waited on
 its flock to register got the old gateway's credential registered under the
 new id. The model cannot reach that sequence, since only this run's own lost
-call holds the flock there; the Kani proof of one step from any consistent
-state does
+call holds the flock there; the exhaustive check of one step from every
+consistent state does
 ([design/features/host/update-run.md](../../../../../design/features/host/update-run.md)).
 
 - The probe is one `sh -s` script: it prints the host's `uname` and glibc, then
