@@ -15,6 +15,8 @@ diagramLinks:
   Owner4: "auth-group-access"
   Owner5: "auth-resource-shares"
   Owner6: "auth-shared-use-credential"
+  Owner7: "auth-hosted-sign-in"
+  Owner8: "auth-directory-feed"
 ---
 
 # Identity and access
@@ -36,6 +38,8 @@ flowchart TB
     Owner4["Reach work owned by a group"]
     Owner5["Share work with a person or another team"]
     Owner6["What a shared chat's agent runs on"]
+    Owner7["Sign in to a hosted org gateway"]
+    Owner8["Follow the identity provider's directory"]
 ```
 
 ## Browse this area
@@ -47,6 +51,8 @@ flowchart TB
 - [Reach work owned by a group](auth-group-access.md) (proposed)
 - [Share work with a person or another team](auth-resource-shares.md) (proposed)
 - [What a shared chat's agent runs on](auth-shared-use-credential.md)
+- [Sign in to a hosted org gateway](auth-hosted-sign-in.md) (proposed)
+- [Follow the identity provider's directory on the leader](auth-directory-feed.md) (proposed)
 
 ## Model coverage
 
