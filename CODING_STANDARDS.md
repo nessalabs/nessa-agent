@@ -110,9 +110,10 @@ must apply these merge gates together with [AGENTS.md](AGENTS.md),
     or more than one action in flight on the same thing is designed before it
     is built: its states, the events that move between them, and the orderings
     that can arrive, written as a table in the ADR or design document. Before
-    drawing a new machine, list the machines that already hold any of its
-    states (a chat's loading, live and access-ended states are the chat
-    view's): the design adds events to those rather than a second machine,
+    drawing a new machine, list the machines that already own the same record
+    or lifecycle (a chat's loading, live and access-ended states are the chat
+    view's; a shared state name alone is not the same owner): the design adds
+    events to those rather than a second machine,
     since a model of a copy proves only that the copy agrees with itself. Tests
     are written from that table, one row at least one test. A new state or
     ordering found later goes back into the table before it goes into code;
@@ -239,7 +240,7 @@ answers, with a path for every claim:
 3. **Does the diff make a second one?** A second module that reads or
    follows the same record, with its own snapshot, retry or access-ended
    handling; a copy of a bound; a local permit or refusal where Cedar decides
-   (gate 18); a second state machine over states another one holds (gate 15).
+   (gate 18); a second state machine over a record or lifecycle another one owns (gate 15).
    Each is a blocker, fixed by using or extending the owner, never by keeping
    the two in step.
 4. **Did the diff change an assumption others build on?** A new kind of owner,
