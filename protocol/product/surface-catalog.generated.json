@@ -1465,6 +1465,34 @@
       "grant": "conversation.write",
       "readOnly": true,
       "destructive": false
+    },
+    {
+      "name": "org.link",
+      "params": "OrgLinkParams",
+      "grant": "credential.manage",
+      "readOnly": false,
+      "destructive": false
+    },
+    {
+      "name": "org.unlink",
+      "params": null,
+      "grant": "credential.manage",
+      "readOnly": false,
+      "destructive": true
+    },
+    {
+      "name": "org.linkStatus",
+      "params": null,
+      "grant": "conversation.write",
+      "readOnly": true,
+      "destructive": false
+    },
+    {
+      "name": "guest.refresh",
+      "params": "GuestRefreshParams",
+      "grant": "conversation.write",
+      "readOnly": false,
+      "destructive": false
     }
   ]
 }

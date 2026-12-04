@@ -534,6 +534,9 @@ pub(super) async fn admit_request(
     session: &AuthenticatedSession,
     frame: &RequestFrame,
 ) -> Result<Initiation, &'static str> {
+    if super::socket::is_guest(session) {
+        return admit_guest(state, session, frame).await;
+    }
     let method = frame.method.as_str();
     let as_owner = || async {
         let action = action_for_method(method).ok_or("unknown_method")?;
@@ -654,9 +657,53 @@ async fn shared_or_owner(
     session: &AuthenticatedSession,
     frame: &RequestFrame,
 ) -> Result<Initiation, &'static str> {
-    let method = frame.method.as_str();
-    let action = action_for_method(method).ok_or("unknown_method")?;
+    let action = action_for_method(frame.method.as_str()).ok_or("unknown_method")?;
     admit_grant(state, session, action).await?;
+    shared_standing(state, session, frame).await
+}
+
+/// The methods a guest of a linked organization may call. Reads and
+/// subscriptions are then admitted conversation by conversation by the
+/// access policy, through the shares naming the guest or their teams; a
+/// drive or comment command by its share standing. Nothing else is served.
+pub(super) const GUEST_METHODS: [&str; 18] = [
+    "conversation.read",
+    "conversation.readEarlier",
+    "conversation.peek",
+    "conversation.observe",
+    "conversation.subscribe",
+    "conversation.subscribeEvents",
+    "conversation.unsubscribe",
+    "conversation.receipt",
+    "conversation.messageStatus",
+    "conversation.message",
+    "conversation.send",
+    "conversation.steer",
+    "conversation.stop",
+    "conversation.answer",
+    "conversation.answerQuestion",
+    "conversation.decisions",
+    "share.received",
+    "guest.refresh",
+];
+
+async fn admit_guest(
+    state: &ProductRouteState,
+    session: &AuthenticatedSession,
+    frame: &RequestFrame,
+) -> Result<Initiation, &'static str> {
+    if !GUEST_METHODS.contains(&frame.method.as_str()) {
+        return Err("forbidden");
+    }
+    shared_standing(state, session, frame).await
+}
+
+async fn shared_standing(
+    state: &ProductRouteState,
+    session: &AuthenticatedSession,
+    frame: &RequestFrame,
+) -> Result<Initiation, &'static str> {
+    let method = frame.method.as_str();
     let Some(r#use) = shared_use(method) else {
         return Ok(Initiation::owner());
     };

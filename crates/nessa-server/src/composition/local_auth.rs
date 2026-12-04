@@ -441,6 +441,20 @@ pub(super) async fn product_state(
         }
         _ => None,
     };
+    let guest_roster = Arc::new(nessa_auth::adapters::guest_roster::GuestRoster::new(
+        organization.clone(),
+        live_closure(&store),
+        Arc::new(SystemClock),
+    ));
+    let closures: Arc<dyn nessa_auth::application::group_admin::GroupClosureReader> =
+        guest_roster.clone();
+    let guest_routes = native.as_ref().map(|(prepared, _, _)| {
+        Arc::new(nessa_gateway::product::GuestRoutes {
+            roster: guest_roster.clone(),
+            this_gateway: prepared.gateway_key(),
+            organization: organization.clone(),
+        })
+    });
     // The web tunnel rides the native listener. With none to run, a
     // provider program an earlier run left running is ended.
     #[cfg(unix)]
@@ -487,7 +501,7 @@ pub(super) async fn product_state(
     let access_policy: Arc<dyn ConversationAccessPolicyEvaluator> = Arc::new(
         CedarConversationAccessPolicy::new()
             .map_err(RunError::Agent)?
-            .with_groups(live_closure(&store))
+            .with_groups(closures.clone())
             .with_shares(share_rows.clone())
             .with_billings(Arc::new(LaunchBillings(launched_credentials.clone()))),
     );
@@ -525,7 +539,7 @@ pub(super) async fn product_state(
         namespace,
         issue_source,
         linked_work,
-        live_closure(&store),
+        closures.clone(),
         share_rows.clone(),
     );
     // Every store that can hold work a group owns, asked before a group is
@@ -584,7 +598,14 @@ pub(super) async fn product_state(
                     .service
                     .bind_fence_capture(inventory.clone() as Arc<dyn FenceCapture>);
                 built.service.bind_credential_devices(store.clone());
-                built.service.bind_group_closure(live_closure(&store));
+                built.service.bind_group_closure(closures.clone());
+                if let Some(guests) = &guest_routes {
+                    nessa_gateway::product::follow_guests(
+                        guests,
+                        built.service.clone(),
+                        Arc::new(SystemClock),
+                    );
+                }
                 let owner_work = (
                     WorkStore::Open(built.metadata.clone()),
                     WorkStore::Open(built.channels.clone()),
@@ -697,7 +718,7 @@ pub(super) async fn product_state(
         });
     let mut product = ProductRouteState::new(
         gateway,
-        organization,
+        organization.clone(),
         audience,
         ProductDependencies {
             verifier: store.clone(),
@@ -732,6 +753,9 @@ pub(super) async fn product_state(
     }));
     if let Some(owner) = catalogue_owner {
         product = product.with_catalogue_owner(owner);
+    }
+    if let Some(guests) = guest_routes {
+        product = product.with_guests(guests);
     }
     if let Some(runtime) = &webhooks {
         product = product.with_webhooks(runtime.clone());
@@ -1834,6 +1858,7 @@ async fn conversations(
     let service = service.map_err(|error| RunError::Agent(error.to_string()))?;
     service.bind_telemetry(telemetry);
     service.bind_resource_shares(metadata.clone());
+    service.bind_org_links(metadata.clone());
     service.bind_shared_use(
         registry.clone() as Arc<dyn nessa_auth::application::ports::RegistryFence>,
         registry as Arc<dyn nessa_auth::application::credential_admin::AuthRevisionSource>,

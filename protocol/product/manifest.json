@@ -1351,6 +1351,30 @@
       "grant": "conversation.write",
       "lane": "requests",
       "result": "ShareOffersResult"
+    },
+    "org.link": {
+      "params": "OrgLinkParams",
+      "grant": "credential.manage",
+      "lane": "requests",
+      "result": "OrgLinkStatusResult"
+    },
+    "org.unlink": {
+      "params": null,
+      "grant": "credential.manage",
+      "lane": "requests",
+      "result": "OrgUnlinkResult"
+    },
+    "org.linkStatus": {
+      "params": null,
+      "grant": "conversation.write",
+      "lane": "requests",
+      "result": "OrgLinkStatusResult"
+    },
+    "guest.refresh": {
+      "params": "GuestRefreshParams",
+      "grant": "conversation.write",
+      "lane": "requests",
+      "result": "GuestRefreshResult"
     }
   },
   "events": {

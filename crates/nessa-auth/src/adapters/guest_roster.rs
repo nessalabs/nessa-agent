@@ -4,7 +4,7 @@ use crate::{
         ports::{AccessError, Clock},
         session::GuestSession,
     },
-    domain::{org_statement::is_org_qualified, GroupId, OrganizationId, PrincipalId},
+    domain::{org_statement::is_org_qualified, CredentialId, GroupId, OrganizationId, PrincipalId},
 };
 use std::{
     collections::HashMap,
@@ -100,6 +100,32 @@ impl GuestRoster {
                 *generation == slot.generation && now < session.until_ms()
             })
             .map(|(_, session)| session.clone())
+    }
+
+    pub fn current_by_credential(&self, credential: &CredentialId) -> Option<GuestSession> {
+        let now = self.clock.unix_milliseconds();
+        self.held()
+            .live
+            .values()
+            .map(|(_, session)| session)
+            .find(|session| {
+                session.identity().context().credential_id() == credential
+                    && now < session.until_ms()
+            })
+            .cloned()
+    }
+
+    pub fn refresh_by_credential(&self, credential: &CredentialId, session: GuestSession) -> bool {
+        let slot = self
+            .held()
+            .live
+            .iter()
+            .find(|(_, (_, held))| held.identity().context().credential_id() == credential)
+            .map(|(principal, (generation, _))| GuestSlot {
+                principal: principal.clone(),
+                generation: *generation,
+            });
+        slot.is_some_and(|slot| self.refresh(&slot, session))
     }
 
     pub fn release(&self, slot: &GuestSlot) {

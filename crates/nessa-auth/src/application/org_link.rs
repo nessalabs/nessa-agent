@@ -4,7 +4,7 @@ use crate::domain::{
         accept_registration, OrgTrust, StatementRefusal, VerifiedStatement, MAX_ORG_KEYS,
     },
     pairing::DeviceKey,
-    OrganizationId, PrincipalId,
+    OrganizationId,
 };
 
 pub const MAX_ORG_NAME_CHARS: usize = 120;
@@ -119,13 +119,11 @@ impl OrgLink {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum LinkRefusal {
     Malformed,
-    NotOwner,
     Statement(StatementRefusal),
 }
 
 pub struct LinkOrg<'a> {
     pub this_gateway: &'a DeviceKey,
-    pub owner: &'a PrincipalId,
     pub now_ms: u64,
 }
 
@@ -153,7 +151,7 @@ impl LinkOrg<'_> {
         let held_issued_at_ms = held
             .filter(|held| held.organization == link.organization)
             .map(OrgLink::registration_issued_at_ms);
-        let owner = accept_registration(
+        accept_registration(
             registration,
             &link.trust(),
             self.this_gateway,
@@ -161,9 +159,6 @@ impl LinkOrg<'_> {
             self.now_ms,
         )
         .map_err(LinkRefusal::Statement)?;
-        if &owner != self.owner {
-            return Err(LinkRefusal::NotOwner);
-        }
         Ok(link)
     }
 }

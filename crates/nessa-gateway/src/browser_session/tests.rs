@@ -277,6 +277,9 @@ async fn browser_session_reads_current_membership_role_grants_and_revision() {
     *authority.snapshot.lock().unwrap() = updated;
 
     let (current_identity, current) = current_identity(&socket_state, &identity).await.unwrap();
+    let Standing::Registry(current) = current else {
+        panic!("a registry standing expected")
+    };
     assert_eq!(current.revision, 7);
     assert_eq!(current.membership.role(), MembershipRole::Member);
     assert_eq!(

@@ -35,26 +35,15 @@
     "readOnly": false,
     "destructive": true
   },
-  "share.grant": {
-    "readOnly": false,
-    "destructive": false
-  },
-  "share.revoke": {
-    "readOnly": false,
-    "destructive": true
-  },
-  "share.list": {
-    "readOnly": true,
-    "destructive": false
-  },
-  "share.received": {
-    "readOnly": true,
-    "destructive": false
-  },
-  "share.candidates": {
-    "readOnly": true,
-    "destructive": false
-  },
+  "share.grant": { "readOnly": false, "destructive": false },
+  "share.revoke": { "readOnly": false, "destructive": true },
+  "share.list": { "readOnly": true, "destructive": false },
+  "share.received": { "readOnly": true, "destructive": false },
+  "share.candidates": { "readOnly": true, "destructive": false },
+  "org.link": { "readOnly": false, "destructive": false },
+  "org.unlink": { "readOnly": false, "destructive": true },
+  "org.linkStatus": { "readOnly": true, "destructive": false },
+  "guest.refresh": { "readOnly": false, "destructive": false },
   "org.keys": {
     "readOnly": true,
     "destructive": false

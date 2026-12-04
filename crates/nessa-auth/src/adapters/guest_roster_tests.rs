@@ -192,3 +192,21 @@ fn unlink_releases_everyone_and_wakes_watchers() {
         Err(AccessError::Denied)
     );
 }
+
+#[test]
+fn a_session_is_found_by_its_credential_only_while_it_is_the_current_one() {
+    let (roster, time) = roster();
+    let older = guest("kai", 5, 3);
+    let credential = older.identity().context().credential_id().clone();
+    roster.hold(older);
+    assert!(roster.current_by_credential(&credential).is_some());
+    assert!(roster.refresh_by_credential(&credential, guest("kai", 5, 4)));
+    assert_eq!(roster.closure(&personal(), &kai()).unwrap().revision, 4);
+    roster.hold(guest("kai", 6, 4));
+    assert_eq!(roster.current_by_credential(&credential), None);
+    assert!(!roster.refresh_by_credential(&credential, guest("kai", 5, 5)));
+    let newer = guest("kai", 6, 4);
+    let newer_credential = newer.identity().context().credential_id().clone();
+    time.0.store(NOW + 60_000, Ordering::SeqCst);
+    assert_eq!(roster.current_by_credential(&newer_credential), None);
+}

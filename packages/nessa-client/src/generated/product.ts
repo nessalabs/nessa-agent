@@ -13,6 +13,8 @@ export interface ShareSubjectRef {
   kind: "person" | "group"
   /** The person's principal id or the group's id. */
   id: string
+  /** For a person or team of the organization this gateway is linked to (org.link): that organization's id. Absent for this gateway's own people and teams. */
+  organizationId?: string
 }
 /** What the share allows. read: read it. comment: read it and leave comments. use: read, comment and drive it (start, steer and answer turns). */
 export const ShareAccessLevel = { Read: "read", Comment: "comment", Use: "use" } as const
@@ -6396,6 +6398,87 @@ export const OrgErrorCode = {
   OrgUnavailable: "org_unavailable",
 } as const
 export type OrgErrorCode = (typeof OrgErrorCode)[keyof typeof OrgErrorCode]
+/** Link this personal gateway to an organization, so its people and teams can be shared with. The registration is the organization's signed statement that this gateway is the caller's. Linking again with a newer registration of the same organization renews it. */
+export interface OrgLinkParams {
+  /** The organization's id at its org gateway. */
+  organizationId: string
+  /** The organization's name, as its org gateway gives it. */
+  organizationName: string
+  /** The organization's signing keys, as org.keys gives them. */
+  keys: string[]
+  /** The sealed gateway registration org.attestGateway answered. */
+  registration: string
+  /** The organization's relay, where teammates reach this gateway. Absent when it has none. */
+  relay?: string
+}
+/** The organization this gateway is linked to. */
+export interface OrgLinkView {
+  /** The organization's id at its org gateway. */
+  organizationId: string
+  /** The organization's name. */
+  organizationName: string
+  /** The signing keys guest sessions are checked against. */
+  keys: string[]
+  /** When the registration ends, in Unix milliseconds. Link again before it does. */
+  registeredUntilMs: number
+  /** The organization's relay, if it has one. */
+  relay?: string
+}
+/** Result of org.link and org.linkStatus. */
+export interface OrgLinkStatusResult {
+  link?: OrgLinkView
+}
+/** Result of org.unlink: the link is gone, every share with that organization's people and teams is removed, and their open sessions end. */
+export interface OrgUnlinkResult {
+  /** How many shares were removed. */
+  removedShares: number
+}
+/** Why the gateway refused an org link method; nothing changed. invalid_request: malformed params. org_mismatch: another organization is linked; unlink it first. org_link_unavailable: the link could not be read or saved. statement_*: the registration failed that check (statement_older: not newer than the held one). */
+export const OrgLinkErrorCode = {
+  InvalidRequest: "invalid_request",
+  OrgMismatch: "org_mismatch",
+  OrgLinkUnavailable: "org_link_unavailable",
+  StatementMalformed: "statement_malformed",
+  StatementBadSignature: "statement_bad_signature",
+  StatementWrongKind: "statement_wrong_kind",
+  StatementUnknownSigner: "statement_unknown_signer",
+  StatementOtherOrganization: "statement_other_organization",
+  StatementOtherGateway: "statement_other_gateway",
+  StatementOtherKey: "statement_other_key",
+  StatementNotYetValid: "statement_not_yet_valid",
+  StatementExpired: "statement_expired",
+  StatementTooLong: "statement_too_long",
+  StatementOlder: "statement_older",
+} as const
+export type OrgLinkErrorCode = (typeof OrgLinkErrorCode)[keyof typeof OrgLinkErrorCode]
+/** A guest of a linked organization presents a newer signed guest session statement for this gateway and the same key, before the held one ends. Its groups and end time replace the held ones at once. */
+export interface GuestRefreshParams {
+  /** The sealed guest session statement org.attestSession answered. */
+  statement: string
+}
+/** Result of guest.refresh. */
+export interface GuestRefreshResult {
+  /** When the session ends unless refreshed again, in Unix milliseconds. */
+  untilMs: number
+}
+/** Why the gateway refused guest.refresh; the held session is unchanged. not_a_guest: the caller is not a guest session. guest_session_ended: the held session was replaced, released or has ended. statement_*: the statement failed that check (statement_older: not newer than the held one; statement_other_key: for another key or person). */
+export const GuestErrorCode = {
+  InvalidRequest: "invalid_request",
+  NotAGuest: "not_a_guest",
+  GuestSessionEnded: "guest_session_ended",
+  StatementMalformed: "statement_malformed",
+  StatementBadSignature: "statement_bad_signature",
+  StatementWrongKind: "statement_wrong_kind",
+  StatementUnknownSigner: "statement_unknown_signer",
+  StatementOtherOrganization: "statement_other_organization",
+  StatementOtherGateway: "statement_other_gateway",
+  StatementOtherKey: "statement_other_key",
+  StatementNotYetValid: "statement_not_yet_valid",
+  StatementExpired: "statement_expired",
+  StatementTooLong: "statement_too_long",
+  StatementOlder: "statement_older",
+} as const
+export type GuestErrorCode = (typeof GuestErrorCode)[keyof typeof GuestErrorCode]
 export const vmLifetimeSeconds = { minimum: 1, maximum: 4294967295 } as const
 export const maxIssueCountsProjects = 1024 as const
 export const subscriptionLimits = {
@@ -6468,7 +6551,7 @@ export const bounds = {
   maxAppTransferPartBytes: 32768,
   maxPlanSteps: 256,
   maxRequestFrameBytes: 65536,
-  maxReadyMethods: 224,
+  maxReadyMethods: 228,
   maxAuthCredentialCharacters: 16384,
   maxProductClientIdCharacters: 256,
   maxProductSurfaceInstanceCharacters: 256,
@@ -6914,6 +6997,10 @@ export const ProductMethod = {
   ShareOffer: "share.offer",
   ShareOfferRevoke: "share.offerRevoke",
   ShareOffers: "share.offers",
+  OrgLink: "org.link",
+  OrgUnlink: "org.unlink",
+  OrgLinkStatus: "org.linkStatus",
+  GuestRefresh: "guest.refresh",
 } as const
 export const ProductEvent = {
   SessionChallenge: "session.challenge",
@@ -7161,6 +7248,10 @@ export const productReadyMethods = [
   "share.offer",
   "share.offerRevoke",
   "share.offers",
+  "org.link",
+  "org.unlink",
+  "org.linkStatus",
+  "guest.refresh",
 ] as const
 /** The grant each product method asks Cedar for, generated from protocol/product/manifest.json. null means another owner admits the method: the handshake or auth.session. Writing to a conversation — an answer, an upload, an app's calls — asks for conversation.write; reading its records or catalogue asks for conversation.read; running a configured server, or enrolling a device, asks for credential.manage. */
 export const productMethodGrants = {
@@ -7389,4 +7480,8 @@ export const productMethodGrants = {
   "share.offer": "conversation.write",
   "share.offerRevoke": "conversation.write",
   "share.offers": "conversation.write",
+  "org.link": "credential.manage",
+  "org.unlink": "credential.manage",
+  "org.linkStatus": "conversation.write",
+  "guest.refresh": "conversation.write",
 } as const
