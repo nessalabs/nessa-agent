@@ -812,6 +812,18 @@
       "lane": "requests",
       "result": "OwnerTransferResult"
     },
+    "owner.choices": {
+      "params": null,
+      "grant": "conversation.write",
+      "lane": "requests",
+      "result": "OwnerChoicesResult"
+    },
+    "owner.people": {
+      "params": "OwnerPeopleParams",
+      "grant": "conversation.write",
+      "lane": "requests",
+      "result": "OwnerPeopleResult"
+    },
     "channel.list": {
       "params": "ChannelListParams",
       "grant": "conversation.write",

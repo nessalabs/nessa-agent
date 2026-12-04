@@ -10,11 +10,12 @@
  * for it, and notes and resources may be left empty.
  */
 import type { AccessMode } from "./access"
-import type { Channel, ModelRef } from "./workspace-index"
+import type { Channel, ChannelOwner, ModelRef } from "./workspace-index"
 
 /** The questions, in the order they are asked. */
 export const channelSteps = [
   "name",
+  "owner",
   "folder",
   "coordinator",
   "issues",
@@ -30,15 +31,30 @@ export type ChannelStep = (typeof channelSteps)[number]
  * resources, since only a picker names a path, and the channel works in a
  * folder made for it; without issue sources, the channel keeps its own.
  */
-export function channelStepsFor(making: {
-  readonly pickable: boolean
-  readonly sources: boolean
-}): readonly ChannelStep[] {
+export function channelStepsFor(
+  making: {
+    readonly pickable: boolean
+    readonly sources: boolean
+  },
+  owners: number = 0,
+): readonly ChannelStep[] {
   return channelSteps.filter(
     (step) =>
       (making.pickable || (step !== "folder" && step !== "resources")) &&
-      (making.sources || step !== "issues"),
+      (making.sources || step !== "issues") &&
+      (owners > 1 || step !== "owner"),
   )
+}
+
+/**
+ * One owner the gateway says the person may give a new channel to
+ * (`owner.choices`): themself (`name` null), then each team they reach.
+ * The window offers these as they are and never filters them.
+ */
+export interface OwnerOption {
+  readonly owner: ChannelOwner
+  readonly name: string | null
+  readonly people: number
 }
 
 /**
@@ -90,6 +106,8 @@ export interface ChannelDraft {
   readonly gatewayId?: string
   /** Absent: the channel keeps its own issues. */
   readonly issues?: ChannelIssues
+  /** Who owns it; absent, the person making it. */
+  readonly owner?: ChannelOwner
 }
 
 /** A draft before anything is answered, starting on `model`. */
@@ -205,6 +223,8 @@ export type ChannelFailure =
   | "box-not-found"
   | "folder-too-large"
   | "copy-lost"
+  /** A project whose issues stay with its owner: it cannot move yet. */
+  | "holds-issues"
 
 /** The step a failure sends the person back to; null when it is no one step's. */
 export function failureStep(failure: ChannelFailure): ChannelStep | null {
@@ -229,6 +249,7 @@ export function failureStep(failure: ChannelFailure): ChannelStep | null {
     case "box-not-found":
     case "folder-too-large":
     case "copy-lost":
+    case "holds-issues":
       return null
   }
 }
@@ -259,7 +280,7 @@ export function failureText(failure: ChannelFailure): string {
     case "invalid":
       return "Something here isn’t one a channel can hold. Check the name and notes."
     case "forbidden":
-      return "This window can’t make channels."
+      return "This window can’t make channels, or give one to that team."
     case "unavailable":
       return "Nessa didn’t answer. Try again."
     case "place-changed":
@@ -270,5 +291,7 @@ export function failureText(failure: ChannelFailure): string {
       return "This project’s folder is too big to copy to the cloud box."
     case "copy-lost":
       return "The project’s files didn’t arrive whole. Try again."
+    case "holds-issues":
+      return "Its issues can’t move with it yet."
   }
 }

@@ -19,7 +19,14 @@ export interface ChannelClient {
     Partial<
       Pick<
         ChannelApi,
-        "setCoordinator" | "setHome" | "folderPack" | "folderRead" | "folderSeed"
+        | "setCoordinator"
+        | "setHome"
+        | "folderPack"
+        | "folderRead"
+        | "folderSeed"
+        | "ownerChoices"
+        | "ownerPeople"
+        | "transfer"
       >
     >
 }
@@ -46,7 +53,7 @@ const failures: Record<ChannelErrorCode, ChannelFailure> = {
   [ChannelErrorCode.ChannelFolderTooLarge]: "folder-too-large",
   [ChannelErrorCode.ChannelCopyGone]: "copy-lost",
   [ChannelErrorCode.ChannelCopyMismatch]: "copy-lost",
-  [ChannelErrorCode.ChannelHoldsIssues]: "conflict",
+  [ChannelErrorCode.ChannelHoldsIssues]: "holds-issues",
 }
 
 export function channelGateway(options: {
@@ -89,6 +96,7 @@ export function channelGateway(options: {
           ...(draft.issues
             ? { issues: { kind: "github", repository: draft.issues.repository } }
             : {}),
+          ...(draft.owner ? { owner: draft.owner } : {}),
           ...(draft.twinOf
             ? {
                 twinOf: {
@@ -165,6 +173,30 @@ export function channelGateway(options: {
           size: piece.size,
           offset: piece.offset,
           data: piece.data,
+        })
+      })
+    },
+    async ownerChoices() {
+      return answered("Reading who may own a project", async ({ channels }) => {
+        if (!channels.ownerChoices) throw new ChannelCreationError("unavailable")
+        const { owners } = await channels.ownerChoices()
+        return owners.map(({ owner, name, people }) => ({ owner, name, people }))
+      })
+    },
+    async ownerPeople(_gatewayId, owner) {
+      return answered("Reading who can use a project", async ({ channels }) => {
+        if (!channels.ownerPeople) throw new ChannelCreationError("unavailable")
+        const { people, complete } = await channels.ownerPeople(owner)
+        return { people, complete }
+      })
+    },
+    async transferOwner(channelId, to, requestId) {
+      await answered("Moving a project to another owner", async ({ channels }) => {
+        if (!channels.transfer) throw new ChannelCreationError("unavailable")
+        await channels.transfer({
+          requestId,
+          channelId: gatewayChannelRef(channelId),
+          to,
         })
       })
     },

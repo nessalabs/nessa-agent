@@ -51,6 +51,8 @@ const settingsParts = {
   // Read back only for a file a view names; none here does.
   attachments: {} as AttachmentApi,
   agents: {} as AgentsApi,
+  // Settings › Teams is not opened here.
+  groups: {} as import("@nessa/client").GroupApi,
 }
 
 describe("the window's widget plugins", () => {

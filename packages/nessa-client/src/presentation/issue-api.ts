@@ -23,6 +23,7 @@ import {
   type IssueSourceResult,
   type IssueSyncResult,
   type IssueUpdateParams,
+  type WorkOwner,
 } from "../generated/product.js"
 import {
   issueAnswer,
@@ -44,7 +45,10 @@ export const issueBounds = {
 export interface IssueApi {
   create(params: IssueCreateParams): Promise<Issue>
   list(params?: IssueListParams): Promise<IssueListResult>
-  read(issue: string, options?: { before?: string }): Promise<IssueReadResult>
+  read(
+    issue: string,
+    options?: { before?: string; owner?: WorkOwner },
+  ): Promise<IssueReadResult>
   readText(params: IssueReadTextParams): Promise<IssueReadTextResult>
   page(
     subscriptionId: string,
@@ -78,10 +82,11 @@ export function createIssueApi(port: RpcRequester): IssueApi {
       issueList(await session.request(ProductMethod.IssueList, params)),
     read: async (issue, options = {}) =>
       issueRead(
-        await session.request(
-          ProductMethod.IssueRead,
-          options.before === undefined ? { issue } : { issue, before: options.before },
-        ),
+        await session.request(ProductMethod.IssueRead, {
+          issue,
+          ...(options.before === undefined ? {} : { before: options.before }),
+          ...(options.owner === undefined ? {} : { owner: options.owner }),
+        }),
       ),
     readText: async (params) =>
       issueReadText(await session.request(ProductMethod.IssueReadText, params)),

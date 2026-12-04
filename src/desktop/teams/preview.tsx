@@ -85,7 +85,7 @@ function Preview() {
           <TeamPage
             tree={tree}
             teamId={teamId}
-            people={people}
+            people={{ kind: "read", value: { people, complete: true } }}
             owned={teamId === "design" ? owned : []}
             onOpenTeam={(id) => setTeamId(id ?? "org")}
             onAddPeople={() => {}}
@@ -103,7 +103,7 @@ function Preview() {
           <ProjectAccess
             projectName="Atlas site"
             choices={choices}
-            people={people}
+            people={{ kind: "read", value: { people, complete: true } }}
             onMove={settle}
           />
         ) : null}

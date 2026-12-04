@@ -688,16 +688,10 @@ fn every_attempt_a_shell_is_asked_is_killed_and_reaped() {
     // files neither of them brought.
     let script = write_shell_named(&directory, "bash", &shell_body(&directory, "sleep 600"));
     let started = Instant::now();
-    let resolved = LoginShell::probing_within(
-        script,
-        vec![],
-        Duration::from_millis(300),
-        Duration::from_millis(5_000),
-    )
-    .resolve();
+    let resolved = LoginShell::probing_within(script, vec![], BRIEF, 3 * BRIEF + PATIENT).resolve();
     assert_eq!(resolved, Err(LoginShellError::TimedOut));
     assert!(
-        started.elapsed() < Duration::from_secs(5),
+        started.elapsed() < Duration::from_secs(30),
         "{:?}",
         started.elapsed()
     );

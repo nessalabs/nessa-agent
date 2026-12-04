@@ -115,8 +115,6 @@ pub enum GroupRefusal {
     OwnsResources,
     /// A share names the group.
     Shared,
-    /// An admin never changes their own membership.
-    SelfMembership,
     MemberNotFound,
     AlreadyMember,
     NotMember,
@@ -327,6 +325,22 @@ impl GroupTree {
             }
         }
         closure
+    }
+
+    /// The live group `id`, if there is one.
+    pub fn group(&self, id: &GroupId) -> Option<&Group> {
+        self.live(id)
+    }
+
+    /// How many groups sit above the live group `id`: 0 for the root.
+    pub fn depth(&self, id: &GroupId) -> usize {
+        let mut depth = 0;
+        let mut at = self.live(id).and_then(|group| group.parent.as_ref());
+        while let Some(parent) = at {
+            depth += 1;
+            at = self.live(parent).and_then(|group| group.parent.as_ref());
+        }
+        depth
     }
 }
 
