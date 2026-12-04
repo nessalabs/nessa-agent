@@ -356,6 +356,14 @@ export function changedFiles(nameStatus) {
   return files
 }
 
+export function newPaths(files) {
+  return new Set(
+    files
+      .filter((file) => ["A", "R", "C"].includes(file.status))
+      .map((file) => file.paths.at(-1)),
+  )
+}
+
 const git = (root, args) =>
   execFileSync("git", args, { cwd: root, encoding: "utf8", maxBuffer: 1 << 28 })
 
@@ -363,9 +371,7 @@ function diffOf(root, base) {
   const files = changedFiles(git(root, ["diff", "--name-status", "-M", base, "HEAD"]))
   return {
     changed: files.flatMap((file) => file.paths),
-    added: new Set(
-      files.filter((file) => file.status === "A").map((file) => file.paths[0]),
-    ),
+    added: newPaths(files),
   }
 }
 

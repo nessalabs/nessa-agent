@@ -4,6 +4,7 @@ import test from "node:test"
 import { fileURLToPath } from "node:url"
 import {
   changedFiles,
+  newPaths,
   inventoryHits,
   inventoryViolations,
   laneViolations,
@@ -130,6 +131,20 @@ test("check 2: the changed files come from git, both sides of a rename included"
     { status: "R", paths: ["crates/a/src/old.rs", "crates/a/src/new.rs"] },
     { status: "A", paths: ["crates/b/Cargo.toml"] },
   ])
+})
+
+test("a renamed or copied file is new at its destination", () => {
+  const files = changedFiles(
+    "A\tcrates/b/Cargo.toml\nR100\tscripts/example.rs\tcrates/nessa-deployment/src/application/lease.rs\nC090\ta.rs\tb.rs\nM\tCargo.toml\n",
+  )
+  assert.deepEqual(
+    [...newPaths(files)],
+    ["crates/b/Cargo.toml", "crates/nessa-deployment/src/application/lease.rs", "b.rs"],
+  )
+  const moved = [...newPaths(files)].filter((path) =>
+    path.startsWith("crates/nessa-deployment"),
+  )
+  assert.match(untitledViolations(table(), moved)[0], /P2-2/)
 })
 
 test("a phase is named only at the start of a title", () => {
