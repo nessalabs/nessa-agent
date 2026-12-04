@@ -6292,7 +6292,9 @@ export interface SessionRefreshParams {
 }
 /** One extra authorization-request parameter an identity provider needs. */
 export interface AuthorizeParameter {
+  /** The query parameter's name on the authorization URL, such as organization_id. */
   name: string
+  /** The query parameter's value, added to the authorization URL as it is. */
   value: string
 }
 /** What a hosted organization gateway answers at GET /.well-known/nessa-identity before sign-in: which OpenID Connect provider signs its members in. Clients speak plain OIDC to that issuer and send the token named by presentedToken to session.authenticate or session.refresh on this host only. */

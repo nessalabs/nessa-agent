@@ -15988,8 +15988,18 @@
       "type": "object",
       "additionalProperties": false,
       "properties": {
-        "name": { "type": "string", "minLength": 1, "maxLength": 64 },
-        "value": { "type": "string", "minLength": 1, "maxLength": 256 }
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "description": "The query parameter's name on the authorization URL, such as organization_id."
+        },
+        "value": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "description": "The query parameter's value, added to the authorization URL as it is."
+        }
       },
       "required": ["name", "value"],
       "description": "One extra authorization-request parameter an identity provider needs."
