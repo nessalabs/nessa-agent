@@ -62,7 +62,7 @@ export interface SharesClient {
   readonly shares: ShareApi
   readonly conversation: Pick<ConversationApi, "submit"> &
     Partial<Pick<ConversationApi, "message">>
-  readonly issues: Pick<IssueApi, "read" | "comment">
+  readonly issues: Pick<IssueApi, "read" | "readText" | "comment">
 }
 
 /** The window's one reader of conversations (`GatewaySource.watch`). */
@@ -121,7 +121,16 @@ export interface SharesGateway {
    * A shared issue and its timeline, read on its owner's board: the newest
    * entries, or with `before` the entries older than that one.
    */
-  readIssue(issueId: string, owner: ShareSubject, before?: string): Promise<IssueReadResult>
+  readIssue(
+    issueId: string,
+    owner: ShareSubject,
+    before?: string,
+  ): Promise<IssueReadResult>
+  /**
+   * The whole body of one comment on a shared issue, for an entry the
+   * timeline read cut short (`bodyCut`).
+   */
+  readComment(issueId: string, owner: ShareSubject, entryId: string): Promise<string>
   /** A comment on a shared issue (Can comment or Can use). */
   commentIssue(issueId: string, owner: ShareSubject, body: string): Promise<void>
 }
@@ -262,6 +271,16 @@ export function sharesGateway({
     async readIssue(issueId, owner, before) {
       const { issues } = await connected()
       return issues.read(issueId, before === undefined ? { owner } : { owner, before })
+    },
+    async readComment(issueId, owner, entryId) {
+      const { issues } = await connected()
+      const answer = await issues.readText({
+        owner,
+        issue: issueId,
+        entryId,
+        field: "body",
+      })
+      return answer.text
     },
     async commentIssue(issueId, owner, body) {
       const { issues } = await connected()

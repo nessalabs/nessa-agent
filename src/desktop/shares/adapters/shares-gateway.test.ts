@@ -1,5 +1,9 @@
 import { describe, expect, it, vi } from "vitest"
-import { NessaConversationMutationError, NessaRpcError, type ShareView } from "@nessa/client"
+import {
+  NessaConversationMutationError,
+  NessaRpcError,
+  type ShareView,
+} from "@nessa/client"
 import { lostAccess, sharesGateway, type SharesClient } from "./shares-gateway"
 
 const view = (over: Partial<ShareView> = {}): ShareView =>
@@ -24,7 +28,11 @@ function client() {
     revoke: vi.fn(async () => ({})),
   }
   const conversation = { read: vi.fn(), submit: vi.fn(), message: vi.fn() }
-  const issues = { read: vi.fn(), comment: vi.fn() }
+  const issues = {
+    read: vi.fn(),
+    comment: vi.fn(),
+    readText: vi.fn(async () => ({ text: "the whole comment" })),
+  }
   const value = {
     shares,
     conversation,
@@ -64,7 +72,11 @@ describe("sharing over the gateway client", () => {
 
   it("names the revision it read on a change, and none on a new share", async () => {
     const { value, shares } = client()
-    const gateway = sharesGateway({ connected: async () => value, chats, newId: () => "r" })
+    const gateway = sharesGateway({
+      connected: async () => value,
+      chats,
+      newId: () => "r",
+    })
     const work = { kind: "conversation", id: "c1" } as const
     const subject = { kind: "person", id: "kai" } as const
     await gateway.change({ work, subject, access: "read" })
@@ -120,6 +132,15 @@ describe("sharing over the gateway client", () => {
       owner,
       issue: "i1",
       body: "looks right",
+    })
+    await expect(gateway.readComment("i1", owner, "e3")).resolves.toBe(
+      "the whole comment",
+    )
+    expect(issues.readText).toHaveBeenCalledWith({
+      owner,
+      issue: "i1",
+      entryId: "e3",
+      field: "body",
     })
   })
 
@@ -180,10 +201,10 @@ describe("sharing over the gateway client", () => {
     const stop = vi.fn()
     const watch = vi.fn(() => stop)
     const follower = { transcript: vi.fn(), lost: vi.fn() }
-    const end = sharesGateway({ connected: async () => value, chats: { watch } }).followChat(
-      "c1",
-      follower,
-    )
+    const end = sharesGateway({
+      connected: async () => value,
+      chats: { watch },
+    }).followChat("c1", follower)
     expect(watch).toHaveBeenCalledWith("c1", {
       transcript: follower.transcript,
       refused: follower.lost,

@@ -1,5 +1,9 @@
 import { useEffect, useMemo, useState } from "react"
-import { lostAccess, type ChatSteps, type SharesGateway } from "../adapters/shares-gateway"
+import {
+  lostAccess,
+  type ChatSteps,
+  type SharesGateway,
+} from "../adapters/shares-gateway"
 import { Button } from "@nessa-ui/react/button"
 import { OwnerMark } from "../../teams"
 import { hereId, ReadOnlyTranscript, type Transcript } from "../../workspace"
@@ -43,9 +47,14 @@ function useChatSteps(
   gateway: SharesGateway | undefined,
   conversationId: string,
 ): ChatSteps | undefined {
-  const make = () => ({ gateway, conversationId, steps: gateway?.chatSteps(conversationId) })
+  const make = () => ({
+    gateway,
+    conversationId,
+    steps: gateway?.chatSteps(conversationId),
+  })
   const [held, setHeld] = useState(make)
-  if (held.gateway === gateway && held.conversationId === conversationId) return held.steps
+  if (held.gateway === gateway && held.conversationId === conversationId)
+    return held.steps
   const next = make()
   setHeld(next)
   return next.steps
@@ -195,11 +204,7 @@ export function SharedChat({
                   : `You’re using ${owner}’s chat`)
               }
               onSend={(message) =>
-                act(
-                  access === "comment"
-                    ? steps.comment(message)
-                    : steps.send(message),
-                )
+                act(access === "comment" ? steps.comment(message) : steps.send(message))
               }
             />
           </>

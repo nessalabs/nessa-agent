@@ -161,7 +161,14 @@ export function SharedIssue({
                       ? subjectName({ kind: "person", id: entry.author.id }, known)
                       : entry.author.id}
                   </span>{" "}
-                  <span>{entry.body}</span>
+                  {entry.bodyCut ? (
+                    <WholeComment
+                      preview={entry.body ?? ""}
+                      read={() => gateway.readComment(issueId, owner, entry.entryId)}
+                    />
+                  ) : (
+                    <span>{entry.body}</span>
+                  )}
                 </li>
               ))}
           </ol>
@@ -181,5 +188,49 @@ export function SharedIssue({
         )}
       </div>
     </div>
+  )
+}
+
+/**
+ * A comment the timeline read cut short: its preview, marked as cut, and a
+ * way to read the rest.
+ */
+function WholeComment({
+  preview,
+  read,
+}: {
+  preview: string
+  read: () => Promise<string>
+}) {
+  const [whole, setWhole] = useState<
+    | { state: "cut" }
+    | { state: "reading" }
+    | { state: "read"; text: string }
+    | { state: "failed" }
+  >({ state: "cut" })
+  if (whole.state === "read") return <span>{whole.text}</span>
+  const readRest = async () => {
+    if (whole.state === "reading") return
+    setWhole({ state: "reading" })
+    try {
+      setWhole({ state: "read", text: await read() })
+    } catch {
+      setWhole({ state: "failed" })
+    }
+  }
+  return (
+    <>
+      <span>{preview}…</span>{" "}
+      {whole.state === "failed" ? <span>The rest couldn’t be read. </span> : null}
+      <button
+        type="button"
+        className="teams-text-button"
+        data-shared-whole-comment
+        disabled={whole.state === "reading"}
+        onClick={() => void readRest()}
+      >
+        {whole.state === "reading" ? "Reading…" : "Show the rest"}
+      </button>
+    </>
   )
 }
