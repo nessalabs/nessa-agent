@@ -24,7 +24,7 @@ use super::{
     load_conversation, AccessAsk, AccessDecision, AccessDenial, ConversationCaller,
     ConversationError, ConversationService, LiveConversation,
 };
-use crate::application::{AccessAction, RequestShape};
+use crate::application::{AccessAction, DriveAuthority, DriveToolAuditRecord, RequestShape};
 use crate::domain::{Conversation, ConversationRefusal};
 use crate::timer::clock;
 use nessa_auth::application::credential_admin::AuthRevisionSource;
@@ -109,6 +109,21 @@ pub enum SharedRefusal {
     Unavailable,
 }
 
+/// One tool call of a turn a share started, as its decision is recorded:
+/// the turn when the caller knows it, the call's id and the tool.
+#[derive(Clone, Copy)]
+pub(super) struct SharedToolCall<'a> {
+    pub(super) turn: Option<&'a str>,
+    pub(super) call: &'a str,
+    pub(super) tool: &'a str,
+}
+
+/// What Cedar said about one shared use, and the policies that decided it.
+struct SharedDecision {
+    allowed: bool,
+    policies: Vec<String>,
+}
+
 /// The registry and the share rows held still for one check and the effect
 /// it admits. Dropped, both may change again.
 pub(super) struct SharedSteady {
@@ -188,8 +203,8 @@ impl ConversationService {
     }
 
     /// Whether a share lets `person` take `use` on `record` as `request`
-    /// carries, asked of Cedar now. The caller holds [`Self::shared_steady`]
-    /// or the guard's write side.
+    /// carries. The caller holds [`Self::shared_steady`] or the guard's
+    /// write side.
     fn shares_allow(
         &self,
         record: &Conversation,
@@ -197,12 +212,36 @@ impl ConversationService {
         r#use: SharedUse,
         request: RequestShape<'_>,
     ) -> Result<bool, ConversationError> {
+        self.shares_decide(record, person, r#use, request)
+            .map(|decided| decided.allowed)
+    }
+
+    /// What Cedar decides now on `person` taking `use` on `record` as
+    /// `request` carries, with the policies that decided it, for a decision
+    /// that is recorded.
+    fn shares_decide(
+        &self,
+        record: &Conversation,
+        person: &PrincipalId,
+        r#use: SharedUse,
+        request: RequestShape<'_>,
+    ) -> Result<SharedDecision, ConversationError> {
         let mut ask = AccessAsk::person(r#use.action(), record, record.organization(), person);
         ask.request = request;
         match self.inner.access_policy.evaluate(&ask) {
-            AccessDecision::Allow { .. } => Ok(true),
+            AccessDecision::Allow { policies } => Ok(SharedDecision {
+                allowed: true,
+                policies,
+            }),
             AccessDecision::Deny(AccessDenial::Unavailable) => Err(ConversationError::Metadata),
-            AccessDecision::Deny(_) => Ok(false),
+            AccessDecision::Deny(AccessDenial::Forbidden { policies }) => Ok(SharedDecision {
+                allowed: false,
+                policies,
+            }),
+            AccessDecision::Deny(AccessDenial::NotPermitted) => Ok(SharedDecision {
+                allowed: false,
+                policies: Vec::new(),
+            }),
         }
     }
 
@@ -265,21 +304,53 @@ impl ConversationService {
         Ok(ConversationCaller::owner_of(&record, "share", "share")?.principal_id)
     }
 
-    /// Whether one tool call of `person`'s turn on `id` may start now, asked
-    /// under the registry and the share guard. The guard is let go when the
-    /// answer returns: what it admits is the call the agent asked about,
-    /// which starts as the answer reaches it.
+    /// Whether the tool call `call` in `person`'s turn on `id` may
+    /// start now, asked under the registry and the share guard. The decision,
+    /// with the policies that decided it, is committed to the Drive tool
+    /// audit before it is answered; one that cannot be recorded is an error,
+    /// so the call is refused. The guard is let go when the answer returns:
+    /// what it admits is the call the agent asked about, which starts as the
+    /// answer reaches it.
     pub(super) async fn shared_call(
         &self,
         id: &ConversationId,
         person: &str,
+        call: SharedToolCall<'_>,
     ) -> Result<bool, ConversationError> {
+        let audit = self
+            .inner
+            .drive
+            .get()
+            .map(|drive| Arc::clone(&drive.audit))
+            .ok_or(ConversationError::Audit)?;
         let _steady = self.shared_steady().await?;
         let record = load_conversation(self.inner.metadata.as_ref(), id)
             .await?
             .ok_or(ConversationError::NotFound)?;
-        let person = PrincipalId::new(person).map_err(|_| ConversationError::InvalidInput)?;
-        self.shares_allow(&record, &person, SharedUse::Drive, RequestShape::default())
+        let principal = PrincipalId::new(person).map_err(|_| ConversationError::InvalidInput)?;
+        let decided = self.shares_decide(
+            &record,
+            &principal,
+            SharedUse::Drive,
+            RequestShape::default(),
+        )?;
+        audit
+            .record(DriveToolAuditRecord {
+                conversation_id: id.clone(),
+                turn: call.turn.map(str::to_owned),
+                call: call.call.to_owned(),
+                initiator_principal_id: person.to_owned(),
+                initiator_surface_id: "share".to_owned(),
+                authority: DriveAuthority::Share,
+                tool: call.tool.to_owned(),
+                allowed: decided.allowed,
+                rules: decided.policies,
+                reason: (!decided.allowed).then(|| {
+                    "nothing shared with this person lets them use this conversation".to_owned()
+                }),
+            })
+            .await?;
+        Ok(decided.allowed)
     }
 
     /// The hold a command's effect runs under when a share admitted its
@@ -698,12 +769,26 @@ impl ServiceSharedCalls {
 }
 
 impl crate::application::drive_tools::SharedCalls for ServiceSharedCalls {
-    fn allowed(&self, conversation: &str, person: &str) -> Result<bool, ()> {
+    fn allowed(
+        &self,
+        conversation: &str,
+        person: &str,
+        call: &str,
+        tool: &str,
+    ) -> Result<bool, ()> {
         let inner = self.service.upgrade().ok_or(())?;
         let service = ConversationService { inner };
         let id = ConversationId::new(conversation).map_err(|_| ())?;
         self.runtime
-            .block_on(service.shared_call(&id, person))
+            .block_on(service.shared_call(
+                &id,
+                person,
+                SharedToolCall {
+                    turn: None,
+                    call,
+                    tool,
+                },
+            ))
             .map_err(|_| ())
     }
 }

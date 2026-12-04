@@ -374,7 +374,18 @@ impl ConversationService {
         // A shared person's turn calls a tool only while a share still lets
         // them use the chat, asked as each of the agent's own calls is.
         let share_holds = match &shared {
-            Some(person) => self.shared_call(&source, person.as_str()).await?,
+            Some(person) => {
+                self.shared_call(
+                    &source,
+                    person.as_str(),
+                    super::shared_use::SharedToolCall {
+                        turn: Some(execution.as_str()),
+                        call: &call,
+                        tool: &tool,
+                    },
+                )
+                .await?
+            }
             None => true,
         };
         // The snapshot fixes provenance; current metadata fixes resource

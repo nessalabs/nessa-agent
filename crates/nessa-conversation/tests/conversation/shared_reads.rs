@@ -1,5 +1,6 @@
 //! A chat shared with a person (phase 8A): they read it as a follower, so
 //! the read never opens its agent, and every command stays the owner's.
+use super::shared_use::SharedToolCall;
 use super::*;
 use crate::application::{
     ConversationFuture, ReceivedCursor, RequestedConversation, ResourceShare, ResourceShareChange,
@@ -545,4 +546,125 @@ fn following_the_registry_never_holds_the_runtime_open() {
         "the runtime waited on the registry's change notice"
     );
     assert_eq!(registry.0.lock().unwrap().len(), 1);
+}
+
+/// Keeps each Drive tool decision it is handed, or refuses every one.
+#[derive(Default)]
+struct KeptDecisions {
+    kept: std::sync::Mutex<Vec<crate::application::DriveToolAuditRecord>>,
+    refuse: std::sync::atomic::AtomicBool,
+}
+
+impl crate::application::DriveToolAudit for KeptDecisions {
+    fn record(
+        &self,
+        record: crate::application::DriveToolAuditRecord,
+    ) -> ConversationFuture<'_, ()> {
+        let refused = self.refuse.load(Ordering::SeqCst);
+        if !refused {
+            self.kept.lock().unwrap().push(record);
+        }
+        Box::pin(async move {
+            if refused {
+                Err(ConversationError::Audit)
+            } else {
+                Ok(())
+            }
+        })
+    }
+}
+
+struct NoGrants;
+
+impl crate::application::ShareGrants for NoGrants {
+    fn held_grant<'a>(
+        &'a self,
+        _: &'a ConversationId,
+        _: &'a str,
+    ) -> ConversationFuture<'a, Option<crate::application::HeldGrant>> {
+        Box::pin(async { Err(ConversationError::Unavailable) })
+    }
+    fn change(
+        &self,
+        _: crate::application::ShareGrantChange,
+    ) -> ConversationFuture<'_, crate::application::ShareGrantReceipt> {
+        Box::pin(async { Err(ConversationError::Unavailable) })
+    }
+    fn grants<'a>(
+        &'a self,
+        _: &'a ConversationId,
+    ) -> ConversationFuture<'a, crate::application::ShareGrantList> {
+        Box::pin(async { Err(ConversationError::Unavailable) })
+    }
+    fn policy_at<'a>(
+        &'a self,
+        _: &'a ConversationId,
+        _: &'a str,
+        _: u64,
+    ) -> ConversationFuture<'a, Option<crate::domain::ToolPolicy>> {
+        Box::pin(async { Err(ConversationError::Unavailable) })
+    }
+    fn hold_revision<'a>(
+        &'a self,
+        _: &'a ConversationId,
+        _: &'a str,
+        _: u64,
+    ) -> ConversationFuture<'a, crate::application::RevisionHold> {
+        Box::pin(async { Err(ConversationError::Unavailable) })
+    }
+}
+
+/// Each tool call of a shared turn is decided by Cedar and committed to the
+/// Drive tool audit, with the share as its authority and the policies that
+/// decided it, before it is answered. A decision that cannot be recorded
+/// refuses the call.
+#[tokio::test]
+async fn a_shared_calls_decision_is_recorded_with_its_policies_before_it_answers() {
+    let rows = Arc::new(KaiShare(std::sync::Mutex::new(Some(ShareRole::Use))));
+    let policy = CedarConversationAccessPolicy::new()
+        .unwrap()
+        .with_groups(Arc::new(Members))
+        .with_shares(rows.clone())
+        .with_billings(Arc::new(OnApiKey));
+    let (service, _) = fixture_with_policy(Arc::new(policy));
+    let audit = Arc::new(KeptDecisions::default());
+    service.bind_drive_tools(crate::application::DriveTools {
+        grants: Arc::new(NoGrants),
+        evaluator: Arc::new(crate::infrastructure::CedarToolPolicyEvaluator::new().unwrap()),
+        audit: audit.clone(),
+    });
+    let id = ConversationId::new(&uuid::Uuid::from_u128(87).to_string()).unwrap();
+    service
+        .create(
+            id.clone(),
+            as_person("person", "create"),
+            RequestedConversation::default(),
+        )
+        .await
+        .unwrap();
+    let call = |name| SharedToolCall {
+        turn: Some("turn-1"),
+        call: name,
+        tool: "Bash",
+    };
+
+    assert!(service.shared_call(&id, "kai", call("c1")).await.unwrap());
+    *rows.0.lock().unwrap() = Some(ShareRole::Comment);
+    assert!(!service.shared_call(&id, "kai", call("c2")).await.unwrap());
+    {
+        let kept = audit.kept.lock().unwrap();
+        assert_eq!(kept.len(), 2);
+        assert!(kept[0].allowed);
+        assert_eq!(kept[0].authority, crate::application::DriveAuthority::Share);
+        assert_eq!(kept[0].initiator_principal_id, "kai");
+        assert_eq!(kept[0].turn.as_deref(), Some("turn-1"));
+        assert_eq!(kept[0].rules, vec!["share.drive".to_owned()]);
+        assert!(!kept[1].allowed);
+        assert!(kept[1].reason.is_some());
+    }
+
+    *rows.0.lock().unwrap() = Some(ShareRole::Use);
+    audit.refuse.store(true, Ordering::SeqCst);
+    assert!(service.shared_call(&id, "kai", call("c3")).await.is_err());
+    service.shutdown().await.unwrap();
 }

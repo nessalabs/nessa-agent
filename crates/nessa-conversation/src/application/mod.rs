@@ -272,7 +272,7 @@ pub use placement::{ConversationPlaces, PlacementError};
 // For the paired environment adapter, which lives with the Unix-only SSH one.
 pub use agent_switches::{ConversationAgentSwitch, ConversationAgentSwitchState};
 pub use drive_tools::MAX_ADMITTED_POLICIES;
-pub use drive_tools::{DriveToolAudit, DriveToolAuditRecord, DriveTools};
+pub use drive_tools::{DriveAuthority, DriveToolAudit, DriveToolAuditRecord, DriveTools};
 pub use model_changes::{
     ConversationModelApplication, ConversationModelRequest, ConversationModelRequestState,
     ConversationModelSelection,
