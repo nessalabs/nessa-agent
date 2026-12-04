@@ -613,6 +613,7 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
   let gap = false
   let indexAnswered = false
   let listWhole = false
+  let heldWhole = false
   const resync = () => {
     gap = false
     emit({ kind: "resync" })
@@ -1076,6 +1077,7 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
       if (result.complete) {
         list.applied = true
         listWhole = true
+        heldWhole = true
         if (gap) resync()
         settle(list, { value: undefined })
       } else if (!indexAnswered) {
@@ -1126,7 +1128,9 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
           .list(
             {
               list: (result) => listed(result),
-              firstRows: (result) => listed(result),
+              firstRows: (result) => {
+                if (!heldWhole) listed(result)
+              },
               ended: (end) => {
                 if (current()) listEnded(end)
               },

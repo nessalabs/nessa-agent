@@ -250,6 +250,32 @@ describe("the index and the list subscription", () => {
     expect(answered?.sort()).toEqual(["c1", "c2"])
   })
 
+  it("L15: a list opened again after a whole list keeps it until its replay is whole", async () => {
+    const { gateway, source, updates, follow } = started()
+    for (const id of ["c1", "c2", "c3"])
+      gateway.rows.set(id, row(id, { updatedAtMs: 10_000 - Number(id.slice(1)) }))
+    gateway.firstListParts = 1
+    follow()
+    await source.index()
+    await flush()
+    gateway.rows.delete("c3")
+    gateway.rows.set("c9", row("c9", { updatedAtMs: 20_000 }))
+    const rest = deferred<void>()
+    gateway.firstListRest = rest.promise
+    updates.length = 0
+    gateway.end("list", { reason: "lagging" })
+    await flush()
+    expect(gateway.count("subscribeList")).toBe(2)
+    expect(updates).toEqual([])
+    rest.resolve()
+    await flush()
+    expect((await source.index()).sessions.map((session) => session.id).sort()).toEqual([
+      "c1",
+      "c2",
+      "c9",
+    ])
+  })
+
   it("L15: rows in many channels read the channels once on load", async () => {
     const { gateway, source, updates, follow } = started()
     follow()
