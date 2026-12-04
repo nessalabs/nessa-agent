@@ -720,7 +720,7 @@ impl LocalCredentialStore {
         request: IssueCredentialRequest,
         path: IssuePath,
     ) -> Result<IssueCredentialOutcome, LocalStoreError> {
-        self.commit_issue(request, path, IssueAdmission::Plain)
+        self.commit_issue(request, path, IssueAdmission::Plain, self.slot()?)
     }
 
     /// Provisioning rotates; the other issuing paths only add. Cedar is the
@@ -730,6 +730,7 @@ impl LocalCredentialStore {
         mut request: IssueCredentialRequest,
         path: IssuePath,
         admission: IssueAdmission<'_>,
+        mut slot: RegistrySlot<'_>,
     ) -> Result<IssueCredentialOutcome, LocalStoreError> {
         let (app, window) = match admission {
             IssueAdmission::Plain => (None, None),
@@ -743,7 +744,6 @@ impl LocalCredentialStore {
         }
         let provisioning = path == IssuePath::SurfaceProvision;
         let fingerprint = issue_fingerprint(&request, app.as_ref().map(|app| &app.scope))?;
-        let mut slot = self.slot()?;
         let current = slot.as_ref().ok_or(LocalStoreError::NotInitialized)?;
         if let Some(window) = &window {
             let now = window.clock.unix_seconds();
@@ -1215,6 +1215,15 @@ impl LocalCredentialStore {
         self.revoke_in_slot(request, &mut slot)
     }
 
+    /// The registry for an async writer: it waits for the admission write
+    /// fence, as a revoke and a group change do, so a reader holding the
+    /// registry steady (an access hold, a share check) delays the write
+    /// instead of failing it.
+    async fn waited_slot(&self) -> Result<RegistrySlot<'_>, LocalStoreError> {
+        let fence = Arc::clone(&self.admission).write_owned().await;
+        self.fenced_slot(fence)
+    }
+
     /// The registry for a writer that already holds the admission write fence.
     fn fenced_slot(
         &self,
@@ -1534,7 +1543,15 @@ impl CredentialAdmin for LocalCredentialStore {
         &'a self,
         request: IssueCredentialRequest,
     ) -> PortFuture<'a, IssueCredentialOutcome, CredentialAdminError> {
-        Box::pin(async move { self.issue_sync(request).map_err(CredentialAdminError::from) })
+        Box::pin(async move {
+            let path = match request.purpose {
+                CredentialIssuePurpose::Product => IssuePath::ProductIssue,
+                CredentialIssuePurpose::Webhook => IssuePath::WebhookIssue,
+            };
+            let slot = self.waited_slot().await?;
+            self.commit_issue(request, path, IssueAdmission::Plain, slot)
+                .map_err(CredentialAdminError::from)
+        })
     }
     fn list<'a>(
         &'a self,
@@ -2647,6 +2664,32 @@ mod tests {
                 .revoked_at(),
             Some(120)
         );
+    }
+
+    /// A held registry delays an issue through the admin port instead of
+    /// refusing it: a share check or an access hold in flight never turns a
+    /// person's credential issue into `Unavailable`.
+    #[test]
+    fn a_held_registry_delays_an_issue_instead_of_refusing_it() {
+        let root = tempfile::tempdir().unwrap();
+        let store = open_store(root.path().join("auth/credentials.v1.json")).unwrap();
+        store.bootstrap(bootstrap()).unwrap();
+        let steady = ready(crate::application::ports::RegistryFence::steady(&store)).unwrap();
+        let request = member_issue("issue-held", "member-held");
+        assert!(matches!(
+            store.issue_sync(request.clone()),
+            Err(LocalStoreError::Locked)
+        ));
+        let mut issue = CredentialAdmin::issue(&store, request);
+        assert!(matches!(
+            issue.as_mut().poll(&mut Context::from_waker(Waker::noop())),
+            Poll::Pending
+        ));
+        drop(steady);
+        assert!(matches!(
+            issue.as_mut().poll(&mut Context::from_waker(Waker::noop())),
+            Poll::Ready(Ok(IssueCredentialOutcome::Issued { .. }))
+        ));
     }
 
     #[test]
