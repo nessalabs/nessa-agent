@@ -2,7 +2,6 @@ use crate::application::{Job, Scheduler};
 use std::sync::Mutex;
 use tokio::task::JoinSet;
 
-/// The in-process [`Scheduler`]: tokio tasks that all stop when the term ends.
 pub struct TermTasks {
     tasks: Mutex<Option<JoinSet<()>>>,
 }
@@ -14,7 +13,6 @@ impl TermTasks {
         }
     }
 
-    /// Stop every job, and refuse new ones from now on.
     pub fn end(&self) {
         let tasks = self
             .tasks
@@ -24,7 +22,6 @@ impl TermTasks {
         drop(tasks);
     }
 
-    /// Jobs still running.
     pub fn running(&self) -> usize {
         let mut tasks = self
             .tasks

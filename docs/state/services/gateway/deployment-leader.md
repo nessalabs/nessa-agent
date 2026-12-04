@@ -222,3 +222,29 @@ keep a paused leader's writes out.
 A term this process drops itself, because it is shutting down for another
 reason, ends as `LeadershipEnd::Released`: nobody deposed it, so the watcher
 leaves the process's own exit status alone instead of reporting status 75.
+
+### The lease port's rules
+
+`DeploymentLease` (`crates/nessa-deployment/src/application/lease.rs`) is the
+lease one process holds to lead a deployment. The store keeps the holder, the
+epoch and a deadline it measures itself; the core never compares clock
+readings with the store, it asks and the store answers "still yours at epoch
+N" or not. How the deadline is kept (a row update, a held session, a lock) is
+the adapter's business. Every adapter keeps these rules, checked by
+`lease_contract` in the crate's `contract-tests` feature:
+
+- `join` hands out the slot's next incarnation, so two starts of one slot
+  never share one.
+- Each epoch is granted to one replica only, and epochs only go up.
+- `acquire` succeeds only when no deadline is running, and bumps the epoch, so
+  a restarted replica leads only at a new epoch. A grant promises the term for
+  at least `ttl` from the moment the request was sent.
+- `keep_alive` and `release` act only for the grant's own epoch and replica.
+  `Held::Lost` is final for that grant; an unreachable store is an error, an
+  unknown answer, not a loss. Releasing a grant no longer held does nothing.
+
+`Scheduler` runs the leader's boot sweeps and loops (retries, scheduled
+messages, parking, auto picks). Only a leader schedules, and every job ends
+with its term, so no loop outlives the epoch it decided under; a job handed in
+after the term ended never runs. In a process the adapter is a set of tasks
+(`TermTasks`); a serverless adapter would use alarms.

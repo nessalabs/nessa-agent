@@ -51,8 +51,6 @@ async fn a_leader_that_cannot_reach_the_store_ends_before_its_deadline() {
         "ended after {waited:?}, the store's deadline is {TTL:?}"
     );
 
-    // The successor takes it only once the store's own deadline passed, at a
-    // higher epoch.
     lease.set_unavailable(false);
     let b = Leadership::join(lease.clone(), &slot("b"), Duration::from_secs(1))
         .await
@@ -64,8 +62,6 @@ async fn a_leader_that_cannot_reach_the_store_ends_before_its_deadline() {
 
 #[tokio::test(start_paused = true)]
 async fn a_paused_leader_learns_it_lost_on_its_next_keep_alive() {
-    // A stand-in for a zombie: a grant whose keeper never ran while a
-    // successor took the lease.
     let lease = Arc::new(MemoryLease::new(TTL));
     let zombie = lease.join(&slot("a")).await.unwrap();
     let old = lease.acquire(&zombie).await.unwrap().unwrap();

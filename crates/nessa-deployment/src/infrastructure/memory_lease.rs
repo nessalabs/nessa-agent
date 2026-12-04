@@ -1,4 +1,3 @@
-//! A lease kept in memory, for tests and for the contract suite's reference.
 use crate::application::{DeploymentLease, Held, LeaseError, LeaseGrant};
 use crate::{Epoch, Incarnation, ReplicaId, SlotId};
 use async_trait::async_trait;
@@ -27,12 +26,10 @@ impl MemoryLease {
         }
     }
 
-    /// Make every call fail as if the store could not be reached.
     pub fn set_unavailable(&self, unavailable: bool) {
         self.state().unavailable = unavailable;
     }
 
-    /// The highest epoch granted so far.
     pub fn epoch(&self) -> u64 {
         self.state().epoch
     }
