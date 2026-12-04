@@ -433,6 +433,19 @@ export function sessionRead(
 }
 
 /**
+ * A comment the composer held went through: its text leaves the field only
+ * when the field still holds the revision that was sent, so what the person
+ * typed while it was on its way stays.
+ */
+export function composerDraftKept(
+  state: WorkspaceState,
+  { sessionId, revision }: { sessionId: string; revision: number },
+): WorkspaceState {
+  if (entry(state.composerText, sessionId)?.revision !== revision) return state
+  return { ...state, composerText: without(state.composerText, sessionId) }
+}
+
+/**
  * What is typed in a session's composer and not sent — by the person, or an
  * agent writing it for them. The window's own, kept beside the session so it
  * outlives a change of layout or a pane showing something else; empty, it

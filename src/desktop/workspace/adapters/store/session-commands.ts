@@ -52,6 +52,7 @@ import {
   modelForNextTurn,
   onScreen,
   sessionOf,
+  type ComposerDraft,
   type ComposerSelection,
   type WorkspaceState,
 } from "../../application/workspace-state"
@@ -619,21 +620,24 @@ export function stopTurn({
 /**
  * Leaves a note in a chat shared with the person to comment on: its owner
  * sees it and its agent is never handed it. The note clears from the field
- * once the gateway keeps it; a refusal leaves the text to send again.
+ * once the gateway keeps it, unless the person typed on meanwhile; a
+ * refusal leaves the text to send again.
  */
 export function commentOn({
   sessionId,
-  text,
+  draft,
 }: {
   sessionId: string
-  text: string
+  draft: ComposerDraft | undefined
 }): WorkspaceCommand<Promise<ChangeOutcome>> {
   return async (dispatch, _getState, { workspace }) => {
-    const note = text.trim()
-    if (!note || !workspace.comment) return "not-asked"
+    const note = draft?.text.trim()
+    if (!draft || !note || !workspace.comment) return "not-asked"
     try {
       await workspace.comment(sessionId, note)
-      dispatch(workspaceActions.setComposerText({ sessionId, text: "" }))
+      dispatch(
+        workspaceActions.composerDraftKept({ sessionId, revision: draft.revision }),
+      )
       return "sent"
     } catch (error) {
       const reason = failureReason(error)

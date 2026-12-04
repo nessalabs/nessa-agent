@@ -6,13 +6,13 @@ import { LOCAL_GATEWAY_ID } from "../../workspace/model/gateway-id"
 import { lostAccess } from "../adapters/shares-gateway"
 import { subjectName, type Share } from "../model/shares"
 import { AccessEnded, useSharedViewer } from "./shared-access"
-import { useReceivedShares, useShareCandidates } from "./shares-context"
+import { useShareCandidates } from "./shares-context"
 
 /**
  * An issue someone shared with the person, opened in the one issue view on
  * its owner's board (`sharedBoard`), at the access the newest share gives.
- * A refusal reads the shares again; every new read of them reads the issue
- * again, since this board has no feed of its own.
+ * A refusal reads the shares again; the issue is read again only when the
+ * share reaching it changes, since this board has no feed of its own.
  */
 export function SharedIssue({
   issueId,
@@ -25,7 +25,6 @@ export function SharedIssue({
 }) {
   const work = { kind: "issue", id: issueId } as const
   const { share, viewer, ended, refuse } = useSharedViewer(work, opened)
-  const { read: received } = useReceivedShares()
   const candidates = useShareCandidates()
   const known = candidates.kind === "read" ? candidates.value : undefined
   const issues = useIssues()
@@ -38,13 +37,13 @@ export function SharedIssue({
     [refuse],
   )
   useFollowProject(board, refused)
-  const sharesRead = received.kind === "read" ? received.value : undefined
-  const sharesSeen = useRef(sharesRead)
+  const grant = share ? `${share.revision} ${viewer}` : undefined
+  const grantSeen = useRef(grant)
   useEffect(() => {
-    if (sharesRead === sharesSeen.current) return
-    sharesSeen.current = sharesRead
+    if (grant === grantSeen.current) return
+    grantSeen.current = grant
     if (board) issues.refresh(board)
-  }, [sharesRead, board, issues])
+  }, [grant, board, issues])
   if (ended)
     return (
       <AccessEnded title={share?.title} endsAtMs={share?.endsAtMs} onClose={onClose} />

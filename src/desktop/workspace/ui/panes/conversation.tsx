@@ -320,7 +320,7 @@ function GuestFoot({
           setRefused(false)
           if (given.send) send({ draft, imageIds: [] })
           else
-            void dispatch(commentOn({ sessionId, text })).then((outcome) =>
+            void dispatch(commentOn({ sessionId, draft })).then((outcome) =>
               setRefused(outcome !== "sent"),
             )
         }}
