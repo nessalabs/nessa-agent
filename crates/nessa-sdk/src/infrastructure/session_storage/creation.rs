@@ -16,8 +16,8 @@ use crate::application::agent_execution::{
 };
 use crate::domain::agent_execution::{executions::ExecutionId, sessions::SessionId};
 use event_stream::{
-    Cursor, EventId, EventReader, EventSink, NewEvent, PageLimits, Payload, SchemaId, SchemaRef,
-    StreamId, StreamKey,
+    Cursor, EventId, EventReader, EventSink, LifecycleAction, LifecycleOperationId,
+    LifecycleRequest, NewEvent, PageLimits, Payload, SchemaId, SchemaRef, StreamId, StreamKey,
 };
 use sha2::{Digest, Sha256};
 use std::{collections::HashMap, sync::Arc};
@@ -45,15 +45,23 @@ enum Held {
     Creation(CreationReceipt),
     Mutation(MutationReceipt),
 }
+enum Slot {
+    Missing,
+    Empty(StreamKey),
+    Written(StreamKey),
+}
+
 struct ControlInner {
     _reservation: Reservation,
     runtime: RecordRuntime,
     id: StreamId,
-    /// Made at the request's first save, not when the lease opens: the store's
-    /// catalog lists streams in the order they were made, and that order is
-    /// the order requests were first admitted in (an open alone admits
-    /// nothing). Guarded with `receipts`, which every save holds.
-    stream: Mutex<Option<StreamKey>>,
+    /// The request's stream. Commands are listed in catalog order, which is
+    /// the order stream lifetimes began, so a lifetime begins only at the
+    /// request's first save and under `admissions` together with that save's
+    /// commit: catalog order is then first-commit order. An open alone admits
+    /// nothing. Guarded with `receipts`, which every save holds.
+    stream: Mutex<Slot>,
+    admissions: Arc<Mutex<()>>,
     principal: String,
     request: String,
     receipts: Mutex<HashMap<String, Held>>,
@@ -122,6 +130,7 @@ impl CreationStorage for RecordStorage {
             let request = actor.request_id().to_owned();
             let id = control_stream_id(&principal, &request);
             let reservation = Reservation::acquire(self.owner.clone(), &id)?;
+            let admissions = self.admissions.clone();
             let runtime = self.runtime().await?.clone();
             tokio::spawn(async move {
                 let id = StreamId::new(&id).map_err(|_| corrupt("invalid control stream ID"))?;
@@ -135,12 +144,28 @@ impl CreationStorage for RecordStorage {
                     }
                     None => HashMap::new(),
                 };
+                let slot = match stream {
+                    None => Slot::Missing,
+                    Some(stream)
+                        if runtime
+                            .bounds(&stream)
+                            .await
+                            .map_err(store_error)?
+                            .tail
+                            .offset
+                            == 0 =>
+                    {
+                        Slot::Empty(stream)
+                    }
+                    Some(stream) => Slot::Written(stream),
+                };
                 Ok(Some(Arc::new(Control {
                     inner: Arc::new(ControlInner {
                         _reservation: reservation,
                         runtime,
                         id,
-                        stream: Mutex::new(stream),
+                        stream: Mutex::new(slot),
+                        admissions,
                         principal,
                         request,
                         receipts: Mutex::new(receipts),
@@ -217,18 +242,62 @@ fn collect_commands<T>(
 
 impl ControlInner {
     /// The request's stream, made now if this is its first save.
-    async fn stream(&self) -> Result<StreamKey, StorageError> {
-        let mut stream = self.stream.lock().await;
-        if let Some(stream) = stream.as_ref() {
-            return Ok(stream.clone());
+    async fn append(&self, event: NewEvent) -> Result<(), StorageError> {
+        let mut slot = self.stream.lock().await;
+        if let Slot::Written(stream) = &*slot {
+            self.runtime
+                .append(stream, event)
+                .await
+                .map_err(store_error)?;
+            return Ok(());
         }
-        let made = self
-            .runtime
-            .create_stream(&self.id)
+        let _admitting = self.admissions.lock().await;
+        let stale = match std::mem::replace(&mut *slot, Slot::Missing) {
+            Slot::Missing => self
+                .runtime
+                .find_stream(&self.id)
+                .await
+                .map_err(store_error)?,
+            Slot::Empty(stream) | Slot::Written(stream) => Some(stream),
+        };
+        // A lifetime left empty by an earlier first save that failed began
+        // before requests admitted since; a fresh one begins now.
+        let fresh = match stale {
+            None => self
+                .runtime
+                .create_stream(&self.id)
+                .await
+                .map_err(store_error)?,
+            Some(stale) => self.restart(stale).await?,
+        };
+        match self.runtime.append(&fresh, event).await {
+            Ok(_) => {
+                *slot = Slot::Written(fresh);
+                Ok(())
+            }
+            Err(error) => {
+                *slot = Slot::Empty(fresh);
+                Err(store_error(error))
+            }
+        }
+    }
+
+    async fn restart(&self, stale: StreamKey) -> Result<StreamKey, StorageError> {
+        let mut digest = Sha256::new();
+        digest.update(stale.id.as_str().as_bytes());
+        digest.update(stale.incarnation.0);
+        let operation = LifecycleOperationId::new(format!("nessa-admit-{:x}", digest.finalize()))
+            .map_err(|error| corrupt(&error.to_string()))?;
+        self.runtime
+            .change_lifecycle(LifecycleRequest {
+                operation_id: operation,
+                expected: stale,
+                action: LifecycleAction::Reset,
+            })
             .await
-            .map_err(store_error)?;
-        *stream = Some(made.clone());
-        Ok(made)
+            .map_err(store_error)?
+            .replacement
+            .ok_or_else(|| corrupt("a reset command stream has no new lifetime"))
     }
 
     /// A lease answers for the one request it was opened for.
@@ -269,12 +338,7 @@ impl CreationStorageLease for Control {
                 let event = encode(&receipt)?;
                 // Outstanding append keeps this same principal reservation even
                 // when its caller stops waiting. Event identity stays unchanged.
-                let stream = inner.stream().await?;
-                inner
-                    .runtime
-                    .append(&stream, event)
-                    .await
-                    .map_err(store_error)?;
+                inner.append(event).await?;
                 receipts.insert(
                     receipt.binding().actor().request_id().into(),
                     Held::Creation(receipt),
@@ -313,12 +377,7 @@ impl CreationStorageLease for Control {
                 let mut receipts = inner.receipts.lock().await;
                 check_mutation(&receipts, &receipt)?;
                 let event = encode_mutation(&receipt)?;
-                let stream = inner.stream().await?;
-                inner
-                    .runtime
-                    .append(&stream, event)
-                    .await
-                    .map_err(store_error)?;
+                inner.append(event).await?;
                 receipts.insert(
                     receipt.binding().actor().request_id().into(),
                     Held::Mutation(receipt),

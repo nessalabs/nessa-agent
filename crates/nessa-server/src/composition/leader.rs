@@ -79,14 +79,22 @@ pub(crate) async fn lead(config: &Environment) -> Result<Leader, RunError> {
 
 async fn lead_locally(namespace: Option<&Path>) -> Result<Leader, RunError> {
     let lease: Arc<dyn DeploymentLease> = match namespace {
-        Some(namespace) => Arc::new(
-            LocalLease::acquire(namespace, MissingNamespace::Create).map_err(
-                |error| match error {
-                    NamespaceLockError::InUse(lock) => RunError::NamespaceInUse(lock),
-                    other => RunError::Serve(std::io::Error::other(other.to_string())),
-                },
-            )?,
-        ),
+        Some(namespace) => {
+            let lease =
+                LocalLease::acquire(namespace, MissingNamespace::Create).map_err(|error| {
+                    match error {
+                        NamespaceLockError::InUse(lock) => RunError::NamespaceInUse(lock),
+                        other => RunError::Serve(std::io::Error::other(other.to_string())),
+                    }
+                })?;
+            // A restored record image keeps the epoch it was taken at; this
+            // term must start above it, or the store refuses to open.
+            let fence = RecordStorage::stored_fence(&local_records(namespace))
+                .await
+                .map_err(|error| RunError::Runtime(error.to_string()))?;
+            lease.raise_floor(fence).map_err(RunError::Serve)?;
+            Arc::new(lease)
+        }
         // No data root: an isolated process, the only one there can be.
         None => Arc::new(MemoryLease::new(Duration::from_secs(3600))),
     };
@@ -100,6 +108,12 @@ async fn lead_locally(namespace: Option<&Path>) -> Result<Leader, RunError> {
         .map_err(|error| RunError::Runtime(error.to_string()))?
         .ok_or_else(|| RunError::Runtime("the local lease was not free".into()))?;
     Ok(Leader::new(term, Records::Local))
+}
+
+/// Where a gateway on one machine keeps its records: the same place the
+/// conversation composition opens them.
+pub(crate) fn local_records(namespace: &Path) -> std::path::PathBuf {
+    super::local_auth::conversation_root(namespace).join("sessions")
 }
 
 impl Leader {
@@ -159,5 +173,30 @@ impl Leader {
             }
             std::process::exit(TERM_ENDED_EXIT);
         });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use nessa_sdk::application::agent_execution::sessions::SessionStorage;
+
+    #[tokio::test]
+    async fn a_restored_record_image_from_a_later_epoch_still_opens() {
+        let directory = tempfile::tempdir().unwrap();
+        let namespace = directory.path().join("namespace");
+        nessa_local_storage::create_directory(&namespace).unwrap();
+        let restored = RecordStorage::new(local_records(&namespace))
+            .unwrap()
+            .fenced(5);
+        restored.initialize().await.unwrap();
+        restored.shutdown().await.unwrap();
+        drop(restored);
+
+        let leader = lead_locally(Some(&namespace)).await.unwrap();
+        assert_eq!(leader.epoch().get(), 6);
+        let records = leader.record_storage(local_records(&namespace)).unwrap();
+        records.initialize().await.unwrap();
+        records.shutdown().await.unwrap();
     }
 }

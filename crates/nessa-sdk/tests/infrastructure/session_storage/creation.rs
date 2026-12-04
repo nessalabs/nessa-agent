@@ -917,3 +917,48 @@ fn a_pre_attempt_refusal_cannot_replace_attempted_evidence() {
         refused
     );
 }
+
+#[tokio::test]
+async fn a_request_whose_first_save_failed_is_admitted_at_its_retry() {
+    let directory = tempfile::tempdir().unwrap();
+    let storage = RecordStorage::new(directory.path().join("records")).unwrap();
+    // What a first save that made its stream and then failed to append leaves.
+    let runtime = storage.runtime().await.unwrap();
+    runtime
+        .create_stream(&StreamId::new(control_stream_id("person", "stop")).unwrap())
+        .await
+        .unwrap();
+    let stop_lease = storage
+        .open_creation("person".into(), "stop".into(), true)
+        .await
+        .unwrap()
+        .unwrap();
+    let later_lease = storage
+        .open_creation("person".into(), "later".into(), true)
+        .await
+        .unwrap()
+        .unwrap();
+    let mutation = |request: &str, turn: &str, seed: u8| {
+        MutationReceipt::accepted(
+            MutationBinding::new(
+                ActionContext::new("person", "panel", request).unwrap(),
+                MutationOperation::Stop,
+                SessionId::new("target").unwrap(),
+                turn,
+                [seed; 32],
+            )
+            .unwrap(),
+        )
+    };
+    let later = mutation("later", "later-turn", 4);
+    let stop = mutation("stop", "turn", 3);
+    later_lease.save_mutation(later.clone()).await.unwrap();
+    stop_lease.save_mutation(stop.clone()).await.unwrap();
+    assert_eq!(
+        storage.mutations("person".into()).await.unwrap(),
+        [later, stop],
+        "the retried request was admitted after the one admitted while it failed"
+    );
+    drop((stop_lease, later_lease));
+    storage.shutdown().await.unwrap();
+}

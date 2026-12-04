@@ -1637,7 +1637,7 @@ async fn conversations(
     }
     let storage = Arc::new(
         leader
-            .record_storage(root.join("sessions"))
+            .record_storage(super::leader::local_records(namespace))
             .map_err(|error| RunError::Agent(error.to_string()))?,
     );
     storage

@@ -98,6 +98,17 @@ impl LocalLease {
         self.lock.path()
     }
 
+    /// Make the next grant come after `fence`, the epoch a store on this
+    /// machine already holds (a restored record image keeps the epoch of the
+    /// gateway it came from). The counter is the one place the local epoch is
+    /// kept, so it is moved, durably, before any grant is made from it.
+    pub fn raise_floor(&self, fence: u64) -> std::io::Result<()> {
+        if self.stored_epoch()? < fence {
+            self.store_epoch(fence)?;
+        }
+        Ok(())
+    }
+
     fn stored_epoch(&self) -> std::io::Result<u64> {
         match std::fs::read_to_string(&self.epoch_file) {
             Ok(text) => text.trim().parse().map_err(|_| {

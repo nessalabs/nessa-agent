@@ -59,12 +59,17 @@ pub struct RecordStorage {
     pub(super) owner: Arc<StorageOwner>,
     changes: RecordChanges,
     pub(super) committed_views: Arc<Mutex<HashMap<Scope, Arc<CachedCommittedRead>>>>,
+    /// Held while a command stream's lifetime begins and its first record
+    /// commits, so the catalog lists command streams in admission order.
+    pub(super) admissions: Arc<tokio::sync::Mutex<()>>,
     pub(super) terminal_cache: Arc<TerminalCache>,
     #[cfg(test)]
     lose_reset_reply: Arc<AtomicBool>,
     #[cfg(test)]
     pub(super) committed_read_gate: Mutex<Option<CommittedReadGate>>,
 }
+
+const RECORDS_FILE: &str = "records.sqlite3";
 
 impl RecordStorage {
     /// Verifies the private records directory. Composition calls
@@ -74,13 +79,14 @@ impl RecordStorage {
         nessa_local_storage::create_directory(&root)
             .map_err(|error| StorageError::Io(error.to_string()))?;
         let location =
-            RecordLocation::Sqlite(Box::new(SqliteOptions::new(root.join("records.sqlite3"))));
+            RecordLocation::Sqlite(Box::new(SqliteOptions::new(root.join(RECORDS_FILE))));
         Ok(Self {
             root,
             location,
             saves: Arc::new(SaveCommits::new()),
             runtime: Arc::new(OnceCell::new()),
             owner: Arc::default(),
+            admissions: Arc::default(),
             changes: RecordChanges::default(),
             committed_views: Arc::new(Mutex::new(HashMap::new())),
             terminal_cache: Arc::default(),
@@ -102,6 +108,31 @@ impl RecordStorage {
         let mut storage = Self::new(root)?;
         storage.location = RecordLocation::Postgres(Box::new(options));
         Ok(storage)
+    }
+
+    /// The fence the record store under `root` on this machine already
+    /// holds, read without raising it or creating anything: a restored image
+    /// keeps the epoch of the gateway it was taken from, and a new term must
+    /// start above it. No store yet is fence 0.
+    pub async fn stored_fence(root: &std::path::Path) -> Result<u64, StorageError> {
+        let path = root.join(RECORDS_FILE);
+        if !path.exists() {
+            return Ok(0);
+        }
+        let mut probe = SqliteOptions::new(path);
+        probe.fence = event_stream::FenceEpoch::UNFENCED;
+        match <event_stream::infrastructure::SqliteStore as event_stream::EventStore>::open(probe)
+            .await
+        {
+            Ok(store) => {
+                event_stream::EventStore::close(&store)
+                    .await
+                    .map_err(store_error)?;
+                Ok(0)
+            }
+            Err(event_stream::Error::Deposed { fence }) => Ok(fence.0),
+            Err(error) => Err(store_error(error)),
+        }
     }
 
     /// Write under the leader's `epoch`. Opening the store raises its fence to

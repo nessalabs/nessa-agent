@@ -54,9 +54,10 @@ jobs:
         run: cargo test -p nessa-deployment -p nessa-postgres
       - name: Build the gateway
         run: cargo build -p nessa-server --bin nessa
-      # leaderZombie joins once the credential registry leaves the replicas'
-      # shared directory (P2-2's registry change): until then a paused leader
-      # keeps the registry's file lock and its successor cannot start.
+      # leaderZombie joins in P2-3, once the browser-session journal, the
+      # webhooks outbox and the pairing state leave the replicas' shared
+      # directory: until then a paused leader keeps their file locks and its
+      # successor cannot start.
       - name: Run the two-replica check
         run: node verification/desktop/scripts/two-replica.mjs --only leaderKill --rounds 3 --out "${{ runner.temp }}/two-replica.json"
         timeout-minutes: 10

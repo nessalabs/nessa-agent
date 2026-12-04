@@ -22,30 +22,32 @@ pub struct DeploymentSchemas {
 }
 
 impl DeploymentSchemas {
-    /// Schema names from the deployment id: lowercase, `-` as `_`, and a
-    /// digest suffix when the id is too long for a Postgres name.
+    /// Schema names from the deployment id: `d_`/`r_` then the id with `-`
+    /// as `_` when it fits a Postgres name, else `dh_`/`rh_` then 128 bits of
+    /// the id's digest and as much of the id as fits. A literal name's second
+    /// character is `_` and a shortened one's is `h`, so no short id can name
+    /// a long id's schema (deployment ids have no `_` of their own).
     pub fn for_deployment(id: &DeploymentId) -> Self {
         Self {
-            deployment: name("d_", id),
-            records: name("r_", id),
+            deployment: name('d', id),
+            records: name('r', id),
         }
     }
 }
 
 const MAX_NAME: usize = 63;
 
-fn name(prefix: &str, id: &DeploymentId) -> String {
+fn name(kind: char, id: &DeploymentId) -> String {
     let label = id.as_str().replace('-', "_");
-    if prefix.len() + label.len() <= MAX_NAME {
-        return format!("{prefix}{label}");
+    if 2 + label.len() <= MAX_NAME {
+        return format!("{kind}_{label}");
     }
-    let digest = Sha256::digest(id.as_str().as_bytes());
-    let suffix: String = digest[..4]
+    let digest: String = Sha256::digest(id.as_str().as_bytes())[..16]
         .iter()
         .map(|byte| format!("{byte:02x}"))
         .collect();
-    let keep = MAX_NAME - prefix.len() - 1 - suffix.len();
-    format!("{prefix}{}_{suffix}", &label[..keep])
+    let keep = MAX_NAME - 3 - digest.len() - 1;
+    format!("{kind}h_{digest}_{}", &label[..keep])
 }
 
 /// Make `component` present at its version in `schema`, or refuse.
@@ -144,6 +146,21 @@ mod tests {
             &DeploymentId::new(format!("{}b", "a".repeat(62))).unwrap(),
         );
         assert_ne!(a, b, "long ids that share a prefix keep apart");
+        // A long id and a short one never share a schema, whatever the
+        // short one spells: every long id's names begin with `dh_`/`rh_`,
+        // which no literal `d_`/`r_` name can.
+        let long = DeploymentSchemas::for_deployment(&DeploymentId::new("a".repeat(62)).unwrap());
+        for length in 1..=61 {
+            let short =
+                DeploymentSchemas::for_deployment(&DeploymentId::new("a".repeat(length)).unwrap());
+            assert!(short.deployment.starts_with("d_") && short.records.starts_with("r_"));
+            assert_ne!(short.deployment, long.deployment);
+        }
+        assert!(long.deployment.starts_with("dh_") && long.records.starts_with("rh_"));
+        let spelled = DeploymentSchemas::for_deployment(
+            &DeploymentId::new(format!("{}-{}", "a".repeat(52), &long.deployment[3..11])).unwrap(),
+        );
+        assert_ne!(spelled.deployment, long.deployment);
         assert_eq!(
             DeploymentSchemas::for_deployment(&DeploymentId::new("acme-eu").unwrap()).deployment,
             "d_acme_eu"
