@@ -1,21 +1,44 @@
-const closedMidWalk = /^find: .\/proc\/[0-9]+\/fd\/[0-9]+.: No such file or directory$/
+import { spawnSync } from "node:child_process"
+import { readdirSync, readlinkSync } from "node:fs"
+import { join } from "node:path"
+import { fileURLToPath, pathToFileURL } from "node:url"
 
-export const findFdTargets = (fds) => [
-  "find",
-  fds,
-  "-ignore_readdir_race",
-  "-mindepth",
-  "1",
-  "-printf",
-  "%l\n",
-]
+export function readFdTargets(fds) {
+  const targets = []
+  for (const fd of readdirSync(fds)) {
+    try {
+      targets.push(readlinkSync(join(fds, fd)))
+    } catch (error) {
+      if (error?.code !== "ENOENT") throw error
+    }
+  }
+  return targets
+}
 
-export function fdTargetsFrom(listed) {
-  const errors = listed.stderr.split("\n").filter(Boolean)
-  const raced =
-    listed.status === 1 &&
-    errors.length > 0 &&
-    errors.every((line) => closedMidWalk.test(line))
-  if (listed.status !== 0 && !raced) return { error: listed.stderr.trim() }
-  return { targets: listed.stdout.split("\n").filter(Boolean) }
+export function fdTargetsAnswer(fds) {
+  try {
+    return { targets: readFdTargets(fds) }
+  } catch (error) {
+    return { error: { code: error?.code ?? "unknown", message: String(error?.message) } }
+  }
+}
+
+export function fdTargetsAsRoot(fds) {
+  const listed = spawnSync(
+    "sudo",
+    ["-n", process.execPath, fileURLToPath(import.meta.url), fds],
+    { encoding: "utf8" },
+  )
+  try {
+    return JSON.parse(listed.stdout)
+  } catch {
+    return { error: { code: "sudo", message: listed.stderr.trim() } }
+  }
+}
+
+const invoked = process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href
+if (invoked) {
+  const answer = fdTargetsAnswer(process.argv[2])
+  process.stdout.write(JSON.stringify(answer))
+  process.exitCode = answer.error ? 1 : 0
 }
