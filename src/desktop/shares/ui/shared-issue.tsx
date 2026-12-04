@@ -40,6 +40,16 @@ export function SharedIssue({
     `${issueId} ${owner?.kind}:${owner?.id}`,
   )
   const refused = read.kind === "failed" && lostAccess(read.error) ? read.error : undefined
+  // Read again whenever what is shared is: on focus and every half minute.
+  // Not after a refusal: that read of the shares is the one deciding whether
+  // access ended, and reading the issue again would only ask it again.
+  const sharesRead = received.kind === "read" ? received.value : undefined
+  const [readWith] = useState(sharesRead)
+  useEffect(() => {
+    if (sharesRead && sharesRead !== readWith && refused === undefined) reread()
+    // Only a new read of the shares asks again, not a refusal settling.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sharesRead, readWith, reread])
   useEffect(() => {
     if (refused !== undefined) refuse()
   }, [refused, refuse])
@@ -58,9 +68,14 @@ export function SharedIssue({
   const ownerName = subjectName(owner, known)
   const access = share?.access
   const issue = read.kind === "read" ? read.value.issue : undefined
-  // Earlier pages hold only while the newest page they extended is shown.
+  // Earlier pages stay while the newest page is read again: they join it
+  // when its oldest entry is one they hold or follows straight on.
   const newest = read.kind === "read" ? read.value.entries : []
-  const joined = read.kind === "read" && earlier.page === read.value.entries
+  const joined =
+    read.kind === "read" &&
+    (earlier.page === read.value.entries ||
+      !read.value.moreEntries ||
+      newest.some((entry) => earlier.entries.some((held) => held.entryId === entry.entryId)))
   const held = joined ? earlier.entries : []
   const seen = new Set(newest.map((entry) => entry.entryId))
   const entries = [...held.filter((entry) => !seen.has(entry.entryId)), ...newest]
