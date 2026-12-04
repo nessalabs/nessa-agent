@@ -421,8 +421,8 @@ export const probes = [
     [
       "Leave the scroll where it was after a page or a measure",
       "PlaceHeld",
-      "t2 == IF pinned THEN Max ELSE Clamp(EdgePos(anchor) - anchor.off)",
-      "t2 == IF pinned THEN Max ELSE top",
+      "t2 == IF pinned /\\ ~held THEN Max ELSE Clamp(EdgePos(anchor) - anchor.off)",
+      "t2 == IF pinned /\\ ~held THEN Max ELSE top",
     ],
     [
       "Keep the anchor from before a settle instead of taking it again",
@@ -439,8 +439,20 @@ export const probes = [
     [
       "Hold the place even while following the end",
       "EndFollowed",
-      "t2 == IF pinned THEN Max ELSE",
+      "t2 == IF pinned /\\ ~held THEN Max ELSE",
       "t2 == IF FALSE THEN Max ELSE",
+    ],
+    [
+      "A held end keeps the screen still instead of holding the place",
+      "PlaceHeld",
+      "t2 == IF pinned /\\ ~held THEN Max ELSE",
+      "t2 == IF pinned THEN (IF held THEN top ELSE Max) ELSE",
+    ],
+    [
+      "A hold follows the end anyway",
+      "PlaceHeld",
+      "t2 == IF pinned /\\ ~held THEN Max ELSE",
+      "t2 == IF pinned THEN Max ELSE",
     ],
     [
       "Draw only what is on screen, dropping the focused item",

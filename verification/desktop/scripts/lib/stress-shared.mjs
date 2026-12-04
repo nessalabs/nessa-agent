@@ -207,6 +207,33 @@ export const MAIN_CHANNEL = "Conversations"
  * project of its own leaves the window where later steps expect it, or a
  * later step's session list shows that project instead.
  */
+/**
+ * Back to the focused chat's newest turn, as the person would with Jump to
+ * Latest, and wait until it lands: a later step reads the turns it sends there.
+ */
+export async function returnToLatest(run, failures) {
+  const jump = run.page
+    .locator(css.focusedPane)
+    .getByRole("button", { name: "Jump to Latest" })
+  if (!(await jump.isVisible().catch(() => false))) return
+  await jump.click()
+  const landed = await waitFor(
+    () =>
+      run.page
+        .locator(css.focusedPane)
+        .locator(css.transcript)
+        .first()
+        .evaluate(
+          (element) =>
+            element.scrollHeight - element.scrollTop - element.clientHeight < 2,
+        )
+        .catch(() => false),
+    15_000,
+  )
+  if (!landed)
+    failures.push("Jump to Latest did not bring the chat back to its newest turn")
+}
+
 export async function backToMain(run) {
   await run.page
     .locator(`${css.sidebar} nav`)

@@ -324,6 +324,25 @@ export const Transcript = memo(function Transcript({
     frame = view.requestAnimationFrame(step)
   }, [scrollRef])
 
+  // The person's own new message brings the chat back to its newest turn, as
+  // sending does in any chat: what they sent and its answer are what they read
+  // next. Only a message added here counts: a conversation opened with one
+  // still on its way stays where it opens.
+  const sent = useRef<{ sessionId: string; keys: ReadonlySet<string> }>({
+    sessionId,
+    keys: new Set(outbox.map(messageKey)),
+  })
+  useEffect(() => {
+    const before = sent.current
+    const keys = new Set(outbox.map(messageKey))
+    sent.current = { sessionId, keys }
+    if (before.sessionId !== sessionId) return
+    // A message leaving the outbox is no send; only one not seen before is.
+    if (![...keys].some((key) => !before.keys.has(key))) return
+    if (stack.current?.following()) return
+    returnToLatest()
+  }, [outbox, sessionId, returnToLatest])
+
   // The source's conversation, then what the person sent that it does not hold yet.
   const held = transcript?.messages ?? noMessages
   const refusalId = recoveryShown ? transcript?.authenticationRefusal : undefined
