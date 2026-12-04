@@ -91,20 +91,23 @@ pub trait IdentityVerifier: Send + Sync {
 pub trait ExternalMembers: Send + Sync {
     /// Find the credential bound to `identity` and return it, creating the
     /// principal, membership and credential, with the token's role, only
-    /// while nothing is recorded for this (issuer, subject). A known
-    /// membership's role is never changed here: the feed owns it. A
-    /// membership the directory removed is refused (`InactiveMembership`):
-    /// only a directory fact brings it back. A create is refused below the
-    /// fence of `epoch` (`Deposed` maps to `Unavailable`), and for a token
-    /// whose `issued_at` is before the last resync plus the clock skew
+    /// while nothing is recorded for this (issuer, subject). Who changes a
+    /// known membership's role is `admission.roles`: with a directory feed
+    /// only the feed does, without one the newest token does (a token older
+    /// than the one that last set it changes nothing). A membership the
+    /// directory removed is refused (`InactiveMembership`): only a directory
+    /// fact brings it back. A write is refused below the fence of
+    /// `admission.epoch` (`Deposed` maps to `Unavailable`), and a create for a
+    /// token whose `issued_at` is before the last resync plus the clock skew
     /// (the resync time is this gateway's clock, `iat` the provider's),
     /// because a snapshot cannot record removals of people never seen. The
     /// lookup key is (issuer, subject), the same key the feed's facts use.
+    /// Every change of standing is recorded with its cause and time.
     fn admit<'a>(
         &'a self,
         identity: &'a ExternalIdentity,
         audience: &'a AudienceId,
-        epoch: u64,
+        admission: &'a Admission,
     ) -> PortFuture<'a, CredentialId>;
 
     /// How far the registry applied the feed.
@@ -115,18 +118,21 @@ pub trait ExternalMembers: Send + Sync {
     /// no longer `expected` (`Stale`). A fact for an organization other than
     /// `organization`, the one this deployment follows, moves only the
     /// cursor. A removal of a person never seen records them
-    /// removed. Applying a fact twice leaves the same membership.
+    /// removed. Applying a fact twice leaves the same membership. `at` is
+    /// when this gateway applied it, kept with the change's evidence.
     fn apply<'a>(
         &'a self,
         expected: Option<&'a FeedCursor>,
         fact: &'a DirectoryFact,
         organization: &'a str,
         epoch: u64,
+        at: u64,
     ) -> PortFuture<'a, ApplyOutcome>;
 
-    /// Rebuild every hosted membership from `snapshot` in one write: listed
-    /// people get their role, every other hosted person is removed, the
-    /// cursor becomes the snapshot's and the resync time `snapshot.taken_at`.
+    /// Reconcile every hosted membership with `snapshot` in one write: listed
+    /// people get their role, every other hosted person is removed, and
+    /// nothing else about them changes. The cursor becomes the snapshot's and
+    /// the resync time `snapshot.taken_at`.
     /// Guarded like `apply`.
     fn resync<'a>(
         &'a self,
@@ -136,6 +142,37 @@ pub trait ExternalMembers: Send + Sync {
     ) -> PortFuture<'a, ApplyOutcome>;
 }
 
+/// Who changes a hosted membership's role once it exists.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum RoleOwner {
+    /// The directory feed: tokens never change it.
+    Directory,
+    /// No feed: the newest token's role.
+    Token,
+}
+
+impl RoleOwner {
+    /// The one rule: a provider with a directory feed owns roles through it,
+    /// and one without has only its tokens to say what changed.
+    pub fn of_feed(has_feed: bool) -> Self {
+        if has_feed {
+            Self::Directory
+        } else {
+            Self::Token
+        }
+    }
+}
+
+/// What a sign-in's write is judged by.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Admission {
+    /// The leader's epoch: a write from a deposed leader is refused.
+    pub epoch: u64,
+    pub roles: RoleOwner,
+    /// This gateway's time, kept with any change's evidence.
+    pub at: u64,
+}
+
 /// The hosted `CredentialVerifier`: an identity token in, the Nessa credential
 /// it is bound to out, good until the token expires. Session entry then reads
 /// the membership and asks policy as for any other credential.
@@ -143,8 +180,9 @@ pub struct HostedCredentials {
     pub identity: Arc<dyn IdentityVerifier>,
     pub members: Arc<dyn ExternalMembers>,
     pub clock: Arc<dyn super::ports::Clock>,
-    /// The leader's epoch: a create from a deposed leader is refused.
+    /// The leader's epoch: a write from a deposed leader is refused.
     pub epoch: u64,
+    pub roles: RoleOwner,
     /// Set once this leader read the directory feed to its head. Until then
     /// no hosted sign-in is admitted (`NoAdmitAfterKnownRemoval`,
     /// `docs/state/tla/services/auth/DirectoryFeed.tla`).
@@ -161,11 +199,14 @@ impl CredentialVerifier for HostedCredentials {
             if !self.caught_up.load(std::sync::atomic::Ordering::Acquire) {
                 return Err(AccessError::Unavailable);
             }
-            let identity = self
-                .identity
-                .verify(evidence, self.clock.unix_seconds())
-                .await?;
-            let credential_id = self.members.admit(&identity, audience, self.epoch).await?;
+            let now = self.clock.unix_seconds();
+            let identity = self.identity.verify(evidence, now).await?;
+            let admission = Admission {
+                epoch: self.epoch,
+                roles: self.roles,
+                at: now,
+            };
+            let credential_id = self.members.admit(&identity, audience, &admission).await?;
             Ok(VerifiedCredential {
                 credential_id,
                 expires_at: Some(identity.expires_at),

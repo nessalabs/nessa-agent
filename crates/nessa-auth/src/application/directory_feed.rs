@@ -92,7 +92,7 @@ pub enum ApplyOutcome {
 }
 
 /// The registry's feed state: how far it applied the feed, and when it last
-/// rebuilt the memberships from a snapshot.
+/// reconciled the memberships with a snapshot.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct FeedState {
     pub cursor: Option<FeedCursor>,
@@ -105,7 +105,7 @@ pub struct PollReport {
     /// Facts written to the registry (other organizations' included: their
     /// cursor still moves, their membership does not).
     pub applied: usize,
-    /// The poll rebuilt the memberships from a snapshot.
+    /// The poll reconciled the memberships with a snapshot.
     pub resynced: bool,
     /// The poll stopped at a refused write.
     pub refused: Option<ApplyOutcome>,
@@ -144,7 +144,7 @@ impl FollowDirectory<'_> {
         for fact in facts {
             match self
                 .members
-                .apply(expected.as_ref(), &fact, self.organization, self.epoch)
+                .apply(expected.as_ref(), &fact, self.organization, self.epoch, now)
                 .await?
             {
                 ApplyOutcome::Applied => {

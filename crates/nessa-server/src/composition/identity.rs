@@ -11,7 +11,7 @@ use nessa_auth::adapters::oidc::{JsonFetch, OidcSettings, OidcVerifier};
 use nessa_auth::adapters::workos::{ApiAnswer, WorkosApi, WorkosDirectory, WorkosSettings};
 use nessa_auth::application::directory_feed::{DirectoryFeed, FollowDirectory};
 use nessa_auth::application::identity_verifier::{
-    EitherCredential, HostedCredentials, IdentityVerifier, SignInDescriptor,
+    EitherCredential, HostedCredentials, IdentityVerifier, RoleOwner, SignInDescriptor,
 };
 use nessa_auth::application::ports::{AccessError, Clock, CredentialVerifier, PortFuture};
 use nessa_deployment::application::Scheduler;
@@ -162,6 +162,7 @@ impl HostedSignIn {
             members: members.clone(),
             clock,
             epoch,
+            roles: RoleOwner::of_feed(feed.is_some()),
             caught_up: caught_up.clone(),
         });
         Ok(Self {

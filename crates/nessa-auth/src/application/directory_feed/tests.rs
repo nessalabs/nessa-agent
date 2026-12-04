@@ -1,5 +1,5 @@
 use super::*;
-use crate::application::identity_verifier::ExternalIdentity;
+use crate::application::identity_verifier::{Admission, ExternalIdentity};
 use crate::domain::{AudienceId, CredentialId};
 use std::collections::BTreeMap;
 use std::sync::Mutex;
@@ -76,7 +76,7 @@ impl ExternalMembers for Registry {
         &'a self,
         _identity: &'a ExternalIdentity,
         _audience: &'a AudienceId,
-        _epoch: u64,
+        _admission: &'a Admission,
     ) -> PortFuture<'a, CredentialId> {
         Box::pin(async { Err(AccessError::Unavailable) })
     }
@@ -89,6 +89,7 @@ impl ExternalMembers for Registry {
         fact: &'a DirectoryFact,
         organization: &'a str,
         epoch: u64,
+        _at: u64,
     ) -> PortFuture<'a, ApplyOutcome> {
         Box::pin(async move {
             let mut state = self.state.lock().unwrap();
@@ -213,7 +214,7 @@ async fn a_refused_write_ends_the_poll_and_the_next_poll_reads_again() {
 }
 
 #[tokio::test]
-async fn an_expired_cursor_rebuilds_from_a_snapshot_and_records_when() {
+async fn an_expired_cursor_reconciles_with_a_snapshot_and_records_when() {
     let feed = Feed {
         facts: vec![fact(
             "u2",

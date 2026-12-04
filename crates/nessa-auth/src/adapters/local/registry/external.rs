@@ -14,12 +14,16 @@ use super::*;
 use crate::application::directory_feed::{
     ApplyOutcome, DirectoryFact, DirectorySnapshot, FeedCursor, FeedState, MembershipChange,
 };
-use crate::application::identity_verifier::{ExternalIdentity, ExternalMembers, ExternalRole};
+use crate::application::identity_verifier::{
+    Admission, ExternalIdentity, ExternalMembers, ExternalRole, RoleOwner,
+};
 use sha2::{Digest, Sha256};
 
 /// Clock difference allowed between this gateway and the provider when a
 /// token's `iat` is compared with the last resync time.
 const RESYNC_SKEW_SECONDS: u64 = 60;
+/// How many standing changes the registry keeps, newest last.
+pub const KEPT_EXTERNAL_TRANSITIONS: usize = 4096;
 /// The grants every hosted person's credential holds. Whether admin powers
 /// apply is the membership role's, which the provider decides.
 const EXTERNAL_ACTIONS: [&str; 4] = [
@@ -59,6 +63,77 @@ pub(super) struct ExternalPerson {
     /// Set once the person signed in: the credential this row leads to.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     credential_id: Option<String>,
+    /// Without a directory feed: the `iat` of the newest token seen, so an
+    /// older token handed in late never changes the role back.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    token_issued_at: Option<u64>,
+}
+
+/// Why a hosted person's standing changed.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "camelCase", deny_unknown_fields)]
+pub(super) enum ExternalCause {
+    /// Their first sign-in created the membership with the token's role.
+    SignIn,
+    /// No directory feed: a newer token carried another role.
+    Token { issued_at: u64 },
+    /// A directory fact, at this feed position.
+    Directory { cursor: String },
+    /// The cursor was lost and the member list was read again.
+    Resync { cursor: Option<String> },
+}
+
+/// Who a change came from: the person signing in, or the provider.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "camelCase", deny_unknown_fields)]
+pub(super) enum ExternalInitiator {
+    Principal { id: String },
+    Provider { issuer: String },
+}
+
+/// One change of a hosted person's standing, committed with it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+pub(super) struct ExternalTransition {
+    sequence: u64,
+    revision: u64,
+    issuer: String,
+    subject: String,
+    /// `None` when nothing was recorded for the person before.
+    before: Option<Standing>,
+    after: Standing,
+    cause: ExternalCause,
+    initiator: ExternalInitiator,
+    at: u64,
+}
+
+/// The cause, initiator and time a standing change is recorded with.
+struct Change {
+    cause: ExternalCause,
+    initiator: ExternalInitiator,
+    at: u64,
+}
+
+impl Change {
+    fn from_provider(issuer: &str, cause: ExternalCause, at: u64) -> Self {
+        Self {
+            cause,
+            initiator: ExternalInitiator::Provider {
+                issuer: issuer.to_owned(),
+            },
+            at,
+        }
+    }
+
+    fn from_person(issuer: &str, subject: &str, cause: ExternalCause, at: u64) -> Self {
+        Self {
+            cause,
+            initiator: ExternalInitiator::Principal {
+                id: ids(issuer, subject).0,
+            },
+            at,
+        }
+    }
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -73,6 +148,9 @@ pub(super) struct ExternalState {
     /// The highest leader epoch that wrote here; a lower one is refused.
     #[serde(default)]
     fence: u64,
+    /// The newest standing changes, oldest first.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    transitions: Vec<ExternalTransition>,
 }
 
 impl ExternalState {
@@ -147,7 +225,20 @@ fn mirror(registry: &mut Registry, issuer: &str, subject: &str, standing: Standi
     }
 }
 
-fn set_standing(registry: &mut Registry, issuer: &str, subject: &str, standing: Standing) {
+/// The one way a hosted person's standing changes: the row, their Nessa
+/// membership and the evidence of the change move together. Setting the
+/// standing it already has records nothing.
+fn set_standing(
+    registry: &mut Registry,
+    issuer: &str,
+    subject: &str,
+    standing: Standing,
+    change: Change,
+) {
+    let before = registry
+        .external
+        .person(issuer, subject)
+        .map(|person| person.standing);
     match registry
         .external
         .people
@@ -160,9 +251,76 @@ fn set_standing(registry: &mut Registry, issuer: &str, subject: &str, standing: 
             subject: subject.to_owned(),
             standing,
             credential_id: None,
+            token_issued_at: None,
         }),
     }
     mirror(registry, issuer, subject, standing);
+    if before == Some(standing) {
+        return;
+    }
+    let sequence = registry
+        .external
+        .transitions
+        .last()
+        .map_or(1, |last| last.sequence + 1);
+    registry.external.transitions.push(ExternalTransition {
+        sequence,
+        revision: registry.revision,
+        issuer: issuer.to_owned(),
+        subject: subject.to_owned(),
+        before,
+        after: standing,
+        cause: change.cause,
+        initiator: change.initiator,
+        at: change.at,
+    });
+    let overflow = registry
+        .external
+        .transitions
+        .len()
+        .saturating_sub(KEPT_EXTERNAL_TRANSITIONS);
+    registry.external.transitions.drain(..overflow);
+}
+
+fn person_mut<'a>(
+    registry: &'a mut Registry,
+    issuer: &str,
+    subject: &str,
+) -> Option<&'a mut ExternalPerson> {
+    registry
+        .external
+        .people
+        .iter_mut()
+        .find(|person| person.issuer == issuer && person.subject == subject)
+}
+
+/// Without a directory feed, a token newer than every one seen before says
+/// the person's role now.
+fn token_moves(roles: RoleOwner, person: &ExternalPerson, identity: &ExternalIdentity) -> bool {
+    roles == RoleOwner::Token
+        && person
+            .token_issued_at
+            .is_none_or(|seen| identity.issued_at > seen)
+}
+
+fn take_token_role(registry: &mut Registry, identity: &ExternalIdentity, at: u64) {
+    set_standing(
+        registry,
+        &identity.issuer,
+        &identity.subject,
+        Standing::role(identity.role),
+        Change::from_person(
+            &identity.issuer,
+            &identity.subject,
+            ExternalCause::Token {
+                issued_at: identity.issued_at,
+            },
+            at,
+        ),
+    );
+    if let Some(person) = person_mut(registry, &identity.issuer, &identity.subject) {
+        person.token_issued_at = Some(identity.issued_at);
+    }
 }
 
 /// Raise the fence to `epoch`, or refuse a lower one.
@@ -215,7 +373,7 @@ impl LocalCredentialStore {
         &self,
         identity: &ExternalIdentity,
         audience: &AudienceId,
-        epoch: u64,
+        admission: &Admission,
     ) -> Result<CredentialId, AccessError> {
         let mut slot = self.slot().map_err(access)?;
         let current = slot.as_ref().ok_or(AccessError::Unavailable)?;
@@ -223,28 +381,39 @@ impl LocalCredentialStore {
             return Err(AccessError::InvalidCredential);
         }
         let (principal_id, membership_id, credential_id) = ids(&identity.issuer, &identity.subject);
-        let standing =
-            match current.external.person(&identity.issuer, &identity.subject) {
-                Some(person) => {
-                    if person.standing == Standing::Removed {
-                        return Err(AccessError::InactiveMembership);
-                    }
-                    if let Some(id) = &person.credential_id {
-                        return CredentialId::new(id.clone()).map_err(|_| AccessError::Unavailable);
-                    }
-                    person.standing
+        let standing = match current.external.person(&identity.issuer, &identity.subject) {
+            Some(person) => {
+                if person.standing == Standing::Removed {
+                    return Err(AccessError::InactiveMembership);
                 }
-                None => {
-                    if current.external.resynced_at.is_some_and(|at| {
-                        identity.issued_at < at.saturating_add(RESYNC_SKEW_SECONDS)
-                    }) {
+                if let Some(id) = &person.credential_id {
+                    let id = CredentialId::new(id.clone()).map_err(|_| AccessError::Unavailable)?;
+                    if !token_moves(admission.roles, person, identity) {
+                        return Ok(id);
+                    }
+                    let mut next = next_of(current).map_err(access)?;
+                    if !fenced(&mut next, admission.epoch) {
                         return Err(AccessError::Unavailable);
                     }
-                    Standing::role(identity.role)
+                    take_token_role(&mut next, identity, admission.at);
+                    self.commit_external(&mut slot, next).map_err(access)?;
+                    return Ok(id);
                 }
-            };
+                person.standing
+            }
+            None => {
+                if current
+                    .external
+                    .resynced_at
+                    .is_some_and(|at| identity.issued_at < at.saturating_add(RESYNC_SKEW_SECONDS))
+                {
+                    return Err(AccessError::Unavailable);
+                }
+                Standing::role(identity.role)
+            }
+        };
         let mut next = next_of(current).map_err(access)?;
-        if !fenced(&mut next, epoch) {
+        if !fenced(&mut next, admission.epoch) {
             return Err(AccessError::Unavailable);
         }
         let organization_id = organization_of(&next).map_err(access)?;
@@ -318,13 +487,23 @@ impl LocalCredentialStore {
                 subject: identity.subject.clone(),
             }),
         });
-        set_standing(&mut next, &identity.issuer, &identity.subject, standing);
-        if let Some(person) =
-            next.external.people.iter_mut().find(|person| {
-                person.issuer == identity.issuer && person.subject == identity.subject
-            })
-        {
+        set_standing(
+            &mut next,
+            &identity.issuer,
+            &identity.subject,
+            standing,
+            Change::from_person(
+                &identity.issuer,
+                &identity.subject,
+                ExternalCause::SignIn,
+                admission.at,
+            ),
+        );
+        if let Some(person) = person_mut(&mut next, &identity.issuer, &identity.subject) {
             person.credential_id = Some(credential_id.clone());
+            if admission.roles == RoleOwner::Token {
+                person.token_issued_at = Some(identity.issued_at);
+            }
         }
         self.commit_external(&mut slot, next).map_err(access)?;
         CredentialId::new(credential_id).map_err(|_| AccessError::Unavailable)
@@ -336,6 +515,7 @@ impl LocalCredentialStore {
         fact: &DirectoryFact,
         organization: &str,
         epoch: u64,
+        at: u64,
     ) -> Result<ApplyOutcome, LocalStoreError> {
         let mut slot = self.slot()?;
         let current = slot.as_ref().ok_or(LocalStoreError::NotInitialized)?;
@@ -353,6 +533,13 @@ impl LocalCredentialStore {
                 &fact.issuer,
                 &fact.subject,
                 Standing::of(fact.change),
+                Change::from_provider(
+                    &fact.issuer,
+                    ExternalCause::Directory {
+                        cursor: fact.cursor.as_str().to_owned(),
+                    },
+                    at,
+                ),
             );
         }
         next.external.cursor = Some(fact.cursor.as_str().to_owned());
@@ -383,11 +570,33 @@ impl LocalCredentialStore {
             .filter(|person| person.issuer == snapshot.issuer)
             .map(|person| (person.issuer.clone(), person.subject.clone()))
             .collect();
+        let change = || {
+            Change::from_provider(
+                &snapshot.issuer,
+                ExternalCause::Resync {
+                    cursor: snapshot.cursor.as_ref().map(|c| c.as_str().to_owned()),
+                },
+                snapshot.taken_at,
+            )
+        };
+        let listed: std::collections::HashMap<&str, ExternalRole> = snapshot
+            .members
+            .iter()
+            .map(|(subject, role)| (subject.as_str(), *role))
+            .collect();
         for (issuer, subject) in known {
-            set_standing(&mut next, &issuer, &subject, Standing::Removed);
+            if !listed.contains_key(subject.as_str()) {
+                set_standing(&mut next, &issuer, &subject, Standing::Removed, change());
+            }
         }
         for (subject, role) in &snapshot.members {
-            set_standing(&mut next, &snapshot.issuer, subject, Standing::role(*role));
+            set_standing(
+                &mut next,
+                &snapshot.issuer,
+                subject,
+                Standing::role(*role),
+                change(),
+            );
         }
         next.external.cursor = snapshot.cursor.as_ref().map(|c| c.as_str().to_owned());
         next.external.resynced_at = Some(snapshot.taken_at);
@@ -401,9 +610,9 @@ impl ExternalMembers for LocalCredentialStore {
         &'a self,
         identity: &'a ExternalIdentity,
         audience: &'a AudienceId,
-        epoch: u64,
+        admission: &'a Admission,
     ) -> PortFuture<'a, CredentialId> {
-        Box::pin(async move { self.admit_external(identity, audience, epoch) })
+        Box::pin(async move { self.admit_external(identity, audience, admission) })
     }
 
     fn feed_state(&self) -> PortFuture<'_, FeedState> {
@@ -428,9 +637,10 @@ impl ExternalMembers for LocalCredentialStore {
         fact: &'a DirectoryFact,
         organization: &'a str,
         epoch: u64,
+        at: u64,
     ) -> PortFuture<'a, ApplyOutcome> {
         Box::pin(async move {
-            self.apply_fact(expected, fact, organization, epoch)
+            self.apply_fact(expected, fact, organization, epoch, at)
                 .map_err(access)
         })
     }

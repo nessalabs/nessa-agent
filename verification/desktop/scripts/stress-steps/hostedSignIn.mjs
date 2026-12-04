@@ -15,7 +15,7 @@ import { FAKE_OIDC_CLIENT, FAKE_OIDC_ORGANIZATION } from "../lib/fake-oidc.mjs"
 export const plan = {
   knob: "hostedSignIns",
   default: 1,
-  what: "times a hosted organization gateway signs people in through a fake WorkOS-shaped provider: the gateway describes its provider, a member signs in through it (PKCE code exchange) and connects with the ID token, session.refresh moves the session's end to the new token's, another person's token is refused, the sign-in's token is never handed to another gateway, the gateway's own credential still works, a browser signs in with the ID token and its cookie ends with it, and a person the provider removed is refused",
+  what: "times a hosted organization gateway signs people in through a fake WorkOS-shaped provider: the gateway describes its provider, a member signs in through it (PKCE code exchange) and connects with the ID token, session.refresh moves the session's end to the new token's, another person's token is refused, the sign-in's token is never handed to another gateway, the gateway's own credential still works, a browser signs in with the ID token and its cookie ends with it, and a person the provider removed is refused; with a plain OIDC provider (no directory feed) a demotion arrives with the next token and an older token does not undo it",
   after: 350,
 }
 
@@ -178,6 +178,66 @@ export default async function hostedSignInStep(run, step, failures) {
         join(run.evidence, `hosted-sign-in-r${step.index ?? 0}.json`),
         JSON.stringify({ removalClosedMs: delay, asked: idp.asked }, null, 2),
       )
+  } finally {
+    await hosted.close()
+  }
+  await tokenOwnedRoles(run, step, failures)
+}
+
+/** Whether `client` may change the organization's groups, which only an admin may. */
+async function changesGroups(client, name) {
+  return client.groups
+    .list()
+    .then((listed) => client.groups.create(listed.revision, listed.groups[0].id, name))
+    .then(
+      () => "changed",
+      (error) => error.code ?? error.message,
+    )
+}
+
+/**
+ * A provider with no directory feed (plain OIDC): the newest token says the
+ * person's role, so a demotion at the provider reaches Nessa with the next
+ * token, through session.refresh, and a token from before it handed in late
+ * does not undo it.
+ */
+async function tokenOwnedRoles(run, step, failures) {
+  const hosted = await startHostedGateway(run, {
+    instance: `hosted-oidc-${step.index ?? 0}`,
+    provider: "oidc",
+  })
+  const { idp } = hosted
+  try {
+    idp.member("user_lead", "admin")
+    const lead = await hosted.signIn("user_lead")
+    const before = (await lead.signIn.tokens()).idToken
+    const asAdmin = await changesGroups(lead.client, `lead ${step.index ?? 0} a`)
+    if (asAdmin !== "changed")
+      failures.push(`a plain OIDC admin could not change groups: ${asAdmin}`)
+    idp.member("user_lead", "member")
+    await new Promise((done) => setTimeout(done, 1_100))
+    const demoted = await lead.signIn.refresh()
+    await lead.client.auth.refresh(demoted.idToken)
+    const asMember = await changesGroups(lead.client, `lead ${step.index ?? 0} b`)
+    if (asMember === "changed")
+      failures.push("a plain OIDC admin the provider demoted still changed groups")
+    const { NessaClient } = await import("@nessa/client")
+    const late = await NessaClient.connect({
+      stage: "ci",
+      url: hosted.gateway.url.replace(/^http/, "ws"),
+      role: "surface",
+      surface: { kind: "panel", instance: "hosted-late-admin" },
+      client: { id: "hosted-late-admin", version: "0.1.0", platform: "node" },
+      profile: "product",
+      auth: { credential: before },
+    })
+    const afterLate = await changesGroups(late, `lead ${step.index ?? 0} c`)
+    if (afterLate === "changed")
+      failures.push(
+        "an admin token from before the demotion, handed in late, made them admin again",
+      )
+    late.close()
+    lead.client.close()
   } finally {
     await hosted.close()
   }

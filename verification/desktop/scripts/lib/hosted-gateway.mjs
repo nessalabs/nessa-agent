@@ -35,10 +35,14 @@ async function nessaClient() {
 
 /**
  * Start the provider and a hosted gateway beside it. `ttl` is the ID
- * tokens' lifetime in seconds; `web` a built window the gateway serves.
+ * tokens' lifetime in seconds; `web` a built window the gateway serves;
+ * `provider` `workos` (with its directory feed) or `oidc` (tokens only).
  */
-export async function startHostedGateway(run, { instance, ttl = 300, web } = {}) {
-  const idp = await startFakeOidc({ ttl })
+export async function startHostedGateway(
+  run,
+  { instance, ttl = 300, web, provider = "workos" } = {},
+) {
+  const idp = await startFakeOidc({ ttl, provider })
   const launch = scriptedLaunch(run.stack.agent, { scenario: run.stack.scenario })
   let gateway
   try {

@@ -65,7 +65,8 @@ On a hosted org gateway the identity provider (IdP) decides whether a person is 
 
 | Fact | Owner | Others |
 |---|---|---|
-| Whether the membership exists, and admin or member | the identity provider | the registry holds a copy, written only from a token (first sign-in) or from the directory feed |
+| Whether the membership exists, and admin or member | the identity provider | the registry holds a copy. With a directory feed (WorkOS) only the feed changes it after the first sign-in. Without one (plain OIDC) the newest token does: a token whose `iat` is later than every one seen sets the role, and an older one handed in late changes nothing. A removal then shows only as no new token, so access ends when the last token expires. |
+| Evidence of each change of standing | the registry store, committed with the change: before, after, cause (sign-in, token, directory fact with its cursor, resync), initiator (the person or the provider) and time; the newest 4096 are kept | P2-3 is to send them to the durable audit sink |
 | Whether the person's provider session is live | the identity provider | Nessa sees it only as "no new token" |
 | The person's Nessa principal, membership and credential | the registry store | the socket reads it every second |
 | The external binding (issuer, subject) to that credential | the registry store, unique per (issuer, subject) | |

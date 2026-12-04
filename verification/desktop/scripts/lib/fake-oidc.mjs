@@ -5,6 +5,8 @@
  * (AuthKit for sign-in, the Events API for the directory), so a gateway
  * started with `NESSA_IDENTITY_PROVIDER=workos` reads it exactly as it reads
  * the real one (`crates/nessa-auth/src/adapters/workos/`).
+ * Started with `provider: "oidc"` it is a plain OIDC provider instead: the
+ * gateway is told it has no directory feed, and sign-in needs no organization.
  *
  * ```text
  *   GET  /.well-known/openid-configuration  discovery; issuer is this origin
@@ -41,7 +43,11 @@ const base64url = (bytes) => Buffer.from(bytes).toString("base64url")
  * Start the provider. `ttl` is the ID tokens' lifetime in seconds; the
  * revocation steps shorten it so the token path is measured in seconds.
  */
-export async function startFakeOidc({ ttl = 300, pageSize = 100 } = {}) {
+export async function startFakeOidc({
+  ttl = 300,
+  pageSize = 100,
+  provider = "workos",
+} = {}) {
   const { privateKey, publicKey } = generateKeyPairSync("ec", { namedCurve: "P-256" })
   const jwk = {
     ...publicKey.export({ format: "jwk" }),
@@ -143,7 +149,8 @@ export async function startFakeOidc({ ttl = 300, pageSize = 100 } = {}) {
         if (
           query.get("client_id") !== FAKE_OIDC_CLIENT ||
           query.get("code_challenge_method") !== "S256" ||
-          query.get("organization_id") !== FAKE_OIDC_ORGANIZATION ||
+          (provider === "workos" &&
+            query.get("organization_id") !== FAKE_OIDC_ORGANIZATION) ||
           !(query.get("login_hint") ?? signInAs)
         )
           return json(response, 400, { error: "invalid_request" })
@@ -240,13 +247,14 @@ export async function startFakeOidc({ ttl = 300, pageSize = 100 } = {}) {
     asked,
     /** The gateway's environment for a hosted organization served by this provider. */
     environment: () => ({
-      NESSA_IDENTITY_PROVIDER: "workos",
+      NESSA_IDENTITY_PROVIDER: provider,
       NESSA_IDENTITY_ISSUER: base,
       NESSA_IDENTITY_CLIENT_ID: FAKE_OIDC_CLIENT,
       NESSA_IDENTITY_ORGANIZATION: FAKE_OIDC_ORGANIZATION,
       NESSA_IDENTITY_ADMIN_ROLE: FAKE_OIDC_ADMIN_ROLE,
-      NESSA_IDENTITY_API_URL: base,
-      NESSA_IDENTITY_API_KEY: FAKE_OIDC_API_KEY,
+      ...(provider === "workos"
+        ? { NESSA_IDENTITY_API_URL: base, NESSA_IDENTITY_API_KEY: FAKE_OIDC_API_KEY }
+        : {}),
     }),
     /** Add `user` to the organization, or change their role: one event. */
     member(user, role = "member") {
