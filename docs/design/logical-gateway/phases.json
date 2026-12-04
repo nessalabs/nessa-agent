@@ -131,7 +131,8 @@
         "StoreIncarnation",
         "LeaseTerm"
       ],
-      "stress": ["models"]
+      "stress": ["models"],
+      "done": true
     },
     "P2-1": {
       "title": "Event-stream",
@@ -154,7 +155,8 @@
       "stubs": [],
       "consumes": [],
       "provides": ["EventStore", "ChangeFeed"],
-      "stress": ["es-contract-suite"]
+      "stress": ["es-contract-suite"],
+      "done": true
     },
     "P2-2": {
       "title": "Leader and store foundation",
@@ -229,7 +231,8 @@
         "groups",
         "groupDelete",
         "groupRemoval"
-      ]
+      ],
+      "done": true
     },
     "P2-3": {
       "title": "Every other store on ports",
@@ -363,9 +366,12 @@
         "channel",
         "groupChannel",
         "sharedChat",
+        "attachmentGcVsHold",
+        "ownerTransferVsCreate",
         "two-replica",
         "leaderKillMidSave"
-      ]
+      ],
+      "done": false
     },
     "P2-4": {
       "title": "Hosted sign-in",
@@ -405,7 +411,8 @@
         "hostedSignIn",
         "revocationDelay",
         "two-replica"
-      ]
+      ],
+      "done": false
     },
     "P2-5": {
       "title": "Team profiles, model egress, connectors",
@@ -486,7 +493,8 @@
         "github",
         "two-replica",
         "enterprise-chaos"
-      ]
+      ],
+      "done": false
     },
     "P2-6": {
       "title": "Org sandboxes",
@@ -533,7 +541,8 @@
         "teammatePlantsAgentConfig",
         "two-replica",
         "enterprise-chaos"
-      ]
+      ],
+      "done": false
     },
     "P2-H": {
       "title": "First hosted team gateway",
@@ -566,7 +575,8 @@
         "restore",
         "two-replica",
         "hosted-image"
-      ]
+      ],
+      "done": false
     },
     "P3-1": {
       "title": "Multi-org cell and isolation suite",
@@ -600,7 +610,8 @@
         "twoOrgTelemetry",
         "orgRetire",
         "two-replica"
-      ]
+      ],
+      "done": false
     },
     "P3-2": {
       "title": "Router, placement and drain",
@@ -630,7 +641,8 @@
         "replicaDrain",
         "nativeRouting",
         "two-replica"
-      ]
+      ],
+      "done": false
     },
     "P3-3": {
       "title": "Admin cost control and usage view",
@@ -662,7 +674,8 @@
         "usageReconcile",
         "egressLedger",
         "two-replica"
-      ]
+      ],
+      "done": false
     }
   }
 }

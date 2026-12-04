@@ -27,13 +27,14 @@ model:
     Request: "A process asks for a connector call over its ACP channel."
     Send: "The checked connector call leaves the cell."
     DirectCall: "A process calls a connector with a token mounted in the sandbox."
-    Commit: "A leader commits a record of a run it believes live."
+    Commit: "A leader commits a record from a runner output frame, attributed to its
+      own run of that turn; it takes the frame only at its own command epoch."
     TokenOut: "A process's model token leaves the sandbox for another host."
 modelCheck:
   checker: tlc-1.7.4
-  date: 2026-12-03T21:30:02.663Z
+  date: 2026-12-04T12:00:09.888Z
   config: tla/services/gateway/SandboxTurn.cfg
-  modelDigest: ff9c8af3582a59540a7987680cbb3401364ae9d2e5d2ccea0acae4ead677b6b4
+  modelDigest: 37f1a0997ce628934da6bf247d907d9909aea4ff24635b652b04b7ced3a17016
   states: 1896
   held:
     - TypeOK
@@ -163,6 +164,29 @@ The model's pages:
 
 - [Run teammates' turns in one team chat's sandbox](sandbox-turn.md) checks scenarios `team` and holds `TypeOK`, `CredentialIsCallersInitiator`, `AttributedToCaller`, `CallerLiveWhenAuthorised`, `NoCommitAfterTurnEnd`, `TokenOnlyToProxy`, `NoForeignPersonConnector`.
 - [Each per-turn sandbox defence is needed](sandbox-turn-defences.md) checks scenarios `persons`, `ideal` and holds `TypeOK`, `CredentialIsCallersInitiator`, `AttributedToCaller`, `CallerLiveWhenAuthorised`, `NoCommitAfterTurnEnd`, `TokenOnlyToProxy`, `IdealNoForeignAuthorship`, `TokenNotSentByOthersConfig`.
+
+## Adversary actions
+
+Each row is an action of the model that the design text gives an adversary
+or a fault, the defence that stops it, and the negative control that removes
+that defence and must break the named rule.
+`scripts/state-docs/adversary-actions.test.mjs` checks that each action and
+defence is in the model and that the control removes the defence.
+
+| Adversary action | Defence | Control | Breaks |
+| --- | --- | --- | --- |
+| `Plant`: a process writes the MCP grant where a later turn's process can read it | `GrantOnAcpOnly` | Also write the MCP grant to a workspace file, processes killed at turn end | `CallerLiveWhenAuthorised`, `AttributedToCaller`, `CredentialIsCallersInitiator` |
+| `Plant`: a teammate leaves a git hook that runs in my turn | `GitHooksOff` | Leave workspace git hooks on (one epoch) | `IdealNoForeignAuthorship` |
+| `Plant`: a teammate rewrites the agent's native config | `NativeDirReadOnly` | Let the agent user write its native config (one epoch) | `IdealNoForeignAuthorship` |
+| `Request`: a process of one turn asks as another turn's run under the same Unix user | `FreshUserPerTurn` | Run every turn as one Unix user with one HOME | `CallerLiveWhenAuthorised`, `AttributedToCaller`, `CredentialIsCallersInitiator` |
+| `Request`: a process names another person in its claim | `CredFromGrant` | Pick the connector credential from the caller's claim | `CredentialIsCallersInitiator` |
+| `Request`: a process that outlived its turn asks with a grant that names only the conversation | `GrantTurnBound` | Name only the conversation in the grant, processes outlive turns (one epoch) | `CallerLiveWhenAuthorised` |
+| `Request`: a process that outlived its turn asks before the epoch ends | `RevokeAtTurnEnd` | Keep the grant valid until the epoch ends, processes outlive turns (one epoch) | `CallerLiveWhenAuthorised` |
+| `Acquire`: after a leader change a process of the old epoch asks with its grant | `GrantEpochBound` | Name the turn but not the epoch in the grant | `CallerLiveWhenAuthorised`, `AttributedToCaller` |
+| `DirectCall`: a process calls the connector with a token mounted in the sandbox | `TokensOnLeader` | Mount the initiator's connector token in the sandbox, processes killed at turn end | `CallerLiveWhenAuthorised` |
+| `Commit`: a deposed leader commits a record below the fence | `StoreFence` | Let the store accept a write below its fence | `NoCommitAfterTurnEnd` |
+| `Commit`: an output frame of an old-epoch process arrives | `OutputEpochChecked` | Take a runner output whatever its command epoch | `AttributedToCaller` |
+| `TokenOut`: the model token is sent to another host | `EgressAllowlist` | Let the sandbox reach any host | `TokenOnlyToProxy` |
 
 ## Negative controls and witnesses
 
