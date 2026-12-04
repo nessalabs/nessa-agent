@@ -1,0 +1,90 @@
+# Startup bundle
+
+The desktop window should paint and list its chats from the least code that
+can do it. Everything a person reaches only by opening something — Settings,
+the Issues layout, Places › Devices, Decisions, a chat's Outputs, Changes and
+Decisions views, Share, New project — is a **lazy surface**: its code is a
+chunk of its own, fetched when it is first drawn or when the window preloads it.
+
+## What loads when
+
+```mermaid
+sequenceDiagram
+    participant B as Browser or webview
+    participant G as Gateway (web_app)
+    participant W as Desktop window
+    participant S as Lazy surface
+    B->>G: GET /assets/desktop-*.js (Accept-Encoding br, gzip)
+    G-->>B: desktop-*.js.br, Content-Encoding br, Vary accept-encoding, immutable
+    B->>W: run the startup chunks, paint, list chats
+    W->>W: 1.5 s after mount, preload every surface in turn
+    W->>S: preload (request)
+    S->>G: GET /assets/settings-surface-*.js
+    G-->>S: precompressed chunk
+    Note over S: ready, drawn in the same commit when opened
+    W->>S: opened before its chunk arrived
+    S-->>W: suspends behind a null fallback, then draws
+```
+
+## One load per surface
+
+`src/desktop/lazy/surface-load.ts` owns whether a surface's code is loaded.
+`lazy-surface.tsx` is its only caller; nothing else asks the bundler for a
+surface's chunk.
+
+| State     | request                       | resolved(n)                  | rejected(n)                  |
+| --------- | ----------------------------- | ---------------------------- | ---------------------------- |
+| idle      | loading(1), start load 1      | stays                        | stays                        |
+| loading(n)| stays (the load in flight)    | ready(n) when n is current   | failed(n) when n is current  |
+| ready(n)  | stays                         | stays                        | stays                        |
+| failed(n) | loading(n+1), start load n+1  | stays                        | stays                        |
+
+- At most one load is in flight, and only the newest attempt's answer moves
+  the state; any other answer is stale and dropped.
+- Ready is final: a surface's code is fetched once per window.
+- Drawing a surface asks for its code only from idle. A failed surface is
+  asked again only by the person (Try again) or by a preload, never by a
+  re-render, so a broken connection does not turn into a request loop.
+
+The table is checked exhaustively: `surface-load.test.ts` walks every
+sequence of six events over three attempts and asserts each rule above.
+`lazy-surface.test.tsx` covers the React side: a preloaded surface draws in
+the same commit with no fallback, a failure is said in the surface's own
+place (`SurfaceBoundary`) with Try again, and a re-render after a failure
+fetches nothing.
+
+## No flash, no shift
+
+Every lazy surface's fallback is `null`, and each one is an overlay or a whole
+layout, so waiting for its chunk shows nothing rather than a placeholder that
+is then replaced. The window preloads every surface 1.5 s after it mounts, so
+by the time a person opens one it is ready and draws synchronously. A surface
+opened sooner appears when its chunk arrives — on the local gateway a few
+milliseconds. Vite resolves a dynamic import only after the chunk's
+stylesheet has loaded, so a surface never paints unstyled.
+
+## Compression and caching
+
+The build's hashed assets never change under a name, so the gateway serves
+them `public, max-age=31536000, immutable`. `scripts/desktop/precompress-web.mjs`
+writes a brotli (quality 11) and a gzip copy beside each compressible asset of
+1 KiB or more when the copy is smaller; the runtime's `web/` gets them in
+`copyWebBundle`. The gateway (`crates/nessa-gateway/src/web_app`) answers an
+asset in the first of brotli, gzip that the request's `Accept-Encoding`
+allows and the bundle holds, with `Content-Encoding` and
+`Vary: accept-encoding`; a copy is never served by its own name. The Tauri
+build embeds `dist/` itself, so the copies are made only where a gateway
+serves the window.
+
+## Keeping it small
+
+`pnpm bundle:check` (`scripts/bundle-budget.mjs`, run by `frontend:check` in
+CI after the build) sums the gzip size of the scripts and stylesheets each
+page loads before it runs — its module script, module preloads and
+stylesheets — and fails when one passes `scripts/bundle-budget.json`. New code
+that is not needed for the first paint goes behind `lazySurface`; growth that
+is meant raises the budget in the same pull request, with the reason.
+
+`verification/desktop/scripts/startup-load.mjs` measures the result on a
+seeded demo gateway: first contentful paint, first sidebar row, script bytes
+and Chromium's script time, cold, on a local or an emulated remote network.

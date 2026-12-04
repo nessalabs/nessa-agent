@@ -1,0 +1,15 @@
+.desktop-surface-failure {
+  display: grid;
+  place-items: center;
+  block-size: 100%;
+  inline-size: 100%;
+}
+
+.settings-surface-failure {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  display: grid;
+  place-items: center;
+  background: var(--background);
+}

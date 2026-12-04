@@ -42,7 +42,6 @@ import { useWorkspaceDispatch, useWorkspaceSelector } from "../../adapters/store
 import {
   selectSession,
   selectShareCanChange,
-  selectShareDialog,
   selectShareHeld,
   selectShareWaitingOn,
 } from "../../adapters/store/selectors"
@@ -83,13 +82,7 @@ const presets: readonly (ToolPreset | "custom")[] = [
 ]
 
 /** The dialog, while one is open; one per opening, so nothing of an earlier opening's is drawn in it. */
-export function ShareDialogHost() {
-  const dialog = useWorkspaceSelector(selectShareDialog)
-  if (!dialog) return null
-  return <ShareDialog key={dialog.opening} dialog={dialog} />
-}
-
-function ShareDialog({ dialog }: { dialog: ShareDialogState }) {
+export default function ShareDialog({ dialog }: { dialog: ShareDialogState }) {
   const dispatch = useWorkspaceDispatch()
   const title = useWorkspaceSelector(
     (state) => selectSession(state, dialog.sessionId)?.title,

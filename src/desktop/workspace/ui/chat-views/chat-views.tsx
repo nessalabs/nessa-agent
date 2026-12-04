@@ -6,13 +6,28 @@ import {
 import { useWorkspaceDispatch, useWorkspaceSelector } from "../../adapters/store/hooks"
 import { selectChatView, selectSession } from "../../adapters/store/selectors"
 import { Conversation } from "../panes/conversation"
-import { ChangesView } from "./changes-view"
-import { ChatDecisions } from "./chat-decisions"
-import { ChatOutputs } from "./chat-outputs"
+import { Suspense, type ComponentProps } from "react"
+import type { ChangesView } from "./changes-view"
+import type { ChatDecisions } from "./chat-decisions"
+import type { ChatOutputs } from "./chat-outputs"
+import { lazySurface, SurfaceBoundary } from "../../../lazy/lazy-surface"
 import type { ViewFrame } from "./view-frame"
 import "./chat-views.css"
 
 const ignoreHeading = () => {}
+
+export const chatDecisionsView = lazySurface<ComponentProps<typeof ChatDecisions>>(
+  "Decisions",
+  () => import("./chat-decisions").then((module) => ({ default: module.ChatDecisions })),
+)
+export const chatOutputsView = lazySurface<ComponentProps<typeof ChatOutputs>>(
+  "Outputs",
+  () => import("./chat-outputs").then((module) => ({ default: module.ChatOutputs })),
+)
+export const changesView = lazySurface<ComponentProps<typeof ChangesView>>(
+  "Changes",
+  () => import("./changes-view").then((module) => ({ default: module.ChangesView })),
+)
 
 export function ChatViews() {
   const view = useWorkspaceSelector(selectChatView)
@@ -36,12 +51,25 @@ export function ChatViews() {
       ) : null,
     },
   }
-  switch (view.kind) {
-    case "decisions":
-      return <ChatDecisions sessionId={view.sessionId} askId={view.askId} frame={frame} />
-    case "outputs":
-      return <ChatOutputs sessionId={view.sessionId} tabs={view.tabs} frame={frame} />
-    case "changes":
-      return <ChangesView view={view} frame={frame} />
-  }
+  return (
+    <SurfaceBoundary className="desktop-surface-failure">
+      <Suspense fallback={null}>
+        {view.kind === "decisions" ? (
+          <chatDecisionsView.Surface
+            sessionId={view.sessionId}
+            askId={view.askId}
+            frame={frame}
+          />
+        ) : view.kind === "outputs" ? (
+          <chatOutputsView.Surface
+            sessionId={view.sessionId}
+            tabs={view.tabs}
+            frame={frame}
+          />
+        ) : (
+          <changesView.Surface view={view} frame={frame} />
+        )}
+      </Suspense>
+    </SurfaceBoundary>
+  )
 }

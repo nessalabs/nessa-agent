@@ -8,11 +8,8 @@ import { createRoot, type Root } from "react-dom/client"
 import { afterEach, beforeEach, expect, it, vi } from "vitest"
 import type { PermissionRule } from "@nessa/client"
 import type { PermissionRulesGateway } from "../adapters/permission-rules-gateway"
-import {
-  PermissionRuleRows,
-  PermissionRulesProvider,
-  TrustedAppRows,
-} from "./permission-rule-rows"
+import { PermissionRuleRows, TrustedAppRows } from "./permission-rule-rows"
+import { PermissionRulesProvider } from "./settings-wiring"
 
 let root: Root
 let host: HTMLDivElement

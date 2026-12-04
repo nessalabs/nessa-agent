@@ -70,7 +70,7 @@ export {
   useDecisionsOpening,
   type DecisionTarget,
   type IssueLink,
-} from "./ui/decisions/decisions-view"
+} from "./ui/decisions/decisions-opening"
 export {
   DecisionAnswersProvider,
   failureWords,

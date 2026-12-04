@@ -1,19 +1,12 @@
 import { Button } from "@nessa-ui/react/button"
 import { Input } from "@nessa-ui/react/input"
-import {
-  createContext,
-  useContext,
-  useEffect,
-  useId,
-  useRef,
-  useState,
-  type ReactNode,
-} from "react"
+import { useContext, useEffect, useId, useRef, useState } from "react"
 import type { DecisionSettings } from "@nessa/client"
-import type { DecisionSettingsGateway } from "../adapters/decision-settings-gateway"
 import { setting } from "../model/settings-catalogue"
 import { useRefreshDecisions } from "../../workspace/ui/chrome/decisions-source"
 import { Choice, Group, ItemRow, Toggle } from "./settings-controls"
+import { DecisionSettingsContext } from "./settings-wiring"
+import { parse, split, unitOptions, type Unit } from "../model/decision-wait"
 
 /**
  * Settings › Chat settings › Decisions: whether an ask the agent allowed it
@@ -21,82 +14,6 @@ import { Choice, Group, ItemRow, Toggle } from "./settings-controls"
  * and after how long. The gateway keeps it, for this person, and picks; this
  * only reads and saves it. With no gateway the rows rest.
  */
-const DecisionSettingsContext = createContext<DecisionSettingsGateway | undefined>(
-  undefined,
-)
-
-export function DecisionSettingsProvider({
-  gateway,
-  children,
-}: {
-  gateway: DecisionSettingsGateway | undefined
-  children: ReactNode
-}) {
-  return (
-    <DecisionSettingsContext.Provider value={gateway}>
-      {children}
-    </DecisionSettingsContext.Provider>
-  )
-}
-
-/** The wait is a whole number of one of these; the gateway takes 60 s to a day. */
-const units = {
-  minutes: { seconds: 60, most: 1440 },
-  hours: { seconds: 3600, most: 24 },
-} as const
-type Unit = keyof typeof units
-const unitOptions = [
-  { id: "minutes", label: "minutes" },
-  { id: "hours", label: "hours" },
-] as const
-
-/** A wait in the largest unit it is a whole number of: 7200 → 2 hours. */
-function split(seconds: number): { amount: number; unit: Unit } {
-  return seconds % 3600 === 0
-    ? { amount: seconds / 3600, unit: "hours" }
-    : { amount: Math.round(seconds / 60), unit: "minutes" }
-}
-
-/** The typed amount in seconds, or why it cannot be saved. */
-function parse(text: string, unit: Unit): { seconds: number } | { problem: string } {
-  const trimmed = text.trim()
-  const amount = /^\d+$/.test(trimmed) ? Number(trimmed) : Number.NaN
-  const most = units[unit].most
-  if (!Number.isSafeInteger(amount) || amount < 1 || amount > most)
-    return { problem: `1 to ${most.toLocaleString("en-US")} ${unit}.` }
-  return { seconds: amount * units[unit].seconds }
-}
-
-/**
- * Auto-pick in a few words, for the decisions dialog's foot: "Auto-pick
- * after 5 minutes", or "Auto-pick off"; undefined until read, or with no
- * gateway. Read once each time the dialog opens.
- */
-export function useAutoPickWords(): string | undefined {
-  const gateway = useContext(DecisionSettingsContext)
-  const [words, setWords] = useState<string>()
-  useEffect(() => {
-    if (!gateway) return
-    let live = true
-    gateway.read().then(
-      (settings) => {
-        if (live) setWords(autoPickWords(settings))
-      },
-      () => {},
-    )
-    return () => {
-      live = false
-    }
-  }, [gateway])
-  return words
-}
-
-function autoPickWords(settings: DecisionSettings): string {
-  if (!settings.autoPick) return "Auto-pick off"
-  const wait = split(settings.autoPickAfterSeconds)
-  const unit = wait.amount === 1 ? wait.unit.slice(0, -1) : wait.unit
-  return `Auto-pick after ${wait.amount} ${unit}`
-}
 
 type Phase =
   | { readonly kind: "reading" }

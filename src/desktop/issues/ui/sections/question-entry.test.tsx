@@ -21,7 +21,7 @@ import {
 } from "../../../workspace/testing"
 import { DecisionsProvider } from "../../../workspace/ui/chrome/decisions-source"
 import { DecisionAnswersProvider } from "../../../workspace/ui/decisions/decision-answers"
-import { DecisionsHost } from "../../../workspace/ui/decisions/decisions-view"
+import { DecisionsHost } from "../../../workspace/ui/decisions/decisions-opening"
 import {
   IssueAnswering,
   QuestionEntry,
