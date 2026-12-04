@@ -1,5 +1,9 @@
 import { describe, expect, it, vi } from "vitest"
-import { NessaThreadSubscriptionError, type ShareView } from "@nessa/client"
+import {
+  NessaConversationMutationError,
+  NessaThreadSubscriptionError,
+  type ShareView,
+} from "@nessa/client"
 import { lostAccess, sharesGateway, type SharesClient } from "./shares-gateway"
 
 const view = (over: Partial<ShareView> = {}): ShareView =>
@@ -135,6 +139,32 @@ describe("sharing over the gateway client", () => {
     const further = await gateway.received(4)
     expect(further.shares).toHaveLength(4)
     expect(further.more).toBe(true)
+  })
+
+  it("sends again with the first identity when a send's answer was lost", async () => {
+    const { value, conversation } = client()
+    const chat = "8f14e45f-ceea-4e67-a2b4-0c1f5e6d7a8b"
+    const repeat = vi.fn(async () => ({}))
+    conversation.submit.mockRejectedValueOnce(
+      new NessaConversationMutationError(
+        "c1",
+        "r1",
+        "e1",
+        new Error("socket closed"),
+        repeat,
+      ),
+    )
+    const gateway = sharesGateway({
+      connected: async () => value,
+      newId: () => crypto.randomUUID(),
+    })
+    await expect(gateway.send(chat, "hello")).rejects.toThrow()
+    await gateway.send(chat, "hello")
+    expect(conversation.submit).toHaveBeenCalledTimes(1)
+    expect(repeat).toHaveBeenCalledTimes(1)
+    // Settled: the next send is a new one.
+    await gateway.send(chat, "hello")
+    expect(conversation.submit).toHaveBeenCalledTimes(2)
   })
 
   it("opens a chat's stream again after it drops, reading the chat again, until access is lost", async () => {

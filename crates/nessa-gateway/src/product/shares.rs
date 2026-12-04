@@ -181,7 +181,7 @@ async fn list(
     Ok(success(
         &frame.id,
         &ShareListResult {
-            shares: views(service, &shares).await?,
+            shares: views(service, &shares, None).await?,
             server_now_ms: state.clock.unix_milliseconds(),
         },
     ))
@@ -215,6 +215,7 @@ async fn received(
         })
         .transpose()?;
     let caller = super::conversation::caller(session, frame.id.clone());
+    let now = state.clock.unix_milliseconds();
     let shares = service
         .shares_received(&caller, after)
         .await
@@ -229,9 +230,9 @@ async fn received(
     Ok(success(
         &frame.id,
         &ShareReceivedResult {
-            shares: views(service, &shares).await?,
+            shares: views(service, &shares, Some(now)).await?,
             next,
-            server_now_ms: state.clock.unix_milliseconds(),
+            server_now_ms: now,
         },
     ))
 }
@@ -384,10 +385,18 @@ fn subject_ref(subject: &OwnerRef) -> ShareSubjectRef {
 async fn views(
     service: &crate::conversation::application::ConversationService,
     shares: &[ResourceShare],
+    ended_at: Option<u64>,
 ) -> Result<Vec<ShareView>, ShareErrorCode> {
     let mut views = Vec::with_capacity(shares.len());
     for share in shares {
-        let work = service.shared_work(&share.target).await.map_err(code)?;
+        let ended = ended_at
+            .zip(share.ends_at_ms)
+            .is_some_and(|(now, ends)| ends <= now);
+        let work = if ended {
+            None
+        } else {
+            service.shared_work(&share.target).await.map_err(code)?
+        };
         views.push(view(share, work.as_ref()));
     }
     Ok(views)

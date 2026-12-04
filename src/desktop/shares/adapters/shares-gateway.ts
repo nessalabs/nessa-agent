@@ -17,6 +17,7 @@ import type {
   ThreadSubscription,
 } from "@nessa/client"
 import {
+  NessaConversationMutationError,
   NessaRpcError,
   NessaThreadSubscriptionError,
   prepareSubmission,
@@ -137,6 +138,24 @@ export function sharesGateway({
   connected: () => Promise<SharesClient>
   newId?: () => string
 }): SharesGateway {
+  const unsettled = new Map<string, { text: string; retry: () => Promise<unknown> }>()
+  /**
+   * One send of `text`: a send whose answer was lost is sent again by the
+   * same command, with its first identity, so the gateway answers the first
+   * one rather than taking a second. A known answer, either way, settles it.
+   */
+  const once = async (key: string, text: string, fresh: () => Promise<void>) => {
+    const held = unsettled.get(key)
+    try {
+      await (held?.text === text ? held.retry() : fresh())
+      unsettled.delete(key)
+    } catch (error) {
+      if (error instanceof NessaConversationMutationError && error.uncertain)
+        unsettled.set(key, { text, retry: () => error.retry() })
+      else unsettled.delete(key)
+      throw error
+    }
+  }
   return {
     async list(work) {
       const { shares } = await connected()
@@ -238,24 +257,28 @@ export function sharesGateway({
         void subscription?.close()
       }
     },
-    async comment(conversationId, text) {
-      const { conversation } = await connected()
-      if (!conversation.message) throw new Error("This gateway takes no comments")
-      await conversation.message(conversationId, text, "record_only", {
-        requestId: newId(),
+    comment(conversationId, text) {
+      return once(`comment:${conversationId}`, text, async () => {
+        const { conversation } = await connected()
+        if (!conversation.message) throw new Error("This gateway takes no comments")
+        await conversation.message(conversationId, text, "record_only", {
+          requestId: newId(),
+        })
       })
     },
-    async send(conversationId, text) {
-      const { conversation } = await connected()
-      await conversation.submit(
-        prepareSubmission({
-          conversationId,
-          text,
-          mode: "queued",
-          executionId: newId(),
-          requestId: newId(),
-        }),
-      )
+    send(conversationId, text) {
+      return once(`send:${conversationId}`, text, async () => {
+        const { conversation } = await connected()
+        await conversation.submit(
+          prepareSubmission({
+            conversationId,
+            text,
+            mode: "queued",
+            executionId: newId(),
+            requestId: newId(),
+          }),
+        )
+      })
     },
     async readIssue(issueId, owner) {
       const { issues } = await connected()

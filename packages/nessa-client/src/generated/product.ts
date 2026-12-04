@@ -51,9 +51,9 @@ export interface ShareChangeResult {
 export interface ShareView {
   /** The project, chat or issue the share is on. */
   resource: SharedResourceRef
-  /** Who owns it now, read at this answer: where the person it is shared with reaches it. For an issue, the board it is on: pass it as `owner` to issue.read, issue.readText, issue.comment, issue.list and issue.subscribe. Absent when it is gone. */
+  /** Who owns it now, read at this answer: where the person it is shared with reaches it. For an issue, the board it is on: pass it as `owner` to issue.read, issue.readText, issue.comment, issue.list and issue.subscribe. Absent when it is gone, and in share.received when the share has ended. */
   owner?: WorkOwner
-  /** What the work is called now, read at this answer: a chat's title, a project's name or an issue's title. Absent when it is gone. */
+  /** What the work is called now, read at this answer: a chat's title, a project's name or an issue's title. Absent when it is gone, and in share.received when the share has ended. */
   title?: string
   /** A shared project's lead chat, read at this answer. Absent for a chat or an issue, and for a project with no lead. */
   lead?: string

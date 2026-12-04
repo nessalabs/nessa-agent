@@ -322,6 +322,13 @@ export default async function resourceShareUseStep(run, step, failures) {
     const late = await sends(prompt(run, STRESS.reply, step, " share-use ended"))
     if (late === "allowed")
       failures.push("a use share sent in the chat after its end time")
+    const after = (await sharee.client.shares.received()).shares.find(
+      (share) => share.resource.id === conversationId,
+    )
+    if (after?.title !== undefined || after?.owner !== undefined)
+      failures.push(
+        `an ended share still reads the chat's title or owner for the person: ${JSON.stringify(after)}`,
+      )
     await owner.client.shares.revoke({
       requestId: id("use-ends-stop"),
       resource,
