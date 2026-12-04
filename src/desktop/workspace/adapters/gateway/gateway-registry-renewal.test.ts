@@ -73,10 +73,12 @@ describe("a renewed gateway credential (hosted sign-in)", () => {
     registry.dispose()
   })
 
-  it("is never written over the entry that replaced its gateway", async () => {
+  it("is never read or written by a connection of the entry its gateway replaced", async () => {
     const renewals: Array<(next: string | null) => void> = []
+    const loads: Array<() => string | undefined> = []
     const connectRemote = vi.fn<RemoteClientConnector>(async (params) => {
       if (params.saveCredential) renewals.push(params.saveCredential)
+      if (params.loadCredential) loads.push(params.loadCredential)
       return client("gw-team")
     })
     const { registry, credentialStore } = registryWith(connectRemote)
@@ -88,6 +90,8 @@ describe("a renewed gateway credential (hosted sign-in)", () => {
       credential: accountA,
     })
     const fromA = renewals.length
+    const loadsFromA = loads.length
+    expect(loads.at(-1)?.()).toBe(accountA)
     await registry.add({
       label: "team",
       url: "wss://team.example.com/",
@@ -100,6 +104,8 @@ describe("a renewed gateway credential (hosted sign-in)", () => {
       renew(null)
       expect(credentialStore.read("gw-team")).toBe(accountB)
     }
+    for (const load of loads.slice(0, loadsFromA)) expect(load()).toBeUndefined()
+    expect(loads.at(-1)?.()).toBe(accountB)
     const fromB = renewals.at(-1)
     const renewedB = hostedCredential({ token: "b.renewed.b", expiresAt: 6000 })
     fromB?.(renewedB)

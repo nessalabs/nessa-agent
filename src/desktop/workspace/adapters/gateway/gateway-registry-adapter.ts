@@ -332,20 +332,28 @@ export function createGatewayRegistry(
   }
 
   /**
-   * Where a renewed credential for `entry` is kept: the window's store while
-   * `entry` is still the one the registry holds for its gateway, or nowhere
-   * for an SSH host's, which the app holds and the window never saves. A
-   * renewal that lands after the entry was removed or replaced writes nothing.
+   * `entry`'s saved credential, read and written only while `entry` is still
+   * the one the registry holds for its gateway. Once it is removed or
+   * replaced, a read finds nothing and a write lands nowhere, so a retired
+   * connection can neither spend nor overwrite its replacement's tokens. An
+   * SSH host's credential is the app's, which the window never saves.
    */
-  function renewalOf(
-    entry: ManagedRemoteEntry,
-  ): ((next: string | null) => void) | undefined {
+  function credentialSlotOf(entry: ManagedRemoteEntry):
+    | {
+        load: () => string | undefined
+        save: (next: string | null) => void
+      }
+    | undefined {
     const gatewayId = entry.record.gatewayId
     if (sshCredentials.has(gatewayId)) return undefined
-    return (next) => {
-      if (!live(entry)) return
-      if (next === null) credentialStore.remove(gatewayId)
-      else credentialStore.write(gatewayId, next)
+    return {
+      load: () =>
+        live(entry) ? (credentialStore.read(gatewayId) ?? undefined) : undefined,
+      save: (next) => {
+        if (!live(entry)) return
+        if (next === null) credentialStore.remove(gatewayId)
+        else credentialStore.write(gatewayId, next)
+      },
     }
   }
 
@@ -740,14 +748,11 @@ export function createGatewayRegistry(
       }
       let client: RemoteClient
       try {
-        const keep = renewalOf(entry)
+        const slot = credentialSlotOf(entry)
         client = await connectRemote({
           url: entry.record.url,
           credential,
-          ...(keep && {
-            saveCredential: keep,
-            loadCredential: () => credentialOf(entry.record.gatewayId) ?? undefined,
-          }),
+          ...(slot && { saveCredential: slot.save, loadCredential: slot.load }),
         })
       } catch (error) {
         if (error instanceof NessaGatewayIdentityError) {
@@ -855,16 +860,19 @@ export function createGatewayRegistry(
         client = await connectRemote({
           url,
           credential,
-          loadCredential: () =>
-            owner === null
-              ? credential
-              : (credentialOf(owner.record.gatewayId) ?? undefined),
+          loadCredential: () => {
+            if (owner === null) return credential
+            const slot = credentialSlotOf(owner)
+            return slot
+              ? slot.load()
+              : (credentialOf(owner.record.gatewayId) ?? undefined)
+          },
           saveCredential: (next) => {
             if (owner === null) {
               if (next !== null) credential = next
               return
             }
-            renewalOf(owner)?.(next)
+            credentialSlotOf(owner)?.save(next)
           },
         })
       } catch (error) {
