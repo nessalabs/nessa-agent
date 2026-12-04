@@ -11,10 +11,7 @@ export function NewChannelHost() {
   const dispatch = useWorkspaceDispatch()
   if (!flow) return null
   return (
-    <SurfaceBoundary
-      className="desktop-surface-failure"
-      onClose={() => dispatch(closeChannelCreation())}
-    >
+    <SurfaceBoundary place="overlay" onClose={() => dispatch(closeChannelCreation())}>
       <Suspense fallback={null}>
         <newChannelSurface.Surface flow={flow} />
       </Suspense>

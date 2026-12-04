@@ -5,7 +5,7 @@
   inline-size: 100%;
 }
 
-.settings-surface-failure {
+.desktop-surface-failure-overlay {
   position: fixed;
   inset: 0;
   z-index: 1000;

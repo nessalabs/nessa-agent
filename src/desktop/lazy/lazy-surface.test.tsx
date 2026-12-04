@@ -45,7 +45,7 @@ const module = { default: Word }
 function draw(Surface: ComponentType<{ word: string }>) {
   act(() =>
     root.render(
-      <SurfaceBoundary onClose={null}>
+      <SurfaceBoundary place="inline" onClose={null}>
         <Suspense fallback={<span data-waiting />}>
           <Surface word="ready" />
         </Suspense>
@@ -107,7 +107,7 @@ it("keeps a surface that throws while drawing to its own place", () => {
     root.render(
       <div>
         <p data-beside>still here</p>
-        <SurfaceBoundary onClose={null}>
+        <SurfaceBoundary place="inline" onClose={null}>
           <Broken />
         </SurfaceBoundary>
       </div>,
@@ -130,7 +130,7 @@ it("lets a failed overlay be closed by its button or Escape, and offers no Close
   const drawBroken = (close: (() => void) | null) =>
     act(() =>
       root.render(
-        <SurfaceBoundary onClose={close}>
+        <SurfaceBoundary place="inline" onClose={close}>
           <Broken />
         </SurfaceBoundary>,
       ),
@@ -158,4 +158,19 @@ it("lets a failed overlay be closed by its button or Escape, and offers no Close
     window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }))
   })
   expect(onClose).toHaveBeenCalledTimes(2)
+})
+
+it("draws an overlay's failure over the whole window, not in the layout's flow", () => {
+  const Broken = () => {
+    throw new Error("broken")
+  }
+  act(() =>
+    root.render(
+      <SurfaceBoundary place="overlay" onClose={() => {}}>
+        <Broken />
+      </SurfaceBoundary>,
+    ),
+  )
+  const failure = host.querySelector('[data-surface-place="overlay"]')
+  expect(failure?.classList.contains("desktop-surface-failure-overlay")).toBe(true)
 })

@@ -57,7 +57,7 @@ export function DecisionsHost({
 }) {
   if (!open) return null
   return (
-    <SurfaceBoundary className="desktop-surface-failure" onClose={onClose}>
+    <SurfaceBoundary place="overlay" onClose={onClose}>
       <Suspense fallback={null}>
         <decisionsSurface.Surface
           on={on}

@@ -84,11 +84,10 @@ export class SurfaceLoadFailure extends Error {
   }
 }
 
-export interface SurfaceBoundaryProps {
-  readonly children: ReactNode
-  readonly className?: string
-  readonly onClose: (() => void) | null
-}
+export type SurfaceBoundaryProps = { readonly children: ReactNode } & (
+  | { readonly place: "overlay"; readonly onClose: () => void }
+  | { readonly place: "inline"; readonly onClose: (() => void) | null }
+)
 
 export class SurfaceBoundary extends Component<
   SurfaceBoundaryProps,
@@ -144,7 +143,12 @@ export class SurfaceBoundary extends Component<
     const { onClose } = this.props
     return (
       <div
-        className={this.props.className}
+        className={
+          this.props.place === "overlay"
+            ? "desktop-surface-failure desktop-surface-failure-overlay"
+            : "desktop-surface-failure"
+        }
+        data-surface-place={this.props.place}
         data-surface-load={loading ? "failed" : "crashed"}
         role="alert"
       >

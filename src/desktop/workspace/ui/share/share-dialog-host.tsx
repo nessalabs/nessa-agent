@@ -11,10 +11,7 @@ export function ShareDialogHost() {
   const dispatch = useWorkspaceDispatch()
   if (!dialog) return null
   return (
-    <SurfaceBoundary
-      className="desktop-surface-failure"
-      onClose={() => dispatch(closeShare())}
-    >
+    <SurfaceBoundary place="overlay" onClose={() => dispatch(closeShare())}>
       <Suspense fallback={null}>
         <shareDialogSurface.Surface key={dialog.opening} dialog={dialog} />
       </Suspense>

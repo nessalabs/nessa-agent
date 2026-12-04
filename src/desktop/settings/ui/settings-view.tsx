@@ -91,7 +91,7 @@ export function SettingsHost({
 }: SettingsHostProps & { open: boolean; tab?: SettingsTabId; onClose: () => void }) {
   if (!open) return null
   return (
-    <SurfaceBoundary className="settings-surface-failure" onClose={onClose}>
+    <SurfaceBoundary place="overlay" onClose={onClose}>
       <Suspense fallback={null}>
         <settingsSurface.Surface {...props} onClose={onClose} />
       </Suspense>
