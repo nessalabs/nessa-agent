@@ -236,6 +236,70 @@ fn a_window_stands_for_its_person_in_every_group_reading() {
         .contains(&id("design")));
 }
 
+#[test]
+fn a_saved_window_member_reads_as_its_person_after_reopen() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("auth/credentials.v1.json");
+    let panel = PrincipalId::new("surface:panel").unwrap();
+    let revision = {
+        let (store, root, base) = store(&directory);
+        store
+            .provision_surface(
+                "panel",
+                "provision".into(),
+                "panel".into(),
+                vec!["conversation.read".into()],
+                105,
+                Some(200),
+            )
+            .unwrap();
+        let base = store
+            .groups_sync(&organization())
+            .unwrap()
+            .revision
+            .max(base);
+        let revision = change(&store, base, create("design", &root)).unwrap();
+        let mut slot = store.slot().unwrap();
+        let mut next = slot.as_ref().unwrap().clone();
+        next.group_members.push(StoredGroupMember {
+            group_id: "design".into(),
+            membership_id: "surface:panel".into(),
+        });
+        store.persist(&next).unwrap();
+        *slot = Some(next.clone());
+        store.publish_snapshot(next).unwrap();
+        revision
+    };
+    let store = open_store(&path).unwrap();
+    assert!(store
+        .closure(&organization(), &panel)
+        .unwrap()
+        .groups
+        .contains(&id("design")));
+    let view = store.groups_sync(&organization()).unwrap();
+    let design: Vec<_> = view
+        .members
+        .iter()
+        .filter(|member| member.group == id("design"))
+        .map(|member| member.principal.as_str().to_owned())
+        .collect();
+    assert_eq!(design, vec!["owner".to_owned()]);
+    change(
+        &store,
+        revision,
+        GroupChange::RemoveMember {
+            id: id("design"),
+            membership: MembershipId::new("surface:panel").unwrap(),
+        },
+    )
+    .unwrap();
+    assert!(!store
+        .closure(&organization(), &panel)
+        .unwrap()
+        .groups
+        .contains(&id("design")));
+}
+
 struct Owns(Mutex<Vec<Owner>>);
 impl GroupResources for Owns {
     fn keeps(&self, owner: &Owner) -> Result<Option<GroupRefusal>, AccessError> {

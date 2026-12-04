@@ -22,15 +22,13 @@ export interface TeamsRead {
 
 export interface TeamsGateway {
   list(): Promise<TeamsRead>
-  /** One team's direct people; the caller, as the gateway marks them among who reaches it, is "You". */
+  /** One team's direct people; the caller is named "You". */
   people(teamId: string): Promise<readonly TeamPerson[]>
-  /** Makes a team under `parentId`; answers its id and the revision it left. */
   create(
     revision: number,
     parentId: string,
     name: string,
   ): Promise<{ readonly id: string; readonly revision: number }>
-  /** Answers the revision the change left. */
   change(revision: number, teamId: string, change: TeamChange): Promise<number>
 }
 

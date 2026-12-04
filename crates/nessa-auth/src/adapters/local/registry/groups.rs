@@ -201,7 +201,7 @@ fn tree(registry: &Registry, organization: &OrganizationId) -> Result<GroupTree,
         .map(|member| {
             Ok((
                 parse(&member.group_id)?,
-                MembershipId::new(member.membership_id.clone())
+                MembershipId::new(person_of(registry, &member.membership_id).to_owned())
                     .map_err(|_| GroupRefusal::MemberNotFound)?,
             ))
         })
