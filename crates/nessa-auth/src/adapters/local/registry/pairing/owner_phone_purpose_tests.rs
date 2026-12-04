@@ -183,6 +183,7 @@ fn delegated_membership_loss_is_an_error_never_missing_purpose() {
     let mut administrator = ordinary_issue("separate-administrator");
     administrator.principal.id = "other-admin".into();
     administrator.principal.kind = PrincipalKindDto::Human;
+    administrator.principal.display_name = Some("Ada".into());
     administrator.membership.id = "other-admin-membership".into();
     administrator.membership.principal_id = "other-admin".into();
     administrator.membership.role = MembershipRoleDto::Admin;

@@ -204,6 +204,7 @@ fn original_projection_rejects_other_valid_owner_bootstrap_credential() {
     let mut request = ordinary_issue("another-owner-credential");
     request.principal.id = "owner".into();
     request.principal.kind = PrincipalKindDto::Human;
+    request.principal.display_name = Some("Ada".into());
     request.membership.id = "owner-membership".into();
     request.membership.principal_id = "owner".into();
     request.membership.role = MembershipRoleDto::Admin;

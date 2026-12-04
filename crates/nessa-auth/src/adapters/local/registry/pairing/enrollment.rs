@@ -774,6 +774,7 @@ fn enroll_peer_principal(
     let wanted = PrincipalInputDto {
         id: principal.as_str().to_owned(),
         kind: PrincipalKindDto::Gateway,
+        display_name: None,
     };
     match next.principals.iter().find(|entry| entry.id == wanted.id) {
         Some(existing) if existing != &wanted => return Err(conflict),

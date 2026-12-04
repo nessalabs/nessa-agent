@@ -16,10 +16,18 @@ export type TeamChange =
   | { readonly kind: "delete" }
   | { readonly kind: "add"; readonly membershipIds: readonly string[] }
   | { readonly kind: "remove"; readonly membershipId: string }
+  | { readonly kind: "name"; readonly principalId: string; readonly name: string }
 
 export type TeamPageState =
   | { readonly kind: "idle"; readonly seq: number; readonly refusal?: TeamRefusal }
   | { readonly kind: "renaming"; readonly seq: number; readonly draft: string }
+  | {
+      readonly kind: "naming"
+      readonly seq: number
+      readonly principalId: string
+      readonly was: string | undefined
+      readonly draft: string
+    }
   | { readonly kind: "moving"; readonly seq: number; readonly pick?: string }
   | { readonly kind: "deleting"; readonly seq: number; readonly blocked?: DeleteBlock }
   | { readonly kind: "adding"; readonly seq: number; readonly picks: readonly string[] }
@@ -28,6 +36,11 @@ export type TeamPageState =
 export type TeamPageEvent =
   | { readonly type: "rename"; readonly name: string }
   | { readonly type: "edit"; readonly draft: string }
+  | {
+      readonly type: "namePerson"
+      readonly principalId: string
+      readonly name: string | undefined
+    }
   | { readonly type: "move" }
   | { readonly type: "pick"; readonly parentId: string }
   | { readonly type: "delete" }
@@ -50,6 +63,18 @@ export function teamName(draft: string): string | undefined {
   return name.length === 0 ? undefined : name
 }
 
+export const MAX_PERSON_NAME_CHARS = 64
+
+export function personDisplayName(draft: string): string | undefined {
+  const name = draft.trim()
+  const chars = [...name]
+  return chars.length === 0 ||
+    chars.length > MAX_PERSON_NAME_CHARS ||
+    chars.some((char) => /\p{Cc}/u.test(char))
+    ? undefined
+    : name
+}
+
 function changeOf(
   state: TeamPageState,
   currentName: string,
@@ -59,6 +84,12 @@ function changeOf(
     const name = teamName(state.draft)
     return name !== undefined && name !== currentName
       ? { kind: "rename", name }
+      : undefined
+  }
+  if (state.kind === "naming") {
+    const name = personDisplayName(state.draft)
+    return name !== undefined && name !== state.was
+      ? { kind: "name", principalId: state.principalId, name }
       : undefined
   }
   if (state.kind === "moving")
@@ -84,7 +115,19 @@ export function teamPageReducer(
         ? { kind: "renaming", seq: state.seq, draft: event.name }
         : state
     case "edit":
-      return state.kind === "renaming" ? { ...state, draft: event.draft } : state
+      return state.kind === "renaming" || state.kind === "naming"
+        ? { ...state, draft: event.draft }
+        : state
+    case "namePerson":
+      return state.kind === "idle"
+        ? {
+            kind: "naming",
+            seq: state.seq,
+            principalId: event.principalId,
+            was: event.name,
+            draft: event.name ?? "",
+          }
+        : state
     case "move":
       return state.kind === "idle" ? { kind: "moving", seq: state.seq } : state
     case "pick":
@@ -105,11 +148,13 @@ export function teamPageReducer(
         : state
     case "commit": {
       const change = changeOf(state, event.currentName, event.currentParent)
-      if (change === undefined) return state.kind === "renaming" ? idle : state
+      if (change === undefined)
+        return state.kind === "renaming" || state.kind === "naming" ? idle : state
       return { kind: "sending", seq: state.seq + 1, change }
     }
     case "cancel":
       return state.kind === "renaming" ||
+        state.kind === "naming" ||
         state.kind === "moving" ||
         state.kind === "deleting" ||
         state.kind === "adding"
@@ -141,6 +186,7 @@ export interface TeamChanges {
   delete(revision: number, teamId: string): Promise<number>
   addMember(revision: number, teamId: string, membershipId: string): Promise<number>
   removeMember(revision: number, teamId: string, membershipId: string): Promise<number>
+  renamePerson(revision: number, principalId: string, name: string): Promise<number>
 }
 
 const alreadyDone: Readonly<Record<"add" | "remove", string>> = {
@@ -174,6 +220,8 @@ export async function sendTeamChange(
       return changes.move(revision, teamId, change.parentId)
     case "delete":
       return changes.delete(revision, teamId)
+    case "name":
+      return changes.renamePerson(revision, change.principalId, change.name)
     case "remove":
       return unlessDone("remove", revision, () =>
         changes.removeMember(revision, teamId, change.membershipId),

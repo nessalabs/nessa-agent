@@ -29,6 +29,7 @@ import { desktopVerticalViolations } from "./architecture/desktop-verticals.mjs"
 import { sampleBoundaryViolations } from "./architecture/sample-boundary.mjs"
 import { workspaceShellSplitViolations } from "./architecture/workspace-shell-split.mjs"
 import { teamsGatewayRuleViolations } from "./architecture/teams-gateway-rules.mjs"
+import { personNameViolations } from "./architecture/person-names.mjs"
 import { streamOwnerViolations } from "./architecture/stream-owners.mjs"
 import { answerListViolations } from "./architecture/answer-lists.mjs"
 import {
@@ -283,6 +284,10 @@ for (const file of walk(src)) {
   }
 
   for (const violation of teamsGatewayRuleViolations(path, withoutComments(text))) {
+    fail(file, violation)
+  }
+
+  for (const violation of personNameViolations(path, withoutComments(text))) {
     fail(file, violation)
   }
 

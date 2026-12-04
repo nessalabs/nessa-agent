@@ -52,6 +52,10 @@
     "readOnly": false,
     "destructive": false
   },
+  "person.rename": {
+    "readOnly": false,
+    "destructive": false
+  },
   "group.rename": {
     "readOnly": false,
     "destructive": false

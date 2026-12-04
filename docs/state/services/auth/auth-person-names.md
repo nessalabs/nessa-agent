@@ -2,7 +2,7 @@
 id: auth-person-names
 title: Name the people of an organization
 kind: statechart
-status: proposed
+status: implemented
 parent: auth
 summary: Each person in an organization has one display name, kept by the auth
   registry beside their principal. Only an org admin gives a name, when they
@@ -11,6 +11,14 @@ summary: Each person in an organization has one display name, kept by the auth
   person is never left without a name.
 sources:
   - docs/state/tla/services/auth/PersonNames.tla
+  - crates/nessa-auth/src/domain/person_name.rs
+  - crates/nessa-auth/src/application/people_admin.rs
+  - crates/nessa-auth/src/adapters/local/registry/people.rs
+  - crates/nessa-auth/src/adapters/cedar/policies.cedar
+  - crates/nessa-gateway/src/product/people.rs
+  - crates/nessa-server/src/composition/account_name.rs
+  - src/desktop/teams/model/owner.ts
+  - src/desktop/teams/model/team-page.ts
 diagramLinks: {}
 model:
   spec: tla/services/auth/PersonNames.tla
@@ -74,3 +82,7 @@ stateDiagram-v2
 ## Verification
 
 - The model: `PersonNames.tla`, 4 negative controls in `scripts/state-docs/probes/person-names.mjs` (a member renames, a rename from an older revision applies, a member registers, a rename clears a name).
+- The registry: `people_tests.rs` (a stale revision is refused, a rename survives reopening, an outsider is not found, a new human needs a name, a reissue keeps the name and refuses a different one).
+- The gateway: `tests/product/people.rs` (an admin renames anyone, themselves included, at the revision they read; a member is refused for everyone, themselves included; share candidates carry names and match a query by name).
+- The window: `personName` in `teams/model/owner.ts` is the one place a name or its fallback is chosen, held by `scripts/architecture/person-names.mjs`. The team page's `naming` state in `team-page.ts` sends one rename at the revision Settings read.
+- Stress: the `teams` step renames the person from their row and names them back, reading each name from the registry.

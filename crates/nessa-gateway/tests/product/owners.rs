@@ -99,8 +99,8 @@ async fn the_caller_is_offered_themself_and_the_groups_they_reach() {
         everyone,
         json!({
             "people": [
-                {"principalId": "principal", "you": true},
-                {"principalId": "reader", "you": false},
+                {"principalId": "principal", "displayName": "Ada", "you": true},
+                {"principalId": "reader", "displayName": "Grace", "you": false},
             ],
             "complete": true,
         })
@@ -115,7 +115,7 @@ async fn the_caller_is_offered_themself_and_the_groups_they_reach() {
     .unwrap();
     assert_eq!(
         yours["people"],
-        json!([{"principalId": "principal", "you": true}])
+        json!([{"principalId": "principal", "displayName": "Ada", "you": true}])
     );
 
     for owner in [

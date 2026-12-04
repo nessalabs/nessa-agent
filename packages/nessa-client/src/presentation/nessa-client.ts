@@ -27,6 +27,7 @@ import { createTerminalApi, type TerminalApi } from "./terminal-api.js"
 import { createChannelApi, type ChannelApi } from "./channel-api.js"
 import { createCredentialApi, type CredentialApi } from "./credential-api.js"
 import { createGroupApi, type GroupApi } from "./group-api.js"
+import { createPeopleApi, type PeopleApi } from "./people-api.js"
 import { createShareApi, type ShareApi } from "./share-api.js"
 import { createVaultApi, type VaultApi } from "./vault-api.js"
 import { createGithubApi, type GithubApi } from "./github-api.js"
@@ -134,6 +135,8 @@ export class NessaClient {
   readonly credentials: CredentialApi
   /** The organization's groups, for an organization admin. */
   readonly groups: GroupApi
+  /** The names of the organization's people, for an organization admin. */
+  readonly people: PeopleApi
   /** Sharing a chat or a project with a person or a team. */
   readonly shares: ShareApi
   /** Owner pairing: create a one-use code, and approve, deny or cancel an invitation. */
@@ -188,6 +191,7 @@ export class NessaClient {
     this.apps = createAppsApi(wire)
     this.credentials = createCredentialApi(wire, newRequestId)
     this.groups = createGroupApi(wire)
+    this.people = createPeopleApi(wire)
     this.shares = createShareApi(wire)
     this.pairing = createPairingApi(wire)
     this.peer = createPeerApi(wire)

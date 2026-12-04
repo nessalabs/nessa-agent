@@ -20,6 +20,7 @@ use crate::conversation::application::{
     ConversationError, ReceivedCursor, ResourceShare, ResourceShareTransition, ShareAnswer,
     ShareAsk, SharedWork, MAX_RECEIVED_PAGE,
 };
+use nessa_auth::application::group_admin::ReachingPerson;
 use nessa_auth::application::ports::AccessError;
 use nessa_auth::application::resource_shares::{ShareRole, SharedKind};
 use nessa_auth::application::session::AuthenticatedSession;
@@ -284,12 +285,22 @@ async fn candidates(
     let mut people: Vec<_> = root
         .people
         .iter()
-        .filter(|person| matches(person.principal.as_str()))
+        .filter(|person| {
+            matches(person.principal.as_str())
+                || person.name.as_ref().is_some_and(|name| matches(name.as_str()))
+        })
         .cloned()
         .collect();
     people.sort_by(|a, b| {
         b.you
             .cmp(&a.you)
+            .then_with(|| a.name.is_none().cmp(&b.name.is_none()))
+            .then_with(|| {
+                let key = |person: &ReachingPerson| {
+                    person.name.as_ref().map(|name| name.as_str().to_lowercase())
+                };
+                key(a).cmp(&key(b))
+            })
             .then_with(|| a.principal.cmp(&b.principal))
     });
     let live: Vec<_> = view
@@ -345,6 +356,7 @@ async fn candidates(
                 .take(MAX_CANDIDATE_PEOPLE)
                 .map(|person| OwnerPerson {
                     principal_id: person.principal.as_str().to_owned(),
+                    display_name: person.name.map(|name| name.as_str().to_owned()),
                     you: person.you,
                 })
                 .collect(),

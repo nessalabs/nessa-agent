@@ -18,6 +18,7 @@ import { moveRefusal } from "../move-refusal"
 import { SharedWithSection } from "../../../shares"
 import { sharedHere } from "../share-people"
 import {
+  personName,
   ProjectAccess,
   sameOwner,
   ReadFailure,
@@ -72,7 +73,7 @@ export function ProjectAccessPage({ channelId }: { channelId: string }) {
                   complete: reached.value.complete,
                   people: reached.value.people.map((person) => ({
                     principalId: person.principalId,
-                    name: person.you ? "You" : person.principalId,
+                    name: personName({ displayName: person.displayName }),
                     you: person.you,
                   })),
                 },

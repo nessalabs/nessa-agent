@@ -283,6 +283,7 @@ fn owner_reach(
                     .filter(|person| person.reached.contains(&id))
                     .map(|person| ReachingPerson {
                         principal: person.principal.clone(),
+                        name: super::people::name_of(registry, person.principal.as_str()),
                         you: person.membership.as_str() == caller_person,
                     })
                     .collect(),
@@ -457,6 +458,7 @@ impl LocalCredentialStore {
                 Ok(GroupMember {
                     group: group.clone(),
                     membership: membership.clone(),
+                    name: super::people::name_of(registry, principal.as_str()),
                     principal,
                 })
             })
@@ -473,6 +475,7 @@ impl LocalCredentialStore {
                 members.push(GroupMember {
                     group: root.clone(),
                     membership: person.membership,
+                    name: super::people::name_of(registry, person.principal.as_str()),
                     principal: person.principal,
                 });
             }

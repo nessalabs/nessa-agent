@@ -567,7 +567,7 @@
           "x-whole": "scripts/generate-product-protocol.mjs#readyMethods.length",
           "type": "array",
           "items": { "type": "string" },
-          "maxItems": 218,
+          "maxItems": 219,
           "description": "Registered product methods; permission is checked for every command."
         }
       },
@@ -600,11 +600,21 @@
         "kind": {
           "$ref": "#/$defs/PrincipalKind",
           "description": "Category of actor; this alone does not grant access."
+        },
+        "displayName": {
+          "$ref": "#/$defs/PersonName",
+          "description": "Required when a human is registered; absent for any other kind."
         }
       },
       "required": ["id", "kind"],
       "x-rust-type": "nessa_auth::application::dto::PrincipalInputDto",
       "description": "Identity that acts in the product: a human, integration, agent, or paired peer gateway. A principal needs an active organization membership and an appropriate credential to access the gateway."
+    },
+    "PersonName": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64,
+      "description": "A person's display name, 1 to 64 characters with no surrounding whitespace or control characters. An organization admin gives it when registering a human principal, which then requires it, and changes it with person.rename."
     },
     "ProductMembership": {
       "type": "object",
@@ -950,6 +960,10 @@
           "maxLength": 256,
           "x-utf8MaxBytes": 256,
           "description": "The principal the membership belongs to."
+        },
+        "displayName": {
+          "$ref": "#/$defs/PersonName",
+          "description": "Absent for a person registered before people had names, until an admin names them."
         }
       },
       "description": "A membership in a group, and the principal it belongs to."
@@ -1050,6 +1064,42 @@
         }
       },
       "description": "Rename a live group, the root included."
+    },
+    "PersonRenameParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["revision", "principalId", "displayName"],
+      "properties": {
+        "revision": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "The registry revision the rename was made from, as the people answer last read it. Any other revision is refused revision_conflict and nothing changes."
+        },
+        "principalId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "A person in the caller's organization, the caller included."
+        },
+        "displayName": { "$ref": "#/$defs/PersonName" }
+      },
+      "description": "An organization admin gives a person a new display name. Only admins name people, their own name included."
+    },
+    "PersonRenameResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["revision"],
+      "properties": {
+        "revision": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "The registry revision that saved the rename."
+        }
+      },
+      "description": "A saved rename, recorded with who made it."
     },
     "GroupMoveParams": {
       "type": "object",
@@ -1183,6 +1233,17 @@
         "group_store_unavailable"
       ],
       "description": "Why the gateway refused a group method; nothing changed. invalid_request: a name or id that is not one a group holds. revision_conflict: the registry moved past the revision the change named (details: GroupRevisionConflictDetails). group_not_found: no live group has that id in the caller's organization. group_parent_not_found: the parent is not a live group of the organization. group_root_fixed: the root group is never moved or deleted, and holds every person, so no one is added to or removed from it. group_cycle: the new parent sits under the group. group_too_deep: a chain would hold more than 8 groups. group_has_children: the group has child groups. group_owns_resources: the group still owns channels, conversations or issues; move them first. group_has_shares: a share names the group; remove those shares first. group_member_not_found: no membership of the organization has that id, or it is disabled. group_already_member and group_not_member: the membership is already in, or not in, the group. group_capacity: the organization keeps 64 live groups or 512 ever made, or the group holds 32 members. group_store_unavailable: the registry could not be read or the change saved."
+    },
+    "PersonErrorCode": {
+      "type": "string",
+      "enum": [
+        "invalid_request",
+        "revision_conflict",
+        "person_not_found",
+        "person_capacity",
+        "person_store_unavailable"
+      ],
+      "description": "Why the gateway refused person.rename; nothing changed. invalid_request: the name is empty, longer than 64 characters, has a control character or space at either end, or the id is not a principal id. revision_conflict: the registry moved past the revision the rename named (details: GroupRevisionConflictDetails). person_not_found: no active human of the caller's organization has that id. person_capacity: the registry keeps no more renames. person_store_unavailable: the registry could not be read or the rename saved."
     },
     "SessionCloseReason": {
       "type": "string",
@@ -11780,7 +11841,11 @@
           "maxLength": 256,
           "x-utf8MaxBytes": 256
         },
-        "you": { "type": "boolean", "description": "Whether this is the caller." }
+        "you": { "type": "boolean", "description": "Whether this is the caller." },
+        "displayName": {
+          "$ref": "#/$defs/PersonName",
+          "description": "Absent for a person registered before people had names, until an admin names them."
+        }
       }
     },
     "ChannelCreateResult": {

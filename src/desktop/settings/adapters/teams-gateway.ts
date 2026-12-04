@@ -5,12 +5,25 @@
  * shows the gateway's reason (`teams/ui/refusal-text.ts`) and reads again.
  * Nothing here decides whether a change is allowed.
  */
-import { groupRefusal, type ChannelApi, type GroupApi } from "@nessa/client"
-import { sendTeamChange, type Team, type TeamChange, type TeamPerson } from "../../teams"
+import {
+  groupRefusal,
+  personRefusal,
+  type ChannelApi,
+  type GroupApi,
+  type PeopleApi,
+} from "@nessa/client"
+import {
+  personName,
+  sendTeamChange,
+  type Team,
+  type TeamChange,
+  type TeamPerson,
+} from "../../teams"
 
 /** What Settings asks of the window's gateway client. */
 export interface TeamsClient {
   readonly groups: GroupApi
+  readonly people: PeopleApi
   readonly channels: Partial<Pick<ChannelApi, "ownerPeople">>
 }
 
@@ -22,7 +35,7 @@ export interface TeamsRead {
 
 export interface TeamsGateway {
   list(): Promise<TeamsRead>
-  /** One team's direct people; the caller is named "You". */
+  /** One team's direct people, the caller marked. */
   people(teamId: string): Promise<readonly TeamPerson[]>
   create(
     revision: number,
@@ -60,10 +73,12 @@ export function teamsGateway({
           .catch(() => undefined),
       ])
       const you = reaching?.people.find((person) => person.you)?.principalId
-      return members.map(({ principalId, membershipId }) => ({
+      return members.map(({ principalId, membershipId, displayName }) => ({
         principalId,
         membershipId,
-        name: principalId === you ? "You" : principalId,
+        name: personName({ displayName }),
+        ...(displayName ? { displayName } : {}),
+        ...(principalId === you ? { you: true } : {}),
       }))
     },
     async create(revision, parentId, name) {
@@ -72,7 +87,7 @@ export function teamsGateway({
       return { id: made.groupId, revision: made.revision }
     },
     async change(revision, teamId, change) {
-      const { groups } = await connected()
+      const { groups, people } = await connected()
       const left = async (answer: Promise<{ revision: number }>) =>
         (await answer).revision
       return sendTeamChange(
@@ -84,11 +99,13 @@ export function teamsGateway({
             left(groups.addMember(at, id, membershipId)),
           removeMember: (at, id, membershipId) =>
             left(groups.removeMember(at, id, membershipId)),
+          renamePerson: (at, principalId, name) =>
+            left(people.rename(at, principalId, name)),
         },
         revision,
         teamId,
         change,
-        groupRefusal,
+        (error) => groupRefusal(error) ?? personRefusal(error),
       )
     },
   }

@@ -80,6 +80,13 @@ pub(super) async fn dispatch(
     let people = match &owner {
         OwnerRef::Person(person) if person == you => vec![OwnerPerson {
             principal_id: yours.id,
+            display_name: reach
+                .groups
+                .iter()
+                .flat_map(|group| &group.people)
+                .find(|person| person.you)
+                .and_then(|person| person.name.as_ref())
+                .map(|name| name.as_str().to_owned()),
             you: true,
         }],
         OwnerRef::Person(_) => return failure(&frame.id, ChannelErrorCode::Forbidden.as_str()),
@@ -171,6 +178,7 @@ fn listed(mut people: Vec<ReachingPerson>) -> Vec<OwnerPerson> {
         .into_iter()
         .map(|person| OwnerPerson {
             principal_id: person.principal.as_str().to_owned(),
+            display_name: person.name.map(|name| name.as_str().to_owned()),
             you: person.you,
         })
         .collect()

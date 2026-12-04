@@ -847,6 +847,7 @@ async fn recovered_old_owner_can_pair_devices() {
                 principal: PrincipalInputDto {
                     id: "owner".into(),
                     kind: PrincipalKindDto::Human,
+                    display_name: Some("Ada".to_owned()),
                 },
                 membership: MembershipInputDto {
                     id: "owner-membership".into(),

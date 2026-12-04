@@ -280,6 +280,7 @@ fn another_valid_owner_credential_cannot_stage_the_original_signed_consent() {
     let mut request = ordinary_issue("another-owner-credential");
     request.principal.id = "owner".into();
     request.principal.kind = PrincipalKindDto::Human;
+    request.principal.display_name = Some("Ada".into());
     request.membership.id = "owner-membership".into();
     request.membership.principal_id = "owner".into();
     request.membership.role = MembershipRoleDto::Admin;
@@ -391,6 +392,7 @@ fn a_replacement_owner_can_end_the_enrollment_and_cannot_stage_or_approve_it() {
     let mut request = ordinary_issue("replacement-owner");
     request.principal.id = "owner".into();
     request.principal.kind = PrincipalKindDto::Human;
+    request.principal.display_name = Some("Ada".into());
     request.membership.id = "owner-membership".into();
     request.membership.principal_id = "owner".into();
     request.membership.role = MembershipRoleDto::Admin;

@@ -26,7 +26,10 @@ export const probes = [
     name: "Let a member register a person",
     expectedRules: ["OnlyAdminsName"],
     mutate: (spec) =>
-      spec.replace(`Register(actor, x, n) ==\n  /\\ actor \\in Admins\n`, `Register(actor, x, n) ==\n`),
+      spec.replace(
+        `Register(actor, x, n) ==\n  /\\ actor \\in Admins\n`,
+        `Register(actor, x, n) ==\n`,
+      ),
   },
   {
     document: names,
