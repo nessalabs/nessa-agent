@@ -4,6 +4,7 @@ title: Reach a parent's owned threads when stopping it
 kind: statechart
 status: implemented
 parent: gateway
+sourceRevision: "8f800a27308bd67e64ca47201e1c6bcee64edcf5"
 summary: Stop reaches the owned threads that have history, and leaves out a
   lifetime whose conversation was never made or has no history yet instead of
   refusing.
@@ -15,8 +16,9 @@ model:
   spec: tla/services/gateway/ParentStopChildren.tla
   config: tla/services/gateway/ParentStopChildren.cfg
 modelCheck:
+  sourceRevision: "8f800a27308bd67e64ca47201e1c6bcee64edcf5"
   checker: tlc-1.7.4
-  date: 2026-12-04T02:24:34.986Z
+  date: 2026-12-04T03:14:14.434Z
   config: tla/services/gateway/ParentStopChildren.cfg
   modelDigest: b0b8eb66f8524f34e62cfa7ca8911a3ffcc3a0a080344e9116c3ec4245158231
   states: 13
