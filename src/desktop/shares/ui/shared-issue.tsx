@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react"
 import type { IssueEntry } from "@nessa/client"
+import { ReplyMarkdown } from "@nessa-ui/react/reply-markdown"
 import { OwnerMark, useTeamRead } from "../../teams"
 import {
   accessLabels,
@@ -132,7 +133,9 @@ export function SharedIssue({
           </p>
         ) : null}
         {issue?.description ? (
-          <p className="shared-issue-text">{issue.description}</p>
+          <div className="shared-issue-text">
+            <ReplyMarkdown>{issue.description}</ReplyMarkdown>
+          </div>
         ) : null}
         {more ? (
           <button
@@ -162,7 +165,7 @@ export function SharedIssue({
                       read={() => gateway.readComment(issueId, owner, entry.entryId)}
                     />
                   ) : (
-                    <span>{entry.body}</span>
+                    <ReplyMarkdown>{entry.body ?? ""}</ReplyMarkdown>
                   )}
                 </li>
               ))}
@@ -203,7 +206,7 @@ function WholeComment({
     | { state: "read"; text: string }
     | { state: "failed" }
   >({ state: "cut" })
-  if (whole.state === "read") return <span>{whole.text}</span>
+  if (whole.state === "read") return <ReplyMarkdown>{whole.text}</ReplyMarkdown>
   const readRest = async () => {
     if (whole.state === "reading") return
     setWhole({ state: "reading" })
@@ -215,7 +218,7 @@ function WholeComment({
   }
   return (
     <>
-      <span>{preview}…</span>{" "}
+      <ReplyMarkdown>{`${preview}…`}</ReplyMarkdown>
       {whole.state === "failed" ? <span>The rest couldn’t be read. </span> : null}
       <button
         type="button"

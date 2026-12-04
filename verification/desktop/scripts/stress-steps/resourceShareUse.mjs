@@ -1,4 +1,5 @@
 import { join } from "node:path"
+import { readWithReviews } from "../../../../scripts/conversation-smoke/reviews.mjs"
 import { STRESS } from "../../../../scripts/mcp-test-server/scenarios/stress.mjs"
 import { waitFor } from "../lib/gateway-stack.mjs"
 import { composerControls, css, keys } from "../lib/selectors.mjs"
@@ -118,6 +119,95 @@ async function openShared(run, page, conversationId, access, failures) {
 async function sendFrom(chat, text) {
   await chat.locator(css.field).fill(text)
   await chat.getByRole(...composerControls.send).click({ timeout: 10_000 })
+}
+
+/**
+ * An issue shared to comment, opened in the other window under Shared with
+ * you: its description and comments read as Markdown, the person's comment
+ * lands on the owner's board, and once the share stops their next comment
+ * says their access ended.
+ */
+async function sharedIssue(run, step, sharee, other, failures) {
+  const tag = `ru-issue-${step.index}-s${run.knobs.seed}`
+  const model = (await readWithReviews(run.client, run.main.id)).runtime?.model
+  const project = await run.client.channels.create({
+    requestId: `${tag}-project`,
+    name: `stress shared issue ${step.index} s${run.knobs.seed}`,
+    agent: run.stack.agent,
+    model,
+    coordinator: false,
+  })
+  const made = await run.client.issues.create({
+    projectId: project.channelId,
+    title: `Shared issue ${tag}`,
+    description: "What should be true:\n\n- the first\n- the second",
+  })
+  const issue = made.issueId
+  await run.client.issues.comment({ issue, body: "Look at `the code`\n\n1. one\n2. two" })
+  const resource = { kind: "issue", id: issue }
+  const subject = { kind: "person", id: sharee.principalId }
+  await run.client.shares.grant({
+    requestId: `${tag}-comment`,
+    resource,
+    subject,
+    access: "comment",
+  })
+  const page = other.page
+  await lookAgain(page)
+  await page.locator(".shared-with-you-entry").click()
+  await page.locator(`[data-shared-row="issue:${issue}"]`).click({ timeout: 30_000 })
+  const view = page.locator(`[data-shared-issue="${issue}"][data-access="comment"]`)
+  if (
+    !(await view.waitFor({ timeout: 30_000 }).then(
+      () => true,
+      () => false,
+    ))
+  ) {
+    failures.push("the shared issue does not open in the other window as comment")
+    return
+  }
+  const listed = await waitFor(
+    async () => (await view.locator(".shared-issue-text li").count()) === 2,
+    15_000,
+  )
+  if (!listed) failures.push("the shared issue's description does not read as Markdown")
+  const coded = await waitFor(
+    async () => (await view.locator("[data-issue-entry] code").count()) > 0,
+    15_000,
+  )
+  if (!coded) failures.push("a comment on the shared issue does not read as Markdown")
+  await shot(run, page, "issue")
+  const remark = `a comment on the shared issue s${run.knobs.seed}`
+  await view.locator("[data-sharee-composer] textarea").fill(remark)
+  await view.getByRole(...composerControls.send).click({ timeout: 10_000 })
+  const landed = await waitFor(async () => {
+    const read = await run.client.issues.read(issue)
+    return read.entries.some((entry) => entry.body === remark)
+  }, 30_000)
+  if (!landed) failures.push("a comment from the other window did not land on the issue")
+  const shown = await view
+    .locator("[data-issue-entry]")
+    .filter({ hasText: remark })
+    .waitFor({ timeout: 30_000 })
+    .then(
+      () => true,
+      () => false,
+    )
+  if (!shown) failures.push("the other window does not show its comment on the issue")
+  await run.client.shares.revoke({ requestId: `${tag}-stop`, resource, subject })
+  await view.locator("[data-sharee-composer] textarea").fill(`${remark} again`)
+  await view.getByRole(...composerControls.send).click({ timeout: 10_000 })
+  const ended = await page
+    .locator("[data-shared-ended]")
+    .waitFor({ timeout: 10_000 })
+    .then(
+      () => true,
+      () => false,
+    )
+  if (!ended)
+    failures.push(
+      "the other window does not say their access to the issue ended as its comment is refused",
+    )
 }
 
 export default async function resourceShareUseStep(run, step, failures) {
@@ -348,6 +438,8 @@ export default async function resourceShareUseStep(run, step, failures) {
       subject: person,
       access: "read",
     })
+    await sharedIssue(run, step, sharee, other, failures)
+
     run.deleted.add(conversationId)
     run.checked.splice(run.checked.indexOf(conversationId), 1)
     await owner.client.conversation.delete(conversationId)

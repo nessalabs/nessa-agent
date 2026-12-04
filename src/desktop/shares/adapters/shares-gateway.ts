@@ -35,6 +35,7 @@ const lostCodes = new Set([
   "conversation_not_found",
   "conversation_deleted",
   "issue_not_found",
+  "issue_not_permitted",
   "project_not_found",
 ])
 

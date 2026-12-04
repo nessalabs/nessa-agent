@@ -270,7 +270,6 @@
   width: min(760px, 100%);
   margin: 8px auto 0;
   padding: 0 24px;
-  white-space: pre-wrap;
 }
 
 .shared-entries {
@@ -286,6 +285,7 @@
 }
 
 .shared-entry-author {
+  display: block;
   color: var(--foreground);
   font-weight: 500;
 }

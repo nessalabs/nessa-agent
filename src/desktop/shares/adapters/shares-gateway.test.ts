@@ -226,6 +226,7 @@ describe("sharing over the gateway client", () => {
     const refused = (code: string) => new NessaRpcError(code, "refused")
     expect(lostAccess(refused("forbidden"))).toBe(true)
     expect(lostAccess(refused("conversation_deleted"))).toBe(true)
+    expect(lostAccess(refused("issue_not_permitted"))).toBe(true)
     expect(lostAccess(refused("rate_limited"))).toBe(false)
     expect(lostAccess(new Error("other", { cause: refused("forbidden") }))).toBe(true)
     expect(lostAccess(new Error("socket closed"))).toBe(false)
