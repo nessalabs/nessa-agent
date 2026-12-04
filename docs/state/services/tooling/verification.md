@@ -22,6 +22,7 @@ sources:
   - scripts/desktop/ci-harness.test.mjs
   - .github/workflows/local-auth.yml
   - scripts/ci-plan.mjs
+  - scripts/ci-main-run.mjs
   - scripts/ci-result.mjs
   - scripts/state-docs/check.mjs
   - scripts/state-docs/check.test.mjs
@@ -208,11 +209,19 @@ so it starts as soon as a runner is free. Runs for one branch or queue entry
 share a group, and a newer pull request run cancels the older one. A shared
 `main` group was tried and left every new `main` run pending with no visible
 run holding the group (runs 47003092373 to 47008945630), so `main` never
-started. Instead, the `changes` job of a `main` run asks for the branch's
-newest commit. When `main` has moved on, it plans nothing (`superseded`): every
-compile and browser job is skipped, `Required checks passed` accepts that like
-a documentation-only change, and the runners go to the newer run, which checks
-the older commit's change too. `tag-release.yml` starts a release only from a
+started. Instead, the `changes` job of a `main` run asks
+`scripts/ci-main-run.mjs` whether to do the work. The run of `main`'s tip
+always does. A run whose commit `main` has moved past plans nothing
+(`superseded`) only while another `main` run started full work in the last
+hour: every compile and browser job is skipped, `Required checks passed`
+accepts that like a documentation-only change, and the runners go to that
+newer run, which checks the older commit's change too. Without the hour, a
+day of merges faster than the runner queue left every `main` run finding a
+newer commit by the time it started, so none ran the stress check for eight
+hours (2026-12-04). `scripts/ci-main-run.test.mjs` walks every schedule of up
+to four pushes and start delays: the tip always runs, every run starts with a
+full run in the hour before it, and every commit is covered by a full run of
+it or a newer one. The same walk with no hour finds the starvation. `tag-release.yml` starts a release only from a
 run whose `gateway-contract` job ran and passed, so a skipped run never claims
 a release. The workflow token may not create tags, so the release is a draft
 that targets that commit, and publishing it makes the tag. This release paragraph
