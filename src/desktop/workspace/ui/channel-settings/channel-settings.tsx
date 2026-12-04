@@ -28,6 +28,8 @@ import {
   type WorkingElsewhere,
 } from "../../model/project-place"
 import { IssueSourceSetting, useIssues } from "../../../issues"
+import { useFeature } from "../../../app-mode"
+import { ProjectAccessPage } from "./project-access-page"
 import "./channel-settings.css"
 
 /**
@@ -97,11 +99,12 @@ export function ChannelCoordinatorControl({ channelId }: { channelId: string }) 
   )
 }
 
-type Page = "general" | "where" | "talk"
+type Page = "general" | "where" | "talk" | "access"
 const pageNames: Record<Page, string> = {
   general: "General",
   where: "Where it runs",
   talk: "How agents talk",
+  access: "Access",
 }
 
 /** The same settings sheet opens from either channel-list layout. */
@@ -171,10 +174,17 @@ function ChannelSettingsSheet({
     (state) => selectChannel(state, channelId)?.coordinatorOn !== undefined,
   )
   const issues = useIssues().available
+  // Access is for a made project with an owner the gateway named, in a
+  // window that shows teams.
+  const teams = useFeature("teams")
+  const owned = useWorkspaceSelector(
+    (state) => selectChannel(state, channelId)?.owner !== undefined,
+  )
   const pages: Page[] = [
     ...(scope === undefined && !switchable && !issues ? [] : (["general"] as const)),
     "where",
     ...(replyStyle ? (["talk"] as const) : []),
+    ...(teams && owned && scope !== undefined ? (["access"] as const) : []),
   ]
   const [page, setPage] = useState<Page>(pages[0] ?? "where")
   const tabs = useRef<(HTMLButtonElement | null)[]>([])
@@ -246,6 +256,8 @@ function ChannelSettingsSheet({
           </div>
         ) : page === "where" ? (
           <WhereItRuns channelId={channelId} />
+        ) : page === "access" ? (
+          <ProjectAccessPage channelId={channelId} />
         ) : replyStyle ? (
           <div className="channel-settings-rows" data-channel-settings-reply-style="">
             <ReplyStyleControl channelId={scope} gateway={replyStyle} />

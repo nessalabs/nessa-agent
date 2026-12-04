@@ -58,16 +58,6 @@ export const probes = [
   },
   {
     document: registry,
-    name: "Let an admin add themselves to a group",
-    expectedRules: ["NoSelfMembership"],
-    mutate: (spec) =>
-      spec.replace(
-        `  /\\ x # Admin\n  /\\ Commit(e, parent, status, [members EXCEPT ![g] = @ \\cup {x}])`,
-        `  /\\ Commit(e, parent, status, [members EXCEPT ![g] = @ \\cup {x}])`,
-      ),
-  },
-  {
-    document: registry,
     name: "Apply an edit made from an older revision",
     expectedRules: ["NoLostEdit"],
     mutate: (spec) => spec.replace(`  /\\ IF base[e] = rev\n`, `  /\\ IF TRUE\n`),

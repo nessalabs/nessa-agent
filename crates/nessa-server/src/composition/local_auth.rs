@@ -526,7 +526,13 @@ pub(super) async fn product_state(
     let issue_source = None;
     #[cfg(not(unix))]
     let linked_work = None;
-    let issues = super::issues::compose(namespace, issue_source, linked_work, live_closure(&store));
+    let issues = super::issues::compose(
+        namespace,
+        issue_source,
+        linked_work,
+        live_closure(&store),
+        share_rows.clone(),
+    );
     // Every store that can hold work a group owns, asked before a group is
     // deleted. A store that did not come up may still hold a group's work on
     // disk, so it answers "cannot tell" and the deletion is refused.
@@ -595,6 +601,13 @@ pub(super) async fn product_state(
                         None => ChannelWorkStore::NotOpened,
                     },
                 });
+                if let Some(issues) = &issues {
+                    built
+                        .service
+                        .bind_issue_shares(Arc::new(super::issues::IssueShares(
+                            issues.service.clone(),
+                        )));
+                }
                 // How much an installed app keeps and runs is decided where its
                 // work takes effect, by its own credential's policy.
                 built.service.bind_principal_admission(Arc::new(

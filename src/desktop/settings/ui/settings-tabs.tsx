@@ -1,6 +1,7 @@
 import { Agent37Row } from "./agent37-row"
 import { InstalledAppsTab } from "../../installed-apps/ui/installed-apps-tab"
 import { BoatRow } from "./boat-row"
+import { TeamsTab } from "./teams-tab"
 import { DefaultCloudRow } from "../../clouds/ui/default-cloud-row"
 import { VaultPassphraseControl, useVaultTouchId } from "../../../vault"
 import { useCallback, useState, type ComponentType } from "react"
@@ -104,6 +105,7 @@ export const settingsTabPages: Record<SettingsTabId, ComponentType> = {
   devices: LinkedDevicesTab,
   gateways: GatewaysTab,
   access: AccessTab,
+  teams: TeamsTab,
   "native-hooks": NativeHooksRows,
   mode: ModeTab,
   experimental: ExperimentalTab,

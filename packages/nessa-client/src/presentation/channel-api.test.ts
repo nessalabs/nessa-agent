@@ -17,6 +17,7 @@ const made: Channel = {
   createdAtMs: 1000,
   place: { version: 0, homeBox: null, twins: [] },
   twinOf: null,
+  owner: { kind: "person", id: "person-1" },
 }
 
 const BOX = "0b9d2f3e-1c4a-4f6b-8a7d-2e5c9f1b3a40"
@@ -36,6 +37,7 @@ const conversations: Channel = {
   createdAtMs: 0,
   place: { version: 0, homeBox: null, twins: [] },
   twinOf: null,
+  owner: { kind: "person", id: "person-1" },
 }
 
 describe("the person's channels", () => {

@@ -104,6 +104,27 @@ pub trait ResourceShares: Send + Sync {
     ) -> ConversationFuture<'a, Vec<ResourceShare>>;
 }
 
+pub trait IssueShareAdmission: Send + Sync {
+    /// # Errors
+    /// `NotFound` when there is no such issue in the organization or the
+    /// person may not share it; `Unavailable` when it could not be decided.
+    fn admit_issue_share<'a>(
+        &'a self,
+        organization: &'a OrganizationId,
+        principal: &'a PrincipalId,
+        issue: &'a str,
+        grantee: Option<&'a nessa_auth::domain::OwnerRef>,
+    ) -> ConversationFuture<'a, ()>;
+
+    /// # Errors
+    /// `Unavailable` when the store could not be read.
+    fn issue_owner<'a>(
+        &'a self,
+        organization: &'a OrganizationId,
+        issue: &'a str,
+    ) -> ConversationFuture<'a, Option<nessa_auth::domain::Owner>>;
+}
+
 /// What an agent runs on, as the gateway would launch it now: a provider API
 /// key, or a sign-in of the gateway's owner (a personal subscription). A
 /// share's use is asked with it, so a teammate never drives a chat on its

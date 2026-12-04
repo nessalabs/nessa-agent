@@ -157,7 +157,11 @@ export {
   createChannel,
   draftChannel,
   openChannelCreation,
+  readChannelOwners,
+  readOwnerChoices,
+  readOwnerPeople,
   removeChannelResource,
   setChannelCoordinator,
+  transferChannelOwner,
   watchChannelDrops,
 } from "./channel-commands"

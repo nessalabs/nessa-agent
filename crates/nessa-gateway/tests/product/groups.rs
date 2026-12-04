@@ -28,7 +28,7 @@ fn grant(action: &str) -> CredentialGrantDto {
 
 /// A registry whose admin is the fixture's own principal, with a second
 /// member, "reader-membership".
-fn registry(directory: &tempfile::TempDir) -> Arc<LocalCredentialStore> {
+pub(crate) fn registry(directory: &tempfile::TempDir) -> Arc<LocalCredentialStore> {
     let auth = directory.path().join("auth");
     nessa_local_storage::create_directory(&auth).unwrap();
     let store = LocalCredentialStore::open(
@@ -86,7 +86,7 @@ fn registry(directory: &tempfile::TempDir) -> Arc<LocalCredentialStore> {
     Arc::new(store)
 }
 
-async fn call(
+pub(crate) async fn call(
     state: &ProductRouteState,
     session: &AuthenticatedSession,
     method: &str,
@@ -120,7 +120,7 @@ impl nessa_auth::application::group_admin::GroupResources for OwnsNothing {
     }
 }
 
-fn owning_nothing() -> nessa_auth::application::group_admin::OwnerWorkStores {
+pub(crate) fn owning_nothing() -> nessa_auth::application::group_admin::OwnerWorkStores {
     use nessa_auth::application::group_admin::{OwnerWorkStores, WorkStore};
     let nothing = || WorkStore::Open(Arc::new(OwnsNothing));
     OwnerWorkStores {
@@ -151,7 +151,7 @@ async fn session(
     (state, session)
 }
 
-fn code(answer: Result<Value, (String, Option<Value>)>) -> String {
+pub(crate) fn code(answer: Result<Value, (String, Option<Value>)>) -> String {
     answer.expect_err("refused").0
 }
 
@@ -234,23 +234,19 @@ async fn an_admin_changes_groups_and_every_rule_reaches_the_wire() {
         ),
         "group_root_fixed"
     );
-    assert_eq!(
-        code(
-            call(
-                &state,
-                &session,
-                "group.addMember",
-                json!({"revision": revision, "groupId": web, "membershipId": "membership"}),
-            )
-            .await
-        ),
-        "group_self_membership"
-    );
+    let joined = call(
+        &state,
+        &session,
+        "group.addMember",
+        json!({"revision": revision, "groupId": web, "membershipId": "membership"}),
+    )
+    .await
+    .expect("an admin puts themselves in a group");
     let added = call(
         &state,
         &session,
         "group.addMember",
-        json!({"revision": revision, "groupId": web, "membershipId": "reader-membership"}),
+        json!({"revision": joined["revision"], "groupId": web, "membershipId": "reader-membership"}),
     )
     .await
     .unwrap();
@@ -264,13 +260,16 @@ async fn an_admin_changes_groups_and_every_rule_reaches_the_wire() {
         .iter()
         .find(|group| group["id"] == web.as_str())
         .unwrap();
-    assert_eq!(web_view["memberCount"], 1);
+    assert_eq!(web_view["memberCount"], 2);
     let members = call(&state, &session, "group.members", json!({"groupId": web}))
         .await
         .unwrap();
     assert_eq!(
         members["members"],
-        json!([{"membershipId": "reader-membership", "principalId": "reader"}])
+        json!([
+            {"membershipId": "membership", "principalId": "principal"},
+            {"membershipId": "reader-membership", "principalId": "reader"}
+        ])
     );
     assert_eq!(
         code(

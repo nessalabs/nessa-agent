@@ -2392,6 +2392,9 @@ async fn dispatch_authorized(
         | ProductMethod::ChannelFolderRead
         | ProductMethod::ChannelFolderSeed
         | ProductMethod::OwnerTransfer => super::channel::dispatch(state, session, frame).await,
+        ProductMethod::OwnerChoices | ProductMethod::OwnerPeople => {
+            super::owners::dispatch(state, session, method, frame).await
+        }
         ProductMethod::GroupList
         | ProductMethod::GroupMembers
         | ProductMethod::GroupCreate

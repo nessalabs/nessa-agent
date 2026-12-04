@@ -40,11 +40,17 @@ import type { DraftImage } from "../model/draft-images"
 import type { StageMismatch, WorkspaceFailureReason } from "../model/failure"
 import type {
   Channel,
+  ChannelOwner,
   ModelRef,
   WorkspaceIndex,
   SessionSummary,
 } from "../model/workspace-index"
-import type { ChannelDraft, ChannelFailure, ResourceKind } from "../model/channel-draft"
+import type {
+  ChannelDraft,
+  ChannelFailure,
+  OwnerOption,
+  ResourceKind,
+} from "../model/channel-draft"
 import type { PaneRoom } from "../../split-panes/model/pane-sizing"
 import type { QuestionChoice, Transcript } from "../model/transcript"
 import type { Decision } from "../model/decisions"
@@ -475,11 +481,39 @@ export interface ChannelSource {
   ): Promise<Channel>
   packFolder?(channelId: string, requestId: string): Promise<FolderPack>
   readPack?(channelId: string, digest: string, offset: number): Promise<Uint8Array>
+  /**
+   * Who the person may give a channel on `gatewayId` to (`owner.choices`):
+   * themself, then each team they reach. Absent where channels have no
+   * owners to choose.
+   */
+  ownerChoices?(gatewayId: string): Promise<readonly OwnerOption[]>
+  /**
+   * Who reaches work `owner` owns on `gatewayId` (`owner.people`), the person
+   * first. `complete` is false when the gateway listed only the first of them.
+   */
+  ownerPeople?(gatewayId: string, owner: ChannelOwner): Promise<OwnerPeople>
+  /**
+   * Give a made channel, with its conversations, to `to` (`owner.transfer`).
+   * Refused with the gateway's reason as a `ChannelCreationError`.
+   */
+  transferOwner?(channelId: string, to: ChannelOwner, requestId: string): Promise<void>
   seedFolder?(
     channelId: string,
     piece: FolderPiece,
     requestId: string,
   ): Promise<{ readonly received: number; readonly seeded: boolean }>
+}
+
+/** The people `owner.people` lists, and whether that is all of them. */
+export interface OwnerPeople {
+  readonly people: readonly OwnerPerson[]
+  readonly complete: boolean
+}
+
+/** A person who reaches an owner's work, as `owner.people` lists them. */
+export interface OwnerPerson {
+  readonly principalId: string
+  readonly you: boolean
 }
 
 export interface FolderPack {

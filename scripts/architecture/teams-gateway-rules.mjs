@@ -1,4 +1,4 @@
-const module = "src/desktop/teams/"
+const module = "src/desktop/"
 const readers = new Set([
   "src/desktop/teams/model/team-page.ts",
   "src/desktop/teams/ui/refusal-text.ts",

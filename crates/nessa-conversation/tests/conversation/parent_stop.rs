@@ -6,6 +6,7 @@ use crate::application::{
     ConversationFuture, Environment, EnvironmentDeclaration, EnvironmentFuture, EnvironmentLease,
     PendingReport, ThreadReport, ThreadReportStore,
 };
+use crate::domain::Creation;
 use crate::infrastructure::{DurableOwnershipAudit, LocalThreadReports};
 use nessa_sdk::application::agent_execution::agents::{owed_turn_ids, resumed_turn_id, Resumed};
 use nessa_sdk::application::agent_execution::commands;
@@ -2775,6 +2776,115 @@ async fn startup_retains_attempted_child_creation_without_binding_or_replaying_i
             .unwrap()
             .iter()
             .any(|id| id == &format!("unrelated-{restart}")));
+        retire(service, storage, metadata).await;
+    }
+}
+
+#[tokio::test]
+async fn a_thread_reserved_but_never_made_does_not_block_its_parents_stop() {
+    for made in [false, true] {
+        let directory = tempfile::tempdir().unwrap();
+        let root = directory.path().join("data");
+        let provider = Arc::new(ProviderFactory::default());
+        let (service, storage, metadata) = fixture(&root, provider.clone());
+        service.bind_commands(storage.clone());
+        let owned = Arc::new(SqliteOwnershipStore::open(&root.join("ownership.sqlite3")).unwrap());
+        let captured = Arc::new(CaptureReservedOwnership {
+            inner: owned.clone(),
+            reserved: Mutex::new(None),
+        });
+        let coordinator = OwnershipCoordinator::new(OwnershipDependencies {
+            store: captured.clone(),
+            audit: Arc::new(
+                DurableOwnershipAudit::new(root.join("ownership-audit"), Arc::new(TestClock))
+                    .unwrap(),
+            ),
+            factory: service.owned_thread_factory(),
+            room: Arc::new(LiveCapacity::new(32)),
+        });
+        coordinator.resume().await.unwrap();
+        service
+            .bind_owned_threads(coordinator.clone(), true)
+            .unwrap();
+        let parent = id();
+        opened(&service, &provider, &parent).await;
+        let parent_release = hold_turn(&service, &provider, &parent, "parent").await;
+        child(&service, &parent, "parent", "reserved-child").await;
+        let mut crash_image = captured
+            .reserved
+            .lock()
+            .unwrap()
+            .clone()
+            .expect("actual acknowledged SDK Reserved prefix");
+        let left = id();
+        if made {
+            let template = metadata.load(&parent).await.unwrap().unwrap();
+            let made_as = template.creation();
+            let record = crate::domain::Conversation::restore(
+                left.clone(),
+                template.owner().clone(),
+                Creation::new(
+                    made_as.owner().clone(),
+                    made_as.creator().clone(),
+                    made_as.surface().into(),
+                    "left-record".into(),
+                    made_as.requested_at_ms(),
+                )
+                .unwrap(),
+                template.agent(),
+                template.model().clone(),
+                template.approval_mode(),
+            )
+            .unwrap();
+            ConversationRepository::create(metadata.as_ref(), record)
+                .await
+                .unwrap();
+            assert!(storage
+                .read_committed(conversation_session(&left))
+                .await
+                .unwrap()
+                .is_none());
+        }
+        drop(parent_release);
+        retire(service, storage, metadata).await;
+        drop(coordinator);
+        drop(captured);
+        let reserved = crash_image.spawns[0].child_lifetime.clone();
+        for row in &mut crash_image.lifetimes {
+            if row.lifetime_id == reserved {
+                row.session_id = conversation_session(&left);
+            }
+        }
+        crash_image.spawns[0].child_session = conversation_session(&left);
+        owned.write(&crash_image).await.unwrap();
+        drop(owned);
+
+        let provider = Arc::new(ProviderFactory::default());
+        provider.turn_cancel.store(true, Ordering::SeqCst);
+        let (service, storage, metadata) = fixture(&root, provider.clone());
+        let coordinator = bind(&service, &storage, &root, true).await;
+        assert_eq!(
+            coordinator.lifetime_state(&reserved),
+            Some(LifetimeState::Open),
+            "recovery leaves the reservation it cannot settle"
+        );
+        assert_eq!(metadata.load(&left).await.unwrap().is_some(), made);
+        let held = hold_turn(&service, &provider, &parent, "parent-after-restart").await;
+        service
+            .stop_command(
+                storage.clone(),
+                parent.clone(),
+                caller("stop-with-a-reserved-thread"),
+                "parent-after-restart".into(),
+            )
+            .await
+            .unwrap_or_else(|error| panic!("made={made}: a thread with no history has no turn to stop and does not refuse the Stop: {error:?}"));
+        assert!(provider
+            .cancel_turns
+            .lock()
+            .unwrap()
+            .contains(&"parent-after-restart".to_owned()));
+        drop(held);
         retire(service, storage, metadata).await;
     }
 }

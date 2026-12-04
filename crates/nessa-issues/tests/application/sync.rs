@@ -1248,7 +1248,9 @@ async fn a_mirrors_own_link_stays_and_the_lead_splits_under_it() {
             IssueRef::Id(mirror.id.clone()),
             CommentBody::new("on it").unwrap(),
             Intent::Note,
-            "desktop".to_owned(),
+            crate::application::CommentFrom::Owner {
+                surface: "desktop".to_owned(),
+            },
         )
         .await
         .unwrap();

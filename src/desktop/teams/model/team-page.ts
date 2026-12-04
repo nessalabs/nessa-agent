@@ -7,7 +7,7 @@ const deleteBlocks: Readonly<Record<string, DeleteBlock>> = {
 
 export interface TeamRefusal {
   readonly code: string | undefined
-  readonly change: TeamChange["kind"]
+  readonly change: TeamChange["kind"] | "create"
 }
 
 export type TeamChange =

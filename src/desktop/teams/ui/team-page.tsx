@@ -1,4 +1,4 @@
-import { useEffect, useReducer, useRef, useState } from "react"
+import { useEffect, useReducer, useRef } from "react"
 import { groupRefusal } from "@nessa/client"
 import { Button } from "@nessa-ui/react/button"
 import {
@@ -11,24 +11,19 @@ import {
 import { DesktopIcon } from "../../ui/icons"
 import { countOf, peopleCount, type OwnedWork, type TeamPerson } from "../model/owner"
 import { initialTeamPage, teamPageReducer, type TeamChange } from "../model/team-page"
-import {
-  childrenOf,
-  pathOf,
-  peopleShown,
-  shownOf,
-  insideOf,
-  type TeamTree,
-} from "../model/team-tree"
+import type { Shown } from "../model/team-reads"
+import { childrenOf, pathOf, insideOf, type TeamTree } from "../model/team-tree"
 import { DeleteTeamDialog } from "./delete-team-dialog"
 import { MoveIntoDialog } from "./move-into-dialog"
 import { refusalText } from "./refusal-text"
-import { PersonMark, TeamMark } from "./team-marks"
+import { PeopleSection, type PeopleList } from "./people-section"
+import { TeamMark } from "./team-marks"
 import "./teams.css"
 
 type TeamPageProps = {
   tree: TeamTree
   teamId: string
-  people: readonly TeamPerson[]
+  people: Shown<PeopleList>
   owned: readonly OwnedWork[]
   onOpenTeam: (teamId: string | undefined) => void
   onOpenWork?: (workId: string) => void
@@ -36,6 +31,7 @@ type TeamPageProps = {
   onAddPeople?: () => void
   onRemovePerson?: (person: TeamPerson) => void
   onChange: (change: TeamChange) => Promise<void>
+  startRenaming?: boolean
 }
 
 export function TeamPage(props: TeamPageProps) {
@@ -53,10 +49,14 @@ function OneTeamPage({
   onAddPeople,
   onRemovePerson,
   onChange,
+  startRenaming,
 }: TeamPageProps) {
   const team = tree.byId.get(teamId)
-  const [state, dispatch] = useReducer(teamPageReducer, initialTeamPage)
-  const [allPeople, setAllPeople] = useState(false)
+  const [state, dispatch] = useReducer(teamPageReducer, initialTeamPage, (initial) =>
+    startRenaming && team
+      ? teamPageReducer(initial, { type: "rename", name: team.name })
+      : initial,
+  )
   const renameRef = useRef<HTMLInputElement>(null)
   const sent = useRef(0)
   const stateRef = useRef(state)
@@ -64,6 +64,13 @@ function OneTeamPage({
   const menuRef = useRef<HTMLButtonElement>(null)
 
   const wasIdle = useRef(true)
+
+  const renameOnOpen = useRef(startRenaming)
+  useEffect(() => {
+    if (!renameOnOpen.current) return
+    renameRef.current?.focus()
+    renameRef.current?.select()
+  }, [])
 
   useEffect(() => {
     const idle = state.kind === "idle"
@@ -95,7 +102,6 @@ function OneTeamPage({
   if (!team) return null
   const above = pathOf(tree, teamId).slice(0, -1)
   const inside = childrenOf(tree, teamId)
-  const { shown, hidden } = shownOf(people, allPeople)
   const sending = state.kind === "sending"
   const commit = () =>
     dispatch({ type: "commit", currentName: team.name, currentParent: team.parentId })
@@ -186,51 +192,33 @@ function OneTeamPage({
         {state.kind === "idle" && state.refusal ? refusalText(state.refusal) : null}
       </p>
 
-      <div className="teams-section">
-        <div className="teams-section-head">
-          <h3>People</h3>
-          {onAddPeople ? (
+      <PeopleSection
+        title="People"
+        people={people}
+        empty="Nobody yet"
+        action={
+          onAddPeople ? (
             <button type="button" className="teams-text-button" onClick={onAddPeople}>
               Add people…
             </button>
-          ) : null}
-        </div>
-        <div className="teams-card">
-          {shown.map((person) => (
-            <div key={person.principalId} className="teams-item">
-              <PersonMark id={person.principalId} name={person.name} />
-              <span className="teams-row-text">
-                <span className="teams-row-name">
-                  {person.name}
-                  {person.you ? <span className="teams-quiet"> (you)</span> : null}
-                </span>
-              </span>
-              <span className="teams-row-side">
-                {person.admin ? <span>Admin</span> : null}
-                {onRemovePerson && person.removable !== false ? (
-                  <button
-                    type="button"
-                    className="teams-text-button"
-                    data-quiet
-                    onClick={() => onRemovePerson(person)}
-                  >
-                    Remove
-                  </button>
-                ) : null}
-              </span>
-            </div>
-          ))}
-          {people.length > peopleShown ? (
-            <button
-              type="button"
-              className="teams-more"
-              onClick={() => setAllPeople((all) => !all)}
-            >
-              {hidden > 0 ? `Show all ${peopleCount(people.length)}` : "Show fewer"}
-            </button>
-          ) : null}
-        </div>
-      </div>
+          ) : undefined
+        }
+        side={(person) => (
+          <>
+            {person.admin ? <span>Admin</span> : null}
+            {onRemovePerson && person.removable !== false ? (
+              <button
+                type="button"
+                className="teams-text-button"
+                data-quiet
+                onClick={() => onRemovePerson(person)}
+              >
+                Remove
+              </button>
+            ) : null}
+          </>
+        )}
+      />
 
       {inside.length > 0 ? (
         <div className="teams-section">

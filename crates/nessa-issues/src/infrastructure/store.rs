@@ -1170,6 +1170,7 @@ fn append_in(
                 .map(|(assignment, thread)| (assignment, thread, person.clone(), surface.clone())),
             _ => None,
         },
+        Appender::Shared => None,
     };
     add_entries(transaction, &entry.issue, std::slice::from_ref(&entry))?;
     if let Some((assignment, thread, person, surface)) = owed {
@@ -1377,6 +1378,26 @@ impl IssueStore for LocalIssueStore {
 
     fn read(&self, owner: Owner, id: IssueId) -> IssueFuture<'_, Option<Issue>> {
         self.run(move |connection| read_id(connection, &owner, &id))
+    }
+
+    fn owner_of(
+        &self,
+        organization: OrganizationId,
+        id: IssueId,
+    ) -> IssueFuture<'_, Option<Owner>> {
+        self.run(move |connection| {
+            let found: Option<(String, String)> = connection
+                .query_row(
+                    "SELECT owner_kind, owner_id FROM issues WHERE organization_id = ?1 AND id = ?2",
+                    params![organization.as_str(), id.as_str()],
+                    |row| Ok((row.get(0)?, row.get(1)?)),
+                )
+                .optional()
+                .map_err(failed)?;
+            found
+                .map(|(kind, owner)| owner_from(organization.as_str(), &kind, &owner))
+                .transpose()
+        })
     }
 
     fn read_number(&self, owner: Owner, number: IssueNumber) -> IssueFuture<'_, Option<Issue>> {

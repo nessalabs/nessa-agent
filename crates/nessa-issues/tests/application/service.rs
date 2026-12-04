@@ -31,6 +31,21 @@ impl IssuePolicyEvaluator for Broken {
     ) -> Result<PolicyAnswer, PolicyUnavailable> {
         Err(PolicyUnavailable)
     }
+
+    fn use_shared(
+        &self,
+        _: crate::application::SharedFacts,
+    ) -> Result<PolicyAnswer, PolicyUnavailable> {
+        Err(PolicyUnavailable)
+    }
+
+    fn share(
+        &self,
+        _: crate::application::BoardFacts,
+        _: Option<&nessa_auth::domain::OwnerRef>,
+    ) -> Result<PolicyAnswer, PolicyUnavailable> {
+        Err(PolicyUnavailable)
+    }
 }
 
 fn owner() -> Owner {
@@ -422,7 +437,9 @@ async fn a_comment_by_the_person_is_appended() {
             IssueRef::Id(issue.id.clone()),
             body("Use the pinned host"),
             Intent::Note,
-            "surface".to_owned(),
+            CommentFrom::Owner {
+                surface: "surface".to_owned(),
+            },
         )
         .await
         .unwrap();
@@ -779,7 +796,9 @@ async fn reads_show_the_newest_entries_and_page_back_to_the_first() {
                 IssueRef::Id(issue.id.clone()),
                 body(&text),
                 Intent::Note,
-                "surface".to_owned(),
+                CommentFrom::Owner {
+                    surface: "surface".to_owned(),
+                },
             )
             .await
             .unwrap();
@@ -1067,7 +1086,9 @@ async fn every_write_moves_the_change_number_and_the_feed_reads_it_once() {
             IssueRef::Id(b.id.clone()),
             body("hello"),
             Intent::Note,
-            "surface".to_owned(),
+            CommentFrom::Owner {
+                surface: "surface".to_owned(),
+            },
         )
         .await
         .unwrap();
@@ -1222,6 +1243,25 @@ impl IssuePolicyEvaluator for DenyAll {
     fn use_board(
         &self,
         _: crate::application::BoardFacts,
+    ) -> Result<PolicyAnswer, PolicyUnavailable> {
+        Ok(PolicyAnswer::Deny {
+            policy_ids: Box::new([]),
+        })
+    }
+
+    fn use_shared(
+        &self,
+        _: crate::application::SharedFacts,
+    ) -> Result<PolicyAnswer, PolicyUnavailable> {
+        Ok(PolicyAnswer::Deny {
+            policy_ids: Box::new([]),
+        })
+    }
+
+    fn share(
+        &self,
+        _: crate::application::BoardFacts,
+        _: Option<&nessa_auth::domain::OwnerRef>,
     ) -> Result<PolicyAnswer, PolicyUnavailable> {
         Ok(PolicyAnswer::Deny {
             policy_ids: Box::new([]),
@@ -1388,6 +1428,13 @@ impl IssueStore for NoAudit {
     }
     fn read(&self, owner: Owner, id: IssueId) -> IssueFuture<'_, Option<Issue>> {
         self.0.read(owner, id)
+    }
+    fn owner_of(
+        &self,
+        organization: OrganizationId,
+        id: IssueId,
+    ) -> IssueFuture<'_, Option<Owner>> {
+        self.0.owner_of(organization, id)
     }
     fn read_number(&self, owner: Owner, number: IssueNumber) -> IssueFuture<'_, Option<Issue>> {
         self.0.read_number(owner, number)

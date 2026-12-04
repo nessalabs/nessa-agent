@@ -707,7 +707,18 @@ export async function pickModel(page, picker, model) {
 export async function makeChannel(
   run,
   failures,
-  { name, folder, refusedFolder, notes, resource, dropped, model, coordinator = true },
+  {
+    name,
+    folder,
+    refusedFolder,
+    notes,
+    resource,
+    dropped,
+    model,
+    coordinator = true,
+    owner,
+    ownerShot,
+  },
 ) {
   const { page } = run
   const pick = (kind, value) =>
@@ -754,6 +765,28 @@ export async function makeChannel(
   await page.locator(`${css.newChannelField}[data-step="name"]`).fill(name)
   await photograph(`${name}-1-name`)
   await page.keyboard.press(keys.enter)
+  // Advanced asks who owns it whenever the gateway lists a team the person
+  // reaches (the organization itself counts): `owner` names the team, and
+  // without one it stays the person's own.
+  const ownerAsked = page.locator(`${css.newChannelAsked}[data-step="owner"]`)
+  const folderAsked = page.locator(`${css.newChannelAsked}[data-step="folder"]`)
+  await waitFor(
+    async () => (await ownerAsked.count()) + (await folderAsked.count()) > 0,
+    10_000,
+  )
+  if (await ownerAsked.count()) {
+    const choice = flow.getByRole("radio", {
+      name: new RegExp(
+        `^${(owner ?? "Just you").replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`,
+      ),
+    })
+    await photograph(`${name}-1b-owner`)
+    await ownerShot?.()
+    await choice.click({ timeout: 5_000 })
+  } else if (owner) {
+    failures.push(`the new channel flow never asked who owns it, to give it to ${owner}`)
+    return null
+  }
   if (!(await asking("folder"))) return null
   const folderChoice = refusedFolder ?? folder
   if (folderChoice) {

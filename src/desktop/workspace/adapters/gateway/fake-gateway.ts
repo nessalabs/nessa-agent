@@ -80,6 +80,7 @@ export type FakeGatewayClient = {
 /** The default channel, as the gateway lists it first. */
 const defaultChannel: WireChannel = {
   channelId: "default",
+  owner: { kind: "person", id: "person" },
   name: "Conversations",
   folder: "/workspace",
   folderMade: false,
@@ -1068,6 +1069,7 @@ export function fakeGateway(
           const channelId = `ch_${"a".repeat(9)}${"abcdefghijklmnopqrstuvwxyz234567"[channels.length % 32]}`
           const channel: WireChannel = {
             channelId,
+            owner: params.owner ?? { kind: "person", id: "person" },
             name: params.name,
             folder: params.folder ?? `/data/channels/${channelId}`,
             folderMade: params.folder === undefined,
