@@ -183,15 +183,14 @@ where
         }
     };
 
-    let (session, guest) = match entered {
-        Entered::Person(session) => (session, None),
-        Entered::Guest(session, slot) => (session, Some(slot)),
+    let (session, release) = match entered {
+        Entered::Person(session) => (session, GuestRelease(None)),
+        Entered::Guest(session, release) => (session, release),
         Entered::App(app) => {
             super::app_session::serve(socket, state, *app, request_id, handshake.client_id).await;
             return;
         }
     };
-    let release = GuestRelease(state.accounts.guests.clone().zip(guest));
     let (session, standing) = match current_identity(&state, &session).await {
         Ok(current) => current,
         Err(error) => {
@@ -231,10 +230,11 @@ impl Drop for GuestRelease {
             return;
         };
         runtime.spawn(async move {
-            let released = {
-                let transition = guests.roster.begin().await;
-                guests.roster.release(&transition, &slot)
-            };
+            let roster = Arc::clone(&guests.roster);
+            let released = guests
+                .roster
+                .transact(move |transition| async move { roster.release(&transition, &slot) })
+                .await;
             let Some(released) = released else {
                 return;
             };
@@ -454,7 +454,7 @@ where
     let proved = proof.proved_key(socket);
     if let Some(entered) = enter_guest(state, proved, &params.credential).await {
         return match entered {
-            Ok((identity, slot)) => Ok((frame.id, Entered::Guest(identity, slot), handshake)),
+            Ok((identity, release)) => Ok((frame.id, Entered::Guest(identity, release), handshake)),
             Err(AccessError::Unavailable) => Err((frame.id, "temporarily_unavailable")),
             Err(_) => Err((frame.id, "unauthorized")),
         };
@@ -495,7 +495,7 @@ where
 /// or an installed app.
 enum Entered {
     Person(AuthenticatedSession),
-    Guest(AuthenticatedSession, GuestSlot),
+    Guest(AuthenticatedSession, GuestRelease),
     App(Box<ScopedAppSession>),
 }
 
@@ -591,35 +591,42 @@ async fn enter_guest(
     state: &ProductRouteState,
     proved: Option<DeviceKey>,
     credential: &str,
-) -> Option<Result<(AuthenticatedSession, GuestSlot), AccessError>> {
-    let guests = state.accounts.guests.as_ref()?;
+) -> Option<Result<(AuthenticatedSession, GuestRelease), AccessError>> {
+    let guests = Arc::clone(state.accounts.guests.as_ref()?);
     let proved = proved?;
     let statement = nessa_auth::adapters::org_statement::open(credential).ok()?;
-    let service = state.conversation.service.as_ref()?;
-    let links = super::org_link::ServiceLinks(service);
-    let transition = guests.roster.begin().await;
-    let entered = EnterGuestSession {
-        links: &links,
-        clock: state.clock.as_ref(),
-        this_gateway: &guests.this_gateway,
-        organization: &guests.organization,
-        audience: &state.audience,
-        audit: guests.audit.as_ref(),
-        held: guests.roster.as_ref(),
-    }
-    .execute(&statement, &proved, None)
-    .await;
-    Some(match entered {
-        Ok(session) => {
+    state.conversation.service.as_ref()?;
+    let state = state.clone();
+    let roster = Arc::clone(&guests.roster);
+    let entered = roster
+        .transact(move |transition| async move {
+            let service = state
+                .conversation
+                .service
+                .as_ref()
+                .ok_or(GuestRefusal::Unavailable)?;
+            let session = EnterGuestSession {
+                links: &super::org_link::ServiceLinks(service),
+                clock: state.clock.as_ref(),
+                this_gateway: &guests.this_gateway,
+                organization: &guests.organization,
+                audience: &state.audience,
+                audit: guests.audit.as_ref(),
+                held: guests.roster.as_ref(),
+            }
+            .execute(&statement, &proved, None)
+            .await?;
             let (slot, held) = guests.roster.hold(&transition, session);
-            Ok((held.identity().clone(), slot))
-        }
-        Err(GuestRefusal::Unavailable) => Err(AccessError::Unavailable),
-        Err(refusal) => {
+            Ok((held.identity().clone(), GuestRelease(Some((guests, slot)))))
+        })
+        .await;
+    Some(entered.map_err(|refusal| match refusal {
+        GuestRefusal::Unavailable => AccessError::Unavailable,
+        refusal => {
             tracing::info!(?refusal, "guest session refused");
-            Err(AccessError::InvalidCredential)
+            AccessError::InvalidCredential
         }
-    })
+    }))
 }
 
 fn credential_admin_code(error: CredentialAdminError) -> &'static str {

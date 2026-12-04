@@ -80,10 +80,32 @@ impl GuestCallPolicy for CedarGuestCallPolicy {
         let response = self
             .authorizer
             .is_authorized(&request, &self.policies, &entities);
-        if response.diagnostics().errors().next().is_some() {
+        let errors = response
+            .diagnostics()
+            .errors()
+            .map(ToString::to_string)
+            .collect::<Vec<_>>();
+        if !errors.is_empty() {
+            tracing::error!(method = facts.method, ?errors, "guest call policy failed");
             return Err(AccessError::Unavailable);
         }
-        Ok(response.decision() == Decision::Allow)
+        let policies = response
+            .diagnostics()
+            .reason()
+            .map(ToString::to_string)
+            .collect::<Vec<_>>();
+        let admitted = response.decision() == Decision::Allow;
+        if admitted {
+            tracing::debug!(method = facts.method, ?policies, "guest call allowed");
+        } else if policies.is_empty() {
+            tracing::info!(
+                method = facts.method,
+                "guest call denied: no policy allows it"
+            );
+        } else {
+            tracing::info!(method = facts.method, ?policies, "guest call denied");
+        }
+        Ok(admitted)
     }
 }
 

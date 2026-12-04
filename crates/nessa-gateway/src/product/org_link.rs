@@ -10,6 +10,7 @@ use nessa_protocol::product::generated::{
     OrgLinkErrorCode, OrgLinkParams, OrgLinkStatusResult, OrgLinkView, OrgUnlinkResult,
 };
 use nessa_protocol::protocol::{OutgoingMessage, RequestFrame};
+use std::sync::Arc;
 
 type Answer = Result<OutgoingMessage, OrgLinkErrorCode>;
 
@@ -156,24 +157,23 @@ async fn unlink(
         .service
         .as_ref()
         .ok_or(OrgLinkErrorCode::OrgLinkUnavailable)?;
-    let guests = state.accounts.guests.as_ref();
-    let transition = match guests {
-        Some(guests) => Some(guests.roster.begin().await),
-        None => None,
-    };
-    let removed = service
-        .unlink_org(
-            session.context().principal_id(),
-            state.clock.unix_milliseconds(),
-        )
-        .await
-        .map_err(unavailable)?;
-    if let (Some(guests), Some(transition)) = (guests, &transition) {
-        guests
-            .roster
-            .release_all(transition, session.context().principal_id());
+    let principal = session.context().principal_id().clone();
+    let at_ms = state.clock.unix_milliseconds();
+    let removed = match state.accounts.guests.clone() {
+        Some(guests) => {
+            let service = service.clone();
+            let roster = Arc::clone(&guests.roster);
+            roster
+                .transact(move |transition| async move {
+                    let removed = service.unlink_org(&principal, at_ms).await?;
+                    guests.roster.release_all(&transition, &principal);
+                    Ok(removed)
+                })
+                .await
+        }
+        None => service.unlink_org(&principal, at_ms).await,
     }
-    drop(transition);
+    .map_err(unavailable)?;
     Ok(success(
         &frame.id,
         &OrgUnlinkResult {

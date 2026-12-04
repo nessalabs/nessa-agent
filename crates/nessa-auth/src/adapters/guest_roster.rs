@@ -11,6 +11,7 @@ use crate::{
 };
 use std::{
     collections::HashMap,
+    future::Future,
     sync::{Arc, Mutex, MutexGuard, PoisonError},
 };
 use tokio::sync::watch;
@@ -27,8 +28,8 @@ impl GuestSlot {
     }
 }
 
-pub struct Transition<'a> {
-    _turn: tokio::sync::RwLockWriteGuard<'a, ()>,
+pub struct Transition {
+    _turn: tokio::sync::OwnedRwLockWriteGuard<()>,
 }
 
 #[derive(Default)]
@@ -83,9 +84,31 @@ impl GuestRoster {
             .send_modify(|count| *count = count.wrapping_add(1));
     }
 
-    pub async fn begin(&self) -> Transition<'_> {
+    #[cfg(test)]
+    pub(crate) async fn begin(&self) -> Transition {
         Transition {
-            _turn: self.transitions.write().await,
+            _turn: Arc::clone(&self.transitions).write_owned().await,
+        }
+    }
+
+    pub async fn transact<F, Work, T>(&self, work: F) -> T
+    where
+        F: FnOnce(Transition) -> Work + Send + 'static,
+        Work: Future<Output = T> + Send + 'static,
+        T: Send + 'static,
+    {
+        let transitions = Arc::clone(&self.transitions);
+        let settled = tokio::spawn(async move {
+            let transition = Transition {
+                _turn: transitions.write_owned().await,
+            };
+            work(transition).await
+        })
+        .await;
+        match settled {
+            Ok(value) => value,
+            Err(error) if error.is_panic() => std::panic::resume_unwind(error.into_panic()),
+            Err(_) => std::future::pending().await,
         }
     }
 
@@ -93,7 +116,7 @@ impl GuestRoster {
         Arc::clone(&self.transitions).read_owned().await
     }
 
-    pub fn hold(&self, _: &Transition<'_>, session: GuestSession) -> (GuestSlot, GuestSession) {
+    pub fn hold(&self, _: &Transition, session: GuestSession) -> (GuestSlot, GuestSession) {
         let mut held = self.held();
         held.next += 1;
         let slot = GuestSlot {
@@ -127,7 +150,7 @@ impl GuestRoster {
         (slot, session)
     }
 
-    pub fn refresh(&self, _: &Transition<'_>, slot: &GuestSlot, session: GuestSession) -> bool {
+    pub fn refresh(&self, _: &Transition, slot: &GuestSlot, session: GuestSession) -> bool {
         let mut held = self.held();
         let current = match held.live.get_mut(&slot.principal) {
             Some((generation, current)) if *generation == slot.generation => current,
@@ -175,7 +198,7 @@ impl GuestRoster {
 
     pub fn refresh_by_credential(
         &self,
-        transition: &Transition<'_>,
+        transition: &Transition,
         credential: &CredentialId,
         session: GuestSession,
     ) -> bool {
@@ -191,7 +214,7 @@ impl GuestRoster {
         slot.is_some_and(|slot| self.refresh(transition, &slot, session))
     }
 
-    pub fn release(&self, _: &Transition<'_>, slot: &GuestSlot) -> Option<Released> {
+    pub fn release(&self, _: &Transition, slot: &GuestSlot) -> Option<Released> {
         let now = self.clock.unix_milliseconds();
         let mut held = self.held();
         let last = held.last.remove(&slot.generation).map(|last| {
@@ -218,7 +241,7 @@ impl GuestRoster {
         last
     }
 
-    pub fn release_all(&self, _: &Transition<'_>, initiator: &PrincipalId) {
+    pub fn release_all(&self, _: &Transition, initiator: &PrincipalId) {
         let emptied = {
             let mut held = self.held();
             let any = !held.live.is_empty();

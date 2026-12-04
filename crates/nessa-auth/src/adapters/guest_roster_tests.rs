@@ -122,7 +122,7 @@ fn guest(person: &str, guest: u8, revision: u64) -> GuestSession {
     entered
 }
 
-fn begin(roster: &GuestRoster) -> Transition<'_> {
+fn begin(roster: &GuestRoster) -> Transition {
     match std::pin::pin!(roster.begin()).poll(&mut Context::from_waker(Waker::noop())) {
         Poll::Ready(transition) => transition,
         Poll::Pending => panic!("pending"),
@@ -313,4 +313,37 @@ fn a_transition_waits_for_every_check_holding_the_roster_still() {
         .is_pending());
     drop(check);
     drop(begin(&roster));
+}
+
+#[tokio::test]
+async fn a_transition_its_caller_gave_up_on_still_settles() {
+    let (roster, _) = roster();
+    let roster = Arc::new(roster);
+    let (go, wait) = tokio::sync::oneshot::channel::<()>();
+    let (done, settled) = tokio::sync::oneshot::channel();
+    let held = Arc::clone(&roster);
+    let caller = tokio::spawn({
+        let roster = Arc::clone(&roster);
+        async move {
+            roster
+                .transact(move |transition| async move {
+                    let _ = wait.await;
+                    let (slot, _) = held.hold(&transition, guest("ana", 4, 3));
+                    let _ = done.send(slot);
+                })
+                .await
+        }
+    });
+    tokio::task::yield_now().await;
+    caller.abort();
+    let _ = caller.await;
+    let _ = go.send(());
+    let slot = settled.await.unwrap();
+    let released = roster
+        .transact({
+            let roster = Arc::clone(&roster);
+            move |transition| async move { roster.release(&transition, &slot) }
+        })
+        .await;
+    assert_eq!(released.map(|last| last.end), Some(GuestSessionEnd::Closed));
 }

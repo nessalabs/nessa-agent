@@ -38,40 +38,48 @@ async fn refreshed(
     let params: GuestRefreshParams =
         serde_json::from_value(frame.params.clone()).map_err(|_| GuestErrorCode::InvalidRequest)?;
     let statement = open(&params.statement).map_err(statement_code)?;
-    let credential = session.context().credential_id();
-    let transition = guests.roster.begin().await;
-    let held = guests
-        .roster
-        .current_by_credential(credential)
-        .ok_or(GuestErrorCode::GuestSessionEnded)?;
-    let service = state
-        .conversation
-        .service
-        .as_ref()
-        .ok_or(GuestErrorCode::GuestSessionEnded)?;
-    let next = EnterGuestSession {
-        links: &ServiceLinks(service),
-        clock: state.clock.as_ref(),
-        this_gateway: &guests.this_gateway,
-        organization: &guests.organization,
-        audience: &state.audience,
-        audit: guests.audit.as_ref(),
-        held: guests.roster.as_ref(),
-    }
-    .execute(&statement, held.guest_key(), Some(&held))
-    .await
-    .map_err(|refusal| match refusal {
-        GuestRefusal::Statement(refusal) => statement_code(refusal),
-        GuestRefusal::NotLinked | GuestRefusal::Unavailable => GuestErrorCode::GuestSessionEnded,
-    })?;
-    let until_ms = next.until_ms();
-    if !guests
-        .roster
-        .refresh_by_credential(&transition, credential, next)
-    {
-        return Err(GuestErrorCode::GuestSessionEnded);
-    }
-    Ok(until_ms)
+    let credential = session.context().credential_id().clone();
+    let state = state.clone();
+    let roster = Arc::clone(&guests.roster);
+    let guests = Arc::clone(guests);
+    roster
+        .transact(move |transition| async move {
+            let held = guests
+                .roster
+                .current_by_credential(&credential)
+                .ok_or(GuestErrorCode::GuestSessionEnded)?;
+            let service = state
+                .conversation
+                .service
+                .as_ref()
+                .ok_or(GuestErrorCode::GuestSessionEnded)?;
+            let next = EnterGuestSession {
+                links: &ServiceLinks(service),
+                clock: state.clock.as_ref(),
+                this_gateway: &guests.this_gateway,
+                organization: &guests.organization,
+                audience: &state.audience,
+                audit: guests.audit.as_ref(),
+                held: guests.roster.as_ref(),
+            }
+            .execute(&statement, held.guest_key(), Some(&held))
+            .await
+            .map_err(|refusal| match refusal {
+                GuestRefusal::Statement(refusal) => statement_code(refusal),
+                GuestRefusal::NotLinked | GuestRefusal::Unavailable => {
+                    GuestErrorCode::GuestSessionEnded
+                }
+            })?;
+            let until_ms = next.until_ms();
+            if !guests
+                .roster
+                .refresh_by_credential(&transition, &credential, next)
+            {
+                return Err(GuestErrorCode::GuestSessionEnded);
+            }
+            Ok(until_ms)
+        })
+        .await
 }
 
 fn statement_code(refusal: StatementRefusal) -> GuestErrorCode {
