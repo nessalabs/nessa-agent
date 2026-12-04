@@ -18,6 +18,7 @@ diagramLinks:
   Owner7: "auth-guest-session"
   Owner8: "auth-guest-settle"
   Owner9: "auth-org-attest"
+  Owner10: "auth-guest-bridge"
 ---
 
 # Identity and access
@@ -42,6 +43,7 @@ flowchart TB
     Owner7["Reach a teammate's personal chat as a guest"]
     Owner8["Stop a guest's turn on a personal chat"]
     Owner9["Vouch for a guest and admit them at the org relay"]
+    Owner10["Bridge a teammate's window to a personal chat"]
 ```
 
 ## Browse this area
@@ -56,6 +58,7 @@ flowchart TB
 - [Reach a teammate's personal chat as a guest](auth-guest-session.md) (proposed)
 - [Stop a guest's turn on a personal chat](auth-guest-settle.md) (proposed)
 - [Vouch for a guest and admit them at the org relay](auth-org-attest.md) (proposed)
+- [Bridge a teammate's window to a personal chat](auth-guest-bridge.md) (proposed)
 
 ## Model coverage
 
