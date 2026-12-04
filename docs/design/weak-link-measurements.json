@@ -253,7 +253,7 @@
       }
     }
   ],
-  "relayPreambleBytes": 38,
+  "relayPreambleBytes": 40,
   "notMeasured": [
     "phone radio",
     "operating-system sleep",

@@ -17,6 +17,9 @@ diagramLinks:
   Owner6: "auth-shared-use-credential"
   Owner7: "auth-hosted-sign-in"
   Owner8: "auth-directory-feed"
+  Owner9: "auth-guest-session"
+  Owner10: "auth-guest-settle"
+  Owner11: "auth-org-attest"
 ---
 
 # Identity and access
@@ -40,6 +43,9 @@ flowchart TB
     Owner6["What a shared chat's agent runs on"]
     Owner7["Sign in to a hosted org gateway"]
     Owner8["Follow the identity provider's directory"]
+    Owner9["Reach a teammate's personal chat as a guest"]
+    Owner10["Stop a guest's turn on a personal chat"]
+    Owner11["Vouch for a guest and admit them at the org relay"]
 ```
 
 ## Browse this area
@@ -53,6 +59,9 @@ flowchart TB
 - [What a shared chat's agent runs on](auth-shared-use-credential.md)
 - [Sign in to a hosted org gateway](auth-hosted-sign-in.md) (proposed)
 - [Follow the identity provider's directory on the leader](auth-directory-feed.md) (proposed)
+- [Reach a teammate's personal chat as a guest](auth-guest-session.md) (proposed)
+- [Stop a guest's turn on a personal chat](auth-guest-settle.md) (proposed)
+- [Vouch for a guest and admit them at the org relay](auth-org-attest.md) (proposed)
 
 ## Model coverage
 

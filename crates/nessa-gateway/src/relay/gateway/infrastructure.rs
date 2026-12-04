@@ -1,13 +1,17 @@
 //! What a gateway serving through a relay runs on: TCP to the relay, the
 //! native identity's proof, and the listener's relay permits and accept.
 use super::application::{PortFuture, RelayAdmission, RelayDial, RelayKey, Relayed};
+use nessa_auth::application::org_relay::OrgRelayServe;
 use nessa_device_pairing::infrastructure::{
     Accepted, EnrollmentAccept, GatewayPairing, NativeEnrollmentConnections, RelayPermit,
 };
 use nessa_protocol::relay::GatewayKey;
 use socket2::{SockRef, TcpKeepalive};
 use std::{io, sync::Arc, time::Duration};
-use tokio::{net::TcpStream, sync::mpsc};
+use tokio::{
+    net::TcpStream,
+    sync::{mpsc, watch},
+};
 
 /// How long a relay connection may sit silent before TCP starts asking
 /// whether the relay is still there, as on the relay's own side.
@@ -19,14 +23,27 @@ pub struct TcpRelayDial(pub String);
 
 impl RelayDial<TcpStream> for TcpRelayDial {
     fn dial(&self) -> PortFuture<'_, io::Result<TcpStream>> {
+        Box::pin(dial_tcp(self.0.clone()))
+    }
+}
+
+pub struct OrgRelayDial(pub watch::Receiver<Option<OrgRelayServe>>);
+
+impl RelayDial<TcpStream> for OrgRelayDial {
+    fn dial(&self) -> PortFuture<'_, io::Result<TcpStream>> {
+        let relay = self.0.borrow().as_ref().map(|serve| serve.relay.clone());
         Box::pin(async move {
-            let stream = TcpStream::connect(self.0.as_str()).await?;
-            // Small preamble frames go out at once.
-            stream.set_nodelay(true)?;
-            SockRef::from(&stream).set_tcp_keepalive(&TcpKeepalive::new().with_time(KEEPALIVE))?;
-            Ok(stream)
+            let relay = relay.ok_or_else(|| io::Error::from(io::ErrorKind::NotConnected))?;
+            dial_tcp(relay).await
         })
     }
+}
+
+async fn dial_tcp(address: String) -> io::Result<TcpStream> {
+    let stream = TcpStream::connect(address.as_str()).await?;
+    stream.set_nodelay(true)?;
+    SockRef::from(&stream).set_tcp_keepalive(&TcpKeepalive::new().with_time(KEEPALIVE))?;
+    Ok(stream)
 }
 
 /// The gateway's native identity: readers pin its key, and it signs the

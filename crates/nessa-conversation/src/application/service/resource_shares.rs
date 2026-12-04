@@ -5,12 +5,13 @@ use super::{
 use crate::application::metadata_target::load_conversation;
 use crate::application::RequestShape;
 use crate::application::{
-    ReceivedCursor, ResourceShare, ResourceShareChange, ResourceShareTransition, ResourceShares,
-    ShareAnswer, ShareAsk, SharedTarget, MAX_RECEIVED_PAGE,
+    OrgLinkStore, ReceivedCursor, ResourceShare, ResourceShareChange, ResourceShareTransition,
+    ResourceShares, ShareAnswer, ShareAsk, SharedTarget, MAX_RECEIVED_PAGE,
 };
 use crate::domain::ChannelId;
+use nessa_auth::application::org_link::OrgLink;
 use nessa_auth::application::resource_shares::SharedKind;
-use nessa_auth::domain::{AppNamespace, OwnerRef};
+use nessa_auth::domain::{AppNamespace, OwnerRef, PrincipalId};
 use nessa_protocol::conversation::domain::ConversationId;
 use std::future::Future;
 use std::sync::Arc;
@@ -18,6 +19,51 @@ use std::sync::Arc;
 impl ConversationService {
     pub fn bind_resource_shares(&self, shares: Arc<dyn ResourceShares>) {
         let _ = self.inner.resource_shares.set(shares);
+    }
+
+    pub fn bind_org_links(&self, links: Arc<dyn OrgLinkStore>) {
+        let _ = self.inner.org_links.set(links);
+    }
+
+    fn org_links(&self) -> Result<&Arc<dyn OrgLinkStore>, ConversationError> {
+        self.inner
+            .org_links
+            .get()
+            .ok_or(ConversationError::Metadata)
+    }
+
+    pub async fn org_link(&self) -> Result<Option<OrgLink>, ConversationError> {
+        self.org_links()?.org_link().await
+    }
+
+    pub async fn link_org(
+        &self,
+        link: OrgLink,
+        by: &PrincipalId,
+        at_ms: u64,
+    ) -> Result<(), ConversationError> {
+        let links = self.org_links()?;
+        let _writing = Arc::clone(&self.inner.share_guard).write_owned().await;
+        links.link_org(link, by, at_ms).await
+    }
+
+    pub async fn unlink_org(
+        &self,
+        by: &PrincipalId,
+        at_ms: u64,
+    ) -> Result<usize, ConversationError> {
+        let links = self.org_links()?;
+        let _steady = self.inner.owner_moves.steady().await;
+        let _writing = Arc::clone(&self.inner.share_guard).write_owned().await;
+        let removed = links.unlink_org(by, at_ms).await?;
+        self.stop_unshared_turns(true).await;
+        drop(_writing);
+        self.shared_turns_changed();
+        Ok(removed)
+    }
+
+    pub fn wake_shared_turns(&self) {
+        self.shared_turns_changed();
     }
 
     pub fn bind_issue_shares(&self, issues: Arc<dyn crate::application::IssueShareAdmission>) {

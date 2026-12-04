@@ -42,6 +42,12 @@ fn every_frame() -> Vec<RelayFrame> {
             origin: Box::new(PublishedOrigin::new("https://b.trycloudflare.com").unwrap()),
         },
         RelayFrame::Unlisted,
+        RelayFrame::Credential {
+            bytes: Credential::new(vec![b'c'; MAX_CREDENTIAL]).unwrap(),
+        },
+        RelayFrame::Credential {
+            bytes: Credential::new(b"x".to_vec()).unwrap(),
+        },
     ]
 }
 
@@ -67,25 +73,52 @@ fn reading_a_frame_leaves_the_bytes_after_it_on_the_stream() {
 
 #[test]
 fn another_version_an_unknown_type_or_a_wrong_length_is_refused_before_its_body() {
-    assert_eq!(parse_header([2, 6, 0]), Err(RelayFrameError::Version(2)));
-    assert_eq!(parse_header([VERSION, 0, 0]), Err(RelayFrameError::Type(0)));
+    assert_eq!(parse_header([1, 6, 0, 0]), Err(RelayFrameError::Version(1)));
     assert_eq!(
-        parse_header([VERSION, 30, 0]),
+        parse_header([VERSION, 0, 0, 0]),
+        Err(RelayFrameError::Type(0))
+    );
+    assert_eq!(
+        parse_header([VERSION, 30, 0, 0]),
         Err(RelayFrameError::Type(30))
     );
     assert_eq!(
-        parse_header([VERSION, 1, 255]),
+        parse_header([VERSION, 1, 0, 255]),
         Err(RelayFrameError::Length {
             kind: 1,
             length: 255
         })
     );
     assert_eq!(
-        parse_header([VERSION, 6, 1]),
+        parse_header([VERSION, 6, 0, 1]),
         Err(RelayFrameError::Length { kind: 6, length: 1 })
     );
-    // The stream is read no further than the header.
-    let mut stream = Cursor::new(vec![VERSION, 1, 255, 0, 0]);
+    assert_eq!(
+        parse_header([VERSION, 13, 1, 0]),
+        Err(RelayFrameError::Length {
+            kind: 13,
+            length: 256
+        })
+    );
+    let over = u16::try_from(MAX_CREDENTIAL + 1).unwrap();
+    let [high, low] = over.to_be_bytes();
+    assert_eq!(
+        parse_header([VERSION, 21, high, low]),
+        Err(RelayFrameError::Length {
+            kind: 21,
+            length: over
+        })
+    );
+    assert_eq!(
+        parse_header([VERSION, 21, 0, 0]),
+        Err(RelayFrameError::Length {
+            kind: 21,
+            length: 0
+        })
+    );
+    assert!(Credential::new(Vec::new()).is_none());
+    assert!(Credential::new(vec![0; MAX_CREDENTIAL + 1]).is_none());
+    let mut stream = Cursor::new(vec![VERSION, 1, 0, 255, 0, 0]);
     let error = read_frame(&mut stream).unwrap_err();
     assert_eq!(error.kind(), io::ErrorKind::InvalidData);
     assert_eq!(stream.position(), HEADER as u64);
@@ -93,9 +126,9 @@ fn another_version_an_unknown_type_or_a_wrong_length_is_refused_before_its_body(
 
 #[test]
 fn a_body_shorter_than_its_header_is_refused() {
-    let header = parse_header([VERSION, 1, 32]).unwrap();
+    let header = parse_header([VERSION, 1, 0, 32]).unwrap();
     assert!(parse_body(header, &[0; 31]).is_err());
-    let mut stream = Cursor::new(vec![VERSION, 1, 32, 0]);
+    let mut stream = Cursor::new(vec![VERSION, 1, 0, 32, 0]);
     assert_eq!(
         read_frame(&mut stream).unwrap_err().kind(),
         io::ErrorKind::UnexpectedEof

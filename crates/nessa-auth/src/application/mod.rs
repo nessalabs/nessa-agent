@@ -47,6 +47,9 @@ pub mod group_admin;
 /// Hosted sign-in: identity tokens from an OpenID Connect provider.
 pub mod identity_verifier;
 mod mapping;
+pub mod org_link;
+pub mod org_offers;
+pub mod org_relay;
 pub mod origin;
 pub mod owner_moves;
 /// Bounded device enrollment through current authentication and policy.

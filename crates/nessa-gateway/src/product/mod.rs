@@ -47,6 +47,7 @@ mod phone_endpoint;
 mod read_access;
 pub mod record_read;
 mod refusal_causes;
+mod session_journal;
 mod session_refresh;
 pub mod shared_chat;
 mod socket;
@@ -57,11 +58,14 @@ mod webhook_reset;
 pub mod wire;
 mod workspace;
 
+pub use guest::follow_guests;
 pub use operational_limits::ConfiguredLimits;
 pub use operational_limits::{InvalidOperationalLimits, OperationalLimits};
 pub use socket::handle_socket;
 pub use socket::{RECORD_LANE, RECORD_SLOT, REFUSAL_LANE};
-pub use state::{InvalidSessionSettings, ProductDependencies, ProductRouteState, SessionSettings};
+pub use state::{
+    GuestRoutes, InvalidSessionSettings, ProductDependencies, ProductRouteState, SessionSettings,
+};
 
 mod agent37;
 mod boat;
@@ -82,14 +86,18 @@ pub use issues::{
     entry_preview as issue_entry_preview, error_code as issue_error_code,
     wire_entry as issue_entry_wire, wire_issue as issue_wire,
 };
+mod guest;
 mod mcp_apps;
 pub mod mcp_servers;
 mod native;
+mod org_attest;
+mod org_link;
 mod owners;
 mod pairing;
 mod peers;
 pub mod preview;
 mod reply_style;
+mod share_offers;
 mod shares;
 mod terminal;
 mod voice;

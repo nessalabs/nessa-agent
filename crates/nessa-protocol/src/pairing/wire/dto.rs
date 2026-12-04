@@ -139,6 +139,7 @@ pub(super) enum WireRequest<'a> {
         digest: [u8; 32],
     },
     OpenProduct {},
+    OpenGuest {},
     #[serde(rename = "openRecordCarrierV1")]
     OpenRecordCarrierV1 {
         credential: Cow<'a, str>,

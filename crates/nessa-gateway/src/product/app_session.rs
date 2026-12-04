@@ -149,6 +149,7 @@ pub(super) async fn serve<S>(
     session: ScopedAppSession,
     request_id: String,
     client: String,
+    journal: std::sync::Arc<super::session_journal::SocketJournal>,
 ) where
     S: Stream<Item = Result<Message, Error>> + Sink<Message> + Unpin + Send + 'static,
 {
@@ -233,13 +234,17 @@ pub(super) async fn serve<S>(
             continue;
         }
         let response = if !APP_METHODS.contains(&frame.method.as_str()) {
+            journal.denied(session.app_identity(), &frame.method);
             failure(&frame.id, "forbidden")
         } else {
             match asks(&mut frame) {
                 Err(code) => failure(&frame.id, code),
                 Ok(asks) => match admit(&state, &session, &frame.method, &asks).await {
                     Ok(true) => answer(&state, &session, frame, &client).await,
-                    Ok(false) => failure(&frame.id, "forbidden"),
+                    Ok(false) => {
+                        journal.denied(session.app_identity(), &frame.method);
+                        failure(&frame.id, "forbidden")
+                    }
                     Err(error) => break Some(close_reason(error)),
                 },
             }

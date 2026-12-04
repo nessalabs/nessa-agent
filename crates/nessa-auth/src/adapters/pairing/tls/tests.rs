@@ -341,3 +341,98 @@ fn a_relay_proof_signs_its_context_first_and_never_a_handshake_prefix() {
     // TLS 1.3 signs 64 spaces, then its context; a relay proof never starts so.
     assert_ne!(RELAY_PROOF_CONTEXT[0], b' ');
 }
+
+#[test]
+fn a_guest_relay_proof_verifies_only_for_its_key_gateway_and_challenge() {
+    let guest = relay_identity(11);
+    let other = relay_identity(12);
+    let gateway = relay_identity(13).public_key();
+    let challenge = [5; 32];
+    let proof = guest
+        .sign_guest_relay_challenge(&gateway, &challenge)
+        .unwrap();
+    assert!(verify_guest_relay_proof(
+        &guest.public_key(),
+        &gateway,
+        &challenge,
+        &proof
+    ));
+    assert!(!verify_guest_relay_proof(
+        &other.public_key(),
+        &gateway,
+        &challenge,
+        &proof
+    ));
+    assert!(!verify_guest_relay_proof(
+        &guest.public_key(),
+        &other.public_key(),
+        &challenge,
+        &proof
+    ));
+    assert!(!verify_guest_relay_proof(
+        &guest.public_key(),
+        &gateway,
+        &[6; 32],
+        &proof
+    ));
+    let serve = guest.sign_relay_challenge(&challenge).unwrap();
+    assert!(!verify_guest_relay_proof(
+        &guest.public_key(),
+        &guest.public_key(),
+        &challenge,
+        &serve
+    ));
+    assert!(!verify_relay_proof(&guest.public_key(), &challenge, &proof));
+    assert_ne!(GUEST_RELAY_CONTEXT, RELAY_PROOF_CONTEXT);
+}
+
+#[test]
+fn a_gateway_proof_names_its_gateway_organization_person_and_time() {
+    let gateway = relay_identity(21);
+    let other = relay_identity(22);
+    let org = OrganizationId::new("org-a").unwrap();
+    let person = PrincipalId::new("saurav").unwrap();
+    let proof = gateway.sign_gateway_proof(&org, &person, 7).unwrap();
+    assert!(verify_gateway_proof(
+        &gateway.public_key(),
+        &org,
+        &person,
+        7,
+        &proof
+    ));
+    assert!(!verify_gateway_proof(
+        &other.public_key(),
+        &org,
+        &person,
+        7,
+        &proof
+    ));
+    assert!(!verify_gateway_proof(
+        &gateway.public_key(),
+        &OrganizationId::new("org-b").unwrap(),
+        &person,
+        7,
+        &proof
+    ));
+    assert!(!verify_gateway_proof(
+        &gateway.public_key(),
+        &org,
+        &PrincipalId::new("eve").unwrap(),
+        7,
+        &proof
+    ));
+    assert!(!verify_gateway_proof(
+        &gateway.public_key(),
+        &OrganizationId::new("org-as").unwrap(),
+        &PrincipalId::new("aurav").unwrap(),
+        7,
+        &proof
+    ));
+    assert!(!verify_gateway_proof(
+        &gateway.public_key(),
+        &org,
+        &person,
+        8,
+        &proof
+    ));
+}

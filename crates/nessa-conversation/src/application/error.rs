@@ -53,6 +53,9 @@ pub enum ConversationError {
     /// party's grant no longer holds it: changed or revoked since. Nothing
     /// was changed.
     ShareGrantChanged,
+    /// An org link change carried a registration no newer than the one held.
+    /// Nothing was changed.
+    OrgLinkStale,
     /// A note's request already left another note in the conversation:
     /// another text, delivery, surface or authority under the same request.
     /// Nothing was saved; the first note stands.

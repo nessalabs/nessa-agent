@@ -1,3 +1,4 @@
+use super::org_links::{linked_org, org_prefix};
 use super::{failed, stored_time, time, unreadable, LocalConversationStore};
 use crate::application::{
     ConversationError, ConversationFuture, ReceivedCursor, ResourceShare, ResourceShareChange,
@@ -5,6 +6,7 @@ use crate::application::{
     MAX_RESOURCE_SHARES,
 };
 use nessa_auth::application::resource_shares::{ShareRole, SharedKind};
+use nessa_auth::domain::org_statement::is_org_qualified;
 use nessa_auth::domain::{GroupId, OrganizationId, Owner, OwnerRef, PrincipalId};
 use nessa_local_database::rusqlite::{
     params, Connection, OptionalExtension, Row, TransactionBehavior,
@@ -125,6 +127,17 @@ impl ResourceShares for LocalConversationStore {
                 if *ends <= change.at_ms {
                     return Err(ConversationError::InvalidInput);
                 }
+            }
+            if matches!(change.transition, ResourceShareTransition::Grant { .. })
+                && is_org_qualified(change.subject.id())
+                && !linked_org(&transaction)?.is_some_and(|link| {
+                    change
+                        .subject
+                        .id()
+                        .starts_with(&org_prefix(link.organization()))
+                })
+            {
+                return Err(ConversationError::InvalidInput);
             }
             let held: Option<(String, Option<i64>, i64)> = transaction
                 .query_row(

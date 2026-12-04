@@ -183,6 +183,10 @@ mod settings_audit;
 pub use settings_audit::DurableSettingsAudit;
 mod window_control_audit;
 pub use window_control_audit::DurableWindowControlAudit;
+mod session_journal;
+pub use session_journal::DurableSessionJournal;
+mod org_relay;
+pub use org_relay::{OrgRelayWatch, PublishedOrgLinks};
 mod drive_tool_audit;
 pub use drive_tool_audit::DurableDriveToolAudit;
 

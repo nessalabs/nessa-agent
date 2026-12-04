@@ -255,6 +255,7 @@ fn current_enrollment_messages_preserve_their_representation() {
         },
         NativePairingRequest::Status(public()),
         NativePairingRequest::OpenProduct,
+        NativePairingRequest::OpenGuest,
     ] {
         let bytes = encode_request(&request).unwrap();
         let decoded = decode_request(&bytes).unwrap();
@@ -264,6 +265,14 @@ fn current_enrollment_messages_preserve_their_representation() {
     assert_eq!(
         encode_request(&NativePairingRequest::OpenProduct).unwrap(),
         br#"{"kind":"openProduct"}"#
+    );
+    assert_eq!(
+        encode_request(&NativePairingRequest::OpenGuest).unwrap(),
+        br#"{"kind":"openGuest"}"#
+    );
+    assert_eq!(
+        decode_request(br#"{"kind":"openGuest","statement":"x"}"#).unwrap_err(),
+        NativeWireError::Invalid
     );
     assert_eq!(
         decode_request(br#"{"kind":"openProduct","credential":"x"}"#).unwrap_err(),

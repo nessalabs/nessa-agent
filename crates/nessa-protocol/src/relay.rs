@@ -15,7 +15,7 @@
 //! ```
 //!
 //! Arrows are frames, in order. A frame is a version byte, a type byte and
-//! a length byte, then a body whose length each type fixes: no frame is
+//! a two-byte length, then a body whose length each type fixes: no frame is
 //! longer than [`MAX_FRAME`] bytes, and anything else is
 //! [`RelayFrameError`]. Readers of the preamble read exactly a header and
 //! then exactly its body, never through a buffer, so the bytes after
@@ -29,9 +29,10 @@ use std::{
 };
 
 /// The preamble version this build speaks.
-pub const VERSION: u8 = 1;
-/// Version, type and body length.
-pub const HEADER: usize = 3;
+pub const VERSION: u8 = 2;
+/// Version, type and a big-endian two-byte body length.
+pub const HEADER: usize = 4;
+pub const MAX_CREDENTIAL: usize = nessa_auth::domain::org_statement::MAX_STATEMENT_BYTES;
 /// The longest body a relay frame carries. A signed tunnel origin is an
 /// Ed25519 signature ([`ORIGIN_SIGNATURE`] bytes) and then the origin text.
 pub const MAX_PUBLISHED: usize = 255;
@@ -40,8 +41,7 @@ pub const ORIGIN_SIGNATURE: usize = 64;
 /// The longest origin text that still fits once its signature is prefixed.
 /// Longer than this is not published; a quick or named hostname fits.
 pub const MAX_ORIGIN: usize = MAX_PUBLISHED - ORIGIN_SIGNATURE;
-/// The longest frame: a header and a published tunnel origin.
-pub const MAX_FRAME: usize = HEADER + MAX_PUBLISHED;
+pub const MAX_FRAME: usize = HEADER + MAX_CREDENTIAL;
 /// How long a connection may take to send its whole preamble, or a
 /// gateway its proof.
 pub const PREAMBLE_DEADLINE: Duration = Duration::from_secs(10);
@@ -155,6 +155,26 @@ pub enum RelayFrame {
     /// The relay will not say the origin: the gateway refused, or the
     /// lookup could not be asked.
     Unlisted,
+    Credential {
+        bytes: Credential,
+    },
+}
+
+#[derive(Clone, PartialEq, Eq)]
+pub struct Credential(Vec<u8>);
+
+impl Credential {
+    pub fn new(bytes: Vec<u8>) -> Option<Self> {
+        (!bytes.is_empty() && bytes.len() <= MAX_CREDENTIAL).then_some(Self(bytes))
+    }
+
+    pub fn as_bytes(&self) -> &[u8] {
+        &self.0
+    }
+
+    pub fn text(&self) -> Option<&str> {
+        std::str::from_utf8(&self.0).ok()
+    }
 }
 
 /// A tunnel origin carried in a relay frame. Empty means there is none.
@@ -285,6 +305,7 @@ impl fmt::Debug for RelayFrame {
             Self::Deny { .. } => f.write_str("Deny"),
             Self::Located { origin } => write!(f, "Located({origin:?})"),
             Self::Unlisted => f.write_str("Unlisted"),
+            Self::Credential { bytes } => write!(f, "Credential({} bytes)", bytes.0.len()),
         }
     }
 }
@@ -409,7 +430,7 @@ pub enum RelayFrameError {
         /// The frame's type.
         kind: u8,
         /// The length it declared.
-        length: u8,
+        length: u16,
     },
 }
 
@@ -447,8 +468,10 @@ const ALLOW: u8 = 17;
 const DENY: u8 = 18;
 const LOCATED: u8 = 19;
 const UNLISTED: u8 = 20;
+const CREDENTIAL: u8 = 21;
 
-/// How long a body may be. `Fixed` is exact. `AtMost` is a published origin.
+/// How long a body may be. `Fixed` is exact. `AtMost` is a published origin
+/// or a credential; a credential is never empty.
 enum Body {
     Fixed(usize),
     AtMost(usize),
@@ -464,6 +487,7 @@ fn body_rule(kind: u8) -> Option<Body> {
         ADMIT => Some(Body::Fixed(80)),
         REGISTERED | PING | PONG | JOINED | OFFLINE | NO_ANSWER | UNLISTED => Some(Body::Fixed(0)),
         PUBLISH | LOCATED => Some(Body::AtMost(MAX_PUBLISHED)),
+        CREDENTIAL => Some(Body::AtMost(MAX_CREDENTIAL)),
         _ => None,
     }
 }
@@ -488,18 +512,19 @@ impl Header {
 /// # Errors
 /// The version, type or length is not one this build speaks.
 pub fn parse_header(bytes: [u8; HEADER]) -> Result<Header, RelayFrameError> {
-    let [version, kind, length] = bytes;
+    let [version, kind, high, low] = bytes;
     if version != VERSION {
         return Err(RelayFrameError::Version(version));
     }
-    let length = usize::from(length);
+    let declared = u16::from_be_bytes([high, low]);
+    let length = usize::from(declared);
     let length = match body_rule(kind).ok_or(RelayFrameError::Type(kind))? {
         Body::Fixed(expected) if length == expected => expected,
-        Body::AtMost(max) if length <= max => length,
+        Body::AtMost(max) if length <= max && (kind != CREDENTIAL || length > 0) => length,
         Body::Fixed(_) | Body::AtMost(_) => {
             return Err(RelayFrameError::Length {
                 kind,
-                length: u8::try_from(length).unwrap_or(u8::MAX),
+                length: declared,
             })
         }
     };
@@ -514,7 +539,7 @@ pub fn parse_body(header: Header, body: &[u8]) -> Result<RelayFrame, RelayFrameE
     if body.len() != header.length {
         return Err(RelayFrameError::Length {
             kind: header.kind,
-            length: u8::try_from(body.len()).unwrap_or(u8::MAX),
+            length: u16::try_from(body.len()).unwrap_or(u16::MAX),
         });
     }
     let array32 = |from: usize| -> [u8; 32] {
@@ -563,6 +588,9 @@ pub fn parse_body(header: Header, body: &[u8]) -> Result<RelayFrame, RelayFrameE
             origin: Box::new(published(body)),
         },
         UNLISTED => RelayFrame::Unlisted,
+        CREDENTIAL => RelayFrame::Credential {
+            bytes: Credential(body.to_vec()),
+        },
         kind => return Err(RelayFrameError::Type(kind)),
     })
 }
@@ -600,14 +628,14 @@ impl RelayFrame {
             Self::Deny { token } => (DENY, &[token]),
             Self::Located { origin } => (LOCATED, &[origin.as_bytes()]),
             Self::Unlisted => (UNLISTED, &[]),
+            Self::Credential { bytes } => (CREDENTIAL, &[bytes.as_bytes()]),
         };
         let length: usize = body.iter().map(|part| part.len()).sum();
         let mut bytes = Vec::with_capacity(HEADER + length);
-        bytes.extend_from_slice(&[
-            VERSION,
-            kind,
-            u8::try_from(length).expect("every relay frame body is under 256 bytes"),
-        ]);
+        let length = u16::try_from(length).expect("every relay frame body fits in two bytes");
+        bytes.push(VERSION);
+        bytes.push(kind);
+        bytes.extend_from_slice(&length.to_be_bytes());
         for part in body {
             bytes.extend_from_slice(part);
         }

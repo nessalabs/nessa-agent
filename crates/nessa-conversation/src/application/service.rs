@@ -1212,6 +1212,7 @@ struct Inner {
     /// Unbound, a person reaches only their own.
     group_closure: OnceLock<Arc<dyn nessa_auth::application::group_admin::GroupClosureReader>>,
     resource_shares: OnceLock<Arc<dyn crate::application::ResourceShares>>,
+    org_links: OnceLock<Arc<dyn crate::application::OrgLinkStore>>,
     issue_shares: OnceLock<Arc<dyn crate::application::IssueShareAdmission>>,
     /// Every share write takes the write side; every check of a person a
     /// share lets use a chat takes the read side, with the registry's steady
@@ -1887,6 +1888,7 @@ impl ConversationService {
                 credential_devices: OnceLock::new(),
                 group_closure: OnceLock::new(),
                 resource_shares: OnceLock::new(),
+                org_links: OnceLock::new(),
                 issue_shares: OnceLock::new(),
                 share_guard: Arc::new(tokio::sync::RwLock::new(())),
                 registry_fence: OnceLock::new(),

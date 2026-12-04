@@ -39,6 +39,12 @@ pub trait ProtectedSessions: Send + Sync {
     /// paired devices cannot hold the pool; the session still authenticates
     /// in full (design row PR15).
     fn admits(&self, proof: &DeviceConnectionProof) -> Result<bool, AccessError>;
+    /// Whether a guest session may take a guest permit: this gateway serves
+    /// guest sessions at all. Whether it is linked, and the guest's statement,
+    /// are checked when the session authenticates.
+    fn admits_guest(&self) -> Result<bool, AccessError> {
+        Ok(false)
+    }
     /// Serve one connection until its session ends. The connection has moved
     /// to the product pool and returned its connection permit; its product
     /// session permit is held by the caller for the whole of the returned
