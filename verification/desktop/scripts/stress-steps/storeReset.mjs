@@ -11,6 +11,7 @@ import { join } from "node:path"
 import { DatabaseSync } from "node:sqlite"
 import { connectClient, scriptedLaunch } from "../lib/gateway-stack.mjs"
 import { metadataFile, schemaVersion } from "../lib/stress-upgrade.mjs"
+import { fdTargetsFrom, findFdTargets } from "../lib/fd-targets.mjs"
 import { explain } from "../lib/stress-shared.mjs"
 import { log } from "../lib/cli.mjs"
 import { freePort } from "../lib/server.mjs"
@@ -158,19 +159,15 @@ function openTargets(fds) {
     })
   } catch (error) {
     if (error?.code !== "EACCES") throw error
-    const listed = spawnSync(
-      "sudo",
-      ["-n", "find", fds, "-mindepth", "1", "-printf", "%l\n"],
-      {
-        encoding: "utf8",
-      },
+    const read = fdTargetsFrom(
+      spawnSync("sudo", ["-n", ...findFdTargets(fds)], { encoding: "utf8" }),
     )
-    if (listed.status !== 0)
+    if (read.error !== undefined)
       throw new Error(
-        `${fds} is closed to this user and sudo could not read it: ${listed.stderr.trim()}`,
+        `${fds} is closed to this user and sudo could not read it: ${read.error}`,
         { cause: error },
       )
-    return listed.stdout.split("\n").filter(Boolean)
+    return read.targets
   }
 }
 
