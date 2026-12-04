@@ -1210,12 +1210,15 @@ jobs:
                 echo "run=true" >> "$GITHUB_OUTPUT"
                 exit 0
               fi
-              if ! gh api --paginate "repos/${GITHUB_REPOSITORY}/compare/${BEFORE}...${GITHUB_SHA}" \
-                --jq '.files[] | .filename, (.previous_filename // empty)' > changed.txt; then
-                echo "Could not list the pushed files; checking every model."
+              # The compare endpoint lists at most 300 files, so a list that
+              # long may be missing a model and runs them all.
+              if ! gh api "repos/${GITHUB_REPOSITORY}/compare/${BEFORE}...${GITHUB_SHA}" > compare.json ||
+                [ "$(jq '.files | length' compare.json)" -ge 300 ]; then
+                echo "Could not list every pushed file; checking every model."
                 echo "run=true" >> "$GITHUB_OUTPUT"
                 exit 0
               fi
+              jq -r '.files[] | .filename, (.previous_filename // empty)' compare.json > changed.txt
               ;;
             *)
               echo "run=true" >> "$GITHUB_OUTPUT"
