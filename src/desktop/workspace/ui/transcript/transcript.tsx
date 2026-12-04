@@ -246,17 +246,46 @@ export const Transcript = memo(function Transcript({
     // the pane resizing: the window's pass notes a move the scroll event has
     // not reported yet, so it never pulls a reader back, then keeps the end
     // shown for a reader following it.
+    //
+    // The boxes watched are the scroller and the stack's siblings, never the
+    // stack or the box holding it: the stack's own pass runs inside its rows'
+    // resize report and resizes the stack, and a box shallower than those rows
+    // changing then is one the browser has to report again in the same frame,
+    // which WebKit flags as a ResizeObserver loop. For the same reason this
+    // pass runs in the next frame, never inside the observer's callback.
+    const view = scroller.ownerDocument.defaultView ?? window
+    let frame = 0
     const observer = new ResizeObserver(() => {
-      if (!active) return
-      stack.current?.settle()
-      measure()
+      if (!active || frame) return
+      frame = view.requestAnimationFrame(() => {
+        frame = 0
+        if (!active) return
+        stack.current?.settle()
+        measure()
+      })
     })
-    observer.observe(scroller)
-    if (scroller.firstElementChild) observer.observe(scroller.firstElementChild)
+    const inner = scroller.firstElementChild
+    const watched = new Set<Element>([scroller])
+    const follow = () => {
+      const now = new Set<Element>([scroller])
+      for (const child of inner?.children ?? [])
+        if (!(child instanceof HTMLElement) || child.dataset.slot !== "virtual-stack")
+          now.add(child)
+      for (const box of watched) if (!now.has(box)) observer.unobserve(box)
+      for (const box of now) if (!watched.has(box)) observer.observe(box)
+      watched.clear()
+      for (const box of now) watched.add(box)
+    }
+    follow()
+    // A sibling arriving (the live row, a card) is watched from when it lands.
+    const arrivals = new MutationObserver(follow)
+    if (inner) arrivals.observe(inner, { childList: true })
     scroller.addEventListener("scroll", measure, { passive: true })
     return () => {
       active = false
+      if (frame) view.cancelAnimationFrame(frame)
       stopWatchingDisclosure()
+      arrivals.disconnect()
       observer.disconnect()
       scroller.removeEventListener("scroll", measure)
     }

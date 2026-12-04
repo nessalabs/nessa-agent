@@ -1736,6 +1736,50 @@ it("observes heading visibility without forcing the mounting layout", async () =
   }
 })
 
+it("watches no box holding the turns, so WebKit reports no ResizeObserver loop", async () => {
+  // The stack's pass runs inside its rows' resize report and resizes the stack:
+  // a box above the rows that is watched and changes then is one the browser
+  // must report again in the same frame, which WebKit flags as a loop. Only a
+  // scroller's box keeps its size whatever it holds.
+  const callbacks: ResizeObserverCallback[] = []
+  const watched: Element[] = []
+  class LayoutObserver {
+    constructor(callback: ResizeObserverCallback) {
+      callbacks.push(callback)
+    }
+    observe(element: Element) {
+      watched.push(element)
+    }
+    unobserve() {}
+    disconnect() {}
+  }
+  const previous = globalThis.ResizeObserver
+  Object.assign(globalThis, { ResizeObserver: LayoutObserver })
+  const geometry = vi
+    .spyOn(HTMLElement.prototype, "scrollHeight", "get")
+    .mockImplementation(function (this: HTMLElement) {
+      return this.classList.contains("workspace-transcript") ? 1000 : 0
+    })
+  try {
+    await shown()
+    const scroller = host.querySelector<HTMLElement>(".workspace-transcript")
+    const turns = host.querySelector('[data-slot="virtual-stack"]')
+    if (!scroller || !turns) throw new Error("no transcript")
+    Object.defineProperty(scroller, "clientHeight", { configurable: true, value: 200 })
+    const holding = watched.filter((box) => box !== scroller && box.contains(turns))
+    expect(holding.map((box) => box.className)).toEqual([])
+    await act(async () => {
+      for (const callback of callbacks) callback([], {} as ResizeObserver)
+    })
+    // The pass still lands, in the next frame.
+    await act(() => new Promise((resolve) => requestAnimationFrame(resolve)))
+    expect(scroller.scrollTop).toBe(800)
+  } finally {
+    geometry.mockRestore()
+    Object.assign(globalThis, { ResizeObserver: previous })
+  }
+})
+
 it("pins after observed layout, respects scrolling away, and rejects late deliveries", async () => {
   let notify: ResizeObserverCallback | null = null
   class LayoutObserver {
