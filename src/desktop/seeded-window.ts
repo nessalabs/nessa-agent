@@ -11,8 +11,8 @@ import {
   seededWorkspace,
   seededWorkspaceSpec,
   SeededWorkspaceRefusal,
-  type WorkspaceSource,
-} from "./workspace"
+} from "./workspace/sample"
+import type { WorkspaceSource } from "./workspace"
 import type { SessionSummary, WorkspaceIndex } from "./workspace/model/workspace-index"
 import type { IssuesSource } from "./issues/application/ports"
 import { sampleIssues } from "./issues/adapters/in-memory/sample-issues"

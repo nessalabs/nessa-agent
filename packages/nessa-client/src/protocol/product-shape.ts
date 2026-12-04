@@ -2,7 +2,7 @@ import { bounds } from "../generated/product.js"
 import {
   productEventPayloads,
   productMethodResults,
-  productShapes,
+  productShapeSources,
   type ProductShapeKeyword,
   type ProductShapeName,
   type ProductShapeNode,
@@ -23,8 +23,21 @@ const everyKeywordRead: Unread extends never ? true : Unread = true
 void everyKeywordRead
 
 const UTF8 = new TextEncoder()
-const shapeOf = (name: string): ProductShapeNode | undefined =>
-  Object.hasOwn(productShapes, name) ? productShapes[name as ProductShapeName] : undefined
+const parsedShapes = new Map<ProductShapeName, ProductShapeNode>()
+
+/** The named definition, parsed from its JSON text the first time it is read. */
+export function productShape(name: string): ProductShapeNode | undefined {
+  if (!Object.hasOwn(productShapeSources, name)) return undefined
+  const shapeName = name as ProductShapeName
+  let parsed = parsedShapes.get(shapeName)
+  if (parsed === undefined) {
+    parsed = JSON.parse(productShapeSources[shapeName]) as ProductShapeNode
+    parsedShapes.set(shapeName, parsed)
+  }
+  return parsed
+}
+
+const shapeOf = productShape
 const patterns = new Map<string, RegExp>()
 // A pattern can only say "digits"; these say the number also fits a u64.
 const refinements = new Map<string, (text: string) => boolean>([
