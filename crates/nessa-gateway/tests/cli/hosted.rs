@@ -2,7 +2,9 @@ use crate::cli::application::hosted::{
     current_token, gateway_origin, sign_in, sign_out, token_times, Answer, HeldTokens, HostedError,
     HostedHttp, HostedTokens, ReturnAddress, TokenStore,
 };
-use crate::cli::infrastructure::hosted::{answered_with_code, callback_path, FileTokenStore};
+use crate::cli::infrastructure::hosted::{
+    answered_with_code, callback_path, FileTokenStore, ReqwestHttp,
+};
 use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine};
 use serde_json::{json, Value};
 use std::{
@@ -608,4 +610,32 @@ fn the_cli_reads_provider_answers_only_through_the_strict_decoder() {
             && !application.contains("serde_json::from_str"),
         "application/hosted.rs decodes JSON without refusing repeated keys; use Answer::from_bytes"
     );
+}
+
+#[test]
+fn a_provider_answer_past_the_limit_is_refused_rather_than_cut_short() {
+    use std::io::Write as _;
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let address = listener.local_addr().unwrap();
+    let server = std::thread::spawn(move || {
+        let (mut stream, _) = listener.accept().unwrap();
+        let mut request = [0u8; 1024];
+        let _ = std::io::Read::read(&mut stream, &mut request);
+        let _ = stream.write_all(
+            b"HTTP/1.1 200 OK\r\ntransfer-encoding: chunked\r\nconnection: close\r\n\r\n",
+        );
+        let chunk = vec![b' '; 64 * 1024];
+        for _ in 0..20 {
+            let _ = stream.write_all(format!("{:x}\r\n", chunk.len()).as_bytes());
+            let _ = stream.write_all(&chunk);
+            let _ = stream.write_all(b"\r\n");
+        }
+        let _ = stream.write_all(b"0\r\n\r\n");
+    });
+    let http = ReqwestHttp::new().unwrap();
+    assert_eq!(
+        HostedHttp::get(&http, &format!("http://{address}/")).err(),
+        Some(HostedError::Unreachable)
+    );
+    server.join().unwrap();
 }

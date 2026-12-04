@@ -28,11 +28,21 @@ impl ReqwestHttp {
     }
 }
 
-fn answer(response: reqwest::blocking::Response) -> Answer {
+const BODY_LIMIT: u64 = 1 << 20;
+
+/// The provider's answer, refused once its body passes `BODY_LIMIT`: read no
+/// further than one byte past it, never cut short and parsed.
+fn answer(response: reqwest::blocking::Response) -> Result<Answer, HostedError> {
     let status = response.status().as_u16();
     let mut body = Vec::new();
-    let _ = response.take(1 << 20).read_to_end(&mut body);
-    Answer::from_bytes(status, &body)
+    response
+        .take(BODY_LIMIT + 1)
+        .read_to_end(&mut body)
+        .map_err(|_| HostedError::Unreachable)?;
+    if body.len() as u64 > BODY_LIMIT {
+        return Err(HostedError::Unreachable);
+    }
+    Ok(Answer::from_bytes(status, &body))
 }
 
 impl HostedHttp for ReqwestHttp {
@@ -41,8 +51,8 @@ impl HostedHttp for ReqwestHttp {
             .get(url)
             .header("accept", "application/json")
             .send()
-            .map(answer)
             .map_err(|_| HostedError::Unreachable)
+            .and_then(answer)
     }
     fn post_form(&self, url: &str, form: &[(&str, &str)]) -> Result<Answer, HostedError> {
         self.0
@@ -55,8 +65,8 @@ impl HostedHttp for ReqwestHttp {
                     .finish(),
             )
             .send()
-            .map(answer)
             .map_err(|_| HostedError::Unreachable)
+            .and_then(answer)
     }
 }
 

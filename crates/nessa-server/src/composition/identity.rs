@@ -66,18 +66,35 @@ impl Https {
         }
         let response = request.send().await.map_err(|_| AccessError::Unavailable)?;
         let status = response.status().as_u16();
-        let body = response
-            .bytes()
-            .await
-            .map_err(|_| AccessError::Unavailable)?;
-        if body.len() > BODY_LIMIT {
+        let body = bounded_body(response, BODY_LIMIT).await?;
+        Ok(ApiAnswer { status, body })
+    }
+}
+
+/// The body of `response`, refused once it passes `limit` bytes: read a chunk
+/// at a time, so an oversized answer never sits in memory whole.
+async fn bounded_body(
+    mut response: reqwest::Response,
+    limit: usize,
+) -> Result<Vec<u8>, AccessError> {
+    if response
+        .content_length()
+        .is_some_and(|length| length > limit as u64)
+    {
+        return Err(AccessError::Unavailable);
+    }
+    let mut body = Vec::new();
+    while let Some(chunk) = response
+        .chunk()
+        .await
+        .map_err(|_| AccessError::Unavailable)?
+    {
+        if body.len() + chunk.len() > limit {
             return Err(AccessError::Unavailable);
         }
-        Ok(ApiAnswer {
-            status,
-            body: body.to_vec(),
-        })
+        body.extend_from_slice(&chunk);
     }
+    Ok(body)
 }
 
 impl JsonFetch for Https {
@@ -237,5 +254,46 @@ impl HostedSignIn {
                 }
             }),
         );
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{bounded_body, Https};
+    use tokio::io::AsyncWriteExt;
+
+    async fn served(head: &'static str, chunks: Vec<Vec<u8>>) -> reqwest::Response {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = listener.local_addr().unwrap();
+        tokio::spawn(async move {
+            let (mut stream, _) = listener.accept().await.unwrap();
+            let _ = stream.write_all(head.as_bytes()).await;
+            for chunk in chunks {
+                let _ = stream
+                    .write_all(format!("{:x}\r\n", chunk.len()).as_bytes())
+                    .await;
+                let _ = stream.write_all(&chunk).await;
+                let _ = stream.write_all(b"\r\n").await;
+            }
+            let _ = stream.write_all(b"0\r\n\r\n").await;
+        });
+        Https::new()
+            .unwrap()
+            .0
+            .get(format!("http://{address}/"))
+            .send()
+            .await
+            .unwrap()
+    }
+
+    const CHUNKED: &str =
+        "HTTP/1.1 200 OK\r\ntransfer-encoding: chunked\r\nconnection: close\r\n\r\n";
+
+    #[tokio::test]
+    async fn a_body_past_the_limit_is_refused_without_a_length_to_go_by() {
+        let over = served(CHUNKED, vec![vec![b'a'; 60], vec![b'b'; 60]]).await;
+        assert!(bounded_body(over, 100).await.is_err());
+        let within = served(CHUNKED, vec![vec![b'a'; 40], vec![b'b'; 40]]).await;
+        assert_eq!(bounded_body(within, 100).await.unwrap().len(), 80);
     }
 }
