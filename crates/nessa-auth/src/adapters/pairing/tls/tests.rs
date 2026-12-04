@@ -387,40 +387,52 @@ fn a_guest_relay_proof_verifies_only_for_its_key_gateway_and_challenge() {
 }
 
 #[test]
-fn a_gateway_proof_names_its_gateway_organization_and_person() {
+fn a_gateway_proof_names_its_gateway_organization_person_and_time() {
     let gateway = relay_identity(21);
     let other = relay_identity(22);
     let org = OrganizationId::new("org-a").unwrap();
     let person = PrincipalId::new("saurav").unwrap();
-    let proof = gateway.sign_gateway_proof(&org, &person).unwrap();
+    let proof = gateway.sign_gateway_proof(&org, &person, 7).unwrap();
     assert!(verify_gateway_proof(
         &gateway.public_key(),
         &org,
         &person,
+        7,
         &proof
     ));
     assert!(!verify_gateway_proof(
         &other.public_key(),
         &org,
         &person,
+        7,
         &proof
     ));
     assert!(!verify_gateway_proof(
         &gateway.public_key(),
         &OrganizationId::new("org-b").unwrap(),
         &person,
+        7,
         &proof
     ));
     assert!(!verify_gateway_proof(
         &gateway.public_key(),
         &org,
         &PrincipalId::new("eve").unwrap(),
+        7,
         &proof
     ));
     assert!(!verify_gateway_proof(
         &gateway.public_key(),
         &OrganizationId::new("org-as").unwrap(),
         &PrincipalId::new("aurav").unwrap(),
+        7,
+        &proof
+    ));
+    assert!(!verify_gateway_proof(
+        &gateway.public_key(),
+        &org,
+        &person,
+        8,
         &proof
     ));
 }

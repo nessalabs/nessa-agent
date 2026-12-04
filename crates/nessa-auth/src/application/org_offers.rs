@@ -12,6 +12,8 @@ pub const MAX_ORG_REGISTRATIONS: usize = 512;
 pub const MAX_OFFER_TITLE: usize = 200;
 /// The longest relay address an offer names, in bytes.
 pub const MAX_OFFER_RELAY: usize = 255;
+/// How long a gateway's possession proof stays usable after it was made.
+pub const MAX_GATEWAY_PROOF_AGE_MS: u64 = 5 * 60 * 1000;
 /// The most guest-session issuances an organization keeps as evidence.
 pub const KEPT_GUEST_ISSUANCES: usize = 1024;
 
@@ -22,6 +24,8 @@ pub struct GatewayRegistration {
     pub gateway_key: DeviceKey,
     /// The person it is registered to.
     pub owner: PrincipalId,
+    /// When the gateway made the possession proof it was registered with.
+    pub proved_at_ms: u64,
     /// When O signed it.
     pub issued_at_ms: u64,
     /// When it lapses.
@@ -101,6 +105,9 @@ pub enum OfferRefusal {
     NotFound,
     /// No live offer from that gateway reaches the caller.
     NoOffer,
+    /// The possession proof is too old, from the future, or no newer than
+    /// the one the key is registered with.
+    StaleProof,
     /// The organization or the sender keeps the most offers it may.
     Capacity,
     /// The registry could not be read or saved.
@@ -144,7 +151,8 @@ pub trait OfferPolicyEvaluator: Send + Sync {
 /// The organization registry's gateway registrations and share offers.
 pub trait OrgOffers: Send + Sync {
     /// Record `registration` as the latest of its gateway key, if the caller
-    /// is an active member; it replaces any earlier one.
+    /// is an active member and its proof is fresh and newer than the proof
+    /// the key is registered with; it replaces any earlier one.
     fn register<'a>(
         &'a self,
         organization: &'a OrganizationId,

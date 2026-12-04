@@ -39,19 +39,32 @@ fn store(directory: &tempfile::TempDir) -> LocalCredentialStore {
     store
 }
 
+static PROVED: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(NOW - 60_000);
+
 fn register(store: &LocalCredentialStore, owner: &str, gateway: u8, until: u64) {
+    let proved_at_ms = PROVED.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+    register_proved(store, owner, gateway, until, proved_at_ms).unwrap();
+}
+
+fn register_proved(
+    store: &LocalCredentialStore,
+    owner: &str,
+    gateway: u8,
+    until: u64,
+    proved_at_ms: u64,
+) -> Result<(), OfferRefusal> {
     ready(store.register(
         &org(),
         &who(owner),
         GatewayRegistration {
             gateway_key: key(gateway),
             owner: who(owner),
+            proved_at_ms,
             issued_at_ms: NOW,
             until_ms: until,
         },
         NOW,
     ))
-    .unwrap();
 }
 
 fn request(id: &str, gateway: u8, subject: OwnerRef) -> OfferRequest {
@@ -641,7 +654,17 @@ fn a_guest_session_is_kept_as_evidence_in_the_save_that_decides_it() {
     drop(store);
     let saved: serde_json::Value = serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
     type Tamper = fn(&mut serde_json::Value);
-    let tampered: [(&str, Tamper); 4] = [
+    let tampered: [(&str, Tamper); 7] = [
+        ("another gateway than its offer's", |value| {
+            value["guestIssuances"][0]["gatewayKey"] = key(9).hex().into();
+        }),
+        ("an offer made after it", |value| {
+            value["guestIssuances"][0]["offerIds"] = serde_json::json!(["offer-999"]);
+        }),
+        ("one offer twice", |value| {
+            let id = value["guestIssuances"][0]["offerIds"][0].clone();
+            value["guestIssuances"][0]["offerIds"] = serde_json::json!([id.clone(), id]);
+        }),
         ("an unknown reader", |value| {
             value["guestIssuances"][0]["by"]["principal"] = "stranger".into();
         }),
@@ -674,4 +697,31 @@ fn a_guest_session_is_kept_as_evidence_in_the_save_that_decides_it() {
     }
     std::fs::write(&path, serde_json::to_vec(&saved).unwrap()).unwrap();
     assert!(open_store(&path).is_ok());
+}
+
+#[test]
+fn a_registration_needs_a_fresh_proof_newer_than_the_one_it_replaces() {
+    let directory = tempfile::tempdir().unwrap();
+    let store = store(&directory);
+    let old = NOW - MAX_GATEWAY_PROOF_AGE_MS - 1;
+    assert_eq!(
+        register_proved(&store, "owner", 7, NOW + DAY, old),
+        Err(OfferRefusal::StaleProof)
+    );
+    assert_eq!(
+        register_proved(&store, "owner", 7, NOW + DAY, NOW + CLOCK_SKEW_MS + 1),
+        Err(OfferRefusal::StaleProof)
+    );
+    register_proved(&store, "owner", 7, NOW + DAY, NOW - 10).unwrap();
+    register_proved(&store, "owner", 7, NOW + DAY, NOW - 10).unwrap();
+    register_proved(&store, "eve", 7, NOW + DAY, NOW - 5).unwrap();
+    assert_eq!(
+        register_proved(&store, "owner", 7, NOW + DAY, NOW - 10),
+        Err(OfferRefusal::StaleProof)
+    );
+    assert_eq!(
+        register_proved(&store, "owner", 7, NOW + DAY, NOW - 5),
+        Err(OfferRefusal::StaleProof)
+    );
+    register_proved(&store, "owner", 7, NOW + DAY, NOW - 4).unwrap();
 }

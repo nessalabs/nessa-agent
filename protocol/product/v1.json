@@ -17051,10 +17051,16 @@
           "minLength": 128,
           "maxLength": 128,
           "x-utf8MaxBytes": 128,
-          "description": "The gateway's signature, lowercase hex, that the caller may register it with this organization (org.gatewayProof on that gateway)."
+          "description": "The gateway's signature, lowercase hex, that the caller may register it with this organization, made at provedAtMs (org.gatewayProof on that gateway)."
+        },
+        "provedAtMs": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "When the gateway made the proof, in Unix milliseconds. It must be at most five minutes old and newer than the proof the key is registered with."
         }
       },
-      "required": ["gatewayKey", "proof"]
+      "required": ["gatewayKey", "proof", "provedAtMs"]
     },
     "OrgStatementResult": {
       "type": "object",

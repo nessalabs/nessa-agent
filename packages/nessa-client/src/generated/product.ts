@@ -6318,8 +6318,10 @@ export interface OrgKeysResult {
 export interface OrgAttestGatewayParams {
   /** The gateway's Ed25519 public key, lowercase hex. */
   gatewayKey: string
-  /** The gateway's signature, lowercase hex, that the caller may register it with this organization (org.gatewayProof on that gateway). */
+  /** The gateway's signature, lowercase hex, that the caller may register it with this organization, made at provedAtMs (org.gatewayProof on that gateway). */
   proof: string
+  /** When the gateway made the proof, in Unix milliseconds. It must be at most five minutes old and newer than the proof the key is registered with. */
+  provedAtMs: number
 }
 /** A sealed statement and when it lapses. */
 export interface OrgStatementResult {

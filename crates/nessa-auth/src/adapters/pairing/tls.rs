@@ -150,16 +150,19 @@ impl NativeIdentity {
     ) -> Result<[u8; 64], PairingCryptoError> {
         self.sign_message(&guest_relay_message(gateway, challenge))
     }
-    /// Sign that `person` of `organization` may register this gateway.
+    /// Sign, at `proved_at_ms`, that `person` of `organization` may register
+    /// this gateway.
     pub fn sign_gateway_proof(
         &self,
         organization: &OrganizationId,
         person: &PrincipalId,
+        proved_at_ms: u64,
     ) -> Result<[u8; 64], PairingCryptoError> {
         self.sign_message(&gateway_proof_message(
             &self.public_key(),
             organization,
             person,
+            proved_at_ms,
         ))
     }
     fn sign_message(&self, message: &[u8]) -> Result<[u8; 64], PairingCryptoError> {
@@ -266,29 +269,34 @@ fn gateway_proof_message(
     gateway: &[u8; 32],
     organization: &OrganizationId,
     person: &PrincipalId,
+    proved_at_ms: u64,
 ) -> Vec<u8> {
     let organization = organization.as_str().as_bytes();
     let person = person.as_str().as_bytes();
     let mut message = Vec::with_capacity(
-        GATEWAY_PROOF_CONTEXT.len() + 32 + organization.len() + 1 + person.len(),
+        GATEWAY_PROOF_CONTEXT.len() + 32 + organization.len() + 1 + person.len() + 1 + 8,
     );
     message.extend_from_slice(GATEWAY_PROOF_CONTEXT);
     message.extend_from_slice(gateway);
     message.extend_from_slice(organization);
     message.push(0);
     message.extend_from_slice(person);
+    message.push(0);
+    message.extend_from_slice(&proved_at_ms.to_be_bytes());
     message
 }
-/// Whether `signature` is `gateway`'s proof for `organization` and `person`.
+/// Whether `signature` is `gateway`'s proof, made at `proved_at_ms`, for
+/// `organization` and `person`.
 pub fn verify_gateway_proof(
     gateway: &[u8; 32],
     organization: &OrganizationId,
     person: &PrincipalId,
+    proved_at_ms: u64,
     signature: &[u8; 64],
 ) -> bool {
     UnparsedPublicKey::new(&ED25519, gateway)
         .verify(
-            &gateway_proof_message(gateway, organization, person),
+            &gateway_proof_message(gateway, organization, person, proved_at_ms),
             signature,
         )
         .is_ok()

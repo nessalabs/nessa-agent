@@ -24,8 +24,9 @@ impl OrgSeal for SignerSeal {
         gateway: &DeviceKey,
         organization: &OrganizationId,
         person: &PrincipalId,
+        proved_at_ms: u64,
         proof: &[u8; 64],
     ) -> bool {
-        verify_gateway_proof(gateway.bytes(), organization, person, proof)
+        verify_gateway_proof(gateway.bytes(), organization, person, proved_at_ms, proof)
     }
 }

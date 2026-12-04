@@ -24,6 +24,7 @@ pub trait OrgSeal: Send + Sync {
         gateway: &DeviceKey,
         organization: &OrganizationId,
         person: &PrincipalId,
+        proved_at_ms: u64,
         proof: &[u8; 64],
     ) -> bool;
 }
@@ -50,6 +51,7 @@ impl From<OfferRefusal> for OrgRefusal {
             OfferRefusal::SubjectNotFound => Self::SubjectNotFound,
             OfferRefusal::NotFound => Self::OfferNotFound,
             OfferRefusal::NoOffer => Self::NoOffer,
+            OfferRefusal::StaleProof => Self::ProofInvalid,
             OfferRefusal::Capacity => Self::Capacity,
             OfferRefusal::Unavailable => Self::Unavailable,
         }
@@ -138,12 +140,13 @@ impl OrgAttest {
         organization: &OrganizationId,
         caller: &PrincipalId,
         gateway_key: DeviceKey,
+        proved_at_ms: u64,
         proof: &[u8; 64],
     ) -> Result<Sealed, OrgRefusal> {
         let person = self.offers.person(organization, caller).await?;
         if !self
             .seal
-            .proves_gateway(&gateway_key, organization, &person, proof)
+            .proves_gateway(&gateway_key, organization, &person, proved_at_ms, proof)
         {
             return Err(OrgRefusal::ProofInvalid);
         }
@@ -164,6 +167,7 @@ impl OrgAttest {
                 GatewayRegistration {
                     gateway_key,
                     owner: person,
+                    proved_at_ms,
                     issued_at_ms: now_ms,
                     until_ms: sealed.until_ms,
                 },

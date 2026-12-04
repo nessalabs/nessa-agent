@@ -103,6 +103,7 @@ async fn attest_gateway(
             context.organization_id(),
             context.principal_id(),
             key(&params.gateway_key)?,
+            params.proved_at_ms,
             &signature(&params.proof)?,
         )
         .await

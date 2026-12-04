@@ -202,14 +202,21 @@ async fn a_gateway_is_attested_only_with_its_own_proof_for_the_callers_person() 
     let fixture = fixture();
     let gateway = identity(2);
     let key = key_of(&gateway);
-    let for_kai = gateway.sign_gateway_proof(&org(), &who("kai")).unwrap();
-    let for_eve = gateway.sign_gateway_proof(&org(), &who("eve")).unwrap();
-    let other = identity(3).sign_gateway_proof(&org(), &who("kai")).unwrap();
-    for proof in [for_eve, other] {
+    let proved = NOW - 10;
+    let for_kai = gateway
+        .sign_gateway_proof(&org(), &who("kai"), proved)
+        .unwrap();
+    let for_eve = gateway
+        .sign_gateway_proof(&org(), &who("eve"), proved)
+        .unwrap();
+    let other = identity(3)
+        .sign_gateway_proof(&org(), &who("kai"), proved)
+        .unwrap();
+    for (at, proof) in [(proved, for_eve), (proved, other), (proved + 1, for_kai)] {
         assert_eq!(
             fixture
                 .attest
-                .attest_gateway(&org(), &who("kai-phone"), key, &proof)
+                .attest_gateway(&org(), &who("kai-phone"), key, at, &proof)
                 .await,
             Err(OrgRefusal::ProofInvalid)
         );
@@ -217,14 +224,14 @@ async fn a_gateway_is_attested_only_with_its_own_proof_for_the_callers_person() 
     assert_eq!(
         fixture
             .attest
-            .attest_gateway(&org(), &who("eve"), key, &for_kai)
+            .attest_gateway(&org(), &who("eve"), key, proved, &for_kai)
             .await,
         Err(OrgRefusal::NotAMember)
     );
     assert!(fixture.offers.registered.lock().unwrap().is_empty());
     let sealed = fixture
         .attest
-        .attest_gateway(&org(), &who("kai-phone"), key, &for_kai)
+        .attest_gateway(&org(), &who("kai-phone"), key, proved, &for_kai)
         .await
         .unwrap();
     assert_eq!(sealed.until_ms, NOW + MAX_REGISTRATION_LIFE_MS);
@@ -233,6 +240,7 @@ async fn a_gateway_is_attested_only_with_its_own_proof_for_the_callers_person() 
         vec![GatewayRegistration {
             gateway_key: key,
             owner: who("kai"),
+            proved_at_ms: proved,
             issued_at_ms: NOW,
             until_ms: sealed.until_ms,
         }]

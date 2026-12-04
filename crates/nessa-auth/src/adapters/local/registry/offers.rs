@@ -8,14 +8,15 @@ use crate::{
         org_offers::{
             GatewayRegistration, GuestAdmission, OfferAction, OfferPolicyEvaluator,
             OfferPolicyFacts, OfferRefusal, OfferRequest, OrgOffers, Reaching, ShareOffer,
-            KEPT_GUEST_ISSUANCES, MAX_OFFERS_PER_SENDER, MAX_OFFER_RELAY, MAX_OFFER_TITLE,
-            MAX_ORG_OFFERS, MAX_ORG_REGISTRATIONS,
+            KEPT_GUEST_ISSUANCES, MAX_GATEWAY_PROOF_AGE_MS, MAX_OFFERS_PER_SENDER, MAX_OFFER_RELAY,
+            MAX_OFFER_TITLE, MAX_ORG_OFFERS, MAX_ORG_REGISTRATIONS,
         },
         ports::{Decision, PortFuture},
     },
     domain::{
-        org_statement::MAX_SESSION_LIFE_MS, pairing::DeviceKey, GroupId, GroupStatus, MembershipId,
-        OrganizationId, OwnerRef, PrincipalId,
+        org_statement::{CLOCK_SKEW_MS, MAX_SESSION_LIFE_MS},
+        pairing::DeviceKey,
+        GroupId, GroupStatus, MembershipId, OrganizationId, OwnerRef, PrincipalId,
     },
 };
 use serde::{Deserialize, Serialize};
@@ -30,6 +31,7 @@ pub(super) struct StoredRegistration {
     organization_id: String,
     gateway_key: String,
     owner_id: String,
+    proved_at_ms: u64,
     issued_at_ms: u64,
     until_ms: u64,
 }
@@ -224,7 +226,39 @@ fn issuances_hold(registry: &Registry) -> bool {
                 && issuance.until_ms - issuance.at <= MAX_SESSION_LIFE_MS
                 && DeviceKey::from_hex(&issuance.gateway_key).is_some()
                 && DeviceKey::from_hex(&issuance.guest_key).is_some()
+                && issuance_offers_hold(registry, issuance)
         })
+}
+
+fn offer_on_record<'a>(registry: &'a Registry, id: &str) -> Option<&'a StoredOffer> {
+    registry
+        .share_offers
+        .iter()
+        .find(|live| live.id == id)
+        .or_else(|| {
+            registry
+                .offer_transitions
+                .iter()
+                .find_map(|transition| match &transition.change {
+                    OfferChange::Offered { offer, .. } if offer.id == id => Some(offer),
+                    change => removed_offer(change).filter(|offer| offer.id == id),
+                })
+        })
+}
+
+fn issuance_offers_hold(registry: &Registry, issuance: &StoredGuestIssuance) -> bool {
+    issuance.offer_ids.iter().enumerate().all(|(at, id)| {
+        !issuance.offer_ids[..at].contains(id)
+            && id
+                .strip_prefix("offer-")
+                .and_then(|made| made.parse::<u64>().ok())
+                .is_some_and(|made| made < issuance.revision)
+            && offer_on_record(registry, id).is_none_or(|offer| {
+                offer.organization_id == issuance.organization_id
+                    && offer.gateway_key == issuance.gateway_key
+                    && offer.offered_at_ms <= issuance.at
+            })
+    })
 }
 
 pub(super) fn history_holds(registry: &Registry) -> bool {
@@ -596,6 +630,19 @@ impl OrgOffers for LocalCredentialStore {
                         return Err(OfferRefusal::NotAMember);
                     }
                     let key = registration.gateway_key.hex();
+                    let proved = registration.proved_at_ms;
+                    if proved > now_ms.saturating_add(CLOCK_SKEW_MS)
+                        || now_ms.saturating_sub(proved) > MAX_GATEWAY_PROOF_AGE_MS
+                        || live_registration(registry, organization, &key, now_ms).is_some_and(
+                            |held| {
+                                held.proved_at_ms > proved
+                                    || (held.proved_at_ms == proved
+                                        && held.owner_id != person.as_str())
+                            },
+                        )
+                    {
+                        return Err(OfferRefusal::StaleProof);
+                    }
                     registry.gateway_registrations.retain(|stored| {
                         !(stored.organization_id == organization.as_str()
                             && stored.gateway_key == key)
@@ -612,6 +659,7 @@ impl OrgOffers for LocalCredentialStore {
                         organization_id: organization.as_str().to_owned(),
                         gateway_key: key,
                         owner_id: person.as_str().to_owned(),
+                        proved_at_ms: proved,
                         issued_at_ms: registration.issued_at_ms,
                         until_ms: registration.until_ms,
                     });

@@ -6954,6 +6954,7 @@ pub struct OrgKeysResult {
 pub struct OrgAttestGatewayParams {
     pub gateway_key: String,
     pub proof: String,
+    pub proved_at_ms: u64,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]

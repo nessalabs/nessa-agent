@@ -14,11 +14,11 @@ describe("org", () => {
       },
     } as never)
     await api.keys()
-    await api.attestGateway({ gatewayKey: "aa", proof: "bb" })
+    await api.attestGateway({ gatewayKey: "aa", proof: "bb", provedAtMs: 1 })
     await api.attestSession({ gatewayKey: "aa", guestKey: "cc" })
     expect(asked).toEqual([
       ["org.keys", {}],
-      ["org.attestGateway", { gatewayKey: "aa", proof: "bb" }],
+      ["org.attestGateway", { gatewayKey: "aa", proof: "bb", provedAtMs: 1 }],
       ["org.attestSession", { gatewayKey: "aa", guestKey: "cc" }],
     ])
   })

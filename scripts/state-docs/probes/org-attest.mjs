@@ -5,11 +5,13 @@ export const probes = [
     document: page,
     name: "Register a gateway without its possession proof",
     expectedRules: ["SignsOnlyWhereOwnerOffered"],
-    mutate: (spec) =>
-      spec.replace(
-        `AttestGateway(p) ==\n  /\\ ProvesK(p)\n`,
-        `AttestGateway(p) ==\n  /\\ TRUE\n`,
-      ),
+    mutate: (spec) => spec.replace(`  /\\ Proved(p, at)\n`, `  /\\ TRUE\n`),
+  },
+  {
+    document: page,
+    name: "Register a gateway with a proof made long ago for its previous holder",
+    expectedRules: ["SignsOnlyWhereOwnerOffered"],
+    mutate: (spec) => spec.replace(`  /\\ Fresh(at)\n`, `  /\\ TRUE\n`),
   },
   {
     document: page,

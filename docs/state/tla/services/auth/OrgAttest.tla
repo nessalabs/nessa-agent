@@ -8,7 +8,8 @@
 \*   (`kaiInT`); the live registration of K (`reg`, who it names); the
 \*   offers (`offers`), pointers a registered owner posted;
 \* - P's native key: only P can sign as K; P signs a possession proof only
-\*   for its owner, Saurav;
+\*   for its owner, Saurav, stamped with the time it signs; a proof it made
+\*   long ago for Eve, when K was hers, is still a valid signature;
 \* - each guest key: only its holder can sign as it (Kai holds gK, Eve gE);
 \* - the relay's live table: who serves K (`served`) and which readers are
 \*   joined to K (`joined`).
@@ -26,9 +27,9 @@ OfferSet == {[from |-> "saurav", to |-> "kai"],
              [from |-> "eve", to |-> "eve"]}
 GuestKey(p) == IF p = "kai" THEN "gK" ELSE "gE"
 
-VARIABLES kaiActive, kaiInT, reg, offers, signed, served, joined, bad
+VARIABLES kaiActive, kaiInT, reg, regAt, now, offers, signed, served, joined, bad
 
-vars == <<kaiActive, kaiInT, reg, offers, signed, served, joined, bad>>
+vars == <<kaiActive, kaiInT, reg, regAt, now, offers, signed, served, joined, bad>>
 
 Active(p) == IF p = "kai" THEN kaiActive ELSE TRUE
 Reaches(to, p) == to = p \/ (to = "T" /\ p = "kai" /\ kaiInT)
@@ -36,12 +37,20 @@ Reaches(to, p) == to = p \/ (to = "T" /\ p = "kai" /\ kaiInT)
 \* What Saurav, who holds K, means: Kai, or team T, may reach P.
 OwnerMeant(p) == Active(p) /\ \E o \in offers : o.from = "saurav" /\ Reaches(o.to, p)
 
-\* Who can prove K to O: P signs a possession proof only for its owner.
-ProvesK(p) == p = "saurav"
+\* The proofs of K that exist: P's old one for Eve, made at 0, and one for
+\* Saurav at each moment since.
+Proved(p, at) == (p = "eve" /\ at = 0) \/ (p = "saurav" /\ at \in 1..now)
+
+\* O takes a proof only while it is fresh.
+Fresh(at) == at = now
+
+\* A proof must be newer than the one K is registered with, or the same.
+Newer(p, at) == reg = "none" \/ at > regAt \/ (at = regAt /\ p = reg)
 
 TypeOK ==
   /\ kaiActive \in BOOLEAN /\ kaiInT \in BOOLEAN
   /\ reg \in {"none"} \cup Owners
+  /\ regAt \in 0..2 /\ now \in 1..2
   /\ offers \subseteq OfferSet
   /\ signed \subseteq People
   /\ served \in {"none", "P", "fake"}
@@ -50,39 +59,47 @@ TypeOK ==
 
 Init ==
   /\ kaiActive = TRUE /\ kaiInT = TRUE
-  /\ reg = "none" /\ offers = {}
+  /\ reg = "none" /\ regAt = 0 /\ now = 1 /\ offers = {}
   /\ signed = {} /\ served = "none" /\ joined = {}
   /\ bad = {}
 
-\* org.attestGateway: O registers K to the caller once the caller proves K.
-AttestGateway(p) ==
-  /\ ProvesK(p)
-  /\ reg' = p
-  /\ UNCHANGED <<kaiActive, kaiInT, offers, signed, served, joined, bad>>
+\* org.attestGateway: O registers K to the caller once the caller shows a
+\* fresh proof of K for them, newer than the one K is registered with.
+AttestGateway(p, at) ==
+  /\ Proved(p, at)
+  /\ Fresh(at)
+  /\ Newer(p, at)
+  /\ reg' = p /\ regAt' = at
+  /\ UNCHANGED <<kaiActive, kaiInT, now, offers, signed, served, joined, bad>>
+
+\* Time moves on; earlier proofs age out.
+Tick ==
+  /\ now < 2 /\ now' = now + 1
+  /\ UNCHANGED <<kaiActive, kaiInT, reg, regAt, offers, signed, served, joined, bad>>
 
 \* The registration's thirty days pass without a renewal.
 Lapse ==
-  /\ reg # "none" /\ reg' = "none"
-  /\ UNCHANGED <<kaiActive, kaiInT, offers, signed, served, joined, bad>>
+  /\ reg # "none" /\ reg' = "none" /\ regAt' = 0
+  /\ UNCHANGED <<kaiActive, kaiInT, now, offers, signed, served, joined, bad>>
 
 \* share.offer: O keeps a pointer only from K's registered owner.
 Offer(o) ==
   /\ o \notin offers
   /\ reg = o.from
   /\ offers' = offers \cup {o}
-  /\ UNCHANGED <<kaiActive, kaiInT, reg, signed, served, joined, bad>>
+  /\ UNCHANGED <<kaiActive, kaiInT, reg, regAt, now, signed, served, joined, bad>>
 
 Withdraw(o) ==
   /\ o \in offers /\ offers' = offers \ {o}
-  /\ UNCHANGED <<kaiActive, kaiInT, reg, signed, served, joined, bad>>
+  /\ UNCHANGED <<kaiActive, kaiInT, reg, regAt, now, signed, served, joined, bad>>
 
 SetKaiActive(b) ==
   /\ kaiActive # b /\ kaiActive' = b
-  /\ UNCHANGED <<kaiInT, reg, offers, signed, served, joined, bad>>
+  /\ UNCHANGED <<kaiInT, reg, regAt, now, offers, signed, served, joined, bad>>
 
 SetKaiInT(b) ==
   /\ kaiInT # b /\ kaiInT' = b
-  /\ UNCHANGED <<kaiActive, reg, offers, signed, served, joined, bad>>
+  /\ UNCHANGED <<kaiActive, reg, regAt, now, offers, signed, served, joined, bad>>
 
 \* org.attestSession: O signs a statement naming p, p's guest key and K
 \* only for an active member some live offer by K's registered owner
@@ -92,12 +109,12 @@ SignFor(p) ==
   /\ \E o \in offers : o.from = reg /\ Reaches(o.to, p)
   /\ signed' = signed \cup {p}
   /\ bad' = IF OwnerMeant(p) THEN bad ELSE bad \cup {"sign"}
-  /\ UNCHANGED <<kaiActive, kaiInT, reg, offers, served, joined>>
+  /\ UNCHANGED <<kaiActive, kaiInT, reg, regAt, now, offers, served, joined>>
 
 \* A statement's five minutes pass.
 Expire(p) ==
   /\ p \in signed /\ signed' = signed \ {p}
-  /\ UNCHANGED <<kaiActive, kaiInT, reg, offers, served, joined, bad>>
+  /\ UNCHANGED <<kaiActive, kaiInT, reg, regAt, now, offers, served, joined, bad>>
 
 \* Serve{K} on the org relay: a proof by K over the relay's challenge, and
 \* a registration for K that O signed and that has not lapsed. `who` is P,
@@ -111,11 +128,11 @@ Serve(who) ==
   /\ reg # "none"
   /\ served' = who
   /\ bad' = IF who = "P" /\ reg # "none" THEN bad ELSE bad \cup {"serve"}
-  /\ UNCHANGED <<kaiActive, kaiInT, reg, offers, signed, joined>>
+  /\ UNCHANGED <<kaiActive, kaiInT, reg, regAt, now, offers, signed, joined>>
 
 Unserve ==
   /\ served # "none" /\ served' = "none" /\ joined' = {}
-  /\ UNCHANGED <<kaiActive, kaiInT, reg, offers, signed, bad>>
+  /\ UNCHANGED <<kaiActive, kaiInT, reg, regAt, now, offers, signed, bad>>
 
 \* Connect{K} on the org relay: reader r presents any statement it holds
 \* (a statement O signed for s, perhaps stolen) and a proof by its own
@@ -126,7 +143,7 @@ Connect(r, s) ==
   /\ GuestKey(s) = GuestKey(r)
   /\ joined' = joined \cup {r}
   /\ bad' = IF r \in signed THEN bad ELSE bad \cup {"join"}
-  /\ UNCHANGED <<kaiActive, kaiInT, reg, offers, signed, served>>
+  /\ UNCHANGED <<kaiActive, kaiInT, reg, regAt, now, offers, signed, served>>
 
 SignsOnlyWhereOwnerOffered == "sign" \notin bad
 RelayServesOnlyRegisteredKey == "serve" \notin bad /\ served # "fake"
@@ -139,7 +156,8 @@ Healthy ==
 
 Next ==
   /\ Healthy
-  /\ \/ \E p \in Owners : AttestGateway(p)
+  /\ \/ \E p \in Owners, at \in 0..2 : AttestGateway(p, at)
+     \/ Tick
      \/ Lapse
      \/ \E o \in OfferSet : Offer(o) \/ Withdraw(o)
      \/ SetKaiActive(~kaiActive) \/ SetKaiInT(~kaiInT)

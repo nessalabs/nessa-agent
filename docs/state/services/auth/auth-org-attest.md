@@ -19,8 +19,10 @@ model:
   steps:
     Init: Nothing is registered, offered or signed, and the relay serves no one. Kai
       is in the org and in team T.
-    AttestGateway: A member asks O to register K. O does only with a possession
-      proof P signed for that member, and P signs one only for its owner.
+    AttestGateway: A member asks O to register K. O does only with a fresh
+      possession proof P signed for that member, newer than the proof K is
+      registered with, and P signs one only for its owner.
+    Tick: Time moves on, and earlier proofs age out.
     Lapse: The registration's thirty days pass without a renewal.
     Offer: A member posts a pointer offer for K. O keeps it only when K's live
       registration names that member.
@@ -37,10 +39,10 @@ model:
       and signing the challenge with its own guest key.
 modelCheck:
   checker: tlc-1.7.4
-  date: 2026-12-04T11:02:58.599Z
+  date: 2026-12-04T14:38:54.144Z
   config: tla/services/auth/OrgAttest.cfg
-  modelDigest: f747ff18b2dc42850939f2363a0e479fe94848f4ef61224a4324a14f5fedd2ba
-  states: 192
+  modelDigest: b77396f7904fa5369f330a20560a78d712438afb6a9e05af9a5cab00cd704161
+  states: 480
   held:
     - TypeOK
     - SignsOnlyWhereOwnerOffered
@@ -57,7 +59,7 @@ This is the org half of [reaching a teammate's personal chat as a guest](auth-gu
 Authorities, each read where it is used and never copied:
 
 - O's registry: who is in the organization and in which teams (transitive), the live registration of each gateway key, and the offers. Registrations and offers are records in the same registry document as the people and teams they name, so one write sees them together.
-- P's native key: only P can sign as K. P signs a possession proof (`nessa-org-gateway-proof-v1`) only for its own owner, so a member cannot register someone else's gateway.
+- P's native key: only P can sign as K. P signs a possession proof (`nessa-org-gateway-proof-v1`, which names K, the organization, the person and when P signed it) only for its own owner, so a member cannot register someone else's gateway. O takes a proof only within five minutes of when it was made and only when it is newer than the proof K is registered with, so a proof P once made for an earlier holder cannot take K back.
 - Each guest key: only its holder can sign as it.
 - The relay's live table: who serves K and which readers are joined. It stores nothing else.
 
@@ -95,6 +97,7 @@ Each guest session O signs is decided and kept in one save (`admit_guest`): the 
 `scripts/state-docs/probes/org-attest.mjs` removes one check at a time; each must break a rule:
 
 - register a gateway without its possession proof
+- register a gateway with a proof made long ago for its previous holder
 - sign for a member no offer reaches
 - sign for someone who left the organization
 - keep and honour an offer from someone who does not hold K's registration

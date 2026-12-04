@@ -4,7 +4,7 @@ import { groupWithPeople, refusal } from "../lib/stress-groups.mjs"
 export const plan = {
   knob: "orgOffers",
   default: 1,
-  what: "the organization's gateway names its signing key (org.keys); a person registers a gateway only with that gateway's own possession proof for them (gateway_proof_invalid otherwise), offers work on it to a teammate (share.offer), who sees the offer (share.offers) and gets a guest session statement for it, signed by the organization's key, naming them and their guest key and lapsing within five minutes; someone the offer does not reach is refused no_offer, and once the offer is withdrawn the teammate is refused no_offer too",
+  what: "the organization's gateway names its signing key (org.keys); a person registers a gateway only with that gateway's own fresh possession proof for them (gateway_proof_invalid for someone else's or a ten-minute-old one), offers work on it to a teammate (share.offer), who sees the offer (share.offers) and gets a guest session statement for it, signed by the organization's key, naming them and their guest key and lapsing within five minutes; someone the offer does not reach is refused no_offer, and once the offer is withdrawn the teammate is refused no_offer too",
   after: 340,
 }
 
@@ -18,13 +18,17 @@ function ed25519() {
   return { raw, privateKey }
 }
 
-function gatewayProof(gateway, organizationId, person) {
+function gatewayProof(gateway, organizationId, person, provedAtMs) {
+  const at = Buffer.alloc(8)
+  at.writeBigUInt64BE(BigInt(provedAtMs))
   const message = Buffer.concat([
     Buffer.from("nessa-org-gateway-proof-v1\0"),
     gateway.raw,
     Buffer.from(organizationId),
     Buffer.from([0]),
     Buffer.from(person),
+    Buffer.from([0]),
+    at,
   ])
   return hex(sign(null, message, gateway.privateKey))
 }
@@ -66,19 +70,34 @@ export default async function orgOffersStep(run, step, failures) {
       failures.push(`org.keys answered ${JSON.stringify(keys)}`)
     const gateway = ed25519()
     const gatewayKey = hex(gateway.raw)
+    const provedAtMs = Date.now()
     const forOther = await refusal(
       sender.client.org.attestGateway({
         gatewayKey,
-        proof: gatewayProof(gateway, organizationId, teammate.principalId),
+        provedAtMs,
+        proof: gatewayProof(gateway, organizationId, teammate.principalId, provedAtMs),
       }),
     )
     if (forOther !== "gateway_proof_invalid")
       failures.push(
         `registering a gateway with a proof for someone else: ${forOther}, not gateway_proof_invalid`,
       )
+    const staleAtMs = provedAtMs - 10 * 60 * 1000
+    const stale = await refusal(
+      sender.client.org.attestGateway({
+        gatewayKey,
+        provedAtMs: staleAtMs,
+        proof: gatewayProof(gateway, organizationId, sender.principalId, staleAtMs),
+      }),
+    )
+    if (stale !== "gateway_proof_invalid")
+      failures.push(
+        `registering a gateway with a ten-minute-old proof: ${stale}, not gateway_proof_invalid`,
+      )
     const registration = await sender.client.org.attestGateway({
       gatewayKey,
-      proof: gatewayProof(gateway, organizationId, sender.principalId),
+      provedAtMs,
+      proof: gatewayProof(gateway, organizationId, sender.principalId, provedAtMs),
     })
     const registered = statementBody(registration.statement)
     if (
