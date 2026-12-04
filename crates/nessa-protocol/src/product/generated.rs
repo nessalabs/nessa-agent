@@ -72,6 +72,8 @@ pub struct ShareChangeResult {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct ShareView {
     pub resource: SharedResourceRef,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub owner: Option<WorkOwner>,
     pub subject: ShareSubjectRef,
     pub access: ShareAccessLevel,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -6890,6 +6892,19 @@ pub struct RemoteIdParams {
 pub struct RemoteCredentialResult {
     pub id: String,
     pub credential: String,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct SessionRefreshParams {
+    pub identity_token: String,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct IdentityProviderDiscovery {
+    pub issuer: String,
+    pub client_id: String,
+    pub audience: String,
+    pub scopes: Vec<String>,
 }
 pub const MAX_PEERS: usize = 64;
 pub const MAX_ISSUE_COUNTS_PROJECTS: usize = 1024;

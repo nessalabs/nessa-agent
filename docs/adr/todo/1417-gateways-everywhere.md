@@ -71,10 +71,13 @@ flowchart TB
    (e.g., `"Cloud Box"`) that each run a full `nessa-server` with persistent
    `NESSA_DATA_DIR`, hosting many channels, threads, and native Ghostty
    terminals.
-3. **Every gateway owns only local (`Here`) execution.** Agents, PTYs,
-   workspace files, SQLite history, vault, and Cedar policy live together on
-   the machine where work runs. "Where does this channel run?" is simply which
-   gateway owns it.
+3. **Every personal gateway owns only local (`Here`) execution.** Agents,
+   PTYs, workspace files, SQLite history, vault, and Cedar policy live
+   together on the machine where work runs. "Where does this channel run?" is
+   simply which gateway owns it. A team (org- or group-owned) chat is the
+   exception: it belongs to the organization's logical gateway and runs its
+   agents in the chat's own sandbox, never on a person's machine
+   ([1705](1705-logical-gateway-per-organization.md)).
 4. **Multi-gateway client composition.** Desktop manages a `GatewayRegistry`
    holding 1..N `@nessa/client` connections and qualifies UI/store identities
    by `(gatewayId, id)` at the adapter boundary (Gate 12), routing every
@@ -227,7 +230,11 @@ codes, and the restore of a cut's lease records with its `--receipt`.
   SFTP/MCP tunnels.
 - **No cross-gateway conversation migration.** A channel and its history live
   on the gateway where it was created; moving work across machines is a fresh
-  channel on the target gateway (or explicit backup/restore).
+  channel on the target gateway (or explicit backup/restore). An
+  organization's logical gateway is one gateway in this sense: its replicas
+  share its stores under one leader
+  ([1705](1705-logical-gateway-per-organization.md)), and moving an
+  organization between cells is piece 3's export and import.
 - **Follow-up (orthogonal):** Detaching PTY ownership into Shepherd so
   terminals survive `nessa-server` restarts/upgrades on any gateway.
 - **Follow-up:** Mirror `GatewayRegistry` in the iOS app so Phone connects to

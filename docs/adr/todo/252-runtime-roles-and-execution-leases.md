@@ -226,7 +226,10 @@ Environments lane, in order:
   [#130](https://github.com/nessalabs/nessa-agent/issues/130) and 0011
   phase B). *Gate:* a shared turn runs under the sharer's policy with its
   denials attributed to them; until the runtime exists, Drive is a typed
-  refusal, never a weaker check.
+  refusal, never a weaker check. In a team chat
+  ([1705](1705-logical-gateway-per-organization.md)) each turn runs as its
+  own Unix user in the chat's sandbox, under the team profile's tools and
+  connectors, so this slice covers personal chats shared with a person.
 - [x] **K. Hosted workers** ([#708](https://github.com/nessalabs/nessa-agent/issues/708); merged in
   [#786](https://github.com/nessalabs/nessa-agent/pull/786) (drain),
   [#790](https://github.com/nessalabs/nessa-agent/pull/790) (start) and
@@ -258,11 +261,13 @@ unbuilt, and it degrades to a refusal.
 
 ## Alternatives considered
 
-- **Replicated gateways sharing one record store, or syncing everything
-  between a person's own gateways.** Two writers to one store is what 0009
-  refuses, and every machine holding every thread is what a person asked
-  not to have. Grants and follow rules per peer keep one owner per
-  conversation.
+- **Syncing everything between a person's own gateways.** Every machine
+  holding every thread is what a person asked not to have. Grants and
+  follow rules per peer keep one owner per conversation. Several gateway
+  processes for one organization are no longer rejected: they are
+  [1705](1705-logical-gateway-per-organization.md)'s design, where one
+  leader at a time writes under an epoch and every store refuses a write
+  from an older one. This record's execution lease is unchanged by it.
 - **Environments that write records or answer approvals themselves.**
   Fewer hops, but the store would trust a remote process's claims and a
   verdict would be taken where the person cannot see it. The gateway
@@ -298,10 +303,12 @@ one binary's environment role; "run on buildbox" needs nothing a developer
 does not already have; every transcript everywhere is one fold of one
 record stream. Phone sync ships before any remote environment exists, and
 SSH environments ship before any new trust is built. Harder: the gateway
-stays a single point per organization, so its availability is the
-product's; the lease adds a record, a deadline and a cleanup obligation to
-every turn even locally; the environment running a conversation sees all
-of it, and the composer must say so; a sandbox and a tool policy are only
+is one logical authority per organization, so its availability is the
+product's ([1705](1705-logical-gateway-per-organization.md) makes it one
+leader among replicas, with failover of one lease TTL); the lease adds a
+record, a deadline and a cleanup obligation to every turn even locally;
+the environment running a conversation sees all of it, and the composer
+must say so; a sandbox and a tool policy are only
 what a binding can prove and gate, and today that is "harness default";
 first-use install over SSH, version skew, command leases and a listener
 behind a tunnel are new operational surface. We accept extracting the port
@@ -310,4 +317,5 @@ stopped being right: a grant that lets a surface run a tool, a path that
 commits a record without a live lease, a conversation found in two
 streams, a file byte crossing the lease's control channel, a grant that
 names a folder or a machine instead of a conversation, or a replica that
-answers a command.
+answers a command without holding the organization's lease at the current
+epoch (see [1705](1705-logical-gateway-per-organization.md)).

@@ -1,0 +1,8 @@
+[package]
+name = "nessa-postgres"
+
+[dependencies]
+sqlx = { version = "0.8" }
+
+[package.metadata.nessa]
+adapter = true
