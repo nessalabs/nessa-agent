@@ -41,6 +41,7 @@ const BLOCKED: &str = "tauri://localhost/blocked.html";
 const LIMIT: Duration = Duration::from_secs(8);
 const CLOSE_WAIT: Duration = Duration::from_secs(4);
 const FIXTURE_EXIT_REQUEST: i32 = 70;
+pub(super) const PASS_RECEIPT: &str = "packaged_dictation_close: PASS packaged-origin-and-policy verified-replacement native-close-timeout-fail-visible";
 const READY_STOP_REASON: &str = "fixture stopped before document binding";
 const HANDLER_PRESENT: &str = "typeof window.webkit?.messageHandlers?.nessaPackagedCloseFixture";
 const READY_REJECTED: &str =
@@ -841,12 +842,9 @@ pub(super) fn run(control: Option<controls::Control>) -> Result<()> {
         &format!("unexpected Tauri exit code {exit}"),
     )?;
     if let Some(control) = control {
-        println!(
-            "packaged_dictation_close: CONTROL {} exit-observed",
-            control.name()
-        );
+        println!("{}", control.exit_receipt());
     } else {
-        println!("packaged_dictation_close: PASS packaged-origin-and-policy verified-replacement native-close-timeout-fail-visible");
+        println!("{PASS_RECEIPT}");
     }
     Ok(())
 }

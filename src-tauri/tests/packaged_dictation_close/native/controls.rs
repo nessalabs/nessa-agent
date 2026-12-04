@@ -40,6 +40,13 @@ impl Control {
         }
     }
 
+    pub(crate) fn exit_receipt(self) -> String {
+        format!(
+            "packaged_dictation_close: CONTROL {} exit-observed",
+            self.name()
+        )
+    }
+
     pub(super) fn exercise(self, window: &WebviewWindow, routes: &Mutex<Routes>) -> Result<()> {
         driver::setup(window, routes)?;
         let sender = Sender(1);

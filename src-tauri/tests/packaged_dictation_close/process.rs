@@ -5,7 +5,7 @@ use std::time::Duration;
 
 use nessa_timer::clock;
 
-use crate::native::{cleanup_receipt, controls::Control};
+use crate::native::{cleanup_receipt, controls::Control, PASS_RECEIPT};
 
 pub(super) fn verify_control(executable: &Path, control: Control) -> Result<(), String> {
     let mut output = tempfile::tempfile().map_err(|error| error.to_string())?;
@@ -41,15 +41,11 @@ pub(super) fn verify_control(executable: &Path, control: Control) -> Result<(), 
     let fault = log.lines().position(|line| line == control.receipt());
     let cleanup = cleanup_receipt(true);
     let clean = log.lines().position(|line| line == cleanup);
-    let exit = log.lines().position(|line| {
-        line == format!(
-            "packaged_dictation_close: CONTROL {} exit-observed",
-            control.name()
-        )
-    });
+    let exit_receipt = control.exit_receipt();
+    let exit = log.lines().position(|line| line == exit_receipt);
     if status.code() != Some(i32::from(control.code()))
         || !matches!((fault, clean, exit), (Some(fault), Some(clean), Some(exit)) if fault < clean && clean < exit)
-        || log.contains("packaged_dictation_close: PASS")
+        || log.lines().any(|line| line == PASS_RECEIPT)
     {
         return Err(format!(
             "packaged control {} lacked its typed failure and cleanup receipts ({status})",
