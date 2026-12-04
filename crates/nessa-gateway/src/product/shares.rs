@@ -270,9 +270,14 @@ async fn candidates(
         .groups(organization)
         .await
         .map_err(|_| ShareErrorCode::ShareStoreUnavailable)?;
-    let active: BTreeSet<&PrincipalId> = root.people.iter().map(|person| &person.principal).collect();
+    let active: BTreeSet<&PrincipalId> =
+        root.people.iter().map(|person| &person.principal).collect();
     let mut people = root.people.clone();
-    people.sort_by(|a, b| b.you.cmp(&a.you).then_with(|| a.principal.cmp(&b.principal)));
+    people.sort_by(|a, b| {
+        b.you
+            .cmp(&a.you)
+            .then_with(|| a.principal.cmp(&b.principal))
+    });
     let live: Vec<_> = view
         .groups
         .iter()

@@ -91,20 +91,6 @@ export { shortcutNames, workspaceShortcuts } from "./ui/layouts/shortcuts"
 export { focusInFront, performanceFocusClock } from "./adapters/dom/focus"
 export { measureWorkspace, paintedRoom } from "./adapters/dom/measure"
 export {
-  inMemorySource,
-  type InMemorySource,
-} from "./adapters/in-memory/in-memory-source"
-export {
-  seededWorkspace,
-  seededWorkspaceSpec,
-  SeededWorkspaceRefusal,
-} from "./adapters/in-memory/seeded-workspace"
-export type {
-  SeededWorkspace,
-  SeededWorkspaceReport,
-  SeededWorkspaceSpec,
-} from "./adapters/in-memory/seeded-workspace"
-export {
   defaultGatewayTiming,
   gatewaySource,
   type GatewayClient,
@@ -119,8 +105,6 @@ export {
   decisionsGateway,
   type DecisionsClient,
 } from "./adapters/gateway/decisions-gateway"
-export { sampleDecisions } from "./adapters/in-memory/sample-decisions"
-export { sampleChanges } from "./adapters/in-memory/sample-changes"
 export {
   asChangesClient,
   changesGateway,
@@ -134,10 +118,6 @@ export {
 } from "./ui/chrome/decisions-source"
 export type { ChangesSource, DecisionSource } from "./application/ports"
 export {
-  inMemoryChannels,
-  type InMemoryChannels,
-} from "./adapters/in-memory/in-memory-channels"
-export {
   windowPublisher,
   type WindowPublishClient,
 } from "./adapters/gateway/window-publisher"
@@ -147,15 +127,6 @@ export {
   type WindowCommandClient,
 } from "./adapters/gateway/window-commands"
 export { carryOutWindowChange } from "./adapters/store/window-commands"
-export {
-  inMemorySharing,
-  type InMemorySharing,
-} from "./adapters/in-memory/in-memory-sharing"
-export {
-  retryBudgetSession,
-  sampleAppSession,
-  sampleWidgetSession,
-} from "./adapters/in-memory/sample-labs"
 export { workspaceEffects } from "./adapters/store/effects"
 export { initialWorkspaceFrom, workspaceReducer } from "./adapters/store/slice"
 export { rememberedFilter } from "./adapters/storage/remembered-filter"

@@ -112,7 +112,7 @@ const steps: Partial<Record<string, Step>> = {
  * own `approve` or `deny`, as from a pane's card: the overview holds only
  * how a row settles in place.
  */
-export function AgentsOverview({
+export default function AgentsOverview({
   split,
   listWidth,
   onListWidth,
@@ -839,9 +839,6 @@ export function AgentsOverview({
     </ReplyCaret.Provider>
   )
 }
-
-/** How wide the overview's layer must be to hold its peek beside the list. */
-export const splitWidth = 820
 
 /**
  * The narrowest the list and the peek beside it are drawn: given to the

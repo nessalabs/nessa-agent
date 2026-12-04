@@ -240,7 +240,11 @@ impl IssuesService {
         organization: &OrganizationId,
         id: IssueId,
     ) -> Result<Option<(Owner, String)>, IssueError> {
-        let Some(owner) = self.store.owner_of(organization.clone(), id.clone()).await? else {
+        let Some(owner) = self
+            .store
+            .owner_of(organization.clone(), id.clone())
+            .await?
+        else {
             return Ok(None);
         };
         Ok(self
