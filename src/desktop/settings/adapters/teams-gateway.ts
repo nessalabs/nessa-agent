@@ -66,7 +66,7 @@ export function teamsGateway({
     },
     async people(teamId) {
       const client = await connected()
-      const [{ members }, reaching] = await Promise.all([
+      const [{ revision, members }, reaching] = await Promise.all([
         client.groups.members(teamId),
         client.channels
           .ownerPeople?.({ kind: "group", id: teamId })
@@ -79,6 +79,7 @@ export function teamsGateway({
         name: personName({ displayName }),
         ...(displayName ? { displayName } : {}),
         ...(principalId === you ? { you: true } : {}),
+        revision,
       }))
     },
     async create(revision, parentId, name) {

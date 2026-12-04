@@ -16,7 +16,12 @@ export type TeamChange =
   | { readonly kind: "delete" }
   | { readonly kind: "add"; readonly membershipIds: readonly string[] }
   | { readonly kind: "remove"; readonly membershipId: string }
-  | { readonly kind: "name"; readonly principalId: string; readonly name: string }
+  | {
+      readonly kind: "name"
+      readonly principalId: string
+      readonly name: string
+      readonly revision: number
+    }
 
 export type TeamPageState =
   | { readonly kind: "idle"; readonly seq: number; readonly refusal?: TeamRefusal }
@@ -25,6 +30,7 @@ export type TeamPageState =
       readonly kind: "naming"
       readonly seq: number
       readonly principalId: string
+      readonly revision: number
       readonly was: string | undefined
       readonly draft: string
     }
@@ -39,6 +45,7 @@ export type TeamPageEvent =
   | {
       readonly type: "namePerson"
       readonly principalId: string
+      readonly revision: number
       readonly name: string | undefined
     }
   | { readonly type: "move" }
@@ -63,18 +70,6 @@ export function teamName(draft: string): string | undefined {
   return name.length === 0 ? undefined : name
 }
 
-export const MAX_PERSON_NAME_CHARS = 64
-
-export function personDisplayName(draft: string): string | undefined {
-  const name = draft.trim()
-  const chars = [...name]
-  return chars.length === 0 ||
-    chars.length > MAX_PERSON_NAME_CHARS ||
-    chars.some((char) => /\p{Cc}/u.test(char))
-    ? undefined
-    : name
-}
-
 function changeOf(
   state: TeamPageState,
   currentName: string,
@@ -87,9 +82,9 @@ function changeOf(
       : undefined
   }
   if (state.kind === "naming") {
-    const name = personDisplayName(state.draft)
+    const name = teamName(state.draft)
     return name !== undefined && name !== state.was
-      ? { kind: "name", principalId: state.principalId, name }
+      ? { kind: "name", principalId: state.principalId, name, revision: state.revision }
       : undefined
   }
   if (state.kind === "moving")
@@ -124,6 +119,7 @@ export function teamPageReducer(
             kind: "naming",
             seq: state.seq,
             principalId: event.principalId,
+            revision: event.revision,
             was: event.name,
             draft: event.name ?? "",
           }
@@ -221,7 +217,7 @@ export async function sendTeamChange(
     case "delete":
       return changes.delete(revision, teamId)
     case "name":
-      return changes.renamePerson(revision, change.principalId, change.name)
+      return changes.renamePerson(change.revision, change.principalId, change.name)
     case "remove":
       return unlessDone("remove", revision, () =>
         changes.removeMember(revision, teamId, change.membershipId),

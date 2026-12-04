@@ -273,22 +273,26 @@ function OneTeamPage({
         side={(person) => (
           <>
             {person.admin ? <span>Admin</span> : null}
-            <button
-              type="button"
-              className="teams-text-button"
-              data-quiet
-              disabled={state.kind !== "idle"}
-              aria-label={`Rename ${person.name}`}
-              onClick={() =>
-                dispatch({
-                  type: "namePerson",
-                  principalId: person.principalId,
-                  name: person.displayName,
-                })
-              }
-            >
-              Rename
-            </button>
+            {person.revision === undefined ? null : (
+              <button
+                type="button"
+                className="teams-text-button"
+                data-quiet
+                disabled={state.kind !== "idle"}
+                aria-label={`Rename ${person.name}`}
+                onClick={() =>
+                  person.revision !== undefined &&
+                  dispatch({
+                    type: "namePerson",
+                    principalId: person.principalId,
+                    revision: person.revision,
+                    name: person.displayName,
+                  })
+                }
+              >
+                Rename
+              </button>
+            )}
             {team.parentId !== null && person.membershipId !== undefined ? (
               <button
                 type="button"

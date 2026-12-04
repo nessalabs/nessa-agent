@@ -18,6 +18,7 @@ export interface TeamPerson {
   readonly membershipId?: string
   readonly name: string
   readonly displayName?: string
+  readonly revision?: number
   readonly admin?: boolean
   readonly you?: boolean
 }

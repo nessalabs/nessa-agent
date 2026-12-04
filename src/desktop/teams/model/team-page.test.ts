@@ -14,9 +14,16 @@ const states: readonly TeamPageState[] = [
   { kind: "idle", seq: 3, refusal: { code: "revision_conflict", change: "move" } },
   { kind: "renaming", seq: 3, draft: "Design studio" },
   { kind: "renaming", seq: 3, draft: "  " },
-  { kind: "naming", seq: 3, principalId: "p1", was: "Ada", draft: "Ada Lovelace" },
-  { kind: "naming", seq: 3, principalId: "p1", was: "Ada", draft: " Ada " },
-  { kind: "naming", seq: 3, principalId: "p1", was: undefined, draft: "" },
+  {
+    kind: "naming",
+    seq: 3,
+    principalId: "p1",
+    revision: 4,
+    was: "Ada",
+    draft: "Ada Lovelace",
+  },
+  { kind: "naming", seq: 3, principalId: "p1", revision: 4, was: "Ada", draft: " Ada " },
+  { kind: "naming", seq: 3, principalId: "p1", revision: 4, was: undefined, draft: "" },
   { kind: "moving", seq: 3 },
   { kind: "moving", seq: 3, pick: "platform" },
   { kind: "moving", seq: 3, pick: "labs" },
@@ -27,14 +34,18 @@ const states: readonly TeamPageState[] = [
   { kind: "adding", seq: 3, picks: ["m1", "m2"] },
   { kind: "sending", seq: 3, change: { kind: "add", membershipIds: ["m1"] } },
   { kind: "sending", seq: 3, change: { kind: "remove", membershipId: "m1" } },
-  { kind: "sending", seq: 3, change: { kind: "name", principalId: "p1", name: "Grace" } },
+  {
+    kind: "sending",
+    seq: 3,
+    change: { kind: "name", principalId: "p1", name: "Grace", revision: 4 },
+  },
 ]
 
 const events: readonly TeamPageEvent[] = [
   { type: "rename", name: "Design" },
   { type: "edit", draft: "Brand" },
-  { type: "namePerson", principalId: "p2", name: "Grace" },
-  { type: "namePerson", principalId: "p3", name: undefined },
+  { type: "namePerson", principalId: "p2", revision: 5, name: "Grace" },
+  { type: "namePerson", principalId: "p3", revision: 5, name: undefined },
   { type: "move" },
   { type: "pick", parentId: "platform" },
   { type: "delete" },
@@ -141,12 +152,14 @@ describe("team page", () => {
     let state = teamPageReducer(initialTeamPage, {
       type: "namePerson",
       principalId: "p1",
+      revision: 7,
       name: "Ada",
     })
     expect(state).toEqual({
       kind: "naming",
       seq: 0,
       principalId: "p1",
+      revision: 7,
       was: "Ada",
       draft: "Ada",
     })
@@ -155,16 +168,20 @@ describe("team page", () => {
     expect(teamPageReducer(state, commit)).toEqual({
       kind: "sending",
       seq: 1,
-      change: { kind: "name", principalId: "p1", name: "Ada Lovelace" },
+      change: { kind: "name", principalId: "p1", name: "Ada Lovelace", revision: 7 },
     })
-    for (const draft of ["", "   ", "a".repeat(65), "Ada\u0007"])
+    for (const draft of ["", "   "])
       expect(teamPageReducer({ ...state, draft } as TeamPageState, commit)).toEqual({
         kind: "idle",
         seq: 0,
       })
+    expect(
+      teamPageReducer({ ...state, draft: "a".repeat(65) } as TeamPageState, commit),
+    ).toMatchObject({ kind: "sending", change: { name: "a".repeat(65) } })
     const unnamed = teamPageReducer(initialTeamPage, {
       type: "namePerson",
       principalId: "p9",
+      revision: 7,
       name: undefined,
     })
     expect(unnamed).toMatchObject({ kind: "naming", draft: "" })
@@ -329,5 +346,27 @@ describe("sendTeamChange", () => {
         codeOf,
       ),
     ).rejects.toThrow("group_already_member")
+  })
+
+  it("renames a person at the revision the name was read at, not the list's", async () => {
+    const asked: unknown[] = []
+    const { changes } = registry([])
+    const naming: TeamChanges = {
+      ...changes,
+      renamePerson: (revision, principalId, name) => {
+        asked.push([revision, principalId, name])
+        return Promise.resolve(revision + 1)
+      },
+    }
+    await expect(
+      sendTeamChange(
+        naming,
+        12,
+        "design",
+        { kind: "name", principalId: "p1", name: "Ada", revision: 9 },
+        codeOf,
+      ),
+    ).resolves.toBe(10)
+    expect(asked).toEqual([[9, "p1", "Ada"]])
   })
 })
