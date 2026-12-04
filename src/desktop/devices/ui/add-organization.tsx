@@ -23,7 +23,7 @@ type Step =
   | { readonly kind: "address" }
   | { readonly kind: "checking" }
   | { readonly kind: "ready"; readonly signIn: HostedSignIn; readonly provider: string }
-  | { readonly kind: "waiting"; readonly provider: string }
+  | { readonly kind: "waiting"; readonly provider: string; readonly url?: string }
   | { readonly kind: "adding" }
 
 /** `team.example.com` or `https://…` as the gateway's https origin, or `undefined`. */
@@ -113,6 +113,7 @@ export function AddOrganization({
       const back = await attempt.step(hostedReturn(), (late) => late.cancel())
       pending.current = back
       const { url, request } = await attempt.step(signIn.authorization(back.redirectUri))
+      setStep({ kind: "waiting", provider, url })
       openInBrowser(url)
       const answered = await attempt.step(back.wait(request.state))
       pending.current = undefined
@@ -211,6 +212,15 @@ export function AddOrganization({
         <div className="devices-card">
           <p>Finish signing in with {step.provider} in your browser.</p>
           <div className="devices-actions">
+            {step.url !== undefined && (
+              <Button
+                variant="ghost"
+                data-organization-action="open-provider"
+                onClick={() => step.url !== undefined && openInBrowser(step.url)}
+              >
+                Open the sign-in page
+              </Button>
+            )}
             <Button variant="ghost" onClick={cancel}>
               Cancel
             </Button>

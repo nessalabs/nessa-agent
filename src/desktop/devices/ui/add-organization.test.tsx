@@ -151,6 +151,56 @@ it("never adds the gateway when the sign-in is cancelled while its code is excha
   expect(onDone).not.toHaveBeenCalled()
 })
 
+it("offers the provider's page again from a press, for a browser that blocked the tab opened after discovery", async () => {
+  const signIn = {
+    ...signInThat(() => Promise.reject(new Error("unused"))),
+    authorization: async () => ({
+      url: "https://idp.example.com/authorize?state=s",
+      request: {},
+    }),
+    complete: () => new Promise(() => {}),
+  } as unknown as HostedSignIn
+  vi.spyOn(HostedSignIn, "forGateway").mockResolvedValue(signIn)
+  const openInBrowser = vi.fn()
+  const hostedReturn = async (): Promise<HostedReturn> => ({
+    redirectUri: "https://team.example.com/hosted-return.html",
+    wait: () => new Promise<string>(() => {}),
+    cancel: vi.fn(),
+  })
+  await act(async () =>
+    root.render(
+      <ClockProvider now={() => 1_000} elapsed={() => 1_000}>
+        <AddOrganization
+          registry={{ add: vi.fn() } as unknown as GatewayRegistryPort}
+          hostedReturn={hostedReturn}
+          openInBrowser={openInBrowser}
+          onBack={vi.fn()}
+          onDone={vi.fn()}
+        />
+      </ClockProvider>,
+    ),
+  )
+  const input = container.querySelector<HTMLInputElement>("[data-organization-address]")
+  if (!input) throw new Error("no address field")
+  await act(async () => {
+    const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set
+    set?.call(input, "team.example.com")
+    input.dispatchEvent(new Event("input", { bubbles: true }))
+  })
+  await act(async () =>
+    container
+      .querySelector("form")
+      ?.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })),
+  )
+  await press('[data-organization-action="sign-in"]')
+  expect(openInBrowser).toHaveBeenCalledTimes(1)
+  await press('[data-organization-action="open-provider"]')
+  expect(openInBrowser).toHaveBeenCalledTimes(2)
+  expect(openInBrowser).toHaveBeenLastCalledWith(
+    "https://idp.example.com/authorize?state=s",
+  )
+})
+
 it("reads a typed address as the gateway's https origin", () => {
   expect(organizationOrigin("team.example.com")).toBe("https://team.example.com")
   expect(organizationOrigin("wss://team.example.com/")).toBe("https://team.example.com")
