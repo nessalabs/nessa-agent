@@ -44,6 +44,18 @@ impl Signer {
     fn sign(&self, claims: Value) -> String {
         self.sign_with(json!({"alg": "ES256", "kid": self.kid}), claims)
     }
+    fn sign_text(&self, header: &str, claims: &str) -> String {
+        let input = format!(
+            "{}.{}",
+            URL_SAFE_NO_PAD.encode(header),
+            URL_SAFE_NO_PAD.encode(claims)
+        );
+        let signature = self
+            .pair
+            .sign(&SystemRandom::new(), input.as_bytes())
+            .unwrap();
+        format!("{input}.{}", URL_SAFE_NO_PAD.encode(signature.as_ref()))
+    }
 }
 
 struct Provider {
@@ -341,4 +353,51 @@ async fn workos_signs_in_with_its_access_token_and_never_its_id_token() {
         check(&verifier, id_token).await,
         Err(AccessError::InvalidCredential)
     );
+}
+
+#[tokio::test]
+async fn a_signed_token_that_repeats_a_claim_or_header_field_is_refused_in_either_order() {
+    let signer = Signer::new("k1");
+    let (verifier, _) = verifier(&[&signer]);
+    let header = format!(r#"{{"alg":"ES256","kid":"{}"}}"#, signer.kid);
+    let without = |key: &str| {
+        let mut rest = claims();
+        rest.as_object_mut().unwrap().remove(key);
+        let text = rest.to_string();
+        text[1..text.len() - 1].to_owned()
+    };
+    for (key, repeated) in [
+        ("role", r#""role":"member","role":"admin""#),
+        ("role", r#""role":"admin","role":"member""#),
+        ("role", r#""role":"admin","role":"admin""#),
+        ("org_id", r#""org_id":"org_acme","org_id":"org_other""#),
+        ("aud", r#""aud":"client-1","aud":"client-1""#),
+        ("exp", r#""exp":1,"exp":99999999999"#),
+    ] {
+        let single = repeated.split(',').next().unwrap();
+        let once = format!("{{{},{single}}}", without(key));
+        let twice = format!("{{{},{repeated}}}", without(key));
+        if key != "exp" {
+            assert!(
+                check(&verifier, signer.sign_text(&header, &once))
+                    .await
+                    .is_ok(),
+                "{single}"
+            );
+        }
+        assert!(
+            check(&verifier, signer.sign_text(&header, &twice))
+                .await
+                .is_err(),
+            "{repeated}"
+        );
+    }
+    let doubled = format!(r#"{{"alg":"ES256","alg":"ES256","kid":"{}"}}"#, signer.kid);
+    let whole = claims().to_string();
+    assert!(check(&verifier, signer.sign_text(&header, &whole))
+        .await
+        .is_ok());
+    assert!(check(&verifier, signer.sign_text(&doubled, &whole))
+        .await
+        .is_err());
 }

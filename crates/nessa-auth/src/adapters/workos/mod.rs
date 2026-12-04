@@ -15,6 +15,7 @@
 mod tests;
 
 use super::oidc::OidcSettings;
+use crate::adapters::provider_json;
 use crate::application::directory_feed::{
     DirectoryFact, DirectoryFeed, DirectoryRead, DirectorySnapshot, FeedCursor, MembershipChange,
 };
@@ -142,9 +143,9 @@ impl WorkosDirectory {
         if !(200..300).contains(&answer.status) {
             return Ok(Err(answer.status));
         }
-        serde_json::from_slice(&answer.body)
+        provider_json::decode(&answer.body)
             .map(Ok)
-            .map_err(|_| AccessError::Unavailable)
+            .ok_or(AccessError::Unavailable)
     }
 }
 

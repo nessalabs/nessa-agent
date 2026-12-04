@@ -1,6 +1,7 @@
 //! Compact JWS verification for identity tokens: RS256 and ES256 only. The
 //! algorithm comes from the key the issuer published, never from the token
 //! alone, so `none`, HMAC and a swapped algorithm are refused.
+use crate::adapters::provider_json;
 use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine as _};
 use ring::signature::{self, RsaPublicKeyComponents, UnparsedPublicKey};
 use serde::Deserialize;
@@ -52,7 +53,7 @@ struct RawJwks {
 /// Parse a JWKS document. Keys for encryption, or of a type or curve this
 /// verifier does not support, are skipped rather than failing the set.
 pub fn parse_jwks(bytes: &[u8]) -> Option<Vec<Jwk>> {
-    let raw: RawJwks = serde_json::from_slice(bytes).ok()?;
+    let raw: RawJwks = provider_json::decode_as(bytes)?;
     let decode = |value: &Option<String>| {
         value
             .as_deref()
@@ -119,8 +120,7 @@ pub fn split(token: &[u8]) -> Option<Unverified<'_>> {
     if dots.next().is_some() {
         return None;
     }
-    let header: Header =
-        serde_json::from_slice(&URL_SAFE_NO_PAD.decode(&token[..first]).ok()?).ok()?;
+    let header: Header = provider_json::decode_as(&URL_SAFE_NO_PAD.decode(&token[..first]).ok()?)?;
     if header.crit.is_some() {
         return None;
     }
@@ -154,7 +154,7 @@ impl Unverified<'_> {
         if !ok {
             return None;
         }
-        match serde_json::from_slice(&self.payload).ok()? {
+        match provider_json::decode(&self.payload)? {
             Value::Object(claims) => Some(claims),
             _ => None,
         }

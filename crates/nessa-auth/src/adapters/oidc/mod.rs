@@ -6,6 +6,7 @@ pub mod jwt;
 #[cfg(test)]
 mod tests;
 
+use crate::adapters::provider_json;
 use crate::application::identity_verifier::{
     ExternalIdentity, ExternalRole, IdentityVerifier, PresentedToken, SignInDescriptor,
 };
@@ -92,8 +93,8 @@ impl OidcVerifier {
             "{}/.well-known/openid-configuration",
             self.settings.issuer.trim_end_matches('/')
         );
-        let discovery: Value = serde_json::from_slice(&self.fetch.get(&discovery_url).await?)
-            .map_err(|_| AccessError::Unavailable)?;
+        let discovery = provider_json::decode(&self.fetch.get(&discovery_url).await?)
+            .ok_or(AccessError::Unavailable)?;
         if discovery.get("issuer").and_then(Value::as_str) != Some(self.settings.issuer.as_str()) {
             return Err(AccessError::Unavailable);
         }

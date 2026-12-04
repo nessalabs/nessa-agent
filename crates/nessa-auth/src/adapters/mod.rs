@@ -3,6 +3,7 @@
 pub mod cedar;
 pub mod local;
 pub mod oidc;
+pub mod provider_json;
 pub mod workos;
 
 /// Selected native TLS and PAKE enrollment profile.
