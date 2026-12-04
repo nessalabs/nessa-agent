@@ -115,6 +115,7 @@ fn serve(
         joined,
         address,
         secrets: Arc::new(nessa_device_pairing::tunnel::application::MemoryDeviceSecrets::new()),
+        org: None,
     };
     // The sender stays so the registration does not see the watch close.
     std::mem::forget(origin);
@@ -561,6 +562,7 @@ async fn an_away_phone_is_told_the_new_tunnel_address_through_the_relay() {
         joined,
         address,
         secrets,
+        org: None,
     };
     let task = tokio::spawn(through.serve(Backoff::default(), stopped));
     let key = gateway.public_key();

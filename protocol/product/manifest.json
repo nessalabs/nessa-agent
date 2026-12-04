@@ -1316,6 +1316,42 @@
       "lane": "requests",
       "result": "ShareCandidatesResult"
     },
+    "org.keys": {
+      "params": null,
+      "grant": "conversation.write",
+      "lane": "requests",
+      "result": "OrgKeysResult"
+    },
+    "org.attestGateway": {
+      "params": "OrgAttestGatewayParams",
+      "grant": "conversation.write",
+      "lane": "requests",
+      "result": "OrgStatementResult"
+    },
+    "org.attestSession": {
+      "params": "OrgAttestSessionParams",
+      "grant": "conversation.write",
+      "lane": "requests",
+      "result": "OrgStatementResult"
+    },
+    "share.offer": {
+      "params": "ShareOfferParams",
+      "grant": "conversation.write",
+      "lane": "requests",
+      "result": "ShareOfferResult"
+    },
+    "share.offerRevoke": {
+      "params": "ShareOfferRevokeParams",
+      "grant": "conversation.write",
+      "lane": "requests",
+      "result": "EmptyResult"
+    },
+    "share.offers": {
+      "params": null,
+      "grant": "conversation.write",
+      "lane": "requests",
+      "result": "ShareOffersResult"
+    },
     "org.link": {
       "params": "OrgLinkParams",
       "grant": "credential.manage",

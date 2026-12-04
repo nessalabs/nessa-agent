@@ -246,6 +246,7 @@ pub(super) async fn product_state(
         super::credential_registry::RegistryOpenContext::GatewayStartup,
         &leader.registry_source(),
     )?);
+    let org_offers: Arc<dyn nessa_auth::application::org_offers::OrgOffers> = store.clone();
     let identity = store.identity().map_err(|_| {
         RunError::Authentication(
             "initialize local access with `nessa auth init --local --owner-token-file <new-path>`"
@@ -431,6 +432,7 @@ pub(super) async fn product_state(
                     deadline_clock: uptime.clone(),
                     gateway: Resource::new(organization.clone(), gateway.clone()),
                     audience: audience.clone(),
+                    org_relay: None,
                 },
             )
             .await?;
@@ -891,6 +893,25 @@ pub(super) async fn product_state(
                 peers.clone(),
                 product.clock.clone(),
                 product.uptime_clock.clone(),
+            ));
+            product = product.with_org(Arc::new(
+                nessa_gateway::org_attest::application::OrgAttest::new(
+                    Arc::new(nessa_gateway::org_attest::infrastructure::SignerSeal(
+                        prepared.statement_signer(),
+                    )),
+                    org_offers,
+                    Arc::new(
+                        nessa_auth::adapters::offer_policy::cedar::CedarOfferPolicyEvaluator::new()
+                            .map_err(setup_error)?,
+                    ),
+                    Arc::new(SystemClock),
+                    std::env::var("NESSA_ORGANIZATION_NAME")
+                        .ok()
+                        .filter(|name| !name.is_empty()),
+                    std::env::var("NESSA_ORGANIZATION_RELAY")
+                        .ok()
+                        .filter(|relay| !relay.is_empty()),
+                ),
             ));
             product = product
                 .with_pairing(Arc::new(commands))

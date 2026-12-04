@@ -389,6 +389,7 @@ async fn gateway_child() {
                 ResourceId::new(gateway.clone()).unwrap(),
             ),
             audience: AudienceId::new(gateway.clone()).unwrap(),
+            org_relay: None,
         },
     )
     .await
