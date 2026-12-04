@@ -1,0 +1,141 @@
+#![cfg_attr(not(test), warn(clippy::disallowed_methods, clippy::disallowed_types))]
+
+mod error;
+mod placeholders;
+mod postgres;
+mod sqlite;
+mod value;
+
+pub use error::SqlError;
+pub use nessa_deployment::Epoch;
+pub use postgres::PostgresTarget;
+pub use value::{FromSql, Row, ToSql, Value};
+
+use std::{path::Path, sync::Arc};
+
+pub trait Tx {
+    fn execute(&mut self, sql: &str, params: &[&dyn ToSql]) -> Result<u64, SqlError>;
+
+    fn query(&mut self, sql: &str, params: &[&dyn ToSql]) -> Result<Vec<Row>, SqlError>;
+
+    fn execute_batch(&mut self, sql: &str) -> Result<(), SqlError>;
+
+    fn query_opt(&mut self, sql: &str, params: &[&dyn ToSql]) -> Result<Option<Row>, SqlError> {
+        let mut rows = self.query(sql, params)?;
+        match rows.len() {
+            0 => Ok(None),
+            1 => Ok(rows.pop()),
+            _ => Err(SqlError::Invalid("more than one row".into())),
+        }
+    }
+
+    fn query_one(&mut self, sql: &str, params: &[&dyn ToSql]) -> Result<Row, SqlError> {
+        self.query_opt(sql, params)?.ok_or(SqlError::NotFound)
+    }
+
+    fn dialect(&self) -> Dialect;
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Dialect {
+    Sqlite,
+    Postgres,
+}
+
+#[macro_export]
+macro_rules! params {
+    () => {
+        &[] as &[&dyn $crate::ToSql]
+    };
+    ($($param:expr),+ $(,)?) => {
+        &[$(&$param as &dyn $crate::ToSql),+] as &[&dyn $crate::ToSql]
+    };
+}
+
+#[derive(Clone, Copy, Debug)]
+pub struct SqlSchema {
+    pub name: &'static str,
+    pub version: u32,
+    pub sqlite: &'static str,
+    pub postgres: &'static str,
+}
+
+pub(crate) type Body<'a> = &'a mut dyn FnMut(&mut dyn Tx) -> Result<bool, SqlError>;
+
+pub(crate) trait Engine: Send + Sync + 'static {
+    fn transaction(&self, fenced: Option<Epoch>, body: Body<'_>) -> Result<(), SqlError>;
+
+    fn raise(&self, epoch: Epoch) -> Result<(), SqlError>;
+
+    fn dialect(&self) -> Dialect;
+}
+
+#[derive(Clone)]
+pub struct SqlStore {
+    engine: Arc<dyn Engine>,
+    epoch: Epoch,
+}
+
+impl SqlStore {
+    pub fn sqlite(path: &Path, schema: SqlSchema, epoch: Epoch) -> Result<Self, SqlError> {
+        Self::raised(Arc::new(sqlite::SqliteEngine::open(path, schema)?), epoch)
+    }
+
+    pub fn postgres(
+        target: &PostgresTarget,
+        schema: SqlSchema,
+        epoch: Epoch,
+    ) -> Result<Self, SqlError> {
+        Self::raised(
+            Arc::new(postgres::PostgresEngine::open(target, schema)?),
+            epoch,
+        )
+    }
+
+    fn raised(engine: Arc<dyn Engine>, epoch: Epoch) -> Result<Self, SqlError> {
+        engine.raise(epoch)?;
+        Ok(Self { engine, epoch })
+    }
+
+    pub fn epoch(&self) -> Epoch {
+        self.epoch
+    }
+
+    pub fn dialect(&self) -> Dialect {
+        self.engine.dialect()
+    }
+
+    pub fn read<T, E: From<SqlError>>(
+        &self,
+        work: impl FnOnce(&mut dyn Tx) -> Result<T, E>,
+    ) -> Result<T, E> {
+        self.run(None, work)
+    }
+
+    pub fn write<T, E: From<SqlError>>(
+        &self,
+        work: impl FnOnce(&mut dyn Tx) -> Result<T, E>,
+    ) -> Result<T, E> {
+        self.run(Some(self.epoch), work)
+    }
+
+    fn run<T, E: From<SqlError>>(
+        &self,
+        fenced: Option<Epoch>,
+        work: impl FnOnce(&mut dyn Tx) -> Result<T, E>,
+    ) -> Result<T, E> {
+        let mut work = Some(work);
+        let mut answer = None;
+        self.engine.transaction(fenced, &mut |tx| {
+            let work = work
+                .take()
+                .ok_or_else(|| SqlError::Invalid("a transaction body ran twice".into()))?;
+            let result = work(tx);
+            let commit = result.is_ok();
+            answer = Some(result);
+            Ok(commit)
+        })?;
+        answer
+            .unwrap_or_else(|| Err(SqlError::Invalid("a transaction body never ran".into()).into()))
+    }
+}

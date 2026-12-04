@@ -81,6 +81,9 @@ pub async fn ensure_schema(
         }
         None => {
             transaction
+                .batch_execute(&format!("SET LOCAL search_path TO \"{schema}\""))
+                .await?;
+            transaction
                 .batch_execute(
                     &component
                         .create

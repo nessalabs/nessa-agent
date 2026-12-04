@@ -4457,6 +4457,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "nessa-sql"
+version = "0.1.0"
+dependencies = [
+ "bytes",
+ "nessa-deployment",
+ "nessa-local-database",
+ "nessa-postgres",
+ "tempfile",
+ "tokio",
+ "tokio-postgres",
+]
+
+[[package]]
 name = "nessa-ssh-forward"
 version = "0.1.0"
 dependencies = [
