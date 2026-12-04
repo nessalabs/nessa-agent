@@ -2,14 +2,18 @@
 use super::local_auth::SystemClock;
 use crate::{
     cli::{
+        application::hosted::{self, HostedError, TokenStore},
         application::{invoke, issue_token, refusal_body, web_link, Gateway},
-        infrastructure::{serve_mcp, LocalGateway},
+        infrastructure::{
+            hosted::{FileTokenStore, LoopbackReturn, ReqwestHttp},
+            serve_mcp, LocalGateway,
+        },
     },
     core::{local_timings, RunError},
     env::Environment,
 };
 use nessa_auth::application::ports::Clock;
-use nessa_client_core::local_product::ProductCaller;
+use nessa_client_core::local_product::{HostedAddress, ProductCaller};
 use nessa_gateway_endpoint::{
     application::DiscoverGatewayEndpoint, infrastructure::FileEndpointDiscovery,
 };
@@ -20,6 +24,7 @@ use std::{
     path::PathBuf,
 };
 use uuid::Uuid;
+use zeroize::Zeroizing;
 
 /// Send one catalog method and print the handler's JSON.
 pub(super) fn call(
@@ -31,6 +36,62 @@ pub(super) fn call(
         .map_err(|_| failure("call --params must be one JSON value"))?;
     let mut gateway = connect(credential_file, ProductCaller::CLI)?;
     finish(invoke(&mut gateway, method, params))
+}
+
+/// Send one catalog method to the hosted organization gateway at `gateway`,
+/// signed in with the tokens `login` kept for it.
+pub(super) fn hosted_call(method: &str, params: &str, gateway: &str) -> Result<(), RunError> {
+    let params = serde_json::from_str(params)
+        .map_err(|_| failure("call --params must be one JSON value"))?;
+    let (origin, store) = hosted_store(gateway)?;
+    let address = HostedAddress::parse(&origin)
+        .ok_or_else(|| failure(HostedError::InvalidAddress.to_string()))?;
+    let http = ReqwestHttp::new().map_err(hosted_failure)?;
+    let now = SystemClock.unix_milliseconds() / 1000;
+    let id_token =
+        Zeroizing::new(hosted::id_token(&http, &store, &origin, now).map_err(hosted_failure)?);
+    let mut gateway = LocalGateway::hosted(address, id_token, ProductCaller::CLI)
+        .map_err(|error| failure(error.to_string()))?;
+    finish(invoke(&mut gateway, method, params))
+}
+
+/// Sign in to the hosted organization gateway at `gateway` in a browser on
+/// this computer, and keep the provider's tokens for that gateway only.
+pub(super) fn login(gateway: &str) -> Result<(), RunError> {
+    let (origin, store) = hosted_store(gateway)?;
+    let http = ReqwestHttp::new().map_err(hosted_failure)?;
+    let mut back = LoopbackReturn::open(LOGIN_WAIT).map_err(hosted_failure)?;
+    let mut entropy = Zeroizing::new([0u8; 72]);
+    getrandom::fill(entropy.as_mut()).map_err(|_| failure("no randomness for the sign-in"))?;
+    hosted::sign_in(&http, &store, &mut back, &origin, &entropy, &mut |url| {
+        Stderr.show(&format!("Open this address to sign in to {origin}:\n{url}"));
+    })
+    .map_err(hosted_failure)?;
+    Stderr.show(&format!("Signed in to {origin}."));
+    Ok(())
+}
+
+/// Forget the sign-in kept for the hosted organization gateway at `gateway`.
+pub(super) fn logout(gateway: &str) -> Result<(), RunError> {
+    let (origin, store) = hosted_store(gateway)?;
+    store.save(&origin, None).map_err(hosted_failure)
+}
+
+/// How long `login` waits for the person to finish in the browser.
+const LOGIN_WAIT: std::time::Duration = std::time::Duration::from_secs(10 * 60);
+
+fn hosted_store(gateway: &str) -> Result<(String, FileTokenStore), RunError> {
+    let origin = hosted::gateway_origin(gateway).map_err(hosted_failure)?;
+    let config = Environment::from_system()?;
+    let root = config
+        .auth_directory
+        .as_ref()
+        .ok_or_else(|| failure("local credential directory unavailable"))?;
+    Ok((origin, FileTokenStore::new(root)))
+}
+
+fn hosted_failure(error: HostedError) -> RunError {
+    failure(error.to_string())
 }
 
 pub(super) fn print_web_link(credential_file: Option<PathBuf>) -> Result<(), RunError> {

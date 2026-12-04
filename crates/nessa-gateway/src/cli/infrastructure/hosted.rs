@@ -1,0 +1,219 @@
+//! The CLI's hosted sign-in adapters: HTTP to the gateway and its provider,
+//! a loopback return address for the provider's answer (RFC 8252 §7.3), and
+//! a private token file per gateway origin beneath the auth directory.
+use crate::cli::application::hosted::{
+    Answer, HostedError, HostedHttp, HostedTokens, ReturnAddress, TokenStore,
+};
+use sha2::{Digest, Sha256};
+use std::{
+    io::{BufRead, BufReader, ErrorKind, Read, Write},
+    net::{TcpListener, TcpStream},
+    path::{Path, PathBuf},
+    time::{Duration, Instant},
+};
+
+/// Blocking HTTP that never follows a redirect.
+pub struct ReqwestHttp(reqwest::blocking::Client);
+
+impl ReqwestHttp {
+    pub fn new() -> Result<Self, HostedError> {
+        let _ = rustls::crypto::ring::default_provider().install_default();
+        reqwest::blocking::Client::builder()
+            .timeout(Duration::from_secs(15))
+            .redirect(reqwest::redirect::Policy::none())
+            .user_agent("Nessa")
+            .build()
+            .map(Self)
+            .map_err(|_| HostedError::Unreachable)
+    }
+}
+
+fn answer(response: reqwest::blocking::Response) -> Answer {
+    let status = response.status().as_u16();
+    let mut body = Vec::new();
+    let _ = response.take(1 << 20).read_to_end(&mut body);
+    Answer {
+        status,
+        body: serde_json::from_slice(&body).unwrap_or_default(),
+    }
+}
+
+impl HostedHttp for ReqwestHttp {
+    fn get(&self, url: &str) -> Result<Answer, HostedError> {
+        self.0
+            .get(url)
+            .header("accept", "application/json")
+            .send()
+            .map(answer)
+            .map_err(|_| HostedError::Unreachable)
+    }
+    fn post_form(&self, url: &str, form: &[(&str, &str)]) -> Result<Answer, HostedError> {
+        self.0
+            .post(url)
+            .header("accept", "application/json")
+            .header("content-type", "application/x-www-form-urlencoded")
+            .body(
+                url::form_urlencoded::Serializer::new(String::new())
+                    .extend_pairs(form)
+                    .finish(),
+            )
+            .send()
+            .map(answer)
+            .map_err(|_| HostedError::Unreachable)
+    }
+}
+
+const PAGE: &str = "<!doctype html><meta charset=utf-8><title>Nessa</title>\
+<body style=\"font:15px system-ui;margin:4rem\">\
+<p>You are signed in. You can close this tab and go back to the terminal.</p>";
+
+/// A loopback port this one sign-in's answer comes back to.
+pub struct LoopbackReturn {
+    listener: TcpListener,
+    port: u16,
+    wait: Duration,
+}
+
+impl LoopbackReturn {
+    pub fn open(wait: Duration) -> Result<Self, HostedError> {
+        let listener = TcpListener::bind(("127.0.0.1", 0)).map_err(|_| HostedError::Unreachable)?;
+        listener
+            .set_nonblocking(true)
+            .map_err(|_| HostedError::Unreachable)?;
+        let port = listener
+            .local_addr()
+            .map_err(|_| HostedError::Unreachable)?
+            .port();
+        Ok(Self {
+            listener,
+            port,
+            wait,
+        })
+    }
+}
+
+impl ReturnAddress for LoopbackReturn {
+    fn redirect_uri(&self) -> String {
+        format!("http://127.0.0.1:{}/callback", self.port)
+    }
+    fn wait(&mut self) -> Result<String, HostedError> {
+        let deadline = Instant::now() + self.wait;
+        while Instant::now() < deadline {
+            match self.listener.accept() {
+                Ok((stream, _)) => {
+                    if let Some(path) = respond(stream) {
+                        return Ok(format!("http://127.0.0.1:{}{path}", self.port));
+                    }
+                }
+                Err(error) if error.kind() == ErrorKind::WouldBlock => {
+                    std::thread::sleep(Duration::from_millis(100));
+                }
+                Err(_) => return Err(HostedError::Unreachable),
+            }
+        }
+        Err(HostedError::TimedOut)
+    }
+}
+
+/// Answer one request; return its path when it is `GET /callback…`.
+fn respond(mut stream: TcpStream) -> Option<String> {
+    stream.set_nonblocking(false).ok()?;
+    stream.set_read_timeout(Some(Duration::from_secs(5))).ok()?;
+    let mut line = String::new();
+    BufReader::new(&stream).read_line(&mut line).ok()?;
+    let path = callback_path(&line);
+    let (status, body) = if path.is_some() {
+        ("200 OK", PAGE)
+    } else {
+        ("404 Not Found", "")
+    };
+    let _ = write!(
+        stream,
+        "HTTP/1.1 {status}\r\ncontent-type: text/html; charset=utf-8\r\ncache-control: no-store\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{body}",
+        body.len()
+    );
+    path
+}
+
+/// The path of a `GET /callback?…` request line.
+pub fn callback_path(line: &str) -> Option<String> {
+    let mut parts = line.split_whitespace();
+    if parts.next()? != "GET" {
+        return None;
+    }
+    let path = parts.next()?;
+    (path == "/callback" || path.starts_with("/callback?")).then(|| path.to_owned())
+}
+
+/// One private file per gateway origin, named by the origin's digest, in
+/// `<auth directory>/hosted/`.
+pub struct FileTokenStore {
+    root: PathBuf,
+}
+
+const DIRECTORY: &str = "hosted";
+
+impl FileTokenStore {
+    pub fn new(auth_directory: &Path) -> Self {
+        Self {
+            root: auth_directory.to_path_buf(),
+        }
+    }
+    fn file(&self, origin: &str) -> PathBuf {
+        let digest = Sha256::digest(origin.as_bytes());
+        let name: String = digest.iter().map(|byte| format!("{byte:02x}")).collect();
+        self.root.join(DIRECTORY).join(format!("{name}.json"))
+    }
+}
+
+impl TokenStore for FileTokenStore {
+    fn load(&self, origin: &str) -> Result<Option<HostedTokens>, HostedError> {
+        let path = self.file(origin);
+        let mut file = match nessa_local_storage::open(&path, nessa_local_storage::OpenMode::Read) {
+            Ok(file) => file,
+            Err(error) if error.kind() == ErrorKind::NotFound => return Ok(None),
+            Err(_) => return Err(HostedError::Store),
+        };
+        let mut bytes = zeroize::Zeroizing::new(Vec::new());
+        Read::by_ref(&mut file)
+            .take(64 * 1024)
+            .read_to_end(&mut bytes)
+            .map_err(|_| HostedError::Store)?;
+        let held: Held = serde_json::from_slice(&bytes).map_err(|_| HostedError::Store)?;
+        // A file copied from another gateway's name is not this gateway's sign-in.
+        Ok((held.origin == origin).then_some(held.tokens))
+    }
+    fn save(&self, origin: &str, tokens: Option<&HostedTokens>) -> Result<(), HostedError> {
+        let path = self.file(origin);
+        let Some(tokens) = tokens else {
+            return match std::fs::remove_file(&path) {
+                Err(error) if error.kind() != ErrorKind::NotFound => Err(HostedError::Store),
+                _ => Ok(()),
+            };
+        };
+        // A computer that only signs in to hosted gateways has no local
+        // credential directory yet: it is made private, as `auth init` makes it.
+        nessa_local_storage::create_directory(&self.root.join(DIRECTORY))
+            .map_err(|_| HostedError::Store)?;
+        let bytes = zeroize::Zeroizing::new(
+            serde_json::to_vec(&Held {
+                origin: origin.to_owned(),
+                tokens: tokens.clone(),
+            })
+            .map_err(|_| HostedError::Store)?,
+        );
+        let mut file = nessa_local_storage::PrivateTempFile::new_in(&self.root.join(DIRECTORY))
+            .map_err(|_| HostedError::Store)?;
+        file.as_file_mut()
+            .write_all(&bytes)
+            .and_then(|()| file.as_file_mut().sync_all())
+            .map_err(|_| HostedError::Store)?;
+        file.persist(&path).map_err(|_| HostedError::Store)
+    }
+}
+
+#[derive(serde::Serialize, serde::Deserialize)]
+struct Held {
+    origin: String,
+    tokens: HostedTokens,
+}

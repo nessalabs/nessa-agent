@@ -74,8 +74,12 @@ On a hosted org gateway the identity provider (IdP) decides whether a person is 
 
 ## Sign-in, from the client's side
 
-1. The client reads `GET /.well-known/nessa-identity` from the gateway it is adding. The answer names the issuer, the client id, the deployment's audience, the scopes and any authorize parameters the provider needs (for example the organization to sign in to). It names no vendor.
-2. The client reads the issuer's own OpenID configuration and runs the authorization code flow with PKCE: a loopback redirect on the desktop and the CLI, the gateway's `/auth/callback` on the web.
+1. The client reads `GET /.well-known/nessa-identity` from the gateway it is adding. The answer names the issuer, the client id, the deployment's audience, the scopes and any authorize parameters the provider needs (for example the organization to sign in to). It names no vendor, no person and no secret, so any page may read it (`Access-Control-Allow-Origin: *`): the app's window and a window on another origin ask it before they can sign in.
+2. The client reads the issuer's own OpenID configuration and runs the authorization code flow with PKCE. Where the provider sends the person back:
+   - the desktop app: a loopback port the app opens for that one sign-in (`src-tauri/src/hosted_sign_in.rs`, RFC 8252 §7.3), from Devices › Add › Organization;
+   - the desktop window in a browser: `hosted-return.html` on the window's own origin, which hands the address back on a `BroadcastChannel`;
+   - the gateway's own web window: the window's address, `/?gateway`, which the gateway serves the window at with the provider's answer appended;
+   - the CLI: a loopback port `nessa login URL` opens. It keeps the tokens in a private file under the gateway's origin, and `nessa call --gateway URL` refreshes them on use, before it connects.
 3. It sends the ID token to `session.authenticate` on the same origin, and to nothing else. A token is stored under the gateway's origin and is never sent to another host, whatever its `gatewayId`.
 4. Before the token expires it signs in again silently (refresh token) and calls `session.refresh` on the open socket. The socket's deadline becomes the new token's expiry; it never extends past a token the provider issued.
 

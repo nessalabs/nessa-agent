@@ -114,7 +114,17 @@ impl CompositionRoot {
                 method,
                 params,
                 credential_file,
+                gateway: None,
             } => super::cli::call(&method, &params, credential_file),
+            // Blocking HTTP to the provider: off the runtime's threads.
+            Command::Call {
+                method,
+                params,
+                gateway: Some(gateway),
+                ..
+            } => blocking(move || super::cli::hosted_call(&method, &params, &gateway)).await,
+            Command::Login { gateway } => blocking(move || super::cli::login(&gateway)).await,
+            Command::Logout { gateway } => blocking(move || super::cli::logout(&gateway)).await,
             Command::Mcp { credential_file } => super::cli::mcp(credential_file),
             Command::WebLink { credential_file } => super::cli::print_web_link(credential_file),
             Command::InstallAgent { agent } => super::install_command::execute(&agent).await,
@@ -2449,3 +2459,11 @@ mod mcp_shutdown_tests;
 #[cfg(test)]
 #[path = "../../tests/composition/review_notice_shutdown.rs"]
 mod review_notice_shutdown_tests;
+
+async fn blocking(
+    work: impl FnOnce() -> Result<(), RunError> + Send + 'static,
+) -> Result<(), RunError> {
+    tokio::task::spawn_blocking(work)
+        .await
+        .map_err(|error| RunError::Runtime(error.to_string()))?
+}

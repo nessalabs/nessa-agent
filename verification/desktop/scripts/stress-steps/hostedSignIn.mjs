@@ -1,8 +1,13 @@
-import { writeFileSync } from "node:fs"
+import { spawn } from "node:child_process"
+import { createServer } from "node:http"
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs"
+import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { log } from "../lib/cli.mjs"
 import { waitFor } from "../lib/gateway-stack.mjs"
 import { css } from "../lib/selectors.mjs"
+import { closeSettings, openGateways } from "../lib/stress-shared.mjs"
+import { openDevices } from "./gatewayPairing.mjs"
 import { startHostedGateway } from "../lib/hosted-gateway.mjs"
 import { FAKE_OIDC_CLIENT, FAKE_OIDC_ORGANIZATION } from "../lib/fake-oidc.mjs"
 
@@ -58,6 +63,9 @@ export default async function hostedSignInStep(run, step, failures) {
       )
     if (described.headers.get("cache-control") !== "no-store")
       failures.push("the hosted gateway's sign-in description is cached")
+    // An app window and a window on another origin read it before sign-in.
+    if (described.headers.get("access-control-allow-origin") !== "*")
+      failures.push("a window on another origin cannot read the hosted gateway's sign-in")
     // The window's own gateway is not hosted: it describes nothing.
     if ((await fetch(`${run.stack.gateway.url}${DISCOVERY}`)).status !== 404)
       failures.push("a gateway with no identity provider describes a hosted sign-in")
@@ -144,6 +152,8 @@ export default async function hostedSignInStep(run, step, failures) {
       failures.push("a browser signed in with a token that is not one")
 
     if (run.stack.webDirectory && run.page) await webSignIn(run, hosted, failures)
+    if (run.page) await run.exclusive(() => desktopSignIn(run, hosted, failures))
+    await cliSignIn(hosted, failures)
 
     // Removed by the provider: the live session closes and a new sign-in
     // with a still-valid token is refused.
@@ -241,5 +251,242 @@ async function webSignIn(run, hosted, failures) {
         .catch(() => {})
   } finally {
     await context.close()
+  }
+}
+
+/**
+ * The desktop window joins the hosted gateway from Devices › Add device ›
+ * Organization: it reads the gateway's provider, the person signs in in
+ * their browser (a tab here; the app uses a loopback port), the window takes
+ * the provider's answer back on its own return page, and the gateway is
+ * added and connects with the provider's tokens.
+ */
+/**
+ * The app's loopback return (`src-tauri/src/hosted_sign_in.rs`), played by
+ * this process: a port per sign-in that answers the provider's redirect
+ * with the signed-in page and hands the address back to the window.
+ */
+const loopbacks = new Map()
+const withLoopback = new WeakSet()
+
+async function hostedSignInHost(command, { port }) {
+  if (command === "hosted_sign_in_listen") {
+    let answer
+    const answered = new Promise((resolve, reject) => (answer = { resolve, reject }))
+    answered.catch(() => {})
+    const server = createServer((request, response) => {
+      if (request.method !== "GET" || !request.url.startsWith("/callback")) {
+        response.writeHead(404).end()
+        return
+      }
+      response
+        .writeHead(200, { "content-type": "text/html; charset=utf-8" })
+        .end("<p>You are signed in. You can close this tab and go back to Nessa.</p>")
+      answer.resolve(`http://127.0.0.1:${server.address().port}${request.url}`)
+    })
+    await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve))
+    loopbacks.set(server.address().port, { server, answered, answer })
+    return server.address().port
+  }
+  const held = loopbacks.get(port)
+  if (!held) throw "not-listening"
+  if (command === "hosted_sign_in_cancel") held.answer.reject("cancelled")
+  try {
+    return await held.answered
+  } finally {
+    loopbacks.delete(port)
+    held.server.close()
+  }
+}
+
+async function desktopSignIn(run, hosted, failures) {
+  const { idp, gateway } = hosted
+  const page = run.page
+  if (!withLoopback.has(page)) {
+    await page.exposeFunction("__fakeHostedSignIn", hostedSignInHost)
+    withLoopback.add(page)
+  }
+  idp.member("user_desktop")
+  await hosted.applied()
+  idp.signInAs("user_desktop")
+  await openDevices(page)
+  const shot = (name) =>
+    run.evidence
+      ? page
+          .screenshot({ path: join(run.evidence, `hosted-desktop-${name}.png`) })
+          .catch(() => {})
+      : undefined
+  await page.locator(css.devicesAddAction).click()
+  await page.locator(css.devicesOrganizationTile).waitFor()
+  await shot("add")
+  await page.locator(css.devicesOrganizationTile).click()
+  await page.locator(css.organizationAddress).fill(gateway.url)
+  await page.getByRole("button", { name: "Continue", exact: true }).click()
+  const signIn = page.locator(css.organizationSignIn)
+  if (
+    !(await signIn.waitFor({ timeout: 15_000 }).then(
+      () => true,
+      () => false,
+    ))
+  ) {
+    failures.push(
+      `Add device › Organization did not offer the provider's sign-in: ${await page.locator(css.organizationPage).textContent()}`,
+    )
+    return
+  }
+  await shot("ready")
+  if (!(await signIn.textContent()).includes(new URL(idp.issuer).host))
+    failures.push(`the organization sign-in names ${await signIn.textContent()}`)
+  // The app hands the provider's address to the system browser
+  // (src-tauri/src/links.rs): that hand-off is played by taking the link's
+  // click and opening the address in a page of its own.
+  await page.evaluate((base) => {
+    window.__hostedHanded = null
+    window.__hostedClick = HTMLAnchorElement.prototype.click
+    HTMLAnchorElement.prototype.click = function () {
+      if (this.href.startsWith(base)) window.__hostedHanded = this.href
+      else window.__hostedClick.call(this)
+    }
+  }, idp.issuer)
+  let address = null
+  try {
+    await signIn.click()
+    await waitFor(
+      async () => (address = await page.evaluate(() => window.__hostedHanded)),
+      15_000,
+    )
+  } finally {
+    await page
+      .evaluate(() => (HTMLAnchorElement.prototype.click = window.__hostedClick))
+      .catch(() => {})
+  }
+  if (!address) {
+    failures.push("signing in to the organization opened no browser page")
+    return
+  }
+  const browser = await page.context().newPage()
+  await browser.goto(address, { waitUntil: "domcontentloaded" }).catch(() => {})
+  await browser.waitForLoadState("domcontentloaded").catch(() => {})
+  const said = await waitFor(
+    async () =>
+      (await browser.textContent("body").catch(() => "")).includes("You are signed in"),
+    20_000,
+  )
+  if (!said)
+    failures.push(
+      `the provider's return page says ${await browser.textContent("body").catch(() => "")}`,
+    )
+  if (new URL(browser.url()).searchParams.has("id_token"))
+    failures.push("the provider's answer carried a token in the address")
+  await browser.close().catch(() => {})
+  const added = await waitFor(
+    async () => (await page.locator(css.organizationPage).count()) === 0,
+    30_000,
+  )
+  if (!added) {
+    failures.push(
+      `the organization was not added: ${await page.locator(css.organizationPage).textContent()}`,
+    )
+    return
+  }
+  await openGateways(page)
+  const row = page.locator(
+    `[data-gateway-url^="ws://127.0.0.1:${new URL(gateway.url).port}"]`,
+  )
+  const connected = await waitFor(
+    async () =>
+      (await row.getAttribute("data-gateway-status").catch(() => null)) === "connected",
+    30_000,
+  )
+  if (!connected)
+    failures.push(
+      `the organization's gateway is ${await row.getAttribute("data-gateway-status").catch(() => "not listed")} in Settings › Gateways`,
+    )
+  if (run.evidence)
+    await page
+      .screenshot({ path: join(run.evidence, "hosted-desktop-added.png") })
+      .catch(() => {})
+  // Leave the window as the run found it: the organization's gateway goes.
+  const remove = row.getByRole("button", { name: "Remove" })
+  if (await remove.count()) await remove.click().catch(() => {})
+  await closeSettings(page).catch(() => {})
+}
+
+/** Run the gateway's CLI in `environment`; `onError` hears its stderr as it comes. */
+function nessa(gateway, environment, args, onError = () => {}) {
+  return new Promise((resolve) => {
+    const child = spawn(gateway.executable, args, { env: environment })
+    let out = ""
+    let err = ""
+    child.stdout.on("data", (chunk) => (out += chunk))
+    child.stderr.on("data", (chunk) => {
+      err += chunk
+      onError(err)
+    })
+    const timer = setTimeout(() => child.kill("SIGKILL"), 60_000)
+    child.on("close", (code) => {
+      clearTimeout(timer)
+      resolve({ code, out, err })
+    })
+  })
+}
+
+/**
+ * The CLI signs in as a person on another computer would: `nessa login`
+ * prints the provider's address, the browser's trip through the provider
+ * lands on the CLI's loopback port, and `nessa call --gateway` then reaches
+ * the hosted gateway with the kept token. `nessa logout` forgets it.
+ */
+async function cliSignIn(hosted, failures) {
+  const { idp, gateway } = hosted
+  const home = mkdtempSync(join(tmpdir(), "nessa-hosted-cli-"))
+  const environment = {
+    ...gateway.environment,
+    NESSA_DATA_DIR: home,
+    NESSA_INSTANCE: "hosted-cli",
+  }
+  try {
+    idp.member("user_cli")
+    await hosted.applied()
+    idp.signInAs("user_cli")
+    let visited = false
+    const login = nessa(gateway, environment, ["login", gateway.url], (err) => {
+      const address = err.match(/https?:\/\/\S+\/oauth2\/authorize\S*/)?.[0]
+      if (!address || visited) return
+      visited = true
+      void (async () => {
+        const at = await fetch(address, { redirect: "manual" })
+        const back = at.headers.get("location")
+        if (!back?.startsWith("http://127.0.0.1:"))
+          failures.push(`the provider sent the CLI's sign-in to ${back}`)
+        else await fetch(back)
+      })().catch((error) => failures.push(`the CLI's sign-in trip failed: ${error}`))
+    })
+    const signedIn = await login
+    if (signedIn.code !== 0 || !visited) {
+      failures.push(`nessa login exited ${signedIn.code}: ${signedIn.err.trim()}`)
+      return
+    }
+    const call = ["call", "server.health", "--params", "{}", "--gateway", gateway.url]
+    const healthy = await nessa(gateway, environment, call)
+    if (healthy.code !== 0 || JSON.parse(healthy.out || "{}").ok !== true)
+      failures.push(`nessa call --gateway exited ${healthy.code}: ${healthy.err.trim()}`)
+    // The kept token is for this gateway only: another address finds no sign-in.
+    const other = await nessa(gateway, environment, [
+      "call",
+      "server.health",
+      "--params",
+      "{}",
+      "--gateway",
+      `http://localhost:${new URL(gateway.url).port}`,
+    ])
+    if (other.code === 0)
+      failures.push("a hosted sign-in's token was used for another gateway address")
+    await nessa(gateway, environment, ["logout", gateway.url])
+    const after = await nessa(gateway, environment, call)
+    if (after.code === 0 || !after.err.includes("nessa login"))
+      failures.push(`nessa call after logout exited ${after.code}: ${after.err.trim()}`)
+  } finally {
+    rmSync(home, { recursive: true, force: true })
   }
 }

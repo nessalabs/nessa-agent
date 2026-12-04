@@ -299,7 +299,10 @@ impl RefreshSession<'_> {
         if session.expires_at().is_none() {
             return Err(AccessError::InvalidCredential);
         }
-        let proof = self.verifier.verify(evidence, context.audience_id()).await?;
+        let proof = self
+            .verifier
+            .verify(evidence, context.audience_id())
+            .await?;
         if &proof.credential_id != context.credential_id() {
             return Err(AccessError::IdentityMismatch);
         }
@@ -522,7 +525,11 @@ mod tests {
             })
         }
     }
-    fn refresh(adapter: &Adapter, session: &AuthenticatedSession, renewal: Renewal) -> Result<u64, AccessError> {
+    fn refresh(
+        adapter: &Adapter,
+        session: &AuthenticatedSession,
+        renewal: Renewal,
+    ) -> Result<u64, AccessError> {
         ready(
             RefreshSession {
                 verifier: &renewal,
@@ -539,7 +546,10 @@ mod tests {
         let held_by_a_read = session.clone();
         assert_eq!(session.expires_at(), Some(18));
         adapter.now = 15;
-        assert_eq!(refresh(&adapter, &session, Renewal("credential", Some(19))), Ok(19));
+        assert_eq!(
+            refresh(&adapter, &session, Renewal("credential", Some(19))),
+            Ok(19)
+        );
         assert_eq!(held_by_a_read.expires_at(), Some(19));
         // Another person's token, or one with no expiry, changes nothing.
         assert_eq!(
@@ -551,7 +561,10 @@ mod tests {
             Err(AccessError::InvalidCredential)
         );
         // Never past the credential's own expiry.
-        assert_eq!(refresh(&adapter, &session, Renewal("credential", Some(25))), Ok(20));
+        assert_eq!(
+            refresh(&adapter, &session, Renewal("credential", Some(25))),
+            Ok(20)
+        );
         assert_eq!(session.expires_at(), Some(20));
     }
     #[test]

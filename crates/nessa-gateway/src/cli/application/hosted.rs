@@ -1,0 +1,394 @@
+//! Signing the CLI in to a hosted organization gateway
+//! (`docs/state/services/auth/auth-hosted-sign-in.md`), the same sign-in the
+//! desktop and web windows run through `@nessa/client`'s `HostedSignIn`:
+//!
+//! ```text
+//! sign_in ──▶ HostedHttp: gateway /.well-known/nessa-identity, provider openid-configuration
+//!         ──▶ Console: the provider's address (PKCE S256, state)
+//!         ──▶ ReturnAddress: the provider's answer on 127.0.0.1 (RFC 8252 §7.3)
+//!         ──▶ HostedHttp: code + verifier for tokens ──▶ TokenStore (keyed by origin)
+//! id_token ──▶ TokenStore ──▶ refreshed first when near expiry ──▶ the caller
+//! ```
+//!
+//! Arrows are calls. Tokens are kept under the gateway's origin and handed
+//! only to a connection to that origin: `id_token` takes the origin it is for.
+use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine};
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+use sha2::{Digest, Sha256};
+use std::fmt;
+use url::Url;
+
+/// Refresh this long before the ID token expires, or a quarter of its life if shorter.
+pub const REFRESH_LEAD_SECONDS: u64 = 60;
+
+/// The tokens one gateway's sign-in holds, in the shape `@nessa/client` keeps.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct HostedTokens {
+    pub id_token: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub refresh_token: Option<String>,
+    /// The ID token's `exp`, in seconds.
+    pub expires_at: u64,
+    /// The ID token's `iat`, when it has one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub issued_at: Option<u64>,
+}
+
+impl HostedTokens {
+    fn lead(&self) -> u64 {
+        match self.issued_at {
+            Some(issued) => REFRESH_LEAD_SECONDS.min(self.expires_at.saturating_sub(issued) / 4),
+            None => REFRESH_LEAD_SECONDS,
+        }
+    }
+}
+
+/// Why a sign-in or a token could not be had. Holds no token and no provider text.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum HostedError {
+    /// The address is not an https origin (or http on this machine).
+    InvalidAddress,
+    /// The gateway does not sign people in with an organization.
+    NotHosted,
+    Unreachable,
+    /// The gateway or provider described itself wrongly.
+    Mismatch,
+    /// The answer came back for another sign-in.
+    StateMismatch,
+    /// The provider refused the sign-in.
+    Refused,
+    /// No sign-in is held, or the provider ended it.
+    SignedOut,
+    /// The tokens could not be kept.
+    Store,
+    /// The person did not finish in time.
+    TimedOut,
+}
+
+impl fmt::Display for HostedError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(match self {
+            Self::InvalidAddress => {
+                "the gateway address must be https:// (or http:// to this machine)"
+            }
+            Self::NotHosted => "that gateway does not sign people in with an organization",
+            Self::Unreachable => "the gateway or its identity provider could not be reached",
+            Self::Mismatch => "the gateway or its identity provider described itself wrongly",
+            Self::StateMismatch => "the sign-in came back for another request",
+            Self::Refused => "the identity provider refused the sign-in",
+            Self::SignedOut => "sign in to this organization with nessa login URL",
+            Self::Store => "the sign-in could not be kept in the private credential directory",
+            Self::TimedOut => "sign-in was not finished in the browser in time",
+        })
+    }
+}
+
+impl std::error::Error for HostedError {}
+
+/// What a gateway's `/.well-known/nessa-identity` names.
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Discovery {
+    pub issuer: String,
+    pub client_id: String,
+    pub audience: String,
+    pub scopes: Vec<String>,
+    #[serde(default)]
+    pub authorize_parameters: Vec<AuthorizeParameter>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+pub struct AuthorizeParameter {
+    pub name: String,
+    pub value: String,
+}
+
+/// An HTTP answer: status and JSON body (`Value::Null` when it was not JSON).
+pub struct Answer {
+    pub status: u16,
+    pub body: Value,
+}
+
+/// Plain HTTP to the gateway and its provider. Redirects are not followed.
+pub trait HostedHttp {
+    fn get(&self, url: &str) -> Result<Answer, HostedError>;
+    fn post_form(&self, url: &str, form: &[(&str, &str)]) -> Result<Answer, HostedError>;
+}
+
+/// Where tokens are kept, by gateway origin. Never names the person.
+pub trait TokenStore {
+    fn load(&self, origin: &str) -> Result<Option<HostedTokens>, HostedError>;
+    fn save(&self, origin: &str, tokens: Option<&HostedTokens>) -> Result<(), HostedError>;
+}
+
+/// The provider's way back to this process.
+pub trait ReturnAddress {
+    fn redirect_uri(&self) -> String;
+    /// The address the provider sent the browser to.
+    fn wait(&mut self) -> Result<String, HostedError>;
+}
+
+/// The gateway's origin (`scheme://host[:port]`) for a typed address, which
+/// may be a bare host name (taken as https) or a ws/wss gateway URL.
+pub fn gateway_origin(typed: &str) -> Result<String, HostedError> {
+    let typed = typed.trim();
+    let text = if typed.contains("://") {
+        typed.to_owned()
+    } else {
+        format!("https://{typed}")
+    };
+    let mut url = Url::parse(&text).map_err(|_| HostedError::InvalidAddress)?;
+    if !url.username().is_empty() || url.password().is_some() {
+        return Err(HostedError::InvalidAddress);
+    }
+    let scheme = match url.scheme() {
+        "wss" => "https",
+        "ws" => "http",
+        other => other,
+    }
+    .to_owned();
+    url.set_scheme(&scheme)
+        .map_err(|_| HostedError::InvalidAddress)?;
+    allowed(url.as_str())?;
+    Ok(url.origin().ascii_serialization())
+}
+
+/// Only https, or http to this machine.
+fn allowed(value: &str) -> Result<Url, HostedError> {
+    let url = Url::parse(value).map_err(|_| HostedError::Mismatch)?;
+    let loopback = matches!(url.host_str(), Some("127.0.0.1" | "localhost" | "[::1]"));
+    match url.scheme() {
+        "https" => Ok(url),
+        "http" if loopback => Ok(url),
+        _ => Err(HostedError::InvalidAddress),
+    }
+}
+
+fn json_ok(answer: Answer) -> Result<Value, HostedError> {
+    match answer.status {
+        200..=299 => Ok(answer.body),
+        _ => Err(HostedError::Unreachable),
+    }
+}
+
+/// What the gateway at `origin` names as its provider, or `NotHosted`.
+pub fn discover(http: &dyn HostedHttp, origin: &str) -> Result<Discovery, HostedError> {
+    let answer = http.get(&format!("{origin}/.well-known/nessa-identity"))?;
+    if answer.status == 404 {
+        return Err(HostedError::NotHosted);
+    }
+    let discovery: Discovery =
+        serde_json::from_value(json_ok(answer)?).map_err(|_| HostedError::Mismatch)?;
+    allowed(&discovery.issuer)?;
+    Ok(discovery)
+}
+
+/// The provider's endpoints, from its own description of the exact issuer.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Provider {
+    pub authorization_endpoint: Url,
+    pub token_endpoint: Url,
+}
+
+pub fn provider(http: &dyn HostedHttp, discovery: &Discovery) -> Result<Provider, HostedError> {
+    let issuer = discovery.issuer.trim_end_matches('/');
+    let body = json_ok(http.get(&format!("{issuer}/.well-known/openid-configuration"))?)?;
+    if body["issuer"].as_str() != Some(discovery.issuer.as_str()) {
+        return Err(HostedError::Mismatch);
+    }
+    let endpoint = |name: &str| {
+        body[name]
+            .as_str()
+            .ok_or(HostedError::Mismatch)
+            .and_then(allowed)
+    };
+    Ok(Provider {
+        authorization_endpoint: endpoint("authorization_endpoint")?,
+        token_endpoint: endpoint("token_endpoint")?,
+    })
+}
+
+/// What a sign-in keeps while the person is at the provider: no token.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct AuthorizationRequest {
+    pub state: String,
+    pub verifier: String,
+    pub redirect_uri: String,
+}
+
+/// The provider's address for a PKCE S256 sign-in. `entropy` is 72 random
+/// bytes: 48 for the verifier, 24 for the state.
+pub fn authorization(
+    discovery: &Discovery,
+    provider: &Provider,
+    redirect_uri: &str,
+    entropy: &[u8; 72],
+) -> (Url, AuthorizationRequest) {
+    let verifier = URL_SAFE_NO_PAD.encode(&entropy[..48]);
+    let state = URL_SAFE_NO_PAD.encode(&entropy[48..]);
+    let challenge = URL_SAFE_NO_PAD.encode(Sha256::digest(verifier.as_bytes()));
+    let mut url = provider.authorization_endpoint.clone();
+    {
+        let mut query = url.query_pairs_mut();
+        query
+            .append_pair("response_type", "code")
+            .append_pair("client_id", &discovery.client_id)
+            .append_pair("redirect_uri", redirect_uri)
+            .append_pair("scope", &discovery.scopes.join(" "))
+            .append_pair("state", &state)
+            .append_pair("code_challenge", &challenge)
+            .append_pair("code_challenge_method", "S256");
+        for each in &discovery.authorize_parameters {
+            query.append_pair(&each.name, &each.value);
+        }
+    }
+    (
+        url,
+        AuthorizationRequest {
+            state,
+            verifier,
+            redirect_uri: redirect_uri.to_owned(),
+        },
+    )
+}
+
+/// The code in the provider's answer, once its state is this request's.
+pub fn callback_code(
+    request: &AuthorizationRequest,
+    redirected_to: &str,
+) -> Result<String, HostedError> {
+    let url = Url::parse(redirected_to).map_err(|_| HostedError::Refused)?;
+    let value = |name: &str| {
+        url.query_pairs()
+            .find(|(key, _)| key == name)
+            .map(|(_, value)| value.into_owned())
+    };
+    if value("state").as_deref() != Some(request.state.as_str()) {
+        return Err(HostedError::StateMismatch);
+    }
+    value("code")
+        .filter(|code| !code.is_empty())
+        .ok_or(HostedError::Refused)
+}
+
+/// The `exp` and `iat` of a JWT, read without verifying it: the gateway
+/// verifies; this only schedules the refresh.
+pub fn token_times(id_token: &str) -> Result<(u64, Option<u64>), HostedError> {
+    let payload = id_token.split('.').nth(1).ok_or(HostedError::Refused)?;
+    let bytes = URL_SAFE_NO_PAD
+        .decode(payload.trim_end_matches('='))
+        .map_err(|_| HostedError::Refused)?;
+    let claims: Value = serde_json::from_slice(&bytes).map_err(|_| HostedError::Refused)?;
+    let expires = claims["exp"].as_u64().ok_or(HostedError::Refused)?;
+    let issued = claims["iat"].as_u64().filter(|issued| *issued < expires);
+    Ok((expires, issued))
+}
+
+fn exchange(
+    http: &dyn HostedHttp,
+    discovery: &Discovery,
+    provider: &Provider,
+    form: &[(&str, &str)],
+) -> Result<HostedTokens, HostedError> {
+    let mut form = form.to_vec();
+    form.push(("client_id", discovery.client_id.as_str()));
+    let answer = http.post_form(provider.token_endpoint.as_str(), &form)?;
+    match answer.status {
+        200..=299 => {}
+        500.. => return Err(HostedError::Unreachable),
+        _ => return Err(HostedError::Refused),
+    }
+    let id_token = answer.body["id_token"]
+        .as_str()
+        .ok_or(HostedError::Refused)?
+        .to_owned();
+    let (expires_at, issued_at) = token_times(&id_token)?;
+    Ok(HostedTokens {
+        id_token,
+        refresh_token: answer.body["refresh_token"].as_str().map(str::to_owned),
+        expires_at,
+        issued_at,
+    })
+}
+
+/// Sign in to the gateway at `origin`: show the provider's address, wait
+/// for its answer, exchange the code, and keep the tokens under `origin`.
+pub fn sign_in(
+    http: &dyn HostedHttp,
+    store: &dyn TokenStore,
+    back: &mut dyn ReturnAddress,
+    origin: &str,
+    entropy: &[u8; 72],
+    show: &mut dyn FnMut(&str),
+) -> Result<HostedTokens, HostedError> {
+    let discovery = discover(http, origin)?;
+    let provider = provider(http, &discovery)?;
+    let (url, request) = authorization(&discovery, &provider, &back.redirect_uri(), entropy);
+    show(url.as_str());
+    let code = callback_code(&request, &back.wait()?)?;
+    let tokens = exchange(
+        http,
+        &discovery,
+        &provider,
+        &[
+            ("grant_type", "authorization_code"),
+            ("code", &code),
+            ("redirect_uri", &request.redirect_uri),
+            ("code_verifier", &request.verifier),
+        ],
+    )?;
+    store.save(origin, Some(&tokens))?;
+    Ok(tokens)
+}
+
+/// A current ID token for a connection to `origin`, refreshed first when it
+/// is near its expiry (`now` in seconds). A refused refresh forgets the
+/// sign-in, unless another process kept newer tokens meanwhile.
+pub fn id_token(
+    http: &dyn HostedHttp,
+    store: &dyn TokenStore,
+    origin: &str,
+    now: u64,
+) -> Result<String, HostedError> {
+    let held = store.load(origin)?.ok_or(HostedError::SignedOut)?;
+    if held.expires_at.saturating_sub(now) > held.lead() {
+        return Ok(held.id_token);
+    }
+    let Some(refresh_token) = held.refresh_token.clone() else {
+        return if held.expires_at > now {
+            Ok(held.id_token)
+        } else {
+            Err(HostedError::SignedOut)
+        };
+    };
+    let discovery = discover(http, origin)?;
+    let provider = provider(http, &discovery)?;
+    match exchange(
+        http,
+        &discovery,
+        &provider,
+        &[
+            ("grant_type", "refresh_token"),
+            ("refresh_token", &refresh_token),
+        ],
+    ) {
+        Ok(mut tokens) => {
+            tokens.refresh_token.get_or_insert(refresh_token);
+            store.save(origin, Some(&tokens))?;
+            Ok(tokens.id_token)
+        }
+        Err(HostedError::Refused) => {
+            let now_held = store.load(origin)?;
+            match now_held {
+                Some(newer) if newer != held && newer.expires_at > now => Ok(newer.id_token),
+                _ => {
+                    store.save(origin, None)?;
+                    Err(HostedError::SignedOut)
+                }
+            }
+        }
+        Err(error) => Err(error),
+    }
+}
