@@ -88,8 +88,10 @@ impl PostgresLease {
                      SELECT true,$2,$4,$1 FROM {table}
                       WHERE epoch=$1 AND slot=$2 AND incarnation=$3
                         AND deadline >= clock_timestamp()
+                      FOR SHARE
                      ON CONFLICT(singleton) DO UPDATE
                        SET slot=excluded.slot, address=excluded.address, epoch=excluded.epoch
+                       WHERE {route}.epoch <= excluded.epoch
                      RETURNING epoch"
                 ),
                 route: format!("SELECT slot,address,epoch FROM {route}"),

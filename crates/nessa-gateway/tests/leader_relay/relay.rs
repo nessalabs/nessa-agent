@@ -231,3 +231,47 @@ async fn only_a_replica_of_this_deployment_may_relay() {
         assert_eq!(ask(pair.standby_address).await, "");
     }
 }
+
+struct Stalled;
+
+#[async_trait]
+impl LeaderRoute for Stalled {
+    async fn publish(
+        &self,
+        _grant: &nessa_deployment::application::LeaseGrant,
+        _address: &RelayAddress,
+    ) -> Result<nessa_deployment::application::Published, nessa_deployment::application::LeaseError>
+    {
+        std::future::pending().await
+    }
+
+    async fn route(
+        &self,
+    ) -> Result<
+        Option<nessa_deployment::application::Route>,
+        nessa_deployment::application::LeaseError,
+    > {
+        std::future::pending().await
+    }
+}
+
+#[tokio::test]
+async fn a_route_store_that_never_answers_still_closes_the_socket_in_time() {
+    let authority = Authority::new();
+    let product = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = product.local_addr().unwrap();
+    let standby = stand_by(
+        product,
+        SlotId::new("b").unwrap(),
+        Arc::new(Stalled),
+        authority.identity(NAME, &authority),
+        timing(),
+    );
+    let started = std::time::Instant::now();
+    assert_eq!(ask(address).await, "");
+    assert!(
+        started.elapsed() < Duration::from_secs(2),
+        "closed after the route wait, not when the store answers"
+    );
+    drop(standby);
+}

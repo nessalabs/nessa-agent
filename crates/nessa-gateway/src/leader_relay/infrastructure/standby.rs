@@ -94,15 +94,17 @@ impl Standby {
     }
 
     async fn leader(&self) -> Option<Route> {
-        let give_up = nessa_timer::clock::now() + self.timing.route_wait;
+        super::within(self.timing.route_wait, self.poll_leader())
+            .await
+            .ok()
+    }
+
+    async fn poll_leader(&self) -> Route {
         loop {
             if let Ok(route) = self.route.route().await {
                 if let RelayTarget::Leader(route) = relay_target(route, &self.me) {
-                    return Some(route);
+                    return route;
                 }
-            }
-            if nessa_timer::clock::now() >= give_up {
-                return None;
             }
             nessa_timer::clock::sleep(self.timing.route_poll).await;
         }

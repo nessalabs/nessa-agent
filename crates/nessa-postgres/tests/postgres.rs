@@ -38,6 +38,74 @@ async fn the_postgres_route_keeps_the_contract() {
 }
 
 #[tokio::test]
+async fn a_publish_racing_a_new_holder_waits_and_is_refused() {
+    use nessa_deployment::application::{DeploymentLease, LeaderRoute, Published};
+    let Some(pool) = pool() else { return };
+    let schemas = fresh("route-race");
+    let lease = std::sync::Arc::new(
+        PostgresLease::open(pool.clone(), &schemas.deployment, Duration::from_secs(30))
+            .await
+            .unwrap(),
+    );
+    let a = lease
+        .join(&nessa_deployment::SlotId::new("a").unwrap())
+        .await
+        .unwrap();
+    let grant = lease.acquire(&a).await.unwrap().unwrap();
+    let successor = pool.get().await.unwrap();
+    successor
+        .batch_execute(&format!(
+            "BEGIN; UPDATE \"{}\".deployment_lease SET epoch=epoch+1, slot='b', incarnation=1",
+            schemas.deployment
+        ))
+        .await
+        .unwrap();
+    let address = nessa_deployment::RelayAddress::new("127.0.0.1:7001").unwrap();
+    let publishing = tokio::spawn({
+        let lease = lease.clone();
+        async move { lease.publish(&grant, &address).await.unwrap() }
+    });
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    assert!(
+        !publishing.is_finished(),
+        "a publish waits for a lease change in flight"
+    );
+    successor.batch_execute("COMMIT").await.unwrap();
+    assert_eq!(publishing.await.unwrap(), Published::Refused);
+    assert_eq!(lease.route().await.unwrap(), None);
+}
+
+#[tokio::test]
+async fn a_lower_epoch_never_replaces_a_newer_route() {
+    use nessa_deployment::application::{DeploymentLease, LeaderRoute, Published};
+    let Some(pool) = pool() else { return };
+    let schemas = fresh("route-order");
+    let lease = PostgresLease::open(pool.clone(), &schemas.deployment, Duration::from_secs(30))
+        .await
+        .unwrap();
+    let a = lease
+        .join(&nessa_deployment::SlotId::new("a").unwrap())
+        .await
+        .unwrap();
+    let grant = lease.acquire(&a).await.unwrap().unwrap();
+    pool.get()
+        .await
+        .unwrap()
+        .batch_execute(&format!(
+            "INSERT INTO \"{}\".leader_route VALUES(true,'b','127.0.0.1:7002',99)",
+            schemas.deployment
+        ))
+        .await
+        .unwrap();
+    let address = nessa_deployment::RelayAddress::new("127.0.0.1:7001").unwrap();
+    assert_eq!(
+        lease.publish(&grant, &address).await.unwrap(),
+        Published::Refused
+    );
+    assert_eq!(lease.route().await.unwrap().unwrap().epoch.get(), 99);
+}
+
+#[tokio::test]
 async fn the_postgres_lease_keeps_the_contract() {
     let Some(pool) = pool() else { return };
     let ttl = Duration::from_millis(600);
